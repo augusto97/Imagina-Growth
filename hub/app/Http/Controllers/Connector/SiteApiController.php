@@ -11,6 +11,7 @@ use App\Domain\Consent\Actions\ConsentTexts;
 use App\Domain\Consent\Support\ConsentMode;
 use App\Domain\Loyalty\Models\LoyaltyProgram;
 use App\Domain\Loyalty\Models\LoyaltyReward;
+use App\Domain\Messaging\Push\ShopperPush;
 use App\Domain\Recommendations\Models\CommerceSettings;
 use App\Domain\Referrals\Support\UniqueCodes;
 use App\Domain\Reviews\Support\ProductQa;
@@ -64,7 +65,9 @@ final class SiteApiController
                 'texts' => $this->consentTexts->current($ws),
             ],
             'measurement' => $this->measurement(),
-            'onsite' => $this->onsite(),
+            'onsite' => $this->onsite($site),
+            // Avisos del navegador (0.57.0): la llave pública VAPID del sitio y la versión del service worker, o null.
+            'push' => ShopperPush::config($site, $ws),
             'min_plugin_version' => config('igr.min_plugin_version'),
             'plugin' => PluginRelease::forSite($site),
             // Versiones de la firma que acepta y usa el hub (api-connector.md §2.3).
@@ -82,10 +85,11 @@ final class SiteApiController
      * saldo), y `affiliate_codes`, el código de un solo uso por clic (algún afiliado activo con códigos únicos). Un
      * plugin anterior ignora las claves nuevas.
      * `product_qa` (0.56.0, plugin 0.1.19): las preguntas de la ficha, con reseñas en el plan y la función encendida.
+     * `push` (0.57.0, plugin 0.1.20): los avisos del navegador (`ShopperPush::enabledFor`: tienda, plan y encendido).
      *
-     * @return array{loyalty: bool, wallet: bool, product_watch: bool, reco_product: bool, reco_cart: bool, points_checkout: bool, affiliate_codes: bool, product_qa: bool}
+     * @return array{loyalty: bool, wallet: bool, product_watch: bool, reco_product: bool, reco_cart: bool, points_checkout: bool, affiliate_codes: bool, product_qa: bool, push: bool}
      */
-    private function onsite(): array
+    private function onsite(Site $site): array
     {
         $program = LoyaltyProgram::query()->where('status', 'active')->first();
         $loyalty = $program !== null;
@@ -99,6 +103,7 @@ final class SiteApiController
             'points_checkout' => $program !== null && LoyaltyReward::query()->where('program_id', $program->id)->where('status', 'active')->where('kind', '!=', 'wallet')->exists(),
             'affiliate_codes' => UniqueCodes::anyEnabled(),
             'product_qa' => ProductQa::enabledFor($this->current->get()),
+            'push' => ShopperPush::enabledFor($site, $this->current->get()),
         ];
     }
 

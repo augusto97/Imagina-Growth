@@ -5,12 +5,15 @@ declare(strict_types=1);
 namespace App\Domain\Flows\Graph;
 
 use App\Domain\Flows\Engine\Handlers\ChatReplyHandler;
+use App\Domain\Flows\Engine\Handlers\SendPushHandler;
 use App\Domain\Flows\Support\FlowDates;
 use App\Domain\Flows\Support\TemplateRef;
 use App\Domain\Inbox\Support\QuickReplyContent;
+use App\Domain\Messaging\Push\PushPayload;
 use App\Domain\Segments\Definition\DefinitionValidator;
 use App\Domain\Segments\Definition\InvalidDefinition;
 use App\Domain\Services\Leads\Support\LeadDefaults;
+use App\Domain\Templates\Liquid\LiquidSandbox;
 use App\Domain\Workspaces\Models\User;
 use App\Ingest\Schema\SchemaRegistry;
 use App\Support\Ids\PrefixedId;
@@ -201,6 +204,7 @@ final class GraphValidator
             NodeTypes::LEAD_FOLLOWUP => $this->followUpConfig($id, $c, $workspaceId),
             NodeTypes::AI_REACTIVATE => $this->reactivateConfig($id, $c, $workspaceId),
             NodeTypes::CHAT_REPLY => $this->chatReplyConfig($id, $c),
+            NodeTypes::SEND_PUSH => $this->pushConfig($id, $c),
             default => null,
         };
     }
@@ -221,6 +225,47 @@ final class GraphValidator
         $unknown = QuickReplyContent::unknown($text);
         if ($unknown !== []) {
             $this->add($id, __('La respuesta usa datos que no existen aquí: :vars.', ['vars' => implode(', ', $unknown)]));
+        }
+    }
+
+    /**
+     * «Aviso del navegador» (0.57.0): título (hasta 60) y texto (hasta 140) con las variables del aviso y a dónde lleva;
+     * con `link = url`, una https pública.
+     *
+     * @param  array<string, mixed>  $c
+     */
+    private function pushConfig(string $id, array $c): void
+    {
+        $title = trim((string) ($c['title'] ?? ''));
+        $body = trim((string) ($c['body'] ?? ''));
+        if ($title === '' || mb_strlen($title) > PushPayload::TITLE_MAX) {
+            $this->add($id, __('Escribe el título del aviso (máximo :max caracteres).', ['max' => PushPayload::TITLE_MAX]));
+        }
+        if ($body === '' || mb_strlen($body) > PushPayload::BODY_MAX) {
+            $this->add($id, __('Escribe el texto del aviso (máximo :max caracteres).', ['max' => PushPayload::BODY_MAX]));
+        }
+        $unknown = SendPushHandler::unknown($title.' '.$body);
+        if ($unknown !== []) {
+            $this->add($id, __('El aviso usa datos que no existen aquí: :vars.', ['vars' => implode(', ', $unknown)]));
+        }
+        foreach ([$title, $body] as $text) {
+            $error = $text !== '' ? app(LiquidSandbox::class)->syntaxError($text) : null;
+            if ($error !== null) {
+                $this->add($id, $error);
+
+                break;
+            }
+        }
+        $link = $c['link'] ?? null;
+        if (! in_array($link, SendPushHandler::LINKS, true)) {
+            $this->add($id, __('Elige a dónde lleva el aviso: el carrito, el producto, la tienda o una dirección.'));
+        } elseif ($link === 'url') {
+            $url = trim((string) ($c['url'] ?? ''));
+            if (filter_var($url, FILTER_VALIDATE_URL) === false || ! str_starts_with(strtolower($url), 'https://')) {
+                $this->add($id, __('Escribe una URL completa con https://.'));
+            } elseif (($problem = SafeUrl::problem($url)) !== null) {
+                $this->add($id, $problem);
+            }
         }
     }
 

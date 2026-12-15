@@ -514,9 +514,11 @@ it('reviews y badges: forma de la lista, medios e insignias', function () {
 it('/v1/s/config dice qué módulos pinta el plugin', function () {
     $config = $this->signedJson('GET', '/v1/s/config', $this->site, $this->secret)->assertOk();
     // 0.56.0 (C1): `points_checkout` (hay recompensas que no son saldo) y `affiliate_codes` (algún afiliado da códigos únicos); `product_qa` (preguntas de la ficha).
-    expect($config->json('onsite'))->toBe(['loyalty' => true, 'wallet' => true, 'product_watch' => true, 'reco_product' => false, 'reco_cart' => false, 'points_checkout' => true, 'affiliate_codes' => false, 'product_qa' => true]);
+    // 0.57.0: `push` (los avisos del navegador, apagados de fábrica) y, en la raíz, `push` null mientras estén apagados.
+    expect($config->json('onsite'))->toBe(['loyalty' => true, 'wallet' => true, 'product_watch' => true, 'reco_product' => false, 'reco_cart' => false, 'points_checkout' => true, 'affiliate_codes' => false, 'product_qa' => true, 'push' => false])
+        ->and($config->json())->toHaveKey('push')->and($config->json('push'))->toBeNull();
     $this->commerceRun(fn () => LoyaltyProgram::query()->update(['status' => 'paused']));
-    expect($this->signedJson('GET', '/v1/s/config', $this->site, $this->secret)->json('onsite'))->toBe(['loyalty' => false, 'wallet' => false, 'product_watch' => true, 'reco_product' => false, 'reco_cart' => false, 'points_checkout' => false, 'affiliate_codes' => false, 'product_qa' => true]);
+    expect($this->signedJson('GET', '/v1/s/config', $this->site, $this->secret)->json('onsite'))->toBe(['loyalty' => false, 'wallet' => false, 'product_watch' => true, 'reco_product' => false, 'reco_cart' => false, 'points_checkout' => false, 'affiliate_codes' => false, 'product_qa' => true, 'push' => false]);
 
     // 0.34.0 (W8): las recomendaciones solas en la ficha y en el carrito, si el bloque de cada lugar está encendido.
     $this->commerceRun(fn () => CommerceSettings::query()->updateOrCreate(['workspace_id' => $this->ws->id], [

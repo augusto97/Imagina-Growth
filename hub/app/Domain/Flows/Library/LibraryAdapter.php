@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace App\Domain\Flows\Library;
 
+use App\Domain\Flows\Graph\NodeTypes;
 use App\Domain\Messaging\Channels\DriverRegistry;
 use App\Domain\Messaging\Enums\MessageKind;
+use App\Domain\Messaging\Push\ShopperPush;
 use App\Domain\Templates\Library\TemplateLibrary;
+use App\Domain\Workspaces\Models\Workspace;
 use Illuminate\Support\Facades\DB;
 use Throwable;
 
@@ -28,6 +31,9 @@ use Throwable;
  *   pago pendiente, contraentrega) siguen saliendo por ese WhatsApp.
  * - Las plantillas que faltan y existen en la biblioteca de M08 se instalan
  *   (`TemplateLibrary::install` es idempotente).
+ * - Con los avisos del navegador encendidos (0.57.0, `hasPush`), el carrito y el
+ *   pago abandonados (`PUSH_FLOWS`) suman al principio un `send_push` que lleva
+ *   al carrito. Los flujos ya instalados no cambian.
  */
 final class LibraryAdapter
 {
@@ -35,10 +41,13 @@ final class LibraryAdapter
      * @param  array<string, mixed>  $definition
      * @return array<string, mixed>
      */
-    public static function forWorkspace(array $definition, string $workspaceId, ?bool $hasWhatsapp = null, ?bool $hasEmail = null, ?bool $whatsappMarketing = null): array
+    public static function forWorkspace(array $definition, string $workspaceId, ?bool $hasWhatsapp = null, ?bool $hasEmail = null, ?bool $whatsappMarketing = null, ?bool $hasPush = null): array
     {
         if (! is_array($definition['graph'] ?? null)) {
             return $definition;
+        }
+        if (isset(self::PUSH_FLOWS[$definition['key'] ?? '']) && ($hasPush ?? self::hasPush($workspaceId))) {
+            $definition = self::withPush($definition);
         }
         if (! ($hasWhatsapp ?? self::hasWhatsapp($workspaceId))) {
             $definition['graph'] = self::withoutWhatsapp($definition['graph']);
@@ -51,6 +60,71 @@ final class LibraryAdapter
         if (self::writesByWhatsapp($definition['graph']) && ! ($hasEmail ?? self::hasEmail($workspaceId))) {
             $definition['graph'] = self::withoutEmail($definition['graph']);
         }
+
+        return $definition;
+    }
+
+    /**
+     * Los flujos que suman un aviso del navegador al principio (0.57.0): el paso después del que va y su rama.
+     *
+     * @var array<string, array{after: string, branch: string|null}>
+     */
+    public const PUSH_FLOWS = [
+        'abandoned_cart' => ['after' => 'w1', 'branch' => null],
+        'abandoned_checkout' => ['after' => 'we', 'branch' => 'timeout'],
+    ];
+
+    /** ¿El espacio de trabajo tiene los avisos del navegador encendidos y una tienda donde se puedan usar? */
+    public static function hasPush(string $workspaceId): bool
+    {
+        $workspace = Workspace::query()->find($workspaceId);
+
+        return $workspace !== null && ShopperPush::settings($workspace)['enabled'] && ShopperPush::unavailableReason($workspace) === null;
+    }
+
+    /**
+     * El flujo con el aviso del navegador (`push1`) en su lugar de `PUSH_FLOWS`: «¿Olvidaste algo?» con el enlace al
+     * carrito. Sin suscripción el paso sigue sin frenar el flujo (`SendPushHandler`).
+     *
+     * @param  array<string, mixed>  $definition
+     * @return array<string, mixed>
+     */
+    public static function withPush(array $definition): array
+    {
+        $spot = self::PUSH_FLOWS[$definition['key'] ?? ''] ?? null;
+        $graph = is_array($definition['graph'] ?? null) ? $definition['graph'] : null;
+        if ($spot === null || $graph === null) {
+            return $definition;
+        }
+        /** @var list<array<string, mixed>> $nodes */
+        $nodes = array_values((array) ($graph['nodes'] ?? []));
+        /** @var list<array{from: string, to: string, branch?: string}> $edges */
+        $edges = array_values((array) ($graph['edges'] ?? []));
+        foreach ($nodes as $node) {
+            if (($node['type'] ?? null) === NodeTypes::SEND_PUSH) {
+                return $definition;
+            }
+        }
+        $found = false;
+        $rewired = [];
+        foreach ($edges as $edge) {
+            if (! $found && $edge['from'] === $spot['after'] && ($edge['branch'] ?? null) === $spot['branch']) {
+                $rewired[] = ['from' => 'push1', 'to' => $edge['to']];
+                $edge = ['from' => $edge['from'], 'to' => 'push1'] + (isset($edge['branch']) ? ['branch' => $edge['branch']] : []);
+                $found = true;
+            }
+            $rewired[] = $edge;
+        }
+        if (! $found) {
+            return $definition;
+        }
+        $edges = $rewired;
+        $nodes[] = ['id' => 'push1', 'type' => NodeTypes::SEND_PUSH, 'config' => [
+            'title' => __('¿Olvidaste algo?'),
+            'body' => __('Tu carrito te espera en {{ tienda.nombre }}.'),
+            'link' => 'cart',
+        ]];
+        $definition['graph'] = ['nodes' => LibraryGraph::layout($nodes, $edges), 'edges' => $edges];
 
         return $definition;
     }

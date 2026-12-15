@@ -1,5 +1,6 @@
 import type { TFunction } from 'i18next';
 import { describe as describeSegment } from '@/features/segments/humanize';
+import { pushNodeConfig, pushNodeProblems } from '@/features/onsite/push/push';
 import type { Group } from '@/features/segments/types';
 import { branchLabel, eventLabel, summarize } from '../catalog';
 import type { FlowOptions, Goal, GraphNode, Trigger } from '../types';
@@ -76,6 +77,12 @@ export function describeNode(t: TFunction, node: GraphNode, ctx: DescribeContext
             const template = stepTemplate(node, ctx.options?.templates);
             const message = template ? messageExcerpt(t, template.channel === 'email' ? (template.subject ?? template.preview) : template.preview) : null;
             return { ...base(summarize(t, node, ctx.options), missing, missing ? [] : [t(`flows.canvas.details.kind.${kind}`, { defaultValue: t(`flows.kinds.${kind}`) })]), message };
+        }
+        case 'send_push': {
+            // El aviso del navegador: el título en el resumen, el texto como mensaje y a dónde lleva.
+            const cfg = pushNodeConfig(c);
+            const incomplete = pushNodeProblems(c).length > 0;
+            return { ...base(summarize(t, node, ctx.options), incomplete, [t(`flows.pushNode.goes.${cfg.link}`)]), message: messageExcerpt(t, cfg.body) };
         }
         case 'wait':
             if (c.mode === 'until_date') {

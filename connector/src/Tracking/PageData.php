@@ -117,6 +117,10 @@ final class PageData {
 			$cfg['widgetsUrl'] = (string) $trk['wu'];
 			$cfg['widgetsJs']  = $asset( 'igr-widgets.js' );
 		}
+		// 0.1.20: dónde está el service worker de los avisos del navegador (igr-push.js lo registra con scope `/igr-push/`).
+		if ( ! empty( $trk['ons']['ps'] ) ) {
+			$cfg['pushSw'] = home_url( '/?' . PushWorker::QUERY . '=1' );
+		}
 		// El programa de puntos fuera de Mi cuenta (0.30.0, W6): dónde está la cuenta y cómo pedir el token.
 		$account = Account::page_config();
 		if ( null !== $account ) {

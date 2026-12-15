@@ -14,6 +14,7 @@ use App\Domain\Contacts\Models\ContactIdentity;
 use App\Domain\Contacts\Support\ContactFieldValues;
 use App\Domain\Intelligence\Predictions\Models\PredictionRun;
 use App\Domain\Intelligence\Predictions\Support\Reliability;
+use App\Domain\Messaging\Push\ShopperPush;
 use App\Domain\Privacy\Actions\ExportContactData;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Workspaces\Models\Workspace;
@@ -134,6 +135,8 @@ final class ProfileQuery
                 'price_band' => $contact->getAttribute('price_band'),
             ],
             'consents' => $consents,
+            // «Avisos del navegador» (0.57.0): cuántas suscripciones activas y de qué navegador, sin endpoints.
+            'push' => ShopperPush::summary($contact),
             'stats' => [
                 'orders_count' => $ordersCount,
                 'revenue_total_ws' => (string) $contact->getAttribute('revenue_total_ws'),

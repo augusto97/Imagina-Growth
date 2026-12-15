@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain\Strategies\Blocks;
 
+use App\Domain\Messaging\Push\ShopperPush;
+use App\Domain\Onsite\Support\WidgetsCache;
 use App\Domain\Recommendations\Models\CommerceSettings;
 use App\Domain\Strategies\Support\Previews;
 use App\Domain\Strategies\Support\StrategyContext;
@@ -33,7 +35,7 @@ final class ProductWatchesBlock implements StrategyBlock
             return BlockState::off('en-el-sitio/avisos');
         }
 
-        return BlockState::on('en-el-sitio/avisos', array_values(array_filter([$ctx->channelProblem($settings['channels'])])));
+        return BlockState::on('en-el-sitio/avisos', array_values(array_filter([self::channelProblem($ctx, $settings['channels'])])));
     }
 
     public function activate(StrategyContext $ctx, array $options, ?string $userId): array
@@ -55,6 +57,27 @@ final class ProductWatchesBlock implements StrategyBlock
         return ['kind' => 'messages', 'messages' => [Previews::email($ctx, 'back_in_stock')]];
     }
 
+    /**
+     * El problema de los canales del «avísame». El navegador (0.57.0) no tiene una cuenta que conectar: sirve si el push
+     * está encendido en «Avisos del navegador», aunque no haya WhatsApp, correo ni SMS.
+     *
+     * @param  list<string>  $channels
+     */
+    public static function channelProblem(StrategyContext $ctx, array $channels): ?string
+    {
+        $others = array_values(array_diff($channels, ['push']));
+        $problem = $ctx->channelProblem($others);
+        if (! in_array('push', $channels, true)) {
+            return $problem;
+        }
+        $pushOn = $ctx->remember('push_on', fn (): bool => ShopperPush::settings($ctx->workspace)['enabled']);
+        if ($pushOn) {
+            return $problem === 'no_channel' ? null : $problem;
+        }
+
+        return $others === [] ? 'no_channel' : $problem;
+    }
+
     private function settings(StrategyContext $ctx): CommerceSettings
     {
         return $ctx->remember('commerce_settings', fn () => CommerceSettings::current());
@@ -67,8 +90,9 @@ final class ProductWatchesBlock implements StrategyBlock
         if ($current['enabled'] === $enabled && is_array($model->watches) && array_key_exists('enabled', $model->watches)) {
             return;
         }
-        $model->watches = ['enabled' => $enabled, 'channels' => $current['channels'], 'templates' => $current['templates']];
+        $model->watches = ['enabled' => $enabled, 'channels' => $current['channels'], 'templates' => $current['templates'], 'push_set' => true];
         $model->save();
+        WidgetsCache::bump($ctx->id());
         app(RecordAuditLog::class)->handle('onsite_commerce.watches_updated', $model, ['enabled' => $enabled, 'channels' => $current['channels']], $ctx->id(), null, $userId);
     }
 }

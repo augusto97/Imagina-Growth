@@ -42,6 +42,9 @@ describe('etiquetas del perfil 360', () => {
         expect(consentSource('checkout')).toEqual({ key: 'contacts.privacy.sources.checkout', values: {} });
         expect(consentSource('form:cf7:12')).toEqual({ key: 'contacts.privacy.sources.form', values: { plugin: 'cf7', id: '12' } });
         expect(consentSource('raro')).toEqual({ key: 'contacts.privacy.sources.other', values: { source: 'raro' } });
+        expect(consentSource('push:watch')).toEqual({ key: 'contacts.privacy.sources.push.watch', values: {} });
+        expect(consentSource('push:off')).toEqual({ key: 'contacts.privacy.sources.push.off', values: {} });
+        expect(consentSource('push:raro')).toEqual({ key: 'contacts.privacy.sources.other', values: { source: 'push:raro' } });
         expect(consentSource(null)).toBeNull();
     });
 

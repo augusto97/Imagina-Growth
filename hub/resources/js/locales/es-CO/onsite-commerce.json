@@ -18,7 +18,8 @@
         "channel": {
             "whatsapp": "WhatsApp",
             "email": "Correo",
-            "sms": "SMS"
+            "sms": "SMS",
+            "push": "Navegador"
         },
         "picker": {
             "placeholder": "Busca por nombre, SKU o ID",
@@ -217,7 +218,8 @@
                 "empty": "No hay suscripciones con estos filtros.",
                 "cancel": "Cancelar",
                 "notifiedAt": "Avisado el {{date}}",
-                "retry": "{{why}}. Se reintenta el {{date}}"
+                "retry": "{{why}}. Se reintenta el {{date}}",
+                "browserOnly": "Solo en el navegador"
             },
             "settings": {
                 "title": "Ajustes de los avisos",
@@ -228,7 +230,28 @@
                 "templateFor": "Plantilla de {{kind}} por {{channel}}",
                 "library": "La de la biblioteca",
                 "none": "Elige una plantilla",
-                "whatsappNote": "Para WhatsApp elige una plantilla aprobada por Meta. Si un canal no tiene plantilla, se usa el siguiente que la persona haya autorizado."
+                "whatsappNote": "Para WhatsApp elige una plantilla aprobada por Meta. Si un canal no tiene plantilla, se usa el siguiente que la persona haya autorizado.",
+                "pushOff": "Para avisar también en el navegador de quien lo pida, enciende los avisos del navegador.",
+                "pushOffLink": "Abrir avisos del navegador",
+                "push": {
+                    "title": "Aviso del navegador",
+                    "help": "Lo recibe quien tocó «Avísame en este navegador», en la pantalla de su celular o su computadora. Al tocarlo, abre el producto. Sigue las mismas reglas: horario legal y como mucho 1 aviso al día y 3 a la semana por persona.",
+                    "kind": "Tipo de aviso",
+                    "fieldTitle": "Título",
+                    "fieldBody": "Texto",
+                    "variables": "Puedes usar {{product}}, {{price}} y {{store}}.",
+                    "placeholder": {
+                        "back_in_stock": {
+                            "title": "Volvió: {{product}}",
+                            "body": "Ya puedes comprarlo otra vez."
+                        },
+                        "price_drop": {
+                            "title": "Bajó de precio: {{product}}",
+                            "body": "Ahora cuesta {{price}}."
+                        }
+                    },
+                    "saved": "Guardamos el texto del aviso del navegador."
+                }
             },
             "days_one": "{{count}} día",
             "days_other": "{{count}} días"

@@ -66,7 +66,7 @@ final class PublishFlow
         $data = $graph->toArray();
         foreach ($data['nodes'] as $i => $node) {
             $channel = NodeTypes::channelOf((string) $node['type']);
-            if ($channel === null) {
+            if ($channel === null || ! in_array($node['type'], NodeTypes::TEMPLATE_SENDS, true)) {
                 continue;
             }
             $id = TemplateRef::resolve($workspaceId, $channel, $node['config']['template_id'] ?? null, $node['config']['template_key'] ?? null);

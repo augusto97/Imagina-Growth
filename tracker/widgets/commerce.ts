@@ -10,14 +10,14 @@
 import { CART_CSS, addButton, addToCart, woo } from './lib/cart';
 import { storeCss } from './lib/color';
 import { CARDS_CSS, collapse, h, money, overlayHost, productCard, register, safeUrl, shadow, uid } from './lib/dom';
-import type { ConsentText, Ctx, Product } from './lib/types';
+import type { ConsentText, Ctx, IgrPush, Product } from './lib/types';
 
 const CSS =
     CARDS_CSS +
     CART_CSS +
     '.bs{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end}.bs .f{flex:1 1 220px}.l{display:block;font-weight:600;font-size:14px;margin-bottom:4px}' +
     // `[hidden]`: la casilla sin texto del canal (`.ck` es flex y si no, se vería vacía).
-    '.ck{display:flex;gap:8px;align-items:flex-start;font-size:13px;margin:8px 0 0}.ck input{margin-top:3px}.ok{color:#047857;font-weight:600}[hidden]{display:none!important}' +
+    '.ck{display:flex;gap:8px;align-items:flex-start;font-size:13px;margin:8px 0 0}.pw{margin-top:8px}.ck input{margin-top:3px}.ok{color:#047857;font-weight:600}[hidden]{display:none!important}' +
     '.pts{margin:6px 0;color:#92400e;font-weight:600}.pts:before{content:"★ ";color:#b45309}' +
     '.bn{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:center;padding:12px 16px;border-radius:10px;background:var(--a);color:var(--at)}.bn p{margin:0}' +
     '.bn a{color:inherit;font-weight:700}.bn.vip{background:#111827;color:#fff}.bn.warning{background:#b45309;color:#fff}.bn.info{background:#1e40af;color:#fff}.bn.success{background:#047857;color:#fff}' +
@@ -179,6 +179,27 @@ export function bis(host: HTMLElement | null, x: Ctx, ctx: Record<string, unknow
     const alert = h('p', { class: 'e', role: 'alert' });
     const send = h('button', { type: 'submit' }, 'Avisarme');
     const form = h('form', { id: fid, hidden: true, novalidate: true }, h('div', { class: 'bs' }, h('div', { class: 'f' }, h('label', { class: 'l', for: inId }, 'Tu correo o WhatsApp'), input), send), ck, alert);
+    const post = (b: Record<string, unknown>, btn: HTMLButtonElement): Promise<void> =>
+        x.post<{ ok?: boolean; message?: string }>('watch', { anonymous_id: x.aid(), product_id: pid, kind, consents: {}, ...b }).then((r) => {
+            btn.disabled = false;
+            if (r.status === 200) form.replaceWith(h('p', { class: 'ok', role: 'status' }, r.data.message || 'Te avisaremos.'));
+            else alert.textContent = r.data.message || (r.status === 429 ? 'Demasiados intentos. Espera un momento.' : 'No pudimos guardar tu aviso. Inténtalo de nuevo.');
+        });
+    // «Avísame en este navegador» (0.57.0, plugin 0.1.20): `igr-push.js` pide el permiso dentro del toque y suscribe;
+    // la vigilancia viaja con el `push_token` de la suscripción en lugar del correo o el WhatsApp.
+    const P = (window as unknown as { igrPush?: IgrPush }).igrPush;
+    if (P && P.available('watch')) {
+        const pb = h('button', { type: 'button', class: 's pw' }, 'Avísame en este navegador');
+        pb.addEventListener('click', () => {
+            pb.disabled = true;
+            void P.subscribe('watch', open.textContent + ': ' + pb.textContent).then((s) => {
+                if (s) return post({ push_token: s.token }, pb);
+                pb.disabled = false;
+                alert.textContent = 'No pudimos activar los avisos en este navegador. Déjanos tu correo o WhatsApp.';
+            });
+        });
+        form.insertBefore(pb, alert);
+    }
     open.addEventListener('click', () => {
         form.hidden = false;
         open.hidden = true;
@@ -198,13 +219,9 @@ export function bis(host: HTMLElement | null, x: Ctx, ctx: Record<string, unknow
         input.setAttribute('aria-invalid', 'false');
         send.disabled = true;
         const t = texts[ch];
-        const body: Record<string, unknown> = { anonymous_id: x.aid(), product_id: pid, kind, consents: t ? { [ch]: cb.checked } : {}, consent_version: t?.version };
+        const body: Record<string, unknown> = { consents: t ? { [ch]: cb.checked } : {}, consent_version: t?.version };
         body[ch === 'email' ? 'email' : 'phone'] = v.slice(0, 200);
-        void x.post<{ ok?: boolean; message?: string }>('watch', body).then((r) => {
-            send.disabled = false;
-            if (r.status === 200) form.replaceWith(h('p', { class: 'ok', role: 'status' }, r.data.message || 'Te avisaremos.'));
-            else alert.textContent = r.data.message || (r.status === 429 ? 'Demasiados intentos. Espera un momento.' : 'No pudimos guardar tu aviso. Inténtalo de nuevo.');
-        });
+        void post(body, send);
     });
     root.append(open, form);
 }

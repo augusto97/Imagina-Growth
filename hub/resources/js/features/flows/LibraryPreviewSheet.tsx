@@ -7,6 +7,8 @@ import { ErrorState } from '@/components/ui/misc';
 import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
+import { NotificationPreviewPanel } from '@/features/onsite/push/PushPreview';
+import { pushNodeConfig } from '@/features/onsite/push/push';
 import { EmailMock, PhoneMock, SmsBubble, WaBubble } from '@/features/templates/editor/MessageMock';
 import { useFlowOptions, useLibraryFlowPreview } from './api';
 import { eventLabel, templateKeyName, triggerText } from './catalog';
@@ -35,6 +37,7 @@ export function LibraryPreviewSheet({ flow, onClose }: { flow: LibraryFlow | nul
               templates: [
                   ...options.data.templates,
                   ...(data?.messages ?? [])
+                      .flatMap((m) => (m.channel === 'push' ? [] : [{ ...m, channel: m.channel }]))
                       .filter((m) => m.name !== null && !options.data.templates.some((tpl) => tpl.library_key === m.template_key))
                       .map((m) => ({ id: `lib:${m.template_key}`, name: m.name ?? templateKeyName(t, m.template_key), channel: m.channel, category: m.kind, library_key: m.template_key, status: 'ready' })),
               ],
@@ -80,8 +83,10 @@ export function LibraryPreviewSheet({ flow, onClose }: { flow: LibraryFlow | nul
                                         goal={data.goal}
                                         issues={{}}
                                         renderExtra={(node: GraphNode) => {
+                                            // El aviso del navegador se ve con el título y el texto del paso (no tiene plantilla).
+                                            if (node.type === 'send_push') return <PushStepPreview config={node.config} />;
                                             const message = messages.get(node.id);
-                                            return message ? <MessagePreview message={message} business={workspace.name} /> : null;
+                                            return message && message.channel !== 'push' ? <MessagePreview message={message} business={workspace.name} /> : null;
                                         }}
                                     />
                                 </section>
@@ -138,6 +143,17 @@ function reentryText(t: ReturnType<typeof useTranslation>['t'], policy: ReentryP
         return t('flows.library.previewSheet.every', { count: policy.days ?? 30 });
     }
     return t(`flows.library.previewSheet.${policy.mode}`);
+}
+
+/** El aviso del navegador de un paso, con datos de ejemplo, como llega en Android o en la computadora. */
+function PushStepPreview({ config }: { config: Record<string, unknown> }) {
+    const cfg = pushNodeConfig(config);
+    if (cfg.title.trim() === '' && cfg.body.trim() === '') return null;
+    return (
+        <div className="igr:mt-2 igr:max-w-[340px]">
+            <NotificationPreviewPanel title={cfg.title} body={cfg.body} image={cfg.link === 'product'} />
+        </div>
+    );
 }
 
 /** El mensaje de un paso, como le llega a la persona (con datos de ejemplo). */

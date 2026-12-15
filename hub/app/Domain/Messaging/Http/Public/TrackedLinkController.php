@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Domain\Messaging\Http\Public;
 
+use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\Models\TrackedLink;
+use App\Domain\Messaging\Push\ShopperPush;
 use App\Domain\Messaging\Support\MessageEvents;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Tenancy\CurrentWorkspace;
@@ -42,6 +44,10 @@ final class TrackedLinkController
                 if ($message !== null && Cache::add('ws:'.$workspace->id.':click:'.$link->code, 1, 10)) {
                     if ($message->clicked_at === null) {
                         $message->forceFill(['clicked_at' => now()])->save();
+                    }
+                    // Un toque en un aviso del navegador (0.57.0): la suscripción lo anota (no hay `/push/clicked`).
+                    if ($message->channel === Channel::Push) {
+                        ShopperPush::clicked($message);
                     }
                     $events->emit($workspace, $message, 'message.clicked', ['url' => mb_substr($link->url, 0, 2000), 'link_code' => $link->code]);
                 }

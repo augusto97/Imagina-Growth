@@ -7,6 +7,10 @@ namespace App\Domain\Recommendations\Watches;
 use App\Domain\Consent\Models\ContactConsent;
 use App\Domain\Contacts\Actions\CaptureContact;
 use App\Domain\Contacts\Data\CaptureInput;
+use App\Domain\Contacts\Data\CaptureResult;
+use App\Domain\Contacts\Models\Contact;
+use App\Domain\Messaging\Push\Models\ShopperPushSubscription;
+use App\Domain\Messaging\Push\ShopperPush;
 use App\Domain\Recommendations\Models\CommerceSettings;
 use App\Domain\Recommendations\Models\ProductWatch;
 use App\Domain\Sites\Models\Site;
@@ -24,13 +28,17 @@ use Illuminate\Validation\ValidationException;
  * consentimiento del canal: la casilla marcada ahora o uno que ya tenía. El canal
  * se elige en este orden: WhatsApp, correo, SMS, entre los que tienen dirección y
  * consentimiento y el comercio tiene activos.
+ *
+ * Por el navegador (0.57.0): con `push_token` (el `token` de `POST /push/subscribe`) válido y del mismo sitio, la
+ * vigilancia queda en `push` con esa suscripción; `CaptureContact` solo se llama si además dejó correo o teléfono, y el
+ * contacto es ese, el de la suscripción o ninguno.
  */
 final class SubscribeToProduct
 {
     public function __construct(private readonly CaptureContact $capture, private readonly HubEvents $events) {}
 
     /**
-     * @param  array{product_id: string, kind: string, email?: string|null, phone?: string|null, consents?: array<string, bool>, anonymous_id?: string|null, page_url?: string|null, first_name?: string|null}  $input
+     * @param  array{product_id: string, kind: string, email?: string|null, phone?: string|null, consents?: array<string, bool>, anonymous_id?: string|null, page_url?: string|null, first_name?: string|null, push_token?: string|null}  $input
      * @return array{watch: ProductWatch|null, created: bool, available: bool}
      */
     public function handle(Workspace $workspace, Site $site, array $input, ?string $ip, ?string $userAgent): array
@@ -38,6 +46,13 @@ final class SubscribeToProduct
         $settings = CommerceSettings::current()->watchSettings();
         if (! $settings['enabled']) {
             throw ValidationException::withMessages(['product_id' => __('Los avisos de producto no están activos en esta tienda.')]);
+        }
+        $push = null;
+        if (($input['push_token'] ?? null) !== null) {
+            $push = ShopperPush::fromToken($site, $input['push_token']);
+            if ($push === null || ! in_array('push', $settings['channels'], true) || ! ShopperPush::enabledFor($site, $workspace)) {
+                throw ValidationException::withMessages(['push_token' => __('No pudimos activar los avisos en este navegador. Vuelve a intentarlo.')]);
+            }
         }
         $kind = $input['kind'];
         $product = DB::table('products')->where('workspace_id', $workspace->id)->where('site_id', $site->id)
@@ -49,23 +64,17 @@ final class SubscribeToProduct
             return ['watch' => null, 'created' => false, 'available' => true];
         }
 
+        if ($push !== null) {
+            return $this->byPush($workspace, $site, $push, $product, $kind, $input, $ip, $userAgent);
+        }
+
         $consents = [];
         foreach ((array) ($input['consents'] ?? []) as $channel => $checked) {
             if (in_array($channel, ['email', 'whatsapp', 'sms'], true)) {
                 $consents[$channel] = $checked === true;
             }
         }
-        $result = $this->capture->handle($workspace, $site, new CaptureInput(
-            source: 'watch:'.mb_substr((string) $product->external_id, 0, 40),
-            email: $input['email'] ?? null,
-            phone: $input['phone'] ?? null,
-            firstName: $input['first_name'] ?? null,
-            anonymousId: $input['anonymous_id'] ?? null,
-            consents: $consents,
-            pageUrl: $input['page_url'] ?? null,
-            ip: $ip,
-            userAgent: $userAgent,
-        ));
+        $result = $this->captureContact($workspace, $site, $product, $input, $consents, $ip, $userAgent);
         $contact = $result->contact;
 
         $channel = null;
@@ -119,5 +128,78 @@ final class SubscribeToProduct
         ], fn ($v) => $v !== null), $contact->id, $site, null, null, $input['anonymous_id'] ?? null);
 
         return ['watch' => $watch, 'created' => true, 'available' => false];
+    }
+
+    /**
+     * @param  array{product_id: string, kind: string, email?: string|null, phone?: string|null, consents?: array<string, bool>, anonymous_id?: string|null, page_url?: string|null, first_name?: string|null, push_token?: string|null}  $input
+     * @return array{watch: ProductWatch|null, created: bool, available: bool}
+     */
+    private function byPush(Workspace $workspace, Site $site, ShopperPushSubscription $push, \stdClass $product, string $kind, array $input, ?string $ip, ?string $userAgent): array
+    {
+        $contactId = null;
+        if (($input['email'] ?? null) !== null || ($input['phone'] ?? null) !== null) {
+            $consents = [];
+            foreach ((array) ($input['consents'] ?? []) as $channel => $checked) {
+                if (in_array($channel, ['email', 'whatsapp', 'sms'], true)) {
+                    $consents[$channel] = $checked === true;
+                }
+            }
+            $contactId = $this->captureContact($workspace, $site, $product, $input, $consents, $ip, $userAgent)->contact->id;
+        }
+        if ($contactId === null && $push->contact_id !== null) {
+            $owner = Contact::query()->withoutGlobalScopes()->where('workspace_id', $workspace->id)->whereKey($push->contact_id)->whereNull('merged_into_id')->first(['id']);
+            $contactId = $owner?->id;
+        }
+
+        $existing = ProductWatch::query()->where('site_id', $site->id)->where('push_subscription_id', $push->id)
+            ->where('external_product_id', (string) $product->external_id)->where('kind', $kind)->where('status', ProductWatch::ACTIVE)->first();
+        if ($existing !== null) {
+            if ($existing->contact_id === null && $contactId !== null) {
+                $existing->forceFill(['contact_id' => $contactId])->save();
+            }
+
+            return ['watch' => $existing, 'created' => false, 'available' => false];
+        }
+
+        $price = number_format((float) $product->price, 2, '.', '');
+        $watch = ProductWatch::query()->create([
+            'workspace_id' => $workspace->id,
+            'site_id' => $site->id,
+            'contact_id' => $contactId,
+            'push_subscription_id' => $push->id,
+            'external_product_id' => (string) $product->external_id,
+            'kind' => $kind,
+            'threshold' => $kind === 'price_drop' ? $price : null,
+            'price_at_subscribe' => $price,
+            'channel' => 'push',
+        ]);
+        $this->events->emit($workspace, 'product_watch.created', array_filter([
+            'watch_id' => $watch->publicId(),
+            'product_id' => (string) $product->external_id,
+            'kind' => $kind,
+            'price' => $price,
+            'threshold' => $kind === 'price_drop' ? $price : null,
+        ], fn ($v) => $v !== null), $contactId, $site, null, null, $input['anonymous_id'] ?? $push->anonymous_id);
+
+        return ['watch' => $watch, 'created' => true, 'available' => false];
+    }
+
+    /**
+     * @param  array{product_id: string, kind: string, email?: string|null, phone?: string|null, consents?: array<string, bool>, anonymous_id?: string|null, page_url?: string|null, first_name?: string|null, push_token?: string|null}  $input
+     * @param  array<string, bool>  $consents
+     */
+    private function captureContact(Workspace $workspace, Site $site, \stdClass $product, array $input, array $consents, ?string $ip, ?string $userAgent): CaptureResult
+    {
+        return $this->capture->handle($workspace, $site, new CaptureInput(
+            source: 'watch:'.mb_substr((string) $product->external_id, 0, 40),
+            email: $input['email'] ?? null,
+            phone: $input['phone'] ?? null,
+            firstName: $input['first_name'] ?? null,
+            anonymousId: $input['anonymous_id'] ?? null,
+            consents: $consents,
+            pageUrl: $input['page_url'] ?? null,
+            ip: $ip,
+            userAgent: $userAgent,
+        ));
     }
 }

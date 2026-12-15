@@ -101,7 +101,7 @@ final class LibraryCatalog
     }
 
     /**
-     * Los canales que usan sus envíos (WhatsApp, correo o SMS), en el orden en que aparecen.
+     * Los canales que usan sus envíos (WhatsApp, correo, SMS o el aviso del navegador, 0.57.0), en el orden en que aparecen.
      *
      * @param  array<string, mixed>|null  $graph
      * @return list<string>
@@ -115,6 +115,7 @@ final class LibraryCatalog
                 'send_whatsapp' => ['whatsapp'],
                 'send_email' => ['email'],
                 'send_sms' => ['sms'],
+                'send_push' => ['push'],
                 // El seguimiento con IA y «reactivar» prueban sus canales en orden.
                 'lead_followup', 'ai_reactivate' => array_values(array_filter((array) ($node['config']['channels'] ?? []), 'is_string')),
                 default => [],
@@ -136,6 +137,6 @@ final class LibraryCatalog
      */
     public static function messages(?array $graph): int
     {
-        return count(array_filter((array) ($graph['nodes'] ?? []), fn ($n) => in_array($n['type'] ?? null, ['send_whatsapp', 'send_email', 'send_sms', 'lead_followup', 'ai_reactivate'], true)));
+        return count(array_filter((array) ($graph['nodes'] ?? []), fn ($n) => in_array($n['type'] ?? null, ['send_whatsapp', 'send_email', 'send_sms', 'send_push', 'lead_followup', 'ai_reactivate'], true)));
     }
 }

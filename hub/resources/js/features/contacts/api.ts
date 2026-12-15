@@ -2,6 +2,7 @@ import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClie
 import { wsPath } from '@/api/queries';
 import type { Paginated } from '@/api/types';
 import { ApiError, api, ensureCsrf, toApiError } from '@/lib/api';
+import type { ContactPush } from '@/features/onsite/push/push';
 import type { Relationship } from './relationship';
 import type { ProfileField } from './fields';
 
@@ -165,6 +166,8 @@ export interface ContactProfile {
     currency: string;
     /** Su conversación más reciente de la bandeja (el botón «Escribir» la abre). */
     conversation?: { id: string; channel: string; last_message_at: string | null } | null;
+    /** Los avisos del navegador que aceptó en la tienda (0.57.0); un hub de antes no lo manda. */
+    push?: ContactPush;
 }
 
 export interface TimelineEvent {

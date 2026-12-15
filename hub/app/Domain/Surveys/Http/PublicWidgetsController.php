@@ -6,6 +6,7 @@ namespace App\Domain\Surveys\Http;
 
 use App\Domain\Identity\SiteToken;
 use App\Domain\Loyalty\Support\Storefront;
+use App\Domain\Messaging\Push\ShopperPush;
 use App\Domain\Onsite\Models\OnsiteWidget;
 use App\Domain\Onsite\Support\PublicSite;
 use App\Domain\Onsite\Support\PublicWidgetConfig;
@@ -78,9 +79,11 @@ final class PublicWidgetsController
 
             // Textos legales vigentes para los formularios que no son widgets («avísame»), el color de la marca para los
             // espacios de la tienda (W2, StoreTheme), el botón de recompensas (W6, Storefront) y la invitación a referir en
-            // la página de gracias (W7, ThanksInvite), estos tres si los hay.
+            // la página de gracias (W7, ThanksInvite) y los avisos del navegador (0.57.0, ShopperPush: la llave del sitio,
+            // dónde preguntar y los textos de la tarjeta, con el plugin 0.1.20), estos cuatro si los hay.
             return ['widgets' => $widgets, 'consents' => $onsite->legalConsents($workspace)]
-                + array_filter(['theme' => StoreTheme::for($workspace), 'rewards' => Storefront::launcher(), 'referral' => $referral]);
+                + array_filter(['theme' => StoreTheme::for($workspace), 'rewards' => Storefront::launcher(), 'referral' => $referral,
+                    'push' => ShopperPush::widget($site, $workspace)]);
         }));
 
         return response()->json($payload)

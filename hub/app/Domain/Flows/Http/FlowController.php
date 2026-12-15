@@ -12,6 +12,7 @@ use App\Domain\Flows\Actions\PublishFlow;
 use App\Domain\Flows\Actions\SaveFlow;
 use App\Domain\Flows\Actions\StartTestRun;
 use App\Domain\Flows\Console\DateTriggersCommand;
+use App\Domain\Flows\Engine\Handlers\SendPushHandler;
 use App\Domain\Flows\Graph\NodeTypes;
 use App\Domain\Flows\Library\FlowLibrary;
 use App\Domain\Flows\Library\LibraryAdapter;
@@ -30,6 +31,7 @@ use App\Domain\Flows\Support\TemplateRef;
 use App\Domain\Messaging\Channels\DriverRegistry;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Models\ChannelAccount;
+use App\Domain\Messaging\Push\PushPayload;
 use App\Domain\Segments\Models\Segment;
 use App\Domain\Services\Leads\Models\LeadPipeline;
 use App\Domain\Services\Leads\Support\LeadDefaults;
@@ -309,9 +311,10 @@ final class FlowController
 
         $hasWhatsapp = LibraryAdapter::hasWhatsapp($workspaceId);
         $hasEmail = LibraryAdapter::hasEmail($workspaceId);
+        $hasPush = LibraryAdapter::hasPush($workspaceId);
 
-        return response()->json(['data' => array_map(function (array $f) use ($existing, $created, $workspaceId, $hasWhatsapp, $hasEmail, $vertical) {
-            $f = LibraryAdapter::forWorkspace($f, $workspaceId, $hasWhatsapp, $hasEmail);
+        return response()->json(['data' => array_map(function (array $f) use ($existing, $created, $workspaceId, $hasWhatsapp, $hasEmail, $hasPush, $vertical) {
+            $f = LibraryAdapter::forWorkspace($f, $workspaceId, $hasWhatsapp, $hasEmail, null, $hasPush);
             $graph = is_array($f['graph']) ? $f['graph'] : null;
             $keys = $graph !== null ? LibraryAdapter::templateKeys($graph) : [];
 
@@ -382,7 +385,12 @@ final class FlowController
             if ($type === NodeTypes::TRIGGER) {
                 continue;
             }
-            $nodes[] = ['type' => $type, 'category' => $meta['category'], 'phase' => null, 'branches' => $meta['branches'] === 'dynamic' ? 'dynamic' : $meta['branches']];
+            $node = ['type' => $type, 'category' => $meta['category'], 'phase' => null, 'branches' => $meta['branches'] === 'dynamic' ? 'dynamic' : $meta['branches']];
+            if ($type === NodeTypes::SEND_PUSH) {
+                // «Aviso del navegador» (0.57.0): los topes del título y el texto y a dónde puede llevar.
+                $node += ['limits' => ['title' => PushPayload::TITLE_MAX, 'body' => PushPayload::BODY_MAX], 'links' => SendPushHandler::LINKS];
+            }
+            $nodes[] = $node;
         }
 
         return response()->json([

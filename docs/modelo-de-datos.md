@@ -701,6 +701,44 @@ los incluyen (los ligados a la persona y los del mismo `author_id` en esas cuent
 mensajes. En `channel_accounts.config`: `comments.subscribed_at` (desde cuándo llegan) y nada de las preguntas
 sugeridas, que viven en Meta.
 
+### Avisos del navegador a compradores (0.57.0)
+
+Migraciones `2027_06_15_570100_create_shopper_push_subscriptions` y `2027_06_15_570110_add_push_to_product_watches`
+(`modulos.md` M07, M09 y M16; `cumplimiento.md` §10.8). No es la tabla `push_subscriptions` de la bandeja (los avisos de
+la PWA a los asesores): esta es de los compradores de la tienda.
+
+| Tabla | Columna | Para qué |
+|---|---|---|
+| `shopper_push_subscriptions` (nueva, ID `sps_…`, `BelongsToWorkspace`) | `site_id`, `contact_id?`, `anonymous_id?` | Una suscripción por navegador y sitio. `anonymous_id` es el `aid` del tracker; `contact_id` se liga cuando ese navegador ya es de alguien (al suscribirse o después, por la identidad) |
+| | `endpoint` (text, **cifrado**) y `endpoint_hash` (char 64) | La dirección del servicio de push del navegador; el hash es su HMAC con la clave de la app, para encontrarla sin descifrar. Único (`site_id`, `endpoint_hash`). Solo se aceptan los servicios de `PushEndpoint::HOSTS` (Google, Mozilla, Microsoft y Apple), con https |
+| | `keys` (text, **cifrado**) | `{p256dh, auth}` del navegador, para cifrar cada aviso (aes128gcm) |
+| | `browser`, `platform` | La familia del navegador (`chrome`, `edge`, `firefox`, `samsung`, `opera`, `other`) y del sistema (`android`, `windows`, `mac`, `linux`, `other`). El user agent no se guarda |
+| | `source` | Dónde dio el permiso: `cart`, `watch` o `prompt` |
+| | `consent` (json) | La prueba del permiso: `{text, page_url, granted_at}` (el texto mostrado, la página sin consulta y la fecha) |
+| | `status`, `ended_at?` | `active`, `expired` (el servicio respondió 404 o 410) o `unsubscribed` («No quiero más avisos» o el `/push/off` del navegador). Una baja no vuelve sola a `active` |
+| | `last_sent_at?`, `last_clicked_at?`, `failures` | El último envío y el último clic (para el panel) y los fallos seguidos del servicio |
+| | Índices | (`workspace_id`, `contact_id`), (`workspace_id`, `anonymous_id`) y (`workspace_id`, `status`, `created_at`) |
+| `product_watches` | `contact_id` pasa a **opcional** | Un «Avísame» por el navegador puede no tener contacto: quien lo pidió no dejó correo ni WhatsApp |
+| | `push_subscription_id` (char 26, null), índice (`workspace_id`, `push_subscription_id`) | La suscripción por la que se avisa cuando `channel = push`. Si al avisar la suscripción ya venció o se dio de baja, la vigilancia se cancela |
+
+Sin migración:
+- La cuenta de cada sitio va en `channel_accounts`: `channel = push`, `provider = web_push`, `external_id` = el sitio,
+  `config` (cifrado) = `{vapid: {public, private}, subject, rate_limited_at?}`. Las llaves VAPID son propias de cada
+  sitio y se crean la primera vez que hacen falta; la privada nunca sale del hub ni va a un log. No aparece en Ajustes →
+  Canales.
+- `workspaces.settings.push` = `{enabled, ask: {cart, watch}, prompt: {title, body, accept, dismiss}}` (apagado de
+  fábrica; `ShopperPush::settings`).
+- `commerce_settings.watches`: `channels` admite `push`, `templates.<tipo>.push` = `{title, body}` y `push_set` (con los
+  ajustes de antes, sin `push_set`, `push` queda encendido; solo se usa si el sitio tiene los avisos prendidos).
+- `messages` con `channel = push`: `to` es el ID de la suscripción (`sps_…`), no un dato personal; `contact_id` puede ser
+  null (vigilancias sin contacto). El aviso que se mandó va en `payload.push` (`title`, `body`, `url` ya rastreada, `image?`,
+  `ttl`, `topic?`) y el texto en `payload.text`.
+- Consentimiento: `consent_events` y `contact_consents` con `channel = push`, `purpose = marketing`; fuentes `push:cart`,
+  `push:watch` y `push:prompt` (permiso) y `push:off` (baja).
+- Exportar, borrar y unir contactos incluyen las suscripciones (la exportación, sin el endpoint ni las llaves; el borrado,
+  también las de sus navegadores por `anonymous_id` y los «Avísame» que iban por ellas); la retención borra las vencidas o
+  dadas de baja a los 30 días de `ended_at` (`ShopperPush::RETENTION_DAYS`).
+
 ### Códigos únicos de afiliados y compras en el local (0.56.0)
 
 Migración `2027_06_01_560200_add_affiliate_unique_codes` (`modulos.md` M13 y M14).

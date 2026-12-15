@@ -80,13 +80,23 @@ export interface CatalogProduct {
 export type WatchKind = 'back_in_stock' | 'price_drop';
 export type WatchStatus = 'active' | 'notified' | 'cancelled';
 export type MessageChannel = 'whatsapp' | 'email' | 'sms';
+/** Los canales de «Avísame»: los de plantilla y, desde la 0.57.0, el navegador (`push`), que lleva su propio texto. */
+export type WatchChannel = MessageChannel | 'push';
+
+/** El texto del aviso del navegador de un tipo de «Avísame» (`templates.{kind}.push`, 0.57.0). */
+export interface WatchPushText {
+    title: string;
+    body: string;
+}
 
 export interface WatchSettings {
     enabled: boolean;
-    channels: MessageChannel[];
-    templates: Record<WatchKind, Record<MessageChannel, string | null>>;
+    channels: WatchChannel[];
+    templates: Record<WatchKind, Record<MessageChannel, string | null> & { push?: WatchPushText | null }>;
     library: Record<WatchKind, Partial<Record<MessageChannel, string>>>;
     available_templates: { id: string; name: string; channel: MessageChannel; category: string; library_key: string | null }[];
+    /** Si los avisos del navegador están encendidos y la tienda los puede usar (0.57.0). */
+    push_available?: boolean;
 }
 
 export interface WatchSummary {
@@ -108,13 +118,15 @@ export interface WatchSummary {
     top_products: { id: string; name: string | null; image: string | null; in_stock: boolean; price: string | null; back_in_stock: number; price_drop: number }[];
     sale_window_days: number;
     settings: WatchSettings;
+    /** El contrato de la 0.57.0 admite `push_available` junto a los ajustes o dentro de ellos. */
+    push_available?: boolean;
 }
 
 export interface WatchRow {
     id: string;
     kind: WatchKind;
     status: WatchStatus;
-    channel: MessageChannel;
+    channel: WatchChannel;
     product: { id: string; name: string | null; image: string | null; in_stock: boolean };
     contact: { id: string; name: string | null } | null;
     threshold: string | null;
@@ -338,10 +350,16 @@ export function useWatches(ws: string, filters: WatchFilters) {
     });
 }
 
+export interface WatchSettingsInput {
+    enabled?: boolean;
+    channels?: WatchChannel[];
+    templates?: Partial<Record<WatchKind, Partial<Record<MessageChannel, string | null>> & { push?: WatchPushText }>>;
+}
+
 export function useSaveWatchSettings(ws: string) {
     const qc = useQueryClient();
     return useMutation({
-        mutationFn: (input: { enabled?: boolean; channels?: MessageChannel[]; templates?: Partial<Record<WatchKind, Partial<Record<MessageChannel, string | null>>>> }) =>
+        mutationFn: (input: WatchSettingsInput) =>
             api.patch<{ settings: WatchSettings }>(`${base(ws)}/watches/settings`, input),
         onSuccess: () => qc.invalidateQueries({ queryKey: ['ws', ws, 'onsite-commerce', 'watches'] }),
     });

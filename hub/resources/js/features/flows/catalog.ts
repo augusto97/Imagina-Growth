@@ -24,9 +24,12 @@ import {
     Sparkles,
     Sunrise,
     Reply,
+    BellRing,
 } from 'lucide-react';
 import type { TFunction } from 'i18next';
 import { formatNumber } from '@/lib/format';
+import { PUSH_NODE_DEFAULTS } from '@/features/onsite/push/push';
+import { messageExcerpt } from './builder/messagePreview';
 import { AI_REACTIVATE_DEFAULTS, aiReactivateSummary } from './builder/nodes/AiReactivateConfig';
 import type { FlowOptions, GraphNode, Trigger } from './types';
 
@@ -66,6 +69,8 @@ export const NODE_META: Record<string, NodeMeta> = {
     send_whatsapp: { icon: MessageCircle, category: 'action', branches: [null, 'failed'], defaults: () => ({ template_id: null, kind: 'marketing' }) },
     send_email: { icon: Mail, category: 'action', branches: [null, 'failed'], defaults: () => ({ template_id: null, kind: 'marketing' }) },
     send_sms: { icon: MessageSquareText, category: 'action', branches: [null, 'failed'], defaults: () => ({ template_id: null, kind: 'marketing' }) },
+    // Aviso del navegador (0.57.0): sin suscripción el paso se salta y sigue por la salida normal; nunca falla el flujo.
+    send_push: { icon: BellRing, category: 'action', branches: [null], defaults: PUSH_NODE_DEFAULTS },
     coupon: { icon: Ticket, category: 'action', branches: [null, 'failed'], defaults: () => ({ kind: 'percent', amount: '10', expires_in_days: 7, prefix: 'IGR' }) },
     tag: { icon: Tag, category: 'action', branches: [null], defaults: () => ({ add: [], remove: [] }) },
     update_attribute: { icon: Pencil, category: 'action', branches: [null], defaults: () => ({ key: '', value: '' }) },
@@ -87,12 +92,12 @@ export const PALETTE: { category: Category; types: string[] }[] = [
     { category: 'logic', types: ['condition', 'ab_split', 'channel_split'] },
     {
         category: 'action',
-        types: ['send_whatsapp', 'send_email', 'send_sms', 'chat_reply', 'lead_followup', 'ai_reactivate', 'coupon', 'tag', 'update_attribute', 'notify_team', 'webhook', 'give_points', 'give_wallet', 'assign_agent', 'lead_stage', 'crm_task'],
+        types: ['send_whatsapp', 'send_email', 'send_sms', 'send_push', 'chat_reply', 'lead_followup', 'ai_reactivate', 'coupon', 'tag', 'update_attribute', 'notify_team', 'webhook', 'give_points', 'give_wallet', 'assign_agent', 'lead_stage', 'crm_task'],
     },
     { category: 'control', types: ['exit'] },
 ];
 
-export const CHANNEL_ICON: Record<string, LucideIcon> = { whatsapp: MessageCircle, email: Mail, sms: MessageSquareText, none: Radio };
+export const CHANNEL_ICON: Record<string, LucideIcon> = { whatsapp: MessageCircle, email: Mail, sms: MessageSquareText, push: BellRing, none: Radio };
 
 export function metaOf(type: string): NodeMeta {
     return NODE_META[type] ?? { icon: Radio, category: 'action', branches: [null], defaults: () => ({}) };
@@ -178,6 +183,9 @@ export function summarize(t: TFunction, node: GraphNode, options: FlowOptions | 
             // El tipo (marketing, utilidad) lo dice el detalle del paso (describe.ts), no se repite aquí.
             return name ?? t('flows.summary.noTemplate');
         }
+        case 'send_push':
+            // El título con las variables en palabras; el texto lo muestra el paso (describe.ts).
+            return messageExcerpt(t, s(c.title), 60) ?? t('flows.summary.noPush');
         case 'coupon':
             return c.kind === 'free_shipping'
                 ? t('flows.summary.couponShipping', { days: num(c.expires_in_days, 7) })

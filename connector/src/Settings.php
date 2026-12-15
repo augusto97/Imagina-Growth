@@ -43,6 +43,9 @@ final class Settings {
 		'points_checkout' => true,
 		'affiliate_codes' => true,
 		'product_qa'      => true,
+		// 0.1.20 (hub 0.57.0): avisos del navegador (tarjeta en el carrito y «Avísame en este navegador»). También
+		// depende del hub (`onsite.push`).
+		'push'            => true,
 	);
 
 	/**
@@ -107,6 +110,7 @@ final class Settings {
 			'points_checkout' => (bool) $s['points_checkout'],
 			'affiliate_codes' => (bool) $s['affiliate_codes'],
 			'product_qa'      => (bool) $s['product_qa'],
+			'push'            => (bool) $s['push'],
 		);
 	}
 }

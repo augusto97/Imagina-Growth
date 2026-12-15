@@ -142,6 +142,9 @@ final class ExportContactData
                 ->get(['code', 'source_type', 'kind', 'amount', 'status', 'expires_at', 'created_at'])->map(fn ($r) => (array) $r)->all(),
             'product_alerts' => DB::table('product_watches')->where('workspace_id', $workspace->id)->whereIn('contact_id', $ids)
                 ->get(['external_product_id', 'kind', 'channel', 'status', 'created_at'])->map(fn ($r) => (array) $r)->all(),
+            // Avisos del navegador (0.57.0): en qué navegadores los aceptó y en qué quedaron. Nunca el endpoint ni las llaves.
+            'push_subscriptions' => DB::table('shopper_push_subscriptions')->where('workspace_id', $workspace->id)->whereIn('contact_id', $ids)->orderBy('created_at')
+                ->get(['browser', 'platform', 'source', 'status', 'created_at', 'last_sent_at', 'last_clicked_at', 'ended_at'])->map(fn ($r) => (array) $r)->all(),
             // Fase 5 (M18): leads con su historia (las notas internas del negocio no se exportan),
             // citas y cotizaciones con lo que la persona respondió.
             'leads' => self::leads($workspace, $ids),

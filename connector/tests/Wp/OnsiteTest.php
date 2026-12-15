@@ -430,6 +430,7 @@ final class OnsiteTest extends WpTestCase {
 				'pc'     => false,
 				'aff'    => false,
 				'qa'     => false,
+				'ps'     => false,
 			),
 			$on,
 			'sin señal del hub, puntos, recompensas, saldo, recomendaciones automáticas y lo de 0.1.19 quedan apagados'

@@ -272,3 +272,29 @@ export interface Ctx {
 
 /** Devuelve `false` si todavía no se ve (0.55.0): el runtime no cuenta la vista y el paquete la cuenta al aparecer. */
 export type Renderer = (host: HTMLElement | null, w: Live | null, x: Ctx, slotCtx: Record<string, unknown>) => void | boolean;
+
+/**
+ * Avisos del navegador (0.57.0, plugin 0.1.20): `push` de `widgets.json` (solo con el push encendido en el hub y el
+ * plugin ≥ 0.1.20) y la API que `igr-push.js` deja en `window.igrPush` para los otros paquetes («Avísame»).
+ */
+export interface PushCfg {
+    /** Llave pública VAPID del sitio (base64url). */
+    key?: string;
+    /** Dónde preguntar: la tarjeta del carrito y del pago, y «Avísame en este navegador». */
+    ask?: { cart?: boolean; watch?: boolean };
+    prompt?: { title?: string; body?: string; accept?: string; dismiss?: string };
+    /** URL de `POST /p/{clave}/push/subscribe`. */
+    subscribe?: string;
+}
+
+export interface PushSub {
+    id: string;
+    token: string;
+}
+
+export interface IgrPush {
+    /** ¿Se puede pedir el permiso aquí? Con `cart` o `watch`, además, que el hub pregunte ahí (`ask`). */
+    available(source?: string): boolean;
+    /** Pide el permiso (llamarla dentro del toque de la persona), suscribe y lo manda al hub; `null` si no se pudo. */
+    subscribe(source: string, text?: string): Promise<PushSub | null>;
+}

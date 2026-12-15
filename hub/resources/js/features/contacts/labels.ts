@@ -175,6 +175,8 @@ export function addTag(tags: readonly string[], raw: string): string[] {
 }
 
 const KNOWN_SOURCES = ['checkout', 'import', 'admin', 'popup', 'whatsapp', 'widget'] as const;
+/** Avisos del navegador (0.57.0): `push:cart`, `push:watch`, `push:prompt` y `push:off` (baja). */
+const PUSH_SOURCES = ['cart', 'watch', 'prompt', 'off'] as const;
 
 /**
  * Origen de un consentimiento legible: `checkout`, `import`, `admin` o
@@ -188,6 +190,10 @@ export function consentSource(source: string | null | undefined): { key: string;
     if (source.startsWith('form:')) {
         const [, plugin = '', id = ''] = source.split(':');
         return { key: 'contacts.privacy.sources.form', values: { plugin, id } };
+    }
+    if (source.startsWith('push:')) {
+        const where = PUSH_SOURCES.find((s) => s === source.slice(5));
+        return where ? { key: `contacts.privacy.sources.push.${where}`, values: {} } : { key: 'contacts.privacy.sources.other', values: { source } };
     }
     const known = KNOWN_SOURCES.find((s) => s === source);
     return known ? { key: `contacts.privacy.sources.${known}`, values: {} } : { key: 'contacts.privacy.sources.other', values: { source } };

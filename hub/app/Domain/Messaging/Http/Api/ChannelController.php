@@ -57,8 +57,8 @@ final class ChannelController
     public function index(ProviderRegistry $providers): JsonResponse
     {
         Gate::authorize('ws.viewWorkspace');
-        // El chat de la web (una cuenta por sitio) se maneja desde su widget, no desde Canales.
-        $accounts = ChannelAccount::query()->where('status', '!=', 'disconnected')->where('channel', '!=', Channel::Web->value)->orderBy('channel')->orderByDesc('is_default')->orderBy('created_at')->get();
+        // El chat de la web y los avisos del navegador (una cuenta por sitio) se manejan desde «En tu web», no desde Canales.
+        $accounts = ChannelAccount::query()->where('status', '!=', 'disconnected')->whereNotIn('channel', [Channel::Web->value, Channel::Push->value])->orderBy('channel')->orderByDesc('is_default')->orderBy('created_at')->get();
 
         return response()->json([
             'data' => $accounts->map(fn (ChannelAccount $a) => ChannelAccountPresenter::present($a))->values(),

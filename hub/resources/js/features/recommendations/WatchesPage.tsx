@@ -17,8 +17,10 @@ import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { formatDate, formatDateTime, formatMoney, formatNumber, formatPercent } from '@/lib/format';
 import { toast } from '@/stores/toast';
+import { watchPushAvailable } from '@/features/onsite/push/push';
 import {
     type MessageChannel,
+    type WatchChannel,
     type WatchFilters,
     type WatchKind,
     type WatchSettings,
@@ -29,9 +31,12 @@ import {
     useWatches,
 } from './api';
 import { StrategyPendingSteps } from '@/features/strategies/PendingSteps';
+import { WatchPushTexts } from './WatchPushTexts';
 
 const RANGES = [30, 90, 365] as const;
 const CHANNELS: MessageChannel[] = ['whatsapp', 'email', 'sms'];
+/** El orden en que se guardan los canales: los de plantilla y al final el navegador (0.57.0). */
+const WATCH_CHANNELS: WatchChannel[] = [...CHANNELS, 'push'];
 const KINDS: WatchKind[] = ['back_in_stock', 'price_drop'];
 
 /** «Avísame» (M16): quién espera qué producto, los avisos enviados y lo que se vendió después. */
@@ -86,7 +91,7 @@ export function WatchesPage() {
                             <WatchList />
                         </>
                     )}
-                    <SettingsCard settings={summary.data.settings} />
+                    <SettingsCard settings={summary.data.settings} pushAvailable={watchPushAvailable(summary.data)} />
                 </div>
             )}
         </>
@@ -324,6 +329,8 @@ function WatchList() {
                                                     <Link to={`/w/${workspace.id}/contactos/${w.contact.id}`} className="igr:hover:underline">
                                                         {w.contact.name ?? t('onsiteCommerce.watches.list.noName')}
                                                     </Link>
+                                                ) : w.channel === 'push' ? (
+                                                    <span className="igr:text-muted-foreground">{t('onsiteCommerce.watches.list.browserOnly')}</span>
                                                 ) : (
                                                     <span className="igr:text-muted-foreground">—</span>
                                                 )}
@@ -405,15 +412,17 @@ function WatchDetail({ notifiedAt, nextAttempt, reason }: { notifiedAt: string |
     return text ? <span className="igr:mt-0.5 igr:block igr:text-[11px] igr:text-muted-foreground">{text}</span> : null;
 }
 
-function SettingsCard({ settings }: { settings: WatchSettings }) {
+function SettingsCard({ settings, pushAvailable }: { settings: WatchSettings; pushAvailable: boolean }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const canManage = useCan('manageMarketing');
     const save = useSaveWatchSettings(workspace.id);
     const onError = (e: unknown) => toast.error(t('errors.title'), isApiError(e) ? e.message : undefined);
-    const toggleChannel = (c: MessageChannel, on: boolean) => {
+    // El navegador solo se ofrece si los avisos del navegador están encendidos; si no, se guarda como estaba.
+    const channels: WatchChannel[] = pushAvailable ? WATCH_CHANNELS : CHANNELS;
+    const toggleChannel = (c: WatchChannel, on: boolean) => {
         const next = on ? [...settings.channels, c] : settings.channels.filter((x) => x !== c);
-        save.mutate({ channels: CHANNELS.filter((x) => next.includes(x)) }, { onError });
+        save.mutate({ channels: WATCH_CHANNELS.filter((x) => next.includes(x)) }, { onError });
     };
 
     return (
@@ -435,7 +444,7 @@ function SettingsCard({ settings }: { settings: WatchSettings }) {
                 <fieldset className="igr:space-y-1.5">
                     <legend className="igr:mb-1 igr:text-xs igr:font-medium igr:text-muted-foreground">{t('onsiteCommerce.watches.settings.channels')}</legend>
                     <div className="igr:flex igr:flex-wrap igr:gap-4">
-                        {CHANNELS.map((c) => (
+                        {channels.map((c) => (
                             <label key={c} className="igr:flex igr:items-center igr:gap-1.5">
                                 <input
                                     type="checkbox"
@@ -494,6 +503,16 @@ function SettingsCard({ settings }: { settings: WatchSettings }) {
                     </Table>
                 </div>
                 <p className="igr:text-xs igr:text-muted-foreground">{t('onsiteCommerce.watches.settings.whatsappNote')}</p>
+                {pushAvailable ? (
+                    <WatchPushTexts settings={settings} canManage={canManage} />
+                ) : (
+                    <p className="igr:text-xs igr:text-muted-foreground" data-watch-push-off>
+                        {t('onsiteCommerce.watches.settings.pushOff')}{' '}
+                        <Link to={`/w/${workspace.id}/en-el-sitio/avisos-del-navegador`} className="igr:font-medium igr:text-foreground igr:hover:underline">
+                            {t('onsiteCommerce.watches.settings.pushOffLink')}
+                        </Link>
+                    </p>
+                )}
             </CardContent>
         </Card>
     );

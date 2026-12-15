@@ -9,6 +9,9 @@ use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Support\ContactRelationship;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Models\ChannelAccount;
+use App\Domain\Messaging\Push\Models\ShopperPushSubscription;
+use App\Domain\Messaging\Push\PushCaps;
+use App\Domain\Messaging\Push\ShopperPush;
 use App\Domain\Messaging\Support\ConversationWindow;
 use App\Domain\Messaging\Support\MetaMarketingLimit;
 use App\Domain\Messaging\Support\SocialIdentity;
@@ -21,6 +24,11 @@ use Illuminate\Support\Facades\Redis;
  * Motor de política de envío (cumplimiento.md §4.2, hub/CLAUDE.md §8). Decide
  * Allow, Defer(until) o Deny antes de cada mensaje, en este orden:
  *
+ * 0. Negocio cerrado: nada sale. Las pruebas (`isTest`) salen sin más revisión.
+ * 0b. Avisos del navegador (0.57.0, cumplimiento.md §10.8): un paso propio que decide todo el canal `push` (`push()`):
+ *    la suscripción de `to` activa y del espacio de trabajo (si no, `push_not_subscribed`), el contacto si lo hay (vivo,
+ *    sin una baja de `push` posterior al permiso y con relación de cliente), el horario legal del país del contacto o del
+ *    negocio y los topes propios por suscripción (`PushCaps`). No gasta el cupo de marketing de los demás canales.
  * 1. Cuenta del canal: activa; la conexión no oficial (Zender, Imagina Whats) nunca envía
  *    marketing; con la calidad de WhatsApp en rojo no sale marketing y en amarillo
  *    se frenan las campañas.
@@ -95,6 +103,15 @@ final class SendPolicy
      */
     public function release(PolicyRequest $request, CarbonImmutable $reservedAt): void
     {
+        // El aviso del navegador (0.57.0) devuelve su cupo propio, el de la suscripción.
+        if ($request->channel === Channel::Push) {
+            $sub = $request->isTest ? null : ShopperPush::find($request->workspace->id, $request->to);
+            if ($sub !== null) {
+                PushCaps::release($request->workspace->id, $sub->id, $this->localTime($request, $reservedAt));
+            }
+
+            return;
+        }
         if ($request->contact === null || ! $request->kind->isCommercial()) {
             return;
         }
@@ -113,7 +130,8 @@ final class SendPolicy
      */
     public function windowAllows(PolicyRequest $request, ?CarbonImmutable $at = null): PolicyDecision
     {
-        if ($request->isTest || ! $request->kind->isCommercial()) {
+        // Un aviso del navegador es marketing aunque venga clasificado como utilidad (0.57.0): siempre con horario.
+        if ($request->isTest || (! $request->kind->isCommercial() && $request->channel !== Channel::Push)) {
             return PolicyDecision::allow();
         }
         [$country, $tz] = $this->locale($request);
@@ -187,6 +205,11 @@ final class SendPolicy
         }
         if ($request->isTest) {
             return PolicyDecision::allow();
+        }
+
+        // 0b. Avisos del navegador (0.57.0): su propio consentimiento, horario y topes.
+        if ($request->channel === Channel::Push) {
+            return $this->push($request, $reserve);
         }
         $commercial = $request->kind->isCommercial();
 
@@ -306,6 +329,74 @@ final class SendPolicy
 
         // 6. Frecuencia.
         return $this->frequency($request, $reserve);
+    }
+
+    /**
+     * 0b. El canal de los avisos del navegador (0.57.0, cumplimiento.md §10.8). Solo marketing o utilidad (no hay
+     * conversación que responder). El permiso es la suscripción: activa, del espacio de trabajo y de la cuenta del sitio
+     * de `to`; con contacto, además, que siga vivo (sin borrar ni fusionar), que no haya revocado `push` después de
+     * aceptar y que sea un cliente (`ContactRelationship`). Después, el horario legal y festivos (del contacto o del
+     * negocio) y los topes por suscripción: pasado el del día espera al día siguiente y el de la semana, a la otra.
+     */
+    private function push(PolicyRequest $request, bool $reserve): PolicyDecision
+    {
+        if (! in_array($request->kind->value, ['marketing', 'utility'], true)) {
+            return PolicyDecision::deny(PolicyDecision::CHANNEL_UNAVAILABLE);
+        }
+        $account = $request->account;
+        if ($account === null || ! $account->isActive() || $account->channel !== Channel::Push) {
+            return PolicyDecision::deny(PolicyDecision::CHANNEL_UNAVAILABLE);
+        }
+        $sub = ShopperPush::find($request->workspace->id, $request->to);
+        if ($sub === null || ! $sub->isActive() || $sub->site_id !== $account->external_id) {
+            return PolicyDecision::deny(PolicyDecision::PUSH_NOT_SUBSCRIBED);
+        }
+        $contact = $request->contact;
+        if ($contact !== null) {
+            if ($contact->trashed() || $contact->getAttribute('merged_into_id') !== null) {
+                return PolicyDecision::deny(PolicyDecision::NO_ADDRESS);
+            }
+            if ($this->pushRevokedAfter($contact, $sub)) {
+                return PolicyDecision::deny(PolicyDecision::PUSH_NOT_SUBSCRIBED);
+            }
+            if (! ContactRelationship::contactAllowsMarketing($contact)) {
+                return PolicyDecision::deny(PolicyDecision::NOT_CUSTOMER);
+            }
+        }
+        $window = $this->windowAllows($request);
+        if (! $window->allowed()) {
+            return $window;
+        }
+        [$country, $tz] = $this->locale($request);
+        $at = $request->at();
+
+        return match (PushCaps::check($request->workspace->id, $sub->id, $this->localTime($request, $at), $reserve)) {
+            'ok' => PolicyDecision::allow(),
+            'day' => PolicyDecision::defer(LegalWindow::nextDayOpen($country, $at, $tz), PolicyDecision::FREQUENCY_DAY),
+            default => PolicyDecision::defer(LegalWindow::nextWeekOpen($country, $at, $tz), PolicyDecision::FREQUENCY_WEEK),
+        };
+    }
+
+    /** ¿La persona revocó `push` después de que este navegador aceptó? (Una baja más vieja la deja atrás el permiso.) */
+    private function pushRevokedAfter(Contact $contact, ShopperPushSubscription $sub): bool
+    {
+        $revokedAt = ContactConsent::query()->where('contact_id', $contact->id)->where('channel', 'push')->where('purpose', 'marketing')
+            ->where('status', 'revoked')->value('revoked_at');
+        if ($revokedAt === null) {
+            return false;
+        }
+        $granted = $sub->consent['granted_at'] ?? null;
+        $grantedAt = is_string($granted) ? CarbonImmutable::parse($granted) : CarbonImmutable::instance($sub->updated_at ?? now());
+
+        return CarbonImmutable::parse((string) $revokedAt)->greaterThan($grantedAt);
+    }
+
+    /** La hora en la zona del destinatario (el contacto o el negocio): el «día» y la «semana» de los topes. */
+    private function localTime(PolicyRequest $request, CarbonImmutable $at): CarbonImmutable
+    {
+        [$country, $tz] = $this->locale($request);
+
+        return $at->setTimezone(LegalWindow::timezoneFor($country, $tz));
     }
 
     /** Índice de la identidad del contacto en la página (Messenger/Instagram) para las supresiones. */

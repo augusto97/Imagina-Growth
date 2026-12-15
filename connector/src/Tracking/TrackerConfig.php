@@ -79,10 +79,10 @@ final class TrackerConfig {
 	/**
 	 * Elementos en el sitio activos (connector/CLAUDE.md §10): el ajuste local y, para lo
 	 * que depende de un módulo del hub, `onsite` de `/v1/s/config` (`loyalty`, `wallet`,
-	 * `product_watch`, `reco_product`, `reco_cart` y, desde la 0.1.19, `points_checkout`,
-	 * `affiliate_codes` y `product_qa`). Sin esa señal del hub, puntos, recompensas, saldo,
-	 * recomendaciones automáticas, canje en el checkout, códigos de afiliado y preguntas
-	 * quedan apagados para no reservar espacio que nadie va a llenar.
+	 * `product_watch`, `reco_product`, `reco_cart`, desde la 0.1.19 `points_checkout`,
+	 * `affiliate_codes` y `product_qa`, y desde la 0.1.20 `push`). Sin esa señal del hub, puntos,
+	 * recompensas, saldo, recomendaciones automáticas, canje en el checkout, códigos de afiliado,
+	 * preguntas y avisos del navegador quedan apagados para no reservar espacio que nadie va a llenar.
 	 *
 	 * @param array<string, mixed> $settings Ajustes locales.
 	 * @param array<string, mixed> $onsite   Módulos activos según el hub.
@@ -106,13 +106,15 @@ final class TrackerConfig {
 			'pc'     => (bool) ( $settings['points_checkout'] ?? true ) && ! empty( $onsite['points_checkout'] ),
 			'aff'    => (bool) ( $settings['affiliate_codes'] ?? true ) && ! empty( $onsite['affiliate_codes'] ),
 			'qa'     => (bool) ( $settings['product_qa'] ?? true ) && ! empty( $onsite['product_qa'] ),
+			// 0.1.20 (hub 0.57.0): avisos del navegador (igr-push.js: tarjeta en el carrito y «Avísame en este navegador»).
+			'ps'     => (bool) ( $settings['push'] ?? true ) && ! empty( $onsite['push'] ),
 		);
 	}
 
 	/**
 	 * ¿Está activo un elemento en el sitio? (sin consultas: viene de `igr_state`).
 	 *
-	 * @param string $key bis, pd, points, rw, wallet, top, rp, rc, pc, aff o qa.
+	 * @param string $key bis, pd, points, rw, wallet, top, rp, rc, pc, aff, qa o ps.
 	 */
 	public static function on( string $key ): bool {
 		$trk = self::get();

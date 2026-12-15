@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Domain\Recommendations\Http\Api;
 
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\Messaging\Push\ShopperPush;
+use App\Domain\Onsite\Support\WidgetsCache;
 use App\Domain\Recommendations\Models\CommerceSettings;
 use App\Domain\Recommendations\Models\ProductWatch;
 use App\Domain\Templates\Models\Template;
@@ -126,12 +128,12 @@ final class WatchesController
         $products = DB::table('products')->where('workspace_id', $this->current->id())->whereIn('external_id', $rows->pluck('external_product_id')->unique()->all())
             ->get(['site_id', 'external_id', 'name', 'image_url', 'stock_status'])->keyBy(fn ($p) => $p->site_id.'|'.$p->external_id);
         $canSeeContacts = Gate::allows('ws.viewAllContacts');
-        $contacts = $canSeeContacts ? Contact::query()->whereIn('id', $rows->pluck('contact_id')->unique()->all())->get(['id', 'first_name', 'last_name'])->keyBy('id') : collect();
+        $contacts = $canSeeContacts ? Contact::query()->whereIn('id', $rows->pluck('contact_id')->filter()->unique()->all())->get(['id', 'first_name', 'last_name'])->keyBy('id') : collect();
 
         return response()->json([
             'data' => $rows->map(function (ProductWatch $w) use ($products, $contacts, $canSeeContacts) {
                 $p = $products[$w->site_id.'|'.$w->external_product_id] ?? null;
-                $c = $contacts[$w->contact_id] ?? null;
+                $c = $w->contact_id !== null ? ($contacts[$w->contact_id] ?? null) : null;
 
                 return [
                     'id' => $w->publicId(),
@@ -140,7 +142,8 @@ final class WatchesController
                     'channel' => $w->channel,
                     'product' => ['id' => $w->external_product_id, 'name' => $p->name ?? null, 'image' => $p->image_url ?? null,
                         'in_stock' => $p !== null && in_array($p->stock_status, [null, 'instock', 'onbackorder'], true)],
-                    'contact' => $canSeeContacts ? ['id' => Contact::ID_PREFIX.'_'.$w->contact_id, 'name' => $c instanceof Contact ? ($c->displayName() ?: null) : null] : null,
+                    // Una vigilancia por el navegador puede no tener persona (0.57.0).
+                    'contact' => $canSeeContacts && $w->contact_id !== null ? ['id' => Contact::ID_PREFIX.'_'.$w->contact_id, 'name' => $c instanceof Contact ? ($c->displayName() ?: null) : null] : null,
                     'threshold' => $w->threshold,
                     'notified_price' => $w->notified_price,
                     'created_at' => $w->created_at?->toIso8601String(),
@@ -162,10 +165,16 @@ final class WatchesController
         $data = $request->validate([
             'enabled' => ['sometimes', 'boolean'],
             'channels' => ['sometimes', 'array'],
-            'channels.*' => [Rule::in(['whatsapp', 'email', 'sms'])],
+            'channels.*' => [Rule::in(CommerceSettings::WATCH_CHANNELS)],
             'templates' => ['sometimes', 'array'],
             'templates.*' => ['array'],
-            'templates.*.*' => ['nullable', 'string', 'max:40'],
+            'templates.*.email' => ['nullable', 'string', 'max:40'],
+            'templates.*.whatsapp' => ['nullable', 'string', 'max:40'],
+            'templates.*.sms' => ['nullable', 'string', 'max:40'],
+            // El push del navegador (0.57.0) lleva su título y su texto, no una plantilla.
+            'templates.*.push' => ['nullable', 'array'],
+            'templates.*.push.title' => ['required_with:templates.*.push', 'string', 'max:'.CommerceSettings::PUSH_TITLE_MAX],
+            'templates.*.push.body' => ['required_with:templates.*.push', 'string', 'max:'.CommerceSettings::PUSH_BODY_MAX],
         ]);
         $model = CommerceSettings::current();
         $current = $model->watchSettings();
@@ -175,7 +184,12 @@ final class WatchesController
                 throw ValidationException::withMessages(['templates' => __('Tipo de aviso desconocido.')]);
             }
             foreach ((array) $byChannel as $channel => $templateId) {
-                if (! in_array($channel, ['email', 'whatsapp', 'sms'], true)) {
+                if ($channel === 'push') {
+                    $templates[$kind]['push'] = CommerceSettings::pushTexts($kind, $templateId);
+
+                    continue;
+                }
+                if (! in_array($channel, CommerceSettings::WATCH_TEMPLATE_CHANNELS, true)) {
                     throw ValidationException::withMessages(['templates' => __('Canal desconocido.')]);
                 }
                 if ($templateId !== null && $templateId !== '') {
@@ -192,8 +206,10 @@ final class WatchesController
             'enabled' => (bool) ($data['enabled'] ?? $current['enabled']),
             'channels' => array_values(array_unique((array) ($data['channels'] ?? $current['channels']))),
             'templates' => $templates,
+            'push_set' => true,
         ];
         $model->save();
+        WidgetsCache::bump($this->current->id()); // el `push.ask.watch` de widgets.json depende de estos ajustes (0.57.0)
         $this->audit->handle('onsite_commerce.watches_updated', $model, ['enabled' => $model->watches['enabled'], 'channels' => $model->watches['channels']], $this->current->id());
 
         return response()->json(['settings' => $this->settingsPayload()]);
@@ -248,7 +264,11 @@ final class WatchesController
         $templates = Template::query()->whereIn('channel', ['email', 'whatsapp', 'sms'])->where('status', '!=', 'archived')
             ->orderBy('name')->limit(300)->get(['id', 'name', 'channel', 'category', 'library_key', 'wa_template_id']);
 
+        $workspace = $this->current->get();
+
         return $settings + [
+            // ¿Se puede avisar por el navegador? El push encendido en «Avisos del navegador» y una tienda donde se pueda.
+            'push_available' => ShopperPush::settings($workspace)['enabled'] && ShopperPush::unavailableReason($workspace) === null,
             'library' => config('igr-commerce.watches.library_templates'),
             'available_templates' => $templates->map(fn (Template $t) => [
                 'id' => $t->publicId(), 'name' => $t->name, 'channel' => $t->channel, 'category' => $t->category, 'library_key' => $t->library_key,

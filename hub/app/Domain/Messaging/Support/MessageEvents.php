@@ -40,7 +40,9 @@ final class MessageEvents
     /** @param array<string, mixed> $extra */
     public function emit(Workspace $workspace, Message $message, string $event, array $extra = [], ?CarbonInterface $at = null): void
     {
-        if ($message->channel === Channel::Web) {
+        // El chat de la web y los avisos del navegador (0.57.0) no están en el contrato de eventos: su atribución sale de
+        // MariaDB (enlaces rastreados), sin `message.*`.
+        if ($message->channel === Channel::Web || $message->channel === Channel::Push) {
             return;
         }
         try {

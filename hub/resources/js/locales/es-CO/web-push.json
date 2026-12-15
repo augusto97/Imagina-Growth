@@ -1,0 +1,170 @@
+{
+    "webPush": {
+        "title": "Avisos del navegador",
+        "description": "Un aviso en el celular o la computadora de tu cliente cuando su carrito se queda esperando o cuando vuelve o baja de precio lo que quería, sin pedirle su WhatsApp ni su correo.",
+        "enabled": {
+            "label": "Ofrecer los avisos del navegador en mi tienda",
+            "on": "Encendidos: tu tienda pregunta donde elegiste y los avisos salen con tus automatizaciones y «Avísame».",
+            "off": "Apagados: tu tienda no pregunta y no sale ningún aviso del navegador."
+        },
+        "settings": {
+            "title": "Ajustes",
+            "saved": "Guardamos los avisos del navegador.",
+            "readOnly": "Solo quien administra el marketing puede cambiar estos ajustes."
+        },
+        "ask": {
+            "title": "Dónde preguntar",
+            "help": "Nunca pedimos el permiso al cargar la página: el navegador lo pide solo después de que tu cliente toca «Sí, avísame» o «Avísame en este navegador».",
+            "cart": "En el carrito y en el pago",
+            "cartHelp": "Una tarjeta discreta con los textos de abajo. Si tocan «Ahora no», no vuelve a salir en 30 días.",
+            "watch": "En «Avísame» (stock y precio)",
+            "watchHelp": "Un botón «Avísame en este navegador» junto al correo y el WhatsApp.",
+            "none": "Si no preguntas en ningún lugar, nadie podrá suscribirse a tus avisos."
+        },
+        "prompt": {
+            "title": "Textos de la tarjeta del carrito",
+            "help": "Di para qué es: tu cliente acepta mejor cuando sabe qué le vas a avisar.",
+            "fields": {
+                "title": "Título",
+                "body": "Texto",
+                "accept": "Botón para aceptar",
+                "dismiss": "Botón para cerrar"
+            },
+            "count": "{{count}}/{{max}}",
+            "required": "Escribe este texto.",
+            "tooLong": "Máximo {{max}} caracteres."
+        },
+        "preview": {
+            "title": "Vista previa",
+            "help": "Así lo ve tu cliente, con datos de ejemplo.",
+            "scene": "Qué ver",
+            "scenes": {
+                "cart": "Tarjeta del carrito",
+                "watch": "En «Avísame»"
+            },
+            "noScene": "No se pregunta en ningún lugar: tu tienda se ve como siempre.",
+            "device": "Aviso en",
+            "devices": {
+                "android": "Android",
+                "desktop": "Computadora"
+            },
+            "notification": "El aviso",
+            "notificationHelp": "Así llega el aviso del carrito abandonado. Su texto se cambia en la automatización; el de «Avísame», en sus ajustes.",
+            "storeLabel": "Vista previa de tu tienda",
+            "notificationLabel": "Vista previa del aviso en {{device}}",
+            "cartPage": "Tu carrito",
+            "subtotal": "Subtotal",
+            "checkout": "Finalizar compra",
+            "outOfStock": "Agotado",
+            "watchTitle": "Avísame cuando vuelva",
+            "watchContact": "Tu correo o WhatsApp",
+            "watchSend": "Avísame",
+            "watchOr": "o",
+            "watchBrowser": "Avísame en este navegador",
+            "browser": "Chrome",
+            "host": "tutienda.com",
+            "now": "ahora",
+            "off": "No más avisos",
+            "settings": "Configuración",
+            "image": "Foto del producto"
+        },
+        "sample": {
+            "customer": "Laura",
+            "product": "Tenis urbanos",
+            "cartTitle": "¿Olvidaste algo?",
+            "cartBody": "Tu carrito te espera en {{business}}."
+        },
+        "notes": {
+            "title": "Lo que debes saber",
+            "iphone": "En iPhone y iPad todavía no funciona: Apple solo deja recibir estos avisos con la tienda instalada en la pantalla de inicio.",
+            "frequency_one": "Chrome le quita el permiso a los sitios que avisan demasiado: mandamos como mucho {{count}} aviso al día y {{perWeek}} a la semana por persona.",
+            "frequency_other": "Chrome le quita el permiso a los sitios que avisan demasiado: mandamos como mucho {{count}} avisos al día y {{perWeek}} a la semana por persona.",
+            "legal": "Son mensajes de marketing: salen solo en el horario legal del país de tu cliente y respetan los festivos. No gastan el cupo de WhatsApp, correo ni SMS.",
+            "consent": "La tarjeta solo aparece a quien aceptó las cookies de analítica de tu tienda.",
+            "privacy": "El aviso lleva el nombre de tu negocio, el producto y el enlace, nunca datos de tu cliente. Se da de baja con un toque en «No más avisos»."
+        },
+        "stats": {
+            "title": "Últimos {{days}} días",
+            "active": "Suscritos",
+            "activeHint_one": "{{count}} nuevo",
+            "activeHint_other": "{{count}} nuevos",
+            "activeHelp": "Navegadores que aceptaron recibir tus avisos y siguen activos. Nuevos: carrito {{cart}} · «Avísame» {{watch}}.",
+            "sent": "Avisos enviados",
+            "sentHint": "{{unsubscribed}} bajas · {{expired}} vencidos",
+            "sentHelp": "Una baja es quien tocó «No más avisos». Un vencido es un navegador que ya no los recibe (borró el permiso o los datos).",
+            "clicked": "Clics",
+            "clickedHint": "{{rate}} de los enviados",
+            "noRate": "Sin envíos todavía",
+            "sales": "Ventas atribuidas",
+            "salesHint_one": "{{count}} pedido",
+            "salesHint_other": "{{count}} pedidos",
+            "salesHelp": "Pedidos pagados después de un clic en un aviso del navegador, con la misma atribución de tus mensajes."
+        },
+        "rateLimited": {
+            "title": "Un navegador frenó los envíos",
+            "body": "El {{date}}, el servicio de avisos de un navegador pidió esperar porque le llegaban muchos. Los avisos pendientes salen solos más tarde; no tienes que hacer nada."
+        },
+        "plugin": {
+            "title": "Para ofrecer los avisos, actualiza el plugin a la {{version}}",
+            "body_one": "Este sitio tiene un plugin anterior y todavía no muestra la tarjeta ni el botón del navegador:",
+            "body_other": "Estos {{count}} sitios tienen un plugin anterior y todavía no muestran la tarjeta ni el botón del navegador:",
+            "site": "{{name}} (plugin {{version}})",
+            "siteUnknown": "{{name}}"
+        },
+        "unavailable": {
+            "no_store": {
+                "title": "Los avisos del navegador son para tiendas",
+                "body": "Llegan cuando un carrito se queda esperando o cuando vuelve o baja de precio un producto, así que necesitan una tienda WooCommerce conectada."
+            },
+            "plan": {
+                "title": "Los avisos del navegador no están en tu plan",
+                "body": "Vienen con las herramientas de En tu web. Con ellos recuperas carritos y avisas de stock y precio sin pedirle datos a tu cliente."
+            },
+            "askAdmin": "Pídele a quien administra la cuenta que cambie el plan."
+        },
+        "where": {
+            "title": "Dónde se usan",
+            "cart": "Carrito abandonado",
+            "cartHelp": "La automatización de la biblioteca suma un aviso a la hora, antes del WhatsApp y del correo (al instalarla con los avisos encendidos).",
+            "watch": "«Avísame» de stock y precio",
+            "watchHelp": "Quien pidió el aviso en su navegador lo recibe cuando el producto vuelve o baja de precio.",
+            "flows": "Tus automatizaciones",
+            "flowsHelp": "Con el paso «Aviso del navegador». Si la persona no tiene uno, el paso se salta.",
+            "open": "Abrir"
+        },
+        "entry": {
+            "title": "Avisos del navegador",
+            "body": "Recupera carritos y avisa cuando vuelve o baja de precio un producto con un aviso en el navegador de tu cliente, sin pedirle sus datos.",
+            "action": "Configurar"
+        },
+        "browsers": {
+            "chrome": "Chrome",
+            "edge": "Edge",
+            "firefox": "Firefox",
+            "samsung": "Samsung Internet",
+            "opera": "Opera",
+            "other": "Otro navegador"
+        },
+        "platforms": {
+            "android": "Android",
+            "windows": "Windows",
+            "mac": "Mac",
+            "linux": "Linux",
+            "other": "otro sistema"
+        },
+        "browserOn": "{{browser}} en {{platform}}",
+        "sources": {
+            "cart": "en el carrito",
+            "watch": "en «Avísame»",
+            "prompt": "en la tarjeta de invitación"
+        },
+        "contact": {
+            "label": "Avisos del navegador",
+            "count_one": "{{count}} navegador",
+            "count_other": "{{count}} navegadores",
+            "none": "No recibe avisos del navegador",
+            "since": "{{browser}}, desde el {{date}}",
+            "sinceSource": "{{browser}}, desde el {{date}}, aceptó {{source}}"
+        }
+    }
+}

@@ -424,6 +424,7 @@
             "send_whatsapp": "Enviar WhatsApp",
             "send_email": "Enviar correo",
             "send_sms": "Enviar SMS",
+            "send_push": "Aviso del navegador",
             "coupon": "Generar cupón único",
             "tag": "Etiquetar",
             "update_attribute": "Guardar un dato del cliente",
@@ -453,6 +454,7 @@
             "whatsapp": "WhatsApp",
             "email": "Correo",
             "sms": "SMS",
+            "push": "Avisos del navegador",
             "none": "Ningún canal"
         },
         "kinds": {
@@ -491,6 +493,7 @@
             "segmentCondition_other": "{{count}} condiciones",
             "contextCondition": "{{path}} = {{value}}",
             "noTemplate": "Elige una plantilla",
+            "noPush": "Escribe el título y el texto del aviso",
             "couponPercent": "{{amount}}% · vence en {{days}} días",
             "couponFixed": "${{amount}} · vence en {{days}} días",
             "couponShipping": "Envío gratis · vence en {{days}} días",
@@ -994,6 +997,7 @@
             "send_whatsapp": "Envía una plantilla de WhatsApp aprobada por Meta. Si no se puede (sin consentimiento, sin número), sigue por «Si no se envía».",
             "send_email": "Envía uno de tus correos. Los de marketing llevan el enlace para darse de baja y respetan el horario legal.",
             "send_sms": "Envía un mensaje de texto. Úsalo para lo urgente: cada SMS tiene un costo.",
+            "send_push": "Un aviso en el navegador de quien aceptó recibirlos en tu tienda (en el carrito o en «Avísame»). Si la persona no tiene uno, el paso se salta y la automatización sigue.",
             "coupon": "Crea un cupón único en tu tienda para esta persona. Úsalo en el mensaje con la variable del cupón.",
             "tag": "Pone o quita etiquetas al cliente para filtrarlo después en grupos de clientes.",
             "update_attribute": "Guarda un dato en el perfil del cliente (por ejemplo, su interés principal).",
@@ -1022,6 +1026,36 @@
             "noResultsYet": "Los resultados aparecen cuando la automatización esté publicada y activa.",
             "measuring": "Midiendo con el {{pct}} % en el grupo de control: el incremento aparece cuando haya suficientes personas en los dos grupos.",
             "stepsTitle": "Sus pasos"
+        },
+        "pushNode": {
+            "title": "Título",
+            "body": "Texto",
+            "titlePlaceholder": "¿Olvidaste algo?",
+            "bodyPlaceholder": "Tu carrito te espera en {{store}}.",
+            "variables": "Puedes usar {{name}} (solo el nombre de pila, si lo dio), {{product}} y {{store}}. El aviso se ve en la pantalla bloqueada: no pongas otros datos de la persona.",
+            "link": "A dónde lleva",
+            "links": {
+                "cart": "Al carrito",
+                "product": "Al producto",
+                "store": "A la tienda",
+                "url": "A otra página"
+            },
+            "goes": {
+                "cart": "Lleva al carrito",
+                "product": "Lleva al producto",
+                "store": "Lleva a la tienda",
+                "url": "Lleva a otra página"
+            },
+            "linkHelp": {
+                "cart": "Abre el carrito de la persona con lo que dejó.",
+                "product": "Abre el producto del evento que inició la automatización, con su foto en el aviso.",
+                "store": "Abre la página de inicio de tu tienda.",
+                "url": "Una dirección que empiece con https://, de tu tienda o de otra página."
+            },
+            "url": "Dirección",
+            "urlInvalid": "Escribe una dirección completa que empiece con https://",
+            "preview": "Cómo se ve",
+            "rules": "Es marketing: sale en el horario legal y como mucho 1 aviso al día y 3 a la semana por persona, sin gastar el cupo de WhatsApp ni de correo. En modo prueba no se envía."
         }
     }
 }

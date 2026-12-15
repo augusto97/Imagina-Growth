@@ -18,6 +18,7 @@ use ImaginaGrowth\Connector\Collectors\EarlyCapture;
 use ImaginaGrowth\Connector\Onsite\Account;
 use ImaginaGrowth\Connector\Onsite\AffiliateCode;
 use ImaginaGrowth\Connector\Onsite\Blocks;
+use ImaginaGrowth\Connector\Onsite\BrowserPush;
 use ImaginaGrowth\Connector\Onsite\CartRestore;
 use ImaginaGrowth\Connector\Onsite\Elementor\Registrar as ElementorWidgets;
 use ImaginaGrowth\Connector\Onsite\PendingCoupon;
@@ -43,6 +44,7 @@ use ImaginaGrowth\Connector\Privacy\PrivacyTools;
 use ImaginaGrowth\Connector\Tracking\Optimizers;
 use ImaginaGrowth\Connector\Tracking\PageData;
 use ImaginaGrowth\Connector\Tracking\Ping;
+use ImaginaGrowth\Connector\Tracking\PushWorker;
 use ImaginaGrowth\Connector\Tracking\TrackerConfig;
 use ImaginaGrowth\Connector\Outbox\Flusher;
 use ImaginaGrowth\Connector\Outbox\Outbox;
@@ -132,11 +134,12 @@ final class Plugin {
 		ReviewCollector::register();
 		FormCollector::register();
 		PrivacyTools::register();
-		// Navegador: tracker, ping de la cookie y exclusiones en los optimizadores.
+		// Navegador: tracker, ping de la cookie, service worker de los avisos (0.1.20) y exclusiones en los optimizadores.
 		if ( null === TrackerConfig::get() ) {
 			add_action( 'admin_init', array( TrackerConfig::class, 'rebuild' ) );
 		}
 		Ping::register();
+		PushWorker::register();
 		PageData::register();
 		Optimizers::register();
 		ElementorWidgets::register();
@@ -156,6 +159,8 @@ final class Plugin {
 			PointsCoupon::register();
 			AffiliateCode::register();
 			ProductQa::register();
+			// 0.1.20 (hub 0.57.0): avisos del navegador a compradores.
+			BrowserPush::register();
 			SubscriptionCollector::register();
 			ShipmentCollector::register();
 			add_action( 'woocommerce_thankyou', array( CartCollector::class, 'reset_token' ), 5, 0 );

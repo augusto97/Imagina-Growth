@@ -1,5 +1,32 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-15 — Versión 0.57.0: avisos del navegador a compradores
+
+Se instala con el botón de actualizar. Trae dos migraciones (`shopper_push_subscriptions` y la suscripción en
+`product_watches`) y el plugin **0.1.20**; el contrato de eventos no cambia (el canal `push` no emite `message.*`). Viene
+apagado: se enciende en En el sitio → Popups y formularios → «Avisos del navegador», solo en tiendas y con el plugin
+0.1.20; la pantalla dice qué sitios actualizar.
+
+- **El comprador acepta en la tienda.** La tarjeta propia sale antes del permiso del navegador, en el carrito, en
+  «Avísame» o como invitación, con los textos que elige el dueño (título, cuerpo y botones con su tope de letras). El
+  permiso queda con su prueba: el texto mostrado, la página y la hora. Desactivarlo desde el aviso o el navegador lo
+  revoca.
+- **Carrito abandonado por el navegador.** El paso «Enviar aviso del navegador» en las automatizaciones. Con los avisos
+  encendidos, los flujos de carrito y pago abandonados que se instalan desde la biblioteca lo traen al principio (los ya
+  instalados no cambian). Sin suscripción o por el tope, el paso se salta y el flujo sigue.
+- **«Avísame» por el navegador** para la vuelta del stock y la baja de precio, también sin dejar correo ni WhatsApp.
+- **Reglas de envío.** Siempre dentro del horario legal del país, máximo 1 aviso al día y 3 a la semana por navegador,
+  sin gastar el cupo de WhatsApp ni del correo. Las campañas no salen por este canal y la IA no escribe los avisos.
+- **Cifras.** Navegadores activos, nuevos por origen, bajas, vencidos, enviados, clics y ventas atribuidas a los avisos.
+  El perfil del contacto muestra «Avisos del navegador» con el navegador y desde cuándo.
+- **Privacidad** (cumplimiento.md §10.8): la dirección de la suscripción y sus llaves van cifradas, la llave privada de
+  cada sitio no sale del hub, exportar y borrar los datos de una persona las incluyen y una suscripción vencida se borra a
+  los 30 días.
+
+Queda pendiente el iPhone y el iPad: Safari en iOS solo deja recibir avisos si la tienda está instalada en la pantalla
+de inicio. En el Mac, Safari funciona. El servidor necesita las extensiones `gmp` y `bcmath` de PHP, que el instalador
+ya trae. Con esto queda la 0.57.0 de `competencia-funciones-2026-12.md`.
+
 ## 2026-12-15 — Versión 0.56.0: reseñas y fidelización
 
 Se instala con el botón de actualizar. Trae tres migraciones (`products.gtin`, `product_questions` y los códigos únicos

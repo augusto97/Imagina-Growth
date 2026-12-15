@@ -23,8 +23,11 @@ final class Outcome
 
     public const EXIT = 'exit';
 
-    /** Resultados de paso ya cerrados: un reintento no repite el nodo, sigue por su rama. */
-    public const DONE = ['continue', 'sent', 'skipped_holdout', 'denied', 'failed', 'exit'];
+    /**
+     * Resultados de paso ya cerrados: un reintento no repite el nodo, sigue por su rama. `skipped`: un aviso del
+     * navegador que no salió sin frenar el flujo (0.57.0).
+     */
+    public const DONE = ['continue', 'sent', 'skipped_holdout', 'skipped', 'denied', 'failed', 'exit'];
 
     /** @param array<string, mixed> $details */
     private function __construct(

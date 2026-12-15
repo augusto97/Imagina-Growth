@@ -21,6 +21,9 @@ use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\Models\WaTemplate;
+use App\Domain\Messaging\Push\PushPayload;
+use App\Domain\Messaging\Push\ShopperPush;
+use App\Domain\Messaging\Push\ShopperPushAccounts;
 use App\Domain\Messaging\Support\AdFreeWindow;
 use App\Domain\Messaging\Support\ContactLinkToken;
 use App\Domain\Messaging\Support\ConversationWindow;
@@ -33,6 +36,7 @@ use App\Domain\Messaging\Support\SocialIdentity;
 use App\Domain\Messaging\Support\WaTemplateText;
 use App\Domain\Messaging\Support\WhatsAppInteractive;
 use App\Domain\Notices\Support\PlatformMail;
+use App\Domain\Sites\Models\Site;
 use App\Domain\Templates\Contracts\TemplateRenderer;
 use App\Domain\Templates\Data\RenderContext;
 use App\Domain\Templates\Data\RenderedMessage;
@@ -91,9 +95,13 @@ final class DefaultMessageDispatcher implements MessageDispatcher
         if ($message->contactId !== null && $contact === null) {
             return DispatchResult::denied(PolicyDecision::NO_ADDRESS);
         }
+        // Aviso del navegador (0.57.0) a una suscripción que no existe en este espacio de trabajo: no hay a quién.
+        if ($message->channel === Channel::Push && ShopperPush::find($workspace->id, $message->to) === null) {
+            return DispatchResult::denied(PolicyDecision::PUSH_NOT_SUBSCRIBED);
+        }
         $account = $message->channelAccountId !== null
             ? ChannelAccount::query()->find($message->channelAccountId)
-            : ChannelAccount::defaultFor($message->channel);
+            : ($message->channel === Channel::Push ? $this->pushAccount($workspace, $message->to) : ChannelAccount::defaultFor($message->channel));
         // Correo transaccional o de utilidad sin un correo del negocio conectado: sale por el correo de la plataforma con
         // el nombre del negocio (lote 0.4.0, docs/avisos.md §3). Nunca marketing.
         if ($account === null && $message->channelAccountId === null && PlatformMail::covers($workspace, $message->channel, $message->kind)) {
@@ -111,7 +119,12 @@ final class DefaultMessageDispatcher implements MessageDispatcher
             return DispatchResult::denied(PolicyDecision::NO_ADDRESS);
         }
 
-        $request = new PolicyRequest($workspace, $contact, $message->channel, $message->kind, $message->sourceType, $account, $now, $message->isTest, $message->to !== null, $message->humanAgent);
+        // El aviso del navegador (0.57.0) sale solo con título y texto.
+        if ($message->channel === Channel::Push && self::pushContent($message->context['push'] ?? null) === null) {
+            return DispatchResult::denied('template_error');
+        }
+
+        $request = new PolicyRequest($workspace, $contact, $message->channel, $message->kind, $message->sourceType, $account, $now, $message->isTest, $message->to !== null, $message->humanAgent, $to);
         $decision = $this->policy->checkAndReserve($request);
         if ($decision->deferred()) {
             if (! $message->isTest) {
@@ -157,6 +170,14 @@ final class DefaultMessageDispatcher implements MessageDispatcher
                     'test' => $message->isTest,
                     'attempts' => 0,
                 ];
+                // El aviso del navegador (0.57.0): título, texto, el enlace rastreado como cualquier otro, la imagen del producto,
+                // cuánto vale (`ttl`) y su tema. El driver arma lo que va cifrado (`PushPayload`).
+                $push = $message->channel === Channel::Push ? self::pushContent($message->context['push'] ?? null) : null;
+                if ($push !== null) {
+                    $push['url'] = $push['url'] !== null ? trim((string) $links->text($push['url'])) : null;
+                    $payload['push'] = $push;
+                    $payload['text'] = $push['body'];
+                }
                 $caps = $this->drivers->capabilitiesOf($account);
                 // Botones o lista (mensaje de servicio, dentro de la ventana): de verdad si el proveedor los muestra
                 // (WhatsApp oficial); si no (no oficial, Messenger, Instagram), numerados en el texto, y la respuesta
@@ -319,6 +340,12 @@ final class DefaultMessageDispatcher implements MessageDispatcher
      */
     private function recipient(OutboundMessage $message, ?Contact $contact, Workspace $workspace, ChannelAccount $account): ?string
     {
+        // Aviso del navegador (0.57.0): la suscripción (`sps_…`) del sitio de la cuenta; si está activa lo dice SendPolicy.
+        if ($message->channel === Channel::Push) {
+            $sub = ShopperPush::find($workspace->id, $message->to);
+
+            return $sub !== null && $sub->site_id === $account->external_id ? $sub->publicId() : null;
+        }
         if ($message->channel === Channel::Web) {
             $id = $contact !== null ? Conversation::query()->where('channel_account_id', $account->id)->where('contact_id', $contact->id)->value('id') : null;
 
@@ -338,6 +365,44 @@ final class DefaultMessageDispatcher implements MessageDispatcher
         }
 
         return Phone::toE164($raw, strtoupper((string) ($contact?->getAttribute('country') ?: $workspace->country ?: 'CO')));
+    }
+
+    /** La cuenta de los avisos del navegador del sitio de la suscripción (0.57.0), o null. */
+    private function pushAccount(Workspace $workspace, ?string $to): ?ChannelAccount
+    {
+        $sub = ShopperPush::find($workspace->id, $to);
+        $site = $sub !== null ? Site::query()->withoutGlobalScopes()->where('workspace_id', $workspace->id)->whereKey($sub->site_id)->first() : null;
+
+        return $site !== null ? ShopperPushAccounts::for($site) : null;
+    }
+
+    /**
+     * `context.push` de un aviso del navegador ya renderizado: título (60) y texto (140) sin etiquetas, enlace http(s),
+     * imagen https, `ttl` y tema; null si falta el título o el texto.
+     *
+     * @return array{title: string, body: string, url: string|null, image: string|null, ttl: int, topic: string|null}|null
+     */
+    private static function pushContent(mixed $push): ?array
+    {
+        if (! is_array($push)) {
+            return null;
+        }
+        $title = PushPayload::clip(is_string($push['title'] ?? null) ? $push['title'] : '', PushPayload::TITLE_MAX);
+        $body = PushPayload::clip(is_string($push['body'] ?? null) ? $push['body'] : '', PushPayload::BODY_MAX);
+        if ($title === '' || $body === '') {
+            return null;
+        }
+        $url = is_string($push['url'] ?? null) && preg_match('#^https?://#i', $push['url']) === 1 && strlen($push['url']) <= 2000 ? $push['url'] : null;
+        $image = is_string($push['image'] ?? null) && str_starts_with(strtolower($push['image']), 'https://') && strlen($push['image']) <= 2000 ? $push['image'] : null;
+
+        return [
+            'title' => $title,
+            'body' => $body,
+            'url' => $url,
+            'image' => $image,
+            'ttl' => is_int($push['ttl'] ?? null) ? max(60, min(2419200, $push['ttl'])) : ShopperPush::DEFAULT_TTL,
+            'topic' => PushPayload::topic($push['topic'] ?? null),
+        ];
     }
 
     /**

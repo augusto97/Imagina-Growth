@@ -16,6 +16,7 @@ import { AddConditionMenu, GroupEditor } from '@/features/segments/builder/Group
 import type { Group } from '@/features/segments/types';
 import { CHAT_REPLY_MAX, metaOf } from '../catalog';
 import { AiReactivateConfig } from './nodes/AiReactivateConfig';
+import { SendPushConfig } from './nodes/SendPushConfig';
 import { StepMessage } from './StepMessage';
 import { stepChannel, type StepChannel, stepTemplate } from './messagePreview';
 import type { Filter, FlowOptions, GraphNode } from '../types';
@@ -319,6 +320,9 @@ export function NodePanel({ node, options, issues, readOnly, webhookSecret, onCh
                 );
                 break;
             }
+            case 'send_push':
+                body = <SendPushConfig nodeId={node.id} config={c} options={options} readOnly={readOnly} onChange={set} />;
+                break;
             case 'coupon': {
                 const kind = str(c.kind, 'percent');
                 body = (

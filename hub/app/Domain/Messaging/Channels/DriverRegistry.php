@@ -14,6 +14,7 @@ use App\Domain\Messaging\Channels\Drivers\SesDriver;
 use App\Domain\Messaging\Channels\Drivers\SmtpDriver;
 use App\Domain\Messaging\Channels\Drivers\TwilioSmsDriver;
 use App\Domain\Messaging\Channels\Drivers\WebChatDriver;
+use App\Domain\Messaging\Channels\Drivers\WebPushDriver;
 use App\Domain\Messaging\Channels\Drivers\ZenderDriver;
 use App\Domain\Messaging\Models\ChannelAccount;
 use InvalidArgumentException;
@@ -34,12 +35,14 @@ final class DriverRegistry
         'platform_mail' => PlatformMailDriver::class,
         // Chat de la web (0.21.0): una cuenta por sitio, sin proveedor externo.
         'web' => WebChatDriver::class,
+        // Avisos del navegador a compradores (0.57.0): una cuenta por sitio con sus llaves VAPID.
+        'web_push' => WebPushDriver::class,
         // WhatsApp de la demo de validación (`igr:seed-demo --validacion`): no envía nada y en producción falla.
         'demo' => DemoDriver::class,
     ];
 
     /** @var array<string, string> proveedor → canal */
-    public const CHANNEL = ['ses' => 'email', 'smtp' => 'email', 'meta_cloud' => 'whatsapp', 'zender' => 'whatsapp', 'imagina_whats' => 'whatsapp', 'twilio' => 'sms', 'meta_messenger' => 'messenger', 'meta_instagram' => 'instagram', 'platform_mail' => 'email', 'web' => 'web', 'demo' => 'whatsapp'];
+    public const CHANNEL = ['ses' => 'email', 'smtp' => 'email', 'meta_cloud' => 'whatsapp', 'zender' => 'whatsapp', 'imagina_whats' => 'whatsapp', 'twilio' => 'sms', 'meta_messenger' => 'messenger', 'meta_instagram' => 'instagram', 'platform_mail' => 'email', 'web' => 'web', 'web_push' => 'push', 'demo' => 'whatsapp'];
 
     /** Qué puede enviar el hub por la cuenta (según su proveedor). */
     public function capabilitiesOf(ChannelAccount $account): ChannelCapabilities

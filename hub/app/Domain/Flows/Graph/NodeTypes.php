@@ -58,6 +58,9 @@ final class NodeTypes
     /** «Responder en el chat» (0.53.0): servicio en el chat donde la persona escribió. */
     public const CHAT_REPLY = 'chat_reply';
 
+    /** «Aviso del navegador» (0.57.0): push web a la suscripción de la persona; sin una, sigue sin frenar el flujo. */
+    public const SEND_PUSH = 'send_push';
+
     /** @var array<string, array{category: string, branches: list<string|null>|'dynamic'}> */
     public const TYPES = [
         self::TRIGGER => ['category' => 'trigger', 'branches' => [null]],
@@ -87,13 +90,17 @@ final class NodeTypes
         // «Reactivar con IA» (auditoría §5.1 función 7): mensaje según la última conversación y las compras.
         self::AI_REACTIVATE => ['category' => 'action', 'branches' => [null, 'failed']],
         self::CHAT_REPLY => ['category' => 'action', 'branches' => [null, 'failed']],
+        self::SEND_PUSH => ['category' => 'action', 'branches' => [null, 'failed']],
     ];
 
     /** Nodos de espera: un ciclo solo es válido si pasa por uno. */
     public const WAITS = [self::WAIT, self::WAIT_EVENT];
 
-    /** Nodos de envío y su canal. */
-    public const SENDS = [self::SEND_WHATSAPP => 'whatsapp', self::SEND_EMAIL => 'email', self::SEND_SMS => 'sms'];
+    /** Nodos de envío y su canal. El push (0.57.0) no usa plantilla: lleva su título y su texto (`TEMPLATE_SENDS`). */
+    public const SENDS = [self::SEND_WHATSAPP => 'whatsapp', self::SEND_EMAIL => 'email', self::SEND_SMS => 'sms', self::SEND_PUSH => 'push'];
+
+    /** Los nodos de envío con plantilla. */
+    public const TEMPLATE_SENDS = [self::SEND_WHATSAPP, self::SEND_EMAIL, self::SEND_SMS];
 
     public const CHANNELS = ['whatsapp', 'email', 'sms'];
 

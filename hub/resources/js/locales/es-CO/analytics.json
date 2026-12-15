@@ -473,6 +473,7 @@
                 "sms": "SMS",
                 "messenger": "Messenger",
                 "instagram": "Instagram",
+                "push": "Avisos del navegador",
                 "archived": "Mensajes archivados"
             },
             "source": {

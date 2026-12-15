@@ -1,4 +1,5 @@
 import {
+    BellRing,
     CalendarCheck,
     CircleAlert,
     Eye,
@@ -47,7 +48,7 @@ export const GOAL_ICON: Record<LibraryGoal, { icon: LucideIcon; tone: IconTone }
     appointments: { icon: CalendarCheck, tone: 'sky' },
 };
 
-const CHANNEL_ICON = { whatsapp: MessageCircle, email: Mail, sms: MessageSquareText } as const;
+const CHANNEL_ICON = { whatsapp: MessageCircle, email: Mail, sms: MessageSquareText, push: BellRing } as const;
 
 /** El orden de la galería: las recomendadas para la vertical primero, luego las de su tipo de negocio y el número. */
 export function sortLibrary(flows: LibraryFlow[], kind: 'store' | 'services' | 'both'): LibraryFlow[] {

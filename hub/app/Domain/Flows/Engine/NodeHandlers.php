@@ -19,6 +19,7 @@ use App\Domain\Flows\Engine\Handlers\LeadFollowUpHandler;
 use App\Domain\Flows\Engine\Handlers\LeadStageHandler;
 use App\Domain\Flows\Engine\Handlers\NotifyTeamHandler;
 use App\Domain\Flows\Engine\Handlers\SendHandler;
+use App\Domain\Flows\Engine\Handlers\SendPushHandler;
 use App\Domain\Flows\Engine\Handlers\TagHandler;
 use App\Domain\Flows\Engine\Handlers\UpdateAttributeHandler;
 use App\Domain\Flows\Engine\Handlers\WaitEventHandler;
@@ -53,6 +54,7 @@ final class NodeHandlers
         NodeTypes::LEAD_FOLLOWUP => LeadFollowUpHandler::class,
         NodeTypes::AI_REACTIVATE => AiReactivateHandler::class,
         NodeTypes::CHAT_REPLY => ChatReplyHandler::class,
+        NodeTypes::SEND_PUSH => SendPushHandler::class,
     ];
 
     public function for(string $type): ?NodeHandler

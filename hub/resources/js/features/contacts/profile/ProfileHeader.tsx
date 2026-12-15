@@ -1,4 +1,4 @@
-import { Check, Lock, Mail, MapPin, Minus, Phone, Plus, X } from 'lucide-react';
+import { BellRing, Check, Lock, Mail, MapPin, Minus, Phone, Plus, X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Avatar } from '@/components/ui/avatar';
@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Tooltip } from '@/components/ui/tooltip';
+import { browserKey, contactPushOf, platformKey, sourceKey } from '@/features/onsite/push/push';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { formatDate } from '@/lib/format';
 import { regionName } from '@/lib/regions';
@@ -98,14 +99,14 @@ export function ProfileHeader({
             </div>
 
             <div className="igr:flex igr:flex-col igr:gap-3 igr:border-t igr:px-4 igr:py-3 igr:sm:px-5 igr:md:flex-row igr:md:items-center igr:md:gap-6">
-                <ConsentRow profile={profile} />
+                <ConsentRow profile={profile} store={business.store} />
                 <TagsEditor profile={profile} />
             </div>
         </Card>
     );
 }
 
-function ConsentRow({ profile }: { profile: ContactProfile }) {
+function ConsentRow({ profile, store }: { profile: ContactProfile; store: boolean }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     return (
@@ -138,7 +139,55 @@ function ConsentRow({ profile }: { profile: ContactProfile }) {
                     </Tooltip>
                 );
             })}
+            <PushBadge profile={profile} store={store} />
         </div>
+    );
+}
+
+/**
+ * «Avisos del navegador» (0.57.0): si aceptó avisos en la tienda y en qué navegadores, en palabras («Chrome en Android,
+ * desde el 10 dic. 2026»). Solo en tiendas, o si ya tiene alguno.
+ */
+function PushBadge({ profile, store }: { profile: ContactProfile; store: boolean }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const push = contactPushOf(profile.push);
+    if (!store && push.active === 0) return null;
+    const label = t('webPush.contact.label');
+    const active = push.active > 0;
+    const lines = push.browsers.map((b) => {
+        const browser = t('webPush.browserOn', { browser: t(`webPush.browsers.${browserKey(b.browser)}`), platform: t(`webPush.platforms.${platformKey(b.platform)}`) });
+        const date = formatDate(b.since, workspace.locale, workspace.timezone);
+        const source = sourceKey(b.source);
+        return source ? t('webPush.contact.sinceSource', { browser, date, source: t(`webPush.sources.${source}`) }) : t('webPush.contact.since', { browser, date });
+    });
+    const Icon = active ? BellRing : Minus;
+
+    return (
+        <Tooltip
+            content={
+                active ? (
+                    <span className="igr:block igr:space-y-0.5">
+                        <span className="igr:block igr:font-medium">{t('webPush.contact.count', { count: push.active })}</span>
+                        {lines.map((line, i) => (
+                            <span key={i} className="igr:block">
+                                {line}
+                            </span>
+                        ))}
+                    </span>
+                ) : (
+                    t('webPush.contact.none')
+                )
+            }
+        >
+            <span tabIndex={0} data-contact-push>
+                <Badge variant={active ? 'success' : 'outline'}>
+                    <Icon className="igr:size-3" aria-hidden="true" />
+                    {label}
+                    <span className="igr:sr-only">{active ? `${t('webPush.contact.count', { count: push.active })}: ${lines.join('; ')}` : t('webPush.contact.none')}</span>
+                </Badge>
+            </span>
+        </Tooltip>
     );
 }
 

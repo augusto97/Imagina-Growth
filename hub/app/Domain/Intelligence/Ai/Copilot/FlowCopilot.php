@@ -213,7 +213,8 @@ final class FlowCopilot
         }
         foreach ($graph->nodes as $node) {
             $channel = NodeTypes::channelOf((string) $node['type']);
-            if ($channel !== null && $active !== [] && ! in_array($channel, $active, true)) {
+            // El aviso del navegador (0.57.0) no necesita un canal conectado: sin suscripción, sigue sin frenar el flujo.
+            if ($channel !== null && $channel !== 'push' && $active !== [] && ! in_array($channel, $active, true)) {
                 $warnings[] = __('El flujo envía por :channel, que no está conectado: conéctalo antes de activarlo.', ['channel' => CampaignCopilot::channelLabel($channel)]);
             }
         }
@@ -266,6 +267,7 @@ final class FlowCopilot
                 NodeTypes::SEND_WHATSAPP => __('Envía WhatsApp (:t)', ['t' => (string) ($c['template_key'] ?? $c['template_id'] ?? '?')]),
                 NodeTypes::SEND_EMAIL => __('Envía correo (:t)', ['t' => (string) ($c['template_key'] ?? $c['template_id'] ?? '?')]),
                 NodeTypes::SEND_SMS => __('Envía SMS'),
+                NodeTypes::SEND_PUSH => __('Envía un aviso del navegador'),
                 NodeTypes::COUPON => __('Crea un cupón de :n:unit', ['n' => (string) ($c['amount'] ?? ''), 'unit' => ($c['kind'] ?? '') === 'percent' ? '%' : '']),
                 NodeTypes::TAG => __('Etiqueta: :tags', ['tags' => implode(', ', (array) ($c['add'] ?? []))]),
                 NodeTypes::GIVE_POINTS => __('Da :n puntos', ['n' => (string) ($c['points'] ?? '')]),

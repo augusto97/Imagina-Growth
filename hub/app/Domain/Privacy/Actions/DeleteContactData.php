@@ -188,7 +188,21 @@ final class DeleteContactData
             $counts['reviews_anonymized'] = $ws('reviews')->whereIn('contact_id', $ids)->update(['contact_id' => null, 'author_name' => null]);
             $counts['review_requests'] = $ws('review_requests')->whereIn('contact_id', $ids)->delete();
             $counts['survey_requests'] = $ws('survey_requests')->whereIn('contact_id', $ids)->delete();
-            $counts['product_watches'] = $ws('product_watches')->whereIn('contact_id', $ids)->delete();
+            // Avisos del navegador (0.57.0): las suscripciones de la persona y las de sus navegadores, y los «avísame» que
+            // iban por ellas.
+            $push = $ws('shopper_push_subscriptions')->where(function ($q) use ($ids, $anonymous): void {
+                $q->whereIn('contact_id', $ids);
+                if ($anonymous !== []) {
+                    $q->orWhereIn('anonymous_id', $anonymous);
+                }
+            })->pluck('id')->all();
+            $counts['product_watches'] = $ws('product_watches')->where(function ($q) use ($ids, $push): void {
+                $q->whereIn('contact_id', $ids);
+                if ($push !== []) {
+                    $q->orWhereIn('push_subscription_id', $push);
+                }
+            })->delete();
+            $counts['push_subscriptions'] = $push === [] ? 0 : $ws('shopper_push_subscriptions')->whereIn('id', $push)->delete();
             $counts['widget_captures'] = $ws('widget_captures')->whereIn('contact_id', $ids)->delete();
             // Captación sin tienda: envíos de las páginas de captura (con lo que escribió, cifrado) y chats del QR.
             $counts['landing_submissions'] = $ws('landing_submissions')->whereIn('contact_id', $ids)->delete();

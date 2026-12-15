@@ -147,7 +147,8 @@ export interface SuppressionsResponse {
 export interface ContactMessage {
     id: string;
     direction: 'out' | 'in';
-    channel: ChannelKind;
+    /** `push`: un aviso del navegador (0.57.0), que no tiene cuenta en Ajustes → Canales. */
+    channel: ChannelKind | 'push';
     kind: string;
     source_type: string;
     source_name: string | null;

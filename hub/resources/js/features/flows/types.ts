@@ -141,6 +141,10 @@ export interface NodeTypeOption {
     category: 'wait' | 'logic' | 'action' | 'control' | 'trigger';
     phase: number | null;
     branches: (string | null)[] | 'dynamic';
+    /** «Aviso del navegador» (`send_push`, 0.57.0): los topes del título y el texto. */
+    limits?: { title: number; body: number };
+    /** «Aviso del navegador»: a dónde puede llevar (`cart`, `product`, `store`, `url`). */
+    links?: string[];
 }
 
 export interface TemplateOption {
@@ -199,7 +203,8 @@ export interface LibraryFlow {
     rank: number | null;
     /** La estrategia que la usa. */
     strategy: string | null;
-    channels: ('whatsapp' | 'email' | 'sms')[];
+    /** `push`: el aviso del navegador del «Carrito abandonado» (0.57.0). */
+    channels: ('whatsapp' | 'email' | 'sms' | 'push')[];
     messages: number;
 }
 
@@ -215,7 +220,8 @@ export interface LibraryMeta {
 /** Un mensaje del recorrido de un flujo listo, con los datos de ejemplo (GET flows/library/{key}). */
 export interface LibraryMessage {
     node_id: string;
-    channel: 'whatsapp' | 'email' | 'sms';
+    /** `push`: un aviso del navegador; su vista previa sale del paso (título y texto), no de una plantilla. */
+    channel: 'whatsapp' | 'email' | 'sms' | 'push';
     template_key: string;
     name: string | null;
     kind: string;

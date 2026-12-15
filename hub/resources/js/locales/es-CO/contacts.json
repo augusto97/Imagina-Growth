@@ -85,7 +85,7 @@
             "whatsapp": "WhatsApp",
             "email": "Correo",
             "sms": "SMS",
-            "push": "Notificaciones",
+            "push": "Avisos del navegador",
             "ads": "Anuncios"
         },
         "consent": {
@@ -500,6 +500,12 @@
                 "whatsapp": "Conversación de WhatsApp",
                 "widget": "Widget del sitio",
                 "form": "Formulario ({{plugin}})",
+                "push": {
+                    "cart": "Avisos del navegador (carrito)",
+                    "watch": "Avisos del navegador («Avísame»)",
+                    "prompt": "Avisos del navegador (invitación)",
+                    "off": "Avisos del navegador (desactivados)"
+                },
                 "other": "{{source}}"
             },
             "textVersion": "texto {{version}}",

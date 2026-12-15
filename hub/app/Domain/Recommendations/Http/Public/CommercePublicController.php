@@ -154,6 +154,8 @@ final class CommercePublicController
         $kind = is_string($body['kind'] ?? null) ? $body['kind'] : '';
         $email = is_string($body['email'] ?? null) && trim($body['email']) !== '' ? mb_substr(trim($body['email']), 0, 190) : null;
         $phone = is_string($body['phone'] ?? null) && trim($body['phone']) !== '' ? mb_substr(trim($body['phone']), 0, 40) : null;
+        // «Avísame» por el navegador (0.57.0): el `token` de `POST /push/subscribe` en lugar de correo o teléfono.
+        $pushToken = is_string($body['push_token'] ?? null) && $body['push_token'] !== '' ? mb_substr($body['push_token'], 0, 400) : null;
         $errors = [];
         if ($productId === null) {
             $errors['product_id'] = [__('Falta el producto.')];
@@ -161,7 +163,7 @@ final class CommercePublicController
         if (! in_array($kind, ['back_in_stock', 'price_drop'], true)) {
             $errors['kind'] = [__('Tipo de aviso no válido.')];
         }
-        if ($email === null && $phone === null) {
+        if ($email === null && $phone === null && $pushToken === null) {
             $errors['email'] = [__('Escribe un correo o un WhatsApp válido.')];
         }
         // Versión del texto legal que vio la persona (opcional). CaptureContact registra la vigente,
@@ -189,6 +191,7 @@ final class CommercePublicController
                 'consents' => $consents,
                 'anonymous_id' => $anonymousId,
                 'page_url' => is_string($body['page_url'] ?? null) ? $body['page_url'] : null,
+                'push_token' => $pushToken,
             ], $request->ip(), $request->userAgent()));
         } catch (ValidationException $e) {
             return self::invalid($e->errors(), $cors);
@@ -201,6 +204,8 @@ final class CommercePublicController
         }
         $channel = $result['watch']?->channel;
         $message = match (true) {
+            $kind === 'price_drop' && $channel === 'push' => __('Listo. Te avisaremos en este navegador si baja de precio.'),
+            $channel === 'push' => __('Listo. Te avisaremos en este navegador cuando vuelva.'),
             $kind === 'price_drop' && $channel === 'whatsapp' => __('Listo. Te escribiremos por WhatsApp si baja de precio.'),
             $kind === 'price_drop' => __('Listo. Te avisaremos si baja de precio.'),
             $channel === 'whatsapp' => __('Listo. Te escribiremos por WhatsApp cuando vuelva.'),

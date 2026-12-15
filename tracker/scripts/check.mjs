@@ -38,14 +38,22 @@ const limits = {
     // cuando algún afiliado tiene códigos únicos, así que va con un límite propio y pequeño (objetivo < 1,5 KB). Sin
     // `?ref=` en la URL no hace nada.
     'igr-aff.js': 1536,
+    // Avisos del navegador (0.57.0, plugin 0.1.20): el plugin encola `igr-push.js` en las páginas públicas con `ps`
+    // encendido (la tarjeta del carrito y del pago, y `window.igrPush` para «Avísame en este navegador»), y sirve el
+    // service worker `igr-push-sw.js` en `/?igr_sw=1`. Ninguno pasa por el tracker ni por el runtime de widgets.
+    'igr-push.js': 2048,
+    'igr-push-sw.js': 1536,
 };
+// Un service worker no tiene `window` ni `document`: si el paquete los nombra, falla al instalarse.
+const NO_DOM = ['igr-push-sw.js'];
 let failed = false;
 for (const [file, limit] of Object.entries(limits)) {
     const code = readFileSync(dir + file);
     const size = gzipSync(code, { level: 9 }).length;
     const bad = /\beval\s*\(|new\s+Function\s*\(/.test(code.toString());
-    const ok = size <= limit && !bad;
+    const dom = NO_DOM.includes(file) && /\b(window|document|localStorage|sessionStorage)\b/.test(code.toString());
+    const ok = size <= limit && !bad && !dom;
     failed ||= !ok;
-    console.log(`${ok ? '✓' : '✗'} ${file}: ${size} B gzip (límite ${limit})${bad ? ' · usa eval o new Function' : ''}`);
+    console.log(`${ok ? '✓' : '✗'} ${file}: ${size} B gzip (límite ${limit})${bad ? ' · usa eval o new Function' : ''}${dom ? ' · nombra window, document o el almacenamiento (es un service worker)' : ''}`);
 }
 process.exit(failed ? 1 : 0);

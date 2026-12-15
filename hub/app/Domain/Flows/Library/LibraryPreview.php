@@ -37,6 +37,23 @@ final class LibraryPreview
 
         $out = [];
         foreach ((array) ($flow['graph']['nodes'] ?? []) as $node) {
+            // El aviso del navegador (0.57.0): sin plantilla, el título como asunto y el texto con los datos de ejemplo.
+            if (($node['type'] ?? null) === 'send_push') {
+                $out[] = [
+                    'node_id' => (string) $node['id'],
+                    'channel' => 'push',
+                    'template_key' => '',
+                    'name' => __('Aviso del navegador'),
+                    'kind' => 'marketing',
+                    'subject' => $this->fill(is_string($node['config']['title'] ?? null) ? $node['config']['title'] : null, $data, $register),
+                    'preheader' => null,
+                    'text' => $this->fill(is_string($node['config']['body'] ?? null) ? $node['config']['body'] : null, $data, $register),
+                    'buttons' => [],
+                    'in_library' => true,
+                ];
+
+                continue;
+            }
             $channel = match ($node['type'] ?? null) {
                 'send_whatsapp' => 'whatsapp',
                 'send_email' => 'email',

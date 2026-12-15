@@ -140,6 +140,13 @@ final class PluginRelease
      */
     public const PRODUCT_QA = '0.1.19';
 
+    /**
+     * Avisos del navegador a compradores (hub 0.57.0, modulos.md M07, api-connector.md §8.3): el service worker en
+     * `/?igr_sw=1`, el paquete `igr-push.js` (la tarjeta del carrito y «Avísame en este navegador») y `ons.ps`. Con un
+     * plugin anterior, `widgets.json` no trae `push` y la pantalla pide actualizarlo.
+     */
+    public const SHOPPER_PUSH = '0.1.20';
+
     /** ¿`$version` es más vieja que `$than`? Una versión desconocida (null) cuenta como vieja. */
     public static function older(?string $version, string $than): bool
     {

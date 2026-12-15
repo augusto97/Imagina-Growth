@@ -16,6 +16,8 @@ namespace App\Domain\Messaging\Channels\Data;
  * grabada en la bandeja (0.37.0) es un audio Ogg con Opus con `voice: true`.
  * `replyTo` (0.27.0) es el ID del proveedor del mensaje que se cita («Responder a este mensaje»): Meta Cloud lo manda en
  * `context.message_id` e Imagina Whats en `reply_to_message_id`; los demás lo ignoran y el mensaje sale sin cita.
+ * `push` (0.57.0) es el aviso del navegador (`{title, body, url, image, ttl, topic}`, `url` ya rastreada); solo lo usa
+ * `WebPushDriver`, con `to` = el ID público de la suscripción (`sps_…`).
  */
 final class OutgoingMessage
 {
@@ -25,6 +27,7 @@ final class OutgoingMessage
      * @param  array<string, mixed>|null  $interactive
      * @param  array{type: string, url: string, filename?: string, voice?: bool}|null  $media
      * @param  array{lat: float, lng: float, name?: string, address?: string}|null  $location  la ubicación del local (0.32.0, C6), solo si el proveedor la manda
+     * @param  array{title?: string, body?: string, url?: string|null, image?: string|null, ttl?: int, topic?: string|null}|null  $push  el aviso del navegador (0.57.0)
      */
     public function __construct(
         public readonly string $messageId,
@@ -42,5 +45,6 @@ final class OutgoingMessage
         public readonly ?array $media = null,
         public readonly ?string $replyTo = null,
         public readonly ?array $location = null,
+        public readonly ?array $push = null,
     ) {}
 }

@@ -5,11 +5,16 @@ declare(strict_types=1);
 namespace App\Domain\Recommendations\Watches;
 
 use App\Domain\Consent\Policy\PolicyDecision;
+use App\Domain\Contacts\Models\Contact;
 use App\Domain\Messaging\Contracts\MessageDispatcher;
 use App\Domain\Messaging\Data\DispatchResult;
 use App\Domain\Messaging\Data\OutboundMessage;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Enums\MessageKind;
+use App\Domain\Messaging\Push\Models\ShopperPushSubscription;
+use App\Domain\Messaging\Push\PushPayload;
+use App\Domain\Messaging\Push\PushText;
+use App\Domain\Messaging\Push\ShopperPush;
 use App\Domain\Recommendations\Models\CommerceSettings;
 use App\Domain\Recommendations\Models\ProductWatch;
 use App\Domain\Sites\Models\Site;
@@ -19,6 +24,7 @@ use App\Domain\Workspaces\Models\Workspace;
 use App\Ingest\HubEvents;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
+use InvalidArgumentException;
 
 /**
  * Avisa a quienes pidieron «avísame» cuando el producto volvió a tener stock o
@@ -34,13 +40,18 @@ use Illuminate\Support\Facades\DB;
  *   biblioteca para correo y SMS. WhatsApp necesita una plantilla aprobada elegida.
  * - Si el canal de la suscripción no sirve (sin consentimiento, sin cuenta), prueba
  *   los otros canales de la persona.
+ * - Por el navegador (0.57.0): una vigilancia `push` sale por el despachador con `Channel::Push` a su suscripción
+ *   (`to`), con el título y el texto de los ajustes (Liquid con `producto`), la imagen del producto y el enlace a la
+ *   ficha; puede no tener persona (`contactId` null) y entonces el tope de 7 días va por la suscripción. Sin persona no
+ *   hay otros canales que probar.
  */
 final class NotifyProductWatches
 {
     /** Negaciones de la política que no cambian solas: ese canal no sirve para esta persona. */
-    private const PERMANENT = [PolicyDecision::NO_CONSENT, PolicyDecision::NO_ADDRESS, PolicyDecision::SUPPRESSED, PolicyDecision::UNSUBSCRIBED, PolicyDecision::EXCLUDED_REGISTRY];
+    private const PERMANENT = [PolicyDecision::NO_CONSENT, PolicyDecision::NO_ADDRESS, PolicyDecision::SUPPRESSED, PolicyDecision::UNSUBSCRIBED, PolicyDecision::EXCLUDED_REGISTRY,
+        PolicyDecision::PUSH_NOT_SUBSCRIBED];
 
-    public function __construct(private readonly MessageDispatcher $dispatcher, private readonly HubEvents $events) {}
+    public function __construct(private readonly MessageDispatcher $dispatcher, private readonly HubEvents $events, private readonly PushText $pushText) {}
 
     /**
      * Revisa las suscripciones activas y vencidas de un producto (o de todo el sitio).
@@ -101,14 +112,16 @@ final class NotifyProductWatches
     }
 
     /**
-     * @param  array{enabled: bool, channels: list<string>, templates: array<string, array<string, string|null>>}  $settings
+     * @param  array{enabled: bool, channels: list<string>, templates: array<string, array<string, mixed>>}  $settings
      * @return 'notified'|'deferred'|'waiting'|'cancelled'
      */
     private function notify(Workspace $workspace, Site $site, ProductWatch $watch, \stdClass $product, array $settings, CarbonImmutable $now): string
     {
         // Tope por persona y producto.
         $capDays = (int) config('igr-commerce.watches.frequency_cap_days', 7);
-        $last = ProductWatch::query()->where('contact_id', $watch->contact_id)->where('site_id', $site->id)
+        $last = $watch->contact_id === null && $watch->push_subscription_id === null ? null : ProductWatch::query()
+            ->when($watch->contact_id !== null, fn ($q) => $q->where('contact_id', $watch->contact_id), fn ($q) => $q->where('push_subscription_id', $watch->push_subscription_id))
+            ->where('site_id', $site->id)
             ->where('external_product_id', $watch->external_product_id)->where('status', ProductWatch::NOTIFIED)
             ->where('notified_at', '>', $now->subDays($capDays))->max('notified_at');
         if ($last !== null) {
@@ -118,29 +131,44 @@ final class NotifyProductWatches
         }
 
         $channels = array_values(array_unique(array_merge([$watch->channel], $settings['channels'])));
-        $channels = array_values(array_filter($channels, fn (string $c) => in_array($c, $settings['channels'], true)));
+        // El push solo sirve a una vigilancia del navegador; los demás canales, solo con una persona.
+        $byPush = $watch->channel === 'push' && $watch->push_subscription_id !== null;
+        $channels = array_values(array_filter($channels, fn (string $c) => in_array($c, $settings['channels'], true)
+            && ($c === 'push' ? $byPush : $watch->contact_id !== null)));
         $permanent = 0;
         $attempted = 0;
         $reason = 'no_channel';
         foreach ($channels as $channel) {
-            $templateId = $this->template($workspace, $watch->kind, $channel, $settings);
-            if ($templateId === null) {
+            if ($channel === 'push') {
+                $message = $this->pushMessage($workspace, $watch, $product, $settings);
+                if ($message === null) { // la suscripción ya no existe (borrada por privacidad)
+                    $attempted++;
+                    $permanent++;
+                    $reason = PolicyDecision::PUSH_NOT_SUBSCRIBED;
+
+                    continue;
+                }
+            } else {
+                $templateId = $this->template($workspace, $watch->kind, $channel, $settings);
+                $message = $templateId === null ? null : new OutboundMessage(
+                    workspaceId: $workspace->id,
+                    contactId: $watch->contact_id,
+                    channel: Channel::from($channel),
+                    kind: MessageKind::Marketing,
+                    sourceType: 'system',
+                    sourceId: $watch->publicId(),
+                    templateId: $templateId,
+                    context: ['producto' => self::productVars($watch, $product)],
+                    idempotencyKey: 'watch:'.$watch->id,
+                );
+            }
+            if ($message === null) {
                 $reason = 'no_template';
 
                 continue;
             }
             $attempted++;
-            $result = $this->dispatcher->dispatch(new OutboundMessage(
-                workspaceId: $workspace->id,
-                contactId: $watch->contact_id,
-                channel: Channel::from($channel),
-                kind: MessageKind::Marketing,
-                sourceType: 'system',
-                sourceId: $watch->publicId(),
-                templateId: $templateId,
-                context: ['producto' => self::productVars($watch, $product)],
-                idempotencyKey: 'watch:'.$watch->id,
-            ));
+            $result = $this->dispatcher->dispatch($message);
             if ($result->sent()) {
                 $price = number_format((float) $product->price, 2, '.', '');
                 $watch->forceFill([
@@ -200,11 +228,58 @@ final class NotifyProductWatches
         ], fn ($v) => $v !== '');
     }
 
-    /** @param array{enabled: bool, channels: list<string>, templates: array<string, array<string, string|null>>} $settings */
+    /**
+     * El aviso del navegador de una vigilancia `push`: a su suscripción, con el título y el texto del tipo (si el Liquid
+     * guardado no se puede leer, los de fábrica), la foto del producto y el enlace a la ficha (el despachador lo vuelve
+     * rastreado). Vale un día y reemplaza al anterior del mismo aviso (`topic`).
+     *
+     * @param  array{enabled: bool, channels: list<string>, templates: array<string, array<string, mixed>>}  $settings
+     */
+    private function pushMessage(Workspace $workspace, ProductWatch $watch, \stdClass $product, array $settings): ?OutboundMessage
+    {
+        $sub = ShopperPushSubscription::query()->withoutGlobalScopes()->where('workspace_id', $workspace->id)->whereKey((string) $watch->push_subscription_id)->first();
+        if ($sub === null) {
+            return null;
+        }
+        $vars = ['producto' => self::productVars($watch, $product)];
+        $contact = $watch->contact_id !== null ? Contact::query()->withoutGlobalScopes()->where('workspace_id', $workspace->id)->whereKey($watch->contact_id)->first() : null;
+        $texts = CommerceSettings::pushTexts($watch->kind, $settings['templates'][$watch->kind]['push'] ?? null);
+        try {
+            $title = $this->pushText->render($workspace, $contact, $texts['title'], $vars, PushPayload::TITLE_MAX);
+            $body = $this->pushText->render($workspace, $contact, $texts['body'], $vars, PushPayload::BODY_MAX);
+        } catch (InvalidArgumentException) {
+            $defaults = CommerceSettings::pushTexts($watch->kind, null);
+            $title = $this->pushText->render($workspace, $contact, $defaults['title'], $vars, PushPayload::TITLE_MAX);
+            $body = $this->pushText->render($workspace, $contact, $defaults['body'], $vars, PushPayload::BODY_MAX);
+        }
+        $url = (string) ($product->permalink ?? '');
+        $image = (string) ($product->image_url ?? '');
+
+        return new OutboundMessage(
+            workspaceId: $workspace->id,
+            contactId: $watch->contact_id,
+            channel: Channel::Push,
+            kind: MessageKind::Marketing,
+            sourceType: 'system',
+            sourceId: $watch->publicId(),
+            context: ['producto' => $vars['producto'], 'push' => [
+                'title' => $title,
+                'body' => $body,
+                'url' => preg_match('#^https?://#i', $url) === 1 ? $url : null,
+                'image' => str_starts_with(strtolower($image), 'https://') ? $image : null,
+                'ttl' => ShopperPush::DEFAULT_TTL,
+                'topic' => 'watch-'.strtolower(substr($watch->id, -8)),
+            ]],
+            idempotencyKey: 'watch:'.$watch->id,
+            to: $sub->publicId(),
+        );
+    }
+
+    /** @param array{enabled: bool, channels: list<string>, templates: array<string, array<string, mixed>>} $settings */
     private function template(Workspace $workspace, string $kind, string $channel, array $settings): ?string
     {
         $chosen = $settings['templates'][$kind][$channel] ?? null;
-        if ($chosen !== null) {
+        if (is_string($chosen)) {
             $template = Template::findByPublicId($chosen) ?? Template::query()->find($chosen);
             if ($template !== null && $template->channel === $channel && $template->status !== 'archived') {
                 return $template->publicId();

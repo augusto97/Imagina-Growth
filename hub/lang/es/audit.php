@@ -224,6 +224,7 @@ return [
         'onsite_commerce.recommendations_updated' => 'Cambió las recomendaciones de la tienda',
         'onsite_commerce.watches_updated' => 'Cambió los avisos de stock y de precio',
         'onsite_commerce.watch_cancelled' => 'Canceló un aviso de stock o de precio',
+        'push.settings_saved' => 'Cambió los avisos del navegador',
         'landing_page.created' => 'Creó una página de captura',
         'landing_page.updated' => 'Cambió una página de captura',
         'landing_page.published' => 'Publicó una página de captura',

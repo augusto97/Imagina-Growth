@@ -76,6 +76,12 @@ final class PolicyDecision
     /** Está conversando con el negocio (0.47.0, `frequency.pause_active_chat`): la promoción espera a que pase el chat. */
     public const ACTIVE_CHAT = 'active_chat';
 
+    /**
+     * Aviso del navegador (0.57.0) sin una suscripción activa de ese espacio de trabajo, o con el permiso del navegador
+     * ya revocado por la persona.
+     */
+    public const PUSH_NOT_SUBSCRIBED = 'push_not_subscribed';
+
     private function __construct(
         public readonly string $decision,
         public readonly ?string $reason = null,
@@ -135,6 +141,7 @@ final class PolicyDecision
             self::OUTSIDE_24H_WINDOW => __('Fuera de la ventana de 24 horas de WhatsApp'),
             self::META_MARKETING_LIMIT => __('Meta no le entregó una promoción hace poco: espera un día'),
             self::WORKSPACE_CLOSED => __('El negocio está cerrado'),
+            self::PUSH_NOT_SUBSCRIBED => __('No tiene los avisos del navegador activos'),
             default => $reason,
         };
     }

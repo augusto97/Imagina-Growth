@@ -100,7 +100,8 @@ final class SendMessageJob implements ShouldQueue, WorkspaceAware
             : ($message->provider === PlatformMail::PROVIDER ? PlatformMail::account($workspace) : null);
         $contact = $message->contact_id !== null ? Contact::query()->find($message->contact_id) : null;
         $payload = $message->payload ?? [];
-        $request = new PolicyRequest($workspace, $contact, $message->channel, $message->kind, $message->source_type, $account, null, (bool) ($payload['test'] ?? false), $contact === null);
+        $request = new PolicyRequest($workspace, $contact, $message->channel, $message->kind, $message->source_type, $account, null, (bool) ($payload['test'] ?? false), $contact === null,
+            to: is_string($payload['to'] ?? null) ? $payload['to'] : null);
 
         // 1. Ventana legal otra vez (una cola lenta no puede sacar marketing a las 19:01).
         $window = $policy->windowAllows($request);
@@ -168,6 +169,7 @@ final class SendMessageJob implements ShouldQueue, WorkspaceAware
                 self::media($payload['media'] ?? null),
                 is_string($payload['context_id'] ?? null) && $payload['context_id'] !== '' ? $payload['context_id'] : null,
                 SharedContent::location($payload['location'] ?? null),
+                is_array($payload['push'] ?? null) ? self::push($payload['push']) : null,
             ));
         } catch (Throwable $e) {
             // Una excepción del driver dejaba el mensaje en `sending` para siempre (F9): queda fallido con el motivo.
@@ -222,6 +224,24 @@ final class SendMessageJob implements ShouldQueue, WorkspaceAware
         $policy->release($request, CarbonImmutable::instance($message->queued_at ?? now()));
         $workspace = Workspace::query()->findOrFail($message->workspace_id);
         $events->emit($workspace, $message, 'message.failed', ['reason' => mb_substr($reason, 0, 500), 'error_code' => $code]);
+    }
+
+    /**
+     * El aviso del navegador guardado por el despachador (0.57.0).
+     *
+     * @param  array<mixed>  $push
+     * @return array{title: string, body: string, url: string|null, image: string|null, ttl: int, topic: string|null}
+     */
+    private static function push(array $push): array
+    {
+        return [
+            'title' => (string) ($push['title'] ?? ''),
+            'body' => (string) ($push['body'] ?? ''),
+            'url' => is_string($push['url'] ?? null) ? $push['url'] : null,
+            'image' => is_string($push['image'] ?? null) ? $push['image'] : null,
+            'ttl' => (int) ($push['ttl'] ?? 86400),
+            'topic' => is_string($push['topic'] ?? null) ? $push['topic'] : null,
+        ];
     }
 
     /**

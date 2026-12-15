@@ -22,6 +22,7 @@ import { toast } from '@/stores/toast';
 import { useCreateWidget, useOnsiteOptions, useWidgetActions, useWidgets } from './api';
 import { useAudience } from './audience';
 import { KIND_ICON, KindLabel, StatusBadge } from './labels';
+import { PushEntry } from './push/PushEntry';
 import { TemplateThumb } from './TemplateThumb';
 import { CONVERSION_KINDS, isConversion } from './store';
 import { templatesFor, type TemplateObjective } from './templates';
@@ -111,6 +112,11 @@ export function OnsitePage() {
                             <WidgetList archived />
                         </div>
                     ) : null}
+                </div>
+            ) : null}
+            {audience.store ? (
+                <div className="igr:mt-6">
+                    <PushEntry />
                 </div>
             ) : null}
             {gallery ? (

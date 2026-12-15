@@ -20,6 +20,7 @@ use ImaginaGrowth\Connector\Connection\Connection;
 use ImaginaGrowth\Connector\Connection\ConnectionManager;
 use ImaginaGrowth\Connector\Consent\ConsentState;
 use ImaginaGrowth\Connector\Diagnostics;
+use ImaginaGrowth\Connector\Onsite\BrowserPush;
 use ImaginaGrowth\Connector\Outbox\Flusher;
 use ImaginaGrowth\Connector\Outbox\Outbox;
 use ImaginaGrowth\Connector\Scheduler;
@@ -181,7 +182,7 @@ final class AdminPage {
 	public static function action_onsite(): void {
 		self::guard( 'igr_onsite' );
 		$changes = array();
-		foreach ( array( 'bis', 'price_drop', 'points', 'rewards', 'wallet', 'top_banner', 'reco_product', 'reco_cart', 'points_checkout', 'affiliate_codes', 'product_qa' ) as $key ) {
+		foreach ( array( 'bis', 'price_drop', 'points', 'rewards', 'wallet', 'top_banner', 'reco_product', 'reco_cart', 'points_checkout', 'affiliate_codes', 'product_qa', 'push' ) as $key ) {
 			$changes[ $key ] = ! empty( $_POST[ 'igr_' . $key ] ); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Verificado en guard().
 		}
 		Settings::save( $changes );
@@ -555,12 +556,15 @@ JS;
 			'points_checkout' => array( __( 'Canjear puntos por un descuento en el checkout', 'imagina-growth' ), 'pc' ),
 			'affiliate_codes' => array( __( 'Código de descuento único para quien llega por el enlace de un afiliado', 'imagina-growth' ), 'aff' ),
 			'product_qa'      => array( __( 'Pestaña «Preguntas frecuentes» en la ficha del producto', 'imagina-growth' ), 'qa' ),
+			'push'            => array( __( 'Avisos del navegador: tarjeta en el carrito y «Avísame en este navegador»', 'imagina-growth' ), 'ps' ),
 		);
 		$inner   = '<table class="form-table" role="presentation"><tbody><tr><th scope="row">' . esc_html__( 'Elementos automáticos', 'imagina-growth' ) . '</th><td>';
 		foreach ( $rows as $key => [ $label, $flag ] ) {
 			$inner .= '<label style="display:block;margin-bottom:6px"><input type="checkbox" name="igr_' . esc_attr( $key ) . '" value="1"' . $checked( (bool) $s[ $key ] ) . '> ' . esc_html( $label ) . '</label>';
 			if ( (bool) $s[ $key ] && empty( $active[ $flag ] ) ) {
 				$inner .= '<p class="description" style="margin:-4px 0 8px 24px">' . esc_html__( 'Se mostrará cuando el módulo esté activo en el panel de Imagina Growth.', 'imagina-growth' ) . '</p>';
+			} elseif ( 'push' === $key && ! empty( $active[ $flag ] ) ) {
+				$inner .= '<p class="description" style="margin:-4px 0 8px 24px">' . esc_html( self::push_status( BrowserPush::public_key() ) ) . '</p>';
 			}
 		}
 		$inner .= '</td></tr></tbody></table><p><button class="button button-primary">' . esc_html__( 'Guardar', 'imagina-growth' ) . '</button></p>';
@@ -581,6 +585,19 @@ JS;
 			echo '<tr><td><code>' . esc_html( $code ) . '</code></td><td>' . esc_html( $what ) . '</td></tr>';
 		}
 		echo '</tbody></table>';
+	}
+
+	/**
+	 * Estado de los avisos del navegador con la llave que mandó el hub (solo se muestran sus últimos caracteres).
+	 *
+	 * @param string $key Llave pública VAPID de `/v1/s/config` (vacía si no llegó).
+	 */
+	public static function push_status( string $key ): string {
+		if ( '' === $key ) {
+			return __( 'Activos, pero el panel todavía no mandó la llave del navegador: los avisos empiezan cuando llegue.', 'imagina-growth' );
+		}
+		/* translators: %s: últimos caracteres de la llave pública de los avisos del navegador. */
+		return sprintf( __( 'Activos (llave del navegador …%s). Los textos y dónde preguntar se cambian en el panel de Imagina Growth, en «En tu web».', 'imagina-growth' ), substr( $key, -6 ) );
 	}
 
 	/**

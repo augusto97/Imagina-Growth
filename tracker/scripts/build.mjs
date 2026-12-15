@@ -25,5 +25,11 @@ for (const name of ['capture', 'wheel', 'quiz', 'wa', 'commerce', 'reviews', 'lo
 await build({ ...common, entryPoints: ['widgets/wallet.ts'], outfile: out + 'igr-wallet.js' });
 // Código único de afiliado (0.56.0, plugin 0.1.19): lo encola el plugin aparte, no lo carga el runtime de widgets.
 await build({ ...common, entryPoints: ['widgets/aff.ts'], outfile: out + 'igr-aff.js' });
+// Avisos del navegador (0.57.0, plugin 0.1.20): la tarjeta del carrito y `window.igrPush`, encolados aparte por el plugin.
+await build({ ...common, entryPoints: ['widgets/push.ts'], outfile: out + 'igr-push.js' });
+// El service worker que sirve el plugin en `/?igr_sw=1` (después de la línea `self.IGR={h,k};`): un script clásico (el
+// registro no usa `type: 'module'`), sin `window` ni DOM; `platform: 'neutral'` no supone ninguno de los dos y
+// `check.mjs` revisa que no los nombre.
+await build({ ...common, platform: 'neutral', entryPoints: ['widgets/push-sw.ts'], outfile: out + 'igr-push-sw.js' });
 await build({ ...common, entryPoints: ['src/banner.ts'], outfile: out + 'igr-banner.js' });
 console.log('Compilado en ' + out);
