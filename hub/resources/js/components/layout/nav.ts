@@ -109,6 +109,11 @@ export interface NavItem {
     /** Otras rutas que pertenecen a esta entrada. */
     also?: string[];
     /**
+     * Pantallas que se abren desde esta entrada pero no son ella (0.59.0: «Crear con IA», `copiloto`, desde Plantillas):
+     * despliegan la sección y la miga las ubica aquí, pero la entrada no se marca como la pantalla actual.
+     */
+    opens?: string[];
+    /**
      * Pantallas hermanas que la entrada agrupa (Conexiones: WhatsApp y anuncios, tu web, canales). Se muestran debajo de
      * la entrada cuando está activa; su nombre va en nav.<key>. Sus rutas deben estar en `to` o en `also`.
      */
@@ -390,7 +395,8 @@ export const SECTIONS: NavSection[] = [
                 tone: 'sky',
                 ability: 'viewDashboards',
                 // «Crear con IA» (`copiloto`) ya no es una entrada del menú (0.34.0, M13): se abre desde Plantillas y desde los botones de cada pantalla.
-                also: ['canales/plantillas-whatsapp', 'copiloto'],
+                also: ['canales/plantillas-whatsapp'],
+                opens: ['copiloto'],
                 group: 'messages',
                 shortcut: 't',
             },
@@ -708,12 +714,35 @@ export function sectionName(t: TFunction, key: string, vertical?: string | null)
     return t(`nav.sections.${key}`, { context: vertical ?? undefined });
 }
 
-/** El «para qué sirve» de una sección, también con la palabra de la vertical. */
-export function sectionPurpose(t: TFunction, key: string, vertical?: string | null): string {
-    return t(`sections.${key}.purpose`, {
-        context: vertical ?? undefined,
-        defaultValue: '',
-    });
+/**
+ * Las variantes de un texto para este negocio, de la más a la menos específica (0.59.0): la vertical («_health») y el
+ * tipo de negocio («_services»), y al final el texto de siempre. Así un negocio de servicios no lee «en tu tienda».
+ */
+export function textKeys(key: string, vertical?: string | null, businessType?: string | null): string[] {
+    const variants = [vertical, businessType === 'services' ? 'services' : null].filter((v): v is string => typeof v === 'string' && v !== '');
+    return [...new Set(variants)].map((v) => `${key}_${v}`).concat(key);
+}
+
+/** El «para qué sirve» de una sección, con la palabra de la vertical y, si no la tiene, la del tipo de negocio. */
+export function sectionPurpose(t: TFunction, key: string, vertical?: string | null, businessType?: string | null): string {
+    return t(textKeys(`sections.${key}.purpose`, vertical, businessType), { defaultValue: '' });
+}
+
+/** El tipo de negocio para los textos: el que eligió o, sin él, «services» si no tiene tienda (como `itemVisible`). */
+export function textBusinessType(ctx: Pick<NavContext, 'businessType' | 'capabilities'>): NavContext['businessType'] {
+    return ctx.businessType ?? (ctx.capabilities?.store === false ? 'services' : null);
+}
+
+type TextContext = Pick<NavContext, 'vertical' | 'businessType' | 'capabilities'>;
+
+/** El «para qué sirve» de una entrada (las tarjetas de la página de entrada, el catálogo, el bloqueo) para este negocio. */
+export function itemPurpose(t: TFunction, key: string, ctx: TextContext): string {
+    return t(textKeys(`sections.items.${key}`, ctx.vertical, textBusinessType(ctx)));
+}
+
+/** Lo que gana el negocio al desbloquear una entrada (`LockedPage`); sin texto propio, su «para qué sirve». */
+export function itemUnlock(t: TFunction, key: string, ctx: TextContext): string {
+    return t(textKeys(`sections.unlocks.${key}`, ctx.vertical, textBusinessType(ctx)), { defaultValue: itemPurpose(t, key, ctx) });
 }
 
 /** ¿Aplica al rol y al tipo de negocio? (lo que no aplica se oculta; lo que falta lleva candado). */
@@ -834,6 +863,8 @@ export interface NavLocation {
     isEntry: boolean;
     /** Una pantalla dentro de la entrada (un contacto, un flujo, «importar»…). */
     isDetail: boolean;
+    /** Una pantalla que se abre desde la entrada sin ser ella (`opens`): la entrada no se marca como la actual. */
+    openedFrom?: boolean;
 }
 
 function matchPath(path: string, target: string): 'exact' | 'inside' | null {
@@ -869,6 +900,7 @@ export function locate(sections: readonly NavSection[], pathname: string, base: 
         item: NavItem | null;
         to: string;
         allowInside: boolean;
+        openedFrom?: boolean;
     }[] = sections.flatMap((section) => [
         {
             section,
@@ -876,14 +908,15 @@ export function locate(sections: readonly NavSection[], pathname: string, base: 
             to: section.to,
             allowInside: section.items.length === 0 || section.entryInside === true,
         },
-        ...section.items.flatMap((item) =>
-            [item.to, ...(item.also ?? [])].map((to) => ({
+        ...section.items.flatMap((item) => [
+            ...[item.to, ...(item.also ?? [])].map((to) => ({
                 section,
                 item,
                 to,
                 allowInside: true,
             })),
-        ),
+            ...(item.opens ?? []).map((to) => ({ section, item, to, allowInside: true, openedFrom: true })),
+        ]),
     ]);
     let best:
         | {
@@ -891,6 +924,7 @@ export function locate(sections: readonly NavSection[], pathname: string, base: 
               item: NavItem | null;
               length: number;
               exact: boolean;
+              openedFrom: boolean;
           }
         | undefined;
     for (const c of candidates) {
@@ -904,6 +938,7 @@ export function locate(sections: readonly NavSection[], pathname: string, base: 
                 item: c.item,
                 length: c.to.length,
                 exact: match === 'exact',
+                openedFrom: c.openedFrom === true,
             };
         }
     }
@@ -915,5 +950,6 @@ export function locate(sections: readonly NavSection[], pathname: string, base: 
         item: best.item,
         isEntry: best.item === null,
         isDetail: best.item !== null && !best.exact,
+        ...(best.openedFrom ? { openedFrom: true } : {}),
     };
 }

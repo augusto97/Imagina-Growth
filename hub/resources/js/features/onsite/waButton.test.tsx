@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { useState } from 'react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -35,6 +35,14 @@ describe('botón de WhatsApp: lógica', () => {
         expect(waColors({ number: '', text: '', color: 'brand' }, waOptions({ brand_color: null })).bg).toBe(BRAND_FALLBACK);
         // Un color claro lleva el texto oscuro.
         expect(waColors({ number: '', text: '', color: 'brand' }, waOptions({ brand_color: '#FDE68A' })).fg).toBe('#16161D');
+    });
+
+    it('0.59.0: «Otro color» usa el fondo y el ícono elegidos (el ícono sin elegir, el que se lea)', () => {
+        const wa: WaContent = { number: '', text: '', color: 'custom' };
+        expect(waColors(wa, waOptions(), { launcher_bg: '#FACC15', launcher_fg: null })).toEqual({ bg: '#FACC15', fg: '#111827' });
+        expect(waColors(wa, waOptions(), { launcher_bg: '#111827', launcher_fg: '#facc15' })).toEqual({ bg: '#111827', fg: '#FACC15' });
+        // Sin color guardado, el verde de WhatsApp (como el hub).
+        expect(waColors(wa, waOptions(), {}).bg).toBe(WA_GREEN);
     });
 
     it('usa el horario guardado o, sin guardar, el de fábrica', () => {
@@ -131,6 +139,30 @@ describe('botón de WhatsApp: editor', () => {
         fireEvent.click(screen.getByRole('radio', { name: 'Color de tu marca' }));
         expect(screen.getByRole('link', { name: 'Ponlo en Tu negocio' }).getAttribute('href')).toBe('/w/ws_1/ajustes#marca');
         expect(screen.getByTestId('wa-swatch').getAttribute('style')).toContain('rgb(79, 70, 229)');
+    });
+
+    it('0.59.0: otro color, forma, tamaño, sombra, posición en el celular y cuándo aparece', () => {
+        let last: WidgetDraft | null = null;
+        render(<Editor start={{ number: '573001112233', text: 'Hola' }} opts={options()} onDraft={(d) => (last = d)} />);
+        const design = () => last?.variants[0]?.design;
+        fireEvent.click(screen.getByRole('radio', { name: 'Otro color' }));
+        expect((last as WidgetDraft | null)?.variants[0]?.content.wa?.color).toBe('custom');
+        // Empieza con el verde para cambiarlo desde ahí.
+        expect(design()?.launcher_bg).toBe(WA_GREEN);
+        fireEvent.change(screen.getByLabelText('Fondo del botón'), { target: { value: '#111827' } });
+        expect(screen.getByTestId('wa-swatch').getAttribute('style')).toContain('rgb(17, 24, 39)');
+        fireEvent.click(screen.getByRole('radio', { name: 'Círculo' }));
+        expect(design()?.launcher).toBe('icon');
+        fireEvent.change(screen.getByLabelText('Tamaño'), { target: { value: '64' } });
+        expect(design()?.launcher_size).toBe(64);
+        fireEvent.click(screen.getByRole('radio', { name: 'Suave' }));
+        expect(design()?.launcher_shadow).toBe('soft');
+        fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Lado de la pantalla' })).getByRole('radio', { name: 'Izquierda' }));
+        expect(design()?.position).toBe('left');
+        fireEvent.change(screen.getByLabelText('Abajo en el celular (px)'), { target: { value: '90' } });
+        expect(design()?.mobile_offset_bottom).toBe(90);
+        fireEvent.click(screen.getByRole('radio', { name: 'A los segundos' }));
+        expect(design()).toMatchObject({ appear: 'time', appear_after: 5 });
     });
 
     it('enciende el texto de la ficha y muestra cómo llega', () => {

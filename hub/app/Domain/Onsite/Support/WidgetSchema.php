@@ -201,7 +201,17 @@ final class WidgetSchema
     /** Chat de la web (0.26.0, chat-web.md §7): tema del panel, forma del botón y cuándo ofrecer dejar el contacto. */
     public const WEB_CHAT_MODES = ['light', 'dark', 'auto'];
 
-    public const WEB_CHAT_LAUNCHERS = ['icon', 'label'];
+    /** Redondo, cuadrado redondeado (0.59.0) o píldora con texto (`LauncherStyle::SHAPES`). */
+    public const WEB_CHAT_LAUNCHERS = LauncherStyle::SHAPES;
+
+    /**
+     * Textos que se pueden cambiar desde la 0.59.0 (chat-web.md §8): el nombre del agente en el chat (vacío: el del agente
+     * con IA o el del negocio), la línea de estado fuera del horario (con `{cuando}`, como el botón de WhatsApp) y los de
+     * las tarjetas de WhatsApp, del contacto y de la calificación. Vacío es el de fábrica, y solo se guardan y se publican
+     * si se escriben: un chat de antes publica lo mismo.
+     */
+    public const WEB_CHAT_MORE_TEXTS = ['agent_name' => 40, 'offline_text' => 80, 'whatsapp_title' => 60, 'whatsapp_body' => 120,
+        'contact_title' => 60, 'contact_body' => 140, 'rating_title' => 60, 'rating_body' => 140];
 
     /** `handoff`: cuando una persona toma el chat o no hay nadie; `early`: después de la primera respuesta; `off`: solo en el menú. */
     public const WEB_CHAT_CONTACT = ['handoff', 'early', 'off'];
@@ -232,7 +242,8 @@ final class WidgetSchema
 
     /**
      * Lo nuevo del botón de WhatsApp (0.30.0, revisión de módulos W9) dentro de `content.wa`: el color (`whatsapp`, el
-     * verde de siempre, o `brand`, el del kit de marca), el saludo según el horario del negocio (`greeting`, con
+     * verde de siempre; `brand`, el del kit de marca, o desde la 0.59.0 `custom`, el `design.launcher_bg` que eligió, con
+     * `LauncherStyle::customColors`), el saludo según el horario del negocio (`greeting`, con
      * `open_text` y `closed_text`, que lleva `{cuando}`: «hoy a las 8:00», «mañana a las 8:00» o «el lunes a las 8:00») y
      * el texto prellenado en la ficha de un producto (`product`, con `product_text` y sus `{producto}` y `{url}`). Un
      * botón guardado antes no tiene saludo ni producto hasta que se edita (`WidgetValidator` llena lo que falta con
@@ -382,7 +393,8 @@ final class WidgetSchema
                 'targeting' => ['trigger' => ['type' => 'click', 'value' => null], 'hide_for_subscribers' => false],
             ],
             'wa_widget' => [
-                'design' => ['position' => 'right', 'theme' => ['background' => '#25D366', 'text' => '#FFFFFF', 'accent' => '#25D366', 'accent_text' => '#FFFFFF']],
+                'design' => ['position' => 'right', 'theme' => ['background' => '#25D366', 'text' => '#FFFFFF', 'accent' => '#25D366', 'accent_text' => '#FFFFFF']]
+                    + LauncherStyle::defaults('wa_widget'),
                 'content' => ['title' => __('¿Te ayudamos? Escríbenos'), 'body' => '', 'fields' => [], 'cta' => __('Abrir WhatsApp'), 'success' => '', 'footer' => '',
                     'wa' => ['number' => '', 'text' => __('Hola, quiero información')] + self::waExtras()],
                 'consent' => ['channels' => [], 'double_opt_in' => false, 'template_id' => null],
@@ -392,9 +404,9 @@ final class WidgetSchema
             // Chat con el agente (0.21.0): flotante, siempre visible (sin disparador) y sin formulario: el contacto lo deja
             // en el chat (`/p/{clave}/chat/contact`) con las casillas de consentimiento vigentes.
             'web_chat' => [
-                'design' => ['position' => 'right', 'color' => '#4F46E5'] + self::webChatExtras()['design'],
+                'design' => ['position' => 'right', 'color' => '#4F46E5'] + self::webChatExtras()['design'] + LauncherStyle::defaults('web_chat'),
                 'content' => ['title' => __('Chatea con nosotros'), 'subtitle' => __('Respondemos al instante'), 'greeting' => __('¡Hola! ¿En qué te ayudo?'),
-                    'placeholder' => __('Escribe tu mensaje…'), 'whatsapp' => true,
+                    'placeholder' => __('Escribe tu mensaje…'), 'whatsapp' => true, 'status_hours' => false,
                     'proactive' => ['enabled' => true, 'delay' => 30, 'page_types' => ['product', 'cart'], 'text' => __('¿Te ayudo a elegir?')]]
                     + self::webChatExtras()['content'],
                 'consent' => ['channels' => [], 'double_opt_in' => false, 'template_id' => null],

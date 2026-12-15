@@ -91,6 +91,44 @@ describe('menú por secciones (rediseño v2 §3)', () => {
         expect(within(nav).getByRole('link', { name: 'Inicio' })).toHaveAttribute('href', '/w/ws_1');
     });
 
+    it('una pantalla que no sale en el menú de ese negocio despliega igual su sección (Leads de anuncios en una tienda, 0.59.0)', () => {
+        const ws: Workspace = { ...workspace, business_type: 'store', in_use: [], nav_pins: [] };
+        renderSidebar('fixed', ws, '/w/ws_1/leads-de-anuncios');
+        const nav = screen.getByRole('navigation', { name: 'Navegación principal' });
+        expect(within(nav).getByRole('group', { name: 'Secciones de Estrategias' })).toBeInTheDocument();
+        // Antes la sección no se reconocía y el menú quedaba cerrado.
+        expect(within(nav).getByRole('link', { name: 'Todas las herramientas' })).toBeInTheDocument();
+        // Lo que ya conoce del menú (el punto de «nuevo») no pasa a las demás pruebas.
+        localStorage.clear();
+    });
+
+    it('«Crear con IA» despliega Estrategias pero no marca Plantillas como la pantalla actual (0.59.0)', () => {
+        const ws: Workspace = { ...workspace, in_use: ['templates'], nav_pins: [] };
+        renderSidebar('fixed', ws, '/w/ws_1/copiloto');
+        const nav = screen.getByRole('navigation', { name: 'Navegación principal' });
+        const tree = within(nav).getByRole('group', { name: 'Secciones de Estrategias' });
+        expect(within(tree).getByRole('link', { name: 'Plantillas' })).not.toHaveAttribute('aria-current');
+        // En Plantillas sí.
+        cleanup();
+        renderSidebar('fixed', ws, '/w/ws_1/plantillas');
+        const again = within(screen.getByRole('navigation', { name: 'Navegación principal' })).getByRole('group', { name: 'Secciones de Estrategias' });
+        expect(within(again).getByRole('link', { name: 'Plantillas' })).toHaveAttribute('aria-current', 'page');
+        localStorage.clear();
+    });
+
+    it('ninguna entrada se parte en dos renglones: el nombre se corta con «…» y el tooltip lo dice completo (0.59.0)', () => {
+        renderSidebar('fixed', workspace, '/w/ws_1/consentimiento');
+        const nav = screen.getByRole('navigation', { name: 'Navegación principal' });
+        const sub = within(nav).getByRole('list', { name: 'Secciones de Configuración' });
+        const link = within(sub).getByRole('link', { name: 'Privacidad y consentimiento' });
+        const label = link.querySelector('[data-truncate]');
+        expect(label).toHaveTextContent('Privacidad y consentimiento');
+        expect(label).toHaveClass('igr:truncate');
+        for (const entry of within(sub).getAllByRole('link')) {
+            expect(entry.querySelector('[data-truncate]') ?? entry, entry.textContent).toHaveClass('igr:truncate');
+        }
+    });
+
     it('Estrategias muestra solo las herramientas en uso, fijadas o abierta, por grupo, y lleva a todas', () => {
         const ws: Workspace = { ...workspace, in_use: ['flows', 'reviews'], nav_pins: ['campaigns'] };
         renderSidebar('fixed', ws, '/w/ws_1/en-el-sitio/banners');
@@ -100,7 +138,10 @@ describe('menú por secciones (rediseño v2 §3)', () => {
             .getAllByRole('link')
             .map((a) => a.textContent);
         expect(links).toEqual(['Automatizaciones', 'Campañas', 'Banners personalizados', 'Reseñas', 'Todas las herramientas']);
-        expect(within(tree).getByRole('list', { name: 'Mensajes automáticos y campañas' })).toBeInTheDocument();
+        // El título del grupo va en un renglón con su nombre corto; el completo, al pasar el puntero (0.59.0).
+        expect(within(tree).getByRole('list', { name: 'Mensajes y campañas' })).toBeInTheDocument();
+        expect(within(tree).getByText('Mensajes y campañas')).toHaveAttribute('title', 'Mensajes automáticos y campañas');
+        expect(within(tree).getByText('Mensajes y campañas')).toHaveClass('igr:truncate');
         expect(within(tree).getByRole('link', { name: 'Banners personalizados' })).toHaveAttribute('aria-current', 'page');
         expect(within(tree).getByRole('link', { name: 'Todas las herramientas' })).toHaveAttribute('href', '/w/ws_1/estrategias?vista=herramientas');
         // La fijada se puede quitar; la abierta (sin uso) se puede fijar.
@@ -215,6 +256,41 @@ describe('⌘K con las secciones', () => {
         );
         await user.type(screen.getByRole('combobox'), 'en tu web');
         expect(screen.getByRole('option', { name: /Popups y formularios|Formularios/ })).toBeInTheDocument();
+        useUi.setState({ commandOpen: false });
+    });
+
+    it('ordena por la calidad de la coincidencia y deja «Preguntar a la IA» al final (0.59.0)', async () => {
+        Element.prototype.scrollIntoView = vi.fn();
+        useUi.setState({ commandOpen: true });
+        const user = userEvent.setup();
+        const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        const ws: Workspace = { ...workspace, abilities: [...workspace.abilities, 'manageBilling', 'manageWorkspace', 'useAi'] };
+        render(
+            <QueryClientProvider client={client}>
+                <MemoryRouter initialEntries={['/w/ws_1']}>
+                    <WorkspaceContext.Provider value={{ workspace: ws, me: { ...me, workspaces: [ws] } }}>
+                        <CommandPalette />
+                    </WorkspaceContext.Provider>
+                </MemoryRouter>
+            </QueryClientProvider>,
+        );
+        const box = screen.getByRole('combobox');
+        await user.type(box, 'factur');
+        let options = screen.getAllByRole('option').map((o) => o.textContent);
+        expect(options[0]).toMatch(/Plan y facturación/);
+        expect(options.at(-1)).toMatch(/Preguntar a la IA: «factur»/);
+        expect(screen.queryByRole('option', { name: /Páginas de captura/ })).not.toBeInTheDocument();
+        // El nombre exacto gana a lo que solo lo menciona en sus palabras de apoyo.
+        await user.clear(box);
+        await user.type(box, 'bandeja');
+        options = screen.getAllByRole('option').map((o) => o.textContent);
+        expect(options[0]).toMatch(/^Bandeja/);
+        expect(options.at(-1)).toMatch(/Preguntar a la IA/);
+        // Sin nada que coincida, la IA queda sola y elegida.
+        await user.clear(box);
+        await user.type(box, 'cuánto vendí ayer');
+        expect(screen.getAllByRole('option')).toHaveLength(1);
+        expect(screen.getByRole('option', { name: /Preguntar a la IA/ })).toHaveAttribute('aria-selected', 'true');
         useUi.setState({ commandOpen: false });
     });
 });

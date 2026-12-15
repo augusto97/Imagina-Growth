@@ -1,6 +1,7 @@
 import { type BusinessHours, DEFAULT_HOURS, hoursSpan, normalizeHours } from '@/features/settings/hours';
 import { readableOn } from '@/lib/brand';
-import type { OnsiteOptions, WaContent } from './types';
+import { hex, readableText } from './launcher';
+import type { OnsiteOptions, WaContent, WidgetDesign } from './types';
 
 /*
  * El botón de WhatsApp con contexto (0.30.0, revisión de módulos W9): lo que el editor y la vista previa calculan igual
@@ -20,8 +21,13 @@ export const WA_DEFAULTS = {
 
 type WaOptions = OnsiteOptions['wa_button'];
 
-/** Fondo y texto del botón: el verde de WhatsApp o el color de la marca (sin color guardado, el de respaldo), con el texto legible. */
-export function waColors(wa: WaContent | undefined, options: WaOptions): { bg: string; fg: string } {
+/**
+ * Fondo y texto del botón: el verde de WhatsApp, el color de la marca (sin color guardado, el de respaldo) o, desde la
+ * 0.59.0, otro color (`design.launcher_bg` y `launcher_fg`, como `LauncherStyle::customColors`), con el texto legible.
+ */
+export function waColors(wa: WaContent | undefined, options: WaOptions, design?: Pick<WidgetDesign, 'launcher_bg' | 'launcher_fg'>): { bg: string; fg: string } {
+    const custom = wa?.color === 'custom' ? hex(design?.launcher_bg) : null;
+    if (custom) return { bg: custom, fg: hex(design?.launcher_fg) ?? readableText(custom, '#FFFFFF') };
     const bg = wa?.color === 'brand' ? (options?.brand_color ?? BRAND_FALLBACK) : (options?.whatsapp_color ?? WA_GREEN);
     return { bg, fg: readableOn(bg) };
 }

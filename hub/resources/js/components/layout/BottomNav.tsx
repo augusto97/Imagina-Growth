@@ -8,7 +8,7 @@ import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { useUi } from '@/stores/ui';
 import { conversationInPath, inboxBadgeView, useInboxBadgeCounts } from './inboxBadge';
-import { locate, navContext, type NavSection, sectionLink, sectionName, visibleSections } from './nav';
+import { locatePage, navContext, type NavSection, sectionLink, sectionName, visibleSections } from './nav';
 import { NavCount, NavCountText } from './NavCount';
 
 /** Las secciones de la barra de abajo, en este orden (las que la persona no ve, no salen). */
@@ -39,7 +39,7 @@ export function BottomNav() {
     const openMenu = useUi((s) => s.setMobileMenuAt);
     const intent = useIntentPrefetch();
     const base = `/w/${workspace.id}`;
-    const here = locate(sections, pathname, base);
+    const here = locatePage(sections, ctx, pathname, base);
     const shown = bottomSections(sections);
 
     if (shown.length === 0 || (phone && conversationInPath(pathname) !== null)) {

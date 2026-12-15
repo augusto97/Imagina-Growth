@@ -1,5 +1,5 @@
 import { createBrowserRouter, Navigate, type RouteObject } from 'react-router';
-import { FullPageSkeleton, NotFoundPage, RequireAuth, RootRedirect, WorkspaceLayout } from '@/components/layout/guards';
+import { FullPageSkeleton, NotFoundPage, RequireAuth, RootRedirect, RouteErrorPage, WorkspaceLayout } from '@/components/layout/guards';
 import { moduleWorkspaceRoutes, withFeatureTexts } from '@/app/modules';
 
 /*
@@ -20,6 +20,8 @@ const publicRoutes: RouteObject[] = [
 export const router = createBrowserRouter([
     {
         HydrateFallback: FullPageSkeleton,
+        // Un error fuera de un espacio de trabajo (o en su marco) ocupa la pantalla, sin la traza de React Router (0.59.0).
+        errorElement: <RouteErrorPage />,
         children: [
             ...withFeatureTexts('auth', publicRoutes),
             ...withFeatureTexts('team', [{ path: '/invitacion/:token', lazy: async () => ({ Component: (await import('@/features/team/InvitationPage')).InvitationPage }) }]),
@@ -45,18 +47,24 @@ export const router = createBrowserRouter([
                         path: '/w/:workspaceId',
                         element: <WorkspaceLayout />,
                         children: [
-                            ...withFeatureTexts('home', [{ index: true, lazy: async () => ({ Component: (await import('@/features/home/HomePage')).HomePage }) }]),
-                            ...withFeatureTexts('sites', [
-                                { path: 'sitios', lazy: async () => ({ Component: (await import('@/features/sites/SitesPage')).SitesPage }) },
-                                { path: 'sitios/:siteId', lazy: async () => ({ Component: (await import('@/features/sites/SiteDetailPage')).SiteDetailPage }) },
-                            ]),
-                            ...withFeatureTexts('team', [{ path: 'equipo', lazy: async () => ({ Component: (await import('@/features/team/TeamPage')).TeamPage }) }]),
-                            ...withFeatureTexts('settings', [
-                                { path: 'ajustes', lazy: async () => ({ Component: (await import('@/features/settings/WorkspaceSettingsPage')).WorkspaceSettingsPage }) },
-                            ]),
-                            ...withFeatureTexts('audit', [{ path: 'auditoria', lazy: async () => ({ Component: (await import('@/features/audit/AuditPage')).AuditPage }) }]),
-                            ...moduleWorkspaceRoutes,
-                            { path: '*', element: <NotFoundPage /> },
+                            {
+                                // Si una pantalla falla, el error sale dentro del menú y se puede seguir a otra (0.59.0).
+                                errorElement: <RouteErrorPage />,
+                                children: [
+                                    ...withFeatureTexts('home', [{ index: true, lazy: async () => ({ Component: (await import('@/features/home/HomePage')).HomePage }) }]),
+                                    ...withFeatureTexts('sites', [
+                                        { path: 'sitios', lazy: async () => ({ Component: (await import('@/features/sites/SitesPage')).SitesPage }) },
+                                        { path: 'sitios/:siteId', lazy: async () => ({ Component: (await import('@/features/sites/SiteDetailPage')).SiteDetailPage }) },
+                                    ]),
+                                    ...withFeatureTexts('team', [{ path: 'equipo', lazy: async () => ({ Component: (await import('@/features/team/TeamPage')).TeamPage }) }]),
+                                    ...withFeatureTexts('settings', [
+                                        { path: 'ajustes', lazy: async () => ({ Component: (await import('@/features/settings/WorkspaceSettingsPage')).WorkspaceSettingsPage }) },
+                                    ]),
+                                    ...withFeatureTexts('audit', [{ path: 'auditoria', lazy: async () => ({ Component: (await import('@/features/audit/AuditPage')).AuditPage }) }]),
+                                    ...moduleWorkspaceRoutes,
+                                    { path: '*', element: <NotFoundPage /> },
+                                ],
+                            },
                         ],
                     },
                 ],

@@ -1,4 +1,6 @@
+import type { RouteObject } from 'react-router';
 import { describe, expect, it } from 'vitest';
+import { moduleWorkspaceRoutes } from '@/app/modules';
 import type { Ability } from '@/api/types';
 import esCO from '@/locales/es-CO.json';
 import sections from '@/locales/es-CO/sections.json';
@@ -6,6 +8,11 @@ import i18n from '@/lib/i18n';
 import tools from '../../../../tests/fixtures/nav/tools.json';
 import {
     activeChild,
+    itemPurpose,
+    itemUnlock,
+    sectionPurpose,
+    textBusinessType,
+    textKeys,
     flattenNav,
     freshTools,
     groupedItems,
@@ -233,6 +240,10 @@ describe('secciones del menú (rediseño v2 §3, enfoque v3 §2)', () => {
         expect(toolItems().map((i) => i.key)).not.toContain('copilot');
         const page = locatePage(visibleSections(ctx), ctx, `${base}/copiloto`, base);
         expect(page?.item?.key).toBe('templates');
+        // Se abre desde Plantillas, pero no es Plantillas: el menú no la marca como la actual (0.59.0).
+        expect(page?.openedFrom).toBe(true);
+        expect(locatePage(visibleSections(ctx), ctx, `${base}/plantillas`, base)?.openedFrom).toBeUndefined();
+        expect(locatePage(visibleSections(ctx), ctx, `${base}/canales/plantillas-whatsapp`, base)?.openedFrom).toBeUndefined();
     });
 
     it('la sección de clientes usa la palabra de la vertical', () => {
@@ -296,5 +307,71 @@ describe('lo que no se usa no aparece (enfoque v3 §3)', () => {
         // Lo que deja de salir se olvida: si vuelve, es nuevo otra vez.
         expect(freshTools(['reviews'], ['flows', 'reviews'])).toEqual({ fresh: [], seen: ['reviews'] });
         expect(freshTools(['flows', 'reviews'], ['reviews'])).toEqual({ fresh: ['flows'], seen: ['reviews'] });
+    });
+});
+
+/** Las rutas de /w/:workspaceId de los módulos, con un valor de ejemplo en cada parámetro. */
+function workspacePaths(routes: readonly RouteObject[], prefix = ''): string[] {
+    return routes.flatMap((r) => {
+        const path = r.index ? prefix : [prefix, r.path ?? ''].filter((p) => p !== '').join('/');
+        return [path, ...(r.children ? workspacePaths(r.children, path) : [])];
+    });
+}
+
+describe('toda ruta abre su grupo en el menú (0.59.0)', () => {
+    it('cada pantalla de un módulo se ubica en una sección, también la que no sale en el menú de ese negocio', () => {
+        const base = '/w/ws_1';
+        // Las que solo redirigen a otra pantalla.
+        const redirects = new Set(['mensajes', 'en-tu-web']);
+        const paths = [...new Set(workspacePaths(moduleWorkspaceRoutes))].filter((p) => p !== '' && p !== '*' && !redirects.has(p));
+        expect(paths).toContain('leads-de-anuncios');
+        for (const businessType of ['store', 'services', 'both'] as const) {
+            const ctx: NavContext = { abilities: [...ALL, 'useAi', 'manageServices', 'viewAgency', 'platformAdmin'], businessType };
+            const visible = visibleSections(ctx);
+            for (const path of paths) {
+                const url = `${base}/${path.replace(/:[A-Za-z]+/g, 'x_1')}`;
+                const page = locatePage(visible, ctx, url, base);
+                expect(page, `${businessType} ${path}`).not.toBeNull();
+                expect(visible.some((s) => s.key === page?.section.key), `${businessType} ${path}`).toBe(true);
+            }
+        }
+        // Leads de anuncios en una tienda: no sale en el menú, pero su ruta abre Estrategias.
+        const store: NavContext = { abilities: ALL, businessType: 'store' };
+        expect(locate(visibleSections(store), `${base}/leads-de-anuncios`, base)).toBeNull();
+        expect(locatePage(visibleSections(store), store, `${base}/leads-de-anuncios`, base)?.section.key).toBe('strategies');
+    });
+});
+
+describe('los textos siguen el tipo de negocio (0.59.0)', () => {
+    it('busca la variante de la vertical, luego la del tipo de negocio y al final la de siempre', () => {
+        expect(textKeys('sections.items.contacts', 'health', 'services')).toEqual(['sections.items.contacts_health', 'sections.items.contacts_services', 'sections.items.contacts']);
+        expect(textKeys('sections.items.contacts', null, 'store')).toEqual(['sections.items.contacts']);
+        expect(textBusinessType({ businessType: null, capabilities: { store: false, services: true } })).toBe('services');
+        expect(textBusinessType({ businessType: 'both', capabilities: { store: false, services: true } })).toBe('both');
+    });
+
+    it('una clínica no lee «en tu tienda» en la tarjeta de Personas; una tienda sí', () => {
+        const clinic = { vertical: 'health', businessType: 'services' as const, capabilities: null };
+        const store = { vertical: 'store', businessType: 'store' as const, capabilities: null };
+        expect(itemPurpose(i18n.t, 'contacts', store)).toContain('en tu tienda');
+        expect(itemPurpose(i18n.t, 'contacts', clinic)).not.toContain('tienda');
+        expect(itemPurpose(i18n.t, 'contacts', { vertical: null, businessType: null, capabilities: { store: false, services: true } })).not.toContain('tienda');
+        // Sin variante propia, el texto de siempre.
+        expect(itemPurpose(i18n.t, 'boards', clinic)).toBe(itemPurpose(i18n.t, 'boards', store));
+        expect(itemUnlock(i18n.t, 'reviews', clinic)).not.toContain('tienda');
+        expect(itemUnlock(i18n.t, 'boards', clinic)).toBe(itemPurpose(i18n.t, 'boards', clinic));
+        // La sección: la vertical primero; sin ella, el tipo de negocio.
+        expect(sectionPurpose(i18n.t, 'customers', 'health', 'services')).toBe('Quién te visita, quién no ha vuelto y a quién toca llamar');
+        expect(sectionPurpose(i18n.t, 'customers', null, 'services')).toContain('contrata');
+        expect(sectionPurpose(i18n.t, 'customers', null, 'store')).toContain('te compra');
+    });
+
+    it('ninguna entrada que ve un negocio de servicios habla de su tienda', () => {
+        const ctx: NavContext = { abilities: ALL, businessType: 'services', vertical: null };
+        for (const entry of flattenNav(visibleSections(ctx))) {
+            if ('items' in entry) continue;
+            expect(itemPurpose(i18n.t, entry.key, ctx), entry.key).not.toMatch(/tu tienda/);
+            expect(itemUnlock(i18n.t, entry.key, ctx), entry.key).not.toMatch(/tu tienda/);
+        }
     });
 });

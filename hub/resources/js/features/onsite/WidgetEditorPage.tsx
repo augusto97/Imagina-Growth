@@ -27,8 +27,10 @@ import { ScheduleEditor } from './editors/ScheduleEditor';
 import { StoreEditor, StoreOldPlugin } from './editors/StoreEditors';
 import { TargetingEditor } from './editors/TargetingEditor';
 import { WaOldPlugin } from './editors/WaButtonEditor';
+import { LauncherOldPlugin } from './editors/LauncherFields';
 import { WebChatEditor } from './editors/WebChatEditor';
 import { KindLabel, StatusBadge } from './labels';
+import { type ChatSection, SECTION_STATE } from './launcher';
 import { LivePreview } from './LivePreview';
 import { draftFrom, isGift, payload } from './model';
 import { useAudience } from './audience';
@@ -84,6 +86,12 @@ function Editor({ widget }: { widget: WidgetDetail }) {
     const conversion = isConversion(widget.kind);
     // Los momentos solo son del chat: los demás widgets se usan en la vista previa como en la tienda (W1, 0.30.0).
     const [state, setState] = useState<PreviewState>('chat_home');
+    // La parte del editor del chat (0.59.0): al cambiarla, la vista previa muestra su momento.
+    const [chatSection, setChatSection] = useState<ChatSection>('look');
+    const goSection = (next: ChatSection) => {
+        setChatSection(next);
+        setState(SECTION_STATE[next]);
+    };
     const [confirmDelete, setConfirmDelete] = useState(false);
     const audience = useAudience();
     // Sin tienda no hay cupones (los crea WooCommerce): la pestaña solo se ve si el widget ya traía uno.
@@ -114,7 +122,8 @@ function Editor({ widget }: { widget: WidgetDetail }) {
         dirty
             ? save(() => actions.activate.mutate(undefined, { onSuccess: () => toast.success(t('onsite.editor.activated')) }))
             : actions.activate.mutate(undefined, { onSuccess: () => toast.success(t('onsite.editor.activated')) });
-    const states: PreviewState[] = chat ? CHAT_STATES : [];
+    // «Fuera de horario» solo si el chat dice «en línea» según el horario (0.59.0).
+    const states: PreviewState[] = chat ? CHAT_STATES.filter((st) => st !== 'chat_away' || Boolean(current?.content.status_hours)) : [];
 
     return (
         <>
@@ -192,6 +201,7 @@ function Editor({ widget }: { widget: WidgetDetail }) {
             ) : (
                 <WaOldPlugin options={options.data} siteId={draft.site_id} />
             )}
+            {chat || widget.kind === 'wa_widget' ? <LauncherOldPlugin kind={widget.kind} design={current?.design} content={current?.content} options={options.data} siteId={draft.site_id} /> : null}
             <Callout
                 tone="neutral"
                 icon={CalendarClock}
@@ -244,7 +254,7 @@ function Editor({ widget }: { widget: WidgetDetail }) {
                             <fieldset disabled={!canManage} className="igr:min-w-0">
                                 <TabsContent value="content" className="igr:pt-0">
                                     {chat ? (
-                                        <WebChatEditor draft={draft} variant={variant} options={options.data} onChange={setDraft} />
+                                        <WebChatEditor draft={draft} variant={variant} options={options.data} onChange={setDraft} section={chatSection} onSection={goSection} />
                                     ) : conversion ? (
                                         <StoreEditor kind={widget.kind} draft={draft} variant={variant} onChange={setDraft} onSchedule={() => setTab('targeting')} />
                                     ) : (
@@ -319,7 +329,7 @@ function Editor({ widget }: { widget: WidgetDetail }) {
                                     >
                                         {states.map((s) => (
                                             <option key={s} value={s}>
-                                                {t(`onsite.preview.states.${s}`)}
+                                                {s === 'chat_away' ? t('onsiteLauncher.previewAway') : t(`onsite.preview.states.${s}`)}
                                             </option>
                                         ))}
                                     </Select>

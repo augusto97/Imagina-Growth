@@ -28,13 +28,16 @@ export function Check({ checked, onChange, children, help }: { checked: boolean;
     );
 }
 
-export function Section({ title, description, children }: { title: ReactNode; description?: ReactNode; children: ReactNode }) {
+/** Un grupo del editor con su título (sin título, solo el bloque: cuando la pestaña o la parte ya lo nombra). */
+export function Section({ title, description, children }: { title?: ReactNode; description?: ReactNode; children: ReactNode }) {
     return (
         <section className="igr:space-y-3 igr:border-b igr:pb-5 igr:last:border-b-0">
-            <div>
-                <h3 className="igr:text-sm igr:font-semibold">{title}</h3>
-                {description ? <p className="igr:text-xs igr:text-muted-foreground">{description}</p> : null}
-            </div>
+            {title || description ? (
+                <div>
+                    {title ? <h3 className="igr:text-sm igr:font-semibold">{title}</h3> : null}
+                    {description ? <p className="igr:text-xs igr:text-muted-foreground">{description}</p> : null}
+                </div>
+            ) : null}
             {children}
         </section>
     );
