@@ -131,3 +131,14 @@ export function returnSources(r: PlatformReturn): (ReturnSource & { share: numbe
         .sort((a, b) => b.revenue - a.revenue)
         .map((s) => ({ ...s, share: total > 0 ? Math.round((s.revenue / total) * 1000) / 10 : 0 }));
 }
+
+/**
+ * Las columnas de «Comparar planes» según cuántos hay (0.59.0): todos en una fila cuando caben, sin dejar el plan
+ * actual solo en una fila de abajo (cinco planes en cuatro columnas lo dejaban así). Mide el ancho de la sección
+ * (`@container`), no el de la ventana: con la barra lateral abierta o cerrada se reparte igual.
+ */
+export function planGridClass(count: number): string {
+    if (count >= 5) return 'igr:@xl:grid-cols-2 igr:@3xl:grid-cols-3 igr:@5xl:grid-cols-5';
+    if (count === 4) return 'igr:@xl:grid-cols-2 igr:@4xl:grid-cols-4';
+    return count === 3 ? 'igr:@2xl:grid-cols-3' : 'igr:@xl:grid-cols-2';
+}

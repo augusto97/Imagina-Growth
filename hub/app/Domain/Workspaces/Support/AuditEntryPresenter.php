@@ -190,7 +190,7 @@ final class AuditEntryPresenter
             if ($label === '') {
                 continue;
             }
-            $details[] = ['label' => $label, 'value' => self::value($value)];
+            $details[] = ['label' => $label, 'value' => self::value($value, $key)];
         }
 
         return ['changes' => array_slice($rows, 0, self::MAX_CHANGES), 'more' => max(0, count($rows) - self::MAX_CHANGES), 'details' => $details];
@@ -256,12 +256,27 @@ final class AuditEntryPresenter
     /** @return array{field: string, label: string, before: string, after: string} */
     private static function changeRow(string $field, string $label, mixed $before, mixed $after): array
     {
-        return ['field' => $field, 'label' => $label, 'before' => self::value($before), 'after' => self::value($after)];
+        $key = (string) last(explode('.', $field));
+
+        return ['field' => $field, 'label' => $label, 'before' => self::value($before, $key), 'after' => self::value($after, $key)];
     }
 
-    /** Un valor en palabras: Sí/No, «—», el nombre de un estado o rol conocido, una lista corta o «N datos». */
-    public static function value(mixed $value): string
+    /**
+     * Un valor en palabras: Sí/No, «—», el nombre de un estado o rol conocido, una lista corta o «N datos». Con el campo
+     * (`$field`), los valores propios de ese campo (`audit.values.fields.<campo>.<valor>`: la actividad «health» es
+     * «Salud y bienestar»; la industria «unchanged», «Sin cambios»), para que nunca salga una clave técnica (0.59.0).
+     */
+    public static function value(mixed $value, ?string $field = null): string
     {
+        if ($field !== null && is_string($value) && preg_match('/^[a-z_]+$/', $value) === 1) {
+            $own = self::text('audit.values.fields.'.$field.'.'.$value, [], '');
+            if ($own === '' && $field === 'vertical') {
+                $own = self::text('onboarding.verticals.'.$value.'.name', [], '');
+            }
+            if ($own !== '') {
+                return $own;
+            }
+        }
         if ($value === null || $value === '' || $value === []) {
             return self::text('audit.values.empty');
         }

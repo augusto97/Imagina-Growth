@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Agency\Queries\MoneyGenerated;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
@@ -185,7 +186,10 @@ it('«Tu dinero del mes» del Inicio es lo de Resultados con «Este mes» y lo d
         ->and($parts['chats']['orders'])->toBe(2)
         ->and($detail('flow_sales'))->toEqual((float) $parts['flows']['revenue'])->toEqual(200000.0)
         ->and($detail('campaign_sales'))->toEqual((float) $parts['campaigns']['revenue'])->toEqual(50000.0)
-        ->and($detail('other_sales'))->toEqual((float) $parts['other']['revenue'])->toEqual(40000.0);
+        ->and($detail('other_sales'))->toEqual((float) $parts['other']['revenue'])->toEqual(40000.0)
+        // Lo demás dice de qué módulo salió (0.59.0) y sus módulos suman lo demás.
+        ->and(collect($parts['other']['modules'])->sum(fn ($m) => (float) $m['revenue']))->toEqual(40000.0)
+        ->and(collect($parts['other']['modules'])->pluck('key')->every(fn ($k) => in_array($k, MoneyGenerated::MODULES, true)))->toBeTrue();
 
     // Lo de los chats es la cifra de «Ventas desde conversaciones» de Resultados y del bloque de conversaciones.
     expect((float) $parts['chats']['revenue'])->toEqual($summary['conversations']['total'])

@@ -188,6 +188,9 @@
         },
         "offTitle": "La IA está apagada",
         "budgetTitle": "Se acabó el cupo de IA del mes",
+        "offBodyAdmin": "Pega la clave de Anthropic en Plataforma → Ajustes → IA y guarda.",
+        "offBody": "Pídele a quien administra la plataforma que la active.",
+        "budgetBody": "Vuelve el mes que viene o mejora tu plan. Mientras tanto, tus cifras están en Resultados.",
         "turnOn": "Encender la IA",
         "noPermissionTitle": "Tu rol no usa la IA",
         "noPermission": "Pídele al dueño o a quien administra este negocio que te dé un rol con IA (Administrador o Marketing)."

@@ -70,6 +70,25 @@ describe('Inicio', () => {
             ['team', 'team_sales', '300.00'],
         ]);
         expect(rows[1]?.sub).toEqual([]);
+        expect(rows.map((r) => r.label)).toEqual(['home.money.parts.chats', 'home.money.parts.campaigns', 'home.money.parts.other']);
+    });
+
+    it('lo demás dice de dónde salió: un módulo da su nombre, varios van debajo y, si es lo único, cada uno es su fila (0.59.0)', () => {
+        const quotes = { key: 'quotes', revenue: '5090000.00', orders: 1 };
+        const leads = { key: 'leads', revenue: '9290000.00', orders: 1 };
+        // Un negocio de servicios: todo cae en lo demás; nada de «Lo demás» al 100 %.
+        const alone = moneyPartRows(parts({ other: { revenue: '14380000.00', orders: 2, modules: [leads, quotes] } }));
+        expect(alone.map((r) => [r.label, r.revenue, r.bar, r.metric])).toEqual([
+            ['home.money.parts.module.leads', '9290000.00', 100, 'other_sales'],
+            ['home.money.parts.module.quotes', '5090000.00', 55, 'other_sales'],
+        ]);
+        // Con otra parte: lo demás lleva sus módulos debajo.
+        const mixed = moneyPartRows(parts({ flows: { revenue: '100.00', orders: 1 }, other: { revenue: '14380000.00', orders: 2, modules: [leads, quotes] } }));
+        expect(mixed.map((r) => r.label)).toEqual(['home.money.parts.flows', 'home.money.parts.other']);
+        expect(mixed[1]?.sub.map((s) => s.label)).toEqual(['home.money.parts.module.leads', 'home.money.parts.module.quotes']);
+        // Un solo módulo: la fila lleva su nombre y nada debajo.
+        const one = moneyPartRows(parts({ other: { revenue: '5090000.00', orders: 1, modules: [quotes] } }));
+        expect(one.map((r) => [r.label, r.sub.length])).toEqual([['home.money.parts.module.quotes', 0]]);
     });
 
     it('la tendencia frente al mes anterior', () => {

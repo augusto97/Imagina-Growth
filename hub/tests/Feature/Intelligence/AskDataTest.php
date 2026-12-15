@@ -95,7 +95,11 @@ it('sin IA disponible responde que no está y no llama a nada', function () {
     $ai = FakeAiGateway::install();
     $ai->enabled = false;
     $res = $this->actingAs($this->owner)->postJson("{$this->api}/ai/ask", ['question' => '¿Cuánto vendí?'])->assertCreated();
-    expect($res->json('status'))->toBe('failed')->and($res->json('answer'))->toContain('no está disponible')->and($ai->requests)->toBe([]);
+    expect($res->json('status'))->toBe('failed')->and($res->json('answer'))->toContain('La IA está apagada')->and($ai->requests)->toBe([]);
+    // La pantalla lo sabe antes de preguntar (0.59.0): el uso del mes trae el motivo.
+    $this->actingAs($this->owner)->getJson("{$this->api}/ai/usage")->assertOk()->assertJsonPath('available', false)->assertJsonPath('reason', 'disabled');
+    $ai->enabled = true;
+    $this->actingAs($this->owner)->getJson("{$this->api}/ai/usage")->assertOk()->assertJsonPath('reason', null);
 });
 
 it('resume el perfil con agregados, sin correo ni teléfono, y lo guarda hasta que cambien los datos', function () {

@@ -26,11 +26,14 @@ export function previousStep(state: Pick<Onboarding, 'steps'>, current: Onboardi
     return i > 0 ? (order[i - 1] ?? null) : null;
 }
 
-/** Los pasos para la barra de arriba: los anteriores al que se ve, hechos; el que se ve, actual. */
+/**
+ * Los pasos para la barra de arriba, sin «Listo» (como «3 de 6 pasos» del Inicio): el que se ve, actual; los anteriores
+ * y los que ya están hechos de verdad, hechos (0.59.0: antes un paso hecho después del que se ve salía pendiente).
+ */
 export function stepperStatuses(state: Pick<Onboarding, 'steps'>, viewing: OnboardingStepKey): { key: OnboardingStepKey; status: 'done' | 'current' | 'todo' }[] {
-    const order = stepOrder(state);
-    const at = order.indexOf(viewing);
-    return order.map((key, i) => ({ key, status: i < at ? 'done' : i === at ? 'current' : 'todo' }));
+    const work = state.steps.filter((s) => s.key !== 'done');
+    const at = viewing === 'done' ? work.length : work.findIndex((s) => s.key === viewing);
+    return work.map((s, i) => ({ key: s.key, status: i === at ? 'current' : i < at || s.done ? 'done' : 'todo' }));
 }
 
 export function stepOf<K extends OnboardingStepKey>(state: Pick<Onboarding, 'steps'>, key: K): Extract<OnboardingStep, { key: K }> | undefined {
@@ -62,10 +65,11 @@ export function timelineText(text: string): string {
     return rest.charAt(0).toLocaleUpperCase('es') + rest.slice(1);
 }
 
-/** «Paso 2 de 7»: dónde está el paso en el orden de este negocio. */
-export function stepPosition(state: Pick<Onboarding, 'steps'>, key: OnboardingStepKey): { current: number; total: number } {
-    const order = stepOrder(state);
-    return { current: order.indexOf(key) + 1, total: order.length };
+/** «Paso 2 de 6»: dónde está el paso en el orden de este negocio, sin contar «Listo» (que no lleva número). */
+export function stepPosition(state: Pick<Onboarding, 'steps'>, key: OnboardingStepKey): { current: number; total: number } | null {
+    const order: OnboardingStepKey[] = stepOrder(state).filter((k) => k !== 'done');
+    const at = order.indexOf(key);
+    return at < 0 ? null : { current: at + 1, total: order.length };
 }
 
 /** El enlace para escribirle al WhatsApp del negocio desde el celular (y ver al agente responder de verdad). */

@@ -10,7 +10,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorState } from '@/components/ui/misc';
 import { Skeleton, SkeletonText } from '@/components/ui/skeleton';
 import { useWorkspace } from '@/hooks/useWorkspace';
-import { nextStep, stepOrder, useOnboarding, useUpdateOnboarding } from './api';
+import { nextStep, useOnboarding, useUpdateOnboarding } from './api';
 import { initialStep, previousStep, stepperStatuses } from './flow';
 import { OnboardingShell } from './OnboardingShell';
 import { AgentStep } from './steps/AgentStep';
@@ -111,13 +111,12 @@ function Wizard({ base }: { base: string }) {
         await navigate(base);
     };
     const busy = update.isPending;
-    const titles = stepOrder(state).map((key) => t(`onboarding.wizard.steps.${key}`));
 
     return (
         <div className="igr:flex igr:min-h-full igr:flex-col">
             <div className="igr:border-b igr:bg-card/60">
                 <div className="igr:mx-auto igr:w-full igr:max-w-3xl igr:px-4 igr:py-3 igr:md:px-8 igr:md:py-4">
-                    <Stepper steps={stepperStatuses(state, step).map((s, i) => ({ ...s, title: titles[i] ?? s.key }))} />
+                    <Stepper steps={stepperStatuses(state, step).map((s) => ({ ...s, title: t(`onboarding.wizard.steps.${s.key}`) }))} />
                 </div>
             </div>
             <div className="igr:flex igr:flex-1 igr:flex-col">

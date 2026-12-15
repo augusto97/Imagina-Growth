@@ -11,6 +11,8 @@ import { Illustration, type IllustrationName } from './illustrations';
  *
  * - `value`: la cifra héroe (36–44 px con `tabular-nums`), p. ej. «$ 4.250.000».
  * - `children`: contenido extra debajo (un desglose, una lista corta).
+ * - `asideWhenRoom`: el `aside` va al lado solo cuando la tarjeta mide al menos 42rem (consulta de contenedor), no según
+ *   el ancho de la pantalla; así una cifra larga no choca con él en una columna angosta.
  */
 export function HeroCard({
     eyebrow,
@@ -21,6 +23,7 @@ export function HeroCard({
     icon,
     illustration,
     aside,
+    asideWhenRoom = false,
     children,
     className,
 }: {
@@ -32,13 +35,16 @@ export function HeroCard({
     icon?: LucideIcon;
     illustration?: IllustrationName;
     aside?: ReactNode;
+    asideWhenRoom?: boolean;
     children?: ReactNode;
     className?: string;
 }) {
     const side = aside ?? (illustration ? <Illustration name={illustration} className="igr:w-44 igr:xl:w-52" /> : null);
     return (
-        <section className={cn('igr:relative igr:overflow-hidden igr:rounded-2xl igr:border igr:border-primary/15 igr:hero-surface igr:shadow-sm', className)}>
-            <div className="igr:flex igr:flex-col igr:gap-6 igr:p-5 igr:sm:p-7 igr:md:flex-row igr:md:items-center">
+        <section
+            className={cn('igr:relative igr:overflow-hidden igr:rounded-2xl igr:border igr:border-primary/15 igr:hero-surface igr:shadow-sm', asideWhenRoom && 'igr:@container', className)}
+        >
+            <div className={cn('igr:flex igr:flex-col igr:gap-6 igr:p-5 igr:sm:p-7', asideWhenRoom ? 'igr:@2xl:flex-row igr:@2xl:items-center' : 'igr:md:flex-row igr:md:items-center')}>
                 <div className="igr:min-w-0 igr:flex-1">
                     {eyebrow || icon ? (
                         <div className="igr:mb-2 igr:flex igr:items-center igr:gap-2">
@@ -56,7 +62,7 @@ export function HeroCard({
                     {children ? <div className="igr:mt-4">{children}</div> : null}
                     {actions ? <div className="igr:mt-5 igr:flex igr:flex-wrap igr:items-center igr:gap-2">{actions}</div> : null}
                 </div>
-                {side ? <div className="igr:hidden igr:shrink-0 igr:md:block">{side}</div> : null}
+                {side ? <div className={cn('igr:hidden igr:shrink-0', asideWhenRoom ? 'igr:@2xl:block' : 'igr:md:block')}>{side}</div> : null}
             </div>
         </section>
     );

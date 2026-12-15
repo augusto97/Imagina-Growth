@@ -77,6 +77,18 @@ it('de los ajustes guardados como datos muestra solo lo que cambió', function (
         ->and($data[0]['changes'])->toBe([['field' => 'settings.business_hours.sat', 'label' => 'Horario de atención › Sábado', 'before' => '09:00-13:00', 'after' => '—']]);
 });
 
+it('dice en palabras los valores propios de un campo, nunca la clave técnica (0.59.0)', function () {
+    agnAudit($this->ws, 'workspace.vertical_defaults_applied', ['vertical' => 'health', 'pipeline' => 'created', 'industry' => 'unchanged']);
+    agnAudit($this->ws, 'workspace.updated', ['before' => ['business_type' => 'store'], 'after' => ['business_type' => 'services']]);
+
+    $data = $this->actingAs($this->owner)->getJson($this->url)->assertOk()->json('data');
+    $applied = agnEntry($data, 'workspace.vertical_defaults_applied');
+    expect(collect($applied['details'])->pluck('value', 'label')->all())
+        ->toBe(['Actividad' => 'Salud y bienestar', 'Embudo' => 'Creado', 'Industria' => 'Sin cambios']);
+    expect(agnEntry($data, 'workspace.updated')['changes'])
+        ->toBe([['field' => 'business_type', 'label' => 'Tipo de negocio', 'before' => 'Tienda online', 'after' => 'Servicios']]);
+});
+
 it('reconoce a la IA, lo automático y quien ya no está', function () {
     agnAudit($this->ws, 'agent.procedure_created', ['origin' => 'ai', 'name' => 'Cambios y devoluciones']);
     agnAudit($this->ws, 'agent.profiles_paused_by_plan', ['count' => 3]);

@@ -58,8 +58,8 @@ function Parts({ home }: { home: Pick<Home, 'money' | 'workspace'> }) {
             <p className="igr:mb-2 igr:text-caption igr:font-medium igr:text-muted-foreground">{t('home.money.byPart')}</p>
             <ul className="igr:space-y-2.5">
                 {rows.map((row) => (
-                    <li key={row.key} className="igr:grid igr:grid-cols-[minmax(0,1fr)_auto] igr:items-center igr:gap-x-3 igr:gap-y-1">
-                        <span className="igr:truncate igr:text-support igr:text-foreground">{t(`home.money.parts.${row.key}`)}</span>
+                    <li key={row.label} className="igr:grid igr:grid-cols-[minmax(0,1fr)_auto] igr:items-center igr:gap-x-3 igr:gap-y-1">
+                        <span className="igr:truncate igr:text-support igr:text-foreground">{t(row.label)}</span>
                         <Figure metric={row.metric} period="month" label={t(`home.detail.open.${row.metric}`)} className="igr:text-support igr:font-medium igr:text-foreground">
                             {money(row.revenue)}
                         </Figure>
@@ -70,7 +70,7 @@ function Parts({ home }: { home: Pick<Home, 'money' | 'workspace'> }) {
                             <ul className="igr:col-span-2 igr:flex igr:flex-wrap igr:gap-x-3 igr:gap-y-0.5 igr:text-caption igr:text-muted-foreground">
                                 {row.sub.map((sub) => (
                                     <li key={sub.key} className="igr:inline-flex igr:items-baseline igr:gap-1">
-                                        {t(`home.money.parts.sub.${sub.key}`)}
+                                        {t(sub.label)}
                                         <Figure metric={sub.metric} period="month" label={t(`home.detail.open.${sub.metric}`)} className="igr:text-caption igr:font-medium igr:text-foreground">
                                             {money(sub.revenue)}
                                         </Figure>
@@ -130,17 +130,18 @@ export function MoneyHero({ home, base }: { home: Home; base: string }) {
                 }
                 aside={
                     moneyPartRows(home.money.parts).length > 0 ? (
-                        <div className="igr:w-64 igr:xl:w-72">
+                        <div className="igr:w-64">
                             <Parts home={home} />
                         </div>
                     ) : undefined
                 }
+                asideWhenRoom
                 className="igr:h-full"
             >
                 <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2">
                     <Trend home={home} />
                 </div>
-                <div className="igr:mt-5 igr:md:hidden">
+                <div className="igr:mt-5 igr:@2xl:hidden">
                     <Parts home={home} />
                 </div>
             </HeroCard>

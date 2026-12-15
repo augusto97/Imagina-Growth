@@ -103,7 +103,7 @@ function Blocks({ data, base }: { data: Home; base: string }) {
                 {needs ? <div className="igr:max-lg:order-2">{needs}</div> : null}
                 {week ? <div className="igr:max-lg:order-2">{week}</div> : null}
                 <div className="igr:max-lg:order-5">
-                    <ForToday home={{ setup: data.setup, today: visibleToday(data.today, live) }} base={base} />
+                    <ForToday home={{ setup: data.setup, today: visibleToday(data.today, live, data.alerts) }} base={base} />
                 </div>
             </div>
         </div>
@@ -175,10 +175,10 @@ export function HomePage() {
             <SetupCard setup={data.setup} base={base} />
 
             <DetailOpenerProvider value={opener}>
-                {nightHasNews(data.night) || awayHasNews(data.away, conv === null) ? (
+                {nightHasNews(data.night) || awayHasNews(data.away, conv === null, data.night) ? (
                     <div className="igr:mb-4 igr:flex igr:flex-col igr:gap-3">
                         {nightHasNews(data.night) ? <NightCard night={data.night} currency={data.workspace.currency} /> : null}
-                        {awayHasNews(data.away, conv === null) ? <AwayCard away={data.away} currency={data.workspace.currency} withWaiting={conv === null} /> : null}
+                        {awayHasNews(data.away, conv === null, data.night) ? <AwayCard away={data.away} currency={data.workspace.currency} withWaiting={conv === null} /> : null}
                     </div>
                 ) : null}
                 <Blocks data={data} base={base} />
