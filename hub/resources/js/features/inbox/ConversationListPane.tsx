@@ -20,7 +20,7 @@ import { RelationshipBadge } from '@/features/contacts/RelationshipMenu';
 import { MAYBE_PERSONAL_LABEL, hasLimits, isNonBusiness, useRelationshipTypes } from '@/features/contacts/relationship';
 import { ReviewFilterChip, ReviewRowMarker } from './AiReview';
 import { type ConversationListQuery, type ListFilters, useInboxLabels } from './api';
-import { activeFilterCount, type KeptRow, keepOpened, narrowed, withKept } from './calm';
+import { activeFilterCount, filterChoices, INTENT_OPTIONS, type KeptRow, keepOpened, narrowed, offeredViews, showChannelFilter, withKept } from './calm';
 import { ChannelIcon } from './ChannelIcon';
 import { type RowExtras, RowViewers, SwipeRow } from './ListRowExtras';
 import { inboxAgentLabel, inboxAgentOptions } from './aiAgents';
@@ -170,6 +170,14 @@ export function ConversationListPane({
     const agentOptions = inboxAgentOptions(list.data?.ai_agents, t('inbox.agents.main'));
     // Equipos (0.39.0): el filtro solo aparece si el espacio de trabajo tiene equipos.
     const teams = list.data?.teams ?? [];
+    // Solo lo que existe en el negocio (0.59.2): canales conectados, intenciones que ya tiene algún chat, la nota si hay
+    // chats calificados y las vistas «Con IA» y «No son clientes» si traen algo. Lo elegido siempre queda a la vista.
+    const available = list.data?.available;
+    const channelChoices = filterChoices(INBOX_CHANNELS, available?.channels, filters.channel);
+    const intentChoices = filterChoices(INTENT_OPTIONS, available?.intents, filters.intent);
+    const showQuality = available === undefined || available.quality || filters.quality === 'low';
+    const views = offeredViews(VIEWS, available, filters.view);
+    const moreViews = offeredViews(MORE_VIEWS, available, filters.view);
     // Al volver del chat (celular), el foco regresa a la conversación que se abrió.
     const listRef = useRef<HTMLDivElement>(null);
     const previous = useRef(selected);
@@ -223,7 +231,7 @@ export function ConversationListPane({
     // Las vistas rompen línea (0.11.0): todas a la vista con sus conteos, sin desplazar de lado (en el escritorio no hay dedo).
     const viewChips = (
         <div role="tablist" aria-label={t('inbox.list.views')} className="igr:flex igr:flex-wrap igr:gap-1">
-            {VIEWS.map((v) => {
+            {views.map((v) => {
                 const count =
                     v === 'mine' ? counts?.mine : v === 'unassigned' ? counts?.unassigned : v === 'personal' ? counts?.personal : v === 'needs_person' ? counts?.needs_person : undefined;
                 const urgent = v === 'needs_person' && (count ?? 0) > 0;
@@ -293,7 +301,7 @@ export function ConversationListPane({
                     </button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="start" className="igr:w-56">
-                    {MORE_VIEWS.map((v) => {
+                    {moreViews.map((v) => {
                         const count = countOf(v);
                         return (
                             <DropdownMenuItem key={v} onSelect={() => set({ view: v })}>
@@ -317,31 +325,37 @@ export function ConversationListPane({
                     </option>
                 ))}
             </Select>
-            <Select value={filters.intent} onChange={(e) => set({ intent: e.target.value })} aria-label={t('inbox.list.intent')} className="igr:h-8 igr:text-xs">
-                <option value="">{t('inbox.list.anyIntent')}</option>
-                {(['purchase', 'support', 'complaint', 'personal', 'other'] as const).map((i) => (
-                    <option key={i} value={i}>
-                        {t(`inbox.intent.${i}`)}
-                    </option>
-                ))}
-            </Select>
-            <Select
-                value={filters.channel}
-                onChange={(e) => set({ channel: e.target.value as InboxChannel | '' })}
-                aria-label={t('inbox.list.channel')}
-                className="igr:h-8 igr:text-xs"
-            >
-                <option value="">{t('inbox.list.anyChannel')}</option>
-                {INBOX_CHANNELS.map((ch) => (
-                    <option key={ch} value={ch}>
-                        {t(`inbox.channel.${ch}`)}
-                    </option>
-                ))}
-            </Select>
-            <Select value={filters.quality ?? ''} onChange={(e) => set({ quality: e.target.value === 'low' ? 'low' : '' })} aria-label={t('inbox.list.quality')} className="igr:h-8 igr:text-xs">
-                <option value="">{t('inbox.list.anyQuality')}</option>
-                <option value="low">{t('inbox.list.lowQuality')}</option>
-            </Select>
+            {intentChoices.length > 0 ? (
+                <Select value={filters.intent} onChange={(e) => set({ intent: e.target.value })} aria-label={t('inbox.list.intent')} className="igr:h-8 igr:text-xs">
+                    <option value="">{t('inbox.list.anyIntent')}</option>
+                    {intentChoices.map((i) => (
+                        <option key={i} value={i}>
+                            {t(`inbox.intent.${i}`)}
+                        </option>
+                    ))}
+                </Select>
+            ) : null}
+            {showChannelFilter(channelChoices, filters.channel) ? (
+                <Select
+                    value={filters.channel}
+                    onChange={(e) => set({ channel: e.target.value as InboxChannel | '' })}
+                    aria-label={t('inbox.list.channel')}
+                    className="igr:h-8 igr:text-xs"
+                >
+                    <option value="">{t('inbox.list.anyChannel')}</option>
+                    {channelChoices.map((ch) => (
+                        <option key={ch} value={ch}>
+                            {t(`inbox.channel.${ch}`)}
+                        </option>
+                    ))}
+                </Select>
+            ) : null}
+            {showQuality ? (
+                <Select value={filters.quality ?? ''} onChange={(e) => set({ quality: e.target.value === 'low' ? 'low' : '' })} aria-label={t('inbox.list.quality')} className="igr:h-8 igr:text-xs">
+                    <option value="">{t('inbox.list.anyQuality')}</option>
+                    <option value="low">{t('inbox.list.lowQuality')}</option>
+                </Select>
+            ) : null}
             <LabelFilter value={filters.label} onChange={(label) => set({ label })} enabled={showFilters || sheet || filters.label !== ''} />
             <Select
                 value={filters.sort ?? ''}

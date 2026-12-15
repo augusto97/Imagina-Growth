@@ -53,12 +53,15 @@ export interface ConnectionsResponse {
     calendar_connections: number;
 }
 
+export type MetaAdsCode = 'ads_scope' | 'ads_none_picked' | 'ads_access';
+
 export interface MetaAssets {
     ad_accounts: { id: string; name: string; currency: string | null }[];
     datasets: { id: string; name: string; ad_account_id: string }[];
     pages: { id: string; name: string; instagram: { id: string; username: string | null } | null }[];
     /** Lo que Meta no entregó (0.52.1): las cuentas publicitarias o las páginas, con su mensaje. */
-    problems?: { part: 'ads' | 'pages'; message: string }[];
+    /** `code` (0.59.2) dice por qué faltan los anuncios: sin el permiso, sin cuenta elegida o Meta los negó. */
+    problems?: { part: 'ads' | 'pages'; message: string; code?: MetaAdsCode }[];
     /** Permisos que le faltan a la conexión para cada canal de la bandeja. */
     missing?: { messenger: string[]; instagram: string[] };
 }
@@ -97,6 +100,16 @@ export interface WhatsAppComplete {
     connection: Connection;
     data: ChannelAccount | null;
     phones: WhatsAppPhone[];
+}
+
+/** Google pide confirmar el aviso de recolección de datos de la propiedad antes de crear la clave (0.59.2). */
+export const GA4_ACKNOWLEDGEMENT = 'ga4_acknowledgement';
+
+/** El `reason` de una respuesta de error del hub, si lo trae. */
+export function errorReason(e: unknown): string | null {
+    if (!isApiError(e) || typeof e.body !== 'object' || e.body === null) return null;
+    const reason = (e.body as { reason?: unknown }).reason;
+    return typeof reason === 'string' ? reason : null;
 }
 
 export type MeasurementChoice = Partial<
@@ -192,7 +205,7 @@ export function useConnectionAssets<T>(ws: string, id: string | null, params: Re
 export function useUseForMeasurement(ws: string) {
     const invalidate = useInvalidate(ws);
     return useMutation({
-        mutationFn: ({ id, ...body }: MeasurementChoice & { id: string }) => api.post<{ destination: Destination }>(`${base(ws)}/${id}/measurement`, body),
+        mutationFn: ({ id, ...body }: MeasurementChoice & { id: string; ga4_acknowledge?: boolean }) => api.post<{ destination: Destination }>(`${base(ws)}/${id}/measurement`, body),
         onSuccess: invalidate,
     });
 }

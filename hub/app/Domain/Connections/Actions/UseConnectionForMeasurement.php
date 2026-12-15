@@ -34,10 +34,11 @@ final class UseConnectionForMeasurement
 
     /**
      * @param  array<string, string|null>  $input  IDs elegidos (dataset_id, ad_account_id, ads_customer_id, …)
+     * @param  bool  $acknowledge  la persona confirmó el aviso de recolección de datos de la propiedad de Analytics (0.59.2)
      *
      * @throws ConnectionError
      */
-    public function handle(OAuthConnection $connection, array $input): AdDestination
+    public function handle(OAuthConnection $connection, array $input, bool $acknowledge = false): AdDestination
     {
         $platform = match ($connection->provider) {
             ConnectionProvider::Meta => Platform::Meta,
@@ -50,7 +51,7 @@ final class UseConnectionForMeasurement
         }
         $ids = match ($platform) {
             Platform::Meta => $this->meta($connection, $input),
-            Platform::Google => $this->google($connection, $input),
+            Platform::Google => $this->google($connection, $input, $acknowledge),
             Platform::TikTok => $this->tiktok($connection, $input),
         };
 
@@ -101,7 +102,7 @@ final class UseConnectionForMeasurement
      * @param  array<string, string|null>  $input
      * @return array<string, string|null>
      */
-    private function google(OAuthConnection $connection, array $input): array
+    private function google(OAuthConnection $connection, array $input, bool $acknowledge): array
     {
         $out = [
             'ads_customer_id' => self::digits($input['ads_customer_id'] ?? null),
@@ -114,7 +115,17 @@ final class UseConnectionForMeasurement
         ];
         $stream = $input['ga4_stream'] ?? null;
         if (is_string($stream) && $stream !== '') {
-            $out += $this->google->measurementProtocol($connection, $stream);
+            try {
+                $out += $this->google->measurementProtocol($connection, $stream);
+            } catch (ConnectionError $e) {
+                // La propiedad pide confirmar el aviso de recolección de datos (0.59.2): solo con la casilla marcada.
+                if ($e->reason !== GoogleAssets::NEEDS_ACKNOWLEDGEMENT || ! $acknowledge) {
+                    throw $e;
+                }
+                $this->google->acknowledgeDataCollection($connection, $stream);
+                $this->audit->handle('connection.ga4_data_acknowledged', $connection, ['property' => (string) preg_replace('#/dataStreams/\d+$#', '', $stream)]);
+                $out += $this->google->measurementProtocol($connection, $stream);
+            }
         }
         if ($out['ads_customer_id'] === null && ! isset($out['measurement_id'])) {
             throw new ConnectionError(__('Elige la cuenta de Google Ads o la propiedad de Analytics.'), 'asset');

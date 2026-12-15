@@ -18,7 +18,9 @@ use Illuminate\Support\Facades\Http;
  *   administradora (MCC); de una MCC, sus clientes directos (`customer_client`). Acciones de conversión con GAQL.
  *   https://developers.google.com/google-ads/api/docs/account-management/listing-accounts
  * - Google Analytics Admin API (v1beta): propiedades (`accountSummaries`), flujos web (`dataStreams`) y el
- *   secreto del Measurement Protocol (`measurementProtocolSecrets`, alcance analytics.edit).
+ *   secreto del Measurement Protocol (`measurementProtocolSecrets`, alcance analytics.edit). Si la propiedad no tiene
+ *   confirmado el aviso de recolección de datos de usuario, Google no crea el secreto: con la casilla de la persona se
+ *   confirma por la API (`acknowledgeUserDataCollection`, 0.59.2) y se vuelve a crear.
  *   https://developers.google.com/analytics/devguides/config/admin/v1/rest/v1beta/properties.dataStreams.measurementProtocolSecrets/create
  */
 final class GoogleAssets
@@ -28,6 +30,12 @@ final class GoogleAssets
     private const ADS = 'https://www.googleapis.com/auth/adwords';
 
     private const ANALYTICS = 'https://www.googleapis.com/auth/analytics.edit';
+
+    /** `reason` del error cuando la propiedad pide confirmar el aviso de recolección de datos (la SPA muestra la casilla). */
+    public const NEEDS_ACKNOWLEDGEMENT = 'ga4_acknowledgement';
+
+    /** El texto exacto que pide `acknowledgeUserDataCollection`; la pantalla muestra su traducción. */
+    public const ACKNOWLEDGEMENT = 'I acknowledge that I have the necessary privacy disclosures and rights from my end users for the collection and processing of their data, including the association of such data with the visitation information Google Analytics collects from my site and/or app property.';
 
     public function __construct(private readonly ConnectionTokens $tokens) {}
 
@@ -112,11 +120,44 @@ final class GoogleAssets
         }
         $secret = $response->json('secretValue');
         if (! $response->successful() || ! is_string($secret) || $secret === '') {
-            // Google pide aceptar antes el aviso de recolección de datos de la propiedad [verificar].
-            throw new ConnectionError(__('Analytics no creó el secreto del Measurement Protocol (:msg). Créalo en Analytics → Flujos de datos → Secretos de la API y pégalo a mano.', ['msg' => self::message($response)]), 'asset');
+            if (self::needsAcknowledgement($response)) {
+                // La propiedad no tiene confirmado el aviso de recolección de datos (0.59.2): la persona lo confirma con
+                // una casilla y se acepta por la API (acknowledgeUserDataCollection) antes de volver a crear la clave.
+                throw new ConnectionError(__('Google pide confirmar el aviso de recolección de datos de esta propiedad de Analytics antes de crear la clave. Marca la casilla y guarda otra vez.'), self::NEEDS_ACKNOWLEDGEMENT);
+            }
+            throw new ConnectionError(__('Analytics no creó la clave del Measurement Protocol (:msg). Créala en Analytics → Administrar → Flujos de datos → tu flujo web → Secretos de la API del Measurement Protocol y pégala en Medición → Google.', ['msg' => self::message($response)]), 'asset');
         }
 
         return ['measurement_id' => $measurementId, 'api_secret' => $secret];
+    }
+
+    /**
+     * Confirma el aviso de recolección de datos de usuario de la propiedad del flujo, con el texto exacto que exige Google
+     * (`ACKNOWLEDGEMENT`). Solo se llama cuando la persona marcó la casilla en la pantalla.
+     * https://developers.google.com/analytics/devguides/config/admin/v1/rest/v1beta/properties/acknowledgeUserDataCollection
+     */
+    public function acknowledgeDataCollection(OAuthConnection $connection, string $stream): void
+    {
+        if (! preg_match('#^(properties/\d+)/dataStreams/\d+$#', $stream, $m)) {
+            throw new ConnectionError(__('Ese flujo de datos de Analytics no es válido.'), 'asset');
+        }
+        try {
+            $response = Http::withToken($this->tokens->accessToken($connection))->acceptJson()->timeout(15)
+                ->post($this->admin($m[1].':acknowledgeUserDataCollection'), ['acknowledgement' => self::ACKNOWLEDGEMENT]);
+        } catch (ConnectionException) {
+            throw new ConnectionError(__('No pudimos comunicarnos con Google. Vuelve a intentarlo en unos minutos.'), 'provider');
+        }
+        if (! $response->successful()) {
+            throw new ConnectionError($response->status() === 403
+                ? __('Google no dejó confirmar el aviso: tu usuario necesita el rol Editor en esa propiedad de Analytics. Pídelo, o confírmalo en Analytics → Administrar → Recopilación de datos → «Confirmación de la recopilación de datos de usuario».')
+                : __('Google no aceptó la confirmación del aviso (:msg).', ['msg' => self::message($response)]), 'asset');
+        }
+    }
+
+    /** Google responde que falta el aviso de recolección de datos de usuario de la propiedad. */
+    private static function needsAcknowledgement(Response $response): bool
+    {
+        return in_array($response->status(), [400, 403], true) && str_contains(strtolower(self::message($response)), 'acknowledg');
     }
 
     /** @return list<array<string, mixed>> */

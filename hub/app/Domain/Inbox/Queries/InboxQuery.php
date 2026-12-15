@@ -95,15 +95,16 @@ final class InboxQuery
     private array $teamCache = [];
 
     /**
-     * La primera página trae además `counts`, `next_waiting`, `accounts`, `ai_agents` y `teams`; las siguientes (`before`
-     * válido), solo `data` y `next_before`.
+     * La primera página trae además `counts`, `next_waiting`, `accounts`, `ai_agents`, `teams` y `available` (los filtros
+     * que tienen sentido en el negocio, `InboxFilterOptions`, 0.59.2); las siguientes (`before` válido), solo `data` y
+     * `next_before`.
      *
      * «No leídos» (0.59.1): `unread` deja solo los chats con mensajes sin leer y se combina con la vista y los filtros;
      * `counts.unread_view` dice cuántos quedarían con lo que está puesto (la vista, el estado y los filtros, sin `unread`),
      * el número del botón.
      *
      * @param  array{view?: string|null, status?: string|null, label?: string|null, intent?: string|null, q?: string|null, before?: string|null, channel?: string|null, quality?: string|null, topic?: string|null, ai_review?: bool|string|null, ai_agent?: string|null, sort?: string|null, team?: string|null, unread?: bool|string|null}  $f
-     * @return array{data: list<array<string, mixed>>, next_before: string|null, counts?: array<string, int>, next_waiting?: string|null, accounts?: list<array{id: string, channel: string, name: string, identity: string|null, status: string}>, ai_agents?: list<array{key: string, name: string, avatar: string|null}>, teams?: list<array{id: string, name: string, mine: bool}>}
+     * @return array{data: list<array<string, mixed>>, next_before: string|null, counts?: array<string, int>, next_waiting?: string|null, accounts?: list<array{id: string, channel: string, name: string, identity: string|null, status: string}>, ai_agents?: list<array{key: string, name: string, avatar: string|null}>, teams?: list<array{id: string, name: string, mine: bool}>, available?: array{channels: list<string>, intents: list<string>, quality: bool, ai: bool, personal: bool}}
      */
     public function list(Workspace $workspace, string $userId, bool $seesAll, array $f, int $limit = 30): array
     {
@@ -229,7 +230,8 @@ final class InboxQuery
         /** @var list<array<string, mixed>> $data */
         return ['data' => $data, 'next_before' => $next, 'counts' => $counts,
             'next_waiting' => $counts['needs_person'] > 0 ? $this->nextWaiting($base()) : null,
-            'accounts' => $this->accounts(), 'ai_agents' => $this->agentMap($workspace->id)['list'] ?? [], 'teams' => $this->teams($userId)];
+            'accounts' => $this->accounts(), 'ai_agents' => $this->agentMap($workspace->id)['list'] ?? [], 'teams' => $this->teams($userId),
+            'available' => app(InboxFilterOptions::class)->for($workspace)];
     }
 
     /**

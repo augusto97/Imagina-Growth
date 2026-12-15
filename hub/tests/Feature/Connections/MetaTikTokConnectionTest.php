@@ -129,6 +129,7 @@ it('Meta (0.52.1): las páginas salen aunque Meta niegue los anuncios, sin el ca
     $res = $assets();
     expect($res->json('ad_accounts'))->toBe([])->and($res->json('pages.0'))->toMatchArray(['id' => '5555555', 'name' => 'Pinturas La 14'])
         ->and($res->json('problems'))->toHaveCount(1)->and($res->json('problems.0.part'))->toBe('ads')
+        ->and($res->json('problems.0.code'))->toBe('ads_access')
         ->and($res->json('problems.0.message'))->toContain('Requires ads_read')
         ->and($res->json('missing'))->toBe(['messenger' => [], 'instagram' => []]);
 
@@ -248,4 +249,30 @@ it('Meta: la cuenta para el revisor (sin 2FA, 0.44.1) conecta con Login for Busi
     $this->travel(8)->days();
     $this->actingAs($reviewer->fresh())->postJson("{$this->api}/connections/meta/start", ['return' => 'medicion'])
         ->assertForbidden()->assertJsonPath('error', 'two_factor_required');
+});
+
+it('Meta (0.59.2): sin el permiso de anuncios no le pregunta a Meta y dice por qué', function () {
+    $connection = connectMetaLogin($this);
+    $assets = fn () => $this->actingAs($this->owner)->getJson("{$this->api}/connections/{$connection->publicId()}/assets")->assertOk();
+    $pages = ['graph.test/v27.0/me/accounts*' => Http::response(['data' => [['id' => '5555555', 'name' => 'Imagina La WEB']]])];
+
+    // La conexión no trae ads_read ni ads_management: nada de /me/adaccounts, las páginas igual.
+    $connection->forceFill(['scopes' => ['pages_show_list', 'pages_messaging', 'pages_manage_metadata']])->save();
+    $this->refake($pages + ['graph.test/v27.0/me/adaccounts*' => Http::response(['error' => ['message' => '(#200) Missing Permissions', 'code' => 200]], 403)]);
+    $res = $assets();
+    expect($res->json('problems'))->toHaveCount(1)->and($res->json('problems.0'))->toMatchArray(['part' => 'ads', 'code' => 'ads_scope'])
+        ->and($res->json('pages.0.name'))->toBe('Imagina La WEB')->and($res->json('ad_accounts'))->toBe([]);
+    Http::assertNotSent(fn (Request $r) => str_contains($r->url(), 'adaccounts'));
+
+    // Con el permiso pero sin ninguna cuenta elegida al conectar.
+    $connection->forceFill(['scopes' => ['ads_management', 'pages_show_list'], 'assets' => ['granted' => ['ads_management' => []]]])->save();
+    $this->refake($pages);
+    expect($assets()->json('problems.0.code'))->toBe('ads_none_picked');
+    Http::assertNotSent(fn (Request $r) => str_contains($r->url(), 'adaccounts'));
+
+    // Con el permiso y Meta sin decir cuáles (todas): sí pregunta.
+    $connection->forceFill(['assets' => ['granted' => ['ads_management' => null]]])->save();
+    $this->refake($pages + ['graph.test/v27.0/me/adaccounts*' => Http::response(['data' => []])]);
+    expect($assets()->json('problems'))->toBe([]);
+    Http::assertSent(fn (Request $r) => str_contains($r->url(), 'adaccounts'));
 });

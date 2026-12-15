@@ -119,9 +119,13 @@ final class ConnectionController
         $fields = ['dataset_id', 'ad_account_id', 'ads_customer_id', 'ads_login_customer_id', 'conversion_action_purchase', 'conversion_action_lead', 'conversion_action_lead_won', 'conversion_action_contact', 'advertiser_id', 'pixel_code'];
         $rules = array_fill_keys($fields, ['sometimes', 'nullable', 'string', 'max:64']);
         $rules['ga4_stream'] = ['sometimes', 'nullable', 'string', 'regex:#^properties/\d+/dataStreams/\d+$#'];
+        // La persona confirma el aviso de recolección de datos de la propiedad (0.59.2, GoogleAssets::ACKNOWLEDGEMENT).
+        $rules['ga4_acknowledge'] = ['sometimes', 'boolean'];
         $data = $request->validate($rules);
+        $acknowledge = $request->boolean('ga4_acknowledge');
+        unset($data['ga4_acknowledge']);
 
-        return $this->guard(fn () => response()->json(['destination' => DestinationController::present($use->handle($model, $data), $targets, $spend)]));
+        return $this->guard(fn () => response()->json(['destination' => DestinationController::present($use->handle($model, $data, $acknowledge), $targets, $spend)]));
     }
 
     /** POST /api/w/{ws}/connections/{id}/social — Messenger o Instagram de una página autorizada en Meta. */

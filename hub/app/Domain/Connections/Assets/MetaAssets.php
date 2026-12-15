@@ -28,6 +28,9 @@ final class MetaAssets
 
     private const MAX_GRANTED_PAGES = 25;
 
+    /** Cualquiera de los dos deja leer las cuentas publicitarias (`/me/adaccounts`). */
+    private const ADS_SCOPES = ['ads_management', 'ads_read'];
+
     /** Permisos cuyos `target_ids` son páginas. */
     private const PAGE_SCOPES = ['pages_show_list', 'pages_messaging', 'pages_manage_metadata', 'pages_read_engagement', 'pages_manage_ads'];
 
@@ -41,7 +44,7 @@ final class MetaAssets
 
     /**
      * @return array{ad_accounts: list<array<string, mixed>>, datasets: list<array<string, mixed>>, pages: list<array<string, mixed>>,
-     *     problems: list<array{part: string, message: string}>, missing: array<string, list<string>>}
+     *     problems: list<array{part: string, message: string, code?: string}>, missing: array<string, list<string>>}
      */
     public function list(OAuthConnection $connection): array
     {
@@ -49,8 +52,15 @@ final class MetaAssets
         $problems = [];
         $accounts = [];
         $datasets = [];
+        $blocked = self::adsBlocker($connection);
+        if ($blocked !== null) {
+            // Sin el permiso de anuncios no se le pregunta a Meta: respondería «(#200) Missing Permissions» (0.59.2).
+            $problems[] = ['part' => 'ads', 'code' => $blocked, 'message' => $blocked === 'ads_scope'
+                ? __('La conexión no trae el permiso de anuncios (ads_read o ads_management).')
+                : __('Al conectar no se eligió ninguna cuenta publicitaria.')];
+        }
         try {
-            foreach ($this->pages('me/adaccounts', ['fields' => 'id,account_id,name,currency', 'limit' => 100], $token) as $row) {
+            foreach ($blocked !== null ? [] : $this->pages('me/adaccounts', ['fields' => 'id,account_id,name,currency', 'limit' => 100], $token) as $row) {
                 $accounts[] = ['id' => (string) ($row['account_id'] ?? preg_replace('/^act_/', '', (string) ($row['id'] ?? ''))), 'name' => (string) ($row['name'] ?? ''), 'currency' => isset($row['currency']) ? (string) $row['currency'] : null];
             }
             foreach (array_slice($accounts, 0, self::MAX_AD_ACCOUNTS) as $account) {
@@ -65,7 +75,7 @@ final class MetaAssets
             if ($e->permanent) {
                 throw $e; // el token ya no sirve: hay que volver a conectar (lo dice la pantalla)
             }
-            $problems[] = ['part' => 'ads', 'message' => $e->getMessage()];
+            $problems[] = ['part' => 'ads', 'code' => 'ads_access', 'message' => $e->getMessage()];
         }
         [$pages, $pageProblem] = $this->pageList($connection, $token);
         if ($pageProblem !== null) {
@@ -152,6 +162,29 @@ final class MetaAssets
             'access_token' => $access,
             'instagram_id' => is_scalar($igId) ? (string) $igId : null,
         ];
+    }
+
+    /**
+     * Por qué no se pueden leer las cuentas publicitarias sin preguntarle a Meta (0.59.2): `ads_scope` si la conexión no
+     * trae `ads_read` ni `ads_management` (la persona no lo aceptó o la configuración de inicio de sesión de la app no lo
+     * pide) y `ads_none_picked` si los trae sin ninguna cuenta elegida (`granular_scopes` con `target_ids` vacío); null si
+     * hay que preguntar.
+     */
+    public static function adsBlocker(OAuthConnection $connection): ?string
+    {
+        $scopes = array_values(array_filter(self::ADS_SCOPES, fn (string $scope) => $connection->hasScope($scope)));
+        if ($scopes === []) {
+            return 'ads_scope';
+        }
+        $granted = $connection->asset('granted');
+        foreach ($scopes as $scope) {
+            // Sin la clave (o null) Meta no dijo cuáles: todas. Una lista vacía es que no eligió ninguna.
+            if (! array_key_exists($scope, $granted) || ! is_array($granted[$scope]) || $granted[$scope] !== []) {
+                return null;
+            }
+        }
+
+        return 'ads_none_picked';
     }
 
     /**

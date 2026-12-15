@@ -52,8 +52,14 @@ describe('El motivo de la vuelta (0.52.1)', () => {
 
 describe('Avisos de Meta (0.52.1)', () => {
     it('separa lo de los anuncios, las páginas y los permisos', () => {
-        expect(metaHints(assets())).toEqual({ ads: null, pages: null, missing: { messenger: [], instagram: [] }, reconnect: false });
-        expect(metaHints(assets({ problems: [{ part: 'ads', message: '(#200) Requires ads_read' }] })).ads).toBe('(#200) Requires ads_read');
+        expect(metaHints(assets())).toEqual({ ads: null, adsCode: null, pages: null, missing: { messenger: [], instagram: [] }, reconnect: false, noInstagram: false });
+        expect(metaHints(assets({ problems: [{ part: 'ads', message: '(#200) Requires ads_read' }] }))).toMatchObject({ ads: '(#200) Requires ads_read', adsCode: 'ads_access' });
+        expect(metaHints(assets({ problems: [{ part: 'ads', code: 'ads_scope', message: 'x' }] })).adsCode).toBe('ads_scope');
+        // Páginas sin Instagram vinculado (y sin que falten permisos de Instagram).
+        const sola = { id: '5555555', name: 'Pinturas', instagram: null };
+        expect(metaHints(assets({ pages: [sola] })).noInstagram).toBe(true);
+        expect(metaHints(assets({ pages: [sola], missing: { messenger: [], instagram: ['instagram_basic'] } })).noInstagram).toBe(false);
+        expect(metaHints(assets({ pages: [{ ...sola, instagram: { id: '1', username: 'p' } }] })).noInstagram).toBe(false);
         const sinPaginas = metaHints(assets({ problems: [{ part: 'pages', message: 'Missing permissions' }], missing: { messenger: ['pages_messaging'], instagram: [] } }));
         expect(sinPaginas).toMatchObject({ pages: 'Missing permissions', reconnect: true });
         // Sin páginas, que falten los de Instagram no pide volver a conectar por sí solo.
@@ -64,11 +70,12 @@ describe('Avisos de Meta (0.52.1)', () => {
         expect(metaHints({ ad_accounts: [], datasets: [], pages: [] }).missing).toEqual({ messenger: [], instagram: [] });
     });
 
-    const renderDialog = () => {
+    const renderDialog = (admin = false) => {
         const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        const who = admin ? ({ ...(me as object), user: { ...(me as { user: object }).user, is_platform_admin: true } } as never) : me;
         return render(
             <QueryClientProvider client={client}>
-                <WorkspaceContext.Provider value={{ workspace, me }}>
+                <WorkspaceContext.Provider value={{ workspace, me: who }}>
                     <AssetsDialog connection={connection} onClose={() => undefined} />
                 </WorkspaceContext.Provider>
             </QueryClientProvider>,
@@ -82,7 +89,7 @@ describe('Avisos de Meta (0.52.1)', () => {
         renderDialog();
         expect(await screen.findByText('Pinturas La 14')).toBeTruthy();
         expect(screen.getByText(texts.connections.pick.meta.adsProblem)).toBeTruthy();
-        expect(screen.getByText('(#200) Requires ads_read')).toBeTruthy();
+        expect(screen.getByText(t('connections.pick.meta.adsAccess', { message: '(#200) Requires ads_read' }))).toBeTruthy();
         expect(screen.getByRole('button', { name: texts.connections.pick.meta.useMessenger })).toBeTruthy();
         expect(screen.queryByRole('button', { name: texts.connections.pick.meta.reconnect })).toBeNull();
     });
@@ -103,5 +110,31 @@ describe('Avisos de Meta (0.52.1)', () => {
         expect(reconnect).toHaveLength(1);
         reconnect[0]?.click();
         await vi.waitFor(() => expect(post).toHaveBeenCalledWith('/api/w/ws_1/connections/meta/start', { return: 'conexiones' }));
+    });
+
+    it('sin el permiso de anuncios (0.59.2) lo dice en una frase, deja volver a conectar y no muestra listas vacías', async () => {
+        vi.spyOn(api, 'get').mockResolvedValue(
+            assets({
+                problems: [{ part: 'ads', code: 'ads_scope', message: 'La conexión no trae el permiso de anuncios.' }],
+                pages: [{ id: '5555555', name: 'Imagina La WEB', instagram: null }],
+            }),
+        );
+        renderDialog();
+        expect(await screen.findByText(texts.connections.pick.meta.adsOff)).toBeTruthy();
+        expect(screen.getByText(texts.connections.pick.meta.adsScope)).toBeTruthy();
+        expect(screen.queryByText(texts.connections.pick.meta.adsScopeAdmin)).toBeNull();
+        expect(screen.queryByLabelText(texts.connections.pick.meta.dataset)).toBeNull();
+        expect(screen.queryByText(texts.connections.pick.meta.noDatasets)).toBeNull();
+        expect(screen.getByRole('button', { name: texts.connections.pick.meta.reconnect })).toBeTruthy();
+        // Messenger e Instagram van primero y avisan si la página no tiene Instagram vinculado.
+        const headings = screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
+        expect(headings).toEqual([texts.connections.pick.meta.pages, texts.connections.pick.meta.ads]);
+        expect(screen.getByText(texts.connections.pick.meta.noInstagram)).toBeTruthy();
+    });
+
+    it('a quien administra la plataforma le dice qué cambiar en la app de Meta', async () => {
+        vi.spyOn(api, 'get').mockResolvedValue(assets({ problems: [{ part: 'ads', code: 'ads_scope', message: 'x' }] }));
+        renderDialog(true);
+        expect(await screen.findByText(texts.connections.pick.meta.adsScopeAdmin)).toBeTruthy();
     });
 });

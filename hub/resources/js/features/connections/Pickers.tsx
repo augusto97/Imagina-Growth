@@ -8,7 +8,8 @@ import { useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { toast } from '@/stores/toast';
 import { Callout } from '@/components/ui/callout';
-import { type Connection, type GoogleAssets, type MetaAssets, type Option, type TikTokAssets, useConnectionAssets, useStartConnection, useUseForMeasurement, useUseForSocial } from './api';
+import { Checkbox } from '@/components/ui/input';
+import { type Connection, errorReason, GA4_ACKNOWLEDGEMENT, type GoogleAssets, type MetaAssets, type Option, type TikTokAssets, useConnectionAssets, useStartConnection, useUseForMeasurement, useUseForSocial } from './api';
 import { metaHints } from './metaPicker';
 import { SelectField } from './bits';
 
@@ -41,7 +42,7 @@ function Loading() {
 
 const opt = (list: Option[]) => list.map((o) => ({ value: o.id, label: o.name === o.id ? o.id : `${o.name} (${o.id})` }));
 
-function useSave(onDone: () => void) {
+function useSave(onDone: () => void, quiet: (reason: string | null) => boolean = () => false) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const save = useUseForMeasurement(workspace.id);
@@ -53,7 +54,10 @@ function useSave(onDone: () => void) {
                     toast.success(t('connections.pick.saved'));
                     onDone();
                 },
-                onError: (e) => toast.error(t('connections.pick.saveError'), isApiError(e) ? e.message : undefined),
+                onError: (e) => {
+                    if (quiet(errorReason(e))) return;
+                    toast.error(t('connections.pick.saveError'), isApiError(e) ? e.message : undefined);
+                },
             }),
     };
 }
@@ -74,7 +78,13 @@ function GooglePicker({ connection, onDone }: { connection: Connection; onDone: 
         chosen !== undefined,
     );
     const streams = useConnectionAssets<{ streams: (Option & { measurement_id: string })[] }>(workspace.id, connection.id, { property }, property !== '');
-    const { save, run } = useSave(onDone);
+    const [needsAck, setNeedsAck] = useState(false);
+    const [ack, setAck] = useState(false);
+    const { save, run } = useSave(onDone, (reason) => {
+        if (reason !== GA4_ACKNOWLEDGEMENT) return false;
+        setNeedsAck(true);
+        return true;
+    });
 
     if (assets.isPending) return <Loading />;
     if (assets.isError) return <ErrorState error={assets.error} onRetry={() => void assets.refetch()} />;
@@ -95,6 +105,7 @@ function GooglePicker({ connection, onDone }: { connection: Connection; onDone: 
                     conversion_action_lead_won: actions.lead_won || null,
                     conversion_action_contact: actions.contact || null,
                     ga4_stream: stream || null,
+                    ...(needsAck && stream !== '' ? { ga4_acknowledge: ack } : {}),
                 });
             }}
         >
@@ -139,6 +150,8 @@ function GooglePicker({ connection, onDone }: { connection: Connection; onDone: 
                         onChange={(v) => {
                             setProperty(v);
                             setStream('');
+                            setNeedsAck(false);
+                            setAck(false);
                         }}
                         placeholder={t('connections.pick.none')}
                         options={data.properties.map((p) => ({ value: p.id, label: `${p.name} · ${p.account}` }))}
@@ -154,12 +167,21 @@ function GooglePicker({ connection, onDone }: { connection: Connection; onDone: 
                         help={t('connections.pick.google.streamHelp')}
                     />
                 </div>
+                {needsAck && stream !== '' ? (
+                    <Callout tone="warning" title={t('connections.pick.google.ackTitle')}>
+                        <p>{t('connections.pick.google.ackWhy')}</p>
+                        <label className="igr:mt-2 igr:flex igr:items-start igr:gap-2">
+                            <Checkbox className="igr:mt-0.5" checked={ack} onChange={(e) => setAck(e.target.checked)} />
+                            <span>{t('connections.pick.google.ackText')}</span>
+                        </label>
+                    </Callout>
+                ) : null}
             </section>
             <DialogFooter>
                 <Button variant="outline" type="button" onClick={onDone}>
                     {t('common.cancel')}
                 </Button>
-                <Button type="submit" loading={save.isPending} disabled={customer === '' && stream === ''}>
+                <Button type="submit" loading={save.isPending} disabled={(customer === '' && stream === '') || (needsAck && stream !== '' && !ack)}>
                     {t('connections.pick.save')}
                 </Button>
             </DialogFooter>
@@ -169,7 +191,7 @@ function GooglePicker({ connection, onDone }: { connection: Connection; onDone: 
 
 function MetaPicker({ connection, onDone }: { connection: Connection; onDone: () => void }) {
     const { t } = useTranslation();
-    const { workspace } = useWorkspace();
+    const { workspace, me } = useWorkspace();
     const assets = useConnectionAssets<MetaAssets>(workspace.id, connection.id);
     const [dataset, setDataset] = useState('');
     const [account, setAccount] = useState('');
@@ -203,51 +225,18 @@ function MetaPicker({ connection, onDone }: { connection: Connection; onDone: ()
             },
         );
 
+    // Messenger e Instagram primero (lo que más se conecta); los anuncios después, y sin el permiso solo el aviso (0.59.2).
+    const adsBlocked = hints.adsCode === 'ads_scope' || hints.adsCode === 'ads_none_picked';
+    const adsHelp =
+        hints.adsCode === null
+            ? null
+            : hints.adsCode === 'ads_access'
+              ? t('connections.pick.meta.adsAccess', { message: hints.ads ?? '' })
+              : t(`connections.pick.meta.${hints.adsCode === 'ads_scope' ? 'adsScope' : 'adsNonePicked'}`);
+    const adsAdminHelp = me.user.is_platform_admin && hints.adsCode !== null && hints.adsCode !== 'ads_none_picked' ? t(`connections.pick.meta.${hints.adsCode === 'ads_scope' ? 'adsScopeAdmin' : 'adsAccessAdmin'}`) : null;
+
     return (
-        <div className="igr:space-y-4">
-            <form
-                className="igr:space-y-3"
-                onSubmit={(e) => {
-                    e.preventDefault();
-                    run({ id: connection.id, dataset_id: dataset, ad_account_id: account || null });
-                }}
-            >
-                <h3 className="igr:text-[13px] igr:font-semibold">{t('connections.pick.meta.ads')}</h3>
-                {hints.ads !== null ? (
-                    <Callout tone="warning" title={t('connections.pick.meta.adsProblem')}>
-                        {hints.ads}
-                    </Callout>
-                ) : null}
-                <div className="igr:grid igr:gap-3 igr:sm:grid-cols-2">
-                    <SelectField
-                        id="m-dataset"
-                        label={t('connections.pick.meta.dataset')}
-                        value={dataset}
-                        onChange={(v) => {
-                            setDataset(v);
-                            const owner = data.datasets.find((d) => d.id === v)?.ad_account_id;
-                            if (owner && account === '') setAccount(owner);
-                        }}
-                        placeholder={t('connections.pick.none')}
-                        options={opt(data.datasets)}
-                        help={data.datasets.length === 0 ? t('connections.pick.meta.noDatasets') : t('connections.pick.meta.datasetHelp')}
-                    />
-                    <SelectField
-                        id="m-account"
-                        label={t('connections.pick.meta.adAccount')}
-                        value={account}
-                        onChange={setAccount}
-                        placeholder={t('connections.pick.none')}
-                        options={opt(data.ad_accounts)}
-                        help={t('connections.pick.meta.adAccountHelp')}
-                    />
-                </div>
-                <div className="igr:flex igr:justify-end">
-                    <Button type="submit" size="sm" loading={save.isPending} disabled={dataset === ''}>
-                        {t('connections.pick.save')}
-                    </Button>
-                </div>
-            </form>
+        <div className="igr:space-y-5">
             <section className="igr:space-y-2">
                 <h3 className="igr:text-[13px] igr:font-semibold">{t('connections.pick.meta.pages')}</h3>
                 {hints.pages !== null ? (
@@ -286,7 +275,56 @@ function MetaPicker({ connection, onDone }: { connection: Connection; onDone: ()
                         </li>
                     ))}
                 </ul>
+                {hints.noInstagram ? <p className="igr:text-xs igr:text-muted-foreground">{t('connections.pick.meta.noInstagram')}</p> : null}
             </section>
+            <form
+                className="igr:space-y-3"
+                onSubmit={(e) => {
+                    e.preventDefault();
+                    run({ id: connection.id, dataset_id: dataset, ad_account_id: account || null });
+                }}
+            >
+                <h3 className="igr:text-[13px] igr:font-semibold">{t('connections.pick.meta.ads')}</h3>
+                {adsHelp !== null ? (
+                    <Callout tone={adsBlocked ? 'info' : 'warning'} title={t(`connections.pick.meta.${adsBlocked ? 'adsOff' : 'adsProblem'}`)} action={adsBlocked ? reconnect : undefined}>
+                        <p>{adsHelp}</p>
+                        {adsAdminHelp !== null ? <p className="igr:mt-1.5">{adsAdminHelp}</p> : null}
+                    </Callout>
+                ) : null}
+                {adsBlocked ? null : (
+                    <>
+                        <div className="igr:grid igr:gap-3 igr:sm:grid-cols-2">
+                            <SelectField
+                                id="m-dataset"
+                                label={t('connections.pick.meta.dataset')}
+                                value={dataset}
+                                onChange={(v) => {
+                                    setDataset(v);
+                                    const owner = data.datasets.find((d) => d.id === v)?.ad_account_id;
+                                    if (owner && account === '') setAccount(owner);
+                                }}
+                                placeholder={t('connections.pick.none')}
+                                options={opt(data.datasets)}
+                                help={data.datasets.length === 0 ? t('connections.pick.meta.noDatasets') : t('connections.pick.meta.datasetHelp')}
+                            />
+                            <SelectField
+                                id="m-account"
+                                label={t('connections.pick.meta.adAccount')}
+                                value={account}
+                                onChange={setAccount}
+                                placeholder={t('connections.pick.none')}
+                                options={opt(data.ad_accounts)}
+                                help={t('connections.pick.meta.adAccountHelp')}
+                            />
+                        </div>
+                        <div className="igr:flex igr:justify-end">
+                            <Button type="submit" size="sm" loading={save.isPending} disabled={dataset === ''}>
+                                {t('connections.pick.save')}
+                            </Button>
+                        </div>
+                    </>
+                )}
+            </form>
             <DialogFooter>
                 <Button variant="outline" onClick={onDone}>
                     {t('common.close')}

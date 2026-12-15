@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Connections\Assets\GoogleAssets;
 use App\Domain\Connections\Models\OAuthConnection;
 use App\Domain\Measurement\Conversions\Platforms\DataManagerTarget;
 use App\Domain\Measurement\Enums\Platform;
@@ -171,6 +172,59 @@ it('elige la cuenta de Ads y el flujo de Analytics, crea el secreto del Measurem
     $destination = app(CurrentWorkspace::class)->run($this->ws, fn () => AdDestination::query()->firstOrFail());
     expect($destination->oauth_connection_id)->toBe($c->id)->and($destination->credential('oauth_refresh_token'))->toBeNull()
         ->and(app(DataManagerTarget::class)->supports($destination, 'order.paid'))->toBeTrue();
+});
+
+it('Analytics (0.59.2): si Google pide confirmar el aviso de recolección de datos, la pantalla lo pide y con la casilla lo confirma por la API', function () {
+    $this->connectGoogle();
+    $c = googleWorkspaceConnection();
+    $stream = 'properties/321/dataStreams/9';
+    $ackError = ['error' => ['code' => 403, 'status' => 'PERMISSION_DENIED', 'message' => 'The User Data Collection Acknowledgement must be attested on this property before measurement protocol secrets may be created.']];
+    Http::fake([
+        'analyticsadmin.googleapis.com/v1beta/properties/321:acknowledgeUserDataCollection' => Http::response([]),
+        'analyticsadmin.googleapis.com/v1beta/properties/321/dataStreams/9/measurementProtocolSecrets' => Http::sequence()
+            ->push($ackError, 403)
+            ->push($ackError, 403)
+            ->push(['name' => 'x', 'displayName' => 'Imagina Growth', 'secretValue' => 'mp-secreto']),
+        'analyticsadmin.googleapis.com/v1beta/properties/321/dataStreams/9' => Http::response(['name' => $stream, 'type' => 'WEB_DATA_STREAM', 'webStreamData' => ['measurementId' => 'G-TIENDA1']]),
+    ]);
+    $url = "{$this->api}/connections/{$c->publicId()}/measurement";
+
+    // Sin la casilla: 422 con el motivo, sin confirmar nada en nombre de la persona.
+    $this->actingAs($this->owner)->postJson($url, ['ga4_stream' => $stream])->assertStatus(422)
+        ->assertJsonPath('reason', 'ga4_acknowledgement')
+        ->assertJson(fn ($j) => $j->where('message', fn ($m) => str_contains((string) $m, 'Marca la casilla'))->etc());
+    Http::assertNotSent(fn (Request $r) => str_contains($r->url(), 'acknowledgeUserDataCollection'));
+
+    // Con la casilla: confirma con el texto exacto de Google, vuelve a crear la clave y deja la auditoría.
+    $res = $this->actingAs($this->owner)->postJson($url, ['ga4_stream' => $stream, 'ga4_acknowledge' => true])->assertOk();
+    expect($res->json('destination'))->toMatchArray(['platform' => 'google', 'status' => 'active', 'pixel_id' => 'G-TIENDA1']);
+    Http::assertSent(fn (Request $r) => str_ends_with($r->url(), 'properties/321:acknowledgeUserDataCollection')
+        && $r->method() === 'POST'
+        && $r['acknowledgement'] === GoogleAssets::ACKNOWLEDGEMENT
+        && $r->hasHeader('Authorization'));
+    expect(DB::table('audit_logs')->where('action', 'connection.ga4_data_acknowledged')->count())->toBe(1);
+});
+
+it('Analytics (0.59.2): si Google no deja confirmar el aviso, dice que hace falta el rol Editor; otro error dice dónde crear la clave', function () {
+    $this->connectGoogle();
+    $c = googleWorkspaceConnection();
+    $stream = 'properties/321/dataStreams/9';
+    Http::fake([
+        'analyticsadmin.googleapis.com/v1beta/properties/321:acknowledgeUserDataCollection' => Http::response(['error' => ['code' => 403, 'message' => 'The caller does not have permission']], 403),
+        'analyticsadmin.googleapis.com/v1beta/properties/321/dataStreams/9/measurementProtocolSecrets' => Http::response(['error' => ['code' => 403, 'message' => 'The User Data Collection Acknowledgement must be attested on this property before measurement protocol secrets may be created.']], 403),
+        'analyticsadmin.googleapis.com/v1beta/properties/321/dataStreams/9' => Http::response(['name' => $stream, 'type' => 'WEB_DATA_STREAM', 'webStreamData' => ['measurementId' => 'G-TIENDA1']]),
+        'analyticsadmin.googleapis.com/v1beta/properties/555/dataStreams/1/measurementProtocolSecrets' => Http::response(['error' => ['code' => 500, 'message' => 'Internal error']], 500),
+        'analyticsadmin.googleapis.com/v1beta/properties/555/dataStreams/1' => Http::response(['name' => 'properties/555/dataStreams/1', 'type' => 'WEB_DATA_STREAM', 'webStreamData' => ['measurementId' => 'G-OTRA']]),
+    ]);
+    $url = "{$this->api}/connections/{$c->publicId()}/measurement";
+
+    $msg = $this->actingAs($this->owner)->postJson($url, ['ga4_stream' => $stream, 'ga4_acknowledge' => true])->assertStatus(422)->json('message');
+    expect($msg)->toContain('Editor')
+        ->and(DB::table('audit_logs')->where('action', 'connection.ga4_data_acknowledged')->count())->toBe(0);
+
+    $other = $this->actingAs($this->owner)->postJson($url, ['ga4_stream' => 'properties/555/dataStreams/1'])->assertStatus(422);
+    expect($other->json('reason'))->not->toBe('ga4_acknowledgement')
+        ->and($other->json('message'))->toContain('Secretos de la API del Measurement Protocol');
 });
 
 it('el token vencido se renueva solo (una vez) y si Google lo revocó la conexión queda vencida con el aviso', function () {

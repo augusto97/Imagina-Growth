@@ -1,5 +1,28 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-15 — Versión 0.59.2: Meta sin anuncios, aviso de Analytics y filtros del chat
+
+Se instala con el botón de actualizar. Sin migraciones; el plugin y el contrato de eventos no cambian.
+
+- **Meta sin el permiso de anuncios (`docs/modulos.md` M06):**
+  - Antes, la ventana mostraba «Meta no entregó las cuentas publicitarias… (#200) Missing Permissions».
+  - Ahora la plataforma revisa los permisos de la conexión antes de preguntarle a Meta. Si falta el de anuncios o no
+    se marcó una cuenta publicitaria, lo dice en una frase con «Volver a conectar Meta».
+  - Messenger e Instagram van primero y se conectan igual. Si la página no tiene Instagram vinculado, lo dice.
+  - A quien administra la plataforma le dice qué agregar en la app de Meta (`docs/guia-apps-oauth.md` §6).
+- **Analytics pide confirmar el aviso de recolección de datos (M06):**
+  - Google no crea la clave del Measurement Protocol en una propiedad sin la «User Data Collection Acknowledgement».
+  - En lugar del error, la ventana muestra una casilla con ese aviso en español.
+  - Con la casilla marcada, la plataforma lo confirma por la API de Google y crea la clave. Queda en el registro de
+    actividad. Hace falta el rol Editor en la propiedad; si no lo tiene, la ventana lo dice.
+- **Filtros del chat solo con lo que existe (M11):**
+  - El canal muestra solo los conectados, y no aparece con uno solo.
+  - La intención aparece solo con chats clasificados y la nota solo con chats calificados.
+  - «Con IA» y «No son clientes» aparecen solo si traen algo.
+  - Lo que ya está elegido sigue a la vista para poder quitarlo.
+  - API de la SPA: `available` en la primera página de `GET inbox/conversations`; `ga4_acknowledge` en
+    `POST connections/{id}/measurement`.
+
 ## 2026-12-15 — Versión 0.59.1: «No leídos» en la bandeja
 
 Se instala con el botón de actualizar. Sin migraciones; el plugin y el contrato de eventos no cambian.

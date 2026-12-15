@@ -1,5 +1,5 @@
 import type { ListFilters } from './api';
-import type { ConversationList, ConversationSummary } from './types';
+import type { ConversationList, ConversationSummary, FilterAvailability, InboxView } from './types';
 
 /*
  * Menos ruido en la bandeja (C8, 0.27.0): qué muestra el panel del chat sin conversación elegida y si la lista tiene
@@ -21,6 +21,29 @@ export function narrowed(f: ListFilters): boolean {
         Boolean(f.team) ||
         f.unread === true
     );
+}
+
+/** Las intenciones del filtro, en su orden. */
+export const INTENT_OPTIONS = ['purchase', 'support', 'complaint', 'personal', 'other'] as const;
+
+/**
+ * Las opciones de un filtro (0.59.2): solo las que existen en el negocio y, si la elegida ya no existe (un canal que se
+ * desconectó), también ella, para poder quitarla. Sin `available` (un hub anterior), todas.
+ */
+export function filterChoices<T extends string>(all: readonly T[], available: readonly string[] | undefined, selected: string): T[] {
+    if (available === undefined) return [...all];
+    return all.filter((x) => available.includes(x) || x === selected);
+}
+
+/** ¿Se muestra el filtro de canal? Con dos o más canales (con uno solo no recorta nada), o si hay uno elegido. */
+export function showChannelFilter(choices: readonly string[], selected: string): boolean {
+    return choices.length > 1 || selected !== '';
+}
+
+/** Las vistas que se ofrecen (0.59.2): «Con IA» sin chats de la IA y «No son clientes» sin chats personales no aparecen, salvo la puesta. */
+export function offeredViews(views: readonly InboxView[], available: FilterAvailability | undefined, current: InboxView): InboxView[] {
+    if (available === undefined) return [...views];
+    return views.filter((v) => v === current || (v === 'ai' ? available.ai : v === 'personal' ? available.personal : true));
 }
 
 /** El chat abierto mientras se ven solo los no leídos, y en qué lugar de la lista estaba (0.59.1). */

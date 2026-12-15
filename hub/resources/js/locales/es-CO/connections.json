@@ -134,7 +134,10 @@
                 "property": "Propiedad",
                 "stream": "Sitio web",
                 "streamHelp": "Creamos la clave del Measurement Protocol por ti.",
-                "contactHelp": "Para los toques a WhatsApp, llamar o escribir un correo en tu web (si prendes «Clics que valen»)."
+                "contactHelp": "Para los toques a WhatsApp, llamar o escribir un correo en tu web (si prendes «Clics que valen»).",
+                "ackTitle": "Google pide una confirmación",
+                "ackWhy": "Antes de crear la clave, Google Analytics pide confirmar una vez el aviso de recolección de datos de esta propiedad. Marca la casilla y guarda otra vez.",
+                "ackText": "Confirmo que tengo los avisos de privacidad y el permiso de mis clientes para recolectar y tratar sus datos, y unirlos a las visitas que Google Analytics registra en mi sitio (aviso de Google, en inglés: «User Data Collection Acknowledgement»)."
             },
             "meta": {
                 "ads": "Anuncios (ventas, audiencias y gasto)",
@@ -155,7 +158,14 @@
                 "missingTitle": "A la conexión le faltan permisos",
                 "missingMessenger": "Para Messenger faltan: {{scopes}}. Vuelve a conectar Meta y acepta todos los permisos.",
                 "missingInstagram": "Para Instagram faltan: {{scopes}}. Messenger sí funciona; para Instagram vuelve a conectar Meta y acepta todos los permisos.",
-                "reconnect": "Volver a conectar Meta"
+                "reconnect": "Volver a conectar Meta",
+                "adsOff": "Anuncios: falta el permiso",
+                "adsScope": "Solo hace falta para mandar tus ventas a Meta y armar audiencias; Messenger e Instagram funcionan sin él. Vuelve a conectar Meta y, en la ventana de Meta, acepta el permiso de anuncios y marca tu cuenta publicitaria.",
+                "adsNonePicked": "Al conectar no elegiste ninguna cuenta publicitaria. Vuelve a conectar Meta y márcala junto con tu conjunto de datos (píxel).",
+                "adsAccess": "Meta respondió: {{message}}",
+                "adsScopeAdmin": "Si Meta no pregunta por los anuncios: en developers.facebook.com → tu app → Facebook Login for Business → Configuraciones, edita la configuración que usa la plataforma y agrega ads_management, ads_read y business_management.",
+                "adsAccessAdmin": "A la app de Meta le falta el acceso a los anuncios: en developers.facebook.com → tu app → Casos de uso, agrega «Crear y administrar anuncios con la API de marketing» y deja ads_read y ads_management listos para usar.",
+                "noInstagram": "Ninguna página tiene una cuenta profesional de Instagram vinculada. Vincúlala en Meta Business Suite → Configuración → Cuentas de Instagram y vuelve a abrir esta ventana."
             },
             "tiktok": {
                 "advertiser": "Cuenta de anuncios",

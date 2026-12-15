@@ -131,6 +131,17 @@ export interface ConversationList {
     ai_agents?: InboxAiAgent[];
     /** Los equipos de la bandeja (0.39.0), para el filtro «Equipo» y la cola. */
     teams?: TeamRef[];
+    /** Los filtros que tienen sentido en el negocio (0.59.2, `InboxFilterOptions`): canales conectados, intenciones que hay… */
+    available?: FilterAvailability;
+}
+
+/** Qué filtros de la lista pueden traer algo (0.59.2). Sin llegar (un hub anterior), se ofrece todo. */
+export interface FilterAvailability {
+    channels: InboxChannel[];
+    intents: string[];
+    quality: boolean;
+    ai: boolean;
+    personal: boolean;
 }
 
 export interface ChatMessage {
