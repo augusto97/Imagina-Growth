@@ -37,6 +37,7 @@ import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { HelpTip } from '@/components/ui/help-tip';
+import { Tooltip } from '@/components/ui/tooltip';
 import { Input } from '@/components/ui/input';
 import { ErrorState } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -78,11 +79,14 @@ export const ChatPane = memo(function ChatPane({
     id,
     onBack,
     onTogglePanel,
+    panelOpen = false,
     aiAgents,
 }: {
     id: string;
     onBack: () => void;
     onTogglePanel: () => void;
+    /** El perfil del contacto está a la vista (columna o hoja): el botón del perfil se ve presionado (0.59.0). */
+    panelOpen?: boolean;
     /** Los agentes de IA de la lista (0.23.0): nombres en la historia y «Cambiar de agente». */
     aiAgents?: InboxAiAgent[];
 }) {
@@ -144,8 +148,8 @@ export const ChatPane = memo(function ChatPane({
     const canSuggest = agentOn && composerMode(c) === 'free';
 
     return (
-        <div className="igr:flex igr:h-full igr:min-h-0 igr:flex-col">
-            <ChatHeader c={c} onBack={onBack} onTogglePanel={onTogglePanel} onOpenPrefs={() => setPrefsOpen(true)} />
+        <div className="igr:@container igr:flex igr:h-full igr:min-h-0 igr:flex-col">
+            <ChatHeader c={c} onBack={onBack} onTogglePanel={onTogglePanel} panelOpen={panelOpen} onOpenPrefs={() => setPrefsOpen(true)} />
             {c.contact && c.contact.relationship && c.contact.relationship !== 'customer' && hasLimits(c.contact.relationship, relationshipTypes) ? (
                 <>
                     <PersonalBanner c={c} />
@@ -175,7 +179,14 @@ export const ChatPane = memo(function ChatPane({
     );
 });
 
-function ChatHeader({ c, onBack, onTogglePanel, onOpenPrefs }: { c: ConversationDetail; onBack: () => void; onTogglePanel: () => void; onOpenPrefs: () => void }) {
+/**
+ * La cabecera del chat en una sola línea de 56 px (0.59.0): avatar (abre el perfil), nombre editable y, debajo, la
+ * ventana de 24 h y el carrito en pocas palabras; a la derecha, las acciones como íconos con su nombre en un tooltip. Las
+ * etiquetas cortas (a quién está asignado, el estado) solo salen cuando el chat tiene ancho (consultas de contenedor:
+ * el ancho del chat cambia con la barra lateral y el perfil, no con la pantalla), así nada se parte en dos renglones y
+ * el nombre nunca se pierde. Debajo, una franja delgada con la relación, las etiquetas y la calidad.
+ */
+function ChatHeader({ c, onBack, onTogglePanel, panelOpen, onOpenPrefs }: { c: ConversationDetail; onBack: () => void; onTogglePanel: () => void; panelOpen: boolean; onOpenPrefs: () => void }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const actions = useConversationActions(workspace.id, c.id);
@@ -197,50 +208,84 @@ function ChatHeader({ c, onBack, onTogglePanel, onOpenPrefs }: { c: Conversation
     const fail = (e: unknown) => toast.error(errorMessage(e, t));
     // «Llamar» (0.36.0): con las llamadas de WhatsApp de la plataforma, el permiso «Contestar llamadas» y el número del chat.
     const canCall = useCan('answerCalls') && workspace.calls?.enabled === true;
+    const panelLabel = t(panelOpen ? 'inbox.panel.hide' : 'inbox.panel.toggle');
+    const saveLabels = () => {
+        const next = parseLabels(labels);
+        if (next.join(',') !== c.labels.join(',')) actions.update.mutate({ labels: next }, { onError: fail });
+    };
 
     return (
         <div className="igr:border-b igr:bg-card">
-            <div className="igr:flex igr:items-center igr:gap-2.5 igr:px-3 igr:py-2.5 igr:md:px-4">
-                <Button size="icon" variant="ghost" className="igr:-ml-1 igr:md:hidden" onClick={onBack} aria-label={t('inbox.back')}>
+            <div className="igr:flex igr:h-14 igr:items-center igr:gap-2 igr:px-2 igr:md:px-3">
+                <Button size="icon" variant="ghost" className="igr:size-8 igr:shrink-0 igr:md:hidden" onClick={onBack} aria-label={t('inbox.back')}>
                     <ArrowLeft aria-hidden />
                 </Button>
-                <button type="button" onClick={onTogglePanel} className="igr:relative igr:shrink-0 igr:rounded-full igr:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring igr:xl:pointer-events-none" aria-label={t('inbox.panel.toggle')} tabIndex={-1}>
+                <button
+                    type="button"
+                    onClick={onTogglePanel}
+                    className="igr:relative igr:shrink-0 igr:rounded-full igr:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring"
+                    aria-label={panelLabel}
+                    tabIndex={-1}
+                >
                     <Avatar name={c.contact?.name} seed={c.contact?.id} />
                     <ChannelBadge channel={c.channel} />
                 </button>
-                <div className="igr:group igr:min-w-0 igr:flex-1">
-                    <h2 className="igr:flex igr:items-center igr:gap-1 igr:truncate igr:text-[15px] igr:font-semibold igr:tracking-tight">
+                <div className="igr:group igr:min-w-[6.5rem] igr:flex-1 igr:basis-0">
+                    <h2 className="igr:flex igr:min-w-0 igr:items-center igr:gap-0.5 igr:text-[14px] igr:leading-5 igr:font-semibold igr:tracking-tight">
                         <span className="igr:truncate">{c.contact?.name ?? t('inbox.unknownContact')}</span>
-                        {c.contact ? <RenameContact conversationId={c.id} name={c.contact.name} className="igr:size-6 igr:opacity-60 igr:group-hover:opacity-100 igr:focus-visible:opacity-100" /> : null}
+                        {c.contact ? (
+                            <RenameContact
+                                conversationId={c.id}
+                                name={c.contact.name}
+                                className="igr:size-6 igr:shrink-0 igr:opacity-0 igr:group-hover:opacity-100 igr:focus-visible:opacity-100 igr:pointer-coarse:opacity-60"
+                            />
+                        ) : null}
                     </h2>
-                    <div className="igr:flex igr:min-w-0 igr:flex-wrap igr:items-center igr:gap-x-2 igr:gap-y-0.5">
+                    <div className="igr:flex igr:h-4 igr:min-w-0 igr:items-center igr:gap-x-2 igr:overflow-hidden">
                         <WindowLine c={c} />
-                        {sellsOnline(workspace) ? <HeaderCart conversationId={c.id} /> : null}
+                        {sellsOnline(workspace) ? (
+                            <span className="igr:min-w-0 igr:max-@lg:hidden">
+                                <HeaderCart conversationId={c.id} />
+                            </span>
+                        ) : null}
                     </div>
                 </div>
-                <ChatViewers conversationId={c.id} me={me} />
-                {canCall && c.account?.calls === true ? <CallButton conversationId={c.id} name={c.contact?.name ?? null} /> : null}
-                <AssigneeMenu c={c} onGone={onBack} />
-                <StatusMenu value={c.status} onChange={undoable.setStatus} />
-                <ChatMoreMenu c={c} onOpenPrefs={onOpenPrefs} />
-                <Button
-                    size="icon"
-                    variant={tools ? 'secondary' : 'ghost'}
-                    className="igr:md:hidden"
-                    onClick={() => setTools((v) => !v)}
-                    aria-expanded={tools}
-                    aria-controls={`chat-tools-${c.id}`}
-                    aria-label={t('inbox.chat.tools')}
-                >
-                    <SlidersHorizontal aria-hidden />
-                </Button>
-                <Button size="icon" variant="ghost" className="igr:xl:hidden" onClick={onTogglePanel} aria-label={t('inbox.panel.toggle')} aria-haspopup="dialog">
-                    <PanelRight aria-hidden />
-                </Button>
+                <div className="igr:flex igr:shrink-0 igr:items-center igr:gap-0.5">
+                    <ChatViewers conversationId={c.id} me={me} />
+                    {canCall && c.account?.calls === true ? <CallButton conversationId={c.id} name={c.contact?.name ?? null} /> : null}
+                    <AssigneeMenu c={c} onGone={onBack} />
+                    <StatusMenu value={c.status} onChange={undoable.setStatus} />
+                    <ChatMoreMenu c={c} onOpenPrefs={onOpenPrefs} />
+                    <Button
+                        size="icon"
+                        variant={tools ? 'secondary' : 'ghost'}
+                        className="igr:size-8 igr:md:hidden"
+                        onClick={() => setTools((v) => !v)}
+                        aria-expanded={tools}
+                        aria-controls={`chat-tools-${c.id}`}
+                        aria-label={t('inbox.chat.tools')}
+                    >
+                        <SlidersHorizontal aria-hidden />
+                    </Button>
+                    {/* En el celular el perfil se abre tocando la foto: el botón sobra y le quita espacio al nombre. */}
+                    <Tooltip content={panelLabel} side="bottom">
+                        <Button size="icon" variant={panelOpen ? 'secondary' : 'ghost'} className="igr:size-8 igr:max-md:hidden" onClick={onTogglePanel} aria-label={panelLabel} aria-pressed={panelOpen}>
+                            <PanelRight aria-hidden />
+                        </Button>
+                    </Tooltip>
+                </div>
             </div>
-            <div id={`chat-tools-${c.id}`} className={cn('igr:flex igr:flex-wrap igr:items-center igr:gap-1 igr:px-3 igr:pb-2 igr:text-xs igr:md:px-4', !tools && 'igr:max-md:hidden')}>
-                {c.contact ? <RelationshipMenu contactId={c.contact.id} value={c.contact.relationship} hasOpenLead={Boolean(panel?.lead)} align="start" className="igr:h-7 igr:border-transparent igr:bg-transparent igr:px-2 igr:text-xs igr:shadow-none igr:hover:border-transparent igr:hover:bg-accent" /> : null}
-                <div className="igr:relative igr:max-w-64 igr:min-w-40 igr:flex-1">
+            <div id={`chat-tools-${c.id}`} className={cn('igr:-mt-1 igr:flex igr:h-8 igr:min-w-0 igr:items-center igr:gap-1 igr:overflow-hidden igr:px-2 igr:pb-1 igr:text-xs igr:md:px-3', !tools && 'igr:max-md:hidden')}>
+                {c.contact ? (
+                    <RelationshipMenu
+                        contactId={c.contact.id}
+                        value={c.contact.relationship}
+                        hasOpenLead={Boolean(panel?.lead)}
+                        align="start"
+                        className="igr:h-7 igr:shrink-0 igr:border-transparent igr:bg-transparent igr:px-2 igr:text-xs igr:shadow-none igr:hover:border-transparent igr:hover:bg-accent"
+                    />
+                ) : null}
+                <div className="igr:relative igr:max-w-72 igr:min-w-32 igr:flex-1">
                     <Tag className="igr:pointer-events-none igr:absolute igr:top-1/2 igr:left-2 igr:size-3.5 igr:-translate-y-1/2 igr:text-muted-foreground" aria-hidden />
                     <Input
                         aria-label={t('inbox.chat.labels')}
@@ -248,10 +293,14 @@ function ChatHeader({ c, onBack, onTogglePanel, onOpenPrefs }: { c: Conversation
                         className="igr:h-7 igr:border-transparent igr:bg-transparent igr:pl-7 igr:text-xs igr:shadow-none igr:hover:border-transparent igr:hover:bg-accent igr:focus-visible:bg-card igr:max-sm:text-xs"
                         value={labels}
                         onChange={(e) => setLabels(e.target.value)}
-                        onBlur={() => {
-                            const next = parseLabels(labels);
-                            if (next.join(',') !== c.labels.join(',')) actions.update.mutate({ labels: next }, { onError: fail });
+                        onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                                e.preventDefault();
+                                saveLabels();
+                                e.currentTarget.blur();
+                            }
                         }}
+                        onBlur={saveLabels}
                     />
                 </div>
                 <ChatQuality c={c} />
@@ -279,7 +328,7 @@ export function ChatMoreMenu({ c, onOpenPrefs }: { c: ConversationDetail; onOpen
         <>
             <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                    <Button size="icon" variant="ghost" aria-label={t('inbox.calm.moreChat')} title={t('inbox.calm.moreChat')}>
+                    <Button size="icon" variant="ghost" className="igr:size-8" aria-label={t('inbox.calm.moreChat')} title={t('inbox.calm.moreChat')}>
                         <MoreHorizontal aria-hidden />
                     </Button>
                 </DropdownMenuTrigger>
@@ -370,13 +419,20 @@ function AssigneeMenu({ c, onGone }: { c: ConversationDetail; onGone: () => void
     const list = agents.data?.data ?? [];
     const teamList = teams.data?.data ?? [];
     const queue = c.assignee === null && c.team ? t('inbox.teams.queueOf', { name: c.team.name }) : null;
+    const who = c.assignee ? (c.assignee.id === me ? t('inbox.chat.you') : (c.assignee.name ?? t('inbox.chat.team'))) : (queue ?? t('inbox.chat.unassigned'));
     return (
         <DropdownMenu open={open} onOpenChange={onOpenChange}>
             <DropdownMenuTrigger asChild>
-                <Button size="sm" variant="ghost" className="igr:h-8 igr:max-w-44 igr:gap-1.5 igr:px-2 igr:text-foreground igr:max-sm:hidden" aria-label={t('inbox.chat.assignee')}>
+                <Button
+                    size="sm"
+                    variant="ghost"
+                    className="igr:h-8 igr:max-w-40 igr:gap-1 igr:px-1.5 igr:text-foreground igr:@2xl:gap-1.5 igr:@2xl:px-2"
+                    aria-label={`${t('inbox.chat.assignee')}: ${who}`}
+                    title={`${t('inbox.chat.assignee')}: ${who}`}
+                >
                     {c.assignee ? <Avatar name={c.assignee.name} seed={c.assignee.id} size="sm" className="igr:size-5 igr:text-[9px]" /> : queue ? <Users aria-hidden /> : <UserRound aria-hidden />}
-                    <span className="igr:truncate">{c.assignee ? (c.assignee.id === me ? t('inbox.chat.you') : (c.assignee.name ?? t('inbox.chat.team'))) : (queue ?? t('inbox.chat.unassigned'))}</span>
-                    <ChevronDown className="igr:opacity-60" aria-hidden />
+                    <span className="igr:truncate igr:@max-2xl:sr-only">{who}</span>
+                    <ChevronDown className="igr:size-3.5 igr:opacity-60 igr:@max-md:hidden" aria-hidden />
                 </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="igr:w-60">
@@ -443,10 +499,16 @@ function StatusMenu({ value, onChange }: { value: ConversationStatus; onChange: 
     return (
         <DropdownMenu>
             <DropdownMenuTrigger asChild>
-                <Button size="sm" variant={value === 'closed' ? 'secondary' : 'ghost'} className="igr:h-8 igr:gap-1.5 igr:px-2 igr:text-foreground" aria-label={t('inbox.chat.status')}>
+                <Button
+                    size="sm"
+                    variant={value === 'closed' ? 'secondary' : 'ghost'}
+                    className="igr:h-8 igr:gap-1 igr:px-1.5 igr:text-foreground igr:@xl:gap-1.5 igr:@xl:px-2"
+                    aria-label={`${t('inbox.chat.status')}: ${t(`inbox.chat.statusValue.${value}`)}`}
+                    title={`${t('inbox.chat.status')}: ${t(`inbox.chat.statusValue.${value}`)}`}
+                >
                     <Icon className={cn(value === 'closed' && 'igr:text-success', value === 'pending' && 'igr:text-warning')} aria-hidden />
-                    <span className="igr:max-sm:sr-only">{t(`inbox.chat.statusValue.${value}`)}</span>
-                    <ChevronDown className="igr:opacity-60" aria-hidden />
+                    <span className="igr:@max-xl:sr-only">{t(`inbox.chat.statusValue.${value}`)}</span>
+                    <ChevronDown className="igr:size-3.5 igr:opacity-60 igr:@max-md:hidden" aria-hidden />
                 </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="igr:w-60">
@@ -555,7 +617,7 @@ const BAR_TONE: Record<Exclude<AiChatState, 'agent_off'>, { strip: string; icon:
 };
 
 /** Los botones de la barra de la IA: bajos, para que la barra sea una sola línea delgada (0.25.1). */
-const BAR_BUTTON = 'igr:h-7 igr:gap-1 igr:px-2.5 igr:text-xs igr:[&_svg]:size-3.5';
+const BAR_BUTTON = 'igr:h-7 igr:shrink-0 igr:gap-1 igr:px-2.5 igr:text-xs igr:[&_svg]:size-3.5';
 
 /**
  * Qué hace la IA en este chat, en una sola línea delgada (0.25.1; antes, un recuadro de dos o tres líneas que en el
@@ -633,10 +695,12 @@ export function AiBar({ c, agentOn, aiAgents }: { c: ConversationDetail; agentOn
     const showTake = (state === 'handoff' && c.assignee?.id !== me) || state === 'auto';
     // En el celular, con «Tomar» a la vista, «Devolver a la IA» del traspaso pasa a «Más».
     const giveBackInMenu = state === 'handoff' && showTake;
+    // La etiqueta corta cuando el chat es angosto (celular, o con la barra lateral y el perfil abiertos): depende del ancho
+    // del chat, no de la pantalla (0.59.0).
     const twoLabels = (full: string, short: string) => (
         <>
-            <span className="igr:sm:hidden">{short}</span>
-            <span className="igr:max-sm:hidden">{full}</span>
+            <span className="igr:@2xl:hidden">{short}</span>
+            <span className="igr:@max-2xl:hidden">{full}</span>
         </>
     );
     const giveBack =
@@ -644,7 +708,7 @@ export function AiBar({ c, agentOn, aiAgents }: { c: ConversationDetail; agentOn
             <Button
                 size="sm"
                 variant={state === 'team' ? 'soft' : 'ghost'}
-                className={cn(BAR_BUTTON, giveBackInMenu && 'igr:max-sm:hidden')}
+                className={cn(BAR_BUTTON, giveBackInMenu && 'igr:@max-xl:hidden')}
                 disabled={busy}
                 onClick={() => setMode('auto')}
                 aria-label={t('inbox.aiBar.giveBack')}
@@ -664,13 +728,13 @@ export function AiBar({ c, agentOn, aiAgents }: { c: ConversationDetail; agentOn
                     onClick={() => setOpen((v) => !v)}
                     aria-expanded={open}
                     aria-controls={detailsId}
-                    className="igr:flex igr:min-w-0 igr:flex-1 igr:items-center igr:gap-1 igr:rounded-md igr:py-1 igr:text-left igr:text-xs igr:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring"
+                    className="igr:flex igr:min-w-24 igr:flex-1 igr:items-center igr:gap-1 igr:rounded-md igr:py-1 igr:text-left igr:text-xs igr:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring"
                 >
                     <span className="igr:min-w-0 igr:truncate">
                         <span className="igr:font-medium igr:text-foreground">{line}</span>
-                        <span className="igr:text-muted-foreground igr:max-lg:hidden"> · {state === 'handoff' ? why : detail}</span>
+                        <span className="igr:text-muted-foreground igr:@max-4xl:hidden"> · {state === 'handoff' ? why : detail}</span>
                     </span>
-                    {summary ? <span className="igr:shrink-0 igr:font-medium igr:text-primary igr:max-sm:hidden">{t('inbox.aiBar.seeSummary')}</span> : null}
+                    {summary ? <span className="igr:shrink-0 igr:font-medium igr:text-primary igr:@max-2xl:hidden">{t('inbox.aiBar.seeSummary')}</span> : null}
                     <ChevronDown className={cn('igr:size-3.5 igr:shrink-0 igr:text-muted-foreground igr:transition-transform', open && 'igr:rotate-180')} aria-hidden />
                 </button>
                 {showTake ? (
@@ -681,9 +745,17 @@ export function AiBar({ c, agentOn, aiAgents }: { c: ConversationDetail; agentOn
                 ) : null}
                 {giveBack}
                 {state === 'assist' || state === 'off' ? (
-                    <Button size="sm" variant="soft" className={BAR_BUTTON} disabled={busy} onClick={() => setMode('auto')}>
+                    <Button
+                        size="sm"
+                        variant="soft"
+                        className={BAR_BUTTON}
+                        disabled={busy}
+                        onClick={() => setMode('auto')}
+                        aria-label={t(state === 'assist' ? 'inbox.aiBar.letItReply' : 'inbox.aiBar.turnOnHere')}
+                        title={t(state === 'assist' ? 'inbox.aiBar.letItReply' : 'inbox.aiBar.turnOnHere')}
+                    >
                         <Bot aria-hidden />
-                        {t(state === 'assist' ? 'inbox.aiBar.letItReply' : 'inbox.aiBar.turnOnHere')}
+                        <span className="igr:@max-xl:sr-only">{t(state === 'assist' ? 'inbox.aiBar.letItReply' : 'inbox.aiBar.turnOnHere')}</span>
                     </Button>
                 ) : null}
                 <DropdownMenu>
@@ -699,7 +771,7 @@ export function AiBar({ c, agentOn, aiAgents }: { c: ConversationDetail; agentOn
                                 <DropdownMenuItem
                                     key={m}
                                     onSelect={() => setMode(m)}
-                                    className={cn('igr:items-start', m === 'auto' && giveBackInMenu && 'igr:sm:hidden')}
+                                    className={cn('igr:items-start', m === 'auto' && giveBackInMenu && 'igr:@xl:hidden')}
                                 >
                                     {m === 'auto' ? <Bot className="igr:mt-0.5" aria-hidden /> : m === 'assist' ? <Sparkles className="igr:mt-0.5" aria-hidden /> : <BotOff className="igr:mt-0.5" aria-hidden />}
                                     <span>
@@ -830,7 +902,11 @@ function WindowLine({ c }: { c: ConversationDetail }) {
     return (
         <p className={cn('igr:flex igr:min-w-0 igr:items-center igr:gap-1 igr:text-xs', hours < 2 ? 'igr:text-warning' : 'igr:text-muted-foreground')}>
             <Clock className="igr:size-3 igr:shrink-0" aria-hidden />
-            <span className="igr:truncate">{hours > 0 ? t('inbox.window.open', { hours, minutes }) : t('inbox.window.openMinutes', { minutes })}</span>
+            {/* En una columna angosta (el celular) queda solo el tiempo: el reloj y el «?» dicen que es la ventana. */}
+            <span className="igr:truncate igr:@max-md:sr-only">{hours > 0 ? t('inbox.window.openShort', { hours, minutes }) : t('inbox.window.openMinutesShort', { minutes })}</span>
+            <span className="igr:truncate igr:@md:hidden" aria-hidden>
+                {hours > 0 ? t('inbox.window.leftShort', { hours, minutes }) : t('inbox.window.leftMinutesShort', { minutes })}
+            </span>
             {help}
         </p>
     );

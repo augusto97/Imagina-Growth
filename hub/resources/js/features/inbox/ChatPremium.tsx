@@ -75,7 +75,8 @@ export function useInboxPremium(conversation: string | undefined, rows: readonly
         }),
         [qc, ws],
     );
-    return { open, extras, sheet: <ShortcutSheet open={help} onOpenChange={setHelp} /> };
+    const showShortcuts = useCallback(() => setHelp(true), []);
+    return { open, extras, showShortcuts, sheet: <ShortcutSheet open={help} onOpenChange={setHelp} /> };
 }
 
 const COMMAND_ICONS: Partial<Record<InboxShortcut, LucideIcon>> = {

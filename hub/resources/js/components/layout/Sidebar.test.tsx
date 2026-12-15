@@ -9,7 +9,7 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { useShortcuts } from '@/hooks/useShortcuts';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
 import { useUi } from '@/stores/ui';
-import { LAYOUT_CLASS, pageLayout } from './pageLayout';
+import { LAYOUT_CLASS, effectiveSidebarCollapsed, pageLayout } from './pageLayout';
 import { CommandPalette } from './CommandPalette';
 import { Sidebar } from './Sidebar';
 
@@ -38,7 +38,13 @@ const me: Me = {
     require_two_factor: false,
 };
 
-function renderSidebar(mode: 'fixed' | 'drawer' = 'fixed', ws: Workspace = workspace, path = '/w/ws_1/contactos', badge?: { unread: number; needs_person: number }) {
+function renderSidebar(
+    mode: 'fixed' | 'drawer' = 'fixed',
+    ws: Workspace = workspace,
+    path = '/w/ws_1/contactos',
+    badge?: { unread: number; needs_person: number },
+    props: { collapsed?: boolean; onToggle?: () => void; subnavIcons?: boolean } = {},
+) {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     if (badge) client.setQueryData(['ws', ws.id, 'inbox', 'badge'], badge);
     return render(
@@ -46,7 +52,7 @@ function renderSidebar(mode: 'fixed' | 'drawer' = 'fixed', ws: Workspace = works
             <TooltipProvider>
                 <MemoryRouter initialEntries={[path]}>
                     <WorkspaceContext.Provider value={{ workspace: ws, me: { ...me, workspaces: [ws] } }}>
-                        <Sidebar mode={mode} />
+                        <Sidebar mode={mode} {...props} />
                     </WorkspaceContext.Provider>
                 </MemoryRouter>
             </TooltipProvider>
@@ -236,6 +242,40 @@ describe('⌘B / Ctrl+B', () => {
         fireEvent.keyDown(window, { key: 'b' });
         fireEvent.keyDown(window, { key: 'b', ctrlKey: true, shiftKey: true });
         expect(calls).toBe(2);
+    });
+});
+
+describe('la bandeja a todo lo alto (0.59.0)', () => {
+    it('en la bandeja la barra va plegada a íconos por debajo de 1536 px, salvo que la persona la abra', () => {
+        // Las demás pantallas siguen la preferencia de siempre.
+        expect(effectiveSidebarCollapsed('default', false, true, false)).toBe(false);
+        expect(effectiveSidebarCollapsed('fullBleed', true, null, true)).toBe(true);
+        // En la bandeja, sin preferencia propia: plegada por debajo de 1536 y como la global por encima.
+        expect(effectiveSidebarCollapsed('fill', false, null, false)).toBe(true);
+        expect(effectiveSidebarCollapsed('fill', false, null, true)).toBe(false);
+        expect(effectiveSidebarCollapsed('fill', true, null, true)).toBe(true);
+        // Lo que la persona eligió en la bandeja manda, en cualquier ancho.
+        expect(effectiveSidebarCollapsed('fill', true, false, false)).toBe(false);
+        expect(effectiveSidebarCollapsed('fill', false, true, true)).toBe(true);
+    });
+
+    it('plegada, la sección actual muestra sus pantallas como íconos con nombre y el botón usa el toggle de la pantalla', async () => {
+        const user = userEvent.setup();
+        const onToggle = vi.fn();
+        renderSidebar('fixed', workspace, '/w/ws_1/bandeja', undefined, { collapsed: true, onToggle, subnavIcons: true });
+        expect(document.getElementById('igr-sidebar')).toHaveClass('igr:w-14');
+        const icons = screen.getByRole('list', { name: 'Secciones de Conversaciones' });
+        expect(within(icons).getByRole('link', { name: 'Bandeja' })).toHaveAttribute('aria-current', 'page');
+        expect(within(icons).getByRole('link', { name: 'Tableros' })).toHaveAttribute('href', '/w/ws_1/tableros');
+        // La preferencia global no cambia: la bandeja guarda la suya.
+        await user.click(screen.getByRole('button', { name: 'Expandir la barra lateral' }));
+        expect(onToggle).toHaveBeenCalledTimes(1);
+        expect(useUi.getState().sidebarCollapsed).toBe(false);
+    });
+
+    it('sin subnavIcons (las pantallas normales), plegada no repite la subnavegación', () => {
+        renderSidebar('fixed', workspace, '/w/ws_1/bandeja', undefined, { collapsed: true });
+        expect(screen.queryByRole('list', { name: 'Secciones de Conversaciones' })).not.toBeInTheDocument();
     });
 });
 

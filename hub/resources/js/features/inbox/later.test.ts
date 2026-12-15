@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ApiError } from '@/lib/api';
 import { eventLine } from './lib';
-import { canScheduleDraft, customRange, hasLater, isLocalDateTime, refusalOf, reminderBody, scheduleBody, scheduledWhat, templateScheduleBody, whenBody, zonedLocal } from './later';
+import { canScheduleDraft, customRange, hasLater, isLocalDateTime, laterRows, refusalOf, reminderBody, scheduleBody, scheduledWhat, templateScheduleBody, whenBody, zonedLocal } from './later';
 import type { ChatEvent } from './types';
 
 describe('«Recuérdame» y «Enviar más tarde» (0.32.0, C7)', () => {
@@ -57,6 +57,9 @@ describe('«Recuérdame» y «Enviar más tarde» (0.32.0, C7)', () => {
         expect(scheduledWhat({ type: 'text', text: 'Hola', file: null, template: null })).toEqual({ key: 'inbox.later.whatText', values: { text: 'Hola' } });
         expect(hasLater({ reminders: [], scheduled: [] })).toBe(false);
         expect(hasLater(undefined)).toBe(false);
+        // La barra cuenta mensajes y recordatorios para mostrar dos filas y «Ver N más» (0.59.0).
+        expect(laterRows(undefined)).toBe(0);
+        expect(laterRows({ reminders: [{}, {}] as never, scheduled: [{}] as never })).toBe(3);
         expect(canScheduleDraft({ note: false, canType: true, text: 'Hola', hasFile: false })).toBe(true);
         expect(canScheduleDraft({ note: true, canType: true, text: 'Hola', hasFile: false })).toBe(false);
         expect(canScheduleDraft({ note: false, canType: true, text: ' ', hasFile: true })).toBe(true);

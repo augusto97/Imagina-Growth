@@ -50,13 +50,13 @@ export function ImproveMenu({ conversationId, text, onChange, disabled }: { conv
                 <Button
                     size="sm"
                     variant="ghost"
-                    className="igr:px-2"
+                    className="igr:size-8 igr:shrink-0 igr:px-0"
                     disabled={disabled || value === '' || value.length > MAX_IMPROVE}
                     loading={improve.isPending}
                     title={value === '' ? t('inbox.improve.empty') : t('inbox.improve.help')}
                 >
                     <Wand2 aria-hidden className="igr:text-primary" />
-                    <span className="igr:sr-only igr:2xl:not-sr-only">{t('inbox.improve.button')}</span>
+                    <span className="igr:sr-only">{t('inbox.improve.button')}</span>
                 </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" className="igr:w-64">

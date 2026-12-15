@@ -12,14 +12,14 @@ import { Button } from '@/components/ui/button';
 import { EmptyState, ErrorState } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
-import { DESKTOP_QUERY, useMedia } from '@/hooks/useMedia';
+import { DESKTOP_QUERY, useMedia, WIDE_QUERY } from '@/hooks/useMedia';
 import { useShortcuts } from '@/hooks/useShortcuts';
 import { useBrandSync } from '@/lib/brand';
 import { loadTexts, setLocale } from '@/lib/i18n';
 import { useUi } from '@/stores/ui';
 import { LazyCommandPalette } from './commandPaletteLoader';
 import { LockedPage } from './LockedPage';
-import { LAYOUT_CLASS, pageLayout } from './pageLayout';
+import { effectiveSidebarCollapsed, LAYOUT_CLASS, pageLayout } from './pageLayout';
 import { PageContext, type PageContextValue } from './pageContext';
 import { flattenNav, itemLock, itemPath, locatePage, navContext, visibleSections, type NavLock } from './nav';
 import { MobileNav } from './MobileNav';
@@ -115,8 +115,11 @@ export function WorkspaceLayout() {
     const setLastWorkspace = useUi((s) => s.setLastWorkspace);
     const setCommandOpen = useUi((s) => s.setCommandOpen);
     const setSidebarCollapsed = useUi((s) => s.setSidebarCollapsed);
+    const setFillSidebarCollapsed = useUi((s) => s.setFillSidebarCollapsed);
     const desktop = useMedia(DESKTOP_QUERY);
-    const sidebarCollapsed = useUi((s) => s.sidebarCollapsed);
+    const wideScreen = useMedia(WIDE_QUERY);
+    const sidebarPref = useUi((s) => s.sidebarCollapsed);
+    const fillSidebarPref = useUi((s) => s.fillSidebarCollapsed);
     const commandOpen = useUi((s) => s.commandOpen);
     const workspace = me?.workspaces.find((w) => w.id === workspaceId) ?? null;
     const layout = pageLayout(useMatches().map((m) => m.handle));
@@ -143,8 +146,13 @@ export function WorkspaceLayout() {
         },
         [navigate, workspace],
     );
+    // La barra lateral: en la bandeja (`fill`) se contrae sola por debajo de 1536 px y se recuerda aparte (0.59.0).
+    const sidebarCollapsed = effectiveSidebarCollapsed(layout, sidebarPref, fillSidebarPref, wideScreen);
     // ⌘B / Ctrl+B: solo hay barra lateral que contraer en el escritorio.
-    const onToggleSidebar = useCallback(() => setSidebarCollapsed(!useUi.getState().sidebarCollapsed), [setSidebarCollapsed]);
+    const onToggleSidebar = useCallback(() => {
+        if (layout === 'fill') setFillSidebarCollapsed(!sidebarCollapsed);
+        else setSidebarCollapsed(!sidebarCollapsed);
+    }, [layout, sidebarCollapsed, setFillSidebarCollapsed, setSidebarCollapsed]);
     useShortcuts({ onPalette, onGo, onToggleSidebar: desktop ? onToggleSidebar : undefined });
 
     const ctx = useMemo(() => (me && workspace ? { me, workspace } : null), [me, workspace]);
@@ -197,7 +205,7 @@ export function WorkspaceLayout() {
              */}
             <div className="igr:flex igr:h-dvh igr:overflow-hidden igr:pt-[env(safe-area-inset-top)] igr:pr-[env(safe-area-inset-right)] igr:pb-[env(safe-area-inset-bottom)] igr:pl-[env(safe-area-inset-left)]">
                 <div className="igr:hidden igr:h-full igr:lg:block">
-                    <Sidebar />
+                    <Sidebar collapsed={sidebarCollapsed} onToggle={onToggleSidebar} subnavIcons={frame !== 'default'} />
                 </div>
                 <div className="igr:flex igr:min-w-0 igr:flex-1 igr:flex-col">
                     <MobileNav />

@@ -136,11 +136,13 @@ describe('Editor compacto en el celular', () => {
         expect(actions).toContainElement(screen.getByRole('button', { name: 'Enviar más tarde' }));
         expect(actions).toContainElement(screen.getByRole('button', { name: 'Grabar nota de voz' }));
 
-        // La barra nunca envuelve; las herramientas solo envuelven desde sm y en el celular se deslizan de lado.
+        // La barra nunca envuelve y las herramientas tampoco (0.59.0, también en el escritorio): son íconos que se
+        // deslizan de lado si no caben.
         expect(classes(toolbar)).not.toContain('igr:flex-wrap');
         expect(toolbar).toContainElement(tools);
-        expect(classes(tools)).toEqual(expect.arrayContaining(['igr:min-w-0', 'igr:flex-1', 'igr:overflow-x-auto', 'igr:scrollbar-none', 'igr:sm:flex-wrap', 'igr:sm:overflow-visible']));
+        expect(classes(tools)).toEqual(expect.arrayContaining(['igr:min-w-0', 'igr:flex-1', 'igr:overflow-x-auto', 'igr:scrollbar-none']));
         expect(classes(tools)).not.toContain('igr:flex-wrap');
+        expect(classes(tools)).not.toContain('igr:sm:flex-wrap');
         expect(tools).not.toContainElement(send);
     });
 

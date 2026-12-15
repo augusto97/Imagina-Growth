@@ -10,6 +10,10 @@ export const DESKTOP_QUERY = '(min-width: 1024px)';
 export const PHONE_QUERY = '(max-width: 767px)';
 /** Pantalla ancha: la bandeja muestra el perfil del contacto como tercera columna. */
 export const XL_QUERY = '(min-width: 1280px)';
+/** El perfil del contacto abierto por defecto en la bandeja (0.59.0): por debajo, se abre con su botón. */
+export const PANEL_QUERY = '(min-width: 1440px)';
+/** Pantalla muy ancha (2xl): en la bandeja la barra lateral va expandida por defecto (0.59.0). */
+export const WIDE_QUERY = '(min-width: 1536px)';
 
 function subscribeTo(query: string) {
     return (onChange: () => void) => {

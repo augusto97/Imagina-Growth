@@ -1,4 +1,4 @@
-import { Bot, Clock, Hand, Hourglass, MessagesSquare, Smile, Timer, Wallet } from 'lucide-react';
+import { Bot, Clock, Hand, MessagesSquare, Smile, Timer, Wallet } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Card } from '@/components/ui/card';
@@ -154,9 +154,8 @@ export function MetricsTab() {
                                     }
                                     help={t('inbox.metrics.ratingAiHelp')}
                                 />
+                                {/* Sin ícono, como las otras dos de la fila (0.59.0): con ícono quedaba más alta y desalineada. */}
                                 <StatCard
-                                    icon={Hourglass}
-                                    tone="amber"
                                     label={t('inbox.metrics.late')}
                                     value={m.data.service?.enabled ? n(m.data.service.late) : '—'}
                                     hint={m.data.service?.enabled ? t('inbox.metrics.lateHint', { minutes: m.data.service.minutes }) : t('inbox.metrics.lateOff')}

@@ -1,21 +1,21 @@
-import { BarChart3, Bell, BellOff, Bot, MoreHorizontal, RefreshCw, Settings2 } from 'lucide-react';
+import { AlertTriangle, BarChart3, Bell, BellOff, Bot, MessagesSquare, MoreHorizontal, RefreshCw, Settings2, X } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { inboxQualityFilter } from '@/features/agent/quality';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { Button } from '@/components/ui/button';
-import { Callout } from '@/components/ui/callout';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { PageHeader } from '@/components/ui/misc';
+import { HelpTip } from '@/components/ui/help-tip';
 import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useAgentSettings } from '@/features/agent/api';
 import { agentChipState } from '@/features/agent/aiUnavailable';
-import { PHONE_QUERY, useMedia, XL_QUERY } from '@/hooks/useMedia';
+import { PANEL_QUERY, PHONE_QUERY, useMedia, XL_QUERY } from '@/hooks/useMedia';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Tooltip } from '@/components/ui/tooltip';
 import { cn } from '@/lib/cn';
 import { usePrivateChannel } from '@/lib/realtime';
 import { applyInboxBatch, createEventBatcher, type ListFilters, useConversations, usePresence } from './api';
@@ -24,6 +24,7 @@ import { ChatPane } from './ChatPane';
 import { useInboxPremium } from './ChatPremium';
 import { ContactPanel } from './ContactPanel';
 import { ConversationListPane, DEFAULT_FILTERS } from './ConversationListPane';
+import { accountsNoticeKey, dismissNotice, noticeDismissed, panelColumnShown, useInboxLayout } from './inboxLayout';
 import { accountsNeedingAttention } from './lib';
 import { NewChatButton, useContactParamChat } from './NewChat';
 import { LazyPrefsDialog } from './LazyPrefsDialog';
@@ -63,23 +64,29 @@ export function InboxPage() {
         return q.quality || q.topic ? { ...base, ...q, status: 'all' } : base;
     });
     const list = useConversations(workspace.id, filters);
-    // El perfil del contacto: columna fija desde xl; por debajo, una hoja aparte que se abre para la conversación actual.
+    // El perfil del contacto (0.59.0): desde xl, una columna que se abre y se cierra (abierta por defecto desde 1440 px y
+    // recordada al cambiarla); por debajo, una hoja aparte que se abre para la conversación actual.
     const wide = useMedia(XL_QUERY);
+    const roomy = useMedia(PANEL_QUERY);
     const phone = useMedia(PHONE_QUERY);
+    const panelPref = useInboxLayout((s) => s.panel);
+    const setPanelPref = useInboxLayout((s) => s.setPanel);
+    const panelColumn = panelColumnShown({ wide, roomy, pref: panelPref, hasChat: conversation !== undefined });
     const [panelFor, setPanelFor] = useState<string | null>(null);
     const sheetOpen = !wide && conversation !== undefined && panelFor === conversation;
     // En el celular, con un chat abierto, el chat ocupa la pantalla (debajo de la barra del menú): sin encabezado ni pestañas.
     const chatOnly = conversation !== undefined && tab === 'conversaciones';
-    // En el celular, la lista de chats lleva una sola línea arriba (0.27.0, C8): título, «Disponible», avisos, agente, nuevo
-    // chat y «Más» con Métricas y Ajustes; sin pestañas (los filtros van en una hoja, en la lista).
-    const compactHeader = phone && tab === 'conversaciones';
     const chatRef = useRef<HTMLDivElement>(null);
     // Al cerrar la hoja del perfil, el foco vuelve al botón que la abrió (la hoja no usa Dialog.Trigger).
     const panelOpener = useRef<HTMLElement | null>(null);
     const togglePanel = useCallback(() => {
+        if (wide) {
+            setPanelPref(!(panelPref ?? roomy));
+            return;
+        }
         panelOpener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
         setPanelFor((v) => (v === conversation || conversation === undefined ? null : conversation));
-    }, [conversation]);
+    }, [conversation, wide, roomy, panelPref, setPanelPref]);
 
     useEffect(() => installPwa(), []);
     // Celular: al abrir un chat la lista queda oculta, así que el foco pasa al chat (y al volver, a la conversación en la lista).
@@ -109,124 +116,146 @@ export function InboxPage() {
     const attention = accountsNeedingAttention(list.data?.accounts);
     // `bandeja?contacto={id}` (C1, 0.27.0): abre o crea el chat de esa persona.
     const openingContact = useContactParamChat();
+    const tabs = TABS.filter((k) => k !== 'ajustes' || canManage);
 
     return (
         /*
-         * La ruta llena el alto de la pantalla (`handle: { fill: true }`): la lista y el chat se desplazan cada uno por su
-         * cuenta. Celular: la lista o el chat (con «Volver»); tableta: lista y chat; desde xl, también el perfil.
+         * La ruta llena el alto y el ancho de la pantalla, de borde a borde (`handle: { fill: true }`, 0.59.0): una barra
+         * fina arriba (título, pestañas y las acciones como íconos) y la lista, el chat y el perfil hasta abajo, cada uno
+         * con su propio desplazamiento. Celular: la lista o el chat (con «Volver»); tableta: lista y chat; desde xl, también
+         * el perfil, que se abre y se cierra.
          */
-        <div className="igr:flex igr:min-h-0 igr:flex-1 igr:flex-col">
+        <Tabs value={tab} onValueChange={setTab} className="igr:flex igr:min-h-0 igr:flex-1 igr:flex-col">
             {canCall ? (
                 <Suspense fallback={null}>
                     <CallsHost />
                 </Suspense>
             ) : null}
-            <div className={cn('igr:px-3 igr:pt-3 igr:md:p-0', compactHeader && 'igr:pt-2', chatOnly && 'igr:max-md:hidden')}>
-                {compactHeader ? (
-                    <div className="igr:mb-2 igr:flex igr:items-center igr:gap-1.5">
-                        <h1 className="igr:min-w-0 igr:flex-1 igr:truncate igr:text-section igr:font-semibold igr:tracking-tight">{t('inbox.title')}</h1>
-                        <Availability compact />
-                        <AlertsButton compact />
-                        <AgentLink compact />
-                        <NewChatButton accounts={list.data?.accounts} compact />
-                        <InboxMoreMenu canManage={canManage} onTab={setTab} />
+            {phone ? (
+                // Celular (0.27.0, C8): una sola línea arriba: título, «Disponible», avisos, agente, nuevo chat y «Más» con
+                // Métricas y Ajustes. Con un chat abierto, nada: el chat ocupa la pantalla.
+                <div className={cn('igr:flex igr:h-12 igr:shrink-0 igr:items-center igr:gap-1 igr:border-b igr:bg-card igr:px-3', chatOnly && 'igr:hidden')}>
+                    <h1 className="igr:min-w-0 igr:flex-1 igr:truncate igr:text-section igr:font-semibold igr:tracking-tight">{tab === 'conversaciones' ? t('inbox.title') : t(`inbox.tabs.${tab}`)}</h1>
+                    <Availability compact />
+                    <AlertsButton />
+                    <AgentLink />
+                    <NewChatButton accounts={list.data?.accounts} compact />
+                    <InboxMoreMenu canManage={canManage} tab={tab} onTab={setTab} />
+                </div>
+            ) : (
+                <div className="igr:flex igr:h-12 igr:shrink-0 igr:items-center igr:gap-3 igr:border-b igr:bg-card igr:pr-3 igr:pl-4 igr:lg:pr-4">
+                    <h1 className="igr:shrink-0 igr:text-[15px] igr:font-semibold igr:tracking-tight">{t('inbox.title')}</h1>
+                    <span aria-hidden className="igr:h-5 igr:w-px igr:shrink-0 igr:bg-border" />
+                    <TabsList className="igr:h-12 igr:gap-0 igr:shadow-none">
+                        {tabs.map((k) => (
+                            <TabsTrigger key={k} value={k} className="igr:flex igr:h-12 igr:items-center igr:px-2.5 igr:py-0">
+                                {t(`inbox.tabs.${k}`)}
+                            </TabsTrigger>
+                        ))}
+                    </TabsList>
+                    <div className="igr:ml-auto igr:flex igr:shrink-0 igr:items-center igr:gap-1">
+                        <Availability />
+                        <AlertsButton />
+                        <AgentLink />
+                        <span aria-hidden className="igr:mx-1 igr:h-5 igr:w-px igr:bg-border" />
+                        <NewChatButton accounts={list.data?.accounts} />
                     </div>
-                ) : (
-                    <PageHeader
-                        title={t('inbox.title')}
-                        // En las conversaciones, el chat necesita el alto: la descripción va en las otras pestañas.
-                        description={tab === 'conversaciones' ? undefined : <span className="igr:max-md:hidden">{t('inbox.description')}</span>}
-                        className="igr:max-md:mb-3"
-                        actions={
-                            <>
-                                <Availability />
-                                <AlertsButton />
-                                <AgentLink />
-                                <NewChatButton accounts={list.data?.accounts} />
-                            </>
-                        }
-                    />
-                )}
-                {attention.length > 0 ? <AccountsNotice accounts={attention} compact={tab === 'conversaciones'} /> : null}
-            </div>
-            <Tabs value={tab} onValueChange={setTab} className="igr:flex igr:min-h-0 igr:flex-1 igr:flex-col">
-                <TabsList className={cn('igr:max-md:px-3', (chatOnly || compactHeader) && 'igr:max-md:hidden')}>
-                    {TABS.filter((k) => k !== 'ajustes' || canManage).map((k) => (
+                </div>
+            )}
+            {attention.length > 0 ? <AccountsNotice accounts={attention} className={cn(chatOnly && 'igr:max-md:hidden')} /> : null}
+            {phone && tab !== 'conversaciones' ? (
+                <TabsList className="igr:shrink-0 igr:bg-card igr:px-3">
+                    {tabs.map((k) => (
                         <TabsTrigger key={k} value={k}>
                             {t(`inbox.tabs.${k}`)}
                         </TabsTrigger>
                     ))}
                 </TabsList>
-                <TabsContent value="conversaciones" className="igr:min-h-0 igr:flex-1 igr:max-md:pt-0 igr:md:pt-3">
+            ) : null}
+            <TabsContent value="conversaciones" className="igr:min-h-0 igr:flex-1 igr:pt-0">
+                <div
+                    className={cn(
+                        'igr:grid igr:h-full igr:min-h-72 igr:grid-rows-[minmax(0,1fr)] igr:overflow-hidden igr:bg-card',
+                        'igr:grid-cols-1 igr:md:grid-cols-[300px_minmax(0,1fr)]',
+                        panelColumn ? 'igr:xl:grid-cols-[320px_minmax(0,1fr)_300px] igr:2xl:grid-cols-[340px_minmax(0,1fr)_320px]' : 'igr:xl:grid-cols-[320px_minmax(0,1fr)] igr:2xl:grid-cols-[340px_minmax(0,1fr)]',
+                        chatOnly && 'igr:max-md:min-h-0',
+                    )}
+                >
+                    {/* En el celular el chat se pinta encima de la lista, que sigue montada e invisible: al volver conserva filtros y posición. */}
+                    <div className={cn('igr:col-start-1 igr:row-start-1 igr:min-h-0 igr:md:border-r', conversation !== undefined && 'igr:max-md:invisible')}>
+                        <ConversationListPane selected={conversation} onSelect={open} list={list} filters={filters} onFiltersChange={setFilters} extras={premium.extras} />
+                    </div>
                     <div
+                        ref={chatRef}
+                        tabIndex={-1}
+                        role="region"
+                        aria-label={t('inbox.chatRegion')}
                         className={cn(
-                            'igr:grid igr:h-full igr:min-h-72 igr:grid-rows-[minmax(0,1fr)] igr:overflow-hidden igr:bg-card igr:md:min-h-[440px] igr:md:rounded-xl igr:md:border igr:md:shadow-xs',
-                            'igr:grid-cols-1 igr:md:grid-cols-[300px_minmax(0,1fr)] igr:xl:grid-cols-[320px_minmax(0,1fr)_280px]',
-                            chatOnly && 'igr:max-md:min-h-0',
+                            'igr:col-start-1 igr:row-start-1 igr:min-h-0 igr:min-w-0 igr:flex-col igr:bg-card igr:outline-none igr:md:col-start-2',
+                            conversation !== undefined ? 'igr:flex' : 'igr:hidden igr:md:flex',
                         )}
                     >
-                        {/* En el celular el chat se pinta encima de la lista, que sigue montada e invisible: al volver conserva filtros y posición. */}
-                        <div className={cn('igr:col-start-1 igr:row-start-1 igr:min-h-0 igr:md:border-r', conversation !== undefined && 'igr:max-md:invisible')}>
-                            <ConversationListPane selected={conversation} onSelect={open} list={list} filters={filters} onFiltersChange={setFilters} extras={premium.extras} />
-                        </div>
-                        <div
-                            ref={chatRef}
-                            tabIndex={-1}
-                            role="region"
-                            aria-label={t('inbox.chatRegion')}
-                            className={cn(
-                                'igr:col-start-1 igr:row-start-1 igr:min-h-0 igr:min-w-0 igr:flex-col igr:bg-card igr:outline-none igr:md:col-start-2',
-                                conversation !== undefined ? 'igr:flex' : 'igr:hidden igr:md:flex',
-                            )}
-                        >
-                            {conversation !== undefined ? (
-                                <ChatPane key={conversation} id={conversation} onBack={back} onTogglePanel={togglePanel} aiAgents={list.data?.ai_agents} />
-                            ) : (
-                                <CalmCenter list={list.data} filters={filters} opening={openingContact} onOpen={open} onView={(view) => setFilters((f) => ({ ...f, view, status: 'open' }))} />
-                            )}
-                        </div>
-                        {conversation !== undefined && wide ? (
-                            <aside className="igr:col-start-3 igr:row-start-1 igr:min-h-0 igr:overflow-y-auto igr:border-l igr:bg-background/60" aria-label={t('inbox.panel.title')}>
-                                <ContactPanel id={conversation} />
-                            </aside>
-                        ) : null}
+                        {conversation !== undefined ? (
+                            <ChatPane key={conversation} id={conversation} onBack={back} onTogglePanel={togglePanel} panelOpen={panelColumn || sheetOpen} aiAgents={list.data?.ai_agents} />
+                        ) : (
+                            <CalmCenter
+                                list={list.data}
+                                filters={filters}
+                                opening={openingContact}
+                                onOpen={open}
+                                onView={(view) => setFilters((f) => ({ ...f, view, status: 'open' }))}
+                                onShortcuts={premium.showShortcuts}
+                            />
+                        )}
                     </div>
-                    {/* Perfil del contacto por debajo de xl: cajón a todo el alto (0.25.1; antes era un diálogo que en el
-                        celular quedaba corto y en la tableta empezaba a mitad de pantalla). */}
-                    <Sheet open={sheetOpen} onOpenChange={(o) => setPanelFor(o && conversation !== undefined ? conversation : null)}>
-                        <SheetContent
-                            side="right"
-                            aria-describedby={undefined}
-                            onCloseAutoFocus={(e) => {
-                                e.preventDefault();
-                                panelOpener.current?.focus();
-                            }}
-                            className="igr:max-w-sm igr:overflow-hidden igr:max-sm:max-w-none igr:max-sm:rounded-none igr:max-sm:border-l-0"
-                        >
-                            <div className="igr:flex igr:h-12 igr:shrink-0 igr:items-center igr:border-b igr:pr-12 igr:pl-4">
-                                <SheetTitle className="igr:text-sm">{t('inbox.panel.title')}</SheetTitle>
-                            </div>
-                            <div className="igr:min-h-0 igr:flex-1 igr:overflow-y-auto igr:overscroll-contain">{conversation !== undefined ? <ContactPanel id={conversation} /> : null}</div>
-                        </SheetContent>
-                    </Sheet>
-                    {premium.sheet}
-                </TabsContent>
-                <TabsContent value="metricas" className="igr:pb-6 igr:max-md:px-3 igr:md:pt-4">
+                    {conversation !== undefined && panelColumn ? (
+                        <aside className="igr:col-start-3 igr:row-start-1 igr:min-h-0 igr:overflow-y-auto igr:border-l igr:bg-background/60" aria-label={t('inbox.panel.title')}>
+                            <ContactPanel id={conversation} />
+                        </aside>
+                    ) : null}
+                </div>
+                {/* Perfil del contacto por debajo de xl: cajón a todo el alto (0.25.1; antes era un diálogo que en el
+                    celular quedaba corto y en la tableta empezaba a mitad de pantalla). */}
+                <Sheet open={sheetOpen} onOpenChange={(o) => setPanelFor(o && conversation !== undefined ? conversation : null)}>
+                    <SheetContent
+                        side="right"
+                        aria-describedby={undefined}
+                        onCloseAutoFocus={(e) => {
+                            e.preventDefault();
+                            panelOpener.current?.focus();
+                        }}
+                        className="igr:max-w-sm igr:overflow-hidden igr:max-sm:max-w-none igr:max-sm:rounded-none igr:max-sm:border-l-0"
+                    >
+                        <div className="igr:flex igr:h-12 igr:shrink-0 igr:items-center igr:border-b igr:pr-12 igr:pl-4">
+                            <SheetTitle className="igr:text-sm">{t('inbox.panel.title')}</SheetTitle>
+                        </div>
+                        <div className="igr:min-h-0 igr:flex-1 igr:overflow-y-auto igr:overscroll-contain">{conversation !== undefined ? <ContactPanel id={conversation} /> : null}</div>
+                    </SheetContent>
+                </Sheet>
+                {premium.sheet}
+            </TabsContent>
+            <TabsContent value="metricas" className="igr:min-h-0 igr:flex-1 igr:overflow-y-auto igr:pt-0">
+                <div className={TAB_PAGE}>
                     <Suspense fallback={<TabLoading />}>
                         <MetricsTab />
                     </Suspense>
-                </TabsContent>
-                {canManage ? (
-                    <TabsContent value="ajustes" className="igr:pb-6 igr:max-md:px-3 igr:md:pt-4">
+                </div>
+            </TabsContent>
+            {canManage ? (
+                <TabsContent value="ajustes" className="igr:min-h-0 igr:flex-1 igr:overflow-y-auto igr:pt-0">
+                    <div className={TAB_PAGE}>
                         <Suspense fallback={<TabLoading />}>
                             <SettingsTab />
                         </Suspense>
-                    </TabsContent>
-                ) : null}
-            </Tabs>
-        </div>
+                    </div>
+                </TabsContent>
+            ) : null}
+        </Tabs>
     );
 }
+
+/** Métricas y Ajustes: debajo de la barra fina, con los márgenes de una página normal (y su propio desplazamiento). */
+const TAB_PAGE = 'igr:mx-auto igr:w-full igr:max-w-[1760px] igr:px-3 igr:py-4 igr:md:px-6 igr:md:py-5 igr:lg:px-8';
 
 /** Mientras baja el código de Métricas o Ajustes (una vez): el mismo esqueleto de las pantallas que cargan. */
 function TabLoading() {
@@ -238,81 +267,86 @@ function TabLoading() {
     );
 }
 
-/** Una cuenta desconectada o con error: se lee el historial, pero para responder hay que reconectarla. */
-function AccountsNotice({ accounts, compact }: { accounts: InboxAccount[]; compact: boolean }) {
+/**
+ * Una cuenta desconectada o con error: se lee el historial, pero para responder hay que reconectarla. Una sola línea
+ * delgada (0.59.0; antes, un recuadro de 50 px sobre la bandeja): qué pasa, el porqué en un «?», «Reconectar» y la X para
+ * esconderla en esta sesión (vuelve si otra cuenta falla).
+ */
+function AccountsNotice({ accounts, className }: { accounts: InboxAccount[]; className?: string }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const canFix = useCan('manageWorkspace');
+    const key = accountsNoticeKey(workspace.id, accounts);
+    const [hidden, setHidden] = useState(() => noticeDismissed(key));
+    const [seenKey, setSeenKey] = useState(key);
+    if (seenKey !== key) {
+        setSeenKey(key);
+        setHidden(noticeDismissed(key));
+    }
     const first = accounts[0];
-    if (!first) return null;
+    if (!first || hidden) return null;
     const name = `${t(`inbox.channel.${first.channel}`)}${first.identity ? ` ${first.identity}` : ''}`;
     return (
-        <Callout
-            tone="warning"
-            className={compact ? 'igr:mb-3 igr:py-2' : 'igr:mb-4'}
-            title={t(first.status === 'error' ? 'inbox.accounts.errorTitle' : 'inbox.accounts.disconnectedTitle', { name, count: accounts.length })}
-            action={
-                canFix ? (
-                    <Button asChild size="sm" variant="outline">
-                        <Link to={`/w/${workspace.id}/conexiones?tarjeta=${first.channel}`}>
-                            <RefreshCw aria-hidden />
-                            {t('inbox.accounts.reconnect')}
-                        </Link>
-                    </Button>
-                ) : undefined
-            }
-        >
-            {/* En las conversaciones, una sola línea: el chat necesita el alto. */}
-            {compact ? null : <span className="igr:max-sm:hidden">{t(canFix ? 'inbox.accounts.body' : 'inbox.accounts.bodyAskAdmin')}</span>}
-        </Callout>
+        <div role="status" className={cn('igr:flex igr:h-9 igr:shrink-0 igr:items-center igr:gap-2 igr:border-b igr:border-warning/20 igr:bg-warning/8 igr:pr-1.5 igr:pl-3 igr:text-xs igr:md:pl-4', className)}>
+            <AlertTriangle className="igr:size-3.5 igr:shrink-0 igr:text-warning" aria-hidden />
+            <span className="igr:min-w-0 igr:truncate igr:font-medium igr:text-foreground">
+                {t(first.status === 'error' ? 'inbox.accounts.errorTitle' : 'inbox.accounts.disconnectedTitle', { name, count: accounts.length })}
+            </span>
+            <HelpTip content={t(canFix ? 'inbox.accounts.body' : 'inbox.accounts.bodyAskAdmin')} label={t('inbox.accounts.why')} />
+            <span className="igr:flex-1" />
+            {canFix ? (
+                <Button asChild size="sm" variant="ghost" className="igr:h-7 igr:shrink-0 igr:gap-1 igr:px-2 igr:text-xs igr:font-medium igr:text-foreground">
+                    <Link to={`/w/${workspace.id}/conexiones?tarjeta=${first.channel}`}>
+                        <RefreshCw className="igr:size-3.5" aria-hidden />
+                        {t('inbox.accounts.reconnect')}
+                    </Link>
+                </Button>
+            ) : null}
+            <Button
+                size="icon"
+                variant="ghost"
+                className="igr:size-7 igr:shrink-0 igr:text-muted-foreground"
+                onClick={() => {
+                    dismissNotice(key);
+                    setHidden(true);
+                }}
+                aria-label={t('inbox.accounts.dismiss')}
+                title={t('inbox.accounts.dismiss')}
+            >
+                <X aria-hidden />
+            </Button>
+        </div>
     );
 }
 
-/** El agente con IA a la vista: qué está haciendo (apagado, sugiere o responde solo) y el enlace a su configuración. */
-function AgentLink({ compact = false }: { compact?: boolean }) {
+/**
+ * El agente con IA a la vista: un ícono con un punto del estado (apagado, sugiere, responde solo o sin IA) y el estado en
+ * el tooltip y el nombre accesible (0.59.0: antes, un botón con texto e insignia que no cabía junto a los demás).
+ */
+function AgentLink() {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const agent = useAgentSettings(workspace.id);
     // Prendido pero sin IA no responde (0.26.1): «Sin IA», no «Responde».
     const state = agentChipState(agent.data?.settings, agent.data?.ai_available);
-    if (compact) {
-        // Celular: el ícono con un punto del estado; el nombre y el estado van en el nombre accesible.
-        const label = state ? `${t('inbox.aiAgentLink')}: ${t(`inbox.agentState.${state}`)}` : t('inbox.aiAgentLink');
-        return (
+    const label = state ? `${t('inbox.aiAgentLink')}: ${t(`inbox.agentState.${state}`)}` : t('inbox.aiAgentLink');
+    return (
+        <Tooltip content={state === 'noAi' ? `${label}. ${t('inbox.agentNoAi')}` : label} side="bottom">
             <Button asChild size="icon" variant="ghost" className="igr:relative igr:size-8">
-                <Link to={`/w/${workspace.id}/bandeja/agente`} aria-label={label} title={label}>
+                <Link to={`/w/${workspace.id}/bandeja/agente`} aria-label={label}>
                     <Bot aria-hidden />
                     {state ? (
                         <span
                             className={cn(
-                                'igr:absolute igr:top-1 igr:right-1 igr:size-2 igr:rounded-full igr:ring-2 igr:ring-background',
-                                state === 'off' ? 'igr:bg-muted-foreground' : state === 'noAi' ? 'igr:bg-warning' : 'igr:bg-success',
+                                'igr:absolute igr:top-1 igr:right-1 igr:size-2 igr:rounded-full igr:ring-2 igr:ring-card',
+                                state === 'off' ? 'igr:bg-muted-foreground/70' : state === 'noAi' ? 'igr:bg-warning' : 'igr:bg-success',
                             )}
                             aria-hidden
                         />
                     ) : null}
                 </Link>
             </Button>
-        );
-    }
-    return (
-        <Button asChild size="sm" variant="outline">
-            <Link to={`/w/${workspace.id}/bandeja/agente`}>
-                <Bot aria-hidden />
-                {t('inbox.aiAgentLink')}
-                {state ? (
-                    <span
-                        title={state === 'noAi' ? t('inbox.agentNoAi') : undefined}
-                        className={cn(
-                            'igr:ml-0.5 igr:rounded-full igr:px-1.5 igr:py-px igr:text-[11px] igr:font-medium',
-                            state === 'off' ? 'igr:bg-muted igr:text-muted-foreground' : state === 'noAi' ? 'igr:bg-warning/12 igr:text-warning' : 'igr:bg-success/12 igr:text-success',
-                        )}
-                    >
-                        {t(`inbox.agentState.${state}`)}
-                    </span>
-                ) : null}
-            </Link>
-        </Button>
+        </Tooltip>
     );
 }
 
@@ -320,22 +354,17 @@ function AgentLink({ compact = false }: { compact?: boolean }) {
  * «Avisos»: cómo te enteras de los chats (sonido, aviso del sistema, push con la app cerrada, correo o WhatsApp) y cómo
  * se ve el chat (0.9.0). El ícono dice si el sonido está encendido.
  */
-function AlertsButton({ compact = false }: { compact?: boolean }) {
+function AlertsButton() {
     const { t } = useTranslation();
     const sound = useChatPrefs((s) => s.sound);
     const [open, setOpen] = useState(false);
     return (
         <>
-            {compact ? (
-                <Button size="icon" variant="ghost" className="igr:size-8" onClick={() => setOpen(true)} aria-label={t('inbox.prefs.button')} title={t('inbox.prefs.button')}>
+            <Tooltip content={t('inbox.prefs.button')} side="bottom">
+                <Button size="icon" variant="ghost" className="igr:size-8" onClick={() => setOpen(true)} aria-label={t('inbox.prefs.button')}>
                     {sound ? <Bell aria-hidden /> : <BellOff aria-hidden />}
                 </Button>
-            ) : (
-                <Button size="sm" variant="outline" onClick={() => setOpen(true)}>
-                    {sound ? <Bell aria-hidden /> : <BellOff aria-hidden />}
-                    <span className="igr:max-sm:sr-only">{t('inbox.prefs.button')}</span>
-                </Button>
-            )}
+            </Tooltip>
             <LazyPrefsDialog open={open} onOpenChange={setOpen} initialTab="alerts" />
         </>
     );
@@ -361,24 +390,28 @@ function Availability({ compact = false }: { compact?: boolean }) {
         return () => window.clearInterval(timer);
     }, [available, storageKey, mutate]);
 
+    const label = available ? t('inbox.available') : t('inbox.unavailable');
     if (compact) {
         // Celular: solo el interruptor (la bolita se mueve); el estado va en el nombre accesible y en el título.
-        const label = available ? t('inbox.available') : t('inbox.unavailable');
         return (
             <span className="igr:flex igr:h-8 igr:items-center igr:px-1" title={label}>
                 <Switch size="sm" checked={available} onCheckedChange={setAvailable} aria-label={t('inbox.available')} />
             </span>
         );
     }
+    // Escritorio: el interruptor con un punto y el estado en pocas letras; qué hace, en el tooltip.
     return (
-        <div className="igr:flex igr:h-8 igr:items-center igr:gap-2 igr:rounded-md igr:border igr:bg-card igr:px-2.5 igr:shadow-xs">
-            <Switch size="sm" checked={available} onCheckedChange={setAvailable} label={available ? t('inbox.available') : t('inbox.unavailable')} className="igr:items-center" />
-        </div>
+        <Tooltip content={t('inbox.availableHelp')} side="bottom">
+            <label className="igr:flex igr:h-8 igr:cursor-pointer igr:items-center igr:gap-2 igr:rounded-md igr:px-2 igr:text-xs igr:font-medium igr:text-muted-foreground igr:transition-colors igr:hover:bg-accent">
+                <Switch size="sm" checked={available} onCheckedChange={setAvailable} aria-label={t('inbox.available')} />
+                <span className={cn('igr:whitespace-nowrap igr:max-lg:sr-only', available && 'igr:text-success')}>{label}</span>
+            </label>
+        </Tooltip>
     );
 }
 
-/** «Más» de la cabecera del celular: las otras pestañas de la bandeja (Métricas y, con permiso, Ajustes). */
-function InboxMoreMenu({ canManage, onTab }: { canManage: boolean; onTab: (tab: Tab) => void }) {
+/** «Más» de la cabecera del celular: las pestañas de la bandeja (Conversaciones, Métricas y, con permiso, Ajustes). */
+function InboxMoreMenu({ canManage, tab, onTab }: { canManage: boolean; tab: Tab; onTab: (tab: Tab) => void }) {
     const { t } = useTranslation();
     return (
         <DropdownMenu>
@@ -388,11 +421,19 @@ function InboxMoreMenu({ canManage, onTab }: { canManage: boolean; onTab: (tab: 
                 </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="igr:w-48">
-                <DropdownMenuItem onSelect={() => onTab('metricas')}>
-                    <BarChart3 aria-hidden />
-                    {t('inbox.tabs.metricas')}
-                </DropdownMenuItem>
-                {canManage ? (
+                {tab !== 'conversaciones' ? (
+                    <DropdownMenuItem onSelect={() => onTab('conversaciones')}>
+                        <MessagesSquare aria-hidden />
+                        {t('inbox.tabs.conversaciones')}
+                    </DropdownMenuItem>
+                ) : null}
+                {tab !== 'metricas' ? (
+                    <DropdownMenuItem onSelect={() => onTab('metricas')}>
+                        <BarChart3 aria-hidden />
+                        {t('inbox.tabs.metricas')}
+                    </DropdownMenuItem>
+                ) : null}
+                {canManage && tab !== 'ajustes' ? (
                     <DropdownMenuItem onSelect={() => onTab('ajustes')}>
                         <Settings2 aria-hidden />
                         {t('inbox.tabs.ajustes')}

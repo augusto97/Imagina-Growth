@@ -108,10 +108,11 @@ export function HeaderCart({ conversationId }: { conversationId: string }) {
     const total = formatMoney(cart.subtotal, cart.currency ?? workspace.currency, workspace.locale);
     const abandoned = cart.status === 'abandoned';
     return (
+        // En la línea de debajo del nombre (0.59.0): sin borde y del alto del texto, para que la cabecera sea una sola línea.
         <span
             className={cn(
-                'igr:inline-flex igr:max-w-full igr:shrink-0 igr:items-center igr:gap-1 igr:rounded-full igr:border igr:px-2 igr:py-0.5 igr:text-[11px] igr:font-medium',
-                abandoned ? 'igr:border-warning/40 igr:bg-warning/10 igr:text-foreground' : 'igr:border-border igr:bg-muted/60 igr:text-foreground',
+                'igr:inline-flex igr:h-4 igr:max-w-full igr:min-w-0 igr:items-center igr:gap-1 igr:rounded igr:px-1.5 igr:text-[11px] igr:leading-4 igr:font-medium',
+                abandoned ? 'igr:bg-warning/12 igr:text-foreground' : 'igr:bg-muted igr:text-foreground',
             )}
             title={cart.items.map((i) => `${i.qty} × ${i.name ?? ''}`).join('\n') || undefined}
         >
