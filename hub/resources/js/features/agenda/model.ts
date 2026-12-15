@@ -1,5 +1,17 @@
 import { tightCurrency } from '@/lib/format';
-import type { Appointment, AppointmentAction, AppointmentStatus, AvailabilityException, AvailabilityRow } from './types';
+import type { Appointment, AppointmentAction, AppointmentStatus, AvailabilityException, AvailabilityRow, Question, Service, Staff } from './types';
+
+/*
+ * Lógica pura de la agenda (M18, rediseño 0.59.0): fechas en la zona del negocio, rangos de cada vista (día, semana,
+ * mes y próximas), la rejilla del mes, dónde va cada cita en la rejilla por horas, colores por servicio o persona,
+ * filtros y el horario semanal editable. Todo con pruebas en `agenda.test.ts`.
+ */
+
+export type CalendarView = 'day' | 'week' | 'month' | 'list';
+export type ColorBy = 'service' | 'staff';
+
+/** Alto de una hora en la rejilla, en px. */
+export const HOUR_PX = 48;
 
 /** Fecha local (YYYY-MM-DD) de un instante en una zona horaria. */
 export function localDate(iso: string, tz: string): string {
@@ -22,6 +34,20 @@ export function localTime(iso: string, tz: string, locale = 'es-CO'): string {
     }).format(new Date(iso));
 }
 
+/** La hora sin «a. m.» ni «p. m.» («8:00», «4:30»), para los bloques del calendario: el eje ya dice la parte del día. */
+export function clockTime(iso: string, tz: string, locale = 'es-CO'): string {
+    return new Intl.DateTimeFormat(locale, { timeZone: tz, hour: 'numeric', minute: '2-digit' })
+        .formatToParts(new Date(iso))
+        .filter((p) => p.type === 'hour' || p.type === 'minute' || (p.type === 'literal' && p.value.trim() === ':'))
+        .map((p) => p.value.trim())
+        .join('');
+}
+
+/** Hora corta de 24 horas («9:00», «15:30») para la vista del mes y los resúmenes apretados. */
+export function shortTime(iso: string, tz: string): string {
+    return new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: 'numeric', minute: '2-digit', hourCycle: 'h23' }).format(new Date(iso)).replace(/^0(?=\d:)/, '');
+}
+
 /** Suma días a una fecha YYYY-MM-DD (sin zona: calendario puro). */
 export function addDays(date: string, days: number): string {
     const d = new Date(`${date}T12:00:00Z`);
@@ -29,11 +55,22 @@ export function addDays(date: string, days: number): string {
     return d.toISOString().slice(0, 10);
 }
 
+/** El primer día del mes de `date`, movido `months` meses. */
+export function addMonths(date: string, months: number): string {
+    const [y, m] = date.split('-').map(Number);
+    const d = new Date(Date.UTC(y ?? 2000, (m ?? 1) - 1 + months, 1, 12));
+    return d.toISOString().slice(0, 10);
+}
+
 /** Lunes de la semana de una fecha (semana ISO). */
 export function weekStart(date: string): string {
-    const d = new Date(`${date}T12:00:00Z`);
-    const iso = (d.getUTCDay() + 6) % 7; // lunes = 0
-    return addDays(date, -iso);
+    return addDays(date, -isoWeekday(date) + 1);
+}
+
+/** Día de la semana ISO: lunes = 1 … domingo = 7. */
+export function isoWeekday(date: string): number {
+    const d = new Date(`${date}T12:00:00Z`).getUTCDay();
+    return d === 0 ? 7 : d;
 }
 
 /** Desplazamiento (en minutos) de una zona horaria en un instante: Bogotá = -300. */
@@ -53,23 +90,50 @@ export function tzOffsetMinutes(tz: string, at: Date): number {
     return Math.round((asUtc - at.getTime()) / 60000);
 }
 
-/** Instante UTC (ISO con Z) del comienzo de un día local en una zona horaria. */
-export function dayStartUtc(date: string, tz: string): string {
-    const guess = new Date(`${date}T00:00:00Z`);
+/** Instante UTC (ISO con Z) de un minuto del día local en una zona horaria (0 = medianoche). */
+export function localToUtc(date: string, minutes: number, tz: string): string {
+    const guess = new Date(Date.parse(`${date}T00:00:00Z`) + minutes * 60000);
     const offset = tzOffsetMinutes(tz, guess);
     return new Date(guess.getTime() - offset * 60000).toISOString().replace('.000Z', 'Z');
 }
 
-/** Rango [desde, hasta) en UTC de la vista: un día o la semana (lunes a domingo) de `date`. */
-export function viewRange(view: 'day' | 'week', date: string, tz: string): { from: string; to: string; days: string[] } {
-    const first = view === 'day' ? date : weekStart(date);
-    const count = view === 'day' ? 1 : 7;
-    const days = Array.from({ length: count }, (_, i) => addDays(first, i));
-    return {
-        from: dayStartUtc(first, tz),
-        to: dayStartUtc(addDays(first, count), tz),
-        days,
-    };
+/** Instante UTC (ISO con Z) del comienzo de un día local en una zona horaria. */
+export function dayStartUtc(date: string, tz: string): string {
+    return localToUtc(date, 0, tz);
+}
+
+/** Las semanas (lunes a domingo) que muestra el mes de `date`: de 4 a 6 filas de 7 fechas. */
+export function monthGrid(date: string): string[][] {
+    const first = addMonths(date, 0);
+    const last = addDays(addMonths(date, 1), -1);
+    const weeks: string[][] = [];
+    for (let start = weekStart(first); start <= last; start = addDays(start, 7)) {
+        weeks.push(Array.from({ length: 7 }, (_, i) => addDays(start, i)));
+    }
+    return weeks;
+}
+
+/** Días que cubre la lista de «Próximas»: desde `date`. */
+export const LIST_DAYS = 60;
+
+/** Rango [desde, hasta) en UTC y los días de la vista: un día, la semana, el mes completo (con sus bordes) o las próximas. */
+export function viewRange(view: CalendarView, date: string, tz: string): { from: string; to: string; days: string[] } {
+    let days: string[];
+    if (view === 'day') days = [date];
+    else if (view === 'week') days = Array.from({ length: 7 }, (_, i) => addDays(weekStart(date), i));
+    else if (view === 'month') days = monthGrid(date).flat();
+    else days = Array.from({ length: LIST_DAYS }, (_, i) => addDays(date, i));
+    const first = days[0] ?? date;
+    const last = days[days.length - 1] ?? date;
+    return { from: dayStartUtc(first, tz), to: dayStartUtc(addDays(last, 1), tz), days };
+}
+
+/** La fecha a la que lleva «anterior» (-1) o «siguiente» (1) en cada vista. */
+export function shiftDate(view: CalendarView, date: string, dir: 1 | -1): string {
+    if (view === 'day') return addDays(date, dir);
+    if (view === 'week') return addDays(date, 7 * dir);
+    if (view === 'month') return addMonths(date, dir);
+    return addDays(date, LIST_DAYS * dir);
 }
 
 /** Citas agrupadas por día local, en orden. */
@@ -89,43 +153,72 @@ export function minutesOfDay(iso: string, tz: string): number {
     return n('hour') * 60 + n('minute');
 }
 
-/** Instante UTC (ISO con Z) de una hora local entera de un día: el hueco de la rejilla que se toca (0.33.0, K10). */
-export function slotStartUtc(date: string, hour: number, tz: string): string {
-    const guess = new Date(`${date}T${String(hour).padStart(2, '0')}:00:00Z`);
-    const offset = tzOffsetMinutes(tz, guess);
-    return new Date(guess.getTime() - offset * 60000).toISOString().replace('.000Z', 'Z');
+/** «09:30» → 570. */
+export function hhmmToMinutes(value: string): number {
+    const [h, m] = value.split(':').map(Number);
+    return (h ?? 0) * 60 + (m ?? 0);
 }
 
-/** Horas de fábrica de la rejilla cuando nada pide más: de 8 a 19. */
-export const GRID_HOURS = { start: 8, end: 19 } as const;
+/** 570 → «09:30». */
+export function minutesToHhmm(minutes: number): string {
+    const m = Math.max(0, Math.min(24 * 60 - 1, Math.round(minutes)));
+    return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+}
+
+/** El minuto del día que se tocó en la rejilla por horas, redondeado hacia abajo a `snap` minutos. */
+export function clickMinutes(offsetY: number, hourPx = HOUR_PX, snap = 15): number {
+    const raw = (Math.max(0, offsetY) / hourPx) * 60;
+    return Math.min(24 * 60 - snap, Math.floor(raw / snap) * snap);
+}
 
 /**
- * Las horas que muestra la rejilla (0.33.0, K10): de 8 a 19 o más, para que quepan el horario de atención y las citas
- * de los días a la vista. `end` es exclusiva (19 = la última fila es de 6 a 7 p. m.).
+ * Las franjas abiertas de un día (minutos), con las excepciones de esa fecha: lo de afuera se ve sombreado en la
+ * rejilla. Sin filtro de persona, el horario del negocio y el de todas las personas juntos; con filtro, el de cada
+ * persona elegida (o el del negocio si no tiene uno propio).
  */
-export function gridHours(items: Pick<Appointment, 'starts_at' | 'ends_at'>[], availability: Pick<AvailabilityRow, 'start' | 'end'>[], tz: string): { start: number; end: number } {
-    let start: number = GRID_HOURS.start;
-    let end: number = GRID_HOURS.end;
-    const hhmm = (v: string) => {
-        const [h, m] = v.split(':').map(Number);
-        return (h ?? 0) * 60 + (m ?? 0);
-    };
-    const widen = (from: number, to: number) => {
-        start = Math.min(start, Math.floor(from / 60));
-        end = Math.max(end, Math.ceil(to / 60));
-    };
-    for (const r of availability) widen(hhmm(r.start), hhmm(r.end));
-    for (const a of items) {
-        const from = minutesOfDay(a.starts_at, tz);
-        const sameDay = localDate(a.starts_at, tz) === localDate(a.ends_at, tz);
-        widen(from, sameDay ? Math.max(from + 15, minutesOfDay(a.ends_at, tz)) : 24 * 60);
+export function openRanges(rows: AvailabilityRow[], date: string, staffIds: string[] = []): [number, number][] {
+    // Con filtro, cada persona con su horario propio o, si no tiene, con el del negocio.
+    const owners = [...new Set(staffIds.length === 0 ? rows.map((r) => r.staff_id ?? '') : staffIds.map((id) => (rows.some((r) => r.staff_id === id) ? id : '')))];
+    const ranges: [number, number][] = [];
+    for (const owner of owners) {
+        const own = rows.filter((r) => (r.staff_id ?? '') === owner);
+        // Como el servidor (SlotFinder::windows): un día cerrado gana; si no, las franjas especiales de esa fecha.
+        const special = own.flatMap((r) => r.exceptions).filter((e) => e.date === date);
+        if (special.some((e) => e.closed === true)) continue;
+        const hours = special.filter((e) => e.start !== undefined && e.end !== undefined);
+        if (hours.length > 0) {
+            for (const e of hours) ranges.push([hhmmToMinutes(e.start ?? '00:00'), hhmmToMinutes(e.end ?? '00:00')]);
+            continue;
+        }
+        for (const r of own.filter((x) => x.weekday === isoWeekday(date))) ranges.push([hhmmToMinutes(r.start), hhmmToMinutes(r.end)]);
     }
-    return { start: Math.max(0, start), end: Math.min(24, Math.max(end, start + 1)) };
+    ranges.sort((a, b) => a[0] - b[0]);
+    const merged: [number, number][] = [];
+    for (const r of ranges) {
+        const prev = merged[merged.length - 1];
+        if (prev && r[0] <= prev[1]) prev[1] = Math.max(prev[1], r[1]);
+        else merged.push([r[0], r[1]]);
+    }
+    return merged;
+}
+
+/**
+ * A qué hora abre la rejilla por horas al entrar: la primera hora del horario de atención o de una cita de los días a la
+ * vista (lo que sea antes), una hora antes para dar contexto; las 8 si no hay nada.
+ */
+export function firstHour(rows: AvailabilityRow[], days: string[], items: Pick<Appointment, 'starts_at'>[], tz: string, staffIds: string[] = []): number {
+    let first = 24 * 60;
+    for (const d of days) {
+        const open = openRanges(rows, d, staffIds)[0];
+        if (open) first = Math.min(first, open[0]);
+    }
+    for (const a of items) first = Math.min(first, minutesOfDay(a.starts_at, tz));
+    return first === 24 * 60 ? 8 : Math.max(0, Math.floor(first / 60) - 1);
 }
 
 export interface PlacedAppointment {
     appointment: Appointment;
-    /** Minutos desde el comienzo de la rejilla. */
+    /** Minutos desde la medianoche. */
     top: number;
     /** Minutos de alto (al menos 20, para que se pueda tocar). */
     height: number;
@@ -134,11 +227,8 @@ export interface PlacedAppointment {
     lanes: number;
 }
 
-/**
- * Dónde va cada cita de un día en la rejilla (0.33.0, K10): arriba y alto en minutos desde `startHour`, y las que se
- * cruzan lado a lado en carriles.
- */
-export function placeDay(items: Appointment[], tz: string, startHour: number): PlacedAppointment[] {
+/** Dónde va cada cita de un día en la rejilla: arriba y alto en minutos desde la medianoche, y las que se cruzan lado a lado. */
+export function placeDay(items: Appointment[], tz: string): PlacedAppointment[] {
     const sorted = [...items].sort((x, y) => x.starts_at.localeCompare(y.starts_at) || x.ends_at.localeCompare(y.ends_at));
     const placed: PlacedAppointment[] = [];
     let group: PlacedAppointment[] = [];
@@ -163,7 +253,7 @@ export function placeDay(items: Appointment[], tz: string, startHour: number): P
             laneEnds[lane] = bottom;
         }
         groupEnd = Math.max(groupEnd, bottom);
-        const p: PlacedAppointment = { appointment: a, top: from - startHour * 60, height: bottom - from, lane, lanes: 1 };
+        const p: PlacedAppointment = { appointment: a, top: from, height: bottom - from, lane, lanes: 1 };
         group.push(p);
         placed.push(p);
     }
@@ -171,10 +261,65 @@ export function placeDay(items: Appointment[], tz: string, startHour: number): P
     return placed;
 }
 
+/** Colores de la agenda cuando el servicio o la persona no tienen uno propio. */
+export const PALETTE = ['#6366f1', '#0ea5e9', '#10b981', '#f59e0b', '#f43f5e', '#8b5cf6', '#14b8a6', '#f97316', '#ec4899', '#64748b'] as const;
+
+const HEX = /^#[0-9a-fA-F]{6}$/;
+
+/** El color propio (si es válido) o uno de la paleta, fijo para el mismo ID. */
+export function colorFor(id: string | null | undefined, own: string | null | undefined): string {
+    if (own && HEX.test(own)) return own;
+    if (!id) return '#64748b';
+    let hash = 0;
+    for (const ch of id) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
+    return PALETTE[hash % PALETTE.length] ?? '#6366f1';
+}
+
+/** El color de una cita en el calendario: el de su servicio o el de quien atiende. */
+export function appointmentColor(a: Appointment, by: ColorBy, staff: Pick<Staff, 'id' | 'color'>[]): string {
+    if (by === 'staff') {
+        const s = staff.find((x) => x.id === a.staff_id);
+        return colorFor(a.staff_id ?? 'negocio', s?.color ?? null);
+    }
+    return colorFor(a.service?.id, a.service?.color ?? null);
+}
+
+/** Estados de la cita en el filtro: pendientes (agendadas o reprogramadas sin confirmar), confirmadas, asistió, no asistió y canceladas. */
+export const STATUS_FILTERS = ['pending', 'confirmed', 'completed', 'no_show', 'cancelled'] as const;
+export type StatusFilter = (typeof STATUS_FILTERS)[number];
+
+export function statusGroup(status: AppointmentStatus): StatusFilter {
+    return status === 'booked' || status === 'rescheduled' ? 'pending' : status;
+}
+
+export interface CalendarFilters {
+    /** IDs de personas a la vista; vacío = todas. `''` es «sin persona» (el negocio). */
+    staff: string[];
+    services: string[];
+    statuses: StatusFilter[];
+}
+
+/** De fábrica se ve todo menos lo cancelado. */
+export const DEFAULT_FILTERS: CalendarFilters = { staff: [], services: [], statuses: ['pending', 'confirmed', 'completed', 'no_show'] };
+
+export function applyFilters(items: Appointment[], f: CalendarFilters): Appointment[] {
+    return items.filter(
+        (a) =>
+            (f.staff.length === 0 || f.staff.includes(a.staff_id ?? '')) &&
+            (f.services.length === 0 || f.services.includes(a.service?.id ?? '')) &&
+            f.statuses.includes(statusGroup(a.status)),
+    );
+}
+
+/** Pone o quita un valor de una lista de filtro. */
+export function toggle<T>(list: T[], value: T): T[] {
+    return list.includes(value) ? list.filter((x) => x !== value) : [...list, value];
+}
+
 const ACTIVE: AppointmentStatus[] = ['booked', 'confirmed', 'rescheduled'];
 
 /** Qué se puede hacer con una cita según su estado y si ya pasó. */
-export function actionsFor(a: Appointment, now = new Date()): AppointmentAction[] {
+export function actionsFor(a: Pick<Appointment, 'status' | 'starts_at'>, now = new Date()): AppointmentAction[] {
     if (!ACTIVE.includes(a.status)) return [];
     const started = new Date(a.starts_at) <= now;
     const out: AppointmentAction[] = [];
@@ -184,20 +329,41 @@ export function actionsFor(a: Appointment, now = new Date()): AppointmentAction[
     return out;
 }
 
-export function statusTone(status: AppointmentStatus): 'default' | 'success' | 'warning' | 'destructive' | 'outline' | 'secondary' {
+export function statusTone(status: AppointmentStatus): 'default' | 'success' | 'warning' | 'destructive' | 'outline' | 'secondary' | 'info' {
     switch (status) {
         case 'confirmed':
+            return 'info';
         case 'completed':
             return 'success';
         case 'no_show':
             return 'destructive';
         case 'cancelled':
             return 'outline';
-        case 'rescheduled':
-            return 'warning';
         default:
-            return 'default';
+            return 'warning';
     }
+}
+
+/** Cifras rápidas de lo que está a la vista: total, por confirmar, confirmadas y canceladas. */
+export function tally(items: Appointment[]): { total: number; pending: number; confirmed: number; cancelled: number } {
+    let pending = 0;
+    let confirmed = 0;
+    let cancelled = 0;
+    for (const a of items) {
+        const g = statusGroup(a.status);
+        if (g === 'pending') pending++;
+        else if (g === 'confirmed') confirmed++;
+        else if (g === 'cancelled') cancelled++;
+    }
+    return { total: items.length - cancelled, pending, confirmed, cancelled };
+}
+
+/** «1 h 30 min», «45 min», «2 h». */
+export function durationLabel(minutes: number): string {
+    const h = Math.floor(minutes / 60);
+    const m = minutes % 60;
+    if (h === 0) return `${m} min`;
+    return m === 0 ? `${h} h` : `${h} h ${m} min`;
 }
 
 export interface DayHours {
@@ -214,11 +380,7 @@ export function toWeek(rows: AvailabilityRow[], staffId: string | null): { week:
             .filter((r) => r.weekday === weekday)
             .map((r) => ({ start: r.start, end: r.end }))
             .sort((a, b) => a.start.localeCompare(b.start));
-        return {
-            weekday,
-            open: ranges.length > 0,
-            ranges: ranges.length > 0 ? ranges : [{ start: '09:00', end: '17:00' }],
-        };
+        return { weekday, open: ranges.length > 0, ranges: ranges.length > 0 ? ranges : [{ start: '09:00', end: '17:00' }] };
     });
     const exceptions = mine.flatMap((r) => r.exceptions).sort((a, b) => a.date.localeCompare(b.date));
     return { week, exceptions };
@@ -235,21 +397,42 @@ export function fromWeek(week: DayHours[]): {
         const ranges = [...day.ranges].sort((a, b) => a.start.localeCompare(b.start));
         let previousEnd = '';
         for (const r of ranges) {
-            if (r.end <= r.start)
-                return {
-                    rows: [],
-                    error: { weekday: day.weekday, message: 'order' },
-                };
-            if (previousEnd !== '' && r.start < previousEnd)
-                return {
-                    rows: [],
-                    error: { weekday: day.weekday, message: 'overlap' },
-                };
+            if (r.end <= r.start) return { rows: [], error: { weekday: day.weekday, message: 'order' } };
+            if (previousEnd !== '' && r.start < previousEnd) return { rows: [], error: { weekday: day.weekday, message: 'overlap' } };
             previousEnd = r.end;
             rows.push({ weekday: day.weekday, start: r.start, end: r.end });
         }
     }
     return { rows, error: null };
+}
+
+/** La franja que se agrega después de la última de un día: una hora después de que cierra, de 3 horas (sin pasar de la medianoche). */
+export function nextRange(ranges: { start: string; end: string }[]): { start: string; end: string } {
+    const last = [...ranges].sort((a, b) => a.start.localeCompare(b.start)).at(-1);
+    if (!last) return { start: '09:00', end: '17:00' };
+    const start = Math.min(hhmmToMinutes(last.end) + 60, 23 * 60);
+    return { start: minutesToHhmm(start), end: minutesToHhmm(Math.min(start + 180, 23 * 60 + 59)) };
+}
+
+/** Copia el horario de un día a otros días de la semana. */
+export function copyDay(week: DayHours[], from: number, to: number[]): DayHours[] {
+    const source = week.find((d) => d.weekday === from);
+    if (!source) return week;
+    return week.map((d) => (to.includes(d.weekday) && d.weekday !== from ? { ...d, open: source.open, ranges: source.ranges.map((r) => ({ ...r })) } : d));
+}
+
+/** Un resumen corto del horario: «Lun a vie · 9:00 – 17:00» o, si cambia, cuántos días abre. */
+export function weekSummary(week: DayHours[]): { days: number[]; same: { start: string; end: string }[] | null } {
+    const open = week.filter((d) => d.open);
+    const key = (d: DayHours) => d.ranges.map((r) => `${r.start}-${r.end}`).join(',');
+    const first = open[0];
+    const same = first && open.every((d) => key(d) === key(first)) ? first.ranges : null;
+    return { days: open.map((d) => d.weekday), same };
+}
+
+/** Los servicios que atiende una persona (sin lista en el servicio, la atienden todas). */
+export function servicesOf(staffId: string, services: Pick<Service, 'id' | 'staff_ids' | 'active'>[]): string[] {
+    return services.filter((s) => s.active && (s.staff_ids.length === 0 || s.staff_ids.includes(staffId))).map((s) => s.id);
 }
 
 /** Precio con separador de miles colombiano: 80000 → «$80.000». */
@@ -263,4 +446,79 @@ export function money(amount: string | number | null, currency: string, locale =
             maximumFractionDigits: currency === 'COP' ? 0 : 2,
         }).format(value),
     );
+}
+
+/** Duraciones sugeridas en el editor del servicio (también se escribe cualquier otra). */
+export const DURATIONS = [15, 30, 45, 60, 90] as const;
+
+/** Cada cuántos minutos se ofrecen las horas (el servidor acepta solo estos). */
+export const INTERVALS = [5, 10, 15, 20, 30, 45, 60, 90, 120] as const;
+
+/** Las preguntas listas para guardar: sin las vacías, sin espacios de sobra y con opciones solo en las de lista. */
+export function cleanQuestions(list: Question[]): Question[] {
+    return list
+        .map((q) => ({
+            ...q,
+            label: q.label.trim(),
+            options: q.type === 'select' ? q.options.map((o) => o.trim()).filter((o) => o !== '') : [],
+        }))
+        .filter((q) => q.label !== '');
+}
+
+/** La primera pregunta de lista sin opciones (el servidor la rechaza): para avisar antes de guardar. */
+export function questionWithoutOptions(list: Question[]): number {
+    return cleanQuestions(list).findIndex((q) => q.type === 'select' && q.options.length === 0);
+}
+
+/** Días seguidos en tramos: [1,2,3,4,5,7] → [[1,5],[7,7]], para «Lun – vie, dom». */
+export function dayRuns(days: number[]): [number, number][] {
+    const runs: [number, number][] = [];
+    for (const d of [...days].sort((a, b) => a - b)) {
+        const last = runs.at(-1);
+        if (last && d === last[1] + 1) last[1] = d;
+        else runs.push([d, d]);
+    }
+    return runs;
+}
+
+/** Una fecha con horario especial: cerrada o con una o varias franjas (Cal.com «date overrides»). */
+export interface DateOverride {
+    date: string;
+    closed: boolean;
+    ranges: { start: string; end: string }[];
+}
+
+/** Las excepciones guardadas (una entrada por franja) agrupadas por fecha y en orden. */
+export function toOverrides(exceptions: AvailabilityException[]): DateOverride[] {
+    const byDate = new Map<string, DateOverride>();
+    for (const ex of exceptions) {
+        const o = byDate.get(ex.date) ?? { date: ex.date, closed: false, ranges: [] };
+        if (ex.closed === true) o.closed = true;
+        else if (ex.start !== undefined && ex.end !== undefined) o.ranges.push({ start: ex.start, end: ex.end });
+        byDate.set(ex.date, o);
+    }
+    return [...byDate.values()]
+        .map((o) => (o.closed ? { ...o, ranges: [] } : { ...o, ranges: o.ranges.sort((a, b) => a.start.localeCompare(b.start)) }))
+        .sort((a, b) => a.date.localeCompare(b.date));
+}
+
+/** Las fechas especiales de vuelta a excepciones para la API, con la misma validación de franjas que la semana. */
+export function fromOverrides(list: DateOverride[]): { exceptions: AvailabilityException[]; error: { date: string; message: 'order' | 'overlap' | 'empty' } | null } {
+    const exceptions: AvailabilityException[] = [];
+    for (const o of [...list].sort((a, b) => a.date.localeCompare(b.date))) {
+        if (o.closed) {
+            exceptions.push({ date: o.date, closed: true });
+            continue;
+        }
+        if (o.ranges.length === 0) return { exceptions: [], error: { date: o.date, message: 'empty' } };
+        const ranges = [...o.ranges].sort((a, b) => a.start.localeCompare(b.start));
+        let previousEnd = '';
+        for (const r of ranges) {
+            if (r.end <= r.start) return { exceptions: [], error: { date: o.date, message: 'order' } };
+            if (previousEnd !== '' && r.start < previousEnd) return { exceptions: [], error: { date: o.date, message: 'overlap' } };
+            previousEnd = r.end;
+            exceptions.push({ date: o.date, start: r.start, end: r.end });
+        }
+    }
+    return { exceptions, error: null };
 }

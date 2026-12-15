@@ -11,6 +11,8 @@ use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Bookings\Models\BookingService;
 use App\Domain\Bookings\Models\BookingStaff;
 use App\Domain\Bookings\Support\AppointmentNoticeLog;
+use App\Domain\Bookings\Support\BookingImages;
+use App\Domain\Bookings\Support\BookingPagePreview;
 use App\Domain\Bookings\Support\BookingSettings;
 use App\Domain\Bookings\Support\ManageToken;
 use App\Domain\Bookings\Support\SlotFinder;
@@ -31,15 +33,17 @@ use InvalidArgumentException;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Página pública de reservas (M18): `/p/{clave}/reservar[/{servicio}]`. Se ve
- * igual sin JavaScript (formulario normal), en el celular primero, con la marca
- * del negocio. Sin sesión ni CSRF (routes/public): la protege el límite por IP.
- * Los horarios salen de `SlotFinder` en la zona horaria del negocio y
- * `BookAppointment` vuelve a revisar el horario dentro de la transacción.
+ * Página pública de reservas (M18): `/p/{clave}/reservar[/{servicio}]`, al estilo de Calendly (0.59.0): el servicio,
+ * un calendario del mes con los días libres y las horas del día, tus datos (con las preguntas del servicio) y la
+ * confirmación con «Agregar a Google, Outlook o .ics». Se ve igual sin JavaScript (enlaces y un formulario normal),
+ * en el celular primero, con la marca y los textos del negocio. Sin sesión ni CSRF (routes/public): la protege el
+ * límite por IP. Los horarios salen de `SlotFinder` en la zona horaria del negocio y `BookAppointment` vuelve a
+ * revisar el horario dentro de la transacción. Con `?vista={token}` pinta los ajustes sin guardar del panel
+ * (`BookingPagePreview`) y no agenda.
  */
 final class BookingPageController
 {
-    public const WINDOW_DAYS = 14;
+    private const CARRY = ['aid', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'gclid', 'fbclid', 'ttclid'];
 
     public function __construct(
         private readonly CurrentWorkspace $current,
@@ -60,28 +64,35 @@ final class BookingPageController
         }
 
         return $this->current->run($workspace, function () use ($workspace, $key, $request): Response {
+            $preview = BookingPagePreview::apply($workspace, $request->query('vista'));
             $settings = BookingSettings::for($workspace);
             $services = BookingService::query()->where('active', true)->orderBy('name')->get();
-            if (! $settings['enabled'] || $services->isEmpty()) {
+            if ((! $settings['enabled'] && ! $preview) || $services->isEmpty()) {
                 return $this->public->missing($workspace);
             }
-            if ($services->count() === 1) {
-                return $this->page($request, $workspace, $key, $services->first(), [], []);
+            if ($preview && $request->query('paso') === 'confirmacion') {
+                return $this->sample($request, $workspace, $key, $services->first());
             }
+            if ($services->count() === 1) {
+                return $this->page($request, $workspace, $key, $services->first(), [], [], 200, $preview);
+            }
+            $carry = self::carryFields($request, $preview);
 
-            return $this->public->view('bookings.services', $workspace, [
+            return $this->public->view('bookings.services', $workspace, $this->brand($workspace, $key) + [
                 'settings' => $settings,
+                'preview' => $preview,
                 'services' => $services->map(fn (BookingService $s) => [
                     'name' => $s->name, 'description' => $s->description, 'duration' => $s->duration_min,
                     'price' => $s->price !== null ? self::money((string) $s->price, (string) $workspace->currency) : null,
                     'location' => Str::ucfirst((string) __('booking.location.'.$s->location)), 'location_kind' => $s->location,
-                    'url' => self::base($key).'/reservar/'.$s->slug.self::carry($request),
+                    'color' => $s->color,
+                    'url' => self::base($key).'/reservar/'.$s->slug.self::query($carry),
                 ])->all(),
             ]);
         });
     }
 
-    /** GET /p/{key}/reservar/{slug}?desde=Y-m-d&dia=Y-m-d&persona=sf_… */
+    /** GET /p/{key}/reservar/{slug}?mes=Y-m&dia=Y-m-d&hora=ISO&persona=sf_… */
     public function show(Request $request, string $key, string $slug): Response
     {
         $ctx = $this->public->resolve($key);
@@ -94,12 +105,16 @@ final class BookingPageController
         }
 
         return $this->current->run($workspace, function () use ($workspace, $key, $slug, $request): Response {
+            $preview = BookingPagePreview::apply($workspace, $request->query('vista'));
             $service = BookingService::query()->where('slug', $slug)->where('active', true)->first();
-            if ($service === null || ! BookingSettings::for($workspace)['enabled']) {
+            if ($service === null || (! BookingSettings::for($workspace)['enabled'] && ! $preview)) {
                 return $this->public->missing($workspace);
             }
+            if ($preview && $request->query('paso') === 'confirmacion') {
+                return $this->sample($request, $workspace, $key, $service);
+            }
 
-            return $this->page($request, $workspace, $key, $service, [], []);
+            return $this->page($request, $workspace, $key, $service, [], [], 200, $preview);
         });
     }
 
@@ -124,17 +139,22 @@ final class BookingPageController
             if (! $site instanceof Site) {
                 return $this->page($request, $workspace, $key, $service, ['form' => __('Este negocio todavía no puede recibir reservas en línea. Escríbele directamente.')], $request->all(), 422);
             }
+            $phoneRule = $settings['require_phone'] ? 'required' : ($settings['require_email'] ? 'nullable' : 'required_without:email');
             $validator = Validator::make($request->all(), [
                 'start' => ['required', 'date'],
                 'persona' => ['nullable', 'string', 'max:40'],
                 'name' => ['required', 'string', 'min:2', 'max:80'],
-                'phone' => [$settings['require_email'] ? 'nullable' : 'required_without:email', 'nullable', 'string', 'max:30'],
+                'phone' => [$phoneRule, 'nullable', 'string', 'max:30'],
                 'email' => [$settings['require_email'] ? 'required' : 'nullable', 'email', 'max:255'],
                 'notes' => ['nullable', 'string', 'max:500'],
                 'consent' => ['nullable', 'array'],
+                'answers' => ['nullable', 'array'],
             ], [], ['start' => __('horario'), 'name' => __('nombre'), 'phone' => __('WhatsApp'), 'email' => __('correo'), 'notes' => __('nota')]);
-            if ($validator->fails()) {
-                return $this->page($request, $workspace, $key, $service, self::flat($validator->errors()->toArray()), $request->all(), 422);
+            $errors = $validator->fails() ? self::flat($validator->errors()->toArray()) : [];
+            [$answers, $answerErrors] = self::answers($service, $request->input('answers'));
+            $errors += $answerErrors;
+            if ($errors !== []) {
+                return $this->page($request, $workspace, $key, $service, $errors, $request->all(), 422);
             }
             $staff = is_string($request->input('persona')) && $request->input('persona') !== '' ? BookingStaff::findByPublicId((string) $request->input('persona')) : null;
             $offered = array_column($widgets->legalConsents($workspace), 'channel');
@@ -148,7 +168,7 @@ final class BookingPageController
             try {
                 $start = self::instant($request->input('start'));
             } catch (InvalidArgumentException $e) {
-                return $this->page($request, $workspace, $key, $service, ['start' => $e->getMessage()], $request->all(), 422);
+                return $this->page($request, $workspace, $key, $service, ['start' => $e->getMessage()], $request->except('start'), 422);
             }
             try {
                 $result = $capture->handle($workspace, $site, new CaptureInput(
@@ -158,11 +178,14 @@ final class BookingPageController
                 ));
                 $appointment = $book->handle(
                     $workspace, $service, $start, $staff?->id, $result->contact->id, 'page',
-                    self::clean($request->input('notes')), self::source($request), $site->id,
+                    $settings['ask_notes'] ? self::clean($request->input('notes')) : null, self::source($request), $site->id, answers: $answers,
                 );
             } catch (InvalidArgumentException $e) {
                 return $this->page($request, $workspace, $key, $service, ['phone' => $e->getMessage()], $request->all(), 422);
             } catch (SlotTaken $e) {
+                // Vuelve al calendario de ese día con el aviso: el horario se lo llevó alguien más.
+                $request->query->set('dia', $start->setTimezone($workspace->timezone ?: 'America/Bogota')->format('Y-m-d'));
+
                 return $this->page($request, $workspace, $key, $service, ['start' => $e->getMessage()], $request->except('start'), 409);
             }
 
@@ -170,7 +193,7 @@ final class BookingPageController
         });
     }
 
-    /** GET /p/{key}/cita/{token}?ok=…&reprogramar=1&desde=&dia= */
+    /** GET /p/{key}/cita/{token}?ok=…&reprogramar=1&mes=&dia=&hora= */
     public function manage(Request $request, string $key, string $token): Response
     {
         $ctx = $this->appointment($request, $key, $token, 60);
@@ -203,7 +226,10 @@ final class BookingPageController
                     default => null,
                 };
             } catch (SlotTaken|InvalidArgumentException $e) {
-                return $this->managePage($request->merge(['reprogramar' => '1']), $workspace, $key, $appointment->refresh(), ['start' => $e->getMessage()], 409);
+                $request->query->set('reprogramar', '1');
+                $request->query->remove('hora');
+
+                return $this->managePage($request, $workspace, $key, $appointment->refresh(), ['start' => $e->getMessage()], 409);
             }
             if ($ok === null) {
                 return $this->public->missing($workspace);
@@ -236,7 +262,7 @@ final class BookingPageController
                 'DTSTART:'.$fmt($appointment->starts_at),
                 'DTEND:'.$fmt($appointment->ends_at),
                 'SUMMARY:'.$esc(($service->name ?? __('Cita')).' · '.$business),
-                'LOCATION:'.$esc($business.' ('.__('booking.location.'.($service->location ?? 'onsite')).')'),
+                'LOCATION:'.$esc(self::where($business, $service)),
                 'DESCRIPTION:'.$esc(__('Para reprogramar o cancelar: :url', ['url' => self::base($key).'/cita/'.$token])),
                 'STATUS:'.($appointment->status === 'cancelled' ? 'CANCELLED' : 'CONFIRMED'),
                 'SEQUENCE:'.max(0, (int) CarbonImmutable::instance($appointment->updated_at ?? now())->getTimestamp() % 100000),
@@ -252,37 +278,96 @@ final class BookingPageController
         });
     }
 
+    /** GET /p/{key}/reservar/i/{nombre} — el logo o la portada de la página, solo si siguen en los ajustes. */
+    public function image(BookingImages $images, string $key, string $name): Response
+    {
+        $ctx = $this->public->resolve($key);
+        if ($ctx === null || ! BookingImages::validName($name)) {
+            return response('', 404);
+        }
+        $settings = BookingSettings::for($ctx[0]);
+        $path = BookingImages::dir($ctx[0]).'/'.$name;
+        if (! in_array($name, [$settings['logo'], $settings['cover']], true) || ! $images->disk()->exists($path)) {
+            return response('', 404);
+        }
+
+        return response((string) $images->disk()->get($path), 200, [
+            'Content-Type' => str_ends_with($name, '.png') ? 'image/png' : 'image/jpeg',
+            'Cache-Control' => 'public, max-age=31536000, immutable',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
+    }
+
     /**
+     * La página de un servicio: el calendario (paso «día y hora») o, con un horario libre elegido, tus datos.
+     *
      * @param  array<string, string>  $errors
      * @param  array<string, mixed>  $old
      */
-    private function page(Request $request, Workspace $workspace, string $key, BookingService $service, array $errors, array $old, int $status = 200): Response
+    private function page(Request $request, Workspace $workspace, string $key, BookingService $service, array $errors, array $old, int $status = 200, bool $preview = false): Response
     {
         $settings = BookingSettings::for($workspace);
-        $picker = $this->picker($request, $workspace, $service, $old);
+        $tz = $workspace->timezone ?: 'America/Bogota';
+        $carry = self::carryFields($request, $preview);
+        $selfUrl = self::base($key).'/reservar/'.$service->slug;
+        $staffOptions = $this->staffOptions($service);
+        $persona = $request->query('persona', $old['persona'] ?? null);
+        $staff = is_string($persona) && $persona !== '' ? BookingStaff::findByPublicId($persona) : null;
+        if ($staff !== null && ! array_key_exists($staff->publicId(), $staffOptions)) {
+            $staff = null;
+        }
+
+        // ¿Ya eligió el horario? Del formulario que volvió con errores, o de `?hora=` si sigue libre.
+        $chosen = null;
+        $posted = array_key_exists('start', $old);
+        try {
+            $wanted = $posted ? $old['start'] : $request->query('hora');
+            $chosen = is_string($wanted) && $wanted !== '' && ! isset($errors['start']) ? self::instant($wanted) : null;
+        } catch (InvalidArgumentException $e) {
+            $errors['start'] ??= $e->getMessage();
+        }
+        if ($chosen !== null && ! $posted && $this->finder->freeAt($workspace, $service, $chosen, $staff?->id) === false) {
+            $request->query->set('dia', $chosen->setTimezone($tz)->format('Y-m-d'));
+            $errors['start'] = __('Ese horario ya no está disponible. Elige otro.');
+            $chosen = null;
+        }
+
+        $data = $this->brand($workspace, $key) + [
+            'settings' => $settings,
+            'preview' => $preview,
+            'service' => $this->serviceCard($workspace, $service, $settings),
+            'servicesUrl' => BookingService::query()->where('active', true)->count() > 1 ? self::base($key).'/reservar'.self::query($carry) : null,
+            'errors' => $errors,
+            'old' => $old,
+            'carry' => $carry,
+            'persona' => $staff?->publicId(),
+            'staffName' => $staff?->name,
+            'canBook' => BookingSettings::site($workspace) !== null,
+        ];
+        if ($chosen === null) {
+            return $this->public->view('bookings.page', $workspace, $data + ['step' => 'pick']
+                + $this->picker($request, $workspace, $service, $staff, $staffOptions, $selfUrl, $carry), $status);
+        }
+
         $consents = [];
-        $wanted = (array) $settings['consent_channels'];
+        $wantedChannels = (array) $settings['consent_channels'];
         foreach (app(PublicWidgetConfig::class)->legalConsents($workspace) as $text) {
-            if (in_array($text['channel'], $wanted, true)) {
+            if (in_array($text['channel'], $wantedChannels, true)) {
                 $consents[] = $text;
             }
         }
+        $end = $chosen->addMinutes($service->duration_min);
+        $localDay = $chosen->setTimezone($tz)->format('Y-m-d');
 
-        return $this->public->view('bookings.page', $workspace, $picker + [
-            'settings' => $settings,
-            'service' => [
-                'name' => $service->name, 'description' => $service->description, 'duration' => $service->duration_min,
-                'price' => $service->price !== null ? self::money((string) $service->price, (string) $workspace->currency) : null,
-                'location' => Str::ucfirst((string) __('booking.location.'.$service->location)), 'location_kind' => $service->location,
-            ],
-            'action' => self::base($key).'/reservar/'.$service->slug,
-            'selfUrl' => self::base($key).'/reservar/'.$service->slug,
-            'servicesUrl' => BookingService::query()->where('active', true)->count() > 1 ? self::base($key).'/reservar' : null,
+        return $this->public->view('bookings.page', $workspace, $data + [
+            'step' => 'details',
+            'action' => $selfUrl,
+            'start' => $chosen->toIso8601ZuluString(),
+            'chosenDay' => Str::ucfirst(PublicBooking::day($chosen, $tz)),
+            'chosenTime' => PublicBooking::time($chosen, $tz).' – '.PublicBooking::time($end, $tz),
+            'changeUrl' => $selfUrl.self::query($carry, ['mes' => substr($localDay, 0, 7), 'dia' => $localDay, 'persona' => $staff?->publicId()]),
+            'questions' => $service->questionList(),
             'consents' => $consents,
-            'errors' => $errors,
-            'old' => $old,
-            'carry' => self::carryFields($request),
-            'canBook' => BookingSettings::site($workspace) !== null,
         ], $status);
     }
 
@@ -292,122 +377,244 @@ final class BookingPageController
         $service = BookingService::query()->find($appointment->service_id);
         $tz = $workspace->timezone ?: 'America/Bogota';
         $start = CarbonImmutable::instance($appointment->starts_at);
+        $end = CarbonImmutable::instance($appointment->ends_at);
         $changeable = $appointment->isActive() && $start->isFuture();
         $rescheduling = $changeable && $service !== null && ($request->query('reprogramar') === '1' || $request->input('reprogramar') === '1');
-        $picker = $rescheduling ? $this->picker($request, $workspace, $service, [], $appointment) : [];
-        $ok = is_string($request->query('ok')) ? $request->query('ok') : null;
         $base = self::base($key).'/cita/'.$appointment->manage_token;
-        $end = CarbonImmutable::instance($appointment->ends_at);
-        $local = PublicBooking::es($start->setTimezone($tz));
-        $business = (string) (BusinessProfile::for($workspace)['name'] ?: $workspace->name);
-        $serviceName = $service->name ?? __('Cita');
+        $carry = [['reprogramar', '1']];
+        $settings = BookingSettings::for($workspace);
 
-        return $this->public->view('bookings.manage', $workspace, $picker + [
-            'ok' => in_array($ok, ['nueva', 'confirmada', 'cancelada', 'reprogramada'], true) ? $ok : null,
+        $picker = [];
+        $newStart = null;
+        if ($rescheduling) {
+            $staffOptions = $this->staffOptions($service);
+            $staff = count($staffOptions) <= 1 && $appointment->staff_id !== null ? BookingStaff::query()->find($appointment->staff_id) : null;
+            $persona = $request->query('persona');
+            if (is_string($persona) && $persona !== '' && ($picked = BookingStaff::findByPublicId($persona)) !== null && array_key_exists($picked->publicId(), $staffOptions)) {
+                $staff = $picked;
+            }
+            try {
+                $hora = $request->query('hora');
+                $newStart = is_string($hora) && $hora !== '' && ! isset($errors['start']) ? self::instant($hora) : null;
+            } catch (InvalidArgumentException) {
+                $newStart = null;
+            }
+            if ($newStart !== null && $this->finder->ignoring($appointment)->freeAt($workspace, $service, $newStart, $staff?->id) === false) {
+                $request->query->set('dia', $newStart->setTimezone($tz)->format('Y-m-d'));
+                $errors['start'] = __('Ese horario ya no está disponible. Elige otro.');
+                $newStart = null;
+            }
+            $picker = $this->picker($request, $workspace, $service, $staff, $staffOptions, $base, $carry, $appointment)
+                + ['persona' => $staff !== null && count($staffOptions) > 1 ? $staff->publicId() : null];
+        }
+
+        return $this->public->view('bookings.manage', $workspace, $picker + $this->brand($workspace, $key) + $this->ticket($workspace, $appointment, $service, $start, $end, $base) + [
+            'ok' => self::ok($request),
             // Por dónde salió de verdad la confirmación o el cambio (lote 0.4.0): sin canal, no se dice «te enviamos».
-            'sentVia' => match ($ok) {
+            'sentVia' => match (self::ok($request)) {
                 'nueva' => AppointmentNoticeLog::deliveredVia($appointment, ['confirmation']),
                 'reprogramada' => AppointmentNoticeLog::deliveredVia($appointment, ['rescheduled']),
                 default => null,
             },
+            'settings' => $settings,
+            'preview' => false,
             'status' => $appointment->status,
-            'service' => $serviceName,
-            'location' => Str::ucfirst((string) __('booking.location.'.($service->location ?? 'onsite'))),
-            'locationKind' => $service->location ?? 'onsite',
-            'day' => PublicBooking::day($start, $tz),
-            'time' => PublicBooking::time($start, $tz),
-            'endTime' => PublicBooking::time($end, $tz),
-            'weekday' => rtrim($local->isoFormat('ddd'), '.'),
-            'dayNumber' => $local->format('j'),
-            'month' => $local->isoFormat('MMMM'),
-            'googleUrl' => self::googleCalendarUrl($serviceName.' · '.$business, $start, $end, __('Para reprogramar o cancelar: :url', ['url' => $base]), $business),
-            'whatsappUrl' => self::whatsappUrl($workspace, __('Hola, tengo una cita de :service el :day a las :time.', [
-                'service' => $serviceName, 'day' => PublicBooking::day($start, $tz), 'time' => PublicBooking::time($start, $tz),
-            ])),
             'bookUrl' => $service !== null && $service->active ? self::base($key).'/reservar/'.$service->slug : null,
-            'duration' => $service?->duration_min,
-            'staff' => $appointment->staff_id !== null ? BookingStaff::query()->find($appointment->staff_id)?->name : null,
             'changeable' => $changeable,
             'rescheduling' => $rescheduling,
+            'newStart' => $newStart?->toIso8601ZuluString(),
+            'newLabel' => $newStart !== null ? Str::ucfirst(PublicBooking::day($newStart, $tz)).' · '.PublicBooking::time($newStart, $tz) : null,
+            'pickUrl' => $base.'?reprogramar=1',
             'base' => $base,
-            'selfUrl' => $base,
             'icsUrl' => $base.'/calendario.ics',
+            'redirectUrl' => self::ok($request) === 'nueva' ? self::redirect($settings['redirect_url']) : null,
             'errors' => $errors,
-            'old' => [],
-            'carry' => [['reprogramar', '1']],
+            'carry' => $carry,
         ], $status);
     }
 
     /**
-     * Días con horario libre (14 desde `desde`) y los horarios del día elegido, en la hora del negocio.
+     * La confirmación de muestra para la vista previa del panel (`?vista=…&paso=confirmacion`): una cita de ejemplo
+     * en el próximo horario libre, sin guardar nada y con los botones apagados.
+     */
+    private function sample(Request $request, Workspace $workspace, string $key, BookingService $service): Response
+    {
+        $tz = $workspace->timezone ?: 'America/Bogota';
+        $settings = BookingSettings::for($workspace);
+        $next = $this->finder->slots($workspace, $service, CarbonImmutable::now($tz)->startOfDay(), 14)[0]['start'] ?? null;
+        $start = $next ?? CarbonImmutable::now($tz)->addDay()->setTime(10, 0)->utc();
+        $end = $start->addMinutes($service->duration_min);
+        $appointment = new Appointment(['status' => 'booked']);
+
+        return $this->public->view('bookings.manage', $workspace, $this->brand($workspace, $key) + $this->ticket($workspace, $appointment, $service, $start, $end, '#') + [
+            'ok' => 'nueva', 'sentVia' => 'whatsapp', 'settings' => $settings, 'preview' => true, 'status' => 'booked',
+            'bookUrl' => null, 'changeable' => true, 'rescheduling' => false, 'newStart' => null, 'newLabel' => null, 'pickUrl' => '#',
+            'base' => '#', 'icsUrl' => '#', 'redirectUrl' => self::redirect($settings['redirect_url']), 'errors' => [], 'carry' => [],
+        ]);
+    }
+
+    /** @return array<string, mixed> lo que la confirmación y la página de la cita dicen de ella */
+    private function ticket(Workspace $workspace, Appointment $appointment, ?BookingService $service, CarbonImmutable $start, CarbonImmutable $end, string $base): array
+    {
+        $tz = $workspace->timezone ?: 'America/Bogota';
+        $settings = BookingSettings::for($workspace);
+        $business = (string) (BusinessProfile::for($workspace)['name'] ?: $workspace->name);
+        $serviceName = $service->name ?? __('Cita');
+        $title = $serviceName.' · '.$business;
+        $details = __('Para reprogramar o cancelar: :url', ['url' => $base]);
+        $where = self::where($business, $service);
+        $detail = $service?->locationDetail();
+        $kind = $service->location ?? 'onsite';
+
+        return [
+            'service' => $service !== null ? $this->serviceCard($workspace, $service, $settings) : [
+                'name' => $serviceName, 'description' => null, 'duration' => null, 'price' => null,
+                'location' => Str::ucfirst((string) __('booking.location.onsite')), 'location_kind' => 'onsite', 'location_detail' => null, 'color' => null,
+            ],
+            'day' => Str::ucfirst(PublicBooking::day($start, $tz)),
+            'time' => PublicBooking::time($start, $tz),
+            'endTime' => PublicBooking::time($end, $tz),
+            'staffName' => $appointment->staff_id !== null ? BookingStaff::query()->find($appointment->staff_id)?->name : null,
+            // Quien tiene el enlace de la cita ve el detalle completo: la dirección con mapa o el enlace de la videollamada.
+            'place' => match (true) {
+                $detail === null => null,
+                $kind === 'online' && str_starts_with($detail, 'https://') => ['kind' => 'online', 'text' => $detail, 'url' => $detail],
+                $kind === 'onsite' => ['kind' => 'onsite', 'text' => $detail, 'url' => 'https://www.google.com/maps/search/?api=1&query='.rawurlencode($detail)],
+                default => ['kind' => $kind, 'text' => $detail, 'url' => null],
+            },
+            'googleUrl' => self::googleCalendarUrl($title, $start, $end, $details, $where),
+            'outlookUrl' => self::outlookCalendarUrl($title, $start, $end, $details, $where),
+            'whatsappUrl' => self::whatsappUrl($workspace, __('Hola, tengo una cita de :service el :day a las :time.', [
+                'service' => $serviceName, 'day' => PublicBooking::day($start, $tz), 'time' => PublicBooking::time($start, $tz),
+            ])),
+        ];
+    }
+
+    /**
+     * El calendario del mes (`mes`, o el del día `dia`; sin ninguno, el primero con horarios libres) y las horas
+     * del día elegido. Cada día y cada hora son enlaces: funciona sin JavaScript.
      *
-     * @param  array<string, mixed>  $old
+     * @param  array<string, string>  $staffOptions
+     * @param  list<array{0: string, 1: string}>  $carry
      * @return array<string, mixed>
      */
-    private function picker(Request $request, Workspace $workspace, BookingService $service, array $old, ?Appointment $moving = null): array
+    private function picker(Request $request, Workspace $workspace, BookingService $service, ?BookingStaff $staff, array $staffOptions, string $selfUrl, array $carry, ?Appointment $moving = null): array
     {
         $tz = $workspace->timezone ?: 'America/Bogota';
         $today = CarbonImmutable::now($tz)->startOfDay();
-        $from = self::date($request->query('desde'), $tz) ?? $today;
-        $from = $from->lessThan($today) ? $today : $from;
-        $staffOptions = $this->staffOptions($service);
-        $persona = $request->query('persona', $old['persona'] ?? null);
-        $staff = is_string($persona) && $persona !== '' ? BookingStaff::findByPublicId($persona) : null;
-        if ($staff !== null && ! array_key_exists($staff->publicId(), $staffOptions)) {
-            $staff = null;
+        $latest = CarbonImmutable::now($tz)->addDays($service->max_days_ahead)->startOfDay();
+        $wantedDay = self::date($request->query('dia'), $tz);
+        $month = self::month($request->query('mes'), $tz) ?? $wantedDay?->startOfMonth() ?? self::date($request->query('desde'), $tz)?->startOfMonth();
+        $auto = $month === null;
+        $month = ($month ?? $today->startOfMonth())->max($today->startOfMonth())->min($latest->startOfMonth());
+        $persona = $staff !== null && count($staffOptions) > 1 ? $staff->publicId() : null;
+
+        $finder = $moving !== null ? $this->finder->ignoring($moving) : $this->finder;
+        $slots = $this->monthSlots($finder, $workspace, $service, $month, $today, $latest, $staff?->id);
+        if ($auto && $slots === [] && $month->addMonth()->lessThanOrEqualTo($latest)) {
+            // Sin mes pedido y sin horarios en lo que queda de este: abre el siguiente.
+            $month = $month->addMonth();
+            $slots = $this->monthSlots($finder, $workspace, $service, $month, $today, $latest, $staff?->id);
         }
-        $staffId = $staff->id ?? ($moving !== null && count($staffOptions) <= 1 ? $moving->staff_id : null);
-        $slots = $moving !== null
-            ? $this->withoutSelf($workspace, $service, $from, $staffId, $moving)
-            : $this->finder->slots($workspace, $service, $from, self::WINDOW_DAYS, $staffId);
 
         $days = [];
         foreach ($slots as $slot) {
             $local = $slot['start']->setTimezone($tz);
             $date = $local->format('Y-m-d');
             $value = $slot['start']->toIso8601ZuluString();
-            $es = PublicBooking::es($local);
-            $days[$date] ??= ['date' => $date, 'weekday' => rtrim($es->isoFormat('ddd'), '.'), 'label' => $es->isoFormat('D MMM'), 'number' => $es->format('j'),
-                'month' => rtrim($es->isoFormat('MMM'), '.'), 'full' => Str::ucfirst(PublicBooking::day($slot['start'], $tz)), 'slots' => []];
-            $days[$date]['slots'][$value] ??= ['value' => $value, 'label' => $local->format('g:i a'), 'period' => self::period((int) $local->format('G')),
-                'full' => $days[$date]['full'].' · '.$local->format('g:i a')];
+            $days[$date][$value] ??= ['value' => $value, 'label' => $local->format('g:i a'), 'period' => self::period((int) $local->format('G')),
+                'full' => Str::ucfirst(PublicBooking::day($slot['start'], $tz)).' · '.$local->format('g:i a')];
         }
-        $chosen = self::date($request->query('dia'), $tz)?->format('Y-m-d');
-        $oldStart = is_string($old['start'] ?? null) ? (self::date(substr((string) $old['start'], 0, 10), 'UTC') !== null ? CarbonImmutable::parse((string) $old['start'])->setTimezone($tz)->format('Y-m-d') : null) : null;
-        $selected = $chosen !== null && isset($days[$chosen]) ? $chosen : ($oldStart !== null && isset($days[$oldStart]) ? $oldStart : (array_key_first($days) ?? null));
-        $latest = CarbonImmutable::now($tz)->addDays($service->max_days_ahead)->startOfDay();
-        $next = $from->addDays(self::WINDOW_DAYS);
+        $selected = $wantedDay !== null && isset($days[$wantedDay->format('Y-m-d')]) ? $wantedDay->format('Y-m-d') : (array_key_first($days) ?? null);
+        $link = fn (array $params) => $selfUrl.self::query($carry, $params + ['persona' => $persona]);
 
-        $shown = $selected !== null ? CarbonImmutable::parse($selected, $tz) : (array_key_first($days) !== null ? CarbonImmutable::parse((string) array_key_first($days), $tz) : $from);
+        $weeks = [];
+        $cursor = $month->startOfWeek(CarbonImmutable::MONDAY);
+        $last = $month->endOfMonth()->endOfWeek(CarbonImmutable::SUNDAY);
+        while ($cursor->lessThanOrEqualTo($last)) {
+            $week = [];
+            for ($i = 0; $i < 7; $i++) {
+                $date = $cursor->format('Y-m-d');
+                $count = isset($days[$date]) ? count($days[$date]) : 0;
+                $week[] = [
+                    'date' => $date, 'number' => $cursor->format('j'), 'in' => $cursor->month === $month->month, 'count' => $count,
+                    'today' => $cursor->equalTo($today), 'selected' => $date === $selected,
+                    'label' => Str::ucfirst(PublicBooking::day($cursor, $tz)),
+                    'url' => $count > 0 ? $link(['mes' => $month->format('Y-m'), 'dia' => $date]) : null,
+                ];
+                $cursor = $cursor->addDay();
+            }
+            $weeks[] = $week;
+        }
+        $prev = $month->subMonth();
+        $next = $month->addMonth();
+        $times = [];
+        foreach ($selected !== null ? $days[$selected] : [] as $slot) {
+            $times[$slot['period']][] = $slot + ['url' => $link(['mes' => $month->format('Y-m'), 'dia' => $selected, 'hora' => $slot['value']])];
+        }
 
         return [
-            'days' => array_values(array_map(fn (array $d) => ['date' => $d['date'], 'weekday' => $d['weekday'], 'label' => $d['label'], 'number' => $d['number'],
-                'month' => $d['month'], 'full' => $d['full'], 'count' => count($d['slots'])], $days)),
-            'rangeLabel' => Str::ucfirst(PublicBooking::es($shown)->isoFormat('MMMM [de] YYYY')),
+            'monthLabel' => Str::ucfirst(PublicBooking::es($month)->isoFormat('MMMM [de] YYYY')),
+            'weekdays' => array_map(fn (int $d) => Str::ucfirst(rtrim(PublicBooking::es($month->startOfWeek(CarbonImmutable::MONDAY)->addDays($d))->isoFormat('ddd'), '.')), range(0, 6)),
+            'weeks' => $weeks,
+            'prevUrl' => $prev->greaterThanOrEqualTo($today->startOfMonth()) ? $link(['mes' => $prev->format('Y-m')]) : null,
+            'nextUrl' => $next->lessThanOrEqualTo($latest) ? $link(['mes' => $next->format('Y-m')]) : null,
             'selectedDay' => $selected,
-            'selectedDayLabel' => $selected !== null ? PublicBooking::day(CarbonImmutable::parse($selected, $tz), $tz) : null,
-            'slots' => $selected !== null ? array_values($days[$selected]['slots']) : [],
-            'from' => $from->format('Y-m-d'),
-            'prevFrom' => $from->greaterThan($today) ? $from->subDays(self::WINDOW_DAYS)->max($today)->format('Y-m-d') : null,
-            'nextFrom' => $next->lessThanOrEqualTo($latest) ? $next->format('Y-m-d') : null,
+            'selectedDayLabel' => $selected !== null ? Str::ucfirst(PublicBooking::day(CarbonImmutable::parse($selected, $tz), $tz)) : null,
+            'times' => $times,
+            'monthEmpty' => $days === [],
             'staffOptions' => $staffOptions,
-            'persona' => $staff?->publicId(),
+            'persona' => $persona,
+            'selfUrl' => $selfUrl,
+            'monthValue' => $month->format('Y-m'),
         ];
     }
 
-    /**
-     * Horarios para reprogramar: la cita que se mueve no se bloquea a sí misma.
-     *
-     * @return list<array{start: CarbonImmutable, end: CarbonImmutable, staff_id: string|null}>
-     */
-    private function withoutSelf(Workspace $workspace, BookingService $service, CarbonImmutable $from, ?string $staffId, Appointment $moving): array
+    /** @return list<array{start: CarbonImmutable, end: CarbonImmutable, staff_id: string|null}> */
+    private function monthSlots(SlotFinder $finder, Workspace $workspace, BookingService $service, CarbonImmutable $month, CarbonImmutable $today, CarbonImmutable $latest, ?string $staffId): array
     {
-        return $this->finder->ignoring($moving)->slots($workspace, $service, $from, self::WINDOW_DAYS, $staffId);
+        $from = $month->max($today);
+        $to = $month->endOfMonth()->startOfDay()->min($latest);
+        if ($to->lessThan($from)) {
+            return [];
+        }
+
+        return $finder->slots($workspace, $service, $from, (int) $from->diffInDays($to) + 1, $staffId);
+    }
+
+    /**
+     * Lo que la página dice del servicio, según lo que el negocio quiere mostrar.
+     *
+     * @param  array<string, mixed>  $settings
+     * @return array<string, mixed>
+     */
+    private function serviceCard(Workspace $workspace, BookingService $service, array $settings): array
+    {
+        return [
+            'name' => $service->name, 'description' => $service->description,
+            'duration' => $settings['show_duration'] ? $service->duration_min : null,
+            'price' => $settings['show_price'] && $service->price !== null ? self::money((string) $service->price, (string) $workspace->currency) : null,
+            'location' => Str::ucfirst((string) __('booking.location.'.$service->location)), 'location_kind' => $service->location,
+            'location_detail' => $service->publicLocationDetail(),
+            'color' => $service->color,
+        ];
+    }
+
+    /** @return array<string, mixed> el logo y la portada propios de la página (si no, el logo de Tu negocio) */
+    private function brand(Workspace $workspace, string $key): array
+    {
+        $settings = BookingSettings::for($workspace);
+        $url = fn (mixed $name) => is_string($name) && BookingImages::validName($name) ? self::base($key).'/reservar/i/'.$name : null;
+
+        return array_filter(['logo' => $url($settings['logo']), 'cover' => $url($settings['cover'])]) + ['cover' => null];
     }
 
     /** @return array<string, string> personas que atienden el servicio (ID público ⇒ nombre), si hay más de una */
-    private function staffOptions(BookingService $service): array
+    private function staffOptions(?BookingService $service): array
     {
+        if ($service === null) {
+            return [];
+        }
         $query = BookingStaff::query()->where('active', true)->orderBy('name');
         $ids = array_values((array) $service->staff_ids);
         if ($ids !== []) {
@@ -431,6 +638,37 @@ final class BookingPageController
         $appointment = ManageToken::find($ctx[0]->id, $token);
 
         return $appointment === null ? $this->public->missing($ctx[0]) : [$ctx[0], $appointment];
+    }
+
+    /**
+     * Las respuestas a las preguntas del servicio: obligatorias, de la lista si son de opciones y de 500 letras.
+     *
+     * @return array{0: list<array{id: string, label: string, value: string}>, 1: array<string, string>}
+     */
+    private static function answers(BookingService $service, mixed $input): array
+    {
+        $input = is_array($input) ? $input : [];
+        $answers = [];
+        $errors = [];
+        foreach ($service->questionList() as $q) {
+            $value = self::clean($input[$q['id']] ?? null);
+            if ($value === null) {
+                if ($q['required']) {
+                    $errors['answers.'.$q['id']] = __('Responde esta pregunta.');
+                }
+
+                continue;
+            }
+            if (mb_strlen($value) > 500) {
+                $errors['answers.'.$q['id']] = __('Escribe máximo 500 caracteres.');
+            } elseif ($q['type'] === 'select' && ! in_array($value, $q['options'], true)) {
+                $errors['answers.'.$q['id']] = __('Elige una de las opciones.');
+            } else {
+                $answers[] = ['id' => $q['id'], 'label' => $q['label'], 'value' => $value];
+            }
+        }
+
+        return [$answers, $errors];
     }
 
     /**
@@ -461,6 +699,17 @@ final class BookingPageController
         ], '', '&', PHP_QUERY_RFC3986);
     }
 
+    /** «Agregar a Outlook» (Outlook.com y Microsoft 365 personal): el enlace para crear el evento. */
+    public static function outlookCalendarUrl(string $title, CarbonImmutable $start, CarbonImmutable $end, string $details, string $location): string
+    {
+        $fmt = fn (CarbonImmutable $at) => $at->utc()->format('Y-m-d\TH:i:s\Z');
+
+        return 'https://outlook.live.com/calendar/0/deeplink/compose?'.http_build_query([
+            'path' => '/calendar/action/compose', 'rru' => 'addevent', 'subject' => $title,
+            'startdt' => $fmt($start), 'enddt' => $fmt($end), 'body' => $details, 'location' => $location,
+        ], '', '&', PHP_QUERY_RFC3986);
+    }
+
     /**
      * El WhatsApp del negocio con un mensaje listo (el número conectado o el de Tu negocio), o null si no tiene.
      * Corre dentro del contexto del espacio de trabajo.
@@ -470,6 +719,26 @@ final class BookingPageController
         $digits = WhatsAppNumber::digits($workspace, WhatsAppNumber::account(null));
 
         return $digits !== null ? 'https://wa.me/'.$digits.'?text='.rawurlencode($text) : null;
+    }
+
+    /** El lugar para el calendario: el negocio y cómo es la cita, con la dirección o el enlace si los hay. */
+    private static function where(string $business, ?BookingService $service): string
+    {
+        $detail = $service?->locationDetail();
+
+        return $business.' ('.__('booking.location.'.($service->location ?? 'onsite')).')'.($detail !== null ? ' · '.$detail : '');
+    }
+
+    private static function ok(Request $request): ?string
+    {
+        $ok = $request->query('ok');
+
+        return in_array($ok, ['nueva', 'confirmada', 'cancelada', 'reprogramada'], true) ? $ok : null;
+    }
+
+    private static function redirect(mixed $url): ?string
+    {
+        return is_string($url) && str_starts_with($url, 'https://') && filter_var($url, FILTER_VALIDATE_URL) !== false ? $url : null;
     }
 
     /** @throws InvalidArgumentException */
@@ -490,6 +759,15 @@ final class BookingPageController
         $date = CarbonImmutable::createFromFormat('!Y-m-d', $value, $tz);
 
         return $date instanceof CarbonImmutable ? $date : null;
+    }
+
+    private static function month(mixed $value, string $tz): ?CarbonImmutable
+    {
+        if (! is_string($value) || ! preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $value)) {
+            return null;
+        }
+
+        return self::date($value.'-01', $tz);
     }
 
     private static function money(string $amount, string $currency): string
@@ -536,25 +814,32 @@ final class BookingPageController
         return $out;
     }
 
-    /** @return list<array{0: string, 1: string}> campos que viajan de una vista a la otra (UTM, aid) */
-    private static function carryFields(Request $request): array
+    /** @return list<array{0: string, 1: string}> campos que viajan de una vista a la otra (UTM, aid y la vista previa) */
+    private static function carryFields(Request $request, bool $preview = false): array
     {
         $out = [];
-        foreach (['aid', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'gclid', 'fbclid', 'ttclid'] as $field) {
+        foreach (self::CARRY as $field) {
             $value = $request->input($field);
             if (is_string($value) && $value !== '') {
                 $out[] = [$field, mb_substr($value, 0, 200)];
             }
         }
+        if ($preview) {
+            $out[] = ['vista', (string) $request->query('vista')];
+        }
 
         return $out;
     }
 
-    private static function carry(Request $request): string
+    /**
+     * @param  list<array{0: string, 1: string}>  $carry
+     * @param  array<string, string|null>  $extra
+     */
+    private static function query(array $carry, array $extra = []): string
     {
-        $fields = self::carryFields($request);
+        $params = array_filter(array_merge(array_column($carry, 1, 0), $extra), fn ($v) => $v !== null && $v !== '');
 
-        return $fields === [] ? '' : '?'.http_build_query(array_column($fields, 1, 0));
+        return $params === [] ? '' : '?'.http_build_query($params);
     }
 
     /**

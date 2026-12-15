@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Route;
  */
 
 Route::get('p/{publicKey}/reservar', [BookingPageController::class, 'index']);
+Route::get('p/{publicKey}/reservar/i/{name}', [BookingPageController::class, 'image'])->where('name', '(logo|cover)-[a-z0-9]{24}\.(jpg|png)');
 Route::get('p/{publicKey}/reservar/{slug}', [BookingPageController::class, 'show'])->where('slug', '[a-z0-9-]{1,80}');
 Route::post('p/{publicKey}/reservar/{slug}', [BookingPageController::class, 'store'])->where('slug', '[a-z0-9-]{1,80}');
 Route::get('p/{publicKey}/cita/{token}', [BookingPageController::class, 'manage']);

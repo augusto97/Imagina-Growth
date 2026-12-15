@@ -1,74 +1,67 @@
-{{-- Días con horario libre y horarios del día elegido. Funciona sin JavaScript: cada día es un enlace y cada hora un radio del formulario `$formId`. --}}
+{{-- El calendario del mes con los días libres y las horas del día elegido. Funciona sin JavaScript: cada día y cada hora son enlaces (`_script` los carga sin recargar). --}}
 @php
-    $query = fn (array $extra) => '?'.http_build_query(array_filter(array_merge(array_column($carry, 1, 0), ['desde' => $from, 'persona' => $persona], $extra), fn ($v) => $v !== null && $v !== ''));
     $periods = ['morning' => __('Mañana'), 'afternoon' => __('Tarde'), 'evening' => __('Noche')];
-    $grouped = [];
-    foreach ($slots as $s) {
-        $grouped[$s['period']][] = $s;
-    }
 @endphp
-@if (count($staffOptions) > 0)
-    <form method="get" action="{{ $selfUrl }}" class="field-row">
-        @foreach ($carry as [$name, $value])
-            <input type="hidden" name="{{ $name }}" value="{{ $value }}">
-        @endforeach
-        <div>
-            <label class="field" for="persona" style="margin-top:0">{{ __('¿Con quién?') }}</label>
-            <select id="persona" name="persona" data-autosubmit>
-                <option value="">{{ __('Con quien esté disponible') }}</option>
-                @foreach ($staffOptions as $id => $name)
-                    <option value="{{ $id }}" @selected($persona === $id)>{{ $name }}</option>
-                @endforeach
-            </select>
+<div class="picker {{ $selectedDay ? 'has-times' : '' }}" id="picker" data-picker>
+    <div class="cal">
+        <div class="cal-head">
+            <strong aria-live="polite">{{ $monthLabel }}</strong>
+            <span class="arrows">
+                @if ($prevUrl)
+                    <a class="arrow" href="{{ $prevUrl }}" data-nav aria-label="{{ __('Mes anterior') }}">@include('bookings._icon', ['name' => 'left'])</a>
+                @else
+                    <span class="arrow" aria-disabled="true">@include('bookings._icon', ['name' => 'left'])</span>
+                @endif
+                @if ($nextUrl)
+                    <a class="arrow" href="{{ $nextUrl }}" data-nav aria-label="{{ __('Mes siguiente') }}">@include('bookings._icon', ['name' => 'right'])</a>
+                @else
+                    <span class="arrow" aria-disabled="true">@include('bookings._icon', ['name' => 'right'])</span>
+                @endif
+            </span>
         </div>
-        <noscript><button type="submit" class="secondary">{{ __('Ver horarios') }}</button></noscript>
-    </form>
-@endif
-<div class="cal-head">
-    <strong>{{ $rangeLabel }}</strong>
-    <span class="arrows">
-        @if ($prevFrom)
-            <a class="arrow" href="{{ $selfUrl.$query(['desde' => $prevFrom]) }}" aria-label="{{ __('Fechas anteriores') }}">@include('bookings._icon', ['name' => 'left'])</a>
-        @else
-            <span class="arrow" aria-disabled="true">@include('bookings._icon', ['name' => 'left'])</span>
-        @endif
-        @if ($nextFrom)
-            <a class="arrow" href="{{ $selfUrl.$query(['desde' => $nextFrom]) }}" aria-label="{{ __('Más fechas') }}">@include('bookings._icon', ['name' => 'right'])</a>
-        @else
-            <span class="arrow" aria-disabled="true">@include('bookings._icon', ['name' => 'right'])</span>
-        @endif
-    </span>
-</div>
-@if (count($days) === 0)
-    <p class="empty">{{ __('No hay horarios libres en estas fechas.') }}@if ($nextFrom) <a href="{{ $selfUrl.$query(['desde' => $nextFrom]) }}">{{ __('Ver más fechas') }}</a>@endif</p>
-@else
-    <nav class="days" aria-label="{{ __('Días con horarios libres') }}">
-        @foreach ($days as $d)
-            <a class="day" href="{{ $selfUrl.$query(['dia' => $d['date']]) }}#horarios" @if ($d['date'] === $selectedDay) aria-current="date" @endif aria-label="{{ $d['full'] }} · {{ trans_choice(':count horario|:count horarios', $d['count'], ['count' => $d['count']]) }}">
-                <small>{{ $d['weekday'] }}</small><strong>{{ $d['number'] }}</strong><em>{{ $d['month'] }}</em>
-            </a>
-        @endforeach
-    </nav>
-@endif
-@if ($selectedDay)
-    <fieldset class="slots" id="horarios">
-        <legend>{{ \Illuminate\Support\Str::ucfirst($selectedDayLabel) }}</legend>
-        <p class="muted small" style="margin:0">{{ __('Horas de :zone', ['zone' => $zone]) }}</p>
-        @foreach ($periods as $key => $label)
-            @if (! empty($grouped[$key]))
-                <div class="period">
-                    <h4>@include('bookings._icon', ['name' => $key]){{ $label }}</h4>
-                    <div class="grid-slots">
-                        @foreach ($grouped[$key] as $s)
-                            <label class="slot">
-                                <input type="radio" name="start" value="{{ $s['value'] }}" form="{{ $formId }}" required data-when="{{ $s['full'] }}" @checked(($old['start'] ?? null) === $s['value'])>
-                                <span>{{ $s['label'] }}</span>
-                            </label>
+        <table class="month">
+            <thead><tr>@foreach ($weekdays as $w)<th scope="col">{{ $w }}</th>@endforeach</tr></thead>
+            <tbody>
+                @foreach ($weeks as $week)
+                    <tr>
+                        @foreach ($week as $d)
+                            <td>
+                                @if (! $d['in'])
+                                    <span class="d" aria-hidden="true"></span>
+                                @elseif ($d['url'])
+                                    <a class="d {{ $d['today'] ? 'today' : '' }}" href="{{ $d['url'] }}#horarios" data-nav @if ($d['selected']) aria-current="date" @endif aria-label="{{ $d['label'] }} · {{ trans_choice(':count horario libre|:count horarios libres', $d['count'], ['count' => $d['count']]) }}">{{ $d['number'] }}</a>
+                                @else
+                                    <span class="d {{ $d['today'] ? 'today' : '' }}" aria-label="{{ $d['label'] }} · {{ __('sin horarios') }}">{{ $d['number'] }}</span>
+                                @endif
+                            </td>
                         @endforeach
-                    </div>
-                </div>
-            @endif
-        @endforeach
-        @if (isset($errors['start']))<p class="error" role="alert">@include('bookings._icon', ['name' => 'alert']){{ $errors['start'] }}</p>@endif
-    </fieldset>
-@endif
+                    </tr>
+                @endforeach
+            </tbody>
+        </table>
+        @if ($monthEmpty)
+            <p class="empty">{{ __('No hay horarios libres este mes.') }}@if ($nextUrl) <a href="{{ $nextUrl }}" data-nav>{{ __('Ver el mes siguiente') }}</a>@endif</p>
+        @endif
+        @unless ($selectedDay)
+            <p class="tz">@include('bookings._icon', ['name' => 'globe']){{ __('Horas de :zone', ['zone' => $zone]) }}</p>
+        @endunless
+    </div>
+    @if ($selectedDay)
+        <div class="times" id="horarios" tabindex="-1">
+            <h3>{{ $selectedDayLabel }}</h3>
+            <p class="tz">@include('bookings._icon', ['name' => 'globe']){{ __('Horas de :zone', ['zone' => $zone]) }}</p>
+            <div class="times-list">
+                @foreach ($periods as $p => $label)
+                    @if (! empty($times[$p]))
+                        <p class="period">@include('bookings._icon', ['name' => $p]){{ $label }}</p>
+                        <div class="slots">
+                            @foreach ($times[$p] as $s)
+                                <a class="slot" href="{{ $s['url'] }}" data-slot data-when="{{ $s['full'] }}" @if (($current ?? null) === $s['value']) aria-current="true" @endif>{{ $s['label'] }}</a>
+                            @endforeach
+                        </div>
+                    @endif
+                @endforeach
+            </div>
+        </div>
+    @endif
+</div>

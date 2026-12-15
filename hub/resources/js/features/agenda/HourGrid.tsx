@@ -1,159 +1,342 @@
-import { Plus } from 'lucide-react';
+import { Check, UserX } from 'lucide-react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import { cn } from '@/lib/cn';
-import { localTime, minutesOfDay, placeDay, slotStartUtc } from './model';
-import type { Appointment, AppointmentStatus } from './types';
+import { clickMinutes, clockTime, HOUR_PX, localTime, localToUtc, minutesOfDay, minutesToHhmm, openRanges, placeDay, statusGroup, type PlacedAppointment } from './model';
+import type { Appointment, AvailabilityRow } from './types';
 
-/** Alto de una hora en la rejilla (px). */
-export const HOUR_PX = 48;
-
-type Group = 'pending' | 'confirmed' | 'completed' | 'no_show' | 'cancelled';
-
-const groupOf = (status: AppointmentStatus): Group => (status === 'booked' || status === 'rescheduled' ? 'pending' : status);
-
-const BLOCK: Record<Group, string> = {
-    pending: 'igr:border-l-warning igr:bg-warning/10',
-    confirmed: 'igr:border-l-info igr:bg-info/10',
-    completed: 'igr:border-l-success igr:bg-success/10',
-    no_show: 'igr:border-l-destructive igr:bg-destructive/10',
-    cancelled: 'igr:border-l-muted-foreground/40 igr:bg-muted igr:opacity-70',
-};
+const HOURS = Array.from({ length: 24 }, (_, h) => h);
 
 /**
- * La agenda por horas (0.33.0, revisión de módulos K10): una columna por día (uno en la vista de día, siete en la de
- * semana) con una fila por hora. Las citas van en su hora y con su largo, lado a lado si se cruzan; tocar una hora
- * libre que no pasó crea la cita a esa hora. Sin citas, la rejilla queda vacía: no hay siete tarjetas «Sin citas».
+ * La rejilla por horas del día o de la semana (rediseño 0.59.0, como Google Calendar): las 24 horas con su línea,
+ * lo que está fuera del horario de atención sombreado, la línea de «ahora» y cada cita con su alto según la duración y
+ * su color (por servicio o por persona). Abre desplazada en la primera hora útil, pero se puede subir a una cita
+ * temprana. Tocar un espacio libre crea la cita a esa hora (redondeada a 15 min); tocar una cita abre su detalle.
  */
 export function HourGrid({
     days,
     byDay,
     tz,
     today,
-    hours,
     now,
+    rows,
+    staffIds,
+    scrollHour,
     canBook,
+    colorOf,
     staffName,
     onSlot,
     onOpen,
     onOpenDay,
+    header = true,
 }: {
     days: string[];
     byDay: Record<string, Appointment[]>;
     tz: string;
     today: string;
-    hours: { start: number; end: number };
     now: number;
+    rows: AvailabilityRow[];
+    staffIds: string[];
+    scrollHour: number;
     canBook: boolean;
+    colorOf: (a: Appointment) => string;
     staffName: (id: string | null) => string | null;
-    onSlot: (start: string) => void;
-    onOpen: (appointment: Appointment) => void;
-    onOpenDay?: (day: string) => void;
+    onSlot: (startUtc: string) => void;
+    onOpen: (a: Appointment) => void;
+    onOpenDay?: (date: string) => void;
+    /** La fila de los días arriba; en el día del celular sobra (la tira de la semana ya lo dice). */
+    header?: boolean;
 }) {
     const { t, i18n } = useTranslation();
-    const rows = Array.from({ length: hours.end - hours.start }, (_, i) => hours.start + i);
-    const week = days.length > 1;
-    const columns = { gridTemplateColumns: `3.5rem repeat(${days.length}, minmax(0, 1fr))` };
-    const fmtDay = (d: string, opts: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(i18n.language, { timeZone: 'UTC', ...opts }).format(new Date(`${d}T12:00:00Z`));
-    const hourLabel = (h: number) => new Intl.DateTimeFormat(i18n.language, { timeZone: 'UTC', hour: 'numeric' }).format(new Date(Date.UTC(2000, 0, 1, h)));
+    const scroller = useRef<HTMLDivElement>(null);
+    const many = days.length > 1;
+    const fmt = (d: string, opts: Intl.DateTimeFormatOptions) =>
+        new Intl.DateTimeFormat(i18n.language, {
+            timeZone: 'UTC',
+            ...opts,
+        }).format(new Date(`${d}T12:00:00Z`));
+    const hourLabel = (h: number) =>
+        new Intl.DateTimeFormat(i18n.language, {
+            timeZone: 'UTC',
+            hour: 'numeric',
+        }).format(new Date(Date.UTC(2026, 0, 1, h)));
     const nowIso = new Date(now).toISOString();
-    const nowMinutes = minutesOfDay(nowIso, tz) - hours.start * 60;
+    const nowMin = minutesOfDay(nowIso, tz);
+    const columns = {
+        gridTemplateColumns: `3.25rem repeat(${days.length}, minmax(0, 1fr))`,
+    } satisfies CSSProperties;
+    const dayKey = days.join(',');
+
+    // Abre en la primera hora útil (y otra vez al cambiar de días a la vista).
+    useEffect(() => {
+        // Unos píxeles antes de la hora: así su etiqueta no queda cortada debajo de la fila de los días.
+        if (scroller.current) scroller.current.scrollTop = Math.max(0, scrollHour * HOUR_PX - 10);
+    }, [scrollHour, dayKey]);
 
     return (
-        <div className="igr:max-h-[70dvh] igr:overflow-auto igr:rounded-xl igr:border igr:bg-card" role="region" aria-label={t('agenda.calendar.grid')} tabIndex={0}>
-            <div className={cn(week && 'igr:min-w-[46rem]')}>
-                {week ? (
-                    <div className="igr:sticky igr:top-0 igr:z-20 igr:grid igr:border-b igr:bg-card" style={columns}>
-                        <span aria-hidden />
-                        {days.map((d) => {
-                            const n = (byDay[d] ?? []).length;
-                            return (
-                                <button
-                                    key={d}
-                                    type="button"
-                                    onClick={() => onOpenDay?.(d)}
-                                    aria-label={t('agenda.calendar.openDay', { day: fmtDay(d, { weekday: 'long', day: 'numeric', month: 'long' }) })}
-                                    className={cn(
-                                        'igr:flex igr:items-baseline igr:justify-center igr:gap-1.5 igr:border-l igr:py-2 igr:text-caption igr:font-medium igr:text-muted-foreground igr:hover:bg-accent igr:focus-visible:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-inset igr:focus-visible:ring-ring/40',
-                                        d === today && 'igr:text-primary',
-                                    )}
-                                >
-                                    <span className="igr:first-letter:uppercase">{fmtDay(d, { weekday: 'short' }).replace('.', '')}</span>
-                                    <span className={cn('igr:text-body igr:font-semibold igr:tabular-nums', d === today ? 'igr:text-primary' : 'igr:text-foreground')}>{fmtDay(d, { day: 'numeric' })}</span>
-                                    {n > 0 ? <span className="igr:rounded-full igr:bg-muted igr:px-1.5 igr:tabular-nums">{n}</span> : null}
-                                </button>
-                            );
-                        })}
-                    </div>
-                ) : null}
-                <div className="igr:grid" style={columns}>
-                    <div aria-hidden>
-                        {rows.map((h) => (
-                            <div key={h} className="igr:relative igr:pr-2 igr:text-right igr:text-caption igr:text-muted-foreground igr:tabular-nums" style={{ height: HOUR_PX }}>
-                                <span className="igr:relative igr:-top-2">{h === hours.start ? '' : hourLabel(h)}</span>
-                            </div>
-                        ))}
-                    </div>
-                    {days.map((d) => {
-                        const placed = placeDay(byDay[d] ?? [], tz, hours.start);
-                        const dayName = fmtDay(d, { weekday: 'long', day: 'numeric', month: 'long' });
-                        return (
-                            <div key={d} className="igr:relative igr:border-l" role="group" aria-label={dayName} data-day={d}>
-                                {rows.map((h) => {
-                                    const start = slotStartUtc(d, h, tz);
-                                    const open = canBook && Date.parse(start) + 3_600_000 > now;
-                                    const time = localTime(start, tz, i18n.language);
-                                    return open ? (
-                                        <button
-                                            key={h}
-                                            type="button"
-                                            onClick={() => onSlot(start)}
-                                            aria-label={t('agenda.calendar.newAt', { day: dayName, time })}
-                                            className="igr:group igr:flex igr:w-full igr:items-start igr:border-b igr:border-border/60 igr:px-1.5 igr:pt-1 igr:text-left igr:text-caption igr:text-transparent igr:hover:bg-accent/60 igr:hover:text-muted-foreground igr:focus-visible:bg-accent/60 igr:focus-visible:text-muted-foreground igr:focus-visible:outline-none"
-                                            style={{ height: HOUR_PX }}
-                                        >
-                                            <Plus aria-hidden className="igr:mr-0.5 igr:size-3.5" />
-                                            {time}
-                                        </button>
-                                    ) : (
-                                        <div key={h} className={cn('igr:border-b igr:border-border/60', Date.parse(start) + 3_600_000 <= now && 'igr:bg-muted/30')} style={{ height: HOUR_PX }} />
-                                    );
-                                })}
-                                {d === today && nowMinutes >= 0 && nowMinutes <= rows.length * 60 ? (
-                                    <div aria-hidden className="igr:pointer-events-none igr:absolute igr:inset-x-0 igr:z-10 igr:h-0.5 igr:bg-destructive/70" style={{ top: (nowMinutes / 60) * HOUR_PX }} />
-                                ) : null}
-                                {placed.map(({ appointment: a, top, height, lane, lanes }) => {
-                                    const staff = staffName(a.staff_id);
-                                    const who = a.contact ? (a.contact.name ?? a.contact.phone ?? a.contact.email) : null;
-                                    const label = [localTime(a.starts_at, tz, i18n.language), a.service?.name, who, staff ? t('agenda.calendar.with', { name: staff }) : null, t(`agenda.status.${a.status}`)]
-                                        .filter(Boolean)
-                                        .join(' · ');
-                                    const px = (height / 60) * HOUR_PX;
-                                    return (
-                                        <button
-                                            key={a.id}
-                                            type="button"
-                                            onClick={() => onOpen(a)}
-                                            aria-label={label}
-                                            data-testid={`appt-${a.id}`}
-                                            className={cn(
-                                                'igr:absolute igr:z-10 igr:overflow-hidden igr:rounded-md igr:border igr:border-l-4 igr:px-1.5 igr:py-0.5 igr:text-left igr:text-caption igr:shadow-xs igr:transition-shadow igr:hover:shadow-md igr:focus-visible:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring/50',
-                                                BLOCK[groupOf(a.status)],
-                                            )}
-                                            style={{ top: (top / 60) * HOUR_PX, height: Math.max(px - 2, 18), left: `calc(${(lane / lanes) * 100}% + 2px)`, width: `calc(${100 / lanes}% - 4px)` }}
-                                        >
-                                            <span className="igr:block igr:truncate igr:font-semibold igr:tabular-nums">
-                                                {localTime(a.starts_at, tz, i18n.language)}
-                                                {who ? <span className="igr:font-medium"> {who}</span> : null}
-                                            </span>
-                                            {px >= 36 ? <span className="igr:block igr:truncate igr:text-muted-foreground">{a.service?.name ?? '—'}</span> : null}
-                                        </button>
-                                    );
-                                })}
-                            </div>
-                        );
-                    })}
+        <div
+            ref={scroller}
+            className="igr:relative igr:h-full igr:min-h-0 igr:overflow-y-auto igr:overscroll-contain"
+            role="region"
+            aria-label={t('agenda.grid.label')}
+            tabIndex={0}
+        >
+            <div className={cn('igr:sticky igr:top-0 igr:z-10 igr:grid igr:border-b igr:bg-card', !header && 'igr:sr-only')} style={columns}>
+                <span aria-hidden />
+                {days.map((d) => {
+                    const isToday = d === today;
+                    const n = (byDay[d] ?? []).filter((a) => statusGroup(a.status) !== 'cancelled').length;
+                    const label = (
+                        <>
+                            <span className={cn('igr:text-caption igr:font-medium igr:uppercase igr:tracking-wide', isToday ? 'igr:text-primary' : 'igr:text-muted-foreground')}>
+                                {fmt(d, { weekday: 'short' }).replace('.', '')}
+                            </span>
+                            <span
+                                className={cn(
+                                    'igr:flex igr:size-7 igr:items-center igr:justify-center igr:rounded-full igr:text-body igr:font-semibold igr:tabular-nums',
+                                    isToday ? 'igr:bg-primary igr:text-primary-foreground' : 'igr:text-foreground',
+                                )}
+                            >
+                                {fmt(d, { day: 'numeric' })}
+                            </span>
+                        </>
+                    );
+                    const aria = `${fmt(d, { weekday: 'long', day: 'numeric', month: 'long' })}: ${n > 0 ? t('agenda.calendar.count', { count: n }) : t('agenda.calendar.free')}`;
+                    return many && onOpenDay ? (
+                        <button
+                            key={d}
+                            type="button"
+                            onClick={() => onOpenDay(d)}
+                            aria-label={aria}
+                            className="igr:flex igr:items-center igr:justify-center igr:gap-1.5 igr:border-l igr:py-1.5 igr:transition-colors igr:hover:bg-accent/60 igr:focus-visible:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring/40 igr:focus-visible:ring-inset"
+                        >
+                            {label}
+                        </button>
+                    ) : (
+                        <div key={d} className="igr:flex igr:items-center igr:gap-1.5 igr:border-l igr:px-3 igr:py-1.5" aria-label={aria}>
+                            {label}
+                        </div>
+                    );
+                })}
+            </div>
+            <div className="igr:relative igr:grid" style={{ ...columns, height: 24 * HOUR_PX }}>
+                <div className="igr:relative" aria-hidden>
+                    {HOURS.slice(1).map((h) => (
+                        <span
+                            key={h}
+                            className="igr:absolute igr:right-2 igr:-translate-y-1/2 igr:text-[11px] igr:whitespace-nowrap igr:text-muted-foreground igr:tabular-nums"
+                            style={{ top: h * HOUR_PX }}
+                        >
+                            {hourLabel(h)}
+                        </span>
+                    ))}
                 </div>
+                {days.map((d) => (
+                    <DayColumn
+                        key={d}
+                        date={d}
+                        items={byDay[d] ?? []}
+                        tz={tz}
+                        open={openRanges(rows, d, staffIds)}
+                        nowMin={d === today ? nowMin : null}
+                        past={d < today}
+                        canBook={canBook}
+                        colorOf={colorOf}
+                        staffName={staffName}
+                        dayLabel={fmt(d, {
+                            weekday: 'long',
+                            day: 'numeric',
+                            month: 'long',
+                        })}
+                        onSlot={onSlot}
+                        onOpen={onOpen}
+                        compact={days.length > 3}
+                    />
+                ))}
             </div>
         </div>
+    );
+}
+
+function DayColumn({
+    date,
+    items,
+    tz,
+    open,
+    nowMin,
+    past,
+    canBook,
+    colorOf,
+    staffName,
+    dayLabel,
+    onSlot,
+    onOpen,
+    compact,
+}: {
+    date: string;
+    items: Appointment[];
+    tz: string;
+    open: [number, number][];
+    nowMin: number | null;
+    past: boolean;
+    canBook: boolean;
+    colorOf: (a: Appointment) => string;
+    staffName: (id: string | null) => string | null;
+    dayLabel: string;
+    onSlot: (startUtc: string) => void;
+    onOpen: (a: Appointment) => void;
+    compact: boolean;
+}) {
+    const { t } = useTranslation();
+    const [hover, setHover] = useState<number | null>(null);
+    const placed = placeDay(items, tz);
+    // Lo cerrado: los huecos entre las franjas abiertas (sin franjas, el día entero).
+    const closed: [number, number][] = [];
+    let cursor = 0;
+    for (const [a, b] of open) {
+        if (a > cursor) closed.push([cursor, a]);
+        cursor = Math.max(cursor, b);
+    }
+    if (cursor < 24 * 60) closed.push([cursor, 24 * 60]);
+    const px = (min: number) => (min / 60) * HOUR_PX;
+
+    return (
+        <div
+            className="igr:relative igr:border-l"
+            style={{
+                backgroundImage: `repeating-linear-gradient(to bottom, transparent 0, transparent ${HOUR_PX - 1}px, var(--border) ${HOUR_PX - 1}px, var(--border) ${HOUR_PX}px)`,
+            }}
+            onMouseLeave={() => setHover(null)}
+        >
+            {closed.map(([a, b]) => (
+                <div key={a} aria-hidden className="igr:pointer-events-none igr:absolute igr:inset-x-0 igr:bg-muted/55" style={{ top: px(a), height: px(b - a) }} />
+            ))}
+            {canBook && !past
+                ? Array.from({ length: 24 }, (_, h) => h)
+                      // Las horas que ya pasaron hoy no se pueden tocar.
+                      .filter((h) => nowMin === null || (h + 1) * 60 > nowMin)
+                      .map((h) => (
+                      <button
+                          key={h}
+                          type="button"
+                          className="igr:absolute igr:inset-x-0 igr:block igr:cursor-pointer igr:focus-visible:z-10 igr:focus-visible:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring/50 igr:focus-visible:ring-inset"
+                          style={{ top: h * HOUR_PX, height: HOUR_PX }}
+                          aria-label={t('agenda.grid.newAt', {
+                              day: dayLabel,
+                              time: minutesToHhmm(h * 60),
+                          })}
+                          onMouseMove={(e) => {
+                              const m = h * 60 + clickMinutes(e.clientY - e.currentTarget.getBoundingClientRect().top);
+                              if (m !== hover) setHover(m);
+                          }}
+                          onClick={(e) => {
+                              const offset = e.detail === 0 ? 0 : e.clientY - e.currentTarget.getBoundingClientRect().top;
+                              onSlot(localToUtc(date, h * 60 + clickMinutes(offset), tz));
+                          }}
+                      />
+                  ))
+                : null}
+            {hover !== null && canBook ? (
+                <div
+                    aria-hidden
+                    className="igr:pointer-events-none igr:absolute igr:inset-x-1 igr:z-[1] igr:rounded-md igr:border igr:border-dashed igr:border-primary/50 igr:bg-primary/8 igr:px-1.5 igr:text-[11px] igr:font-medium igr:text-primary"
+                    style={{ top: px(hover), height: px(30) - 1 }}
+                >
+                    + {minutesToHhmm(hover)}
+                </div>
+            ) : null}
+            {placed.map((p) => (
+                <Block
+                    key={p.appointment.id}
+                    p={p}
+                    tz={tz}
+                    color={colorOf(p.appointment)}
+                    staff={staffName(p.appointment.staff_id)}
+                    past={past}
+                    compact={compact}
+                    onOpen={onOpen}
+                />
+            ))}
+            {nowMin !== null ? (
+                <div aria-hidden className="igr:pointer-events-none igr:absolute igr:inset-x-0 igr:z-[3] igr:h-0.5 igr:bg-destructive" style={{ top: px(nowMin) }}>
+                    <span className="igr:absolute igr:-top-[4px] igr:-left-[5px] igr:size-2.5 igr:rounded-full igr:bg-destructive" />
+                </div>
+            ) : null}
+        </div>
+    );
+}
+
+function Block({
+    p,
+    tz,
+    color,
+    staff,
+    past,
+    compact,
+    onOpen,
+}: {
+    p: PlacedAppointment;
+    tz: string;
+    color: string;
+    staff: string | null;
+    past: boolean;
+    compact: boolean;
+    onOpen: (a: Appointment) => void;
+}) {
+    const { t, i18n } = useTranslation();
+    const a = p.appointment;
+    const group = statusGroup(a.status);
+    const heightPx = Math.max(18, (p.height / 60) * HOUR_PX - 2);
+    // Dos líneas (nombre y hora) desde 45 minutos; tres (con el servicio) desde una hora y cuarto.
+    const tall = heightPx >= 32;
+    const name = a.contact?.name ?? a.contact?.phone ?? a.contact?.email ?? t('agenda.calendar.noContact');
+    const tint = group === 'pending' ? 8 : group === 'cancelled' || group === 'no_show' ? 6 : 18;
+    const style: CSSProperties = {
+        top: (p.top / 60) * HOUR_PX + 1,
+        height: heightPx,
+        left: `calc(${(p.lane / p.lanes) * 100}% + 2px)`,
+        width: `calc(${100 / p.lanes}% - 4px)`,
+        background: `color-mix(in srgb, ${color} ${tint}%, var(--card))`,
+        borderColor: `color-mix(in srgb, ${color} ${group === 'pending' ? 70 : 30}%, transparent)`,
+        borderLeftColor: color,
+    };
+    return (
+        <button
+            type="button"
+            onClick={() => onOpen(a)}
+            aria-label={`${a.service?.name ?? '—'} · ${name} · ${t(`agenda.status.${a.status}`)} · ${localTime(a.starts_at, tz, i18n.language)}`}
+            className={cn(
+                'igr:absolute igr:z-[2] igr:flex igr:flex-col igr:overflow-hidden igr:rounded-md igr:border igr:border-l-[3px] igr:px-1.5 igr:text-left igr:text-[12px]/4 igr:text-foreground igr:shadow-xs igr:transition-shadow igr:hover:z-[4] igr:hover:shadow-md igr:focus-visible:z-[4] igr:focus-visible:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring/60',
+                group === 'pending' && 'igr:border-dashed',
+                tall ? (heightPx >= 44 ? 'igr:py-1' : 'igr:py-px igr:text-[11.5px]/[14px]') : 'igr:justify-center',
+                (group === 'cancelled' || group === 'no_show') && 'igr:text-muted-foreground',
+                past && group !== 'completed' && 'igr:opacity-80',
+            )}
+            style={style}
+        >
+            {tall ? (
+                <>
+                    <span className="igr:flex igr:items-center igr:gap-1 igr:truncate igr:font-semibold">
+                        {group === 'completed' ? <Check className="igr:size-3 igr:shrink-0 igr:text-success" aria-hidden /> : null}
+                        {group === 'no_show' ? <UserX className="igr:size-3 igr:shrink-0" aria-hidden /> : null}
+                        <span className={cn('igr:truncate', group === 'cancelled' && 'igr:line-through')}>{name}</span>
+                    </span>
+                    <span className="igr:truncate igr:text-muted-foreground igr:tabular-nums">
+                        {compact ? clockTime(a.starts_at, tz, i18n.language) : `${clockTime(a.starts_at, tz, i18n.language)} – ${localTime(a.ends_at, tz, i18n.language)}`}
+                    </span>
+                    {heightPx >= 56 ? (
+                        <span className="igr:truncate igr:text-muted-foreground">
+                            {a.service?.name ?? '—'}
+                            {staff && !compact ? ` · ${staff}` : ''}
+                        </span>
+                    ) : null}
+                </>
+            ) : (
+                <span className="igr:truncate">
+                    <span className="igr:font-semibold igr:tabular-nums">{clockTime(a.starts_at, tz, i18n.language)}</span>{' '}
+                    <span className={cn(group === 'cancelled' && 'igr:line-through')}>{name}</span>
+                </span>
+            )}
+        </button>
     );
 }
