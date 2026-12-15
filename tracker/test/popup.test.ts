@@ -92,6 +92,23 @@ describe('popup que convierte (W2 y W4)', () => {
         expect((plain.querySelector('[role=dialog]') as HTMLElement).getAttribute('style')).not.toContain('--r:');
     });
 
+    it('ajustes finos (0.59.0, plugin 0.1.21): ancho, fondo, letra y título centrado salen de variables con el valor de siempre', async () => {
+        fakeTracker(true);
+        const vars = { '--w': '520px', '--wi': '820px', '--ov': 'transparent', '--ff': 'Georgia,serif', '--ta': 'center' };
+        const root = await open({ ...base, id: 'wg_10', design: { ...base.design, vars } });
+        const style = (root.querySelector('[role=dialog]') as HTMLElement).getAttribute('style') ?? '';
+        expect(style).toContain('--w:520px;--wi:820px;--ov:transparent;--ff:Georgia,serif;--ta:center;');
+        // `--ov` se lee en el fondo que envuelve al cuadro.
+        expect((root.querySelector('.bd') as HTMLElement).getAttribute('style')).toContain('--ov:transparent;');
+        const css = Array.from(root.querySelectorAll('style')).map((s) => s.textContent).join('');
+        expect(css).toContain('background:var(--ov,rgba(17,24,39,.55))');
+        expect(css).toContain('max-width:var(--w,440px)');
+        expect(css).toContain('max-width:var(--wi,720px)');
+        expect(css).toContain('font-family:var(--ff,inherit)');
+        expect(css).toContain('text-align:var(--ta,start)');
+        document.querySelector('[data-igr-w=popup]')?.remove();
+    });
+
     it('«No, gracias» cierra como la X: widget.closed y la frecuencia', async () => {
         const pushed = fakeTracker(true);
         const root = await open(base);

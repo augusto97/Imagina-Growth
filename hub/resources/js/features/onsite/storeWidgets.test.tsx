@@ -300,10 +300,10 @@ describe('conversión en la tienda: editor', () => {
         const patch = vi.spyOn(api, 'patch').mockResolvedValue(widgetOf('store_bar'));
         renderEditor(widgetOf('store_bar'), options({ conversion_widgets: { plugin: '0.1.18', old_sites: [{ id: 'site_2', name: 'Tienda vieja', plugin_version: '0.1.17' }] } }));
         expect(await screen.findByText('Necesita el plugin 0.1.18 o más nuevo')).toBeTruthy();
-        expect(screen.getByText('Tienda vieja (plugin 0.1.17)')).toBeTruthy();
+        expect(screen.getByText(/Tienda vieja \(plugin 0\.1\.17\)/)).toBeTruthy();
         expect(screen.queryByRole('tab', { name: 'Consentimiento' })).toBeNull();
         expect(screen.queryByRole('tab', { name: 'Regalo' })).toBeNull();
-        expect(screen.queryByText('Variantes A/B')).toBeNull();
+        expect(screen.queryByText('Probar otra versión')).toBeNull();
         expect(screen.queryByText('Datos que pide')).toBeNull();
 
         expect(screen.getByRole('radio', { name: /Envío gratis con progreso/ })).toHaveProperty('checked', true);
@@ -361,7 +361,7 @@ describe('conversión en la tienda: editor', () => {
         });
     });
 
-    it('la cuenta regresiva necesita la fecha de fin y lleva a Programación para ponerla', async () => {
+    it('la cuenta regresiva necesita la fecha de fin y lleva a Reglas (Fechas) para ponerla', async () => {
         const user = userEvent.setup();
         renderEditor(widgetOf('store_bar', { variants: [{ key: 'a', weight: 100, design: { position: 'top', theme: THEME }, content: { ...CONTENT.store_bar, mode: 'countdown', ...BAR_TEXTS.countdown } }] }));
         expect(await screen.findByText(/nunca se reinicia para cada visitante/)).toBeTruthy();
@@ -370,7 +370,7 @@ describe('conversión en la tienda: editor', () => {
         const preview = screen.getByRole('complementary', { name: 'Vista previa' });
         expect(within(preview).getByText('La promo termina en 2 d 03:15:20')).toBeTruthy();
         await user.click(screen.getByRole('button', { name: 'Poner la fecha de fin' }));
-        expect(screen.getByRole('tab', { name: 'Programación' }).getAttribute('aria-selected')).toBe('true');
+        expect(screen.getByRole('tab', { name: 'Reglas' }).getAttribute('aria-selected')).toBe('true');
         expect(screen.getByLabelText('Termina')).toBeTruthy();
     });
 
@@ -396,7 +396,7 @@ describe('conversión en la tienda: editor', () => {
         expect(within(bar).getByText('Lo quiero')).toBeTruthy();
         expect(within(bar).queryByText('$89.900')).toBeNull();
 
-        await user.click(screen.getByRole('tab', { name: 'Segmentación' }));
+        await user.click(screen.getByRole('tab', { name: 'Reglas' }));
         expect(await screen.findByText('Solo en la ficha del producto')).toBeTruthy();
         expect(screen.queryByText('Cuándo aparece')).toBeNull();
         expect(screen.queryByLabelText('Disparador')).toBeNull();
@@ -422,7 +422,7 @@ describe('conversión en la tienda: editor', () => {
         expect(within(card).getByText('Completa tu look')).toBeTruthy();
         expect(within(card).getAllByText('Sumar')).toHaveLength(2);
 
-        await user.click(screen.getByRole('tab', { name: 'Segmentación' }));
+        await user.click(screen.getByRole('tab', { name: 'Reglas' }));
         expect(await screen.findByText(/Nunca en la página del carrito ni en el pago/)).toBeTruthy();
         expect(screen.queryByRole('checkbox', { name: 'Carrito' })).toBeNull();
         expect(screen.getByRole('checkbox', { name: 'Producto' })).toBeTruthy();
@@ -459,7 +459,7 @@ describe('conversión en la tienda: editor', () => {
         const user = userEvent.setup();
         const patch = vi.spyOn(api, 'patch').mockResolvedValue(widgetOf('store_bar'));
         renderEditor(widgetOf('store_bar'));
-        await user.click(await screen.findByRole('tab', { name: 'Segmentación' }));
+        await user.click(await screen.findByRole('tab', { name: 'Reglas' }));
         const field = await screen.findByLabelText('Ciudades');
         expect(screen.getByText(/Add visitor location headers/)).toBeTruthy();
         fireEvent.change(field, { target: { value: 'Medellín\nmedellin\n Envigado ' } });
@@ -477,7 +477,7 @@ describe('conversión en la tienda: editor', () => {
     it('avisa cuando se escriben más de 30 ciudades', async () => {
         const user = userEvent.setup();
         renderEditor(widgetOf('popularity'));
-        await user.click(await screen.findByRole('tab', { name: 'Segmentación' }));
+        await user.click(await screen.findByRole('tab', { name: 'Reglas' }));
         const field = await screen.findByLabelText('Ciudades');
         fireEvent.change(field, { target: { value: Array.from({ length: 32 }, (_, i) => `Ciudad ${i}`).join('\n') } });
         expect(screen.getByText('Escribiste 32: se guardan solo las primeras 30.')).toBeTruthy();

@@ -94,6 +94,101 @@ final class WidgetSchema
         };
     }
 
+    /**
+     * Ajustes finos del diseño (0.59.0, modulos.md M12): `design.look` afina la forma del estilo elegido y suma tamaño,
+     * fondo, letra y alineación. Cada llave es opcional y solo se guarda si se cambió; sus valores salen de estas tablas,
+     * nunca de lo que escribe el cliente. Los de forma (`corners`, `button`, `shadow`, `stripe`, `caps`) los lee el plugin
+     * desde el 0.1.12 (`PluginRelease::STORE_WIDGETS_V3`); los de `LOOK_NEW` (`width`, `backdrop`, `font`, `align`), desde
+     * el 0.1.21 (`PluginRelease::WIDGET_LOOK`). Un plugin anterior ignora la variable y deja el valor de siempre.
+     */
+    public const LOOK = [
+        'button' => ['match', 'pill', 'square'],
+        'shadow' => ['none', 'soft', 'strong'],
+        'width' => ['narrow', 'normal', 'wide'],
+        'backdrop' => ['none', 'light', 'normal', 'dark'],
+        'font' => ['site', 'system', 'serif'],
+        'align' => ['start', 'center'],
+    ];
+
+    /** Los ajustes finos que necesitan el plugin 0.1.21 (`PluginRelease::WIDGET_LOOK`). */
+    public const LOOK_NEW = ['width', 'backdrop', 'font', 'align'];
+
+    /** Radio del cuadro en píxeles (`look.corners`). */
+    public const LOOK_CORNERS = ['min' => 0, 'max' => 32];
+
+    /**
+     * Las variables CSS del diseño: las del estilo (`styleVars`) y, encima, las de los ajustes finos (`look`). Con un
+     * estilo y sin ajustes, lo mismo que antes; sin estilo ni ajustes, nada (el contrato del clásico no cambia).
+     *
+     * @param  array<string, mixed>  $design
+     * @return array<string, string>
+     */
+    public static function lookVars(array $design): array
+    {
+        $vars = self::styleVars(is_string($design['style'] ?? null) ? $design['style'] : null);
+        $look = is_array($design['look'] ?? null) ? $design['look'] : [];
+        if (isset($look['corners']) && is_int($look['corners'])) {
+            $r = max(self::LOOK_CORNERS['min'], min(self::LOOK_CORNERS['max'], $look['corners']));
+            $vars['--r'] = $r === 0 ? '0' : $r.'px';
+            // Los campos siguen al cuadro sin pasar de 12 px; con el estilo redondeado ya eran píldora.
+            if (($vars['--ir'] ?? '') !== '999px') {
+                $vars['--ir'] = min($r, 12) === 0 ? '0' : min($r, 12).'px';
+            }
+        }
+        $button = $look['button'] ?? null;
+        if ($button === 'pill') {
+            $vars['--br'] = '999px';
+        } elseif ($button === 'square') {
+            $vars['--br'] = '0';
+        } elseif ($button === 'match') {
+            $r = isset($look['corners']) && is_int($look['corners']) ? min($look['corners'], 12) : 8;
+            $vars['--br'] = $r === 0 ? '0' : $r.'px';
+        }
+        $shadow = $look['shadow'] ?? null;
+        if ($shadow === 'none') {
+            $vars['--sh'] = 'none';
+        } elseif ($shadow === 'soft') {
+            $vars['--sh'] = '0 8px 24px rgba(0,0,0,.14)';
+        } elseif ($shadow === 'strong') {
+            $vars['--sh'] = '0 24px 64px rgba(0,0,0,.38)';
+        }
+        if (array_key_exists('stripe', $look) && is_bool($look['stripe'])) {
+            // Sin franja vuelve el borde de siempre (el formulario incrustado conserva su línea arriba).
+            if ($look['stripe']) {
+                $vars['--bt'] = '6px solid var(--a)';
+            } else {
+                unset($vars['--bt']);
+            }
+        }
+        if (array_key_exists('caps', $look) && is_bool($look['caps'])) {
+            $vars['--tt'] = $look['caps'] ? 'uppercase' : 'none';
+        }
+        $width = $look['width'] ?? null;
+        if ($width === 'narrow') {
+            $vars['--w'] = '380px';
+            $vars['--wi'] = '640px';
+        } elseif ($width === 'wide') {
+            $vars['--w'] = '520px';
+            $vars['--wi'] = '820px';
+        }
+        $vars += match ($look['backdrop'] ?? null) {
+            'none' => ['--ov' => 'transparent'],
+            'light' => ['--ov' => 'rgba(17,24,39,.3)'],
+            'dark' => ['--ov' => 'rgba(17,24,39,.78)'],
+            default => [],
+        };
+        $vars += match ($look['font'] ?? null) {
+            'system' => ['--ff' => 'system-ui,-apple-system,"Segoe UI",Roboto,sans-serif'],
+            'serif' => ['--ff' => 'Georgia,"Times New Roman",serif'],
+            default => [],
+        };
+        if (($look['align'] ?? null) === 'center') {
+            $vars['--ta'] = 'center';
+        }
+
+        return $vars;
+    }
+
     /** Popup al nivel de Privy (0.30.0, W4): los diálogos con «No, gracias», que cierra y respeta la frecuencia. */
     public const DECLINE_KINDS = ['popup', 'two_step', 'referral_welcome', 'spin_wheel', 'teaser'];
 

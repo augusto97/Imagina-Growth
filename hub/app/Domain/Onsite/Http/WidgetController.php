@@ -148,7 +148,13 @@ final class WidgetController
                 'image_kinds' => WidgetSchema::IMAGE_KINDS,
                 'plugin' => PluginRelease::STORE_WIDGETS_V3,
                 'old_sites' => self::chatSites($connected, fn (?string $v) => PluginRelease::older($v, PluginRelease::STORE_WIDGETS_V3)),
+                // Ajustes finos (0.59.0): el tamaño, el fondo, la letra y el título centrado llegan con el plugin 0.1.21.
+                'look_new' => WidgetSchema::LOOK_NEW,
+                'look_plugin' => PluginRelease::WIDGET_LOOK,
+                'look_old_sites' => self::chatSites($connected, fn (?string $v) => PluginRelease::older($v, PluginRelease::WIDGET_LOOK)),
             ],
+            // Días y horas (0.59.0): el horario de atención guardado del negocio para la opción «En tu horario de atención».
+            'business_hours' => BusinessHours::describe(BusinessHours::orDefault($ws)),
             // Botón de WhatsApp con contexto (0.30.0, W9): el horario que usa el saludo (null si no está guardado: va el de
             // fábrica), el color de la marca y los sitios con un plugin anterior al 0.1.10, que muestran el botón de antes.
             'wa_button' => [

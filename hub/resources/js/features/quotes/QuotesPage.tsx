@@ -113,76 +113,79 @@ export function QuotesPage() {
                 </>
             )}
 
-            <Card className="igr:mt-6">
-                <CardHeader>
-                    <CardTitle>{t('quotes.requests.title')}</CardTitle>
-                </CardHeader>
-                <CardContent>
-                    {requests.isPending ? (
-                        <Skeleton className="igr:h-32" />
-                    ) : requests.isError ? (
-                        <ErrorState error={requests.error} onRetry={() => void requests.refetch()} />
-                    ) : requests.data.data.length === 0 ? (
-                        <p className="igr:py-6 igr:text-center igr:text-support igr:text-muted-foreground">{t('quotes.requests.empty')}</p>
-                    ) : (
-                        <>
-                            <Table>
-                                <THead>
-                                    <TR>
-                                        <TH>{t('quotes.requests.when')}</TH>
-                                        <TH>{t('quotes.requests.contact')}</TH>
-                                        <TH>{t('quotes.requests.calculator')}</TH>
-                                        <TH className="igr:text-right">{t('quotes.requests.estimate')}</TH>
-                                    </TR>
-                                </THead>
-                                <TBody>
-                                    {requests.data.data.map((r) => (
-                                        <TR key={r.id}>
-                                            <TD className="igr:whitespace-nowrap igr:tabular-nums">
-                                                {new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(r.created_at))}
-                                            </TD>
-                                            <TD>
-                                                {r.contact ? (
-                                                    <Link to={`/w/${workspace.id}/contactos/${r.contact.id}`} className="igr:hover:underline">
-                                                        {r.contact.name ?? r.contact.phone ?? r.contact.email}
-                                                    </Link>
-                                                ) : (
-                                                    <span className="igr:text-muted-foreground">{t('quotes.requests.anonymous')}</span>
-                                                )}
-                                                {r.lead_id ? (
-                                                    <Link
-                                                        to={`/w/${workspace.id}/leads?lead=${r.lead_id}`}
-                                                        className="igr:ml-2 igr:rounded-full igr:focus-visible:ring-2 igr:focus-visible:ring-ring"
-                                                    >
-                                                        <Badge variant="brand">{t('quotes.requests.lead')}</Badge>
-                                                    </Link>
-                                                ) : null}
-                                            </TD>
-                                            <TD>{r.calculator}</TD>
-                                            <TD className="igr:text-right igr:tabular-nums">
-                                                {r.estimate_min && r.estimate_max ? formatRange(r.estimate_min, r.estimate_max, r.currency, i18n.language) : '—'}
-                                            </TD>
+            {/* Sin calculadoras no hay cotizaciones: la tarjeta vacía sobraba debajo del estado vacío (0.59.0). */}
+            {list.data?.data.length === 0 && requests.data?.data.length === 0 ? null : (
+                <Card className="igr:mt-6">
+                    <CardHeader>
+                        <CardTitle>{t('quotes.requests.title')}</CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                        {requests.isPending ? (
+                            <Skeleton className="igr:h-32" />
+                        ) : requests.isError ? (
+                            <ErrorState error={requests.error} onRetry={() => void requests.refetch()} />
+                        ) : requests.data.data.length === 0 ? (
+                            <p className="igr:py-6 igr:text-center igr:text-support igr:text-muted-foreground">{t('quotes.requests.empty')}</p>
+                        ) : (
+                            <>
+                                <Table>
+                                    <THead>
+                                        <TR>
+                                            <TH>{t('quotes.requests.when')}</TH>
+                                            <TH>{t('quotes.requests.contact')}</TH>
+                                            <TH>{t('quotes.requests.calculator')}</TH>
+                                            <TH className="igr:text-right">{t('quotes.requests.estimate')}</TH>
                                         </TR>
-                                    ))}
-                                </TBody>
-                            </Table>
-                            {requests.data.meta.last_page > 1 ? (
-                                <div className="igr:mt-3 igr:flex igr:items-center igr:justify-end igr:gap-2 igr:text-[13px]">
-                                    <Button size="sm" variant="outline" disabled={page <= 1} onClick={() => setPage(page - 1)}>
-                                        {t('quotes.requests.prev')}
-                                    </Button>
-                                    <span className="igr:tabular-nums">
-                                        {page} / {requests.data.meta.last_page}
-                                    </span>
-                                    <Button size="sm" variant="outline" disabled={page >= requests.data.meta.last_page} onClick={() => setPage(page + 1)}>
-                                        {t('quotes.requests.next')}
-                                    </Button>
-                                </div>
-                            ) : null}
-                        </>
-                    )}
-                </CardContent>
-            </Card>
+                                    </THead>
+                                    <TBody>
+                                        {requests.data.data.map((r) => (
+                                            <TR key={r.id}>
+                                                <TD className="igr:whitespace-nowrap igr:tabular-nums">
+                                                    {new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(r.created_at))}
+                                                </TD>
+                                                <TD>
+                                                    {r.contact ? (
+                                                        <Link to={`/w/${workspace.id}/contactos/${r.contact.id}`} className="igr:hover:underline">
+                                                            {r.contact.name ?? r.contact.phone ?? r.contact.email}
+                                                        </Link>
+                                                    ) : (
+                                                        <span className="igr:text-muted-foreground">{t('quotes.requests.anonymous')}</span>
+                                                    )}
+                                                    {r.lead_id ? (
+                                                        <Link
+                                                            to={`/w/${workspace.id}/leads?lead=${r.lead_id}`}
+                                                            className="igr:ml-2 igr:rounded-full igr:focus-visible:ring-2 igr:focus-visible:ring-ring"
+                                                        >
+                                                            <Badge variant="brand">{t('quotes.requests.lead')}</Badge>
+                                                        </Link>
+                                                    ) : null}
+                                                </TD>
+                                                <TD>{r.calculator}</TD>
+                                                <TD className="igr:text-right igr:tabular-nums">
+                                                    {r.estimate_min && r.estimate_max ? formatRange(r.estimate_min, r.estimate_max, r.currency, i18n.language) : '—'}
+                                                </TD>
+                                            </TR>
+                                        ))}
+                                    </TBody>
+                                </Table>
+                                {requests.data.meta.last_page > 1 ? (
+                                    <div className="igr:mt-3 igr:flex igr:items-center igr:justify-end igr:gap-2 igr:text-[13px]">
+                                        <Button size="sm" variant="outline" disabled={page <= 1} onClick={() => setPage(page - 1)}>
+                                            {t('quotes.requests.prev')}
+                                        </Button>
+                                        <span className="igr:tabular-nums">
+                                            {page} / {requests.data.meta.last_page}
+                                        </span>
+                                        <Button size="sm" variant="outline" disabled={page >= requests.data.meta.last_page} onClick={() => setPage(page + 1)}>
+                                            {t('quotes.requests.next')}
+                                        </Button>
+                                    </div>
+                                ) : null}
+                            </>
+                        )}
+                    </CardContent>
+                </Card>
+            )}
         </>
     );
 }

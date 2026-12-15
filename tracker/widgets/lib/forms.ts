@@ -7,9 +7,9 @@ import { copyButton, h, loc, overlayHost, shadow, uid } from './dom';
 import type { ConsentText, Coupon, Ctx, Design, Field, Live, Res, Step, SubmitResult } from './types';
 
 export const FORM_CSS =
-    '.bd{position:fixed;inset:0;z-index:2147483000;background:rgba(17,24,39,.55);display:flex;align-items:center;justify-content:center;padding:16px}' +
-    '.dl,.in{position:relative;background:var(--b);color:var(--t);border-radius:var(--r,14px);padding:24px}' +
-    '.dl{width:100%;max-width:440px;max-height:calc(100vh - 32px);overflow:auto;box-shadow:var(--sh,0 20px 50px rgba(0,0,0,.3));border-top:var(--bt,0)}.dl:focus{outline:0}' +
+    '.bd{position:fixed;inset:0;z-index:2147483000;background:var(--ov,rgba(17,24,39,.55));display:flex;align-items:center;justify-content:center;padding:16px}' +
+    '.dl,.in{position:relative;background:var(--b);color:var(--t);border-radius:var(--r,14px);padding:24px;font-family:var(--ff,inherit)}h2,h2+p{text-align:var(--ta,start)}' +
+    '.dl{width:100%;max-width:var(--w,440px);max-height:calc(100vh - 32px);overflow:auto;box-shadow:var(--sh,0 20px 50px rgba(0,0,0,.3));border-top:var(--bt,0)}.dl:focus{outline:0}' +
     '.fs{padding:0}.fs .dl{max-width:none;max-height:none;height:100%;border-radius:0;display:flex;flex-direction:column;justify-content:center;align-items:center}.fs .dl>*{width:100%;max-width:480px}' +
     '.cn{position:fixed;right:16px;bottom:16px;z-index:2147483000;width:calc(100% - 32px);max-width:360px}.cn .dl{padding:20px}' +
     '.in{border:1px solid #e5e7eb;border-top:var(--bt,1px solid #e5e7eb)}.f input{border-radius:var(--ir,8px)}.x{position:absolute;top:6px;right:6px;z-index:2;background:var(--b);border:0;border-radius:999px;color:var(--t);font-size:24px;line-height:1;padding:6px 10px}' +
@@ -20,7 +20,7 @@ export const FORM_CSS =
     '.dl .ac{position:sticky;bottom:-1px;z-index:1;background:var(--b);padding:8px 0 2px}.dl .ac [type=submit],.in .ac [type=submit]{flex:1 1 100%;padding:12px 16px;font-size:16px;font-weight:var(--fw,700);border-radius:var(--br,8px);text-transform:var(--tt,none)}' +
     // La imagen arriba (`image_top`), al lado en el diálogo del escritorio (`image_left`) y pequeña arriba en el celular; en una pantalla baja no va.
     '.im{display:block;width:100%;max-height:220px;object-fit:cover;border-radius:8px;margin:0 0 12px}' +
-    '.dl.il{display:grid;grid-template-columns:2fr 3fr;max-width:720px;padding:0}.il>.im{height:100%;max-height:none;margin:0;border-radius:var(--r,14px) 0 0 var(--r,14px)}.bdy{padding:24px;min-width:0}' +
+    '.dl.il{display:grid;grid-template-columns:2fr 3fr;max-width:var(--wi,720px);padding:0}.il>.im{height:100%;max-height:none;margin:0;border-radius:var(--r,14px) 0 0 var(--r,14px)}.bdy{padding:24px;min-width:0}' +
     '@media (max-height:560px){.im{display:none}}' +
     // Celular: hoja que sube desde abajo, sin tapar la barra del sistema.
     '@media (max-width:600px){.bd:not(.fs){align-items:flex-end;padding:0}.bd:not(.fs) .dl,.cn .dl{max-width:none;max-height:92dvh;border-radius:18px 18px 0 0;padding-bottom:calc(24px + env(safe-area-inset-bottom))}' +
@@ -83,7 +83,8 @@ export function frame(live: Live, x: Ctx, layout: string, slot: HTMLElement | nu
         box.append(closer());
     } else {
         box = h('div', { class: 'dl', role: 'dialog', 'aria-modal': modal ? 'true' : 'false', 'aria-labelledby': title, tabindex: '-1', style: vars });
-        const wrap = modal ? h('div', { class: 'bd' + (layout === 'fullscreen' ? ' fs' : '') }, box) : h('div', { class: 'cn' }, box);
+        // El fondo oscuro también lleva las variables: `--ov` (0.59.0) se lee en `.bd`, que envuelve al cuadro.
+        const wrap = modal ? h('div', { class: 'bd' + (layout === 'fullscreen' ? ' fs' : ''), style: vars }, box) : h('div', { class: 'cn' }, box);
         if (modal) wrap.addEventListener('click', (e) => e.target === wrap && f.close());
         root.append(wrap);
         box.append(closer());
