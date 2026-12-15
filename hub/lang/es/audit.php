@@ -303,6 +303,7 @@ return [
         'connection.whatsapp_cancelled' => 'Canceló la conexión de WhatsApp con Meta',
         'connection.whatsapp_failed' => 'La conexión de WhatsApp con Meta falló',
         'connection.meta_data_deleted' => 'Meta pidió borrar los datos de quien conectó la cuenta y se borraron',
+        'connection.ga4_data_acknowledged' => 'Aceptó el aviso de recopilación de datos de Google Analytics',
         'measurement.destination_created' => 'Conectó un destino de anuncios',
         'measurement.destination_connected' => 'Conectó una cuenta de anuncios',
         'measurement.destination_updated' => 'Cambió un destino de anuncios',
