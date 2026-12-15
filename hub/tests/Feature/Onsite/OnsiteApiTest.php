@@ -30,6 +30,13 @@ it('crea cada tipo de widget con valores por defecto listos para activar', funct
 
             continue;
         }
+        if ($kind === 'store_bar') {
+            // 0.55.0: la barra no inventa desde cuánto es gratis el envío; sin ese valor no se activa.
+            $this->actingAs($this->owner)->postJson("{$this->base}/widgets/{$w['id']}/activate")->assertUnprocessable()->assertJsonValidationErrors('content.amount');
+            $variant = $w['variants'][0];
+            $variant['content'] = ['mode' => 'free_shipping', 'amount' => '150000'] + $variant['content'];
+            $this->actingAs($this->owner)->patchJson("{$this->base}/widgets/{$w['id']}", ['variants' => [$variant]])->assertOk();
+        }
         $this->actingAs($this->owner)->postJson("{$this->base}/widgets/{$w['id']}/activate")->assertOk()->assertJsonPath('status', 'active')->assertJsonPath('live', true);
     }
     $quiz = collect($this->actingAs($this->owner)->getJson("{$this->base}/widgets?status=active")->json('data'))->firstWhere('kind', 'quiz');
