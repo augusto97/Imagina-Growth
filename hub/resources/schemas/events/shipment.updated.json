@@ -1,0 +1,110 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://growth.imagina.cloud/schemas/events/shipment.updated.json",
+  "title": "shipment.updated",
+  "description": "Esquema de `properties` del evento shipment.updated (docs/eventos.md §4.2, v13): un pedido recibió una guía o cambió su estado en un plugin de seguimiento.",
+  "type": "object",
+  "required": [
+    "order_id",
+    "tracking_number",
+    "status",
+    "source"
+  ],
+  "properties": {
+    "order_id": {
+      "$ref": "_defs.json#/$defs/external_id"
+    },
+    "number": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 64,
+      "description": "número visible del pedido"
+    },
+    "tracking_number": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+    },
+    "carrier": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 100
+    },
+    "tracking_url": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 2048,
+      "pattern": "^https?://"
+    },
+    "status": {
+      "enum": [
+        "shipped",
+        "in_transit",
+        "out_for_delivery",
+        "delivered",
+        "exception",
+        "returned"
+      ]
+    },
+    "detail": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 200,
+      "description": "el estado original cuando no coincide (p. ej. available_for_pickup)"
+    },
+    "source": {
+      "type": "string",
+      "maxLength": 40,
+      "description": "wc_shipment_tracking, aftership, yith, generic o filter"
+    }
+  },
+  "additionalProperties": false,
+  "examples": [
+    {
+      "order_id": "1234",
+      "number": "1234",
+      "tracking_number": "123456789",
+      "carrier": "Servientrega",
+      "tracking_url": "https://www.servientrega.com/wps/portal/rastreo-envio/detalle?id=123456789",
+      "status": "shipped",
+      "detail": null,
+      "source": "wc_shipment_tracking"
+    },
+    {
+      "order_id": "1234",
+      "tracking_number": "AF1",
+      "status": "exception",
+      "detail": "available_for_pickup",
+      "source": "filter"
+    }
+  ],
+  "x-invalid-examples": [
+    {
+      "order_id": "1234",
+      "tracking_number": "123",
+      "status": "enviado",
+      "source": "generic"
+    },
+    {
+      "order_id": "1234",
+      "tracking_number": "",
+      "status": "shipped",
+      "source": "generic"
+    },
+    {
+      "order_id": "1234",
+      "tracking_number": "123",
+      "status": "shipped",
+      "source": "generic",
+      "tracking_url": "javascript:alert(1)"
+    }
+  ]
+}

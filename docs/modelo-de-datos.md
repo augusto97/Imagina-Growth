@@ -595,6 +595,30 @@ Migración `2027_04_13_480100_create_order_actions` (`modulos.md` M11 «Pedidos 
 
 Sin migración: `workspaces.settings.orders` guarda `{prepay: {enabled, discount_type: percent|fixed|none, discount_value, hours}, cod_cancel}` (`OrderActions::DEFAULTS`). `conversation_events` suma `order_action` (`{action, kind, status, number, reason?}`). La exportación de una persona incluye sus `order_actions` sin el `payload`; borrarla las borra y fusionar contactos las pasa al que queda.
 
+### Envíos (0.49.0)
+
+Migración `2027_04_20_490100_create_order_shipments` (`modulos.md` M11 «Envíos»). El modelo usa `BelongsToWorkspace`.
+
+`order_shipments` (prefijo `shp`): el envío de un pedido, con lo que mandó la tienda (`shipment.updated`) o el estado del pedido.
+
+| Columna | Tipo | Para qué |
+|---|---|---|
+| `id` | char 26 | `shp_…` |
+| `workspace_id`, `site_id` | char 26 (`site_id` null) | — |
+| `order_id` | char 26, null | El pedido. Null mientras la guía no se une a su pedido (llegó antes que el pedido). Índice `order_shipments_ws_order_idx` |
+| `order_external_id`, `order_number` | varchar 64, null | El ID del pedido en el sitio y su número visible |
+| `contact_id` | char 26, null | La persona del pedido. Índice `order_shipments_ws_contact_idx` |
+| `carrier`, `tracking_number`, `tracking_url` | varchar 100, 100 y 2048, null | La transportadora, la guía y su enlace (http o https) |
+| `tracking_key` | varchar 100, null | La guía en mayúsculas y sin espacios, para encontrarla. Índice `order_shipments_ws_tracking_idx` |
+| `status` | varchar 20 | `created`, `shipped`, `in_transit`, `out_for_delivery`, `delivered`, `exception`, `returned` o `canceled`. Nunca retrocede en el camino `created` → `delivered`; `exception`, `returned` y `canceled` pueden llegar en cualquier momento. Índice `order_shipments_ws_status_idx` (con `updated_at`) |
+| `status_detail` | varchar 200, null | El estado original cuando no coincide |
+| `source` | varchar 12 | `store` (el plugin de seguimiento) o `status` (el estado del pedido) |
+| `events` | text, null, **cifrado** | Los movimientos `[{status, detail, at, source}]`, hasta 30 |
+| `notified` | json, null | `{estado: hora}`: los estados que ya dispararon `shipment.status_changed` (uno por estado) |
+| `last_event_at`, `shipped_at`, `delivered_at` | timestamp, null | — |
+
+Sin migración: `workspaces.settings.shipping` guarda `{completed_means: none|shipped|delivered}` (`ShippingSettings`): qué significa «Completado» en la tienda. La exportación de una persona incluye sus envíos sin los movimientos; borrarla borra sus envíos y fusionar contactos los pasa al que queda.
+
 ### Atención medible (0.47.0)
 
 Migración `2027_04_06_470100_add_attention_tracking` (`modulos.md` M11 «Atención medible»). Sin datos personales.

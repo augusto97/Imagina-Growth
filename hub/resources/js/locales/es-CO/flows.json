@@ -604,6 +604,7 @@
             "cta_clicked": "Hizo clic en un botón del sitio",
             "subscription_created": "Nueva suscripción",
             "subscription_renewal_failed": "Falló la renovación",
+            "shipment_status_changed": "Cambió el estado de su envío",
             "appointment_booked": "Agendó una cita",
             "appointment_confirmed": "Confirmó su cita",
             "appointment_rescheduled": "Reprogramó su cita",
@@ -909,6 +910,10 @@
             "wa_delivery_check": "Pedido · ¿llegó bien?",
             "wa_first_purchase_anniversary": "Aniversario · un detalle",
             "wa_renewal_failed": "Suscripción · el cobro no pasó",
+            "wa_shipment_shipped": "Envío · despachado",
+            "wa_shipment_out_for_delivery": "Envío · en reparto",
+            "wa_shipment_delivered": "Envío · entregado",
+            "wa_shipment_exception": "Envío · con novedad",
             "welcome_1": "Bienvenida · regalo inmediato",
             "welcome_2": "Bienvenida · nuestra historia",
             "welcome_3": "Bienvenida · más vendidos",
@@ -959,7 +964,8 @@
             "cross_sell": "Venta cruzada · lo que combina",
             "delivery_check": "Pedido · ¿llegó bien? (correo)",
             "first_purchase_anniversary": "Aniversario · un detalle (correo)",
-            "renewal_failed": "Suscripción · el cobro no pasó (correo)"
+            "renewal_failed": "Suscripción · el cobro no pasó (correo)",
+            "shipment_update": "Envío · cómo va (correo)"
         },
         "description_services": "Mensajes que salen solos: responden al instante a cada contacto, hacen seguimiento y recuerdan las citas, respetando el consentimiento y el horario legal.",
         "descriptionPlaceholder": "Ej.: Agradece la segunda compra y regala puntos.",

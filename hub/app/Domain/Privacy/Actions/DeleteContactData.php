@@ -149,6 +149,8 @@ final class DeleteContactData
             $counts['call_permission_requests'] = $ws('call_permission_requests')->whereIn('contact_id', $ids)->delete();
             // Pedidos desde el chat (0.48.0): las preguntas y respuestas (la dirección nueva va cifrada).
             $counts['order_actions'] = $ws('order_actions')->whereIn('contact_id', $ids)->delete();
+            // Envíos (0.49.0): la guía, la historia (con la ciudad de cada paso) y los avisos.
+            $counts['order_shipments'] = $ws('order_shipments')->whereIn('contact_id', $ids)->delete();
             // Tableros (0.43.0): sus tarjetas (en qué columna estaba); el tablero queda.
             $counts['board_cards'] = $ws('contact_board_cards')->whereIn('contact_id', $ids)->delete();
             $counts['messages'] = $ws('messages')->whereIn('contact_id', $ids)->delete();

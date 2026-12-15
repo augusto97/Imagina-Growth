@@ -120,6 +120,13 @@ final class PluginRelease
      */
     public const ORDER_ACTIONS = '0.1.16';
 
+    /**
+     * Envíos (hub 0.49.0): el evento `shipment.updated` con la guía y el estado que dejan los plugins de seguimiento de
+     * la tienda (Shipment Tracking, Advanced Shipment Tracking, AfterShip y YITH) y el seguimiento en `order.lookup`. Con
+     * un plugin anterior solo cuenta el estado del pedido.
+     */
+    public const SHIPMENTS = '0.1.17';
+
     /** ¿`$version` es más vieja que `$than`? Una versión desconocida (null) cuenta como vieja. */
     public static function older(?string $version, string $than): bool
     {

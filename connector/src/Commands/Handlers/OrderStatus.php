@@ -15,6 +15,7 @@ use ImaginaGrowth\Connector\Commands\CommandError;
 use ImaginaGrowth\Connector\Support\Dates;
 use ImaginaGrowth\Connector\Support\Money;
 use ImaginaGrowth\Connector\Support\Phone;
+use ImaginaGrowth\Connector\Support\Shipping;
 
 /**
  * Estado de un pedido por número + correo o teléfono que coincida. Si el pedido no
@@ -111,23 +112,21 @@ final class OrderStatus implements Command {
 	}
 
 	/**
-	 * Guías de envío del plugin WooCommerce Shipment Tracking, si existe.
+	 * Guías de envío del pedido, de cualquiera de los plugins de seguimiento que lee `Shipping::trackings()` (0.1.17;
+	 * antes, solo WooCommerce Shipment Tracking). `provider`, `number` y `url` como antes, más `status`.
 	 *
 	 * @param \WC_Order $order Pedido.
 	 * @return list<array<string, string>>
 	 */
 	private static function tracking( \WC_Order $order ): array {
-		$items = $order->get_meta( '_wc_shipment_tracking_items', true );
-		$out   = array();
-		foreach ( is_array( $items ) ? array_slice( $items, 0, 5 ) : array() as $item ) {
-			if ( ! is_array( $item ) || empty( $item['tracking_number'] ) ) {
-				continue;
-			}
+		$out = array();
+		foreach ( Shipping::trackings( $order ) as $item ) {
 			$out[] = array_filter(
 				array(
-					'provider' => mb_substr( (string) ( $item['tracking_provider'] ?? $item['custom_tracking_provider'] ?? '' ), 0, 100 ),
-					'number'   => mb_substr( (string) $item['tracking_number'], 0, 100 ),
-					'url'      => esc_url_raw( (string) ( $item['custom_tracking_link'] ?? '' ) ),
+					'provider' => $item['carrier'],
+					'number'   => $item['number'],
+					'url'      => $item['url'],
+					'status'   => $item['status'],
 				),
 				static fn( string $v ): bool => '' !== $v
 			);

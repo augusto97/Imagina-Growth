@@ -2702,6 +2702,140 @@
       }
     },
     {
+      "key": "wa_shipment_shipped",
+      "name": "Envío · despachado",
+      "flow": 37,
+      "channel": "whatsapp",
+      "category": "utility",
+      "description": "Flujo 37: el pedido salió, con la transportadora, la guía y el enlace para seguirlo (utilidad: estado de su pedido).",
+      "verticals": [
+        "store"
+      ],
+      "whatsapp": {
+        "name": "igr_shipment_shipped",
+        "buttons": [
+          {
+            "type": "URL",
+            "text": "Ver mi envío",
+            "tracked": true,
+            "value": "{{ envio.url | default: tienda.url }}"
+          }
+        ]
+      },
+      "copy": {
+        "default": {
+          "text": "Hola {{ contacto.nombre | default: 'hola' }}, tu pedido #{{ pedido.numero | default: 'reciente' }} de {{ tienda.nombre }} ya va en camino con {{ envio.transportadora | default: 'la transportadora' }}. Tu guía es {{ envio.guia | default: 'la del enlace' }}. Puedes seguirlo con el botón de abajo."
+        }
+      }
+    },
+    {
+      "key": "wa_shipment_out_for_delivery",
+      "name": "Envío · en reparto",
+      "flow": 37,
+      "channel": "whatsapp",
+      "category": "utility",
+      "description": "Flujo 37: el pedido salió a reparto hoy (utilidad: estado de su pedido).",
+      "verticals": [
+        "store"
+      ],
+      "whatsapp": {
+        "name": "igr_shipment_out_for_delivery",
+        "buttons": [
+          {
+            "type": "URL",
+            "text": "Ver mi envío",
+            "tracked": true,
+            "value": "{{ envio.url | default: tienda.url }}"
+          }
+        ]
+      },
+      "copy": {
+        "default": {
+          "text": "Hola {{ contacto.nombre | default: 'hola' }}, tu pedido #{{ pedido.numero | default: 'reciente' }} de {{ tienda.nombre }} salió hoy a reparto con {{ envio.transportadora | default: 'la transportadora' }}. Si no vas a estar para recibirlo, respóndenos por aquí y te ayudamos."
+        }
+      }
+    },
+    {
+      "key": "wa_shipment_delivered",
+      "name": "Envío · entregado",
+      "flow": 37,
+      "channel": "whatsapp",
+      "category": "utility",
+      "description": "Flujo 37: la transportadora reporta el pedido como entregado (utilidad: estado de su pedido).",
+      "verticals": [
+        "store"
+      ],
+      "whatsapp": {
+        "name": "igr_shipment_delivered",
+        "buttons": [
+          {
+            "type": "URL",
+            "text": "Ver mi envío",
+            "tracked": true,
+            "value": "{{ envio.url | default: tienda.url }}"
+          }
+        ]
+      },
+      "copy": {
+        "default": {
+          "text": "Hola {{ contacto.nombre | default: 'hola' }}, la transportadora reporta tu pedido #{{ pedido.numero | default: 'reciente' }} de {{ tienda.nombre }} como entregado. Si no lo recibiste o algo llegó mal, respóndenos por aquí y lo resolvemos."
+        }
+      }
+    },
+    {
+      "key": "wa_shipment_exception",
+      "name": "Envío · con novedad",
+      "flow": 37,
+      "channel": "whatsapp",
+      "category": "utility",
+      "description": "Flujo 37: la transportadora reporta una novedad con la entrega (utilidad: estado de su pedido).",
+      "verticals": [
+        "store"
+      ],
+      "whatsapp": {
+        "name": "igr_shipment_exception",
+        "buttons": [
+          {
+            "type": "URL",
+            "text": "Ver mi envío",
+            "tracked": true,
+            "value": "{{ envio.url | default: tienda.url }}"
+          }
+        ]
+      },
+      "copy": {
+        "default": {
+          "text": "Hola {{ contacto.nombre | default: 'hola' }}, la transportadora reporta una novedad con tu pedido #{{ pedido.numero | default: 'reciente' }} de {{ tienda.nombre }}: {{ envio.novedad | default: 'no pudo hacer la entrega' }}. Ya lo estamos revisando; si quieres, respóndenos por aquí."
+        }
+      }
+    },
+    {
+      "key": "shipment_update",
+      "name": "Envío · cómo va (correo)",
+      "flow": 37,
+      "channel": "email",
+      "category": "utility",
+      "description": "Flujo 37: el estado del envío del pedido con el enlace para seguirlo (utilidad).",
+      "verticals": [
+        "store"
+      ],
+      "blocks": [
+        "hero",
+        "button",
+        "whatsapp"
+      ],
+      "copy": {
+        "default": {
+          "subject": "Tu pedido #{{ pedido.numero | default: 'reciente' }}: {{ envio.estado | default: 'novedades del envío' }}",
+          "preheader": "Míralo en la página del envío.",
+          "headline": "{{ envio.estado | default: 'Novedades de tu envío' }}",
+          "intro": "{{ contacto.nombre | default: 'Hola' }}, tu pedido #{{ pedido.numero | default: 'reciente' }} va con {{ envio.transportadora | default: 'la transportadora' }}. Guía: {{ envio.guia | default: 'en la página del envío' }}. {{ envio.novedad }}",
+          "cta": "Ver mi envío",
+          "cta_url": "{{ envio.url | default: tienda.url }}"
+        }
+      }
+    },
+    {
       "key": "sms_abandoned_cart",
       "name": "SMS · carrito abandonado",
       "flow": 2,

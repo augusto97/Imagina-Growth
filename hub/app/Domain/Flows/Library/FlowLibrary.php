@@ -41,6 +41,8 @@ final class FlowLibrary
         'wa_delivery_check', 'wa_first_purchase_anniversary',
         // Flujo 36 (0.48.0).
         'wa_renewal_failed',
+        // Flujo 37 (0.49.0).
+        'wa_shipment_shipped', 'wa_shipment_out_for_delivery', 'wa_shipment_delivered', 'wa_shipment_exception',
     ];
 
     /** Plantillas de correo de la biblioteca de M08 (TemplateLibrary) que usan los flujos listos. */
@@ -58,6 +60,8 @@ final class FlowLibrary
         'lost_lead_revival', 'new_client_welcome', 'services_reactivation', 'cross_sell', 'delivery_check', 'first_purchase_anniversary',
         // Flujo 36 (0.48.0).
         'renewal_failed',
+        // Flujo 37 (0.49.0).
+        'shipment_update',
     ];
 
     /** Todas las claves de plantilla que usan los flujos listos. */
@@ -107,6 +111,7 @@ final class FlowLibrary
             self::deliveryCheck(),
             self::firstPurchaseAnniversary(),
             self::renewalFailed(),
+            self::shipmentUpdates(),
         ];
     }
 
@@ -931,6 +936,41 @@ final class FlowLibrary
         return self::flow(36, 'renewal_failed', 'Cobro de la suscripción que falló', 'WooCommerce Subscriptions no pudo cobrar la renovación: el enlace para pagarla a la hora y, si a los 2 días no paga, un aviso al dueño.',
             ['type' => 'event', 'event' => 'subscription.renewal_failed', 'filters' => []],
             ['event' => 'subscription.renewed'], ['mode' => 'always'], $g, 5);
+    }
+
+    /**
+     * 37 Avisos del envío (0.49.0): cada etapa que se avisa (`shipment.status_changed`, una vez por envío y etapa:
+     * `Commerce\Shipping\RecordShipment`) manda su WhatsApp con el enlace a la página del envío o, si no sale, el
+     * correo; una novedad además avisa al dueño. De utilidad: el estado de su propio pedido, sin oferta.
+     *
+     * @return array<string, mixed>
+     */
+    private static function shipmentUpdates(): array
+    {
+        $reason = 'Avisa en qué va el envío de un pedido que la persona hizo (despachado, en reparto, entregado o con novedad): estado de su transacción, sin oferta (Ley 2300, art. 8).';
+        $is = fn (string $status): array => ['mode' => 'context', 'path' => 'props.status', 'operator' => 'eq', 'value' => $status];
+        $wa = fn (string $key): array => ['template_key' => $key, 'kind' => 'utility', 'reclassify_reason' => $reason];
+        $g = (new LibraryGraph)
+            ->node('is_delivered', 'condition', $is('delivered'))
+            ->node('is_out', 'condition', $is('out_for_delivery'))
+            ->node('is_exception', 'condition', $is('exception'))
+            ->node('wa_delivered', 'send_whatsapp', $wa('wa_shipment_delivered'))
+            ->node('wa_out', 'send_whatsapp', $wa('wa_shipment_out_for_delivery'))
+            ->node('wa_exception', 'send_whatsapp', $wa('wa_shipment_exception'))
+            ->node('wa_shipped', 'send_whatsapp', $wa('wa_shipment_shipped'))
+            ->node('mail', 'send_email', ['template_key' => 'shipment_update', 'kind' => 'utility', 'reclassify_reason' => $reason])
+            ->node('mail_exception', 'send_email', ['template_key' => 'shipment_update', 'kind' => 'utility', 'reclassify_reason' => $reason])
+            ->node('team', 'notify_team', ['channel' => 'email', 'to_owners' => true, 'message' => 'Un envío tiene una novedad con la transportadora. Revisa la guía y escríbele al cliente si hace falta.', 'template_key' => 'team_alert'])
+            ->chain('trigger', 'is_delivered')
+            ->edge('is_delivered', 'wa_delivered', 'yes')->edge('is_delivered', 'is_out', 'no')
+            ->edge('is_out', 'wa_out', 'yes')->edge('is_out', 'is_exception', 'no')
+            ->edge('is_exception', 'wa_exception', 'yes')->edge('is_exception', 'wa_shipped', 'no')
+            ->edge('wa_delivered', 'mail', 'failed')->edge('wa_out', 'mail', 'failed')->edge('wa_shipped', 'mail', 'failed')
+            ->edge('wa_exception', 'mail_exception', 'failed')->edge('wa_exception', 'team')->edge('mail_exception', 'team');
+
+        return self::flow(37, 'shipment_updates', 'Avisos del envío', 'Cuando el pedido sale, va en reparto, se entrega o tiene una novedad: un WhatsApp con el enlace para seguirlo (o un correo). Con una novedad, también avisa al dueño.',
+            ['type' => 'event', 'event' => 'shipment.status_changed', 'filters' => []],
+            null, ['mode' => 'always'], $g, 5);
     }
 
     /**

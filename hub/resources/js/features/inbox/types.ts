@@ -8,6 +8,7 @@ import type { LeadQualification } from '@/features/leads/qualification';
 import type { Brief, Stage, Temperature } from '@/features/leads/types';
 import type { CallStats } from './calls/stats';
 import type { OrderActionsOfOrder } from './orderActions';
+import type { ShipmentFacts } from './shipment';
 
 export type ConversationStatus = 'open' | 'pending' | 'closed';
 export type AiMode = 'off' | 'assist' | 'auto';
@@ -535,6 +536,8 @@ export interface ContactPanelData {
         /** Pedidos desde el chat (0.48.0): por qué no se puede cada acción (null = se puede) y la pregunta que espera al cliente. */
         actions?: OrderActionsOfOrder['actions'];
         open_action?: OrderActionsOfOrder['open_action'];
+        /** Envíos (0.49.0): el último envío del pedido, si hay. */
+        shipment?: ShipmentFacts | null;
     }[];
     cart: {
         status: string;

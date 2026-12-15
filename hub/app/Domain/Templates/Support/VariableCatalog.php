@@ -66,6 +66,15 @@ final class VariableCatalog
                 ['expr' => '{{ producto.precio | moneda }}', 'label' => __('Precio'), 'example' => $money($price['oferta'])],
                 ['expr' => '{{ producto.url }}', 'label' => __('Enlace'), 'example' => $url.'/producto/pintura-azul'],
             ]],
+            // El envío del pedido (flujo 37, 0.49.0).
+            ['key' => 'envio', 'label' => __('Envío'), 'items' => [
+                ['expr' => '{{ envio.estado }}', 'label' => __('Estado del envío'), 'example' => __('Despachado')],
+                ['expr' => "{{ envio.transportadora | default: 'la transportadora' }}", 'label' => __('Transportadora'), 'example' => 'Servientrega'],
+                ['expr' => '{{ envio.guia }}', 'label' => __('Número de guía'), 'example' => '2154876932'],
+                ['expr' => '{{ envio.url }}', 'label' => __('Página del envío'), 'example' => $url.'/envio/…'],
+                ['expr' => '{{ envio.url_transportadora }}', 'label' => __('Seguimiento en la transportadora'), 'example' => 'https://www.servientrega.com/…'],
+                ['expr' => '{{ envio.novedad }}', 'label' => __('Novedad'), 'example' => __('Dirección incompleta')],
+            ]],
             ['key' => 'recomendaciones', 'label' => __('Recomendaciones'), 'items' => [
                 ['expr' => "{% for p in recomendaciones.para_ti limit: 3 %}{{ p.nombre }} — {{ p.precio | moneda }}\n{% endfor %}", 'label' => __('Para ti (3)'), 'example' => 'Rodillo profesional — '.$money($price['rodillo'])],
                 ['expr' => "{% for p in recomendaciones.mas_vendidos limit: 3 %}{{ p.nombre }}\n{% endfor %}", 'label' => __('Más vendidos (3)'), 'example' => 'Pintura Blanca 1 galón'],

@@ -434,6 +434,12 @@
                 "free": "Mensajes gratis hasta el {{at}}: llegó de un anuncio y ya le respondieron. Pasadas las primeras 24 horas solo salen plantillas, también gratis.",
                 "reply": "Responde antes del {{at}} y los mensajes de las siguientes {{hours}} horas no los cobra Meta."
             },
+            "shipment": {
+                "intro": "Estado de tu envío:",
+                "follow": "Síguelo aquí:",
+                "toChat": "Poner en el mensaje",
+                "open": "Ver envío"
+            },
             "orders": "Pedidos",
             "revenue": "Compras",
             "points": "Puntos",

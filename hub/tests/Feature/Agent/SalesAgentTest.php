@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Commerce\Models\Cart;
+use App\Domain\Commerce\Models\OrderShipment;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Inbox\Actions\InboxPresence;
 use App\Domain\Inbox\Actions\UpdateConversation;
@@ -144,6 +145,24 @@ it('el estado del pedido solo se consulta con el número del chat', function () 
 
     $call = collect($this->commands)->firstWhere('command', 'order.status');
     expect($turn->status)->toBe('replied')->and($call['args']['phone'])->toBe('+573001234567')->and($call['args']['number'])->toBe('10683');
+});
+
+it('el estado del pedido trae el envío con el enlace para seguirlo (0.49.0)', function () {
+    ($this->in)(fn () => OrderShipment::query()->create(['workspace_id' => $this->ws->id, 'site_id' => $this->site->id,
+        'order_external_id' => '10683', 'order_number' => '10683', 'contact_id' => $this->contact->id, 'carrier' => 'Servientrega',
+        'tracking_number' => 'SV 1', 'tracking_key' => 'SV1', 'status' => 'out_for_delivery', 'source' => 'store']));
+    FakeAiGateway::install()->callTool('get_order_status', ['order_number' => '10683'])->reply('Tu pedido 10683 está en reparto con Servientrega.');
+    $turn = agentRun($this, '¿Cómo va mi pedido 10683?');
+
+    $output = json_decode((string) $turn->tool_calls[0]['output'], true);
+    expect($turn->status)->toBe('replied')
+        ->and($output['shipment'])->toMatchArray(['status' => 'out_for_delivery', 'status_label' => 'En reparto', 'carrier' => 'Servientrega', 'tracking_number' => 'SV 1'])
+        ->and($output['shipment']['tracking_page'])->toContain('/envio/');
+
+    // Otro número que la tienda no reconoce para esta persona no trae nada.
+    FakeAiGateway::install()->callTool('get_order_status', ['order_number' => '999'])->reply('No encuentro ese pedido.');
+    $turn = agentRun($this, '¿Y el 999?');
+    expect((string) $turn->tool_calls[0]['output'])->not->toContain('shipment');
 });
 
 it('el carrito nunca lleva un cupón que las reglas no autorizan; con regla, solo el autorizado', function () {

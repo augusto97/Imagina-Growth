@@ -35,6 +35,7 @@ final class Wording {
 			'order.failed'              => __( 'Pagos que fallaron', 'imagina-growth' ),
 			'order.refunded'            => __( 'Reembolsos', 'imagina-growth' ),
 			'order.payment_pending'     => __( 'Pagos por confirmar (transferencia, contraentrega…)', 'imagina-growth' ),
+			'shipment.updated'          => __( 'Guías y estados de los envíos', 'imagina-growth' ),
 			'customer.registered'       => __( 'Clientes nuevos registrados', 'imagina-growth' ),
 			'customer.updated'          => __( 'Datos de clientes actualizados', 'imagina-growth' ),
 			'customer.logged_in'        => __( 'Clientes que iniciaron sesión', 'imagina-growth' ),

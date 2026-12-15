@@ -10,6 +10,7 @@ use App\Domain\Commerce\Http\OrderActionController;
 use App\Domain\Commerce\Models\Cart;
 use App\Domain\Commerce\Models\Order;
 use App\Domain\Commerce\Models\OrderAction;
+use App\Domain\Commerce\Shipping\ShipmentFacts;
 use App\Domain\Commerce\Support\CartRestoreLink;
 use App\Domain\Commerce\Support\OrderActions;
 use App\Domain\Contacts\Models\Contact;
@@ -851,6 +852,8 @@ final class InboxQuery
         $openActions = OrderAction::query()->whereIn('order_id', $orders->pluck('id')->all())->whereIn('status', OrderActions::OPEN)
             ->where(fn ($q) => $q->where('status', 'link_sent')->orWhere('expires_at', '>', now()))
             ->latest('created_at')->get()->groupBy('order_id');
+        // Envíos (0.49.0): el último envío de cada pedido, una consulta.
+        $shipments = ShipmentFacts::forOrders($workspace->id, array_values($orders->pluck('id')->map(fn ($id) => (string) $id)->all()));
         $cart = Cart::query()->whereIn('contact_id', $ids)->whereIn('status', ['active', 'abandoned'])->latest('last_activity_at')->first();
         $tier = $contact->getAttribute('tier_id') !== null ? DB::table('loyalty_tiers')->where('id', $contact->getAttribute('tier_id'))->value('name') : null;
         $segments = DB::table('segment_memberships as m')->join('segments as s', 's.id', '=', 'm.segment_id')
@@ -883,7 +886,8 @@ final class InboxQuery
                 // Cancelar, cambiar la dirección o pagar ya (0.48.0): por qué no se puede cada una (null = se puede) y la
                 // pregunta que espera al cliente.
                 'actions' => self::orderActions($o, $sites->get($o->site_id)),
-                'open_action' => ($open = $openActions->get($o->id)?->first()) !== null ? OrderActionController::present($open) : null])->all(),
+                'open_action' => ($open = $openActions->get($o->id)?->first()) !== null ? OrderActionController::present($open) : null,
+                'shipment' => $shipments[(string) $o->id] ?? null])->all(),
             'cart' => $cart === null ? null : [
                 'status' => $cart->status, 'items_count' => (int) $cart->getAttribute('items_count'), 'subtotal' => (string) $cart->getAttribute('subtotal'),
                 'currency' => $cart->getAttribute('currency'), 'items' => array_values(array_map(fn ($i) => ['name' => is_array($i) ? ($i['name'] ?? null) : null, 'qty' => is_array($i) ? ($i['qty'] ?? 1) : 1], array_slice((array) $cart->items, 0, 5))),

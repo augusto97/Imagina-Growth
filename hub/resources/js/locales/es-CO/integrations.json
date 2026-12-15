@@ -74,6 +74,7 @@
             "reviews": "Reseñas y encuestas",
             "loyalty": "Fidelización",
             "subscriptions": "Suscripciones",
+            "shipments": "Envíos",
             "custom": "Eventos personalizados"
         },
         "webhooks": {

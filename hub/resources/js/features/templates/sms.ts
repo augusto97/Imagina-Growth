@@ -117,6 +117,7 @@ const LENGTHS: Record<string, number> = {
     'cita.servicio': 30, 'cita.fecha': 28, 'cita.hora': 8, 'cita.lugar': 20, 'cita.duracion': 10,
     'lead.servicio': 30, 'lead.etapa': 20, 'cotizacion.servicio': 30, 'cotizacion.valor': 14,
     'evento.nombre': 30, 'evento.fecha': 28, 'evento.hora': 8,
+    'envio.estado': 16, 'envio.transportadora': 20, 'envio.guia': 20, 'envio.novedad': 60,
 };
 const SUFFIXES: Record<string, number> = { nombre: 40, precio: 14, total: 14, subtotal: 14, valor: 14, fecha: 28, hora: 8, cantidad: 3, codigo: 16 };
 const DEFAULT_LENGTH = 20;

@@ -33,6 +33,7 @@ final class AuditActions
         'inbox.team_saved' => 'settings',
         'inbox.team_deleted' => 'settings',
         'inbox.orders_saved' => 'settings',
+        'shipping.settings_saved' => 'settings',
         'bookings.settings_updated' => 'settings',
         'reviews.settings_updated' => 'settings',
         'agent.quality_settings_changed' => 'agent',
@@ -62,7 +63,7 @@ final class AuditActions
         'surveys' => 'capture',
         'site' => 'connections', 'channel' => 'connections', 'connection' => 'connections',
         'measurement' => 'connections', 'api_token' => 'connections', 'webhook' => 'connections',
-        'integration' => 'connections', 'mcp' => 'connections',
+        'integration' => 'connections', 'mcp' => 'connections', 'shipping' => 'connections',
         'agency' => 'agency',
         'platform' => 'platform',
     ];

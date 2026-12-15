@@ -38,6 +38,7 @@ Los eventos ligados a un objeto usan **UUID v5** con el espacio de nombres `4a92
 | `subscription.created` | `subscription:{subscription_id}:created` (también en la importación) |
 | `subscription.renewed` / `.renewal_failed` | `subscription:{subscription_id}:{renewed\|renewal_failed}:order:{renewal_order_id}` (sin pedido de renovación, `…:{YYYY-MM-DD}` en UTC) |
 | `subscription.cancelled` / `.expired` | `subscription:{subscription_id}:{cancelled\|expired}:{fecha de cancelación o de fin, UTC}` (sin fecha, `…:{YYYY-MM-DD}`) |
+| `shipment.updated` | `order:{order_id}:shipment:{sha256(GUÍA EN MAYÚSCULAS\|estado\|detalle), 24 caracteres}` (plugin 0.1.17: la misma guía con el mismo estado no se repite) |
 
 Los demás eventos usan **UUID v7**. `customer_ref` de WooCommerce es `wc:{user_id}`.
 
@@ -382,7 +383,7 @@ antes de firmar (en local y pruebas se permite http). La rotación del secreto v
 | `coupon.disable` | `{"code": "VUELVE-7K2Q"}` | `{"disabled": true}` (queda en borrador). Solo los que creó Imagina Growth: con uno del dueño, `409 coupon_not_managed` |
 | `order.add_note` | `{"order_id": "1234", "note": "Pedido recuperado por Imagina Growth", "customer_note": false}` | `{"note_id": "77"}` |
 | `product.lookup` | `{"ids": ["88"]?, "search": "pintura"?, "limit": 10}` | `{"products": [{"id", "name", "sku", "price", "regular_price", "sale_price", "stock_status", "stock_qty", "url", "image", "variations": []}]}` con stock y precio **en vivo** |
-| `order.status` | `{"number": "1234", "email": "…"? , "phone": "…"?}` (debe coincidir uno) | `{"status", "status_label", "total", "currency", "created_at", "tracking"?}`. Si no coincide, responde igual que un pedido inexistente: `404 not_found`. Sin correo ni teléfono, `422 invalid_args` |
+| `order.status` | `{"number": "1234", "email": "…"? , "phone": "…"?}` (debe coincidir uno) | `{"status", "status_label", "total", "currency", "created_at", "tracking"?}`. Desde el plugin 0.1.17, `tracking` trae las guías de cualquiera de los plugins de seguimiento que lee el connector (`[{provider, number, url, status}]`, hasta 5; antes, solo WooCommerce Shipment Tracking). Si no coincide, responde igual que un pedido inexistente: `404 not_found`. Sin correo ni teléfono, `422 invalid_args` |
 
 El resto de comandos de `connector/CLAUDE.md` §8 se agregan en su fase.
 

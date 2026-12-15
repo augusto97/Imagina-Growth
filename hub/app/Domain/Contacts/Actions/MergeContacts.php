@@ -66,6 +66,8 @@ final class MergeContacts
             DB::table('call_permission_requests')->where('workspace_id', $winner->workspace_id)->where('contact_id', $loser->id)->update(['contact_id' => $winner->id]);
             // Pedidos desde el chat (0.48.0): siguen a la persona, como sus pedidos.
             DB::table('order_actions')->where('workspace_id', $winner->workspace_id)->where('contact_id', $loser->id)->update(['contact_id' => $winner->id]);
+            // Envíos (0.49.0): también siguen a la persona.
+            DB::table('order_shipments')->where('workspace_id', $winner->workspace_id)->where('contact_id', $loser->id)->update(['contact_id' => $winner->id]);
             // Tableros (0.43.0): la tarjeta del perdedor pasa al ganador en los tableros donde el ganador no está.
             $onBoards = DB::table('contact_board_cards')->where('workspace_id', $winner->workspace_id)->where('contact_id', $winner->id)->pluck('board_id')->all();
             DB::table('contact_board_cards')->where('workspace_id', $winner->workspace_id)->where('contact_id', $loser->id)

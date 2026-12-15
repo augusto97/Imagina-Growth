@@ -1,0 +1,103 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://growth.imagina.cloud/schemas/events/shipment.status_changed.json",
+  "title": "shipment.status_changed",
+  "description": "Generado en el hub (0.49.0): el envío de un pedido llegó por primera vez a un estado que se avisa (despachado, en reparto, entregado o novedad). Dispara el flujo 37.",
+  "type": "object",
+  "required": [
+    "shipment_id",
+    "status",
+    "source"
+  ],
+  "properties": {
+    "shipment_id": {
+      "type": "string",
+      "maxLength": 40
+    },
+    "order_id": {
+      "$ref": "_defs.json#/$defs/external_id_or_null"
+    },
+    "number": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 64
+    },
+    "status": {
+      "enum": [
+        "shipped",
+        "out_for_delivery",
+        "delivered",
+        "exception"
+      ]
+    },
+    "carrier": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 100
+    },
+    "tracking_number": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 100
+    },
+    "tracking_url": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 2048,
+      "pattern": "^https?://"
+    },
+    "tracking_page": {
+      "type": "string",
+      "maxLength": 2048,
+      "pattern": "^https?://"
+    },
+    "detail": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 200
+    },
+    "source": {
+      "enum": [
+        "store",
+        "status"
+      ]
+    }
+  },
+  "additionalProperties": false,
+  "examples": [
+    {
+      "shipment_id": "shp_01JD3QF0A1B2C3D4E5F6G7H8J9",
+      "order_id": "1234",
+      "number": "1234",
+      "status": "shipped",
+      "carrier": "Servientrega",
+      "tracking_number": "123456789",
+      "tracking_url": null,
+      "tracking_page": "https://growth.imagina.cloud/envio/eyJ3IjoiIn0.0123456789abcdef0123456789abcdef",
+      "detail": null,
+      "source": "store"
+    }
+  ],
+  "x-invalid-examples": [
+    {
+      "shipment_id": "shp_1",
+      "status": "in_transit",
+      "source": "store"
+    },
+    {
+      "shipment_id": "shp_1",
+      "status": "shipped",
+      "source": "otro"
+    }
+  ]
+}

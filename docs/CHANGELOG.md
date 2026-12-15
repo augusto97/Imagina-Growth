@@ -1,5 +1,30 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-15 — Versión 0.49.0: envíos
+
+Se instala con el botón de actualizar. Trae una migración (la tabla `order_shipments`) y el plugin **0.1.17**, que hay
+que instalar en cada tienda para que lleguen las guías que pone la tienda (sin él, los avisos solo salen con el estado
+del pedido). El contrato de eventos sube a la versión 13: el plugin manda
+`shipment.updated` y el hub genera `shipment.status_changed`.
+
+- **El cliente sabe en qué va su pedido sin preguntar.** La automatización nueva «Avisos del envío» (flujo 37) le
+  escribe por WhatsApp cuando el pedido sale, va en reparto, se entrega o tiene una novedad, con un botón para ver el
+  envío (o un correo si el WhatsApp no sale). Son mensajes de utilidad, no de marketing: el estado de su propio pedido.
+  Con una novedad, también le llega un aviso al dueño. Cada etapa se avisa una sola vez y nunca hacia atrás.
+- **La guía sale de donde ya la tienes.** El plugin 0.1.17 lee la guía y el estado de WooCommerce Shipment Tracking,
+  Advanced Shipment Tracking, TrackShip, AfterShip, YITH Order Tracking y los campos de guía más comunes. También vale
+  el estado del pedido: «Enviado», «En tránsito», «Entregado» de los plugins de envío y, si lo eliges, «Completado».
+- **No hay que conectar nada.** La guía llega con el plugin o con el estado del pedido. No hay integración con
+  transportadoras ni con Envia: no hay convenio con ninguna todavía.
+- **Una página para seguir el envío.** Cada envío tiene su enlace con la marca del negocio: la etapa, la transportadora,
+  la guía y los movimientos con fecha, sin datos personales.
+- **En el chat.** En el panel del chat, cada pedido despachado muestra su envío con «Poner en el mensaje», y el agente
+  con IA, cuando le preguntan por un pedido, responde con el estado real y el enlace para seguirlo, sin inventar fechas.
+- **Conexiones → Envíos** muestra cuántos envíos hubo en 30 días, cuántos se entregaron, cuántos tuvieron aviso y
+  cuántos novedad, y si la automatización está activa.
+
+Con esto queda la 0.49.0 de `competencia-funciones-2026-12.md`.
+
 ## 2026-12-14 — Versión 0.48.0: pedidos desde el chat
 
 Se instala con el botón de actualizar. Trae una migración (la tabla `order_actions`), un comando que corre solo cada 5

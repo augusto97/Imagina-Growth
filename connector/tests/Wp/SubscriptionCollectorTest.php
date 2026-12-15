@@ -83,7 +83,7 @@ final class SubscriptionCollectorTest extends WpTestCase {
 		SubscriptionCollector::on_created( $sub );
 		$created = $this->events( 'subscription.created' );
 		$this->assertCount( 1, $created );
-		$this->assertSame( 12, $created[0]['schema_version'] );
+		$this->assertSame( EventFactory::SCHEMA_VERSION, $created[0]['schema_version'] );
 		$this->assertSame( 'server', $created[0]['source']['type'] );
 		$this->assertSame( Uuid::event( self::SITE_ID, 'subscription:' . self::SUB_ID . ':created' ), $created[0]['event_id'] );
 		$this->assertSame(

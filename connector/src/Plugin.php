@@ -29,6 +29,7 @@ use ImaginaGrowth\Connector\Collectors\CustomerCollector;
 use ImaginaGrowth\Connector\Collectors\OrderCollector;
 use ImaginaGrowth\Connector\Collectors\ReviewCollector;
 use ImaginaGrowth\Connector\Collectors\SiteCollector;
+use ImaginaGrowth\Connector\Collectors\ShipmentCollector;
 use ImaginaGrowth\Connector\Collectors\SubscriptionCollector;
 use ImaginaGrowth\Connector\Commands\CommandsController;
 use ImaginaGrowth\Connector\Connection\Connection;
@@ -149,6 +150,7 @@ final class Plugin {
 			PendingCoupon::register();
 			PrepayOffer::register();
 			SubscriptionCollector::register();
+			ShipmentCollector::register();
 			add_action( 'woocommerce_thankyou', array( CartCollector::class, 'reset_token' ), 5, 0 );
 		};
 		// WooCommerce suele cargar después (orden alfabético), pero no siempre.

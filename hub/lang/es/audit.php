@@ -49,6 +49,7 @@ return [
         'inbox.message_unscheduled' => 'Canceló un mensaje programado',
         'inbox.payment_confirmed' => 'Confirmó el pago de un pedido desde el chat',
         'inbox.orders_saved' => 'Cambió los ajustes de los pedidos desde el chat',
+        'shipping.settings_saved' => 'Cambió los ajustes de los avisos del envío',
         'order.action_requested' => 'Le pidió al cliente confirmar un cambio de su pedido',
         'order.action_done' => 'El cliente confirmó un cambio de su pedido en el chat',
         'bookings.settings_updated' => 'Cambió los ajustes de la agenda',

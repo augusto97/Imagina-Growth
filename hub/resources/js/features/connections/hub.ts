@@ -9,7 +9,7 @@ import type { ProviderInfo } from './api';
  * el estado de cada tarjeta. Los textos viven en `connections.hub.status.<clave>`.
  */
 
-export type CardKey = 'web' | 'capture' | 'whatsapp' | 'messenger' | 'instagram' | 'email' | 'sms' | 'meta' | 'google' | 'tiktok' | 'calendar';
+export type CardKey = 'web' | 'capture' | 'shipping' | 'whatsapp' | 'messenger' | 'instagram' | 'email' | 'sms' | 'meta' | 'google' | 'tiktok' | 'calendar';
 
 export type GroupKey = 'web' | 'conversations' | 'email' | 'ads' | 'agenda';
 
@@ -28,7 +28,7 @@ export interface CardStatus {
 /** Las conversaciones van primero (0.34.0, A12): WhatsApp es lo primero que se conecta. */
 export const GROUPS: { key: GroupKey; cards: CardKey[] }[] = [
     { key: 'conversations', cards: ['whatsapp', 'messenger', 'instagram'] },
-    { key: 'web', cards: ['web', 'capture'] },
+    { key: 'web', cards: ['web', 'capture', 'shipping'] },
     { key: 'email', cards: ['email', 'sms'] },
     { key: 'ads', cards: ['meta', 'google', 'tiktok'] },
     { key: 'agenda', cards: ['calendar'] },
@@ -47,6 +47,7 @@ export function cardFromParam(value: string | null | undefined): CardKey | null 
         calendario: 'calendar',
         meta_whatsapp: 'whatsapp',
         imagina_whats: 'whatsapp',
+        envios: 'shipping',
     };
     if (!value) return null;
     if ((CARD_KEYS as string[]).includes(value)) return value as CardKey;

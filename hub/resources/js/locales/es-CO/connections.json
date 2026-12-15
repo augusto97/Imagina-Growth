@@ -239,6 +239,16 @@
                         "Cada persona que la llena llega como contacto, con su origen."
                     ]
                 },
+                "shipping": {
+                    "name": "Envíos",
+                    "allows": "Avisa a tus clientes por WhatsApp cuando su pedido sale, va en reparto, llega o tiene una novedad, con la guía que pones en tu tienda.",
+                    "bullets": [
+                        "Un mensaje en cada paso del envío, con el enlace para seguirlo.",
+                        "Toma la guía de los plugins de seguimiento de tu tienda o el estado del pedido.",
+                        "Si hay una novedad, también te avisa a ti.",
+                        "El agente con IA responde «¿dónde va mi pedido?» con el estado real."
+                    ]
+                },
                 "whatsapp": {
                     "name": "WhatsApp",
                     "allows": "Tu número oficial de WhatsApp Business: mensajes automáticos, campañas y la bandeja, con un clic desde tu cuenta de Meta.",
@@ -347,7 +357,9 @@
                 "sending": "Enviando conversiones",
                 "sendingManual": "Enviando (datos a mano)",
                 "calendarOn_one": "{{count}} persona conectada",
-                "calendarOn_other": "{{count}} personas conectadas"
+                "calendarOn_other": "{{count}} personas conectadas",
+                "shippingOn": "Avisando a tus clientes",
+                "shippingOff": "Avisos apagados"
             },
             "actions": {
                 "connect": "Conectar",
@@ -498,6 +510,43 @@
                 "connect": "Ver productos",
                 "manage": "Administrar"
             }
+        }
+    },
+    "shipping": {
+        "sheet": {
+            "notify": {
+                "title": "Avisos al cliente",
+                "on": "La automatización «Avisos del envío» está activa: cada cambio del envío le llega al cliente.",
+                "off": "La automatización «Avisos del envío» está instalada pero no está activa.",
+                "none": "Instala la automatización «Avisos del envío» para que cada cambio le llegue al cliente.",
+                "open": "Ver la automatización",
+                "install": "Buscarla en la biblioteca"
+            },
+            "figures_one": "Últimos {{days}} días: {{count}} envío, {{delivered}} entregados, {{notified}} con aviso.",
+            "figures_other": "Últimos {{days}} días: {{count}} envíos, {{delivered}} entregados, {{notified}} con aviso.",
+            "figuresIssues_one": "{{count}} con novedad o devuelto.",
+            "figuresIssues_other": "{{count}} con novedad o devueltos.",
+            "store": {
+                "title": "Desde tu tienda",
+                "body": "Si usas Shipment Tracking, Advanced Shipment Tracking, AfterShip o YITH Order Tracking, la guía que pones en el pedido llega sola. No hay que conectar nada.",
+                "old": "Actualiza el plugin a la {{version}} para que lleguen las guías de tu tienda:"
+            },
+            "completed": {
+                "title": "Si el pedido no tiene guía",
+                "body": "Cuando pasas un pedido a «Completado» en WooCommerce, ¿qué quiere decir para tu tienda?",
+                "options": {
+                    "none": "Nada",
+                    "shipped": "Despachado",
+                    "delivered": "Entregado"
+                },
+                "hints": {
+                    "none": "No avisamos nada por «Completado» (muchas tiendas lo usan al cobrar).",
+                    "shipped": "Al completarlo, avisamos que el pedido va en camino.",
+                    "delivered": "Al completarlo, avisamos que el pedido llegó."
+                },
+                "saved": "Guardado."
+            },
+            "saveError": "No se pudo guardar. Intenta de nuevo."
         }
     }
 }

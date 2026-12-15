@@ -31,6 +31,7 @@ final class SmsEstimate
         'cita.servicio' => 30, 'cita.fecha' => 28, 'cita.hora' => 8, 'cita.lugar' => 20, 'cita.duracion' => 10,
         'lead.servicio' => 30, 'lead.etapa' => 20, 'cotizacion.servicio' => 30, 'cotizacion.valor' => 14,
         'evento.nombre' => 30, 'evento.fecha' => 28, 'evento.hora' => 8,
+        'envio.estado' => 16, 'envio.transportadora' => 20, 'envio.guia' => 20, 'envio.novedad' => 60,
     ];
 
     /** Por cómo termina la variable (los de un `{% for %}`: `item.nombre`, `p.precio`). */

@@ -22,6 +22,7 @@ final class WebhookEvents
         'reviews' => ['review.submitted', 'review.collected', 'nps.answered', 'survey.answered'],
         'loyalty' => ['points.earned', 'points.redeemed', 'tier.changed', 'referral.converted', 'wallet.credited'],
         'subscriptions' => ['subscription.created', 'subscription.renewed', 'subscription.renewal_failed', 'subscription.cancelled'],
+        'shipments' => ['shipment.updated', 'shipment.status_changed'],
         'custom' => ['custom.*'],
     ];
 

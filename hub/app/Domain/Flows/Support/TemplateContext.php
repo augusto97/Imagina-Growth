@@ -9,6 +9,7 @@ use App\Domain\Bookings\Http\Public\PublicBooking;
 use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Bookings\Models\BookingService;
 use App\Domain\Commerce\Models\Cart;
+use App\Domain\Commerce\Shipping\ShipmentStatus;
 use App\Domain\Commerce\Support\CartRestoreLink;
 use App\Domain\Flows\Engine\RunState;
 use App\Domain\Services\Leads\Models\Lead;
@@ -58,13 +59,16 @@ final class TemplateContext
         $order = is_array($props['order'] ?? null) ? $props['order'] : null;
         if ($order !== null || isset($props['order_id']) || isset($props['renewal_order_id'])) {
             $vars['pedido'] = array_filter([
-                'numero' => (string) ($order['number'] ?? $order['order_id'] ?? $props['order_id'] ?? $props['renewal_order_id'] ?? ''),
+                'numero' => (string) ($order['number'] ?? $order['order_id'] ?? (isset($props['shipment_id']) ? ($props['number'] ?? null) : null) ?? $props['order_id'] ?? $props['renewal_order_id'] ?? ''),
                 'total' => (string) ($order['totals']['total'] ?? $props['total'] ?? ''),
                 'moneda' => (string) ($order['currency'] ?? $props['currency'] ?? ''),
                 'estado' => (string) ($order['status'] ?? ''),
                 'metodo_pago' => (string) ($order['payment_method']['title'] ?? $order['payment_method']['id'] ?? $props['payment_method'] ?? ''),
                 'url_pago' => (string) ($props['pay_url'] ?? $order['pay_url'] ?? ''),
             ], fn ($v) => $v !== '');
+        }
+        if (is_string($props['shipment_id'] ?? null) && is_string($props['status'] ?? null)) {
+            $vars['envio'] = self::shipment($props);
         }
         if (isset($props['product_id'])) {
             $vars['producto'] = self::product($state->workspace->id, (string) $props['product_id'], $props);
@@ -93,6 +97,28 @@ final class TemplateContext
         }
 
         return $vars;
+    }
+
+    /**
+     * El envío de `shipment.status_changed` (flujo 37, 0.49.0): el estado en palabras, la transportadora, la guía, la
+     * página del envío (`url`) y la de la transportadora (`url_transportadora`) y la novedad, si la hay.
+     *
+     * @param  array<string, mixed>  $props
+     * @return array<string, string>
+     */
+    private static function shipment(array $props): array
+    {
+        $text = fn (string $key): string => is_scalar($props[$key] ?? null) ? (string) $props[$key] : '';
+        $https = fn (string $key): string => preg_match('#^https?://#i', $text($key)) === 1 ? $text($key) : '';
+
+        return array_filter([
+            'estado' => ShipmentStatus::words($text('status')),
+            'transportadora' => $text('carrier'),
+            'guia' => $text('tracking_number'),
+            'url' => $https('tracking_page'),
+            'url_transportadora' => $https('tracking_url'),
+            'novedad' => $text('status') === 'exception' ? $text('detail') : '',
+        ], fn ($v) => $v !== '');
     }
 
     /** @return array<string, string>|null la cita con su hora de ahora (si se reprogramó, la nueva) */

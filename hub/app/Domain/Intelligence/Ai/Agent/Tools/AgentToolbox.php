@@ -10,6 +10,7 @@ use App\Domain\Commerce\Models\Cart;
 use App\Domain\Commerce\Models\Order;
 use App\Domain\Commerce\Models\Product;
 use App\Domain\Commerce\Models\ProductCategory;
+use App\Domain\Commerce\Shipping\ShipmentFacts;
 use App\Domain\Commerce\Support\CartRestoreLink;
 use App\Domain\Commerce\Support\OrderActionRefused;
 use App\Domain\Commerce\Support\OrderActions;
@@ -70,6 +71,9 @@ final class AgentToolbox
     public const HANDOFF_REASONS = ['asked_for_person', 'upset', 'ready_to_buy', 'booked', 'needs_person', 'sensitive'];
 
     private const LOOKUP_TIMEOUT = 8;
+
+    /** Lo que dice `get_order_status` del envío (0.49.0). */
+    private const SHIPMENT_HINT = ' Si el pedido ya se despachó, trae `shipment` con el estado en palabras, la transportadora, la guía y `tracking_page`, el enlace para seguirlo: compártelo tal cual y no inventes fechas de entrega.';
 
     /** Palabras que no ayudan a buscar un producto («quiero el de», «tienen la»). */
     private const STOPWORDS = ['de', 'del', 'la', 'el', 'los', 'las', 'un', 'una', 'unos', 'unas', 'y', 'o', 'para', 'con', 'por', 'que', 'me', 'mi',
@@ -367,7 +371,7 @@ final class AgentToolbox
         // y el correo o el teléfono con que se hizo, y la tienda compara como siempre (api-connector.md §6).
         if ($run->channel() === Channel::Web) {
             return new AiTool('get_order_status',
-                'Estado de un pedido, por su número y el correo o el teléfono con que se hizo (pídeselos a la persona). Si no coinciden, responde como si el pedido no existiera.',
+                'Estado de un pedido, por su número y el correo o el teléfono con que se hizo (pídeselos a la persona). Si no coinciden, responde como si el pedido no existiera.'.self::SHIPMENT_HINT,
                 self::schema([
                     'order_number' => ['type' => 'string', 'description' => 'Número del pedido, p. ej. 10683'],
                     'email' => ['type' => ['string', 'null'], 'description' => 'Correo con que se hizo el pedido'],
@@ -388,12 +392,12 @@ final class AgentToolbox
                     }
 
                     return ['found' => true, 'order_number' => $number] + array_intersect_key($data, array_flip(['status', 'status_label', 'total', 'currency', 'created_at', 'tracking']))
-                        + self::payUrl($run, $site->id, $number);
+                        + self::payUrl($run, $site->id, $number) + self::shipment($run, $site->id, $number);
                 });
         }
 
         return new AiTool('get_order_status',
-            'Estado de un pedido de la persona del chat, por su número. Solo funciona con los pedidos hechos con el número de WhatsApp de este chat.',
+            'Estado de un pedido de la persona del chat, por su número. Solo funciona con los pedidos hechos con el número de WhatsApp de este chat.'.self::SHIPMENT_HINT,
             self::schema(['order_number' => ['type' => 'string', 'description' => 'Número del pedido, p. ej. 10683']]),
             function (array $in) use ($run): array {
                 $site = $run->site ?? throw new RuntimeException('No hay una tienda conectada.');
@@ -413,7 +417,7 @@ final class AgentToolbox
                 }
 
                 return ['found' => true, 'order_number' => $number] + array_intersect_key($data, array_flip(['status', 'status_label', 'total', 'currency', 'created_at', 'tracking']))
-                    + self::payUrl($run, $site->id, $number);
+                    + self::payUrl($run, $site->id, $number) + self::shipment($run, $site->id, $number);
             });
     }
 
@@ -474,6 +478,19 @@ final class AgentToolbox
 
                 return ['asked' => true, 'order_number' => $number, 'note' => 'Ya le llegó la pregunta con los botones. La tienda lo hace cuando toque «Sí».'];
             })];
+    }
+
+    /**
+     * El envío del pedido (0.49.0, `Commerce\Shipping\ShipmentFacts`): solo después de que la tienda confirmó que el pedido
+     * es de esta persona.
+     *
+     * @return array{shipment?: array<string, mixed>}
+     */
+    private static function shipment(AgentRun $run, string $siteId, string $number): array
+    {
+        $facts = ShipmentFacts::forOrderNumber($run->workspace->id, $siteId, $number);
+
+        return $facts !== null ? ['shipment' => $facts] : [];
     }
 
     /**

@@ -19,7 +19,7 @@ use ImaginaGrowth\Connector\Support\Uuid;
  */
 final class EventFactory {
 
-	public const SCHEMA_VERSION = 12;
+	public const SCHEMA_VERSION = 13;
 
 	/**
 	 * Constructor.

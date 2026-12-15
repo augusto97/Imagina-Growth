@@ -22,6 +22,8 @@ final class SchemaRegistry
         'conversion.delivered', 'cart.abandoned', 'lead.created', 'whatsapp.inbound',
         // Fase 3 (v4)
         'review.requested', 'review.collected', 'nps.answered', 'referral.shared', 'referral.converted', 'tier.changed',
+        // 0.49.0: el envío llegó a una etapa que se avisa (flujo 37).
+        'shipment.status_changed',
     ];
 
     /** Prefijos de eventos que solo genera el hub (eventos.md §4.6). */

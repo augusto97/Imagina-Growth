@@ -10,6 +10,7 @@ use App\Domain\Commerce\Console\OrderActionsCommand;
 use App\Domain\Commerce\Contracts\CouponIssuer;
 use App\Domain\Commerce\Listeners\ClosePrepayOnPaid;
 use App\Domain\Commerce\Listeners\OrderActionReply;
+use App\Domain\Commerce\Listeners\ProjectShipments;
 use App\Domain\Inbox\Events\InboundMessageReceived;
 use App\Ingest\Events\EventIngested;
 use Illuminate\Console\Scheduling\Schedule;
@@ -31,6 +32,7 @@ final class ModuleServiceProvider extends ServiceProvider
         }
         Event::listen(InboundMessageReceived::class, OrderActionReply::class);
         Event::listen(EventIngested::class, ClosePrepayOnPaid::class);
+        Event::listen(EventIngested::class, ProjectShipments::class);
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
             $schedule->command('igr:carts:abandon')->everyMinute()->withoutOverlapping()->onOneServer();
             $schedule->command('igr:orders:actions')->everyFiveMinutes()->withoutOverlapping()->onOneServer();

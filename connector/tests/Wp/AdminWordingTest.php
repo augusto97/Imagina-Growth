@@ -168,5 +168,6 @@ final class AdminWordingTest extends WpTestCase {
 		$this->assertStringContainsString( 'se reintenta solo', Wording::error( 'HTTP 503' ) );
 		$this->assertSame( '', Wording::error( '' ) );
 		$this->assertSame( 'Eventos personalizados', Wording::event( 'custom.cotizacion' ) );
+		$this->assertSame( 'Guías y estados de los envíos', Wording::event( 'shipment.updated' ) );
 	}
 }

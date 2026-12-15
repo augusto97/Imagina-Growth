@@ -201,8 +201,8 @@ final class EnvelopeContractTest extends TestCase {
 		$dir      = dirname( __DIR__, 3 ) . '/hub/resources/schemas/events';
 		$schema   = json_decode( (string) file_get_contents( $dir . '/_envelope.json' ), true ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- archivo local del contrato.
 		$versions = $schema['properties']['schema_version']['enum'];
-		$this->assertSame( 12, EventFactory::SCHEMA_VERSION );
-		$this->assertSame( 12, max( $versions ), 'el contrato del hub va en la 12' );
+		$this->assertGreaterThanOrEqual( 12, EventFactory::SCHEMA_VERSION );
+		$this->assertContains( 12, $versions );
 		foreach ( array( 'subscription.renewed', 'subscription.renewal_failed' ) as $event ) {
 			$props = json_decode( (string) file_get_contents( $dir . '/' . $event . '.json' ), true ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- archivo local del contrato.
 			$this->assertArrayHasKey( 'renewal_order_id', $props['properties'], $event );
@@ -226,7 +226,7 @@ final class EnvelopeContractTest extends TestCase {
 			),
 			array( 'key' => 'subscription:700:renewal_failed:order:1302' )
 		);
-		$this->assertSame( 12, $failed['schema_version'] );
+		$this->assertSame( EventFactory::SCHEMA_VERSION, $failed['schema_version'] );
 		$this->assertSame( array(), Schema::errors( $failed ) );
 
 		// Solo por https.
@@ -237,6 +237,48 @@ final class EnvelopeContractTest extends TestCase {
 		// El sobre de antes de la 0.1.16 (v6) sigue siendo válido.
 		$old                   = $factory->make( 'custom.igr_test', array() );
 		$old['schema_version'] = 6;
+		$this->assertSame( array(), Schema::errors( $old ) );
+	}
+
+	public function test_el_contrato_v13_trae_las_guias_del_pedido(): void {
+		// La v13 (hub 0.49.0, plugin 0.1.17) suma `shipment.updated`: una guía nueva o un estado nuevo de una guía que
+		// dejó un plugin de seguimiento. El plugin pasa a la 13 en todos sus eventos; un sobre v12 sigue valiendo.
+		$dir      = dirname( __DIR__, 3 ) . '/hub/resources/schemas/events';
+		$schema   = json_decode( (string) file_get_contents( $dir . '/_envelope.json' ), true ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- archivo local del contrato.
+		$versions = $schema['properties']['schema_version']['enum'];
+		$this->assertSame( 13, EventFactory::SCHEMA_VERSION );
+		$this->assertSame( 13, max( $versions ), 'el contrato del hub va en la 13' );
+		$props = json_decode( (string) file_get_contents( $dir . '/shipment.updated.json' ), true ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- archivo local del contrato.
+		$this->assertSame( array( 'order_id', 'tracking_number', 'status', 'source' ), $props['required'] );
+		$this->assertSame( \ImaginaGrowth\Connector\Support\Shipping::SHIPMENT_STATUSES, $props['properties']['status']['enum'] );
+
+		$factory = new EventFactory( self::SITE, 'woocommerce', '0.1.17' );
+		$event   = $factory->make(
+			'shipment.updated',
+			array(
+				'order_id'        => '1301',
+				'number'          => '1301',
+				'tracking_number' => '9400111899223',
+				'carrier'         => 'Servientrega',
+				'tracking_url'    => 'https://www.servientrega.com/rastreo?guia=9400111899223',
+				'status'          => 'in_transit',
+				'detail'          => null,
+				'source'          => 'shipment_tracking',
+			),
+			array( 'key' => 'order:1301:shipment:abc' )
+		);
+		$this->assertSame( 13, $event['schema_version'] );
+		$this->assertSame( array(), Schema::errors( $event ) );
+
+		$bad                                = $event;
+		$bad['properties']['tracking_url'] = 'javascript:alert(1)';
+		$this->assertNotSame( array(), Schema::errors( $bad ) );
+		$bad                          = $event;
+		$bad['properties']['status'] = 'lost';
+		$this->assertNotSame( array(), Schema::errors( $bad ) );
+
+		$old                   = $factory->make( 'custom.igr_test', array() );
+		$old['schema_version'] = 12;
 		$this->assertSame( array(), Schema::errors( $old ) );
 	}
 

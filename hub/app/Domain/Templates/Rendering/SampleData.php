@@ -86,6 +86,7 @@ final class SampleData
             'producto' => ['nombre' => 'Pintura Azul Cielo 1 galón', 'precio' => (string) $price['oferta'], 'precio_anterior' => (string) $price['pintura'], 'imagen' => '', 'url' => $base.'/producto/pintura-azul'],
             'cita' => ['servicio' => 'Valoración inicial', 'fecha' => now()->addDay()->toDateString(), 'hora' => '10:30 a. m.', 'duracion' => '30', 'lugar' => $place['direccion'], 'enlace' => $base.'/cita/ejemplo', 'calendario' => $base.'/cita/ejemplo/calendario.ics', 'url_reprogramar' => $base.'/citas'],
             'lead' => ['servicio' => 'Valoración inicial', 'valor' => (string) (10 * $price['pintura']), 'etapa' => 'Contactado'],
+            'envio' => ['estado' => __('Despachado'), 'transportadora' => 'Servientrega', 'guia' => '2154876932', 'url' => $base.'/envio/ejemplo', 'url_transportadora' => 'https://www.servientrega.com/', 'novedad' => ''],
             'cotizacion' => ['servicio' => 'Plan de tratamiento', 'valor' => (string) (15 * $price['pintura']), 'moneda' => $currency],
             'evento' => ['nombre' => 'Charla abierta: cómo elegir bien', 'fecha' => 'jueves 3 de diciembre', 'hora' => '6:00 pm', 'enlace' => $base.'/evento', 'grabacion' => $base.'/grabacion'],
             'aviso' => ['titulo' => 'Nuevo lead de servicios', 'resumen' => 'Laura pidió una cotización desde el formulario de contacto.', 'detalle' => 'Servicio: pintura de fachada. Ciudad: '.$place['ciudad'].'.', 'url' => $base],
