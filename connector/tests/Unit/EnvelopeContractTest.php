@@ -247,7 +247,10 @@ final class EnvelopeContractTest extends TestCase {
 		$schema   = json_decode( (string) file_get_contents( $dir . '/_envelope.json' ), true ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- archivo local del contrato.
 		$versions = $schema['properties']['schema_version']['enum'];
 		$this->assertSame( 13, EventFactory::SCHEMA_VERSION );
-		$this->assertSame( 13, max( $versions ), 'el contrato del hub va en la 13' );
+		// El hub puede ir más adelante con eventos solo suyos (la v14 de la 0.53.0 es de Instagram y Messenger): lo
+		// que importa es que acepte la 13 del plugin.
+		$this->assertContains( 13, $versions, 'el contrato del hub acepta la 13' );
+		$this->assertGreaterThanOrEqual( 13, max( $versions ) );
 		$props = json_decode( (string) file_get_contents( $dir . '/shipment.updated.json' ), true ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- archivo local del contrato.
 		$this->assertSame( array( 'order_id', 'tracking_number', 'status', 'source' ), $props['required'] );
 		$this->assertSame( \ImaginaGrowth\Connector\Support\Shipping::SHIPMENT_STATUSES, $props['properties']['status']['enum'] );
