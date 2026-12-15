@@ -9,6 +9,7 @@ use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Models\ContactIdentity;
 use App\Domain\Onsite\Actions\ConfirmDoubleOptIn;
 use App\Domain\Onsite\Models\OnsiteWidget;
+use App\Domain\Onsite\Support\WidgetSchema;
 use App\Domain\Segments\Models\Segment;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Ids\PrefixedId;
@@ -27,10 +28,13 @@ use Throwable;
 final class VisitorProfile
 {
     /**
+     * La ciudad (0.55.0, regla por ciudad) solo va si algún widget activo usa ciudades: la del contacto conocido o, si no,
+     * la de la petición (`CF-IPCity`), en minúsculas y sin tildes como la compara el navegador; nunca se guarda.
+     *
      * @param  Collection<int, OnsiteWidget>  $live  widgets activos del sitio
-     * @return array{known: bool, returning: bool, subscribed: array{email: bool, whatsapp: bool}, country: string|null, segments: list<string>}
+     * @return array{known: bool, returning: bool, subscribed: array{email: bool, whatsapp: bool}, country: string|null, segments: list<string>, city?: string|null}
      */
-    public function for(Workspace $workspace, ?string $anonymousId, ?string $requestCountry, Collection $live): array
+    public function for(Workspace $workspace, ?string $anonymousId, ?string $requestCountry, Collection $live, ?string $requestCity = null): array
     {
         $contact = $this->contact($anonymousId);
         $subscribed = ['email' => false, 'whatsapp' => false];
@@ -49,13 +53,20 @@ final class VisitorProfile
             }
         }
 
-        return [
+        $out = [
             'known' => $contact !== null,
             'returning' => $this->returning($workspace, $contact, $anonymousId),
             'subscribed' => $subscribed,
             'country' => $requestCountry ?? (is_string($contact?->getAttribute('country')) ? $contact->getAttribute('country') : null),
             'segments' => $segments,
         ];
+        if ($live->contains(fn (OnsiteWidget $w) => (array) ($w->targeting['cities'] ?? []) !== [])) {
+            $known = $contact?->getAttribute('city');
+            $city = is_string($known) && trim($known) !== '' ? $known : $requestCity;
+            $out['city'] = $city !== null && trim($city) !== '' ? WidgetSchema::city($city) : null;
+        }
+
+        return $out;
     }
 
     private function contact(?string $anonymousId): ?Contact

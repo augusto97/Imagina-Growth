@@ -127,6 +127,13 @@ final class PluginRelease
      */
     public const SHIPMENTS = '0.1.17';
 
+    /**
+     * Conversión en la tienda (hub 0.55.0): el paquete `igr-w-store.js` (barra de envío gratis con progreso, «sale hoy»,
+     * cuenta regresiva, botón de compra fijo, sugeridos al agregar al carrito y popularidad) y la cookie `_igr_add` con lo
+     * que se acaba de agregar. Con un plugin anterior, `widgets.json` no publica esos widgets.
+     */
+    public const CONVERSION_WIDGETS = '0.1.18';
+
     /** ¿`$version` es más vieja que `$than`? Una versión desconocida (null) cuenta como vieja. */
     public static function older(?string $version, string $than): bool
     {

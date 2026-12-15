@@ -75,6 +75,19 @@ final class PublicSite
         return preg_match('/^[A-Z]{2}$/', $country) === 1 && ! in_array($country, ['XX', 'T1'], true) ? $country : null;
     }
 
+    /**
+     * Ciudad de la petición (0.55.0, regla por ciudad de los widgets): la cabecera `CF-IPCity` que Cloudflare agrega con
+     * «Add visitor location headers» activado. Nunca se guarda; sin la cabecera, null.
+     */
+    public static function city(Request $request): ?string
+    {
+        $city = (string) $request->header('CF-IPCity');
+        $city = str_contains($city, '%') ? rawurldecode($city) : $city;
+        $city = mb_substr(trim((string) preg_replace('/[\x00-\x1F\x7F]+/u', '', $city)), 0, 80);
+
+        return $city !== '' && mb_check_encoding($city, 'UTF-8') ? $city : null;
+    }
+
     /** @return array<string, mixed>|null cuerpo JSON (text/plain para sendBeacon o application/json) */
     public static function body(Request $request): ?array
     {

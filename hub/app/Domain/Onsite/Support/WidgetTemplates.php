@@ -35,6 +35,13 @@ final class WidgetTemplates
         'exit_info' => ['kind' => 'popup', 'objective' => 'exit', 'audience' => 'services'],
         // Chat con tu agente (0.21.0): el mismo agente de WhatsApp atiende en la web.
         'web_chat' => ['kind' => 'web_chat', 'objective' => 'contact', 'audience' => 'both'],
+        // Conversión en la tienda (0.55.0): venden sin pedir datos; necesitan WooCommerce y el plugin 0.1.18.
+        'free_shipping_progress' => ['kind' => 'store_bar', 'objective' => 'sell', 'audience' => 'store'],
+        'ships_today' => ['kind' => 'store_bar', 'objective' => 'sell', 'audience' => 'store'],
+        'countdown_bar' => ['kind' => 'store_bar', 'objective' => 'sell', 'audience' => 'store'],
+        'sticky_buy' => ['kind' => 'sticky_buy', 'objective' => 'sell', 'audience' => 'store'],
+        'cart_suggest' => ['kind' => 'cart_suggest', 'objective' => 'sell', 'audience' => 'store'],
+        'popularity' => ['kind' => 'popularity', 'objective' => 'sell', 'audience' => 'store'],
     ];
 
     /** @return list<array{key: string, kind: string, objective: string, audience: string, gives_coupon: bool}> */
@@ -145,6 +152,10 @@ final class WidgetTemplates
                 'targeting' => ['trigger' => ['type' => 'exit_intent', 'value' => null], 'frequency' => $once],
                 'design' => ['layout' => 'text_only'],
             ],
+            // La barra de la tienda con su modo y los textos de ese modo (`WidgetSchema::storeBarTexts`). La de envío gratis
+            // sale sin monto: el editor lo pide antes de activarla. La cuenta regresiva necesita la fecha de fin.
+            'ships_today' => ['content' => ['mode' => 'ships_today'] + WidgetSchema::storeBarTexts('ships_today')],
+            'countdown_bar' => ['content' => ['mode' => 'countdown'] + WidgetSchema::storeBarTexts('countdown')],
             'wa_button' => [
                 'content' => ['wa' => [
                     'number' => WhatsAppNumber::digits($workspace, WhatsAppNumber::account(null)) ?? '',

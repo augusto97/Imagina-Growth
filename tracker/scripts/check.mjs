@@ -26,6 +26,11 @@ const limits = {
     'igr-w-survey.js': 3072,
     'igr-w-quote.js': 5120, // un paso por pregunta, tarjetas y el precio animado; solo carga donde está el cotizador
     'igr-w-chat.js': 12288, // chat de la web (0.26.0): solo carga en sitios con el chat y después de la página (tracker/CLAUDE.md §8)
+    // Conversión en la tienda (0.55.0, plugin 0.1.18): la barra de envío gratis, «sale hoy» y cuenta regresiva (con la
+    // barra de arriba que empuja la página, lib/pin.ts, compartida con la de captación), el botón de compra fijo, los
+    // sugeridos con «Agregar» por la Store API y la popularidad. ≤ 6,25 KB porque son cuatro widgets en un paquete; solo
+    // carga en una tienda donde alguno de ellos aplica y después de la página.
+    'igr-w-store.js': 6400,
     'igr-wallet.js': 2048,
 };
 let failed = false;

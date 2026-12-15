@@ -50,6 +50,10 @@ final class PublicWidgetConfig
         if (PluginRelease::older($site->getAttribute('plugin_version'), PluginRelease::WEB_CHAT_MIN)) {
             $widgets = $widgets->reject(fn (OnsiteWidget $w) => $w->kind === 'web_chat');
         }
+        // Conversión en la tienda (0.55.0): su paquete (`igr-w-store.js`) llega con el plugin 0.1.18.
+        if (PluginRelease::older($site->getAttribute('plugin_version'), PluginRelease::CONVERSION_WIDGETS)) {
+            $widgets = $widgets->reject(fn (OnsiteWidget $w) => in_array($w->kind, OnsiteWidget::CONVERSION_KINDS, true));
+        }
         $chat = $widgets->first(fn (OnsiteWidget $w) => $w->kind === 'web_chat');
         if ($chat !== null && $widgets->contains('kind', 'wa_widget') && $this->chatWhatsApp($chat) !== null) {
             $widgets = $widgets->reject(fn (OnsiteWidget $w) => $w->kind === 'wa_widget');
@@ -140,6 +144,9 @@ final class PublicWidgetConfig
         }
         if ($widget->kind === 'web_chat') {
             $entry['chat'] = $this->chat($workspace, $widget);
+        }
+        if ($widget->kind === 'store_bar') {
+            $entry['store'] = self::store($workspace, $widget);
         }
         if ($widget->kind === 'wa_widget') {
             $wa = (array) (WidgetSchema::variants($widget)[0]['content']['wa'] ?? []);
@@ -234,6 +241,30 @@ final class PublicWidgetConfig
             'tz' => $tz, 'days' => BusinessHours::openDays($hours), 'start' => $start, 'end' => $end, 'week' => $week, 'off' => $off,
             'open' => $open, 'closed' => array_map(fn (string $w): string => str_replace('{cuando}', $w, $closed), $when),
         ];
+    }
+
+    /**
+     * Lo que la barra de la tienda (0.55.0) necesita para contar en el navegador: la zona horaria del negocio, los
+     * festivos de su país en los próximos 60 días (ese día no se despacha) y el fin real del widget en UTC (la cuenta
+     * regresiva llega hasta ahí; sin fin no sale).
+     *
+     * @return array{tz: string, off: list<string>, ends: string|null}
+     */
+    private static function store(Workspace $workspace, OnsiteWidget $widget): array
+    {
+        $tz = (string) ($workspace->timezone ?: 'America/Bogota');
+        $today = CarbonImmutable::now($tz)->startOfDay();
+        $last = $today->addDays(60);
+        $off = [];
+        foreach (array_unique([$today->year, $last->year]) as $year) {
+            foreach (array_keys(Holidays::forYear((string) ($workspace->country ?: 'CO'), $year)) as $date) {
+                if ($date >= $today->format('Y-m-d') && $date <= $last->format('Y-m-d')) {
+                    $off[] = (string) $date;
+                }
+            }
+        }
+
+        return ['tz' => $tz, 'off' => $off, 'ends' => $widget->ends_at?->copy()->utc()->format('Y-m-d\TH:i:s\Z')];
     }
 
     /**

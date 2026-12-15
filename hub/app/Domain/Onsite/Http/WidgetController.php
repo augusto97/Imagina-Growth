@@ -127,6 +127,13 @@ final class WidgetController
                 'plugin' => PluginRelease::STORE_WIDGETS,
                 'old_sites' => self::chatSites($connected, fn (?string $v) => PluginRelease::older($v, PluginRelease::STORE_WIDGETS)),
             ],
+            // Conversión en la tienda (0.55.0): la barra de envío gratis, «sale hoy» o la cuenta regresiva, el botón de
+            // compra fijo, los sugeridos al agregar al carrito y la popularidad necesitan el plugin 0.1.18; con uno anterior
+            // no se publican.
+            'conversion_widgets' => [
+                'plugin' => PluginRelease::CONVERSION_WIDGETS,
+                'old_sites' => self::chatSites($connected, fn (?string $v) => PluginRelease::older($v, PluginRelease::CONVERSION_WIDGETS)),
+            ],
             // Popup al nivel de Privy (0.30.0, W2 a W4): con un plugin anterior al 0.1.10 el popup no toma la marca ni la
             // hoja inferior en el celular, y no muestra «No, gracias», el vencimiento ni «Recíbelo por WhatsApp».
             'popup_widgets' => [

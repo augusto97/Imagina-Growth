@@ -1,4 +1,5 @@
 import type { TFunction } from 'i18next';
+import { hasFrequency, isConversion, onProductPage } from './store';
 import type { OnsiteOptions, Targeting, WidgetKind } from './types';
 
 /*
@@ -20,6 +21,8 @@ const list = (items: string[], t: TFunction) =>
 
 export function describeTargeting(kind: WidgetKind, targeting: Targeting, t: TFunction, options?: Pick<OnsiteOptions, 'segments'>): RulesSummary {
     const always = kind === 'embedded_form';
+    // El botón fijo y la popularidad son parte de la ficha del producto: el «dónde» ya va en el «cuándo».
+    const productOnly = onProductPage(kind);
     const trigger = targeting.trigger;
     let when: string;
     if (kind === 'embedded_form') {
@@ -29,6 +32,15 @@ export function describeTargeting(kind: WidgetKind, targeting: Targeting, t: TFu
     } else if (kind === 'web_chat') {
         // El chat no usa disparadores (docs/diseno/chat-web.md §3.5): la burbuja está siempre; se abre al tocarla.
         when = t('onsite.rules.chatAlways');
+    } else if (kind === 'store_bar') {
+        // Los de conversión (0.55.0) no tienen disparador: el hub lo deja en inmediato y cada uno sale en su momento.
+        when = t('onsite.rules.storeBar');
+    } else if (kind === 'sticky_buy') {
+        when = t('onsite.rules.stickyBuy');
+    } else if (kind === 'cart_suggest') {
+        when = t('onsite.rules.cartSuggest');
+    } else if (kind === 'popularity') {
+        when = t('onsite.rules.popularity');
     } else if (trigger.type === 'time') {
         const seconds = Number(trigger.value ?? 0);
         when = seconds > 0 ? t('onsite.rules.time', { count: seconds }) : t('onsite.rules.immediate');
@@ -40,7 +52,7 @@ export function describeTargeting(kind: WidgetKind, targeting: Targeting, t: TFu
 
     const conditions: string[] = [];
     // Dónde.
-    if (targeting.page_types.length > 0) {
+    if (targeting.page_types.length > 0 && !productOnly) {
         conditions.push(
             t('onsite.rules.pageTypes', {
                 list: list(
@@ -56,7 +68,7 @@ export function describeTargeting(kind: WidgetKind, targeting: Targeting, t: TFu
     if (targeting.pages.exclude.length > 0) {
         conditions.push(t('onsite.rules.exclude', { list: targeting.pages.exclude.join(', ') }));
     }
-    if (targeting.page_types.length === 0 && targeting.pages.include.length === 0 && !always) {
+    if (targeting.page_types.length === 0 && targeting.pages.include.length === 0 && !always && !productOnly) {
         conditions.unshift(t('onsite.rules.allPages'));
     }
     // A quién.
@@ -76,6 +88,10 @@ export function describeTargeting(kind: WidgetKind, targeting: Targeting, t: TFu
     if (targeting.countries.length > 0) {
         conditions.push(t('onsite.rules.countries', { list: list(targeting.countries, t) }));
     }
+    const cities = targeting.cities ?? [];
+    if (cities.length > 0) {
+        conditions.push(t('onsite.rules.cities', { list: list(cities, t) }));
+    }
     const utm = [targeting.utm.source, targeting.utm.medium, targeting.utm.campaign].filter((v): v is string => typeof v === 'string' && v !== '');
     if (utm.length > 0) {
         conditions.push(t('onsite.rules.utm', { list: utm.join(' / ') }));
@@ -94,12 +110,12 @@ export function describeTargeting(kind: WidgetKind, targeting: Targeting, t: TFu
     if (targeting.referral) {
         conditions.push(t('onsite.rules.referral'));
     }
-    if (targeting.hide_for_subscribers && kind !== 'wa_widget' && kind !== 'web_chat') {
+    if (targeting.hide_for_subscribers && kind !== 'wa_widget' && kind !== 'web_chat' && !isConversion(kind)) {
         conditions.push(t('onsite.rules.hideSubscribers'));
     }
 
     let frequency: string | null = null;
-    if (kind !== 'embedded_form' && kind !== 'wa_widget' && kind !== 'web_chat') {
+    if (hasFrequency(kind)) {
         const { max_views: views, cooldown_days: days } = targeting.frequency;
         frequency = views <= 0 ? t('onsite.rules.noLimit') : days > 0 ? t('onsite.rules.frequency', { count: views, days }) : t('onsite.rules.frequencyTotal', { count: views });
     }

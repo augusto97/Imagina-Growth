@@ -41,10 +41,13 @@ export async function addToCart(ids: string[]): Promise<boolean> {
     return true;
 }
 
-/** «Agregar al carrito» para una tarjeta (null si el producto tiene opciones o la tienda no es WooCommerce). */
-export function addButton(p: Product, before: () => void): HTMLElement | null {
+/**
+ * «Agregar al carrito» para una tarjeta (null si el producto tiene opciones o la tienda no es WooCommerce); `label`, el
+ * texto del botón (los sugeridos al agregar al carrito, 0.55.0, traen el suyo).
+ */
+export function addButton(p: Product, before: () => void, label = 'Agregar al carrito'): HTMLElement | null {
     if (!p.quick_add || !woo()) return null;
-    const b = h('button', { type: 'button', class: 'ad' }, 'Agregar al carrito');
+    const b = h('button', { type: 'button', class: 'ad' }, label);
     b.addEventListener('click', () => {
         before();
         b.disabled = true;

@@ -23,6 +23,7 @@ import { ContentEditor } from './editors/ContentEditor';
 import { Field, Section } from './editors/fields';
 import { ConsentEditor, CouponEditor } from './editors/OfferEditors';
 import { QuizEditor } from './editors/QuizEditor';
+import { StoreEditor, StoreOldPlugin } from './editors/StoreEditors';
 import { TargetingEditor } from './editors/TargetingEditor';
 import { WaOldPlugin } from './editors/WaButtonEditor';
 import { WebChatEditor } from './editors/WebChatEditor';
@@ -34,6 +35,7 @@ import { describeTargeting, rulesSentence } from './rules';
 import { pluginNotice } from './popup';
 import { CHAT_STATES, Preview, type PreviewDevice, type PreviewState } from './Preview';
 import { StatsPanel } from './StatsPanel';
+import { isConversion } from './store';
 import type { OnsiteOptions, WidgetDetail, WidgetDraft, WidgetKind } from './types';
 import { WhereItAppears } from './WhereItAppears';
 import { AutoBreadcrumbs } from '@/components/ui/page-header';
@@ -77,12 +79,14 @@ function Editor({ widget }: { widget: WidgetDetail }) {
     const [device, setDevice] = useState<PreviewDevice>('desktop');
     // El chat de la web (0.21.0): su propio editor y vista previa, sin consentimiento en un formulario ni cupón.
     const chat = widget.kind === 'web_chat';
+    // Los de conversión en la tienda (0.55.0): sin campos, consentimiento ni cupón, y con su vista previa de ejemplo.
+    const conversion = isConversion(widget.kind);
     // Los momentos solo son del chat: los demás widgets se usan en la vista previa como en la tienda (W1, 0.30.0).
     const [state, setState] = useState<PreviewState>('chat_home');
     const [confirmDelete, setConfirmDelete] = useState(false);
     const audience = useAudience();
     // Sin tienda no hay cupones (los crea WooCommerce): la pestaña solo se ve si el widget ya traía uno.
-    const showCoupon = widget.kind !== 'wa_widget' && !chat && (audience.store || widget.kind === 'spin_wheel' || (isGift(draft.coupon_config) && draft.coupon_config.enabled));
+    const showCoupon = widget.kind !== 'wa_widget' && !chat && !conversion && (audience.store || widget.kind === 'spin_wheel' || (isGift(draft.coupon_config) && draft.coupon_config.enabled));
     const rules = describeTargeting(widget.kind, draft.targeting, t, options.data);
     const dirty = JSON.stringify(payload(draft)) !== JSON.stringify(payload(initial));
     const error = actions.save.error ?? actions.activate.error;
@@ -177,7 +181,15 @@ function Editor({ widget }: { widget: WidgetDetail }) {
                     <FieldError message={errorMessage(error, t)} />
                 </div>
             ) : null}
-            {chat ? <OutdatedPlugin options={options.data} siteId={draft.site_id} /> : widget.kind !== 'wa_widget' ? <OldStorePlugin kind={widget.kind} options={options.data} siteId={draft.site_id} /> : <WaOldPlugin options={options.data} siteId={draft.site_id} />}
+            {chat ? (
+                <OutdatedPlugin options={options.data} siteId={draft.site_id} />
+            ) : conversion ? (
+                <StoreOldPlugin options={options.data} siteId={draft.site_id} />
+            ) : widget.kind !== 'wa_widget' ? (
+                <OldStorePlugin kind={widget.kind} options={options.data} siteId={draft.site_id} />
+            ) : (
+                <WaOldPlugin options={options.data} siteId={draft.site_id} />
+            )}
             <Callout
                 tone="neutral"
                 icon={CalendarClock}
@@ -217,7 +229,7 @@ function Editor({ widget }: { widget: WidgetDetail }) {
                     <TabsList className="igr:mb-3">
                         <TabsTrigger value="content">{t('onsite.editor.tabs.content')}</TabsTrigger>
                         <TabsTrigger value="targeting">{t('onsite.editor.tabs.targeting')}</TabsTrigger>
-                        {widget.kind !== 'wa_widget' && !chat ? <TabsTrigger value="consent">{t('onsite.editor.tabs.consent')}</TabsTrigger> : null}
+                        {widget.kind !== 'wa_widget' && !chat && !conversion ? <TabsTrigger value="consent">{t('onsite.editor.tabs.consent')}</TabsTrigger> : null}
                         {showCoupon ? (
                             <TabsTrigger value="coupon">{widget.kind === 'spin_wheel' ? t('onsite.editor.tabs.prizes') : t('onsite.editor.tabs.coupon')}</TabsTrigger>
                         ) : null}
@@ -231,6 +243,8 @@ function Editor({ widget }: { widget: WidgetDetail }) {
                                 <TabsContent value="content" className="igr:pt-0">
                                     {chat ? (
                                         <WebChatEditor draft={draft} variant={variant} options={options.data} onChange={setDraft} />
+                                    ) : conversion ? (
+                                        <StoreEditor kind={widget.kind} draft={draft} variant={variant} onChange={setDraft} onSchedule={() => setTab('schedule')} />
                                     ) : (
                                         <ContentEditor kind={widget.kind} draft={draft} variant={variant} onVariant={setVariant} onChange={setDraft} hasWhatsapp={options.data?.web_chat?.has_whatsapp} options={options.data} widgetId={widget.id} canManage={canManage} />
                                     )}
@@ -246,7 +260,7 @@ function Editor({ widget }: { widget: WidgetDetail }) {
                                         onChange={(targeting) => setDraft({ ...draft, targeting })}
                                     />
                                 </TabsContent>
-                                {!chat ? (
+                                {!chat && !conversion ? (
                                     <>
                                         <TabsContent value="consent" className="igr:pt-0">
                                             <ConsentEditor draft={draft} options={options.data} onChange={(consent_config) => setDraft({ ...draft, consent_config })} />
@@ -381,6 +395,19 @@ function Editor({ widget }: { widget: WidgetDetail }) {
                                 />
                                 <p className="igr:text-xs igr:text-muted-foreground">{t(canTryChat ? 'onsite.preview.noteChat' : 'onsite.preview.noteChatNoTry')}</p>
                             </>
+                        ) : conversion ? (
+                            <Preview
+                                kind={widget.kind}
+                                design={current.design}
+                                content={current.content}
+                                channels={draft.consent_config.channels}
+                                coupon={draft.coupon_config}
+                                quiz={draft.quiz}
+                                options={options.data}
+                                device={device}
+                                state="chat_home"
+                                store={{ endsAt: draft.ends_at, siteId: draft.site_id }}
+                            />
                         ) : (
                             <LivePreview widgetId={widget.id} kind={widget.kind} draft={draft} variant={variant} device={device} options={options.data} />
                         )}

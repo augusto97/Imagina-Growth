@@ -2,8 +2,26 @@ import type { BusinessHours } from '@/features/settings/hours';
 
 /* Tipos de «En el sitio» (M12): espejo de WidgetPresenter y WidgetStats en el hub. */
 
-/** `web_chat` (0.21.0, docs/diseno/chat-web.md §3.5): el chat de la web con el mismo agente de la bandeja. */
-export type WidgetKind = 'popup' | 'embedded_form' | 'bar' | 'spin_wheel' | 'teaser' | 'two_step' | 'quiz' | 'wa_widget' | 'referral_welcome' | 'web_chat';
+/**
+ * `web_chat` (0.21.0, docs/diseno/chat-web.md §3.5): el chat de la web con el mismo agente de la bandeja. Conversión en
+ * la tienda (0.55.0, `OnsiteWidget::CONVERSION_KINDS`): `store_bar`, `sticky_buy`, `cart_suggest` y `popularity`, sin
+ * campos, consentimiento ni cupón (`store.ts`).
+ */
+export type WidgetKind =
+    | 'popup'
+    | 'embedded_form'
+    | 'bar'
+    | 'spin_wheel'
+    | 'teaser'
+    | 'two_step'
+    | 'quiz'
+    | 'wa_widget'
+    | 'referral_welcome'
+    | 'web_chat'
+    | 'store_bar'
+    | 'sticky_buy'
+    | 'cart_suggest'
+    | 'popularity';
 export type WidgetStatus = 'draft' | 'active' | 'paused' | 'archived';
 export type TriggerType = 'exit_intent' | 'time' | 'scroll' | 'immediate' | 'click';
 export type FieldKey = 'email' | 'phone' | 'first_name' | 'last_name';
@@ -43,6 +61,11 @@ export interface WidgetDesign {
 }
 
 export type WidgetStyle = 'classic' | 'rounded' | 'square' | 'bold';
+
+/** La barra de la tienda (0.55.0): envío gratis con progreso, «sale hoy» o la cuenta regresiva hasta el fin del widget. */
+export type StoreBarMode = 'free_shipping' | 'ships_today' | 'countdown';
+/** Qué cifra muestra la popularidad: unidades vendidas en 30 o 7 días, o visitas de la ficha en 30 días (nunca «personas»). */
+export type PopularityMetric = 'sold_30d' | 'sold_7d' | 'views_30d';
 
 export type ChatMode = 'light' | 'dark' | 'auto';
 export type ChatLauncher = 'icon' | 'label';
@@ -89,6 +112,23 @@ export interface WidgetContent {
     /** 0.30.0 (W4): el enlace para no aceptar («No, gracias»; vacío, sin enlace) y «Recíbelo por WhatsApp» (W3). */
     decline?: string;
     whatsapp_claim?: WhatsAppClaim;
+    /**
+     * Conversión en la tienda (0.55.0), sin `fields`, `body`, `success` ni `footer`. `store_bar`: `mode`, `text` y
+     * `done_text` (≤160, con {faltan}, {minimo}, {tiempo} o {dia}), `amount` (envío gratis, decimal en la moneda del
+     * espacio de trabajo), `cutoff` ('HH:MM') y `ship_days` (1 = lunes … 7 = domingo), más `cta` y `url` opcionales.
+     * `sticky_buy`: `cta` y `show_price`. `cart_suggest`: `title`, `cta` y `limit` (1 a 4). `popularity`: `metric`,
+     * `min` (3 a 1000) y `text` (≤120, con {n}).
+     */
+    mode?: StoreBarMode;
+    text?: string;
+    done_text?: string;
+    amount?: string | null;
+    cutoff?: string;
+    ship_days?: number[];
+    show_price?: boolean;
+    limit?: number;
+    metric?: PopularityMetric;
+    min?: number;
 }
 
 /** «Recíbelo por WhatsApp» del popup, el teaser y la ruleta: el botón y el mensaje que se escribe solo. */
@@ -126,6 +166,8 @@ export interface Targeting {
     cart_value_min: string | null;
     hide_for_subscribers: boolean;
     frequency: { max_views: number; cooldown_days: number };
+    /** Por ciudad (0.55.0): hasta 30; sin la ciudad del visitante (conocido o por Cloudflare), el widget no sale. */
+    cities?: string[];
 }
 
 export interface CouponSpec {
@@ -254,7 +296,8 @@ export interface WaContent {
 export interface WidgetTemplate {
     key: string;
     kind: WidgetKind;
-    objective: 'capture' | 'exit' | 'quiz' | 'survey' | 'contact' | 'announce';
+    /** `sell` (0.55.0): los de conversión en la tienda (barra de envío gratis, botón fijo, sugeridos, popularidad). */
+    objective: 'capture' | 'sell' | 'exit' | 'quiz' | 'survey' | 'contact' | 'announce';
     audience: 'store' | 'services' | 'both';
     gives_coupon: boolean;
 }
@@ -288,6 +331,11 @@ export interface OnsiteOptions {
     };
     /** 0.26.1: el plugin con los widgets de la tienda nuevos (clic en un elemento, barra, colores de la marca) y los sitios con uno anterior. */
     store_widgets?: {
+        plugin: string;
+        old_sites: { id: string; name: string; plugin_version: string | null }[];
+    };
+    /** 0.55.0: los de conversión en la tienda llegan con el plugin `plugin`; con uno anterior `widgets.json` no los publica. */
+    conversion_widgets?: {
         plugin: string;
         old_sites: { id: string; name: string; plugin_version: string | null }[];
     };

@@ -1,4 +1,4 @@
-import { AppWindow, Disc3, Gift, ListChecks, ListOrdered, type LucideIcon, MessageCircle, MessagesSquare, PanelLeft, PanelTop, TextCursorInput } from 'lucide-react';
+import { AppWindow, Disc3, Flame, Gift, ListChecks, ListOrdered, type LucideIcon, MessageCircle, MessagesSquare, PackagePlus, PanelLeft, PanelTop, ShoppingCart, TextCursorInput, Truck } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Badge } from '@/components/ui/badge';
 import type { WidgetKind, WidgetStatus } from './types';
@@ -14,6 +14,10 @@ export const KIND_ICON: Record<WidgetKind, LucideIcon> = {
     wa_widget: MessageCircle,
     referral_welcome: Gift,
     web_chat: MessagesSquare,
+    store_bar: Truck,
+    sticky_buy: ShoppingCart,
+    cart_suggest: PackagePlus,
+    popularity: Flame,
 };
 
 export function KindLabel({ kind }: { kind: WidgetKind }) {

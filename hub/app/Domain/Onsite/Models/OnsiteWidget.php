@@ -43,7 +43,15 @@ class OnsiteWidget extends Model
 
     public const ID_PREFIX = 'wg';
 
-    public const KINDS = ['popup', 'embedded_form', 'bar', 'spin_wheel', 'teaser', 'two_step', 'quiz', 'wa_widget', 'referral_welcome', 'web_chat'];
+    public const KINDS = ['popup', 'embedded_form', 'bar', 'spin_wheel', 'teaser', 'two_step', 'quiz', 'wa_widget', 'referral_welcome', 'web_chat',
+        'store_bar', 'sticky_buy', 'cart_suggest', 'popularity'];
+
+    /**
+     * Conversión en la tienda (0.55.0, modulos.md M12): la barra de envío gratis, «sale hoy» o la cuenta regresiva
+     * (`store_bar`), el botón de compra fijo, los sugeridos al agregar al carrito y la popularidad real de la ficha. No
+     * piden datos ni dan cupón; su paquete (`igr-w-store.js`) llega con el plugin 0.1.18.
+     */
+    public const CONVERSION_KINDS = ['store_bar', 'sticky_buy', 'cart_suggest', 'popularity'];
 
     public const STATUSES = ['draft', 'active', 'paused', 'archived'];
 
@@ -93,9 +101,9 @@ class OnsiteWidget extends Model
         };
     }
 
-    /** ¿Captura datos con el envío de widgets? (el de WhatsApp solo abre el chat; el chat de la web tiene sus endpoints, 0.21.0). */
+    /** ¿Captura datos con el envío de widgets? (el de WhatsApp solo abre el chat; el chat de la web tiene sus endpoints, 0.21.0; los de conversión de la 0.55.0 no piden nada). */
     public function captures(): bool
     {
-        return ! in_array($this->kind, ['wa_widget', 'web_chat'], true);
+        return ! in_array($this->kind, ['wa_widget', 'web_chat', ...self::CONVERSION_KINDS], true);
     }
 }

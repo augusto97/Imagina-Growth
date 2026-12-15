@@ -2,7 +2,8 @@
 /**
  * Elementos automáticos en la tienda (connector/CLAUDE.md §10): «Avísame», «Gana N
  * puntos», banner superior, recomendaciones en la ficha y en el carrito (0.1.12), valor
- * del carrito para los widgets y fotos de las reseñas.
+ * del carrito para los widgets, lo que se acaba de agregar al carrito (0.1.18) y fotos de
+ * las reseñas.
  *
  * @package ImaginaGrowth\Connector
  */
@@ -23,6 +24,15 @@ final class Store {
 	public const CART_COOKIE = '_igr_ct';
 
 	/**
+	 * Lo que se acaba de agregar al carrito (0.1.18, sugeridos al agregar del hub 0.55.0):
+	 * `<id del producto>.<unix>`, dos minutos. No identifica a nadie.
+	 */
+	public const ADDED_COOKIE = '_igr_add';
+
+	/** Segundos que vive `_igr_add`: lo justo para la página que recarga el formulario. */
+	public const ADDED_TTL = 120;
+
+	/**
 	 * Registra los hooks.
 	 */
 	public static function register(): void {
@@ -30,6 +40,7 @@ final class Store {
 		add_action( 'woocommerce_single_product_summary', array( self::class, 'product_watch' ), 35 );
 		add_action( 'woocommerce_proceed_to_checkout', array( self::class, 'cart_points' ), 5 );
 		add_action( 'woocommerce_set_cart_cookies', array( self::class, 'cart_cookie' ) );
+		add_action( 'woocommerce_add_to_cart', array( self::class, 'added_cookie' ), 10, 2 );
 		add_action( 'wp_body_open', array( self::class, 'top_banner' ) );
 		// 0.1.12 (W8): después de las pestañas de la ficha y antes de «También te puede gustar» de WooCommerce (15).
 		add_action( 'woocommerce_after_single_product_summary', array( self::class, 'product_reco' ), 14 );
@@ -168,6 +179,45 @@ final class Store {
 		}
 		wc_setcookie( self::CART_COOKIE, $value, '' === $value ? time() - HOUR_IN_SECONDS : 0, is_ssl(), false );
 		$_COOKIE[ self::CART_COOKIE ] = $value;
+	}
+
+	/**
+	 * Lo que se acaba de agregar (0.1.18): el paquete `igr-w-store.js` lo lee para mostrar los
+	 * sugeridos al agregar, también cuando el formulario de la ficha recarga la página. Va el
+	 * producto padre (el de la ficha), no la variación.
+	 *
+	 * @param mixed $cart_item_key Clave del renglón del carrito (no se usa).
+	 * @param mixed $product_id    Producto agregado.
+	 */
+	public static function added_cookie( mixed $cart_item_key, mixed $product_id ): void {
+		unset( $cart_item_key );
+		if ( headers_sent() || ! is_numeric( $product_id ) || (int) $product_id <= 0 || ! Slots::available() ) {
+			return;
+		}
+		$value = self::added_value( (int) $product_id, time() );
+		setcookie(
+			self::ADDED_COOKIE,
+			$value,
+			array(
+				'expires'  => time() + self::ADDED_TTL,
+				'path'     => defined( 'COOKIEPATH' ) && '' !== COOKIEPATH ? COOKIEPATH : '/',
+				'domain'   => defined( 'COOKIE_DOMAIN' ) && is_string( COOKIE_DOMAIN ) ? COOKIE_DOMAIN : '',
+				'secure'   => is_ssl(),
+				'httponly' => false,
+				'samesite' => 'Lax',
+			)
+		);
+		$_COOKIE[ self::ADDED_COOKIE ] = $value;
+	}
+
+	/**
+	 * El valor de `_igr_add`: `<id del producto>.<unix>`.
+	 *
+	 * @param int $product_id Producto.
+	 * @param int $now        Momento (unix).
+	 */
+	public static function added_value( int $product_id, int $now ): string {
+		return $product_id . '.' . $now;
 	}
 
 	/**

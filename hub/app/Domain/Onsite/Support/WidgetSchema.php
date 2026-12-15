@@ -11,7 +11,7 @@ use App\Domain\Onsite\Models\OnsiteWidget;
  * La valida y normaliza WidgetValidator; la publica PublicWidgetConfig.
  *
  * - `targeting`: disparador, páginas, tipos de página, dispositivos, UTM, referido,
- *   países, segmentos, valor del carrito, visitante nuevo, suscriptores y frecuencia.
+ *   países, ciudades (0.55.0), segmentos, valor del carrito, visitante nuevo, suscriptores y frecuencia.
  * - `variants`: `[{key, weight, design, content}]`; la primera es la base (se copia en
  *   `design` y `content`).
  * - `consent_config`: `{channels, double_opt_in, template_id}`.
@@ -39,7 +39,28 @@ final class WidgetSchema
         'teaser' => ['left', 'right'],
         'wa_widget' => ['right', 'left'],
         'web_chat' => ['right', 'left'],
+        'store_bar' => ['top', 'bottom'],
     ];
+
+    /**
+     * Conversión en la tienda (0.55.0, modulos.md M12): los modos de la barra de la tienda. `free_shipping` cuenta lo que
+     * falta para el envío gratis con el carrito real; `ships_today` dice cuánto queda para que el pedido salga hoy según
+     * la hora de corte y los días de despacho (sin festivos); `countdown` cuenta hasta el fin real del widget (`ends_at`),
+     * nunca una cuenta que se reinicia.
+     */
+    public const STORE_BAR_MODES = ['free_shipping', 'ships_today', 'countdown'];
+
+    /**
+     * Lo que puede mostrar el widget de popularidad: unidades vendidas en pedidos pagados en 30 o 7 días, o vistas de la
+     * ficha en 30 días (`products.purchases_30d`, `purchases_7d` y `views_30d`). Nunca se dice «personas».
+     */
+    public const POPULARITY_METRICS = ['sold_30d', 'sold_7d', 'views_30d'];
+
+    /** La popularidad nunca muestra una cifra menor que esta (tampoco la publica `/p/{clave}/popularity`). */
+    public const POPULARITY_FLOOR = 3;
+
+    /** Hasta cuántas ciudades lleva la regla por ciudad de un widget (0.55.0). */
+    public const MAX_CITIES = 30;
 
     /**
      * Estilos de diseño (0.34.0, revisión de módulos W11): la forma de los diálogos y formularios. `classic` es la de
@@ -138,6 +159,47 @@ final class WidgetSchema
         return [__('¿Qué medios de pago aceptan?'), __('¿Cuáles son sus horarios?'), __('Quiero hablar con una persona')];
     }
 
+    /**
+     * Los textos de fábrica de cada modo de la barra de la tienda (0.55.0); el panel los pone al cambiar de modo.
+     * `{faltan}` es lo que falta para el envío gratis y `{minimo}` el monto; `{tiempo}` lo que queda y `{dia}` el
+     * siguiente día de despacho («mañana», «el lunes»).
+     *
+     * @return array{text: string, done_text: string}
+     */
+    public static function storeBarTexts(string $mode): array
+    {
+        return match ($mode) {
+            'ships_today' => ['text' => __('Pide en las próximas {tiempo} y sale hoy'), 'done_text' => __('Pide hoy y sale {dia}')],
+            'countdown' => ['text' => __('La promo termina en {tiempo}'), 'done_text' => ''],
+            default => ['text' => __('Te faltan {faltan} para el envío gratis'), 'done_text' => __('¡Tu pedido ya tiene envío gratis!')],
+        };
+    }
+
+    /**
+     * Los textos de fábrica de la popularidad por métrica (0.55.0), con `{n}`: unidades vendidas o visitas, nunca personas.
+     *
+     * @return array<string, string>
+     */
+    public static function popularityTexts(): array
+    {
+        return [
+            'sold_30d' => __('Se vendieron {n} en los últimos 30 días'),
+            'sold_7d' => __('Se vendieron {n} en los últimos 7 días'),
+            'views_30d' => __('{n} visitas en los últimos 30 días'),
+        ];
+    }
+
+    /**
+     * Una ciudad como se compara en el navegador (`lib/targeting.ts`): en minúsculas, sin tildes ni diéresis (la ñ queda
+     * como n, igual que con `normalize('NFD')`) y sin espacios de sobra.
+     */
+    public static function city(string $city): string
+    {
+        $city = mb_strtolower(trim((string) preg_replace('/\s+/u', ' ', $city)));
+
+        return (string) preg_replace('/\p{Mn}/u', '', \Normalizer::normalize($city, \Normalizer::FORM_D) ?: $city);
+    }
+
     /** @return array<string, mixed> */
     public static function defaults(string $kind, string $brand = ''): array
     {
@@ -150,8 +212,11 @@ final class WidgetSchema
             'trigger' => ['type' => 'time', 'value' => 8],
             'pages' => ['include' => [], 'exclude' => []],
             'page_types' => [], 'devices' => [], 'new_visitors' => null, 'utm' => [], 'referral' => false,
-            'countries' => [], 'segments' => [], 'cart_value_min' => null, 'hide_for_subscribers' => true, 'frequency' => $frequency,
+            'countries' => [], 'cities' => [], 'segments' => [], 'cart_value_min' => null, 'hide_for_subscribers' => true, 'frequency' => $frequency,
         ];
+        // Conversión en la tienda (0.55.0): no piden datos ni dan cupón, salen enseguida y sin límite de vistas.
+        $none = ['channels' => [], 'double_opt_in' => false, 'template_id' => null];
+        $always = ['trigger' => ['type' => 'immediate', 'value' => null], 'hide_for_subscribers' => false, 'frequency' => ['max_views' => 0, 'cooldown_days' => 0]];
         $gift = ['enabled' => true, 'kind' => 'percent', 'amount' => '10', 'expires_in_days' => 7, 'prefix' => 'BIENVENIDA', 'minimum_amount' => null];
 
         $config = match ($kind) {
@@ -249,6 +314,35 @@ final class WidgetSchema
                 'consent' => ['channels' => ['whatsapp'], 'double_opt_in' => false, 'template_id' => null],
                 'coupon' => ['enabled' => false] + $gift,
                 'targeting' => ['trigger' => ['type' => 'time', 'value' => 3], 'referral' => true, 'new_visitors' => null, 'hide_for_subscribers' => true],
+            ],
+            'store_bar' => [
+                'design' => ['position' => 'top', 'theme' => ['background' => '#111827', 'text' => '#FFFFFF', 'accent' => '#22C55E', 'accent_text' => '#FFFFFF']],
+                'content' => ['mode' => 'free_shipping'] + self::storeBarTexts('free_shipping')
+                    + ['amount' => null, 'cutoff' => '14:00', 'ship_days' => [1, 2, 3, 4, 5], 'cta' => '', 'url' => ''],
+                'consent' => $none,
+                'coupon' => ['enabled' => false] + $gift,
+                'targeting' => $always,
+            ],
+            'sticky_buy' => [
+                'design' => ['theme' => $theme],
+                'content' => ['cta' => __('Agregar al carrito'), 'show_price' => true],
+                'consent' => $none,
+                'coupon' => ['enabled' => false] + $gift,
+                'targeting' => $always + ['page_types' => ['product'], 'devices' => ['mobile']],
+            ],
+            'cart_suggest' => [
+                'design' => ['theme' => $theme],
+                'content' => ['title' => __('Combínalo con'), 'cta' => __('Agregar'), 'limit' => 3],
+                'consent' => $none,
+                'coupon' => ['enabled' => false] + $gift,
+                'targeting' => $always,
+            ],
+            'popularity' => [
+                'design' => ['theme' => ['background' => '#FFFFFF', 'text' => '#B45309', 'accent' => '#B45309', 'accent_text' => '#FFFFFF']],
+                'content' => ['metric' => 'sold_30d', 'min' => 5, 'text' => self::popularityTexts()['sold_30d']],
+                'consent' => $none,
+                'coupon' => ['enabled' => false] + $gift,
+                'targeting' => $always + ['page_types' => ['product']],
             ],
             default => throw new \InvalidArgumentException("Tipo de widget desconocido: {$kind}"),
         };

@@ -14,6 +14,16 @@
                     }
                 }
             }
+        },
+        "store": {
+            "bar": {
+                "daysHelp": "Los feriados de tu país se saltan solos: esos días no se despacha."
+            }
+        },
+        "targeting": {
+            "audience": {
+                "citiesPlaceholder": "Caracas\nValencia"
+            }
         }
     }
 }

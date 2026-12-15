@@ -9,8 +9,8 @@ const DAY = 86400000;
 
 /** Widgets que tapan la página: solo uno a la vez. */
 export const MODAL = ['popup', 'spin_wheel', 'two_step', 'quiz', 'referral_welcome'];
-/** Widgets flotantes que maneja el runtime (los demás van en slots). */
-export const OVERLAY = MODAL.concat(['bar', 'teaser', 'wa_widget', 'web_chat']);
+/** Widgets flotantes que maneja el runtime (los demás van en slots); los de la tienda desde la 0.55.0. */
+export const OVERLAY = MODAL.concat(['bar', 'teaser', 'wa_widget', 'web_chat', 'store_bar', 'sticky_buy', 'cart_suggest', 'popularity']);
 
 export interface Env {
     pageType: string;
@@ -92,7 +92,7 @@ export function freqAllows(f: Freq | undefined, t: Targeting | undefined, kind: 
 /** ¿Hace falta `visitor.json` para decidir? */
 export function needsVisitor(w: WidgetCfg): boolean {
     const t = w.targeting ?? {};
-    return !!((t.countries && t.countries.length) || (t.segments && t.segments.length) || t.hide_for_subscribers || (t.new_visitors !== null && t.new_visitors !== undefined) || w.kind === 'referral_welcome');
+    return !!((t.countries && t.countries.length) || (t.cities && t.cities.length) || (t.segments && t.segments.length) || t.hide_for_subscribers || (t.new_visitors !== null && t.new_visitors !== undefined) || w.kind === 'referral_welcome');
 }
 
 /** Reglas que se resuelven en el navegador. */
@@ -115,10 +115,20 @@ export function staticMatch(w: WidgetCfg, env: Env): boolean {
     return true;
 }
 
-/** Reglas que necesitan `visitor.json`. Sin datos se cierran las que piden país, segmento o visitante recurrente. */
+/** Una ciudad para comparar (0.55.0): recortada, en minúsculas y sin tildes («Bogotá » → «bogota»). */
+export function city(s: unknown): string {
+    return String(s ?? '')
+        .trim()
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '');
+}
+
+/** Reglas que necesitan `visitor.json`. Sin datos se cierran las que piden país, ciudad, segmento o visitante recurrente. */
 export function visitorMatch(w: WidgetCfg, v: Visitor): boolean {
     const t = w.targeting ?? {};
     if (t.countries && t.countries.length && !(v.country && t.countries.some((c) => c.toUpperCase() === String(v.country).toUpperCase()))) return false;
+    if (t.cities && t.cities.length && !(v.city && t.cities.some((c) => city(c) === city(v.city)))) return false;
     if (t.segments && t.segments.length && !(v.segments ?? []).some((s) => t.segments?.indexOf(s) !== -1)) return false;
     if (t.new_visitors === true && v.returning !== false) return false;
     if (t.new_visitors === false && v.returning !== true) return false;

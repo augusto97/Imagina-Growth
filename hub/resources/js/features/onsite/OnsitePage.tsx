@@ -23,11 +23,14 @@ import { useCreateWidget, useOnsiteOptions, useWidgetActions, useWidgets } from 
 import { useAudience } from './audience';
 import { KIND_ICON, KindLabel, StatusBadge } from './labels';
 import { TemplateThumb } from './TemplateThumb';
+import { CONVERSION_KINDS, isConversion } from './store';
 import { templatesFor, type TemplateObjective } from './templates';
 import type { WidgetKind, WidgetSummary, WidgetTemplate } from './types';
 import { StrategyPendingSteps } from '@/features/strategies/PendingSteps';
 
-const KINDS: WidgetKind[] = ['popup', 'embedded_form', 'bar', 'spin_wheel', 'teaser', 'two_step', 'quiz', 'wa_widget', 'web_chat', 'referral_welcome'];
+const KINDS: WidgetKind[] = ['popup', 'embedded_form', 'bar', 'spin_wheel', 'teaser', 'two_step', 'quiz', 'wa_widget', 'web_chat', 'referral_welcome', 'store_bar', 'sticky_buy', 'cart_suggest', 'popularity'];
+/** Los que solo tienen sentido con tienda (cupón, carrito o catálogo); los de conversión (0.55.0) también. */
+const STORE_ONLY: WidgetKind[] = ['spin_wheel', 'referral_welcome', 'bar', 'teaser', 'quiz', ...CONVERSION_KINDS];
 
 /**
  * Popups y formularios (modulos.md M12): lo que consiguió cada widget en 30 días, la galería de plantillas por objetivo
@@ -131,11 +134,13 @@ function Totals({ widgets, store }: { widgets: WidgetSummary[]; store: boolean }
     const sum = widgets.reduce(
         (acc, w) => ({
             views: acc.views + (w.stats?.views ?? 0),
+            // La tasa es de los que piden datos: las vistas de la barra de la tienda o la popularidad no la bajan.
+            capViews: acc.capViews + (isConversion(w.kind) ? 0 : (w.stats?.views ?? 0)),
             submissions: acc.submissions + (w.stats?.submissions ?? 0),
             fresh: acc.fresh + (w.stats?.new_contacts ?? 0),
             revenue: acc.revenue + Number(w.stats?.revenue ?? 0),
         }),
-        { views: 0, submissions: 0, fresh: 0, revenue: 0 },
+        { views: 0, capViews: 0, submissions: 0, fresh: 0, revenue: 0 },
     );
     const active = widgets.filter((w) => w.status === 'active').length;
     const n = (v: number) => formatNumber(v, workspace.locale);
@@ -152,7 +157,7 @@ function Totals({ widgets, store }: { widgets: WidgetSummary[]; store: boolean }
             />
             <StatCard
                 label={t('onsite.totals.rate')}
-                value={sum.views > 0 ? formatPercent(sum.submissions / sum.views, workspace.locale, 1) : '—'}
+                value={sum.capViews > 0 ? formatPercent(sum.submissions / sum.capViews, workspace.locale, 1) : '—'}
                 hint={t('onsite.totals.window')}
                 help={t('onsite.totals.rateHelp')}
                 icon={ArrowUpRight}
@@ -181,7 +186,7 @@ function Totals({ widgets, store }: { widgets: WidgetSummary[]; store: boolean }
     );
 }
 
-const OBJECTIVES: ('all' | TemplateObjective)[] = ['all', 'capture', 'exit', 'quiz', 'survey', 'contact', 'announce'];
+const OBJECTIVES: ('all' | TemplateObjective)[] = ['all', 'capture', 'sell', 'exit', 'quiz', 'survey', 'contact', 'announce'];
 
 /**
  * Galería de plantillas por objetivo: una tarjeta por plantilla con su miniatura real (0.34.0, W11), lo que logra y
@@ -299,7 +304,7 @@ function BlankForm() {
     const options = useOnsiteOptions(workspace.id);
     const create = useCreateWidget(workspace.id);
     const audience = useAudience();
-    const kinds = KINDS.filter((k) => audience.store || !['spin_wheel', 'referral_welcome', 'bar', 'teaser', 'quiz'].includes(k));
+    const kinds = KINDS.filter((k) => audience.store || !STORE_ONLY.includes(k));
     const [kind, setKind] = useState<WidgetKind>(kinds[0] ?? 'popup');
     const [name, setName] = useState('');
     const [site, setSite] = useState('');
@@ -406,6 +411,8 @@ function WidgetRow({ widget: w, store }: { widget: WidgetSummary; store: boolean
     const actions = useWidgetActions(workspace.id, w.id);
     const to = `/w/${workspace.id}/en-el-sitio/${w.id}`;
     const s = w.stats;
+    // Los de la tienda (barra, botón fijo, sugeridos, popularidad) no piden datos: sin envíos ni tasa.
+    const noData = isConversion(w.kind);
 
     return (
         <TR>
@@ -423,8 +430,8 @@ function WidgetRow({ widget: w, store }: { widget: WidgetSummary; store: boolean
                 <StatusBadge status={w.status} live={w.live} />
             </TD>
             <TD className="igr:text-right igr:tabular-nums">{s ? formatNumber(s.views, workspace.locale) : '—'}</TD>
-            <TD className="igr:text-right igr:tabular-nums">{s ? formatNumber(s.submissions, workspace.locale) : '—'}</TD>
-            <TD className="igr:text-right igr:tabular-nums">{s?.submit_rate !== null && s?.submit_rate !== undefined ? formatPercent(s.submit_rate, workspace.locale, 1) : '—'}</TD>
+            <TD className="igr:text-right igr:tabular-nums">{s && !noData ? formatNumber(s.submissions, workspace.locale) : '—'}</TD>
+            <TD className="igr:text-right igr:tabular-nums">{!noData && s?.submit_rate !== null && s?.submit_rate !== undefined ? formatPercent(s.submit_rate, workspace.locale, 1) : '—'}</TD>
             {store ? (
                 <TD className={cn('igr:text-right igr:tabular-nums', s && Number(s.revenue) > 0 && 'igr:font-medium')}>
                     {s ? formatMoney(s.revenue, workspace.currency, workspace.locale) : '—'}
@@ -453,10 +460,12 @@ export function WidgetCard({ widget: w, store }: { widget: WidgetSummary; store:
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const s = w.stats;
+    // Los de la tienda (barra, botón fijo, sugeridos, popularidad) no piden datos: sin envíos ni tasa.
+    const noData = isConversion(w.kind);
     const figures = [
         { key: 'views', label: t('onsite.list.views'), value: s ? formatNumber(s.views, workspace.locale) : '—' },
-        { key: 'submissions', label: t('onsite.list.submissions'), value: s ? formatNumber(s.submissions, workspace.locale) : '—' },
-        { key: 'rate', label: t('onsite.list.rate'), value: s?.submit_rate !== null && s?.submit_rate !== undefined ? formatPercent(s.submit_rate, workspace.locale, 1) : '—' },
+        { key: 'submissions', label: t('onsite.list.submissions'), value: s && !noData ? formatNumber(s.submissions, workspace.locale) : '—' },
+        { key: 'rate', label: t('onsite.list.rate'), value: !noData && s?.submit_rate !== null && s?.submit_rate !== undefined ? formatPercent(s.submit_rate, workspace.locale, 1) : '—' },
         ...(store ? [{ key: 'revenue', label: t('onsite.list.revenue'), value: s ? formatMoney(s.revenue, workspace.currency, workspace.locale) : '—' }] : []),
     ];
     return (

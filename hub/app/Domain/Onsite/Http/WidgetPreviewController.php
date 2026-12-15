@@ -37,6 +37,11 @@ final class WidgetPreviewController
             // El chat de la web tiene su vista previa en vivo, con el agente (features/onsite/ChatPreview.tsx).
             throw ValidationException::withMessages(['kind' => __('El chat de la web tiene su propia vista previa.')]);
         }
+        if (in_array($model->kind, OnsiteWidget::CONVERSION_KINDS, true)) {
+            // Conversión en la tienda (0.55.0): dependen del carrito, la ficha y las ventas reales; el editor los dibuja él
+            // mismo con datos de ejemplo (features/onsite/StorePreview.tsx).
+            return response()->json(['html' => null, 'reason' => 'not_available']);
+        }
         if (! WidgetBundles::available()) {
             return response()->json(['html' => null, 'reason' => 'bundles_missing']);
         }
@@ -53,7 +58,7 @@ final class WidgetPreviewController
         Gate::authorize('ws.viewDashboards');
         $kind = WidgetTemplates::kind($key);
         abort_if($kind === null, 404);
-        if ($kind === 'web_chat') {
+        if ($kind === 'web_chat' || in_array($kind, OnsiteWidget::CONVERSION_KINDS, true)) {
             return response()->json(['html' => null, 'reason' => 'not_available']);
         }
         if (! WidgetBundles::available()) {

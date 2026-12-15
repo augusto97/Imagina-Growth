@@ -6,9 +6,27 @@ export type TemplateObjective = WidgetTemplate['objective'];
 
 /**
  * Orden de la galería: lo que más rinde primero. Un negocio sin tienda empieza por el contacto, el chat con su agente y
- * WhatsApp. El chat de la web (`web_chat`, 0.21.0) va después del cupón por WhatsApp en una tienda.
+ * WhatsApp. El chat de la web (`web_chat`, 0.21.0) va después del cupón por WhatsApp en una tienda; los de conversión en
+ * la tienda (0.55.0, objetivo «Vender más»), después de recuperar a quien se va.
  */
-const STORE_ORDER = ['whatsapp_coupon', 'web_chat', 'exit_coupon', 'spin_wheel', 'product_quiz', 'survey', 'two_step', 'newsletter', 'wa_button', 'shipping_bar'];
+const STORE_ORDER = [
+    'whatsapp_coupon',
+    'web_chat',
+    'exit_coupon',
+    'free_shipping_progress',
+    'cart_suggest',
+    'sticky_buy',
+    'spin_wheel',
+    'product_quiz',
+    'popularity',
+    'ships_today',
+    'countdown_bar',
+    'survey',
+    'two_step',
+    'newsletter',
+    'wa_button',
+    'shipping_bar',
+];
 const SERVICES_ORDER = ['contact_form', 'web_chat', 'wa_button', 'callback', 'exit_info'];
 
 /**

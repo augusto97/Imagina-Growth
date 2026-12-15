@@ -228,21 +228,27 @@ export function ContentEditor({ kind, draft, variant, onVariant, onChange, hasWh
                     />
                 ) : null}
                 {/* El botón de WhatsApp no usa estos colores: va con el verde de WhatsApp o tu marca (arriba). */}
-                {kind !== 'wa_widget' ? (
-                <div className="igr:grid igr:grid-cols-2 igr:gap-3 igr:sm:grid-cols-4">
-                    {(['background', 'text', 'accent', 'accent_text'] as const).map((k) => (
-                        <Field key={k} label={t(`onsite.editor.design.colors.${k}`)}>
-                            {(id) => (
-                                <div className="igr:flex igr:items-center igr:gap-2">
-                                    <input id={id} type="color" value={current.design.theme[k]} onChange={(e) => setTheme({ [k]: e.target.value.toUpperCase() })} className="igr:h-8 igr:w-10 igr:cursor-pointer igr:rounded igr:border" />
-                                    <span className="igr:font-mono igr:text-xs igr:text-muted-foreground">{current.design.theme[k]}</span>
-                                </div>
-                            )}
-                        </Field>
-                    ))}
-                </div>
-                ) : null}
+                {kind !== 'wa_widget' ? <ThemeColors theme={current.design.theme} onChange={setTheme} /> : null}
             </Section>
+        </div>
+    );
+}
+
+/** Los cuatro colores del widget: fondo, texto, botón y texto del botón (también los usan los de conversión, 0.55.0). */
+export function ThemeColors({ theme, onChange }: { theme: WidgetTheme; onChange: (patch: Partial<WidgetTheme>) => void }) {
+    const { t } = useTranslation();
+    return (
+        <div className="igr:grid igr:grid-cols-2 igr:gap-3 igr:sm:grid-cols-4">
+            {(['background', 'text', 'accent', 'accent_text'] as const).map((k) => (
+                <Field key={k} label={t(`onsite.editor.design.colors.${k}`)}>
+                    {(id) => (
+                        <div className="igr:flex igr:items-center igr:gap-2">
+                            <input id={id} type="color" value={theme[k]} onChange={(e) => onChange({ [k]: e.target.value.toUpperCase() })} className="igr:h-8 igr:w-10 igr:cursor-pointer igr:rounded igr:border" />
+                            <span className="igr:font-mono igr:text-xs igr:text-muted-foreground">{theme[k]}</span>
+                        </div>
+                    )}
+                </Field>
+            ))}
         </div>
     );
 }

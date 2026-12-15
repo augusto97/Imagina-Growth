@@ -1,12 +1,15 @@
 import { useTranslation } from 'react-i18next';
 import { cn } from '@/lib/cn';
 import { ChatPreview, type ChatMoment } from './ChatPreview';
+import { isConversion } from './store';
+import { StorePreview } from './StorePreview';
 import type { ConsentChannel, CouponConfig, OnsiteOptions, Quiz, WidgetContent, WidgetDesign, WidgetKind } from './types';
 
 /*
  * Vista previa del chat de la web sobre una página de ejemplo (escritorio o celular): se le puede escribir a tu agente
- * (`ChatPreview`). Los demás widgets ya no se aproximan aquí: el editor los pinta con el mismo paquete del plugin dentro
- * de un iframe (`LivePreview.tsx`, W1, 0.30.0).
+ * (`ChatPreview`). Los de conversión en la tienda (0.55.0) van sobre una ficha de producto de ejemplo (`StorePreview`):
+ * dependen del carrito y de las cifras del producto, que la página de ejemplo del hub no tiene. Los demás widgets ya no
+ * se aproximan aquí: el editor los pinta con el mismo paquete del plugin dentro de un iframe (`LivePreview.tsx`, W1, 0.30.0).
  */
 
 export type PreviewDevice = 'desktop' | 'mobile';
@@ -38,11 +41,26 @@ export interface PreviewProps {
     state: PreviewState;
     /** Chat de la web: el nombre con el que responde y si se le puede escribir desde la vista previa (el editor). */
     chat?: { agentName: string; live: boolean };
+    /** Conversión en la tienda: el fin del widget (la cuenta regresiva) y su sitio (la dirección del marco). */
+    store?: { endsAt: string | null; siteId: string | null };
 }
 
 export function Preview(props: PreviewProps) {
     const { t } = useTranslation();
     const mobile = props.device === 'mobile';
+    if (isConversion(props.kind)) {
+        return (
+            <StorePreview
+                kind={props.kind}
+                design={props.design}
+                content={props.content}
+                device={props.device}
+                options={props.options}
+                siteId={props.store?.siteId ?? null}
+                endsAt={props.store?.endsAt ?? null}
+            />
+        );
+    }
     if (props.kind !== 'web_chat') return null;
     // El chat se puede usar (escribirle a tu agente): un grupo con nombre, no una imagen.
     return (

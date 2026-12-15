@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { device, freqAllows, glob, hash, needsVisitor, pickVariant, staticMatch, visitorMatch, type Env } from '../widgets/lib/targeting';
+import { city, device, freqAllows, glob, hash, needsVisitor, pickVariant, staticMatch, visitorMatch, type Env } from '../widgets/lib/targeting';
 import type { WidgetCfg } from '../widgets/lib/types';
 
 const env = (o: Partial<Env> = {}): Env => ({ pageType: 'home', path: '/', device: 'desktop', utm: [{}], ref: null, cart: 0, ...o });
@@ -51,6 +51,24 @@ describe('reglas de muestra', () => {
         expect(visitorMatch(w({ kind: 'referral_welcome' }), { ...v, known: true })).toBe(false);
         // Sin datos: país y segmentos no se cumplen.
         expect(visitorMatch(w({ targeting: { countries: ['CO'] } }), {})).toBe(false);
+    });
+
+    it('por ciudad (0.55.0): pide visitor.json y compara recortada, en minúsculas y sin tildes; sin ciudad no sale', () => {
+        expect(city('  Bogotá D.C. ')).toBe('bogota d.c.');
+        expect(city('MEDELLÍN')).toBe('medellin');
+        expect(city(null)).toBe('');
+        expect(needsVisitor(w({ targeting: { cities: ['Bogotá'] } }))).toBe(true);
+        expect(needsVisitor(w({ targeting: { cities: [] } }))).toBe(false);
+        const t = { cities: ['Bogotá', ' Medellín'] };
+        expect(visitorMatch(w({ targeting: t }), { city: 'bogota' })).toBe(true);
+        expect(visitorMatch(w({ targeting: t }), { city: 'Medellín ' })).toBe(true);
+        expect(visitorMatch(w({ targeting: t }), { city: 'cali' })).toBe(false);
+        expect(visitorMatch(w({ targeting: t }), { city: null })).toBe(false);
+        expect(visitorMatch(w({ targeting: t }), {})).toBe(false);
+        // Sin la regla, la ciudad no importa.
+        expect(visitorMatch(w({ targeting: { cities: [] } }), {})).toBe(true);
+        expect(visitorMatch(w({ targeting: { countries: ['CO'], cities: ['Cali'] } }), { country: 'CO', city: 'cali' })).toBe(true);
+        expect(visitorMatch(w({ targeting: { countries: ['MX'], cities: ['Cali'] } }), { country: 'CO', city: 'cali' })).toBe(false);
     });
 
     it('frecuencia: envío, máximo de vistas, días de espera y cierre', () => {

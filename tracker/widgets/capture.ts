@@ -7,6 +7,7 @@
  */
 import { h, overlayHost, register, shadow } from './lib/dom';
 import { FORM_CSS, capture, designVars, frame, sent, type Frame } from './lib/forms';
+import { pin } from './lib/pin';
 import { POPUP_CSS, extras } from './lib/popup';
 import type { Ctx, Live } from './lib/types';
 
@@ -21,53 +22,11 @@ const CSS =
     '.tz{position:fixed;bottom:16px;left:16px;z-index:2147482999;border-radius:999px;box-shadow:0 6px 20px rgba(0,0,0,.25)}.tz.right{left:auto;right:16px}' +
     POPUP_CSS;
 
-/**
- * La barra de arriba no tapa el encabezado del sitio: empuja la página con un margen en `<html>` del alto de la barra
- * (debajo de la barra de administración de WordPress, si está) y corre lo que esté fijo o pegado arriba (el menú del
- * tema), con su alto al día (el formulario abierto en el celular, el mensaje final). Al cerrarla, todo vuelve.
- */
-function pin(f: Frame): void {
-    const bar = f.box;
-    const de = document.documentElement;
-    const st = de.style;
-    const old = st.getPropertyValue('margin-top');
-    const base = parseFloat(getComputedStyle(de).marginTop) || 0;
-    bar.style.top = base + 'px';
-    const moved: [HTMLElement, number, string][] = [];
-    const seen: Element[] = [];
-    for (const px of [8, innerWidth / 2, innerWidth - 8]) {
-        for (const hit of document.elementsFromPoint?.(px, base + 2) ?? []) {
-            for (let e: Element | null = hit; e && e !== document.body && e !== de && seen.indexOf(e) < 0; e = e.parentElement) {
-                seen.push(e);
-                const cs = getComputedStyle(e);
-                const el = e as HTMLElement;
-                // Un menú fijo o pegado arriba; nunca un widget ni algo que ocupa media pantalla (un fondo, un menú abierto).
-                if ((cs.position === 'fixed' || cs.position === 'sticky') && cs.top !== 'auto' && e.tagName !== 'IGR-W' && el.offsetHeight < innerHeight / 2) {
-                    moved.push([el, parseFloat(cs.top) || 0, el.style.getPropertyValue('top')]);
-                    break;
-                }
-            }
-        }
-    }
-    const apply = (): void => {
-        const hgt = bar.offsetHeight;
-        st.setProperty('margin-top', base + hgt + 'px', 'important');
-        for (const [el, t] of moved) el.style.setProperty('top', t + hgt + 'px', 'important');
-    };
-    apply();
-    const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(apply) : null;
-    ro?.observe(bar);
-    const undo = (): void => {
-        ro?.disconnect();
-        if (old) st.setProperty('margin-top', old);
-        else st.removeProperty('margin-top');
-        for (const [el, , o] of moved) {
-            if (o) el.style.setProperty('top', o);
-            else el.style.removeProperty('top');
-        }
-    };
+/** La barra de arriba empuja la página (lib/pin.ts); la X y Esc (`f.close`) la devuelven. */
+function pinFrame(f: Frame): void {
+    const undo = pin(f.box);
     // La X (su oyente ya está puesto) y Esc (llama a `f.close`).
-    bar.querySelector('.x')?.addEventListener('click', undo);
+    f.box.querySelector('.x')?.addEventListener('click', undo);
     const close = f.close;
     f.close = (): void => {
         undo();
@@ -116,7 +75,7 @@ register({
         box.addEventListener('click', (e) => {
             if (e.target instanceof Element && e.target.closest('p')) box.classList.add('o');
         });
-        if (live.design.position !== 'bottom') pin(f);
+        if (live.design.position !== 'bottom') pinFrame(f);
     },
     teaser: (_host, live, x) => {
         if (!live) return;

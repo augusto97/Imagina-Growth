@@ -326,6 +326,14 @@ Venezuela no tiene una ley general de protección de datos personales equivalent
 
 ---
 
+### 10.5 Urgencia y popularidad en la tienda (0.55.0)
+
+La publicidad engañosa está prohibida: en Colombia, el Estatuto del Consumidor (Ley 1480 de 2011, arts. 29 y 30), que vigila la SIC; en México, la Ley Federal de Protección al Consumidor (art. 32), que vigila la PROFECO **[validar con abogado el alcance de cada país]**. Los widgets de conversión (modulos.md M12) están hechos para que la tienda no pueda decir algo falso con ellos:
+- **Cuenta regresiva:** cuenta solo hasta la fecha de fin del widget, que es obligatoria para activarla; en esa fecha el widget deja de salir. No hay cuentas que se reinician por visitante ni «solo por hoy» sin fin.
+- **Popularidad:** cifras reales y agregadas del catálogo (unidades vendidas en pedidos pagados en 7 o 30 días, o vistas de la ficha en 30 días), desde 3 y desde el mínimo que elija la tienda. El texto dice «se vendieron» o «visitas», nunca «personas viendo ahora» ni «X personas compraron», y no nombra a ningún comprador.
+- **Envío gratis y «sale hoy»:** el monto, los días de despacho y la hora de corte los escribe la tienda y el hub no los verifica: el editor le recuerda que deben ser los que de verdad ofrece. Los festivos del país del negocio no cuentan como días de despacho.
+- **Ciudad de la visita:** se lee de la cabecera de Cloudflare solo para decidir si un widget sale; no se guarda ni se une al perfil (§3.3).
+
 ## 11. Documentos legales a preparar (con abogado)
 
 1. Términos y condiciones de Imagina Growth.

@@ -48,9 +48,15 @@ final class WidgetValidator
         }
         if (array_key_exists('targeting', $input)) {
             $out['targeting'] = $this->targeting(is_array($input['targeting']) ? $input['targeting'] : []);
-            if ($kind === 'web_chat') {
-                // El chat siempre está: los disparadores no aplican (las páginas, dispositivos y visitantes sí).
+            if ($kind === 'web_chat' || in_array($kind, OnsiteWidget::CONVERSION_KINDS, true)) {
+                // El chat siempre está: los disparadores no aplican (las páginas, dispositivos y visitantes sí). Los de
+                // conversión en la tienda (0.55.0) tampoco: salen cuando su condición se cumple (el botón nativo fuera de
+                // la pantalla, algo agregado al carrito…).
                 $out['targeting']['trigger'] = ['type' => 'immediate', 'value' => null];
+            }
+            if (in_array($kind, ['sticky_buy', 'popularity'], true)) {
+                // El botón de compra fijo y la popularidad solo tienen sentido en la ficha de un producto.
+                $out['targeting']['page_types'] = ['product'];
             }
         }
         if (array_key_exists('variants', $input)) {
@@ -66,6 +72,10 @@ final class WidgetValidator
             $out['coupon_config'] = $kind === 'spin_wheel'
                 ? $this->prizes(is_array($input['coupon_config']) ? $input['coupon_config'] : [])
                 : $this->gift(is_array($input['coupon_config']) ? $input['coupon_config'] : []);
+            if (in_array($kind, OnsiteWidget::CONVERSION_KINDS, true)) {
+                // Conversión en la tienda (0.55.0): nunca dan cupón.
+                $out['coupon_config']['enabled'] = false;
+            }
         }
         if (array_key_exists('quiz', $input) && $kind === 'quiz') {
             $out['quiz'] = $this->quiz(is_array($input['quiz']) ? $input['quiz'] : []);
@@ -93,6 +103,11 @@ final class WidgetValidator
         foreach (WidgetSchema::variants($widget) as $variant) {
             $content = $variant['content'];
             $keys = array_column((array) ($content['fields'] ?? []), 'key');
+            if (in_array($widget->kind, OnsiteWidget::CONVERSION_KINDS, true)) {
+                $this->assertConversion($widget, $content);
+
+                continue;
+            }
             if ($widget->kind === 'web_chat') {
                 foreach (['title', 'greeting', 'placeholder'] as $key) {
                     if (trim((string) ($content[$key] ?? '')) === '') {
@@ -136,6 +151,43 @@ final class WidgetValidator
         $this->throwIfErrors();
     }
 
+    /**
+     * Lo mínimo de los widgets de conversión en la tienda (0.55.0): la barra de envío gratis necesita el monto; la de
+     * «sale hoy», al menos un día de despacho y la hora de corte; la cuenta regresiva, la fecha de fin del widget (cuenta
+     * hasta el fin real, nunca una que se reinicia). Los demás, su texto.
+     *
+     * @param  array<string, mixed>  $content
+     */
+    private function assertConversion(OnsiteWidget $widget, array $content): void
+    {
+        if ($widget->kind === 'store_bar') {
+            $mode = (string) ($content['mode'] ?? 'free_shipping');
+            if ($mode === 'free_shipping' && ! (is_numeric($content['amount'] ?? null) && (float) $content['amount'] > 0)) {
+                $this->error('content.amount', __('Escribe desde qué valor del carrito el envío es gratis.'));
+            }
+            if ($mode === 'ships_today' && ((array) ($content['ship_days'] ?? []) === [] || preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', (string) ($content['cutoff'] ?? '')) !== 1)) {
+                $this->error('content.cutoff', __('Elige los días de despacho y la hora de corte.'));
+            }
+            if ($mode === 'countdown' && $widget->ends_at === null) {
+                $this->error('ends_at', __('La cuenta regresiva necesita la fecha de fin del widget: cuenta hasta ese momento.'));
+            }
+            if (trim((string) ($content['text'] ?? '')) === '') {
+                $this->error('content.text', __('Escribe el texto de la barra.'));
+            }
+
+            return;
+        }
+        if ($widget->kind === 'popularity' && ! str_contains((string) ($content['text'] ?? ''), '{n}')) {
+            $this->error('content.text', __('El texto debe llevar {n}, donde va la cifra.'));
+        }
+        if ($widget->kind === 'cart_suggest' && trim((string) ($content['title'] ?? '')) === '') {
+            $this->error('content.title', __('Escribe el título de los sugeridos.'));
+        }
+        if (in_array($widget->kind, ['sticky_buy', 'cart_suggest'], true) && trim((string) ($content['cta'] ?? '')) === '') {
+            $this->error('content.cta', __('Escribe el texto del botón.'));
+        }
+    }
+
     private function site(mixed $value): ?string
     {
         if ($value === null || $value === '') {
@@ -174,6 +226,17 @@ final class WidgetValidator
         $countries = array_values(array_unique(array_filter(array_map(
             fn ($c) => is_string($c) && preg_match('/^[A-Za-z]{2}$/', $c) ? strtoupper($c) : null, (array) ($t['countries'] ?? []),
         ))));
+        // Regla por ciudad (0.55.0): sin repetidas aunque cambien las mayúsculas o las tildes; se guarda como se escribió.
+        $cities = [];
+        foreach ((array) ($t['cities'] ?? []) as $city) {
+            $city = is_string($city) ? mb_substr(trim((string) preg_replace('/\s+/u', ' ', $city)), 0, 80) : '';
+            if ($city !== '' && ! array_key_exists(WidgetSchema::city($city), $cities)) {
+                $cities[WidgetSchema::city($city)] = $city;
+            }
+        }
+        if (count($cities) > WidgetSchema::MAX_CITIES) {
+            $this->error('targeting.cities', __('Elige hasta :n ciudades.', ['n' => WidgetSchema::MAX_CITIES]));
+        }
         $segments = [];
         foreach ((array) ($t['segments'] ?? []) as $id) {
             if (is_string($id) && Segment::findByPublicId($id) !== null) {
@@ -196,6 +259,7 @@ final class WidgetValidator
             'utm' => $utm,
             'referral' => (bool) ($t['referral'] ?? false),
             'countries' => $countries,
+            'cities' => array_slice(array_values($cities), 0, WidgetSchema::MAX_CITIES),
             'segments' => array_values(array_unique($segments)),
             'cart_value_min' => $cart,
             'hide_for_subscribers' => (bool) ($t['hide_for_subscribers'] ?? true),
@@ -288,6 +352,12 @@ final class WidgetValidator
             $v = $theme[$key] ?? null;
             $colors[$key] = is_string($v) && preg_match('/^#[0-9A-Fa-f]{6}$/', $v) ? strtoupper($v) : $default;
         }
+        if (in_array($kind, OnsiteWidget::CONVERSION_KINDS, true)) {
+            // Conversión en la tienda (0.55.0): los colores y, en la barra, si va arriba o abajo.
+            return $kind === 'store_bar'
+                ? ['position' => in_array($d['position'] ?? null, $positions, true) ? $d['position'] : $positions[0], 'theme' => $colors]
+                : ['theme' => $colors];
+        }
         $image = self::imageUrl($d['image_url'] ?? null);
 
         return array_filter([
@@ -309,6 +379,9 @@ final class WidgetValidator
     {
         if ($kind === 'web_chat') {
             return $this->chatContent($c);
+        }
+        if (in_array($kind, OnsiteWidget::CONVERSION_KINDS, true)) {
+            return $this->conversionContent($kind, $c);
         }
         $out = [
             'title' => $this->text($c['title'] ?? '', 200),
@@ -417,6 +490,59 @@ final class WidgetValidator
         return $out;
     }
 
+    /**
+     * Textos y opciones de los widgets de conversión en la tienda (0.55.0, modulos.md M12). No llevan campos: solo lo que
+     * el paquete `igr-w-store.js` necesita para pintarse. Un texto vacío vuelve al de fábrica.
+     *
+     * @param  array<string, mixed>  $c
+     * @return array<string, mixed>
+     */
+    private function conversionContent(string $kind, array $c): array
+    {
+        $defaults = WidgetSchema::defaults($kind)['content'];
+        if ($kind === 'store_bar') {
+            $mode = in_array($c['mode'] ?? null, WidgetSchema::STORE_BAR_MODES, true) ? (string) $c['mode'] : 'free_shipping';
+            $texts = WidgetSchema::storeBarTexts($mode);
+            $amount = $c['amount'] ?? null;
+            $cutoff = is_string($c['cutoff'] ?? null) && preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $c['cutoff']) === 1 ? $c['cutoff'] : '14:00';
+            $days = array_values(array_unique(array_filter(array_map(fn ($d) => is_numeric($d) ? (int) $d : 0, (array) ($c['ship_days'] ?? [])), fn (int $d) => $d >= 1 && $d <= 7)));
+            sort($days);
+            $url = is_string($c['url'] ?? null) ? trim($c['url']) : '';
+
+            return [
+                'mode' => $mode,
+                'text' => $this->text($c['text'] ?? '', 160) ?: $texts['text'],
+                // La cuenta regresiva no tiene texto de «listo»: al llegar a cero, la barra se quita.
+                'done_text' => $mode === 'countdown' ? '' : ($this->text($c['done_text'] ?? '', 160) ?: $texts['done_text']),
+                'amount' => $mode === 'free_shipping' && is_numeric($amount) && (float) $amount > 0 ? number_format((float) $amount, 2, '.', '') : null,
+                'cutoff' => $cutoff,
+                'ship_days' => array_key_exists('ship_days', $c) ? $days : (array) $defaults['ship_days'],
+                'cta' => $this->text($c['cta'] ?? '', 40),
+                'url' => preg_match('#^(https://|/)#i', $url) === 1 ? mb_substr($url, 0, 500) : '',
+            ];
+        }
+        if ($kind === 'sticky_buy') {
+            return [
+                'cta' => $this->text($c['cta'] ?? '', 40) ?: (string) $defaults['cta'],
+                'show_price' => (bool) ($c['show_price'] ?? true),
+            ];
+        }
+        if ($kind === 'cart_suggest') {
+            return [
+                'title' => $this->text($c['title'] ?? '', 80) ?: (string) $defaults['title'],
+                'cta' => $this->text($c['cta'] ?? '', 30) ?: (string) $defaults['cta'],
+                'limit' => max(1, min(4, is_numeric($c['limit'] ?? null) ? (int) $c['limit'] : 3)),
+            ];
+        }
+        $metric = in_array($c['metric'] ?? null, WidgetSchema::POPULARITY_METRICS, true) ? (string) $c['metric'] : 'sold_30d';
+
+        return [
+            'metric' => $metric,
+            'min' => max(WidgetSchema::POPULARITY_FLOOR, min(1000, is_numeric($c['min'] ?? null) ? (int) $c['min'] : 5)),
+            'text' => $this->text($c['text'] ?? '', 120) ?: WidgetSchema::popularityTexts()[$metric],
+        ];
+    }
+
     /** @return list<array{key: string, type: string, required: bool, label: string}> */
     private function fields(mixed $fields, string $path): array
     {
@@ -449,7 +575,7 @@ final class WidgetValidator
     private function consent(string $kind, array $c): array
     {
         // El botón de WhatsApp no captura; el chat de la web muestra las casillas vigentes al dejar el contacto (`chat.consent`).
-        $channels = in_array($kind, ['wa_widget', 'web_chat'], true) ? [] : array_values(array_intersect(WidgetSchema::CONSENT_CHANNELS, (array) ($c['channels'] ?? [])));
+        $channels = in_array($kind, ['wa_widget', 'web_chat', ...OnsiteWidget::CONVERSION_KINDS], true) ? [] : array_values(array_intersect(WidgetSchema::CONSENT_CHANNELS, (array) ($c['channels'] ?? [])));
         $template = $c['template_id'] ?? null;
         if (is_string($template) && $template !== '') {
             $model = Template::findByPublicId($template);

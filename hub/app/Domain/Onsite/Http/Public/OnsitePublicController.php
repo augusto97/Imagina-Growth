@@ -39,7 +39,7 @@ final class OnsitePublicController
         if (PublicSite::tooMany('visitor', $request, $aid, 240, 60)) {
             return response()->json(['error' => 'rate_limited'], 429)->withHeaders($headers);
         }
-        $body = $this->current->run($workspace, fn () => $profile->for($workspace, $aid, PublicSite::country($request), $config->live($site)));
+        $body = $this->current->run($workspace, fn () => $profile->for($workspace, $aid, PublicSite::country($request), $config->live($site), PublicSite::city($request)));
 
         return response()->json($body)->withHeaders($headers);
     }

@@ -72,6 +72,22 @@
             "referral_welcome": {
                 "name": "Bienvenida del referido",
                 "description": "Para quien llega con el enlace de un amigo: su regalo a cambio de sus datos."
+            },
+            "store_bar": {
+                "name": "Barra de la tienda",
+                "description": "Envío gratis con progreso, «pide hoy y sale hoy» o la cuenta regresiva de tu promo."
+            },
+            "sticky_buy": {
+                "name": "Botón de compra fijo",
+                "description": "Una barra abajo en la ficha del producto con el precio y el botón para comprar."
+            },
+            "cart_suggest": {
+                "name": "Sugeridos al agregar al carrito",
+                "description": "Al agregar un producto, sugiere lo que tus clientes compran junto con él."
+            },
+            "popularity": {
+                "name": "Popularidad del producto",
+                "description": "Cuánto se vendió o cuántas visitas tuvo la ficha, con cifras reales."
             }
         },
         "create": {
@@ -393,7 +409,10 @@
                 "typesHelp": "El checkout no está en la lista a propósito.",
                 "include": "Solo en estas rutas",
                 "exclude": "Nunca en estas rutas",
-                "patternHelp": "Una por línea. Usa * al final para incluir todo lo de abajo (/tienda/*)."
+                "patternHelp": "Una por línea. Usa * al final para incluir todo lo de abajo (/tienda/*).",
+                "productOnly": "Solo en la ficha del producto",
+                "productOnlyHelp": "Este widget es parte de la ficha del producto: no sale en otras páginas.",
+                "cartSuggestHelp": "Sale donde se agrega al carrito. Nunca en la página del carrito ni en el pago."
             },
             "audience": {
                 "title": "A quién",
@@ -418,7 +437,12 @@
                 "hide": "No mostrar a quien ya está suscrito",
                 "hideHelp": "Si ya dio permiso por el canal que pide el widget, no lo ve.",
                 "referral": "Solo a quien llega con un enlace de referido",
-                "referralHelp": "Para la bienvenida del amigo referido (?ref=CODIGO)."
+                "referralHelp": "Para la bienvenida del amigo referido (?ref=CODIGO).",
+                "cities": "Ciudades",
+                "citiesHelp": "Una por línea, hasta 30. Funciona con quien ya conoces (compró o te dejó sus datos) y, si usas Cloudflare con «Add visitor location headers» activado, también con visitantes anónimos. Si no sabemos la ciudad del visitante, el widget no se muestra. Vacío: todas.",
+                "citiesPlaceholder": "Medellín\nEnvigado",
+                "citiesCount": "{{count}} de {{max}} ciudades",
+                "citiesTooMany": "Escribiste {{count}}: se guardan solo las primeras {{max}}."
             },
             "frequency": {
                 "title": "Frecuencia",
@@ -687,6 +711,7 @@
             "objectives": {
                 "all": "Todas",
                 "capture": "Conseguir contactos",
+                "sell": "Vender más",
                 "exit": "Antes de que se vaya",
                 "quiz": "Recomendar productos",
                 "survey": "Conocer a tus visitantes",
@@ -764,6 +789,36 @@
                 "name": "Antes de irte: te enviamos la información",
                 "description": "Cuando va a cerrar la página, le ofreces enviarle precios y disponibilidad por WhatsApp.",
                 "result": "Recupera a quien se iba sin escribirte."
+            },
+            "free_shipping_progress": {
+                "name": "Cuánto falta para el envío gratis",
+                "description": "Una barra arriba de la tienda dice cuánto le falta al carrito para el envío gratis y se llena a medida que agrega productos.",
+                "result": "Sube el valor de cada pedido."
+            },
+            "ships_today": {
+                "name": "Pide hoy y sale hoy",
+                "description": "Una barra con el tiempo que queda para tu hora de corte de despachos; después dice qué día sale el pedido.",
+                "result": "Una razón real para comprar ya."
+            },
+            "countdown_bar": {
+                "name": "Cuenta regresiva de tu promo",
+                "description": "Una barra con el tiempo que le queda a tu promoción, hasta la fecha de fin que pongas. Nunca se reinicia.",
+                "result": "Urgencia honesta para cerrar la venta."
+            },
+            "sticky_buy": {
+                "name": "Botón de compra siempre a la vista",
+                "description": "En la ficha del producto, cuando la persona baja y el botón de compra queda atrás, aparece abajo una barra con el producto, el precio y el botón.",
+                "result": "Menos pasos para comprar desde el celular."
+            },
+            "cart_suggest": {
+                "name": "Combínalo con",
+                "description": "Al agregar un producto al carrito, sugiere lo que tus clientes suelen comprar con él, con un botón para agregarlo.",
+                "result": "Más productos en cada pedido."
+            },
+            "popularity": {
+                "name": "Lo más vendido, con cifras reales",
+                "description": "En la ficha, debajo del precio, cuántas unidades se vendieron en los últimos 30 días, solo si la cifra llega a tu mínimo.",
+                "result": "Prueba social sin inventar nada."
             }
         },
         "rules": {
@@ -798,7 +853,12 @@
             "frequency_other": "Máximo {{count}} veces cada {{days}} días por persona",
             "frequencyTotal_one": "Máximo {{count}} vez por persona",
             "frequencyTotal_other": "Máximo {{count}} veces por persona",
-            "change": "Cambiar las reglas"
+            "change": "Cambiar las reglas",
+            "storeBar": "Apenas abre la página, en una barra fija",
+            "stickyBuy": "En la ficha del producto, cuando el botón de compra queda fuera de la pantalla",
+            "cartSuggest": "Cuando agrega un producto al carrito (nunca en la página del carrito)",
+            "popularity": "En la ficha del producto, debajo del precio, si la cifra llega a tu mínimo",
+            "cities": "solo a visitantes de {{list}}"
         },
         "waButton": {
             "call": "Agregar «Llamar por WhatsApp»",
@@ -913,6 +973,141 @@
             "block": {
                 "form": "También sirve el bloque «Formulario de Imagina Growth» del editor de WordPress o el widget de Elementor con el mismo nombre: pega ahí el ID {{id}}.",
                 "quiz": "También sirve el bloque «Quiz de Imagina Growth» del editor de WordPress o el widget de Elementor con el mismo nombre: pega ahí el ID {{id}}."
+            }
+        },
+        "store": {
+            "content": "Textos",
+            "plugin": {
+                "title": "Necesita el plugin {{version}} o más nuevo",
+                "body_one": "Este sitio tiene un plugin anterior y no muestra este widget hasta que lo actualices:",
+                "body_other": "Estos sitios tienen un plugin anterior y no muestran este widget hasta que los actualices:"
+            },
+            "bar": {
+                "mode": "Qué muestra la barra",
+                "modeHelp": "Al cambiar de modo, los textos que no hayas cambiado pasan a los del modo nuevo.",
+                "modes": {
+                    "free_shipping": {
+                        "title": "Envío gratis con progreso",
+                        "help": "Cuánto le falta al carrito para el envío gratis, con una barra que se llena. Solo en tiendas WooCommerce."
+                    },
+                    "ships_today": {
+                        "title": "Pide antes de la hora de corte y sale hoy",
+                        "help": "El tiempo que queda para tu hora de corte; después, qué día sale el pedido."
+                    },
+                    "countdown": {
+                        "title": "Cuenta regresiva hasta el fin de la promo",
+                        "help": "El tiempo que le queda a tu promoción, hasta la fecha de fin del widget."
+                    }
+                },
+                "defaults": {
+                    "free_shipping": {
+                        "text": "Te faltan {faltan} para el envío gratis",
+                        "done_text": "¡Tu pedido ya tiene envío gratis!"
+                    },
+                    "ships_today": {
+                        "text": "Pide en las próximas {tiempo} y sale hoy",
+                        "done_text": "Pide hoy y sale {dia}"
+                    },
+                    "countdown": {
+                        "text": "La promo termina en {tiempo}",
+                        "done_text": ""
+                    }
+                },
+                "amount": "Monto para el envío gratis ({{currency}})",
+                "amountHelp": "El mismo mínimo de envío gratis que tienes en WooCommerce. Lo que falta se calcula con el carrito de cada visitante.",
+                "amountMissing": "Escribe desde qué valor del carrito el envío es gratis: sin eso no se puede activar.",
+                "cutoff": "Hora de corte",
+                "cutoffHelp": "Lo que se pide hasta esta hora sale el mismo día. Pon la hora y los días en que de verdad despachas: la barra se lo promete a tus clientes. Hora de {{tz}}.",
+                "cutoffMissing": "Pon una hora de corte válida.",
+                "days": "Días de despacho",
+                "daysHelp": "Los festivos de tu país se saltan solos: esos días no se despacha.",
+                "daysMissing": "Elige al menos un día de despacho.",
+                "text": "Texto de la barra",
+                "textHelp": {
+                    "free_shipping": "{faltan} es lo que le falta al carrito y {minimo}, el monto mínimo.",
+                    "ships_today": "{tiempo} es lo que falta para la hora de corte, como «2 h 15 min».",
+                    "countdown": "{tiempo} es lo que le queda a la promo, como «2 d 03:15:20»."
+                },
+                "doneText": {
+                    "free_shipping": "Texto cuando ya tiene envío gratis",
+                    "ships_today": "Texto después de la hora de corte"
+                },
+                "doneHelp": {
+                    "free_shipping": "Se muestra cuando el carrito llega al monto.",
+                    "ships_today": "Después de la hora de corte o en un día sin despacho. {dia} es el siguiente día de despacho: «mañana» o «el lunes»."
+                },
+                "countdownNote": "Cuenta hacia atrás hasta la fecha en que termina este widget (Programación › Termina) y, al llegar a cero, la barra se quita. Es siempre el fin real de tu promo: nunca se reinicia para cada visitante.",
+                "endsAt": "Termina el {{date}}",
+                "endsMissing": "Sin fecha de fin no se puede activar.",
+                "endsPast": "Esa fecha ya pasó: la barra no se muestra.",
+                "setEnds": "Poner la fecha de fin",
+                "cta": "Texto del botón (opcional)",
+                "url": "Enlace del botón",
+                "ctaHelp": "Con texto y enlace, la barra lleva un botón (https o una ruta del sitio, como /ofertas).",
+                "accentHelp": "El color del botón también pinta la barra de progreso."
+            },
+            "days": {
+                "1": "Lunes",
+                "2": "Martes",
+                "3": "Miércoles",
+                "4": "Jueves",
+                "5": "Viernes",
+                "6": "Sábado",
+                "7": "Domingo"
+            },
+            "sticky": {
+                "cta": "Texto del botón de compra",
+                "showPrice": "Mostrar el precio",
+                "showPriceHelp": "Junto al nombre del producto.",
+                "note": "Aparece abajo cuando la persona baja y el botón de compra de la ficha queda fuera de la pantalla, y se esconde cuando vuelve a verse. Si el producto tiene variaciones (talla, color), lleva al formulario para elegirlas. No sale si el producto está agotado."
+            },
+            "suggest": {
+                "title": "Título",
+                "cta": "Texto del botón de cada producto",
+                "limit": "Productos que sugiere",
+                "limitOption_one": "{{count}} producto",
+                "limitOption_other": "{{count}} productos",
+                "note": "Usa las recomendaciones de «Comprados juntos frecuentemente»: si no hay productos para sugerir, no sale. Lo que agreguen desde aquí cuenta en Resultados como las demás recomendaciones."
+            },
+            "popularity": {
+                "metric": "Qué cifra mostrar",
+                "metrics": {
+                    "sold_30d": "Unidades vendidas en 30 días",
+                    "sold_7d": "Unidades vendidas en 7 días",
+                    "views_30d": "Visitas de la ficha en 30 días"
+                },
+                "defaults": {
+                    "sold_30d": "Se vendieron {n} en los últimos 30 días",
+                    "sold_7d": "Se vendieron {n} en los últimos 7 días",
+                    "views_30d": "{n} visitas en los últimos 30 días"
+                },
+                "min": "Cifra mínima para mostrarse",
+                "minHelp": "Si el producto no llega a esta cifra, no se muestra nada (nunca menos de 3).",
+                "text": "Frase",
+                "textHelp": "{n} es la cifra. Al cambiar la cifra, el texto pasa al de fábrica si no lo cambiaste.",
+                "textMissingN": "Falta {n}: sin él no se ve la cifra.",
+                "note": "Solo cifras reales y sumadas de tu tienda, nunca nombres ni datos de una persona. No dice «personas» porque la cifra son unidades vendidas o visitas a la ficha."
+            },
+            "preview": {
+                "note": "Vista previa de ejemplo: en tu tienda usa el carrito, los productos y la tipografía de tu web.",
+                "product": "Camisa de lino azul",
+                "related": [
+                    "Pantalón de lino beige",
+                    "Cinturón de cuero",
+                    "Sombrero de paja",
+                    "Sandalias de cuero"
+                ],
+                "addToCart": "Agregar al carrito",
+                "tomorrow": "mañana",
+                "doneFreeShipping": "Con el carrito completo: «{{text}}»",
+                "doneShipsToday": "Después de las {{cutoff}} o en un día sin despacho: «{{text}}»",
+                "countdownSample": "Sin fecha de fin, la cuenta es de ejemplo y la barra no sale en tu tienda.",
+                "stickyNote": "Así se ve cuando la persona bajó y el botón de la ficha quedó fuera de la pantalla.",
+                "suggestNote": "Así se ve después de agregar un producto, con los que se compran junto con él.",
+                "popularityNote": "Así se ve debajo del precio cuando la cifra llega a tu mínimo.",
+                "add": "Agregar",
+                "suggestTitle": "Combínalo con",
+                "timeLeft": "2 h 15 min"
             }
         }
     }

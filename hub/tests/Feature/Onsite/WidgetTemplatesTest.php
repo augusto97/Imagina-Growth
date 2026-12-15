@@ -26,6 +26,16 @@ it('cada plantilla crea un borrador válido que se puede prender', function () {
     foreach (array_keys(WidgetTemplates::ALL) as $key) {
         $w = $this->actingAs($this->owner)->postJson("{$this->base}/widgets", ['name' => "Plantilla {$key}", 'template' => $key])->assertCreated()->json();
         expect($w['kind'])->toBe(WidgetTemplates::kind($key))->and($w['status'])->toBe('draft')->and($w['name'])->toBe("Plantilla {$key}");
+        // 0.55.0: la barra de envío gratis necesita el monto de la tienda y la cuenta regresiva, la fecha de fin real.
+        $missing = match ($key) {
+            'free_shipping_progress' => ['variants' => [['content' => ['mode' => 'free_shipping', 'amount' => '150000']]]],
+            'countdown_bar' => ['ends_at' => now()->addDays(3)->toIso8601String()],
+            default => null,
+        };
+        if ($missing !== null) {
+            $this->actingAs($this->owner)->postJson("{$this->base}/widgets/{$w['id']}/activate")->assertUnprocessable();
+            $this->actingAs($this->owner)->patchJson("{$this->base}/widgets/{$w['id']}", $missing)->assertOk();
+        }
         $this->actingAs($this->owner)->postJson("{$this->base}/widgets/{$w['id']}/activate")->assertOk()->assertJsonPath('status', 'active');
     }
 });

@@ -6,6 +6,7 @@ namespace App\Domain\Recommendations\Http\Public;
 
 use App\Domain\Commerce\Contracts\RecommendationService;
 use App\Domain\Commerce\Data\RecommendationContext;
+use App\Domain\Onsite\Support\WidgetSchema;
 use App\Domain\Recommendations\Banners\ResolveBanner;
 use App\Domain\Recommendations\Engine\RecommendationEngine;
 use App\Domain\Recommendations\Models\CommerceSettings;
@@ -20,13 +21,14 @@ use App\Support\Tenancy\RedisKey;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 
 /**
  * Endpoints públicos de comercio en el sitio (api-connector.md §8.3, M16):
- * recomendaciones, «avísame» y banner personalizado. Sin firma: el sitio se
+ * recomendaciones, «avísame», banner personalizado y popularidad (0.55.0). Sin firma: el sitio se
  * identifica con su clave pública, CORS solo para sus dominios y límites por IP
  * (con hash) y por navegador. Nunca devuelven datos personales sin un
  * `igrUser.token` válido.
@@ -98,6 +100,38 @@ final class CommercePublicController
         return response()->json($body)->withHeaders($cors + [
             'Cache-Control' => $personal ? 'private, max-age=60' : 'public, max-age=60',
         ]);
+    }
+
+    /**
+     * GET /p/{publicKey}/popularity?product_id= (0.55.0, widget `popularity`): la popularidad real y agregada de un
+     * producto, la misma para todos (caché pública de 10 minutos). `sold_7d` y `sold_30d` son unidades vendidas en pedidos
+     * pagados y `views_30d` vistas de la ficha; una cifra menor que 3 sale null (no se muestra) y un producto desconocido
+     * sale con las tres en null. Nunca dice quién compró ni cuenta personas.
+     */
+    public function popularity(Request $request, string $publicKey): JsonResponse
+    {
+        [$site, $workspace] = $this->resolve($publicKey) ?? [null, null];
+        if ($site === null || $workspace === null) {
+            return response()->json(['error' => 'unknown_site'], 404);
+        }
+        $cors = $this->cors($request, $site);
+        if ($this->limited('popularity', $request, (int) config('igr-commerce.recommendations.rate_per_minute', 240))) {
+            return response()->json(['error' => 'rate_limited'], 429)->withHeaders($cors);
+        }
+        $productId = self::externalId($request->query('product_id'));
+        if ($productId === null) {
+            return response()->json(['error' => 'invalid_product'], 422)->withHeaders($cors);
+        }
+        $row = DB::table('products')->where('workspace_id', $workspace->id)->where('site_id', $site->id)
+            ->where('external_id', $productId)->whereNull('deleted_at')
+            ->first(['purchases_7d', 'purchases_30d', 'views_30d']);
+        $floor = fn (mixed $n): ?int => is_numeric($n) && (int) $n >= WidgetSchema::POPULARITY_FLOOR ? (int) $n : null;
+
+        return response()->json([
+            'sold_7d' => $floor($row->purchases_7d ?? null),
+            'sold_30d' => $floor($row->purchases_30d ?? null),
+            'views_30d' => $floor($row->views_30d ?? null),
+        ])->withHeaders($cors + ['Cache-Control' => 'public, max-age=600']);
     }
 
     /** POST /p/{publicKey}/watch (text/plain con JSON) */

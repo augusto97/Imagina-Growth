@@ -62,6 +62,23 @@ export interface Content {
     rating?: boolean;
     /** Sonido suave con cada respuesta (el visitante lo puede silenciar). */
     sound?: boolean;
+    /**
+     * Conversión en la tienda (0.55.0). `store_bar`: el modo, el texto (`{faltan}`, `{minimo}`, `{tiempo}`) y el de
+     * «listo» (`{dia}`), el monto del envío gratis, la hora de corte y los días de despacho (1 = lunes … 7 = domingo).
+     */
+    mode?: 'free_shipping' | 'ships_today' | 'countdown';
+    text?: string;
+    done_text?: string;
+    amount?: string | null;
+    cutoff?: string;
+    ship_days?: number[];
+    /** `sticky_buy`: el precio junto al nombre. */
+    show_price?: boolean;
+    /** `cart_suggest`: cuántos productos (1 a 4). */
+    limit?: number;
+    /** `popularity`: qué cifra (unidades vendidas o vistas de la ficha) y desde cuánto se muestra (nunca menos de 3). */
+    metric?: 'sold_30d' | 'sold_7d' | 'views_30d';
+    min?: number;
 }
 
 export interface Design {
@@ -104,6 +121,8 @@ export interface Targeting {
     utm?: Record<string, string>;
     referral?: boolean | null;
     countries?: string[];
+    /** 0.55.0: ciudades del visitante (`visitor.json`), sin importar mayúsculas ni tildes. */
+    cities?: string[];
     segments?: string[];
     cart_value_min?: string | null;
     hide_for_subscribers?: boolean;
@@ -130,6 +149,8 @@ export interface WidgetCfg {
     /** `call`: «Llamar por WhatsApp» (0.36.0, plugin 0.1.13): el enlace `wa.me/call/…` y su texto, solo si el hub lo decide. */
     wa?: { number: string; text?: string; position?: 'left' | 'right'; bg?: string; fg?: string; hours?: WaHours | null; product?: string | null; call?: { url: string; label: string } | null };
     chat?: ChatCfg;
+    /** Solo `store_bar` (0.55.0): la zona horaria del negocio, sus festivos `YYYY-MM-DD` y el fin del widget en UTC. */
+    store?: { tz?: string; off?: string[]; ends?: string | null };
     [k: string]: unknown;
 }
 
@@ -209,6 +230,8 @@ export interface Visitor {
     returning?: boolean;
     subscribed?: Record<string, boolean>;
     country?: string | null;
+    /** 0.55.0: solo si algún widget usa ciudades (en minúsculas y sin tildes). */
+    city?: string | null;
     segments?: string[];
 }
 
@@ -247,4 +270,5 @@ export interface Ctx {
     flush(): void;
 }
 
-export type Renderer = (host: HTMLElement | null, w: Live | null, x: Ctx, slotCtx: Record<string, unknown>) => void;
+/** Devuelve `false` si todavía no se ve (0.55.0): el runtime no cuenta la vista y el paquete la cuenta al aparecer. */
+export type Renderer = (host: HTMLElement | null, w: Live | null, x: Ctx, slotCtx: Record<string, unknown>) => void | boolean;

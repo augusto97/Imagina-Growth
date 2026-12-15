@@ -42,6 +42,11 @@ export const CHUNKS: Record<string, string> = {
     thankyou: 'survey',
     quote: 'quote',
     web_chat: 'chat',
+    // Conversión en la tienda (0.55.0, plugin 0.1.18).
+    store_bar: 'store',
+    sticky_buy: 'store',
+    cart_suggest: 'store',
+    popularity: 'store',
 };
 
 function cookie(name: string): string | null {
@@ -225,12 +230,12 @@ export function need(kind: string): Promise<Renderer | undefined> {
     return loading[name].then(() => reg().r[kind]);
 }
 
+/** `false` si no hay paquete, falla o todavía no se ve (el renderizador devolvió `false` y contará su vista al aparecer). */
 function run(kind: string, host: HTMLElement | null, live: Live | null, ctx: Record<string, unknown>): Promise<boolean> {
     return need(kind).then((fn) => {
         if (!fn) return false;
         try {
-            fn(host, live, x, ctx);
-            return true;
+            return fn(host, live, x, ctx) !== false;
         } catch {
             return false;
         }

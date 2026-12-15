@@ -1,5 +1,29 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-15 — Versión 0.55.0: conversión en la tienda
+
+Se instala con el botón de actualizar. No trae migraciones ni cambia el contrato de eventos. Trae el plugin **0.1.18**
+(el paquete `igr-w-store.js` y la cookie corta `_igr_add`): con un plugin anterior estos widgets no salen y el editor
+dice qué sitios actualizar.
+
+- **Cuatro widgets nuevos en «En tu web», bajo «Vender más»** (solo tiendas, sin pedir datos ni dar cupón):
+  - **Barra de la tienda** en tres modos: cuánto falta para el envío gratis, con una barra que se llena; «Pide en las
+    próximas 2 h 15 min y sale hoy», con los días de despacho, la hora de corte y los festivos del país; y la cuenta
+    regresiva hasta la fecha de fin de la promo, que es obligatoria y nunca se reinicia.
+  - **Botón de compra fijo** en la ficha del producto, que aparece cuando el botón de la tienda queda atrás (de
+    fábrica, en el celular).
+  - **«Combínalo con»**: al agregar un producto, hasta 4 de los que se compran con él, con «Agregar». Su venta entra en
+    «Recomendaciones en tu web».
+  - **Popularidad con cifras reales**: «Se vendieron 14 en los últimos 30 días» o las visitas de la ficha, solo desde
+    el mínimo que elijas y nunca menos de 3. Nunca dice «personas viendo ahora».
+- **Por ciudad.** «Cuándo se muestra» suma «Ciudades» para cualquier widget: la del contacto conocido o, con Cloudflare
+  y «Add visitor location headers», la de la visita, que no se guarda.
+- **Honesto por diseño** (cumplimiento.md §10.5): la cuenta regresiva no se activa sin una fecha de fin real y la
+  popularidad solo muestra lo que pasó. A la barra, al botón fijo y a la popularidad no se les atribuye dinero porque
+  no hay cómo probar la venta.
+
+Con esto queda la 0.55.0 de `competencia-funciones-2026-12.md`.
+
 ## 2026-12-15 — Versión 0.54.0: equipo de ventas
 
 Se instala con el botón de actualizar. Por sí sola no trae migraciones ni cambia el plugin ni el contrato de eventos

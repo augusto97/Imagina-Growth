@@ -515,4 +515,18 @@ final class OnsiteTest extends WpTestCase {
 		);
 		$this->assertSame( '', $render( $simple, 'product_reco' ) );
 	}
+
+	public function test_lo_que_se_acaba_de_agregar_va_en_una_cookie_corta_0_1_18(): void {
+		// Los sugeridos al agregar del hub 0.55.0 leen `_igr_add` (`<producto>.<unix>`), también tras recargar la ficha.
+		Store::register();
+		$this->assertSame( 10, has_action( 'woocommerce_add_to_cart', array( Store::class, 'added_cookie' ) ) );
+		$this->assertSame( '88.1765800000', Store::added_value( 88, 1765800000 ) );
+		$this->assertSame( 120, Store::ADDED_TTL );
+
+		// Sin producto válido no escribe nada.
+		unset( $_COOKIE[ Store::ADDED_COOKIE ] );
+		Store::added_cookie( 'clave', 0 );
+		Store::added_cookie( 'clave', 'x' );
+		$this->assertArrayNotHasKey( Store::ADDED_COOKIE, $_COOKIE );
+	}
 }

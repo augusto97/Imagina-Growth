@@ -14,6 +14,11 @@
                     }
                 }
             }
+        },
+        "targeting": {
+            "audience": {
+                "citiesPlaceholder": "Guadalajara\nZapopan"
+            }
         }
     }
 }

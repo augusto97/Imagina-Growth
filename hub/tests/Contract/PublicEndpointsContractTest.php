@@ -301,6 +301,17 @@ it('reco: tarjetas de producto, fallback y caché según el tipo', function () {
     $this->getJson("/p/{$this->key}/reco?kind=nada")->assertStatus(422);
 });
 
+it('popularity (0.55.0): las tres cifras (enteros o null), públicas en caché y 422 sin producto', function () {
+    $r = $this->call('GET', "/p/{$this->key}/popularity?product_id=88", [], [], [], ['HTTP_ORIGIN' => 'https://tienda.co'])->assertOk();
+    expect(contractKeys($r->json()))->toBe(['sold_30d', 'sold_7d', 'views_30d'])
+        ->and($r->headers->get('Cache-Control'))->toContain('public')->toContain('max-age=600');
+    foreach ($r->json() as $n) {
+        expect($n === null || (is_int($n) && $n >= 3))->toBeTrue();
+    }
+    expect($this->getJson("/p/{$this->key}/popularity?product_id=no-existe")->assertOk()->json())->toBe(['sold_7d' => null, 'sold_30d' => null, 'views_30d' => null]);
+    $this->getJson("/p/{$this->key}/popularity")->assertStatus(422)->assertJson(['error' => 'invalid_product']);
+});
+
 it('watch: 200 con o sin disponibilidad y 422 con message y errors', function () {
     $ok = contractPost($this, 'watch', ['anonymous_id' => 'aid-w-1', 'product_id' => '95', 'kind' => 'back_in_stock', 'email' => 'w@ejemplo.com', 'consents' => ['email' => true], 'consent_version' => 'v1'])->assertOk();
     expect(contractKeys($ok->json()))->toBe(['message', 'ok']);

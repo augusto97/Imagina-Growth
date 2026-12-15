@@ -1,13 +1,15 @@
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Input, Select, Textarea } from '@/components/ui/input';
 import { linesToList } from '../model';
 import type { RulesSummary } from '../rules';
+import { CITIES, citiesFromText, hasFrequency, isConversion, onProductPage } from '../store';
 import type { OnsiteOptions, Targeting, TriggerType, WidgetKind } from '../types';
 import { Check, Field, MultiCheck, Section } from './fields';
 
 const COUNTRIES = ['CO', 'MX', 'VE', 'EC', 'PE', 'CL', 'AR', 'PA', 'CR', 'GT', 'DO', 'US', 'ES'];
 
-/** Cuándo y a quién se muestra: disparador, páginas, dispositivos, origen, país, segmentos y frecuencia. */
+/** Cuándo y a quién se muestra: disparador, páginas, dispositivos, origen, país, ciudad, segmentos y frecuencia. */
 export function TargetingEditor({
     kind,
     targeting,
@@ -31,6 +33,11 @@ export function TargetingEditor({
     const embedded = kind === 'embedded_form';
     // El chat de la web está siempre (sin disparador ni límite de veces) y atiende también a quien ya dejó sus datos.
     const chat = kind === 'web_chat';
+    // Los de conversión en la tienda (0.55.0) salen en su momento (sin disparador) y no piden datos; el botón fijo y la
+    // popularidad van siempre en la ficha del producto y sin límite de veces; los sugeridos nunca salen en el carrito.
+    const conversion = isConversion(kind);
+    const productOnly = onProductPage(kind);
+    const pageTypes = (options?.page_types ?? []).filter((p) => kind !== 'cart_suggest' || p !== 'cart');
 
     return (
         <div className="igr:space-y-5">
@@ -45,7 +52,7 @@ export function TargetingEditor({
                     </ul>
                 </div>
             ) : null}
-            {!embedded && !chat ? (
+            {!embedded && !chat && !conversion ? (
                 <Section title={t('onsite.targeting.trigger.title')} description={t('onsite.targeting.trigger.help')}>
                     <div className="igr:grid igr:gap-3 igr:sm:grid-cols-2">
                         <Field label={t('onsite.targeting.trigger.type')}>
@@ -76,9 +83,16 @@ export function TargetingEditor({
             ) : null}
 
             <Section title={t('onsite.targeting.pages.title')} description={t('onsite.targeting.pages.help')}>
-                <Field label={t('onsite.targeting.pages.types')} help={t('onsite.targeting.pages.typesHelp')}>
-                    {() => <MultiCheck values={options?.page_types ?? []} selected={targeting.page_types} onChange={(page_types) => set({ page_types })} label={(v) => t(`onsite.pageTypes.${v}`)} />}
-                </Field>
+                {productOnly ? (
+                    <div className="igr:rounded-lg igr:bg-muted/60 igr:px-3 igr:py-2.5" data-fixed-pages>
+                        <p className="igr:text-[13px] igr:font-medium">{t('onsite.targeting.pages.productOnly')}</p>
+                        <p className="igr:text-xs igr:text-muted-foreground">{t('onsite.targeting.pages.productOnlyHelp')}</p>
+                    </div>
+                ) : (
+                    <Field label={t('onsite.targeting.pages.types')} help={kind === 'cart_suggest' ? t('onsite.targeting.pages.cartSuggestHelp') : t('onsite.targeting.pages.typesHelp')}>
+                        {() => <MultiCheck values={pageTypes} selected={targeting.page_types} onChange={(page_types) => set({ page_types })} label={(v) => t(`onsite.pageTypes.${v}`)} />}
+                    </Field>
+                )}
                 <div className="igr:grid igr:gap-3 igr:sm:grid-cols-2">
                     <Field label={t('onsite.targeting.pages.include')} help={t('onsite.targeting.pages.patternHelp')}>
                         {(id) => <Textarea id={id} rows={3} defaultValue={targeting.pages.include.join('\n')} placeholder="/tienda/*" onBlur={(e) => set({ pages: { ...targeting.pages, include: linesToList(e.target.value) } })} />}
@@ -112,6 +126,7 @@ export function TargetingEditor({
                 <Field label={t('onsite.targeting.audience.countries')} help={t('onsite.targeting.audience.countriesHelp')}>
                     {() => <MultiCheck values={COUNTRIES} selected={targeting.countries} onChange={(countries) => set({ countries })} label={(v) => v} />}
                 </Field>
+                <CitiesField cities={targeting.cities ?? []} onChange={(cities) => set({ cities })} />
                 <div className="igr:grid igr:gap-3 igr:sm:grid-cols-3">
                     {(['source', 'medium', 'campaign'] as const).map((k) => (
                         <Field key={k} label={t(`onsite.targeting.audience.utm.${k}`)}>
@@ -134,7 +149,7 @@ export function TargetingEditor({
                         )
                     }
                 </Field>
-                {!chat ? (
+                {!chat && !conversion ? (
                     <Check checked={targeting.hide_for_subscribers} onChange={(v) => set({ hide_for_subscribers: v })} help={t('onsite.targeting.audience.hideHelp')}>
                         {t('onsite.targeting.audience.hide')}
                     </Check>
@@ -146,7 +161,7 @@ export function TargetingEditor({
                 ) : null}
             </Section>
 
-            {!embedded && !chat ? (
+            {hasFrequency(kind) ? (
                 <Section title={t('onsite.targeting.frequency.title')} description={t('onsite.targeting.frequency.help')}>
                     <div className="igr:grid igr:gap-3 igr:sm:grid-cols-2">
                         <Field label={t('onsite.targeting.frequency.maxViews')} help={t('onsite.targeting.frequency.zero')}>
@@ -159,5 +174,47 @@ export function TargetingEditor({
                 </Section>
             ) : null}
         </div>
+    );
+}
+
+/**
+ * Por ciudad (0.55.0): una por línea (o separadas por comas), hasta 30. Se escribe libre y, al salir del campo, queda la
+ * lista limpia (sin vacías ni repetidas, sin importar mayúsculas ni tildes), la misma que guarda el hub.
+ */
+function CitiesField({ cities, onChange }: { cities: string[]; onChange: (cities: string[]) => void }) {
+    const { t } = useTranslation();
+    const saved = cities.join('\n');
+    const [text, setText] = useState(saved);
+    // Lo guardado cambió por fuera (guardar, otro widget): el campo vuelve a mostrar eso.
+    const [from, setFrom] = useState(saved);
+    if (from !== saved) {
+        setFrom(saved);
+        setText(saved);
+    }
+    const count = citiesFromText(text, Infinity).length;
+    return (
+        <Field label={t('onsite.targeting.audience.cities')} help={t('onsite.targeting.audience.citiesHelp')}>
+            {(id) => (
+                <>
+                    <Textarea
+                        id={id}
+                        rows={3}
+                        value={text}
+                        placeholder={t('onsite.targeting.audience.citiesPlaceholder')}
+                        onChange={(e) => setText(e.target.value)}
+                        onBlur={() => {
+                            const next = citiesFromText(text);
+                            setText(next.join('\n'));
+                            if (next.join('\n') !== saved) onChange(next);
+                        }}
+                    />
+                    {count > CITIES.max ? (
+                        <p className="igr:text-xs igr:font-medium igr:text-warning">{t('onsite.targeting.audience.citiesTooMany', { count, max: CITIES.max })}</p>
+                    ) : count > 0 ? (
+                        <p className="igr:text-right igr:text-xs igr:text-muted-foreground igr:tabular-nums">{t('onsite.targeting.audience.citiesCount', { count, max: CITIES.max })}</p>
+                    ) : null}
+                </>
+            )}
+        </Field>
     );
 }
