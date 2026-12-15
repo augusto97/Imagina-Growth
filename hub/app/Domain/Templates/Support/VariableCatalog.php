@@ -6,13 +6,16 @@ namespace App\Domain\Templates\Support;
 
 use App\Domain\Templates\Liquid\TemplateFilters;
 use App\Domain\Templates\Rendering\SampleData;
+use App\Domain\Templates\Rendering\TemplateVariables;
 use App\Domain\Workspaces\Models\Workspace;
 
 /**
  * Variables para el selector del editor (modulos.md M08). Cada una trae su
  * expresión Liquid lista para insertar y un ejemplo. `phase` marca las que se
  * llenan cuando llegue su módulo. Los ejemplos salen de `SampleData` con el país,
- * la moneda y el idioma del espacio de trabajo (sin él, los de Colombia).
+ * la moneda y el idioma del espacio de trabajo (sin él, los de Colombia). Los del negocio (nombre, dirección de
+ * la tienda, WhatsApp, dirección física y contacto) son los suyos cuando los tiene (0.59.0), los mismos que pone la
+ * vista previa: antes la ficha decía «Pinturas La 14» y la vista previa, el nombre del negocio.
  */
 final class VariableCatalog
 {
@@ -25,7 +28,9 @@ final class VariableCatalog
         $place = SampleData::country($country);
         $price = SampleData::prices($country, $currency);
         $money = fn (int $amount): string => TemplateFilters::money($amount, $currency, $locale);
-        $url = $place['url'];
+        $store = $workspace !== null ? TemplateVariables::store($workspace) : [];
+        $own = fn (string $key, string $sample): string => ($value = (string) ($store[$key] ?? '')) !== '' ? $value : $sample;
+        $url = $own('url', $place['url']);
         $host = (string) parse_url($url, PHP_URL_HOST);
 
         return [
@@ -38,11 +43,11 @@ final class VariableCatalog
                 ['expr' => '{{ contacto.nivel }}', 'label' => __('Nivel VIP'), 'example' => 'Oro', 'phase' => 3],
             ]],
             ['key' => 'tienda', 'label' => __('Tienda'), 'items' => [
-                ['expr' => '{{ tienda.nombre }}', 'label' => __('Nombre del negocio'), 'example' => $place['negocio']],
+                ['expr' => '{{ tienda.nombre }}', 'label' => __('Nombre del negocio'), 'example' => $own('nombre', $place['negocio'])],
                 ['expr' => '{{ tienda.url }}', 'label' => __('Dirección de la tienda'), 'example' => $url],
-                ['expr' => '{{ tienda.whatsapp_url }}', 'label' => __('Enlace de WhatsApp'), 'example' => 'https://wa.me/'.$place['whatsapp']],
-                ['expr' => '{{ tienda.direccion }}', 'label' => __('Dirección física'), 'example' => $place['direccion']],
-                ['expr' => '{{ tienda.contacto }}', 'label' => __('Contacto del negocio'), 'example' => $place['contacto']],
+                ['expr' => '{{ tienda.whatsapp_url }}', 'label' => __('Enlace de WhatsApp'), 'example' => $own('whatsapp_url', 'https://wa.me/'.$place['whatsapp'])],
+                ['expr' => '{{ tienda.direccion }}', 'label' => __('Dirección física'), 'example' => $own('direccion', $place['direccion'])],
+                ['expr' => '{{ tienda.contacto }}', 'label' => __('Contacto del negocio'), 'example' => $own('contacto', $place['contacto'])],
             ]],
             ['key' => 'carrito', 'label' => __('Carrito'), 'items' => [
                 ['expr' => '{{ carrito.subtotal | moneda }}', 'label' => __('Subtotal'), 'example' => $money(2 * $price['pintura'] + $price['rodillo'])],

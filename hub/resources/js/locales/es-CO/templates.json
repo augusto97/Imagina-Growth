@@ -68,7 +68,8 @@
             "subject": "Asunto",
             "preheader": "Texto junto al asunto (preencabezado)",
             "preheaderHelp": "El texto que aparece junto al asunto en la bandeja de entrada.",
-            "chars": "{{n}}/{{max}}"
+            "chars": "{{n}}/{{max}}",
+            "looksLike": "Así se ve:"
         },
         "variables": {
             "insert": "Variable",

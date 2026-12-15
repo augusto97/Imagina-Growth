@@ -139,6 +139,11 @@ export function waBodyOf(source: WaSource | undefined): { header?: string; body:
     };
 }
 
+/** Si un texto lleva Liquid (`{{ … }}` o `{% … %}`): solo entonces vale la pena mostrar cómo se ve con datos (0.59.0). */
+export function hasLiquid(text: string): boolean {
+    return /\{\{[^}]*\}\}|\{%[^%]*%\}/.test(text);
+}
+
 /** Las variables más comunes en palabras, para mostrar el texto de la galería sin Liquid («Hola Laura…»). */
 export function humanizeLiquid(text: string, business: string): string {
     return text

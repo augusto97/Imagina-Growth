@@ -63,3 +63,17 @@ it('la vista previa y el selector de variables usan los ejemplos del espacio de 
     ])->assertOk();
     expect($preview->json('text'))->toBe('Tu pedido de Puebla por $2,020.00 con OXXO');
 });
+
+it('la ficha del nombre del negocio dice lo mismo que la vista previa: el nombre del espacio de trabajo (0.59.0)', function () {
+    $co = sampleWorkspace($this, 'CO', 'COP', 'es-CO');
+    $url = "/api/w/{$co->publicId()}/templates";
+
+    $groups = collect($this->actingAs($this->owner)->getJson("{$url}/variables")->assertOk()->json('groups'))
+        ->flatMap(fn (array $g) => $g['items'])->pluck('example', 'expr');
+    $preview = $this->actingAs($this->owner)->postJson("{$url}/preview", ['channel' => 'sms', 'category' => 'transactional', 'body_text' => 'Hola de {{ tienda.nombre }}'])->assertOk();
+
+    expect($groups['{{ tienda.nombre }}'])->toBe('Tienda CO')
+        ->and($preview->json('text'))->toBe('Hola de Tienda CO')
+        // Lo que el negocio no ha llenado sigue con el ejemplo del país.
+        ->and($groups['{{ tienda.direccion }}'])->toBe(SampleData::country('CO')['direccion']);
+});

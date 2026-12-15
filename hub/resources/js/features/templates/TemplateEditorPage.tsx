@@ -14,6 +14,7 @@ import { EmptyState, ErrorState, FieldError } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
 import { PHONE_QUERY, useMedia } from '@/hooks/useMedia';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
+import { useDebounced } from '@/hooks/useDebounced';
 import { isApiError } from '@/lib/api';
 import { toast } from '@/stores/toast';
 import { useBusiness } from '@/features/contacts/business';
@@ -29,12 +30,13 @@ import {
     type WaCompose,
     type WaVariables,
     usePreviewDraft,
+    useSubjectPreview,
     useTemplate,
     useTestSendDraft,
     useUpdateTemplate,
     useWaSources,
 } from './api';
-import { insertAt, liveChecks, missingWaSlots, waBodyOf } from './content';
+import { hasLiquid, insertAt, liveChecks, missingWaSlots, waBodyOf } from './content';
 import { safeReturn } from './returnTo';
 import { UnofficialWaNote } from './UnofficialWaNote';
 import { notifyOwnSubmission, WaStatusCallout, WaStatusText } from './WaStatus';
@@ -151,6 +153,8 @@ function Editor({ template }: { template: TemplateDetail }) {
     const [saved, setSaved] = useState<Draft>(() => toDraft(template));
     const [serverChecks, setServerChecks] = useState(template.checks);
     const [previewOpen, setPreviewOpen] = useState(false);
+    // En el celular, «Vista previa» y «Enviar prueba» van como íconos para que la cabecera quepa en una fila (0.59.0).
+    const compact = useMedia(PHONE_QUERY);
     const [testOpen, setTestOpen] = useState(false);
     const [leaveTo, setLeaveTo] = useState<string | null>(null);
     const [categoryWarning, setCategoryWarning] = useState<string | null>(null);
@@ -310,7 +314,7 @@ function Editor({ template }: { template: TemplateDetail }) {
     return (
         <div className="igr:space-y-4">
             <div className="igr:flex igr:flex-wrap igr:items-start igr:justify-between igr:gap-3">
-                <div className="igr:flex igr:min-w-0 igr:flex-1 igr:items-start igr:gap-3">
+                <div className="igr:flex igr:min-w-0 igr:flex-1 igr:basis-full igr:items-start igr:gap-3 igr:md:basis-0">
                     <span className="igr:mt-1 igr:flex igr:size-9 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-md igr:bg-muted">
                         <Icon className="igr:size-4" aria-hidden="true" />
                     </span>
@@ -363,15 +367,29 @@ function Editor({ template }: { template: TemplateDetail }) {
                         </Button>
                     ) : null}
                     {!(isWa && waMode === 'write') ? (
-                        <Button type="button" variant="outline" onClick={() => setPreviewOpen(true)}>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size={compact ? 'icon' : 'md'}
+                            onClick={() => setPreviewOpen(true)}
+                            aria-label={compact ? t('templates.preview.open') : undefined}
+                            title={compact ? t('templates.preview.open') : undefined}
+                        >
                             <Eye className="igr:size-4" />
-                            {t('templates.preview.open')}
+                            {compact ? null : t('templates.preview.open')}
                         </Button>
                     ) : null}
                     {(template.channel === 'email' || isWa) && canEdit ? (
-                        <Button type="button" variant="outline" onClick={() => setTestOpen(true)}>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size={compact ? 'icon' : 'md'}
+                            onClick={() => setTestOpen(true)}
+                            aria-label={compact ? (isWa ? t('templates.wa.editor.testMe') : t('templates.testSend.open')) : undefined}
+                            title={compact ? (isWa ? t('templates.wa.editor.testMe') : t('templates.testSend.open')) : undefined}
+                        >
                             <Send className="igr:size-4" />
-                            {isWa ? t('templates.wa.editor.testMe') : t('templates.testSend.open')}
+                            {compact ? null : isWa ? t('templates.wa.editor.testMe') : t('templates.testSend.open')}
                         </Button>
                     ) : null}
                     {canEdit && (
@@ -512,6 +530,7 @@ function LiquidField({
     max,
     error,
     help,
+    rendered,
 }: {
     id: string;
     label: string;
@@ -521,6 +540,8 @@ function LiquidField({
     max: number;
     error?: string | undefined;
     help?: string;
+    /** El texto con los datos de ejemplo (0.59.0): se muestra debajo solo si el campo lleva variables. */
+    rendered?: string | null | undefined;
 }) {
     const { t } = useTranslation();
     const length = Array.from(value).length;
@@ -549,6 +570,11 @@ function LiquidField({
                     }}
                 />
             </div>
+            {rendered && hasLiquid(value) ? (
+                <p className="igr:truncate igr:text-xs igr:text-muted-foreground" title={rendered}>
+                    <span className="igr:font-medium igr:text-foreground">{t('templates.fields.looksLike')}</span> {rendered}
+                </p>
+            ) : null}
             {help && <p className="igr:text-xs igr:text-muted-foreground">{help}</p>}
             <FieldError message={error} />
         </div>
@@ -564,6 +590,9 @@ function EmailEditor({ draft, set, canEdit, canvas, errors }: EditorProps & { ca
     const [device, setDevice] = useState<'desktop' | 'mobile'>('desktop');
     const phone = useMedia(PHONE_QUERY);
     const onChange = useCallback((out: EmailOutput) => set({ body_mjml: out.mjml, body_html: out.html, editor_state: out.state }), [set]);
+    const subject = useDebounced(draft.subject, 400);
+    const preheader = useDebounced(draft.preheader, 400);
+    const inbox = useSubjectPreview(workspace.id, subject, preheader);
 
     return (
         <div className="igr:space-y-4">
@@ -577,6 +606,7 @@ function EmailEditor({ draft, set, canEdit, canvas, errors }: EditorProps & { ca
                         disabled={!canEdit}
                         max={80}
                         error={errors.subject}
+                        rendered={inbox.data?.subject}
                     />
                     <LiquidField
                         id="tpl-preheader"
@@ -587,6 +617,7 @@ function EmailEditor({ draft, set, canEdit, canvas, errors }: EditorProps & { ca
                         max={120}
                         error={errors.preheader}
                         help={t('templates.fields.preheaderHelp')}
+                        rendered={inbox.data?.preheader}
                     />
                     {canEdit ? (
                         <div className="igr:flex igr:flex-wrap igr:justify-end igr:gap-1 igr:md:col-span-2">

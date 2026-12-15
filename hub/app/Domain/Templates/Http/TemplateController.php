@@ -165,7 +165,10 @@ final class TemplateController
         return $this->renderPreview($this->find($template), $request);
     }
 
-    /** POST templates/preview: borrador sin guardar (el editor). */
+    /**
+     * POST templates/preview: borrador sin guardar (el editor). Con `inbox` y un correo sin cuerpo (0.59.0), solo la línea
+     * de la bandeja: el asunto y el preencabezado con los datos de ejemplo, debajo de sus campos.
+     */
     public function previewDraft(Request $request): JsonResponse
     {
         Gate::authorize('ws.viewDashboards');
@@ -179,9 +182,13 @@ final class TemplateController
             'wa_template_id' => ['nullable', 'string', 'max:40'],
             'variables' => ['nullable', 'array'],
             'wa_compose' => ['nullable', 'array'],
+            'inbox' => ['sometimes', 'boolean'],
         ]);
         $draft = new Template(['workspace_id' => $this->current->id(), 'category' => $data['category'] ?? 'marketing'] + array_intersect_key($data, array_flip(['channel', 'subject', 'preheader', 'body_html', 'body_text', 'variables', 'wa_compose'])));
         $draft->wa_template_id = $this->waTemplateId($data['wa_template_id'] ?? null);
+        if (($data['inbox'] ?? false) && $draft->channel === 'email' && trim((string) $draft->body_html) === '') {
+            $draft->body_html = '<p></p>';
+        }
 
         return $this->renderPreview($draft, $request);
     }

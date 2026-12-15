@@ -1,6 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { wsPath } from '@/api/queries';
 import { api } from '@/lib/api';
+import { hasLiquid } from './content';
 import type { SmsLimits } from './sms';
 
 /* Plantillas y contenido (modulos.md M08). Rutas en hub/routes/api/templates.php. */
@@ -261,6 +262,21 @@ export function usePreviewTemplate(ws: string, id: string) {
 export function usePreviewDraft(ws: string) {
     return useMutation({
         mutationFn: (draft: TemplateInput & { channel: TemplateChannel; contact_id?: string | null; real?: boolean }) => api.post<PreviewResult>(`${base(ws)}/preview`, draft),
+    });
+}
+
+/**
+ * El asunto y el preencabezado con los datos de ejemplo (0.59.0): lo que el cliente ve en su bandeja, debajo de los
+ * campos del editor de correo. Solo cuando alguno lleva Liquid; el borrador va sin cuerpo (el hub lo renderiza igual).
+ */
+export function useSubjectPreview(ws: string, subject: string, preheader: string) {
+    return useQuery({
+        queryKey: ['ws', ws, 'templates', 'subject-preview', subject, preheader],
+        enabled: hasLiquid(subject) || hasLiquid(preheader),
+        staleTime: 60_000,
+        retry: false,
+        placeholderData: keepPreviousData,
+        queryFn: () => api.post<PreviewResult>(`${base(ws)}/preview`, { channel: 'email', subject, preheader, body_html: '', inbox: true }),
     });
 }
 

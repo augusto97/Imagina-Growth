@@ -88,6 +88,22 @@ it('vista previa con datos de ejemplo, con un contacto real (si puede verlo) y d
         ->assertStatus(422)->assertJsonPath('ok', false);
 });
 
+it('el asunto y el preencabezado de un borrador sin cuerpo salen con los datos de ejemplo (0.59.0)', function () {
+    $inbox = $this->actingAs($this->marketing)->postJson("{$this->url}/preview", [
+        'channel' => 'email',
+        'subject' => "[{{ tienda.nombre }}] {{ contacto.nombre | default: 'Hola' }}, dejaste algo",
+        'preheader' => 'Para {{ contacto.nombre }}',
+        'body_html' => '',
+        'inbox' => true,
+    ])->assertOk();
+
+    expect($inbox->json('subject'))->toBe("[{$this->ws->name}] Laura, dejaste algo")
+        ->and($inbox->json('preheader'))->toBe('Para Laura')
+        ->and($inbox->json('subject'))->not->toContain('{{');
+    // Sin `inbox`, un correo sin cuerpo sigue siendo un error.
+    $this->actingAs($this->marketing)->postJson("{$this->url}/preview", ['channel' => 'email', 'subject' => '{{ contacto.nombre }}', 'body_html' => ''])->assertStatus(422);
+});
+
 it('el catálogo de variables, las plantillas de WhatsApp sincronizadas y su mapeo', function () {
     $groups = $this->actingAs($this->viewer)->getJson("{$this->url}/variables")->assertOk()->json('groups');
     expect(array_column($groups, 'key'))->toContain('contacto', 'carrito', 'cupon', 'enlaces');
