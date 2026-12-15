@@ -26,6 +26,10 @@ export interface Program {
     id: string | null;
     status: ProgramStatus;
     currency_name: string;
+    /** El singular que dio el negocio (0.59.0); null = el sugerido. */
+    currency_singular?: string | null;
+    /** El singular que sugiere el hub para el nombre de ahora. */
+    currency_singular_suggested?: string;
     earn_rules: EarnRules;
     redeem_rules: { min_points: number; coupon_expiry_days: number };
     expiry_policy: { months: number; warning_days: number };
@@ -178,7 +182,7 @@ export interface TierProgress {
 }
 
 export interface ContactLoyalty {
-    program: { status: ProgramStatus; currency_name: string } | null;
+    program: { status: ProgramStatus; currency_name: string; currency_singular?: string } | null;
     currency: string;
     balances: Balances;
     tier: TierProgress | null;

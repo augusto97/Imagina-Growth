@@ -15,6 +15,7 @@ import { formatMoney, formatNumber } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
 import { useLoyaltyMutations } from './api';
+import { unitOf } from './pointsName';
 import { type RewardDraft, toRewardDraft, toRewardPayload } from './program';
 import { REWARD_KINDS, type LoyaltyOverview, type Reward } from './types';
 
@@ -53,7 +54,7 @@ export function RewardsTab({ data }: { data: LoyaltyOverview }) {
                                     <Badge variant="secondary">{t(`loyalty.rewards.kinds.${r.kind}`)}</Badge>
                                 </div>
                                 <p className="igr:text-lg igr:font-semibold igr:tabular-nums">
-                                    {formatNumber(r.points_cost, workspace.locale)} <span className="igr:text-xs igr:font-normal igr:text-muted-foreground">{data.program.currency_name}</span>
+                                    {formatNumber(r.points_cost, workspace.locale)} <span className="igr:text-xs igr:font-normal igr:text-muted-foreground">{unitOf(data.program, r.points_cost)}</span>
                                 </p>
                                 <div className="igr:flex igr:items-center igr:justify-between">
                                     <span className="igr:text-xs igr:text-muted-foreground">{t('loyalty.rewards.redeemed', { count: r.redeemed ?? 0, n: formatNumber(r.redeemed ?? 0, workspace.locale) })}</span>

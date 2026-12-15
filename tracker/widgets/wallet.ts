@@ -26,7 +26,7 @@ interface Reward {
 
 export interface Me {
     wallet?: { balance?: string; currency?: string };
-    points?: { balance?: number; currency_name?: string };
+    points?: { balance?: number; currency_name?: string; currency_singular?: string };
     rewards?: Reward[];
 }
 
@@ -148,8 +148,11 @@ function points(slot: HTMLElement, me: Me, base: string, token: string): void {
     const bal = Number(pts.balance);
     const list = (me.rewards || []).filter((r) => r && r.affordable && r.kind !== 'wallet' && r.id);
     if (!box || !ajax || !nonce || !(bal > 0) || !list.length) return;
-    const unit = pts.currency_name || 'puntos';
-    const head = el('p', 'Tienes ' + num(bal) + ' ' + unit + '.');
+    const many = pts.currency_name || 'puntos';
+    // «1 punto» y no «1 puntos» (0.59.0): el hub manda el singular; un hub anterior, solo el plural.
+    const one = pts.currency_singular || (pts.currency_name ? many : 'punto');
+    const unit = (n: number): string => (n === 1 ? one : many);
+    const head = el('p', 'Tienes ' + num(bal) + ' ' + unit(bal) + '.');
     const ul = el('ul');
     ul.style.cssText = 'list-style:none;margin:8px 0;padding:0';
     const msg = el('p');
@@ -172,7 +175,7 @@ function points(slot: HTMLElement, me: Me, base: string, token: string): void {
                 if (!d.ok || !code) return again(ERR[e.code || ''] || e.message || FAIL);
                 // Los puntos ya se canjearon: no se ofrece canjear otra vez en esta página.
                 ul.remove();
-                if (typeof d.balance === 'number') head.textContent = 'Tienes ' + num(d.balance) + ' ' + unit + '.';
+                if (typeof d.balance === 'number') head.textContent = 'Tienes ' + num(d.balance) + ' ' + unit(d.balance) + '.';
                 const until = day(c.expires_at);
                 const note = until ? ' Si no terminas la compra, el cupón queda en tu cuenta hasta el ' + until + '.' : '';
                 const manual = (why?: string): void => {
@@ -191,7 +194,7 @@ function points(slot: HTMLElement, me: Me, base: string, token: string): void {
     const min = (v: string): string => (/^\d+(\.\d+)?$/.test(v) ? fmt(v, cur) : v);
     for (const r of list) {
         const name = r.label || r.name || '';
-        const li = el('li', name + ' · ' + num(r.points) + ' ' + unit + (r.min_order ? ' · compra mínima de ' + min(r.min_order) : '') + ' ');
+        const li = el('li', name + ' · ' + num(r.points) + ' ' + unit(Number(r.points)) + (r.min_order ? ' · compra mínima de ' + min(r.min_order) : '') + ' ');
         li.style.margin = '4px 0';
         const b = el('button', 'Canjear');
         b.type = 'button';

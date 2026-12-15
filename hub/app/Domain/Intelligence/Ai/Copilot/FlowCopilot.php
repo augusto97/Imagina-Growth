@@ -270,7 +270,7 @@ final class FlowCopilot
                 NodeTypes::SEND_PUSH => __('Envía un aviso del navegador'),
                 NodeTypes::COUPON => __('Crea un cupón de :n:unit', ['n' => (string) ($c['amount'] ?? ''), 'unit' => ($c['kind'] ?? '') === 'percent' ? '%' : '']),
                 NodeTypes::TAG => __('Etiqueta: :tags', ['tags' => implode(', ', (array) ($c['add'] ?? []))]),
-                NodeTypes::GIVE_POINTS => __('Da :n puntos', ['n' => (string) ($c['points'] ?? '')]),
+                NodeTypes::GIVE_POINTS => (int) ($c['points'] ?? 0) === 1 ? __('Da 1 punto') : __('Da :n puntos', ['n' => (string) ($c['points'] ?? '')]),
                 NodeTypes::NOTIFY_TEAM => __('Avisa al equipo'),
                 NodeTypes::EXIT => __('Sale del flujo'),
                 default => (string) $node['type'],

@@ -8,6 +8,7 @@ use App\Domain\Loyalty\Models\LedgerEntry;
 use App\Domain\Loyalty\Models\LoyaltyProgram;
 use App\Domain\Loyalty\Models\LoyaltyReward;
 use App\Domain\Loyalty\Models\LoyaltyTier;
+use App\Domain\Loyalty\Support\PointsName;
 use App\Domain\Loyalty\Support\ProgramRules;
 
 /** Forma JSON de los objetos de M13 para la SPA. */
@@ -19,13 +20,16 @@ final class LoyaltyPresenter
         if ($program === null) {
             $d = ProgramRules::defaults();
 
-            return ['id' => null, 'status' => 'draft'] + $d;
+            return ['id' => null, 'status' => 'draft', 'currency_singular' => null, 'currency_singular_suggested' => PointsName::suggest($d['currency_name'])] + $d;
         }
 
         return [
             'id' => $program->publicId(),
             'status' => $program->status,
             'currency_name' => $program->currency_name,
+            // El singular propio (null = el sugerido, que también va para la vista previa).
+            'currency_singular' => $program->currency_singular,
+            'currency_singular_suggested' => PointsName::suggest($program->currency_name),
             'earn_rules' => $program->earn_rules,
             'redeem_rules' => $program->redeem_rules ?? ProgramRules::defaults()['redeem_rules'],
             'expiry_policy' => $program->expiry_policy ?? ProgramRules::defaults()['expiry_policy'],

@@ -16,6 +16,7 @@ use App\Domain\Loyalty\Models\LoyaltyTier;
 use App\Domain\Loyalty\Queries\MemberStatus;
 use App\Domain\Loyalty\Queries\ProgramStats;
 use App\Domain\Loyalty\Support\InStore;
+use App\Domain\Loyalty\Support\PointsName;
 use App\Domain\Loyalty\Support\ProgramExplainer;
 use App\Domain\Loyalty\Support\ProgramRules;
 use App\Domain\Loyalty\Support\Storefront;
@@ -94,6 +95,7 @@ final class LoyaltyController
         $data = $request->validate([
             'status' => ['sometimes', Rule::in(LoyaltyProgram::STATUSES)],
             'currency_name' => ['required', 'string', 'min:2', 'max:60'],
+            'currency_singular' => ['nullable', 'string', 'max:'.PointsName::MAX],
             'earn_rules' => ['required', 'array'],
             'earn_rules.per_amount.points' => ['required', 'integer', 'min:0', 'max:1000'],
             'earn_rules.per_amount.amount' => ['required', 'numeric', 'gt:0', 'max:1000000000'],
@@ -133,6 +135,8 @@ final class LoyaltyController
             : InStore::of(LoyaltyProgram::query()->first());
         $clean = [
             'currency_name' => trim($data['currency_name']),
+            // Vacío = el que sugiere PointsName con el plural.
+            'currency_singular' => trim((string) ($data['currency_singular'] ?? '')) !== '' ? trim((string) $data['currency_singular']) : null,
             'earn_rules' => [
                 'per_amount' => ['points' => (int) $earn['per_amount']['points'], 'amount' => number_format((float) $earn['per_amount']['amount'], 2, '.', '')],
                 'basis' => $earn['basis'] ?? 'without_shipping',
@@ -293,7 +297,7 @@ final class LoyaltyController
         $inStore = InStore::details($this->current->id(), $page->items(), Gate::allows('ws.manageWorkspace'));
 
         return response()->json([
-            'program' => $program !== null ? ['status' => $program->status, 'currency_name' => $program->currency_name] : null,
+            'program' => $program !== null ? ['status' => $program->status, 'currency_name' => $program->currency_name, 'currency_singular' => PointsName::singular($program)] : null,
             'currency' => $this->current->get()->currency,
             'balances' => $state['balances'],
             'tier' => $state['tier'],

@@ -202,7 +202,7 @@ export function summarize(t: TFunction, node: GraphNode, options: FlowOptions | 
         case 'webhook':
             return s(c.url) || t('flows.summary.noUrl');
         case 'give_points':
-            return num(c.points, 0) > 0 ? t('loyalty.flowNode.summaryPoints', { points: num(c.points, 0) }) : t('loyalty.flowNode.missing');
+            return num(c.points, 0) > 0 ? t('loyalty.flowNode.summaryPoints', { count: num(c.points, 0) }) : t('loyalty.flowNode.missing');
         case 'give_wallet':
             return Number(s(c.amount)) > 0 ? t('loyalty.flowNode.summaryWallet', { amount: formatNumber(Number(s(c.amount))) }) : t('loyalty.flowNode.missing');
         case 'assign_agent': {

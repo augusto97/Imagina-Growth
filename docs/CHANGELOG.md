@@ -4,8 +4,8 @@
 
 Versión de estabilización. Recorrimos con Playwright todas las pantallas a 1440, 1280 y 390 px, en la demo de la
 clínica y en la de la tienda, y probamos cada flujo de punta a punta. Se arregló lo que fallaba y se compactó lo que
-ocupaba de más. Se instala con el botón de actualizar. Trae una migración (`2027_06_20_590300_add_booking_page_options`)
-y el plugin **0.1.21**, que hace falta para las opciones nuevas del chat de la web, del botón de WhatsApp y del diseño
+ocupaba de más. Se instala con el botón de actualizar. Trae dos migraciones (`2027_06_20_590300_add_booking_page_options`
+y `2027_06_20_590400_add_currency_singular_to_loyalty_programs`) y el plugin **0.1.21**, que hace falta para las opciones nuevas del chat de la web, del botón de WhatsApp y del diseño
 de los widgets. El contrato de eventos no cambia. Con un plugin anterior todo se ve igual que antes y el editor avisa.
 
 - **Conversaciones a todo lo alto (`docs/modulos.md` M11):**
@@ -78,6 +78,15 @@ de los widgets. El contrato de eventos no cambia. Con un plugin anterior todo se
     aplica el hub al publicar (`targeting.hours`), con cualquier plugin.
   - **Lista de widgets:** filtros por estado y una línea que dice cuándo se muestra cada uno.
   - **Recorrido:** los 12 tipos de widget, fidelización, referidos, captura, cotizador y reseñas pasaron sin errores.
+- **«1 punto» y el dinero igual en todas partes (M13):**
+  - Con una sola unidad se lee «1 punto» o el singular del nombre propio («1 Punto Pintor»), nunca «1 Puntos». Pasa en
+    «Cómo ganar», en `/me` y `/program` de la tienda, en «Mis recompensas», en el canje del checkout, en la compra en
+    el local desde la bandeja, en el panel de Puntos, en el paso «Dar puntos» de las automatizaciones, en la historia del
+    cliente, en la recompensa de quien refiere y en lo que lee el agente.
+  - En Puntos → Reglas, junto al nombre, va «En singular». Si se deja vacío, se escribe solo con una regla del español
+    («Puntos Pintor» → «Punto Pintor», «Corazones» → «Corazón»).
+  - El dinero del servidor se escribe igual que en la pantalla: «$10.000» y no «$ 10.000», en COP, MXN y USD. El hub y
+    la SPA leen los mismos casos de prueba, así que un cambio en uno sin el otro rompe las pruebas.
 - **Inicio, Resultados, Configuración y Plataforma:**
   - **Inicio:** ya no repite lo que dice un aviso. «Otros» de «Tu dinero del mes» se abre por módulo.
   - **Configuración inicial:** cuenta 6 pasos y no 7.

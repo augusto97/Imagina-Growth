@@ -136,7 +136,10 @@ final class ProgramSettings
         return match ((string) $this->referrer['type']) {
             'wallet' => __(':amount de saldo a favor', ['amount' => MoneyLabel::format((string) ($this->referrer['amount'] ?? '0'), $this->workspace->currency, $this->workspace->locale)]),
             'coupon' => __('Un cupón de :reward', ['reward' => $this->discountLabel((string) ($this->referrer['coupon_kind'] ?? 'percent'), (string) ($this->referrer['amount'] ?? '0'))]),
-            default => __(':points puntos', ['points' => number_format((int) ($this->referrer['points'] ?? 0), 0, ',', '.')]),
+            // «1 punto» y no «1 puntos» (0.59.0).
+            default => (int) ($this->referrer['points'] ?? 0) === 1
+                ? __(':points punto', ['points' => '1'])
+                : __(':points puntos', ['points' => number_format((int) ($this->referrer['points'] ?? 0), 0, ',', '.')]),
         };
     }
 

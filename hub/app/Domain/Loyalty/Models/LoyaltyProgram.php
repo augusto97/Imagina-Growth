@@ -18,6 +18,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string $workspace_id
  * @property string $status
  * @property string $currency_name
+ * @property string|null $currency_singular el singular propio («Estrella»); null = el sugerido (PointsName)
  * @property array<string, mixed> $earn_rules
  * @property array<string, mixed>|null $redeem_rules
  * @property array<string, mixed>|null $expiry_policy
@@ -33,7 +34,7 @@ class LoyaltyProgram extends Model
 
     public const STATUSES = ['draft', 'active', 'paused'];
 
-    protected $fillable = ['workspace_id', 'status', 'currency_name', 'earn_rules', 'redeem_rules', 'expiry_policy', 'pending_days', 'wallet_rules', 'storefront'];
+    protected $fillable = ['workspace_id', 'status', 'currency_name', 'currency_singular', 'earn_rules', 'redeem_rules', 'expiry_policy', 'pending_days', 'wallet_rules', 'storefront'];
 
     protected function casts(): array
     {

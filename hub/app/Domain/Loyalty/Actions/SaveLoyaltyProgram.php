@@ -48,7 +48,7 @@ final class SaveLoyaltyProgram
     /**
      * Guarda las reglas ya validadas (y el estado si viene). Crea el programa la primera vez.
      *
-     * @param  array<string, mixed>  $rules  currency_name, earn_rules, redeem_rules, expiry_policy, pending_days, wallet_rules
+     * @param  array<string, mixed>  $rules  currency_name, currency_singular, earn_rules, redeem_rules, expiry_policy, pending_days, wallet_rules
      */
     public function handle(array $rules, ?string $status = null): LoyaltyProgram
     {
@@ -146,7 +146,7 @@ final class SaveLoyaltyProgram
         $this->ledger->forgetProgram();
         // El botón de recompensas de widgets.json depende del estado y del nombre de los puntos.
         WidgetsCache::bump($this->current->id());
-        $this->audit->handle('loyalty.program_saved', $program, ['status' => $program->status, 'currency_name' => $program->currency_name, 'pending_days' => $program->pending_days, 'in_store' => InStore::of($program)], $this->current->id());
+        $this->audit->handle('loyalty.program_saved', $program, ['status' => $program->status, 'currency_name' => $program->currency_name, 'currency_singular' => $program->currency_singular, 'pending_days' => $program->pending_days, 'in_store' => InStore::of($program)], $this->current->id());
         if (! $wasActive && $program->isActive()) {
             RecalculateTiersJob::dispatch($this->current->id());
         }

@@ -145,6 +145,20 @@ const me = {
 };
 
 describe('Mis recompensas', () => {
+    it('una recompensa de 1 punto lleva el nombre en singular (0.59.0)', async () => {
+        fakeTracker(true);
+        W['igrUser'] = { ref: 'wc:77', token: 'eyJyZWYiOiJ3Yzo3NyJ9.' + 'a'.repeat(64) };
+        hubFetch({ '/me': () => [200, { ...me, points: { ...me.points, currency_singular: 'Punto Pintor' }, rewards: [{ id: 'rw_9', name: 'Calcomanía', points: 1, kind: 'product' }, ...me.rewards] }] });
+        const x = await ctx();
+        await import('../widgets/loyalty');
+        const s = slot('loyalty');
+        renderer('loyalty')(s, null, x, {});
+        await tick();
+        const items = Array.from((s.shadowRoot as ShadowRoot).querySelectorAll('.rw li .sm:first-of-type')).map((n) => n.textContent);
+        expect(items).toContain('1 Punto Pintor');
+        expect(items).toContain('500 Puntos Pintor');
+    });
+
     it('puntos, nivel, saldo, canje con cupón y enlace para compartir', async () => {
         fakeTracker(true);
         W['igrUser'] = { ref: 'wc:77', token: 'eyJyZWYiOiJ3Yzo3NyJ9.' + 'a'.repeat(64) };

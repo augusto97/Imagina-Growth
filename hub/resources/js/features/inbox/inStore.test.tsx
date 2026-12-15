@@ -91,6 +91,18 @@ describe('el botón del perfil del chat', () => {
         expect(body.idempotency_key).toMatch(/^[A-Za-z0-9_-]{8,64}$/);
     });
 
+    it('con 1 punto dice el nombre en singular (0.59.0)', () => {
+        vi.spyOn(api, 'post').mockResolvedValue({ points: 1, balance: 701 });
+        wrap(<InStorePurchase conversationId="cnv_1" info={{ ...info, multiplier: 1, currency_singular: 'Punto Pintor' }} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Sumar compra en el local' }));
+        fireEvent.change(screen.getByLabelText('Valor de la compra'), { target: { value: '1.000' } });
+        const preview = screen.getByTestId('in-store-preview').textContent;
+        expect(preview).toContain('Gana 1 Punto Pintor');
+        expect(preview).not.toContain('Puntos');
+        fireEvent.change(screen.getByLabelText('Valor de la compra'), { target: { value: '2.000' } });
+        expect(screen.getByTestId('in-store-preview').textContent).toContain('Gana 2 Puntos Pintor');
+    });
+
     it('no deja sumar por encima del tope', () => {
         const post = vi.spyOn(api, 'post');
         wrap(<InStorePurchase conversationId="cnv_1" info={info} />);

@@ -12,7 +12,7 @@ import { collapse, copyButton, h, loc, money, overlayHost, register, safeUrl, sh
 import type { Coupon, Ctx } from './lib/types';
 
 interface Me {
-    points?: { balance?: number; pending?: number; currency_name?: string; expiring?: { points?: number; at?: string } | null };
+    points?: { balance?: number; pending?: number; currency_name?: string; currency_singular?: string; expiring?: { points?: number; at?: string } | null };
     tier?: { name?: string; next_name?: string | null; progress_pct?: number; benefits?: string[] } | null;
     wallet?: { balance?: string; currency?: string } | null;
     referral?: { code?: string; link?: string; share_text?: string; friend_reward?: string; referrer_reward?: string } | null;
@@ -117,6 +117,9 @@ function mine(box: HTMLElement, x: Ctx, token: string): void {
         const me = r.data;
         const pts = me.points ?? {};
         const name = pts.currency_name || 'puntos';
+        // «1 punto» y no «1 puntos» (0.59.0): el hub manda el singular; un hub anterior, solo el plural.
+        const one = pts.currency_singular || (pts.currency_name ? name : 'punto');
+        const unit = (n: number): string => (Math.abs(n) === 1 ? one : name);
         let balance = Number(pts.balance) || 0;
         const id = uid('l');
         const bal = h('p', { class: 'big' }, num(balance));
@@ -153,7 +156,7 @@ function mine(box: HTMLElement, x: Ctx, token: string): void {
                 const btn = h('button', { type: 'button' }, 'Canjear');
                 const why = h('span', { class: 'sm' });
                 // El botón y «Te faltan…» juntos a la derecha (con tres hijos, el botón quedaba en el medio).
-                const li = h('li', null, h('span', null, h('strong', null, rw.name), h('br'), h('span', { class: 'sm' }, num(rw.points) + ' ' + name)), h('span', { class: 'ac' }, why, btn));
+                const li = h('li', null, h('span', null, h('strong', null, rw.name), h('br'), h('span', { class: 'sm' }, num(rw.points) + ' ' + unit(rw.points))), h('span', { class: 'ac' }, why, btn));
                 const sync = (): void => {
                     const short = rw.points - balance;
                     btn.disabled = short > 0;

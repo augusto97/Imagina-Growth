@@ -8,6 +8,8 @@ import { FIXED_REASONS, type FixedReason, type Program, type ProgramStatus, type
 export interface ProgramDraft {
     status: ProgramStatus;
     currency_name: string;
+    /** «En singular» (0.59.0): vacío = el sugerido. */
+    currency_singular: string;
     points_per: string;
     amount_per: string;
     basis: 'without_shipping' | 'total';
@@ -41,6 +43,7 @@ export function toProgramDraft(p: Program): ProgramDraft {
     return {
         status: p.status,
         currency_name: p.currency_name,
+        currency_singular: p.currency_singular ?? '',
         points_per: String(e.per_amount.points),
         amount_per: trim(e.per_amount.amount),
         basis: e.basis ?? 'without_shipping',
@@ -62,6 +65,7 @@ export function toProgramPayload(d: ProgramDraft, status?: ProgramStatus) {
     return {
         status: status ?? d.status,
         currency_name: d.currency_name.trim(),
+        currency_singular: d.currency_singular.trim() === '' ? null : d.currency_singular.trim(),
         pending_days: Math.round(n(d.pending_days)),
         earn_rules: {
             per_amount: { points: Math.round(n(d.points_per)), amount: n(d.amount_per, 1000) },

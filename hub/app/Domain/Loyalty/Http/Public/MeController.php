@@ -16,6 +16,7 @@ use App\Domain\Loyalty\Models\LoyaltyTier;
 use App\Domain\Loyalty\Queries\MemberStatus;
 use App\Domain\Loyalty\Support\MemberHistory;
 use App\Domain\Loyalty\Support\MoneyText;
+use App\Domain\Loyalty\Support\PointsName;
 use App\Domain\Loyalty\Support\ProgramExplainer;
 use App\Domain\Loyalty\Support\RewardLabel;
 use App\Domain\Sites\Models\Site;
@@ -68,11 +69,13 @@ final class MeController
             $tier = $state['tier'] ?? null;
             $active = $program !== null && $program->isActive();
             $body = [
-                'program' => ['active' => $active, 'currency_name' => $program?->currency_name],
+                'program' => ['active' => $active, 'currency_name' => $program?->currency_name, 'currency_singular' => $program !== null ? PointsName::singular($program) : null],
                 'points' => [
                     'balance' => $balances['points'],
                     'pending' => $balances['pending'],
                     'currency_name' => $program !== null ? $program->currency_name : __('Puntos'),
+                    // 0.59.0: con 1 punto, «1 punto» (el singular propio o el sugerido).
+                    'currency_singular' => $program !== null ? PointsName::singular($program) : __('Punto'),
                     'expiring' => $balances['expiring_at'] !== null && $balances['expiring'] > 0 ? ['points' => $balances['expiring'], 'at' => $balances['expiring_at']] : null,
                 ],
                 'tier' => $tier !== null && ($tier['name'] !== null || $tier['next_name'] !== null) ? [
@@ -177,7 +180,7 @@ final class MeController
             $multiplier = $rules->categoryMultiplier($categories) * $rules->campaignMultiplier(now(), $workspace->timezone ?: 'America/Bogota');
             $points = (int) floor($rules->basePoints(number_format($amount, 2, '.', '')) * $multiplier + 1e-9);
 
-            return ['points' => $points, 'label' => $points > 0 ? __('Gana :points :name', ['points' => MoneyText::points($points, $workspace->locale ?: 'es-CO'), 'name' => $program->currency_name]) : null];
+            return ['points' => $points, 'label' => $points > 0 ? __('Gana :points :name', ['points' => MoneyText::points($points, $workspace->locale ?: 'es-CO'), 'name' => PointsName::of($program, $points)]) : null];
         }));
 
         return response()->json($body)->withHeaders($this->sites->cors($request, $site) + ['Cache-Control' => 'public, max-age=300']);
@@ -200,6 +203,7 @@ final class MeController
             return [
                 'active' => true,
                 'currency_name' => $program->currency_name,
+                'currency_singular' => PointsName::singular($program),
                 'explainer' => ProgramExplainer::build($program, $tiers, $rewards, $workspace),
                 'tiers' => $tiers->map(fn (LoyaltyTier $t) => ['name' => $t->name, 'benefits' => ProgramExplainer::benefits($t)])->values()->all(),
                 'rewards' => $rewards->map(fn (LoyaltyReward $r) => ['id' => $r->publicId(), 'name' => $r->name, 'points' => $r->points_cost, 'kind' => $r->kind])->values()->all(),

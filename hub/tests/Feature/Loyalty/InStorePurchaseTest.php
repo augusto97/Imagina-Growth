@@ -56,7 +56,7 @@ function inStoreIn($test, callable $fn): mixed
 
 it('muestra la vista previa en el panel y suma los puntos con el multiplicador del nivel, sin crear un pedido', function () {
     $panel = $this->actingAs($this->owner)->getJson("{$this->api}/inbox/conversations/{$this->chat->publicId()}/panel")->assertOk();
-    expect($panel->json('in_store'))->toBe(['max_amount' => '500000.00', 'currency_name' => 'Puntos Pintor', 'points_per' => 1, 'amount_per' => '1000.00', 'multiplier' => 1.5]);
+    expect($panel->json('in_store'))->toBe(['max_amount' => '500000.00', 'currency_name' => 'Puntos Pintor', 'currency_singular' => 'Punto Pintor', 'points_per' => 1, 'amount_per' => '1000.00', 'multiplier' => 1.5]);
 
     // 85.000 / 1.000 × 1 × 1,5 = 127,5 → 127.
     $res = inStoreCredit($this, ['note' => 'Factura 1234, llamó del 300 123 4567'])->assertCreated();

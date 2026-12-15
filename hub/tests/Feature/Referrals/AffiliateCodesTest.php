@@ -77,7 +77,7 @@ it('dice el descuento en palabras según el tipo de código', function () {
     uniqueAffiliate($this, ['kind' => 'fixed_cart', 'amount' => '15000.00', 'expires_in_days' => 3]);
     uniqueAffiliate($this, ['kind' => 'free_shipping', 'amount' => '0.00'], ['name' => 'Mario Pérez', 'link_code' => 'MARIO', 'coupon_codes' => null]);
 
-    expect(affiliateCode($this, 'laura', 'aid-visita-000010')->json('label'))->toBe('$ 15.000 de descuento');
+    expect(affiliateCode($this, 'laura', 'aid-visita-000010')->json('label'))->toBe('$15.000 de descuento');
     $mario = affiliateCode($this, 'mario', 'aid-visita-000010')->assertOk();
     expect($mario->json('label'))->toBe('Envío gratis')->and($mario->json('name'))->toBe('Mario');
 });

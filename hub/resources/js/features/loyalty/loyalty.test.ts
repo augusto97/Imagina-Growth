@@ -32,6 +32,15 @@ describe('reglas del programa', () => {
         expect(payload.wallet_rules.cashback_pct).toBe(2);
     });
 
+    it('el nombre en singular (0.59.0): vacío va como null y el del negocio sin espacios', () => {
+        const draft = toProgramDraft(program);
+        expect(draft.currency_singular).toBe('');
+        expect(toProgramPayload(draft).currency_singular).toBeNull();
+        expect(toProgramPayload({ ...draft, currency_singular: '   ' }).currency_singular).toBeNull();
+        expect(toProgramPayload({ ...draft, currency_singular: ' Puntico ' }).currency_singular).toBe('Puntico');
+        expect(toProgramDraft({ ...program, currency_singular: 'Puntico' }).currency_singular).toBe('Puntico');
+    });
+
     it('calcula los puntos como el servidor (hacia abajo) y lo que devuelve una recompensa', () => {
         const draft = toProgramDraft(program);
         expect(pointsFor(282000, draft)).toBe(282);

@@ -73,7 +73,7 @@ it('trae los últimos movimientos en palabras y las formas de ganar (W6)', funct
         ->and($res->json('history.0'))->toMatchArray(['points' => 700, 'label' => 'Puntos extra', 'state' => 'confirmed'])
         ->and($res->json('history.1'))->toMatchArray(['points' => 270, 'label' => 'Tu compra', 'state' => 'pending'])
         ->and($res->json('history.1.date'))->toMatch('/^\d{4}-\d{2}-\d{2}$/')
-        ->and($res->json('ways_to_earn.0'))->toBe('Gana 1 Puntos Pintor por cada $ 1.000 en tus compras.');
+        ->and($res->json('ways_to_earn.0'))->toBe('Gana 1 Punto Pintor por cada $1.000 en tus compras.');
 
     // Al confirmarse, la compra sigue siendo una sola línea; si se anula, queda «reversed».
     $order = loyaltyIn($this->ws, fn () => LedgerEntry::query()->where('reason', 'order')->firstOrFail());
@@ -104,11 +104,11 @@ it('dice lo que da cada recompensa en palabras y su compra mínima (0.56.0, canj
     loyaltyReward($this->ws, $this->program, ['name' => 'Saldo', 'kind' => 'wallet', 'points_cost' => 900, 'value' => '10000.00']);
 
     $rewards = collect($this->getJson("/p/{$this->site->public_key}/me?token={$this->token}")->assertOk()->json('rewards'))->keyBy('name');
-    expect($rewards['$20.000 de descuento'])->toMatchArray(['label' => '$ 20.000 de descuento', 'min_order' => null])
-        ->and($rewards['Diez por ciento'])->toMatchArray(['label' => '10 % de descuento', 'min_order' => '$ 50.000'])
+    expect($rewards['$20.000 de descuento'])->toMatchArray(['label' => '$20.000 de descuento', 'min_order' => null])
+        ->and($rewards['Diez por ciento'])->toMatchArray(['label' => '10 % de descuento', 'min_order' => '$50.000'])
         ->and($rewards['Envío'])->toMatchArray(['label' => 'Envío gratis', 'min_order' => null])
         ->and($rewards['Regalo'])->toMatchArray(['label' => 'Camiseta gratis'])
-        ->and($rewards['Saldo'])->toMatchArray(['label' => '$ 10.000 de saldo a favor']);
+        ->and($rewards['Saldo'])->toMatchArray(['label' => '$10.000 de saldo a favor']);
 });
 
 it('la configuración del sitio enciende el canje en el checkout solo con recompensas que no son de saldo', function () {
@@ -187,6 +187,6 @@ it('sirve la página explicativa del programa', function () {
     $res = $this->getJson("/p/{$this->site->public_key}/program")->assertOk();
     expect($res->json('active'))->toBeTrue()->and($res->json('explainer.title'))->toBe('Programa Puntos Pintor')
         ->and(collect($res->json('explainer.sections'))->pluck('key')->all())->toBe(['earn', 'redeem', 'tiers', 'wallet', 'conditions'])
-        ->and($res->json('explainer.sections.0.items.0'))->toBe('Gana 1 Puntos Pintor por cada $ 1.000 en tus compras.')
+        ->and($res->json('explainer.sections.0.items.0'))->toBe('Gana 1 Punto Pintor por cada $1.000 en tus compras.')
         ->and($res->json('tiers.1.benefits'))->toContain('Envío gratis');
 });

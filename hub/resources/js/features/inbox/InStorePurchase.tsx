@@ -10,6 +10,7 @@ import { parseAmount } from '@/features/payments/payments';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { formatMoney, formatNumber } from '@/lib/format';
 import { toast } from '@/stores/toast';
+import { unitOf } from '@/features/loyalty/pointsName';
 import { useCreditInStore } from './api';
 import { IN_STORE_NOTE_MAX, inStorePoints, inStoreProblem, multiplierText } from './inStore';
 import { newClientId } from './lib';
@@ -56,7 +57,7 @@ function InStoreDialog({ conversationId, info, onClose }: { conversationId: stri
             { amount: parsed.toFixed(2), ...(clean !== '' ? { note: clean } : {}), idempotency_key: key },
             {
                 onSuccess: (r) => {
-                    toast.success(t('inbox.inStore.done', { points: formatNumber(r.points, workspace.locale), currency: info.currency_name }));
+                    toast.success(t('inbox.inStore.done', { points: formatNumber(r.points, workspace.locale), currency: unitOf(info, r.points) }));
                     onClose();
                 },
                 onError: (e) => toast.error(errorMessage(e, t)),
@@ -107,7 +108,7 @@ function InStoreDialog({ conversationId, info, onClose }: { conversationId: stri
                     </div>
                     <p className="igr:rounded-lg igr:bg-muted/60 igr:px-3 igr:py-2 igr:text-sm" data-testid="in-store-preview" aria-live="polite">
                         <span className="igr:font-semibold igr:tabular-nums">
-                            {t('inbox.inStore.preview', { points: formatNumber(points, workspace.locale), currency: info.currency_name })}
+                            {t('inbox.inStore.preview', { points: formatNumber(points, workspace.locale), currency: unitOf(info, points) })}
                         </span>
                         {multiplier ? <span className="igr:ml-1 igr:text-muted-foreground">{t('inbox.inStore.multiplier', { value: multiplier })}</span> : null}
                     </p>

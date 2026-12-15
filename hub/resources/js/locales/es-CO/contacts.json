@@ -235,7 +235,8 @@
                 "download": "Descarga",
                 "custom": "Botón personalizado"
             },
-            "points": "{{count}} puntos",
+            "points_one": "{{count}} punto",
+            "points_other": "{{count}} puntos",
             "wallet": "Saldo {{amount}}",
             "tierUp": "Subió a {{tier}}",
             "tierDown": "Bajó a {{tier}}",

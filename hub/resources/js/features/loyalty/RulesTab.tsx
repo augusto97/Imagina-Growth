@@ -14,6 +14,7 @@ import { formatMoney, formatNumber } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
 import { useLoyaltyMutations } from './api';
+import { POINTS_NAME_MAX, suggestSingular, unitOf } from './pointsName';
 import { type ProgramDraft, pointsFor, programProblems, toProgramDraft, toProgramPayload } from './program';
 import { FIXED_REASONS, type LoyaltyOverview } from './types';
 
@@ -71,10 +72,20 @@ export function RulesTab({ data }: { data: LoyaltyOverview }) {
                     <CardDescription>{t('loyalty.rules.earnHelp')}</CardDescription>
                 </CardHeader>
                 <CardContent className="igr:space-y-4">
-                    <div className="igr:space-y-1">
-                        <Label htmlFor="lr-name">{t('loyalty.rules.currencyName')}</Label>
-                        <Input id="lr-name" className="igr:max-w-sm" maxLength={60} value={draft.currency_name} readOnly={readOnly} onChange={(e) => set({ currency_name: e.target.value })} />
-                        <FieldError message={err('currency_name', problems.includes('currency_name') ? t('loyalty.rules.errors.currencyName') : undefined)} />
+                    <div className="igr:grid igr:gap-4 igr:sm:grid-cols-2 igr:sm:max-w-2xl">
+                        <div className="igr:space-y-1">
+                            <Label htmlFor="lr-name">{t('loyalty.rules.currencyName')}</Label>
+                            <Input id="lr-name" maxLength={POINTS_NAME_MAX} value={draft.currency_name} readOnly={readOnly} onChange={(e) => set({ currency_name: e.target.value })} />
+                            <FieldError message={err('currency_name', problems.includes('currency_name') ? t('loyalty.rules.errors.currencyName') : undefined)} />
+                        </div>
+                        <div className="igr:space-y-1">
+                            <Label htmlFor="lr-singular">{t('loyalty.rules.currencySingular')}</Label>
+                            <Input id="lr-singular" maxLength={POINTS_NAME_MAX} value={draft.currency_singular} placeholder={suggestSingular(draft.currency_name)} readOnly={readOnly} aria-describedby="lr-singular-help" onChange={(e) => set({ currency_singular: e.target.value })} />
+                            <p id="lr-singular-help" className="igr:text-xs igr:text-muted-foreground">
+                                {t('loyalty.rules.currencySingularHelp', { example: `1 ${unitOf(draft, 1)}` })}
+                            </p>
+                            <FieldError message={err('currency_singular')} />
+                        </div>
                     </div>
                     <div className="igr:flex igr:flex-wrap igr:items-start igr:gap-4">
                         <NumberField id="lr-points" label={t('loyalty.rules.points')} value={draft.points_per} readOnly={readOnly} onChange={(v) => set({ points_per: v })} error={err('earn_rules.per_amount.points')} />
@@ -88,11 +99,11 @@ export function RulesTab({ data }: { data: LoyaltyOverview }) {
                         </div>
                     </div>
                     <p className="igr:rounded-md igr:bg-muted/50 igr:p-3 igr:text-[13px]">
-                        {t('loyalty.rules.example', { amount: money(100000), points: formatNumber(pointsFor(100000, draft), workspace.locale), name: draft.currency_name })}
+                        {t('loyalty.rules.example', { amount: money(100000), points: formatNumber(pointsFor(100000, draft), workspace.locale), name: unitOf(draft, pointsFor(100000, draft)) })}
                     </p>
                     <div className="igr:grid igr:gap-3 igr:sm:grid-cols-2 igr:lg:grid-cols-3">
                         {FIXED_REASONS.map((r) => (
-                            <NumberField key={r} id={`lr-${r}`} label={t(`loyalty.rules.fixed.${r}`)} value={draft.fixed[r]} readOnly={readOnly} suffix={draft.currency_name} onChange={(v) => set({ fixed: { ...draft.fixed, [r]: v } })} />
+                            <NumberField key={r} id={`lr-${r}`} label={t(`loyalty.rules.fixed.${r}`)} value={draft.fixed[r]} readOnly={readOnly} suffix={unitOf(draft, Number(draft.fixed[r]))} onChange={(v) => set({ fixed: { ...draft.fixed, [r]: v } })} />
                         ))}
                     </div>
                     <p className="igr:text-xs igr:text-muted-foreground">{t('loyalty.rules.fixedHelp')}</p>
@@ -176,7 +187,7 @@ export function RulesTab({ data }: { data: LoyaltyOverview }) {
                     <NumberField id="lr-pending" label={t('loyalty.rules.pendingDays')} value={draft.pending_days} readOnly={readOnly} suffix={t('loyalty.rules.days')} onChange={(v) => set({ pending_days: v })} help={t('loyalty.rules.pendingHelp')} error={err('pending_days')} />
                     <NumberField id="lr-expiry" label={t('loyalty.rules.expiryMonths')} value={draft.expiry_months} readOnly={readOnly} suffix={t('loyalty.rules.months')} onChange={(v) => set({ expiry_months: v })} help={t('loyalty.rules.expiryHelp')} error={err('expiry_policy.months')} />
                     <NumberField id="lr-warning" label={t('loyalty.rules.warningDays')} value={draft.warning_days} readOnly={readOnly} suffix={t('loyalty.rules.days')} onChange={(v) => set({ warning_days: v })} help={t('loyalty.rules.warningHelp')} error={err('expiry_policy.warning_days')} />
-                    <NumberField id="lr-min" label={t('loyalty.rules.minPoints')} value={draft.min_points} readOnly={readOnly} suffix={draft.currency_name} onChange={(v) => set({ min_points: v })} help={t('loyalty.rules.minPointsHelp')} error={err('redeem_rules.min_points')} />
+                    <NumberField id="lr-min" label={t('loyalty.rules.minPoints')} value={draft.min_points} readOnly={readOnly} suffix={unitOf(draft, Number(draft.min_points))} onChange={(v) => set({ min_points: v })} help={t('loyalty.rules.minPointsHelp')} error={err('redeem_rules.min_points')} />
                     <NumberField id="lr-coupon" label={t('loyalty.rules.couponDays')} value={draft.coupon_expiry_days} readOnly={readOnly} suffix={t('loyalty.rules.days')} onChange={(v) => set({ coupon_expiry_days: v })} help={t('loyalty.rules.couponDaysHelp')} error={err('redeem_rules.coupon_expiry_days')} />
                     <NumberField id="lr-cashback" label={t('loyalty.rules.cashback')} value={draft.cashback_pct} readOnly={readOnly} suffix="%" onChange={(v) => set({ cashback_pct: v })} help={t('loyalty.rules.cashbackHelp')} error={err('wallet_rules.cashback_pct')} />
                 </CardContent>

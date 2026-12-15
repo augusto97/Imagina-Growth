@@ -423,8 +423,10 @@ it('me: 401 sin token válido; con token, la forma completa con la sección de r
     expect(contractKeys($me->json()))->toBe(['history', 'points', 'program', 'referral', 'rewards', 'tier', 'wallet', 'ways_to_earn'])
         ->and($me->json('ways_to_earn'))->each->toBeString()
         ->and(array_map(contractKeys(...), $me->json('history')))->each->toBe(['date', 'label', 'points', 'state'])
-        ->and(contractKeys($me->json('program')))->toBe(['active', 'currency_name'])
-        ->and(contractKeys($me->json('points')))->toBe(['balance', 'currency_name', 'expiring', 'pending'])
+        ->and(contractKeys($me->json('program')))->toBe(['active', 'currency_name', 'currency_singular'])
+        ->and(contractKeys($me->json('points')))->toBe(['balance', 'currency_name', 'currency_singular', 'expiring', 'pending'])
+        // 0.59.0: el singular de «Puntos Pintor» para «1 Punto Pintor».
+        ->and($me->json('points.currency_singular'))->toBe('Punto Pintor')
         ->and($me->json('points.balance'))->toBeInt()
         ->and(contractKeys($me->json('tier')))->toBe(['benefits', 'name', 'next_name', 'progress_pct'])
         ->and($me->json('wallet'))->toBe(['balance' => '35000.00', 'currency' => 'COP'])
@@ -473,7 +475,7 @@ it('affiliate/code (0.56.0, C4): 200 con el código de la visita, 404 y 422 con 
 
 it('referral/order (0.34.0, W7): `referral` en widgets.json de la página de gracias, 200, 202, 401 y 404 con la forma que lee el navegador', function () {
     $thanks = $this->getJson("/p/{$this->key}/widgets.json?page_type=thankyou&path=/pedido-recibido/300/")->assertOk();
-    expect($thanks->json('referral'))->toBe(['friend_reward' => '10% en su primera compra', 'referrer_reward' => '$ 20.000 de saldo a favor'])
+    expect($thanks->json('referral'))->toBe(['friend_reward' => '10% en su primera compra', 'referrer_reward' => '$20.000 de saldo a favor'])
         ->and($this->getJson("/p/{$this->key}/widgets.json?page_type=home&path=/")->json())->not->toHaveKey('referral');
 
     $order = fn (string $id) => SiteToken::sign($this->secret, ['site' => $this->site->publicId(), 'order' => $id, 'exp' => time() + 3600]);
@@ -493,7 +495,7 @@ it('points y program: públicos, en caché y con la forma documentada', function
     expect(contractKeys($points->json()))->toBe(['label', 'points'])->and($points->json('points'))->toBeInt()
         ->and($points->headers->get('Cache-Control'))->toContain('public');
     $program = $this->getJson("/p/{$this->key}/program")->assertOk();
-    expect(contractKeys($program->json()))->toBe(['active', 'currency_name', 'explainer', 'rewards', 'tiers'])
+    expect(contractKeys($program->json()))->toBe(['active', 'currency_name', 'currency_singular', 'explainer', 'rewards', 'tiers'])
         ->and(contractKeys($program->json('tiers.0')))->toBe(['benefits', 'name'])
         ->and(contractKeys($program->json('rewards.0')))->toBe(['id', 'kind', 'name', 'points']);
 });

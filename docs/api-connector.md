@@ -682,17 +682,19 @@ Los avisos que llegan al navegador van cifrados (`aes128gcm`) con las llaves VAP
 Mis recompensas (M13 y M14). Privado, sin caché y **solo con un token válido**; si no, `401 {"ok": false, "error": {"code": "invalid_token"}}` sin ningún dato:
 
 ```json
-{ "program": { "active": true, "currency_name": "Puntos Pintor" },
-  "points": { "balance": 1532, "pending": 282, "currency_name": "Puntos Pintor", "expiring": { "points": 120, "at": "2026-12-31" } },
+{ "program": { "active": true, "currency_name": "Puntos Pintor", "currency_singular": "Punto Pintor" },
+  "points": { "balance": 1532, "pending": 282, "currency_name": "Puntos Pintor", "currency_singular": "Punto Pintor", "expiring": { "points": 120, "at": "2026-12-31" } },
   "tier": { "name": "Plata", "next_name": "Oro", "progress_pct": 64, "benefits": ["Envío gratis"] },
   "wallet": { "balance": "35000.00", "currency": "COP" },
-  "rewards": [{ "id": "rw_…", "name": "$20.000 de descuento", "points": 500, "kind": "coupon_fixed|coupon_percent|free_shipping|free_product|wallet", "affordable": true, "label": "$ 20.000 de descuento", "min_order": "$ 80.000" }],
+  "rewards": [{ "id": "rw_…", "name": "$20.000 de descuento", "points": 500, "kind": "coupon_fixed|coupon_percent|free_shipping|free_product|wallet", "affordable": true, "label": "$20.000 de descuento", "min_order": "$80.000" }],
   "history": [{ "date": "2026-12-08", "points": 282, "label": "Tu compra", "state": "pending|confirmed|reversed|expired" }],
-  "ways_to_earn": ["Gana 1 Puntos Pintor por cada $ 1.000 en tus compras.", "Deja una reseña: 50 Puntos Pintor."],
+  "ways_to_earn": ["Gana 1 Punto Pintor por cada $1.000 en tus compras.", "Deja una reseña: 50 Puntos Pintor."],
   "referral": { "code": "ANA7K2", "link": "https://tienda.co/?ref=ANA7K2", "share_text": "Te regalo 10% en Pinturas La 14: https://tienda.co/?ref=ANA7K2", "friend_reward": "10% en tu primera compra", "referrer_reward": "$20.000 de saldo" } }
 ```
 
-`expiring` y `tier` pueden ser `null`. `history` (0.30.0) son los últimos 10 movimientos de puntos, del más nuevo al más viejo, con la fecha en la zona de la tienda y qué fue en palabras; una compra pendiente y su confirmación son una sola línea. `ways_to_earn` (0.30.0) son las frases de «Cómo ganar» de la página del programa (vacío con el programa inactivo). `referral` solo viene con el programa de referidos activo (lo aporta M14 con `MeSection`). `share_text` ya trae el enlace cuando el texto del programa usa `{enlace}`; si no, el tracker lo agrega al final. En cada recompensa (0.56.0, para el canje en el checkout), `label` es lo que da en palabras y en la moneda del espacio de trabajo («$ 10.000 de descuento», «10 % de descuento», «Envío gratis», «Camiseta gratis» o «$ 20.000 de saldo a favor») y `min_order` la compra mínima del cupón como texto de dinero, o `null` si no tiene.
+`expiring` y `tier` pueden ser `null`. `history` (0.30.0) son los últimos 10 movimientos de puntos, del más nuevo al más viejo, con la fecha en la zona de la tienda y qué fue en palabras; una compra pendiente y su confirmación son una sola línea. `ways_to_earn` (0.30.0) son las frases de «Cómo ganar» de la página del programa (vacío con el programa inactivo). `referral` solo viene con el programa de referidos activo (lo aporta M14 con `MeSection`). `share_text` ya trae el enlace cuando el texto del programa usa `{enlace}`; si no, el tracker lo agrega al final. En cada recompensa (0.56.0, para el canje en el checkout), `label` es lo que da en palabras y en la moneda del espacio de trabajo («$10.000 de descuento», «10 % de descuento», «Envío gratis», «Camiseta gratis» o «$20.000 de saldo a favor») y `min_order` la compra mínima del cupón como texto de dinero, o `null` si no tiene.
+
+**Singular y dinero (0.59.0):** `currency_singular` (en `program` y en `points`) es el nombre con 1: el que dio el negocio o, si no dio ninguno, el que sugiere el hub («Puntos» → «Punto», «Corazones» → «Corazón»; `Loyalty\Support\PointsName`). El navegador lo usa con 1 o −1 y el plural con cualquier otra cifra; si no llega (un hub anterior), usa `currency_name`. Todos los textos con cifras que arma el hub (`ways_to_earn`, `label` de `/points`, el explicador de `/program`) ya traen el nombre correcto. El dinero de esos textos va como en la pantalla del panel: el símbolo pegado a la cifra («$20.000», «-$5.000», «US$20.000,00») y los códigos con un espacio («MXN 20.000,00»), redondeando la mitad hacia arriba (`MoneyText`).
 
 - `POST /p/{public_key}/me/redeem` `{"token", "reward_id"}`:
   - **`200`** con cupón: `{"ok": true, "balance": 1032, "coupon": {"code", "description", "expires_at": "2027-01-31"}}`; con una recompensa de saldo: `{"ok": true, "balance": 1032, "wallet": {"balance": "45000.00", "currency": "COP"}}`.
@@ -726,7 +728,7 @@ Sin `product_id` responde las reseñas de la tienda; con `scope=all`, todas (par
 Público, caché 5 min: `{"points": 150, "label": "Gana 150 Puntos Pintor"}`, con la regla base sin el multiplicador del nivel (`label` es `null` con 0 puntos o sin programa activo).
 
 #### `GET /p/{public_key}/program`
-Público, caché 5 min: la página explicativa del programa: `{"active": true, "currency_name", "explainer", "tiers": [{"name", "benefits"}], "rewards": [{"id", "name", "points", "kind"}]}`, o `{"active": false}`.
+Público, caché 5 min: la página explicativa del programa: `{"active": true, "currency_name", "currency_singular", "explainer", "tiers": [{"name", "benefits"}], "rewards": [{"id", "name", "points", "kind"}]}`, o `{"active": false}`.
 
 #### `GET /p/{public_key}/banner?placement=top|account&aid=&token=`
 Privado y sin caché: `{"banner": {"id", "text", "cta", "url", "style": "brand|info|success|warning"} | null}`. `brand` (y un estilo que el navegador no conoce) va con el color de la tienda y el texto que se lee sobre él: desde el plugin 0.1.10, el de la marca del negocio (`theme` de `widgets.json`) y, sin él, el del tema del sitio (las variables del tema o `theme-color`; plugin 0.1.9; antes, el índigo de siempre). `info`, `success` y `warning` van sólidos (azul, verde y ámbar oscuros) con texto blanco. Los datos sensibles, como los puntos o el nombre, solo aparecen con `token`; sin él se usa el texto público del banner.

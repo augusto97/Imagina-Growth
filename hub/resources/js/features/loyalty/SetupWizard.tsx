@@ -12,6 +12,7 @@ import { cn } from '@/lib/cn';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
 import { useLoyaltyMutations } from './api';
+import { unitOf } from './pointsName';
 import { type ProgramDraft, pointsFor, presetTiers, programProblems, type RewardDraft, rewardReturn, toProgramDraft, toProgramPayload, toRewardPayload, toTiersPayload } from './program';
 import { FIXED_REASONS, type LoyaltyOverview } from './types';
 
@@ -118,14 +119,14 @@ export function SetupWizard({ data }: { data: LoyaltyOverview }) {
                                 {num('wz-amount', t('loyalty.rules.perAmount', { currency: data.currency }), draft.amount_per, (v) => setDraft({ ...draft, amount_per: v }))}
                             </div>
                             <p className="igr:rounded-md igr:bg-muted/50 igr:p-3 igr:text-[13px]">
-                                {t('loyalty.rules.example', { amount: money(example), points: formatNumber(pointsFor(example, draft), workspace.locale), name: draft.currency_name })}
+                                {t('loyalty.rules.example', { amount: money(example), points: formatNumber(pointsFor(example, draft), workspace.locale), name: unitOf(draft, pointsFor(example, draft)) })}
                             </p>
                         </>
                     ) : null}
                     {step === 'extras' ? (
                         <div className="igr:grid igr:gap-3 igr:sm:grid-cols-2">
                             {FIXED_REASONS.map((r) => (
-                                <div key={r}>{num(`wz-${r}`, t(`loyalty.rules.fixed.${r}`), draft.fixed[r], (v) => setDraft({ ...draft, fixed: { ...draft.fixed, [r]: v } }), undefined, draft.currency_name)}</div>
+                                <div key={r}>{num(`wz-${r}`, t(`loyalty.rules.fixed.${r}`), draft.fixed[r], (v) => setDraft({ ...draft, fixed: { ...draft.fixed, [r]: v } }), undefined, unitOf(draft, Number(draft.fixed[r])))}</div>
                             ))}
                         </div>
                     ) : null}
@@ -136,7 +137,7 @@ export function SetupWizard({ data }: { data: LoyaltyOverview }) {
                                 <Input id="wz-reward" className="igr:max-w-sm" maxLength={120} value={reward.name} onChange={(e) => setReward({ ...reward, name: e.target.value })} />
                             </div>
                             <div className="igr:flex igr:flex-wrap igr:gap-3">
-                                {num('wz-cost', t('loyalty.rewards.cost'), reward.points_cost, (v) => setReward({ ...reward, points_cost: v }), undefined, draft.currency_name)}
+                                {num('wz-cost', t('loyalty.rewards.cost'), reward.points_cost, (v) => setReward({ ...reward, points_cost: v }), undefined, unitOf(draft, Number(reward.points_cost)))}
                                 {num('wz-value', t('loyalty.rewards.valueFixed', { currency: data.currency }), reward.value, (v) => setReward({ ...reward, value: v }))}
                             </div>
                             {giveBack > 0 ? (
@@ -166,8 +167,8 @@ export function SetupWizard({ data }: { data: LoyaltyOverview }) {
                     ) : null}
                     {step === 'review' ? (
                         <ul className="igr:space-y-2 igr:text-[13px]">
-                            <li>{t('loyalty.rules.example', { amount: money(example), points: formatNumber(pointsFor(example, draft), workspace.locale), name: draft.currency_name })}</li>
-                            <li>{t('loyalty.wizard.reviewReward', { reward: reward.name, points: formatNumber(Number(reward.points_cost), workspace.locale), name: draft.currency_name })}</li>
+                            <li>{t('loyalty.rules.example', { amount: money(example), points: formatNumber(pointsFor(example, draft), workspace.locale), name: unitOf(draft, pointsFor(example, draft)) })}</li>
+                            <li>{t('loyalty.wizard.reviewReward', { reward: reward.name, points: formatNumber(Number(reward.points_cost), workspace.locale), name: unitOf(draft, Number(reward.points_cost)) })}</li>
                             <li>{t('loyalty.wizard.reviewPending', { days: draft.pending_days })}</li>
                             <li>{t('loyalty.wizard.reviewExpiry', { months: draft.expiry_months })}</li>
                             <li>{withTiers ? t('loyalty.wizard.reviewTiers') : t('loyalty.wizard.reviewNoTiers')}</li>

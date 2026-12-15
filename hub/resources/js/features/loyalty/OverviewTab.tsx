@@ -12,6 +12,7 @@ import { formatMoney, formatNumber } from '@/lib/format';
 import { BarList, StackedBars } from '@/features/analytics/components/charts';
 import { useFormatters } from '@/features/analytics/format';
 import { useLoyaltyStats } from './api';
+import { unitOf } from './pointsName';
 import type { LoyaltyOverview, MonthlyStat } from './types';
 
 /** Resumen del programa: cifras clave, puntos por mes y miembros por nivel (skill dataviz). */
@@ -54,7 +55,7 @@ export function OverviewTab({ data }: { data: LoyaltyOverview }) {
                 <StatCard
                     label={t('loyalty.overview.outstanding')}
                     value={num(s.points_outstanding)}
-                    help={t('loyalty.overview.outstandingHelp', { pending: num(s.points_pending), name: data.program.currency_name })}
+                    help={t('loyalty.overview.outstandingHelp', { count: s.points_pending, pending: num(s.points_pending), name: unitOf(data.program, s.points_pending) })}
                     icon={Coins}
                     tone="amber"
                 />

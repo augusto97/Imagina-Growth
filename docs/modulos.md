@@ -1168,6 +1168,11 @@ cupo) la caja no aparece y el constructor funciona igual.
     - Se audita como `loyalty.in_store_voided`. Los puntos anulados también salen de los «puntos ganados en 12 meses» del nivel.
     - Una anulación repetida devuelve la misma. Fuera de plazo responde `422`, y una suma de otro contacto o que no es del local, `404`.
 
+**«1 punto» y el dinero igual en todas partes (0.59.0):**
+- **El nombre en singular:** en Puntos → Reglas, junto a «Nombre de los puntos», va «En singular» (`loyalty_programs.currency_singular`, hasta 60 letras). Si se deja vacío, el hub lo sugiere con una regla sencilla del español: «Puntos» → «Punto», «Mis Estrellas» → «Mi Estrella», «Corazones» → «Corazón», «Puntos de Oro» → «Punto de Oro», «Flores» → «Flor»; las palabras que ya son singulares («Bonus», «Club») quedan igual. La sugerencia sale como ayuda del campo.
+- **Dónde se usa:** con 1 (o −1) va el singular y con cualquier otra cifra el plural. Lo usan «Cómo ganar» y la página del programa, «Gana N …» de la ficha y la bandeja, `/me`, `/points` y `/program`, «Mis recompensas» y el canje en el checkout (plugin 0.1.21), las reglas, el asistente inicial, las recompensas, el resumen, la ficha del cliente, la recompensa de quien refiere («1 punto») y el saldo que consulta el agente con IA. Ninguna pantalla ni respuesta pública dice «1 Puntos».
+- **El dinero:** los textos del servidor (`MoneyText`, también `MoneyLabel` de referidos) y la pantalla (`formatMoney`) escriben igual en COP, MXN y USD: el símbolo pegado a la cifra («$20.000», «-$5.000», «US$20.000,00»), un código con su espacio («MXN 20.000,00»), sin decimales en COP y VES, y la mitad hacia arriba al redondear. Los dos leen los mismos casos (`hub/tests/fixtures/money/cases.json`) y los del singular (`hub/tests/fixtures/loyalty/singular.json`): si el servidor y la pantalla dejan de coincidir, falla una prueba.
+
 ---
 
 ## M14 — Referidos, afiliados e influencers · Fase 3

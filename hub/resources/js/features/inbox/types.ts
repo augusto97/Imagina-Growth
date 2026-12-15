@@ -596,6 +596,8 @@ export interface ContactPanelData {
 export interface InStoreInfo {
     max_amount: string;
     currency_name: string;
+    /** El nombre con 1 (0.59.0): «Gana 1 punto». */
+    currency_singular?: string;
     points_per: number;
     amount_per: string;
     multiplier: number;

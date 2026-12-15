@@ -87,7 +87,7 @@ final class LoyaltyProgramBlock implements StrategyBlock
 
         return Previews::summary([
             trans_choice('strategies.preview.loyalty_earn', $points, ['points' => $points, 'amount' => MoneyText::format($amount, $currency)]),
-            __('strategies.preview.loyalty_reward', ['points' => MoneyText::points($reward['points_cost']), 'value' => MoneyText::format($reward['value'], $currency)]),
+            trans_choice('strategies.preview.loyalty_reward', (int) $reward['points_cost'], ['points' => MoneyText::points($reward['points_cost']), 'value' => MoneyText::format($reward['value'], $currency)]),
             __('strategies.preview.loyalty_tiers', ['silver' => MoneyText::format((string) $silver['threshold'], $currency), 'gold' => MoneyText::format((string) $gold['threshold'], $currency)]),
         ]);
     }

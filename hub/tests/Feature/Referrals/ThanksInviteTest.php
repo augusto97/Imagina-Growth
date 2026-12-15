@@ -48,7 +48,7 @@ it('widgets.json trae la invitación solo en la página de gracias, con el progr
 
     thanksProgram($this);
     $referral = $widgets('thankyou')->json('referral');
-    expect($referral)->toBe(['friend_reward' => '10% en su primera compra', 'referrer_reward' => '$ 20.000 de saldo a favor'])
+    expect($referral)->toBe(['friend_reward' => '10% en su primera compra', 'referrer_reward' => '$20.000 de saldo a favor'])
         ->and($widgets('product')->json())->not->toHaveKey('referral');
 
     // Apagar la invitación se ve en la siguiente petición (la caché de widgets.json se renueva al guardar).
@@ -131,7 +131,7 @@ it('la página de gracias de la reseña invita a referir con «Comparte por What
     ReferralSwitch::forget($this->ws->id);
     $page = $this->get($path.'/gracias?rv='.$review->publicId())->assertOk()
         ->assertSee('Comparte por WhatsApp')
-        ->assertSee('Tu amigo recibe 10% en su primera compra y tú recibes $ 20.000 de saldo a favor cuando compre.')
+        ->assertSee('Tu amigo recibe 10% en su primera compra y tú recibes $20.000 de saldo a favor cuando compre.')
         ->assertSee('Copiar enlace');
     $html = (string) $page->getContent();
     expect(preg_match('#https://wa\.me/\?text=([^"]+)"#', $html, $m))->toBe(1)

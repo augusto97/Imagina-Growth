@@ -20,6 +20,7 @@ import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
 import { useAdjust, useContactLoyalty, useVoidInStore } from './api';
 import { entryAmount, reasonLabel, statusKey, statusTone } from './labels';
+import { pointsUnit, suggestSingular } from './pointsName';
 import type { Adjustment, ContactLoyalty, InStoreDetail } from './types';
 
 /** Pestaña «Fidelización» del perfil 360: saldos, nivel, avance y el libro de movimientos. */
@@ -199,7 +200,7 @@ function TierCard({ data }: { data: ContactLoyalty }) {
               ? formatMoney(remaining, data.currency, workspace.locale)
               : tier.next_threshold_type === 'orders_12m'
                 ? t('loyalty.contact.ordersCount', { count: Math.ceil(remaining) })
-                : `${formatNumber(Math.ceil(remaining), workspace.locale)} ${data.program?.currency_name ?? ''}`;
+                : `${formatNumber(Math.ceil(remaining), workspace.locale)} ${data.program ? pointsUnit(Math.ceil(remaining), data.program.currency_name, data.program.currency_singular ?? suggestSingular(data.program.currency_name)) : ''}`;
     return (
         <Card>
             <CardContent className="igr:flex igr:flex-col igr:gap-3 igr:py-4 igr:md:flex-row igr:md:items-center">

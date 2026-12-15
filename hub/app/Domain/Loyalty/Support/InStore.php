@@ -68,7 +68,7 @@ final class InStore
      * Lo que necesita «Sumar compra en el local» en el panel del chat para la vista previa «Gana N puntos» (la misma
      * cuenta de `points`): null si el programa no está activo o la opción está apagada.
      *
-     * @return array{max_amount: string, currency_name: string, points_per: int, amount_per: string, multiplier: float}|null
+     * @return array{max_amount: string, currency_name: string, currency_singular: string, points_per: int, amount_per: string, multiplier: float}|null
      */
     public static function panel(?LoyaltyProgram $program, Contact $contact, Workspace $workspace): ?array
     {
@@ -82,6 +82,7 @@ final class InStore
         return [
             'max_amount' => $settings['max_amount'],
             'currency_name' => $program->currency_name,
+            'currency_singular' => PointsName::singular($program),
             'points_per' => $rules->pointsPer,
             'amount_per' => $rules->amountPer,
             'multiplier' => round(max(1.0, self::tierMultiplier($contact)) * max(1.0, $campaign), 4),

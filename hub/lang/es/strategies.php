@@ -602,7 +602,7 @@ return [
         'ai_message' => 'La IA escribe este mensaje para cada persona con sus datos reales: nunca inventa cifras ni ofrece descuentos que no diste.',
         'wa_template_needed' => 'Usará tu plantilla de WhatsApp aprobada por Meta.',
         'loyalty_earn' => '{1} Ganan 1 punto por cada :amount de compra.|[2,*] Ganan :points puntos por cada :amount de compra.',
-        'loyalty_reward' => 'Con :points puntos reciben :value de descuento.',
+        'loyalty_reward' => '{1} Con 1 punto reciben :value de descuento.|[2,*] Con :points puntos reciben :value de descuento.',
         'loyalty_tiers' => 'Niveles: Plata desde :silver al año y Oro desde :gold, con más puntos por compra.',
         'referral_friend' => 'El amigo recibe :reward en su primera compra.',
         'referral_referrer' => 'Quien invita recibe :reward cuando su amigo compra.',

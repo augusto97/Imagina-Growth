@@ -30,19 +30,21 @@ final class ProgramExplainer
         $name = $program->currency_name;
         $money = fn (string|float $v) => MoneyText::format($v, $currency, $locale);
         $pts = fn (int $p) => MoneyText::points($p, $locale);
+        // «1 punto» y no «1 Puntos» (0.59.0).
+        $unit = fn (int $p) => PointsName::of($program, $p);
 
         $earn = self::earn($program, $workspace);
 
         $redeem = [];
         foreach ($rewards->where('status', 'active')->sortBy('points_cost') as $reward) {
-            $redeem[] = __(':points :name → :reward', ['points' => $pts($reward->points_cost), 'name' => $name, 'reward' => $reward->name]);
+            $redeem[] = __(':points :name → :reward', ['points' => $pts($reward->points_cost), 'name' => $unit((int) $reward->points_cost), 'reward' => $reward->name]);
         }
 
         $levels = [];
         foreach ($tiers->sortBy('rank') as $tier) {
             $threshold = match ($tier->threshold_type) {
                 'spend_12m' => __('compras por :amount en 12 meses', ['amount' => $money((string) $tier->threshold)]),
-                'points_12m' => __(':points :name ganados en 12 meses', ['points' => $pts((int) $tier->threshold), 'name' => $name]),
+                'points_12m' => __(':points :name ganados en 12 meses', ['points' => $pts((int) $tier->threshold), 'name' => $unit((int) $tier->threshold)]),
                 default => __(':n pedidos en 12 meses', ['n' => (int) $tier->threshold]),
             };
             $benefits = self::benefits($tier);
@@ -90,13 +92,13 @@ final class ProgramExplainer
     {
         $rules = $program->rules();
         $locale = $workspace->locale ?: 'es-CO';
-        $name = $program->currency_name;
         $money = fn (string|float $v) => MoneyText::format($v, $workspace->currency, $locale);
         $pts = fn (int $p) => MoneyText::points($p, $locale);
+        $unit = fn (int $p) => PointsName::of($program, $p);
 
         $earn = [];
         if ($rules->pointsPer > 0) {
-            $earn[] = __('Gana :points :name por cada :amount en tus compras.', ['points' => $pts($rules->pointsPer), 'name' => $name, 'amount' => $money($rules->amountPer)]);
+            $earn[] = __('Gana :points :name por cada :amount en tus compras.', ['points' => $pts($rules->pointsPer), 'name' => $unit($rules->pointsPer), 'amount' => $money($rules->amountPer)]);
         }
         $labels = [
             'signup' => __('Crea tu cuenta: :points :name.'),
@@ -107,7 +109,7 @@ final class ProgramExplainer
         ];
         foreach ($labels as $reason => $text) {
             if ($rules->fixedPoints($reason) > 0) {
-                $earn[] = strtr($text, [':points' => $pts($rules->fixedPoints($reason)), ':name' => $name]);
+                $earn[] = strtr($text, [':points' => $pts($rules->fixedPoints($reason)), ':name' => $unit($rules->fixedPoints($reason))]);
             }
         }
         foreach ($rules->campaigns as $c) {

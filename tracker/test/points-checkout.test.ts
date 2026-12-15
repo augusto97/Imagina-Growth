@@ -11,7 +11,7 @@ const me = {
     wallet: { balance: '0.00', currency: 'COP' },
     points: { balance: 1250, pending: 0, currency_name: 'puntos' },
     rewards: [
-        { id: 'rw_desc', name: 'Descuento', label: '$ 10.000 de descuento', points: 500, kind: 'coupon_fixed', affordable: true, min_order: '$ 50.000' },
+        { id: 'rw_desc', name: 'Descuento', label: '$10.000 de descuento', points: 500, kind: 'coupon_fixed', affordable: true, min_order: '$50.000' },
         { id: 'rw_envio', name: 'Envío gratis', label: 'Envío gratis', points: 800, kind: 'free_shipping', affordable: true, min_order: null },
         { id: 'rw_saldo', name: '$20.000 de saldo', points: 500, kind: 'wallet', affordable: true },
         { id: 'rw_caro', name: '20 % de descuento', label: '20 % de descuento', points: 5000, kind: 'coupon_percent', affordable: false },
@@ -67,9 +67,20 @@ describe('canje de puntos en el checkout', () => {
         expect(points(s).hidden).toBe(false);
         expect(points(s).querySelector('p')?.textContent).toBe('Tienes 1.250 puntos.');
         const items = Array.from(points(s).querySelectorAll('li')).map((li) => li.textContent);
-        expect(items).toEqual(['$ 10.000 de descuento · 500 puntos · compra mínima de $ 50.000 Canjear', 'Envío gratis · 800 puntos Canjear']);
-        expect(buttons(s).map((b) => b.getAttribute('aria-label'))).toEqual(['Canjear $ 10.000 de descuento', 'Canjear Envío gratis']);
+        expect(items).toEqual(['$10.000 de descuento · 500 puntos · compra mínima de $50.000 Canjear', 'Envío gratis · 800 puntos Canjear']);
+        expect(buttons(s).map((b) => b.getAttribute('aria-label'))).toEqual(['Canjear $10.000 de descuento', 'Canjear Envío gratis']);
         expect(points(s).querySelector('[role=status]')?.getAttribute('aria-live')).toBe('polite');
+    });
+
+    it('con 1 punto dice el nombre en singular (0.59.0)', async () => {
+        const rewards = [{ id: 'rw_1', label: 'Envío gratis', points: 1, kind: 'free_shipping', affordable: true, min_order: null }];
+        hubFetch({ '/me': () => [200, { ...me, points: { balance: 1, pending: 0, currency_name: 'Puntos Pintor', currency_singular: 'Punto Pintor' }, rewards }] });
+        const s = slot();
+        await import('../widgets/wallet');
+        await tick();
+        expect(points(s).querySelector('p')?.textContent).toBe('Tienes 1 Punto Pintor.');
+        expect(points(s).querySelector('li')?.textContent).toBe('Envío gratis · 1 Punto Pintor Canjear');
+        expect(points(s).textContent).not.toContain('1 Puntos');
     });
 
     it('canjea en el hub, aplica el cupón por el plugin, dice hasta cuándo queda y refresca el checkout', async () => {
@@ -136,7 +147,7 @@ describe('canje de puntos en el checkout', () => {
         hubFetch({
             '/me/redeem': () => [200, { ok: true, balance: 450, coupon: { code: 'PUNTOS-AB12CD', expires_at: '2027-01-05' } }],
             '/me': () => [200, me],
-            '/': () => [422, { ok: false, message: 'El monto mínimo para este cupón es $ 50.000.' }],
+            '/': () => [422, { ok: false, message: 'El monto mínimo para este cupón es $50.000.' }],
         });
         const s = slot();
         await import('../widgets/wallet');
@@ -144,7 +155,7 @@ describe('canje de puntos en el checkout', () => {
         buttons(s)[0]?.click();
         await tick();
         expect(points(s).querySelector('[role=status]')?.textContent).toBe(
-            'El monto mínimo para este cupón es $ 50.000. Tu cupón es PUNTOS-AB12CD: escríbelo en el campo de cupón. Si no terminas la compra, el cupón queda en tu cuenta hasta el 5 de enero.',
+            'El monto mínimo para este cupón es $50.000. Tu cupón es PUNTOS-AB12CD: escríbelo en el campo de cupón. Si no terminas la compra, el cupón queda en tu cuenta hasta el 5 de enero.',
         );
         expect(points(s).querySelector('ul')).toBeNull();
     });

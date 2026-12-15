@@ -50,7 +50,7 @@ it('la persona de marketing configura el programa; quien solo ve no puede', func
 
     $res = $this->actingAs($marketing)->putJson("{$this->base}/program", loyaltyProgramPayload())->assertOk();
     expect($res->json('program.status'))->toBe('active')->and($res->json('program.wallet_rules.cashback_pct'))->toBe('2.00')
-        ->and($res->json('explainer.sections.0.items.0'))->toContain('Gana 1 Puntos Pintor');
+        ->and($res->json('explainer.sections.0.items.0'))->toContain('Gana 1 Punto Pintor');
     expect(DB::table('audit_logs')->where('action', 'loyalty.program_saved')->count())->toBe(1);
 
     $this->actingAs($marketing)->putJson("{$this->base}/program", loyaltyProgramPayload(['earn_rules' => ['campaigns' => [['name' => 'BF', 'multiplier' => 2, 'starts_on' => '2026-11-30', 'ends_on' => '2026-11-27']]]]))

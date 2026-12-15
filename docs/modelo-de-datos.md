@@ -100,7 +100,7 @@ Convenciones para MariaDB:
 | `quizzes` | id, workspace_id, widget_id, questions (json con lógica), outcomes (json → reglas de productos y atributos que se guardan) |
 | `survey_definitions` | id, workspace_id, kind (`hdyhau`, `nps`, `csat`, `custom`), questions (json), trigger (json) |
 | `survey_responses` | id, workspace_id, survey_id, contact_id, order_id?, answers (json), score?, created_at |
-| `loyalty_programs` | id, workspace_id, status, currency_name («Puntos Pintor»), earn_rules (json), redeem_rules (json), expiry_policy (json), pending_days (días antes de confirmar los puntos), storefront (json: botón de recompensas en la tienda, 0.30.0) |
+| `loyalty_programs` | id, workspace_id, status, currency_name («Puntos Pintor»), currency_singular (nullable, 0.59.0: «Punto Pintor»; null = el que sugiere `PointsName`), earn_rules (json), redeem_rules (json), expiry_policy (json), pending_days (días antes de confirmar los puntos), storefront (json: botón de recompensas en la tienda, 0.30.0) |
 | `loyalty_tiers` | id, program_id, name, rank, threshold_type (`spend_12m`, `points_12m`, `orders_12m`), threshold, benefits (json) |
 | `loyalty_ledger` | id, workspace_id, contact_id, kind (`points`, `wallet`), delta, balance_after, status (`pending`, `confirmed`, `reversed`, `expired`), reason, ref_type, ref_id, expires_at?, created_at. **Solo inserción** |
 | `referral_programs` | id, workspace_id, referrer_reward (json), friend_reward (json), rules (json: compra mínima, límites, antifraude) |

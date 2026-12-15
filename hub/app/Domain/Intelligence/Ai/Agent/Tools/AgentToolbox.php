@@ -26,6 +26,7 @@ use App\Domain\Knowledge\Data\KnowledgeHit;
 use App\Domain\Knowledge\Models\KnowledgeSource;
 use App\Domain\Loyalty\Contracts\LoyaltyLedger;
 use App\Domain\Loyalty\Models\LoyaltyProgram;
+use App\Domain\Loyalty\Support\PointsName;
 use App\Domain\Messaging\Channels\DriverRegistry;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Models\ChannelAccount;
@@ -647,8 +648,12 @@ final class AgentToolbox
                     return ['available' => false, 'message' => 'Este negocio no tiene programa de puntos activo.'];
                 }
 
-                return ['available' => true, 'points' => $ledger->pointsBalance($run->contact->id), 'wallet' => $ledger->walletBalance($run->contact->id),
-                    'points_name' => (string) (LoyaltyProgram::query()->value('currency_name') ?: 'puntos'), 'currency' => $run->workspace->currency];
+                $program = LoyaltyProgram::query()->first();
+                $points = $ledger->pointsBalance($run->contact->id);
+
+                // El nombre ya va con la cantidad: «1 punto» y no «1 Puntos» (0.59.0).
+                return ['available' => true, 'points' => $points, 'wallet' => $ledger->walletBalance($run->contact->id),
+                    'points_name' => $program !== null ? PointsName::of($program, $points) : ($points === 1 ? 'punto' : 'puntos'), 'currency' => $run->workspace->currency];
             });
     }
 
