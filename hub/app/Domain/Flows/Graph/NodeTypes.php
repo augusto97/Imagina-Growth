@@ -55,6 +55,9 @@ final class NodeTypes
 
     public const AI_REACTIVATE = 'ai_reactivate';
 
+    /** «Responder en el chat» (0.53.0): servicio en el chat donde la persona escribió. */
+    public const CHAT_REPLY = 'chat_reply';
+
     /** @var array<string, array{category: string, branches: list<string|null>|'dynamic'}> */
     public const TYPES = [
         self::TRIGGER => ['category' => 'trigger', 'branches' => [null]],
@@ -83,6 +86,7 @@ final class NodeTypes
         self::LEAD_FOLLOWUP => ['category' => 'action', 'branches' => [null, 'failed']],
         // «Reactivar con IA» (auditoría §5.1 función 7): mensaje según la última conversación y las compras.
         self::AI_REACTIVATE => ['category' => 'action', 'branches' => [null, 'failed']],
+        self::CHAT_REPLY => ['category' => 'action', 'branches' => [null, 'failed']],
     ];
 
     /** Nodos de espera: un ciclo solo es válido si pasa por uno. */

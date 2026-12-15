@@ -14,7 +14,7 @@ import { defaultCondition } from '@/features/segments/ast';
 import { BuilderContext } from '@/features/segments/builder/context';
 import { AddConditionMenu, GroupEditor } from '@/features/segments/builder/GroupEditor';
 import type { Group } from '@/features/segments/types';
-import { metaOf } from '../catalog';
+import { CHAT_REPLY_MAX, metaOf } from '../catalog';
 import { AiReactivateConfig } from './nodes/AiReactivateConfig';
 import { StepMessage } from './StepMessage';
 import { stepChannel, type StepChannel, stepTemplate } from './messagePreview';
@@ -540,6 +540,13 @@ export function NodePanel({ node, options, issues, readOnly, webhookSecret, onCh
                 );
                 break;
             }
+            case 'chat_reply':
+                body = (
+                    <Field label={t('flows.config.chatReplyText')} htmlFor={id('text')} help={t('flows.config.chatReplyHelp', { variable: '{{ contacto.nombre }}' })}>
+                        <Textarea id={id('text')} className="igr:min-h-24" maxLength={CHAT_REPLY_MAX} value={str(c.text)} disabled={readOnly} onChange={(e) => set({ text: e.target.value })} />
+                    </Field>
+                );
+                break;
             case 'ai_reactivate':
                 body = <AiReactivateConfig nodeId={node.id} config={c} options={options} readOnly={readOnly} onChange={set} />;
                 break;

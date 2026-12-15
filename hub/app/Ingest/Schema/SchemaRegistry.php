@@ -24,6 +24,8 @@ final class SchemaRegistry
         'review.requested', 'review.collected', 'nps.answered', 'referral.shared', 'referral.converted', 'tier.changed',
         // 0.49.0: el envío llegó a una etapa que se avisa (flujo 37).
         'shipment.status_changed',
+        // 0.53.0 (v14): un mensaje de Instagram Direct o Messenger (historias, preguntas sugeridas).
+        'social.inbound',
     ];
 
     /** Prefijos de eventos que solo genera el hub (eventos.md §4.6). */

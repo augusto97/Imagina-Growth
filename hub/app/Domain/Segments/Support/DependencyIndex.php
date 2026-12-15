@@ -108,7 +108,7 @@ final class DependencyIndex
                 || (in_array($event, self::PROFILE_EVENTS, true) && in_array('attribute', $kinds, true)),
             in_array($event, self::PROFILE_EVENTS, true) => in_array('attribute', $kinds, true),
             str_starts_with($event, 'consent.') => in_array('consent', $kinds, true),
-            str_starts_with($event, 'message.') || $event === 'whatsapp.inbound' => in_array('messaging', $kinds, true),
+            str_starts_with($event, 'message.') || $event === 'whatsapp.inbound' || $event === 'social.inbound' => in_array('messaging', $kinds, true),
             str_starts_with($event, 'lead.') => in_array('lead', $kinds, true),
             str_starts_with($event, 'appointment.') => in_array('service', $kinds, true),
             self::isLoyaltyEvent($event) => in_array('loyalty', $kinds, true),

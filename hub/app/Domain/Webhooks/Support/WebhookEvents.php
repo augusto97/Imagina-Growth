@@ -18,7 +18,7 @@ final class WebhookEvents
         'contacts' => ['contact.created', 'customer.registered', 'customer.updated', 'form.submitted', 'widget.submitted', 'consent.granted', 'consent.revoked'],
         'leads' => ['lead.created', 'lead.stage_changed', 'lead.won', 'lead.lost'],
         'appointments' => ['appointment.booked', 'appointment.rescheduled', 'appointment.cancelled', 'appointment.completed', 'appointment.no_show', 'quote.requested'],
-        'messages' => ['message.sent', 'message.delivered', 'message.read', 'message.clicked', 'message.replied', 'message.failed', 'message.unsubscribed', 'whatsapp.inbound'],
+        'messages' => ['message.sent', 'message.delivered', 'message.read', 'message.clicked', 'message.replied', 'message.failed', 'message.unsubscribed', 'whatsapp.inbound', 'social.inbound'],
         'reviews' => ['review.submitted', 'review.collected', 'nps.answered', 'survey.answered'],
         'loyalty' => ['points.earned', 'points.redeemed', 'tier.changed', 'referral.converted', 'wallet.credited'],
         'subscriptions' => ['subscription.created', 'subscription.renewed', 'subscription.renewal_failed', 'subscription.cancelled'],

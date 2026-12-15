@@ -537,6 +537,14 @@
                 "feature_agent_routing_effort": {
                     "label": "Esfuerzo: A qué agente va cada chat",
                     "help": "Solo para esta función. Vacío: el de su grupo."
+                },
+                "feature_comment_reply_model": {
+                    "label": "Modelo: Respuestas a comentarios",
+                    "help": "Solo para esta función: manda sobre su grupo. Vacío: el de su grupo."
+                },
+                "feature_comment_reply_effort": {
+                    "label": "Esfuerzo: Respuestas a comentarios",
+                    "help": "Solo para esta función. Vacío: el de su grupo."
                 }
             },
             "security": {
@@ -1088,6 +1096,10 @@
                 "contact_fields": {
                     "name": "Datos del contacto desde el chat",
                     "help": "Propone el nombre, la ciudad, el cumpleaños y la empresa que el cliente dijo en el chat o en una nota de voz. Nada se guarda sin «Guardar»."
+                },
+                "comment_reply": {
+                    "name": "Respuestas a comentarios",
+                    "help": "En «Comentarios», propone la respuesta a un comentario de Instagram o Facebook, en público o por privado, sin precios ni enlaces que no estén en la publicación. Nada sale sin «Enviar»."
                 }
             },
             "advanced": {

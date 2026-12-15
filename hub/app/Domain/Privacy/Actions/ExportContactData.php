@@ -18,6 +18,7 @@ use App\Domain\Inbox\Models\MessageAttachment;
 use App\Domain\Inbox\Models\ScheduledInboxMessage;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentActionRun;
 use App\Domain\Intelligence\Ai\Agent\Models\ContactMemory;
+use App\Domain\Messaging\Comments\Support\ContactComments;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\Support\SharedContent;
 use App\Domain\Services\Leads\Brief\LeadBrief;
@@ -118,6 +119,8 @@ final class ExportContactData
             // Formularios de WhatsApp (0.52.0): cuáles se le mandaron y en qué quedaron. Lo que respondió está en sus mensajes.
             'chat_forms' => DB::table('chat_form_sends')->where('workspace_id', $workspace->id)->whereIn('contact_id', $ids)->orderBy('created_at')
                 ->get(['kind', 'status', 'created_at', 'answered_at'])->map(fn ($r) => (array) $r)->all(),
+            // Comentarios de Instagram y Facebook (0.53.0): lo que escribió en público y lo que se le contestó.
+            'social_comments' => ContactComments::export($workspace->id, $ids),
             // Tableros (0.43.0): en qué tablero y columna está y desde cuándo.
             'boards' => self::boards($workspace->id, $ids),
             // Escucha y ve (0.16.0): lo que se entendió de sus notas de voz, fotos y PDF.

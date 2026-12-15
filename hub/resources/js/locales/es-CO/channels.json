@@ -96,6 +96,7 @@
             "check": "Comprobar conexión",
             "profile": "Perfil y preguntas sugeridas",
             "comments": "Comentarios al chat",
+            "iceBreakers": "Preguntas sugeridas",
             "calling": "Llamadas de WhatsApp",
             "callingOn": "Llamadas de WhatsApp (encendidas)"
         },
@@ -566,6 +567,27 @@
             "save": "Guardar",
             "saved": "Listo: respondemos los comentarios con tus reglas",
             "subscriptionFailed": "Guardamos tus reglas, pero Meta no dejó conectar los comentarios de la página"
+        },
+        "iceBreakers": {
+            "title": "Preguntas sugeridas de {{name}}",
+            "description": {
+                "messenger": "Hasta 4 preguntas que la persona ve al abrir el chat de tu página por primera vez. Al tocar una, te llega como mensaje y el agente con IA la responde.",
+                "instagram": "Hasta 4 preguntas que la persona ve al abrir el chat de tu cuenta por primera vez. Al tocar una, te llega como mensaje y el agente con IA la responde."
+            },
+            "label": "Pregunta {{n}}",
+            "example1": "¿Cuánto cuesta el envío?",
+            "example2": "¿Qué horario tienen?",
+            "example3": "Quiero ver el catálogo",
+            "example4": "Quiero hablar con una persona",
+            "tooLong": "Máximo {{max}} caracteres.",
+            "preview": "Así se ven en el chat",
+            "none": "Sin preguntas: el chat abre vacío.",
+            "howItWorks": "Escribe las preguntas como las haría tu cliente. Puedes disparar una automatización cuando alguien toca una (evento «Escribió por Instagram o Messenger»).",
+            "save": "Guardar",
+            "saved": "Preguntas guardadas. Las ven quienes abren el chat por primera vez.",
+            "cleared": "Quitaste las preguntas sugeridas.",
+            "saveFailed": "No se pudieron guardar. Intenta de nuevo.",
+            "loadFailed": "No se pudieron leer las preguntas de Meta"
         },
         "calling": {
             "title": "Llamadas de WhatsApp en {{name}}",

@@ -4,21 +4,29 @@ declare(strict_types=1);
 
 namespace App\Domain\Messaging\Comments;
 
+use App\Domain\Messaging\Comments\Support\CommentStore;
 use App\Domain\Messaging\Models\ChannelAccount;
 use Carbon\CarbonImmutable;
 
 /**
- * Los comentarios del webhook de la app de Meta (0.32.0, C12), ya verificado con la firma de la app en
- * `MetaWebhookController`: `feed` de una página (objeto `page`, `value.item = comment` y `verb = add`) y `comments` de una
- * cuenta de Instagram (objeto `instagram`) **[verificar]** los campos con la app real. Aquí solo se compara con las reglas
- * (`CommentReplies::match`) y se encola `ReplyToCommentJob`: nada de llamadas a Meta dentro del webhook. Los comentarios
- * de la propia página o cuenta se ignoran, y el texto del comentario no se guarda ni va al log.
+ * Los comentarios del webhook de la app de Meta (0.32.0, C12; guardados para «Comentarios» desde la 0.53.0), ya verificado
+ * con la firma de la app en `MetaWebhookController`: `feed` de una página (objeto `page`, `value.item = comment`) y
+ * `comments` de una cuenta de Instagram (objeto `instagram`) **[verificar]** los campos con la app real.
+ *
+ * - Cada comentario de otra persona queda en `social_comments` de cada cuenta activa con ese `external_id`
+ *   (`CommentStore`): `add` lo guarda, `edited` cambia el texto, `remove` lo marca borrado y `hide`/`unhide` lo ocultan.
+ * - Lo que la propia página o cuenta responde a un comentario (desde Facebook, Instagram o desde aquí) lo marca
+ *   contestado.
+ * - Con un comentario nuevo se comparan las reglas de la palabra clave (`CommentReplies::match`) y se encola
+ *   `ReplyToCommentJob`: nada de llamadas a Meta dentro del webhook. El texto nunca va al log.
  */
 final class MetaCommentWebhook
 {
+    public function __construct(private readonly CommentStore $store) {}
+
     /**
      * @param  array<string, mixed>  $payload
-     * @return int cuántas respuestas quedaron encoladas
+     * @return int cuántas respuestas automáticas quedaron encoladas
      */
     public function handle(array $payload): int
     {
@@ -38,7 +46,7 @@ final class MetaCommentWebhook
             }
             $owner = (string) $entry['id'];
             foreach ((array) ($entry['changes'] ?? []) as $change) {
-                $comment = is_array($change) ? self::comment($object, $owner, $change, $entry) : null;
+                $comment = is_array($change) ? self::comment($object, $change, $entry) : null;
                 if ($comment === null) {
                     continue;
                 }
@@ -50,13 +58,25 @@ final class MetaCommentWebhook
     }
 
     /**
-     * @param  array{id: string, post: string, from: string, text: string, at: string|null}  $comment
+     * @param  array{verb: string, id: string, post: string, parent: string|null, from: string, name: string|null, text: string|null, at: string|null}  $comment
      */
     private function route(string $provider, string $owner, array $comment): int
     {
         $queued = 0;
         $accounts = ChannelAccount::withoutWorkspaceScope()->where('provider', $provider)->where('external_id', $owner)->where('status', 'active')->get();
         foreach ($accounts as $account) {
+            if ($comment['from'] === $owner) {
+                // La página o la cuenta contestó: el comentario de arriba queda contestado.
+                if ($comment['verb'] === 'add' && $comment['parent'] !== null) {
+                    $this->store->ownerReplied($account, $comment['parent'], $comment['id'], $comment['text']);
+                }
+
+                continue;
+            }
+            $this->store->apply($account, $comment);
+            if ($comment['verb'] !== 'add' || $comment['text'] === null) {
+                continue;
+            }
             $settings = CommentReplies::of($account);
             $hit = $settings['enabled'] ? CommentReplies::match($comment['text'], $settings['rules']) : null;
             if ($hit === null) {
@@ -72,39 +92,54 @@ final class MetaCommentWebhook
     /**
      * @param  array<mixed>  $change
      * @param  array<mixed>  $entry
-     * @return array{id: string, post: string, from: string, text: string, at: string|null}|null
+     * @return array{verb: string, id: string, post: string, parent: string|null, from: string, name: string|null, text: string|null, at: string|null}|null
      */
-    private static function comment(string $object, string $owner, array $change, array $entry): ?array
+    private static function comment(string $object, array $change, array $entry): ?array
     {
         $value = is_array($change['value'] ?? null) ? $change['value'] : null;
         if ($value === null) {
             return null;
         }
         if ($object === 'page') {
-            if (($change['field'] ?? null) !== 'feed' || ($value['item'] ?? null) !== 'comment' || ($value['verb'] ?? null) !== 'add') {
+            if (($change['field'] ?? null) !== 'feed' || ($value['item'] ?? null) !== 'comment') {
                 return null;
             }
+            $verb = $value['verb'] ?? null;
             $id = $value['comment_id'] ?? null;
             $post = $value['post_id'] ?? null;
             $text = $value['message'] ?? null;
             $time = $value['created_time'] ?? null;
+            $name = $value['from']['name'] ?? null;
+            // En Facebook el `parent_id` de un comentario de primer nivel es la publicación.
+            $parent = isset($value['parent_id']) && $value['parent_id'] !== $post ? $value['parent_id'] : null;
         } else {
             if (($change['field'] ?? null) !== 'comments') {
                 return null;
             }
+            $verb = 'add';
             $id = $value['id'] ?? null;
             $post = $value['media']['id'] ?? null;
             $text = $value['text'] ?? null;
             $time = $entry['time'] ?? null;
+            $name = $value['from']['username'] ?? null;
+            $parent = $value['parent_id'] ?? null;
         }
         $from = $value['from']['id'] ?? null;
-        if (! is_scalar($id) || ! is_scalar($from) || ! is_string($text) || (string) $from === $owner
+        if (! in_array($verb, CommentStore::VERBS, true) || ! is_scalar($id) || ! is_scalar($from)
             || preg_match('/^[0-9_]{1,80}$/', (string) $id) !== 1 || preg_match('/^\d{1,40}$/', (string) $from) !== 1) {
+            return null;
+        }
+        // Un comentario nuevo puede venir sin texto (solo una foto o un sticker); una edición siempre trae el texto.
+        if ($verb === 'edited' && ! is_string($text)) {
             return null;
         }
         $at = is_numeric($time) ? CarbonImmutable::createFromTimestamp((int) ((int) $time > 99_999_999_999 ? intdiv((int) $time, 1000) : $time)) : null;
 
-        return ['id' => (string) $id, 'post' => is_scalar($post) ? mb_substr((string) $post, 0, 80) : '', 'from' => (string) $from,
-            'text' => mb_substr($text, 0, 2000), 'at' => $at?->toIso8601String()];
+        return [
+            'verb' => (string) $verb, 'id' => (string) $id, 'post' => is_scalar($post) ? mb_substr((string) $post, 0, 80) : '',
+            'parent' => is_scalar($parent) && preg_match('/^[0-9_]{1,80}$/', (string) $parent) === 1 ? (string) $parent : null,
+            'from' => (string) $from, 'name' => is_string($name) && trim($name) !== '' ? mb_substr(trim($name), 0, 120) : null,
+            'text' => is_string($text) ? mb_substr($text, 0, 2000) : null, 'at' => $at?->toIso8601String(),
+        ];
     }
 }

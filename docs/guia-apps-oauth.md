@@ -135,8 +135,9 @@ listas de difusión). Fuentes: [versiones](https://developers.facebook.com/docum
    servidor sin que el cliente tenga que volver).
 3. Activos: **cuentas publicitarias**, **píxeles / conjuntos de datos**, **páginas** y **cuentas de Instagram**.
 4. Permisos: `ads_management`, `ads_read`, `business_management`, `pages_show_list`, `pages_manage_metadata`,
-   `pages_messaging`, `instagram_basic`, `instagram_manage_messages` e `instagram_manage_comments` (sin este, «Comentarios
-   al chat» no responde en Instagram: Meta no manda el campo `comments`), y para los clientes potenciales de los anuncios
+   `pages_messaging`, `instagram_basic`, `instagram_manage_messages`, `instagram_manage_comments` (sin este, «Comentarios
+   al chat» no responde en Instagram: Meta no manda el campo `comments`) y `pages_manage_engagement` (0.53.0: contestar y
+   ocultar comentarios de Facebook desde «Comentarios»; sin él, la pantalla muestra el error de Meta), y para los clientes potenciales de los anuncios
    (Meta Lead Ads) `leads_retrieval`, `pages_read_engagement` y `pages_manage_ads`. Sin estos tres, el panel del cliente
    dice qué le falta a su conexión y le pide volver a conectar; si la configuración no los pide, volver
    a conectar no basta: agrégalos aquí. **[verificar en el panel]**

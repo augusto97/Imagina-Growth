@@ -38,11 +38,13 @@ final class SetupGuideValues
     /**
      * Permisos de la configuración «Anuncios y mensajes» (los que revisan `ConnectionPresenter` y `MetaLeadAds`).
      * `instagram_manage_comments` (0.44.1): sin él Meta no manda el campo `comments` de Instagram y «Comentarios al
-     * chat» (C12) no responde en Instagram.
+     * chat» (C12) no responde en Instagram. `pages_manage_engagement` (0.53.0): contestar y ocultar comentarios de la
+     * página desde «Comentarios».
      */
     public const META_LOGIN_PERMISSIONS = [
         'ads_management', 'ads_read', 'business_management', 'pages_show_list', 'pages_manage_metadata', 'pages_messaging',
         'instagram_basic', 'instagram_manage_messages', 'instagram_manage_comments', 'leads_retrieval', 'pages_read_engagement', 'pages_manage_ads',
+        'pages_manage_engagement',
     ];
 
     /** Segundos dominios de país donde el dominio principal tiene tres partes (empresa.com.co). */

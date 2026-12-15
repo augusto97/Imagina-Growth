@@ -1,5 +1,37 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-15 — Versión 0.53.0: comentarios en la bandeja
+
+Se instala con el botón de actualizar. Trae una migración (la tabla `social_comments`) y sube el contrato de eventos a la
+v14 (el evento nuevo `social.inbound`, solo del hub: el plugin y el tracker no cambian).
+
+- **«Comentarios» en Conversaciones.** Una pantalla nueva junta los comentarios de las publicaciones de la página de
+  Facebook y de la cuenta de Instagram. Cada uno trae quién lo escribió, la publicación (foto, texto y enlace) y en qué
+  quedó, con los filtros «Por atender», «Listos», «Ocultos» y «Todos», la red y la cuenta. Desde ahí se:
+  - responde en público, con el nombre de la página;
+  - manda un mensaje privado, una vez por comentario y solo en los 7 días siguientes (la regla de Meta), y el chat queda
+    en la bandeja;
+  - oculta o se muestra otra vez, y se marca listo;
+  - pide un borrador a la IA, que solo usa las cifras y los enlaces del comentario y de la publicación. Nada sale sin que
+    una persona lo envíe.
+- **Activar las cuentas de antes.** Las páginas conectadas antes de esta versión no mandaban sus comentarios. La pantalla
+  las muestra arriba con el botón «Activar» (dueño o administrador). Las que se conectan ahora quedan activadas solas.
+- **Preguntas sugeridas en Messenger e Instagram.** En Canales, el menú de la página o de la cuenta trae «Preguntas
+  sugeridas»: hasta 4 preguntas de 80 caracteres que la persona ve al abrir el chat por primera vez. Al tocar una llega a
+  la bandeja como un mensaje y la atiende el agente o el equipo.
+- **Flujos con Instagram y Messenger.** Una mención en una historia, una respuesta a la tuya o el toque de una pregunta
+  sugerida disparan flujos con el evento `social.inbound`. El paso nuevo «Responder en el chat» contesta en ese mismo
+  chat, solo con la ventana de 24 horas abierta, como mensaje de servicio.
+- **Lo que hay que hacer en la app de Meta.** Agregar el permiso `pages_manage_engagement` a la configuración de
+  «Anuncios y mensajes» (contestar y ocultar en Facebook) y tener suscritos los campos `feed` (página) y `comments`
+  (Instagram) del webhook, como en la 0.32.0 (`guia-apps-oauth.md` §1.5). Sin el permiso, la pantalla muestra el error de
+  Meta al contestar. **[verificar con la app real]**
+- **Privacidad.** El nombre y el texto de cada comentario y lo que se contestó van cifrados. La exportación de una persona
+  incluye sus comentarios; borrarla los borra y fusionar contactos los pasa al que queda. Se borran a los 730 días, como
+  los mensajes.
+
+Con esto queda la 0.53.0 de `competencia-funciones-2026-12.md`.
+
 ## 2026-12-15 — Versión 0.52.1: Messenger y Google Calendar conectan, y si no, dicen por qué
 
 Se instala con el botón de actualizar. No trae migraciones ni cambia el plugin ni el contrato de eventos.

@@ -267,6 +267,7 @@
         "inbox": "Bandeja",
         "boards": "Tableros",
         "lostSales": "Ventas sin cerrar",
+        "comments": "Comentarios",
         "leads": "Leads",
         "agenda": "Agenda",
         "onsite": "Popups y formularios",
@@ -374,7 +375,8 @@
             "reviews": "reseñas nps google reputación en tu web",
             "todayStore": "hoy tienda volver a comprar recompra vip riesgo clientes escribir",
             "boards": "tableros kanban columnas seguimiento etapas mover personas",
-            "lostSales": "ventas perdidas sin cerrar chats intención de compra recuperar carritos pedidos sin pagar"
+            "lostSales": "ventas perdidas sin cerrar chats intención de compra recuperar carritos pedidos sin pagar",
+            "comments": "comentarios instagram facebook publicaciones responder ocultar mensaje privado"
         },
         "connectionsAccounts": "WhatsApp y anuncios",
         "capturePages": "Páginas de captura",

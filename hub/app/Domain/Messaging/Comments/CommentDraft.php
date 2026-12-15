@@ -1,0 +1,115 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domain\Messaging\Comments;
+
+use App\Domain\Inbox\Premium\ComposerRewrite;
+use App\Domain\Intelligence\Ai\Contracts\AiGateway;
+use App\Domain\Intelligence\Ai\Data\AiRequest;
+use App\Domain\Intelligence\Ai\Exceptions\AiUnavailable;
+use App\Domain\Intelligence\Ai\Support\NumberValidator;
+use App\Domain\Intelligence\Ai\Support\PiiScrubber;
+use App\Domain\Messaging\Comments\Models\SocialComment;
+use App\Domain\Templates\Support\BusinessProfile;
+use App\Domain\Workspaces\Models\Workspace;
+
+/**
+ * «Borrador con IA» en «Comentarios» (0.53.0, función `comment_reply`, económica): propone la respuesta a un comentario
+ * de Instagram o Facebook, **en público** (corta, amable, sin datos del cliente; si pregunta precio o detalles, lo invita a
+ * escribir por privado) o **por privado** (el primer mensaje del chat). Nada sale sin que una persona lo envíe.
+ *
+ * - La IA no inventa números (CLAUDE.md §3.6): toda cifra del borrador tiene que estar en el comentario o en el texto de
+ *   la publicación, y solo puede llevar los enlaces de la publicación. Si no, se le pide una vez que lo arregle; si vuelve
+ *   a fallar, no se propone nada (`null`).
+ * - El comentario y la publicación van sin correos ni teléfonos (`PiiScrubber`) y nada se guarda.
+ */
+final class CommentDraft
+{
+    public const FEATURE = 'comment_reply';
+
+    public const MODES = ['public', 'private'];
+
+    public const MAX_CHARS = 900;
+
+    public function __construct(private readonly AiGateway $ai, private readonly NumberValidator $numbers) {}
+
+    /** @throws AiUnavailable si la IA no está disponible */
+    public function write(SocialComment $comment, string $mode): ?string
+    {
+        $body = trim((string) $comment->body);
+        if ($body === '') {
+            return null;
+        }
+        $workspace = Workspace::query()->findOrFail($comment->workspace_id);
+        $postText = is_string($comment->post['text'] ?? null) ? (string) $comment->post['text'] : '';
+        $facts = [(string) PiiScrubber::scrub(mb_substr($body, 0, 600)), (string) PiiScrubber::scrub($postText)];
+        $request = AiRequest::ask($comment->workspace_id, self::FEATURE, self::system($mode, $comment->network),
+            self::prompt($facts[0], $facts[1], trim(BusinessProfile::for($workspace)['name']) ?: (string) $workspace->name), self::schema());
+        for ($try = 1; $try <= 2; $try++) {
+            $result = $this->ai->generate($request);
+            if ($result->refused()) {
+                return null;
+            }
+            $candidate = trim((string) ($result->json['texto'] ?? $result->text));
+            $problems = $this->problems($candidate, $facts);
+            if ($problems === []) {
+                return $candidate;
+            }
+            $request = $request->followUp((string) json_encode(['texto' => $candidate], JSON_UNESCAPED_UNICODE),
+                'Tu respuesta tiene datos que no están en el comentario ni en la publicación: '.implode('; ', $problems).'. Escríbela otra vez sin cifras, precios, fechas ni enlaces que no estén ahí.');
+        }
+
+        return null;
+    }
+
+    /**
+     * Lo que impide usar el borrador (vacío si se puede usar).
+     *
+     * @param  list<string>  $facts
+     * @return list<string>
+     */
+    public function problems(string $candidate, array $facts): array
+    {
+        if ($candidate === '' || mb_strlen($candidate) > self::MAX_CHARS) {
+            return ['el texto quedó vacío o demasiado largo'];
+        }
+        $out = [];
+        $check = $this->numbers->validate($candidate, $facts);
+        if (! $check->ok()) {
+            $out[] = 'cifras que no estaban: '.implode(', ', $check->unknown);
+        }
+        $extra = array_diff(ComposerRewrite::links($candidate), ComposerRewrite::links(implode("\n", $facts)));
+        if ($extra !== []) {
+            $out[] = 'enlaces que no estaban: '.implode(', ', $extra);
+        }
+
+        return $out;
+    }
+
+    public static function system(string $mode, string $network): string
+    {
+        $where = $network === 'instagram' ? 'Instagram' : 'Facebook';
+        $task = $mode === 'private'
+            ? "Escribe el primer mensaje privado (por {$where} Direct o Messenger) a quien comentó: saluda, responde lo que preguntó si la publicación lo dice y ofrece ayudar por ahí. Hasta 3 frases."
+            : "Escribe la respuesta pública al comentario en {$where}: corta (1 o 2 frases), cálida y natural. Si pregunta precio, disponibilidad, envío o algo personal, agradece y dile que le escribiste por privado o que te escriba por mensaje. Si es un elogio, agradece. Si es una queja, discúlpate y ofrece resolverlo por privado.";
+
+        return 'Ayudas a un negocio de Latinoamérica a responder comentarios de sus publicaciones. '.$task.' '
+            .'Reglas: escribe en el idioma del comentario, en español neutro si es español y con el trato que use la persona (tú o usted); '
+            .'no inventes precios, cifras, fechas, descuentos, promociones, enlaces ni datos que no estén en el comentario o en la publicación; '
+            .'nunca repitas en público datos personales del cliente; no firmes ni pongas nombres de personas; como mucho un emoji. Devuelve solo el texto.';
+    }
+
+    private static function prompt(string $comment, string $post, string $business): string
+    {
+        return ($business !== '' ? "Negocio: {$business}\n\n" : '')
+            .($post !== '' ? "Texto de la publicación:\n«{$post}»\n\n" : '')
+            ."Comentario:\n«{$comment}»";
+    }
+
+    /** @return array<string, mixed> */
+    private static function schema(): array
+    {
+        return ['type' => 'object', 'properties' => ['texto' => ['type' => 'string']], 'required' => ['texto'], 'additionalProperties' => false];
+    }
+}

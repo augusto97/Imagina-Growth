@@ -682,6 +682,23 @@ resumen legible en el texto. `conversation_events` suma `chat_form` (`{kind, sta
 exportación de una persona incluye sus formularios (tipo, estado y fechas); borrarla los borra; fusionar contactos los
 pasa al que queda.
 
+### Comentarios (0.53.0)
+
+`social_comments` (prefijo `smc`, migración `2027_05_19_530100_create_social_comments`): cada comentario de otra persona
+en una publicación de la página de Facebook o de la cuenta de Instagram conectada, para la pantalla «Comentarios».
+Columnas: `workspace_id`, `channel_account_id`, `network` (`facebook`|`instagram`), `external_id` (el ID del comentario
+en Meta), `post_id`, `parent_external_id` (si responde a otro comentario), `author_id` (el ID de quien comenta en el
+ámbito de la app), `author_name` y `body` (**cifrados**), `status` (`open`, `done`, `removed`), `hidden`, `keyword` (la
+palabra de la regla que respondió por privado), `private_replied_at`, `private_replied_by` (null: la respuesta automática),
+`contact_id` y `conversation_id` (desde que se le escribió por privado), `reply_body` (**cifrado**), `reply_external_id`,
+`replied_by` (null: se contestó desde Facebook o Instagram), `replied_at`, `post` (JSON `{url, text, image}`: lo público de
+la publicación), `commented_at` y las fechas. Única por (`channel_account_id`, `external_id`): un webhook repetido no
+duplica y la misma página en dos espacios de trabajo deja una fila en cada uno. Índices (`workspace_id`, `status`,
+`commented_at`), (`workspace_id`, `contact_id`) y (`channel_account_id`, `post_id`). Exportar, borrar y unir contactos
+los incluyen (los ligados a la persona y los del mismo `author_id` en esas cuentas); se purgan a los 730 días, como los
+mensajes. En `channel_accounts.config`: `comments.subscribed_at` (desde cuándo llegan) y nada de las preguntas
+sugeridas, que viven en Meta.
+
 ### Ventas que se quedaron en los chats (0.50.0)
 
 Migración `2027_05_04_500100_add_lost_sales` (`modulos.md` M11 «Ventas que se quedaron en los chats»).

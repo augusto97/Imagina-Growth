@@ -50,6 +50,7 @@ const FEATURES = [
     'inbox_rewrite',
     'inbox_recap',
     'contact_fields',
+    'comment_reply',
 ];
 const REASONS = ['numbers', 'disabled', 'budget', 'provider', 'refusal', 'invalid'];
 

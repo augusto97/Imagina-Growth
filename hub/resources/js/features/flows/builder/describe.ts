@@ -134,6 +134,7 @@ const EVENT_BRANCHES: Record<string, string> = {
     'message.clicked': 'clicked',
     'message.replied': 'replied',
     'whatsapp.inbound': 'replied',
+    'social.inbound': 'replied',
     'form.submitted': 'submitted',
 };
 

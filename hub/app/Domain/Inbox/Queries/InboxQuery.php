@@ -378,7 +378,7 @@ final class InboxQuery
         foreach (ConversationEvent::query()->where('conversation_id', $c->id)->where('kind', 'message')->whereIn('message_id', $ids)->get(['actor', 'message_id']) as $e) {
             $authors[(string) $e->getAttribute('message_id')] = $e->actor;
         }
-        $names = $this->userNames(array_values(array_filter(array_unique(array_values($authors)), fn ($a) => ! in_array($a, ['ai', 'system', BusinessAppMessages::ACTOR], true))));
+        $names = $this->userNames(array_values(array_filter(array_unique(array_values($authors)), fn ($a) => ! in_array($a, ['ai', 'system', 'flow', BusinessAppMessages::ACTOR], true))));
         $attachments = MessageAttachment::query()->whereIn('message_id', $messages->pluck('id'))->get()->groupBy('message_id');
         // Enlaces para comprar o pagar que salieron por el chat (0.16.0): enviado, abierto o pagado.
         $sells = SellStatus::forMessages($messages);
@@ -412,6 +412,8 @@ final class InboxQuery
                     $author === 'ai' => ['kind' => 'ai', 'name' => __('Asistente IA')],
                     // Bienvenida y ausencia sin IA (0.32.0, C10).
                     $author === AutoReply::ACTOR => ['kind' => 'auto', 'name' => __('Respuesta automática')],
+                    // «Responder en el chat» de una automatización (0.53.0).
+                    $author === 'flow' => ['kind' => 'auto', 'name' => __('Automatización')],
                     default => ['kind' => 'user', 'name' => $names[$author] ?? __('Equipo')],
                 },
                 'media_url' => is_string($payload['media']['url'] ?? null) ? (string) $payload['media']['url'] : null,

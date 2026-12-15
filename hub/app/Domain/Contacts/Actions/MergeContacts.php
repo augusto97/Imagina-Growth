@@ -74,6 +74,7 @@ final class MergeContacts
             DB::table('payment_links')->where('workspace_id', $winner->workspace_id)->where('contact_id', $loser->id)->update(['contact_id' => $winner->id]);
             // Formularios de WhatsApp (0.52.0): la respuesta de un formulario mandado antes de fusionar llega al ganador.
             DB::table('chat_form_sends')->where('workspace_id', $winner->workspace_id)->where('contact_id', $loser->id)->update(['contact_id' => $winner->id]);
+            DB::table('social_comments')->where('workspace_id', $winner->workspace_id)->where('contact_id', $loser->id)->update(['contact_id' => $winner->id]);
             // Tableros (0.43.0): la tarjeta del perdedor pasa al ganador en los tableros donde el ganador no está.
             $onBoards = DB::table('contact_board_cards')->where('workspace_id', $winner->workspace_id)->where('contact_id', $winner->id)->pluck('board_id')->all();
             DB::table('contact_board_cards')->where('workspace_id', $winner->workspace_id)->where('contact_id', $loser->id)

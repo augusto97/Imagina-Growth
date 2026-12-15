@@ -12,6 +12,7 @@ use App\Domain\Inbox\Actions\ScheduledMessages;
 use App\Domain\Inbox\Media\InboxMedia;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentQuestion;
 use App\Domain\Measurement\Audiences\RemoveContactFromAudiences;
+use App\Domain\Messaging\Comments\Support\ContactComments;
 use App\Domain\Privacy\Jobs\EraseSiteLocalData;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
@@ -155,6 +156,8 @@ final class DeleteContactData
             $counts['chat_recoveries'] = $ws('chat_recoveries')->whereIn('contact_id', $ids)->delete();
             // Formularios de WhatsApp (0.52.0): lo que se le mandó (con los horarios que vio, cifrados).
             $counts['chat_form_sends'] = $ws('chat_form_sends')->whereIn('contact_id', $ids)->delete();
+            // Comentarios de Instagram y Facebook (0.53.0): los ligados a la persona y los demás que dejó en esas cuentas.
+            $counts['social_comments'] = ContactComments::query($workspace->id, $ids)->delete();
             // Cobros (0.51.0): lo pagado queda como venta sin la persona (como los pedidos); el concepto se borra y los
             // enlaces pendientes se anulan.
             $counts['payment_links_unlinked'] = $ws('payment_links')->whereIn('contact_id', $ids)->update([

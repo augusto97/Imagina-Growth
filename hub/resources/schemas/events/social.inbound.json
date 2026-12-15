@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://growth.imagina.cloud/schemas/events/social.inbound.json",
+  "title": "social.inbound",
+  "description": "Generado en el hub (v14, 0.53.0): llegó un mensaje de Instagram Direct o Messenger del contacto (sin el texto): una respuesta o una mención en una historia, el toque de una pregunta sugerida o un mensaje normal (eventos.md §6.3).",
+  "type": "object",
+  "required": [
+    "message_id",
+    "channel",
+    "type"
+  ],
+  "properties": {
+    "message_id": {
+      "type": "string",
+      "maxLength": 40
+    },
+    "channel_account_id": {
+      "type": "string",
+      "maxLength": 40
+    },
+    "channel": {
+      "enum": [
+        "instagram",
+        "messenger"
+      ]
+    },
+    "type": {
+      "enum": [
+        "text",
+        "button",
+        "image",
+        "audio",
+        "video",
+        "document",
+        "share",
+        "story_reply",
+        "story_mention",
+        "other"
+      ]
+    },
+    "button_payload": {
+      "type": "string",
+      "maxLength": 200
+    },
+    "referral_source_type": {
+      "type": "string",
+      "maxLength": 20
+    },
+    "referral_source_id": {
+      "type": "string",
+      "maxLength": 60
+    },
+    "provider": {
+      "type": "string",
+      "maxLength": 20
+    }
+  },
+  "additionalProperties": false,
+  "examples": [
+    {
+      "message_id": "msg_01JE",
+      "channel_account_id": "cha_01JD",
+      "channel": "instagram",
+      "type": "story_mention",
+      "provider": "meta_instagram"
+    },
+    {
+      "message_id": "msg_01JF",
+      "channel": "messenger",
+      "type": "button",
+      "button_payload": "igr_ib_1",
+      "provider": "meta_messenger"
+    }
+  ],
+  "x-invalid-examples": [
+    {
+      "message_id": "msg_01JE",
+      "channel": "whatsapp",
+      "type": "text"
+    }
+  ]
+}

@@ -436,7 +436,8 @@
             "lead_stage": "Mover etapa del lead",
             "crm_task": "Crear tarea",
             "lead_followup": "Seguimiento con IA",
-            "ai_reactivate": "Reactivar con IA"
+            "ai_reactivate": "Reactivar con IA",
+            "chat_reply": "Responder en el chat"
         },
         "branches": {
             "next": "Siguiente",
@@ -508,6 +509,7 @@
             "taskToday": "{{title}} · hoy",
             "call": "Llamada: {{title}}",
             "noTask": "Escribe la tarea",
+            "noReply": "Escribe la respuesta",
             "followUp": "Toque {{step}} · {{channels}}",
             "untilDateBefore": "Espera hasta {{duration}} antes de {{anchor}}",
             "untilDateAfter": "Espera hasta {{duration}} después de {{anchor}}",
@@ -601,6 +603,7 @@
             "message_opened": "Abrió un correo",
             "message_read": "Leyó un WhatsApp",
             "whatsapp_inbound": "Escribió por WhatsApp",
+            "social_inbound": "Escribió por Instagram o Messenger",
             "cta_clicked": "Hizo clic en un botón del sitio",
             "subscription_created": "Nueva suscripción",
             "subscription_renewal_failed": "Falló la renovación",
@@ -712,6 +715,8 @@
             "stageHelp": "Mueve el lead abierto del contacto como si lo hiciera una persona en el tablero. Ganado envía la conversión offline.",
             "lostReason": "Motivo de pérdida",
             "taskTitle": "Tarea",
+            "chatReplyText": "Respuesta",
+            "chatReplyHelp": "Sale en el chat donde la persona acaba de escribir (Instagram, Messenger, WhatsApp o la web), solo si escribió en las últimas 24 horas. Puedes usar {{variable}} para el nombre.",
             "taskTitlePlaceholder": "Llamar para confirmar la visita",
             "taskKind": "Tipo",
             "taskKinds": {
@@ -1001,7 +1006,8 @@
             "lead_stage": "Mueve la solicitud del cliente a otra etapa, como si lo hiciera alguien del equipo.",
             "crm_task": "Le deja una tarea o una llamada al vendedor en «Hoy».",
             "lead_followup": "La IA escribe un seguimiento con lo que pidió la persona, sin inventar datos, y lo envía por el primer canal que pueda.",
-            "ai_reactivate": "La IA escribe un mensaje personal para retomar con quien dejó de comprar, con lo último que habló y lo que compró."
+            "ai_reactivate": "La IA escribe un mensaje personal para retomar con quien dejó de comprar, con lo último que habló y lo que compró.",
+            "chat_reply": "Contesta en el chat donde la persona escribió: agradecer una mención en una historia o responder una pregunta sugerida. Si no escribió en las últimas 24 horas, sigue por «Falló»."
         },
         "suggested": {
             "title": "Automatizaciones que te ayudan"

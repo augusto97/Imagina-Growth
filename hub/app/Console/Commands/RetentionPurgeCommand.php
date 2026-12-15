@@ -37,6 +37,7 @@ use Throwable;
  * | `send_deferral_days` (cuántos mensajes se aplazaron por día y motivo, 0.34.0; la pantalla mira dos semanas) | 180 |
  * | `calls` (las llamadas de WhatsApp, 0.35.0: fecha, duración y quién atendió; sin audio ni texto), igual que los mensajes | 730 |
  * | `call_permission_requests` (cuándo se pidió permiso para llamar y qué respondió, 0.36.0), igual que los mensajes | 730 |
+ * | `social_comments` (los comentarios de Instagram y Facebook de «Comentarios», 0.53.0), igual que los mensajes | 730 |
  * | `inbox_presence_sessions` (las horas conectadas de cada persona en la bandeja, 0.47.0; las métricas miran 90 días) | 400 |
  *
  * | `messages` (cumplimiento.md §10: 24 meses), con sus `tracked_links` y `message_attachments`, después de sumarlos al
@@ -98,6 +99,7 @@ final class RetentionPurgeCommand extends Command
                 ->whereNotIn('status', ['ringing', 'answered'])),
             // Permiso para llamar (0.36.0): los pedidos viejos (los topes de Meta miran 7 días); el permiso vigente queda.
             'call_permission_requests' => $this->purge(DB::table('call_permission_requests')->where('sent_at', '<', $now->copy()->subDays($days('messages', 730)))),
+            'social_comments' => $this->purge(DB::table('social_comments')->where('commented_at', '<', $now->copy()->subDays($days('messages', 730)))),
             // Atención medible (0.47.0): los tramos conectados de cada persona; las métricas de la bandeja miran 90 días.
             'inbox_presence_sessions' => $this->purge(DB::table('inbox_presence_sessions')->where('last_seen_at', '<', $now->copy()->subDays($days('presence_sessions', 400)))),
         ];

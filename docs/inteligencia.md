@@ -330,6 +330,7 @@ Ver `modulos.md` M10. Genera una propuesta completa (segmento, canales, textos, 
 
 ### 6.5 Contenido
 Asuntos, textos de WhatsApp (respetando las reglas de plantillas), variantes A/B, tono de marca aprendido de la portada, la página «Nosotros» y textos aprobados del cliente.
+- **Borrador para un comentario (0.53.0, `modulos.md` M11 «Comentarios»):** la función `comment_reply` (económica, `CommentDraft`) propone la respuesta pública a un comentario de Instagram o Facebook (corta, amable, sin datos del cliente; si pregunta precio o detalles, lo invita a escribir por privado) o el primer mensaje del privado. Recibe solo el comentario y el texto de la publicación, sin correos ni teléfonos (`PiiScrubber`), y no guarda nada. Toda cifra del borrador tiene que estar en el comentario o en la publicación y solo puede llevar sus enlaces: si no, se pide una corrección y, si sigue, no se propone nada. Solo cuando una persona lo pide, y nada sale sin que lo envíe.
 
 ### 6.6 Clasificación y moderación
 - **Mensajes entrantes:** intención (compra, soporte, queja, **baja**, **personal** y otro) y sentimiento. La baja revoca el consentimiento de inmediato.

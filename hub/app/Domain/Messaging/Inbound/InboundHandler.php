@@ -51,7 +51,7 @@ use Throwable;
  * - Si trae el token del sitio (`ref: K7Q2`, eventos.md §6.3), vincula el número
  *   con el visitante anónimo del clic.
  * - Palabras de baja: revoca el marketing del canal y responde con una confirmación.
- * - Emite whatsapp.inbound **sin el texto** (nunca se guarda en ClickHouse).
+ * - Emite whatsapp.inbound (o social.inbound en Instagram y Messenger, 0.53.0) **sin el texto** (nunca se guarda en ClickHouse).
  */
 final class InboundHandler
 {
@@ -151,6 +151,8 @@ final class InboundHandler
             }
             if ($account->channel === Channel::WhatsApp) {
                 $this->emitInbound($workspace, $account, $contact, $message, $in, $keyword, $waRef);
+            } elseif (in_array($account->channel, [Channel::Messenger, Channel::Instagram], true)) {
+                $this->emitSocial($workspace, $account, $contact, $message, $in);
             }
             // Bandeja, clasificador y agente de IA (Fase 4); se despacha después del commit.
             event(new InboundMessageReceived($workspace->id, $message->id, $message->conversation_id, $contact->id, $keyword !== null,
@@ -362,6 +364,29 @@ final class InboundHandler
                 'keyword' => $keyword,
                 'wa_ref' => $waRef,
                 'ctwa_clid' => $in->ctwaClid !== null ? mb_substr($in->ctwaClid, 0, 200) : null,
+                'referral_source_type' => $in->referralSourceType !== null ? mb_substr($in->referralSourceType, 0, 20) : null,
+                'referral_source_id' => $in->referralSourceId !== null ? mb_substr($in->referralSourceId, 0, 60) : null,
+                'provider' => $account->provider,
+            ], fn ($v) => $v !== null), $contact->id, null, $in->at);
+        } catch (Throwable $e) {
+            report($e);
+        }
+    }
+
+    /**
+     * Lo que entra por Instagram Direct o Messenger (0.53.0, eventos.md §6.3): `social.inbound` sin el texto, con el tipo
+     * (`story_reply`, `story_mention`, `button` de una pregunta sugerida…) para los flujos que reaccionan a eso.
+     */
+    private function emitSocial(Workspace $workspace, ChannelAccount $account, Contact $contact, Message $message, InboundMessage $in): void
+    {
+        $types = ['text', 'button', 'image', 'audio', 'video', 'document', 'share', 'story_reply', 'story_mention'];
+        try {
+            $this->hubEvents->emit($workspace, 'social.inbound', array_filter([
+                'message_id' => $message->publicId(),
+                'channel_account_id' => $account->publicId(),
+                'channel' => $account->channel->value,
+                'type' => in_array($in->type, $types, true) ? $in->type : 'other',
+                'button_payload' => $in->buttonPayload !== null ? mb_substr($in->buttonPayload, 0, 200) : null,
                 'referral_source_type' => $in->referralSourceType !== null ? mb_substr($in->referralSourceType, 0, 20) : null,
                 'referral_source_id' => $in->referralSourceId !== null ? mb_substr($in->referralSourceId, 0, 60) : null,
                 'provider' => $account->provider,

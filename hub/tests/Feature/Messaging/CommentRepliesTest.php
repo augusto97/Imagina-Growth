@@ -118,7 +118,7 @@ it('responde por privado a quien comenta la palabra en Facebook y el chat entra 
     // El contacto es el PSID que devuelve Meta (recipient_id), no el ID del comentario.
     expect($identity->value)->toBe('5551:7001')
         ->and($message->direction)->toBe('out')->and($message->kind->value)->toBe('service')->and($message->status)->toBe('sent')
-        ->and($message->idempotency_key)->toBe('comment:111_222')->and($message->provider_message_id)->toBe('m_PRIV1')
+        ->and($message->idempotency_key)->toBe('comment:111_222')->and($message->provider_message_id)->toStartWith('m_PRIV') // antes va la lectura de la publicación (0.53.0)
         ->and($message->conversation_id)->toBe($conversation->id)->and($message->contact_id)->toBe($identity->contact_id)
         ->and($message->payload['comment'])->toBe(['id' => '111_222', 'post_id' => '5551_900', 'keyword' => 'PRECIO'])
         ->and($conversation->status)->toBe('open')->and($conversation->window_expires_at)->toBeNull()

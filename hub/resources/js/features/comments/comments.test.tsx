@@ -1,0 +1,178 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type { ReactNode } from 'react';
+import { MemoryRouter } from 'react-router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Workspace } from '@/api/types';
+import { WorkspaceContext } from '@/hooks/useWorkspace';
+import { api } from '@/lib/api';
+import i18n from '@/lib/i18n';
+import type { CommentsPage as CommentsPageData, SocialComment } from './api';
+import { CommentsPage } from './CommentsPage';
+import { channelOf, commentsQuery, openTotal, parseAccount, parseNetwork, parseStatus, pendingAccounts, postExcerpt, privateDaysLeft, privateState, textProblem } from './logic';
+
+/* «Comentarios» (0.53.0, modulos.md M11): la lógica de la pantalla y la lista con sus acciones. */
+
+describe('la lógica de Comentarios', () => {
+    it('lee los filtros de la dirección y arma la consulta sin los valores por defecto', () => {
+        expect(parseStatus('done')).toBe('done');
+        expect(parseStatus('raro')).toBe('open');
+        expect(parseStatus(null)).toBe('open');
+        expect(parseNetwork('instagram')).toBe('instagram');
+        expect(parseNetwork('tiktok')).toBeNull();
+        expect(parseAccount('cha_01JABCDEFGHJKMNPQRSTVWXYZ0')).toBe('cha_01JABCDEFGHJKMNPQRSTVWXYZ0');
+        expect(parseAccount('cha_1; drop')).toBeNull();
+        expect(commentsQuery({ status: 'open', network: null, account: null }, null)).toBe('');
+        expect(commentsQuery({ status: 'hidden', network: 'facebook', account: 'cha_X' }, '1765.smc_Y')).toBe('status=hidden&network=facebook&account=cha_X&before=1765.smc_Y');
+    });
+
+    it('dice si todavía se puede escribir por privado y cuántos días quedan', () => {
+        expect(privateState({ private: { at: 'x' }, can_private: false })).toBe('sent');
+        expect(privateState({ private: null, can_private: true })).toBe('available');
+        expect(privateState({ private: null, can_private: false })).toBe('expired');
+        const now = new Date('2026-12-10T15:00:00Z');
+        expect(privateDaysLeft('2026-12-10T14:00:00Z', 7, now)).toBe(7);
+        expect(privateDaysLeft('2026-12-04T16:00:00Z', 7, now)).toBe(2);
+        expect(privateDaysLeft('2026-12-01T00:00:00Z', 7, now)).toBe(0);
+    });
+
+    it('revisa el texto, cuenta los pendientes, recorta la publicación y elige el ícono', () => {
+        expect(textProblem('   ', 10)).toBe('empty');
+        expect(textProblem('a'.repeat(11), 10)).toBe('long');
+        expect(textProblem(' hola ', 10)).toBeNull();
+        expect(openTotal({ facebook: 3, instagram: 2 })).toBe(5);
+        expect(openTotal({})).toBe(0);
+        expect(postExcerpt('  Nuevo   color\nterracota ')).toBe('Nuevo color terracota');
+        expect(postExcerpt('a'.repeat(100), 10)).toBe(`${'a'.repeat(9)}…`);
+        expect(postExcerpt('   ')).toBeNull();
+        expect(channelOf('facebook')).toBe('messenger');
+        expect(channelOf('instagram')).toBe('instagram');
+        expect(pendingAccounts([{ active: true, comments_since: null }, { active: true, comments_since: '2026-12-01' }, { active: false, comments_since: null }])).toHaveLength(1);
+    });
+});
+
+const workspace = {
+    id: 'ws_1',
+    name: 'Pinturas La 14',
+    country: 'CO',
+    timezone: 'America/Bogota',
+    currency: 'COP',
+    locale: 'es-CO',
+    role: 'owner',
+    abilities: ['useInbox', 'useAi', 'manageWorkspace'],
+} as unknown as Workspace;
+const me = { user: { id: 'usr_1', name: 'Camilo', locale: 'es-CO' }, workspaces: [workspace], require_two_factor: false } as never;
+
+function wrap(node: ReactNode, ws: Workspace = workspace) {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    return (
+        <QueryClientProvider client={client}>
+            <MemoryRouter initialEntries={['/w/ws_1/comentarios']}>
+                <WorkspaceContext.Provider value={{ workspace: ws, me }}>{node}</WorkspaceContext.Provider>
+            </MemoryRouter>
+        </QueryClientProvider>
+    );
+}
+
+const comment = (over: Partial<SocialComment> = {}): SocialComment => ({
+    id: 'smc_1',
+    network: 'facebook',
+    account: { id: 'cha_1', name: 'Pinturas La 14' },
+    author: 'Luisa Gómez',
+    body: '¿Tienen el terracota en galón?',
+    status: 'open',
+    hidden: false,
+    is_reply: false,
+    commented_at: new Date(Date.now() - 3_600_000).toISOString(),
+    post: { url: 'https://facebook.com/p/900', text: 'Nuevo color terracota', image: null },
+    reply: null,
+    private: null,
+    can_private: true,
+    ...over,
+});
+
+const page = (rows: SocialComment[], accounts: CommentsPageData['meta']['accounts'] = [{ id: 'cha_1', name: 'Pinturas La 14', network: 'facebook', active: true, comments_since: '2026-12-01T00:00:00Z' }]): CommentsPageData => ({
+    data: rows,
+    meta: { next: null, status: 'open', open: { facebook: rows.length }, accounts, private_days: 7 },
+});
+
+describe('la pantalla de Comentarios', () => {
+    beforeEach(async () => {
+        await i18n.changeLanguage('es-CO');
+    });
+    afterEach(() => {
+        cleanup();
+        vi.restoreAllMocks();
+    });
+
+    it('muestra el comentario con su publicación y contesta en público', async () => {
+        const user = userEvent.setup();
+        const get = vi.spyOn(api, 'get').mockResolvedValue(page([comment()]));
+        const post = vi.spyOn(api, 'post').mockResolvedValue({ data: comment({ status: 'done', reply: { body: 'Sí', at: new Date().toISOString(), by: 'Camilo', from_network: false } }) });
+        render(wrap(<CommentsPage />));
+
+        const card = await screen.findByTestId('comment-card');
+        expect(within(card).getByText('Luisa Gómez')).toBeTruthy();
+        expect(within(card).getByText('¿Tienen el terracota en galón?')).toBeTruthy();
+        expect(within(card).getByText('Nuevo color terracota')).toBeTruthy();
+        expect(within(card).getByText('Quedan 7 días para mandarle un mensaje privado.')).toBeTruthy();
+        expect(get.mock.calls[0]?.[0]).toBe('/api/w/ws_1/inbox/comments');
+
+        await user.click(within(card).getByRole('button', { name: 'Responder' }));
+        await user.type(within(card).getByLabelText('Respuesta en público'), 'Sí, lo tenemos en galón');
+        const send = within(card).getAllByRole('button', { name: 'Responder' }).at(-1);
+        if (!send) throw new Error('sin botón');
+        await user.click(send);
+        await waitFor(() => expect(post).toHaveBeenCalledWith('/api/w/ws_1/inbox/comments/smc_1/reply', { text: 'Sí, lo tenemos en galón' }));
+    });
+
+    it('escribe por privado y, ya enviado, enlaza al chat', async () => {
+        const user = userEvent.setup();
+        vi.spyOn(api, 'get').mockResolvedValue(page([comment(), comment({ id: 'smc_2', private: { at: new Date().toISOString(), keyword: 'PRECIO', by: null, conversation_id: 'cnv_9' }, can_private: false })]));
+        const post = vi.spyOn(api, 'post').mockResolvedValue({ data: comment() });
+        render(wrap(<CommentsPage />));
+
+        const cards = await screen.findAllByTestId('comment-card');
+        const second = cards[1];
+        if (!second) throw new Error('sin segunda tarjeta');
+        expect(within(second).getByText(/Mensaje privado automático por «PRECIO»/)).toBeTruthy();
+        expect(within(second).getByRole('link', { name: 'Abrir el chat' }).getAttribute('href')).toBe('/w/ws_1/bandeja/cnv_9');
+
+        const first = cards[0];
+        if (!first) throw new Error('sin tarjeta');
+        await user.click(within(first).getByRole('button', { name: 'Mensaje privado' }));
+        await user.type(within(first).getByLabelText('Mensaje privado'), 'Hola Luisa');
+        await user.click(within(first).getByRole('button', { name: 'Enviar por privado' }));
+        await waitFor(() => expect(post).toHaveBeenCalledWith('/api/w/ws_1/inbox/comments/smc_1/private', { text: 'Hola Luisa' }));
+    });
+
+    it('oculta, marca listo y avisa de las cuentas que faltan por activar', async () => {
+        const user = userEvent.setup();
+        vi.spyOn(api, 'get').mockResolvedValue(page([comment()], [{ id: 'cha_1', name: 'Pinturas La 14', network: 'facebook', active: true, comments_since: null }]));
+        const post = vi.spyOn(api, 'post').mockResolvedValue({ data: comment({ hidden: true }) });
+        render(wrap(<CommentsPage />));
+
+        expect(await screen.findByText('Falta activar los comentarios en algunas cuentas')).toBeTruthy();
+        const card = await screen.findByTestId('comment-card');
+        await user.click(within(card).getByRole('button', { name: 'Ocultar' }));
+        await waitFor(() => expect(post).toHaveBeenCalledWith('/api/w/ws_1/inbox/comments/smc_1/hide', { hidden: true }));
+        await user.click(within(card).getByRole('button', { name: 'Listo' }));
+        await waitFor(() => expect(post).toHaveBeenCalledWith('/api/w/ws_1/inbox/comments/smc_1/status', { status: 'done' }));
+        await user.click(screen.getByRole('button', { name: 'Activar' }));
+        await waitFor(() => expect(post).toHaveBeenCalledWith('/api/w/ws_1/inbox/comments/accounts/cha_1/subscribe', {}));
+    });
+
+    it('sin cuentas conectadas lleva a Conexiones; sin permiso de la bandeja no muestra nada', async () => {
+        vi.spyOn(api, 'get').mockResolvedValue(page([], []));
+        render(wrap(<CommentsPage />));
+        expect((await screen.findByRole('link', { name: 'Ir a Conexiones' })).getAttribute('href')).toBe('/w/ws_1/conexiones?tarjeta=meta');
+        cleanup();
+
+        const get = vi.spyOn(api, 'get');
+        get.mockClear();
+        render(wrap(<CommentsPage />, { ...workspace, abilities: [] }));
+        expect(screen.getByText('No tienes acceso a los comentarios')).toBeTruthy();
+        expect(get).not.toHaveBeenCalled();
+    });
+});

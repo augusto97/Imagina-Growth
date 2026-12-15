@@ -1,0 +1,89 @@
+{
+    "comments": {
+        "title": "Comentarios",
+        "description": "Los comentarios de tus publicaciones de Instagram y Facebook en un solo lugar. Respóndelos en público, mándale un mensaje privado a quien comentó, ocúltalos o márcalos como listos.",
+        "forbiddenTitle": "No tienes acceso a los comentarios",
+        "forbidden": "Pídele al dueño o a un administrador que te dé acceso a las conversaciones.",
+        "statusLabel": "Qué comentarios ver",
+        "status": {
+            "open": "Por atender",
+            "openCount_one": "Por atender ({{count}})",
+            "openCount_other": "Por atender ({{count}})",
+            "done": "Listos",
+            "hidden": "Ocultos",
+            "all": "Todos"
+        },
+        "noAccountsTitle": "Conecta tu página o tu Instagram",
+        "noAccounts": "Los comentarios llegan aquí cuando conectas una página de Facebook o una cuenta de Instagram en Conexiones.",
+        "connect": "Ir a Conexiones",
+        "networkLabel": "Red",
+        "allNetworks": "Todas",
+        "networks": {
+            "instagram": "Instagram",
+            "facebook": "Facebook"
+        },
+        "accountLabel": "Cuenta",
+        "allAccounts": "Todas las cuentas",
+        "empty": {
+            "open": "No hay comentarios por atender",
+            "done": "Todavía no marcas comentarios como listos",
+            "hidden": "No hay comentarios ocultos",
+            "all": "Todavía no llegan comentarios"
+        },
+        "emptyHint": "Los comentarios nuevos aparecen aquí en cuanto alguien comenta.",
+        "more": "Cargar más",
+        "setup": {
+            "title": "Falta activar los comentarios en algunas cuentas",
+            "body": "Las cuentas que conectaste antes de esta versión todavía no mandan sus comentarios. Actívalas una vez y empiezan a llegar.",
+            "done": "Listo: los comentarios de {{name}} ya llegan aquí.",
+            "activate": "Activar",
+            "askAdmin": "Pídele al dueño o a un administrador que la active."
+        },
+        "someone": "Alguien",
+        "onAccount": "en {{name}}",
+        "badges": {
+            "reply": "Respuesta a otro comentario",
+            "hidden": "Oculto",
+            "done": "Listo",
+            "removed": "Lo borraron"
+        },
+        "noText": "(Sin texto: una foto, un sticker o un GIF)",
+        "post": "Publicación",
+        "openPost": "Ver publicación",
+        "repliedFromNetwork": "Respondido desde {{network}} · {{when}}",
+        "repliedBy": "Respondió {{name}} · {{when}}",
+        "team": "Tu equipo",
+        "compose": {
+            "publicLabel": "Respuesta en público",
+            "privateLabel": "Mensaje privado",
+            "publicPlaceholder": "Escribe la respuesta que todos verán debajo del comentario",
+            "privatePlaceholder": "Escribe el mensaje que le llega por privado",
+            "publicHint": "Sale debajo del comentario con el nombre de tu página o cuenta.",
+            "privateHint": "Le llega una sola vez por privado. Si contesta, sigues la conversación en la bandeja.",
+            "sendPublic": "Responder",
+            "sendPrivate": "Enviar por privado",
+            "draft": "Borrador con IA",
+            "cancel": "Cancelar"
+        },
+        "sentPublic": "Respuesta publicada",
+        "sentPrivate": "Mensaje privado enviado. La conversación está en la bandeja.",
+        "actions": {
+            "reply": "Responder",
+            "private": "Mensaje privado",
+            "show": "Mostrar",
+            "hide": "Ocultar",
+            "done": "Listo",
+            "reopen": "Volver a abrir"
+        },
+        "shown": "El comentario se ve otra vez",
+        "hiddenDone": "Comentario oculto: los demás ya no lo ven",
+        "markedDone": "Comentario listo",
+        "reopened": "Comentario por atender otra vez",
+        "privateAuto": "Mensaje privado automático por «{{keyword}}»",
+        "privateBy": "{{name}} le escribió por privado",
+        "openChat": "Abrir el chat",
+        "privateExpired": "Ya no se puede mandar por privado: pasaron más de {{days}} días.",
+        "privateLeft_one": "Queda {{count}} día para mandarle un mensaje privado.",
+        "privateLeft_other": "Quedan {{count}} días para mandarle un mensaje privado."
+    }
+}

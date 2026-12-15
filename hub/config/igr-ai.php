@@ -353,6 +353,15 @@ $config['features'] += [
     'agent_trainer' => ['tier' => 'main', 'model' => 'claude-sonnet-5-5', 'effort' => 'low', 'max_tokens' => 3000],
 ];
 
+/*
+ * «Comentarios» (0.53.0, modulos.md M11): el borrador de la respuesta a un comentario de Instagram o Facebook, en público
+ * o por privado (`comment_reply`, económica; solo cuando alguien lo pide; cifras y enlaces solo los del comentario y la
+ * publicación).
+ */
+$config['features'] += [
+    'comment_reply' => ['tier' => 'fast', 'model' => $economy, 'effort' => 'low', 'max_tokens' => 400],
+];
+
 foreach (array_keys($config['features']) as $feature) {
     $env = strtoupper($feature);
     $config['overrides'][$feature] = ['model' => env("IGR_AI_MODEL_{$env}"), 'effort' => env("IGR_AI_EFFORT_{$env}")];

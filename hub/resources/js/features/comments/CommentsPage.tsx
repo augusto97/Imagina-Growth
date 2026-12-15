@@ -1,0 +1,378 @@
+import { Eye, EyeOff, Check, ExternalLink, Lock, MessageCircle, RotateCcw, Sparkles, Undo2 } from 'lucide-react';
+import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Link, useSearchParams } from 'react-router';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Callout } from '@/components/ui/callout';
+import { Card } from '@/components/ui/card';
+import { Chip, ChipGroup } from '@/components/ui/chip';
+import { Textarea } from '@/components/ui/input';
+import { LockedState } from '@/components/ui/locked-state';
+import { EmptyState, ErrorState, PageHeader } from '@/components/ui/misc';
+import { SegmentedControl } from '@/components/ui/segmented';
+import { Skeleton } from '@/components/ui/skeleton';
+import { useCan, useWorkspace } from '@/hooks/useWorkspace';
+import { formatRelative } from '@/lib/format';
+import { errorMessage } from '@/features/contacts/errors';
+import { ChannelIcon } from '@/features/inbox/ChannelIcon';
+import { toast } from '@/stores/toast';
+import { type CommentAccount, type SocialComment, useCommentAction, useCommentDraft, useComments, useSubscribeComments } from './api';
+import {
+    channelOf,
+    COMMENT_NETWORKS,
+    type CommentFilters,
+    openTotal,
+    parseAccount,
+    parseNetwork,
+    parseStatus,
+    pendingAccounts,
+    postExcerpt,
+    PRIVATE_MAX,
+    privateDaysLeft,
+    privateState,
+    REPLY_MAX,
+    STATUS_FILTERS,
+    textProblem,
+} from './logic';
+
+/**
+ * «Comentarios» (0.53.0, modulos.md M11): `comentarios?estado=&red=&cuenta=`. Los comentarios de las publicaciones de
+ * Instagram y Facebook (`GET inbox/comments`): contestar en público, ocultar, marcar listo y escribirle por privado a quien
+ * comentó (Meta deja un solo mensaje y hasta 7 días después), con un borrador de la IA si se quiere.
+ */
+export function CommentsPage() {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const [params, setParams] = useSearchParams();
+    const allowed = useCan('useInbox');
+    const filters: CommentFilters = { status: parseStatus(params.get('estado')), network: parseNetwork(params.get('red')), account: parseAccount(params.get('cuenta')) };
+    const list = useComments(workspace.id, filters, allowed);
+    const set = (next: Partial<CommentFilters>) => {
+        const merged = { ...filters, ...next };
+        const q = new URLSearchParams(params);
+        if (merged.status !== 'open') q.set('estado', merged.status);
+        else q.delete('estado');
+        if (merged.network) q.set('red', merged.network);
+        else q.delete('red');
+        if (merged.account) q.set('cuenta', merged.account);
+        else q.delete('cuenta');
+        setParams(q, { replace: true });
+    };
+
+    if (!allowed) {
+        return (
+            <div className="igr:space-y-5">
+                <PageHeader title={t('comments.title')} description={t('comments.description')} />
+                <LockedState title={t('comments.forbiddenTitle')} description={t('comments.forbidden')} />
+            </div>
+        );
+    }
+    const first = list.data?.pages[0];
+    const meta = first?.meta;
+    const rows = list.data?.pages.flatMap((p) => p.data) ?? [];
+    const accounts = meta?.accounts ?? [];
+
+    return (
+        <div className="igr:space-y-5">
+            <PageHeader
+                title={t('comments.title')}
+                description={t('comments.description')}
+                actions={
+                    <SegmentedControl
+                        size="sm"
+                        label={t('comments.statusLabel')}
+                        value={filters.status}
+                        onChange={(status) => set({ status })}
+                        options={STATUS_FILTERS.map((s) => ({
+                            value: s,
+                            label: s === 'open' && meta ? t('comments.status.openCount', { count: openTotal(meta.open) }) : t(`comments.status.${s}`),
+                        }))}
+                    />
+                }
+            />
+            {list.isError ? <ErrorState error={list.error} onRetry={() => void list.refetch()} /> : null}
+            {meta && accounts.length === 0 ? (
+                <EmptyState
+                    icon={MessageCircle}
+                    title={t('comments.noAccountsTitle')}
+                    description={t('comments.noAccounts')}
+                    action={
+                        <Button asChild>
+                            <Link to={`/w/${workspace.id}/conexiones?tarjeta=meta`}>{t('comments.connect')}</Link>
+                        </Button>
+                    }
+                />
+            ) : null}
+            {accounts.length > 0 ? <SetupNotice accounts={accounts} /> : null}
+            {accounts.length > 0 ? (
+                <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-3">
+                    <ChipGroup label={t('comments.networkLabel')} scroll>
+                        <Chip pressed={filters.network === null} onClick={() => set({ network: null })}>
+                            {t('comments.allNetworks')}
+                        </Chip>
+                        {COMMENT_NETWORKS.map((n) => (
+                            <Chip key={n} pressed={filters.network === n} count={meta?.open[n] ?? undefined} onClick={() => set({ network: n })}>
+                                {t(`comments.networks.${n}`)}
+                            </Chip>
+                        ))}
+                    </ChipGroup>
+                    {accounts.length > 1 ? (
+                        <select
+                            aria-label={t('comments.accountLabel')}
+                            className="igr:h-8 igr:rounded-md igr:border igr:bg-card igr:px-2 igr:text-[13px]"
+                            value={filters.account ?? ''}
+                            onChange={(e) => set({ account: e.target.value || null })}
+                        >
+                            <option value="">{t('comments.allAccounts')}</option>
+                            {accounts.map((a) => (
+                                <option key={a.id} value={a.id}>
+                                    {t(`comments.networks.${a.network}`)} · {a.name}
+                                </option>
+                            ))}
+                        </select>
+                    ) : null}
+                </div>
+            ) : null}
+            {list.isPending ? (
+                <div className="igr:space-y-3">
+                    <Skeleton className="igr:h-28" />
+                    <Skeleton className="igr:h-28" />
+                </div>
+            ) : null}
+            {meta && accounts.length > 0 && rows.length === 0 ? (
+                <EmptyState size="compact" icon={Check} title={t(`comments.empty.${filters.status}`)} description={t('comments.emptyHint')} />
+            ) : null}
+            <ul className="igr:space-y-3" data-testid="comments-list">
+                {rows.map((c) => (
+                    <li key={c.id}>
+                        <CommentCard comment={c} privateDays={meta?.private_days ?? 7} />
+                    </li>
+                ))}
+            </ul>
+            {list.hasNextPage ? (
+                <div className="igr:flex igr:justify-center">
+                    <Button variant="outline" disabled={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()}>
+                        {t('comments.more')}
+                    </Button>
+                </div>
+            ) : null}
+        </div>
+    );
+}
+
+/** Las cuentas conectadas antes de la 0.53.0: sus comentarios no llegan hasta activarlos. */
+function SetupNotice({ accounts }: { accounts: CommentAccount[] }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const canManage = useCan('manageWorkspace');
+    const subscribe = useSubscribeComments(workspace.id);
+    const pending = pendingAccounts(accounts);
+    if (pending.length === 0) return null;
+    return (
+        <Callout tone="warning" title={t('comments.setup.title')}>
+            <p>{t('comments.setup.body')}</p>
+            <ul className="igr:mt-2 igr:space-y-1.5">
+                {pending.map((a) => (
+                    <li key={a.id} className="igr:flex igr:flex-wrap igr:items-center igr:gap-2">
+                        <ChannelIcon channel={channelOf(a.network)} />
+                        <span className="igr:font-medium">{a.name}</span>
+                        {canManage ? (
+                            <Button
+                                size="sm"
+                                variant="outline"
+                                disabled={subscribe.isPending}
+                                onClick={() =>
+                                    subscribe.mutate(a.id, {
+                                        onSuccess: () => toast.success(t('comments.setup.done', { name: a.name })),
+                                        onError: (e) => toast.error(errorMessage(e, t)),
+                                    })
+                                }
+                            >
+                                {t('comments.setup.activate')}
+                            </Button>
+                        ) : (
+                            <span className="igr:text-muted-foreground">{t('comments.setup.askAdmin')}</span>
+                        )}
+                    </li>
+                ))}
+            </ul>
+        </Callout>
+    );
+}
+
+type Composer = 'public' | 'private' | null;
+
+function CommentCard({ comment, privateDays }: { comment: SocialComment; privateDays: number }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const canAi = useCan('useAi');
+    const action = useCommentAction(workspace.id);
+    const draft = useCommentDraft(workspace.id);
+    const [composer, setComposer] = useState<Composer>(null);
+    const [text, setText] = useState('');
+    const state = privateState(comment);
+    const max = composer === 'private' ? PRIVATE_MAX : REPLY_MAX;
+    const problem = textProblem(text, max);
+    const excerpt = postExcerpt(comment.post?.text);
+    const removed = comment.status === 'removed';
+    const open = (mode: Exclude<Composer, null>) => {
+        setComposer(mode);
+        setText('');
+    };
+    const run = (body: Parameters<typeof action.mutate>[0]['action'], done: string) =>
+        action.mutate(
+            { id: comment.id, action: body },
+            {
+                onSuccess: () => {
+                    toast.success(done);
+                    setComposer(null);
+                    setText('');
+                },
+                onError: (e) => toast.error(errorMessage(e, t)),
+            },
+        );
+    const ask = () => {
+        if (composer === null) return;
+        draft.mutate(
+            { id: comment.id, mode: composer },
+            { onSuccess: (r) => setText(r.text.slice(0, max)), onError: (e) => toast.error(errorMessage(e, t)) },
+        );
+    };
+
+    return (
+        <Card className="igr:space-y-3 igr:p-4" data-testid="comment-card">
+            <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2 igr:text-[13px]">
+                <ChannelIcon channel={channelOf(comment.network)} />
+                <span className="igr:font-semibold">{comment.author ?? t('comments.someone')}</span>
+                <span className="igr:text-muted-foreground">
+                    {comment.account ? t('comments.onAccount', { name: comment.account.name }) : null} · {formatRelative(comment.commented_at, workspace.locale)}
+                </span>
+                {comment.is_reply ? <Badge variant="secondary">{t('comments.badges.reply')}</Badge> : null}
+                {comment.hidden ? <Badge variant="secondary">{t('comments.badges.hidden')}</Badge> : null}
+                {comment.status === 'done' ? <Badge variant="secondary">{t('comments.badges.done')}</Badge> : null}
+                {removed ? <Badge variant="secondary">{t('comments.badges.removed')}</Badge> : null}
+            </div>
+            <p className="igr:text-[14px] igr:leading-relaxed igr:whitespace-pre-wrap">{comment.body ?? t('comments.noText')}</p>
+            {comment.post && (excerpt || comment.post.url) ? (
+                <div className="igr:flex igr:items-center igr:gap-2 igr:rounded-md igr:bg-muted/50 igr:p-2 igr:text-[12px] igr:text-muted-foreground">
+                    {comment.post.image ? <img src={comment.post.image} alt="" className="igr:size-9 igr:shrink-0 igr:rounded igr:object-cover" loading="lazy" referrerPolicy="no-referrer" /> : null}
+                    <span className="igr:min-w-0 igr:flex-1 igr:truncate">{excerpt ?? t('comments.post')}</span>
+                    {comment.post.url ? (
+                        <a href={comment.post.url} target="_blank" rel="noopener noreferrer nofollow" className="igr:inline-flex igr:items-center igr:gap-1 igr:font-medium igr:text-foreground igr:hover:underline">
+                            {t('comments.openPost')}
+                            <ExternalLink className="igr:size-3" aria-hidden />
+                        </a>
+                    ) : null}
+                </div>
+            ) : null}
+            {comment.reply ? (
+                <div className="igr:border-l-2 igr:border-primary/40 igr:pl-3 igr:text-[13px]">
+                    <p className="igr:text-muted-foreground">
+                        {comment.reply.from_network
+                            ? t('comments.repliedFromNetwork', { network: t(`comments.networks.${comment.network}`), when: formatRelative(comment.reply.at, workspace.locale) })
+                            : t('comments.repliedBy', { name: comment.reply.by ?? t('comments.team'), when: formatRelative(comment.reply.at, workspace.locale) })}
+                    </p>
+                    {comment.reply.body ? <p className="igr:whitespace-pre-wrap">{comment.reply.body}</p> : null}
+                </div>
+            ) : null}
+            <PrivateLine comment={comment} privateDays={privateDays} />
+
+            {composer !== null ? (
+                <div className="igr:space-y-2">
+                    <Textarea
+                        aria-label={t(composer === 'public' ? 'comments.compose.publicLabel' : 'comments.compose.privateLabel')}
+                        className="igr:min-h-20"
+                        maxLength={max}
+                        value={text}
+                        placeholder={t(composer === 'public' ? 'comments.compose.publicPlaceholder' : 'comments.compose.privatePlaceholder')}
+                        onChange={(e) => setText(e.target.value)}
+                    />
+                    <p className="igr:text-[12px] igr:text-muted-foreground">{t(composer === 'public' ? 'comments.compose.publicHint' : 'comments.compose.privateHint')}</p>
+                    <div className="igr:flex igr:flex-wrap igr:gap-2">
+                        <Button
+                            size="sm"
+                            disabled={problem !== null || action.isPending}
+                            onClick={() => run({ kind: composer === 'public' ? 'reply' : 'private', text: text.trim() }, t(composer === 'public' ? 'comments.sentPublic' : 'comments.sentPrivate'))}
+                        >
+                            {t(composer === 'public' ? 'comments.compose.sendPublic' : 'comments.compose.sendPrivate')}
+                        </Button>
+                        {canAi ? (
+                            <Button size="sm" variant="outline" disabled={draft.isPending} onClick={ask}>
+                                <Sparkles />
+                                {t('comments.compose.draft')}
+                            </Button>
+                        ) : null}
+                        <Button size="sm" variant="ghost" onClick={() => setComposer(null)}>
+                            {t('comments.compose.cancel')}
+                        </Button>
+                    </div>
+                </div>
+            ) : removed ? null : (
+                <div className="igr:flex igr:flex-wrap igr:gap-2">
+                    <Button size="sm" variant="outline" onClick={() => open('public')}>
+                        <MessageCircle />
+                        {t('comments.actions.reply')}
+                    </Button>
+                    {state === 'available' ? (
+                        <Button size="sm" variant="outline" onClick={() => open('private')}>
+                            <Lock />
+                            {t('comments.actions.private')}
+                        </Button>
+                    ) : null}
+                    <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={action.isPending}
+                        onClick={() => run({ kind: 'hide', hidden: !comment.hidden }, t(comment.hidden ? 'comments.shown' : 'comments.hiddenDone'))}
+                    >
+                        {comment.hidden ? <Eye /> : <EyeOff />}
+                        {t(comment.hidden ? 'comments.actions.show' : 'comments.actions.hide')}
+                    </Button>
+                    {comment.status === 'open' ? (
+                        <Button size="sm" variant="ghost" disabled={action.isPending} onClick={() => run({ kind: 'status', status: 'done' }, t('comments.markedDone'))}>
+                            <Check />
+                            {t('comments.actions.done')}
+                        </Button>
+                    ) : (
+                        <Button size="sm" variant="ghost" disabled={action.isPending} onClick={() => run({ kind: 'status', status: 'open' }, t('comments.reopened'))}>
+                            <RotateCcw />
+                            {t('comments.actions.reopen')}
+                        </Button>
+                    )}
+                </div>
+            )}
+        </Card>
+    );
+}
+
+/** El mensaje privado: enviado (con el chat), cuánto queda para mandarlo o que ya no se puede. */
+function PrivateLine({ comment, privateDays }: { comment: SocialComment; privateDays: number }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const state = privateState(comment);
+    if (comment.private !== null) {
+        const who = comment.private.keyword !== null ? t('comments.privateAuto', { keyword: comment.private.keyword }) : t('comments.privateBy', { name: comment.private.by ?? t('comments.team') });
+        return (
+            <p className="igr:flex igr:flex-wrap igr:items-center igr:gap-1.5 igr:text-[12px] igr:text-muted-foreground">
+                <Lock className="igr:size-3" aria-hidden />
+                {who} · {formatRelative(comment.private.at, workspace.locale)}
+                {comment.private.conversation_id ? (
+                    <Link to={`/w/${workspace.id}/bandeja/${comment.private.conversation_id}`} className="igr:font-medium igr:text-foreground igr:hover:underline">
+                        {t('comments.openChat')}
+                    </Link>
+                ) : null}
+            </p>
+        );
+    }
+    if (state === 'expired') {
+        return (
+            <p className="igr:flex igr:items-center igr:gap-1.5 igr:text-[12px] igr:text-muted-foreground">
+                <Undo2 className="igr:size-3" aria-hidden />
+                {t('comments.privateExpired', { days: privateDays })}
+            </p>
+        );
+    }
+    return <p className="igr:text-[12px] igr:text-muted-foreground">{t('comments.privateLeft', { count: privateDaysLeft(comment.commented_at, privateDays) })}</p>;
+}
+

@@ -321,6 +321,7 @@
             "message_complained": "Marcó un correo como spam",
             "message_unsubscribed": "Se dio de baja",
             "whatsapp_inbound": "Escribió por WhatsApp",
+            "social_inbound": "Escribió por Instagram o Messenger",
             "flow_entered": "Entró a una automatización",
             "flow_exited": "Salió de una automatización",
             "review_requested": "Se le pidió una reseña",

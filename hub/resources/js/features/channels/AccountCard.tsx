@@ -24,6 +24,8 @@ const ICONS = { email: Mail, whatsapp: MessageCircle, sms: Phone, messenger: Mes
 const WhatsAppProfileDialog = lazy(() => import('./dialogs/WhatsAppProfileDialog'));
 // Comentarios de Instagram y Facebook al chat (0.32.0, C12): también se descarga al abrirse.
 const CommentRepliesDialog = lazy(() => import('./dialogs/CommentRepliesDialog'));
+// Preguntas sugeridas de Messenger e Instagram (0.53.0): se descarga al abrirse.
+const IceBreakersDialog = lazy(() => import('./dialogs/IceBreakersDialog'));
 // Llamadas de WhatsApp (0.35.0): se descarga al abrirlo.
 const CallingDialog = lazy(() => import('./dialogs/CallingDialog'));
 
@@ -48,6 +50,7 @@ export function AccountCard({ account, onTest, onDns }: { account: ChannelAccoun
     const seen = webhookSeen(account);
     const [manual, setManual] = useState(false);
     const [comments, setComments] = useState(false);
+    const [breakers, setBreakers] = useState(false);
     const [calling, setCalling] = useState(false);
     const Icon = ICONS[account.channel];
     const fail = (error: unknown) => toast.error(t('channels.toast.updated'), isApiError(error) ? error.message : undefined);
@@ -122,6 +125,9 @@ export function AccountCard({ account, onTest, onDns }: { account: ChannelAccoun
                             ) : null}
                             {(account.provider === 'meta_messenger' || account.provider === 'meta_instagram') && canManage && (
                                 <DropdownMenuItem onSelect={() => setComments(true)}>{t('channels.actions.comments')}</DropdownMenuItem>
+                            )}
+                            {(account.provider === 'meta_messenger' || account.provider === 'meta_instagram') && canManage && account.status === 'active' && (
+                                <DropdownMenuItem onSelect={() => setBreakers(true)}>{t('channels.actions.iceBreakers')}</DropdownMenuItem>
                             )}
                             {canManage && account.status === 'active' && !account.is_default && !UNOFFICIAL_PROVIDERS.includes(account.provider) && (
                                 <DropdownMenuItem onSelect={() => update.mutate({ id: account.id, is_default: true }, { onSuccess: () => toast.success(t('channels.toast.updated')), onError: fail })}>
@@ -217,6 +223,11 @@ export function AccountCard({ account, onTest, onDns }: { account: ChannelAccoun
             {comments ? (
                 <Suspense fallback={null}>
                     <CommentRepliesDialog account={account} onClose={() => setComments(false)} />
+                </Suspense>
+            ) : null}
+            {breakers ? (
+                <Suspense fallback={null}>
+                    <IceBreakersDialog account={account} onClose={() => setBreakers(false)} />
                 </Suspense>
             ) : null}
             {calling ? (

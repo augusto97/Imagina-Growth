@@ -38,13 +38,14 @@ final class ConnectSocialAccount
         if ($existing !== null && ! ($connectionId !== null && $existing->workspace_id === $this->current->id())) {
             throw ValidationException::withMessages(['page_id' => __('Esa cuenta ya está conectada en Imagina Growth.')]);
         }
-        $subscribeError = $driver->subscribePage($config['page_id'], $config['page_access_token']);
+        // La página también manda sus comentarios (`feed`) para «Comentarios» (0.53.0); los de Instagram son de la app.
+        $subscribeError = $driver->subscribePage($config['page_id'], $config['page_access_token'], $driver->provider() === 'meta_messenger' ? ['feed'] : []);
         $attributes = [
             'workspace_id' => $this->current->id(),
             'channel' => $channel,
             'provider' => $driver->provider(),
             'display_name' => mb_substr($name ?? $info['name'], 0, 120),
-            'config' => $config + ['connected_via' => $via],
+            'config' => $config + ['connected_via' => $via] + ($subscribeError === null ? ['comments' => ['subscribed_at' => now()->toIso8601String()]] : []),
             'oauth_connection_id' => $connectionId,
             'external_id' => $info['external_id'],
             'identity' => $info['name'],

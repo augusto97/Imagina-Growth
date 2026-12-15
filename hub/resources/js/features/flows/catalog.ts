@@ -23,6 +23,7 @@ import {
     ListTodo,
     Sparkles,
     Sunrise,
+    Reply,
 } from 'lucide-react';
 import type { TFunction } from 'i18next';
 import { formatNumber } from '@/lib/format';
@@ -30,6 +31,9 @@ import { AI_REACTIVATE_DEFAULTS, aiReactivateSummary } from './builder/nodes/AiR
 import type { FlowOptions, GraphNode, Trigger } from './types';
 
 /* Catálogo de nodos de modulos.md M09 para el constructor. Las ramas y la validación son del servidor (NodeTypes). */
+
+/** Largo máximo de «Responder en el chat» (`ChatReplyHandler::TEXT_MAX`). */
+export const CHAT_REPLY_MAX = 1000;
 
 export type Category = 'trigger' | 'wait' | 'logic' | 'action' | 'control';
 
@@ -75,6 +79,7 @@ export const NODE_META: Record<string, NodeMeta> = {
     crm_task: { icon: ListTodo, category: 'action', branches: [null], defaults: () => ({ title: '', kind: 'task', due_in: { value: 1, unit: 'days' }, assign: 'lead_owner' }) },
     lead_followup: { icon: Sparkles, category: 'action', branches: [null, 'failed'], defaults: () => ({ channels: ['whatsapp', 'email'], step: 1 }) },
     ai_reactivate: { icon: Sunrise, category: 'action', branches: [null, 'failed'], defaults: AI_REACTIVATE_DEFAULTS },
+    chat_reply: { icon: Reply, category: 'action', branches: [null, 'failed'], defaults: () => ({ text: '' }) },
 };
 
 export const PALETTE: { category: Category; types: string[] }[] = [
@@ -82,7 +87,7 @@ export const PALETTE: { category: Category; types: string[] }[] = [
     { category: 'logic', types: ['condition', 'ab_split', 'channel_split'] },
     {
         category: 'action',
-        types: ['send_whatsapp', 'send_email', 'send_sms', 'lead_followup', 'ai_reactivate', 'coupon', 'tag', 'update_attribute', 'notify_team', 'webhook', 'give_points', 'give_wallet', 'assign_agent', 'lead_stage', 'crm_task'],
+        types: ['send_whatsapp', 'send_email', 'send_sms', 'chat_reply', 'lead_followup', 'ai_reactivate', 'coupon', 'tag', 'update_attribute', 'notify_team', 'webhook', 'give_points', 'give_wallet', 'assign_agent', 'lead_stage', 'crm_task'],
     },
     { category: 'control', types: ['exit'] },
 ];
@@ -213,6 +218,8 @@ export function summarize(t: TFunction, node: GraphNode, options: FlowOptions | 
         }
         case 'ai_reactivate':
             return aiReactivateSummary(t, c);
+        case 'chat_reply':
+            return s(c.text) || t('flows.summary.noReply');
         case 'exit':
             return t('flows.summary.exit');
         default:

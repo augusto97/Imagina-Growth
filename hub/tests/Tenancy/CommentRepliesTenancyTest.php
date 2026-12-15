@@ -48,10 +48,11 @@ it('responde solo con las reglas y el token de cada espacio de trabajo', functio
         'HTTP_X_HUB_SIGNATURE_256' => 'sha256='.hash_hmac('sha256', $body, 'meta-app-secret')], $body)->assertOk();
 
     // Un solo mensaje privado, con el token de A (después se pide el nombre del contacto nuevo, también con el de A).
-    $posts = Http::recorded(fn ($r) => $r->method() === 'POST' && str_ends_with((string) parse_url($r->url(), PHP_URL_PATH), '/messages'));
+    $posts = Http::recorded(fn ($r) => $r->method() === 'POST' && str_ends_with((string) parse_url($r->url(), PHP_URL_PATH), '/messages'))->values();
     expect($posts)->toHaveCount(1)->and($posts[0][0]->hasHeader('Authorization', 'Bearer token-a'))->toBeTrue()
         ->and($posts[0][0]['message']['text'])->toBe('Hola desde a');
-    Http::assertNotSent(fn ($r) => $r->hasHeader('Authorization', 'Bearer token-b'));
+    // B solo lee su propia publicación para «Comentarios» (0.53.0); nunca escribe con su token por la regla de A.
+    Http::assertNotSent(fn ($r) => $r->method() === 'POST' && $r->hasHeader('Authorization', 'Bearer token-b'));
     $count = fn (array $side) => app(CurrentWorkspace::class)->run($side['ws'], fn () => [
         Message::query()->count(), Conversation::query()->count(), ContactIdentity::query()->where('type', 'messenger_psid')->count(),
     ]);

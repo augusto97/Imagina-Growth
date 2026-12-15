@@ -65,7 +65,8 @@
             "conversation_trends": "Qué cambió esta semana en los chats",
             "inbox_rewrite": "«Mejorar» en el chat",
             "inbox_recap": "Resumen de chats largos",
-            "contact_fields": "Datos del contacto desde el chat"
+            "contact_fields": "Datos del contacto desde el chat",
+            "comment_reply": "Respuestas a comentarios"
         },
         "usage": {
             "title": "Uso de IA este mes",

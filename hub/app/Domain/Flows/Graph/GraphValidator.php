@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Domain\Flows\Graph;
 
+use App\Domain\Flows\Engine\Handlers\ChatReplyHandler;
 use App\Domain\Flows\Support\FlowDates;
 use App\Domain\Flows\Support\TemplateRef;
+use App\Domain\Inbox\Support\QuickReplyContent;
 use App\Domain\Segments\Definition\DefinitionValidator;
 use App\Domain\Segments\Definition\InvalidDefinition;
 use App\Domain\Services\Leads\Support\LeadDefaults;
@@ -198,8 +200,28 @@ final class GraphValidator
             NodeTypes::LEAD_STAGE => $this->leadStageConfig($id, $c, $workspaceId),
             NodeTypes::LEAD_FOLLOWUP => $this->followUpConfig($id, $c, $workspaceId),
             NodeTypes::AI_REACTIVATE => $this->reactivateConfig($id, $c, $workspaceId),
+            NodeTypes::CHAT_REPLY => $this->chatReplyConfig($id, $c),
             default => null,
         };
+    }
+
+    /**
+     * «Responder en el chat» (0.53.0): un texto de hasta `ChatReplyHandler::TEXT_MAX` con las variables de una respuesta rápida.
+     *
+     * @param  array<string, mixed>  $c
+     */
+    private function chatReplyConfig(string $id, array $c): void
+    {
+        $text = trim((string) ($c['text'] ?? ''));
+        if ($text === '' || mb_strlen($text) > ChatReplyHandler::TEXT_MAX) {
+            $this->add($id, __('Escribe la respuesta (máximo :max caracteres).', ['max' => ChatReplyHandler::TEXT_MAX]));
+
+            return;
+        }
+        $unknown = QuickReplyContent::unknown($text);
+        if ($unknown !== []) {
+            $this->add($id, __('La respuesta usa datos que no existen aquí: :vars.', ['vars' => implode(', ', $unknown)]));
+        }
     }
 
     /** @param array<string, mixed> $c */
