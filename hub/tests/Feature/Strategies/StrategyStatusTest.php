@@ -177,6 +177,37 @@ it('cada potencial dice lo que hace su estrategia: ninguno habla de anuncios fue
     }
 });
 
+it('en un negocio de servicios el potencial no dice «te compraron» (0.59.0)', function () {
+    $this->strategyWorld();
+    $this->travelTo(now()->setDate(2026, 12, 10));
+    $contact = fn (array $row) => tap(strtoupper((string) Str::ulid()), fn (string $id) => DB::table('contacts')->insert(['id' => $id, 'workspace_id' => $this->ws->id,
+        'created_at' => now(), 'updated_at' => now()] + $row));
+    $contact(['orders_count' => 1, 'first_order_at' => '2025-12-03 15:00:00', 'last_order_at' => now()->subDays(5)]);
+    foreach ([1, 2] as $i) {
+        DB::table('appointments')->insert(['id' => strtoupper((string) Str::ulid()), 'workspace_id' => $this->ws->id, 'contact_id' => $contact(['orders_count' => 0]),
+            'service_id' => strtoupper((string) Str::ulid()), 'status' => 'completed', 'starts_at' => now()->subDays(20 + $i), 'ends_at' => now()->subDays(20 + $i)->addHour(), 'created_at' => now(), 'updated_at' => now()]);
+    }
+    $potentials = fn () => $this->inWs(fn () => app(StrategyPotential::class)->forWorkspace($this->ws));
+
+    // Una tienda (o tienda y servicios) sigue con la versión general.
+    expect($potentials()['service_customers']['summary'])->toBe('3 clientes ya te compraron o se atendieron contigo: recuérdales su próximo control o mantenimiento.');
+
+    // Solo servicios: otra caché y los textos de servicios; los que no tienen versión propia, la general.
+    DB::table('workspace_onboarding')->updateOrInsert(['workspace_id' => $this->ws->id], ['business_type' => 'services', 'created_at' => now(), 'updated_at' => now()]);
+    $services = $potentials();
+    expect($services['service_customers']['summary'])->toBe('3 clientes ya se atendieron contigo: recuérdales su próximo control o mantenimiento.')
+        ->and($services['anniversaries']['summary'])->toBe('1 cliente cumple este mes un año más desde que te conoció.')
+        ->and($services['recent_customers']['summary'])->toBe('1 cliente te contrató en los últimos 30 días.')
+        ->and($services['customers']['summary'])->toBe('Tienes 1 cliente para tus anuncios.');
+
+    // Cada texto de servicios reemplaza uno general, con los mismos marcadores, y ninguno habla de comprar.
+    foreach ((array) __('strategies.potential_services') as $kind => $text) {
+        $params = ['count' => 2, 'value' => '$1', 'days' => 30];
+        expect(trans()->has('strategies.potential.'.$kind))->toBeTrue((string) $kind)
+            ->and(mb_strtolower(trans_choice('strategies.potential_services.'.$kind, 2, $params)))->not->toContain('compr', (string) $kind);
+    }
+});
+
 it('el resultado del mes sale de MoneyGenerated: el dinero de su flujo, sus metas y sus mensajes', function () {
     $this->strategyWorld();
     $this->actingAs($this->owner)->postJson($this->strategies('/abandoned_cart/activate'))->assertOk();

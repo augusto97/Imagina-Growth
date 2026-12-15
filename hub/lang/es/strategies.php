@@ -585,6 +585,19 @@ return [
         'visitors' => '{1} 1 persona visitó tu web en los últimos :days días.|[2,*] :count personas visitaron tu web en los últimos :days días.',
     ],
 
+    // Los mismos potenciales en la versión de un negocio que solo vende servicios (StrategyPotential): no se «compra»,
+    // se atiende o se contrata. Los que no están aquí usan la versión general.
+    'potential_services' => [
+        'service_customers' => '{1} 1 cliente ya se atendió contigo: recuérdale su próximo control o mantenimiento.|[2,*] :count clientes ya se atendieron contigo: recuérdales su próximo control o mantenimiento.',
+        'repeat_customers' => '{1} 1 cliente ya volvió a atenderse contigo.|[2,*] :count clientes ya volvieron a atenderse contigo.',
+        'one_time_buyers' => '{1} 1 cliente se atendió una vez y no ha vuelto después de :days días.|[2,*] :count clientes se atendieron una vez y no han vuelto después de :days días.',
+        'due_soon' => '{1} 1 cliente debería volver en los próximos :days días.|[2,*] :count clientes deberían volver en los próximos :days días.',
+        'at_risk' => '{1} 1 buen cliente dejó de venir; te ha pagado :value.|[2,*] :count buenos clientes dejaron de venir; te han pagado :value.',
+        'dormant' => '{1} 1 cliente lleva mucho tiempo sin volver.|[2,*] :count clientes llevan mucho tiempo sin volver.',
+        'anniversaries' => '{1} 1 cliente cumple este mes un año más desde que te conoció.|[2,*] :count clientes cumplen este mes un año más desde que te conocieron.',
+        'recent_customers' => '{1} 1 cliente te contrató en los últimos :days días.|[2,*] :count clientes te contrataron en los últimos :days días.',
+    ],
+
     'preview' => [
         'ai_message' => 'La IA escribe este mensaje para cada persona con sus datos reales: nunca inventa cifras ni ofrece descuentos que no diste.',
         'wa_template_needed' => 'Usará tu plantilla de WhatsApp aprobada por Meta.',

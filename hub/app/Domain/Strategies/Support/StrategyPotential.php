@@ -15,6 +15,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Lang;
 use Throwable;
 
 /**
@@ -23,12 +24,18 @@ use Throwable;
  * (`estimated` = casos × tasa × ticket, con las tasas conservadoras y editables de los hallazgos, Assumptions;
  * inteligencia.md §5.2: siempre con el supuesto a la vista y nunca como promesa). Todo en una pasada por espacio de
  * trabajo, en caché 10 minutos.
+ *
+ * Los textos siguen el tipo de negocio (0.59.0): uno que solo vende servicios lee «139 clientes ya se atendieron
+ * contigo» y no «ya te compraron» (`strategies.potential_services.*`, con la versión general cuando no hay una propia).
  */
 final class StrategyPotential
 {
     public const CACHE_SECONDS = 600;
 
     public const WINDOW_DAYS = 30;
+
+    /** Si los textos van en su versión de servicios (StrategyContext::speaksServices) mientras se calculan. */
+    private bool $services = false;
 
     public function __construct(private readonly Assumptions $assumptions, private readonly MetricQueryRunner $metrics) {}
 
@@ -37,8 +44,18 @@ final class StrategyPotential
      */
     public function forWorkspace(Workspace $workspace): array
     {
-        // No depende de lo que esté activo: solo de los datos, así que no lleva la versión de las estrategias.
-        return Cache::remember('ws:'.$workspace->id.':strategies:potential', self::CACHE_SECONDS, fn () => $this->compute($workspace));
+        // No depende de lo que esté activo: solo de los datos, así que no lleva la versión de las estrategias. Sí
+        // lleva el tipo de negocio, porque cambia los textos.
+        $services = StrategyContext::for($workspace)->speaksServices();
+
+        return Cache::remember('ws:'.$workspace->id.':strategies:potential'.($services ? ':services' : ''), self::CACHE_SECONDS, function () use ($workspace, $services): array {
+            $this->services = $services;
+            try {
+                return $this->compute($workspace);
+            } finally {
+                $this->services = false;
+            }
+        });
     }
 
     /** @return array<string, array{kind: string, count: int, value: string|null, estimated: string|null, rate: float|null, rate_key: string|null, window_days: int|null, summary: string, headline: string}|null> */
@@ -162,7 +179,8 @@ final class StrategyPotential
         $days = (int) ($extra['days'] ?? self::WINDOW_DAYS);
         $params = ['count' => Money::number($count), 'value' => $value !== null ? Money::format($value, $currency) : '', 'estimated' => $estimated !== null ? Money::format($estimated, $currency) : '',
             'rate' => $rate !== null ? Money::percent($rate, 0) : '', 'days' => $days] + $extra;
-        $headline = trans_choice('strategies.potential.'.$kind, $count, $params);
+        $key = $this->services && Lang::has('strategies.potential_services.'.$kind) ? 'strategies.potential_services.'.$kind : 'strategies.potential.'.$kind;
+        $headline = trans_choice($key, $count, $params);
         $summary = $estimated !== null ? $headline.' '.__('strategies.potential.estimate', $params) : $headline;
 
         return [
