@@ -162,7 +162,8 @@ final class ExportContactData
                 ->get(['created_at', 'status', 'page_url', 'claimed_at', 'consent_asked_at', 'consent_granted_at'])->map(fn ($r) => (array) $r)->all(),
             'appointments' => DB::table('appointments as a')->leftJoin('booking_services as s', 's.id', '=', 'a.service_id')
                 ->where('a.workspace_id', $workspace->id)->whereIn('a.contact_id', $ids)->orderBy('a.starts_at')
-                ->get(['s.name as service', 'a.starts_at', 'a.ends_at', 'a.status', 'a.channel', 'a.created_at'])->map(fn ($r) => (array) $r)->all(),
+                ->get(['s.name as service', 'a.starts_at', 'a.ends_at', 'a.status', 'a.channel', 'a.created_at', 'a.answers'])
+                ->map(fn ($r) => ['answers' => self::answers($r->answers)] + array_diff_key((array) $r, ['answers' => true]))->all(),
             'quotes' => DB::table('quotes as q')->leftJoin('quote_calculators as c', 'c.id', '=', 'q.calculator_id')
                 ->where('q.workspace_id', $workspace->id)->where(function ($w) use ($ids, $anonymous): void {
                     $w->whereIn('q.contact_id', $ids);
@@ -235,6 +236,23 @@ final class ExportContactData
         }
 
         return is_array($decoded) ? $decoded : null;
+    }
+
+    /**
+     * Las respuestas a las preguntas del servicio al agendar (0.59.0): «pregunta ⇒ respuesta».
+     *
+     * @return array<string, string>
+     */
+    private static function answers(mixed $raw): array
+    {
+        $out = [];
+        foreach (self::decrypted($raw) ?? [] as $row) {
+            if (is_array($row) && is_string($row['label'] ?? null) && is_string($row['value'] ?? null)) {
+                $out[$row['label']] = $row['value'];
+            }
+        }
+
+        return $out;
     }
 
     /** @return array<string, string> */

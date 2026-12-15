@@ -44,7 +44,8 @@ it('muestra los días y horarios libres en la hora del negocio', function () {
     $res = $this->get("{$this->base}/reservar")->assertOk(); // un solo servicio: va directo
     $res->assertSee('Valoración inicial')->assertSee('9:00 am')->assertSee('11:00 am')->assertSee('Horas de Bogotá')
         ->assertHeader('Cache-Control', 'no-store, private')->assertHeader('X-Robots-Tag', 'noindex');
-    expect(substr_count($res->getContent(), 'name="start"'))->toBe(9);
+    // Cada hora libre del día es un enlace que lleva a «Tus datos» (sin JavaScript también).
+    expect(substr_count($res->getContent(), 'data-slot'))->toBe(9);
 
     $this->get("{$this->base}/reservar/valoracion?dia=2026-12-01")->assertOk()->assertSee('Martes 1 de diciembre');
     $this->get("{$this->base}/reservar/no-existe")->assertNotFound();

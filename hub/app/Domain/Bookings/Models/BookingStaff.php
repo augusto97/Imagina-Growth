@@ -18,6 +18,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $name
  * @property string|null $email
  * @property string $timezone
+ * @property string|null $color color en el calendario del panel (#RRGGBB)
  * @property array<string, mixed>|null $calendar
  * @property bool $active
  */
@@ -29,7 +30,7 @@ class BookingStaff extends Model
 
     protected $table = 'booking_staff';
 
-    protected $fillable = ['workspace_id', 'user_id', 'name', 'email', 'timezone', 'calendar', 'active'];
+    protected $fillable = ['workspace_id', 'user_id', 'name', 'email', 'timezone', 'color', 'calendar', 'active'];
 
     protected $hidden = ['calendar', 'email'];
 

@@ -1,34 +1,43 @@
-{{-- Mejoras con JavaScript (la página funciona sin él): el resumen sigue la hora elegida, la persona cambia sin botón y el formulario no se envía dos veces. --}}
+{{-- Mejoras con JavaScript (la página funciona sin él): el mes y el día cambian sin recargar, la persona cambia sin botón, el formulario no se envía dos veces y cancelar pide confirmación. --}}
 <script>
     (function () {
-        var form = document.getElementById(@json($form));
-        var box = document.querySelector('[data-when-box]');
-        var text = document.querySelector('[data-when-text]');
         var errors = document.getElementById('form-errors');
         if (errors) { errors.focus(); }
         document.querySelectorAll('select[data-autosubmit]').forEach(function (s) {
             s.addEventListener('change', function () { s.form && s.form.submit(); });
         });
-        document.querySelectorAll('input[name=start]').forEach(function (r) {
-            r.addEventListener('change', function () {
-                if (text && r.dataset.when) { text.textContent = r.dataset.when; }
-                if (box) { box.classList.add('set'); }
-                document.querySelectorAll('[data-steps] li').forEach(function (li) {
-                    var n = Number(li.dataset.step);
-                    li.classList.toggle('done', n < 3);
-                    li.classList.toggle('now', n === 3);
-                    if (n === 3) { li.setAttribute('aria-current', 'step'); } else { li.removeAttribute('aria-current'); }
-                });
-            });
+        function swap(url, push) {
+            var box = document.querySelector('[data-picker]');
+            if (!box || !window.fetch || !window.DOMParser) { window.location.href = url; return; }
+            box.setAttribute('aria-busy', 'true');
+            fetch(url, { headers: { 'Accept': 'text/html' }, credentials: 'same-origin' }).then(function (r) {
+                if (!r.ok) { throw new Error(String(r.status)); }
+                return r.text();
+            }).then(function (html) {
+                var next = new DOMParser().parseFromString(html, 'text/html').querySelector('[data-picker]');
+                if (!next) { throw new Error('picker'); }
+                box.replaceWith(next);
+                if (push) { history.pushState({ picker: true }, '', url); }
+                var times = next.querySelector('#horarios');
+                if (times && url.indexOf('dia=') > -1) { times.focus({ preventScroll: window.innerWidth >= 980 }); if (window.innerWidth < 980) { times.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }
+            }).catch(function () { window.location.href = url; });
+        }
+        document.addEventListener('click', function (e) {
+            var a = e.target instanceof Element ? e.target.closest('a[data-nav]') : null;
+            if (!a || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) { return; }
+            e.preventDefault();
+            swap(a.href.split('#')[0], true);
         });
-        if (form) {
+        window.addEventListener('popstate', function () { if (document.querySelector('[data-picker]')) { swap(window.location.href, false); } });
+        document.querySelectorAll('form[data-once]').forEach(function (form) {
             form.addEventListener('submit', function (e) {
+                if (form.dataset.confirm && !window.confirm(form.dataset.confirm)) { e.preventDefault(); return; }
                 var b = form.querySelector('button[type=submit]');
                 if (!b) { return; }
                 if (b.dataset.sent) { e.preventDefault(); return; }
                 b.dataset.sent = '1';
-                b.textContent = @json($busy);
+                if (b.dataset.busy) { b.textContent = b.dataset.busy; }
             });
-        }
+        });
     })();
 </script>

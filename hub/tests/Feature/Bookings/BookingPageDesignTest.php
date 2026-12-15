@@ -43,17 +43,33 @@ it('pinta el color propio de la agenda; sin él, el azul de siempre; y el panel 
     $this->get("{$this->base}/reservar/valoracion")->assertOk()->assertSee('--accent: #FDE047', false)->assertSee('--accent-fg: #0f172a', false);
 });
 
-it('muestra los pasos y agrupa los horarios en mañana, tarde y noche, cada uno con su fecha completa', function () {
+it('muestra el calendario del mes y agrupa las horas del día en mañana, tarde y noche', function () {
     $html = $this->get("{$this->base}/reservar/valoracion")->assertOk()
-        ->assertSee('Día y hora')->assertSee('aria-current="step"', false)
+        ->assertSee('Elige el día y la hora')->assertSee('Noviembre de 2026')
         ->assertSee('Mañana')->assertSee('Tarde')->assertSee('Noche')
-        ->assertSee('Noviembre de 2026')
         ->assertSee('data-when="Lunes 30 de noviembre · 9:00 am"', false)
+        ->assertSee('aria-current="date"', false)
         ->getContent();
-    // Sin JavaScript todo sigue siendo enlaces y radios dentro del formulario.
-    expect($html)->toContain('name="start"')->toContain('form="booking-form"')->toContain('#horarios');
+    // Sin JavaScript todo son enlaces: el día abre sus horas y la hora lleva a «Tus datos».
+    expect($html)->toContain('mes=2026-11&amp;dia=2026-11-30#horarios')->toContain('hora=2026-11-30T14%3A00%3A00Z')
+        ->not->toContain('name="start"');
     expect(BookingPageController::period(11))->toBe('morning')->and(BookingPageController::period(12))->toBe('afternoon')
         ->and(BookingPageController::period(17))->toBe('afternoon')->and(BookingPageController::period(18))->toBe('evening');
+
+    // El mes siguiente se abre con su enlace; antes de este mes no se puede ir.
+    $this->get("{$this->base}/reservar/valoracion?mes=2026-12")->assertOk()->assertSee('Diciembre de 2026')
+        ->assertSee('Martes 1 de diciembre')->assertSee('aria-label="Mes anterior"', false);
+    $this->get("{$this->base}/reservar/valoracion?mes=2026-10")->assertOk()->assertSee('Noviembre de 2026');
+});
+
+it('con la hora elegida pide los datos, con el horario a la vista y un enlace para cambiarlo', function () {
+    $this->get("{$this->base}/reservar/valoracion?mes=2026-11&dia=2026-11-30&hora=2026-11-30T15:00:00Z")->assertOk()
+        ->assertSee('Tus datos')->assertSee('Lunes 30 de noviembre')->assertSee('10:00 am – 11:00 am')
+        ->assertSee('name="start" value="2026-11-30T15:00:00Z"', false)->assertSee('Cambiar')->assertSee('Agendar cita');
+
+    // Una hora que no está libre (domingo) vuelve al calendario con el aviso.
+    $this->get("{$this->base}/reservar/valoracion?hora=2026-12-06T15:00:00Z")->assertOk()
+        ->assertSee('Ese horario ya no está disponible')->assertDontSee('Agendar cita');
 });
 
 it('la confirmación trae Google Calendar, el .ics y el WhatsApp del negocio con la cita escrita', function () {

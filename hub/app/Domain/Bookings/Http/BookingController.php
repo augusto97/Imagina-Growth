@@ -11,6 +11,8 @@ use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Bookings\Models\BookingAvailability;
 use App\Domain\Bookings\Models\BookingService;
 use App\Domain\Bookings\Models\BookingStaff;
+use App\Domain\Bookings\Support\BookingImages;
+use App\Domain\Bookings\Support\BookingPagePreview;
 use App\Domain\Bookings\Support\BookingSettings;
 use App\Domain\Bookings\Support\SlotFinder;
 use App\Domain\Bookings\Support\SlotTaken;
@@ -18,6 +20,7 @@ use App\Domain\Connections\Support\ConnectionError;
 use App\Domain\Contacts\Http\ContactAccess;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
+use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Ids\PrefixedId;
 use App\Support\Tenancy\CurrentWorkspace;
 use BaconQrCode\Renderer\Image\SvgImageBackEnd;
@@ -50,10 +53,12 @@ final class BookingController
 
         return response()->json([
             'settings' => BookingSettings::for($ws),
+            'images' => self::images($ws),
+            'images_supported' => BookingImages::supported(),
             'page_url' => BookingSettings::pageUrl($ws),
             'page_qr' => self::qr(BookingSettings::pageUrl($ws)),
             // La misma página servida por el hub, para la vista previa del panel (un dominio propio no se deja enmarcar aquí).
-            'preview_url' => rtrim((string) config('app.url'), '/').'/p/'.BookingSettings::publicKey($ws).'/reservar',
+            'preview_url' => self::previewUrl($ws),
             'google_configured' => GoogleCalendar::configured(),
             'can_manage' => Gate::allows('ws.manageServices'),
             'timezone' => $ws->timezone,
@@ -71,19 +76,62 @@ final class BookingController
     public function settings(Request $request): JsonResponse
     {
         Gate::authorize('ws.manageServices');
-        $data = $request->validate([
-            'enabled' => ['sometimes', 'boolean'], 'page_title' => ['sometimes', 'nullable', 'string', 'max:120'],
-            'intro' => ['sometimes', 'nullable', 'string', 'max:600'], 'ask_email' => ['sometimes', 'boolean'], 'require_email' => ['sometimes', 'boolean'],
-            'color' => ['sometimes', 'nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
-            'consent_channels' => ['sometimes', 'array'], 'consent_channels.*' => ['in:email,whatsapp,sms'],
-            'whatsapp_templates' => ['sometimes', 'array'], 'whatsapp_templates.*' => ['nullable', 'string', 'max:40'],
-            'auto_no_show' => ['sometimes', 'boolean'], 'reminder_hours' => ['sometimes', 'array', 'max:3'], 'reminder_hours.*' => ['integer', 'min:1', 'max:72'],
-        ]);
+        $data = $request->validate(BookingSettings::rules());
         $ws = $this->current->get();
         BookingSettings::save($ws, $data);
         $this->audit->handle('bookings.settings_updated', null, ['fields' => array_keys($data)], $ws->id);
 
-        return response()->json(['settings' => BookingSettings::for($ws->refresh())]);
+        return response()->json(['settings' => BookingSettings::for($ws->refresh()), 'images' => self::images($ws)]);
+    }
+
+    /**
+     * POST bookings/page-preview — la vista previa en vivo con los ajustes sin guardar (30 minutos). Devuelve la
+     * dirección de la página servida por el hub con `?vista={token}`: ahí no se agenda nada.
+     */
+    public function pagePreview(Request $request): JsonResponse
+    {
+        Gate::authorize('ws.manageServices');
+        $data = $request->validate(BookingSettings::rules());
+        $ws = $this->current->get();
+        $token = BookingPagePreview::put($ws, array_replace(BookingSettings::for($ws), $data));
+
+        return response()->json(['token' => $token, 'url' => self::previewUrl($ws).'?vista='.$token]);
+    }
+
+    /** POST bookings/page/images {kind: logo|cover, file} — el logo o la portada de la página de reservas */
+    public function uploadImage(Request $request, BookingImages $images): JsonResponse
+    {
+        Gate::authorize('ws.manageServices');
+        $data = $request->validate([
+            'kind' => ['required', Rule::in(BookingImages::KINDS)],
+            'file' => ['required', 'file', 'max:'.(int) config('igr-capture.images.max_kb', 5120)],
+        ]);
+        $ws = $this->current->get();
+        $kind = (string) $data['kind'];
+        try {
+            $name = $images->store($ws, $request->file('file'), $kind);
+        } catch (InvalidArgumentException $e) {
+            throw ValidationException::withMessages(['file' => $e->getMessage()]);
+        }
+        $old = BookingSettings::for($ws)[$kind] ?? null;
+        $images->delete($ws, is_string($old) ? $old : null);
+        BookingSettings::save($ws, [$kind => $name]);
+        $this->audit->handle('bookings.image_uploaded', null, ['kind' => $kind], $ws->id);
+
+        return response()->json(['settings' => BookingSettings::for($ws->refresh()), 'images' => self::images($ws)]);
+    }
+
+    /** DELETE bookings/page/images/{kind} */
+    public function deleteImage(string $kind, BookingImages $images): JsonResponse
+    {
+        Gate::authorize('ws.manageServices');
+        abort_unless(in_array($kind, BookingImages::KINDS, true), 404);
+        $ws = $this->current->get();
+        $old = BookingSettings::for($ws)[$kind] ?? null;
+        $images->delete($ws, is_string($old) ? $old : null);
+        BookingSettings::save($ws, [$kind => null]);
+
+        return response()->json(['settings' => BookingSettings::for($ws->refresh()), 'images' => self::images($ws)]);
     }
 
     /** POST bookings/services · PATCH bookings/services/{service} */
@@ -94,12 +142,26 @@ final class BookingController
         $data = $request->validate([
             'name' => [$model->exists ? 'sometimes' : 'required', 'string', 'max:160'],
             'description' => ['sometimes', 'nullable', 'string', 'max:2000'],
-            'duration_min' => ['sometimes', 'integer', 'min:5', 'max:600'], 'buffer_min' => ['sometimes', 'integer', 'min:0', 'max:240'],
+            'duration_min' => ['sometimes', 'integer', 'min:5', 'max:600'], 'buffer_min' => ['sometimes', 'integer', 'min:0', 'max:'.SlotFinder::MAX_BUFFER],
+            'buffer_before_min' => ['sometimes', 'integer', 'min:0', 'max:'.SlotFinder::MAX_BUFFER],
             'price' => ['sometimes', 'nullable', 'numeric', 'min:0', 'max:999999999'], 'location' => ['sometimes', Rule::in(BookingService::LOCATIONS)],
+            'location_detail' => ['sometimes', 'nullable', 'string', 'max:500'], 'color' => ['sometimes', 'nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
             'staff_ids' => ['sometimes', 'array'], 'staff_ids.*' => ['string'],
             'min_notice_hours' => ['sometimes', 'integer', 'min:0', 'max:720'], 'max_days_ahead' => ['sometimes', 'integer', 'min:1', 'max:365'],
+            'slot_interval_min' => ['sometimes', 'nullable', 'integer', Rule::in(BookingService::INTERVALS)],
+            'max_per_day' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:200'],
+            'questions' => ['sometimes', 'nullable', 'array', 'max:10'], 'questions.*.id' => ['nullable', 'string', 'max:16'],
+            'questions.*.label' => ['required', 'string', 'max:160'], 'questions.*.type' => ['required', Rule::in(BookingService::QUESTION_TYPES)],
+            'questions.*.required' => ['sometimes', 'boolean'], 'questions.*.options' => ['sometimes', 'array', 'max:12'],
+            'questions.*.options.*' => ['nullable', 'string', 'max:80'],
             'active' => ['sometimes', 'boolean'],
         ]);
+        if (array_key_exists('questions', $data)) {
+            $data['questions'] = self::questions((array) ($data['questions'] ?? []));
+        }
+        if (array_key_exists('location_detail', $data)) {
+            $data['location_detail'] = trim((string) $data['location_detail']) ?: null;
+        }
         if (array_key_exists('staff_ids', $data)) {
             $data['staff_ids'] = array_values(array_filter(array_map(fn ($id) => BookingStaff::findByPublicId((string) $id)?->id, (array) $data['staff_ids'])));
         }
@@ -141,6 +203,7 @@ final class BookingController
         $data = $request->validate([
             'name' => [$model->exists ? 'sometimes' : 'required', 'string', 'max:120'],
             'email' => ['sometimes', 'nullable', 'email', 'max:255'], 'timezone' => ['sometimes', 'timezone:all'],
+            'color' => ['sometimes', 'nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
             'user_id' => ['sometimes', 'nullable', 'string', 'max:40'], 'active' => ['sometimes', 'boolean'],
         ]);
         if (array_key_exists('user_id', $data) && $data['user_id'] !== null) {
@@ -272,6 +335,27 @@ final class BookingController
         return response()->json(['data' => $rows->map(fn (Appointment $a) => self::appointment($a, $contacts->get($a->contact_id), $services->get($a->service_id)))->values()]);
     }
 
+    /**
+     * GET bookings/appointments/{appointment} — el detalle para el panel lateral: lo de la lista más la nota interna,
+     * las respuestas a las preguntas del servicio, cuándo y por dónde se agendó y el enlace que recibió la persona.
+     */
+    public function showAppointment(string $appointment): JsonResponse
+    {
+        Gate::authorize('ws.useLeads');
+        $model = Appointment::findByPublicId($appointment) ?? abort(404);
+        $this->guardContact($model);
+        $ws = $this->current->get();
+        $service = BookingService::query()->find($model->service_id);
+
+        return response()->json(self::appointment($model, Contact::query()->find($model->contact_id), $service) + [
+            'notes' => $model->notes,
+            'answers' => array_values(array_map(fn ($a) => ['label' => (string) ($a['label'] ?? ''), 'value' => (string) ($a['value'] ?? '')], (array) ($model->answers ?? []))),
+            'created_at' => $model->created_at?->toIso8601ZuluString(),
+            'location_detail' => $service?->locationDetail(),
+            'manage_url' => $model->manage_token !== null ? BookingSettings::manageUrl($ws, $model->manage_token) : null,
+        ]);
+    }
+
     /** POST bookings/appointments {contact_id, service_id, start, staff_id?, notes?} — cita agendada desde el panel */
     public function book(Request $request, BookAppointment $book): JsonResponse
     {
@@ -296,12 +380,7 @@ final class BookingController
     {
         Gate::authorize('ws.useLeads');
         $model = Appointment::findByPublicId($appointment) ?? abort(404);
-        // Quien no ve todos los contactos solo mueve las citas de las personas que ve (las mismas de la agenda, 0.42.0).
-        if (! Gate::allows('ws.viewAllContacts')) {
-            $visible = Contact::query()->whereKey($model->contact_id);
-            ContactAccess::scope($visible);
-            abort_unless($visible->exists(), 404);
-        }
+        $this->guardContact($model);
         $ws = $this->current->get();
         try {
             match ($action) {
@@ -347,6 +426,59 @@ final class BookingController
         ]);
     }
 
+    /** Quien no ve todos los contactos solo ve y mueve las citas de las personas que ve (las mismas de la agenda, 0.42.0). */
+    private function guardContact(Appointment $model): void
+    {
+        if (! Gate::allows('ws.viewAllContacts')) {
+            $visible = Contact::query()->whereKey($model->contact_id);
+            ContactAccess::scope($visible);
+            abort_unless($visible->exists(), 404);
+        }
+    }
+
+    /** La página servida por el hub (la vista previa del panel: un dominio propio no se deja enmarcar aquí). */
+    private static function previewUrl(Workspace $ws): string
+    {
+        return rtrim((string) config('app.url'), '/').'/p/'.BookingSettings::publicKey($ws).'/reservar';
+    }
+
+    /** @return array{logo: string|null, cover: string|null} */
+    private static function images(Workspace $ws): array
+    {
+        $settings = BookingSettings::for($ws);
+
+        return ['logo' => BookingImages::url($ws, $settings['logo']), 'cover' => BookingImages::url($ws, $settings['cover'])];
+    }
+
+    /**
+     * Las preguntas propias de un servicio, limpias y con un ID estable (`q` + letras): el ID amarra la respuesta.
+     *
+     * @param  array<int, mixed>  $rows
+     * @return list<array{id: string, label: string, type: string, required: bool, options: list<string>}>
+     */
+    public static function questions(array $rows): array
+    {
+        $out = [];
+        $seen = [];
+        foreach ($rows as $row) {
+            if (! is_array($row)) {
+                continue;
+            }
+            $id = is_string($row['id'] ?? null) && preg_match('/^q[a-z0-9]{3,12}$/', $row['id']) === 1 && ! isset($seen[$row['id']])
+                ? $row['id'] : 'q'.Str::lower(Str::random(8));
+            $seen[$id] = true;
+            $type = in_array($row['type'] ?? '', BookingService::QUESTION_TYPES, true) ? (string) $row['type'] : 'text';
+            $options = array_values(array_unique(array_filter(array_map(fn ($o) => trim((string) $o), (array) ($row['options'] ?? [])), fn ($o) => $o !== '')));
+            if ($type === 'select' && $options === []) {
+                throw ValidationException::withMessages(['questions' => __('Una pregunta de opciones necesita al menos una opción.')]);
+            }
+            $out[] = ['id' => $id, 'label' => trim((string) ($row['label'] ?? '')), 'type' => $type, 'required' => (bool) ($row['required'] ?? false),
+                'options' => $type === 'select' ? $options : []];
+        }
+
+        return $out;
+    }
+
     /** QR del enlace de la página de reservas, para imprimir o compartir (data URI SVG). */
     private static function qr(string $url): string
     {
@@ -361,7 +493,10 @@ final class BookingController
         return [
             'id' => $s->publicId(), 'name' => $s->name, 'slug' => $s->slug, 'description' => $s->description,
             'duration_min' => $s->duration_min, 'buffer_min' => $s->buffer_min, 'price' => $s->price !== null ? (string) $s->price : null,
-            'location' => $s->location, 'staff_ids' => array_map(fn ($id) => PrefixedId::encode('sf', (string) $id), array_values((array) $s->staff_ids)),
+            'location' => $s->location, 'location_detail' => $s->location_detail, 'color' => $s->color,
+            'buffer_before_min' => $s->before(), 'slot_interval_min' => $s->slot_interval_min, 'max_per_day' => $s->max_per_day,
+            'questions' => $s->questionList(),
+            'staff_ids' => array_map(fn ($id) => PrefixedId::encode('sf', (string) $id), array_values((array) $s->staff_ids)),
             'min_notice_hours' => $s->min_notice_hours, 'max_days_ahead' => $s->max_days_ahead, 'active' => $s->active,
         ];
     }
@@ -370,7 +505,7 @@ final class BookingController
     public static function staff(BookingStaff $s): array
     {
         return [
-            'id' => $s->publicId(), 'name' => $s->name, 'email' => ContactAccess::email($s->email), 'timezone' => $s->timezone,
+            'id' => $s->publicId(), 'name' => $s->name, 'email' => ContactAccess::email($s->email), 'timezone' => $s->timezone, 'color' => $s->color,
             'user_id' => $s->user_id !== null ? PrefixedId::encode('usr', $s->user_id) : null, 'active' => $s->active,
             'calendar_connected' => $s->calendarConnected(),
         ];
@@ -382,7 +517,7 @@ final class BookingController
         return [
             'id' => $a->publicId(), 'status' => $a->status, 'channel' => $a->channel,
             'starts_at' => $a->starts_at->toIso8601ZuluString(), 'ends_at' => $a->ends_at->toIso8601ZuluString(),
-            'service' => $service !== null ? ['id' => $service->publicId(), 'name' => $service->name, 'location' => $service->location] : null,
+            'service' => $service !== null ? ['id' => $service->publicId(), 'name' => $service->name, 'location' => $service->location, 'color' => $service->color] : null,
             'staff_id' => $a->staff_id !== null ? PrefixedId::encode('sf', $a->staff_id) : null,
             'contact' => $contact !== null ? [
                 'id' => $contact->publicId(), 'name' => trim($contact->first_name.' '.$contact->last_name) ?: null,
