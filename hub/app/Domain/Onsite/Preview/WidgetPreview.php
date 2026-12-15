@@ -32,6 +32,9 @@ final class WidgetPreview
     /** Código de referido de ejemplo: la bienvenida de referido solo sale con uno (staticMatch). */
     public const SAMPLE_REFERRAL = 'ANA123';
 
+    /** El número de ejemplo del botón de WhatsApp que todavía no tiene el suyo (0.59.0): solo para pintarlo. */
+    public const SAMPLE_WA_NUMBER = '573000000000';
+
     /** Lo que tarda el envío de ejemplo: se alcanza a ver el «enviando». */
     public const SUBMIT_DELAY_MS = 450;
 
@@ -46,6 +49,17 @@ final class WidgetPreview
         $site = $this->site($widget);
         $product = $this->sampleProduct($workspace, $site);
         $entry = $this->config->entry($workspace, $widget);
+        if ($widget->kind === 'wa_widget') {
+            // El botón de WhatsApp sin número todavía (uno nuevo) no se pintaba: en la vista previa va con uno de ejemplo
+            // (el clic no abre nada, lo explica `labels.waEmpty`), y aparece enseguida aunque se pida esperar (0.59.0).
+            if (strlen((string) ($entry['wa']['number'] ?? '')) < 8) {
+                $entry['wa']['number'] = self::SAMPLE_WA_NUMBER;
+            }
+            unset($entry['design']['appear']);
+            foreach ($entry['variants'] as $i => $v) {
+                unset($entry['variants'][$i]['design']['appear']);
+            }
+        }
         $nonce = Str::random(24);
         $brand = BrandKit::color($workspace);
 

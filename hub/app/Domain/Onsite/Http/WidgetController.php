@@ -16,6 +16,7 @@ use App\Domain\Onsite\Models\OnsiteWidget;
 use App\Domain\Onsite\Models\Quiz;
 use App\Domain\Onsite\Models\WidgetCapture;
 use App\Domain\Onsite\Queries\WidgetStats;
+use App\Domain\Onsite\Support\LauncherStyle;
 use App\Domain\Onsite\Support\WidgetImages;
 use App\Domain\Onsite\Support\WidgetSchema;
 use App\Domain\Onsite\Support\WidgetTemplates;
@@ -113,6 +114,13 @@ final class WidgetController
                 'media_plugin' => PluginRelease::WEB_CHAT_MEDIA,
                 'no_media_sites' => self::chatSites($connected, fn (?string $v) => ! PluginRelease::older($v, PluginRelease::WEB_CHAT_REDESIGN)
                     && PluginRelease::older($v, PluginRelease::WEB_CHAT_MEDIA)),
+                // 0.59.0 (chat-web.md §8): los sitios que todavía no aplican el diseño a la medida (lo ven como antes).
+                'style_plugin' => PluginRelease::WEB_CHAT_STYLE,
+                'old_style_sites' => self::chatSites($connected, fn (?string $v) => ! PluginRelease::older($v, PluginRelease::WEB_CHAT_MEDIA)
+                    && PluginRelease::older($v, PluginRelease::WEB_CHAT_STYLE)),
+                'icons' => array_keys(LauncherStyle::ICONS),
+                'icon_paths' => LauncherStyle::ICONS,
+                'fonts' => LauncherStyle::FONTS,
             ],
             // Widgets de la tienda (0.26.1): con un plugin anterior al 0.1.9 el clic en un elemento no abre nada, la barra
             // de arriba tapa el encabezado y la ruleta no usa el color de la marca.
@@ -164,6 +172,10 @@ final class WidgetController
                 'whatsapp_color' => BrandKit::WHATSAPP_GREEN,
                 'plugin' => PluginRelease::STORE_WIDGETS_V2,
                 'old_sites' => self::chatSites($connected, fn (?string $v) => PluginRelease::older($v, PluginRelease::STORE_WIDGETS_V2)),
+                // 0.59.0: la forma, el tamaño, la sombra, la animación y cuándo aparece llegan con el plugin 0.1.21.
+                'style_plugin' => PluginRelease::WEB_CHAT_STYLE,
+                'old_style_sites' => self::chatSites($connected, fn (?string $v) => ! PluginRelease::older($v, PluginRelease::STORE_WIDGETS_V2)
+                    && PluginRelease::older($v, PluginRelease::WEB_CHAT_STYLE)),
             ],
         ]);
     }

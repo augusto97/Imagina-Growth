@@ -221,7 +221,7 @@ export function chatSettings(content: WidgetContent, design: WidgetDesign, defau
         shade: chatShade(color, fg === '#ffffff' ? -0.25 : 0.25),
         position: design.position === 'left' ? 'left' : 'right',
         mode: design.mode === 'dark' || design.mode === 'auto' ? design.mode : 'light',
-        launcher: design.launcher === 'label' ? 'label' : 'icon',
+        launcher: design.launcher === 'label' || design.launcher === 'rounded' ? design.launcher : 'icon',
         launcherText: content.launcher_text ?? defaults.launcherText,
         avatar: chatAvatar(design.avatar_url),
         offsetBottom: chatOffset(design.offset_bottom),

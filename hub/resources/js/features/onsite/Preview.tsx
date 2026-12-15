@@ -15,11 +15,12 @@ import type { ConsentChannel, CouponConfig, OnsiteOptions, Quiz, WidgetContent, 
 export type PreviewDevice = 'desktop' | 'mobile';
 /**
  * Los momentos del chat de la web (0.26.0): el inicio (se puede escribir), una conversación de ejemplo, el paso a tu
- * equipo, al terminar (la calificación) y solo la burbuja (con la apertura cuando duda).
+ * equipo, al terminar (la calificación) y solo la burbuja (con la apertura cuando duda). Desde la 0.59.0, el inicio fuera
+ * de horario (si el chat dice «en línea» según el horario).
  */
-export type PreviewState = 'chat_home' | 'chat_conversation' | 'chat_person' | 'chat_rating' | 'chat_closed';
+export type PreviewState = 'chat_home' | 'chat_conversation' | 'chat_person' | 'chat_rating' | 'chat_closed' | 'chat_away';
 
-export const CHAT_STATES: PreviewState[] = ['chat_home', 'chat_conversation', 'chat_person', 'chat_rating', 'chat_closed'];
+export const CHAT_STATES: PreviewState[] = ['chat_home', 'chat_away', 'chat_conversation', 'chat_person', 'chat_rating', 'chat_closed'];
 
 const CHAT_MOMENT: Record<PreviewState, ChatMoment> = {
     chat_home: 'home',
@@ -27,6 +28,7 @@ const CHAT_MOMENT: Record<PreviewState, ChatMoment> = {
     chat_person: 'person',
     chat_rating: 'rating',
     chat_closed: 'closed',
+    chat_away: 'home',
 };
 
 export interface PreviewProps {
@@ -78,6 +80,8 @@ export function Preview(props: PreviewProps) {
                 design={props.design}
                 mobile={mobile}
                 moment={CHAT_MOMENT[props.state]}
+                away={props.state === 'chat_away'}
+                hours={props.options?.wa_button}
                 agentName={props.chat?.agentName ?? t('onsite.preview.chat.title')}
                 live={props.chat?.live ?? false}
             />

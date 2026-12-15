@@ -6,8 +6,10 @@ import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { tightCurrency } from '@/lib/format';
 import { type ChatTryMessage, useChatTry } from './api';
 import { useAudience } from './audience';
+import { chatOfflineText, chatVars, LAUNCHER_ICONS, launcherSettings } from './launcher';
 import { type ChatSettings, chatInitial, chatProactive, chatSettings } from './model';
-import type { WidgetContent, WidgetDesign } from './types';
+import type { OnsiteOptions, WidgetContent, WidgetDesign } from './types';
+import { shortHour, waHours } from './waButton';
 
 /*
  * La vista previa del chat de la web (0.26.0, docs/diseno/chat-web.md §7): la misma forma, los mismos colores y los
@@ -15,6 +17,9 @@ import type { WidgetContent, WidgetDesign } from './types';
  * conversación con tarjetas y opciones, el paso a tu equipo con la tarjeta para dejar el WhatsApp o el correo, la
  * calificación al terminar y la vista previa sobre la burbuja). En el inicio se puede escribir: la respuesta es la de tu
  * agente de verdad (el borrador, con el canal web), como en «Pruébalo».
+ *
+ * Desde la 0.59.0 (§8) lleva también el botón y la ventana a la medida con las mismas variables CSS que publica el hub
+ * (`chatVars`), a escala del marco: el botón, la ventana y la separación se ven un poco más chicos que en el sitio.
  */
 
 export type ChatMoment = 'home' | 'conversation' | 'person' | 'rating' | 'closed';
@@ -28,37 +33,41 @@ interface Props {
     agentName: string;
     /** Escribirle a tu agente desde la vista previa (solo en el editor). */
     live?: boolean;
+    /** El inicio fuera de horario (0.59.0, «en línea» según el horario) con el horario del negocio. */
+    away?: boolean;
+    hours?: OnsiteOptions['wa_button'];
 }
 
 type Line = { id: number; from: 'visitor' | 'agent'; text: string } | { id: number; from: 'note'; text: string };
 
 /** Lo que el chat del sitio pinta, con los colores del widget (variables del envoltorio, como en el navegador). */
 const CSS = `
-.wcp{position:absolute;inset:0;pointer-events:none;font-size:14px;line-height:1.45;--bg:#fff;--in:#f0f0f3;--tx:#18181b;--mt:#5d5f6b;--bd:#e5e5ea;--ib:#8a8c97;color:var(--tx)}
+.wcp{position:absolute;inset:0;pointer-events:none;font-size:14px;line-height:1.45;--bg:#fff;--in:#f0f0f3;--tx:#18181b;--mt:#5d5f6b;--bd:#e5e5ea;--ib:#8a8c97;color:var(--tx);font-family:var(--ff,inherit)}
 .wcp.dk{--bg:#1c1c21;--in:#2a2a31;--tx:#f4f4f5;--mt:#a7a7b1;--bd:#34343c;--ib:#74747e}
 @media (prefers-color-scheme:dark){.wcp.au{--bg:#1c1c21;--in:#2a2a31;--tx:#f4f4f5;--mt:#a7a7b1;--bd:#34343c;--ib:#74747e}}
 .wcp *{box-sizing:border-box}
 .wcp button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer}
-.wcp .b{position:absolute;bottom:var(--ob);right:var(--os);pointer-events:auto;display:flex;align-items:center;gap:8px;height:56px;min-width:56px;padding:0 18px 0 14px;border-radius:28px;background:var(--c);color:var(--f);font-weight:600;font-size:14px;box-shadow:0 10px 28px rgba(0,0,0,.22),0 2px 6px rgba(0,0,0,.12)}
-.wcp .b svg{width:26px;height:26px;flex:none}.wcp .b.i,.wcp.on .b{width:56px;padding:0;justify-content:center}
+.wcp .b{position:absolute;bottom:var(--ob);right:var(--os);pointer-events:auto;display:flex;align-items:center;gap:8px;height:var(--bs,56px);min-width:var(--bs,56px);padding:0 18px 0 14px;border-radius:var(--br,999px);background:var(--lb,var(--c));color:var(--lf,var(--f));font-weight:600;font-size:14px;box-shadow:var(--sh,0 10px 28px rgba(0,0,0,.22),0 2px 6px rgba(0,0,0,.12))}
+.wcp .b svg{width:calc(var(--bs,56px)*.467);height:calc(var(--bs,56px)*.467);flex:none}.wcp .b.i,.wcp.on .b{width:var(--bs,56px);padding:0;justify-content:center}
+.wcp .b img{flex:none;width:34px;height:34px;border-radius:50%;object-fit:cover}.wcp .b.i img{width:100%;height:100%;border-radius:inherit}
 .wcp.l .b,.wcp.l .p,.wcp.l .t{right:auto;left:var(--os)}
-.wcp .p{position:absolute;bottom:calc(var(--ob) + 70px);right:var(--os);pointer-events:auto;display:flex;flex-direction:column;width:340px;max-width:calc(100% - 24px);height:calc(100% - var(--ob) - 86px);max-height:560px;min-height:240px;background:var(--bg);color:var(--tx);border-radius:20px;overflow:hidden;box-shadow:0 24px 64px rgba(0,0,0,.24),0 4px 14px rgba(0,0,0,.1)}
+.wcp .p{position:absolute;bottom:calc(var(--ob) + var(--bs,56px) + 14px);right:var(--os);pointer-events:auto;display:flex;flex-direction:column;width:var(--pw,340px);max-width:calc(100% - 24px);height:calc(100% - var(--ob) - var(--bs,56px) - 30px);max-height:var(--ph,560px);min-height:240px;background:var(--bg);color:var(--tx);border-radius:var(--pr,20px);overflow:hidden;box-shadow:0 24px 64px rgba(0,0,0,.24),0 4px 14px rgba(0,0,0,.1)}
 .wcp.mb .p{inset:0;width:auto;max-width:none;height:auto;max-height:none;border-radius:0}.wcp.mb.on .b{display:none}
 .wcp .hd{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:10px 8px 10px 12px;border-bottom:1px solid var(--bd)}.wcp .hd>div{flex:1;min-width:0}
 .wcp .hd b{display:block;font-size:14px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.wcp .hd small{display:block;font-size:12px;color:var(--mt)}
 .wcp .hd>.he{display:none;flex:0 0 100%;margin:10px 0 2px;font-size:21px;font-weight:600;line-height:1.2}
-.wcp .hm .hd{background:linear-gradient(150deg,var(--c),var(--c2));color:var(--f);border:0;padding:16px 8px 18px 16px}.wcp .hm .hd small{color:inherit;opacity:.9}.wcp .hm .he{display:block}.wcp .hm .hd .av{box-shadow:0 0 0 2px var(--f)}
+.wcp .hm .hd,.wcp.ha .hd{background:var(--hb,linear-gradient(150deg,var(--c),var(--c2)));color:var(--hf,var(--f));border:0}.wcp .hm .hd{padding:16px 8px 18px 16px}.wcp .hm .hd small,.wcp.ha .hd small{color:inherit;opacity:.9}.wcp .hm .he{display:block}.wcp .hm .hd .av,.wcp.ha .hd .av{box-shadow:0 0 0 2px var(--hf,var(--f))}
 .wcp .ib{display:flex;align-items:center;justify-content:center;flex:none;width:30px;height:30px;border-radius:9px}.wcp .ib svg{width:18px;height:18px}
 .wcp .av{position:relative;flex:none;display:flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:50%;background:var(--c);color:var(--f);font-weight:600;font-size:14px}.wcp .av img{width:100%;height:100%;border-radius:50%;object-fit:cover}
-.wcp .dt{position:absolute;right:-1px;bottom:-1px;width:10px;height:10px;border:2px solid var(--bg);border-radius:50%;background:#22c55e}
+.wcp .dt{position:absolute;right:-1px;bottom:-1px;width:10px;height:10px;border:2px solid var(--bg);border-radius:50%;background:#22c55e}.wcp .dz{background:#a1a1aa}
 .wcp .ls{flex:1;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:4px;padding:12px 12px 6px}.wcp .ls>*{flex-shrink:0}
 .wcp .dy{align-self:center;margin:6px 0 2px;font-size:11.5px;font-weight:500;color:var(--mt)}
 .wcp .nm{display:flex;align-items:center;gap:6px;margin:8px 0 2px;font-size:12px;color:var(--mt)}.wcp .nm .av{width:22px;height:22px;font-size:10px}.wcp .nm .av .dt{display:none}
-.wcp .m{align-self:flex-start;max-width:84%;padding:8px 12px;border-radius:17px 17px 17px 6px;background:var(--in);white-space:pre-wrap;overflow-wrap:anywhere}
-.wcp .m.v{align-self:flex-end;border-radius:17px 17px 6px 17px;background:var(--c);color:var(--f)}.wcp .m a{color:inherit}
+.wcp .m{align-self:flex-start;max-width:84%;padding:8px 12px;border-radius:17px 17px 17px 6px;background:var(--ab,var(--in));color:var(--af,var(--tx));white-space:pre-wrap;overflow-wrap:anywhere}
+.wcp .m.v{align-self:flex-end;border-radius:17px 17px 6px 17px;background:var(--vb,var(--c));color:var(--vf,var(--f))}.wcp .m a{color:inherit}
 .wcp .tm{float:right;margin:6px 0 -3px 10px;font-size:10.5px;line-height:1;opacity:.75}
 .wcp .nt{align-self:center;max-width:92%;margin:6px 0;padding:6px 10px;border:1px dashed var(--ib);border-radius:10px;font-size:12px;color:var(--mt);text-align:center}
-.wcp .ty{display:flex;gap:4px;align-self:flex-start;width:max-content;margin:2px 0 4px;padding:12px 13px;border-radius:17px 17px 17px 6px;background:var(--in)}.wcp .ty i{width:7px;height:7px;border-radius:50%;background:var(--mt);opacity:.5}
+.wcp .ty{display:flex;gap:4px;align-self:flex-start;width:max-content;margin:2px 0 4px;padding:12px 13px;border-radius:17px 17px 17px 6px;background:var(--ab,var(--in))}.wcp .ty i{width:7px;height:7px;border-radius:50%;background:var(--mt);opacity:.5}
 .wcp .cp{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px;margin:6px 0 2px}.wcp .cp button{padding:6px 12px;border:1.5px solid var(--c);border-radius:17px;background:var(--bg);font-size:13px;line-height:1.3;text-align:left}
 .wcp .cs{display:flex;gap:8px;overflow-x:auto;margin:4px -12px;padding:2px 12px 6px;scrollbar-width:none}
 .wcp .cd{position:relative;flex:none;display:flex;flex-direction:column;width:170px;border:1px solid var(--bd);border-radius:15px;overflow:hidden;background:var(--bg)}
@@ -75,7 +84,7 @@ const CSS = `
 .wcp textarea{flex:1;min-height:32px;max-height:96px;padding:6px 0;border:0;outline:0;resize:none;background:none;color:var(--tx);font:inherit;line-height:20px}.wcp textarea::placeholder{color:var(--mt);opacity:1}
 .wcp .sd{display:flex;align-items:center;justify-content:center;flex:none;width:32px;height:32px;border-radius:50%;background:var(--c);color:var(--f)}.wcp .sd:disabled{opacity:.35;cursor:default}.wcp .sd svg{width:16px;height:16px}
 .wcp .ft{padding:0 12px 8px;text-align:center;font-size:11px;color:var(--mt)}
-.wcp .t{position:absolute;bottom:calc(var(--ob) + 68px);right:var(--os);pointer-events:auto;display:flex;align-items:flex-start;gap:8px;width:260px;max-width:calc(100% - 24px);padding:11px 8px 11px 11px;border-radius:15px;background:var(--bg);color:var(--tx);box-shadow:0 12px 36px rgba(0,0,0,.2)}
+.wcp .t{position:absolute;bottom:calc(var(--ob) + var(--bs,56px) + 12px);right:var(--os);pointer-events:auto;display:flex;align-items:flex-start;gap:8px;width:260px;max-width:calc(100% - 24px);padding:11px 8px 11px 11px;border-radius:15px;background:var(--bg);color:var(--tx);box-shadow:0 12px 36px rgba(0,0,0,.2)}
 .wcp .t>div{flex:1;min-width:0}.wcp .t small{display:block;font-size:12px;color:var(--mt)}.wcp .t p{margin:0;font-size:13.5px}.wcp .t svg{flex:none;width:16px;height:16px;color:var(--mt)}
 .wcp .n{position:absolute;top:-3px;right:-3px;min-width:20px;height:20px;padding:0 5px;border:2px solid #fff;border-radius:10px;background:#dc2626;color:#fff;font-size:10.5px;font-weight:700;line-height:16px;text-align:center}
 .wcp .rs{position:absolute;top:10px;left:10px;pointer-events:auto;display:flex;align-items:center;gap:5px;padding:5px 10px;border-radius:999px;background:rgba(24,24,27,.82);color:#fff;font-size:12px;font-weight:500}.wcp .rs svg{width:13px;height:13px}
@@ -90,20 +99,20 @@ const PRICES: Record<string, [number, number, number]> = {
     VES: [1890, 2290, 1590],
 };
 
-/** El globo de chat de la burbuja (el mismo trazo del navegador). */
-function BubbleIcon() {
+/** El ícono de la burbuja: el elegido (el globo de siempre es el mismo trazo del navegador, `LAUNCHER_ICONS.chat`). */
+function BubbleIcon({ path }: { path: string }) {
     return (
         <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden>
-            <path d="M12 3C6.5 3 2 6.6 2 11c0 2.4 1.3 4.6 3.4 6.1-.2 1.3-.8 2.6-1.9 3.6 2 0 3.9-.7 5.3-1.8.98.25 2.06.4 3.2.4 5.5 0 10-3.6 10-8.3S17.5 3 12 3Z" />
+            <path d={path} />
         </svg>
     );
 }
 
-function Avatar({ name, photo, online }: { name: string; photo: string | null; online?: boolean }) {
+function Avatar({ name, photo, online, away = false }: { name: string; photo: string | null; online?: boolean; away?: boolean }) {
     return (
         <span className="av" aria-hidden>
             {photo ? <img src={photo} alt="" referrerPolicy="no-referrer" /> : chatInitial(name)}
-            {online ? <span className="dt" /> : null}
+            {online ? <span className={away ? 'dt dz' : 'dt'} /> : null}
         </span>
     );
 }
@@ -143,12 +152,12 @@ function Bubble({ from, text, time }: { from: 'visitor' | 'agent'; text: string;
 }
 
 /** «¿Seguimos por WhatsApp o correo?» como sale en la conversación (la casilla sin marcar). */
-function ContactCard() {
+function ContactCard({ content }: { content: WidgetContent }) {
     const { t } = useTranslation();
     return (
         <div className="kc" data-chat-contact>
-            <b>{t('onsite.preview.chat.contactTitle')}</b>
-            <p>{t('onsite.preview.chat.contactBody')}</p>
+            <b>{content.contact_title?.trim() || t('onsite.preview.chat.contactTitle')}</b>
+            <p>{content.contact_body?.trim() || t('onsite.preview.chat.contactBody')}</p>
             <div className="fi">{t('onsite.preview.chat.contactName')}</div>
             <div className="fi">{t('onsite.preview.chat.contactPhone')}</div>
             <div className="ck">
@@ -170,7 +179,7 @@ function Name({ name, photo }: { name: string; photo: string | null }) {
     );
 }
 
-export function ChatPreview({ content, design, mobile, moment, agentName, live = false }: Props) {
+export function ChatPreview({ content, design, mobile, moment, agentName: fallbackName, live = false, away = false, hours }: Props) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const { store } = useAudience();
@@ -182,6 +191,9 @@ export function ChatPreview({ content, design, mobile, moment, agentName, live =
             returnObjects: true,
         }) as string[],
     });
+    const l = launcherSettings('web_chat', design);
+    // El nombre del agente propio del chat (0.59.0) o el de tu agente o tu negocio.
+    const agentName = content.agent_name?.trim() || fallbackName;
     const [lines, setLines] = useState<Line[]>([]);
     const [draft, setDraft] = useState('');
     const list = useRef<HTMLDivElement>(null);
@@ -194,10 +206,11 @@ export function ChatPreview({ content, design, mobile, moment, agentName, live =
         setShownMoment(moment);
         setLines([]);
     }
+    // Al final de la conversación de ejemplo o de lo escrito; el inicio se ve desde arriba (el saludo con su nombre).
     useEffect(() => {
         const el = list.current;
-        if (el) el.scrollTop = el.scrollHeight;
-    }, [lines, sandbox.isPending]);
+        if (el) el.scrollTop = moment === 'home' && lines.length === 0 ? 0 : el.scrollHeight;
+    }, [lines, sandbox.isPending, moment]);
 
     const time = (h: number, m: number) =>
         new Date(2026, 0, 1, h, m).toLocaleTimeString(workspace.locale, {
@@ -218,7 +231,10 @@ export function ChatPreview({ content, design, mobile, moment, agentName, live =
         }
     };
     const prices = PRICES[workspace.currency] ?? [49, 59, 39];
-    const status = content.subtitle?.trim() || t('onsite.preview.chat.instant');
+    // Fuera de horario (0.59.0): el mensaje con cuándo vuelven a atender y el punto gris, como `away()` del navegador.
+    const status = away
+        ? chatOfflineText(content, t('onsite.waButton.tomorrowAt', { hour: shortHour(waHours(hours).start) }))
+        : content.subtitle?.trim() || t('onsite.preview.chat.instant');
     const title = content.title.trim() || t('onsite.preview.chat.title');
     const greeting = content.greeting?.trim() ?? '';
     const proactive = chatProactive(content);
@@ -285,15 +301,29 @@ export function ChatPreview({ content, design, mobile, moment, agentName, live =
         }
     };
 
+    // Las variables del hub a escala del marco: el botón (56 de 60 px), la ventana (340 × 560 de 384 × 640) y la separación.
+    const vars = chatVars(l, s.color.toUpperCase());
+    const size = Math.round((l.size * 56) / 60);
+    const scaled: Record<string, string> = { ...vars, '--bs': `${size}px` };
+    if (l.shape === 'rounded') scaled['--br'] = `${Math.round(size * 0.3)}px`;
+    if (vars['--pw']) scaled['--pw'] = `${Math.round((l.width * 340) / 384)}px`;
+    if (vars['--ph']) scaled['--ph'] = `${Math.round((l.height * 560) / 640)}px`;
+    delete scaled['--obm'];
+    delete scaled['--osm'];
+    if (size === 56) delete scaled['--bs'];
+    const bottom = mobile ? (l.mobileOffsetBottom ?? s.offsetBottom) : s.offsetBottom;
+    const sideOffset = mobile ? (l.mobileOffsetSide ?? s.offsetSide) : s.offsetSide;
+    const side = mobile && l.mobilePosition ? l.mobilePosition : s.position;
     const style = {
         '--c': s.color,
         '--c2': s.shade,
         '--f': s.fg,
-        '--ob': `${Math.round(s.offsetBottom * 0.75)}px`,
-        '--os': `${Math.round(s.offsetSide * 0.75)}px`,
+        '--ob': `${Math.round(bottom * 0.75)}px`,
+        '--os': `${Math.round(sideOffset * 0.75)}px`,
+        ...scaled,
     } as CSSProperties;
     const open = moment !== 'closed';
-    const root = ['wcp', s.position === 'left' ? 'l' : '', s.mode === 'dark' ? 'dk' : s.mode === 'auto' ? 'au' : '', mobile ? 'mb' : '', open ? 'on' : '']
+    const root = ['wcp', side === 'left' ? 'l' : '', s.mode === 'dark' ? 'dk' : s.mode === 'auto' ? 'au' : '', mobile ? 'mb' : '', open ? 'on' : '', l.headerAlways ? 'ha' : '']
         .filter(Boolean)
         .join(' ');
     const asPerson = moment === 'person';
@@ -329,8 +359,8 @@ export function ChatPreview({ content, design, mobile, moment, agentName, live =
                         ) : null}
                         {s.whatsapp ? (
                             <div className="kc" data-chat-whatsapp>
-                                <b>{t('onsite.preview.chat.waTitle')}</b>
-                                <p>{t('onsite.preview.chat.waBody')}</p>
+                                <b>{content.whatsapp_title?.trim() || t('onsite.preview.chat.waTitle')}</b>
+                                <p>{content.whatsapp_body?.trim() || t('onsite.preview.chat.waBody')}</p>
                                 <span className="bt wg">{t('onsite.preview.chat.waButton')}</span>
                             </div>
                         ) : null}
@@ -375,7 +405,7 @@ export function ChatPreview({ content, design, mobile, moment, agentName, live =
                         ))}
                     </div>
                 ) : null}
-                {s.contact === 'early' ? <ContactCard /> : null}
+                {s.contact === 'early' ? <ContactCard content={content} /> : null}
                 <Bubble from="visitor" text={t(`onsite.preview.chat.example.${ex}.q2`)} time={time(10, 23)} />
                 <Name name={agentName} photo={s.avatar} />
                 <Bubble from="agent" text={t(`onsite.preview.chat.example.${ex}.a2`)} time={time(10, 23)} />
@@ -407,7 +437,7 @@ export function ChatPreview({ content, design, mobile, moment, agentName, live =
                     })}
                     time={time(15, 4)}
                 />
-                {s.contact === 'handoff' ? <ContactCard /> : null}
+                {s.contact === 'handoff' ? <ContactCard content={content} /> : null}
             </>
         );
     } else {
@@ -419,8 +449,8 @@ export function ChatPreview({ content, design, mobile, moment, agentName, live =
                 <Bubble from="agent" text={t('onsite.preview.chat.example.rating.a1')} time={time(17, 41)} />
                 {s.rating ? (
                     <div className="kc" data-chat-rating>
-                        <b>{t('onsite.preview.chat.rateTitle')}</b>
-                        <p>{t('onsite.preview.chat.rateBody')}</p>
+                        <b>{content.rating_title?.trim() || t('onsite.preview.chat.rateTitle')}</b>
+                        <p>{content.rating_body?.trim() || t('onsite.preview.chat.rateBody')}</p>
                         <div className="rt">
                             {['😞', '😕', '😐', '🙂', '😍'].map((e) => (
                                 <span key={e}>{e}</span>
@@ -449,7 +479,7 @@ export function ChatPreview({ content, design, mobile, moment, agentName, live =
             {open ? (
                 <div className={home ? 'p hm' : 'p'} data-chat-panel>
                     <div className="hd">
-                        <Avatar name={who} photo={asPerson ? null : s.avatar} online />
+                        <Avatar name={who} photo={asPerson ? null : s.avatar} online away={away && !asPerson} />
                         <div>
                             <b>{who}</b>
                             <small>{asPerson ? t('onsite.preview.chat.online') : status}</small>
@@ -499,7 +529,7 @@ export function ChatPreview({ content, design, mobile, moment, agentName, live =
                 </div>
             ) : null}
             <span className={s.launcher === 'label' && !open ? 'b' : 'b i'} data-chat-bubble>
-                {open ? <X aria-hidden /> : <BubbleIcon />}
+                {open ? <X aria-hidden /> : l.image ? <img src={l.image} alt="" referrerPolicy="no-referrer" /> : <BubbleIcon path={LAUNCHER_ICONS[l.icon]} />}
                 {s.launcher === 'label' && !open ? <span>{s.launcherText.trim() || t('onsite.editor.webChat.defaults.launcherText')}</span> : null}
             </span>
         </div>

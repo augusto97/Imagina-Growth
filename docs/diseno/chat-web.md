@@ -425,3 +425,77 @@ contactos (§4.4), que el chat nunca envía marketing y que el HTML del sitio es
   contacto y sus modos, calificación, tema, texto del botón, foto, separación y sonido.
 - **SPA (Vitest, `features/onsite/webChat.test.tsx`):** el editor por secciones, la vista previa en sus momentos y
   escribiendo en ella, los resultados y su estado vacío, y los avisos del plugin.
+
+## 8. A la medida (0.59.0, plugin 0.1.21)
+
+El botón y la ventana del chat, y el botón flotante de WhatsApp, se personalizan como en Intercom, Tidio o Crisp. Una
+sola clase manda: `Onsite\Support\LauncherStyle` (valores de fábrica, limpieza en `WidgetValidator` y lo que publica
+`widgets.json`). **Los valores de fábrica son lo que se veía antes**: un chat o un botón guardado antes de la 0.59.0, o
+uno nuevo sin cambios, publica exactamente lo mismo que antes.
+
+### 8.1 Esquema
+```jsonc
+"design": { …lo de §7.2,
+  "launcher": "icon",                 // icon (círculo) | rounded (cuadrado redondeado) | label (píldora con texto)
+  "launcher_icon": "chat",            // chat | bubble | dots | lines | forum | help | headset | sparkle
+  "launcher_image_url": null,         // https; va en lugar del ícono
+  "launcher_size": 60,                // 44–76 px (WhatsApp: 56)
+  "launcher_bg": null, "launcher_fg": null,   // #RRGGBB; sin color, el de la marca y el texto que mejor se lea
+  "launcher_shadow": "medium",        // none | soft | medium (la de siempre) | strong
+  "launcher_animation": "none", "launcher_animation_delay": 5,   // pulse | bounce | shake, a los 0–120 s
+  "launcher_badge": true,             // el número de no leídos
+  "mobile_position": null, "mobile_offset_bottom": null, "mobile_offset_side": null,   // null = igual que en el computador
+  "appear": "load", "appear_after": 5,          // load | time (segundos) | scroll (% de la página)
+  "panel_width": 384, "panel_height": 640, "panel_radius": 20,   // 320–480, 440–760, 0–28
+  "font": "site",                     // site | system | rounded | geometric | serif (pilas del sistema, nada de Google Fonts)
+  "header": "gradient", "header_color": null, "header_color2": null, "header_always": false,   // gradient | solid | plain
+  "visitor_bubble": null, "agent_bubble": null,
+  "auto_open": "off", "auto_open_after": 10 },  // off | time | scroll; solo en el computador y una vez por sesión
+"content": { …lo de §7.2,
+  "agent_name": "",                   // hasta 40; vacío = el del agente o el del negocio
+  "status_hours": false,              // «en línea» o «Te respondemos …» según el horario del negocio
+  "offline_text": "", "whatsapp_title": "", "whatsapp_body": "", "contact_title": "", "contact_body": "",
+  "rating_title": "", "rating_body": "" }       // vacíos = los textos de siempre
+```
+El botón de WhatsApp usa las llaves comunes (`launcher` `label`, `icon` o `rounded`, tamaño, sombra, animación,
+posición por dispositivo y `appear`) y suma `wa.color = "custom"` con `launcher_bg`/`launcher_fg`. Las páginas y los
+dispositivos donde sale el chat son los de siempre (`targeting.pages` y `targeting.devices`).
+
+### 8.2 Lo que publica `widgets.json`
+Solo lo que cambia: `design.vars` (variables CSS `--bs`, `--br`, `--lb`/`--lf`, `--sh`, `--obm`/`--osm` y, en el chat,
+`--pw`/`--ph`/`--pr`, `--ff`, `--hb`/`--hf`, `--vb`/`--vf`, `--ab`/`--af`; en WhatsApp, también `--ob`/`--os`),
+`animation {kind, delay}`, `appear` y `auto_open` `{mode, value}`, `mobile_position`, y en el chat `icon` (el trazo SVG),
+`launcher_image`, `badge: false` y `header_always: true`. Los colores de texto los calcula el hub (`ReadableColor`) y las
+sombras, fuentes e íconos salen de las tablas de `LauncherStyle`, nunca de lo que escribe el cliente. Con
+`status_hours`, `chat.hours` trae el mismo horario que el saludo del botón de WhatsApp, con el subtítulo como texto de
+abierto y `offline_text` (o «Te respondemos {cuando}») fuera de horario; el navegador decide con la hora del negocio.
+
+### 8.3 Navegador y plugin
+- `tracker/widgets/lib/launcher.ts` (compartido por `igr-w-chat.js` e `igr-w-wa.js`): aplica `vars` en línea, decide
+  cuándo aparece (y cuenta la vista al aparecer), cuándo se abre solo y la animación. Las hojas de estilo usan
+  `var(--x, valor de siempre)`, así que un paquete nuevo con un widget sin cambios se ve igual.
+- Llega con el plugin **0.1.21** (`PluginRelease::WEB_CHAT_STYLE`). Con uno anterior, el chat y el botón siguen como
+  antes (ignoran las llaves nuevas); el editor avisa «Actualiza el plugin a la 0.1.21 para ver todas estas opciones»
+  solo si se usa algo nuevo (`options.web_chat.old_style_sites`, `options.wa_button.old_style_sites`).
+- Tamaños: `igr-w-chat.js` 12.175 B de 12.288 y `igr-w-wa.js` 3.614 B de 3.712 (gzip).
+
+### 8.4 Editor y vista previa (SPA)
+- `WebChatEditor` por partes, en una sola fila: **Apariencia** (color, tema y letra), **Botón** (forma, ícono o imagen,
+  tamaño, colores, sombra, llamar la atención, no leídos y la burbuja de saludo), **Ventana** (tamaño y esquinas,
+  cabecera, burbujas, quién atiende y el estado según el horario), **Textos** (inicio, fuera de horario, sugerencias y
+  tarjetas) y **Comportamiento** (cuándo aparece, abrir solo, dispositivos, páginas, posición por dispositivo y durante
+  la conversación). Cada parte lleva la vista previa a su momento (el botón cerrado, el inicio o la conversación).
+- El botón de WhatsApp (`WaWidgetEditor`) comparte los controles (`editors/LauncherFields.tsx`): forma, tamaño, color
+  (de WhatsApp, de la marca u otro), sombra, animación, posición por dispositivo y cuándo aparece.
+- La lógica pura está en `features/onsite/launcher.ts` (rangos, variables, colores legibles y cabecera iguales a los del
+  hub) y `ChatPreview` usa las mismas variables, escaladas, con el estado «Fuera de horario» como momento.
+
+### 8.5 Pruebas
+- **Hub (Pest, `WebChatStyleTest`):** lo de antes publica lo mismo, validación (colores, https, rangos), lo que se
+  publica, cabecera, textos y horario, el botón de WhatsApp, el aviso del plugin y `widgets.json` igual desde la caché.
+- **Navegador (Vitest, `tracker/test/launcher.test.ts`):** sin cambios como antes, variables, ícono e imagen, aparición,
+  abrir solo (no en el celular), animación, no leídos, textos y el estado fuera de horario, en el chat y en WhatsApp.
+- **SPA (Vitest, `launcher.test.ts`, `webChat.test.tsx`, `waButton.test.tsx`):** las partes del editor y su efecto en
+  la vista previa, y el aviso del plugin.
+- **De punta a punta (manual, 0.59.0):** una página local con el `widgets.json` del hub y los paquetes del plugin, en
+  computador y celular con Playwright: cada opción se aplica y un mensaje enviado llega a la bandeja.
