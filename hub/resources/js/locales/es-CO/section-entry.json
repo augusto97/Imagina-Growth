@@ -7,7 +7,7 @@
         "figures": {
             "people": {
                 "label": "Personas",
-                "help": "Todas las personas que te compraron, te escribieron o dejaron sus datos."
+                "help": "Todas las personas que tienes: las que te escribieron, dejaron sus datos o ya son clientes."
             },
             "customers": {
                 "label": "Clientes",
