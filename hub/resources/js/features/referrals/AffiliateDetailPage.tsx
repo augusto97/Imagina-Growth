@@ -15,6 +15,7 @@ import { StatCard, StatGrid } from '@/components/ui/stat-card';
 import { useFormatters } from '@/features/analytics/format';
 import { AffiliateDialog } from './AffiliateDialog';
 import { useAffiliate } from './api';
+import type { AffiliateDetail } from './types';
 import { ConversionsTable } from './ConversionsTable';
 import { PortalLinkDialog } from './PortalLinkDialog';
 import { Breadcrumbs, useAutoCrumbs } from '@/components/ui/page-header';
@@ -101,6 +102,7 @@ export function AffiliateDetailPage() {
                             <p className="igr:text-xs igr:text-muted-foreground">
                                 {t('referrals.affiliates.coupons')}: <span className="igr:font-mono">{a.coupon_codes.join(', ') || '—'}</span>
                             </p>
+                            <UniqueCodesLine affiliate={a} />
                             <p className="igr:text-xs igr:text-muted-foreground">
                                 {a.portal_sent_at
                                     ? t('referrals.affiliates.portalSent', { when: formatRelative(a.portal_sent_at, workspace.locale) })
@@ -145,5 +147,26 @@ export function AffiliateDetailPage() {
             {editing ? <AffiliateDialog affiliate={a} onClose={() => setEditing(false)} /> : null}
             {portal ? <PortalLinkDialog affiliate={a} onClose={() => setPortal(false)} /> : null}
         </>
+    );
+}
+
+/**
+ * «Un código distinto por cada visita» (0.56.0): el descuento y los días, y cuántos códigos se entregaron y usaron.
+ * Solo los conteos: los códigos de otras personas nunca se muestran.
+ */
+function UniqueCodesLine({ affiliate }: { affiliate: AffiliateDetail }) {
+    const { t } = useTranslation();
+    const fmt = useFormatters();
+    const settings = affiliate.unique_codes;
+    const stats = affiliate.unique_stats ?? { issued: 0, used: 0 };
+    if (!settings?.enabled && stats.issued === 0) return null;
+    return (
+        <p className="igr:text-xs igr:text-muted-foreground" data-testid="unique-codes-line">
+            <span className="igr:font-medium igr:text-foreground">{t('referrals.affiliates.unique.title')}</span>
+            {': '}
+            {settings?.enabled ? t('referrals.affiliates.unique.summary', { label: affiliate.unique_codes_label ?? '', count: settings.expires_in_days }) : t('referrals.affiliates.unique.off')}
+            {' · '}
+            {t('referrals.affiliates.unique.stats', { issued: fmt.number(stats.issued), used: fmt.number(stats.used) })}
+        </p>
     );
 }

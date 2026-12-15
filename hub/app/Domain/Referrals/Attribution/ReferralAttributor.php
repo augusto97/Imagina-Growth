@@ -17,6 +17,7 @@ use App\Domain\Referrals\Support\Fingerprints;
 use App\Domain\Referrals\Support\OrderState;
 use App\Domain\Referrals\Support\Programs;
 use App\Domain\Referrals\Support\ReferralCodes;
+use App\Domain\Referrals\Support\UniqueCodes;
 use App\Domain\Workspaces\Models\Workspace;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -25,7 +26,8 @@ use Illuminate\Database\UniqueConstraintViolationException;
  * Paso 3 de AttributeOrder (hub/CLAUDE.md §9): el pedido pagado se atribuye a un
  * afiliado o a un referido, nunca a los dos. Orden de preferencia:
  *
- * 1. Cupón de un afiliado.
+ * 1. Cupón de un afiliado: uno de sus códigos fijos o un código único que se le dio a una
+ *    visita de su enlace (`coupons_issued` con `source_type: affiliate`, 0.56.0).
  * 2. Cupón de amigo de un referido.
  * 3. `referral_code` del último (o primer) contacto (`?ref=`): enlace de afiliado o
  *    código de un cliente.
@@ -58,7 +60,7 @@ final class ReferralAttributor
         $coupons = array_values(array_unique(array_map(fn ($c) => mb_strtolower(trim((string) $c)), $order->coupon_codes ?? [])));
         $touchCode = self::touchCode($hints);
 
-        $affiliate = $this->affiliateByCoupon($coupons);
+        $affiliate = $this->affiliateByCoupon($coupons, $order);
         if ($affiliate !== null) {
             $this->toAffiliate($order, $affiliate, 'coupon');
 
@@ -96,7 +98,7 @@ final class ReferralAttributor
     }
 
     /** @param list<string> $coupons */
-    private function affiliateByCoupon(array $coupons): ?Affiliate
+    private function affiliateByCoupon(array $coupons, Order $order): ?Affiliate
     {
         if ($coupons === []) {
             return null;
@@ -106,8 +108,11 @@ final class ReferralAttributor
                 return $affiliate;
             }
         }
+        // Código único por clic (0.56.0): el cupón dice de qué afiliado es.
+        $affiliateId = CouponIssued::query()->where('site_id', $order->site_id)->where('source_type', UniqueCodes::SOURCE_TYPE)
+            ->whereIn('code', array_map('strtoupper', $coupons))->value('source_id');
 
-        return null;
+        return is_string($affiliateId) ? Affiliate::query()->whereKey($affiliateId)->where('status', 'active')->first() : null;
     }
 
     /** @param list<string> $coupons */

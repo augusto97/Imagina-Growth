@@ -198,7 +198,9 @@
             "toProcedure": "Convertir en procedimiento",
             "procedureDrafted": "La IA redactó un procedimiento con este chat",
             "procedureDraftedHelp": "Está en Agente → Por revisar → Procedimientos. No se usa hasta que lo apruebes.",
-            "toTest": "Guardar como caso de prueba"
+            "toTest": "Guardar como caso de prueba",
+            "messageMenu": "Más opciones del mensaje",
+            "saveQuestion": "Guardar como pregunta de un producto"
         },
         "window": {
             "open": "Puedes responder libremente {{hours}} h {{minutes}} min más",
@@ -1250,6 +1252,25 @@
                 "plugin_old": "Actualiza el plugin de tu sitio a la 0.1.11 para confirmar pagos desde el chat.",
                 "site_off": "El sitio de este pedido no está conectado: confírmalo en WooCommerce."
             }
+        },
+        "inStore": {
+            "open": "Sumar compra en el local",
+            "title": "Compra en el local",
+            "help": "Suma los puntos de lo que la persona compró en el local. No crea un pedido en la tienda.",
+            "amount": "Valor de la compra",
+            "max": "Hasta {{max}} por compra.",
+            "note": "Nota (opcional)",
+            "notePlaceholder": "Factura, sede o lo que compró",
+            "preview": "Gana {{points}} {{currency}}",
+            "multiplier": "(incluye {{value}} por su nivel o la campaña activa)",
+            "problem": {
+                "amount": "Escribe el valor de la compra en números.",
+                "max": "El valor no puede pasar de {{max}} por compra.",
+                "zero": "Con ese valor no se ganan puntos."
+            },
+            "submit": "Sumar puntos",
+            "cancel": "Cancelar",
+            "done": "Sumamos {{points}} {{currency}}."
         },
         "later": {
             "remind": "Recuérdame",

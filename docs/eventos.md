@@ -1,7 +1,7 @@
 # Contrato de eventos y datos que se recogen
 
 > Fuente de verdad del dato. El hub valida cada evento contra su JSON Schema en `hub/resources/schemas/events/<evento>.json`. El connector y el tracker tienen pruebas de contrato contra esos mismos esquemas.
-> `schema_version` actual: **14** (el hub acepta de la 1 a la 14; ver §8)
+> `schema_version` actual: **15** (el hub acepta de la 1 a la 15; ver §8)
 
 ---
 
@@ -167,7 +167,7 @@ Convenciones: `objeto.acción` en inglés y en pasado. Montos en la moneda del p
 
 | Evento | Propiedades |
 |---|---|
-| `catalog.product_upserted` | producto completo: `product_id`, `parent_id?`, `type`, `sku`, `name`, `slug`, `permalink`, `image_url`, `category_ids[]`, `brand?`, `price`, `regular_price`, `sale_price?`, `stock_status`, `stock_qty?`, `rating_avg`, `rating_count`, `status`, `cost?` (COGS nativo de WooCommerce o un plugin conocido), `hash` |
+| `catalog.product_upserted` | producto completo: `product_id`, `parent_id?`, `type`, `sku`, `name`, `slug`, `permalink`, `image_url`, `category_ids[]`, `brand?`, `gtin?` (v15: GTIN, UPC, EAN o ISBN, solo dígitos, de 8 a 14; `null` si no hay o no es válido), `price`, `regular_price`, `sale_price?`, `stock_status`, `stock_qty?`, `rating_avg`, `rating_count`, `status`, `cost?` (COGS nativo de WooCommerce o un plugin conocido), `hash` |
 | `catalog.product_deleted` | `product_id` |
 | `catalog.stock_changed` | `product_id`, `from_status`, `to_status`, `qty?` |
 | `catalog.price_changed` | `product_id`, `from`, `to` |
@@ -349,6 +349,7 @@ Según la especificación de Meta y Google, se aplica SHA-256 en minúsculas y s
 | 12 | 2026-12-14 | Pedidos desde el chat (hub 0.48.0, plugin 0.1.16): el plugin envía por fin los `subscription.*` de WooCommerce Subscriptions (§4.2), que el contrato tenía desde la Fase 0. `subscription.renewed` suma `renewal_order_id` (opcional, el pedido de renovación) y `subscription.renewal_failed` suma `renewal_order_id` y `pay_url` (opcionales; el enlace es https o null), para cobrar una renovación fallida desde el chat. El connector del plugin 0.1.16 envía la 12 en todos sus eventos (los demás no cambian); el tracker sigue en la 9. Un evento v11 o anterior sigue siendo válido. |
 | 13 | 2026-12-15 | Envíos (hub 0.49.0, plugin 0.1.17): el plugin envía `shipment.updated` (§4.2) cuando un pedido recibe una guía o cambia su estado en un plugin de seguimiento, y el hub genera `shipment.status_changed` (§4.6) la primera vez que un envío llega a un estado que se avisa, venga de la tienda o del estado del pedido. El connector del plugin 0.1.17 envía la 13 en todos sus eventos (los demás no cambian); el tracker sigue en la 9. Un evento v12 o anterior sigue siendo válido. |
 | 14 | 2026-12-15 | Comentarios e historias (hub 0.53.0): el hub genera `social.inbound` (§4.6) con cada mensaje que entra por Instagram Direct o Messenger (sin el texto), con el tipo `story_reply` o `story_mention` cuando responde o menciona una historia y `button` con `button_payload` cuando toca una pregunta sugerida, para los flujos que reaccionan a eso. Solo cambia un evento del hub: ningún sitio envía nada nuevo, el connector sigue en la 13 y el tracker en la 9, y un evento v13 o anterior sigue siendo válido. |
+| 15 | 2026-12-15 | GTIN del catálogo (hub 0.56.0, plugin 0.1.19): `catalog.product_upserted` suma `gtin` (opcional, `string\|null`, solo dígitos, de 8 a 14). El plugin lo toma del campo «GTIN, UPC, EAN o ISBN» de WooCommerce 9.2+ (`global_unique_id`) o de las metas de los plugins de feeds (filtro `igr_gtin_meta_keys`) y manda `null` si no es válido. El hub lo guarda en `products.gtin` y lo pone en el feed de reseñas para Google Shopping (modulos.md M15); un evento sin `gtin` no borra el que ya tenía el producto. Como el GTIN entra al `hash` del producto, la conciliación nocturna del catálogo reenvía una vez todos los productos después de actualizar el plugin. El connector del plugin 0.1.19 envía la 15 en todos sus eventos; el tracker sigue en la 9. Un evento v14 o anterior sigue siendo válido. |
 
 **Regla de identidad para el navegador (v2):** en eventos con `source.type = browser`, el hub **ignora** `identity.customer_ref` salvo en un `identify` con `token` válido. Así nadie puede atribuirse la identidad de otro cliente desde el navegador.
 

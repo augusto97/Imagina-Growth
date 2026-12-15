@@ -1,5 +1,35 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-15 — Versión 0.56.0: reseñas y fidelización
+
+Se instala con el botón de actualizar. Trae tres migraciones (`products.gtin`, `product_questions` y los códigos únicos
+de afiliados), sube el contrato de eventos a la **v15** (`gtin` en el producto) y trae el plugin **0.1.19**: con un plugin
+anterior, las preguntas de la ficha, el canje en el checkout y el código del afiliado no salen, y las pantallas dicen
+qué sitios actualizar.
+
+- **Reseñas en Google Shopping.** Reseñas → Ajustes da una URL para Merchant Center con las reseñas publicadas en el
+  formato de Google (Product Reviews 2.4), sin correos ni teléfonos, con el GTIN que ahora manda el plugin y con los
+  pasos para cargarla. Avisa cuántas faltan para las 50 que pide Google para las estrellas y cuántos productos no tienen
+  GTIN. El enlace se puede cambiar y apagar.
+- **«Sugerir respuesta» con IA** en cada reseña: un borrador en el tono de la marca que no promete reembolsos, cupones ni
+  regalos y no inventa cifras. Con 1 a 3 estrellas pide disculpas y da el contacto. Publicar sigue siendo de una persona.
+- **Preguntas frecuentes en la ficha.** Reseñas → «Preguntas» guarda hasta 30 por producto, con «Pulir con IA», que quita
+  nombres, teléfonos y números de pedido. En la bandeja, «Guardar como pregunta de un producto» toma la pregunta del
+  cliente y la respuesta del equipo. Las publicadas salen en la pestaña «Preguntas frecuentes» de la ficha (o con
+  `[igr_preguntas]`) y el agente con IA las usa al responder.
+- **Canje de puntos en el checkout.** Quien tiene puntos ve las recompensas que le alcanzan y las canjea sin salir del
+  pago; el cupón se aplica solo y, si no termina la compra, queda en su cuenta.
+- **Compras en el local.** Desde el perfil del chat, «Sumar compra en el local» da los puntos de una compra en la tienda
+  física, con el multiplicador del nivel, hasta un tope que elige el dueño. Un administrador la puede anular en 30 días.
+- **Un código distinto por cada visita para afiliados.** Quien llega con el enlace de un creador recibe un código de un
+  solo uso con su descuento. Así el código no se filtra a sitios de cupones. El informe y el portal del creador cuentan
+  los emitidos y los usados, nunca la lista.
+- **Privacidad** (cumplimiento.md §10.6 y §10.7): del visitante del afiliado solo se guarda un hash; la nota de la compra
+  en el local se limpia de datos personales; el feed público solo lleva lo que ya se ve en la tienda.
+
+Queda pendiente llevar las reseñas al catálogo de Meta: el hub todavía no sincroniza el catálogo con Meta. Con esto queda
+la 0.56.0 de `competencia-funciones-2026-12.md`.
+
 ## 2026-12-15 — Versión 0.55.0: conversión en la tienda
 
 Se instala con el botón de actualizar. No trae migraciones ni cambia el contrato de eventos. Trae el plugin **0.1.18**

@@ -31,7 +31,13 @@ const limits = {
     // sugeridos con «Agregar» por la Store API y la popularidad. ≤ 6,25 KB porque son cuatro widgets en un paquete; solo
     // carga en una tienda donde alguno de ellos aplica y después de la página.
     'igr-w-store.js': 6400,
-    'igr-wallet.js': 2048,
+    // «Usar saldo» y, desde la 0.56.0 (plugin 0.1.19), el canje de puntos en el checkout (+256: la lista de recompensas
+    // con «Canjear», el canje en el hub, aplicar el cupón por el plugin y sus mensajes); solo carga en el checkout con sesión.
+    'igr-wallet.js': 2304,
+    // Código único por visita de un afiliado (0.56.0, plugin 0.1.19): el plugin lo encola en todas las páginas públicas
+    // cuando algún afiliado tiene códigos únicos, así que va con un límite propio y pequeño (objetivo < 1,5 KB). Sin
+    // `?ref=` en la URL no hace nada.
+    'igr-aff.js': 1536,
 };
 let failed = false;
 for (const [file, limit] of Object.entries(limits)) {

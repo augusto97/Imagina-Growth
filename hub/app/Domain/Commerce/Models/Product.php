@@ -12,8 +12,10 @@ use Illuminate\Database\Eloquent\Model;
 /**
  * @property string $id
  * @property string $workspace_id
+ * @property string $site_id
  * @property string $external_id
  * @property string $content_hash
+ * @property string|null $gtin GTIN, EAN o UPC (8 a 14 dígitos), desde el evento v15; null si la tienda no lo tiene
  * @property CarbonInterface|null $source_updated_at
  */
 class Product extends Model

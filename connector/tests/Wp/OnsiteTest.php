@@ -427,9 +427,12 @@ final class OnsiteTest extends WpTestCase {
 				'top'    => false,
 				'rp'     => false,
 				'rc'     => false,
+				'pc'     => false,
+				'aff'    => false,
+				'qa'     => false,
 			),
 			$on,
-			'sin señal del hub, puntos, recompensas, saldo y recomendaciones automáticas quedan apagados'
+			'sin señal del hub, puntos, recompensas, saldo, recomendaciones automáticas y lo de 0.1.19 quedan apagados'
 		);
 		$all = TrackerConfig::onsite(
 			Settings::DEFAULTS,

@@ -4,7 +4,7 @@ import type { LedgerEntry } from './types';
 
 /* Textos del libro de movimientos (puros, para la tabla del perfil y Vitest). */
 
-const KNOWN = ['order', 'cashback', 'signup', 'birthday', 'review', 'review_media', 'referral', 'profile', 'campaign', 'manual', 'goodwill', 'correction', 'refund', 'redeem', 'redeem_undo', 'expiry', 'merge', 'flow'] as const;
+const KNOWN = ['order', 'cashback', 'signup', 'birthday', 'review', 'review_media', 'referral', 'profile', 'campaign', 'manual', 'goodwill', 'correction', 'refund', 'redeem', 'redeem_undo', 'expiry', 'merge', 'flow', 'in_store', 'in_store_void'] as const;
 
 export function reasonLabel(t: TFunction, e: Pick<LedgerEntry, 'reason' | 'kind' | 'status' | 'delta'> & { parent_id?: string | null }): string {
     if (e.status === 'reversed') {

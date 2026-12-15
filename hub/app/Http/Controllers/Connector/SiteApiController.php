@@ -10,7 +10,10 @@ use App\Domain\Commerce\Support\EarlyCapture;
 use App\Domain\Consent\Actions\ConsentTexts;
 use App\Domain\Consent\Support\ConsentMode;
 use App\Domain\Loyalty\Models\LoyaltyProgram;
+use App\Domain\Loyalty\Models\LoyaltyReward;
 use App\Domain\Recommendations\Models\CommerceSettings;
+use App\Domain\Referrals\Support\UniqueCodes;
+use App\Domain\Reviews\Support\ProductQa;
 use App\Domain\Sites\Actions\UpdateBackfillState;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Sites\Support\PluginRelease;
@@ -74,20 +77,29 @@ final class SiteApiController
      * (api-connector.md §5.1, connector/CLAUDE.md §10): «Gana N puntos» y «Mis
      * recompensas» con el programa de fidelización activo, «Usar saldo» también
      * (el saldo es parte del programa), «avísame» si los avisos están encendidos y, desde la 0.34.0 (W8, plugin
-     * 0.1.12), las recomendaciones solas en la ficha y en el carrito. Un plugin anterior ignora las claves nuevas.
+     * 0.1.12), las recomendaciones solas en la ficha y en el carrito. Desde la 0.56.0 (plugin 0.1.19):
+     * `points_checkout`, el canje de puntos en el checkout (programa activo con alguna recompensa activa que no sea de
+     * saldo), y `affiliate_codes`, el código de un solo uso por clic (algún afiliado activo con códigos únicos). Un
+     * plugin anterior ignora las claves nuevas.
+     * `product_qa` (0.56.0, plugin 0.1.19): las preguntas de la ficha, con reseñas en el plan y la función encendida.
      *
-     * @return array{loyalty: bool, wallet: bool, product_watch: bool, reco_product: bool, reco_cart: bool}
+     * @return array{loyalty: bool, wallet: bool, product_watch: bool, reco_product: bool, reco_cart: bool, points_checkout: bool, affiliate_codes: bool, product_qa: bool}
      */
     private function onsite(): array
     {
-        $loyalty = LoyaltyProgram::query()->where('status', 'active')->exists();
+        $program = LoyaltyProgram::query()->where('status', 'active')->first();
+        $loyalty = $program !== null;
         $commerce = CommerceSettings::current();
 
         return [
             'loyalty' => $loyalty,
             'wallet' => $loyalty,
             'product_watch' => $commerce->watchSettings()['enabled'],
-        ] + $commerce->autoRecommendations();
+        ] + $commerce->autoRecommendations() + [
+            'points_checkout' => $program !== null && LoyaltyReward::query()->where('program_id', $program->id)->where('status', 'active')->where('kind', '!=', 'wallet')->exists(),
+            'affiliate_codes' => UniqueCodes::anyEnabled(),
+            'product_qa' => ProductQa::enabledFor($this->current->get()),
+        ];
     }
 
     /**

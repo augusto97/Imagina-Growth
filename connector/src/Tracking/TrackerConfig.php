@@ -79,9 +79,10 @@ final class TrackerConfig {
 	/**
 	 * Elementos en el sitio activos (connector/CLAUDE.md §10): el ajuste local y, para lo
 	 * que depende de un módulo del hub, `onsite` de `/v1/s/config` (`loyalty`, `wallet`,
-	 * `product_watch`, `reco_product`, `reco_cart`). Sin esa señal del hub, puntos,
-	 * recompensas, saldo y recomendaciones automáticas quedan apagados para no reservar
-	 * espacio que nadie va a llenar.
+	 * `product_watch`, `reco_product`, `reco_cart` y, desde la 0.1.19, `points_checkout`,
+	 * `affiliate_codes` y `product_qa`). Sin esa señal del hub, puntos, recompensas, saldo,
+	 * recomendaciones automáticas, canje en el checkout, códigos de afiliado y preguntas
+	 * quedan apagados para no reservar espacio que nadie va a llenar.
 	 *
 	 * @param array<string, mixed> $settings Ajustes locales.
 	 * @param array<string, mixed> $onsite   Módulos activos según el hub.
@@ -100,17 +101,33 @@ final class TrackerConfig {
 			// 0.1.12 (W8): recomendaciones solas en la ficha («Llévalos juntos») y en el carrito.
 			'rp'     => (bool) ( $settings['reco_product'] ?? true ) && ! empty( $onsite['reco_product'] ),
 			'rc'     => (bool) ( $settings['reco_cart'] ?? true ) && ! empty( $onsite['reco_cart'] ),
+			// 0.1.19 (hub 0.56.0): canje de puntos en el checkout, código único por visita de un afiliado (igr-aff.js) y
+			// la pestaña «Preguntas frecuentes» de la ficha.
+			'pc'     => (bool) ( $settings['points_checkout'] ?? true ) && ! empty( $onsite['points_checkout'] ),
+			'aff'    => (bool) ( $settings['affiliate_codes'] ?? true ) && ! empty( $onsite['affiliate_codes'] ),
+			'qa'     => (bool) ( $settings['product_qa'] ?? true ) && ! empty( $onsite['product_qa'] ),
 		);
 	}
 
 	/**
 	 * ¿Está activo un elemento en el sitio? (sin consultas: viene de `igr_state`).
 	 *
-	 * @param string $key bis, pd, points, rw, wallet, top, rp o rc.
+	 * @param string $key bis, pd, points, rw, wallet, top, rp, rc, pc, aff o qa.
 	 */
 	public static function on( string $key ): bool {
 		$trk = self::get();
 		return null !== $trk && ! empty( $trk['on'] ) && '' !== ( $trk['wu'] ?? '' ) && ! empty( $trk['ons'][ $key ] );
+	}
+
+	/**
+	 * ¿Está encendido un elemento que el servidor pinta sin el tracker? (0.1.19: `qa`, las preguntas de la ficha son
+	 * HTML que no necesita JavaScript). Basta con el sitio conectado y la copia de `igr_state` (sin consultas).
+	 *
+	 * @param string $key Bandera de `ons`.
+	 */
+	public static function flag( string $key ): bool {
+		$trk = self::get();
+		return null !== $trk && ! empty( $trk['ons'][ $key ] );
 	}
 
 	/**

@@ -8,7 +8,9 @@ use App\Domain\Loyalty\Models\LedgerEntry;
 use App\Domain\Sites\Models\Site;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 
 require_once __DIR__.'/LoyaltyFixtures.php';
@@ -90,6 +92,35 @@ it('una cuenta que aún no está en el hub ve el programa en cero', function () 
     $res = $this->getJson("/p/{$this->site->public_key}/me?token={$token}")->assertOk();
     expect($res->json('points.balance'))->toBe(0)->and($res->json('wallet.balance'))->toBe('0.00')->and($res->json('rewards.0.affordable'))->toBeFalse()
         ->and($res->json('history'))->toBe([])->and($res->json('ways_to_earn'))->not->toBe([]);
+});
+
+it('dice lo que da cada recompensa en palabras y su compra mínima (0.56.0, canje en el checkout)', function () {
+    DB::table('products')->insert(['id' => strtoupper((string) Str::ulid()), 'workspace_id' => $this->ws->id, 'site_id' => $this->site->id, 'external_id' => '88',
+        'type' => 'simple', 'name' => 'Camiseta', 'permalink' => 'https://tienda.co/p/88', 'price' => '30000.00', 'currency' => 'COP', 'stock_status' => 'instock',
+        'status' => 'publish', 'content_hash' => md5('88'), 'created_at' => now(), 'updated_at' => now()]);
+    loyaltyReward($this->ws, $this->program, ['name' => 'Diez por ciento', 'kind' => 'coupon_percent', 'points_cost' => 600, 'value' => '10.00', 'config' => ['min_order' => '50000.00']]);
+    loyaltyReward($this->ws, $this->program, ['name' => 'Envío', 'kind' => 'free_shipping', 'points_cost' => 700, 'value' => '0.00']);
+    loyaltyReward($this->ws, $this->program, ['name' => 'Regalo', 'kind' => 'free_product', 'points_cost' => 800, 'value' => '0.00', 'config' => ['product_id' => '88']]);
+    loyaltyReward($this->ws, $this->program, ['name' => 'Saldo', 'kind' => 'wallet', 'points_cost' => 900, 'value' => '10000.00']);
+
+    $rewards = collect($this->getJson("/p/{$this->site->public_key}/me?token={$this->token}")->assertOk()->json('rewards'))->keyBy('name');
+    expect($rewards['$20.000 de descuento'])->toMatchArray(['label' => '$ 20.000 de descuento', 'min_order' => null])
+        ->and($rewards['Diez por ciento'])->toMatchArray(['label' => '10 % de descuento', 'min_order' => '$ 50.000'])
+        ->and($rewards['Envío'])->toMatchArray(['label' => 'Envío gratis', 'min_order' => null])
+        ->and($rewards['Regalo'])->toMatchArray(['label' => 'Camiseta gratis'])
+        ->and($rewards['Saldo'])->toMatchArray(['label' => '$ 10.000 de saldo a favor']);
+});
+
+it('la configuración del sitio enciende el canje en el checkout solo con recompensas que no son de saldo', function () {
+    $config = fn () => $this->signedJson('GET', '/v1/s/config', $this->site, $this->secret)->assertOk()->json('onsite.points_checkout');
+    expect($config())->toBeTrue();
+    loyaltyIn($this->ws, fn () => $this->reward->forceFill(['kind' => 'wallet'])->save());
+    expect($config())->toBeFalse();
+    loyaltyIn($this->ws, fn () => $this->reward->forceFill(['kind' => 'coupon_fixed', 'status' => 'archived'])->save());
+    expect($config())->toBeFalse();
+    loyaltyIn($this->ws, fn () => $this->reward->forceFill(['status' => 'active'])->save());
+    loyaltyIn($this->ws, fn () => $this->program->forceFill(['status' => 'paused'])->save());
+    expect($config())->toBeFalse();
 });
 
 it('otros módulos agregan su sección sin tocar el controlador', function () {

@@ -545,6 +545,22 @@
                 "feature_comment_reply_effort": {
                     "label": "Esfuerzo: Respuestas a comentarios",
                     "help": "Solo para esta función. Vacío: el de su grupo."
+                },
+                "feature_review_reply_model": {
+                    "label": "Modelo: Respuestas a reseñas",
+                    "help": "Solo para esta función: manda sobre su grupo. Vacío: el de su grupo."
+                },
+                "feature_review_reply_effort": {
+                    "label": "Esfuerzo: Respuestas a reseñas",
+                    "help": "Solo para esta función. Vacío: el de su grupo."
+                },
+                "feature_qa_polish_model": {
+                    "label": "Modelo: Preguntas de la ficha",
+                    "help": "Solo para esta función: manda sobre su grupo. Vacío: el de su grupo."
+                },
+                "feature_qa_polish_effort": {
+                    "label": "Esfuerzo: Preguntas de la ficha",
+                    "help": "Solo para esta función. Vacío: el de su grupo."
                 }
             },
             "security": {
@@ -1100,6 +1116,14 @@
                 "comment_reply": {
                     "name": "Respuestas a comentarios",
                     "help": "En «Comentarios», propone la respuesta a un comentario de Instagram o Facebook, en público o por privado, sin precios ni enlaces que no estén en la publicación. Nada sale sin «Enviar»."
+                },
+                "review_reply": {
+                    "name": "Respuestas a reseñas",
+                    "help": "En «Reseñas», «Sugerir respuesta» propone la respuesta del negocio a una reseña, sin cifras que no estén en ella y sin prometer devoluciones, descuentos ni regalos. Nada se publica sin «Publicar respuesta»."
+                },
+                "qa_polish": {
+                    "name": "Preguntas de la ficha",
+                    "help": "«Pulir con IA» reescribe una pregunta del chat y su respuesta para la ficha del producto, sin nombres, teléfonos, correos, direcciones, números de pedido ni precios. Nada se publica sin revisarlo."
                 }
             },
             "advanced": {

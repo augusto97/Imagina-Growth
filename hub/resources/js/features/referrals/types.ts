@@ -117,6 +117,33 @@ export interface Affiliate {
     portal_sent_at: string | null;
     created_at: string | null;
     stats?: AffiliateStats;
+    /** Un código de un solo uso por cada visita de su enlace (0.56.0); apagado por defecto. */
+    unique_codes?: UniqueCodesSettings;
+    /** El descuento del código en palabras: «10 % de descuento». */
+    unique_codes_label?: string;
+    /** Códigos únicos entregados y usados (solo los conteos, nunca los códigos). */
+    unique_stats?: UniqueCodeStats;
+}
+
+export type UniqueCodeKind = 'percent' | 'fixed_cart' | 'free_shipping';
+
+export interface UniqueCodesSettings {
+    enabled: boolean;
+    kind: UniqueCodeKind;
+    amount: string;
+    expires_in_days: number;
+}
+
+export interface UniqueCodesInput {
+    enabled: boolean;
+    kind: UniqueCodeKind;
+    amount: number | null;
+    expires_in_days: number;
+}
+
+export interface UniqueCodeStats {
+    issued: number;
+    used: number;
 }
 
 export interface AffiliateInput {
@@ -129,6 +156,7 @@ export interface AffiliateInput {
     material: { label: string; url: string }[];
     payout_info?: string | null;
     status?: 'active' | 'paused';
+    unique_codes?: UniqueCodesInput;
 }
 
 export type ConversionStatus = 'pending' | 'approved' | 'paid' | 'void';
@@ -189,6 +217,8 @@ export interface Report {
         cost_per_referral: string | null;
         points_given: number;
         pending_review: number;
+        /** Códigos únicos de afiliados entregados en el rango y cuántos ya se usaron (0.56.0). */
+        unique_codes?: UniqueCodeStats;
     };
     series: { bucket: 'week' | 'month'; points: ReportPoint[] };
     top_referrers: { contact: PersonRef | null; referrals: number; revenue: string }[];
@@ -198,5 +228,6 @@ export interface Report {
         revenue: string;
         commission: string;
         best_campaign: { campaign: string | null; via: 'coupon' | 'link' | null; orders: number; revenue: string } | null;
+        unique_codes?: UniqueCodeStats;
     }[];
 }

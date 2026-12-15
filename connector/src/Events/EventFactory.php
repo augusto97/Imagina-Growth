@@ -19,7 +19,11 @@ use ImaginaGrowth\Connector\Support\Uuid;
  */
 final class EventFactory {
 
-	public const SCHEMA_VERSION = 13;
+	/**
+	 * Versión del contrato de todos los eventos del plugin (eventos.md §8). 0.1.19: la 15, por `gtin` en
+	 * `catalog.product_upserted` (la 14 fue solo del hub).
+	 */
+	public const SCHEMA_VERSION = 15;
 
 	/**
 	 * Constructor.

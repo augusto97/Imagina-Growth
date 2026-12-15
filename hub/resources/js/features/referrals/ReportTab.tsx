@@ -77,11 +77,26 @@ export function ReportTab({ onConfigure }: { onConfigure: () => void }) {
         { key: 'referrals', label: t('referrals.report.friendsWhoBought'), align: 'right', render: (r) => fmt.number(r.referrals), value: (r) => r.referrals },
         { key: 'revenue', label: t('referrals.report.revenue'), align: 'right', render: (r) => fmt.money(r.revenue), value: (r) => Number(r.revenue) },
     ];
+    // Códigos únicos por visita (0.56.0): la columna solo aparece si algún creador entregó códigos en el rango.
+    const uniqueColumn: Column<Creator>[] =
+        (k.unique_codes?.issued ?? 0) > 0
+            ? [
+                  {
+                      key: 'unique',
+                      label: t('referrals.report.uniqueCodes'),
+                      help: t('referrals.report.uniqueCodesHelp'),
+                      align: 'right',
+                      render: (r) => t('referrals.report.uniqueCodesValue', { issued: fmt.number(r.unique_codes?.issued ?? 0), used: fmt.number(r.unique_codes?.used ?? 0) }),
+                      value: (r) => r.unique_codes?.issued ?? 0,
+                  },
+              ]
+            : [];
     const creatorColumns: Column<Creator>[] = [
         { key: 'name', label: t('referrals.report.creator'), render: (r) => r.affiliate.name, value: (r) => r.affiliate.name },
         { key: 'orders', label: t('referrals.report.orders'), align: 'right', render: (r) => fmt.number(r.orders), value: (r) => r.orders },
         { key: 'revenue', label: t('referrals.report.revenue'), align: 'right', render: (r) => fmt.money(r.revenue), value: (r) => Number(r.revenue) },
         { key: 'commission', label: t('referrals.report.commission'), align: 'right', render: (r) => fmt.money(r.commission), value: (r) => Number(r.commission) },
+        ...uniqueColumn,
         {
             key: 'best',
             label: t('referrals.report.bestCampaign'),

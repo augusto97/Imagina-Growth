@@ -11,7 +11,9 @@ use App\Domain\Recommendations\Queries\OnsiteCommerceStats;
 use App\Domain\Reviews\Actions\RefreshProductReviewSummaries;
 use App\Domain\Reviews\Actions\RewardReview;
 use App\Domain\Reviews\Jobs\RefreshProductReviewSummariesJob;
+use App\Domain\Reviews\Models\ProductQuestion;
 use App\Domain\Reviews\Models\ProductReviewSummary;
+use App\Domain\Reviews\Support\GoogleReviewsFeed;
 use App\Domain\Reviews\Support\PublicReviewCache;
 use App\Domain\Reviews\Support\ReviewMediaStore;
 use App\Domain\Reviews\Support\ReviewSettings;
@@ -75,6 +77,8 @@ final class ReviewSettingsController
             'storefront' => ['sometimes', 'array'],
             'storefront.ai_summary' => ['sometimes', 'boolean'],
             'storefront.write' => ['sometimes', 'boolean'],
+            'qa' => ['sometimes', 'array'],
+            'qa.enabled' => ['sometimes', 'boolean'],
         ]);
         $workspace = $this->current->get();
         $before = ReviewSettings::for($workspace);
@@ -127,6 +131,8 @@ final class ReviewSettingsController
                 'ai_summary' => (bool) ($data['storefront']['ai_summary'] ?? $before['storefront']['ai_summary']),
                 'write' => (bool) ($data['storefront']['write'] ?? $before['storefront']['write']),
             ],
+            // Preguntas y respuestas en la ficha (0.56.0): el plugin lo lee en `product_qa` de /v1/s/config.
+            'qa' => ['enabled' => (bool) ($data['qa']['enabled'] ?? $before['qa']['enabled'])],
         ];
         ReviewSettings::save($workspace, $stored);
         // La ficha muestra o esconde el resumen y «Escribir reseña» en la siguiente petición (W10).
@@ -144,10 +150,61 @@ final class ReviewSettingsController
         }
         $audit->handle('reviews.settings_updated', $workspace, [
             'enabled' => $stored['request']['enabled'], 'moderation' => $stored['moderation']['mode'], 'channels' => $stored['request']['channels'],
-            'storefront' => $stored['storefront'],
+            'storefront' => $stored['storefront'], 'qa' => $stored['qa'],
         ], $workspace->id);
 
         return response()->json(['settings' => ReviewSettings::for($workspace), 'options' => $this->options($ledger)]);
+    }
+
+    /** PUT reviews/google-feed {enabled}: enciende o apaga el feed de reseñas para Google Shopping (0.56.0). */
+    public function googleFeed(Request $request, RecordAuditLog $audit): JsonResponse
+    {
+        Gate::authorize('ws.manageMarketing');
+        $enabled = (bool) $request->validate(['enabled' => ['required', 'boolean']])['enabled'];
+        $workspace = $this->current->get();
+        $before = GoogleReviewsFeed::state($workspace);
+        if ($enabled) {
+            GoogleReviewsFeed::enable($workspace);
+            if (! $before['enabled']) {
+                $audit->handle('reviews.google_feed_enabled', $workspace, [], $workspace->id);
+            }
+        } else {
+            GoogleReviewsFeed::disable($workspace);
+            if ($before['enabled']) {
+                $audit->handle('reviews.google_feed_disabled', $workspace, [], $workspace->id);
+            }
+        }
+
+        return response()->json(['google_feed' => $this->googleFeedOptions()]);
+    }
+
+    /** POST reviews/google-feed/rotate: una URL nueva; la de antes responde 404 desde ya. */
+    public function rotateGoogleFeed(RecordAuditLog $audit): JsonResponse
+    {
+        Gate::authorize('ws.manageMarketing');
+        $workspace = $this->current->get();
+        GoogleReviewsFeed::rotate($workspace);
+        $audit->handle('reviews.google_feed_rotated', $workspace, [], $workspace->id);
+
+        return response()->json(['google_feed' => $this->googleFeedOptions()]);
+    }
+
+    /**
+     * El feed para Google: la URL (solo a quien puede cambiarlo), cuántas reseñas y productos van y cuántos tienen GTIN.
+     *
+     * @return array{enabled: bool, url: string|null, stats: array{reviews: int, products: int, with_gtin: int}, min_for_stars: int}
+     */
+    private function googleFeedOptions(): array
+    {
+        $workspace = $this->current->get();
+        $state = GoogleReviewsFeed::state($workspace);
+
+        return [
+            'enabled' => $state['enabled'],
+            'url' => $state['token'] !== null && Gate::allows('ws.manageMarketing') ? GoogleReviewsFeed::url($state['token']) : null,
+            'stats' => GoogleReviewsFeed::stats($workspace->id),
+            'min_for_stars' => GoogleReviewsFeed::MIN_FOR_STARS,
+        ];
     }
 
     /** @return array<string, mixed> */
@@ -179,6 +236,12 @@ final class ReviewSettingsController
                 'ai_available' => app(AiAvailability::class)->reason($ws) === null,
                 'summaries' => ProductReviewSummary::query()->count(),
                 'min_reviews' => RefreshProductReviewSummaries::MIN_REVIEWS,
+            ],
+            'google_feed' => $this->googleFeedOptions(),
+            // Preguntas y respuestas en la ficha (0.56.0): las muestra el plugin 0.1.19.
+            'qa' => [
+                'plugin' => OnsiteCommerceStats::plugin(PluginRelease::PRODUCT_QA),
+                'published' => ProductQuestion::query()->where('status', 'published')->count(),
             ],
         ];
     }

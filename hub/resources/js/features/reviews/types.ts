@@ -107,6 +107,8 @@ export interface ReviewSettings {
     reply_author: string | null;
     /** En la ficha del producto (0.34.0, W10): «Lo que dicen los clientes» con IA y el botón «Escribir reseña». */
     storefront: { ai_summary: boolean; write: boolean };
+    /** Preguntas y respuestas en la ficha (0.56.0, plugin 0.1.19). Un hub anterior no lo manda. */
+    qa?: { enabled: boolean };
 }
 
 /** Lo que falta para que «Reseñas que venden» se vea en la tienda (plugin 0.1.12 e IA). */
@@ -137,6 +139,64 @@ export interface ReviewSettingsResponse {
         photos_supported: boolean;
         can_reclassify: boolean;
         storefront: ReviewStorefrontOptions;
+        google_feed?: GoogleFeedOptions;
+        qa?: { plugin: StorePlugin; published: number };
+    };
+}
+
+/** El feed de reseñas para Google Shopping (0.56.0). `url` solo llega a quien puede cambiarlo. */
+export interface GoogleFeedOptions {
+    enabled: boolean;
+    url: string | null;
+    /** Lo que va en el feed: reseñas publicadas de productos publicados, de cuántos productos y cuántos con GTIN. */
+    stats: { reviews: number; products: number; with_gtin: number };
+    /** Google muestra las estrellas desde este número de reseñas. */
+    min_for_stars: number;
+}
+
+export type ProductQuestionStatus = 'draft' | 'published' | 'hidden';
+
+/** Una pregunta de la ficha (0.56.0). */
+export interface ProductQuestion {
+    id: string;
+    product_id: string;
+    question: string;
+    answer: string | null;
+    status: ProductQuestionStatus;
+    position: number;
+    source: 'chat' | 'manual';
+    /** El chat de donde salió (solo a quien usa la bandeja; null si se borró el contacto). */
+    conversation_id: string | null;
+    created_at: string | null;
+    updated_at: string | null;
+}
+
+export interface QaProduct {
+    id: string;
+    name: string;
+    sku: string | null;
+    image: string | null;
+    url: string | null;
+    in_stock?: boolean;
+    deleted?: boolean;
+    /** Preguntas publicadas (en la búsqueda). */
+    published?: number;
+}
+
+export interface ProductQuestionGroup {
+    product: QaProduct;
+    published: number;
+    questions: ProductQuestion[];
+    updated_at: string | null;
+}
+
+export interface ProductQuestionsResponse {
+    data: ProductQuestionGroup[];
+    meta: {
+        enabled: boolean;
+        plugin: StorePlugin;
+        limits: { items: number; question: number; answer: number };
+        ai_available: boolean;
     };
 }
 

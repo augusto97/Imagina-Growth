@@ -251,8 +251,15 @@ function RejectDialog({ review, open, onClose }: { review: Review; open: boolean
 function ReplyDialog({ review, open, onClose }: { review: Review; open: boolean; onClose: () => void }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
-    const { reply } = useModeration(workspace.id);
+    const { reply, replyDraft } = useModeration(workspace.id);
+    const canAi = useCan('useAi');
     const [text, setText] = useState(review.reply ?? '');
+    // «Sugerir respuesta» (0.56.0): la IA propone un borrador en el tono de la marca; se edita y se guarda igual que siempre.
+    const suggest = () =>
+        replyDraft.mutate(review.id, {
+            onSuccess: (r) => setText(r.text),
+            onError: (e) => toast.error(errorMessage(e, t)),
+        });
     const submit = () =>
         reply.mutate(
             { id: review.id, text: text.trim() === '' ? null : text.trim() },
@@ -274,6 +281,12 @@ function ReplyDialog({ review, open, onClose }: { review: Review; open: boolean;
                 <Label htmlFor={`reply-${review.id}`}>{t('reviews.reply.label')}</Label>
                 <Textarea id={`reply-${review.id}`} className="igr:mt-1.5" rows={5} maxLength={3000} value={text} onChange={(e) => setText(e.target.value)} placeholder={t('reviews.reply.placeholder')} />
                 <DialogFooter>
+                    {canAi ? (
+                        <Button variant="outline" className="igr:sm:mr-auto" onClick={suggest} loading={replyDraft.isPending}>
+                            <Sparkles aria-hidden />
+                            {t('reviews.reply.suggest')}
+                        </Button>
+                    ) : null}
                     <Button variant="outline" onClick={onClose}>
                         {t('common.cancel')}
                     </Button>

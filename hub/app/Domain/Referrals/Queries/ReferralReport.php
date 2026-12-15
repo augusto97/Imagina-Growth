@@ -9,6 +9,7 @@ use App\Domain\Referrals\Http\ContactNames;
 use App\Domain\Referrals\Models\Affiliate;
 use App\Domain\Referrals\Models\AffiliateConversion;
 use App\Domain\Referrals\Models\Referral;
+use App\Domain\Referrals\Support\UniqueCodes;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Money\Decimal;
 use Carbon\CarbonImmutable;
@@ -36,6 +37,8 @@ final class ReferralReport
         $signups = Referral::query()->whereBetween('created_at', [$start, $end])->count();
         $rejected = Referral::query()->where('status', Referral::REJECTED)->whereBetween('updated_at', [$start, $end])->count();
         $conversions = AffiliateConversion::query()->where('status', '!=', 'void')->whereBetween('created_at', [$start, $end])->get();
+        // Códigos únicos por clic (0.56.0) entregados en el rango y cuántos ya se usaron, por afiliado.
+        $codes = UniqueCodes::counts($workspace->id, null, [$start, $end]);
 
         $referralRevenue = Decimal::add('0', ...$converted->pluck('order_amount_ws')->map(fn ($v) => (string) ($v ?? '0'))->all());
         $affiliateRevenue = Decimal::add('0', ...$conversions->pluck('amount_ws')->map(fn ($v) => (string) $v)->all());
@@ -60,10 +63,11 @@ final class ReferralReport
                 'cost_per_referral' => $costs->count() > 0 ? Decimal::div($totalCost, $costs->count()) : null,
                 'points_given' => $points,
                 'pending_review' => Referral::query()->where('review_status', Referral::PENDING_REVIEW)->count(),
+                'unique_codes' => ['issued' => array_sum(array_column($codes, 'issued')), 'used' => array_sum(array_column($codes, 'used'))],
             ],
             'series' => $this->series($converted, $conversions, $from, $to, $tz),
             'top_referrers' => $this->topReferrers($converted),
-            'creators' => $this->creators($conversions),
+            'creators' => $this->creators($conversions, $codes),
         ];
     }
 
@@ -121,22 +125,27 @@ final class ReferralReport
     }
 
     /**
-     * Por creador: pedidos, ventas, comisión y su mejor campaña (la `utm_campaign` del
-     * pedido, o «cupón»/«enlace» si no trae campaña).
+     * Por creador: pedidos, ventas, comisión, su mejor campaña (la `utm_campaign` del
+     * pedido, o «cupón»/«enlace» si no trae campaña) y sus códigos únicos entregados y
+     * usados en el rango (0.56.0; también aparece quien solo entregó códigos).
      *
      * @param  Collection<int, AffiliateConversion>  $conversions
+     * @param  array<string, array{issued: int, used: int}>  $codes
      * @return list<array<string, mixed>>
      */
-    private function creators($conversions): array
+    private function creators($conversions, array $codes): array
     {
-        $affiliates = Affiliate::query()->whereIn('id', $conversions->pluck('affiliate_id')->unique()->all())->get()->keyBy('id');
+        $ids = array_values(array_unique(array_merge(array_map('strval', $conversions->pluck('affiliate_id')->all()), array_map('strval', array_keys($codes)))));
+        $affiliates = Affiliate::query()->whereIn('id', $ids)->get()->keyBy('id');
         $orders = Order::query()->whereIn('id', $conversions->pluck('order_id')->all())->get(['id', 'utm_last'])->keyBy('id');
         $rows = [];
-        foreach ($conversions->groupBy('affiliate_id') as $affiliateId => $group) {
+        $groups = $conversions->groupBy('affiliate_id');
+        foreach ($ids as $affiliateId) {
             $affiliate = $affiliates->get($affiliateId);
             if ($affiliate === null) {
                 continue;
             }
+            $group = $groups->get($affiliateId, collect());
             $campaigns = [];
             foreach ($group as $c) {
                 $utm = $orders->get($c->order_id)?->getAttribute('utm_last');
@@ -153,6 +162,7 @@ final class ReferralReport
                 'revenue' => Decimal::add('0', ...$group->pluck('amount_ws')->map(fn ($v) => (string) $v)->all()),
                 'commission' => Decimal::add('0', ...$group->pluck('commission_ws')->map(fn ($v) => (string) $v)->all()),
                 'best_campaign' => $campaigns[0] ?? null,
+                'unique_codes' => $codes[$affiliateId] ?? ['issued' => 0, 'used' => 0],
             ];
         }
         usort($rows, fn ($a, $b) => (float) $b['revenue'] <=> (float) $a['revenue']);

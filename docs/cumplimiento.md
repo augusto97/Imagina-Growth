@@ -334,6 +334,18 @@ La publicidad engañosa está prohibida: en Colombia, el Estatuto del Consumidor
 - **Envío gratis y «sale hoy»:** el monto, los días de despacho y la hora de corte los escribe la tienda y el hub no los verifica: el editor le recuerda que deben ser los que de verdad ofrece. Los festivos del país del negocio no cuentan como días de despacho.
 - **Ciudad de la visita:** se lee de la cabecera de Cloudflare solo para decidir si un widget sale; no se guarda ni se une al perfil (§3.3).
 
+### 10.6 Códigos únicos de afiliados y compras en el local (0.56.0)
+
+- **Código único por visita (M14):** el navegador manda su `anonymous_id`, que solo existe con el consentimiento que ya exige el tracker (§3.3). El hub lo guarda como HMAC (`coupons_issued.visitor_hash`), nunca en claro, y solo para devolverle el mismo código. El tope por IP usa un hash de la IP en la clave del límite y nunca la guarda completa. La respuesta solo trae el nombre de pila del afiliado y no trae datos de quien compra. El afiliado y su panel ven conteos, nunca la lista de códigos.
+- **Compra en el local (M13):** quien atiende la bandeja escribe el valor y una nota opcional. La nota (hasta 300 caracteres) pasa por `Pii::scrub` antes de guardarse en el registro de actividad, así que un correo o un teléfono escrito ahí no queda en claro. No es un pedido: no va a las conversiones de anuncios ni a la atribución. La suma y su anulación aparecen en la exportación de puntos de la persona como cualquier movimiento del libro (§9).
+
+### 10.7 Reseñas en Google Shopping y preguntas de la ficha (0.56.0)
+
+- **Feed para Google (modulos.md M15):** es público para quien tenga el enlace (Merchant Center lo descarga sin sesión), así que solo lleva lo que la tienda ya publica: reseñas publicadas de productos publicados, el autor como sale en la ficha («Ana R.», o «Cliente» si es anónima), la fecha, las estrellas, el título y el texto **sin correos ni teléfonos** (el mismo limpiador de la IA), las fotos públicas y los datos del producto. Nunca van el correo, el teléfono, el ID del contacto ni el del pedido, ni los videos. El enlace lleva un token aleatorio por espacio de trabajo: está apagado de fábrica, se puede cambiar (el anterior deja de funcionar) o apagar (404), no se indexa (`X-Robots-Tag: noindex`) y se cachea una hora. Una reseña rechazada sale del feed en la siguiente descarga, y la de un contacto borrado sigue sin nombre («Cliente»), como en la tienda.
+- **Reseñas con incentivo:** si la reseña ganó puntos se marca `is_incentivized_review` en el feed, como pide Google; la reseña se pide a todos por igual (§4.1, sin *review gating*).
+- **Preguntas de la ficha:** se guarda solo el texto que la persona aprobó, pensado para publicarse (el diálogo lo recuerda y «Pulir con IA» quita nombres, teléfonos, correos, direcciones, números de pedido y precios). La pregunta recuerda de qué chat y mensaje salió solo para el equipo; borrar el contacto deja la pregunta, que no tiene datos personales, y quita ese vínculo (§9).
+- **Respuesta con IA a una reseña:** la IA recibe la reseña sin correos ni teléfonos y solo el nombre de pila del autor; nunca promete reembolsos, descuentos ni regalos, y la persona revisa el texto antes de publicarlo.
+
 ## 11. Documentos legales a preparar (con abogado)
 
 1. Términos y condiciones de Imagina Growth.

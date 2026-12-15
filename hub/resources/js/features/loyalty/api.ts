@@ -68,3 +68,16 @@ export function useAdjust(ws: string, contactId: string) {
         onSuccess: () => void qc.invalidateQueries({ queryKey: loyaltyKeys.all(ws) }),
     });
 }
+
+/** Anular una compra en el local (0.56.0): solo administradores, dentro de 30 días; refresca el libro y los saldos. */
+export function useVoidInStore(ws: string, contactId: string) {
+    const qc = useQueryClient();
+    return useMutation({
+        mutationFn: (entryId: string) =>
+            api.post<{ entry: LedgerEntry; balance: number }>(`${base(ws)}/contacts/${encodeURIComponent(contactId)}/in-store-purchases/${encodeURIComponent(entryId)}/void`),
+        onSuccess: () => {
+            void qc.invalidateQueries({ queryKey: loyaltyKeys.all(ws) });
+            void qc.invalidateQueries({ queryKey: ['ws', ws, 'inbox', 'panel'] });
+        },
+    });
+}

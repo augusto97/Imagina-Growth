@@ -56,7 +56,7 @@ it('el sobre rechaza campos desconocidos, versión distinta e IDs mal formados',
     data_set($example, $path, $value);
     expect(app(SchemaRegistry::class)->validateEnvelope(json_decode(json_encode($example))))->not->toBeNull();
 })->with([
-    ['schema_version', 15],
+    ['schema_version', 16],
     ['event_id', 'no-es-uuid'],
     ['source.site_id', 'st_123'],
     ['source.type', 'otro'],
@@ -186,6 +186,27 @@ it('v12: las renovaciones de una suscripción traen su pedido y el enlace para p
         ->and($registry->validateProperties('subscription.renewed', (object) ($base + ['pay_url' => 'https://tienda.co/order-pay/1302/'])))->not->toBeNull();
 
     foreach ([6, 11, 12] as $version) {
+        $example = json_decode((string) file_get_contents(resource_path('schemas/events/_envelope.example.json')), true);
+        $example['schema_version'] = $version;
+        expect($registry->validateEnvelope(json_decode((string) json_encode($example))))->toBeNull("el sobre v{$version} debe valer");
+    }
+});
+
+it('v15: catalog.product_upserted lleva el GTIN (solo dígitos, 8 a 14) y un sobre v14 sigue valiendo', function () {
+    $registry = app(SchemaRegistry::class);
+    $base = ['product_id' => '88', 'type' => 'simple', 'name' => 'Pintura Azul', 'price' => '150000.00', 'stock_status' => 'instock',
+        'status' => 'publish', 'hash' => '9f2c1a7b3d4e5f60'];
+    foreach (['12345678', '7702011012345', '00012345678905'] as $gtin) {
+        expect($registry->validateProperties('catalog.product_upserted', (object) ($base + ['gtin' => $gtin])))->toBeNull("GTIN {$gtin}");
+    }
+    // Sin el GTIN o con null también vale: un plugin anterior a la 0.1.19 no lo envía.
+    expect($registry->validateProperties('catalog.product_upserted', (object) $base))->toBeNull()
+        ->and($registry->validateProperties('catalog.product_upserted', (object) ($base + ['gtin' => null])))->toBeNull();
+    foreach (['1234567', '123456789012345', '7702-011012345', 'ABC12345678', '', 7702011012345] as $bad) {
+        expect($registry->validateProperties('catalog.product_upserted', (object) ($base + ['gtin' => $bad])))->not->toBeNull('GTIN '.json_encode($bad));
+    }
+
+    foreach ([9, 13, 14, 15] as $version) {
         $example = json_decode((string) file_get_contents(resource_path('schemas/events/_envelope.example.json')), true);
         $example['schema_version'] = $version;
         expect($registry->validateEnvelope(json_decode((string) json_encode($example))))->toBeNull("el sobre v{$version} debe valer");

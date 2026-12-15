@@ -43,6 +43,13 @@
                 @endforeach
             </div>
         @endif
+        @if ($uniqueCodes !== null)
+            <h2 style="margin-top:16px">{{ __('Un código distinto por cada visita') }}</h2>
+            @if ($uniqueCodes['enabled'])
+                <p class="muted">{{ __('Quien entra con tu enlace recibe su propio código de un solo uso: :label, por :days días.', ['label' => $uniqueCodes['label'], 'days' => $uniqueCodes['days']]) }}</p>
+            @endif
+            <p>{{ trans_choice(':count código entregado|:count códigos entregados', $uniqueCodes['issued'], ['count' => $uniqueCodes['issued']]) }} · {{ trans_choice(':count usado|:count usados', $uniqueCodes['used'], ['count' => $uniqueCodes['used']]) }}</p>
+        @endif
         <p class="muted" style="margin-top:12px">{{ __('Cada venta que llega por tu enlace o con tu cupón queda a tu nombre.') }}</p>
     </div>
 

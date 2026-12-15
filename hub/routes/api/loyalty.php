@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Loyalty\Http\InStorePurchaseController;
 use App\Domain\Loyalty\Http\LoyaltyController;
 use Illuminate\Support\Facades\Route;
 
@@ -18,3 +19,9 @@ Route::get('loyalty/stats', [LoyaltyController::class, 'stats']);
 Route::get('loyalty/members', [LoyaltyController::class, 'members']);
 Route::get('loyalty/contacts/{contact}', [LoyaltyController::class, 'contact']);
 Route::post('loyalty/contacts/{contact}/adjust', [LoyaltyController::class, 'adjust']);
+
+// Compras en el local (0.56.0): se suman desde el panel del chat y un administrador las anula desde el libro del contacto.
+Route::post('inbox/conversations/{conversation}/in-store-purchases', [InStorePurchaseController::class, 'store'])
+    ->where('conversation', 'cnv_[0-9A-Z]{26}')->middleware('throttle:30,1');
+Route::post('loyalty/contacts/{contact}/in-store-purchases/{entry}/void', [InStorePurchaseController::class, 'void'])
+    ->where('entry', 'lg_[0-9A-Z]{26}')->middleware('throttle:30,1');

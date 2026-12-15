@@ -75,11 +75,23 @@ final class CatalogProjector
             'source_updated_at' => $at,
             'deleted_at' => null,
         ];
+        // v15: el GTIN solo cambia si el evento lo trae (un plugin anterior a la 0.1.19 no lo envía y no lo borra).
+        if (array_key_exists('gtin', $p)) {
+            $attributes['gtin'] = self::gtin($p['gtin']);
+        }
         if ($product === null) {
             Product::query()->create($attributes);
         } else {
             $product->forceFill($attributes)->save();
         }
+    }
+
+    /** El GTIN, EAN o UPC solo con dígitos (8 a 14), como lo valida el esquema; cualquier otra cosa es null. */
+    public static function gtin(mixed $value): ?string
+    {
+        $value = is_string($value) ? trim($value) : '';
+
+        return preg_match('/^[0-9]{8,14}$/', $value) === 1 ? $value : null;
     }
 
     /** @param array<string, mixed> $changes */

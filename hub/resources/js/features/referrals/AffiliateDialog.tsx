@@ -6,13 +6,15 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input, Select, Textarea } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { FieldError } from '@/components/ui/misc';
+import { Switch } from '@/components/ui/switch';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { toast } from '@/stores/toast';
 import { useAffiliateActions } from './api';
-import type { Affiliate, AffiliateInput, AffiliateKind } from './types';
+import type { Affiliate, AffiliateInput, AffiliateKind, UniqueCodeKind } from './types';
+import { UNIQUE_CODE_KINDS, UNIQUE_CODES_MAX_DAYS, type UniqueCodesDraft, toUniqueCodesDraft, uniqueCodesPayload, uniqueCodesProblem } from './uniqueCodes';
 
-/** Crear o editar un afiliado: datos, cupones, enlace, comisión, material y datos de pago. */
+/** Crear o editar un afiliado: datos, cupones, código único por visita (0.56.0), enlace, comisión, material y datos de pago. */
 export function AffiliateDialog({ affiliate, onClose }: { affiliate: Affiliate | null; onClose: () => void }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
@@ -30,10 +32,17 @@ export function AffiliateDialog({ affiliate, onClose }: { affiliate: Affiliate |
     const [material, setMaterial] = useState(affiliate?.material ?? []);
     const [payout, setPayout] = useState(affiliate?.payout_info ?? '');
     const [status, setStatus] = useState<'active' | 'paused'>(affiliate?.status === 'paused' ? 'paused' : 'active');
+    const [unique, setUnique] = useState<UniqueCodesDraft>(() => toUniqueCodesDraft(affiliate?.unique_codes));
+    const uniqueProblem = uniqueCodesProblem(unique);
     const [errors, setErrors] = useState<Record<string, string>>({});
     const saving = actions.create.isPending || actions.update.isPending;
 
     const submit = () => {
+        if (uniqueProblem !== null) {
+            setErrors({ [uniqueProblem === 'days' ? 'unique_codes.expires_in_days' : 'unique_codes.amount']: t(`referrals.affiliates.unique.problem.${uniqueProblem}`, { max: UNIQUE_CODES_MAX_DAYS }) });
+            return;
+        }
+        const codes = uniqueCodesPayload(unique, affiliate?.unique_codes);
         const input: AffiliateInput = {
             name: name.trim(),
             kind,
@@ -45,6 +54,7 @@ export function AffiliateDialog({ affiliate, onClose }: { affiliate: Affiliate |
         if (canContacts) input.email = email.trim() === '' ? null : email.trim();
         if (canPayment) input.payout_info = payout.trim() === '' ? null : payout.trim();
         if (linkCode.trim() !== '' && linkCode.trim() !== affiliate?.link_code) input.link_code = linkCode.trim();
+        if (codes) input.unique_codes = codes;
         setErrors({});
         const options = {
             onSuccess: () => {
@@ -135,6 +145,40 @@ export function AffiliateDialog({ affiliate, onClose }: { affiliate: Affiliate |
                     ) : (
                         <div />
                     )}
+                    <fieldset className="igr:space-y-3 igr:rounded-lg igr:border igr:p-3 igr:sm:col-span-2" data-testid="unique-codes">
+                        <Switch
+                            checked={unique.enabled}
+                            onCheckedChange={(enabled) => setUnique({ ...unique, enabled })}
+                            label={t('referrals.affiliates.unique.enabled')}
+                            description={t('referrals.affiliates.unique.enabledHelp')}
+                        />
+                        {unique.enabled ? (
+                            <div className="igr:grid igr:gap-3 igr:sm:grid-cols-3">
+                                <div className="igr:space-y-1.5">
+                                    <Label htmlFor="af-unique-kind">{t('referrals.affiliates.unique.kind')}</Label>
+                                    <Select id="af-unique-kind" value={unique.kind} onChange={(e) => setUnique({ ...unique, kind: e.target.value as UniqueCodeKind })}>
+                                        {UNIQUE_CODE_KINDS.map((k) => (
+                                            <option key={k} value={k}>
+                                                {t(`referrals.affiliates.unique.kinds.${k}`, { currency: workspace.currency })}
+                                            </option>
+                                        ))}
+                                    </Select>
+                                </div>
+                                {unique.kind !== 'free_shipping' ? (
+                                    <div className="igr:space-y-1.5">
+                                        <Label htmlFor="af-unique-amount">{unique.kind === 'percent' ? t('referrals.affiliates.unique.percent') : t('referrals.affiliates.unique.amount', { currency: workspace.currency })}</Label>
+                                        <Input id="af-unique-amount" inputMode="decimal" value={unique.amount} onChange={(e) => setUnique({ ...unique, amount: e.target.value.replace(/[^0-9.,]/g, '') })} />
+                                        <FieldError message={errors['unique_codes.amount']} />
+                                    </div>
+                                ) : null}
+                                <div className="igr:space-y-1.5">
+                                    <Label htmlFor="af-unique-days">{t('referrals.affiliates.unique.days')}</Label>
+                                    <Input id="af-unique-days" inputMode="numeric" value={unique.days} onChange={(e) => setUnique({ ...unique, days: e.target.value.replace(/\D/g, '') })} />
+                                    <FieldError message={errors['unique_codes.expires_in_days']} />
+                                </div>
+                            </div>
+                        ) : null}
+                    </fieldset>
                     <div className="igr:space-y-1.5 igr:sm:col-span-2">
                         <Label>{t('referrals.affiliates.material')}</Label>
                         {material.map((m, i) => (

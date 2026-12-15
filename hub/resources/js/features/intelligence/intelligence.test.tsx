@@ -51,6 +51,8 @@ const FEATURES = [
     'inbox_recap',
     'contact_fields',
     'comment_reply',
+    'review_reply',
+    'qa_polish',
 ];
 const REASONS = ['numbers', 'disabled', 'budget', 'provider', 'refusal', 'invalid'];
 

@@ -25,6 +25,8 @@ use App\Domain\Intelligence\Ai\Agent\Models\AgentProfile;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentTurn;
 use App\Domain\Intelligence\Ai\Agent\Models\ContactMemory;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentMemory;
+use App\Domain\Loyalty\Models\LoyaltyProgram;
+use App\Domain\Loyalty\Support\InStore;
 use App\Domain\Messaging\Data\DispatchResult;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Jobs\SyncImaginaWhatsReplies;
@@ -210,6 +212,8 @@ final class InboxController
             // Cobros (0.51.0): «Cobrar» con Mercado Pago o Wompi y los últimos enlaces de la persona.
             $contact = Contact::query()->find($c->contact_id);
             $data['charges'] = $contact !== null ? PaymentLinks::panel($contact) : null;
+            // «Sumar compra en el local» (0.56.0): con el programa activo y la opción encendida; null si no.
+            $data['in_store'] = $contact !== null ? InStore::panel(LoyaltyProgram::query()->first(), $contact, $this->current->get()) : null;
         }
 
         return response()->json($data);

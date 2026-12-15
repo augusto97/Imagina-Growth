@@ -49,6 +49,8 @@ final class ProductPayload {
 			'image_url'     => is_string( $image ) ? mb_substr( $image, 0, 2048 ) : null,
 			'category_ids'  => ProductInfo::category_ids( $id ),
 			'brand'         => ProductInfo::brand( $id ),
+			// 0.1.19 (eventos v15): para las reseñas en Google Shopping. Cambia el hash: la conciliación reenvía el catálogo una vez.
+			'gtin'          => ProductInfo::gtin( $product ),
 			'price'         => Money::format( $price ),
 			'regular_price' => Money::format_or_null( $product->get_regular_price( 'edit' ) ),
 			'sale_price'    => Money::format_or_null( $product->get_sale_price( 'edit' ) ),

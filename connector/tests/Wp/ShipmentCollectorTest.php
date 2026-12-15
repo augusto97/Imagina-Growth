@@ -103,7 +103,7 @@ final class ShipmentCollectorTest extends WpTestCase {
 		$this->assertSame( 'shipped', $props['status'] );
 		$this->assertNull( $props['detail'] );
 		$this->assertSame( 'wc_shipment_tracking', $props['source'] );
-		$this->assertSame( 13, $events[0]['schema_version'] );
+		$this->assertSame( \ImaginaGrowth\Connector\Events\EventFactory::SCHEMA_VERSION, $events[0]['schema_version'] );
 		$this->assertArrayHasKey( 'email', $events[0]['identity'] );
 
 		// Guardar otra vez no repite nada.

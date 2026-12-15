@@ -60,6 +60,14 @@
       ],
       "maxLength": 120
     },
+    "gtin": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^[0-9]{8,14}$",
+      "description": "v15: GTIN, EAN o UPC del producto, solo dígitos (8 a 14). Opcional; null si la tienda no lo tiene o no es válido."
+    },
     "price": {
       "$ref": "_defs.json#/$defs/money"
     },
@@ -130,6 +138,7 @@
         "12"
       ],
       "brand": "Pintuco",
+      "gtin": "7702011012345",
       "price": "150000.00",
       "regular_price": "150000.00",
       "sale_price": null,
@@ -140,6 +149,16 @@
       "status": "publish",
       "cost": "90000.00",
       "hash": "9f2c1a7b3d4e5f60"
+    },
+    {
+      "product_id": "90",
+      "type": "simple",
+      "name": "Rodillo",
+      "price": "12000.00",
+      "stock_status": "instock",
+      "status": "publish",
+      "gtin": null,
+      "hash": "0a1b2c3d4e5f6071"
     }
   ],
   "x-invalid-examples": [
@@ -151,6 +170,26 @@
       "stock_status": "instock",
       "status": "publish",
       "hash": "nothex!"
+    },
+    {
+      "product_id": "88",
+      "type": "simple",
+      "name": "X",
+      "price": "1",
+      "stock_status": "instock",
+      "status": "publish",
+      "gtin": "7702-0110",
+      "hash": "9f2c1a7b3d4e5f60"
+    },
+    {
+      "product_id": "88",
+      "type": "simple",
+      "name": "X",
+      "price": "1",
+      "stock_status": "instock",
+      "status": "publish",
+      "gtin": "1234567",
+      "hash": "9f2c1a7b3d4e5f60"
     }
   ]
 }

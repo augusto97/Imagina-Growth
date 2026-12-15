@@ -22,6 +22,11 @@ use ImaginaGrowth\Connector\Tracking\TrackerConfig;
  * el botón si hay; el clic llama a `?wc-ajax=igr_wallet_redeem`, que hace la **única
  * llamada síncrona** al hub (firmada, 3 s) y aplica el cupón de un solo uso al carrito.
  * Si el hub no responde, el checkout sigue igual.
+ *
+ * Desde el 0.1.19 (hub 0.56.0) el mismo slot trae el canje de puntos (`pc`): con los datos
+ * del mismo `/me`, «Tienes 1.250 puntos» y las recompensas alcanzables con «Canjear». El
+ * navegador canjea con `/me/redeem` (el hub crea el cupón) y el plugin solo lo aplica con
+ * `?wc-ajax=igr_points_apply` (`PointsCoupon`): no agrega otra llamada al hub.
  */
 final class Wallet {
 
@@ -35,7 +40,7 @@ final class Wallet {
 	 */
 	public static function register(): void {
 		add_action( 'wc_ajax_' . self::ACTION, array( self::class, 'ajax' ) );
-		if ( ! TrackerConfig::on( 'wallet' ) ) {
+		if ( ! self::wanted() ) {
 			return;
 		}
 		add_action( 'woocommerce_review_order_before_payment', array( self::class, 'render_classic' ) );
@@ -44,23 +49,42 @@ final class Wallet {
 	}
 
 	/**
-	 * ¿Corresponde mostrarlo en esta petición?
+	 * ¿Está encendido el saldo o el canje de puntos? (sin consultas: viene de `igr_state`).
 	 */
-	private static function eligible(): bool {
-		return is_user_logged_in() && Connection::is_connected() && Slots::available() && TrackerConfig::on( 'wallet' );
+	private static function wanted(): bool {
+		return TrackerConfig::on( 'wallet' ) || TrackerConfig::on( 'pc' );
 	}
 
 	/**
-	 * Slot (oculto hasta saber que hay saldo; el checkout no se cachea).
+	 * ¿Corresponde mostrarlo en esta petición?
+	 */
+	private static function eligible(): bool {
+		return is_user_logged_in() && Connection::is_connected() && Slots::available() && self::wanted();
+	}
+
+	/**
+	 * Slot (oculto hasta saber que hay saldo o recompensas que alcanzan; el checkout no se cachea). Cada parte va con su
+	 * acción y su nonce: el saldo en `data-ajax`/`data-nonce` y `[data-igr-wallet]`; los puntos en
+	 * `data-points-ajax`/`data-points-nonce` y `[data-igr-points]`, que llena `igr-wallet.js`.
 	 */
 	public static function html(): string {
 		if ( ! self::eligible() ) {
 			return '';
 		}
-		return '<div class="igr-slot igr-wallet woocommerce-info" data-igr-slot="wallet" data-ajax="' . esc_url( \WC_AJAX::get_endpoint( self::ACTION ) ) . '" data-nonce="' . esc_attr( wp_create_nonce( self::NONCE ) ) . '" hidden style="display:none">'
-			. '<span data-igr-wallet-text>' . esc_html__( 'Tienes saldo a favor.', 'imagina-growth' ) . '</span> '
-			. '<button type="button" class="button">' . esc_html__( 'Usar saldo', 'imagina-growth' ) . '</button>'
-			. '<span data-igr-wallet-msg role="status" aria-live="polite" style="display:block"></span></div>';
+		$attrs = '';
+		$inner = '';
+		if ( TrackerConfig::on( 'wallet' ) ) {
+			$attrs .= ' data-ajax="' . esc_url( \WC_AJAX::get_endpoint( self::ACTION ) ) . '" data-nonce="' . esc_attr( wp_create_nonce( self::NONCE ) ) . '"';
+			$inner .= '<div data-igr-wallet hidden style="display:none">'
+				. '<span data-igr-wallet-text>' . esc_html__( 'Tienes saldo a favor.', 'imagina-growth' ) . '</span> '
+				. '<button type="button" class="button">' . esc_html__( 'Usar saldo', 'imagina-growth' ) . '</button>'
+				. '<span data-igr-wallet-msg role="status" aria-live="polite" style="display:block"></span></div>';
+		}
+		if ( TrackerConfig::on( 'pc' ) ) {
+			$attrs .= ' data-points-ajax="' . esc_url( \WC_AJAX::get_endpoint( PointsCoupon::ACTION ) ) . '" data-points-nonce="' . esc_attr( wp_create_nonce( PointsCoupon::NONCE ) ) . '"';
+			$inner .= '<div data-igr-points hidden style="display:none"></div>';
+		}
+		return '<div class="igr-slot igr-wallet woocommerce-info" data-igr-slot="wallet"' . $attrs . ' hidden style="display:none">' . $inner . '</div>';
 	}
 
 	/**
@@ -80,7 +104,7 @@ final class Wallet {
 	}
 
 	/**
-	 * `igr-wallet.js` solo en el checkout y con sesión.
+	 * `igr-wallet.js` solo en el checkout y con sesión (saldo, canje de puntos o los dos).
 	 */
 	public static function enqueue(): void {
 		if ( ! self::eligible() || ! function_exists( 'is_checkout' ) || ! is_checkout() || is_wc_endpoint_url( 'order-received' ) ) {

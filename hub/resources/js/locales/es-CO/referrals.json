@@ -131,6 +131,9 @@
             "commission": "Comisión",
             "bestCampaign": "Mejor campaña",
             "bestCampaignHelp": "La utm_campaign del enlace que más vendió; si no trae campaña, si vendió más con el cupón o con el enlace.",
+            "uniqueCodes": "Códigos únicos",
+            "uniqueCodesHelp": "Códigos de un solo uso entregados a las visitas de su enlace en el rango, y cuántos ya se usaron.",
+            "uniqueCodesValue": "{{issued}} · {{used}} usados",
             "noCreators": "Ningún creador vendió en este periodo.",
             "days_one": "{{count}} día",
             "days_other": "{{count}} días",
@@ -242,6 +245,29 @@
             "emailHelp": "A este correo le llega el enlace de su panel, sin contraseña.",
             "coupons": "Cupones",
             "couponsHelp": "Los códigos que ya existen en tu tienda, separados por comas.",
+            "unique": {
+                "title": "Un código distinto por cada visita",
+                "enabled": "Un código distinto por cada visita",
+                "enabledHelp": "Quien entra con su enlace recibe su propio cupón de un solo uso. Así el código no se comparte en grupos de descuentos y la venta se le atribuye igual.",
+                "kind": "Descuento",
+                "kinds": {
+                    "percent": "Porcentaje",
+                    "fixed_cart": "Monto fijo ({{currency}})",
+                    "free_shipping": "Envío gratis"
+                },
+                "percent": "Porcentaje (%)",
+                "amount": "Monto ({{currency}})",
+                "days": "Vence en (días)",
+                "summary_one": "{{label}}, por {{count}} día",
+                "summary_other": "{{label}}, por {{count}} días",
+                "off": "apagado",
+                "stats": "entregados: {{issued}} · usados: {{used}}",
+                "problem": {
+                    "amount": "Indica el descuento del código.",
+                    "percent": "El porcentaje no puede pasar de 100.",
+                    "days": "Elige entre 1 y {{max}} días."
+                }
+            },
             "linkCode": "Código del enlace",
             "linkCodeAuto": "Se crea solo",
             "linkCodeHelp": "Su enlace queda como tutienda.co/?ref=CODIGO",

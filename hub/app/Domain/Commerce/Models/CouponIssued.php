@@ -18,6 +18,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $site_id
  * @property string $code
  * @property string|null $contact_id
+ * @property string|null $visitor_hash HMAC del anonymous_id al que se le dio (códigos únicos de afiliados, 0.56.0)
  * @property string $source_type
  * @property string|null $source_id
  * @property string $kind
@@ -38,7 +39,7 @@ class CouponIssued extends Model
 
     protected $table = 'coupons_issued';
 
-    protected $fillable = ['workspace_id', 'site_id', 'code', 'contact_id', 'source_type', 'source_id', 'kind', 'amount', 'rules', 'expires_at', 'external_coupon_id', 'redeemed_order_id', 'redeemed_at', 'status', 'last_error'];
+    protected $fillable = ['workspace_id', 'site_id', 'code', 'contact_id', 'visitor_hash', 'source_type', 'source_id', 'kind', 'amount', 'rules', 'expires_at', 'external_coupon_id', 'redeemed_order_id', 'redeemed_at', 'status', 'last_error'];
 
     protected function casts(): array
     {

@@ -11,6 +11,7 @@ use App\Domain\Referrals\Models\AffiliateConversion;
 use App\Domain\Referrals\Queries\CreatorPortalData;
 use App\Domain\Referrals\Support\ReferralCodes;
 use App\Domain\Referrals\Support\ReferralSwitch;
+use App\Domain\Referrals\Support\UniqueCodes;
 use App\Domain\Sites\Actions\SendSiteCommand;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
@@ -28,6 +29,8 @@ use RuntimeException;
  * Afiliados e influencers (modulos.md M14). Ver: viewDashboards; crear, editar,
  * archivar y enviar el enlace del panel: manageMarketing. El correo lo ve y cambia
  * quien ve los contactos (viewAllContacts); los datos de pago, solo viewPaymentData.
+ * Desde la 0.56.0, el ajuste `unique_codes` (un código de un solo uso por visita) y sus
+ * conteos `unique_stats` (entregados y usados).
  */
 final class AffiliateController
 {
@@ -44,7 +47,12 @@ final class AffiliateController
                 SUM(CASE WHEN status = 'pending' THEN commission_ws ELSE 0 END) AS pending, SUM(CASE WHEN status = 'approved' THEN commission_ws ELSE 0 END) AS approved")
             ->get()->keyBy('affiliate_id');
 
-        return response()->json(['data' => $affiliates->map(fn (Affiliate $a) => $this->present($a) + ['stats' => self::stats($stats->get($a->id))])->values()]);
+        $unique = UniqueCodes::counts($this->current->id(), array_values(array_map('strval', $affiliates->pluck('id')->all())));
+
+        return response()->json(['data' => $affiliates->map(fn (Affiliate $a) => $this->present($a) + [
+            'stats' => self::stats($stats->get($a->id)),
+            'unique_stats' => $unique[$a->id] ?? ['issued' => 0, 'used' => 0],
+        ])->values()]);
     }
 
     /** GET affiliates/{affiliate} */
@@ -61,6 +69,8 @@ final class AffiliateController
 
         return response()->json($this->present($model) + [
             'stats' => self::stats($stats),
+            // Códigos únicos por clic (0.56.0): cuántos se entregaron y cuántos se usaron, nunca cuáles.
+            'unique_stats' => UniqueCodes::counts($this->current->id(), [$model->id])[$model->id] ?? ['issued' => 0, 'used' => 0],
             'links' => Site::query()->whereIn('status', [Site::STATUS_CONNECTED, Site::STATUS_DEGRADED])->orderBy('created_at')->get()
                 ->map(fn (Site $s) => ['site' => $s->name ?: $s->host, 'url' => ReferralCodes::link($s, $model->link_code)])->values(),
             'conversions' => $conversions->map(fn (AffiliateConversion $c) => AffiliateConversionController::present($c, null, $orders->get($c->order_id)))->values(),
@@ -78,7 +88,7 @@ final class AffiliateController
         ReferralSwitch::forget($this->current->id());
         $audit->handle('affiliates.created', $affiliate, ['name' => $affiliate->name, 'kind' => $affiliate->kind, 'link_code' => $affiliate->link_code], $this->current->id());
 
-        return response()->json($this->present($affiliate) + ['stats' => self::stats(null)], 201);
+        return response()->json($this->present($affiliate) + ['stats' => self::stats(null), 'unique_stats' => ['issued' => 0, 'used' => 0]], 201);
     }
 
     /** PATCH affiliates/{affiliate} */
@@ -90,7 +100,7 @@ final class AffiliateController
         $this->apply($model, $data, $request);
         $model->save();
         ReferralSwitch::forget($this->current->id());
-        $audit->handle('affiliates.updated', $model, array_intersect_key($data, array_flip(['name', 'kind', 'status', 'commission', 'coupon_codes', 'link_code'])), $this->current->id());
+        $audit->handle('affiliates.updated', $model, array_intersect_key($data, array_flip(['name', 'kind', 'status', 'commission', 'coupon_codes', 'link_code', 'unique_codes'])), $this->current->id());
 
         return response()->json($this->present($model));
     }
@@ -175,6 +185,12 @@ final class AffiliateController
             'material.*.url' => ['required', 'url:https,http', 'max:500'],
             'payout_info' => ['sometimes', 'nullable', 'string', 'max:500'],
             'status' => ['sometimes', Rule::in(['active', 'paused'])],
+            // Código de un solo uso por clic (0.56.0): un cupón distinto para cada visita de su enlace.
+            'unique_codes' => ['sometimes', 'array'],
+            'unique_codes.enabled' => ['required_with:unique_codes', 'boolean'],
+            'unique_codes.kind' => ['required_with:unique_codes', Rule::in(UniqueCodes::KINDS)],
+            'unique_codes.amount' => ['nullable', 'numeric', 'min:0', 'max:100000000'],
+            'unique_codes.expires_in_days' => ['required_with:unique_codes', 'integer', 'min:1', 'max:'.UniqueCodes::MAX_DAYS],
         ]);
         if (! Gate::allows('ws.viewAllContacts')) {
             unset($data['email']); // el correo es un dato personal
@@ -184,6 +200,22 @@ final class AffiliateController
         }
         if (isset($data['commission']) && $data['commission']['type'] === 'percent' && (float) $data['commission']['value'] > 100) {
             throw ValidationException::withMessages(['commission.value' => __('El porcentaje no puede pasar de 100.')]);
+        }
+        if (isset($data['unique_codes'])) {
+            $wanted = $data['unique_codes'];
+            $amount = (float) ($wanted['amount'] ?? 0);
+            if ($wanted['kind'] !== 'free_shipping' && $amount <= 0) {
+                throw ValidationException::withMessages(['unique_codes.amount' => __('Indica el descuento del código.')]);
+            }
+            if ($wanted['kind'] === 'percent' && $amount > 100) {
+                throw ValidationException::withMessages(['unique_codes.amount' => __('El porcentaje no puede pasar de 100.')]);
+            }
+            $data['unique_codes'] = [
+                'enabled' => (bool) $wanted['enabled'],
+                'kind' => (string) $wanted['kind'],
+                'amount' => $wanted['kind'] === 'free_shipping' ? '0.00' : Decimal::of((string) $amount),
+                'expires_in_days' => (int) $wanted['expires_in_days'],
+            ];
         }
         if (isset($data['coupon_codes'])) {
             $data['coupon_codes'] = array_values(array_unique(array_map(fn ($c) => strtoupper((string) $c), $data['coupon_codes'])));
@@ -216,7 +248,7 @@ final class AffiliateController
     /** @param array<string, mixed> $data */
     private function apply(Affiliate $affiliate, array $data, Request $request): void
     {
-        foreach (['name', 'kind', 'coupon_codes', 'material', 'status'] as $key) {
+        foreach (['name', 'kind', 'coupon_codes', 'unique_codes', 'material', 'status'] as $key) {
             if (array_key_exists($key, $data)) {
                 $affiliate->setAttribute($key, $data[$key]);
             }
@@ -246,6 +278,8 @@ final class AffiliateController
     {
         $payment = Gate::allows('ws.viewPaymentData');
         $personal = Gate::allows('ws.viewAllContacts');
+        $codes = UniqueCodes::of($a);
+        $ws = $this->current->get();
 
         return [
             'id' => $a->publicId(),
@@ -257,6 +291,8 @@ final class AffiliateController
             'payout_info' => $payment ? $a->payout_info : null,
             'coupon_codes' => array_values($a->coupon_codes ?? []),
             'link_code' => $a->link_code,
+            'unique_codes' => $codes,
+            'unique_codes_label' => UniqueCodes::label($codes['kind'], $codes['amount'], $ws->currency, $ws->locale ?: 'es-CO'),
             'commission' => $a->commission,
             'commission_label' => CreatorPortalData::commissionLabel($a, $this->current->get(), forCreator: false),
             'material' => array_values($a->material ?? []),

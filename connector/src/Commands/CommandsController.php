@@ -53,6 +53,8 @@ final class CommandsController {
 		'order.prepay_revert'       => Handlers\OrderPrepayRevert::class,
 		'order.cancel'              => Handlers\OrderCancel::class,
 		'order.update_address'      => Handlers\OrderUpdateAddress::class,
+		// Hub 0.56.0 (plugin 0.1.19): preguntas frecuentes de la ficha, tomadas de los chats.
+		'product.qa.set'            => Handlers\ProductQaSet::class,
 	);
 
 	/**

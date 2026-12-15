@@ -16,11 +16,14 @@ use ImaginaGrowth\Connector\Catalog\CatalogSync;
 use ImaginaGrowth\Connector\Collectors\CartCollector;
 use ImaginaGrowth\Connector\Collectors\EarlyCapture;
 use ImaginaGrowth\Connector\Onsite\Account;
+use ImaginaGrowth\Connector\Onsite\AffiliateCode;
 use ImaginaGrowth\Connector\Onsite\Blocks;
 use ImaginaGrowth\Connector\Onsite\CartRestore;
 use ImaginaGrowth\Connector\Onsite\Elementor\Registrar as ElementorWidgets;
 use ImaginaGrowth\Connector\Onsite\PendingCoupon;
+use ImaginaGrowth\Connector\Onsite\PointsCoupon;
 use ImaginaGrowth\Connector\Onsite\PrepayOffer;
+use ImaginaGrowth\Connector\Onsite\ProductQa;
 use ImaginaGrowth\Connector\Onsite\ServiceSlots;
 use ImaginaGrowth\Connector\Onsite\Shortcodes;
 use ImaginaGrowth\Connector\Onsite\Store;
@@ -149,6 +152,10 @@ final class Plugin {
 			Wallet::register();
 			PendingCoupon::register();
 			PrepayOffer::register();
+			// 0.1.19 (hub 0.56.0): canje de puntos en el checkout, código único de afiliado y preguntas en la ficha.
+			PointsCoupon::register();
+			AffiliateCode::register();
+			ProductQa::register();
 			SubscriptionCollector::register();
 			ShipmentCollector::register();
 			add_action( 'woocommerce_thankyou', array( CartCollector::class, 'reset_token' ), 5, 0 );

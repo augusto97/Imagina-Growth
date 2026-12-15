@@ -452,11 +452,12 @@ describe('saldo en el checkout', () => {
         const triggered: string[] = [];
         W['jQuery'] = () => ({ trigger: (ev: string) => triggered.push(ev) });
         const calls = hubFetch({ '/me': () => [200, { wallet: { balance: '35000.00', currency: 'COP' } }], '/': () => [200, { ok: true, message: 'Aplicamos $35.000 de tu saldo.' }] });
-        document.body.innerHTML = '<div class="igr-slot igr-wallet" data-igr-slot="wallet" data-ajax="https://tienda.co/?wc-ajax=igr_wallet_redeem" data-nonce="n123" hidden><p data-igr-wallet-text></p><button type="button">Usar saldo</button><p data-igr-wallet-msg role="status"></p></div>';
+        document.body.innerHTML = '<div class="igr-slot igr-wallet" data-igr-slot="wallet" data-ajax="https://tienda.co/?wc-ajax=igr_wallet_redeem" data-nonce="n123" hidden><div data-igr-wallet hidden><p data-igr-wallet-text></p><button type="button">Usar saldo</button><p data-igr-wallet-msg role="status"></p></div></div>';
         await import('../widgets/wallet');
         await tick();
         const s = document.querySelector('[data-igr-slot=wallet]') as HTMLElement;
         expect(s.hidden).toBe(false);
+        expect((s.querySelector('[data-igr-wallet]') as HTMLElement).hidden).toBe(false);
         expect(s.querySelector('[data-igr-wallet-text]')?.textContent).toContain('35.000');
         (s.querySelector('button') as HTMLButtonElement).click();
         await tick();

@@ -41,6 +41,21 @@ describe('reglas del programa', () => {
         expect(rewardReturn({ points_per: '0', amount_per: '1000' }, { points_cost: '500', value: '20000' })).toBe(0);
     });
 
+    it('compras en el local (0.56.0): apagada por defecto, con tope para encenderla y se conserva al guardar', () => {
+        const draft = toProgramDraft(program);
+        expect(draft.in_store_enabled).toBe(false);
+        expect(draft.in_store_max).toBe('');
+        expect(toProgramPayload(draft).earn_rules.in_store).toEqual({ enabled: false, max_amount: null });
+        expect(programProblems({ ...draft, in_store_enabled: true })).toEqual(['in_store_max']);
+        const on = toProgramDraft({ ...program, earn_rules: { ...program.earn_rules, in_store: { enabled: true, max_amount: '500000.00' } } });
+        expect(on.in_store_enabled).toBe(true);
+        expect(on.in_store_max).toBe('500000');
+        expect(programProblems(on)).toEqual([]);
+        expect(toProgramPayload(on).earn_rules.in_store).toEqual({ enabled: true, max_amount: 500000 });
+        expect(reasonLabel(t, { reason: 'in_store', kind: 'points', status: 'confirmed', delta: 127 })).toBe('Compra en el local');
+        expect(reasonLabel(t, { reason: 'in_store_void', kind: 'points', status: 'confirmed', delta: -127 })).toBe('Compra en el local anulada');
+    });
+
     it('marca el nombre, el monto y las campañas al revés', () => {
         const draft = { ...toProgramDraft(program), currency_name: ' ', amount_per: '0', campaigns: [{ name: 'BF', multiplier: '2', starts_on: '2026-11-30', ends_on: '2026-11-27' }] };
         expect(programProblems(draft)).toEqual(['currency_name', 'amount_per', 'campaigns.0']);

@@ -9,6 +9,7 @@ use App\Domain\Loyalty\Ledger\DatabaseLoyaltyLedger;
 use App\Domain\Loyalty\Models\LoyaltyProgram;
 use App\Domain\Loyalty\Models\LoyaltyReward;
 use App\Domain\Loyalty\Models\LoyaltyTier;
+use App\Domain\Loyalty\Support\InStore;
 use App\Domain\Loyalty\Support\ProgramRules;
 use App\Domain\Onsite\Support\WidgetsCache;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
@@ -145,7 +146,7 @@ final class SaveLoyaltyProgram
         $this->ledger->forgetProgram();
         // El botón de recompensas de widgets.json depende del estado y del nombre de los puntos.
         WidgetsCache::bump($this->current->id());
-        $this->audit->handle('loyalty.program_saved', $program, ['status' => $program->status, 'currency_name' => $program->currency_name, 'pending_days' => $program->pending_days], $this->current->id());
+        $this->audit->handle('loyalty.program_saved', $program, ['status' => $program->status, 'currency_name' => $program->currency_name, 'pending_days' => $program->pending_days, 'in_store' => InStore::of($program)], $this->current->id());
         if (! $wasActive && $program->isActive()) {
             RecalculateTiersJob::dispatch($this->current->id());
         }

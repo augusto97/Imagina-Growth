@@ -47,6 +47,8 @@ final class MemberHistory
     {
         return match ($reason) {
             'order' => __('Tu compra'),
+            InStore::REASON => __('Compra en el local'),
+            InStore::VOID_REASON => __('Anulamos una compra en el local'),
             'signup' => __('Creaste tu cuenta'),
             'birthday' => __('Regalo de cumpleaños'),
             'review' => __('Dejaste una reseña'),

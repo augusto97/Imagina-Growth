@@ -7,6 +7,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input, Select } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { FieldError } from '@/components/ui/misc';
+import { Switch } from '@/components/ui/switch';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { formatMoney, formatNumber } from '@/lib/format';
@@ -178,6 +179,34 @@ export function RulesTab({ data }: { data: LoyaltyOverview }) {
                     <NumberField id="lr-min" label={t('loyalty.rules.minPoints')} value={draft.min_points} readOnly={readOnly} suffix={draft.currency_name} onChange={(v) => set({ min_points: v })} help={t('loyalty.rules.minPointsHelp')} error={err('redeem_rules.min_points')} />
                     <NumberField id="lr-coupon" label={t('loyalty.rules.couponDays')} value={draft.coupon_expiry_days} readOnly={readOnly} suffix={t('loyalty.rules.days')} onChange={(v) => set({ coupon_expiry_days: v })} help={t('loyalty.rules.couponDaysHelp')} error={err('redeem_rules.coupon_expiry_days')} />
                     <NumberField id="lr-cashback" label={t('loyalty.rules.cashback')} value={draft.cashback_pct} readOnly={readOnly} suffix="%" onChange={(v) => set({ cashback_pct: v })} help={t('loyalty.rules.cashbackHelp')} error={err('wallet_rules.cashback_pct')} />
+                </CardContent>
+            </Card>
+
+            <Card>
+                <CardHeader>
+                    <CardTitle>{t('loyalty.rules.inStore.title')}</CardTitle>
+                    <CardDescription>{t('loyalty.rules.inStore.help')}</CardDescription>
+                </CardHeader>
+                <CardContent className="igr:space-y-4">
+                    <Switch
+                        checked={draft.in_store_enabled}
+                        disabled={readOnly}
+                        onCheckedChange={(enabled) => set({ in_store_enabled: enabled })}
+                        label={t('loyalty.rules.inStore.enabled')}
+                        description={t('loyalty.rules.inStore.enabledHelp')}
+                    />
+                    {draft.in_store_enabled ? (
+                        <NumberField
+                            id="lr-in-store-max"
+                            label={t('loyalty.rules.inStore.max', { currency: data.currency })}
+                            value={draft.in_store_max}
+                            readOnly={readOnly}
+                            width="igr:w-40"
+                            onChange={(v) => set({ in_store_max: v })}
+                            help={t('loyalty.rules.inStore.maxHelp')}
+                            error={err('earn_rules.in_store.max_amount', problems.includes('in_store_max') ? t('loyalty.rules.errors.inStoreMax') : undefined)}
+                        />
+                    ) : null}
                 </CardContent>
             </Card>
 

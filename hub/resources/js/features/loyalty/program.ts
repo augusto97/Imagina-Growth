@@ -20,6 +20,9 @@ export interface ProgramDraft {
     warning_days: string;
     pending_days: string;
     cashback_pct: string;
+    /** «Compras en el local» (0.56.0): sumar puntos desde la bandeja, con un tope por compra. */
+    in_store_enabled: boolean;
+    in_store_max: string;
 }
 
 const n = (v: unknown, fallback = 0): number => {
@@ -50,6 +53,8 @@ export function toProgramDraft(p: Program): ProgramDraft {
         warning_days: String(p.expiry_policy.warning_days),
         pending_days: String(p.pending_days),
         cashback_pct: trim(p.wallet_rules.cashback_pct) || '0',
+        in_store_enabled: e.in_store?.enabled ?? false,
+        in_store_max: trim(e.in_store?.max_amount ?? ''),
     };
 }
 
@@ -64,6 +69,7 @@ export function toProgramPayload(d: ProgramDraft, status?: ProgramStatus) {
             category_multipliers: d.category_multipliers.filter((m) => m.category_id !== '').map((m) => ({ category_id: m.category_id, multiplier: n(m.multiplier, 1) })),
             campaigns: d.campaigns.map((c) => ({ name: c.name.trim(), multiplier: n(c.multiplier, 2), starts_on: c.starts_on, ends_on: c.ends_on })),
             ...Object.fromEntries(FIXED_REASONS.map((r) => [r, Math.max(0, Math.round(n(d.fixed[r])))])),
+            in_store: { enabled: d.in_store_enabled, max_amount: n(d.in_store_max, 0) > 0 ? n(d.in_store_max) : null },
         },
         redeem_rules: { min_points: Math.round(n(d.min_points)), coupon_expiry_days: Math.round(n(d.coupon_expiry_days, 30)) },
         expiry_policy: { months: Math.round(n(d.expiry_months)), warning_days: Math.round(n(d.warning_days, 15)) },
@@ -80,6 +86,7 @@ export function programProblems(d: ProgramDraft): string[] {
     d.campaigns.forEach((c, i) => {
         if (c.starts_on === '' || c.ends_on === '' || c.ends_on < c.starts_on) out.push(`campaigns.${i}`);
     });
+    if (d.in_store_enabled && n(d.in_store_max, 0) <= 0) out.push('in_store_max');
     return out;
 }
 

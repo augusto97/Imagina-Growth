@@ -231,6 +231,22 @@ export function useForgetAiMemory(ws: string, id: string) {
 }
 
 /**
+ * «Sumar compra en el local» (0.56.0): acredita los puntos con la clave del diálogo (la misma clave devuelve la misma
+ * suma) y vuelve a pedir el panel para ver el saldo nuevo.
+ */
+export function useCreditInStore(ws: string, id: string) {
+    const qc = useQueryClient();
+    return useMutation({
+        mutationFn: (body: { amount: string; note?: string; idempotency_key: string }) =>
+            api.post<{ points: number; balance: number }>(`${wsPath(ws)}/inbox/conversations/${id}/in-store-purchases`, body),
+        onSuccess: () => {
+            void qc.invalidateQueries({ queryKey: inboxKeys.panel(ws, id) });
+            void qc.invalidateQueries({ queryKey: ['ws', ws, 'loyalty'] });
+        },
+    });
+}
+
+/**
  * «Confirmar pago» (0.32.0, C4): el sitio pasa el pedido a «procesando» y, si se pide, sale «Recibimos tu pago». Vuelve a
  * pedir el panel (el pedido ya no espera pago) y el chat (la línea de la historia y el aviso).
  */

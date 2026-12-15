@@ -15,6 +15,7 @@ use App\Domain\Loyalty\Models\LoyaltyReward;
 use App\Domain\Loyalty\Models\LoyaltyTier;
 use App\Domain\Loyalty\Queries\MemberStatus;
 use App\Domain\Loyalty\Queries\ProgramStats;
+use App\Domain\Loyalty\Support\InStore;
 use App\Domain\Loyalty\Support\ProgramExplainer;
 use App\Domain\Loyalty\Support\ProgramRules;
 use App\Domain\Loyalty\Support\Storefront;
@@ -110,6 +111,9 @@ final class LoyaltyController
             'earn_rules.campaigns.*.multiplier' => ['required', 'numeric', 'min:1', 'max:10'],
             'earn_rules.campaigns.*.starts_on' => ['required', 'date_format:Y-m-d'],
             'earn_rules.campaigns.*.ends_on' => ['required', 'date_format:Y-m-d'],
+            'earn_rules.in_store' => ['sometimes', 'array'],
+            'earn_rules.in_store.enabled' => ['required_with:earn_rules.in_store', 'boolean'],
+            'earn_rules.in_store.max_amount' => ['nullable', 'required_if_accepted:earn_rules.in_store.enabled', 'numeric', 'gt:0', 'max:1000000000'],
             'redeem_rules.min_points' => ['sometimes', 'integer', 'min:0', 'max:10000000'],
             'redeem_rules.coupon_expiry_days' => ['sometimes', 'integer', 'min:1', 'max:365'],
             'expiry_policy.months' => ['sometimes', 'integer', 'min:0', 'max:60'],
@@ -123,6 +127,10 @@ final class LoyaltyController
             }
         }
         $earn = $data['earn_rules'];
+        // Compras en el local (0.56.0): si no viene, se conserva lo guardado; sin tope no se enciende.
+        $inStore = array_key_exists('in_store', $earn)
+            ? InStore::normalize($earn['in_store'])
+            : InStore::of(LoyaltyProgram::query()->first());
         $clean = [
             'currency_name' => trim($data['currency_name']),
             'earn_rules' => [
@@ -130,6 +138,7 @@ final class LoyaltyController
                 'basis' => $earn['basis'] ?? 'without_shipping',
                 'category_multipliers' => array_values(array_map(fn ($m) => ['category_id' => (string) $m['category_id'], 'multiplier' => (float) $m['multiplier']], (array) ($earn['category_multipliers'] ?? []))),
                 'campaigns' => array_values(array_map(fn ($c) => ['name' => (string) ($c['name'] ?? ''), 'multiplier' => (float) $c['multiplier'], 'starts_on' => $c['starts_on'], 'ends_on' => $c['ends_on']], (array) ($earn['campaigns'] ?? []))),
+                'in_store' => $inStore,
             ] + array_map('intval', array_intersect_key($earn, array_flip(ProgramRules::FIXED_REASONS))),
             'redeem_rules' => ['min_points' => (int) ($data['redeem_rules']['min_points'] ?? 0), 'coupon_expiry_days' => (int) ($data['redeem_rules']['coupon_expiry_days'] ?? 30)],
             'expiry_policy' => ['months' => (int) ($data['expiry_policy']['months'] ?? 12), 'warning_days' => (int) ($data['expiry_policy']['warning_days'] ?? 15)],
@@ -281,12 +290,15 @@ final class LoyaltyController
                 : ($parent instanceof LedgerEntry && Decimal::equals(Balances::pendingRemaining($parent, array_values($kids->all())), '0') ? 'reversed' : null);
         }
 
+        $inStore = InStore::details($this->current->id(), $page->items(), Gate::allows('ws.manageWorkspace'));
+
         return response()->json([
             'program' => $program !== null ? ['status' => $program->status, 'currency_name' => $program->currency_name] : null,
             'currency' => $this->current->get()->currency,
             'balances' => $state['balances'],
             'tier' => $state['tier'],
-            'ledger' => collect($page->items())->map(fn (LedgerEntry $e) => LoyaltyPresenter::entry($e, $settled[$e->id] ?? null))->values(),
+            // Compras en el local (0.56.0): el valor, la nota, quién la sumó y si un administrador aún la puede anular.
+            'ledger' => collect($page->items())->map(fn (LedgerEntry $e) => LoyaltyPresenter::entry($e, $settled[$e->id] ?? null) + ['in_store' => $inStore[$e->id] ?? null])->values(),
             'meta' => ['page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total()],
             'rewards' => $program !== null ? LoyaltyReward::query()->where('program_id', $program->id)->where('status', 'active')->orderBy('points_cost')->get()
                 ->map(fn (LoyaltyReward $r) => LoyaltyPresenter::reward($r))->values() : [],

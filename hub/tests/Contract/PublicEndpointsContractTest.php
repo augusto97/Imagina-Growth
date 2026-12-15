@@ -16,6 +16,8 @@ use App\Domain\Messaging\Testing\FakeMessageDispatcher;
 use App\Domain\Onsite\Support\WidgetsCache;
 use App\Domain\Recommendations\Models\CommerceSettings;
 use App\Domain\Recommendations\Models\OnsiteBanner;
+use App\Domain\Referrals\Models\Affiliate;
+use App\Domain\Referrals\Support\ReferralSwitch;
 use App\Domain\Reviews\Models\Review;
 use App\Support\Ids\PrefixedId;
 use Illuminate\Support\Facades\Http;
@@ -426,7 +428,9 @@ it('me: 401 sin token válido; con token, la forma completa con la sección de r
         ->and($me->json('points.balance'))->toBeInt()
         ->and(contractKeys($me->json('tier')))->toBe(['benefits', 'name', 'next_name', 'progress_pct'])
         ->and($me->json('wallet'))->toBe(['balance' => '35000.00', 'currency' => 'COP'])
-        ->and(contractKeys($me->json('rewards.0')))->toBe(['affordable', 'id', 'kind', 'name', 'points'])
+        // 0.56.0 (C3): `label` (lo que da, en palabras) y `min_order` (compra mínima en texto o null) para el pago.
+        ->and(contractKeys($me->json('rewards.0')))->toBe(['affordable', 'id', 'kind', 'label', 'min_order', 'name', 'points'])
+        ->and($me->json('rewards'))->each(fn ($r) => $r->label->toBeString())
         ->and(contractKeys($me->json('referral')))->toBe(['code', 'friend_reward', 'link', 'referrer_reward', 'share_text'])
         ->and($me->json('referral.link'))->toStartWith('https://tienda.co/?ref=')
         ->and($me->json('referral.share_text'))->toContain($me->json('referral.link'))
@@ -448,6 +452,23 @@ it('me/redeem: cupón o saldo, 401 y 422 con error.code y error.message', functi
 it('me/share: 202 con token y 401 sin él', function () {
     contractPost($this, 'me/share', ['token' => $this->token, 'channel' => 'whatsapp'])->assertStatus(202)->assertExactJson(['ok' => true]);
     contractPost($this, 'me/share', ['token' => 'x', 'channel' => 'whatsapp'], '181.50.1.12')->assertStatus(401)->assertJsonPath('error', 'invalid_token');
+});
+
+it('affiliate/code (0.56.0, C4): 200 con el código de la visita, 404 y 422 con error.code (el 502, en AffiliateCodesTest)', function () {
+    $this->commerceRun(fn () => Affiliate::query()->create(['name' => 'Ana Creadora', 'kind' => 'influencer', 'link_code' => 'ANA', 'status' => 'active',
+        'commission' => ['type' => 'percent', 'value' => '10.00', 'basis' => 'net'],
+        'unique_codes' => ['enabled' => true, 'kind' => 'percent', 'amount' => '10.00', 'expires_in_days' => 7]]));
+    ReferralSwitch::forget($this->ws->id);
+    $ok = contractPost($this, 'affiliate/code', ['ref' => 'ana', 'aid' => 'aid-ana-123456'])->assertOk();
+    expect(contractKeys($ok->json()))->toBe(['code', 'expires_at', 'label', 'name'])
+        ->and($ok->json('code'))->toStartWith('ANA-')
+        ->and($ok->json('label'))->toBe('10 % de descuento')
+        ->and($ok->json('name'))->toBe('Ana')
+        ->and($ok->json('expires_at'))->toMatch('/^\d{4}-\d{2}-\d{2}$/')
+        ->and($ok->headers->get('Cache-Control'))->toContain('no-store');
+    expect(contractPost($this, 'affiliate/code', ['ref' => 'ana', 'aid' => 'aid-ana-123456'])->json('code'))->toBe($ok->json('code'));
+    contractPost($this, 'affiliate/code', ['ref' => 'nadie', 'aid' => 'aid-ana-123456'], '181.50.1.14')->assertNotFound()->assertExactJson(['ok' => false, 'error' => ['code' => 'not_available']]);
+    contractPost($this, 'affiliate/code', ['ref' => 'ana'], '181.50.1.15')->assertStatus(422)->assertExactJson(['ok' => false, 'error' => ['code' => 'invalid_request']]);
 });
 
 it('referral/order (0.34.0, W7): `referral` en widgets.json de la página de gracias, 200, 202, 401 y 404 con la forma que lee el navegador', function () {
@@ -492,9 +513,10 @@ it('reviews y badges: forma de la lista, medios e insignias', function () {
 
 it('/v1/s/config dice qué módulos pinta el plugin', function () {
     $config = $this->signedJson('GET', '/v1/s/config', $this->site, $this->secret)->assertOk();
-    expect($config->json('onsite'))->toBe(['loyalty' => true, 'wallet' => true, 'product_watch' => true, 'reco_product' => false, 'reco_cart' => false]);
+    // 0.56.0 (C1): `points_checkout` (hay recompensas que no son saldo) y `affiliate_codes` (algún afiliado da códigos únicos); `product_qa` (preguntas de la ficha).
+    expect($config->json('onsite'))->toBe(['loyalty' => true, 'wallet' => true, 'product_watch' => true, 'reco_product' => false, 'reco_cart' => false, 'points_checkout' => true, 'affiliate_codes' => false, 'product_qa' => true]);
     $this->commerceRun(fn () => LoyaltyProgram::query()->update(['status' => 'paused']));
-    expect($this->signedJson('GET', '/v1/s/config', $this->site, $this->secret)->json('onsite'))->toBe(['loyalty' => false, 'wallet' => false, 'product_watch' => true, 'reco_product' => false, 'reco_cart' => false]);
+    expect($this->signedJson('GET', '/v1/s/config', $this->site, $this->secret)->json('onsite'))->toBe(['loyalty' => false, 'wallet' => false, 'product_watch' => true, 'reco_product' => false, 'reco_cart' => false, 'points_checkout' => false, 'affiliate_codes' => false, 'product_qa' => true]);
 
     // 0.34.0 (W8): las recomendaciones solas en la ficha y en el carrito, si el bloque de cada lugar está encendido.
     $this->commerceRun(fn () => CommerceSettings::query()->updateOrCreate(['workspace_id' => $this->ws->id], [

@@ -20,24 +20,29 @@ final class Settings {
 	public const OPTION = 'igr_settings';
 
 	public const DEFAULTS = array(
-		'tracker'        => true,
-		'forms'          => true,
-		'wa_ref'         => true,
-		'wa_numbers'     => array(),
-		'wa_format'      => '{text} (ref: {token})',
-		'banner'         => false,
-		'cookie_domain'  => '',
-		'excluded_roles' => null, // null = los del hub (`/v1/s/config`).
+		'tracker'         => true,
+		'forms'           => true,
+		'wa_ref'          => true,
+		'wa_numbers'      => array(),
+		'wa_format'       => '{text} (ref: {token})',
+		'banner'          => false,
+		'cookie_domain'   => '',
+		'excluded_roles'  => null, // null = los del hub (`/v1/s/config`).
 		// En el sitio (Fase 3, connector/CLAUDE.md §10). Los de fidelización también dependen del hub (`onsite`).
-		'bis'            => true,
-		'price_drop'     => false,
-		'points'         => true,
-		'rewards'        => true,
-		'wallet'         => true,
-		'top_banner'     => false,
+		'bis'             => true,
+		'price_drop'      => false,
+		'points'          => true,
+		'rewards'         => true,
+		'wallet'          => true,
+		'top_banner'      => false,
 		// Recomendaciones solas en la ficha y en el carrito (0.1.12): las enciende el comerciante en el hub (`onsite`).
-		'reco_product'   => true,
-		'reco_cart'      => true,
+		'reco_product'    => true,
+		'reco_cart'       => true,
+		// 0.1.19 (hub 0.56.0): canje de puntos en el checkout, código único de afiliado y preguntas en la ficha. También
+		// dependen del hub (`onsite.points_checkout`, `affiliate_codes` y `product_qa`).
+		'points_checkout' => true,
+		'affiliate_codes' => true,
+		'product_qa'      => true,
 	);
 
 	/**
@@ -83,22 +88,25 @@ final class Settings {
 		$domain  = strtolower( trim( (string) $s['cookie_domain'] ) );
 		$roles   = null === $s['excluded_roles'] ? null : array_values( array_filter( array_map( 'sanitize_key', (array) $s['excluded_roles'] ) ) );
 		return array(
-			'tracker'        => (bool) $s['tracker'],
-			'forms'          => (bool) $s['forms'],
-			'wa_ref'         => (bool) $s['wa_ref'],
-			'wa_numbers'     => array_slice( $numbers, 0, 10 ),
-			'wa_format'      => str_contains( $format, '{token}' ) ? mb_substr( $format, 0, 80 ) : self::DEFAULTS['wa_format'],
-			'banner'         => (bool) $s['banner'],
-			'cookie_domain'  => 1 === preg_match( '/^\.?[a-z0-9.-]{3,190}$/', $domain ) ? $domain : '',
-			'excluded_roles' => $roles,
-			'bis'            => (bool) $s['bis'],
-			'price_drop'     => (bool) $s['price_drop'],
-			'points'         => (bool) $s['points'],
-			'rewards'        => (bool) $s['rewards'],
-			'wallet'         => (bool) $s['wallet'],
-			'top_banner'     => (bool) $s['top_banner'],
-			'reco_product'   => (bool) $s['reco_product'],
-			'reco_cart'      => (bool) $s['reco_cart'],
+			'tracker'         => (bool) $s['tracker'],
+			'forms'           => (bool) $s['forms'],
+			'wa_ref'          => (bool) $s['wa_ref'],
+			'wa_numbers'      => array_slice( $numbers, 0, 10 ),
+			'wa_format'       => str_contains( $format, '{token}' ) ? mb_substr( $format, 0, 80 ) : self::DEFAULTS['wa_format'],
+			'banner'          => (bool) $s['banner'],
+			'cookie_domain'   => 1 === preg_match( '/^\.?[a-z0-9.-]{3,190}$/', $domain ) ? $domain : '',
+			'excluded_roles'  => $roles,
+			'bis'             => (bool) $s['bis'],
+			'price_drop'      => (bool) $s['price_drop'],
+			'points'          => (bool) $s['points'],
+			'rewards'         => (bool) $s['rewards'],
+			'wallet'          => (bool) $s['wallet'],
+			'top_banner'      => (bool) $s['top_banner'],
+			'reco_product'    => (bool) $s['reco_product'],
+			'reco_cart'       => (bool) $s['reco_cart'],
+			'points_checkout' => (bool) $s['points_checkout'],
+			'affiliate_codes' => (bool) $s['affiliate_codes'],
+			'product_qa'      => (bool) $s['product_qa'],
 		);
 	}
 }

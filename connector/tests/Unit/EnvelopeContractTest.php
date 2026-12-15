@@ -246,9 +246,9 @@ final class EnvelopeContractTest extends TestCase {
 		$dir      = dirname( __DIR__, 3 ) . '/hub/resources/schemas/events';
 		$schema   = json_decode( (string) file_get_contents( $dir . '/_envelope.json' ), true ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- archivo local del contrato.
 		$versions = $schema['properties']['schema_version']['enum'];
-		$this->assertSame( 13, EventFactory::SCHEMA_VERSION );
+		$this->assertGreaterThanOrEqual( 13, EventFactory::SCHEMA_VERSION );
 		// El hub puede ir más adelante con eventos solo suyos (la v14 de la 0.53.0 es de Instagram y Messenger): lo
-		// que importa es que acepte la 13 del plugin.
+		// que importa es que acepte la 13 de los plugins 0.1.17 y 0.1.18.
 		$this->assertContains( 13, $versions, 'el contrato del hub acepta la 13' );
 		$this->assertGreaterThanOrEqual( 13, max( $versions ) );
 		$props = json_decode( (string) file_get_contents( $dir . '/shipment.updated.json' ), true ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- archivo local del contrato.
@@ -270,19 +270,77 @@ final class EnvelopeContractTest extends TestCase {
 			),
 			array( 'key' => 'order:1301:shipment:abc' )
 		);
-		$this->assertSame( 13, $event['schema_version'] );
+		$this->assertSame( EventFactory::SCHEMA_VERSION, $event['schema_version'] );
 		$this->assertSame( array(), Schema::errors( $event ) );
 
-		$bad                                = $event;
+		$bad                               = $event;
 		$bad['properties']['tracking_url'] = 'javascript:alert(1)';
 		$this->assertNotSame( array(), Schema::errors( $bad ) );
-		$bad                          = $event;
+		$bad                         = $event;
 		$bad['properties']['status'] = 'lost';
 		$this->assertNotSame( array(), Schema::errors( $bad ) );
 
 		$old                   = $factory->make( 'custom.igr_test', array() );
 		$old['schema_version'] = 12;
 		$this->assertSame( array(), Schema::errors( $old ) );
+	}
+
+	public function test_el_contrato_v15_trae_el_gtin_del_producto(): void {
+		// La v15 (hub 0.56.0, plugin 0.1.19) suma `gtin` (opcional, string|null, solo dígitos, 8 a 14) a
+		// `catalog.product_upserted`, para las reseñas en Google Shopping. El plugin pasa a la 15 en todos sus eventos; un
+		// sobre v13 y un producto sin `gtin` siguen valiendo.
+		$dir      = dirname( __DIR__, 3 ) . '/hub/resources/schemas/events';
+		$schema   = json_decode( (string) file_get_contents( $dir . '/_envelope.json' ), true ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- archivo local del contrato.
+		$versions = $schema['properties']['schema_version']['enum'];
+		$this->assertSame( 15, EventFactory::SCHEMA_VERSION );
+		$this->assertContains( 15, $versions, 'el contrato del hub acepta la 15' );
+		$props = json_decode( (string) file_get_contents( $dir . '/catalog.product_upserted.json' ), true ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- archivo local del contrato.
+		$this->assertArrayHasKey( 'gtin', $props['properties'] );
+		$this->assertNotContains( 'gtin', $props['required'] );
+
+		$factory = new EventFactory( self::SITE, 'woocommerce', '0.1.19' );
+		$product = array(
+			'product_id'   => '88',
+			'parent_id'    => null,
+			'type'         => 'simple',
+			'sku'          => 'PNT-AZ',
+			'name'         => 'Pintura Azul',
+			'brand'        => 'Pintuco',
+			'gtin'         => '7702001000012',
+			'price'        => '150000.00',
+			'stock_status' => 'instock',
+			'status'       => 'publish',
+			'hash'         => '9f2c1a7b3d4e5f609f2c1a7b3d4e5f60',
+		);
+		$event   = $factory->make( 'catalog.product_upserted', $product, array( 'key' => 'product:88:9f2c1a7b' ) );
+		$this->assertSame( 15, $event['schema_version'] );
+		$this->assertSame( array(), Schema::errors( $event ) );
+
+		// null y sin la clave también valen (un producto sin GTIN o un plugin anterior).
+		$none                       = $event;
+		$none['properties']['gtin'] = null;
+		$this->assertSame( array(), Schema::errors( $none ) );
+		$old = $event;
+		unset( $old['properties']['gtin'] );
+		$old['schema_version'] = 13;
+		$this->assertSame( array(), Schema::errors( $old ) );
+
+		// Solo dígitos, de 8 a 14.
+		foreach ( array( '770-2001-00001', '1234567', '123456789012345', 'ABC12345678' ) as $bad_gtin ) {
+			$bad                       = $event;
+			$bad['properties']['gtin'] = $bad_gtin;
+			$this->assertNotSame( array(), Schema::errors( $bad ), $bad_gtin );
+		}
+
+		// Lo que arma el plugin siempre cumple el contrato.
+		foreach ( array( '7702001000012', '96385074', '036000291452', '10012345678902', ' 7702001-000012 ' ) as $raw ) {
+			$gtin = \ImaginaGrowth\Connector\Catalog\ProductInfo::normalize_gtin( $raw );
+			$this->assertNotNull( $gtin, $raw );
+			$this->assertMatchesRegularExpression( '/^[0-9]{8,14}$/', $gtin );
+			$ok                       = $event;
+			$ok['properties']['gtin'] = $gtin;
+			$this->assertSame( array(), Schema::errors( $ok ), $raw );
+		}
 	}
 
 	public function test_el_validador_detecta_un_objeto_vacio_mal_codificado(): void {

@@ -17,7 +17,9 @@ use App\Domain\Loyalty\Queries\MemberStatus;
 use App\Domain\Loyalty\Support\MemberHistory;
 use App\Domain\Loyalty\Support\MoneyText;
 use App\Domain\Loyalty\Support\ProgramExplainer;
+use App\Domain\Loyalty\Support\RewardLabel;
 use App\Domain\Sites\Models\Site;
+use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Ids\PrefixedId;
 use App\Support\Money\Decimal;
 use App\Support\Tenancy\CurrentWorkspace;
@@ -31,9 +33,9 @@ use Throwable;
 /**
  * «Mis recompensas» y el programa en la tienda (api-connector.md §8.3, M13):
  *
- * - `GET /p/{key}/me?token=`: puntos, nivel, saldo, recompensas, los últimos
- *   movimientos (`history`), las formas de ganar (`ways_to_earn`, 0.30.0) y las
- *   secciones de otros módulos (MeSection). Privado y **solo con un igrUser.token
+ * - `GET /p/{key}/me?token=`: puntos, nivel, saldo, recompensas (con `label` y
+ *   `min_order` desde la 0.56.0), los últimos movimientos (`history`), las formas
+ *   de ganar (`ways_to_earn`, 0.30.0) y las secciones de otros módulos (MeSection). Privado y **solo con un igrUser.token
  *   válido**; si no, 401 sin ningún dato.
  * - `POST /p/{key}/me/redeem` `{token, reward_id}`: canje por cupón o saldo.
  * - `GET /p/{key}/points?product_id=&price=&cart_total=`: «Gana N puntos», con
@@ -77,8 +79,7 @@ final class MeController
                     'name' => $tier['name'], 'next_name' => $tier['next_name'], 'progress_pct' => $tier['progress_pct'], 'benefits' => $tier['benefits'],
                 ] : null,
                 'wallet' => ['balance' => Decimal::of($balances['wallet']), 'currency' => $workspace->currency],
-                'rewards' => $active ? LoyaltyReward::query()->where('program_id', $program->id)->where('status', 'active')->orderBy('points_cost')->get()
-                    ->map(fn (LoyaltyReward $r) => ['id' => $r->publicId(), 'name' => $r->name, 'points' => $r->points_cost, 'kind' => $r->kind, 'affordable' => $balances['points'] >= $r->points_cost])->values()->all() : [],
+                'rewards' => $active ? $this->rewards($program, $site, $workspace, $balances['points']) : [],
                 // W6: los últimos movimientos y las formas de ganar, para «Mis recompensas» completo.
                 'history' => $contact !== null ? MemberHistory::for($contact->id, $site->timezone ?: ($workspace->timezone ?: 'America/Bogota')) : [],
                 'ways_to_earn' => $active ? ProgramExplainer::earn($program, $workspace) : [],
@@ -206,6 +207,33 @@ final class MeController
         }));
 
         return response()->json($body)->withHeaders($this->sites->cors($request, $site) + ['Cache-Control' => 'public, max-age=300']);
+    }
+
+    /**
+     * Las recompensas activas con lo que dan en palabras (`label`) y su compra mínima (`min_order`, texto de dinero o
+     * null), 0.56.0: el canje en el checkout las muestra sin armar textos de dinero en el navegador.
+     *
+     * @return list<array{id: string, name: string, points: int, kind: string, affordable: bool, label: string, min_order: string|null}>
+     */
+    private function rewards(LoyaltyProgram $program, Site $site, Workspace $workspace, int $points): array
+    {
+        $rewards = LoyaltyReward::query()->where('program_id', $program->id)->where('status', 'active')->orderBy('points_cost')->get();
+        $locale = $workspace->locale ?: 'es-CO';
+        // El nombre del producto de las recompensas «producto gratis», en una consulta.
+        $productOf = fn (LoyaltyReward $r): string => $r->kind === 'free_product' ? (string) (((array) ($r->config ?? []))['product_id'] ?? '') : '';
+        $productIds = array_values(array_unique(array_filter($rewards->map($productOf)->all())));
+        $names = $productIds === [] ? [] : DB::table('products')->where('workspace_id', $workspace->id)->where('site_id', $site->id)
+            ->whereIn('external_id', $productIds)->pluck('name', 'external_id')->all();
+
+        return array_values($rewards->map(fn (LoyaltyReward $r) => [
+            'id' => $r->publicId(),
+            'name' => $r->name,
+            'points' => $r->points_cost,
+            'kind' => $r->kind,
+            'affordable' => $points >= $r->points_cost,
+            'label' => RewardLabel::for($r, $workspace->currency, $locale, isset($names[$productOf($r)]) ? (string) $names[$productOf($r)] : null),
+            'min_order' => RewardLabel::minOrder($r, $workspace->currency, $locale),
+        ])->all());
     }
 
     /** customer_ref («wc:77») de un igrUser.token válido para este sitio. */

@@ -23,5 +23,7 @@ for (const name of ['capture', 'wheel', 'quiz', 'wa', 'commerce', 'reviews', 'lo
     await build({ ...common, entryPoints: ['widgets/' + name + '.ts'], outfile: out + 'igr-w-' + name + '.js' });
 }
 await build({ ...common, entryPoints: ['widgets/wallet.ts'], outfile: out + 'igr-wallet.js' });
+// Código único de afiliado (0.56.0, plugin 0.1.19): lo encola el plugin aparte, no lo carga el runtime de widgets.
+await build({ ...common, entryPoints: ['widgets/aff.ts'], outfile: out + 'igr-aff.js' });
 await build({ ...common, entryPoints: ['src/banner.ts'], outfile: out + 'igr-banner.js' });
 console.log('Compilado en ' + out);

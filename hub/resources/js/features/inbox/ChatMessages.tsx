@@ -1,13 +1,15 @@
-import { AlertCircle, ArrowRightLeft, BellRing, Bot, Check, CheckCheck, CheckCircle2, Clock, Download, ExternalLink, FileText, Hand, Loader2, Lock, MapPin, MessageCircle, Pause, PhoneIncoming, PhoneMissed, RotateCw, ShieldAlert, Smartphone, Sparkles, Star, StickyNote, Tag, UserPen, UserRoundCheck, Workflow } from 'lucide-react';
+import { AlertCircle, ArrowRightLeft, BellRing, Bot, Check, CheckCheck, CheckCircle2, Clock, Download, ExternalLink, FileText, Hand, Loader2, Lock, MapPin, MessageCircle, MessageCircleQuestion, MoreHorizontal, Pause, PhoneIncoming, PhoneMissed, RotateCw, ShieldAlert, Smartphone, Sparkles, Star, StickyNote, Tag, UserPen, UserRoundCheck, Workflow } from 'lucide-react';
 import { type CSSProperties, Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { Avatar } from '@/components/ui/avatar';
 import { CopyButton } from '@/components/ui/copy-field';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { FoldedRow } from '@/components/ui/folded-row';
 import { errorMessage } from '@/features/contacts/errors';
-import { useWorkspace } from '@/hooks/useWorkspace';
+import { nextAnswer } from '@/features/reviews/qa';
+import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { foldMarks } from '@/lib/fold';
 import { formatDate, formatDateTime } from '@/lib/format';
@@ -15,6 +17,7 @@ import { toast } from '@/stores/toast';
 import { agentNames, inboxAgentOptions } from './aiAgents';
 import { attachmentUrl, useChatHistory, useConversationActions } from './api';
 import { LONG_PRESS_ATTR, useLongPress } from './gestures';
+import { LazyQuestionDialog } from './LazyQuestionDialog';
 import {
     attachmentView,
     BUBBLE_CLASS,
@@ -25,6 +28,7 @@ import {
     formatBytes,
     mapsUrl,
     messageTextStyle,
+    sellsOnline,
     SPACING_CLASS,
     timeline,
     type TimelineItem,
@@ -59,7 +63,9 @@ type Zoom = { src: string; download: string };
  * equipo en su lugar, separados por día (0.9.0). Las fotos, los audios, los videos y los documentos se ven dentro del
  * chat. El fondo, el color de las burbujas del equipo, el tamaño del texto y qué tan juntas van las elige cada persona.
  * Desde la 0.16.0, la transcripción de las notas de voz, lo que la IA ve en una foto o un PDF, el estado de los enlaces
- * de pago y, con `onSuggest`, «Sugerir respuesta» sobre un mensaje del cliente.
+ * de pago y, con `onSuggest`, «Sugerir respuesta» sobre un mensaje del cliente. Desde la 0.56.0, en una tienda con
+ * reseñas, el menú de un mensaje de texto del cliente trae «Guardar como pregunta de un producto» (con la respuesta que
+ * le siguió en el chat).
  *
  * Rendimiento (0.42.0): la historia, el orden, los días y los pliegues se calculan una vez por cambio del chat y cada
  * burbuja es un `MessageRow` memorizado; un mensaje nuevo o un cambio de estado vuelve a pintar solo esa burbuja.
@@ -155,6 +161,21 @@ export function ChatMessages({
     const time = useCallback((iso: string | null) => chatTime(iso, locale, timezone), [locale, timezone]);
     const bubbleClass = BUBBLE_CLASS[prefs.bubble];
     const suggestBusy = Boolean(suggestingId);
+    // «Guardar como pregunta de un producto» (0.56.0): en una tienda con el módulo de reseñas, para quien atiende o maneja
+    // marketing. La pregunta es el texto del cliente y la respuesta, el mensaje que el negocio mandó después.
+    const canInbox = useCan('useInbox');
+    const canMarketing = useCan('manageMarketing');
+    const qaOn = sellsOnline(workspace) && (workspace.modules === undefined || workspace.modules.includes('reviews')) && (canInbox || canMarketing);
+    const [qaId, setQaId] = useState<string | null>(null);
+    const [qaOpen, setQaOpen] = useState(false);
+    const saveQuestion = useCallback((id: string) => {
+        setQaId(id);
+        setQaOpen(true);
+    }, []);
+    const qa = useMemo(() => {
+        const m = qaId ? shown.messages.find((x) => x.id === qaId) : undefined;
+        return m?.text ? { id: m.id, question: m.text.trim(), answer: nextAnswer(shown.messages, m.id) } : null;
+    }, [qaId, shown.messages]);
 
     return (
         <div
@@ -233,6 +254,7 @@ export function ChatMessages({
                                 onSuggest={suggestable ? onSuggest : undefined}
                                 suggestBusy={suggestable && suggestBusy}
                                 suggesting={suggestable && suggestingId === m.id}
+                                onSaveQuestion={qaOn && m.direction === 'in' && m.text ? saveQuestion : undefined}
                                 onZoom={setZoom}
                             />
                         </Fragment>
@@ -240,6 +262,17 @@ export function ChatMessages({
                 })}
             </div>
             <div ref={bottom} />
+            {qa ? (
+                <LazyQuestionDialog
+                    key={qa.id}
+                    open={qaOpen}
+                    onOpenChange={setQaOpen}
+                    question={qa.question}
+                    answer={qa.answer}
+                    origin={{ conversationId: c.id, messageId: qa.id }}
+                    aiAvailable={workspace.modules === undefined || workspace.modules.includes('ai')}
+                />
+            ) : null}
             <Dialog open={zoom !== null} onOpenChange={(o) => (o ? null : setZoom(null))}>
                 <DialogContent className="igr:w-auto igr:max-w-[95vw] igr:bg-black/95 igr:p-2 igr:sm:max-w-[95vw]">
                     <DialogTitle className="igr:sr-only">{t('inbox.attachment.image')}</DialogTitle>
@@ -275,6 +308,7 @@ const MessageRow = memo(function MessageRow({
     onSuggest,
     suggestBusy,
     suggesting,
+    onSaveQuestion,
     onZoom,
 }: {
     m: ChatMessage;
@@ -289,6 +323,8 @@ const MessageRow = memo(function MessageRow({
     onSuggest?: (messageId: string) => void;
     suggestBusy: boolean;
     suggesting: boolean;
+    /** Solo en los mensajes de texto del cliente de una tienda con reseñas (0.56.0). */
+    onSaveQuestion?: ((messageId: string) => void) | undefined;
     onZoom: (z: Zoom) => void;
 }) {
     const { t } = useTranslation();
@@ -403,6 +439,7 @@ const MessageRow = memo(function MessageRow({
                 ) : null}
             </div>
             {m.direction === 'in' ? <ReplyButton m={m} conversationId={conversationId} /> : null}
+            {onSaveQuestion ? <MessageMenu onSaveQuestion={() => onSaveQuestion(m.id)} /> : null}
             {onSuggest ? (
                 <button
                     type="button"
@@ -421,6 +458,31 @@ const MessageRow = memo(function MessageRow({
         </div>
     );
 });
+
+/** El menú de un mensaje del cliente (0.56.0): por ahora, guardarlo como pregunta de la ficha de un producto. */
+function MessageMenu({ onSaveQuestion }: { onSaveQuestion: () => void }) {
+    const { t } = useTranslation();
+    return (
+        <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+                <button
+                    type="button"
+                    className="igr:flex igr:size-7 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-full igr:border igr:bg-card igr:text-muted-foreground igr:opacity-0 igr:shadow-xs igr:outline-none igr:transition-opacity igr:group-hover:opacity-100 igr:hover:text-foreground igr:focus-visible:opacity-100 igr:focus-visible:ring-2 igr:focus-visible:ring-ring igr:data-[state=open]:opacity-100 igr:pointer-coarse:opacity-70"
+                    aria-label={t('inbox.chat.messageMenu')}
+                    title={t('inbox.chat.messageMenu')}
+                >
+                    <MoreHorizontal className="igr:size-3.5" aria-hidden />
+                </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start">
+                <DropdownMenuItem onSelect={onSaveQuestion}>
+                    <MessageCircleQuestion aria-hidden />
+                    {t('inbox.chat.saveQuestion')}
+                </DropdownMenuItem>
+            </DropdownMenuContent>
+        </DropdownMenu>
+    );
+}
 
 /** Ubicación que compartió el cliente (0.10.2): nombre y dirección si los trae, y el botón para abrirla en el mapa. */
 function LocationCard({ loc }: { loc: SharedLocation }) {

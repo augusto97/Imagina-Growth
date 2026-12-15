@@ -24,12 +24,19 @@ use Illuminate\Support\Facades\DB;
  * - `storefront` (0.34.0, revisión de módulos W10): `ai_summary` muestra «Lo que dicen los clientes» (el resumen con IA
  *   de `RefreshProductReviewSummaries`) en la ficha y `write` el botón «Escribir reseña» (`/r/escribir/{clave}`). Los
  *   dos encendidos de fábrica.
+ * - `qa` (0.56.0, modulos.md M15): `enabled` muestra las preguntas y respuestas publicadas en la ficha (pestaña
+ *   «Preguntas frecuentes» del plugin 0.1.19, `product_qa` de `/v1/s/config`). Encendido de fábrica.
+ * - `google_feed` (0.56.0): el feed de reseñas para Google Shopping (`GoogleReviewsFeed`). No es parte de lo que edita
+ *   `PUT reviews/settings`: tiene sus propias rutas y `save()` lo conserva.
  *
- * @phpstan-type Settings array{request: array{enabled: bool, trigger: string, days: int, category_days: list<array{category_id: string, days: int}>, channels: list<string>, email_template_id: string|null, whatsapp_template_id: string|null, sms_template_id: string|null, skip_reviewed: bool, kind: string, reclassify_reason: string|null, link_days: int}, moderation: array{mode: string}, google_review_url: string|null, publish_to_store: bool, reply_author: string|null, storefront: array{ai_summary: bool, write: bool}}
+ * @phpstan-type Settings array{request: array{enabled: bool, trigger: string, days: int, category_days: list<array{category_id: string, days: int}>, channels: list<string>, email_template_id: string|null, whatsapp_template_id: string|null, sms_template_id: string|null, skip_reviewed: bool, kind: string, reclassify_reason: string|null, link_days: int}, moderation: array{mode: string}, google_review_url: string|null, publish_to_store: bool, reply_author: string|null, storefront: array{ai_summary: bool, write: bool}, qa: array{enabled: bool}}
  */
 final class ReviewSettings
 {
     public const CHANNELS = ['whatsapp', 'email', 'sms'];
+
+    /** Claves de `settings.reviews` con sus propias rutas: `save()` las conserva si no vienen. */
+    public const PRESERVED = ['google_feed'];
 
     /** @return Settings */
     public static function defaults(): array
@@ -54,6 +61,7 @@ final class ReviewSettings
             'publish_to_store' => true,
             'reply_author' => null,
             'storefront' => ['ai_summary' => true, 'write' => true],
+            'qa' => ['enabled' => true],
         ];
     }
 
@@ -74,6 +82,7 @@ final class ReviewSettings
         }
         $kind = in_array($r['kind'] ?? null, ['marketing', 'utility'], true) ? (string) $r['kind'] : 'marketing';
         $storefront = is_array($stored['storefront'] ?? null) ? $stored['storefront'] : [];
+        $qa = is_array($stored['qa'] ?? null) ? $stored['qa'] : [];
 
         return [
             'request' => [
@@ -98,12 +107,15 @@ final class ReviewSettings
                 'ai_summary' => (bool) ($storefront['ai_summary'] ?? true),
                 'write' => (bool) ($storefront['write'] ?? true),
             ],
+            'qa' => ['enabled' => (bool) ($qa['enabled'] ?? true)],
         ];
     }
 
     /**
      * Guarda los ajustes con la fila del espacio de trabajo bloqueada (otros
-     * módulos escriben en el mismo JSON de `settings`).
+     * módulos escriben en el mismo JSON de `settings`). Lo que no viene en
+     * `$reviews` y tiene su propio dueño (`PRESERVED`: el feed de Google) se
+     * conserva.
      *
      * @param  array<string, mixed>  $reviews
      */
@@ -113,6 +125,12 @@ final class ReviewSettings
             /** @var Workspace $locked */
             $locked = Workspace::query()->lockForUpdate()->findOrFail($workspace->id);
             $settings = is_array($locked->settings) ? $locked->settings : [];
+            $before = is_array($settings['reviews'] ?? null) ? $settings['reviews'] : [];
+            foreach (self::PRESERVED as $key) {
+                if (! array_key_exists($key, $reviews) && array_key_exists($key, $before)) {
+                    $reviews[$key] = $before[$key];
+                }
+            }
             $settings['reviews'] = $reviews;
             $locked->forceFill(['settings' => $settings])->save();
             $workspace->setRawAttributes($locked->getAttributes(), true);

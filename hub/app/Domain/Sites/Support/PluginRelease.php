@@ -134,6 +134,12 @@ final class PluginRelease
      */
     public const CONVERSION_WIDGETS = '0.1.18';
 
+    /**
+     * Preguntas y respuestas en la ficha (hub 0.56.0, modulos.md M15): el comando `product.qa.set` con la lista publicada
+     * de un producto (api-connector.md §6). A un plugin anterior no se le manda; la pantalla pide actualizarlo.
+     */
+    public const PRODUCT_QA = '0.1.19';
+
     /** ¿`$version` es más vieja que `$than`? Una versión desconocida (null) cuenta como vieja. */
     public static function older(?string $version, string $than): bool
     {

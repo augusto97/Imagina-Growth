@@ -31,6 +31,7 @@ use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Privacy\Actions\ExportContactData;
 use App\Domain\Quotes\Chat\QuoteAgentTools;
+use App\Domain\Reviews\Support\ProductQa;
 use App\Domain\Services\Leads\Qualification\QualificationAgentTools;
 use App\Domain\Sites\Actions\SendSiteCommand;
 use App\Support\Money\Decimal;
@@ -64,6 +65,8 @@ use RuntimeException;
  * - Varios agentes (0.23.0): un agente con `actions` solo ve esas acciones, y `transfer_to_agent` (`TransferTools`) va
  *   antes de pasar a una persona si hay a quién pasar el chat. `get_order_status` devuelve el `pay_url` de un pedido de
  *   ese contacto que espera pago (Cobranza).
+ * - Preguntas de la ficha (0.56.0): `search_products` y `get_product` traen en `faq` las preguntas y respuestas
+ *   publicadas del producto (`ProductQa::forAgent`); sus cifras cuentan como hechos del turno como todo lo de la herramienta.
  */
 final class AgentToolbox
 {
@@ -199,7 +202,7 @@ final class AgentToolbox
     private function searchProducts(AgentRun $run): AiTool
     {
         return new AiTool('search_products',
-            'Busca productos publicados de la tienda por nombre, marca, referencia o categoría. Devuelve nombre, precio, precio antes de la oferta, si hay disponibilidad y si tiene variaciones. Para tallas, colores o unidades exactas usa get_product.',
+            'Busca productos publicados de la tienda por nombre, marca, referencia o categoría. Devuelve nombre, precio, precio antes de la oferta, si hay disponibilidad y si tiene variaciones, y en `faq` las preguntas frecuentes publicadas en su ficha (úsalas si responden lo que preguntan). Para tallas, colores o unidades exactas usa get_product.',
             self::schema(['query' => ['type' => 'string', 'description' => 'Lo que busca la persona, p. ej. «pintura azul galón»'], 'limit' => ['type' => ['integer', 'null'], 'description' => 'Máximo de resultados (por defecto 5)']]),
             function (array $in) use ($run): array {
                 $site = $run->site ?? throw new RuntimeException('No hay una tienda conectada.');
@@ -235,6 +238,8 @@ final class AgentToolbox
                         ->take($limit)->values();
                 }
                 $currency = $site->currency ?: $run->workspace->currency;
+                // Preguntas frecuentes publicadas en la ficha (0.56.0): las tres primeras de cada producto.
+                $faq = ProductQa::forAgent($run->workspace, $site, array_values($rows->map(fn (Product $p) => (string) $p->external_id)->all()), 3);
 
                 return ['found' => $rows->isNotEmpty(), 'currency' => $currency, 'products' => $rows->map(fn (Product $p) => array_filter([
                     'product_id' => (string) $p->external_id,
@@ -250,6 +255,7 @@ final class AgentToolbox
                     'has_variations' => $p->getAttribute('type') === 'variable' ? true : null,
                     'categories' => array_values(array_filter(array_map(fn ($id) => $categories[(string) $id] ?? null, (array) $p->getAttribute('category_ids')))) ?: null,
                     'url' => $p->getAttribute('permalink'),
+                    'faq' => $faq[(string) $p->external_id] ?? null,
                 ], fn ($v) => $v !== null && $v !== ''))->values()->all()];
             });
     }
@@ -274,7 +280,7 @@ final class AgentToolbox
     private function getProduct(AgentRun $run): AiTool
     {
         return new AiTool('get_product',
-            'Variaciones (talla, color, tamaño), unidades exactas y precio en vivo de un producto. Úsala cuando la persona elige o pregunta por una variación, o por cuántas unidades hay.',
+            'Variaciones (talla, color, tamaño), unidades exactas y precio en vivo de un producto, y en `faq` las preguntas frecuentes publicadas en su ficha. Úsala cuando la persona elige o pregunta por una variación, o por cuántas unidades hay.',
             self::schema(['product_id' => ['type' => ['string', 'null'], 'description' => 'ID del producto (de search_products)'], 'search' => ['type' => ['string', 'null'], 'description' => 'Texto a buscar si no tienes el ID']]),
             function (array $in) use ($run): array {
                 $site = $run->site ?? throw new RuntimeException('No hay una tienda conectada.');
@@ -285,6 +291,8 @@ final class AgentToolbox
                 }
                 $data = $this->command->handle($site, 'product.lookup', $id !== '' ? ['ids' => [$id], 'limit' => 1] : ['search' => mb_substr($search, 0, 80), 'limit' => 5], timeout: self::LOOKUP_TIMEOUT);
                 $products = array_map(fn ($p) => self::product((array) $p), array_slice((array) ($data['products'] ?? []), 0, 5));
+                $faq = ProductQa::forAgent($run->workspace, $site, array_values(array_filter(array_map(fn (array $p) => (string) $p['product_id'], $products))), 10);
+                $products = array_map(fn (array $p) => isset($faq[$p['product_id']]) ? $p + ['faq' => $faq[$p['product_id']]] : $p, $products);
 
                 return ['products' => $products, 'currency' => $site->currency ?: $run->workspace->currency, 'found' => $products !== []];
             });

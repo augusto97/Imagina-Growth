@@ -61,10 +61,10 @@ Convenciones para MariaDB:
 |---|---|
 | `orders` | id, workspace_id, site_id, external_id, number, contact_id?, status, is_paid, is_cod (contraentrega: «venta por confirmar» hasta cobrarse), paid_at, currency, subtotal, discount, shipping, tax, total, refunded, total_ws, net_ws, cost_ws?, payment_method_id, payment_method_title, is_offline_payment, shipping_city, shipping_region_code, shipping_country, coupon_codes (json), items_count, is_first_order, order_index (n.º de compra del contacto), created_via, channel_first, channel_last, utm_last (json), wc_attribution (json), attributed_message_id?, attributed_flow_id?, attributed_campaign_id?, attributed_referral_id?, attributed_affiliate_id?, customer_ref?, created_at y updated_at (**fechas de la tienda**: creación y última modificación del pedido), projected_at (cuándo lo escribió el hub), snapshot_hash (hash de la última foto aplicada: la misma foto no se reescribe), pay_url? (0.16.0: el enlace «pagar este pedido» de WooCommerce de `order.payment_pending`, cifrado, solo HTTPS; se borra al pagarse) |
 | `order_items` | id, workspace_id, order_id, product_id (interno), external_product_id, external_variation_id?, sku, name, category_ids (json), qty, unit_price, line_total, cost? |
-| `products` | id, workspace_id, site_id, external_id, parent_external_id?, type, sku, name, slug, permalink, image_url, brand?, price, regular_price, sale_price?, stock_status, stock_qty?, rating_avg, rating_count, cost?, status, content_hash, views_30d, purchases_30d, view_to_purchase_30d, updated_at |
+| `products` | id, workspace_id, site_id, external_id, parent_external_id?, type, sku, name, slug, permalink, image_url, brand?, gtin? (0.56.0), price, regular_price, sale_price?, stock_status, stock_qty?, rating_avg, rating_count, cost?, status, content_hash, views_30d, purchases_30d, view_to_purchase_30d, updated_at |
 | `product_categories` | id, workspace_id, site_id, external_id, parent_external_id?, name, slug |
 | `carts` | id, workspace_id, site_id, token, contact_id?, anonymous_id, items (json), subtotal, currency, coupons (json), status (`active`, `abandoned`, `recovered`, `converted`, `expired`), checkout_started_at?, abandoned_at?, last_activity_at, restore_url_token, recovered_order_id? |
-| `coupons_issued` | id, workspace_id, site_id, code, contact_id?, source_type (`flow`, `campaign`, `loyalty`, `referral`, `widget`, `wallet`), source_id, kind (`percent`, `fixed_cart`, `fixed_product`, `free_shipping`), amount, expires_at, external_coupon_id, redeemed_order_id?, status |
+| `coupons_issued` | id, workspace_id, site_id, code, contact_id?, source_type (`flow`, `campaign`, `loyalty`, `referral`, `widget`, `wallet`; `affiliate` desde la 0.56.0), source_id, kind (`percent`, `fixed_cart`, `fixed_product`, `free_shipping`), amount, expires_at, external_coupon_id, redeemed_order_id?, status |
 | `subscriptions_mirror` | id, workspace_id, external_id, contact_id, status, next_payment_at, total, billing_period |
 | `fx_rates` | date, base, quote, rate, source?, fetched_at? (§18: base USD, una fila por día y moneda) |
 
@@ -305,6 +305,8 @@ La base es la migración `2026_11_21_000100_create_phase3_tables`; cada módulo 
   - `2026_11_21_400100`: `request_id`, `published_at`, `reject_reason`, `external_reply_id`, `sync_status`/`sync_error` (la publicación en WooCommerce) e `import_key` (CSV y Judge.me no se duplican).
 - `review_requests`: `scheduled_for` y `message_id`, único por pedido; `site_id`, `kind` (clase legal del mensaje: marketing por defecto, cumplimiento.md §4.1), `skip_reason`, `attempts` y `expires_at` (`2026_11_21_400100`).
 - `product_review_summaries` (nueva, 0.34.0, W10, `2027_01_04_340201`): «Lo que dicen los clientes» de un producto, uno por (`site_id`, `external_product_id`): `summary` (texto), `positives` y `negatives` (JSON, hasta 3 cada uno), `reviews_count`, `average`, `fingerprint` (cuántas publicadas y cuándo cambió la última: si no cambia, no se vuelve a llamar a la IA) y `generated_at`. Lo escribe `RefreshProductReviewSummaries`; la ficha lo lee sin llamar a la IA.
+- `products.gtin` (0.56.0, `2027_06_01_560100`): string 14, null; el GTIN, UPC, EAN o ISBN del producto (solo dígitos, de 8 a 14; eventos.md v15) para el feed de reseñas de Google Shopping. El feed vive en `workspaces.settings.reviews.google_feed` (`enabled`, `token` `grf_…`).
+- `product_questions` (nueva, 0.56.0, `2027_06_01_560110`, prefijo `pq_`, `BelongsToWorkspace`): las preguntas de la ficha de un producto. `site_id`, `product_id` (el `products.id` del hub), `question` (300), `answer` (1.000, null en un borrador), `status` (`draft`, `published`, `hidden`), `position`, `source` (`chat`, `manual`), `conversation_id` y `message_id` (null; de qué chat salió), `created_by` y fechas. Índices (`workspace_id`, `product_id`, `status`, `position`), (`workspace_id`, `status`, `updated_at`) y (`workspace_id`, `conversation_id`). Sin datos personales: borrar el contacto deja la pregunta y pone en null `conversation_id` y `message_id`.
 - `survey_requests` (nueva, `2026_11_21_400100`): los envíos de NPS y CSAT por pedido.
 - `survey_responses.comment` (`2026_11_21_400100`): el comentario libre del NPS, cifrado porque puede tener datos personales.
 
@@ -698,6 +700,20 @@ duplica y la misma página en dos espacios de trabajo deja una fila en cada uno.
 los incluyen (los ligados a la persona y los del mismo `author_id` en esas cuentas); se purgan a los 730 días, como los
 mensajes. En `channel_accounts.config`: `comments.subscribed_at` (desde cuándo llegan) y nada de las preguntas
 sugeridas, que viven en Meta.
+
+### Códigos únicos de afiliados y compras en el local (0.56.0)
+
+Migración `2027_06_01_560200_add_affiliate_unique_codes` (`modulos.md` M13 y M14).
+
+| Tabla | Columna | Para qué |
+|---|---|---|
+| `affiliates` | `unique_codes` (json, null) | «Un código distinto por cada visita»: `{enabled, kind: percent\|fixed_cart\|free_shipping, amount, expires_in_days}`. Null o `enabled: false` = apagado (por defecto). Lo lee `Referrals\Support\UniqueCodes` |
+| `coupons_issued` | `visitor_hash` (char 64, null) | HMAC-SHA256 (con la clave de la app) del `anonymous_id` al que se le dio el código, nunca el valor en claro, para devolverle el mismo mientras siga activo y sin usar. Solo lo llenan los cupones `source_type: affiliate` (`source_id` = el afiliado); la búsqueda va por el índice (`workspace_id`, `source_type`, `source_id`) |
+
+Sin migración:
+- `loyalty_programs.earn_rules.in_store` `{enabled, max_amount}` (`Loyalty\Support\InStore`): «Sumar compra en el local» desde la bandeja. Apagado por defecto y no se enciende sin `max_amount`.
+- `loyalty_ledger.reason`: `in_store` (la suma, confirmada, `ref_type: in_store`, clave `in_store:{contacto}:{clave del panel}`) e `in_store_void` (la anulación, un débito con `ref_type: ledger`, `ref_id` = la suma y clave `in_store_void:{id}`, sin `parent_id` para que se vea en el historial).
+- El valor y la nota de la compra no tienen columna: van en el registro de actividad (`audit_logs`, `loyalty.in_store_credited`, la nota con `Pii::scrub`). La pantalla de puntos del contacto los lee de ahí.
 
 ### Ventas que se quedaron en los chats (0.50.0)
 

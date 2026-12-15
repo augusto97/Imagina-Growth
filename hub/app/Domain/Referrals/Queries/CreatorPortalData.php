@@ -11,6 +11,7 @@ use App\Domain\Referrals\Support\MoneyLabel;
 use App\Domain\Referrals\Support\Programs;
 use App\Domain\Referrals\Support\ProgramSettings;
 use App\Domain\Referrals\Support\ReferralCodes;
+use App\Domain\Referrals\Support\UniqueCodes;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Money\Decimal;
@@ -79,10 +80,28 @@ final class CreatorPortalData
             ],
             'links' => $sites->map(fn (Site $s) => ReferralCodes::link($s, $affiliate->link_code))->values()->all(),
             'coupons' => array_values(array_map('strtoupper', $affiliate->coupon_codes ?? [])),
+            // Códigos únicos por clic (0.56.0): el descuento y cuántos se entregaron y usaron, nunca la lista de códigos.
+            'uniqueCodes' => self::uniqueCodes($workspace, $affiliate),
             'material' => array_values(array_filter($affiliate->material ?? [], fn ($m) => is_array($m) && is_string($m['url'] ?? null) && preg_match('#^https?://#i', $m['url']) === 1)),
             'campaigns' => array_map(fn ($r) => ['label' => $r['label'], 'orders' => $r['orders'], 'revenue' => $money($r['revenue']), 'commission' => $money($r['commission'])], array_slice($campaigns, 0, 10)),
             'conversions' => $rows,
         ];
+    }
+
+    /** @return array{label: string, days: int, enabled: bool, issued: int, used: int}|null null si nunca dio códigos únicos y no los tiene encendidos */
+    private static function uniqueCodes(Workspace $workspace, Affiliate $affiliate): ?array
+    {
+        $settings = UniqueCodes::of($affiliate);
+        $counts = UniqueCodes::counts($workspace->id, [$affiliate->id])[$affiliate->id] ?? ['issued' => 0, 'used' => 0];
+        if (! $settings['enabled'] && $counts['issued'] === 0) {
+            return null;
+        }
+
+        return [
+            'label' => UniqueCodes::label($settings['kind'], $settings['amount'], $workspace->currency, $workspace->locale ?: 'es-CO'),
+            'days' => $settings['expires_in_days'],
+            'enabled' => $settings['enabled'],
+        ] + $counts;
     }
 
     /** «Tu comisión: 10% …» en el panel del creador; «Comisión: 10% …» en el panel del equipo. */

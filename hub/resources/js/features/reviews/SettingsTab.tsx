@@ -1,10 +1,11 @@
-import { ArrowDown, ArrowUp, Plus, Store, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, MessageCircleQuestion, Plus, RefreshCw, ShoppingBag, Store, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { CopyField } from '@/components/ui/copy-field';
 import { Input, Select, Textarea } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -16,9 +17,11 @@ import { isApiError } from '@/lib/api';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
 import { PluginDownloadButton } from '@/features/sites/PluginDownload';
-import { useReviewSettings, useSaveReviewSettings } from './api';
+import type { StorePlugin } from '@/features/loyalty/types';
+import { useGoogleFeed, useReviewSettings, useSaveReviewSettings } from './api';
 import { CHANNELS, moveChannel, REVIEW_SHORTCODES, settingsPayload, settingsProblems, summaryNote, toggleChannel } from './logic';
-import type { ReviewSettings, ReviewSettingsResponse, ReviewStorefrontOptions } from './types';
+import { feedNote } from './qa';
+import type { GoogleFeedOptions, ReviewSettings, ReviewSettingsResponse, ReviewStorefrontOptions } from './types';
 
 /** Ajustes de reseñas: solicitud automática, moderación, Google y publicación en la tienda. */
 export function SettingsTab() {
@@ -256,6 +259,7 @@ function Editor({ data }: { data: ReviewSettingsResponse }) {
                     </CardContent>
                 </Card>
                 <StorefrontCard value={draft.storefront} options={options.storefront} onChange={(storefront) => setDraft({ ...draft, storefront })} />
+                {options.qa ? <QaCard value={draft.qa ?? { enabled: true }} options={options.qa} onChange={(qa) => setDraft({ ...draft, qa })} /> : null}
                 {canEdit ? (
                     <Button onClick={submit} loading={save.isPending}>
                         {t('common.save')}
@@ -266,6 +270,7 @@ function Editor({ data }: { data: ReviewSettingsResponse }) {
             </fieldset>
 
             <div className="igr:space-y-4">
+                {options.google_feed ? <GoogleFeedCard feed={options.google_feed} canEdit={canEdit} /> : null}
                 <Card>
                     <CardHeader>
                         <CardTitle>{t('reviews.settings.rewardsTitle')}</CardTitle>
@@ -331,18 +336,133 @@ function StorefrontCard({ value, options, onChange }: { value: ReviewSettings['s
     );
 }
 
-function OldPlugin({ plugin }: { plugin: ReviewStorefrontOptions['plugin'] }) {
+/** Los sitios con un plugin anterior a la versión que trae la función. `body` es la clave del texto (con `count`). */
+export function OldPlugin({ plugin, body = 'reviews.settings.storefront.plugin.body' }: { plugin: StorePlugin; body?: string }) {
     const { t } = useTranslation();
     if (plugin.old_sites.length === 0) return null;
     return (
         <Callout tone="info" title={t('reviews.settings.storefront.plugin.title', { version: plugin.version })} action={<PluginDownloadButton size="sm" />}>
-            <p>{t('reviews.settings.storefront.plugin.body', { count: plugin.old_sites.length })}</p>
+            <p>{t(body, { count: plugin.old_sites.length })}</p>
             <ul className="igr:mt-1 igr:list-disc igr:pl-4">
                 {plugin.old_sites.map((s) => (
                     <li key={s.id}>{s.plugin_version ? t('reviews.settings.storefront.plugin.site', { name: s.name, version: s.plugin_version }) : t('reviews.settings.storefront.plugin.siteUnknown', { name: s.name })}</li>
                 ))}
             </ul>
         </Callout>
+    );
+}
+
+/**
+ * Preguntas frecuentes en la ficha (0.56.0): las publicadas en Reseñas → Preguntas salen en la pestaña de la ficha
+ * (plugin 0.1.19) y el agente las usa. Apagado, la tienda deja de mostrarlas y el agente no las lee.
+ */
+function QaCard({ value, options, onChange }: { value: { enabled: boolean }; options: { plugin: StorePlugin; published: number }; onChange: (v: { enabled: boolean }) => void }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    return (
+        <Card>
+            <CardHeader>
+                <CardTitle className="igr:flex igr:items-center igr:gap-2">
+                    <MessageCircleQuestion className="igr:size-4 igr:text-primary" aria-hidden />
+                    {t('reviews.settings.qa.title')}
+                </CardTitle>
+                <CardDescription>{t('reviews.settings.qa.description')}</CardDescription>
+            </CardHeader>
+            <CardContent className="igr:space-y-4">
+                <OldPlugin plugin={options.plugin} body="reviews.settings.qa.plugin" />
+                <Switch checked={value.enabled} onCheckedChange={(enabled) => onChange({ enabled })} label={t('reviews.settings.qa.switch')} description={t('reviews.settings.qa.switchHelp')} />
+                <CopyField mono label={t('reviews.settings.qa.shortcode')} value="[igr_preguntas]" />
+                <p className="igr:text-xs igr:text-muted-foreground">
+                    {t('reviews.settings.qa.published', { count: options.published })}{' '}
+                    <Link className="igr:font-medium igr:text-foreground igr:underline" to={`/w/${workspace.id}/resenas?tab=preguntas`}>
+                        {t('reviews.settings.qa.link')}
+                    </Link>
+                </p>
+            </CardContent>
+        </Card>
+    );
+}
+
+/**
+ * «Mostrar tus reseñas en Google Shopping» (0.56.0): un enlace público con las reseñas publicadas en el formato de Google
+ * (Product Reviews 2.4) para cargarlo en Merchant Center. Se guarda al tocar el interruptor, aparte del formulario.
+ */
+function GoogleFeedCard({ feed, canEdit }: { feed: GoogleFeedOptions; canEdit: boolean }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const actions = useGoogleFeed(workspace.id);
+    const [rotating, setRotating] = useState(false);
+    const note = feedNote(feed);
+    const fail = (e: unknown) => toast.error(errorMessage(e, t));
+    const toggle = (enabled: boolean) =>
+        actions.toggle.mutate(enabled, { onSuccess: () => toast.success(t(enabled ? 'reviews.settings.googleFeed.on' : 'reviews.settings.googleFeed.off')), onError: fail });
+
+    return (
+        <Card>
+            <CardHeader>
+                <CardTitle className="igr:flex igr:items-center igr:gap-2">
+                    <ShoppingBag className="igr:size-4 igr:text-primary" aria-hidden />
+                    {t('reviews.settings.googleFeed.title')}
+                </CardTitle>
+                <CardDescription>{t('reviews.settings.googleFeed.description')}</CardDescription>
+            </CardHeader>
+            <CardContent className="igr:space-y-4">
+                <Switch
+                    checked={feed.enabled}
+                    disabled={!canEdit || actions.toggle.isPending}
+                    onCheckedChange={toggle}
+                    label={t('reviews.settings.googleFeed.switch')}
+                    description={t('reviews.settings.googleFeed.switchHelp')}
+                />
+                <div className="igr:text-[13px]" data-note={note}>
+                    <p>
+                        {t('reviews.settings.googleFeed.stats', { count: feed.stats.reviews })} · {t('reviews.settings.googleFeed.gtin', { count: feed.stats.products, gtin: feed.stats.with_gtin })}
+                    </p>
+                    {note !== 'ok' ? (
+                        <p className="igr:mt-1 igr:text-xs igr:text-muted-foreground">
+                            {t(`reviews.settings.googleFeed.notes.${note}`, { min: feed.min_for_stars, count: note === 'fewReviews' ? feed.min_for_stars - feed.stats.reviews : feed.stats.products - feed.stats.with_gtin })}
+                        </p>
+                    ) : null}
+                </div>
+                {feed.enabled && feed.url ? (
+                    <>
+                        <CopyField mono label={t('reviews.settings.googleFeed.url')} value={feed.url} />
+                        <div>
+                            <p className="igr:text-[13px] igr:font-medium">{t('reviews.settings.googleFeed.stepsTitle')}</p>
+                            <ol className="igr:mt-1.5 igr:list-decimal igr:space-y-1 igr:pl-4 igr:text-[13px] igr:text-muted-foreground">
+                                <li>{t('reviews.settings.googleFeed.step1')}</li>
+                                <li>{t('reviews.settings.googleFeed.step2')}</li>
+                                <li>{t('reviews.settings.googleFeed.step3')}</li>
+                                <li>{t('reviews.settings.googleFeed.step4')}</li>
+                            </ol>
+                        </div>
+                        {canEdit ? (
+                            <Button size="sm" variant="outline" onClick={() => setRotating(true)}>
+                                <RefreshCw aria-hidden />
+                                {t('reviews.settings.googleFeed.rotate')}
+                            </Button>
+                        ) : null}
+                        <ConfirmDialog
+                            open={rotating}
+                            onOpenChange={setRotating}
+                            title={t('reviews.settings.googleFeed.rotateTitle')}
+                            description={t('reviews.settings.googleFeed.rotateBody')}
+                            confirmLabel={t('reviews.settings.googleFeed.rotate')}
+                            loading={actions.rotate.isPending}
+                            onConfirm={() =>
+                                actions.rotate.mutate(undefined, {
+                                    onSuccess: () => {
+                                        setRotating(false);
+                                        toast.success(t('reviews.settings.googleFeed.rotated'));
+                                    },
+                                    onError: fail,
+                                })
+                            }
+                        />
+                    </>
+                ) : null}
+            </CardContent>
+        </Card>
     );
 }
 

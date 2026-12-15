@@ -268,7 +268,10 @@ y desde ahí le firma los comandos en v2 (§2.3).
     "wallet": true,                                // «Usar saldo» en el checkout (el saldo es parte del programa)
     "product_watch": true,                         // «Avísame cuando vuelva» / «si baja de precio» (M16)
     "reco_product": false,                         // 0.34.0 (plugin 0.1.12): «Se compran juntos» con «Llévalos juntos» solo en la ficha
-    "reco_cart": false                             // 0.34.0 (plugin 0.1.12): «Completa tu compra» solo en el carrito
+    "reco_cart": false,                            // 0.34.0 (plugin 0.1.12): «Completa tu compra» solo en el carrito
+    "points_checkout": true,                       // 0.56.0 (plugin 0.1.19): canjear puntos en el checkout (programa activo y una recompensa que no sea `wallet`)
+    "affiliate_codes": false,                      // 0.56.0 (plugin 0.1.19): `igr-aff.js` pide el código único de la visita con `?ref=` (algún afiliado activo con códigos únicos)
+    "product_qa": true                             // 0.56.0 (plugin 0.1.19): «Preguntas frecuentes» en la ficha (el plugin lo guarda como `qa`)
   },
   "min_plugin_version": "0.1.0",
   "plugin": {                                     // versiones que conoce el hub (connector/CLAUDE.md §15)
@@ -289,6 +292,8 @@ y desde ahí le firma los comandos en v2 (§2.3).
   de WordPress con el enlace de descarga, sin pedir nada más al hub (la configuración ya está en caché).
 
 - **`onsite`:** sin `loyalty` el plugin no reserva espacio para puntos ni recompensas, y sin `wallet` no muestra «Usar saldo». Cada elemento también tiene su interruptor local en la pestaña «En el sitio» del plugin (`connector/CLAUDE.md` §10).
+  - **0.56.0 (plugin 0.1.19), todas `bool`:** `points_checkout` es `true` con el programa de puntos activo y al menos una recompensa activa que no sea de saldo (`wallet`): el checkout muestra «Tienes N puntos» y las recompensas alcanzables con «Canjear» (usa `/p/{public_key}/me` y `/me/redeem`, §8.3). `affiliate_codes` es `true` si al menos un afiliado `active` tiene encendido «Un código distinto por cada visita»: el plugin encola `igr-aff.js`, que pide `POST /p/{public_key}/affiliate/code` (§8.3). El plugin las guarda en `ons` como `pc` y `aff` (y `qa` para `product_qa`); uno anterior las ignora.
+- **`onsite.product_qa`** (0.56.0): `true` si el módulo de reseñas está en el plan y «Preguntas frecuentes en la ficha» está encendido en Reseñas → Ajustes (lo está de fábrica). Con `false` el plugin no muestra la pestaña «Preguntas frecuentes» ni `[igr_preguntas]`, aunque tenga una lista guardada (`product.qa.set`, §6).
 
 - **`measurement.mode = full`:** el connector pasa `pixels` a `igrConfig.pixels` y el tracker carga los píxeles (solo con consentimiento de marketing) y dispara los eventos estándar con `eventID` igual al `event_id` del evento de Imagina Growth (en la compra, `igrOrder.eventId`). La conversión desde el servidor usa el mismo `event_id`: así Meta, TikTok y Google deduplican.
 - **`with_pixel`:** ya hay otro píxel (p. ej. PixelYourSite); solo se deduplica la compra si ese plugin usa `igrOrder.eventId`. **`server_only`:** sin píxel.
@@ -420,6 +425,12 @@ o más nuevo; la idempotencia por `request_id` la da el controlador.
 
 `order.add_note` (Fase 2) también lo usa el hub desde la 0.45.0: un pedido pagado que se atribuye a un mensaje, un flujo o una campaña recibe una nota privada («Venta atribuida a Imagina Growth: …»), una sola vez por pedido (`NoteAttributedOrder`).
 
+| Comando (plugin 0.1.19, hub 0.56.0) | `args` | `data` |
+|---|---|---|
+| `product.qa.set` | `{"product_id": "88", "items": [{"id": "pq_…", "q": "¿Sirve para exteriores?", "a": "Sí, resiste lluvia y sol."}]}`: la lista **completa** de preguntas publicadas del producto, en su orden. `items: []` borra la que había. Hasta 30 elementos; `q` hasta 300 caracteres, `a` hasta 1.000, texto plano; `id` hasta 40 | `{"product_id": "88", "count": 1}`. El plugin la guarda en la meta `_igr_qa` del producto y la muestra en la pestaña «Preguntas frecuentes» de la ficha y con `[igr_preguntas]` (si `onsite.product_qa`, §5.1). Producto que no existe: `404 not_found`; sin WooCommerce: `409 woocommerce_missing`; `args` que no cumplen: `422 invalid_args` |
+
+El hub manda `product.qa.set` con `Reviews\Jobs\SyncProductQaToSite` cada vez que cambia la lista publicada de un producto (publicar, ocultar, editar una publicada, reordenar o borrar): uno por producto (`ShouldBeUniqueUntilProcessing`; varios cambios seguidos se juntan), con 5 reintentos (1, 5, 15, 60 y 180 minutos). Solo a sitios WooCommerce activos con el plugin `PluginRelease::PRODUCT_QA` (0.1.19) o más nuevo; cuando un sitio informa esa versión por primera vez, se le mandan todos los productos con preguntas publicadas. Un `404`, `409` o `422` no se reintenta (queda en el log, sin el texto). Como siempre es la lista completa, repetirlo no cambia nada.
+
 ### 6.1 Enlace de carrito restaurable (Fase 2)
 
 El hub arma `https://tienda.co/?igr_cart=<payload>.<firma>` con el formato de los tokens de §7.1: `payload` es base64url de un JSON y la firma es `hex(HMAC-SHA256(secreto_del_sitio, payload))`.
@@ -467,10 +478,12 @@ Nunca dependen del visitante en páginas cacheables (`connector/CLAUDE.md` §9).
 | `loyalty` | `{}` | Mi cuenta → «Mis recompensas» (usa `igrUser.token`) y `[igr_loyalty]` en cualquier página (0.1.10: el token por `admin-ajax.php`, §7.1; sin sesión, el programa con «Crear mi cuenta» e «Iniciar sesión») |
 | `program` | `{}` | la página del programa de puntos (0.1.10, `[igr_program]`, bloque `imagina-growth/program`, widget de Elementor «Programa de recompensas»; reserva 420 px): `/program` con los botones de la cuenta; se recoge si el programa no está activo |
 | `banner` | `{"placement": "top\|account"}` | banner personalizado por segmento |
-| `wallet` | `{}` | checkout: «Usar saldo» (el clic llama al plugin, que llama a §5.5) |
+| `wallet` | `{}` | checkout: «Usar saldo» (el clic llama al plugin, que llama a §5.5) y, desde el plugin 0.1.19, el canje de puntos: el slot trae `data-points-ajax` y `data-points-nonce`, el navegador canjea con `POST /p/{clave}/me/redeem` (§8.3) y el plugin solo aplica el cupón (abajo) |
 | `quote` | `{"calculatorId": "qc_…"}` | cotizador (Fase 5, `[igr_quote id=""]`, bloque `imagina-growth/quote`, widget de Elementor «Cotizador»; reserva 420 px) |
 
 `window.igrUser` (§7.1) también se imprime en Mi cuenta → «Mis recompensas» para que el tracker pida los datos del programa.
+
+**Aplicar el cupón de un canje de puntos** (plugin 0.1.19, hub 0.56.0): `POST <data-points-ajax>` (`?wc-ajax=igr_points_apply`, mismo origen, con la cookie de sesión) con `security=<data-points-nonce>&code=<coupon.code>`. Solo con sesión y nonce válido (si no, `403 {"ok": false, "message"}`); **no llama al hub**: aplica al carrito de la sesión un cupón que ya existe y tiene la meta `igr_coupon=1` (lo creó `coupon.create` dentro de `/me/redeem`). `200 {"ok": true, "message": "Listo: aplicamos tu cupón.", "code"}` (también si ya estaba aplicado); un cupón del dueño, uno que no existe o uno que WooCommerce rechaza (el monto mínimo, por ejemplo) responden `422 {"ok": false, "message"}` con el motivo en palabras, y el navegador muestra el código para escribirlo a mano.
 
 **El token en páginas en caché** (plugin 0.1.10, hub 0.30.0): `GET <account.ajax>?action=igr_token` (mismo origen, con la cookie de sesión de WordPress) responde `{"token": "<igrUser.token>"|null}` con `Cache-Control: no-store` y sin llamar al hub. El tracker lo pide una vez por página y solo cuando lo necesita (el botón de recompensas al abrirse, o un slot `loyalty`/`program` sin `igrUser`). El token es el mismo de `igrUser` (1 hora).
 
@@ -626,19 +639,29 @@ Mis recompensas (M13 y M14). Privado, sin caché y **solo con un token válido**
   "points": { "balance": 1532, "pending": 282, "currency_name": "Puntos Pintor", "expiring": { "points": 120, "at": "2026-12-31" } },
   "tier": { "name": "Plata", "next_name": "Oro", "progress_pct": 64, "benefits": ["Envío gratis"] },
   "wallet": { "balance": "35000.00", "currency": "COP" },
-  "rewards": [{ "id": "rw_…", "name": "$20.000 de descuento", "points": 500, "kind": "coupon_fixed|coupon_percent|free_shipping|free_product|wallet", "affordable": true }],
+  "rewards": [{ "id": "rw_…", "name": "$20.000 de descuento", "points": 500, "kind": "coupon_fixed|coupon_percent|free_shipping|free_product|wallet", "affordable": true, "label": "$ 20.000 de descuento", "min_order": "$ 80.000" }],
   "history": [{ "date": "2026-12-08", "points": 282, "label": "Tu compra", "state": "pending|confirmed|reversed|expired" }],
   "ways_to_earn": ["Gana 1 Puntos Pintor por cada $ 1.000 en tus compras.", "Deja una reseña: 50 Puntos Pintor."],
   "referral": { "code": "ANA7K2", "link": "https://tienda.co/?ref=ANA7K2", "share_text": "Te regalo 10% en Pinturas La 14: https://tienda.co/?ref=ANA7K2", "friend_reward": "10% en tu primera compra", "referrer_reward": "$20.000 de saldo" } }
 ```
 
-`expiring` y `tier` pueden ser `null`. `history` (0.30.0) son los últimos 10 movimientos de puntos, del más nuevo al más viejo, con la fecha en la zona de la tienda y qué fue en palabras; una compra pendiente y su confirmación son una sola línea. `ways_to_earn` (0.30.0) son las frases de «Cómo ganar» de la página del programa (vacío con el programa inactivo). `referral` solo viene con el programa de referidos activo (lo aporta M14 con `MeSection`). `share_text` ya trae el enlace cuando el texto del programa usa `{enlace}`; si no, el tracker lo agrega al final.
+`expiring` y `tier` pueden ser `null`. `history` (0.30.0) son los últimos 10 movimientos de puntos, del más nuevo al más viejo, con la fecha en la zona de la tienda y qué fue en palabras; una compra pendiente y su confirmación son una sola línea. `ways_to_earn` (0.30.0) son las frases de «Cómo ganar» de la página del programa (vacío con el programa inactivo). `referral` solo viene con el programa de referidos activo (lo aporta M14 con `MeSection`). `share_text` ya trae el enlace cuando el texto del programa usa `{enlace}`; si no, el tracker lo agrega al final. En cada recompensa (0.56.0, para el canje en el checkout), `label` es lo que da en palabras y en la moneda del espacio de trabajo («$ 10.000 de descuento», «10 % de descuento», «Envío gratis», «Camiseta gratis» o «$ 20.000 de saldo a favor») y `min_order` la compra mínima del cupón como texto de dinero, o `null` si no tiene.
 
 - `POST /p/{public_key}/me/redeem` `{"token", "reward_id"}`:
   - **`200`** con cupón: `{"ok": true, "balance": 1032, "coupon": {"code", "description", "expires_at": "2027-01-31"}}`; con una recompensa de saldo: `{"ok": true, "balance": 1032, "wallet": {"balance": "45000.00", "currency": "COP"}}`.
   - **`401`** `{"ok": false, "error": {"code": "invalid_token"}}`; **`422`** `{"ok": false, "error": {"code": "unknown_reward|insufficient_points|not_redeemed", "message": "…"}}`.
 - `POST /p/{public_key}/me/share` `{"token", "channel": "whatsapp"}` → `202 {"ok": true}` (emite `referral.shared`); `401 {"error": "invalid_token"}`; `404 {"error": "program_inactive"}`.
 - **Invitar a referir en la página de gracias** (0.34.0, W7): `GET /p/{public_key}/referral/order?t=<igrOrder.token>` → `200 {"code", "link", "share_text", "friend_reward", "referrer_reward"}` (el código del comprador del pedido, se crea la primera vez); `202 {"pending": true}` si el pedido o su contacto aún no llegan al hub (el outbox envía cada minuto: el navegador vuelve a preguntar con espera creciente, unos 3 minutos en total, y si no llega quita la tarjeta); `401 {"error": "invalid_token"}` (token adulterado, vencido o de otro sitio); `404 {"error": "program_inactive"}` (programa apagado o invitación apagada) o `{"error": "unknown_site"}`; `429`. `POST` a la misma ruta `{"t", "channel": "whatsapp|copy"}` → `202 {"ok": true}` (emite `referral.shared` y guarda el hash de la IP para el antifraude). Respuestas `no-store, private`. En la página de gracias de una reseña (`/r/{token}/gracias`) el hub pinta la misma invitación y el clic va a `POST /r/{token}/compartir {"channel"}` (`202`, `404` sin programa).
+
+#### `POST /p/{public_key}/affiliate/code` (0.56.0, plugin 0.1.19)
+Código de un solo uso por visita para afiliados (M14). Lo pide `igr-aff.js` cuando la URL trae `?ref=` y `onsite.affiliate_codes` está encendido. Cuerpo `{"ref": "ANA10", "aid": "<anonymous_id>"}`; respuestas `private, no-store`:
+- **`200`** `{"code": "ANA10-7K2Q9XWB", "label": "10 % de descuento", "name": "Ana", "expires_at": "2027-01-07"}`: `ref` es el `link_code` de un afiliado `active` con «Un código distinto por cada visita» encendido. El hub crea en la tienda un cupón de un solo uso (`CouponIssuer`, `source_type: affiliate`, `source_id` = el afiliado, prefijo = su `link_code`, sin restricción de correo) con el descuento y los días del afiliado. El mismo `aid` con el mismo afiliado y el mismo sitio recibe el mismo código mientras siga activo, vigente y sin usar (el `aid` se guarda solo como HMAC en `coupons_issued.visitor_hash`). `name` es solo el nombre de pila del afiliado y `expires_at`, la fecha de vencimiento en la zona de la tienda.
+- **`404`** `{"ok": false, "error": {"code": "not_available"}}`: el código no existe, el afiliado no está activo o no tiene códigos únicos. `{"code": "unknown_site"}` si la clave no es de un sitio activo.
+- **`422`** `{"ok": false, "error": {"code": "invalid_request"}}`: falta `ref` o `aid`, o no tienen el formato válido.
+- **`429`** `rate_limited`: topes para códigos nuevos (`UniqueCodes`): 10 por hora por IP (con hash, nunca la IP completa), 500 por día por afiliado y 60 por minuto por sitio. Un `ref` que no da código también cuenta en el tope por IP. Devolver el código que ya tenía no cuenta.
+- **`502`** `{"ok": false, "error": {"code": "coupon_failed"}}`: la tienda no pudo crear el cupón.
+
+Un `order.paid` que usa uno de estos cupones cuenta para ese afiliado (`affiliate_conversions.via = coupon`), con la misma comisión que sus códigos fijos.
 
 #### `GET /p/{public_key}/reviews?product_id=&page=1&per_page=10&with_media=0&rating=&sort=recent|rating&scope=all`
 Público, caché 5 min:

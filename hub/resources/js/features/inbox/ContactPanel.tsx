@@ -28,6 +28,7 @@ import { useContactPanel, useConversationActions, useConversationSnapshot, useFo
 import { ChannelIcon } from './ChannelIcon';
 import { confirmState } from './chatPayment';
 import { ConfirmPaymentDialog } from './ConfirmPaymentDialog';
+import { InStorePurchase } from './InStorePurchase';
 import { OrderActionsRow } from './OrderActions';
 import { ShipmentRow } from './ShipmentRow';
 import { canChangeStage, stageMove, stageOptions, useAddToFunnel, useChatLeadStage } from './funnel';
@@ -130,6 +131,8 @@ export function ContactPanel({ id }: { id: string }) {
             {/* Tableros (0.43.0): mover a la persona de columna en los tableros que arma el equipo. */}
             <ChatBoards conversationId={id} />
             {d.ai_memory ? <AiMemorySection id={id} memory={d.ai_memory} /> : null}
+            {/* Compras en el local (0.56.0): con el programa de puntos activo y la opción encendida. */}
+            {d.in_store ? <InStorePurchase conversationId={id} info={d.in_store} /> : null}
             {store ? (
                 <>
                 <dl className="igr:grid igr:grid-cols-2 igr:gap-2">

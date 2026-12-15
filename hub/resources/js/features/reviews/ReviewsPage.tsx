@@ -22,15 +22,17 @@ import { GoogleReviews } from './GoogleReviews';
 import { RequestsTab } from './RequestsTab';
 import { ReviewCard } from './ReviewCard';
 import { SettingsTab } from './SettingsTab';
+import { QuestionsTab } from './QuestionsTab';
 import { SurveysTab } from './SurveysTab';
 import { REJECT_REASONS, type RejectReason, type ReviewFilters, type ReviewSource, type ReviewStatus } from './types';
 import { StrategyPendingSteps } from '@/features/strategies/PendingSteps';
 
-const TABS = ['moderacion', 'todas', 'solicitudes', 'nps', 'ajustes', 'importar'] as const;
+const TABS = ['moderacion', 'todas', 'preguntas', 'solicitudes', 'nps', 'ajustes', 'importar'] as const;
 type Tab = (typeof TABS)[number];
 
 /**
- * Reseñas (modulos.md M15): moderación, todas las reseñas, solicitudes, NPS/CSAT, ajustes e importación. Un negocio sin
+ * Reseñas (modulos.md M15): moderación, todas las reseñas, preguntas de la ficha (0.56.0), solicitudes, NPS/CSAT, ajustes
+ * e importación. Un negocio sin
  * tienda no tiene pedidos que disparen la solicitud: ve las reseñas de Google (su enlace y cómo pedirlas).
  */
 export function ReviewsPage() {
@@ -81,6 +83,9 @@ function StoreReviews() {
                 </TabsContent>
                 <TabsContent value="todas" className="igr:mt-4">
                     <AllReviews />
+                </TabsContent>
+                <TabsContent value="preguntas" className="igr:mt-4">
+                    <QuestionsTab />
                 </TabsContent>
                 <TabsContent value="solicitudes" className="igr:mt-4">
                     <RequestsTab />

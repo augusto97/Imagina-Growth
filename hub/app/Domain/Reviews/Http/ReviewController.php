@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Domain\Reviews\Http;
 
+use App\Domain\Intelligence\Ai\Exceptions\AiUnavailable;
 use App\Domain\Reviews\Actions\ModerateReview;
 use App\Domain\Reviews\Models\Review;
 use App\Domain\Reviews\Models\ReviewRequest;
+use App\Domain\Reviews\Support\ReviewReplyDraft;
 use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
@@ -137,6 +139,26 @@ final class ReviewController
         $model = $moderate->reply($this->current->get(), $this->find($review), $data['text'] ?? null, (string) $request->user()?->getAuthIdentifier());
 
         return response()->json(ReviewPresenter::one($model->refresh(), $this->canSeePii()));
+    }
+
+    /**
+     * POST reviews/{review}/reply-draft → {text}: «Sugerir respuesta» (0.56.0). Solo propone; publicar sigue siendo
+     * PUT reviews/{review}/reply.
+     */
+    public function replyDraft(string $review, ReviewReplyDraft $writer): JsonResponse
+    {
+        Gate::authorize('ws.manageMarketing');
+        Gate::authorize('ws.useAi');
+        try {
+            $text = $writer->write($this->find($review));
+        } catch (AiUnavailable $e) {
+            return response()->json(['message' => $e->getMessage() !== '' ? $e->getMessage() : __('La IA no está disponible ahora.')], 503);
+        }
+        if ($text === null) {
+            return response()->json(['message' => __('La IA no pudo escribir una respuesta sin inventar datos ni prometer nada. Escríbela a mano.')], 422);
+        }
+
+        return response()->json(['text' => $text]);
     }
 
     /** POST reviews/bulk {action: approve|reject, ids[], reason?} */

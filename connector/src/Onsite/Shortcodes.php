@@ -11,7 +11,8 @@ namespace ImaginaGrowth\Connector\Onsite;
 
 /**
  * `[igr_form id=""]`, `[igr_quiz id=""]`, `[igr_reco type=""]`, `[igr_reviews]`,
- * `[igr_loyalty]`, `[igr_program]` (0.30.0) y `[igr_banner placement=""]`.
+ * `[igr_loyalty]`, `[igr_program]` (0.30.0), `[igr_banner placement=""]` y, desde el 0.1.19,
+ * `[igr_preguntas id=""]` (HTML del servidor, no un slot: `ProductQa`).
  */
 final class Shortcodes {
 
@@ -37,5 +38,6 @@ final class Shortcodes {
 				}
 			);
 		}
+		add_shortcode( 'igr_preguntas', array( ProductQa::class, 'shortcode' ) );
 	}
 }

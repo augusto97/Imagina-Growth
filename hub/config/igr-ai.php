@@ -362,6 +362,16 @@ $config['features'] += [
     'comment_reply' => ['tier' => 'fast', 'model' => $economy, 'effort' => 'low', 'max_tokens' => 400],
 ];
 
+/*
+ * Reseñas (0.56.0, modulos.md M15): «Sugerir respuesta» a una reseña (`review_reply`) y «Pulir con IA» una pregunta y su
+ * respuesta para la ficha del producto (`qa_polish`). Económicas y solo cuando alguien lo pide; cifras solo las de los
+ * hechos y nunca promesas de devoluciones, descuentos ni regalos.
+ */
+$config['features'] += [
+    'review_reply' => ['tier' => 'fast', 'model' => $economy, 'effort' => 'low', 'max_tokens' => 400],
+    'qa_polish' => ['tier' => 'fast', 'model' => $economy, 'effort' => 'low', 'max_tokens' => 700],
+];
+
 foreach (array_keys($config['features']) as $feature) {
     $env = strtoupper($feature);
     $config['overrides'][$feature] = ['model' => env("IGR_AI_MODEL_{$env}"), 'effort' => env("IGR_AI_EFFORT_{$env}")];

@@ -18,6 +18,8 @@ export interface EarnRules {
     review?: number;
     review_media?: number;
     profile?: number;
+    /** Compras en el local desde la bandeja (0.56.0): apagada por defecto; sin tope no se enciende. */
+    in_store?: { enabled: boolean; max_amount: string | null };
 }
 
 export interface Program {
@@ -143,6 +145,16 @@ export interface LedgerEntry {
     parent_id: string | null;
     expires_at: string | null;
     created_at: string | null;
+    /** Una compra en el local (0.56.0): el valor, la nota, quién la sumó y si quien mira aún la puede anular. */
+    in_store?: InStoreDetail | null;
+}
+
+export interface InStoreDetail {
+    amount: string | null;
+    note: string | null;
+    by: string | null;
+    voided: boolean;
+    voidable: boolean;
 }
 
 export interface Balances {

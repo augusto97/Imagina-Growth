@@ -585,6 +585,20 @@ export interface ContactPanelData {
     ai_memory?: AiMemory | null;
     /** Los cobros por enlace del contacto (0.51.0); null sin permiso de la bandeja para cobrar. */
     charges?: Charges | null;
+    /** «Sumar compra en el local» (0.56.0): con el programa de puntos activo y la opción encendida; null si no. */
+    in_store?: InStoreInfo | null;
+}
+
+/**
+ * Lo que necesita la vista previa «Gana N puntos» de una compra en el local (0.56.0): la regla del programa, el
+ * multiplicador del nivel de la persona por el de la campaña activa y el tope por compra (moneda del espacio de trabajo).
+ */
+export interface InStoreInfo {
+    max_amount: string;
+    currency_name: string;
+    points_per: number;
+    amount_per: string;
+    multiplier: number;
 }
 
 export interface AiMemory {

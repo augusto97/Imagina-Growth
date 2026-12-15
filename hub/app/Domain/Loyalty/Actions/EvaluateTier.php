@@ -9,6 +9,7 @@ use App\Domain\Contacts\Models\ContactIdentity;
 use App\Domain\Loyalty\Jobs\SyncTierToSite;
 use App\Domain\Loyalty\Models\LoyaltyProgram;
 use App\Domain\Loyalty\Models\LoyaltyTier;
+use App\Domain\Loyalty\Support\InStore;
 use App\Ingest\HubEvents;
 use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
@@ -124,13 +125,15 @@ final class EvaluateTier
             }
         }
         $points = DB::table('loyalty_ledger')->where('workspace_id', $workspaceId)->whereIn('contact_id', $contactIds)
-            ->where('kind', 'points')->where('status', 'confirmed')->where('delta', '>', 0)->whereNotIn('reason', ['merge', 'redeem_undo'])
+            ->where('kind', 'points')->where('status', 'confirmed')->whereNotIn('reason', ['merge', 'redeem_undo'])
+            // Una compra en el local anulada (InStore) deja de contar para el nivel.
+            ->where(fn ($q) => $q->where('delta', '>', 0)->orWhere('reason', InStore::VOID_REASON))
             ->where('created_at', '>=', $since)->groupBy('contact_id')
             ->selectRaw('contact_id, SUM(delta) AS points')->get();
         foreach ($points as $row) {
             $id = (string) $row->contact_id;
             if (isset($out[$id])) {
-                $out[$id]['points_12m'] = (float) $row->points;
+                $out[$id]['points_12m'] = max(0.0, (float) $row->points);
             }
         }
 

@@ -109,6 +109,8 @@ final class DeleteContactData
                 $ws('ai_agent_lessons')->whereIn('conversation_id', $chunk)->update(['example' => null, 'conversation_id' => null, 'turn_id' => null]);
                 // «Entrenar» (0.38.0): la respuesta que se corrigió (lo que escribió la persona, sin datos personales) se va.
                 $ws('ai_agent_trainings')->whereIn('conversation_id', $chunk)->update(['context' => null, 'conversation_id' => null]);
+                // Preguntas de la ficha (0.56.0): la pregunta es del producto y se queda; pierde de qué chat y mensaje salió.
+                $ws('product_questions')->whereIn('conversation_id', $chunk)->update(['conversation_id' => null, 'message_id' => null]);
             }
             // Calidad medible (0.18.0): la nota de sus chats se borra, y los casos de prueba que salieron de sus chats también
             // (llevan sus palabras, aunque sin datos de contacto), con sus resultados.

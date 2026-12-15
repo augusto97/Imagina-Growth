@@ -23,7 +23,7 @@ Route::get('/p/_google/calendar/callback', GoogleCallbackController::class)->mid
 
 // SPA: cualquier ruta que no sea de la API, la autenticación, la ingesta, Horizon
 // o los endpoints públicos de routes/public (c/ enlaces, u/ bajas, r/ reseñas, m/ archivos de la bandeja, envio/ la página
-// del envío, creadores,
+// del envío, feeds/ el feed de reseñas para Google, creadores,
 // preferencias, webhooks, marca/ y el favicon y los manifiestos de la marca de la plataforma, y las páginas legales legal/).
 Route::get('/{any?}', fn () => view('app'))
-    ->where('any', '^(?!api|auth|v1|p/|c/|u/|r/|m/|envio/|marca/|onsite-preview/|legal/|favicon\.ico$|inbox(?:-light|-dark)?\.webmanifest$|oauth/|\.well-known/|creadores|preferencias|webhooks|internal|health|sanctum|horizon|up|build).*$');
+    ->where('any', '^(?!api|auth|v1|p/|c/|u/|r/|m/|envio/|feeds/|marca/|onsite-preview/|legal/|favicon\.ico$|inbox(?:-light|-dark)?\.webmanifest$|oauth/|\.well-known/|creadores|preferencias|webhooks|internal|health|sanctum|horizon|up|build).*$');

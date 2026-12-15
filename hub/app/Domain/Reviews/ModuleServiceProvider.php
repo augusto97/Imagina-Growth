@@ -10,6 +10,8 @@ use App\Domain\Reviews\Console\ReviewSummariesCommand;
 use App\Domain\Reviews\Console\SendReviewRequestsCommand;
 use App\Domain\Reviews\Contracts\ReviewClassifier;
 use App\Domain\Reviews\Listeners\ReviewEventsListener;
+use App\Domain\Reviews\Support\ProductQa;
+use App\Domain\Sites\Models\Site;
 use App\Ingest\Events\EventIngested;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Event;
@@ -31,6 +33,8 @@ final class ModuleServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Event::listen(EventIngested::class, ReviewEventsListener::class);
+        // Preguntas de la ficha (0.56.0): al pasar al plugin 0.1.19 el sitio recibe las listas ya publicadas.
+        Site::updated(fn (Site $site) => ProductQa::pluginUpdated($site));
 
         if ($this->app->runningInConsole()) {
             $this->commands([SendReviewRequestsCommand::class, ProjectStoreReviewsCommand::class, ReviewSummariesCommand::class]);

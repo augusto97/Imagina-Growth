@@ -116,6 +116,14 @@
             "couponDaysHelp": "Días que dura el cupón de un canje (si la recompensa no dice otra cosa).",
             "cashback": "Cashback",
             "cashbackHelp": "Porcentaje de cada compra que vuelve como saldo a favor cuando sus puntos se confirman. 0 = sin cashback.",
+            "inStore": {
+                "title": "Compras en el local",
+                "help": "Quien atiende la bandeja suma los puntos de una compra hecha en el local, con la misma regla y el multiplicador del nivel. No cuenta como pedido ni como venta atribuida.",
+                "enabled": "Sumar puntos de compras en el local",
+                "enabledHelp": "Aparece «Sumar compra en el local» en el perfil del chat. Solo un administrador puede anular una suma, dentro de 30 días.",
+                "max": "Valor máximo por compra ({{currency}})",
+                "maxHelp": "Evita errores de digitación: no se puede sumar una compra por encima de este valor."
+            },
             "days": "días",
             "months": "meses",
             "save": "Guardar reglas",
@@ -123,7 +131,8 @@
             "errors": {
                 "currencyName": "Escribe un nombre de al menos 2 letras.",
                 "amount": "Indica un monto mayor que cero.",
-                "campaign": "La campaña necesita fechas y debe terminar después de empezar."
+                "campaign": "La campaña necesita fechas y debe terminar después de empezar.",
+                "inStoreMax": "Indica el valor máximo por compra."
             }
         },
         "tiers": {
@@ -344,7 +353,16 @@
             "note": "Nota",
             "noteHelp": "Explica por qué (la ven tu equipo y la auditoría, no el cliente).",
             "adjustSave": "Guardar ajuste",
-            "adjusted": "Ajuste guardado."
+            "adjusted": "Ajuste guardado.",
+            "inStore": {
+                "by": "sumó {{name}}",
+                "void": "Anular",
+                "voidedBadge": "Anulada",
+                "voidTitle": "¿Anular esta compra en el local?",
+                "voidHelp": "Se restan los mismos {{name}} que se sumaron, aunque el saldo quede en negativo. Queda en el registro de actividad.",
+                "voidConfirm": "Anular la compra",
+                "voided": "Anulamos la compra en el local."
+            }
         },
         "ledgerStatus": {
             "pending": "Pendiente",
@@ -374,6 +392,8 @@
             "expiry": "Vencimiento",
             "merge": "Contactos unidos",
             "flow": "Automatización",
+            "in_store": "Compra en el local",
+            "in_store_void": "Compra en el local anulada",
             "reversed": "Revertido (reembolso o cancelación)",
             "walletUsed": "Usó saldo en una compra",
             "walletReleased": "Saldo liberado",

@@ -7,6 +7,7 @@
         "tabs": {
             "moderacion": "Por moderar",
             "todas": "Todas",
+            "preguntas": "Preguntas",
             "solicitudes": "Solicitudes",
             "nps": "NPS y CSAT",
             "ajustes": "Ajustes",
@@ -103,7 +104,8 @@
             "label": "Respuesta",
             "placeholder": "Gracias por tu compra y por contarnos tu experiencia…",
             "save": "Guardar respuesta",
-            "saved": "Respuesta guardada"
+            "saved": "Respuesta guardada",
+            "suggest": "Sugerir respuesta"
         },
         "queue": {
             "hint": "Las más antiguas primero. El filtro marca lenguaje ofensivo, spam y datos personales; tú decides.",
@@ -281,6 +283,47 @@
                     "badge": "Estrellas (insignia)"
                 },
                 "block": "El resumen con IA, los filtros y «Escribir reseña» salen en la lista y en el carrusel de la ficha."
+            },
+            "qa": {
+                "title": "Preguntas frecuentes en la ficha",
+                "description": "Las preguntas que publicas en Reseñas → Preguntas salen en una pestaña de la ficha del producto. El agente con IA también las usa para responder.",
+                "plugin_one": "Un sitio tiene un plugin anterior: sus fichas no muestran las preguntas frecuentes.",
+                "plugin_other": "{{count}} sitios tienen un plugin anterior: sus fichas no muestran las preguntas frecuentes.",
+                "switch": "Mostrar las preguntas frecuentes",
+                "switchHelp": "Apagado, la tienda las quita y el agente no las usa. Las preguntas no se borran.",
+                "shortcode": "En otro lugar de la ficha (shortcode)",
+                "published_one": "{{count}} pregunta publicada.",
+                "published_other": "{{count}} preguntas publicadas.",
+                "link": "Ver las preguntas"
+            },
+            "googleFeed": {
+                "title": "Mostrar tus reseñas en Google Shopping",
+                "description": "Google lee tus reseñas desde un enlace y puede mostrar las estrellas en tus productos de Shopping y en tus anuncios.",
+                "switch": "Publicar el feed de reseñas",
+                "switchHelp": "Un enlace público con las reseñas publicadas de tus productos: autor abreviado («Ana R.»), fecha, estrellas, texto, fotos y producto. Sin correos ni teléfonos.",
+                "on": "Feed encendido",
+                "off": "Feed apagado: el enlace dejó de funcionar",
+                "stats_one": "{{count}} reseña en el feed",
+                "stats_other": "{{count}} reseñas en el feed",
+                "gtin_one": "{{gtin}} de {{count}} producto con GTIN",
+                "gtin_other": "{{gtin}} de {{count}} productos con GTIN",
+                "notes": {
+                    "empty": "Todavía no hay reseñas publicadas con texto: el feed sale vacío hasta la primera.",
+                    "fewReviews_one": "Google muestra las estrellas desde {{min}} reseñas en total: falta {{count}}.",
+                    "fewReviews_other": "Google muestra las estrellas desde {{min}} reseñas en total: faltan {{count}}.",
+                    "noGtin_one": "{{count}} producto no tiene GTIN y Google lo empareja peor. Ponlo en WooCommerce: Producto → Inventario → «GTIN, UPC, EAN o ISBN».",
+                    "noGtin_other": "{{count}} productos no tienen GTIN y Google los empareja peor. Ponlo en WooCommerce: Producto → Inventario → «GTIN, UPC, EAN o ISBN»."
+                },
+                "url": "Enlace del feed",
+                "stepsTitle": "En Google Merchant Center",
+                "step1": "Entra a Productos y tienda → Reseñas y abre la pestaña Reseñas de productos.",
+                "step2": "Elige Administrar fuentes de reseñas de productos → Agregar reseñas de productos → Desde un archivo.",
+                "step3": "Elige «Ingresar un vínculo a tu archivo», pega este enlace y deja la descarga programada cada día.",
+                "step4": "Google revisa el feed antes de mostrar las estrellas; puede tardar unos días.",
+                "rotate": "Cambiar el enlace",
+                "rotateTitle": "¿Cambiar el enlace del feed?",
+                "rotateBody": "El enlace de ahora deja de funcionar. Pon el nuevo en Merchant Center para que Google siga leyendo tus reseñas.",
+                "rotated": "Enlace cambiado. Actualízalo en Merchant Center."
             }
         },
         "surveys": {
@@ -463,6 +506,80 @@
             "title": "Pide la reseña sola después de cada entrega",
             "body": "Prende la solicitud automática: unos días después de entregado el pedido, tu cliente recibe el enlace para calificar con foto, sin iniciar sesión.",
             "action": "Configurar la solicitud"
+        },
+        "questions": {
+            "intro": "Lo que más te preguntan de cada producto, con su respuesta. Las publicadas salen en la pestaña «Preguntas frecuentes» de la ficha y el agente con IA las usa para responder.",
+            "new": "Nueva pregunta",
+            "empty": {
+                "title": "Todavía no hay preguntas",
+                "description": "Responde una vez y deja la respuesta en la ficha: el siguiente cliente ya no tiene que preguntar.",
+                "step1": "En la bandeja, abre el menú de un mensaje del cliente y elige «Guardar como pregunta de un producto».",
+                "step2": "O escríbela aquí con «Nueva pregunta».",
+                "step3": "Publícala: sale en la ficha del producto y el agente la usa."
+            },
+            "off": {
+                "title": "Las preguntas frecuentes están apagadas",
+                "body": "No salen en la tienda y el agente no las usa.",
+                "link": "Encenderlas en Ajustes"
+            },
+            "pluginBody_one": "Un sitio tiene un plugin anterior: sus fichas no muestran las preguntas frecuentes.",
+            "pluginBody_other": "{{count}} sitios tienen un plugin anterior: sus fichas no muestran las preguntas frecuentes.",
+            "publishedOf_one": "{{count}} publicada de {{max}}",
+            "publishedOf_other": "{{count}} publicadas de {{max}}",
+            "productGone": "El producto ya no está publicado",
+            "viewProduct": "Ver en la tienda",
+            "noAnswer": "Sin respuesta todavía",
+            "status": {
+                "draft": "Borrador",
+                "published": "Publicada",
+                "hidden": "Oculta"
+            },
+            "fromChat": "Del chat",
+            "moveUp": "Subir",
+            "moveDown": "Bajar",
+            "edit": "Editar",
+            "hide": "Ocultar de la ficha",
+            "publish": "Publicar",
+            "delete": "Borrar",
+            "done": {
+                "published": "Pregunta publicada",
+                "hidden": "Pregunta oculta"
+            },
+            "deleteTitle": "¿Borrar esta pregunta?",
+            "deletePublished": "Sale de la ficha del producto y el agente deja de usarla.",
+            "deleteDraft": "Se borra el borrador.",
+            "dialog": {
+                "title": "Nueva pregunta de un producto",
+                "editTitle": "Editar pregunta",
+                "description": "Escríbela como la haría un cliente y respóndela como en la ficha.",
+                "fromChat": "La pregunta es el mensaje del cliente y la respuesta, lo que se le contestó después. Revísalas: van a la ficha del producto.",
+                "product": "Producto",
+                "search": "Busca por nombre o SKU",
+                "results": "Productos",
+                "noProducts": "No hay productos con ese nombre.",
+                "changeProduct": "Cambiar",
+                "publishedCount_one": "{{count}} pregunta publicada",
+                "publishedCount_other": "{{count}} preguntas publicadas",
+                "question": "Pregunta",
+                "questionPlaceholder": "¿Sirve para piel sensible?",
+                "answer": "Respuesta",
+                "answerPlaceholder": "Sí. No tiene fragancia y es hipoalergénica.",
+                "privacy": "Sin nombres, teléfonos, correos ni números de pedido: la ve cualquiera en la tienda.",
+                "polish": "Pulir con IA",
+                "polished": "Lista para la ficha. Revísala antes de guardar.",
+                "saveDraft": "Guardar borrador",
+                "publish": "Publicar",
+                "published": "Pregunta publicada",
+                "saved": "Pregunta guardada",
+                "draftOnly": "Queda como borrador: la publica quien maneja marketing en Reseñas → Preguntas."
+            },
+            "problems": {
+                "product": "Elige el producto.",
+                "question": "Escribe la pregunta.",
+                "questionLong": "La pregunta pasa de {{max}} caracteres.",
+                "answerLong": "La respuesta pasa de {{max}} caracteres.",
+                "answerMissing": "Para publicarla, escribe la respuesta."
+            }
         }
     }
 }

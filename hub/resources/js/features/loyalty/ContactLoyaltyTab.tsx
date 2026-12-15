@@ -5,6 +5,7 @@ import { Link } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input, Select, Textarea } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -16,9 +17,10 @@ import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { formatDate, formatDateTime, formatMoney, formatNumber } from '@/lib/format';
 import { toast } from '@/stores/toast';
-import { useAdjust, useContactLoyalty } from './api';
+import { errorMessage } from '@/features/contacts/errors';
+import { useAdjust, useContactLoyalty, useVoidInStore } from './api';
 import { entryAmount, reasonLabel, statusKey, statusTone } from './labels';
-import type { Adjustment, ContactLoyalty } from './types';
+import type { Adjustment, ContactLoyalty, InStoreDetail } from './types';
 
 /** Pestaña «Fidelización» del perfil 360: saldos, nivel, avance y el libro de movimientos. */
 export function ContactLoyaltyTab({ contactId }: { contactId: string }) {
@@ -28,7 +30,9 @@ export function ContactLoyaltyTab({ contactId }: { contactId: string }) {
     const canAdjust = useCan('manageMarketing');
     const [page, setPage] = useState(1);
     const [adjusting, setAdjusting] = useState(false);
+    const [voiding, setVoiding] = useState<string | null>(null);
     const q = useContactLoyalty(workspace.id, contactId, page, allowed);
+    const voidInStore = useVoidInStore(workspace.id, contactId);
 
     if (!allowed) {
         return <EmptyState icon={Gift} title={t('loyalty.contact.noAccessTitle')} description={t('loyalty.contact.noAccess')} />;
@@ -114,6 +118,7 @@ export function ContactLoyaltyTab({ contactId }: { contactId: string }) {
                                         <TD>
                                             {reasonLabel(t, e)}
                                             <span className="igr:ml-1.5 igr:text-xs igr:text-muted-foreground">{e.kind === 'wallet' ? t('loyalty.contact.walletShort') : name}</span>
+                                            {e.in_store ? <InStoreLine entryId={e.id} detail={e.in_store} currency={d.currency} onVoid={() => setVoiding(e.id)} /> : null}
                                         </TD>
                                         <TD>
                                             <Badge variant={statusTone(e.status, e.settled)}>{t(`loyalty.ledgerStatus.${statusKey(e)}`)}</Badge>
@@ -138,6 +143,45 @@ export function ContactLoyaltyTab({ contactId }: { contactId: string }) {
                 </CardContent>
             </Card>
             {adjusting ? <AdjustDialog contactId={contactId} data={d} onClose={() => setAdjusting(false)} /> : null}
+            <ConfirmDialog
+                open={voiding !== null}
+                onOpenChange={(open) => (open ? null : setVoiding(null))}
+                title={t('loyalty.contact.inStore.voidTitle')}
+                description={t('loyalty.contact.inStore.voidHelp', { name })}
+                confirmLabel={t('loyalty.contact.inStore.voidConfirm')}
+                tone="danger"
+                loading={voidInStore.isPending}
+                onConfirm={() =>
+                    voiding !== null &&
+                    voidInStore.mutate(voiding, {
+                        onSuccess: () => {
+                            toast.success(t('loyalty.contact.inStore.voided'));
+                            setVoiding(null);
+                        },
+                        onError: (error) => toast.error(errorMessage(error, t)),
+                    })
+                }
+            />
+        </div>
+    );
+}
+
+/** El valor, la nota y quién sumó una compra en el local (0.56.0), con «Anular» para un administrador dentro de 30 días. */
+function InStoreLine({ entryId, detail, currency, onVoid }: { entryId: string; detail: InStoreDetail; currency: string; onVoid: () => void }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const parts = [detail.amount !== null ? formatMoney(detail.amount, currency, workspace.locale) : null, detail.note, detail.by ? t('loyalty.contact.inStore.by', { name: detail.by }) : null].filter(
+        (x): x is string => x !== null && x !== '',
+    );
+    return (
+        <div className="igr:mt-0.5 igr:flex igr:flex-wrap igr:items-center igr:gap-2 igr:text-xs igr:text-muted-foreground" data-testid={`in-store-${entryId}`}>
+            {parts.length > 0 ? <span>{parts.join(' · ')}</span> : null}
+            {detail.voided ? <Badge variant="secondary">{t('loyalty.contact.inStore.voidedBadge')}</Badge> : null}
+            {detail.voidable ? (
+                <Button variant="ghost" size="sm" className="igr:h-6 igr:px-2" onClick={onVoid}>
+                    {t('loyalty.contact.inStore.void')}
+                </Button>
+            ) : null}
         </div>
     );
 }

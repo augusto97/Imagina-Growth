@@ -241,7 +241,7 @@ final class CartRestoreTest extends WpTestCase {
 	}
 
 	public function test_el_pedido_lleva_el_cart_token_del_checkout(): void {
-		$this->assertSame( 13, EventFactory::SCHEMA_VERSION );
+		$this->assertGreaterThanOrEqual( 13, EventFactory::SCHEMA_VERSION, 'el cart_token del pedido llegó en la v13' );
 		$paint = $this->product( '141000' );
 		WC()->cart->add_to_cart( $paint->get_id(), 1 );
 		$token = CartCollector::current_token();

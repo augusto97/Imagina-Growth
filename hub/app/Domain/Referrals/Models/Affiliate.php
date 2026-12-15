@@ -12,7 +12,8 @@ use Illuminate\Database\Eloquent\Model;
 /**
  * Afiliado, influencer o aliado (modulos.md M14): sus cupones y su enlace
  * (`?ref=LINKCODE`) le atribuyen pedidos, con comisión porcentual o fija sobre el
- * pedido completado. `email` y `payout_info` van cifrados; el correo tiene índice
+ * pedido completado. Desde la 0.56.0 puede dar un código de un solo uso a cada
+ * visita que llega con su enlace (`unique_codes`). `email` y `payout_info` van cifrados; el correo tiene índice
  * ciego para el enlace mágico del panel del creador.
  *
  * @property string $id
@@ -25,6 +26,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property list<string>|null $coupon_codes
  * @property string $link_code
  * @property array{type: string, value: string, basis?: string} $commission
+ * @property array<string, mixed>|null $unique_codes código de un solo uso por clic (0.56.0, Support\UniqueCodes)
  * @property list<array{label: string, url: string}>|null $material
  * @property string|null $payout_info
  * @property string|null $portal_nonce
@@ -40,7 +42,7 @@ class Affiliate extends Model
 
     public const KINDS = ['influencer', 'affiliate', 'partner'];
 
-    protected $fillable = ['workspace_id', 'contact_id', 'name', 'kind', 'email', 'email_bidx', 'coupon_codes', 'link_code', 'commission', 'material', 'payout_info', 'portal_nonce', 'portal_sent_at', 'status'];
+    protected $fillable = ['workspace_id', 'contact_id', 'name', 'kind', 'email', 'email_bidx', 'coupon_codes', 'link_code', 'commission', 'unique_codes', 'material', 'payout_info', 'portal_nonce', 'portal_sent_at', 'status'];
 
     protected $hidden = ['email', 'email_bidx', 'payout_info', 'portal_nonce'];
 
@@ -51,6 +53,7 @@ class Affiliate extends Model
             'payout_info' => 'encrypted',
             'coupon_codes' => 'array',
             'commission' => 'array',
+            'unique_codes' => 'array',
             'material' => 'array',
             'portal_sent_at' => 'datetime',
         ];
