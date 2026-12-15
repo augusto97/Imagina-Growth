@@ -1,0 +1,197 @@
+{
+    "onsiteLauncher": {
+        "sections": {
+            "label": "Parte que editas",
+            "look": "Apariencia",
+            "button": "Botón",
+            "window": "Ventana",
+            "texts": "Textos",
+            "behavior": "Comportamiento"
+        },
+        "sectionHelp": {
+            "look": "El color, el tema y la letra de todo el chat.",
+            "button": "Cómo se ve el botón de la esquina y cómo llama la atención.",
+            "window": "El tamaño de la ventana, la cabecera, las burbujas y quién atiende.",
+            "texts": "Todo lo que lee el visitante. Vacío, va el texto de siempre.",
+            "behavior": "Cuándo aparece, dónde y qué hace mientras atiende tu agente."
+        },
+        "font": {
+            "label": "Letra",
+            "help": "«La de tu web» usa la letra de tu sitio. Las demás son del dispositivo del visitante: no se descargan ni ponen lenta la página.",
+            "options": {
+                "site": "La de tu web",
+                "system": "Del sistema",
+                "rounded": "Redondeada",
+                "geometric": "Moderna",
+                "serif": "Clásica"
+            }
+        },
+        "shape": {
+            "label": "Forma",
+            "options": {
+                "icon": "Círculo",
+                "rounded": "Redondeado",
+                "label": "Con texto"
+            },
+            "waLabelHelp": "Con texto en el computador; en el celular, solo el ícono."
+        },
+        "icon": {
+            "label": "Ícono",
+            "options": {
+                "chat": "Globo",
+                "bubble": "Nube",
+                "dots": "Escribiendo",
+                "lines": "Mensaje",
+                "forum": "Conversación",
+                "help": "Ayuda",
+                "headset": "Soporte",
+                "sparkle": "Destellos"
+            },
+            "image": "O una imagen tuya",
+            "imageHelp": "Enlace https de una imagen cuadrada. Va en lugar del ícono.",
+            "imageInvalid": "Usa un enlace que empiece por https://."
+        },
+        "size": {
+            "label": "Tamaño",
+            "value": "{{px}} px"
+        },
+        "colors": {
+            "bg": "Fondo del botón",
+            "fg": "Color del ícono",
+            "auto": "Automático",
+            "help": "Sin elegir, el botón va con el color de la marca y el ícono en blanco o en negro, el que mejor se lea.",
+            "pick": "Elegir {{name}}"
+        },
+        "shadow": {
+            "label": "Sombra",
+            "options": {
+                "none": "Sin sombra",
+                "soft": "Suave",
+                "medium": "Normal",
+                "strong": "Marcada"
+            }
+        },
+        "animation": {
+            "label": "Llamar la atención",
+            "options": {
+                "none": "No",
+                "pulse": "Latido",
+                "bounce": "Salto",
+                "shake": "Vibrar"
+            },
+            "delay": "A los (segundos)",
+            "help": "Se mueve tres veces y para, una vez por página. No se mueve si el visitante pidió menos movimiento en su dispositivo."
+        },
+        "badge": {
+            "label": "Mostrar los mensajes sin leer",
+            "help": "Un número rojo sobre el botón cuando tu agente responde con el chat cerrado."
+        },
+        "teaser": {
+            "title": "Burbuja de saludo"
+        },
+        "window": {
+            "size": "Tamaño de la ventana",
+            "width": "Ancho (px)",
+            "height": "Alto (px)",
+            "radius": "Esquinas (px)",
+            "sizeHelp": "En el celular la ventana ocupa toda la pantalla.",
+            "header": "Cabecera",
+            "headers": {
+                "gradient": "Degradado",
+                "solid": "Un color",
+                "plain": "Sin color"
+            },
+            "headerColor": "Color",
+            "headerColor2": "Segundo color",
+            "headerHelp": "Sin elegir, el degradado va con el color de la marca.",
+            "headerAlways": "Mantener la cabecera de color en toda la conversación",
+            "headerAlwaysHelp": "Si no, el color va solo en el inicio y después la cabecera toma el color de la ventana.",
+            "bubbles": "Burbujas",
+            "visitor": "Del visitante",
+            "agent": "De tu agente",
+            "bubblesHelp": "Sin elegir, la del visitante va con el color de la marca y la de tu agente en gris. El texto se ajusta solo para que se lea.",
+            "who": "Quién atiende",
+            "agentName": "Nombre del agente",
+            "agentNameHelp": "El que ve el visitante. Vacío, va «{{name}}».",
+            "status": "Estado «en línea» según tu horario",
+            "statusHelp": "En tu horario, el subtítulo y el punto verde; fuera de él, el mensaje de fuera de horario y el punto gris. Tu agente responde igual a cualquier hora.",
+            "hours": "Tu horario: {{schedule}}",
+            "hoursDefault": "Aún no guardas tu horario: usamos {{schedule}}",
+            "changeHours": "Cambiar el horario",
+            "headerStyle": "Estilo"
+        },
+        "texts": {
+            "start": "Inicio",
+            "launcherText": "Texto del botón",
+            "launcherTextHelp": "Se ve con la forma «Con texto».",
+            "offline": "Mensaje fuera de horario",
+            "offlineHelp": "{{when}} se cambia por cuándo vuelves a atender. Así se ve: «{{sample}}».",
+            "offlineOff": "Se usa si enciendes «en línea según tu horario» en Ventana.",
+            "cards": "Tarjetas",
+            "cardsHelp": "Las que salen dentro del chat. Vacío, va el texto de siempre (el que ves en gris).",
+            "whatsappTitle": "Título de WhatsApp",
+            "whatsappBody": "Texto de WhatsApp",
+            "contactTitle": "Título para pedir el contacto",
+            "contactBody": "Texto para pedir el contacto",
+            "ratingTitle": "Título de la calificación",
+            "ratingBody": "Texto de la calificación"
+        },
+        "behavior": {
+            "appear": "Cuándo aparece el botón",
+            "appearOptions": {
+                "load": "Al cargar",
+                "time": "A los segundos",
+                "scroll": "Al bajar"
+            },
+            "seconds": "Segundos",
+            "percent": "Porcentaje de la página (%)",
+            "autoOpen": "Abrir el chat solo",
+            "autoOpenOptions": {
+                "off": "No",
+                "time": "A los segundos",
+                "scroll": "Al bajar"
+            },
+            "autoOpenHelp": "Solo en computador y una vez por visita: en el celular taparía la página. Sin enfocar la caja, para no mover la página.",
+            "secondsOpen": "Abrir a los (segundos)",
+            "percentOpen": "Abrir al bajar (%)",
+            "where": "Dónde sale",
+            "devices": "Dispositivos",
+            "deviceOptions": {
+                "all": "Los dos",
+                "desktop": "Solo computador",
+                "mobile": "Solo celular"
+            },
+            "position": "Posición",
+            "desktop": "En el computador",
+            "mobile": "En el celular",
+            "mobileSide": "Lado en el celular",
+            "mobileSides": {
+                "same": "Igual",
+                "right": "Derecha",
+                "left": "Izquierda"
+            },
+            "mobileBottom": "Abajo en el celular (px)",
+            "mobileSideOffset": "Del lado en el celular (px)",
+            "mobileHelp": "Vacío, la misma separación del computador.",
+            "timing": "Aparición"
+        },
+        "wa": {
+            "button": "Botón",
+            "buttonHelp": "El número, el mensaje que se escribe solo y el texto del botón.",
+            "look": "Aspecto",
+            "lookHelp": "La forma, el color y cómo llama la atención.",
+            "place": "Posición y aparición",
+            "placeHelp": "Dónde va en la pantalla y cuándo aparece.",
+            "extras": "Saludo, producto y llamadas",
+            "custom": "Otro color"
+        },
+        "oldPlugin": {
+            "title": "Actualiza el plugin a la {{version}} para ver todas estas opciones",
+            "chat_one": "Este sitio tiene un plugin anterior: el chat se ve como antes (sin el botón, la ventana y los textos nuevos) hasta que lo actualices.",
+            "chat_other": "Estos sitios tienen un plugin anterior: el chat se ve como antes (sin el botón, la ventana y los textos nuevos) hasta que los actualices.",
+            "wa_one": "Este sitio tiene un plugin anterior: el botón sale con la forma, el tamaño y la posición de antes hasta que lo actualices.",
+            "wa_other": "Estos sitios tienen un plugin anterior: el botón sale con la forma, el tamaño y la posición de antes hasta que los actualices."
+        },
+        "previewAway": "Fuera de horario"
+    }
+}

@@ -9,6 +9,7 @@ use App\Domain\Sites\Models\Site;
 use Closure;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
+use stdClass;
 use Throwable;
 
 /**
@@ -54,13 +55,20 @@ final class WidgetsCache
         } catch (Throwable) {
             return $build();
         }
-        if (is_array($hit)) {
-            return $hit;
+        // 0.59.0: se guarda como texto JSON. Guardado como arreglo de PHP, el objeto vacío de `targeting.utm` (stdClass)
+        // volvía de Redis como `__PHP_Incomplete_Class` (`cache.serializable_classes` es false) y el navegador, al buscar
+        // esa «utm», no mostraba ningún widget flotante (ni el chat ni el botón de WhatsApp) mientras duraba la caché.
+        $cached = is_string($hit) ? json_decode($hit) : null;
+        if ($cached instanceof stdClass) {
+            /** @var array<string, mixed> $payload */
+            $payload = (array) $cached;
+
+            return $payload;
         }
         $value = $build();
         try {
             // La versión se vuelve a leer: armar la respuesta puede crear los textos legales por defecto (y renovarla).
-            Cache::put($key(), $value, self::TTL);
+            Cache::put($key(), json_encode($value, JSON_THROW_ON_ERROR), self::TTL);
         } catch (Throwable) {
             // Sin caché, la próxima petición la arma otra vez.
         }

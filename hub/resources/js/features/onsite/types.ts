@@ -58,6 +58,36 @@ export interface WidgetDesign {
     avatar_url?: string | null;
     offset_bottom?: number;
     offset_side?: number;
+    /**
+     * El botón y la ventana a la medida (0.59.0, chat-web.md §8, plugin 0.1.21; `LauncherStyle` del hub y `launcher.ts`):
+     * el chat y el botón de WhatsApp comparten las del botón; las de la ventana son solo del chat. Sin valor, lo de antes.
+     */
+    launcher_icon?: string;
+    launcher_image_url?: string | null;
+    launcher_size?: number;
+    launcher_bg?: string | null;
+    launcher_fg?: string | null;
+    launcher_shadow?: string;
+    launcher_animation?: string;
+    launcher_animation_delay?: number;
+    launcher_badge?: boolean;
+    mobile_position?: 'left' | 'right' | null;
+    mobile_offset_bottom?: number | null;
+    mobile_offset_side?: number | null;
+    appear?: string;
+    appear_after?: number;
+    panel_width?: number;
+    panel_height?: number;
+    panel_radius?: number;
+    font?: string;
+    header?: string;
+    header_color?: string | null;
+    header_color2?: string | null;
+    header_always?: boolean;
+    visitor_bubble?: string | null;
+    agent_bubble?: string | null;
+    auto_open?: string;
+    auto_open_after?: number;
 }
 
 export type WidgetStyle = 'classic' | 'rounded' | 'square' | 'bold';
@@ -68,7 +98,7 @@ export type StoreBarMode = 'free_shipping' | 'ships_today' | 'countdown';
 export type PopularityMetric = 'sold_30d' | 'sold_7d' | 'views_30d';
 
 export type ChatMode = 'light' | 'dark' | 'auto';
-export type ChatLauncher = 'icon' | 'label';
+export type ChatLauncher = 'icon' | 'rounded' | 'label';
 /** Cuándo ofrece el chat dejar el WhatsApp o el correo: al pasar a una persona o sin nadie, después de la primera respuesta o solo si lo pide. */
 export type ChatContactMode = 'handoff' | 'early' | 'off';
 
@@ -109,6 +139,19 @@ export interface WidgetContent {
     contact?: ChatContactMode;
     rating?: boolean;
     sound?: boolean;
+    /**
+     * 0.59.0 (plugin 0.1.21): «en línea» según el horario del negocio (`offline_text` fuera de él, con `{cuando}`), el
+     * nombre del agente en el chat y los textos de las tarjetas de WhatsApp, de los datos y de la calificación.
+     */
+    status_hours?: boolean;
+    agent_name?: string;
+    offline_text?: string;
+    whatsapp_title?: string;
+    whatsapp_body?: string;
+    contact_title?: string;
+    contact_body?: string;
+    rating_title?: string;
+    rating_body?: string;
     /** 0.30.0 (W4): el enlace para no aceptar («No, gracias»; vacío, sin enlace) y «Recíbelo por WhatsApp» (W3). */
     decline?: string;
     whatsapp_claim?: WhatsAppClaim;
@@ -282,7 +325,8 @@ export interface WidgetDetail extends WidgetSummary {
 export interface WaContent {
     number: string;
     text: string;
-    color?: 'whatsapp' | 'brand';
+    /** `custom` (0.59.0): el color de `design.launcher_bg` y `launcher_fg`. */
+    color?: 'whatsapp' | 'brand' | 'custom';
     greeting?: boolean;
     open_text?: string;
     closed_text?: string;
@@ -328,6 +372,12 @@ export interface OnsiteOptions {
         /** 0.32.0: el plugin con las fotos y los PDF del negocio en el chat y los sitios con el chat nuevo sin eso. */
         media_plugin?: string;
         no_media_sites?: { id: string; name: string; plugin_version: string | null }[];
+        /** 0.59.0: el plugin con el botón y la ventana a la medida, los sitios con uno anterior, los íconos y las fuentes. */
+        style_plugin?: string;
+        old_style_sites?: { id: string; name: string; plugin_version: string | null }[];
+        icons?: string[];
+        icon_paths?: Record<string, string>;
+        fonts?: Record<string, string | null>;
     };
     /** 0.26.1: el plugin con los widgets de la tienda nuevos (clic en un elemento, barra, colores de la marca) y los sitios con uno anterior. */
     store_widgets?: {
@@ -369,6 +419,9 @@ export interface OnsiteOptions {
         whatsapp_color: string;
         plugin: string;
         old_sites: { id: string; name: string; plugin_version: string | null }[];
+        /** 0.59.0: el plugin con la forma, el tamaño, la sombra, la animación y la posición en el celular. */
+        style_plugin?: string;
+        old_style_sites?: { id: string; name: string; plugin_version: string | null }[];
     };
 }
 

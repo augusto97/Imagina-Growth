@@ -6,6 +6,7 @@ use App\Domain\Onsite\Support\PublicWidgetConfig;
 use App\Domain\Onsite\Support\ReadableColor;
 use App\Domain\Onsite\Support\WidgetSchema;
 use App\Domain\Workspaces\Support\BrandKit;
+use Illuminate\Support\Facades\Cache;
 
 /*
  * El chat de la web y el botón de WhatsApp a la medida (0.59.0, docs/diseno/chat-web.md §8, plugin 0.1.21): lo que se
@@ -88,6 +89,9 @@ it('valida los colores, la imagen https y ajusta los números a su rango', funct
         'launcher_icon' => 'chat', 'launcher_shadow' => 'medium', 'launcher_animation' => 'none', 'appear' => 'scroll', 'appear_after' => 100,
         'auto_open' => 'time', 'auto_open_after' => 600, 'mobile_position' => null, 'mobile_offset_bottom' => 8, 'launcher_bg' => '#FF5500',
     ]);
+    // Sin el número, «abrir solo» toma los segundos de fábrica del chat (10), no los del botón.
+    $clean = LauncherStyle::clean('web_chat', ['auto_open' => 'time', 'appear' => 'time'], fn () => null);
+    expect($clean['auto_open_after'])->toBe(10)->and($clean['appear_after'])->toBe(LauncherStyle::AFTER_SECONDS['default']);
 });
 
 it('publica solo lo que cambia: variables, ícono, imagen, animación, cuándo aparece y se abre', function () {
@@ -159,4 +163,18 @@ it('onsite/options avisa los sitios que todavía no aplican el diseño a la medi
 
     $this->site->forceFill(['plugin_version' => '0.1.21'])->save();
     expect($this->actingAs($this->owner)->getJson("{$this->base}/options")->json('web_chat.old_style_sites'))->toBe([]);
+});
+
+it('widgets.json servido desde la caché trae los mismos objetos (la «utm» vacía no se rompe en Redis)', function () {
+    // Como Redis: guarda serializado y no devuelve clases de PHP (`cache.serializable_classes` = false).
+    config(['cache.stores.serial' => ['driver' => 'array', 'serialize' => true]]);
+    Cache::setDefaultDriver('serial');
+    styledWidget($this, 'web_chat');
+    styledWidget($this, 'wa_widget');
+
+    $url = "/p/{$this->key}/widgets.json?page_type=home&path=/";
+    $first = $this->getJson($url)->assertOk()->getContent();
+    $cached = $this->getJson($url)->assertOk()->getContent();
+
+    expect($cached)->toBe($first)->toContain('"utm":{}')->not->toContain('__PHP_Incomplete_Class');
 });

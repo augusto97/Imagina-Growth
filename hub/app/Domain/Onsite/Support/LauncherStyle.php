@@ -145,9 +145,9 @@ final class LauncherStyle
         };
         $pick = static fn (string $key, array $allowed): mixed => in_array($d[$key] ?? null, $allowed, true) ? $d[$key] : $def[$key];
         $optionalOffset = static fn (mixed $v): ?int => $v === null || $v === '' ? null : max(self::OFFSET['min'], min(self::OFFSET['max'], is_numeric($v) ? (int) $v : self::OFFSET['default']));
-        $after = static fn (string $mode, mixed $v): int => $mode === 'scroll'
+        $after = static fn (string $mode, mixed $v, int $seconds = self::AFTER_SECONDS['default']): int => $mode === 'scroll'
             ? max(self::AFTER_PERCENT['min'], min(self::AFTER_PERCENT['max'], is_numeric($v) ? (int) $v : self::AFTER_PERCENT['default']))
-            : max(self::AFTER_SECONDS['min'], min(self::AFTER_SECONDS['max'], is_numeric($v) ? (int) $v : self::AFTER_SECONDS['default']));
+            : max(self::AFTER_SECONDS['min'], min(self::AFTER_SECONDS['max'], is_numeric($v) ? (int) $v : $seconds));
 
         $appear = (string) $pick('appear', self::APPEAR);
         $out = [
@@ -190,7 +190,7 @@ final class LauncherStyle
             'visitor_bubble' => $color('visitor_bubble'),
             'agent_bubble' => $color('agent_bubble'),
             'auto_open' => $open,
-            'auto_open_after' => $after($open, $d['auto_open_after'] ?? null),
+            'auto_open_after' => $after($open, $d['auto_open_after'] ?? null, (int) $def['auto_open_after']),
         ];
     }
 

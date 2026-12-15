@@ -10,6 +10,7 @@ import { ClaimSection, DeclineField } from './PopupExtras';
 import { ImageField, StylePicker } from './DesignStyle';
 import { usesImage, usesStyle, withStyle } from '../design';
 import { WaButtonEditor } from './WaButtonEditor';
+import { WaWidgetEditor } from './WaWidgetEditor';
 
 const FIELD_KEYS: FieldKey[] = ['email', 'phone', 'first_name', 'last_name'];
 const POSITIONS: Partial<Record<WidgetKind, string[]>> = {
@@ -39,8 +40,15 @@ interface Props {
     canManage?: boolean;
 }
 
-/** Textos, campos y diseño de cada variante, con las variantes A/B. */
-export function ContentEditor({ kind, draft, variant, onVariant, onChange, hasWhatsapp, options, widgetId, canManage = false }: Props) {
+/**
+ * Textos, campos y diseño de cada variante, con las variantes A/B. El botón de WhatsApp tiene su editor desde la 0.59.0
+ * (`WaWidgetEditor`: forma, tamaño, color, posición por dispositivo y aparición).
+ */
+export function ContentEditor(props: Props) {
+    return props.kind === 'wa_widget' ? <WaWidgetEditor draft={props.draft} variant={props.variant} options={props.options} onChange={props.onChange} /> : <ContentFields {...props} />;
+}
+
+function ContentFields({ kind, draft, variant, onVariant, onChange, hasWhatsapp, options, widgetId, canManage = false }: Props) {
     const { t } = useTranslation();
     const current = draft.variants[variant] ?? draft.variants[0];
     if (!current) return null;

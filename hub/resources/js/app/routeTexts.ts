@@ -37,7 +37,7 @@ export const ROUTE_TEXTS: Record<string, readonly string[]> = {
     measurement: ['audiences', 'connections', 'measurement', 'strategy-steps'],
     notices: ['notices'],
     onboarding: ['agent', 'business', 'channels', 'connect', 'connections', 'onboarding', 'strategies', 'team'],
-    onsite: ['analytics', 'business', 'contacts', 'onsite', 'strategy-steps', 'web-push'],
+    onsite: ['analytics', 'business', 'contacts', 'onsite', 'onsite-launcher', 'strategy-steps', 'web-push'],
     payments: ['business', 'channels', 'connections', 'contacts', 'payments', 'platform-settings'],
     platform: ['analytics', 'backups', 'brand', 'channels', 'guides', 'platform', 'platform-settings', 'updates'],
     predictions: ['analytics', 'predictions'],
