@@ -31,7 +31,7 @@ use Carbon\CarbonInterface;
  *   llamada); si no, `sales`: una llamada para vender es comercial y pasa por `SendPolicy::call` como un mensaje de
  *   marketing (horario legal, domingos, festivos y frecuencia).
  * - `blocker()`: por qué no se puede llamar ahora (sin la política), en el orden en que se le explica a la persona.
- * - `permissionTemplates()`: las plantillas listas para pedir el permiso fuera de la ventana de 24 h (aprobadas en ese
+ * - `permissionTemplates()`: las plantillas sin archivar para pedir el permiso fuera de la ventana de 24 h (aprobadas en ese
  *   número y con el componente `call_permission_request`).
  *
  * La IA nunca llama ni pide el permiso: nada de esto está entre sus herramientas.
@@ -142,14 +142,15 @@ final class OutboundCalls
     }
 
     /**
-     * Las plantillas para pedir el permiso fuera de la ventana: de WhatsApp, listas, enlazadas con una aprobada de ese
-     * número que tiene el componente `call_permission_request`.
+     * Las plantillas para pedir el permiso fuera de la ventana: de WhatsApp sin archivar (una de la biblioteca queda en
+     * borrador enlazada a la aprobada, como en `TemplateRef::usableWhatsapp`), enlazadas con una aprobada de ese número
+     * que tiene el componente `call_permission_request`.
      *
      * @return list<Template>
      */
     public static function permissionTemplates(ChannelAccount $account): array
     {
-        $templates = Template::query()->where('channel', 'whatsapp')->where('status', 'ready')->whereNotNull('wa_template_id')->orderBy('name')->get();
+        $templates = Template::query()->where('channel', 'whatsapp')->where('status', '!=', 'archived')->whereNotNull('wa_template_id')->orderBy('name')->get();
         if ($templates->isEmpty()) {
             return [];
         }
