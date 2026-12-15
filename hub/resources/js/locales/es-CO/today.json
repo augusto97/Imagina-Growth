@@ -121,6 +121,31 @@
                 "emptyTitle": "Tus mejores clientes siguen volviendo",
                 "emptyHelp": "Cuando alguien que compra mucho empiece a alejarse, aparece aquí."
             }
+        },
+        "pace": {
+            "title": "Tu ritmo del mes",
+            "titleOf": "El ritmo de {{name}}",
+            "range": "Del {{from}} al {{to}}, frente al {{prevFrom}} al {{prevTo}}",
+            "wonValue": "Dinero ganado",
+            "wonValueHelp": "La suma del valor de tus leads ganados en el mes, frente al mismo tramo del mes pasado.",
+            "wonCount_one": "{{count}} lead ganado",
+            "wonCount_other": "{{count}} leads ganados",
+            "closeRate": "Tasa de cierre",
+            "closeRateHelp": "De tus leads que se cerraron en el mes, cuántos ganaste.",
+            "attended": "Leads atendidos",
+            "tasksDone_one": "{{count}} tarea hecha",
+            "tasksDone_other": "{{count}} tareas hechas",
+            "chatSales": "Ventas en el chat",
+            "chatSalesHelp": "Pedidos pagados con un enlace que mandaste desde el chat.",
+            "chatOrders_one": "{{count}} pedido",
+            "chatOrders_other": "{{count}} pedidos",
+            "now": "Ahora: sin atender {{unattended}} · tareas vencidas {{overdue}} · leads abiertos {{open}}",
+            "nowClear_one": "Ahora: nada vencido ni sin atender en {{count}} lead abierto",
+            "nowClear_other": "Ahora: nada vencido ni sin atender en {{count}} leads abiertos",
+            "showDays": "Ver día a día",
+            "hideDays": "Ocultar día a día",
+            "cumulative": "Dinero ganado acumulado",
+            "lastMonth": "Mes pasado"
         }
     }
 }

@@ -20,12 +20,13 @@ import { LeadList } from './LeadList';
 import { activeLeadFilters, leadSearchTerm } from './logic';
 import { QualificationTab } from './QualificationTab';
 import { SettingsTab } from './SettingsTab';
+import { TeamTab } from './TeamTab';
 import type { LeadFilters, Temperature } from './types';
 import { StrategyPendingSteps } from '@/features/strategies/PendingSteps';
 
 const NewLeadDialog = lazy(() => import('./NewLeadDialog'));
 
-const TABS = ['tablero', 'lista', 'indicadores', 'calificacion', 'ajustes'] as const;
+const TABS = ['tablero', 'lista', 'indicadores', 'equipo', 'calificacion', 'ajustes'] as const;
 type Tab = (typeof TABS)[number];
 
 export const CHANNELS = ['paid_google', 'paid_meta', 'paid_tiktok', 'ctwa', 'organic_search', 'organic_social', 'whatsapp', 'email', 'referral', 'direct', 'manual'];
@@ -33,16 +34,18 @@ export const CHANNELS = ['paid_google', 'paid_meta', 'paid_tiktok', 'ctwa', 'org
 /**
  * Leads (modulos.md M18): tablero por etapas, lista, indicadores y ajustes. `?lead=` abre el detalle. Arriba del tablero
  * y de la lista, lo que salió de los chats y conviene revisar (lote 0.4.2). Desde la 0.33.0 (K14) se busca por nombre,
- * teléfono o correo (`?q=`) y en el celular los filtros van en una hoja.
+ * teléfono o correo (`?q=`) y en el celular los filtros van en una hoja. Desde la 0.54.0, «Equipo» (quien ve todos los
+ * contactos) da el informe por asesor.
  */
 export function LeadsPage() {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const canManage = useCan('manageServices');
     const canBoards = useCan('useInbox');
+    const canTeam = useCan('viewAllContacts');
     const [newLead, setNewLead] = useState(false);
     const [params, setParams] = useSearchParams();
-    const tabs = TABS.filter((k) => canManage || (k !== 'ajustes' && k !== 'calificacion'));
+    const tabs = TABS.filter((k) => (canManage || (k !== 'ajustes' && k !== 'calificacion')) && (canTeam || k !== 'equipo'));
     const raw = params.get('tab');
     const tab: Tab = (tabs as readonly string[]).includes(raw ?? '') ? (raw as Tab) : 'tablero';
     const set = (key: string, value: string | null) => {
@@ -136,6 +139,11 @@ export function LeadsPage() {
                 <TabsContent value="indicadores" className="igr:mt-3">
                     <KpisTab pipeline={filters.pipeline ?? ''} />
                 </TabsContent>
+                {canTeam ? (
+                    <TabsContent value="equipo" className="igr:mt-3">
+                        <TeamTab />
+                    </TabsContent>
+                ) : null}
                 {canManage ? (
                     <TabsContent value="calificacion" className="igr:mt-4">
                         <QualificationTab />

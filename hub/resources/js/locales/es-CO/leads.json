@@ -6,6 +6,7 @@
             "tablero": "Tablero",
             "lista": "Lista",
             "indicadores": "Indicadores",
+            "equipo": "Equipo",
             "calificacion": "Calificación",
             "ajustes": "Ajustes"
         },
@@ -601,6 +602,59 @@
             "badLink": "Abre «Escribirles uno por uno» desde el menú de una columna del embudo.",
             "emptyTitle": "Nadie en esta etapa por ahora",
             "emptyHelp": "Cuando haya leads abiertos aquí, aparecen para escribirles uno por uno."
+        },
+        "team": {
+            "period": "Periodo",
+            "periods": {
+                "month": "Este mes",
+                "last_month": "El mes pasado",
+                "30": "Últimos 30 días",
+                "90": "Últimos 90 días"
+            },
+            "sortBy": "Ordenar por",
+            "sorts": {
+                "won_value": "Dinero ganado",
+                "close_rate": "Tasa de cierre",
+                "unattended": "Sin atender",
+                "chat_sales": "Ventas en el chat"
+            },
+            "range": "Del {{from}} al {{to}}",
+            "tiles": {
+                "wonValue": "Dinero ganado",
+                "wonValueHelp": "La suma del valor de los leads que se ganaron en el periodo, de todos los embudos.",
+                "wonCount_one": "{{count}} lead ganado",
+                "wonCount_other": "{{count}} leads ganados",
+                "closeRate": "Tasa de cierre",
+                "closeRateHelp": "De los leads que se cerraron en el periodo, cuántos se ganaron (ganados ÷ ganados y perdidos).",
+                "unattended": "Sin atender ahora",
+                "unattendedHelp": "Leads abiertos a los que nadie ha respondido todavía.",
+                "overdue": "Tareas vencidas",
+                "chatSales": "Ventas en el chat",
+                "chatSalesHelp": "Pedidos pagados con un enlace que mandó alguien del equipo desde el chat. Van aparte del dinero ganado: un pedido puede ser también el valor de un lead."
+            },
+            "caption": "Cifras de cada asesor en el periodo",
+            "cols": {
+                "seller": "Asesor",
+                "wonValue": "Dinero ganado",
+                "won": "Ganados",
+                "closeRate": "Cierre",
+                "newLeads": "Leads nuevos",
+                "unattended": "Sin atender",
+                "overdue": "Tareas vencidas",
+                "tasksDone": "Tareas hechas",
+                "firstResponse": "Primera respuesta",
+                "chatSales": "Ventas en el chat",
+                "connected": "Conectado"
+            },
+            "chatSalesCell_one": "{{money}} ({{count}} pedido)",
+            "chatSalesCell_other": "{{money}} ({{count}} pedidos)",
+            "hours": "{{h}} h {{m}} min",
+            "noName": "Sin nombre",
+            "former": "Ya no está",
+            "unassigned": "Sin asignar",
+            "emptyTitle": "Todavía no hay asesores con leads",
+            "emptyHelp": "Cuando el equipo atienda leads, aquí verás cuánto ganó cada persona, su tasa de cierre y lo que tiene pendiente.",
+            "note": "«Sin atender» y «Tareas vencidas» son de ahora mismo; lo demás, del periodo. La primera respuesta es la mediana de los leads nuevos del periodo."
         }
     }
 }

@@ -20,6 +20,7 @@ import { errorMessage } from '@/features/contacts/errors';
 import { useTeam } from '@/features/leads/api';
 import { temperatureTone } from '@/features/leads/logic';
 import { LastMessage } from './LastMessage';
+import { PaceCard } from './PaceCard';
 import { useDoneToday, useSendToday, useSnoozeToday, useSuggestion, useToday } from './api';
 import { AUTO_SUGGEST, GROUP_PAGE, canSend, chatLink, groupByKind, hoursSince, kindLabelKey, telLink, timeOf, totalItems } from './logic';
 import { TODAY_KINDS, type TodayItem, type TodayKind } from './types';
@@ -79,6 +80,7 @@ export function TodayPage() {
                     ) : null
                 }
             />
+            {owner === 'me' || owner.startsWith('usr_') ? <PaceCard user={owner} name={team.data?.data.find((m) => m.id === owner)?.name} /> : null}
             {today.isError ? (
                 <ErrorState error={today.error} onRetry={() => void today.refetch()} />
             ) : today.isPending ? (

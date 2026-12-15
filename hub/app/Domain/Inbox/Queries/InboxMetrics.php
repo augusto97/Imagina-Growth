@@ -58,26 +58,8 @@ final class InboxMetrics
         $first = self::seconds($firsts);
         $resolution = self::seconds($closed);
 
-        // Ventas cerradas en un chat (0.26.1, E10): las de la IA y las del equipo, con la regla de `MoneyGenerated`; las del
-        // equipo, por quien mandó el enlace.
-        $sold = array_values(array_filter($this->money->listSales($workspace, CarbonImmutable::instance($from), CarbonImmutable::now()->addSecond(), 'conversations', PHP_INT_MAX)['rows'],
-            fn (array $row) => $row['kind'] === 'order' && in_array($row['by'], ['ai', 'team'], true)));
-        $authors = self::authors($workspace->id, array_values(array_filter(array_map(fn (array $row) => $row['by'] === 'team' ? $row['message'] : null, $sold))));
-        $total = ['orders' => 0, 'revenue' => '0.00'];
-        $ai = ['revenue' => '0.00', 'orders' => 0];
-        $salesBy = [];
-        foreach ($sold as $row) {
-            $total = ['orders' => $total['orders'] + 1, 'revenue' => Decimal::add($total['revenue'], $row['amount'])];
-            if ($row['by'] === 'ai') {
-                $ai = ['revenue' => Decimal::add($ai['revenue'], $row['amount']), 'orders' => $ai['orders'] + 1];
-
-                continue;
-            }
-            $actor = $authors[(string) $row['message']] ?? 'unknown';
-            $salesBy[$actor] ??= ['orders' => 0, 'revenue' => '0.00'];
-            $salesBy[$actor]['orders']++;
-            $salesBy[$actor]['revenue'] = Decimal::add($salesBy[$actor]['revenue'], $row['amount']);
-        }
+        // Ventas cerradas en un chat (0.26.1, E10): las de la IA y las del equipo (por quien mandó el enlace).
+        ['total' => $total, 'ai' => $ai, 'by' => $salesBy] = $this->salesByPerson($workspace, CarbonImmutable::instance($from), CarbonImmutable::now()->addSecond());
 
         $agents = AssignConversation::agents($workspace->id);
         $names = User::query()->whereIn('id', $agents)->pluck('name', 'id')->all();
@@ -143,6 +125,37 @@ final class InboxMetrics
             // Llamadas de WhatsApp (0.35.0): recibidas, contestadas, perdidas y tiempos por persona y día; null si no se ofrecen.
             'calls' => CallStats::offered($workspace, CarbonImmutable::instance($from), CarbonImmutable::now()->addSecond()),
         ];
+    }
+
+    /**
+     * Las ventas cerradas en un chat entre `from` y `to`, con la regla de `MoneyGenerated`: en total, las de la IA y las del
+     * equipo por quien mandó el enlace (el ID interno de la persona; `unknown` si no se sabe). También las usa el informe del
+     * equipo de ventas (`SalesTeamReport`, 0.54.0).
+     *
+     * @return array{total: array{orders: int, revenue: string}, ai: array{revenue: string, orders: int}, by: array<string, array{orders: int, revenue: string}>}
+     */
+    public function salesByPerson(Workspace $workspace, CarbonImmutable $from, CarbonImmutable $to): array
+    {
+        $sold = array_values(array_filter($this->money->listSales($workspace, $from, $to, 'conversations', PHP_INT_MAX)['rows'],
+            fn (array $row) => $row['kind'] === 'order' && in_array($row['by'], ['ai', 'team'], true)));
+        $authors = self::authors($workspace->id, array_values(array_filter(array_map(fn (array $row) => $row['by'] === 'team' ? $row['message'] : null, $sold))));
+        $total = ['orders' => 0, 'revenue' => '0.00'];
+        $ai = ['revenue' => '0.00', 'orders' => 0];
+        $by = [];
+        foreach ($sold as $row) {
+            $total = ['orders' => $total['orders'] + 1, 'revenue' => Decimal::add($total['revenue'], $row['amount'])];
+            if ($row['by'] === 'ai') {
+                $ai = ['revenue' => Decimal::add($ai['revenue'], $row['amount']), 'orders' => $ai['orders'] + 1];
+
+                continue;
+            }
+            $actor = $authors[(string) $row['message']] ?? 'unknown';
+            $by[$actor] ??= ['orders' => 0, 'revenue' => '0.00'];
+            $by[$actor]['orders']++;
+            $by[$actor]['revenue'] = Decimal::add($by[$actor]['revenue'], $row['amount']);
+        }
+
+        return ['total' => $total, 'ai' => $ai, 'by' => $by];
     }
 
     /**

@@ -9,6 +9,7 @@ use App\Domain\Services\Leads\Http\LeadReviewController;
 use App\Domain\Services\Leads\Http\LeadSettingsController;
 use App\Domain\Services\Leads\Http\LeadStageRulesController;
 use App\Domain\Services\Leads\Http\LeadTaskController;
+use App\Domain\Services\Leads\Http\SalesTeamController;
 use App\Domain\Services\Leads\Http\TodayController;
 use Illuminate\Support\Facades\Route;
 
@@ -22,6 +23,8 @@ Route::get('leads/board', [LeadController::class, 'board']);
 Route::get('leads/kpis', LeadKpiController::class);
 Route::get('leads/funnel', LeadFunnelController::class);
 Route::get('leads/team', [LeadController::class, 'team']);
+Route::get('leads/team-report', [SalesTeamController::class, 'report']);
+Route::get('leads/pace', [SalesTeamController::class, 'pace']);
 // «Hoy», el asistente del vendedor: lista del día, mensaje sugerido, enviar, hecho y posponer.
 // Revisar lo que sale de los chats (lote 0.4.2): por confirmar y leads que podrían no serlo.
 Route::get('leads/review', [LeadReviewController::class, 'index']);

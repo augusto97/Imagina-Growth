@@ -1,5 +1,28 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-15 — Versión 0.54.0: equipo de ventas
+
+Se instala con el botón de actualizar. Por sí sola no trae migraciones ni cambia el plugin ni el contrato de eventos
+(la 0.53.0, que llega con ella, sí trae la suya; ver abajo).
+
+- **Leads → «Equipo».** Una pestaña nueva, para quien ve todos los contactos, con una fila por asesor en el mes, el mes
+  pasado o los últimos 30 o 90 días:
+  - leads nuevos, ganados con su valor, perdidos y la tasa de cierre;
+  - ahora mismo: leads abiertos, sin atender (sin primera respuesta) y tareas vencidas, en color cuando hay;
+  - tareas hechas, la primera respuesta (mediana), las ventas en el chat y las horas conectado.
+- **Quién ya no está y lo sin asignar.** Una persona que salió del equipo aparece con «Ya no está» solo si tuvo algo en
+  el periodo. La fila «Sin asignar» cuenta los leads abiertos sin dueño. El nombre de cada fila abre la lista de sus
+  leads.
+- **«Tu ritmo del mes» en «Hoy».** Lo que va del mes frente a los mismos días del mes pasado: valor ganado, tasa de
+  cierre, leads atendidos y ventas en el chat; lo pendiente de ahora con enlace a la lista; y «Ver día a día» con el
+  valor ganado acumulado. El vendedor ve el suyo; quien ve todo, el de la persona que elige en «Hoy».
+- **Sin meta mensual por ahora.** Queda para cuando la pida la validación con clientes.
+- **La 0.53.0 llega con esta.** Su release no salió: una prueba del plugin exigía que el contrato de eventos siguiera en la
+  v13, y la 0.53.0 lo subió a la v14 con eventos que solo usa el hub. La prueba ahora pide que el hub acepte la v13 del
+  plugin. Quien actualice a la 0.54.0 recibe también la 0.53.0, con su migración.
+
+Con esto queda la 0.54.0 de `competencia-funciones-2026-12.md`.
+
 ## 2026-12-15 — Versión 0.53.0: comentarios en la bandeja
 
 Se instala con el botón de actualizar. Trae una migración (la tabla `social_comments`) y sube el contrato de eventos a la
