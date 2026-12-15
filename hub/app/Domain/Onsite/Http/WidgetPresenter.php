@@ -30,10 +30,12 @@ final class WidgetPresenter
             'updated_at' => $widget->updated_at?->toIso8601String(),
             'created_at' => $widget->created_at?->toIso8601String(),
         ];
+        $defaults = WidgetSchema::defaults($widget->kind);
+        // Las reglas también van en la lista (0.59.0): «cuándo se muestra» en palabras en cada fila.
+        $out['targeting'] = array_replace($defaults['targeting'], (array) ($widget->targeting ?? []));
         if (! $detail) {
             return $out;
         }
-        $defaults = WidgetSchema::defaults($widget->kind);
         // Lo que falte (un widget creado a mano o con una forma anterior) se completa con los valores de su tipo, para
         // que el constructor siempre reciba la configuración entera.
         $variants = array_map(fn (array $v): array => [
@@ -42,7 +44,6 @@ final class WidgetPresenter
         ] + $v, WidgetSchema::variants($widget));
 
         return $out + [
-            'targeting' => array_replace($defaults['targeting'], (array) ($widget->targeting ?? [])),
             'variants' => $variants,
             'consent_config' => array_replace($defaults['consent_config'], (array) ($widget->consent_config ?? [])),
             'coupon_config' => $widget->coupon_config ?? $defaults['coupon_config'],

@@ -17,8 +17,13 @@
         .stars input:checked ~ label, .stars label:hover, .stars label:hover ~ label { color: var(--star); }
         .stars input:focus-visible + label { outline: 3px solid var(--accent); border-radius: 6px; }
         .stars-hint { min-height: 20px; color: var(--muted); font-size: 14px; }
-        .drop { display: block; border: 1px dashed var(--line); border-radius: 12px; padding: 14px; text-align: center; color: var(--muted); font-size: 14px; cursor: pointer; }
-        .drop input { display: block; margin: 8px auto 0; max-width: 100%; }
+        /* 0.59.0: una zona para tocar con su ícono, sin el botón nativo del navegador (que sale en inglés). */
+        .drop { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; border: 1.5px dashed var(--line); border-radius: 14px; padding: 18px 14px; text-align: center; color: var(--muted); font-size: 13px; cursor: pointer; background: var(--soft); transition: border-color .15s; }
+        .drop:hover, .drop:focus-within { border-color: var(--accent); }
+        .drop:has(input:focus-visible) { outline: 3px solid var(--accent); outline-offset: 2px; }
+        .drop svg { width: 26px; height: 26px; color: var(--accent); margin-bottom: 4px; }
+        .drop strong { color: var(--accent); font-size: 15px; font-weight: 600; }
+        .drop input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
         .previews { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
         .previews figure { margin: 0; width: 72px; height: 72px; border-radius: 10px; overflow: hidden; background: var(--soft); display: flex; align-items: center; justify-content: center; font-size: 12px; color: var(--muted); }
         .previews img { width: 100%; height: 100%; object-fit: cover; }
@@ -106,7 +111,9 @@
 
         <label class="field" for="media">{{ $photos ? __('Fotos o video (opcional)') : __('Video (opcional)') }}</label>
         <label class="drop">
-            {{ $photos ? __('Hasta :n archivos. Un video de hasta :mb MB.', ['n' => $maxFiles, 'mb' => $videoMb]) : __('Un video de hasta :mb MB.', ['mb' => $videoMb]) }}
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
+            <strong id="drop-title">{{ $photos ? __('Agregar fotos o video') : __('Agregar un video') }}</strong>
+            <span>{{ $photos ? __('Hasta :n archivos. Un video de hasta :mb MB.', ['n' => $maxFiles, 'mb' => $videoMb]) : __('Un video de hasta :mb MB.', ['mb' => $videoMb]) }}</span>
             <input type="file" id="media" name="media[]" multiple accept="{{ $photos ? 'image/jpeg,image/png,image/webp,video/mp4,video/quicktime' : 'video/mp4,video/quicktime' }}" data-max="{{ $maxFiles }}">
         </label>
         <div class="previews" id="previews" aria-live="polite"></div>
@@ -160,8 +167,12 @@
             }).catch(function () { resolve(file); });
         });
     }
+    var dropTitle = document.getElementById('drop-title');
+    var dropEmpty = dropTitle.textContent;
+    var chosen = {one: @json(__('1 archivo listo · Cambiar')), other: @json(__(':n archivos listos · Cambiar'))};
     input.addEventListener('change', function () {
         var files = Array.prototype.slice.call(input.files, 0, max);
+        dropTitle.textContent = files.length === 0 ? dropEmpty : files.length === 1 ? chosen.one : chosen.other.replace(':n', String(files.length));
         previews.innerHTML = '';
         files.forEach(function (f) {
             var fig = document.createElement('figure');

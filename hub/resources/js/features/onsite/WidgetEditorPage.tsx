@@ -12,7 +12,6 @@ import { ErrorState, FieldError } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
 import { SegmentedControl } from '@/components/ui/segmented';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { isoToWall, wallToIso } from '@/features/campaigns/time';
 import { errorMessage } from '@/features/contacts/errors';
 import { PluginDownloadButton } from '@/features/sites/PluginDownload';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
@@ -20,9 +19,11 @@ import { cn } from '@/lib/cn';
 import { toast } from '@/stores/toast';
 import { useOnsiteOptions, useWidget, useWidgetActions } from './api';
 import { ContentEditor } from './editors/ContentEditor';
-import { Field, Section } from './editors/fields';
+import { DesignEditor } from './editors/DesignEditor';
 import { ConsentEditor, CouponEditor } from './editors/OfferEditors';
+import { PluginNotice } from './editors/PluginNotice';
 import { QuizEditor } from './editors/QuizEditor';
+import { ScheduleEditor } from './editors/ScheduleEditor';
 import { StoreEditor, StoreOldPlugin } from './editors/StoreEditors';
 import { TargetingEditor } from './editors/TargetingEditor';
 import { WaOldPlugin } from './editors/WaButtonEditor';
@@ -92,7 +93,8 @@ function Editor({ widget }: { widget: WidgetDetail }) {
     const error = actions.save.error ?? actions.activate.error;
     const base = `/w/${workspace.id}/en-el-sitio`;
     const current = draft.variants[variant] ?? draft.variants[0];
-    const tz = workspace.timezone;
+    // Diseño en su pestaña (0.59.0): el chat y el botón de WhatsApp tienen su propio editor; los de conversión, el suyo corto.
+    const designTab = !chat && !conversion && widget.kind !== 'wa_widget';
 
     useEffect(() => {
         if (!dirty) return;
@@ -228,13 +230,13 @@ function Editor({ widget }: { widget: WidgetDetail }) {
                 <Tabs value={tab} onValueChange={setTab} className="igr:min-w-0">
                     <TabsList className="igr:mb-3">
                         <TabsTrigger value="content">{t('onsite.editor.tabs.content')}</TabsTrigger>
+                        {designTab ? <TabsTrigger value="design">{t('onsite.editor.tabs.design')}</TabsTrigger> : null}
                         <TabsTrigger value="targeting">{t('onsite.editor.tabs.targeting')}</TabsTrigger>
                         {widget.kind !== 'wa_widget' && !chat && !conversion ? <TabsTrigger value="consent">{t('onsite.editor.tabs.consent')}</TabsTrigger> : null}
                         {showCoupon ? (
                             <TabsTrigger value="coupon">{widget.kind === 'spin_wheel' ? t('onsite.editor.tabs.prizes') : t('onsite.editor.tabs.coupon')}</TabsTrigger>
                         ) : null}
                         {widget.kind === 'quiz' ? <TabsTrigger value="quiz">{t('onsite.editor.tabs.quiz')}</TabsTrigger> : null}
-                        <TabsTrigger value="schedule">{t('onsite.editor.tabs.schedule')}</TabsTrigger>
                         <TabsTrigger value="stats">{t('onsite.editor.tabs.stats')}</TabsTrigger>
                     </TabsList>
                     <Card>
@@ -244,11 +246,16 @@ function Editor({ widget }: { widget: WidgetDetail }) {
                                     {chat ? (
                                         <WebChatEditor draft={draft} variant={variant} options={options.data} onChange={setDraft} />
                                     ) : conversion ? (
-                                        <StoreEditor kind={widget.kind} draft={draft} variant={variant} onChange={setDraft} onSchedule={() => setTab('schedule')} />
+                                        <StoreEditor kind={widget.kind} draft={draft} variant={variant} onChange={setDraft} onSchedule={() => setTab('targeting')} />
                                     ) : (
-                                        <ContentEditor kind={widget.kind} draft={draft} variant={variant} onVariant={setVariant} onChange={setDraft} hasWhatsapp={options.data?.web_chat?.has_whatsapp} options={options.data} widgetId={widget.id} canManage={canManage} />
+                                        <ContentEditor kind={widget.kind} draft={draft} variant={variant} onVariant={setVariant} onChange={setDraft} hasWhatsapp={options.data?.web_chat?.has_whatsapp} options={options.data} />
                                     )}
                                 </TabsContent>
+                                {designTab ? (
+                                    <TabsContent value="design" className="igr:pt-0">
+                                        <DesignEditor kind={widget.kind} draft={draft} variant={variant} onVariant={setVariant} onChange={setDraft} options={options.data} widgetId={widget.id} canManage={canManage} />
+                                    </TabsContent>
+                                ) : null}
                                 <TabsContent value="targeting" className="igr:space-y-5 igr:pt-0">
                                     <WhereItAppears kind={widget.kind} widgetId={widget.id} design={current?.design} />
                                     <TargetingEditor
@@ -259,6 +266,7 @@ function Editor({ widget }: { widget: WidgetDetail }) {
                                         options={options.data}
                                         onChange={(targeting) => setDraft({ ...draft, targeting })}
                                     />
+                                    <ScheduleEditor kind={widget.kind} draft={draft} options={options.data} onChange={setDraft} />
                                 </TabsContent>
                                 {!chat && !conversion ? (
                                     <>
@@ -275,57 +283,6 @@ function Editor({ widget }: { widget: WidgetDetail }) {
                                         <QuizEditor quiz={draft.quiz} options={options.data} onChange={(quiz) => setDraft({ ...draft, quiz })} widgetId={widget.id} canManage={canManage} />
                                     </TabsContent>
                                 ) : null}
-                                <TabsContent value="schedule" className="igr:pt-0">
-                                    <Section title={t('onsite.schedule.title')} description={t('onsite.schedule.help')}>
-                                        <div className="igr:grid igr:gap-3 igr:sm:grid-cols-2">
-                                            <Field label={t('onsite.schedule.starts')}>
-                                                {(id) => (
-                                                    <Input
-                                                        id={id}
-                                                        type="datetime-local"
-                                                        value={isoToWall(draft.starts_at, tz)}
-                                                        onChange={(e) => setDraft({ ...draft, starts_at: e.target.value ? wallToIso(e.target.value, tz) : null })}
-                                                    />
-                                                )}
-                                            </Field>
-                                            <Field label={t('onsite.schedule.ends')}>
-                                                {(id) => (
-                                                    <Input
-                                                        id={id}
-                                                        type="datetime-local"
-                                                        value={isoToWall(draft.ends_at, tz)}
-                                                        onChange={(e) => setDraft({ ...draft, ends_at: e.target.value ? wallToIso(e.target.value, tz) : null })}
-                                                    />
-                                                )}
-                                            </Field>
-                                            <Field label={t('onsite.schedule.site')}>
-                                                {(id) => (
-                                                    <Select id={id} value={draft.site_id ?? ''} onChange={(e) => setDraft({ ...draft, site_id: e.target.value || null })}>
-                                                        <option value="">{t('onsite.create.allSites')}</option>
-                                                        {(options.data?.sites ?? []).map((s) => (
-                                                            <option key={s.id} value={s.id}>
-                                                                {s.name}
-                                                            </option>
-                                                        ))}
-                                                    </Select>
-                                                )}
-                                            </Field>
-                                            <Field label={t('onsite.schedule.priority')} help={t('onsite.schedule.priorityHelp')}>
-                                                {(id) => (
-                                                    <Input
-                                                        id={id}
-                                                        type="number"
-                                                        min={0}
-                                                        max={1000}
-                                                        value={draft.priority}
-                                                        onChange={(e) => setDraft({ ...draft, priority: Number(e.target.value) })}
-                                                    />
-                                                )}
-                                            </Field>
-                                        </div>
-                                        <p className="igr:text-xs igr:text-muted-foreground">{t('onsite.schedule.timezone', { tz })}</p>
-                                    </Section>
-                                </TabsContent>
                             </fieldset>
                             <TabsContent value="stats" className="igr:pt-0">
                                 <StatsPanel widget={widget} />
@@ -432,18 +389,8 @@ function OldStorePlugin({ kind, options, siteId }: { kind: WidgetKind; options: 
     const { t } = useTranslation();
     const notice = pluginNotice(kind, options, siteId);
     if (!notice) return null;
-    const sites = notice.sites;
     const key = notice.popup ? 'onsite.popupPlugin' : 'onsite.storePlugin';
-    return (
-        <Callout tone="info" className="igr:mb-4" title={t(`${key}.title`, { version: notice.plugin })} action={<PluginDownloadButton size="sm" />}>
-            <p>{t(`${key}.body`, { count: sites.length })}</p>
-            <ul className="igr:mt-1 igr:list-disc igr:pl-4">
-                {sites.map((s) => (
-                    <li key={s.id}>{s.plugin_version ? t('onsite.webChat.outdated.site', { name: s.name, version: s.plugin_version }) : t('onsite.webChat.outdated.siteUnknown', { name: s.name })}</li>
-                ))}
-            </ul>
-        </Callout>
-    );
+    return <PluginNotice title={t(`${key}.title`, { version: notice.plugin })} detail={t(`${key}.body`, { count: notice.sites.length })} sites={notice.sites} />;
 }
 
 function OutdatedPlugin({ options, siteId }: { options: OnsiteOptions | undefined; siteId: string | null }) {

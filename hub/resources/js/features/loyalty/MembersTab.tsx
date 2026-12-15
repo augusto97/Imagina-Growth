@@ -28,11 +28,12 @@ export function MembersTab({ data }: { data: LoyaltyOverview }) {
     return (
         <div className="igr:space-y-3">
             <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2">
-                <div className="igr:relative">
+                {/* Una sola fila desde la tableta (0.59.0): la búsqueda crece y los filtros toman su ancho. */}
+                <div className="igr:relative igr:w-full igr:sm:w-80">
                     <Search className="igr:absolute igr:top-2 igr:left-2.5 igr:size-4 igr:text-muted-foreground" />
-                    <Input aria-label={t('loyalty.members.search')} placeholder={t('loyalty.members.search')} className="igr:w-72 igr:pl-8" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} />
+                    <Input aria-label={t('loyalty.members.search')} placeholder={t('loyalty.members.search')} className="igr:w-full igr:pl-8" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} />
                 </div>
-                <Select aria-label={t('loyalty.members.tier')} value={tier} onChange={(e) => { setTier(e.target.value); setPage(1); }}>
+                <Select aria-label={t('loyalty.members.tier')} className="igr:w-auto" value={tier} onChange={(e) => { setTier(e.target.value); setPage(1); }}>
                     <option value="">{t('loyalty.members.allTiers')}</option>
                     {data.tiers.map((x) => (
                         <option key={x.id} value={x.id}>
@@ -40,7 +41,7 @@ export function MembersTab({ data }: { data: LoyaltyOverview }) {
                         </option>
                     ))}
                 </Select>
-                <Select aria-label={t('loyalty.members.sort')} value={sort} onChange={(e) => { setSort(e.target.value); setPage(1); }}>
+                <Select aria-label={t('loyalty.members.sort')} className="igr:w-auto" value={sort} onChange={(e) => { setSort(e.target.value); setPage(1); }}>
                     {['points', 'wallet', 'recent'].map((s) => (
                         <option key={s} value={s}>
                             {t(`loyalty.members.sortBy.${s}`)}

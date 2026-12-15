@@ -267,7 +267,35 @@ final class WidgetValidator
                 'max_views' => max(0, min(50, (int) ($frequency['max_views'] ?? 2))),
                 'cooldown_days' => max(0, min(365, (int) ($frequency['cooldown_days'] ?? 7))),
             ],
-        ];
+        ] + (($hours = $this->hours($t['hours'] ?? null)) !== null ? ['hours' => $hours] : []);
+    }
+
+    /**
+     * Días y horas en que se muestra (0.59.0, `WidgetHours`): `business` (el horario de atención del negocio) o
+     * `custom` con los días ISO (1 = lunes) y la franja `HH:MM`; sin regla, null (siempre).
+     *
+     * @return array{mode: string, days?: list<int>, from?: string, to?: string}|null
+     */
+    private function hours(mixed $h): ?array
+    {
+        if (! is_array($h) || ! in_array($h['mode'] ?? null, WidgetHours::MODES, true)) {
+            return null;
+        }
+        if ($h['mode'] === 'business') {
+            return ['mode' => 'business'];
+        }
+        $days = array_values(array_unique(array_filter(array_map('intval', (array) ($h['days'] ?? [])), fn (int $d) => $d >= 1 && $d <= 7)));
+        sort($days);
+        $from = is_string($h['from'] ?? null) && WidgetHours::isTime($h['from']) ? $h['from'] : null;
+        $to = is_string($h['to'] ?? null) && WidgetHours::isTime($h['to']) ? $h['to'] : null;
+        if ($days === []) {
+            $this->error('targeting.hours.days', __('Elige al menos un día para mostrarlo.'));
+        }
+        if ($from === null || $to === null || $from === $to) {
+            $this->error('targeting.hours.from', __('Escribe desde y hasta qué hora se muestra (por ejemplo, 08:00 a 18:00).'));
+        }
+
+        return ['mode' => 'custom', 'days' => $days, 'from' => $from ?? '00:00', 'to' => $to ?? '23:59'];
     }
 
     /** @return list<string> */
@@ -367,8 +395,38 @@ final class WidgetValidator
             'image_url' => $image,
             // 0.34.0 (W11): el estilo solo en los tipos que lo usan; el clásico no se guarda.
             'style' => in_array($kind, WidgetSchema::STYLE_KINDS, true) && in_array($d['style'] ?? null, WidgetSchema::STYLES, true) && $d['style'] !== 'classic' ? $d['style'] : null,
+            // 0.59.0: los ajustes finos, solo los que se cambiaron y en los tipos con estilo.
+            'look' => in_array($kind, WidgetSchema::STYLE_KINDS, true) ? self::look(is_array($d['look'] ?? null) ? $d['look'] : []) : null,
             'theme' => $colors,
         ], fn ($v) => $v !== null);
+    }
+
+    /**
+     * Los ajustes finos del diseño (`design.look`, 0.59.0): cada llave con un valor de `WidgetSchema::LOOK`, el radio
+     * entre 0 y 32 px y la franja y las mayúsculas como sí o no. Lo que no se entiende se descarta; vacío es null.
+     *
+     * @param  array<string, mixed>  $look
+     * @return array<string, int|string|bool>|null
+     */
+    public static function look(array $look): ?array
+    {
+        $out = [];
+        $corners = $look['corners'] ?? null;
+        if (is_numeric($corners)) {
+            $out['corners'] = max(WidgetSchema::LOOK_CORNERS['min'], min(WidgetSchema::LOOK_CORNERS['max'], (int) $corners));
+        }
+        foreach (WidgetSchema::LOOK as $key => $values) {
+            if (in_array($look[$key] ?? null, $values, true)) {
+                $out[$key] = $look[$key];
+            }
+        }
+        foreach (['stripe', 'caps'] as $key) {
+            if (is_bool($look[$key] ?? null)) {
+                $out[$key] = $look[$key];
+            }
+        }
+
+        return $out === [] ? null : $out;
     }
 
     /**

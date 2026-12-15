@@ -104,8 +104,8 @@ function StatusStrip({ overview }: { overview: RecoOverview }) {
                         </div>
                     ))}
                 </dl>
-                <div className="igr:space-y-1.5 igr:text-xs igr:text-muted-foreground igr:md:w-56 igr:md:text-right">
-                    <p>
+                <div className="igr:space-y-1.5 igr:text-xs igr:text-muted-foreground igr:md:shrink-0 igr:md:text-right">
+                    <p className="igr:md:whitespace-nowrap">
                         {s.stats_computed_at
                             ? t('onsiteCommerce.reco.stats.updated', { when: formatRelative(s.stats_computed_at, workspace.locale) })
                             : t('onsiteCommerce.reco.stats.never')}

@@ -5,7 +5,6 @@ import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
 import { ChoiceCard } from '@/components/ui/choice-card';
 import { Input, Select } from '@/components/ui/input';
-import { PluginDownloadButton } from '@/features/sites/PluginDownload';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { formatDateTime } from '@/lib/format';
 import {
@@ -29,6 +28,7 @@ import {
 import type { OnsiteOptions, PopularityMetric, StoreBarMode, WidgetContent, WidgetDesign, WidgetDraft, WidgetKind } from '../types';
 import { ThemeColors } from './ContentEditor';
 import { Check, Field, Section } from './fields';
+import { PluginNotice } from './PluginNotice';
 
 /*
  * Editor de los widgets de conversión en la tienda (0.55.0, modulos.md M12): la barra de la tienda, el botón de compra
@@ -43,7 +43,7 @@ interface Props {
     draft: WidgetDraft;
     variant: number;
     onChange: (draft: WidgetDraft) => void;
-    /** Llevar a «Programación»: la cuenta regresiva necesita la fecha de fin del widget. */
+    /** Llevar a «Reglas» (Fechas): la cuenta regresiva necesita la fecha de fin del widget. */
     onSchedule?: () => void;
 }
 
@@ -105,7 +105,7 @@ function StoreBarFields({ content: c, endsAt, onChange, onSchedule }: { content:
         <Section title={t('onsite.store.content')}>
             <fieldset className="igr:space-y-2">
                 <legend className="igr:mb-1 igr:text-[13px] igr:font-medium">{t('onsite.store.bar.mode')}</legend>
-                <div className="igr:grid igr:gap-2 igr:lg:grid-cols-3">
+                <div className="igr:grid igr:gap-2">
                     {STORE_BAR_MODES.map((m) => (
                         <ChoiceCard
                             key={m}
@@ -324,14 +324,5 @@ export function StoreOldPlugin({ options, siteId }: { options: OnsiteOptions | u
     const { t } = useTranslation();
     const notice = conversionOldSites(options, siteId);
     if (!notice) return null;
-    return (
-        <Callout tone="warning" className="igr:mb-4" title={t('onsite.store.plugin.title', { version: notice.plugin })} action={<PluginDownloadButton size="sm" />}>
-            <p>{t('onsite.store.plugin.body', { count: notice.sites.length })}</p>
-            <ul className="igr:mt-1 igr:list-disc igr:pl-4">
-                {notice.sites.map((s) => (
-                    <li key={s.id}>{s.plugin_version ? t('onsite.webChat.outdated.site', { name: s.name, version: s.plugin_version }) : t('onsite.webChat.outdated.siteUnknown', { name: s.name })}</li>
-                ))}
-            </ul>
-        </Callout>
-    );
+    return <PluginNotice tone="warning" title={t('onsite.store.plugin.title', { version: notice.plugin })} lead={t('onsite.store.plugin.body', { count: notice.sites.length })} sites={notice.sites} />;
 }
