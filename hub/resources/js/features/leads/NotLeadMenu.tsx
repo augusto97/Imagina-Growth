@@ -31,10 +31,6 @@ export function NotLeadMenu({
     align?: 'start' | 'end';
 }) {
     const { t } = useTranslation();
-    const { workspace } = useWorkspace();
-    const types = useRelationshipTypes(workspace.id).data?.data;
-    // Los tipos propios que no son clientes (0.11.0) también sacan el lead del embudo.
-    const custom = (types ?? []).filter((x) => !x.builtin && !x.business);
     return (
         <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -45,40 +41,57 @@ export function NotLeadMenu({
                 </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align={align} className="igr:w-72">
-                <DropdownMenuLabel>{t('leads.notLead.who')}</DropdownMenuLabel>
-                {NON_BUSINESS.map((r) => {
-                    const Icon = RELATIONSHIP_ICON[r];
-                    return (
-                        <DropdownMenuItem key={r} onSelect={() => onPick(r)}>
-                            <Icon aria-hidden />
-                            {t(`contacts.relationship.mark.${r}`)}
-                        </DropdownMenuItem>
-                    );
-                })}
-                {custom.map((type) => {
-                    const Icon = relationshipIcon(type.key, types);
-                    return (
-                        <DropdownMenuItem key={type.key} onSelect={() => onPick(type.key)}>
-                            <Icon aria-hidden />
-                            {t('contacts.relationship.markCustom', { name: type.name })}
-                        </DropdownMenuItem>
-                    );
-                })}
-                {onOnlyThis ? (
-                    <>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem onSelect={onOnlyThis}>
-                            <CircleSlash aria-hidden />
-                            <span>
-                                {t('leads.notLead.onlyThis')}
-                                <span className="igr:block igr:text-caption igr:text-muted-foreground">{t('leads.notLead.onlyThisHelp')}</span>
-                            </span>
-                        </DropdownMenuItem>
-                    </>
-                ) : null}
-                <DropdownMenuSeparator />
-                <p className="igr:px-2 igr:py-1.5 igr:text-caption igr:text-muted-foreground">{t('leads.notLead.help')}</p>
+                <NotLeadItems onPick={onPick} onOnlyThis={onOnlyThis} />
             </DropdownMenuContent>
         </DropdownMenu>
+    );
+}
+
+/**
+ * Las opciones de «No es lead» sin su botón (0.59.0): la ficha del lead las pone dentro de su «Más», junto a «No
+ * continuó», para que sus acciones quepan en una línea.
+ */
+export function NotLeadItems({ onPick, onOnlyThis }: { onPick: (relationship: NonBusiness) => void; onOnlyThis?: () => void }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const types = useRelationshipTypes(workspace.id).data?.data;
+    // Los tipos propios que no son clientes (0.11.0) también sacan el lead del embudo.
+    const custom = (types ?? []).filter((x) => !x.builtin && !x.business);
+    return (
+        <>
+            <DropdownMenuLabel>{t('leads.notLead.who')}</DropdownMenuLabel>
+            {NON_BUSINESS.map((r) => {
+                const Icon = RELATIONSHIP_ICON[r];
+                return (
+                    <DropdownMenuItem key={r} onSelect={() => onPick(r)}>
+                        <Icon aria-hidden />
+                        {t(`contacts.relationship.mark.${r}`)}
+                    </DropdownMenuItem>
+                );
+            })}
+            {custom.map((type) => {
+                const Icon = relationshipIcon(type.key, types);
+                return (
+                    <DropdownMenuItem key={type.key} onSelect={() => onPick(type.key)}>
+                        <Icon aria-hidden />
+                        {t('contacts.relationship.markCustom', { name: type.name })}
+                    </DropdownMenuItem>
+                );
+            })}
+            {onOnlyThis ? (
+                <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem onSelect={onOnlyThis}>
+                        <CircleSlash aria-hidden />
+                        <span>
+                            {t('leads.notLead.onlyThis')}
+                            <span className="igr:block igr:text-caption igr:text-muted-foreground">{t('leads.notLead.onlyThisHelp')}</span>
+                        </span>
+                    </DropdownMenuItem>
+                </>
+            ) : null}
+            <DropdownMenuSeparator />
+            <p className="igr:px-2 igr:py-1.5 igr:text-caption igr:text-muted-foreground">{t('leads.notLead.help')}</p>
+        </>
     );
 }

@@ -13,6 +13,12 @@ use App\Domain\Flows\Graph\NodeTypes;
  */
 final class LibraryGraph
 {
+    /**
+     * Distancia vertical entre niveles (0.59.0): el paso más alto del constructor (un correo con su asunto, su tipo y
+     * «Si no se envía») mide unos 190 px; con 170 quedaba encima del siguiente y el lienzo pedía «Ordenar».
+     */
+    public const LEVEL_GAP = 220;
+
     /** @var array<string, array{id: string, type: string, config: array<string, mixed>}> */
     private array $nodes = ['trigger' => ['id' => 'trigger', 'type' => 'trigger', 'config' => []]];
 
@@ -114,7 +120,7 @@ final class LibraryGraph
             $level = $depth[$node['id']] ?? 0;
             $row = $levels[$level];
             $index = (int) array_search($node['id'], $row, true);
-            $node['position'] = ['x' => ($index - (count($row) - 1) / 2) * 300, 'y' => $level * 170];
+            $node['position'] = ['x' => ($index - (count($row) - 1) / 2) * 300, 'y' => $level * self::LEVEL_GAP];
             $out[] = $node;
         }
 

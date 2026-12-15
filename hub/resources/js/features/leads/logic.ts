@@ -41,9 +41,12 @@ export function leadSearchTerm(text: string): string | null {
     return v.length >= 2 ? v.slice(0, 120) : null;
 }
 
-/** Cuántos filtros de la hoja del celular están puestos (la búsqueda va aparte, siempre a la vista). */
-export function activeLeadFilters(f: LeadFilters): number {
-    return (['pipeline', 'owner', 'temperature', 'source', 'service'] as const).filter((k) => (f[k] ?? '') !== '').length;
+/**
+ * Cuántos filtros de la hoja «Filtros» están puestos (la búsqueda va aparte, siempre a la vista). En el escritorio el
+ * embudo queda a la vista junto a la búsqueda (0.59.0) y no cuenta: `withPipeline` en falso.
+ */
+export function activeLeadFilters(f: LeadFilters, withPipeline = true): number {
+    return ([...(withPipeline ? (['pipeline'] as const) : []), 'owner', 'temperature', 'source', 'service'] as const).filter((k) => (f[k] ?? '') !== '').length;
 }
 
 /**

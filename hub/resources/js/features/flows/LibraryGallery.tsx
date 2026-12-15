@@ -283,11 +283,11 @@ function LibraryCard({ flow: f, onPreview, highlight = false, showAudience = fal
                     </Button>
                 ) : canManage ? (
                     f.missing_templates.length > 0 ? (
-                        <Button size="sm" loading={busy(false)} onClick={() => run(f, false)}>
+                        <Button size="sm" variant="soft" loading={busy(false)} onClick={() => run(f, false)}>
                             {t('flows.library.customize')}
                         </Button>
                     ) : (
-                        <Button size="sm" loading={busy(true)} onClick={() => run(f, true)}>
+                        <Button size="sm" variant="soft" loading={busy(true)} onClick={() => run(f, true)}>
                             {t('flows.library.activate')}
                         </Button>
                     )

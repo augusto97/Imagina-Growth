@@ -8,11 +8,12 @@ import { Checkbox } from '@/components/ui/input';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
-import { formatDateTime, formatMoney, formatNumber, formatRelative } from '@/lib/format';
+import { formatMoney, formatNumber, formatRelative } from '@/lib/format';
 import type { ContactListRow } from '../api';
 import type { Business } from '../business';
 import { rfmTone } from '../labels';
 import { ConsentIcons } from './ConsentIcons';
+import { shortDateTime } from './dates';
 import { lastMessageSummary } from './lastMessage';
 
 export const TEMPERATURE_TONE = { hot: 'destructive', warm: 'warning', cold: 'secondary' } as const;
@@ -88,7 +89,7 @@ function ContactTable({ rows, business, selected, onToggle, onTogglePage }: Rows
                     )}
                     <TH className="igr:hidden igr:lg:table-cell">{t('contacts.columns.lastMessage')}</TH>
                     <TH className="igr:hidden igr:lg:table-cell">{t('contacts.columns.channels')}</TH>
-                    <TH className="igr:hidden igr:xl:table-cell">{t('contacts.columns.city')}</TH>
+                    <TH className="igr:hidden igr:2xl:table-cell">{t('contacts.columns.city')}</TH>
                 </TR>
             </THead>
             <TBody>
@@ -105,16 +106,24 @@ function ContactTable({ rows, business, selected, onToggle, onTogglePage }: Rows
                                     <Checkbox aria-label={t('contacts.bulk.selectRow', { name: c.name || t('contacts.noName') })} checked={isSelected} onChange={() => onToggle(c.id)} />
                                 </TD>
                             ) : null}
-                            <TD className="igr:max-w-64 igr:xl:max-w-80">
+                            <TD className="igr:max-w-56 igr:2xl:max-w-80">
                                 <PersonCell row={c} />
                             </TD>
                             {services ? (
                                 <>
-                                    <TD>{c.lead ? <Badge variant="outline">{c.lead.stage_label}</Badge> : <Muted>{t('contacts.list.noLead')}</Muted>}</TD>
+                                    <TD className="igr:whitespace-nowrap">
+                                        {c.lead ? (
+                                            <Badge variant="outline">{c.lead.stage_label}</Badge>
+                                        ) : (
+                                            <span className="igr:text-muted-foreground" title={t('contacts.list.noLead')}>
+                                                —
+                                            </span>
+                                        )}
+                                    </TD>
                                     <TD>{c.lead ? <Badge variant={TEMPERATURE_TONE[c.lead.temperature]}>{t(`contacts.temperature.${c.lead.temperature}`)}</Badge> : <Muted>—</Muted>}</TD>
                                     <TD className="igr:text-right igr:whitespace-nowrap igr:tabular-nums">{c.lead?.value ? money(c.lead.value) : <Muted>—</Muted>}</TD>
                                     <TD className="igr:hidden igr:whitespace-nowrap igr:lg:table-cell">
-                                        {c.next_appointment_at ? formatDateTime(c.next_appointment_at, workspace.locale, workspace.timezone) : <Muted>—</Muted>}
+                                        {c.next_appointment_at ? shortDateTime(c.next_appointment_at, workspace.locale, workspace.timezone) : <Muted>—</Muted>}
                                     </TD>
                                 </>
                             ) : (
@@ -138,13 +147,13 @@ function ContactTable({ rows, business, selected, onToggle, onTogglePage }: Rows
                                     ) : null}
                                 </>
                             )}
-                            <TD className="igr:hidden igr:max-w-56 igr:lg:table-cell">
+                            <TD className="igr:hidden igr:max-w-36 igr:lg:table-cell igr:2xl:max-w-56">
                                 <LastMessageCell row={c} />
                             </TD>
                             <TD className="igr:hidden igr:lg:table-cell">
                                 <ConsentIcons granted={c.consents ?? []} />
                             </TD>
-                            <TD className="igr:hidden igr:max-w-40 igr:truncate igr:text-muted-foreground igr:xl:table-cell">{c.city ?? '—'}</TD>
+                            <TD className="igr:hidden igr:max-w-40 igr:truncate igr:text-muted-foreground igr:2xl:table-cell">{c.city ?? '—'}</TD>
                         </TR>
                     );
                 })}
@@ -160,15 +169,12 @@ function LastMessageCell({ row }: { row: ContactListRow }) {
     const last = lastMessageSummary(row.last_message);
     if (!last) return <Muted>—</Muted>;
     const what = last.text !== undefined ? `«${last.text}»` : last.media !== undefined ? t(`contacts.lastMessage.media.${last.media}`) : null;
+    // En una línea: cuándo y qué escribió (en dos, la fila crecía).
     return (
-        <div className="igr:min-w-0">
-            <p className="igr:text-caption igr:whitespace-nowrap igr:text-muted-foreground">{formatRelative(last.at, workspace.locale)}</p>
-            {what !== null ? (
-                <p className="igr:truncate igr:text-support" title={what}>
-                    {what}
-                </p>
-            ) : null}
-        </div>
+        <p className="igr:flex igr:min-w-0 igr:items-baseline igr:gap-1.5 igr:text-support" title={what ?? undefined}>
+            <span className="igr:shrink-0 igr:text-caption igr:whitespace-nowrap igr:text-muted-foreground">{formatRelative(last.at, workspace.locale)}</span>
+            {what !== null ? <span className="igr:truncate">{what}</span> : null}
+        </p>
     );
 }
 
@@ -241,7 +247,7 @@ function MobileRow({ row, business, selected, onToggle }: { row: ContactListRow;
                     {business.services && row.next_appointment_at ? (
                         <span className="igr:mt-0.5 igr:flex igr:items-center igr:gap-1 igr:text-caption igr:text-muted-foreground">
                             <CalendarClock className="igr:size-3.5" aria-hidden />
-                            {formatDateTime(row.next_appointment_at, workspace.locale, workspace.timezone)}
+                            {shortDateTime(row.next_appointment_at, workspace.locale, workspace.timezone)}
                         </span>
                     ) : null}
                 </span>

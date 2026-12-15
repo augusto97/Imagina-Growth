@@ -34,11 +34,11 @@ const me = {
     require_two_factor: false,
 };
 
-function wrap(node: ReactNode) {
+function wrap(node: ReactNode, entry = '/w/ws_1/leads') {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
     return (
         <QueryClientProvider client={client}>
-            <MemoryRouter initialEntries={['/w/ws_1/leads']}>
+            <MemoryRouter initialEntries={[entry]}>
                 <WorkspaceContext.Provider value={{ workspace, me }}>{node}</WorkspaceContext.Provider>
             </MemoryRouter>
         </QueryClientProvider>
@@ -61,6 +61,7 @@ function mockApi() {
         if (url.includes('/leads/board')) return Promise.resolve(emptyBoard);
         if (url.includes('/leads/settings')) return Promise.resolve({ pipelines: [] });
         if (url.includes('/leads/review')) return Promise.resolve({ suggested: [], weak: [] });
+        if (/\/leads(\?|$)/.test(url)) return Promise.resolve({ pipeline: emptyBoard.pipeline, data: [], meta: { page: 1, last_page: 1, total: 0 } });
         return Promise.resolve({ data: [] });
     });
 }
@@ -82,6 +83,8 @@ describe('buscar y filtrar leads (K14)', () => {
         expect(leadSearchTerm('  ana   ruiz ')).toBe('ana ruiz');
         expect(filtersQuery({ q: 'ana ruiz', owner: '' })).toBe('?q=ana%20ruiz');
         expect(activeLeadFilters({ q: 'ana', owner: 'me', temperature: 'hot', source: '' })).toBe(2);
+        expect(activeLeadFilters({ pipeline: 'ventas', owner: 'me' })).toBe(2);
+        expect(activeLeadFilters({ pipeline: 'ventas', owner: 'me' }, false)).toBe(1);
     });
 
     it('al escribir pide el tablero con la búsqueda y, sin resultados, lo dice', async () => {
@@ -100,6 +103,42 @@ describe('buscar y filtrar leads (K14)', () => {
         render(wrap(<LeadsPage />));
         expect(await screen.findByText('Todavía no hay leads')).toBeInTheDocument();
         expect(screen.getAllByRole('button', { name: 'Nuevo lead' })).toHaveLength(2);
+    });
+
+    it('en el escritorio los filtros también van en una hoja y la fila queda en una línea (0.59.0)', async () => {
+        const user = userEvent.setup();
+        const get = mockApi();
+        render(wrap(<LeadsPage />));
+
+        const search = within(await screen.findByRole('search', { name: 'Filtros de leads' }));
+        expect(search.queryByRole('combobox', { name: 'Fuente' })).toBeNull();
+        await user.click(search.getByRole('button', { name: 'Filtros' }));
+        const sheet = await screen.findByRole('dialog', { name: 'Filtrar leads' });
+        await user.selectOptions(within(sheet).getByRole('combobox', { name: 'Fuente' }), 'whatsapp');
+        await waitFor(() => expect(get).toHaveBeenCalledWith('/api/w/ws_1/leads/board?source=whatsapp', expect.anything()));
+        await user.click(within(sheet).getByRole('button', { name: 'Listo' }));
+        expect(await screen.findByRole('button', { name: /Filtros\s*1/ })).toBeInTheDocument();
+    });
+
+    it('en el celular la etapa, el estado y el orden de la lista van dentro de la hoja (0.59.0)', async () => {
+        vi.stubGlobal('matchMedia', (query: string) => ({
+            matches: query.includes('max-width: 767px'),
+            media: query,
+            addEventListener: () => undefined,
+            removeEventListener: () => undefined,
+        }));
+        const user = userEvent.setup();
+        const get = mockApi();
+        render(wrap(<LeadsPage />, '/w/ws_1/leads?tab=lista'));
+
+        const search = within(await screen.findByRole('search', { name: 'Filtros de leads' }));
+        expect(search.queryByRole('combobox', { name: 'Estado' })).toBeNull();
+        await user.click(search.getByRole('button', { name: 'Filtros' }));
+        const sheet = await screen.findByRole('dialog', { name: 'Filtrar leads' });
+        await user.selectOptions(within(sheet).getByRole('combobox', { name: 'Estado' }), 'won');
+        await waitFor(() => expect(get).toHaveBeenCalledWith(expect.stringMatching(/\/leads\?.*status=won/), expect.anything()));
+        await user.click(within(sheet).getByRole('button', { name: 'Listo' }));
+        expect(await screen.findByRole('button', { name: /Filtros\s*1/ })).toBeInTheDocument();
     });
 
     it('en el celular los filtros van en una hoja y el botón cuenta los puestos', async () => {

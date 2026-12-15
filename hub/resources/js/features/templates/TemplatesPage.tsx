@@ -11,6 +11,7 @@ import { HScroll } from '@/components/ui/hscroll';
 import { Input, Select } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { EmptyState, ErrorState, FieldError, PageHeader } from '@/components/ui/misc';
+import { MoreMenu } from '@/components/ui/more-menu';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useGallery, useInstallFromGallery, useWaGalleryPreview } from '@/features/gallery/api';
@@ -68,6 +69,12 @@ export function TemplatesPage() {
                 description={t('templates.description')}
                 actions={
                     <>
+                        <MoreMenu label={t('templates.more')}>
+                            <DropdownMenuItem onSelect={() => setProfileOpen(true)}>
+                                <Building2 className="igr:size-4" />
+                                {t('templates.business.open')}
+                            </DropdownMenuItem>
+                        </MoreMenu>
                         {aiOn ? (
                             <Button asChild variant="outline">
                                 <Link to={`/w/${workspace.id}/copiloto`}>
@@ -76,10 +83,6 @@ export function TemplatesPage() {
                                 </Link>
                             </Button>
                         ) : null}
-                        <Button variant="outline" onClick={() => setProfileOpen(true)}>
-                            <Building2 />
-                            {t('templates.business.open')}
-                        </Button>
                         {canEdit && (
                             <DropdownMenu>
                                 <DropdownMenuTrigger asChild>

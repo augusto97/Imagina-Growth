@@ -225,6 +225,8 @@ export const EmailCanvas = forwardRef<EmailCanvasHandle, Props>(function EmailCa
             });
         }
         editor.Panels.removeButton('options', 'mjml-import');
+        // Escritorio o celular se elige arriba del lienzo («Escritorio · Celular»): sin los botones repetidos de GrapesJS (0.59.0).
+        editor.Panels.getPanel('devices-c')?.get('buttons')?.reset([]);
 
         editor.on('block:drag:stop', (component, block) => {
             if (readOnly || !component || block.getId() !== CAROUSEL_BLOCK_ID) return;

@@ -18,6 +18,7 @@ import {
     columnActions,
     hasGuide,
     moveQuestion,
+    oneByOneStages,
     parseStageParams,
     quietDays,
     removeQuestion,
@@ -164,6 +165,18 @@ describe('configurar una etapa: la lógica', () => {
         expect(columnActions({ kind: 'open', count: 0, rules: rules() }, all)).toEqual(['configure', 'flow']);
         expect(columnActions({ kind: 'won', count: 3, rules: rules({ editable: false }) }, all)).toEqual(['flow']);
         expect(columnActions({ kind: 'open', count: 3, rules: rules() }, { manageServices: false, manageMarketing: false, oneByOne: false })).toEqual([]);
+    });
+});
+
+describe('uno por uno: elegir la etapa (0.59.0)', () => {
+    it('ofrece solo las etapas abiertas de cada embudo y quita el embudo sin ninguna', () => {
+        const stages = (kinds: ('open' | 'won' | 'lost')[]) => kinds.map((kind, i) => ({ key: `e${i}`, label: `Etapa ${i}`, kind }));
+        expect(
+            oneByOneStages([
+                { id: 'lpl_a', name: 'Ventas', stages: stages(['open', 'open', 'won', 'lost']) },
+                { id: 'lpl_b', name: 'Cerrado', stages: stages(['won', 'lost']) },
+            ]),
+        ).toEqual([{ id: 'lpl_a', name: 'Ventas', stages: [{ key: 'e0', label: 'Etapa 0' }, { key: 'e1', label: 'Etapa 1' }] }]);
     });
 });
 

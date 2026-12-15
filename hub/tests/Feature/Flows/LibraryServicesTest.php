@@ -361,3 +361,18 @@ it('las de utilidad llevan su justificación y las demás son marketing (cumplim
         'wa_new_client_welcome', 'new_client_welcome', 'wa_delivery_check', 'delivery_check',
     ]);
 });
+
+it('los pasos de la biblioteca no quedan uno encima del otro: cada nivel deja espacio para el paso más alto (0.59.0)', function () {
+    foreach ([...FlowLibrary::all(), ...FlowLibrary::extras()] as $flow) {
+        if ($flow['graph'] === null) {
+            continue;
+        }
+        $byColumn = collect($flow['graph']['nodes'])->groupBy(fn (array $n) => (string) $n['position']['x']);
+        foreach ($byColumn as $nodes) {
+            $ys = $nodes->pluck('position.y')->sort()->values();
+            for ($i = 1; $i < $ys->count(); $i++) {
+                expect($ys[$i] - $ys[$i - 1])->toBeGreaterThanOrEqual(200, "«{$flow['key']}»: dos pasos a menos de 200 px");
+            }
+        }
+    }
+});

@@ -4,9 +4,11 @@ import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Kbd } from '@/components/ui/kbd';
 import { EmptyState, ErrorState, PageHeader } from '@/components/ui/misc';
+import { MoreMenu } from '@/components/ui/more-menu';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { useBusiness } from '@/features/contacts/business';
@@ -115,18 +117,25 @@ export function SegmentsPage() {
                 description={t(business.servicesOnly ? 'segments.list.descriptionServices' : 'segments.list.descriptionStore')}
                 actions={
                     <>
-                        {business.store ? (
-                            <Button variant="outline" onClick={() => setDialog('library')}>
-                                <Library />
-                                {t('segments.library.action')}
-                            </Button>
+                        {/* Una acción principal y las demás en «Más» (0.59.0). */}
+                        {business.store || canManage ? (
+                            <MoreMenu label={t('segments.list.more')}>
+                                {business.store ? (
+                                    <DropdownMenuItem onSelect={() => setDialog('library')}>
+                                        <Library />
+                                        {t('segments.library.action')}
+                                    </DropdownMenuItem>
+                                ) : null}
+                                {canManage ? (
+                                    <DropdownMenuItem onSelect={() => setDialog('static')}>
+                                        <Upload />
+                                        {t('segments.static.action')}
+                                    </DropdownMenuItem>
+                                ) : null}
+                            </MoreMenu>
                         ) : null}
                         {canManage ? (
                             <>
-                                <Button variant="outline" onClick={() => setDialog('static')}>
-                                    <Upload />
-                                    {t('segments.static.action')}
-                                </Button>
                                 <Button asChild>
                                     <Link to="nuevo">
                                         <Plus />
@@ -168,18 +177,8 @@ export function SegmentsPage() {
                     ) : null}
                     {custom === 0 && query === '' && canManage ? (
                         // Sin grupos propios la página no está vacía (están los listos): una invitación corta arriba.
-                        <Callout
-                            tone="brand"
-                            title={t('segments.list.emptyTitle')}
-                            action={
-                                <Button asChild size="sm">
-                                    <Link to="nuevo">
-                                        <Plus />
-                                        {t('segments.list.create')}
-                                    </Link>
-                                </Button>
-                            }
-                        >
+                        // Sin un segundo «Crear grupo»: el de la cabecera está justo arriba.
+                        <Callout tone="brand" title={t('segments.list.emptyTitle')}>
                             {t(business.servicesOnly ? 'segments.list.emptyServices' : 'segments.list.emptyStore')}
                         </Callout>
                     ) : null}

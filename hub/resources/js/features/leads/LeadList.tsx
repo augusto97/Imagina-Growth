@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -21,39 +22,6 @@ export function LeadList({ filters, onOpen, onChange }: { filters: LeadFilters; 
 
     return (
         <div className="igr:space-y-3">
-            <div className="igr:flex igr:flex-wrap igr:gap-2">
-                <label>
-                    <span className="igr:sr-only">{t('leads.list.stage')}</span>
-                    <Select className="igr:h-8 igr:w-44" value={filters.stage ?? ''} onChange={(e) => onChange('stage', e.target.value)}>
-                        <option value="">{t('leads.list.anyStage')}</option>
-                        {(list.data?.pipeline.stages ?? []).map((s) => (
-                            <option key={s.key} value={s.key}>
-                                {s.label}
-                            </option>
-                        ))}
-                    </Select>
-                </label>
-                <label>
-                    <span className="igr:sr-only">{t('leads.list.status')}</span>
-                    <Select className="igr:h-8 igr:w-40" value={filters.status ?? ''} onChange={(e) => onChange('status', e.target.value)}>
-                        {(['', 'open', 'won', 'lost'] as const).map((s) => (
-                            <option key={s} value={s}>
-                                {t(`leads.list.statuses.${s || 'all'}`)}
-                            </option>
-                        ))}
-                    </Select>
-                </label>
-                <label>
-                    <span className="igr:sr-only">{t('leads.list.sort')}</span>
-                    <Select className="igr:h-8 igr:w-48" value={filters.sort ?? 'recent'} onChange={(e) => onChange('sort', e.target.value === 'recent' ? null : e.target.value)}>
-                        {(['recent', 'score', 'value', 'activity'] as const).map((s) => (
-                            <option key={s} value={s}>
-                                {t(`leads.list.sorts.${s}`)}
-                            </option>
-                        ))}
-                    </Select>
-                </label>
-            </div>
             {list.isError ? (
                 <ErrorState error={list.error} onRetry={() => void list.refetch()} />
             ) : list.isPending ? (
@@ -66,7 +34,24 @@ export function LeadList({ filters, onOpen, onChange }: { filters: LeadFilters; 
                 )
             ) : (
                 <Card className="igr:overflow-x-auto">
-                    <Table>
+                    <ul className="igr:divide-y igr:md:hidden">
+                        {list.data.data.map((l) => (
+                            <li key={l.id}>
+                                <button type="button" className="igr:flex igr:w-full igr:items-center igr:gap-3 igr:px-3.5 igr:py-2.5 igr:text-left igr:hover:bg-muted/40" onClick={() => onOpen(l.id)}>
+                                    <span className="igr:min-w-0 igr:flex-1">
+                                        <span className="igr:block igr:truncate igr:font-medium">{l.contact?.name ?? t('leads.noName')}</span>
+                                        <span className="igr:block igr:truncate igr:text-xs igr:text-muted-foreground">
+                                            {[stageLabel(l.stage), l.service ?? t('leads.noService'), l.value !== null ? formatMoney(l.value, l.currency, workspace.locale) : null].filter(Boolean).join(' · ')}
+                                        </span>
+                                    </span>
+                                    <Badge variant={temperatureTone(l.temperature)} title={t('leads.card.score', { score: l.score })}>
+                                        {t(`leads.temperature.${l.temperature}`)}
+                                    </Badge>
+                                </button>
+                            </li>
+                        ))}
+                    </ul>
+                    <Table className="igr:hidden igr:md:table">
                         <THead>
                             <TR>
                                 <TH>{t('leads.list.cols.lead')}</TH>
@@ -115,5 +100,54 @@ export function LeadList({ filters, onOpen, onChange }: { filters: LeadFilters; 
                 </div>
             ) : null}
         </div>
+    );
+}
+
+/**
+ * Etapa, estado y orden de la lista (0.59.0): en el escritorio van en la misma fila que la búsqueda, no en una segunda
+ * fila; en el celular (`stacked`), dentro de la hoja «Filtros», uno debajo del otro. Usa la misma consulta que la lista
+ * (las etapas del embudo elegido).
+ */
+export function ListFilters({ filters, onChange, stacked = false }: { filters: LeadFilters; onChange: (key: string, value: string | null) => void; stacked?: boolean }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const list = useLeadList(workspace.id, filters);
+    const field = (label: string, width: string, select: (className: string) => ReactNode) => (
+        <label className={stacked ? 'igr:block igr:space-y-1' : undefined}>
+            <span className={stacked ? 'igr:text-sm igr:font-medium' : 'igr:sr-only'}>{label}</span>
+            {select(stacked ? 'igr:w-full' : `igr:h-8 ${width}`)}
+        </label>
+    );
+    return (
+        <>
+            {field(t('leads.list.stage'), 'igr:w-40', (className) => (
+                <Select className={className} value={filters.stage ?? ''} onChange={(e) => onChange('stage', e.target.value)}>
+                    <option value="">{t('leads.list.anyStage')}</option>
+                    {(list.data?.pipeline.stages ?? []).map((s) => (
+                        <option key={s.key} value={s.key}>
+                            {s.label}
+                        </option>
+                    ))}
+                </Select>
+            ))}
+            {field(t('leads.list.status'), 'igr:w-32', (className) => (
+                <Select className={className} value={filters.status ?? ''} onChange={(e) => onChange('status', e.target.value)}>
+                    {(['', 'open', 'won', 'lost'] as const).map((s) => (
+                        <option key={s} value={s}>
+                            {t(`leads.list.statuses.${s || 'all'}`)}
+                        </option>
+                    ))}
+                </Select>
+            ))}
+            {field(t('leads.list.sort'), 'igr:w-44', (className) => (
+                <Select className={className} value={filters.sort ?? 'recent'} onChange={(e) => onChange('sort', e.target.value === 'recent' ? null : e.target.value)}>
+                    {(['recent', 'score', 'value', 'activity'] as const).map((s) => (
+                        <option key={s} value={s}>
+                            {t(`leads.list.sorts.${s}`)}
+                        </option>
+                    ))}
+                </Select>
+            ))}
+        </>
     );
 }

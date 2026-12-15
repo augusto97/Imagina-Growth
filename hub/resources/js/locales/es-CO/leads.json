@@ -11,6 +11,7 @@
             "ajustes": "Ajustes"
         },
         "today": "Hoy: a quién escribirle",
+        "more": "Más acciones",
         "noName": "Sin nombre",
         "noService": "Sin servicio",
         "unassigned": "Sin asignar",
@@ -598,8 +599,10 @@
             "description": "Las personas en «{{stage}}» de {{pipeline}}: lo último que escribieron y un mensaje sugerido para cada una.",
             "descriptionShort": "Las personas de una etapa del embudo, una por una.",
             "back": "Volver a Leads",
-            "badLinkTitle": "No encontramos esa etapa",
-            "badLink": "Abre «Escribirles uno por uno» desde el menú de una columna del embudo.",
+            "badLinkTitle": "Elige una etapa",
+            "badLink": "Arriba, elige la etapa del embudo a cuyas personas quieres escribirles.",
+            "stage": "Etapa",
+            "pickStage": "Elige la etapa…",
             "emptyTitle": "Nadie en esta etapa por ahora",
             "emptyHelp": "Cuando haya leads abiertos aquí, aparecen para escribirles uno por uno."
         },

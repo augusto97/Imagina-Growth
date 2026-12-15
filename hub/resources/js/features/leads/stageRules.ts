@@ -124,6 +124,21 @@ export function stageOneByOnePath(workspaceId: string, pipelineId: string, stage
     return `/w/${workspaceId}/leads/uno-por-uno?${q.toString()}`;
 }
 
+/**
+ * Las etapas a las que se les puede escribir uno por uno, por embudo (0.59.0): solo las abiertas (ganado y perdido
+ * no). La página las ofrece en un selector para cambiar de etapa sin volver al embudo, o para elegir una si el enlace
+ * no traía ninguna.
+ */
+export function oneByOneStages(pipelines: { id: string; name: string; stages: { key: string; label: string; kind: 'open' | 'won' | 'lost' }[] }[]): {
+    id: string;
+    name: string;
+    stages: { key: string; label: string }[];
+}[] {
+    return pipelines
+        .map((p) => ({ id: p.id, name: p.name, stages: p.stages.filter((s) => s.kind === 'open').map((s) => ({ key: s.key, label: s.label })) }))
+        .filter((p) => p.stages.length > 0);
+}
+
 /** Lee `?embudo=lpl_…&etapa=…` de la página uno por uno; null si falta algo o no tiene la forma. */
 export function parseStageParams(params: URLSearchParams): { pipeline: string; stage: string } | null {
     const pipeline = params.get('embudo') ?? '';

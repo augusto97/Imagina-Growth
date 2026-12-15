@@ -1,4 +1,4 @@
-import { AlarmClock, CalendarCheck, CalendarClock, CalendarX, Check, ChevronDown, ExternalLink, Flame, ListTodo, MessageCircle, MessageCircleReply, Phone, Send, Snail, Sparkles } from 'lucide-react';
+import { AlarmClock, CalendarCheck, CalendarClock, CalendarX, Check, ChevronDown, ExternalLink, Flame, ListTodo, MessageCircle, MessageCircleReply, Phone, Plug, Send, Snail, Sparkles } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -172,10 +172,10 @@ function ItemCard({ item, autoSuggest, staleDays, showOwner }: { item: TodayItem
     const tel = telLink(item.contact?.phone);
 
     return (
-        <Card className="igr:p-4">
+        <Card className="igr:p-3.5">
             <div className="igr:flex igr:items-start igr:gap-3">
                 <IconTile icon={item.task?.kind === 'call' ? Phone : look.icon} tone={look.tone} className="igr:max-sm:hidden" />
-                <div className="igr:min-w-0 igr:flex-1 igr:space-y-3">
+                <div className="igr:min-w-0 igr:flex-1 igr:space-y-2.5">
                     <div>
                         <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-2 igr:gap-y-1">
                             <span className="igr:font-semibold">{name ?? t('today.noName')}</span>
@@ -193,7 +193,7 @@ function ItemCard({ item, autoSuggest, staleDays, showOwner }: { item: TodayItem
                                 ) : null}
                             </p>
                         ) : null}
-                        <p className="igr:mt-1.5 igr:text-body">
+                        <p className="igr:mt-1 igr:text-body">
                             <Reason item={item} staleDays={staleDays} />
                         </p>
                         <LastMessage message={item.last_message} />
@@ -206,9 +206,9 @@ function ItemCard({ item, autoSuggest, staleDays, showOwner }: { item: TodayItem
                                 {t('today.suggest')}
                             </Button>
                         ) : suggestion.isPending ? (
-                            <Skeleton className="igr:h-24 igr:rounded-lg" />
+                            <Skeleton className="igr:h-20 igr:rounded-lg" />
                         ) : (
-                            <div className="igr:space-y-2 igr:rounded-lg igr:bg-muted/50 igr:p-3">
+                            <div className="igr:space-y-1.5 igr:rounded-lg igr:bg-muted/50 igr:p-2.5">
                                 <div className="igr:flex igr:flex-wrap igr:items-center igr:justify-between igr:gap-2">
                                     <label htmlFor={messageId} className="igr:text-caption igr:font-medium igr:text-muted-foreground">
                                         {t('today.message')}
@@ -220,7 +220,7 @@ function ItemCard({ item, autoSuggest, staleDays, showOwner }: { item: TodayItem
                                         </Badge>
                                     ) : null}
                                 </div>
-                                <Textarea id={messageId} rows={3} maxLength={1000} value={text} onChange={(e) => setDraft(e.target.value)} className="igr:bg-card" />
+                                <Textarea id={messageId} rows={2} maxLength={1000} value={text} onChange={(e) => setDraft(e.target.value)} className="igr:max-h-48 igr:min-h-16 igr:bg-card igr:[field-sizing:content]" />
                                 <p className={cn('igr:text-caption', mode === 'none' || suggestion.isError ? 'igr:text-warning' : 'igr:text-muted-foreground')}>
                                     {suggestion.isError ? errorMessage(suggestion.error, t) : t(`today.reach.${mode ?? 'none'}`, { channel: t(`today.channels.${channel ?? 'none'}`) })}
                                     {mode === 'none' && suggestion.data?.reach.reason ? ` ${t(`today.noReach.${suggestion.data.reach.reason}`, { defaultValue: '' })}` : ''}
@@ -230,8 +230,17 @@ function ItemCard({ item, autoSuggest, staleDays, showOwner }: { item: TodayItem
                     ) : null}
 
                     <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2">
-                        {item.lead ? (
+                        {item.lead && mode === 'none' && suggestion.data?.reach.reason === 'no_account' ? (
+                            // Sin WhatsApp ni correo conectados no hay «Enviar» apagado: lleva a conectarlos.
+                            <Button asChild size="sm">
+                                <Link to={`/w/${workspace.id}/conexiones`}>
+                                    <Plug aria-hidden />
+                                    {t('today.connect')}
+                                </Link>
+                            </Button>
+                        ) : item.lead ? (
                             <Button
+                                size="sm"
                                 className="igr:max-sm:w-full"
                                 disabled={!canSend(text, mode) || send.isPending}
                                 loading={send.isPending}

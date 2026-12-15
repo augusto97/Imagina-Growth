@@ -21,6 +21,7 @@
         "title": "Campañas",
         "description": "Envíos puntuales a un grupo de clientes: eliges a quién, qué les dices y cuándo; ves el costo antes de aprobar y, después, lo que vendió.",
         "new": "Nueva campaña",
+        "more": "Más acciones",
         "newHelp": "Ponle un nombre. Después eliges a quién le escribes, qué les dices y cuándo, y la revisas antes de aprobarla.",
         "createAndContinue": "Crear y continuar",
         "empty": {

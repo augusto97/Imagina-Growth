@@ -680,6 +680,7 @@
             "descriptionStore": "Cada persona que te compró o te dejó sus datos: cuánto te ha comprado, en qué grupo está y por dónde puedes escribirle.",
             "descriptionServices": "Cada uno de tus {{many}}: en qué va su proceso, su próxima cita y por dónde puedes escribirle.",
             "import": "Importar contactos",
+            "more": "Más acciones",
             "filters": "Filtros",
             "quickLabel": "Filtros rápidos",
             "removeFilter": "Quitar el filtro {{name}}",

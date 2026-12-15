@@ -7,8 +7,10 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Chip, ChipGroup } from '@/components/ui/chip';
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { Input, Select } from '@/components/ui/input';
 import { EmptyState, ErrorState, PageHeader } from '@/components/ui/misc';
+import { MoreMenu } from '@/components/ui/more-menu';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useDebounced } from '@/hooks/useDebounced';
 import { PHONE_QUERY, useMedia } from '@/hooks/useMedia';
@@ -183,19 +185,24 @@ export function ContactsPage() {
                 actions={
                     can.edit || can.relationship || canAddPerson ? (
                         <>
-                            {can.relationship ? (
-                                <Button variant="outline" onClick={() => setRelationshipDialog('numbers')} aria-haspopup="dialog">
-                                    <Phone />
-                                    {t('contacts.relationship.bulk.openNumbers')}
-                                </Button>
-                            ) : null}
-                            {can.edit ? (
-                                <Button variant="outline" asChild>
-                                    <Link to={`/w/${workspace.id}/contactos/importar`}>
-                                        <FileUp />
-                                        {t('contacts.list.import')}
-                                    </Link>
-                                </Button>
+                            {/* Una acción principal y las demás en «Más» (0.59.0). */}
+                            {can.relationship || can.edit ? (
+                                <MoreMenu label={t('contacts.list.more')}>
+                                    {can.edit ? (
+                                        <DropdownMenuItem asChild>
+                                            <Link to={`/w/${workspace.id}/contactos/importar`}>
+                                                <FileUp />
+                                                {t('contacts.list.import')}
+                                            </Link>
+                                        </DropdownMenuItem>
+                                    ) : null}
+                                    {can.relationship ? (
+                                        <DropdownMenuItem onSelect={() => setRelationshipDialog('numbers')}>
+                                            <Phone />
+                                            {t('contacts.relationship.bulk.openNumbers')}
+                                        </DropdownMenuItem>
+                                    ) : null}
+                                </MoreMenu>
                             ) : null}
                             {canAddPerson ? (
                                 <Button onClick={() => setAdding(true)} aria-haspopup="dialog">

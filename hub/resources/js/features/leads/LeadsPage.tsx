@@ -4,9 +4,11 @@ import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { Input, Select } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { PageHeader } from '@/components/ui/misc';
+import { MoreMenu } from '@/components/ui/more-menu';
 import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { PHONE_QUERY, useMedia } from '@/hooks/useMedia';
@@ -16,7 +18,7 @@ import { Board } from './Board';
 import { ChatLeadReviewNotice } from './ChatLeadReview';
 import { KpisTab } from './KpisTab';
 import { LeadDrawer } from './LeadDrawer';
-import { LeadList } from './LeadList';
+import { LeadList, ListFilters } from './LeadList';
 import { activeLeadFilters, leadSearchTerm } from './logic';
 import { QualificationTab } from './QualificationTab';
 import { SettingsTab } from './SettingsTab';
@@ -63,6 +65,13 @@ export function LeadsPage() {
         service: params.get('service') ?? '',
         q: params.get('q') ?? '',
     };
+    const listFilters: LeadFilters = {
+        ...filters,
+        stage: params.get('stage') ?? '',
+        status: (params.get('status') ?? '') as LeadFilters['status'],
+        sort: (params.get('sort') ?? 'recent') as LeadFilters['sort'],
+        page: Number(params.get('page') ?? 1),
+    };
 
     return (
         <>
@@ -71,21 +80,23 @@ export function LeadsPage() {
                 description={t('leads.description')}
                 actions={
                     <>
-                        <Button variant="outline" asChild>
-                            <Link to={`/w/${workspace.id}/hoy`}>
-                                <ListTodo aria-hidden />
-                                {t('leads.today')}
-                            </Link>
-                        </Button>
-                        {/* Tableros (0.43.0): las columnas que arma cada asesor, aparte del embudo. */}
-                        {canBoards ? (
-                            <Button variant="outline" asChild>
-                                <Link to={`/w/${workspace.id}/tableros`}>
-                                    <SquareKanban aria-hidden />
-                                    {t('nav.boards')}
+                        {/* Una acción principal y las demás en «Más» (0.59.0). Tableros (0.43.0): las columnas que arma cada asesor. */}
+                        <MoreMenu label={t('leads.more')}>
+                            <DropdownMenuItem asChild>
+                                <Link to={`/w/${workspace.id}/hoy`}>
+                                    <ListTodo aria-hidden />
+                                    {t('leads.today')}
                                 </Link>
-                            </Button>
-                        ) : null}
+                            </DropdownMenuItem>
+                            {canBoards ? (
+                                <DropdownMenuItem asChild>
+                                    <Link to={`/w/${workspace.id}/tableros`}>
+                                        <SquareKanban aria-hidden />
+                                        {t('nav.boards')}
+                                    </Link>
+                                </DropdownMenuItem>
+                            ) : null}
+                        </MoreMenu>
                         <Button onClick={() => setNewLead(true)} aria-haspopup="dialog">
                             <Plus aria-hidden />
                             {t('contacts.manual.lead.open')}
@@ -108,7 +119,15 @@ export function LeadsPage() {
                         </TabsTrigger>
                     ))}
                 </TabsList>
-                {tab === 'tablero' || tab === 'lista' || tab === 'indicadores' ? <FilterBar filters={filters} onChange={set} compact={tab === 'indicadores'} /> : null}
+                {tab === 'tablero' || tab === 'lista' || tab === 'indicadores' ? (
+                    <FilterBar
+                        filters={filters}
+                        onChange={set}
+                        compact={tab === 'indicadores'}
+                        extra={tab === 'lista' ? (stacked) => <ListFilters filters={listFilters} onChange={set} stacked={stacked} /> : undefined}
+                        extraCount={tab === 'lista' ? (['stage', 'status'] as const).filter((k) => (listFilters[k] ?? '') !== '').length : 0}
+                    />
+                ) : null}
                 <TabsContent value="tablero" className="igr:mt-3">
                     <Board
                         filters={filters}
@@ -124,17 +143,7 @@ export function LeadsPage() {
                     />
                 </TabsContent>
                 <TabsContent value="lista" className="igr:mt-3">
-                    <LeadList
-                        filters={{
-                            ...filters,
-                            stage: params.get('stage') ?? '',
-                            status: (params.get('status') ?? '') as LeadFilters['status'],
-                            sort: (params.get('sort') ?? 'recent') as LeadFilters['sort'],
-                            page: Number(params.get('page') ?? 1),
-                        }}
-                        onOpen={(id) => set('lead', id)}
-                        onChange={set}
-                    />
+                    <LeadList filters={listFilters} onOpen={(id) => set('lead', id)} onChange={set} />
                 </TabsContent>
                 <TabsContent value="indicadores" className="igr:mt-3">
                     <KpisTab pipeline={filters.pipeline ?? ''} />
@@ -160,7 +169,24 @@ export function LeadsPage() {
     );
 }
 
-function FilterBar({ filters, onChange, compact }: { filters: LeadFilters; onChange: (key: string, value: string | null) => void; compact: boolean }) {
+/**
+ * Búsqueda y filtros (0.59.0): la búsqueda y el botón «Filtros» siempre a la vista; vendedor, temperatura, fuente y
+ * servicio van en la hoja. `extra` son los filtros propios de la pestaña (los de la lista): en fila en el escritorio y
+ * dentro de la hoja en el celular, contados en el botón con `extraCount`.
+ */
+function FilterBar({
+    filters,
+    onChange,
+    compact,
+    extra,
+    extraCount = 0,
+}: {
+    filters: LeadFilters;
+    onChange: (key: string, value: string | null) => void;
+    compact: boolean;
+    extra?: (stacked: boolean) => ReactNode;
+    extraCount?: number;
+}) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const phone = useMedia(PHONE_QUERY);
@@ -175,54 +201,48 @@ function FilterBar({ filters, onChange, compact }: { filters: LeadFilters; onCha
             </div>
         );
     }
-    const count = activeLeadFilters(filters);
+    const count = activeLeadFilters(filters, phone) + (phone ? extraCount : 0);
 
     return (
         <div className="igr:mt-4 igr:flex igr:flex-wrap igr:items-center igr:gap-2" role="search" aria-label={t('leads.filters.label')}>
             <LeadSearch value={filters.q ?? ''} onSearch={(q) => onChange('q', q)} />
-            {phone ? (
-                <>
-                    <Button variant="outline" onClick={() => setSheet(true)} aria-haspopup="dialog">
-                        <SlidersHorizontal aria-hidden />
-                        {t('leads.filters.open')}
+            {!phone && pipelines.length > 1 ? <PipelineField filters={filters} onChange={onChange} pipelines={pipelines} /> : null}
+            <Button variant="outline" onClick={() => setSheet(true)} aria-haspopup="dialog">
+                <SlidersHorizontal aria-hidden />
+                {t('leads.filters.open')}
+                {count > 0 ? (
+                    <Badge variant="brand" className="igr:tabular-nums">
+                        {count}
+                    </Badge>
+                ) : null}
+            </Button>
+            <Sheet open={sheet} onOpenChange={setSheet}>
+                <SheetContent side={phone ? 'bottom' : 'right'}>
+                    <SheetHeader>
+                        <SheetTitle>{t('leads.filters.title')}</SheetTitle>
+                        <SheetDescription>{t('leads.filters.help')}</SheetDescription>
+                    </SheetHeader>
+                    <SheetBody className="igr:space-y-3">
+                        {phone && pipelines.length > 1 ? <PipelineField filters={filters} onChange={onChange} pipelines={pipelines} stacked /> : null}
+                        <FilterFields filters={filters} onChange={onChange} stacked />
+                        {phone ? extra?.(true) : null}
+                    </SheetBody>
+                    <SheetFooter>
                         {count > 0 ? (
-                            <Badge variant="brand" className="igr:tabular-nums">
-                                {count}
-                            </Badge>
+                            <Button
+                                variant="ghost"
+                                onClick={() => {
+                                    for (const key of [...(phone ? ['pipeline', 'stage', 'status'] : []), 'owner', 'temperature', 'source', 'service']) onChange(key, null);
+                                }}
+                            >
+                                {t('leads.filters.clear')}
+                            </Button>
                         ) : null}
-                    </Button>
-                    <Sheet open={sheet} onOpenChange={setSheet}>
-                        <SheetContent side="bottom">
-                            <SheetHeader>
-                                <SheetTitle>{t('leads.filters.title')}</SheetTitle>
-                                <SheetDescription>{t('leads.filters.help')}</SheetDescription>
-                            </SheetHeader>
-                            <SheetBody className="igr:space-y-3">
-                                {pipelines.length > 1 ? <PipelineField filters={filters} onChange={onChange} pipelines={pipelines} stacked /> : null}
-                                <FilterFields filters={filters} onChange={onChange} stacked />
-                            </SheetBody>
-                            <SheetFooter>
-                                {count > 0 ? (
-                                    <Button
-                                        variant="ghost"
-                                        onClick={() => {
-                                            for (const key of ['pipeline', 'owner', 'temperature', 'source', 'service']) onChange(key, null);
-                                        }}
-                                    >
-                                        {t('leads.filters.clear')}
-                                    </Button>
-                                ) : null}
-                                <Button onClick={() => setSheet(false)}>{t('leads.filters.done')}</Button>
-                            </SheetFooter>
-                        </SheetContent>
-                    </Sheet>
-                </>
-            ) : (
-                <>
-                    {pipelines.length > 1 ? <PipelineField filters={filters} onChange={onChange} pipelines={pipelines} /> : null}
-                    <FilterFields filters={filters} onChange={onChange} />
-                </>
-            )}
+                        <Button onClick={() => setSheet(false)}>{t('leads.filters.done')}</Button>
+                    </SheetFooter>
+                </SheetContent>
+            </Sheet>
+            {phone ? null : extra?.(false)}
         </div>
     );
 }
@@ -238,7 +258,7 @@ function LeadSearch({ value, onSearch }: { value: string; onSearch: (q: string) 
     const timer = useRef<number | undefined>(undefined);
     useEffect(() => () => window.clearTimeout(timer.current), []);
     return (
-        <div className="igr:relative igr:min-w-0 igr:flex-1 igr:basis-56 igr:sm:max-w-xs">
+        <div className="igr:relative igr:min-w-0 igr:flex-1 igr:basis-56 igr:sm:max-w-64">
             <Search className="igr:pointer-events-none igr:absolute igr:top-2 igr:left-2.5 igr:size-4 igr:text-muted-foreground" aria-hidden />
             <Input
                 type="search"
@@ -276,7 +296,7 @@ function PipelineField({
     return (
         <label className={stacked ? 'igr:block igr:space-y-1' : undefined}>
             <span className={stacked ? 'igr:text-support igr:font-medium' : 'igr:sr-only'}>{t('leads.filters.pipeline')}</span>
-            <Select className={stacked ? 'igr:w-full' : 'igr:h-8 igr:w-full igr:sm:w-52'} value={filters.pipeline ?? ''} onChange={(e) => onChange('pipeline', e.target.value)}>
+            <Select className={stacked ? 'igr:w-full' : 'igr:h-8 igr:w-full igr:sm:w-44'} value={filters.pipeline ?? ''} onChange={(e) => onChange('pipeline', e.target.value)}>
                 {pipelines.map((p) => (
                     <option key={p.id} value={p.is_default ? '' : p.id}>
                         {p.name}
@@ -305,7 +325,7 @@ function FilterFields({ filters, onChange, stacked = false }: { filters: LeadFil
     const { workspace } = useWorkspace();
     const seeAll = useCan('viewAllContacts');
     const team = useTeam(workspace.id);
-    const field = stacked ? 'igr:w-full' : 'igr:h-8 igr:w-full igr:sm:w-52';
+    const field = stacked ? 'igr:w-full' : 'igr:h-8 igr:w-full igr:sm:w-40';
     const prefix = stacked ? 'lead-sheet' : 'lead-filter';
 
     return (

@@ -9,7 +9,6 @@ import { useContactAbilities } from '../abilities';
 import type { ContactProfile, ContactServices, Touch } from '../api';
 import { touchDetail } from '../labels';
 import { Skeleton } from '@/components/ui/skeleton';
-import { StatCard, StatCardSkeleton, StatGrid } from '@/components/ui/stat-card';
 
 /** La gráfica mensual (Recharts) llega en su propio chunk; mientras, un esqueleto de su alto (docs/rendimiento.md §7.1, 3). */
 const MonthlyChart = lazy(async () => ({ default: (await import('./MonthlyChart')).MonthlyChart }));
@@ -53,18 +52,19 @@ export function SummaryTab({ profile, servicesOnly = false, services }: { profil
         const money = (v: string | null | undefined) => formatMoney(v ?? '0', services?.currency ?? workspace.currency, locale);
         return (
             <div className="igr:space-y-4">
-                <StatGrid className="igr:lg:grid-cols-2 igr:xl:grid-cols-4">
-                    {totals === undefined ? (
-                        [0, 1, 2, 3].map((i) => <StatCardSkeleton key={i} />)
-                    ) : (
-                        <>
-                            <StatCard label={t('contacts.services.kpi.won')} value={money(totals.won_value)} help={t('contacts.services.kpi.wonHelp')} />
-                            <StatCard label={t('contacts.services.kpi.attended')} value={formatNumber(totals.appointments_completed, locale)} />
-                            <StatCard label={t('contacts.services.kpi.noShow')} value={formatNumber(totals.appointments_no_show, locale)} better="down" />
-                            <StatCard label={t('contacts.services.kpi.quotes')} value={formatNumber(totals.quotes, locale)} />
-                        </>
-                    )}
-                </StatGrid>
+                {/* Una franja de cifras como la de la tienda (0.59.0): cuatro tarjetas grandes con ceros ocupaban media pantalla. */}
+                {totals === undefined ? (
+                    <Skeleton className="igr:h-14 igr:rounded-lg" />
+                ) : (
+                    <dl className="igr:grid igr:grid-cols-2 igr:gap-px igr:overflow-hidden igr:rounded-lg igr:border igr:bg-border igr:sm:grid-cols-4">
+                        <Stat label={t('contacts.services.kpi.won')} title={t('contacts.services.kpi.wonHelp')}>
+                            {money(totals.won_value)}
+                        </Stat>
+                        <Stat label={t('contacts.services.kpi.attended')}>{formatNumber(totals.appointments_completed, locale)}</Stat>
+                        <Stat label={t('contacts.services.kpi.noShow')}>{formatNumber(totals.appointments_no_show, locale)}</Stat>
+                        <Stat label={t('contacts.services.kpi.quotes')}>{formatNumber(totals.quotes, locale)}</Stat>
+                    </dl>
+                )}
                 {origin}
             </div>
         );
@@ -92,9 +92,9 @@ export function SummaryTab({ profile, servicesOnly = false, services }: { profil
     );
 }
 
-function Stat({ label, hint, children }: { label: string; hint?: string | undefined; children: ReactNode }) {
+function Stat({ label, hint, title, children }: { label: string; hint?: string | undefined; title?: string; children: ReactNode }) {
     return (
-        <div className="igr:bg-card igr:px-3 igr:py-2.5">
+        <div className="igr:bg-card igr:px-3 igr:py-2.5" title={title}>
             <dt className="igr:text-xs igr:text-muted-foreground">{label}</dt>
             <dd className="igr:mt-0.5 igr:text-sm igr:font-semibold igr:tabular-nums">
                 {children}

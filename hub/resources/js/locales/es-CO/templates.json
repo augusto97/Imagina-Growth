@@ -3,6 +3,7 @@
         "title": "Plantillas",
         "description": "Los correos, WhatsApp y SMS que usan tus automatizaciones y campañas. Las de WhatsApp las aprueba Meta antes de poder enviarlas.",
         "new": "Nueva plantilla",
+        "more": "Más acciones",
         "newTitle": "Nueva plantilla de {{channel}}",
         "newHelp": "Ponle un nombre que la distinga en las automatizaciones y las campañas. Luego la diseñas en el editor.",
         "create": "Crear y abrir",

@@ -7,7 +7,9 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input, Select, Textarea } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu';
 import { DescriptionList, ErrorState } from '@/components/ui/misc';
+import { MoreMenu } from '@/components/ui/more-menu';
 import { Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
@@ -27,7 +29,7 @@ import { QualificationCard } from './QualificationCard';
 import { TasksCard } from './TasksCard';
 import { moveNeeds, temperatureTone } from './logic';
 import { MoveDialog } from './MoveDialog';
-import { NotLeadMenu } from './NotLeadMenu';
+import { NotLeadItems } from './NotLeadMenu';
 import type { Activity, LeadDetail, ScoreReason, Stage } from './types';
 
 /**
@@ -156,21 +158,20 @@ function Detail({ lead, onClose }: { lead: LeadDetail; onClose: () => void }) {
                             </Link>
                         </Button>
                     ) : null}
-                    {open && lost ? (
-                        <Button size="sm" variant="ghost" onClick={() => ask(lost)} disabled={move.isPending}>
-                            <CircleX />
-                            {t('leads.drawer.markLost')}
-                        </Button>
-                    ) : null}
                     {open ? (
-                        <NotLeadMenu
-                            variant="ghost"
-                            align="start"
-                            label={t('leads.notLead.drawer')}
-                            loading={review.notALead.isPending}
-                            onPick={(relationship) => notALead(relationship)}
-                            onOnlyThis={() => notALead(null)}
-                        />
+                        // «No continuó» y «No es un lead» en «Más»: las acciones caben en una línea (0.59.0).
+                        <MoreMenu label={t('leads.more')} align="start" size="sm">
+                            {lost ? (
+                                <>
+                                    <DropdownMenuItem onSelect={() => ask(lost)} disabled={move.isPending}>
+                                        <CircleX />
+                                        {t('leads.drawer.markLost')}
+                                    </DropdownMenuItem>
+                                    <DropdownMenuSeparator />
+                                </>
+                            ) : null}
+                            <NotLeadItems onPick={(relationship) => notALead(relationship)} onOnlyThis={() => notALead(null)} />
+                        </MoreMenu>
                     ) : null}
                 </div>
 

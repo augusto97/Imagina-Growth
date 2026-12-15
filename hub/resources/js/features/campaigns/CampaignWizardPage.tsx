@@ -379,12 +379,18 @@ function AudienceStep({ campaign, options, saving, canManage, onSave }: StepProp
         <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2 igr:text-support">
             <input id={id} type="checkbox" checked={value !== null} onChange={(e) => set(e.target.checked ? 7 : null)} disabled={!canManage} />
             <label htmlFor={id}>{label}</label>
-            {value !== null ? (
-                <>
-                    <Input type="number" min={1} max={730} value={value} onChange={(e) => set(Math.max(1, Number(e.target.value) || 1))} className="igr:w-20" aria-label={t('campaigns.audience.days')} disabled={!canManage} />
-                    <span className="igr:text-muted-foreground">{t('campaigns.audience.days')}</span>
-                </>
-            ) : null}
+            {/* El número siempre a la vista (apagado sin marcar): la frase no queda cortada en «en los últimos». */}
+            <Input
+                type="number"
+                min={1}
+                max={730}
+                value={value ?? 7}
+                onChange={(e) => set(Math.max(1, Number(e.target.value) || 1))}
+                className="igr:h-8 igr:w-16"
+                aria-label={t('campaigns.audience.days')}
+                disabled={!canManage || value === null}
+            />
+            <span className="igr:text-muted-foreground">{t('campaigns.audience.days')}</span>
         </div>
     );
 

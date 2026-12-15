@@ -6,9 +6,11 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { EmptyState, ErrorState, FieldError, PageHeader } from '@/components/ui/misc';
+import { MoreMenu } from '@/components/ui/more-menu';
 import { Skeleton } from '@/components/ui/skeleton';
 import { StatCard, StatGrid } from '@/components/ui/stat-card';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
@@ -52,13 +54,15 @@ export function CampaignsPage() {
                 description={t('campaigns.description')}
                 actions={
                     <>
+                        <MoreMenu label={t('campaigns.more')}>
+                            <DropdownMenuItem asChild>
+                                <Link to={`/w/${workspace.id}/campanas/calendario`}>
+                                    <CalendarHeart className="igr:size-4" />
+                                    {t('campaigns.moments.short')}
+                                </Link>
+                            </DropdownMenuItem>
+                        </MoreMenu>
                         {canManage ? <CreateWithAiButton kind="campaign" /> : null}
-                        <Button asChild variant="outline">
-                            <Link to={`/w/${workspace.id}/campanas/calendario`}>
-                                <CalendarHeart />
-                                {t('campaigns.moments.short')}
-                            </Link>
-                        </Button>
                         {canManage ? (
                             <Button onClick={() => setCreating(true)}>
                                 <Plus />

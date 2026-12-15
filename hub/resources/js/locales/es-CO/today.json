@@ -36,6 +36,7 @@
             "stale_other": "Lleva {{count}} días en «{{stage}}» sin moverse."
         },
         "suggest": "Sugerir mensaje",
+        "connect": "Conectar WhatsApp o correo",
         "message": "Mensaje para el cliente",
         "byAi": "Sugerido con IA",
         "noAi": "Sin IA",
