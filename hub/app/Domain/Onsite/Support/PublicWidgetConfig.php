@@ -151,7 +151,7 @@ final class PublicWidgetConfig
         if ($widget->kind === 'wa_widget') {
             $wa = (array) (WidgetSchema::variants($widget)[0]['content']['wa'] ?? []);
             $entry['wa'] = ['number' => (string) ($wa['number'] ?? ''), 'text' => (string) ($wa['text'] ?? ''), 'position' => (string) ($variants[0]['design']['position'] ?? 'right')]
-                + self::waContext($workspace, $wa) + ['call' => self::waCall($workspace, $wa)];
+                + self::waContext($workspace, $wa, (array) (WidgetSchema::variants($widget)[0]['design'] ?? [])) + ['call' => self::waCall($workspace, $wa)];
         }
 
         return $entry;
@@ -184,18 +184,23 @@ final class PublicWidgetConfig
      * - `product`: con el texto de la ficha encendido, el texto con `{producto}` y `{url}`, que el navegador llena con el
      *   producto de `igrPage`.
      *
+     * Desde la 0.59.0, con «Otro color» (`color = custom`), el fondo y el ícono que se eligieron en el diseño
+     * (`LauncherStyle::customColors`); como los calcula el hub, también los pinta un plugin anterior.
+     *
      * @param  array<string, mixed>  $wa
+     * @param  array<string, mixed>  $design  el diseño del botón (para «Otro color»)
      * @return array{bg: string, fg: string, hours: array<string, mixed>|null, product: string|null}
      */
-    public static function waContext(Workspace $workspace, array $wa): array
+    public static function waContext(Workspace $workspace, array $wa, array $design = []): array
     {
         $extras = WidgetSchema::waExtras();
-        $bg = ($wa['color'] ?? '') === 'brand' ? BrandKit::colorOrFallback($workspace) : BrandKit::WHATSAPP_GREEN;
+        $custom = ($wa['color'] ?? '') === 'custom' ? LauncherStyle::customColors($design) : null;
+        $bg = $custom['bg'] ?? (($wa['color'] ?? '') === 'brand' ? BrandKit::colorOrFallback($workspace) : BrandKit::WHATSAPP_GREEN);
         $text = fn (string $key): string => trim((string) ($wa[$key] ?? '')) !== '' ? trim((string) $wa[$key]) : (string) $extras[$key];
 
         return [
             'bg' => $bg,
-            'fg' => ReadableColor::on($bg, '#FFFFFF'),
+            'fg' => $custom['fg'] ?? ReadableColor::on($bg, '#FFFFFF'),
             'hours' => (bool) ($wa['greeting'] ?? false) ? self::waHours($workspace, $text('open_text'), $text('closed_text')) : null,
             'product' => (bool) ($wa['product'] ?? false) ? $text('product_text') : null,
         ];
@@ -291,7 +296,8 @@ final class PublicWidgetConfig
                 'mode' => (string) $extras['mode'], 'launcher' => (string) $extras['launcher'],
                 'avatar' => is_string($extras['avatar_url']) && $extras['avatar_url'] !== '' ? $extras['avatar_url'] : null,
                 'offset_bottom' => (int) $extras['offset_bottom'], 'offset_side' => (int) $extras['offset_side'],
-            ];
+                // 0.59.0 (plugin 0.1.21, chat-web.md §8): solo lo que cambia respecto a lo de fábrica.
+            ] + LauncherStyle::publish('web_chat', $design, $color);
         }
         $theme = (array) ($design['theme'] ?? []);
         $position = (string) ($design['position'] ?? '');
@@ -311,7 +317,9 @@ final class PublicWidgetConfig
             'accent_text' => ReadableColor::on($accent, (string) ($theme['accent_text'] ?? '#FFFFFF')),
             'image' => $design['image_url'] ?? null,
             'image_layout' => (string) ($design['layout'] ?? 'text_only'),
-        ] + (($vars = WidgetSchema::styleVars(is_string($design['style'] ?? null) ? $design['style'] : null)) !== [] ? ['vars' => $vars] : []);
+        ] + (($vars = WidgetSchema::styleVars(is_string($design['style'] ?? null) ? $design['style'] : null)) !== [] ? ['vars' => $vars] : [])
+            // El botón de WhatsApp (0.59.0, plugin 0.1.21): solo lo que cambia respecto a lo de fábrica.
+            + ($widget->kind === 'wa_widget' ? LauncherStyle::publish('wa_widget', $design) : []);
     }
 
     /**
@@ -319,7 +327,9 @@ final class PublicWidgetConfig
      * WhatsApp» (si el widget lo ofrece y hay número), la política de privacidad y las casillas vigentes de correo y
      * WhatsApp (`{label, version}`, como las demás casillas) para «Déjanos tu WhatsApp o correo».
      *
-     * @return array{agent_name: string, whatsapp_number: string|null, privacy_url: string|null, consent: array{email: array{label: string, version: string}|null, whatsapp: array{label: string, version: string}|null}}
+     * Desde la 0.59.0, `hours` (con «En línea según el horario») y el nombre del agente que se escribió en el chat.
+     *
+     * @return array{agent_name: string, whatsapp_number: string|null, whatsapp_call: string|null, privacy_url: string|null, consent: array<string, array{label: string, version: string}|null>, hours?: array<string, mixed>|null}
      */
     public function chat(Workspace $workspace, OnsiteWidget $widget): array
     {
@@ -331,15 +341,35 @@ final class PublicWidgetConfig
         }
         $privacy = $workspace->getAttribute('privacy_policy_url');
 
+        $content = WidgetSchema::variants($widget)[0]['content'];
+        $name = trim((string) ($content['agent_name'] ?? ''));
+
         return [
-            'agent_name' => WebChat::agentName($workspace),
+            // 0.59.0: el nombre que se escribió en el chat manda sobre el del agente con IA (y lo ve también un plugin anterior).
+            'agent_name' => $name !== '' ? $name : WebChat::agentName($workspace),
             'whatsapp_number' => $whatsapp = $this->chatWhatsApp($widget, $workspace),
             // «Llamar por WhatsApp» (0.36.0, plugin 0.1.13): el hub decide; el chat solo pinta el enlace.
             'whatsapp_call' => $whatsapp !== null && (bool) (WidgetSchema::variants($widget)[0]['content']['whatsapp_call'] ?? false)
                 ? CallingAccount::callLink($workspace, $whatsapp) : null,
             'privacy_url' => is_string($privacy) && preg_match('#^https?://#i', $privacy) === 1 ? $privacy : null,
             'consent' => $consent,
-        ];
+        ] + ((bool) ($content['status_hours'] ?? false) ? ['hours' => self::chatHours($workspace, $content)] : []);
+    }
+
+    /**
+     * El estado de la cabecera según el horario del negocio (0.59.0, plugin 0.1.21): el mismo horario que el saludo del
+     * botón de WhatsApp (`waHours`), con el subtítulo como texto de abierto y «Te respondemos {cuando}» (o el que se
+     * escribió) fuera del horario. El navegador decide en la hora del negocio; sin horario, null (siempre en línea).
+     *
+     * @param  array<string, mixed>  $content
+     * @return array<string, mixed>|null
+     */
+    private static function chatHours(Workspace $workspace, array $content): ?array
+    {
+        $open = trim((string) ($content['subtitle'] ?? ''));
+        $closed = trim((string) ($content['offline_text'] ?? ''));
+
+        return self::waHours($workspace, $open !== '' ? $open : __('Respondemos al instante'), $closed !== '' ? $closed : WidgetSchema::waExtras()['closed_text']);
     }
 
     /** El WhatsApp del negocio para el botón del chat, si el widget lo ofrece y hay número (WhatsAppNumber). */

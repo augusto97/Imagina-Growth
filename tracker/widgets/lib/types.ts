@@ -63,6 +63,17 @@ export interface Content {
     /** Sonido suave con cada respuesta (el visitante lo puede silenciar). */
     sound?: boolean;
     /**
+     * Chat de la web (0.59.0): el nombre del agente en el chat (manda sobre el del agente con IA) y los textos de las
+     * tarjetas de WhatsApp, del contacto y de la calificación; sin la llave, los de fábrica.
+     */
+    agent_name?: string;
+    whatsapp_title?: string;
+    whatsapp_body?: string;
+    contact_title?: string;
+    contact_body?: string;
+    rating_title?: string;
+    rating_body?: string;
+    /**
      * Conversión en la tienda (0.55.0). `store_bar`: el modo, el texto (`{faltan}`, `{minimo}`, `{tiempo}`) y el de
      * «listo» (`{dia}`), el monto del envío gratis, la hora de corte y los días de despacho (1 = lunes … 7 = domingo).
      */
@@ -98,10 +109,34 @@ export interface Design {
     color?: string;
     /** Chat de la web (0.26.0): tema del panel, forma del botón, foto del agente (https) y separación del borde en px. */
     mode?: 'light' | 'dark' | 'auto';
-    launcher?: 'icon' | 'label';
+    /** `rounded` (0.59.0): cuadrado redondeado con el ícono. En el botón de WhatsApp, `icon` o `rounded` lo dejan sin texto. */
+    launcher?: 'icon' | 'label' | 'rounded';
     avatar?: string | null;
     offset_bottom?: number;
     offset_side?: number;
+    /**
+     * A la medida (0.59.0, plugin 0.1.21, `LauncherStyle` en el hub): solo llega lo que cambia respecto a lo de fábrica.
+     * `icon`: el trazo del ícono del chat; `launcher_image`: una imagen https en el botón; `animation`: llamar la
+     * atención tres veces a los `delay` segundos; `appear` y `auto_open` (solo el chat, solo en el computador y una vez
+     * por sesión): a los N segundos (`time`) o al bajar el N % de la página (`scroll`); `mobile_position`: el lado en el
+     * celular; `badge: false`: sin el contador de no leídos; `header_always`: la cabecera de color también en la
+     * conversación. Lo visual va en `vars` (`--bs`, `--br`, `--lb`, `--lf`, `--sh`, `--obm`, `--osm`, `--pw`, `--ph`,
+     * `--pr`, `--ff`, `--hb`, `--hf`, `--vb`, `--vf`, `--ab`, `--af`, y en el de WhatsApp `--ob` y `--os`).
+     */
+    icon?: string;
+    launcher_image?: string;
+    animation?: { kind?: string; delay?: number };
+    appear?: Rule;
+    auto_open?: Rule;
+    mobile_position?: 'left' | 'right';
+    badge?: boolean;
+    header_always?: boolean;
+}
+
+/** Cuándo aparece o se abre (0.59.0): a los `value` segundos o al bajar el `value` % de la página. */
+export interface Rule {
+    mode?: 'time' | 'scroll';
+    value?: number;
 }
 
 export interface Variant {
@@ -177,6 +212,8 @@ export interface ChatCfg {
     privacy_url?: string | null;
     /** Texto legal vigente de cada canal: `{email: {label, version}, whatsapp: {…}}` (o la lista de siempre). */
     consent?: Record<string, { label?: string; version?: string } | null> | ConsentText[];
+    /** 0.59.0: con «En línea según el horario», el horario del negocio (`open` es el subtítulo; `closed`, fuera de horario). */
+    hours?: WaHours | null;
 }
 
 /** Widget ya resuelto: variante elegida y contenido combinado. */

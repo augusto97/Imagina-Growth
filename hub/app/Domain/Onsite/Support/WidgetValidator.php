@@ -342,7 +342,8 @@ final class WidgetValidator
                 'avatar_url' => is_string($avatar) && preg_match('#^https://#i', $avatar) === 1 ? mb_substr($avatar, 0, 1000) : null,
                 'offset_bottom' => $offset($d['offset_bottom'] ?? null),
                 'offset_side' => $offset($d['offset_side'] ?? null),
-            ];
+                // 0.59.0 (chat-web.md §8): el botón, la ventana, la fuente, los colores y cuándo aparece o se abre.
+            ] + LauncherStyle::clean('web_chat', $d, $this->error(...));
         }
         $positions = WidgetSchema::POSITIONS[$kind] ?? WidgetSchema::POSITIONS['popup'];
         $theme = is_array($d['theme'] ?? null) ? $d['theme'] : [];
@@ -368,7 +369,9 @@ final class WidgetValidator
             // 0.34.0 (W11): el estilo solo en los tipos que lo usan; el clásico no se guarda.
             'style' => in_array($kind, WidgetSchema::STYLE_KINDS, true) && in_array($d['style'] ?? null, WidgetSchema::STYLES, true) && $d['style'] !== 'classic' ? $d['style'] : null,
             'theme' => $colors,
-        ], fn ($v) => $v !== null);
+        ], fn ($v) => $v !== null)
+            // El botón de WhatsApp (0.59.0): forma, tamaño, colores, sombra, animación, separación y cuándo aparece.
+            + ($kind === 'wa_widget' ? array_filter(LauncherStyle::clean('wa_widget', $d, $this->error(...)), fn ($v) => $v !== null) : []);
     }
 
     /**
@@ -438,7 +441,7 @@ final class WidgetValidator
             // falta en uno guardado antes queda apagado; un texto vacío vuelve al de fábrica.
             $extras = WidgetSchema::waExtras();
             $out['wa'] = ['number' => mb_substr($number, 0, 20), 'text' => $this->text($wa['text'] ?? '', 300),
-                'color' => ($wa['color'] ?? '') === 'brand' ? 'brand' : 'whatsapp',
+                'color' => in_array($wa['color'] ?? '', ['brand', 'custom'], true) ? $wa['color'] : 'whatsapp',
                 'greeting' => (bool) ($wa['greeting'] ?? false),
                 'open_text' => $this->text($wa['open_text'] ?? '', 80) ?: $extras['open_text'],
                 'closed_text' => $this->text($wa['closed_text'] ?? '', 80) ?: $extras['closed_text'],
@@ -479,6 +482,14 @@ final class WidgetValidator
         $out['contact'] = in_array($c['contact'] ?? null, WidgetSchema::WEB_CHAT_CONTACT, true) ? $c['contact'] : 'handoff';
         $out['rating'] = (bool) ($c['rating'] ?? true);
         $out['sound'] = (bool) ($c['sound'] ?? true);
+        // 0.59.0 (chat-web.md §8): el estado según el horario del negocio y los textos que se pueden cambiar (vacío: el
+        // de fábrica, que no se guarda).
+        $out['status_hours'] = (bool) ($c['status_hours'] ?? false);
+        foreach (WidgetSchema::WEB_CHAT_MORE_TEXTS as $key => $max) {
+            if (($text = $this->text($c[$key] ?? '', $max)) !== '') {
+                $out[$key] = $text;
+            }
+        }
         $out['proactive'] = [
             'enabled' => (bool) ($p['enabled'] ?? false),
             'delay' => max(5, min(600, (int) ($p['delay'] ?? 30))),

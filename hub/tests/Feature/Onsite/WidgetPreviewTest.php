@@ -125,6 +125,21 @@ it('el formulario incrustado va en su espacio de la página y la bienvenida de r
     expect(urldecode($data['cookie']))->toContain('"referral_code":"'.WidgetPreview::SAMPLE_REFERRAL.'"');
 });
 
+it('el botón de WhatsApp sin número se pinta con uno de ejemplo y aparece enseguida (0.59.0)', function () {
+    $wa = livePreviewWidget($this, 'wa_widget');
+    $variants = [['design' => ['appear' => 'time', 'appear_after' => 30] + $wa['variants'][0]['design'], 'content' => $wa['variants'][0]['content']]];
+    $entry = livePreviewData($this->actingAs($this->owner)->postJson("{$this->base}/widgets/{$wa['id']}/preview", ['variants' => $variants])->assertOk()->json('html'))['widgets']['widgets'][0];
+
+    expect($entry['wa']['number'])->toBe(WidgetPreview::SAMPLE_WA_NUMBER)
+        ->and($entry['design'])->not->toHaveKey('appear')
+        ->and($entry['variants'][0]['design'])->not->toHaveKey('appear');
+
+    // Con su número, el suyo.
+    $variants[0]['content']['wa']['number'] = '573001234567';
+    $entry = livePreviewData($this->actingAs($this->owner)->postJson("{$this->base}/widgets/{$wa['id']}/preview", ['variants' => $variants])->assertOk()->json('html'))['widgets']['widgets'][0];
+    expect($entry['wa']['number'])->toBe('573001234567');
+});
+
 it('valida el borrador como al guardar, no pinta el chat de la web y avisa si faltan los paquetes', function () {
     $w = livePreviewWidget($this, 'popup');
     $this->actingAs($this->owner)->postJson("{$this->base}/widgets/{$w['id']}/preview", ['site_id' => 'site_00000000000000000000000000'])->assertUnprocessable()->assertJsonValidationErrors('site_id');

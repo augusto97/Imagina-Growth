@@ -147,6 +147,15 @@ final class PluginRelease
      */
     public const SHOPPER_PUSH = '0.1.20';
 
+    /**
+     * El chat de la web y el botón de WhatsApp a la medida (hub 0.59.0, docs/diseno/chat-web.md §8): el botón con otro
+     * ícono o una imagen, tamaño, forma, colores, sombra, animación y burbuja de saludo con retraso; la ventana con su
+     * ancho, alto, esquinas, fuente, cabecera y burbujas; el estado según el horario, los textos nuevos, cuándo aparece o se
+     * abre solo y la posición en el celular (`LauncherStyle`). Con un plugin anterior el chat y el botón se ven como antes
+     * (las llaves nuevas de `widgets.json` se ignoran) y el editor lo avisa.
+     */
+    public const WEB_CHAT_STYLE = '0.1.21';
+
     /** ¿`$version` es más vieja que `$than`? Una versión desconocida (null) cuenta como vieja. */
     public static function older(?string $version, string $than): bool
     {

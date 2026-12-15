@@ -8,10 +8,16 @@
  * Mensajes por consulta al ritmo de `poll_ms` (nada con la pestaña oculta ni sin conversación), `{token, cursor, unread}`
  * en `localStorage` solo con conversación (sin él, mientras la página esté abierta), reintento con el mismo `client_id`
  * y `401` → chat nuevo. El texto se pinta con nodos del DOM (nunca como HTML): `*negrita*`, `_cursiva_` y enlaces http(s).
+ *
+ * A la medida (0.59.0, plugin 0.1.21, chat-web.md §8): el botón (ícono, imagen, tamaño, forma, colores, sombra,
+ * animación, contador), la ventana (ancho, alto, esquinas, fuente, cabecera y burbujas), el estado según el horario, los
+ * textos de las tarjetas, cuándo aparece o se abre solo y el lado y la separación en el celular. Todo llega del hub como
+ * variables CSS o llaves que solo se aplican (lib/launcher.ts); sin ellas se ve como antes.
  */
 import { h, loc, money, overlayHost, register, safeUrl, uid } from './lib/dom';
+import { appear, cssVars, nudge, NUDGE_CSS, when } from './lib/launcher';
 import type { ChatCfg, ConsentText } from './lib/types';
-import { waLink } from './lib/wa';
+import { waGreeting, waLink } from './lib/wa';
 
 interface Card {
     kind: string;
@@ -69,38 +75,41 @@ const CSS =
     'button,input,textarea{font:inherit;color:inherit}button{cursor:pointer;border:0;background:none;padding:0}a{color:inherit}' +
     ':focus-visible{outline:2px solid #2563eb;outline-offset:2px}textarea:focus-visible{outline:0}[hidden]{display:none!important}' +
     '.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}' +
-    '.o{--bg:#fff;--in:#f0f0f3;--tx:#18181b;--mt:#5d5f6b;--bd:#e5e5ea;--ib:#8a8c97;--er:#b91c1c;color:var(--tx)}' +
+    '.o{--bg:#fff;--in:#f0f0f3;--tx:#18181b;--mt:#5d5f6b;--bd:#e5e5ea;--ib:#8a8c97;--er:#b91c1c;--y:var(--ob);--x:var(--os);color:var(--tx);font-family:var(--ff,inherit)}' +
     '.dk{' +
     DK +
     '}@media (prefers-color-scheme:dark){.au{' +
     DK +
     '}}' +
     // Burbuja: redonda o con texto; el ícono pasa a una X con el chat abierto.
-    '.b{position:fixed;bottom:var(--ob);right:var(--os);z-index:2147482999;display:flex;align-items:center;gap:8px;height:60px;min-width:60px;padding:0 20px 0 16px;border-radius:30px;background:var(--c);color:var(--f);font-weight:600;box-shadow:0 10px 28px rgba(0,0,0,.22),0 2px 6px rgba(0,0,0,.12);transition:transform .2s}' +
-    '.b:hover{transform:scale(1.05)}.b svg{width:28px;height:28px;fill:currentColor;flex:none}.i,.on .b{width:60px;padding:0;justify-content:center}.c2,.on .c1,.on .lb{display:none}.on .c2{display:block}' +
+    // Desde la 0.59.0, tamaño (`--bs`), radio (`--br`), colores (`--lb`, `--lf`), sombra (`--sh`) e imagen del hub.
+    '.b{position:fixed;bottom:var(--y);right:var(--x);z-index:2147482999;display:flex;align-items:center;gap:8px;height:var(--bs,60px);min-width:var(--bs,60px);padding:0 20px 0 16px;border-radius:var(--br,999px);background:var(--lb,var(--c));color:var(--lf,var(--f));font-weight:600;box-shadow:var(--sh,0 10px 28px rgba(0,0,0,.22),0 2px 6px rgba(0,0,0,.12));transition:transform .2s}' +
+    '.b:hover{transform:scale(1.05)}.b svg{width:calc(var(--bs,60px)*.467);height:calc(var(--bs,60px)*.467);fill:currentColor;flex:none}.i,.on .b{width:var(--bs,60px);padding:0;justify-content:center}.c2,.on .c1,.on .lb{display:none}.on .c2{display:block}' +
+    '.b img{flex:none;width:36px;height:36px;border-radius:50%;object-fit:cover}.i img{width:100%;height:100%;border-radius:inherit}' +
     '.n{position:absolute;top:-3px;right:-3px;min-width:22px;height:22px;padding:0 6px;border:2px solid #fff;border-radius:11px;background:#dc2626;color:#fff;font-size:11px;font-weight:700;line-height:18px;text-align:center}' +
-    '.p{position:fixed;bottom:calc(var(--ob) + 74px);right:var(--os);z-index:2147483000;display:flex;flex-direction:column;width:384px;max-width:calc(100vw - 24px);height:640px;max-height:calc(100vh - var(--ob) - 96px);background:var(--bg);color:var(--tx);border-radius:20px;overflow:hidden;box-shadow:0 24px 64px rgba(0,0,0,.24),0 4px 14px rgba(0,0,0,.1);transform-origin:100% 100%}' +
-    '.l .b,.l .p,.l .t{right:auto;left:var(--os)}.l .p{transform-origin:0 100%}' +
+    '.p{position:fixed;bottom:calc(var(--y) + var(--bs,60px) + 14px);right:var(--x);z-index:2147483000;display:flex;flex-direction:column;width:var(--pw,384px);max-width:calc(100vw - 24px);height:var(--ph,640px);max-height:calc(100vh - var(--y) - var(--bs,60px) - 36px);background:var(--bg);color:var(--tx);border-radius:var(--pr,20px);overflow:hidden;box-shadow:0 24px 64px rgba(0,0,0,.24),0 4px 14px rgba(0,0,0,.1);transform-origin:100% 100%}' +
+    '.l .b,.l .p,.l .t{right:auto;left:var(--x)}.l .p{transform-origin:0 100%}' +
     // Cabecera: compacta en la conversación; alta, del color de la marca y con el título en el inicio.
     '.hd{position:relative;display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:12px 8px 12px 14px;border-bottom:1px solid var(--bd)}.hd>div{flex:1;min-width:0}' +
     '.hd h2{font-size:15px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.hd p{font-size:12.5px;color:var(--mt)}' +
     '.he{display:none;flex-basis:100%;margin:12px 0 4px;font-size:24px;line-height:1.2}' +
-    '.hm .hd{background:var(--c);background:linear-gradient(150deg,var(--c),var(--c2));color:var(--f);border:0;padding:18px 8px 20px 20px}.hm .hd p{color:inherit}.hm .he{display:block}.hm .hd .av{box-shadow:0 0 0 2px var(--f)}' +
+    // La cabecera del inicio (y en la conversación con `header_always`): el degradado de la marca o la del hub (`--hb`, `--hf`).
+    '.hm .hd,.ha .hd{background:var(--hb,linear-gradient(150deg,var(--c),var(--c2)));color:var(--hf,var(--f));border:0}.hm .hd{padding:18px 8px 20px 20px}.hm .hd p,.ha .hd p{color:inherit}.hm .he{display:block}.hm .hd .av,.ha .hd .av{box-shadow:0 0 0 2px var(--hf,var(--f))}' +
     '.ib{display:flex;align-items:center;justify-content:center;flex:none;width:36px;height:36px;border-radius:10px}.ib:hover{background:rgba(128,128,128,.16)}.ib svg{width:20px;height:20px;fill:currentColor}' +
     '.av{position:relative;flex:none;display:flex;align-items:center;justify-content:center;width:38px;height:38px;border-radius:50%;background:var(--c);color:var(--f);font-weight:600}.av img{width:100%;height:100%;border-radius:50%;object-fit:cover}' +
-    '.dt{position:absolute;right:-1px;bottom:-1px;width:11px;height:11px;border:2px solid var(--bg);border-radius:50%;background:#22c55e}' +
+    '.dt{position:absolute;right:-1px;bottom:-1px;width:11px;height:11px;border:2px solid var(--bg);border-radius:50%;background:#22c55e}.dz{background:#a1a1aa}' +
     '.mu{position:absolute;top:60px;right:10px;z-index:3;min-width:230px;padding:6px;border:1px solid var(--bd);border-radius:14px;background:var(--bg);box-shadow:0 14px 36px rgba(0,0,0,.2)}' +
     '.mu a,.mu button{display:block;width:100%;padding:10px 12px;border-radius:9px;text-align:left;text-decoration:none;font-size:14px}.mu a:hover,.mu button:hover,.cp button:hover{background:var(--in)}' +
     // Conversación.
     '.ls{flex:1;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:4px;padding:14px 14px 6px}.ls>*{flex-shrink:0}' +
     '.dy{align-self:center;margin:10px 0 4px;font-size:12px;font-weight:500;color:var(--mt)}' +
     '.nm{display:flex;align-items:center;gap:7px;margin:10px 0 2px;font-size:12.5px;color:var(--mt)}.nm .av{width:24px;height:24px;font-size:11px}' +
-    '.m{align-self:flex-start;max-width:84%;padding:9px 13px;border-radius:18px 18px 18px 6px;background:var(--in);font-size:14.5px;white-space:pre-wrap;overflow-wrap:anywhere}' +
-    '.v{align-self:flex-end;border-radius:18px 18px 6px 18px;background:var(--c);color:var(--f)}.tm{float:right;margin:7px 0 -3px 10px;font-size:11px;line-height:1;opacity:.75}.f{opacity:.6}' +
+    '.m{align-self:flex-start;max-width:84%;padding:9px 13px;border-radius:18px 18px 18px 6px;background:var(--ab,var(--in));color:var(--af,var(--tx));font-size:14.5px;white-space:pre-wrap;overflow-wrap:anywhere}' +
+    '.v{align-self:flex-end;border-radius:18px 18px 6px 18px;background:var(--vb,var(--c));color:var(--vf,var(--f))}.tm{float:right;margin:7px 0 -3px 10px;font-size:11px;line-height:1;opacity:.75}.f{opacity:.6}' +
     '.mi{display:block;align-self:flex-start;max-width:72%;border-radius:16px;overflow:hidden;background:var(--in)}.mi img{display:block;max-width:100%;max-height:260px;object-fit:cover}' +
     '.fl{align-self:flex-start;display:flex;align-items:center;gap:8px;max-width:84%;padding:10px 14px;border:1px solid var(--bd);border-radius:14px;font-size:14px;text-decoration:none}.fl b{font-weight:500;overflow-wrap:anywhere}' +
     '.r{align-self:flex-end;font-size:12.5px;color:var(--er);text-decoration:underline}' +
-    '.ty{display:flex;gap:4px;align-self:flex-start;width:max-content;margin:2px 14px 6px;padding:13px 14px;border-radius:18px 18px 18px 6px;background:var(--in)}.ty i{width:7px;height:7px;border-radius:50%;background:var(--mt);opacity:.5}' +
+    '.ty{display:flex;gap:4px;align-self:flex-start;width:max-content;margin:2px 14px 6px;padding:13px 14px;border-radius:18px 18px 18px 6px;background:var(--ab,var(--in))}.ty i{width:7px;height:7px;border-radius:50%;background:var(--mt);opacity:.5}' +
     '.cp{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px;margin:6px 0 2px}.cp button{padding:7px 13px;border:1.5px solid var(--c);border-radius:18px;background:var(--bg);font-size:14px;line-height:1.3;text-align:left}' +
     // Tarjetas de producto y de carrito o pago.
     '.cs{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;margin:4px -14px;padding:2px 14px 6px;scrollbar-width:none}' +
@@ -123,11 +132,12 @@ const CSS =
     '.sd{display:flex;align-items:center;justify-content:center;flex:none;width:36px;height:36px;border-radius:50%;background:var(--c);color:var(--f)}.sd:disabled{opacity:.35;cursor:default}.sd svg{width:18px;height:18px;fill:currentColor}' +
     '.ft{padding:0 12px 10px;text-align:center;font-size:11.5px;color:var(--mt)}' +
     // Vista previa sobre la burbuja (apertura cuando duda y mensajes con el chat cerrado).
-    '.t{position:fixed;bottom:calc(var(--ob) + 72px);right:var(--os);z-index:2147482999;display:flex;align-items:flex-start;gap:2px;width:300px;max-width:calc(100vw - 24px);padding:12px 6px 12px 12px;border-radius:16px;background:var(--bg);color:var(--tx);box-shadow:0 12px 36px rgba(0,0,0,.2)}' +
+    '.t{position:fixed;bottom:calc(var(--y) + var(--bs,60px) + 12px);right:var(--x);z-index:2147482999;display:flex;align-items:flex-start;gap:2px;width:300px;max-width:calc(100vw - 24px);padding:12px 6px 12px 12px;border-radius:16px;background:var(--bg);color:var(--tx);box-shadow:0 12px 36px rgba(0,0,0,.2)}' +
     '.tb{flex:1;display:flex;gap:10px;min-width:0;text-align:left}.tb b{display:block;font-size:12.5px;font-weight:500;color:var(--mt)}.tt{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:14px}.t .ib{width:28px;height:28px}' +
-    '@media (max-width:600px){.p{inset:0;width:auto;max-width:none;height:100%;height:100dvh;max-height:none;border-radius:0}.on .b{display:none}textarea{font-size:16px}.hd{padding-top:max(12px,env(safe-area-inset-top))}.p>:last-child{margin-bottom:max(8px,env(safe-area-inset-bottom))}}' +
+    '@media (max-width:600px){.o{--y:var(--obm,var(--ob));--x:var(--osm,var(--os))}.ml .b,.ml .t{right:auto;left:var(--x)}.mr .b,.mr .t{left:auto;right:var(--x)}.p{inset:0;width:auto;max-width:none;height:100%;height:100dvh;max-height:none;border-radius:0}.on .b{display:none}textarea{font-size:16px}.hd{padding-top:max(12px,env(safe-area-inset-top))}.p>:last-child{margin-bottom:max(8px,env(safe-area-inset-bottom))}}' +
     '@media (prefers-reduced-motion:no-preference){.b{animation:igb .4s cubic-bezier(.2,.9,.3,1.3)}.p{animation:igp .24s cubic-bezier(.2,.9,.3,1.1)}.t{animation:igp .3s ease-out}.ty i{animation:igd 1.2s infinite}.ty i:nth-child(3){animation-delay:.15s}.ty i:nth-child(4){animation-delay:.3s}' +
-    '@keyframes igb{from{opacity:0;transform:scale(.4)}}@keyframes igp{from{opacity:0;transform:translateY(14px) scale(.97)}}@keyframes igd{30%{opacity:1;transform:translateY(-4px)}}}';
+    '@keyframes igb{from{opacity:0;transform:scale(.4)}}@keyframes igp{from{opacity:0;transform:translateY(14px) scale(.97)}}@keyframes igd{30%{opacity:1;transform:translateY(-4px)}}}' +
+    NUDGE_CSS;
 
 const CHAT = 'M4 3h16a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H9l-5 4v-4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z';
 const X = 'M18.3 5.7a1 1 0 0 0-1.4 0L12 10.6 7.1 5.7a1 1 0 0 0-1.4 1.4l4.9 4.9-4.9 4.9a1 1 0 1 0 1.4 1.4l4.9-4.9 4.9 4.9a1 1 0 0 0 1.4-1.4L13.4 12l4.9-4.9a1 1 0 0 0 0-1.4z';
@@ -245,17 +255,25 @@ register({
         const host = overlayHost('chat');
         const root = host.attachShadow({ mode: 'open' });
         root.append(h('style', null, CSS));
+        const mp = d.mobile_position;
         const wrap = h('div', {
-            class: 'o' + (d.position === 'left' ? ' l' : '') + (d.mode === 'dark' ? ' dk' : d.mode === 'auto' ? ' au' : ''),
-            style: '--c:' + color + ';--c2:' + shade(color, f === '#fff' ? -0.25 : 0.25) + ';--f:' + f + ';--ob:' + off(d.offset_bottom) + 'px;--os:' + off(d.offset_side) + 'px',
+            class: 'o' + (d.position === 'left' ? ' l' : '') + (d.mode === 'dark' ? ' dk' : d.mode === 'auto' ? ' au' : '') + (mp === 'left' || mp === 'right' ? ' m' + mp[0] : '') + (d.header_always ? ' ha' : ''),
+            style: '--c:' + color + ';--c2:' + shade(color, f === '#fff' ? -0.25 : 0.25) + ';--f:' + f + ';--ob:' + off(d.offset_bottom) + 'px;--os:' + off(d.offset_side) + 'px;' + cssVars(d),
         });
+        // Fuera del horario del negocio (0.59.0, «En línea según el horario»): el texto de cuándo responden y el punto gris.
+        const away = (): string => {
+            const g = cfg.hours ? waGreeting(cfg.hours) : '';
+            return g !== cfg.hours?.open ? g : '';
+        };
         const avatar = (name: string, img: string | null, dot?: boolean): HTMLElement =>
-            h('span', { class: 'av', 'aria-hidden': 'true' }, img ? h('img', { src: img, alt: '' }) : (name.trim()[0] || '?').toUpperCase(), dot ? h('i', { class: 'dt' }) : null);
+            h('span', { class: 'av', 'aria-hidden': 'true' }, img ? h('img', { src: img, alt: '' }) : (name.trim()[0] || '?').toUpperCase(), dot ? h('i', { class: away() ? 'dt dz' : 'dt' }) : null);
 
         const pid = uid('c');
         const hid = uid('h');
         const badge = h('span', { class: 'n', 'aria-hidden': 'true', hidden: true });
-        const bubble = h('button', { type: 'button', class: label ? 'b' : 'b i', 'aria-expanded': 'false', 'aria-controls': pid }, ico(CHAT, 'c1'), ico(X, 'c2'), label ? h('span', { class: 'lb' }, name0) : null, badge);
+        // El ícono que eligió el negocio (el trazo llega del hub) o una imagen https propia.
+        const img = typeof d.launcher_image === 'string' && /^https:\/\//i.test(d.launcher_image) ? h('img', { class: 'c1', src: d.launcher_image, alt: '' }) : null;
+        const bubble = h('button', { type: 'button', class: label ? 'b' : 'b i', 'aria-expanded': 'false', 'aria-controls': pid }, img || ico(d.icon || CHAT, 'c1'), ico(X, 'c2'), label ? h('span', { class: 'lb' }, name0) : null, badge);
         let hav: HTMLElement = h('span');
         const who = h('h2', { id: hid });
         const state = h('p');
@@ -321,12 +339,13 @@ register({
         const small = (): boolean => !!window.matchMedia?.('(max-width:600px)').matches;
         const down = (): void => void (list.scrollTop = list.scrollHeight);
 
-        /** Cabecera: foto (o inicial), nombre y una línea de estado según quién atiende. */
+        /** Cabecera: foto (o inicial), nombre y una línea de estado según quién atiende (y, si se pidió, el horario). */
         const setAgent = (ag: Agent | null): void => {
-            const name = ag?.name || agentName;
-            state.textContent = !ag ? 'Te respondemos pronto' : ag.kind === 'person' ? 'En línea' : c.subtitle || 'Responde al instante';
-            if (agentKey === name + ag?.kind) return;
-            agentKey = name + ag?.kind;
+            const name = (ag?.kind !== 'person' && c.agent_name) || ag?.name || agentName;
+            const out = ag?.kind !== 'person' && away();
+            state.textContent = !ag ? 'Te respondemos pronto' : ag.kind === 'person' ? 'En línea' : out || c.subtitle || 'Responde al instante';
+            if (agentKey === name + ag?.kind + out) return;
+            agentKey = name + ag?.kind + out;
             who.textContent = name;
             const n = avatar(name, ag?.kind === 'person' ? null : photo, !!ag);
             hav.replaceWith(n);
@@ -336,7 +355,7 @@ register({
         const pageTitle = (): string => (title0 ?? document.title).slice(0, 200);
         const paint = (): void => {
             const n = open ? 0 : S.unread;
-            badge.hidden = !n;
+            badge.hidden = !n || d.badge === false;
             badge.textContent = n > 9 ? '9+' : String(n);
             bubble.setAttribute('aria-label', name0 + (n ? ', ' + n + (n > 1 ? ' mensajes nuevos' : ' mensaje nuevo') : ''));
             panel.classList.toggle('hm', !S.token && !talked);
@@ -455,7 +474,7 @@ register({
                 if (lastDay ? day !== lastDay : day !== new Date().toDateString()) list.append(h('p', { class: 'dy' }, dayLabel(at)));
                 lastDay = day;
             }
-            const name = m.name || agentName;
+            const name = (m.from !== 'person' && c.agent_name) || m.name || agentName;
             const k = v ? 'v' : m.from + name;
             if (!v && k !== lastKey) list.append(h('p', { class: 'nm' }, avatar(name, m.from === 'person' ? null : photo), h('span', null, name)));
             lastKey = k;
@@ -481,7 +500,7 @@ register({
             const sg = (Array.isArray(c.suggestions) ? c.suggestions : []).filter((s) => typeof s === 'string' && s.trim()).slice(0, 4);
             if (sg.length) extras.push(chips(sg));
             const wa = waA('bt wg');
-            if (wa) extras.push(h('div', { class: 'kc' }, h('b', null, '¿Prefieres WhatsApp?'), h('p', null, 'Escríbenos y seguimos la conversación por ahí.'), wa));
+            if (wa) extras.push(h('div', { class: 'kc' }, h('b', null, c.whatsapp_title || '¿Prefieres WhatsApp?'), h('p', null, c.whatsapp_body || 'Escríbenos y seguimos la conversación por ahí.'), wa));
             list.append(...extras);
         };
         const reset = (): void => {
@@ -537,7 +556,7 @@ register({
             known = known || !!r.known;
             if (last) {
                 ding();
-                if (!open) tease(last.name || agentName, last.text.trim() || last.cards?.[0]?.title || (last.media ? (last.media.type === 'image' ? '📷' : '📄 ' + (last.media.name || '')) : '…'), last.from === 'person' ? null : photo);
+                if (!open) tease((last.from !== 'person' && c.agent_name) || last.name || agentName, last.text.trim() || last.cards?.[0]?.title || (last.media ? (last.media.type === 'image' ? '📷' : '📄 ' + (last.media.name || '')) : '…'), last.from === 'person' ? null : photo);
             }
             // «Déjanos tu WhatsApp o correo» en la conversación, según lo que eligió el negocio (y una sola vez).
             const mode = c.contact || 'handoff';
@@ -632,7 +651,7 @@ register({
             }
         };
 
-        const toggle = (on: boolean): void => {
+        const toggle = (on: boolean, auto?: boolean): void => {
             open = on;
             panel.hidden = !on;
             wrap.classList.toggle('on', on);
@@ -650,7 +669,7 @@ register({
             S.unread = 0;
             save();
             paint();
-            if (!opened) {
+            if (!opened && !auto) {
                 opened = true;
                 try {
                     W.igr?.push(['track', 'cta.clicked', { kind: 'custom', target: 'web_chat_open', label: title.slice(0, 300) }]);
@@ -659,7 +678,8 @@ register({
                 }
             }
             down();
-            ta.focus();
+            // Abierto solo (0.59.0): sin llevarse el foco de la página.
+            if (!auto) ta.focus();
             poll();
         };
 
@@ -683,8 +703,8 @@ register({
             const fm = (kf = h(
                 'form',
                 { class: 'kc k', 'aria-label': 'Déjanos tu WhatsApp o correo' },
-                h('b', null, '¿Seguimos por WhatsApp o correo?'),
-                h('p', null, 'Déjanos tu dato y te respondemos aunque cierres esta página.'),
+                h('b', null, c.contact_title || '¿Seguimos por WhatsApp o correo?'),
+                h('p', null, c.contact_body || 'Déjanos tu dato y te respondemos aunque cierres esta página.'),
                 nm,
                 ph,
                 ck(cw, 'whatsapp'),
@@ -729,8 +749,9 @@ register({
                 rf = null;
             }
             if (!closed || rf || ratedNow || r.rated || c.rating === false) return;
-            const row = h('div', { class: 'rt', role: 'group', 'aria-label': '¿Cómo te atendimos?' });
-            const card = (rf = h('div', { class: 'kc' }, h('b', null, '¿Cómo te atendimos?'), h('p', null, 'La conversación terminó. Si necesitas algo más, escríbenos.'), row));
+            const rt = c.rating_title || '¿Cómo te atendimos?';
+            const row = h('div', { class: 'rt', role: 'group', 'aria-label': rt });
+            const card = (rf = h('div', { class: 'kc' }, h('b', null, rt), h('p', null, c.rating_body || 'La conversación terminó. Si necesitas algo más, escríbenos.'), row));
             FACES.forEach((e, n) => {
                 const b = h('button', { type: 'button', 'aria-label': FACE_NAMES[n], title: FACE_NAMES[n] }, e);
                 b.addEventListener('click', () => {
@@ -798,30 +819,47 @@ register({
         // Apertura cuando el comprador duda: una vez por sesión, en los tipos de página elegidos y nunca en el checkout.
         const pr = c.proactive ?? {};
         const types = pr.page_types && pr.page_types.length ? pr.page_types : ['product', 'cart'];
-        let once = false;
-        try {
-            once = !!sessionStorage.getItem(SEEN);
-        } catch {
-            /* sin sesión: se decide en esta página */
-        }
-        if (pr.enabled && pr.text && !once && x.pageType !== 'checkout' && types.indexOf(x.pageType) >= 0) {
-            setTimeout(
-                () => {
-                    if (open || S.token) return;
-                    try {
-                        sessionStorage.setItem(SEEN, '1');
-                    } catch {
-                        /* sin sesión */
-                    }
-                    tease(agentName, String(pr.text), photo);
-                },
-                Math.max(0, Number(pr.delay ?? 30)) * 1000,
-            );
-        }
+        const ss = (k: string, set?: boolean): boolean => {
+            try {
+                if (set) sessionStorage.setItem(k, '1');
+                return !!sessionStorage.getItem(k);
+            } catch {
+                return false; // sin sesión: se decide en esta página
+            }
+        };
+        const once = ss(SEEN);
 
         setAgent({ name: agentName, kind: 'ai' });
         greet();
         paint();
         poll();
+        // 0.59.0: el botón aparece al cargar, a los N segundos o al bajar el N % (ya, si hay una conversación), llama la
+        // atención si se pidió y, en el computador, el chat se abre solo una vez por sesión.
+        bubble.hidden = true;
+        return appear(
+            live,
+            x,
+            () => {
+                bubble.hidden = false;
+                nudge(bubble, d.animation);
+                if (pr.enabled && pr.text && !once && x.pageType !== 'checkout' && types.indexOf(x.pageType) >= 0) {
+                    setTimeout(
+                        () => {
+                            if (open || S.token) return;
+                            ss(SEEN, true);
+                            tease(agentName, String(pr.text), photo);
+                        },
+                        Math.max(0, Number(pr.delay ?? 30)) * 1000,
+                    );
+                }
+                if (d.auto_open?.mode && !ss('igr_chat_o'))
+                    when(d.auto_open, () => {
+                        if (open || small() || ss('igr_chat_o')) return;
+                        ss('igr_chat_o', true);
+                        toggle(true, true);
+                    });
+            },
+            !!S.token,
+        );
     },
 });
