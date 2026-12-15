@@ -20,7 +20,7 @@ import { RelationshipBadge } from '@/features/contacts/RelationshipMenu';
 import { MAYBE_PERSONAL_LABEL, hasLimits, isNonBusiness, useRelationshipTypes } from '@/features/contacts/relationship';
 import { ReviewFilterChip, ReviewRowMarker } from './AiReview';
 import { type ConversationListQuery, type ListFilters, useInboxLabels } from './api';
-import { activeFilterCount, narrowed } from './calm';
+import { activeFilterCount, type KeptRow, keepOpened, narrowed, withKept } from './calm';
 import { ChannelIcon } from './ChannelIcon';
 import { type RowExtras, RowViewers, SwipeRow } from './ListRowExtras';
 import { inboxAgentLabel, inboxAgentOptions } from './aiAgents';
@@ -49,10 +49,36 @@ export const DEFAULT_FILTERS: ListFilters = { view: 'all', status: 'open', q: ''
  * Lista vacía que dice qué hacer (docs/auditoria-2026-11.md U6): sin conversaciones abiertas, ver todas; sin ninguna,
  * cómo llegan los mensajes (WhatsApp con un clic y el botón en la web); con filtros, quitarlos.
  */
-function ListEmpty({ filtered, status, onShowAll, onClear }: { filtered: boolean; status: ConversationStatus | 'all'; onShowAll: () => void; onClear: () => void }) {
+function ListEmpty({
+    filtered,
+    status,
+    onlyUnread,
+    onShowAll,
+    onClear,
+    onShowRead,
+}: {
+    filtered: boolean;
+    status: ConversationStatus | 'all';
+    /** Con «No leídos» puesto (0.59.1): todo lo de esta lista está leído. */
+    onlyUnread: boolean;
+    onShowAll: () => void;
+    onClear: () => void;
+    onShowRead: () => void;
+}) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const base = `/w/${workspace.id}`;
+    if (onlyUnread) {
+        return (
+            <div className="igr:space-y-3 igr:p-6 igr:text-center">
+                <p className="igr:text-support igr:font-medium igr:text-foreground">{t('inbox.list.allDoneTitle')}</p>
+                <p className="igr:text-support igr:text-muted-foreground">{t('inbox.list.unreadEmpty')}</p>
+                <Button size="sm" variant="outline" onClick={onShowRead}>
+                    {t('inbox.list.unreadOff')}
+                </Button>
+            </div>
+        );
+    }
     if (filtered) {
         return (
             <div className="igr:space-y-3 igr:p-6 igr:text-center">
@@ -133,6 +159,13 @@ export function ConversationListPane({
     }, [q, onFiltersChange]);
     const counts = list.data?.counts;
     const extra = activeFilterCount(filters);
+    // «No leídos» (0.59.1): el chat abierto desde esa lista se queda en su lugar mientras esté abierto (`keepOpened`).
+    const [kept, setKept] = useState<KeptRow | null>(null);
+    const nextKept = keepOpened(kept, list.data?.data, selected, filters.unread);
+    if (nextKept !== kept) setKept(nextKept);
+    const rows = list.data ? withKept(list.data.data, nextKept) : [];
+    const unreadOn = filters.unread === true;
+    const unreadCount = counts?.unread_view ?? 0;
     // Varios agentes (0.23.0): el filtro «Agente» solo aparece si hay agentes además del principal.
     const agentOptions = inboxAgentOptions(list.data?.ai_agents, t('inbox.agents.main'));
     // Equipos (0.39.0): el filtro solo aparece si el espacio de trabajo tiene equipos.
@@ -156,8 +189,36 @@ export function ConversationListPane({
     const searchField = (
         <div className="igr:relative igr:min-w-0 igr:flex-1">
             <Search className="igr:pointer-events-none igr:absolute igr:top-1/2 igr:left-2.5 igr:size-4 igr:-translate-y-1/2 igr:text-muted-foreground" aria-hidden />
-            <Input className="igr:pl-8 igr:md:h-8" placeholder={t('inbox.list.search')} value={search} onChange={(e) => setSearch(e.target.value)} aria-label={t('inbox.list.search')} />
+            {/* En el escritorio, junto a «No leídos» y «Filtros» (0.59.1), el texto corto; lo que se puede buscar va en el título. */}
+            <Input
+                className="igr:pl-8 igr:md:h-8"
+                placeholder={phone ? t('inbox.list.search') : t('inbox.list.searchShort')}
+                title={phone ? undefined : t('inbox.list.search')}
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                aria-label={t('inbox.list.search')}
+            />
         </div>
+    );
+    // «No leídos» (0.59.1): se suma a la vista y a los filtros; el número es el de lo que se ve sin él (`unread_view`).
+    const unreadToggle = (
+        <Button
+            type="button"
+            size="sm"
+            variant={unreadOn ? 'soft' : 'outline'}
+            aria-pressed={unreadOn}
+            onClick={() => set({ unread: unreadOn ? undefined : true })}
+            title={t('inbox.list.unreadFilterHelp')}
+            aria-label={unreadCount > 0 ? t('inbox.list.unreadFilterCount', { count: unreadCount }) : t('inbox.list.unreadFilter')}
+            className={cn('igr:shrink-0 igr:gap-1.5 igr:px-2.5', unreadOn && 'igr:ring-1 igr:ring-primary/30')}
+        >
+            {t('inbox.list.unreadFilter')}
+            {unreadCount > 0 ? (
+                <span className="igr:min-w-4.5 igr:rounded-full igr:bg-primary igr:px-1 igr:text-center igr:text-[10px] igr:leading-4.5 igr:font-semibold igr:text-primary-foreground igr:tabular-nums" aria-hidden>
+                    {unreadCount}
+                </span>
+            ) : null}
+        </Button>
     );
     // Las vistas rompen línea (0.11.0): todas a la vista con sus conteos, sin desplazar de lado (en el escritorio no hay dedo).
     const viewChips = (
@@ -341,12 +402,13 @@ export function ConversationListPane({
                 <div className="igr:flex igr:gap-2 igr:border-b igr:px-3 igr:py-2">
                     {searchField}
                     <Button
-                        variant={extra > 0 || filters.view !== 'all' ? 'secondary' : 'outline'}
+                        variant={extra > 0 || filters.view !== 'all' || unreadOn ? 'secondary' : 'outline'}
                         className="igr:relative igr:h-9 igr:max-w-[45%] igr:shrink-0 igr:gap-1.5 igr:px-2.5"
                         onClick={() => setSheet(true)}
                         aria-haspopup="dialog"
                         aria-label={[
                             t('inbox.calm.filtersButton', { view: t(`inbox.list.view.${filters.view}`) }),
+                            unreadOn ? t('inbox.list.unreadFilter') : null,
                             extra > 0 ? t('inbox.list.filtersActive', { count: extra }) : null,
                             someoneWaiting ? t('inbox.calm.someoneWaiting') : null,
                         ]
@@ -354,7 +416,9 @@ export function ConversationListPane({
                             .join('. ')}
                     >
                         <ListFilter aria-hidden />
-                        <span className="igr:truncate">{t(`inbox.list.view.${filters.view}`)}</span>
+                        <span className="igr:truncate">
+                            {unreadOn ? t('inbox.list.viewUnread', { view: t(`inbox.list.view.${filters.view}`) }) : t(`inbox.list.view.${filters.view}`)}
+                        </span>
                         {extra > 0 ? <span className="igr:rounded-full igr:bg-primary igr:px-1.5 igr:text-[10px] igr:font-semibold igr:text-primary-foreground igr:tabular-nums">{extra}</span> : null}
                         {someoneWaiting ? <span className="igr:absolute igr:-top-0.5 igr:-right-0.5 igr:size-2.5 igr:rounded-full igr:bg-warning igr:ring-2 igr:ring-card" aria-hidden /> : null}
                     </Button>
@@ -365,6 +429,7 @@ export function ConversationListPane({
                             </SheetHeader>
                             <SheetBody className="igr:flex igr:flex-col igr:gap-3">
                                 {viewChips}
+                                <div>{unreadToggle}</div>
                                 {personalNote}
                                 {filterFields}
                                 {filterTail}
@@ -384,6 +449,7 @@ export function ConversationListPane({
                 <div className="igr:flex igr:flex-col igr:gap-2 igr:border-b igr:px-3 igr:pt-2.5 igr:pb-2">
                     <div className="igr:flex igr:gap-2">
                         {searchField}
+                        {unreadToggle}
                         <Button
                             variant={showFilters || extra > 0 ? 'secondary' : 'outline'}
                             size="icon"
@@ -426,16 +492,18 @@ export function ConversationListPane({
                             </div>
                         ))}
                     </div>
-                ) : list.data.data.length === 0 ? (
+                ) : rows.length === 0 ? (
                     <ListEmpty
                         filtered={narrowed(filters)}
                         status={filters.status}
+                        onlyUnread={unreadOn}
                         onShowAll={() => set({ status: 'all' })}
                         onClear={clearFilters}
+                        onShowRead={() => set({ unread: undefined })}
                     />
                 ) : (
                     <ul aria-label={t('inbox.list.title')} className="igr:divide-y">
-                        {list.data.data.map((c) => (
+                        {rows.map((c) => (
                             <ListItem key={c.id} c={c} selected={selected === c.id} onSelect={onSelect} extras={extras} />
                         ))}
                     </ul>

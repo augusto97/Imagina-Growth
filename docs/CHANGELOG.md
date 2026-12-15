@@ -1,5 +1,17 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-15 — Versión 0.59.1: «No leídos» en la bandeja
+
+Se instala con el botón de actualizar. Sin migraciones; el plugin y el contrato de eventos no cambian.
+
+- **«No leídos» en la lista de chats (`docs/modulos.md` M11):**
+  - En el escritorio, un botón junto a la búsqueda con el número de chats con mensajes sin leer. Deja solo esos y se
+    suma a la vista («Mías», «Esperan»…), al estado y a los filtros. En el celular va en la hoja de la vista.
+  - Como en WhatsApp, el chat que se abre desde esa lista queda leído pero no se va mientras está abierto.
+  - Sin nada por leer, la lista dice «¡Todo al día!» con «Ver también los leídos».
+  - La búsqueda del escritorio dice «Buscar» para dejarle espacio; lo que se puede buscar sale al pasar el puntero.
+  - API de la SPA: `GET inbox/conversations?unread=1` y `counts.unread_view`.
+
 ## 2026-12-15 — Versión 0.59.0: estabilización, pantallas compactas, chat de la web a la medida y agenda nueva
 
 Versión de estabilización. Recorrimos con Playwright todas las pantallas a 1440, 1280 y 390 px, en la demo de la

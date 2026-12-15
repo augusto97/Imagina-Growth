@@ -80,6 +80,7 @@
         "list": {
             "title": "Conversaciones",
             "search": "Buscar por nombre, correo o celular",
+            "searchShort": "Buscar",
             "views": "Vistas",
             "view": {
                 "all": "Todas",
@@ -129,7 +130,14 @@
             },
             "moreViews": "Más vistas",
             "moreViewsShort": "Más",
-            "handoffWait": "Necesita a una persona · {{time}}"
+            "handoffWait": "Necesita a una persona · {{time}}",
+            "unreadFilter": "No leídos",
+            "unreadFilterCount_one": "No leídos ({{count}} chat)",
+            "unreadFilterCount_other": "No leídos ({{count}} chats)",
+            "unreadFilterHelp": "Solo los chats con mensajes sin leer, con la vista y los filtros que tengas",
+            "viewUnread": "{{view}} · No leídos",
+            "unreadEmpty": "No hay mensajes sin leer en esta lista.",
+            "unreadOff": "Ver también los leídos"
         },
         "ai": {
             "autoLong": "El agente con IA responde esta conversación",

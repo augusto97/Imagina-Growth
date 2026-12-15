@@ -1,5 +1,5 @@
 import type { ListFilters } from './api';
-import type { ConversationList } from './types';
+import type { ConversationList, ConversationSummary } from './types';
 
 /*
  * Menos ruido en la bandeja (C8, 0.27.0): qué muestra el panel del chat sin conversación elegida y si la lista tiene
@@ -18,8 +18,38 @@ export function narrowed(f: ListFilters): boolean {
         Boolean(f.topic) ||
         f.ai_review === true ||
         Boolean(f.ai_agent) ||
-        Boolean(f.team)
+        Boolean(f.team) ||
+        f.unread === true
     );
+}
+
+/** El chat abierto mientras se ven solo los no leídos, y en qué lugar de la lista estaba (0.59.1). */
+export interface KeptRow {
+    row: ConversationSummary;
+    index: number;
+}
+
+/**
+ * «No leídos» (0.59.1), como en WhatsApp: el chat que se abre desde esa lista se lee y el hub lo deja de mandar, pero sigue
+ * en su lugar mientras esté abierto; al abrir otro o quitar el filtro, sale. Devuelve el mismo objeto si nada cambió (se
+ * guarda en un estado y se compara al pintar).
+ */
+export function keepOpened(prev: KeptRow | null, rows: ConversationSummary[] | undefined, selected: string | undefined, unread: boolean | undefined): KeptRow | null {
+    if (unread !== true || selected === undefined) return null;
+    const index = rows ? rows.findIndex((r) => r.id === selected) : -1;
+    if (rows && index >= 0) {
+        const row = rows[index];
+        if (row === undefined) return null;
+        return prev?.row === row && prev.index === index ? prev : { row, index };
+    }
+    return prev?.row.id === selected ? prev : null;
+}
+
+/** La lista con el chat abierto en su lugar si el hub ya no lo manda (se leyó al abrirlo: va sin el número de no leídos). */
+export function withKept(rows: ConversationSummary[], kept: KeptRow | null): ConversationSummary[] {
+    if (kept === null || rows.some((r) => r.id === kept.row.id)) return rows;
+    const at = Math.min(kept.index, rows.length);
+    return [...rows.slice(0, at), { ...kept.row, unread_count: 0 }, ...rows.slice(at)];
 }
 
 /** Cuántos filtros de la hoja (o del panel plegado) están puestos, con el orden si no es el de siempre: el número del botón «Filtros». */

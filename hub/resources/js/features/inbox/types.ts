@@ -121,7 +121,8 @@ export interface ConversationList {
     next_before: string | null;
     /** `personal`: chats personales abiertos con mensajes sin leer (no cuentan en las demás). */
     /** `ai_review` (0.22.0): las respuestas de la IA que esperan aprobación. */
-    counts: { mine: number; unassigned: number; unread: number; personal?: number; needs_person?: number; ai_review?: number };
+    /** `unread_view` (0.59.1): los chats con mensajes sin leer de lo que se ve (vista, estado y filtros): el número de «No leídos». */
+    counts: { mine: number; unassigned: number; unread: number; unread_view?: number; personal?: number; needs_person?: number; ai_review?: number };
     /** El chat que lleva más esperando a una persona (C8, 0.27.0): «Atender el siguiente». */
     next_waiting?: string | null;
     /** Las cuentas que conversan, para avisar si alguna hay que reconectarla. */

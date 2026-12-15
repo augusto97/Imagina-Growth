@@ -65,6 +65,8 @@ export interface ListFilters {
     sort?: 'waiting';
     /** Solo los chats de un equipo (0.39.0, `itm_…`). */
     team?: string;
+    /** «No leídos» (0.59.1): solo los chats con mensajes sin leer, con cualquier vista y filtro. */
+    unread?: boolean;
 }
 
 export const inboxKeys = {
@@ -137,6 +139,7 @@ export function listQuery(f: ListFilters, before?: string | null): string {
     if (f.ai_review) p.set('ai_review', '1');
     if (f.ai_agent) p.set('ai_agent', f.ai_agent);
     if (f.team) p.set('team', f.team);
+    if (f.unread) p.set('unread', '1');
     if (f.sort === 'waiting') p.set('sort', 'waiting');
     if (before) p.set('before', before);
     return `?${p.toString()}`;

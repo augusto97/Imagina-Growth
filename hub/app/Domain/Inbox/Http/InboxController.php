@@ -86,6 +86,8 @@ final class InboxController
             'sort' => ['nullable', Rule::in(['recent', 'waiting'])],
             // El equipo del chat (0.39.0).
             'team' => ['nullable', 'string', 'max:40'],
+            // Solo los chats con mensajes sin leer (0.59.1), con cualquier vista y filtro.
+            'unread' => ['nullable', 'boolean'],
         ]);
 
         return response()->json($this->query->list($this->current->get(), $this->userId($request), $this->seesAll(), $f));

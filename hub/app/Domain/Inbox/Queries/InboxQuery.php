@@ -98,7 +98,11 @@ final class InboxQuery
      * La primera página trae además `counts`, `next_waiting`, `accounts`, `ai_agents` y `teams`; las siguientes (`before`
      * válido), solo `data` y `next_before`.
      *
-     * @param  array{view?: string|null, status?: string|null, label?: string|null, intent?: string|null, q?: string|null, before?: string|null, channel?: string|null, quality?: string|null, topic?: string|null, ai_review?: bool|string|null, ai_agent?: string|null, sort?: string|null, team?: string|null}  $f
+     * «No leídos» (0.59.1): `unread` deja solo los chats con mensajes sin leer y se combina con la vista y los filtros;
+     * `counts.unread_view` dice cuántos quedarían con lo que está puesto (la vista, el estado y los filtros, sin `unread`),
+     * el número del botón.
+     *
+     * @param  array{view?: string|null, status?: string|null, label?: string|null, intent?: string|null, q?: string|null, before?: string|null, channel?: string|null, quality?: string|null, topic?: string|null, ai_review?: bool|string|null, ai_agent?: string|null, sort?: string|null, team?: string|null, unread?: bool|string|null}  $f
      * @return array{data: list<array<string, mixed>>, next_before: string|null, counts?: array<string, int>, next_waiting?: string|null, accounts?: list<array{id: string, channel: string, name: string, identity: string|null, status: string}>, ai_agents?: list<array{key: string, name: string, avatar: string|null}>, teams?: list<array{id: string, name: string, mine: bool}>}
      */
     public function list(Workspace $workspace, string $userId, bool $seesAll, array $f, int $limit = 30): array
@@ -166,6 +170,11 @@ final class InboxQuery
         $column = $waitingFirst ? 'awaiting_since' : 'last_message_at';
         $before = (string) ($f['before'] ?? '');
         $cursor = InboxCursor::decode($before, Conversation::ID_PREFIX);
+        // «No leídos» (0.59.1): el número del botón sale de lo que se ve sin ese filtro, solo en la primera página.
+        $unreadView = $cursor === null ? (clone $query)->where('unread_count', '>', 0)->count() : 0;
+        if (filter_var($f['unread'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
+            $query->where('unread_count', '>', 0);
+        }
         if ($cursor !== null) {
             InboxCursor::after($query, $cursor, $column, $waitingFirst);
         } else {
@@ -210,6 +219,7 @@ final class InboxQuery
             'mine' => $base()->where('status', 'open')->where('assignee_id', $userId)->count(),
             'unassigned' => $base()->where('status', 'open')->whereNull('assignee_id')->count(),
             'unread' => $base()->where('status', 'open')->where('unread_count', '>', 0)->count(),
+            'unread_view' => $unreadView,
             // Con la regla de la lista (abiertos; un chat «en espera» no espera a nadie): WaitingChats (0.26.1, E11).
             'needs_person' => WaitingChats::needsPerson($base())->count(),
             'ai_review' => $base()->where('status', 'open')->whereNotNull('ai_review_turn_id')->count(),
