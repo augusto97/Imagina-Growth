@@ -8,8 +8,10 @@ import { cn } from '@/lib/cn';
 import { formatDate, formatDateTime, formatMoney } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { errorMessage } from './errors';
-import { type HighlightFormat, type HighlightTone, emptyKey, hasHighlights, highlightView } from './highlights';
+import { type HighlightFormat, type HighlightKey, type HighlightTone, emptyKey, hasHighlights, highlightView } from './highlights';
 import { type HighlightsSource, useContactRecap, useHighlights, useRegenerateRecap } from './highlightsApi';
+
+const NO_OMIT: readonly HighlightKey[] = [];
 
 const TONE: Record<HighlightTone, string> = {
     default: 'igr:text-foreground',
@@ -21,9 +23,10 @@ const TONE: Record<HighlightTone, string> = {
 /**
  * «Destacados» (0.19.0): un resumen de 3 líneas (quién es, cómo va, qué sigue) con «Regenerar» y seis datos que importan
  * para atenderlo, iguales en el perfil del contacto y al lado del chat. Las cifras vienen calculadas del hub; la IA solo
- * redacta el resumen con ellas (y si no puede, sale con plantilla).
+ * redacta el resumen con ellas (y si no puede, sale con plantilla). `omit` (0.59.0) quita datos que la pantalla ya
+ * muestra en otra tarjeta: en el perfil, «Su proceso» ya dice en qué va, cuánto vale y qué tan interesado está.
  */
-export function HighlightsCard({ source, compact = false }: { source: HighlightsSource; compact?: boolean }) {
+export function HighlightsCard({ source, compact = false, omit = NO_OMIT }: { source: HighlightsSource; compact?: boolean; omit?: readonly HighlightKey[] | undefined }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const highlights = useHighlights(workspace.id, source);
@@ -35,7 +38,7 @@ export function HighlightsCard({ source, compact = false }: { source: Highlights
         dateTime: (iso) => formatDateTime(iso, workspace.locale, workspace.timezone),
         channel: (channel) => t(`contacts.channels.${channel}`, { defaultValue: channel }),
     };
-    const items = highlights.data?.items ?? [];
+    const items = (highlights.data?.items ?? []).filter((item) => !omit.includes(item.key));
     const lines = recap.data?.lines.filter((l) => l.trim() !== '') ?? [];
 
     const body = (
@@ -79,7 +82,7 @@ export function HighlightsCard({ source, compact = false }: { source: Highlights
             ) : (
                 <dl className={cn('igr:mt-3 igr:grid igr:grid-cols-2 igr:gap-x-3', compact ? 'igr:gap-y-2.5' : 'igr:gap-y-3 igr:sm:grid-cols-3 igr:lg:grid-cols-2')}>
                     {highlights.isPending
-                        ? Array.from({ length: 6 }, (_, i) => (
+                        ? Array.from({ length: Math.max(2, 6 - omit.length) }, (_, i) => (
                               <div key={i} className="igr:space-y-1">
                                   <Skeleton className="igr:h-2.5 igr:w-16" />
                                   <Skeleton className="igr:h-3.5 igr:w-24" />

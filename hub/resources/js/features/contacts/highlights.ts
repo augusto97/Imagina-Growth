@@ -17,6 +17,9 @@ export type HighlightKey =
     | 'temperature'
     | 'last_contact';
 
+/** Lo que «Su proceso» (`ContactLeadCard`) ya muestra en el perfil (0.59.0): no se repite en «Destacados». */
+export const LEAD_CARD_KEYS: readonly HighlightKey[] = ['lead_stage', 'lead_value', 'temperature'];
+
 export interface HighlightItem {
     key: HighlightKey;
     value: Record<string, unknown> | null;

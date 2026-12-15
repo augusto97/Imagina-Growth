@@ -9,7 +9,7 @@ import { WorkspaceContext } from '@/hooks/useWorkspace';
 import { api } from '@/lib/api';
 import es from '@/locales/es-CO/contacts.json';
 import { HighlightsCard } from './HighlightsCard';
-import { type ContactHighlightsData, type ContactRecapData, type HighlightFormat, emptyKey, hasHighlights, highlightView } from './highlights';
+import { type ContactHighlightsData, type ContactRecapData, type HighlightFormat, LEAD_CARD_KEYS, emptyKey, hasHighlights, highlightView } from './highlights';
 import { isSystemEvent } from './labels';
 
 /* Destacados del perfil y del chat (0.19.0, competencia-experiencia.md §3 #27): seis datos y un resumen de 3 líneas. */
@@ -142,5 +142,34 @@ describe('la tarjeta de destacados', () => {
         await userEvent.click(screen.getByRole('button', { name: /Regenerar/ }));
         await waitFor(() => expect(screen.getByText('Línea nueva.')).toBeTruthy());
         expect(post).toHaveBeenCalledWith(expect.stringContaining('/inbox/conversations/cnv_1/contact-recap'));
+    });
+
+    it('en el perfil no repite lo que ya dice «Su proceso»; en el chat sí lo muestra (0.59.0)', async () => {
+        const highlights: ContactHighlightsData = {
+            kind: 'services',
+            items: [
+                { key: 'lead_stage', value: { label: 'Asistió', service: 'Ortodoncia', open: true } },
+                { key: 'lead_value', value: { amount: '4610000' } },
+                { key: 'next_appointment', value: null, empty: 'no_appointment' },
+                { key: 'temperature', value: { temperature: 'cold', score: 6 } },
+                { key: 'origin', value: { channel: 'whatsapp', campaign: null } },
+                { key: 'last_contact', value: { days: 3, date: '2026-12-12' } },
+            ],
+        };
+        const recap: ContactRecapData = { lines: ['Pidió ortodoncia.'], source: 'fallback', generated_at: '2026-12-15T12:00:00Z', kind: 'services' };
+        vi.spyOn(api, 'get').mockImplementation((path: string) => Promise.resolve(path.endsWith('/highlights') ? highlights : recap));
+
+        const profile = wrap(<HighlightsCard source={{ kind: 'contact', id: 'ct_1' }} omit={LEAD_CARD_KEYS} />);
+        expect(await screen.findByText('Próxima cita')).toBeTruthy();
+        expect(screen.getByText('Cómo llegó')).toBeTruthy();
+        expect(screen.queryByText('En qué va')).toBeNull();
+        expect(screen.queryByText('Valor del negocio')).toBeNull();
+        expect(screen.queryByText('Interés')).toBeNull();
+        profile.unmount();
+
+        wrap(<HighlightsCard source={{ kind: 'chat', id: 'cnv_1' }} compact />);
+        expect(await screen.findByText('En qué va')).toBeTruthy();
+        expect(screen.getByText('Valor del negocio')).toBeTruthy();
+        expect(screen.getByText('Interés')).toBeTruthy();
     });
 });
