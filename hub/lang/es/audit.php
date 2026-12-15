@@ -59,6 +59,7 @@ return [
         'order.action_requested' => 'Le pidió al cliente confirmar un cambio de su pedido',
         'order.action_done' => 'El cliente confirmó un cambio de su pedido en el chat',
         'bookings.settings_updated' => 'Cambió los ajustes de la agenda',
+        'bookings.image_uploaded' => 'Subió el logo o la portada de la página de reservas',
         'reviews.settings_updated' => 'Cambió los ajustes de las reseñas',
         'audit.exported' => 'Descargó el registro de actividad',
 
