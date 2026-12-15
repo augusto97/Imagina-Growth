@@ -146,6 +146,25 @@ export function canActivate(strategy: Pick<StrategySummary, 'status'>): boolean 
     return strategy.status === 'available' || strategy.status === 'paused' || strategy.status === 'needs_setup';
 }
 
+/** Lo que pide escribir antes de prender (el enlace de Google o el número del botón de WhatsApp). */
+export function inlineInputs(strategy: Pick<StrategySummary, 'requirements'>): ('google_review_url' | 'wa_number')[] {
+    const out: ('google_review_url' | 'wa_number')[] = [];
+    for (const r of strategy.requirements) {
+        if (!r.met && r.key === 'google_url') out.push('google_review_url');
+        if (!r.met && r.key === 'wa_number') out.push('wa_number');
+    }
+    return out;
+}
+
+/**
+ * Los datos que pide la estrategia y siguen vacíos: mientras falte uno, «Prender» no se puede tocar (antes se tocaba y
+ * el servidor respondía que faltaba configurarla).
+ */
+export function missingInputs(strategy: Pick<StrategySummary, 'requirements'>, inputs: ActivateInput): ('google_review_url' | 'wa_number')[] {
+    const required = inlineInputs({ requirements: strategy.requirements.filter((r) => r.required) });
+    return required.filter((field) => (inputs[field] ?? '').trim() === '');
+}
+
 /** «Recomendadas para ti» en el orden que mandó el servidor. */
 export function forYou(catalog: Pick<StrategyCatalog, 'for_you' | 'data'>): StrategySummary[] {
     return catalog.for_you.map((key) => catalog.data.find((s) => s.key === key)).filter((s): s is StrategySummary => s !== undefined);

@@ -21,7 +21,8 @@ use Carbon\CarbonImmutable;
  * - `template`: WhatsApp con la ventana cerrada: solo con la plantilla de marketing
  *   aprobada para seguimientos (Ajustes de leads o la de `library_key` wa_lead_followup).
  * - `email`: sin WhatsApp posible, por correo.
- * - `none`: no hay por dónde (con el motivo).
+ * - `none`: no hay por dónde (con el motivo: `no_contact`, `no_channel` si no tiene WhatsApp ni correo, `no_account`
+ *   si los tiene pero el negocio no tiene ese canal conectado, `no_template` o `window_closed`).
  *
  * Solo dice el camino: el consentimiento, la ventana legal y la frecuencia los revisa
  * el despachador al enviar (SendPolicy). Corre con el espacio de trabajo activo.
@@ -60,7 +61,8 @@ final class LeadReach
             $socialClosed = $socialClosed || $account->channel->isSocial();
         }
         $hasPhone = is_string($contact->phone_bidx) && $contact->phone_bidx !== '';
-        if (in_array('whatsapp', $allowed, true) && $hasPhone && ChannelAccount::defaultFor(Channel::WhatsApp) !== null) {
+        $waAccount = in_array('whatsapp', $allowed, true) && $hasPhone && ChannelAccount::defaultFor(Channel::WhatsApp) !== null;
+        if ($waAccount) {
             $configured = LeadSettings::for($workspaceId)->assistantRules()['whatsapp_template_id'];
             $template = TemplateRef::resolve($workspaceId, 'whatsapp', $configured, self::TEMPLATE_KEY);
             if ($template !== null) {
@@ -73,8 +75,11 @@ final class LeadReach
         if (in_array('email', $allowed, true) && $hasEmail && ChannelAccount::defaultFor(Channel::Email) !== null) {
             return ['mode' => 'email', 'channel' => 'email', 'conversation' => null, 'template_id' => null, 'reason' => null];
         }
+        // Tiene WhatsApp o correo, pero el negocio no tiene por dónde escribirle (0.59.0): no es culpa de la persona
+        // ni de la plantilla, falta conectar el canal.
+        $reachable = (in_array('whatsapp', $allowed, true) && $hasPhone) || (in_array('email', $allowed, true) && $hasEmail);
 
-        return self::none($socialClosed ? 'window_closed' : ($hasPhone ? 'no_template' : 'no_channel'));
+        return self::none($socialClosed ? 'window_closed' : ($waAccount ? 'no_template' : ($reachable ? 'no_account' : 'no_channel')));
     }
 
     /** @return array{mode: 'none', channel: null, conversation: null, template_id: null, reason: string} */

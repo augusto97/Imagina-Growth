@@ -204,6 +204,7 @@ final class TodayController
     {
         return match ($reason) {
             'no_template' => __('Pasaron más de 24 horas desde el último mensaje del cliente: elige en Ajustes de leads la plantilla de WhatsApp para seguimientos.'),
+            'no_account' => __('Tu negocio todavía no tiene WhatsApp ni correo conectados: conéctalos en Conexiones para escribirle desde aquí.'),
             'no_channel', 'no_contact' => __('Este lead no tiene WhatsApp ni correo para escribirle.'),
             'window_closed' => __('Ventana cerrada: pasaron más de 24 horas desde el último mensaje del cliente y este canal no permite plantillas.'),
             'no_consent' => $channel === 'email'

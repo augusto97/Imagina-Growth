@@ -166,3 +166,16 @@ it('nada sale sin consentimiento ni fuera del horario legal', function () {
     $this->actingAs($this->owner)->postJson($this->api.'/send', ['source' => $this->segment->publicId(), 'contact' => $this->contact->publicId(), 'text' => 'Hola Ana', 'client_id' => (string) Str::uuid()])
         ->assertStatus(409)->assertJsonPath('status', 'deferred');
 });
+
+it('sin WhatsApp ni correo conectados, dice que falta conectar el canal y no que la persona no los tiene (0.59.0)', function () {
+    $sinDatos = ($this->in)(fn () => Contact::query()->create(['workspace_id' => $this->ws->id, 'first_name' => 'Sin datos']));
+    oneByOneMembers($this, [$this->contact, $sinDatos]);
+    ($this->in)(fn () => ChannelAccount::query()->update(['status' => 'disconnected']));
+
+    $items = collect($this->actingAs($this->owner)->getJson($this->api.'?source='.$this->segment->publicId())->assertOk()->json('items'))->keyBy('contact.id');
+    expect($items[$this->contact->publicId()]['reach'])->toBe(['mode' => 'none', 'channel' => null, 'reason' => 'no_account'])
+        ->and($items[$sinDatos->publicId()]['reach']['reason'])->toBe('no_channel');
+    $this->actingAs($this->owner)->postJson($this->api.'/send', ['source' => $this->segment->publicId(), 'contact' => $this->contact->publicId(), 'text' => 'Hola', 'client_id' => (string) Str::uuid()])
+        ->assertStatus(422)->assertJsonPath('reason', 'no_account')
+        ->assertJsonPath('message', 'Tu negocio todavía no tiene WhatsApp ni correo conectados: conéctalos en Conexiones para escribirle desde aquí.');
+});

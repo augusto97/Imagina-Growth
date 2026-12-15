@@ -316,3 +316,14 @@ it('seguimiento con IA: texto dentro de la ventana, tarea en «Hoy» si no hay c
         ->and($sent[1]['message']->templateId)->not->toBeNull()
         ->and($sent[1]['message']->context['seguimiento']['mensaje'])->toContain('medición');
 });
+
+it('sin WhatsApp ni correo conectados, «Hoy» dice que falta conectar el canal y no que elija una plantilla (0.59.0)', function () {
+    assistLead($this, ['temperature' => 'hot', 'score' => 70]);
+    ($this->in)(fn () => ChannelAccount::query()->update(['status' => 'disconnected']));
+    $key = $this->actingAs($this->owner)->getJson($this->today)->json('items.0.key');
+
+    $this->actingAs($this->owner)->postJson($this->today.'/suggest', ['key' => $key])->assertOk()
+        ->assertJsonPath('reach.mode', 'none')->assertJsonPath('reach.reason', 'no_account');
+    $this->actingAs($this->owner)->postJson($this->today.'/send', ['key' => $key, 'text' => 'Hola Ana', 'client_id' => (string) Str::uuid()])
+        ->assertStatus(422)->assertJsonPath('reason', 'no_account');
+});

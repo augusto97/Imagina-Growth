@@ -5,6 +5,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { usePreviewTemplate, useTemplate, useWaSources } from '../api';
 import { fillWaText, waBodyOf } from '../content';
+import { writtenWaBubble } from '../wa/calls';
 import { EmailMock, PhoneMock, SmsBubble, WaBubble } from './MessageMock';
 
 /**
@@ -37,6 +38,15 @@ export function TemplatePreview({ templateId, channel }: { templateId: string; c
         return (
             <PhoneMock business={workspace.name} variant="sms">
                 <SmsBubble text={result.text ?? ''} />
+            </PhoneMock>
+        );
+    }
+    // Un WhatsApp escrito en el editor llega ya armado con los datos de ejemplo (no con {{1}}).
+    const written = writtenWaBubble(result, t('templates.wa.compose.calls.permissionButton'));
+    if (written) {
+        return (
+            <PhoneMock business={workspace.name}>
+                <WaBubble body={written.body} footer={written.footer} buttons={written.buttons} />
             </PhoneMock>
         );
     }

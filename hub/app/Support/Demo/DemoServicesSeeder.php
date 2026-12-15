@@ -94,8 +94,8 @@ final class DemoServicesSeeder
 
     /** Peso de cada origen y la fuente con la que llega. @var list<array{0: string, 1: float, 2: string}> */
     private const ORIGINS = [
-        ['form', 0.24, 'organic_search'], ['form', 0.12, 'paid_search'], ['form', 0.14, 'paid_social'], ['whatsapp', 0.24, 'whatsapp'],
-        ['instagram', 0.06, 'organic_social'], ['booking', 0.10, 'direct'], ['quote', 0.06, 'paid_search'], ['manual', 0.04, 'referral'],
+        ['form', 0.24, 'organic_search'], ['form', 0.12, 'paid_google'], ['form', 0.14, 'paid_meta'], ['whatsapp', 0.24, 'whatsapp'],
+        ['instagram', 0.06, 'organic_social'], ['booking', 0.10, 'direct'], ['quote', 0.06, 'paid_google'], ['manual', 0.04, 'referral'],
     ];
 
     private Randomizer $rng;
@@ -227,9 +227,9 @@ final class DemoServicesSeeder
                 'origin_ref' => $form !== null ? $form->publicId().':'.$i : null,
                 'source' => array_filter(['channel' => $channel, 'form_id' => $form?->publicId(), 'form_name' => $form?->name,
                     'utm_source' => match ($channel) {
-                        'paid_social' => 'facebook', 'paid_search' => 'google', default => null
+                        'paid_meta' => 'facebook', 'paid_google' => 'google', default => null
                     },
-                    'utm_campaign' => in_array($channel, ['paid_social', 'paid_search'], true) ? 'servicios-'.Str::slug($ask) : null]),
+                    'utm_campaign' => in_array($channel, ['paid_meta', 'paid_google'], true) ? 'servicios-'.Str::slug($ask) : null]),
                 'score' => $this->int(5, 95), 'temperature' => ['cold', 'warm', 'hot'][$this->int(0, 2)], 'score_reasons' => [],
                 'first_response_at' => $firstResponse?->utc(), 'created_at' => $created->utc(), 'updated_at' => $created->utc(), 'last_activity_at' => $created->utc(),
             ]);

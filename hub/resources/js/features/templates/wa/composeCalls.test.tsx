@@ -7,7 +7,7 @@ import type { Ability, Me, Workspace } from '@/api/types';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
 import { api } from '@/lib/api';
 import type { VariableGroup, WaCompose } from '../api';
-import { bubbleButtons, callsOff, canAddButton, composeButtonTypes, usesCalling, withButtonType, withPermission } from './calls';
+import { bubbleButtons, callsOff, canAddButton, composeButtonTypes, usesCalling, withButtonType, withPermission, writtenWaBubble } from './calls';
 import { EMPTY_COMPOSE, WaComposer, type WaComposeValue } from './WaComposer';
 
 /* Llamadas de WhatsApp en el editor de una sola pantalla (0.36.0): la lógica pura y el editor con su burbuja. */
@@ -15,6 +15,22 @@ import { EMPTY_COMPOSE, WaComposer, type WaComposeValue } from './WaComposer';
 const voice = { type: 'VOICE_CALL' as const, text: 'Llámanos', ttl_days: 7 };
 const reply = { type: 'QUICK_REPLY' as const, text: 'Sí, quiero' };
 const link = { type: 'URL' as const, text: 'Ver la tienda', url: 'https://tienda.co' };
+
+describe('writtenWaBubble (vista previa del asistente de campañas)', () => {
+    it('un WhatsApp escrito se ve con el texto ya armado, su pie y sus botones, nunca con {{1}}', () => {
+        const compose: WaCompose = { footer: 'Responde BAJA', buttons: [link], call_permission: false };
+        expect(writtenWaBubble({ text: 'Hola Laura, te regalamos VUELVE-7K2Q', wa_compose: compose }, 'Permitir llamadas')).toEqual({
+            body: 'Hola Laura, te regalamos VUELVE-7K2Q',
+            footer: 'Responde BAJA',
+            buttons: [{ text: 'Ver la tienda', url: true, call: false }],
+        });
+    });
+
+    it('una plantilla aprobada de Meta (sin wa_compose) o sin texto se arma con sus partes', () => {
+        expect(writtenWaBubble({ text: 'Hola', wa_compose: null }, 'x')).toBeNull();
+        expect(writtenWaBubble({ text: '  ', wa_compose: { footer: null, buttons: [], call_permission: false } }, 'x')).toBeNull();
+    });
+});
 
 describe('reglas del botón de llamar y del permiso', () => {
     it('«Llamar por WhatsApp» solo se ofrece con las llamadas activas, una vez, o si el botón ya lo es', () => {

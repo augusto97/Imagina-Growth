@@ -46,7 +46,9 @@ function conditionText(t: TFunction, c: Record<string, unknown>, options: FlowOp
         }
         const field = t(`flows.canvas.paths.${path.replace(/\./g, '_')}`, { defaultValue: path.split('.').at(-1) ?? path });
         const operator = t(`flows.operators.${str(c.operator) || 'eq'}`);
-        const value = str(c.value);
+        // El botón de una plantilla se dice con su texto («Sí, confirmo»), no con su código interno (`cod_confirm`).
+        const raw = str(c.value);
+        const value = path === 'last_event.props.button_payload' ? t(`flows.canvas.payloads.${raw}`, { defaultValue: raw }) : raw;
         return { text: t('flows.canvas.summary.question', { text: c.operator === 'exists' ? `${field} ${operator}` : `${field} ${operator} «${value}»` }), incomplete: false };
     }
     const definition = c.definition as Group | undefined;

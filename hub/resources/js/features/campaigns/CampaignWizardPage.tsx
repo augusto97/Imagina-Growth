@@ -26,7 +26,7 @@ import { CouponFields, CouponIssues } from './CampaignCoupon';
 import { couponBody, couponDraft, couponProblem, couponSummary } from './coupon';
 import { StatusBadge } from './labels';
 import { WaCampaignMessage } from './WaCampaignMessage';
-import { approvedChoices, draftTemplateId, initialWaMode, type WaContentMode, waitsOnlyForMeta } from './waContent';
+import { approvedChoices, draftTemplateId, initialWaMode, marketingChoices, type WaContentMode, waitsOnlyForMeta } from './waContent';
 import { describeWindow, type WindowSentence } from './sendWindow';
 import { TemplateIssues } from './TemplateIssues';
 import { isoToWall, wallToIso } from './time';
@@ -462,7 +462,7 @@ function ContentStep({ campaign, options, saving, canManage, onSave, onBack, onA
     };
     /** M5: escribir el WhatsApp aquí mismo, con el editor de Plantillas (sin prueba A/B). */
     const writing = channel === 'whatsapp' && waMode === 'write' && !isAb;
-    const choicesFor = (current: string | null) => (channel === 'whatsapp' ? approvedChoices(templates, current) : templates);
+    const choicesFor = (current: string | null) => marketingChoices(channel === 'whatsapp' ? approvedChoices(templates, current) : templates, current);
     const pickWaMode = (mode: WaContentMode) => {
         setWaMode(mode);
         if (mode === 'write') setVariants((vs) => [{ key: 'A', template_id: draftTemplateId(templates, vs[0]?.template_id ?? null), weight: 1 }]);
@@ -550,7 +550,7 @@ function ContentStep({ campaign, options, saving, canManage, onSave, onBack, onA
                     {channel === 'whatsapp' && !writing && choicesFor(null).length === 0 ? (
                         <Callout tone="info">{t('campaigns.waCompose.noApproved')}</Callout>
                     ) : null}
-                    {channel !== 'whatsapp' && templates.length === 0 ? (
+                    {channel !== 'whatsapp' && choicesFor(null).length === 0 ? (
                         <Callout
                             tone="info"
                             action={

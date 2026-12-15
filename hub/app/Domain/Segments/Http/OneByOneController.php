@@ -144,6 +144,7 @@ final class OneByOneController
         return match ($reason) {
             'already_sent' => __('Ya le escribiste a esta persona desde esta lista hace poco: espera su respuesta en el chat.'),
             'no_template' => __('Pasaron más de 24 horas desde el último mensaje de esta persona y no hay una plantilla de WhatsApp de marketing aprobada para escribirle.'),
+            'no_account' => __('Tu negocio todavía no tiene WhatsApp ni correo conectados: conéctalos en Conexiones para escribirle desde aquí.'),
             'no_channel', 'no_contact' => __('Esta persona no tiene WhatsApp ni correo para escribirle.'),
             'window_closed' => __('Ventana cerrada: pasaron más de 24 horas desde el último mensaje de esta persona y este canal no permite plantillas.'),
             'no_consent' => $channel === 'email'

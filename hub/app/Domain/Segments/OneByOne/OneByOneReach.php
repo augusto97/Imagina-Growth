@@ -27,7 +27,8 @@ use Illuminate\Support\Facades\DB;
  * - `template`: WhatsApp con la ventana cerrada: la plantilla de **marketing** aprobada de reactivación
  *   (`wa_reactivation`) o, si no hay, la de seguimientos (`wa_lead_followup`), en su chat (se abre como «Nuevo chat»).
  * - `email`: sin WhatsApp posible, correo de marketing.
- * - `none`: no hay por dónde (`no_contact`, `no_channel`, `no_template`, `window_closed`).
+ * - `none`: no hay por dónde (`no_contact`, `no_channel`, `no_template`, `window_closed`, y `no_account` si tiene
+ *   WhatsApp o correo pero el negocio no tiene ese canal conectado).
  *
  * `policy` es `SendPolicy::check()` **sin reservar** con lo que saldría: consentimiento, horario legal del país del
  * contacto, ventana de 24 h, frecuencia y supresión. Lo mismo vuelve a revisar el despachador al enviar. Corre con el
@@ -74,7 +75,7 @@ final class OneByOneReach
         }
 
         return ['mode' => 'none', 'channel' => null, 'conversation' => null, 'account' => null, 'template_id' => null,
-            'reason' => $wa !== null ? 'no_template' : ($socialClosed ? 'window_closed' : 'no_channel')];
+            'reason' => $wa !== null ? 'no_template' : ($socialClosed ? 'window_closed' : ($hasPhone || $hasEmail ? 'no_account' : 'no_channel'))];
     }
 
     /**

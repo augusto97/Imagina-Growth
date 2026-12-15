@@ -49,6 +49,7 @@
         "noReach": {
             "no_template": "Elige en Ajustes de leads la plantilla de WhatsApp para seguimientos.",
             "no_channel": "No tiene WhatsApp ni correo.",
+            "no_account": "Conecta WhatsApp o un correo en Conexiones para escribirle desde aquí.",
             "window_closed": "En Messenger e Instagram solo se responde dentro de las 24 h del último mensaje del cliente.",
             "no_contact": "El contacto ya no existe.",
             "no_lead": "No tiene un lead."

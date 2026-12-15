@@ -7,6 +7,7 @@ use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Quotes\Models\Quote;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Services\Leads\Models\LeadPipeline;
+use App\Domain\Services\Leads\Support\LeadFacts;
 use App\Domain\Services\Queries\ServicesResults;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Tenancy\CurrentWorkspace;
@@ -33,7 +34,9 @@ it('crea la clínica de prueba con leads, citas, cotizaciones, conversaciones, f
             ->and($leads->pluck('stage')->unique()->count())->toBeGreaterThanOrEqual(4)
             ->and($leads->whereNotNull('won_at')->count())->toBeGreaterThan(3)
             ->and($leads->whereNotNull('lost_at')->count())->toBeGreaterThan(3)
-            ->and($leads->pluck('source')->pluck('channel')->unique()->values()->all())->toContain('paid_social', 'paid_search', 'whatsapp')
+            ->and($leads->pluck('source')->pluck('channel')->unique()->values()->all())->toContain('paid_meta', 'paid_google', 'whatsapp')
+            // Cada origen es un canal que la plataforma conoce: los Indicadores lo dicen en palabras (antes salía «paid_social»).
+            ->and($leads->pluck('source')->pluck('channel')->unique()->reject(fn ($c) => LeadFacts::channelLabel((string) $c) !== $c)->values()->all())->toBe([])
             ->and($leads->whereNotNull('won_at')->every(fn (Lead $l) => (float) $l->value_ws > 0))->toBeTrue()
             ->and(Appointment::query()->where('status', 'completed')->count())->toBeGreaterThan(0)
             ->and(Appointment::query()->where('status', 'no_show')->count())->toBeGreaterThan(0)

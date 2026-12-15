@@ -138,7 +138,8 @@
                 "google_review_url": "Enlace de tus reseñas en Google",
                 "google_review_urlPlaceholder": "https://g.page/r/…/review",
                 "wa_number": "Número de WhatsApp que abre el botón",
-                "wa_numberPlaceholder": "+57 300 123 4567"
+                "wa_numberPlaceholder": "+57 300 123 4567",
+                "missing": "Escribe primero el dato que pide arriba."
             },
             "creates": "Al prenderla se crea",
             "includes": "Lo que incluye",

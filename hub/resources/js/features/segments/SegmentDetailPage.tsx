@@ -310,7 +310,7 @@ function Members({ segment, removable }: { segment: SegmentDetail; removable: bo
     const { workspace } = useWorkspace();
     const business = useBusiness();
     const [page, setPage] = useState(1);
-    const members = useSegmentMembers(workspace.id, segment.id, page);
+    const members = useSegmentMembers(workspace.id, segment.id, page, segment.last_computed_at);
     const staticMembers = useStaticMembers(workspace.id, segment.id);
     // Quitar de un grupo fijo (K15): se hace al instante y se puede deshacer, sin pedir confirmación antes.
     const remove = (row: SegmentContact) =>

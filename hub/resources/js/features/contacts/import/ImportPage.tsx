@@ -94,13 +94,6 @@ export function ImportPage() {
 
     return (
         <>
-            <Link
-                to={`/w/${workspace.id}/contactos`}
-                className="igr:mb-3 igr:inline-flex igr:items-center igr:gap-1 igr:text-[13px] igr:text-muted-foreground igr:hover:text-foreground"
-            >
-                <ArrowLeft className="igr:size-3.5" />
-                {t('contacts.title')}
-            </Link>
             <PageHeader title={t('contacts.import.title')} description={t('contacts.import.description')} />
 
             <ol className="igr:mb-4 igr:flex igr:flex-wrap igr:items-center igr:gap-2 igr:text-[13px]" aria-label={t('contacts.import.steps')}>

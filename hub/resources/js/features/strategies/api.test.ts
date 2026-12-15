@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Ability } from '@/api/types';
 import { ApiError } from '@/lib/api';
-import { activationProblem, blockingRequirements, byGoal, canActivate, canManage, forYou, isOn, nextFix } from './api';
+import { activationProblem, blockingRequirements, byGoal, canActivate, canManage, forYou, inlineInputs, isOn, missingInputs, nextFix } from './api';
 import type { StrategyCatalog, StrategyRequirement, StrategySummary } from './types';
 
 const requirement = (key: StrategyRequirement['key'], met: boolean, required = true): StrategyRequirement => ({
@@ -97,5 +97,16 @@ describe('estrategias', () => {
         expect(activationProblem(plan)).toMatchObject({ kind: 'plan_required', body: { module: 'loyalty' } });
         expect(activationProblem(new ApiError(422, 'coming_soon', 'Próximamente', {}, { error: 'coming_soon', message: 'Próximamente', requirements: [], issues: {}, to: null }))).toMatchObject({ kind: 'needs_setup' });
         expect(activationProblem(new Error('x'))).toBeNull();
+    });
+});
+
+describe('datos que se escriben antes de prender (0.59.0)', () => {
+    it('«Prender» espera a que se escriba el número o el enlace obligatorio', () => {
+        const strategy = { requirements: [requirement('wa_number', false), requirement('google_url', false, false)] };
+        expect(inlineInputs(strategy)).toEqual(['wa_number', 'google_review_url']);
+        expect(missingInputs(strategy, {})).toEqual(['wa_number']);
+        expect(missingInputs(strategy, { wa_number: '   ' })).toEqual(['wa_number']);
+        expect(missingInputs(strategy, { wa_number: '+57 300 123 4567' })).toEqual([]);
+        expect(missingInputs({ requirements: [requirement('wa_number', true)] }, {})).toEqual([]);
     });
 });

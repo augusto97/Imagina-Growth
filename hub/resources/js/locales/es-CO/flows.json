@@ -340,6 +340,12 @@
                 "last_event_props_text": "El mensaje que escribió",
                 "fields_event_date": "La fecha del evento"
             },
+            "payloads": {
+                "cod_confirm": "Sí, confirmo",
+                "cod_cancel": "Cancelar pedido",
+                "delivery_ok": "Todo bien",
+                "delivery_problem": "Tuve un problema"
+            },
             "details": {
                 "goal": "Termina si logra: {{event}}",
                 "noGoal": "Sin objetivo: recorre todos los pasos",

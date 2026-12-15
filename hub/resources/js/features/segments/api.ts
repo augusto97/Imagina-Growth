@@ -62,9 +62,13 @@ export function useSegment(ws: string, id: string | undefined) {
     });
 }
 
-export function useSegmentMembers(ws: string, id: string, page: number) {
+/**
+ * Las personas del grupo. `computedAt` es el último cálculo del grupo: cuando termina de calcularse (o se recalcula),
+ * la lista se vuelve a pedir; antes se quedaba con «Nadie cumple todavía» aunque arriba dijera 95 personas.
+ */
+export function useSegmentMembers(ws: string, id: string, page: number, computedAt: string | null = null) {
     return useQuery({
-        queryKey: segmentKeys.members(ws, id, page),
+        queryKey: [...segmentKeys.members(ws, id, page), computedAt],
         queryFn: ({ signal }) => api.get<Paginated<SegmentContact>>(`${base(ws)}/${encodeURIComponent(id)}/members?page=${page}`, signal),
         placeholderData: keepPreviousData,
     });

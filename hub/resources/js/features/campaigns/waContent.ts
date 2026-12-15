@@ -21,6 +21,15 @@ export function initialWaMode(templates: Option[], currentId: string | null): Wa
     return templates.some(isApproved) ? 'approved' : 'write';
 }
 
+/**
+ * Una campaña siempre es de marketing (pide consentimiento y lleva la baja): se ofrecen solo las plantillas de
+ * marketing del canal y, si ya estaba elegida, la actual. Un aviso al equipo o la confirmación de una cita no son
+ * campañas.
+ */
+export function marketingChoices(templates: Option[], currentId: string | null): Option[] {
+    return templates.filter((tpl) => tpl.category === 'marketing' || tpl.id === currentId);
+}
+
 /** Lo que se ofrece en «Usar una aprobada»: las aprobadas por Meta y, si ya estaba elegida, la actual. */
 export function approvedChoices(templates: Option[], currentId: string | null): Option[] {
     return templates.filter((tpl) => isApproved(tpl) || tpl.id === currentId);

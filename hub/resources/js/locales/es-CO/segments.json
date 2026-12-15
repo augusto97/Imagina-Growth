@@ -807,6 +807,7 @@
             "why": {
                 "no_template": "Pasaron más de 24 horas desde su último mensaje y no hay una plantilla de WhatsApp de marketing aprobada para escribirle.",
                 "no_channel": "No tiene WhatsApp ni correo.",
+                "no_account": "Tu negocio no tiene WhatsApp ni correo conectados para escribirle.",
                 "no_contact": "No tiene WhatsApp ni correo.",
                 "window_closed": "Pasaron más de 24 horas desde su último mensaje y por este canal solo se puede responder dentro de ese plazo.",
                 "no_consent": "No aceptó recibir mensajes comerciales por este canal: espera a que vuelva a escribirte.",

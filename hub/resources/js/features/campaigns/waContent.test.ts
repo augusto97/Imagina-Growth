@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { composeFrom } from './WaCampaignMessage';
-import { approvedChoices, draftTemplateId, initialWaMode, waitsOnlyForMeta } from './waContent';
+import { approvedChoices, draftTemplateId, initialWaMode, marketingChoices, waitsOnlyForMeta } from './waContent';
 
 const tpl = (id: string, wa_status: string | null) => ({ id, name: id, channel: 'whatsapp' as const, category: 'marketing', subject: null, status: 'draft', wa_status });
 
@@ -25,6 +25,13 @@ describe('la campaña de WhatsApp sin salir del asistente (M5)', () => {
     it('ofrece solo las aprobadas y la que ya estaba elegida', () => {
         expect(approvedChoices([approved, pending, loose], null).map((t) => t.id)).toEqual(['tpl_ok']);
         expect(approvedChoices([approved, pending, loose], 'tpl_pend').map((t) => t.id)).toEqual(['tpl_ok', 'tpl_pend']);
+    });
+
+    it('una campaña solo ofrece plantillas de marketing, más la que ya estaba elegida', () => {
+        const team = { ...tpl('tpl_team', null), channel: 'whatsapp' as const, category: 'transactional' };
+        const visit = { ...tpl('tpl_visit', 'APPROVED'), category: 'utility' };
+        expect(marketingChoices([approved, team, visit], null).map((t) => t.id)).toEqual(['tpl_ok']);
+        expect(marketingChoices([approved, team, visit], 'tpl_visit').map((t) => t.id)).toEqual(['tpl_ok', 'tpl_visit']);
     });
 
     it('escribir uno nuevo nunca edita uno aprobado', () => {

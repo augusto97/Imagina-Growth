@@ -69,8 +69,9 @@ const audiences = (destinations: unknown[], data: unknown[] = []) => ({
     min_recommended_size: 100,
 });
 
-function mount(seg: SegmentDetail, ads = audiences([])) {
+function mount(seg: SegmentDetail, ads = audiences([]), get?: (url: string) => Promise<unknown>) {
     vi.spyOn(api, 'get').mockImplementation((url: string) => {
+        if (get) return get(url);
         if (url.endsWith('/measurement/audiences')) return Promise.resolve(ads);
         if (url.includes('/members')) return Promise.resolve({ data: [person('ct_ana', 'Ana Ruiz'), person('ct_luis', 'Luis Mejía')], meta: { total: 2, page: 1, per_page: 25 } });
         return Promise.resolve(seg);
@@ -123,6 +124,27 @@ describe('grupo fijo', () => {
         mount(segment({ kind: 'dynamic', definition: { op: 'and', conditions: [] } }));
         await screen.findByText('Luis Mejía');
         expect(screen.queryByRole('button', { name: /Quitar a .* del grupo/ })).toBeNull();
+    });
+});
+
+describe('grupo recién creado (0.59.0)', () => {
+    it('cuando termina de calcularse, la lista de personas se vuelve a pedir', async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        let computed = false;
+        const dynamic = { kind: 'dynamic' as const, definition: { op: 'and' as const, conditions: [] } };
+        mount(segment(), audiences([]), (url) => {
+            if (url.endsWith('/measurement/audiences')) return Promise.resolve(audiences([]));
+            if (url.includes('/members')) return Promise.resolve(computed ? { data: [person('ct_ana', 'Ana Ruiz')], meta: { total: 1, page: 1, per_page: 25 } } : { data: [], meta: { total: 0, page: 1, per_page: 25 } });
+            if (url.includes('/sg_feria')) return Promise.resolve(computed ? segment({ ...dynamic, member_count: 1 }) : segment({ ...dynamic, member_count: 0, last_computed_at: null }));
+            return Promise.resolve({});
+        });
+        await screen.findByText('Feria de salud');
+        computed = true;
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(3500);
+        });
+        expect(await screen.findByText('Ana Ruiz')).toBeTruthy();
+        vi.useRealTimers();
     });
 });
 

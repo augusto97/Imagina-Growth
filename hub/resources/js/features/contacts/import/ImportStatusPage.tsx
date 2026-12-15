@@ -21,7 +21,8 @@ export function ImportStatusPage() {
     const { importId = '' } = useParams();
     const job = useImport(workspace.id, importId);
     const crumbs = useAutoCrumbs();
-    const back = <Breadcrumbs className="igr:mb-3" items={[...crumbs, { label: t('contacts.import.title'), to: `/w/${workspace.id}/contactos/importar` }]} />;
+    const trail = [...crumbs, { label: t('contacts.import.title'), to: `/w/${workspace.id}/contactos/importar` }];
+    const back = <Breadcrumbs className="igr:mb-3" items={trail} />;
 
     if (job.isError) {
         return (
@@ -52,8 +53,8 @@ export function ImportStatusPage() {
 
     return (
         <>
-            {back}
             <PageHeader
+                breadcrumb={trail}
                 title={imp.filename}
                 description={t('contacts.import.status.started', { date: formatDateTime(imp.created_at, workspace.locale, workspace.timezone) })}
                 actions={<ImportStatusBadge status={imp.status} />}

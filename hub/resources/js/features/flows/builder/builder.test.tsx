@@ -272,7 +272,10 @@ describe('resumen de cada paso', () => {
         const context = describeNode(t, n('c', 'condition', { mode: 'context', path: 'last_event.props.button_payload', operator: 'eq', value: 'cod_confirm', exit_if_no: true }), {
             options,
         });
-        expect(context.summary).toBe('¿El botón que respondió es «cod_confirm»?');
+        // El botón se dice con su texto, no con el código interno (0.59.0).
+        expect(context.summary).toBe('¿El botón que respondió es «Sí, confirmo»?');
+        const custom = describeNode(t, n('c', 'condition', { mode: 'context', path: 'last_event.props.button_payload', operator: 'eq', value: 'quiero_cita' }), { options });
+        expect(custom.summary).toBe('¿El botón que respondió es «quiero_cita»?');
         expect(context.details).toEqual(['Si no se cumple, sale de la automatización']);
 
         const trigger = describeNode(t, n('trigger', 'trigger'), { options, trigger: { type: 'event', event: 'cart.abandoned', filters: [] }, goal: { event: 'order.paid' } });

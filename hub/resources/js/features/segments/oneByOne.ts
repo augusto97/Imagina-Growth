@@ -139,6 +139,8 @@ export function countByState(items: OneByOneItem[]): Record<RowState, number> {
 export const WHY_REASONS = [
     'no_template',
     'no_channel',
+    // 0.59.0: tiene WhatsApp o correo, pero el negocio no tiene ese canal conectado.
+    'no_account',
     'no_contact',
     'window_closed',
     'no_consent',

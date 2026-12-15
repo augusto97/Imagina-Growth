@@ -17,7 +17,7 @@ import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { formatNumber } from '@/lib/format';
 import { toast } from '@/stores/toast';
-import { activationProblem, canActivate, canManage, isOn, nextFix, useActivateStrategy, usePauseStrategy, useStrategy } from './api';
+import { activationProblem, canActivate, canManage, inlineInputs, isOn, missingInputs, nextFix, useActivateStrategy, usePauseStrategy, useStrategy } from './api';
 import { statusBadge, strategyStyle } from './presentation';
 import { ResultLine } from './StrategyCard';
 import { LazyStrategyShowcase } from './showcase/lazy';
@@ -91,16 +91,6 @@ export function RequirementList({
             ))}
         </ul>
     );
-}
-
-/** Lo que pide escribir antes de prender (el enlace de Google o el número del botón de WhatsApp). */
-function inlineInputs(strategy: Pick<StrategySummary, 'requirements'>): ('google_review_url' | 'wa_number')[] {
-    const out: ('google_review_url' | 'wa_number')[] = [];
-    for (const r of strategy.requirements) {
-        if (!r.met && r.key === 'google_url') out.push('google_review_url');
-        if (!r.met && r.key === 'wa_number') out.push('wa_number');
-    }
-    return out;
 }
 
 function SuccessView({ result, base, onClose }: { result: ActivateResponse; base: string; onClose: () => void }) {
@@ -447,7 +437,13 @@ export function StrategySheet({ strategyKey, summary, open, onOpenChange, base }
                                             </Link>
                                         </Button>
                                     ) : canActivate(strategy) ? (
-                                        <Button onClick={() => setConfirm('activate')} loading={activate.isPending} className="igr:max-sm:flex-1">
+                                        <Button
+                                            onClick={() => setConfirm('activate')}
+                                            loading={activate.isPending}
+                                            disabled={missingInputs(strategy, inputs).length > 0}
+                                            title={missingInputs(strategy, inputs).length > 0 ? t('strategies.detail.inputs.missing') : undefined}
+                                            className="igr:max-sm:flex-1"
+                                        >
                                             {strategy.status === 'paused' ? <Play aria-hidden /> : <Power aria-hidden />}
                                             {t(strategy.status === 'paused' ? 'strategies.detail.resume' : 'strategies.detail.activate')}
                                         </Button>

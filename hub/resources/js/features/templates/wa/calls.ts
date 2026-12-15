@@ -56,3 +56,21 @@ export function bubbleButtons(compose: WaCompose, permissionText: string): Bubbl
 export function callsOff(compose: WaCompose, calls: boolean): boolean {
     return !calls && usesCalling(compose);
 }
+
+/**
+ * La burbuja de un WhatsApp escrito en el editor (con `wa_compose`), tal como la devuelve la vista previa: el texto ya
+ * armado con los datos de ejemplo, su pie y sus botones. Sin texto armado o sin `wa_compose`, `null` (es una plantilla
+ * aprobada de Meta y se arma con sus partes).
+ */
+export function writtenWaBubble(
+    result: { text: string | null; wa_compose?: WaCompose | null },
+    permissionText: string,
+): { body: string; footer: string | null; buttons: { text: string; url: boolean; call: boolean }[] } | null {
+    const compose = result.wa_compose;
+    if (!compose || !result.text || result.text.trim() === '') return null;
+    return {
+        body: result.text,
+        footer: compose.footer ?? null,
+        buttons: bubbleButtons(compose, permissionText).map((b) => ({ text: b.text, url: b.kind === 'url', call: b.kind === 'call' })),
+    };
+}
