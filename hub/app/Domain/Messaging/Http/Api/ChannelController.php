@@ -8,7 +8,9 @@ use App\Domain\Billing\Support\PlatformSending;
 use App\Domain\Connections\Actions\DisconnectConnection;
 use App\Domain\Connections\Enums\ConnectionProvider;
 use App\Domain\Connections\Providers\ProviderRegistry;
+use App\Domain\Messaging\Actions\CheckApiEmailAccount;
 use App\Domain\Messaging\Actions\ConnectWhatsAppNumber;
+use App\Domain\Messaging\Actions\CreateChannelAccount;
 use App\Domain\Messaging\Channels\DriverRegistry;
 use App\Domain\Messaging\Channels\Drivers\MetaCloudDriver;
 use App\Domain\Messaging\Channels\Drivers\MetaSocialDriver;
@@ -20,6 +22,7 @@ use App\Domain\Messaging\Channels\ImaginaWhats\ImaginaWhatsError;
 use App\Domain\Messaging\Channels\ImaginaWhats\ImaginaWhatsSetup;
 use App\Domain\Messaging\Contracts\MessageDispatcher;
 use App\Domain\Messaging\Data\OutboundMessage;
+use App\Domain\Messaging\Email\ApiEmailProviders;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Enums\MessageKind;
 use App\Domain\Messaging\Jobs\FillImaginaWhatsContactNames;
@@ -59,6 +62,7 @@ final class ChannelController
         Gate::authorize('ws.viewWorkspace');
         // El chat de la web y los avisos del navegador (una cuenta por sitio) se manejan desde «En tu web», no desde Canales.
         $accounts = ChannelAccount::query()->where('status', '!=', 'disconnected')->whereNotIn('channel', [Channel::Web->value, Channel::Push->value])->orderBy('channel')->orderByDesc('is_default')->orderBy('created_at')->get();
+        $platformEmail = PlatformSending::emailAllowed($this->current->get());
 
         return response()->json([
             'data' => $accounts->map(fn (ChannelAccount $a) => ChannelAccountPresenter::present($a))->values(),
@@ -76,7 +80,12 @@ final class ChannelController
                     'oauth' => ImaginaWhatsAuthorization::configured(),
                 ],
                 // Si el plan incluye correo por la cuenta de SES de la plataforma (S3); si no, solo SMTP propio.
-                'platform_email' => PlatformSending::emailAllowed($this->current->get()),
+                'platform_email' => $platformEmail,
+                // 0.58.0 correo: los proveedores que se pueden conectar por canal (SES solo con el correo de la plataforma).
+                'providers' => [
+                    'email' => array_values(array_merge($platformEmail ? ['ses'] : [], ApiEmailProviders::ALL, ['smtp'])),
+                    'sms' => ['twilio', 'infobip', 'bulkgate'],
+                ],
             ],
         ]);
     }
@@ -143,6 +152,12 @@ final class ChannelController
         Gate::authorize('ws.viewWorkspace');
         $account = $this->find($channel);
         abort_unless($account->channel === Channel::Email, 404);
+        // 0.58.0 correo: el proveedor verifica el dominio en su panel; aquí, lo que dice su API y el DMARC.
+        if (ApiEmailProviders::is($account->provider)) {
+            $checked = app(CheckApiEmailAccount::class)->domain($account);
+
+            return response()->json(ApiEmailResponse::dns($account->fresh() ?? $account, $checked['records'], $checked['provider_domain'], $checked['verified']));
+        }
         $records = $domain->records($account, true);
         $sesStatus = null;
         if ($account->provider === 'ses') {
@@ -382,6 +397,16 @@ final class ChannelController
         if ($account->provider === ChannelAccount::IMAGINA_WHATS) {
             return response()->json(['data' => ChannelAccountPresenter::present($this->checkImaginaWhats($account, $setup)), 'templates' => 0]);
         }
+        // 0.58.0 SMS: Infobip y BulkGate vuelven a probar la clave y leen el saldo.
+        if (in_array($account->provider, SmsChannelController::PROVIDERS, true)) {
+            return response()->json(['data' => ChannelAccountPresenter::present(SmsChannelController::check($account)), 'templates' => 0]);
+        }
+        // 0.58.0 correo: «Comprobar conexión» registra otra vez el aviso (webhook) y revisa el dominio.
+        if (ApiEmailProviders::is($account->provider)) {
+            $checked = app(CheckApiEmailAccount::class)->check($account);
+
+            return response()->json(ApiEmailResponse::checked($account->fresh() ?? $account, $checked['webhook'], $checked['records'], $checked['provider_domain'], $checked['verified']));
+        }
         abort_unless($account->provider === 'meta_cloud', 422, __('Solo las cuentas de WhatsApp oficial tienen plantillas.'));
         try {
             $info = $meta->phoneInfo($account);
@@ -445,22 +470,7 @@ final class ChannelController
     /** @param array<string, mixed> $config */
     private function create(Channel $channel, string $provider, string $name, array $config, ?string $externalId, ?string $identity, string $status): ChannelAccount
     {
-        $account = ChannelAccount::query()->create([
-            'workspace_id' => $this->current->id(),
-            'channel' => $channel,
-            'provider' => $provider,
-            'display_name' => mb_substr($name, 0, 120),
-            'config' => $config,
-            'external_id' => $externalId,
-            'identity' => $identity,
-            'status' => $status,
-            'is_default' => false,
-        ]);
-        if ($status === 'active') {
-            $this->ensureDefault($account);
-        }
-
-        return $account;
+        return app(CreateChannelAccount::class)->handle($this->current->id(), $channel, $provider, $name, $config, $externalId, $identity, $status);
     }
 
     /**
@@ -528,10 +538,7 @@ final class ChannelController
 
     private function ensureDefault(ChannelAccount $account): void
     {
-        $hasDefault = ChannelAccount::query()->where('channel', $account->channel->value)->where('is_default', true)->where('status', 'active')->whereKeyNot($account->id)->exists();
-        if (! $hasDefault && ! $account->isUnofficial()) {
-            $account->forceFill(['is_default' => true])->save();
-        }
+        app(CreateChannelAccount::class)->ensureDefault($account);
     }
 
     /** El motivo técnico va para quien administra la plataforma; el cliente no puede arreglarlo. */

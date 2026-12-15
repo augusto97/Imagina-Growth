@@ -19,7 +19,14 @@
             "meta_messenger": "Messenger (página de Facebook)",
             "meta_instagram": "Instagram Direct",
             "imagina_whats": "WhatsApp no oficial (Imagina Whats)",
-            "demo": "WhatsApp de demostración (no envía)"
+            "demo": "WhatsApp de demostración (no envía)",
+            "brevo": "Brevo",
+            "mailgun": "Mailgun",
+            "postmark": "Postmark",
+            "resend": "Resend",
+            "sendgrid": "SendGrid",
+            "infobip": "Infobip",
+            "bulkgate": "BulkGate"
         },
         "status": {
             "pending": "Pendiente",
@@ -66,7 +73,7 @@
             },
             "sms": {
                 "title": "SMS (opcional)",
-                "description": "Para respaldo, códigos o clientes que lo prefieren. Necesitas una cuenta de Twilio."
+                "description": "Para respaldo, códigos o clientes que lo prefieren. Con tu cuenta de Twilio, Infobip o BulkGate: tú pagas los SMS allá."
             },
             "messenger": {
                 "title": "Conecta tu página de Facebook",
@@ -81,7 +88,7 @@
             "connect": "Conectar",
             "connectEmail": "Conectar dominio",
             "connectWhatsApp": "Conectar WhatsApp",
-            "connectSms": "Conectar Twilio",
+            "connectSms": "Conectar SMS",
             "test": "Enviar prueba",
             "makeDefault": "Usar por defecto",
             "pause": "Pausar",
@@ -115,10 +122,10 @@
             "confirm": "Desconectar"
         },
         "email": {
-            "title": "Conectar un dominio de correo",
+            "title": "Conectar tu correo",
             "providerSes": "Amazon SES (recomendado)",
             "providerSesHelp": "Verificamos tu dominio con DKIM y calentamos el envío poco a poco.",
-            "providerSesNotInPlan": "Tu plan no incluye el envío por la plataforma. Conecta tu propio servidor de correo (SMTP) o cambia de plan en Plan y facturación.",
+            "providerSesNotInPlan": "Tu plan no incluye el envío por la plataforma. Conecta tu cuenta de un proveedor o tu servidor SMTP, o cambia de plan en Plan y facturación.",
             "providerSmtp": "SMTP propio",
             "providerSmtpHelp": "Tu servidor de correo. Sin seguimiento de rebotes ni aperturas.",
             "fromEmail": "Correo remitente",
@@ -152,7 +159,68 @@
             "notYet": "Todavía faltan registros o Amazon SES no confirma DKIM. Vuelve a verificar en unos minutos.",
             "copy": "Copiar",
             "copied": "Copiado",
-            "create": "Continuar"
+            "create": "Continuar",
+            "pick": "¿Con qué vas a enviar?",
+            "providerApi": "Con tu cuenta de {{provider}}: el envío lo pagas allá y el dominio se verifica en su panel.",
+            "api": {
+                "stepsTitle": "Así lo conectas",
+                "key": "Clave de API",
+                "keyHelp": "Se guarda cifrada.",
+                "region": "Región de tu cuenta",
+                "regionUs": "Estados Unidos",
+                "regionEu": "Unión Europea",
+                "regionHelp": "Si no elegiste la UE al crear tu dominio en Mailgun, es Estados Unidos.",
+                "sendingDomain": "Dominio de envío en Mailgun (opcional)",
+                "sendingDomainHelp": "Solo si en Mailgun → Send → Domains tu dominio es un subdominio, como mg.tudominio.com. Si es el mismo del remitente, déjalo vacío.",
+                "signingKey": "HTTP webhook signing key",
+                "signingKeyHelp": "En Mailgun: «Settings → API Security». Con ella comprobamos que cada aviso viene de tu cuenta.",
+                "marketingStream": "ID del flujo de marketing (Broadcast)",
+                "marketingStreamHelp": "Por ahí salen las campañas. Si tu servidor no lo tiene: «Create Message Stream», tipo «Broadcast»; el ID sale arriba a la derecha.",
+                "brevo": {
+                    "steps": [
+                        "En Brevo: «Settings → SMTP & API → API Keys» → «Generate a new API key». No tiene permisos que elegir.",
+                        "Copia la clave (solo se ve una vez) y pégala aquí."
+                    ],
+                    "domain": "En Brevo: «Senders, Domains & Dedicated IPs → Domains»."
+                },
+                "mailgun": {
+                    "steps": [
+                        "En Mailgun: «Account Settings → API keys» → «Create key», con el rol «Developer». No sirve una «Sending key» de dominio.",
+                        "Pega aquí la clave, la clave de firma de los webhooks y la región."
+                    ],
+                    "domain": "En Mailgun: «Send → Domains»."
+                },
+                "postmark": {
+                    "key": "Server API token",
+                    "steps": [
+                        "En Postmark: «Servers» → tu servidor → «API Tokens». No tiene permisos que elegir.",
+                        "Pega aquí el «Server API token»."
+                    ],
+                    "domain": "En Postmark: «Sender Signatures»."
+                },
+                "resend": {
+                    "steps": [
+                        "En Resend: «API Keys» → «Create API Key», con el permiso «Full access» (así creamos el webhook y revisamos tu dominio).",
+                        "Copia la clave (solo se ve una vez) y pégala aquí."
+                    ],
+                    "domain": "En Resend: «Domains»."
+                },
+                "sendgrid": {
+                    "steps": [
+                        "En SendGrid: «Settings → API Keys» → «Create API Key» → «Custom Access»: «Mail Send» y «Mail Settings» en «Full Access», y «Sender Authentication» en «Read Access».",
+                        "Copia la clave (solo se ve una vez) y pégala aquí."
+                    ],
+                    "domain": "En SendGrid: «Settings → Sender Authentication»."
+                }
+            },
+            "providerVerified": "{{provider}} ya verificó {{domain}}.",
+            "providerPending": "Falta verificar {{domain}} en {{provider}}",
+            "providerWhere": "Verifica tu dominio en {{provider}}",
+            "dmarcTitle": "Agrega el DMARC en tu DNS",
+            "dmarcDescription": "Gmail y Yahoo lo piden. Va en el panel de tu dominio (Cloudflare, GoDaddy…).",
+            "notYetApi": "Todavía falta el DMARC o que {{provider}} verifique el dominio. Vuelve a verificar en unos minutos.",
+            "webhookProblem": "No pudimos registrar el aviso de entregas y rebotes en {{provider}}",
+            "webhookProblemFix": "Corrige la clave allá y toca «Comprobar conexión» en la tarjeta."
         },
         "wa": {
             "title": "Conectar WhatsApp",
@@ -268,11 +336,56 @@
             }
         },
         "sms": {
-            "title": "Conectar Twilio",
+            "title": "Conectar SMS",
             "sid": "Account SID",
             "token": "Auth token",
             "from": "Número remitente",
-            "service": "Messaging Service SID (opcional)"
+            "service": "Messaging Service SID (opcional)",
+            "pick": "¿Con qué proveedor?",
+            "senderInvalid": "Escribe un número (+57…) o un nombre de 3 a 11 letras y números.",
+            "twilio": {
+                "steps": [
+                    "En la consola de Twilio, en «Account Info»: copia el «Account SID» y el «Auth Token» y pégalos aquí con tu número de envío."
+                ]
+            },
+            "infobip": {
+                "steps": [
+                    "En Infobip: «Developer Tools → API Keys» → «Create API key», con los permisos «sms:message:send» y «account-management:manage» (para ver el saldo).",
+                    "Pega aquí la clave, la URL base y tu remitente."
+                ],
+                "baseUrl": "URL base de tu cuenta",
+                "baseUrlPlaceholder": "https://xxxxx.api.infobip.com",
+                "baseUrlHelp": "La ves arriba en el inicio de tu cuenta de Infobip y en «API Keys».",
+                "baseUrlWrong": "Revisa la URL: es como https://xxxxx.api.infobip.com, sin nada después.",
+                "key": "Clave de API",
+                "from": "Remitente",
+                "fromPlaceholder": "+573001234567",
+                "fromHelp": "Tu número de Infobip o un nombre de 3 a 11 letras y números, si tu país lo permite."
+            },
+            "bulkgate": {
+                "steps": [
+                    "En BulkGate: «Modules & APIs» → «Advanced API» → «Create API».",
+                    "En esa API, «Settings → Login credentials»: copia el «Application ID» y, con «Show token», el token. Pégalos aquí."
+                ],
+                "appId": "Application ID",
+                "token": "Application token",
+                "sender": "Remitente",
+                "senders": {
+                    "gSystem": "Número del sistema (lo pone BulkGate)",
+                    "gShort": "Código corto",
+                    "gText": "Un nombre (hasta 11 caracteres)",
+                    "gOwn": "Tu número (verificado en «My numbers»)",
+                    "gProfile": "Un perfil de remitente (su ID)"
+                },
+                "value": {
+                    "gText": "Nombre del remitente",
+                    "gOwn": "Tu número",
+                    "gProfile": "ID del perfil"
+                }
+            },
+            "seen": "Último aviso de {{provider}}: {{when}}.",
+            "balance": "Saldo en {{provider}}: {{amount}} {{currency}}.",
+            "balanceCredits": "Saldo en {{provider}}: {{amount}} créditos."
         },
         "test": {
             "title": "Enviar un mensaje de prueba",
@@ -619,6 +732,23 @@
             "savedOn": "Las llamadas de WhatsApp quedaron encendidas en este número.",
             "savedOff": "Las llamadas de WhatsApp quedaron apagadas en este número.",
             "badge": "Recibe llamadas"
+        },
+        "webhookSetup": {
+            "title": "Último paso: pega este webhook en {{provider}}",
+            "url": "URL del webhook",
+            "summary": "Webhook de {{provider}}",
+            "missing": "Falta el aviso de entregas y rebotes: sin él no vemos entregas, rebotes ni quejas.",
+            "retry": "Volver a intentar",
+            "fixed": "Listo: el aviso quedó registrado.",
+            "still": "Todavía no se registra. Revisa los permisos de la clave.",
+            "secret": "Signing secret de Resend",
+            "secretSave": "Guardar",
+            "secretSaved": "Listo: los avisos de Resend ya se comprueban.",
+            "secretFormat": "Empieza por whsec_. Cópialo completo de Resend → Webhooks → tu webhook.",
+            "secretHelp": "Se guarda cifrado. Con él comprobamos que cada aviso viene de tu cuenta.",
+            "infobip": "En Infobip: «Channels and numbers → Numbers → My numbers» → tu número → «SMS» → «Inbound configuration»: acción «Forward to HTTP», pega la URL y elige el formato «MO_JSON_2». Por ahí llegan las respuestas; las entregas llegan solas.",
+            "bulkgate": "En BulkGate: tu API → «Settings → Web hooks» → «Delivery reports»: pega la URL y guarda. Por ahí llegan las entregas y las respuestas.",
+            "resend": "En Resend: «Webhooks» → «Add Webhook»: pega la URL, marca email.delivered, email.bounced, email.complained, email.opened, email.failed y email.suppressed, y pega aquí abajo su «Signing secret»."
         }
     }
 }

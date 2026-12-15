@@ -97,6 +97,33 @@ return [
         'rate_per_second' => 10,
     ],
     'smtp' => ['rate_per_second' => 5],
+    // 0.58.0 SMS: Infobip y BulkGate con la cuenta propia de cada cliente (modulos.md M07). La URL base de Infobip es la
+    // de cada cuenta (`xxxxx.api.infobip.com`, https://www.infobip.com/docs/essentials/api-essentials/base-url); la de
+    // BulkGate es fija (https://www.bulkgate.com/en/docs/advanced-api/advanced-transactional/2.0/).
+    'infobip' => [
+        'rate_per_second' => 10,
+        'timeout' => 15,
+    ],
+    'bulkgate' => [
+        'api_url' => env('IGR_BULKGATE_API_URL', 'https://portal.bulkgate.com'),
+        'rate_per_second' => 10,
+        'timeout' => 15,
+    ],
+    // 0.58.0 correo: la cuenta propia del cliente en Brevo, Mailgun, Postmark, Resend o SendGrid (modulos.md M07). Sin
+    // costo estimado: cada cliente paga su plan allá. Los envíos y los avisos van por las APIs de abajo.
+    'email_api' => [
+        // Segundos de espera de cada llamada a la API del proveedor.
+        'timeout' => (int) env('IGR_EMAIL_API_TIMEOUT', 15),
+        // El rastreo de aperturas del proveedor queda encendido (el hub no tiene píxel propio); el de clics, siempre
+        // apagado (el hub reescribe los enlaces). Con false, no llegan aperturas de estos proveedores.
+        'provider_opens' => (bool) env('IGR_EMAIL_API_PROVIDER_OPENS', true),
+        'brevo' => ['api_url' => 'https://api.brevo.com/v3', 'rate_per_second' => 10],
+        'mailgun' => ['api_url' => ['us' => 'https://api.mailgun.net', 'eu' => 'https://api.eu.mailgun.net'], 'rate_per_second' => 10],
+        'postmark' => ['api_url' => 'https://api.postmarkapp.com', 'rate_per_second' => 10],
+        // Resend deja 10 peticiones por segundo por equipo de fábrica (resend.com/docs/api-reference/rate-limit).
+        'resend' => ['api_url' => 'https://api.resend.com', 'rate_per_second' => 5],
+        'sendgrid' => ['api_url' => ['us' => 'https://api.sendgrid.com', 'eu' => 'https://api.eu.sendgrid.com'], 'rate_per_second' => 10],
+    ],
     // Un mensaje con más de estos minutos en `sending` se da por trabado (F9, igr:messages:stuck cada 5 min).
     'stuck_sending_minutes' => (int) env('IGR_MESSAGES_STUCK_MINUTES', 15),
     // Calentamiento de un dominio nuevo: tope diario por día desde que se verificó (después, sin tope).
@@ -123,5 +150,16 @@ return [
     'costs' => [
         'email_usd' => 0.0001,
         'sms_usd' => ['CO' => 0.0592, 'MX' => 0.1819, 'VE' => 0.2257, 'default' => 0.0592],
+        // 0.58.0 SMS: tarifa de lista por mensaje de una parte y país (`SmsRates`; sin tabla, la de Twilio de arriba).
+        // `default` = México, como referencia para los demás países **[verificar]**: cada proveedor cobra por país y red.
+        'sms_usd_by_provider' => [
+            // Infobip, precio en USD de https://www.infobip.com/sms/pricing (consultado el 15 dic 2026; varía por red y
+            // descuentos).
+            'infobip' => ['CO' => 0.00386, 'MX' => 0.08052, 'VE' => 0.09665, 'default' => 0.08052],
+            // BulkGate, precio «desde» en EUR sin IVA de https://www.bulkgate.com/en/pricing/sms/{co,mx,ve}/ (15 dic
+            // 2026; CO €0,0023, MX €0,005, VE €0,1355) pasado a USD con 1,073 (la relación EUR/USD de la página de
+            // Infobip del mismo día) **[verificar]**. BulkGate cobra en créditos: el `price` de sus reportes no se usa.
+            'bulkgate' => ['CO' => 0.00247, 'MX' => 0.00537, 'VE' => 0.14539, 'default' => 0.00537],
+        ],
     ],
 ];

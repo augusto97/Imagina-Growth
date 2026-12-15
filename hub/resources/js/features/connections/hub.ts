@@ -119,7 +119,7 @@ export function channelStatus(accounts: readonly ChannelAccount[] | undefined, k
     return inUse ? { tone: 'attention', label: 'disconnected' } : { tone: 'off', label: 'notConnected' };
 }
 
-/** Correo: el dominio propio por la plataforma (SES, con su DNS) o un servidor SMTP propio. */
+/** Correo: el dominio propio por la plataforma (SES, con su DNS), la cuenta del cliente en un proveedor con API (0.58.0: Brevo, Mailgun…) o un servidor SMTP propio. */
 export function emailStatus(accounts: readonly ChannelAccount[] | undefined): CardStatus {
     const list = (accounts ?? []).filter((a) => a.channel === 'email' && a.status !== 'disconnected');
     const active = list.find((a) => a.status === 'active' && a.is_default) ?? list.find((a) => a.status === 'active');

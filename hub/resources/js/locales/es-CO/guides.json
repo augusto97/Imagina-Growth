@@ -688,12 +688,13 @@
             "email": {
                 "need": [
                     "Un dominio propio para el remitente (por ejemplo, hola@tutienda.com).",
-                    "Acceso al DNS de ese dominio: donde lo compraste, Cloudflare o tu hosting."
+                    "Acceso al DNS de ese dominio: donde lo compraste, Cloudflare o tu hosting.",
+                    "Con Brevo, Mailgun, Postmark, Resend o SendGrid: tu cuenta allá, con el dominio verificado en su panel."
                 ],
                 "steps": [
-                    "Elige cómo enviar: con tu dominio por la plataforma (si tu plan lo incluye) o con tu propio servidor SMTP.",
-                    "Con la plataforma, copia en tu DNS los registros que te da la hoja y espera a que el dominio quede verificado (desde minutos hasta 72 horas).",
-                    "Envía una prueba."
+                    "Elige cómo enviar: por la plataforma (si tu plan lo incluye), con tu cuenta de un proveedor o con tu servidor SMTP.",
+                    "Con un proveedor, pega su clave: el formulario dice dónde se crea y qué permisos lleva.",
+                    "Agrega en tu DNS los registros que te pedimos (con un proveedor, solo el DMARC) y envía una prueba."
                 ],
                 "problems": [
                     {
@@ -707,21 +708,50 @@
                     {
                         "problem": "Con mi servidor SMTP falla la prueba",
                         "fix": "Revisa el servidor, el puerto y el cifrado: 465 con SSL/TLS; 587 con STARTTLS."
+                    },
+                    {
+                        "problem": "Brevo rechaza la clave",
+                        "fix": "Brevo bloquea las IP que no conoce: autoriza la nuestra con el correo que te mandó o en «Security → Authorised IPs»."
+                    },
+                    {
+                        "problem": "Mailgun dice que la clave no sirve",
+                        "fix": "Revisa la región (Estados Unidos o UE) y que sea una clave de cuenta con rol «Developer», no una «Sending key»."
+                    },
+                    {
+                        "problem": "Postmark solo envía a tu propio dominio",
+                        "fix": "Tu cuenta de Postmark todavía no está aprobada: pide la aprobación en Postmark."
+                    },
+                    {
+                        "problem": "No se registra el aviso de entregas (Resend o SendGrid)",
+                        "fix": "A la clave le falta permiso: en Resend, «Full access»; en SendGrid, «Mail Settings» en «Full Access». Cámbialo allá y toca «Comprobar conexión»."
                     }
                 ]
             },
             "sms": {
                 "need": [
-                    "Una cuenta de Twilio con saldo y un número que pueda enviar SMS a tu país."
+                    "Una cuenta de Twilio, Infobip o BulkGate con saldo y un remitente que pueda enviar SMS a tu país."
                 ],
                 "steps": [
-                    "En la consola de Twilio copia el Account SID, el Auth Token y el número de envío.",
-                    "Pégalos aquí y envía una prueba."
+                    "Elige el proveedor y pega lo que pide el formulario: dice dónde se crea cada dato.",
+                    "Con Infobip o BulkGate, pega en su panel la URL del webhook que te damos.",
+                    "Envía una prueba."
                 ],
                 "problems": [
                     {
                         "problem": "El SMS no llega",
-                        "fix": "El número de Twilio no tiene permiso para enviar a ese país o falta registrar el remitente según las reglas del país."
+                        "fix": "El remitente no tiene permiso para enviar a ese país o falta registrarlo según las reglas del país."
+                    },
+                    {
+                        "problem": "Infobip: «la clave no es válida»",
+                        "fix": "Revisa que la URL base sea la de tu cuenta (xxxxx.api.infobip.com) y que la clave tenga el permiso «sms:message:send»."
+                    },
+                    {
+                        "problem": "No llegan las respuestas",
+                        "fix": "Falta pegar la URL del webhook en tu número (Infobip) o en tu API (BulkGate)."
+                    },
+                    {
+                        "problem": "BulkGate no usa tu nombre o tu número",
+                        "fix": "El nombre o el número deben estar aprobados o verificados en BulkGate; mientras, usa «Número del sistema»."
                     }
                 ]
             },

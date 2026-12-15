@@ -342,7 +342,7 @@
         },
         "fx": {
             "title": "Tasas de cambio",
-            "description": "El costo de los mensajes se estima en dólares (tarifas de Meta, Amazon SES y Twilio) y se muestra en la moneda de cada negocio con la tasa del día. Se actualizan solas dos veces al día; si la fuente falla, rige la última tasa conocida y se avisa cuando pasan más de {{days}} días.",
+            "description": "El costo de los mensajes se estima en dólares (tarifas de Meta, Amazon SES y los proveedores de SMS: Twilio, Infobip y BulkGate) y se muestra en la moneda de cada negocio con la tasa del día. Se actualizan solas dos veces al día; si la fuente falla, rige la última tasa conocida y se avisa cuando pasan más de {{days}} días.",
             "refresh": "Actualizar ahora",
             "refreshed": "Tasas actualizadas",
             "refreshFailed": "No se pudieron traer las tasas",

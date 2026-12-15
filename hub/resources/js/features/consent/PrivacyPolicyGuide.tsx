@@ -9,9 +9,10 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { FieldError } from '@/components/ui/misc';
 import { Switch } from '@/components/ui/switch';
+import { useChannels } from '@/features/channels/api';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { toast } from '@/stores/toast';
-import { contactProblem, defaultPurposes, POLICY_PURPOSES, policySections, policyText, policyTitle, type PolicyPurposes } from './privacyPolicy';
+import { contactProblem, defaultPurposes, POLICY_PURPOSES, policyChannels, policySections, policyText, policyTitle, type PolicyPurposes } from './privacyPolicy';
 
 /**
  * «Armar la política con una guía» (0.34.0, revisión de módulos M13): el nombre del responsable, un contacto y para qué
@@ -37,6 +38,9 @@ function GuideDialog({ onClose }: { onClose: () => void }) {
     const [business, setBusiness] = useState(workspace.legal_name ?? workspace.name);
     const [contact, setContact] = useState('');
     const [purposes, setPurposes] = useState<PolicyPurposes>(() => defaultPurposes(workspace.modules));
+    // 0.58.0: los proveedores de correo y SMS de sus cuentas (Brevo, Infobip…), para nombrarlos en el texto.
+    const accounts = useChannels(workspace.id).data?.data;
+    const channels = useMemo(() => policyChannels(accounts), [accounts]);
     const businessId = useId();
     const contactId = useId();
     const problem = contactProblem(contact);
@@ -56,9 +60,10 @@ function GuideDialog({ onClose }: { onClose: () => void }) {
                       date,
                       locale: workspace.locale,
                       calls: workspace.calls?.enabled === true,
+                      channels,
                   })
                 : [],
-        [ready, t, business, workspace.branding?.name, workspace.country, workspace.locale, contact, purposes, date, workspace.calls?.enabled],
+        [ready, t, business, workspace.branding?.name, workspace.country, workspace.locale, contact, purposes, date, workspace.calls?.enabled, channels],
     );
     const text = ready ? policyText(title, sections) : '';
 

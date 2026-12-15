@@ -1,7 +1,9 @@
 <?php
 
+use App\Domain\Messaging\Http\Api\ApiEmailChannelController;
 use App\Domain\Messaging\Http\Api\ChannelController;
 use App\Domain\Messaging\Http\Api\ContactMessagesController;
+use App\Domain\Messaging\Http\Api\SmsChannelController;
 use App\Domain\Messaging\Http\Api\SocialChannelController;
 use App\Domain\Messaging\Http\Api\SuppressionController;
 use App\Domain\Messaging\Http\Api\WaTemplateController;
@@ -16,6 +18,9 @@ Route::post('channels/whatsapp/imagina-whats/authorize', [ChannelController::cla
 Route::post('channels/whatsapp/imagina-whats/check', [ChannelController::class, 'imaginaWhatsCheck']);
 Route::post('channels/whatsapp/imagina-whats', [ChannelController::class, 'imaginaWhats']);
 Route::post('channels/sms/twilio', [ChannelController::class, 'twilio']);
+// 0.58.0 SMS
+Route::post('channels/sms/infobip', [SmsChannelController::class, 'infobip'])->middleware('throttle:20,1');
+Route::post('channels/sms/bulkgate', [SmsChannelController::class, 'bulkgate'])->middleware('throttle:20,1');
 Route::post('channels/messenger', [SocialChannelController::class, 'messenger']);
 Route::post('channels/instagram', [SocialChannelController::class, 'instagram']);
 Route::get('channels/{channel}/dns', [ChannelController::class, 'dns']);
@@ -24,6 +29,9 @@ Route::post('channels/{channel}/imagina-whats-webhook', [ChannelController::clas
 Route::post('channels/{channel}/test', [ChannelController::class, 'test']);
 Route::patch('channels/{channel}', [ChannelController::class, 'update']);
 Route::delete('channels/{channel}', [ChannelController::class, 'destroy']);
+// 0.58.0 correo: Brevo, Mailgun, Postmark, Resend o SendGrid con la cuenta propia del cliente.
+Route::post('channels/email/api', [ApiEmailChannelController::class, 'store'])->middleware('throttle:20,1');
+Route::post('channels/{channel}/webhook-secret', [ApiEmailChannelController::class, 'webhookSecret'])->middleware('throttle:20,1');
 
 Route::get('wa-templates', [WaTemplateController::class, 'index']);
 Route::post('wa-templates', [WaTemplateController::class, 'store']);

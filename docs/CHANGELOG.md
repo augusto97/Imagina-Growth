@@ -1,5 +1,29 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-15 — Versión 0.58.0: más proveedores de SMS y correo
+
+Se instala con el botón de actualizar. No trae migraciones y no cambian el contrato de eventos ni el plugin. Todo va con
+la cuenta del propio cliente, que le paga los mensajes al proveedor, y se conecta en Conexiones → Correo o SMS.
+
+- **SMS por Infobip y BulkGate**, además de Twilio. En Infobip se pegan la URL base de la cuenta, una clave con el
+  permiso `sms:message:send` y el remitente. En BulkGate, el ID y el token de la aplicación de API y el tipo de
+  remitente. La clave se prueba sin enviar nada. Después sale la URL del aviso (con su token) para pegarla en el panel
+  del proveedor, con el menú exacto; la tarjeta dice cuándo llegó el primer aviso y el saldo de la cuenta. El marketing
+  de BulkGate sale por su ruta promocional y el costo estimado usa la tarifa de lista de cada proveedor.
+- **Correo por Brevo, Mailgun, Postmark, Resend o SendGrid**, además de SES y SMTP. Cada uno trae uno o dos pasos con
+  el menú donde se crea la clave y los permisos que pide. La clave se prueba antes de guardar. El aviso de entregas,
+  rebotes, quejas y aperturas lo crea el hub por la API del proveedor; solo en Resend con una clave «Sending access» se
+  crea a mano y se pega su «Signing secret» en la misma pantalla. El dominio lo verifica el proveedor en su panel; el
+  hub le pregunta si ya está y revisa el DMARC. Mailgun pide la región y, si usa un subdominio (como
+  `mg.tudominio.com`), el dominio de envío.
+- **Sin rastreo de clics del proveedor:** el hub sigue reescribiendo los enlaces. Las aperturas sí se piden al
+  proveedor, porque el hub no tiene píxel propio.
+- **Privacidad** (cumplimiento.md §1): la política de privacidad guiada nombra a cada proveedor conectado como
+  encargado, con su país (Mailgun según la región). Las claves van cifradas y ningún log las muestra.
+
+Queda por probar con cuentas reales de cada proveedor lo marcado **[verificar]** en `modulos.md` M07. En Postmark, los
+rebotes de las campañas llegan por el aviso del servidor. Con esto termina lo pedido después de la 0.57.0.
+
 ## 2026-12-15 — Versión 0.57.0: avisos del navegador a compradores
 
 Se instala con el botón de actualizar. Trae dos migraciones (`shopper_push_subscriptions` y la suscripción en

@@ -14,9 +14,26 @@
   de transmisión y en la política de privacidad del cliente **[validar con el abogado]**): Hetzner (alojamiento y
   copias), Anthropic (la IA: el agente, la clasificación, los resúmenes y, desde la 0.16.0, lo que se ve en las fotos y
   los PDF que manda el cliente; sin entrenamiento con los datos según sus términos comerciales **[validar]**), Meta
-  (WhatsApp, Messenger e Instagram), Amazon SES (correo), Twilio (SMS), Imagina Whats y Zender si el cliente los usa, y
-  el servicio de transcripción por API que elija el administrador de la plataforma, si no se transcribe en el propio
-  servidor (0.16.0, §10.1).
+  (WhatsApp, Messenger e Instagram), Amazon SES (correo), Twilio, Infobip y BulkGate (SMS), Imagina Whats y Zender si
+  el cliente los usa, y el servicio de transcripción por API que elija el administrador de la plataforma, si no se
+  transcribe en el propio servidor (0.16.0, §10.1).
+  - **SMS por Infobip y BulkGate (0.58.0), si el cliente los usa:** la cuenta es del cliente (él acepta los términos del
+    proveedor y le paga sus SMS) y el hub la usa por su cuenta: les pasa el número del destino y el texto de cada SMS, y
+    recibe los estados de entrega y las respuestas. **Infobip:** Infobip d.o.o., con sede en Croacia (UE)
+    (https://www.infobip.com/contact); según la región, la cuenta puede quedar con otra empresa del grupo, como Infobip
+    Ltd en el Reino Unido o una filial local, y dónde guarda los datos depende de la cuenta **[verificar la entidad
+    contratante y la ubicación de los datos]** (https://www.infobip.com/policies). **BulkGate:** TOPefekt s.r.o.,
+    Šumperk (República Checa, UE): guarda los datos en proveedores de la República Checa, sin transferirlos fuera de la UE,
+    salvo al país de destino del mensaje y a los operadores locales que lo entregan
+    (https://www.bulkgate.com/en/legal/privacy-policy/, consultada el 15 dic 2026) **[validar con el abogado]**. Ninguno
+    de los dos firma sus avisos: la URL lleva un token por cuenta (`WebhookUrlToken`) y el texto del SMS nunca va a un log.
+  - **Correo con la cuenta del cliente (0.58.0), solo si la conecta:** Brevo (Brevo SAS, Francia; dónde aloja los
+    datos **[verificar]**), Mailgun (Mailgun Technologies, de Sinch, EE. UU.; o su región de la UE, país
+    **[verificar]**), Postmark (ActiveCampaign, EE. UU. **[verificar]**), Resend (Resend, Inc., EE. UU.; la región del
+    dominio **[verificar]**) y SendGrid (Twilio, EE. UU.; o la región de la UE para subusuarios de la UE). Reciben el
+    correo con la dirección y el nombre del destinatario y devuelven entregas, rebotes, quejas y aperturas (con la IP y el
+    navegador de quien abre). La cuenta y su contrato son del cliente; el hub solo usa la clave que él pega
+    **[validar con el abogado]** si cuentan como subencargados de Imagina La Web o como encargados directos del cliente.
 - Principios aplicados en el software: finalidad (cada consentimiento tiene una finalidad), minimización (no se piden cédulas ni datos sensibles), seguridad (cifrado, accesos por rol, auditoría), temporalidad (retención configurable) y prueba (evidencia de cada autorización).
 
 ---

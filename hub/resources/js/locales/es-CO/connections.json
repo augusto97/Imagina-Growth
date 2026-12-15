@@ -304,15 +304,15 @@
                     "bullets": [
                         "Con tu dominio verificado (DKIM, SPF y DMARC) tus correos llegan a la bandeja de entrada.",
                         "Rebotes, quejas y bajas se respetan solos en todos tus envíos.",
-                        "Los primeros días sube el volumen poco a poco para cuidar tu reputación."
+                        "Con la plataforma (Amazon SES), el volumen sube poco a poco los primeros días para cuidar tu reputación."
                     ]
                 },
                 "sms": {
                     "name": "SMS (opcional)",
-                    "allows": "Para respaldo, códigos o clientes que lo prefieren, con tu cuenta de Twilio.",
+                    "allows": "Para respaldo, códigos o clientes que lo prefieren, con tu cuenta de Twilio, Infobip o BulkGate.",
                     "bullets": [
                         "Útil como respaldo o para quien no usa WhatsApp.",
-                        "Necesitas una cuenta de Twilio: tú pagas los mensajes allí."
+                        "Con tu cuenta de Twilio, Infobip o BulkGate: tú pagas los mensajes allí."
                     ]
                 },
                 "meta": {
@@ -458,6 +458,8 @@
                     "accounts": "Tus remitentes",
                     "platform": "Con tu dominio, por la plataforma",
                     "platformHelp": "Verificas tu dominio con unos registros DNS y los correos salen por los servidores de la plataforma, con buena entrega.",
+                    "api": "Con tu cuenta de un proveedor de correo",
+                    "apiHelp": "{{providers}}: pegas una clave y verificas tu dominio en su panel. El envío lo pagas allá.",
                     "recommended": "Recomendado",
                     "notInPlan": "No incluido en tu plan",
                     "own": "Con tu propio servidor (SMTP)",

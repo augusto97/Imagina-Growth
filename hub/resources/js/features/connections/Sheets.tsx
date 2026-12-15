@@ -14,13 +14,14 @@ import { Switch } from '@/components/ui/switch';
 import { qrDownloadUrl, useLandingMutations, useLandingPages } from '@/features/capture/api';
 import { AccountCard } from '@/features/channels/AccountCard';
 import { type ChannelAccount, type ChannelsResponse } from '@/features/channels/api';
-import { EmailDialog, platformEmailAllowed } from '@/features/channels/dialogs/EmailDialog';
+import { EmailDialog } from '@/features/channels/dialogs/EmailDialog';
 import { ImaginaWhatsDialog } from '@/features/channels/dialogs/ImaginaWhatsDialog';
 import { SocialDialog } from '@/features/channels/dialogs/SocialDialog';
 import { TestSendDialog } from '@/features/channels/dialogs/TestSendDialog';
-import { TwilioDialog } from '@/features/channels/dialogs/TwilioDialog';
+import { SmsDialog } from '@/features/channels/dialogs/SmsDialog';
 import { WhatsAppDialog } from '@/features/channels/dialogs/WhatsAppDialog';
 import { ZenderDialog } from '@/features/channels/dialogs/ZenderDialog';
+import { emailChoices, isEmailApiProvider, platformEmailAllowed } from '@/features/channels/providers';
 import { type Destination, useSaveDestination } from '@/features/measurement/api';
 import { ConnectManualDialog } from '@/features/sites/ConnectManualDialog';
 import { PluginDownloadButton } from '@/features/sites/PluginDownload';
@@ -415,12 +416,16 @@ export function SocialSheet({ kind, accounts, meta, onPick }: { kind: 'messenger
 
 export function EmailSheet({ accounts, meta }: { accounts: ChannelAccount[]; meta: ChannelsResponse['meta'] | undefined }) {
     const { t } = useTranslation();
+    const { workspace } = useWorkspace();
     const canManage = useCan('manageWorkspace');
     const [open, setOpen] = useState(false);
     const [dnsFor, setDnsFor] = useState<ChannelAccount | null>(null);
     const [testFor, setTestFor] = useState<ChannelAccount | null>(null);
     const mine = accounts.filter((a) => a.channel === 'email');
     const platform = platformEmailAllowed(meta);
+    // 0.58.0: los proveedores con API que el hub deja conectar (Brevo, Mailgun, Postmark, Resend, SendGrid).
+    const apiProviders = emailChoices(meta).flatMap((c) => (isEmailApiProvider(c.provider) ? [t(`channels.provider.${c.provider}`)] : []));
+    const listFormat = new Intl.ListFormat(workspace.locale, { style: 'long', type: 'disjunction' });
     return (
         <>
             <SheetSection title={t('connections.hub.sheet.allows')}>
@@ -440,6 +445,12 @@ export function EmailSheet({ accounts, meta }: { accounts: ChannelAccount[]; met
                         </p>
                         <p className="igr:mt-1 igr:text-xs igr:text-muted-foreground">{t('connections.hub.sheet.email.platformHelp')}</p>
                     </div>
+                    {apiProviders.length > 0 ? (
+                        <div className="igr:rounded-lg igr:border igr:p-3">
+                            <p className="igr:text-support igr:font-medium">{t('connections.hub.sheet.email.api')}</p>
+                            <p className="igr:mt-1 igr:text-xs igr:text-muted-foreground">{t('connections.hub.sheet.email.apiHelp', { providers: listFormat.format(apiProviders) })}</p>
+                        </div>
+                    ) : null}
                     <div className="igr:rounded-lg igr:border igr:p-3">
                         <p className="igr:text-support igr:font-medium">{t('connections.hub.sheet.email.own')}</p>
                         <p className="igr:mt-1 igr:text-xs igr:text-muted-foreground">{t('connections.hub.sheet.email.ownHelp')}</p>
@@ -492,7 +503,7 @@ export function SmsSheet({ accounts }: { accounts: ChannelAccount[] }) {
                     </Button>
                 ) : null}
             </SheetSection>
-            <TwilioDialog open={open} onClose={() => setOpen(false)} />
+            <SmsDialog open={open} onClose={() => setOpen(false)} />
             <TestSendDialog account={testFor} onClose={() => setTestFor(null)} />
         </>
     );

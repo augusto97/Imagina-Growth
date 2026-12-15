@@ -68,6 +68,9 @@ describe('Conexiones: el estado de cada tarjeta en palabras', () => {
     it('correo: dominio propio verificado, SMTP o DNS pendiente', () => {
         expect(emailStatus([account({ channel: 'email', provider: 'ses', from_email: 'hola@tienda.co' })])).toMatchObject({ tone: 'on', label: 'emailDomain', detail: 'hola@tienda.co' });
         expect(emailStatus([account({ channel: 'email', provider: 'smtp' })]).label).toBe('emailSmtp');
+        // 0.58.0: con un proveedor por API, también «desde tu dominio»; sin verificar el dominio allá, falta verificarlo.
+        expect(emailStatus([account({ channel: 'email', provider: 'brevo', from_email: 'hola@tienda.co' })])).toMatchObject({ tone: 'on', label: 'emailDomain', detail: 'hola@tienda.co' });
+        expect(emailStatus([account({ channel: 'email', provider: 'mailgun', status: 'pending', domain: 'tienda.co' })])).toMatchObject({ tone: 'attention', label: 'emailDns', detail: 'tienda.co' });
         expect(emailStatus([account({ channel: 'email', provider: 'ses', status: 'pending', domain: 'tienda.co' })])).toMatchObject({ tone: 'attention', label: 'emailDns', detail: 'tienda.co' });
         expect(emailStatus(undefined).tone).toBe('off');
     });

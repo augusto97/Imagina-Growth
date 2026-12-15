@@ -4,11 +4,15 @@ declare(strict_types=1);
 
 namespace App\Domain\Messaging\Support;
 
+use App\Domain\Messaging\Email\ApiEmailProviders;
 use App\Domain\Messaging\Models\ChannelAccount;
 
 /**
  * Registros DNS que pide el asistente de dominio (M07, cumplimiento.md §8) y su
  * verificación en vivo: 3 CNAME de DKIM de SES, SPF recomendado y DMARC.
+ *
+ * 0.58.0 correo: con Brevo, Mailgun, Postmark, Resend o SendGrid solo DMARC: DKIM y SPF (o el Return-Path) los da y
+ * los verifica el proveedor en su panel, y el SPF de SES no aplica.
  */
 final class EmailDomain
 {
@@ -30,9 +34,11 @@ final class EmailDomain
             $records[] = ['type' => 'CNAME', 'name' => $name, 'value' => $value, 'purpose' => 'dkim', 'required' => true,
                 'ok' => $check ? in_array(strtolower($value), $this->dns->cname($name), true) : null];
         }
-        $spf = 'v=spf1 include:amazonses.com ~all';
-        $records[] = ['type' => 'TXT', 'name' => $domain, 'value' => $spf, 'purpose' => 'spf', 'required' => false,
-            'ok' => $check ? $this->anyTxt($domain, fn (string $t) => str_starts_with(strtolower($t), 'v=spf1') && str_contains($t, 'amazonses.com')) : null];
+        if (! ApiEmailProviders::is($account->provider)) {
+            $spf = 'v=spf1 include:amazonses.com ~all';
+            $records[] = ['type' => 'TXT', 'name' => $domain, 'value' => $spf, 'purpose' => 'spf', 'required' => false,
+                'ok' => $check ? $this->anyTxt($domain, fn (string $t) => str_starts_with(strtolower($t), 'v=spf1') && str_contains($t, 'amazonses.com')) : null];
+        }
         $records[] = ['type' => 'TXT', 'name' => '_dmarc.'.$domain, 'value' => 'v=DMARC1; p=none; rua=mailto:dmarc@'.$domain, 'purpose' => 'dmarc', 'required' => true,
             'ok' => $check ? $this->anyTxt('_dmarc.'.$domain, fn (string $t) => str_starts_with(strtoupper(trim($t)), 'V=DMARC1')) : null];
 

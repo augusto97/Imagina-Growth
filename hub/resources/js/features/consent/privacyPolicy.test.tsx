@@ -1,13 +1,16 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Workspace } from '@/api/types';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import type { ChannelAccount, ChannelsResponse } from '@/features/channels/api';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
+import { api } from '@/lib/api';
 import i18n from '@/lib/i18n';
 import { PrivacyPolicyGuide } from './PrivacyPolicyGuide';
-import { contactProblem, defaultPurposes, policyLaw, policyProcessors, policySections, policyText, policyTitle, type PolicyInput } from './privacyPolicy';
+import { contactProblem, defaultPurposes, policyChannels, policyLaw, policyProcessors, policySections, policyText, policyTitle, type PolicyInput } from './privacyPolicy';
 
 /*
  * La política de privacidad guiada (0.34.0, revisión de módulos M13): un texto base con lo que hace la plataforma, por
@@ -30,7 +33,13 @@ const input = (over: Partial<PolicyInput> = {}): PolicyInput => ({
 
 const all = (sections: ReturnType<typeof policySections>) => sections.flatMap((s) => [s.title, ...s.paragraphs, ...(s.items ?? [])]).join('\n');
 
-afterEach(cleanup);
+afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+});
+
+const acc = (channel: ChannelAccount['channel'], provider: ChannelAccount['provider'], over: Partial<ChannelAccount> = {}) =>
+    ({ channel, provider, status: 'active', region: null, ...over }) as Pick<ChannelAccount, 'channel' | 'provider' | 'status' | 'region'>;
 
 describe('el texto de la política', () => {
     it('en Colombia cita la Ley 1581, la Ley 2300 y los plazos, con el responsable y su contacto', () => {
@@ -90,6 +99,46 @@ describe('el texto de la política', () => {
         expect(policyProcessors(none)).toEqual(['hetzner']);
         expect(policyProcessors({ ...none, ads: true })).toEqual(['hetzner', 'meta', 'google', 'tiktok']);
         expect(policyProcessors({ ...none, whatsapp: true, sms: true })).toEqual(['hetzner', 'meta', 'twilio']);
+    });
+
+    it('el correo y los SMS con los proveedores de sus cuentas, cada uno con su país (0.58.0)', () => {
+        const none = { whatsapp: false, email: false, sms: false, analytics: false, ads: false, ai: false };
+        const on = { ...none, email: true, sms: true };
+        // Sin cuentas: los de la plataforma.
+        expect(policyChannels(undefined)).toEqual({ email: null, sms: null });
+        expect(policyProcessors(on, false, policyChannels([]))).toEqual(['hetzner', 'amazon_ses', 'twilio']);
+        // Con sus cuentas: esos, en el orden de la lista; Mailgun según la región; las desconectadas no cuentan.
+        const channels = policyChannels([
+            acc('email', 'brevo'),
+            acc('email', 'mailgun', { region: 'eu' }),
+            acc('email', 'ses', { status: 'disconnected' }),
+            acc('sms', 'bulkgate'),
+            acc('sms', 'infobip', { status: 'pending' }),
+            acc('whatsapp', 'meta_cloud'),
+        ]);
+        expect(channels).toEqual({ email: ['brevo', 'mailgun_eu'], sms: ['bulkgate', 'infobip'] });
+        expect(policyProcessors(on, false, channels)).toEqual(['hetzner', 'brevo', 'mailgun_eu', 'infobip', 'bulkgate']);
+        expect(policyProcessors(none, false, channels)).toEqual(['hetzner']);
+        expect(policyProcessors(on, false, policyChannels([acc('email', 'mailgun'), acc('email', 'postmark'), acc('email', 'resend'), acc('email', 'sendgrid')]))).toEqual([
+            'hetzner',
+            'mailgun',
+            'postmark',
+            'resend',
+            'sendgrid',
+            'twilio',
+        ]);
+        // Solo su servidor SMTP: no se nombra a Amazon SES.
+        expect(policyProcessors(on, false, policyChannels([acc('email', 'smtp')]))).toEqual(['hetzner', 'twilio']);
+        const text = all(policySections(t, input({ purposes: on, channels })));
+        expect(text).toContain('Brevo: envío de correos (Francia).');
+        expect(text).toContain('Mailgun: envío de correos (Unión Europea).');
+        expect(text).toContain('Infobip: envío de mensajes de texto (Croacia).');
+        expect(text).toContain('BulkGate: envío de mensajes de texto (República Checa).');
+        expect(text).not.toContain('Amazon Web Services');
+        expect(text).not.toContain('Twilio');
+        for (const k of ['mailgun', 'postmark', 'resend', 'sendgrid'] as const) {
+            expect(t(`consent.policyGuide.processor.${k}`)).toContain('(Estados Unidos)');
+        }
     });
 
     it('en México es el aviso de privacidad, con derechos ARCO y las finalidades secundarias', () => {
@@ -156,11 +205,16 @@ const me = {
     require_two_factor: false,
 };
 
-function wrap(children: ReactNode) {
+function wrap(children: ReactNode, accounts: Partial<ChannelAccount>[] = []) {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const channels = { data: accounts as ChannelAccount[], meta: {} as ChannelsResponse['meta'] };
+    vi.spyOn(api, 'get').mockResolvedValue(channels);
     return (
-        <TooltipProvider>
-            <WorkspaceContext.Provider value={{ workspace, me }}>{children}</WorkspaceContext.Provider>
-        </TooltipProvider>
+        <QueryClientProvider client={client}>
+            <TooltipProvider>
+                <WorkspaceContext.Provider value={{ workspace, me }}>{children}</WorkspaceContext.Provider>
+            </TooltipProvider>
+        </QueryClientProvider>
     );
 }
 
@@ -186,5 +240,18 @@ describe('PrivacyPolicyGuide', () => {
         await user.click(within(dialog).getByRole('switch', { name: 'Atender con un asistente de IA' }));
         expect(within(dialog).getByTestId('policy-preview').textContent).toContain('Anthropic');
         expect(within(dialog).getByRole('button', { name: 'Copiar el texto' })).toBeTruthy();
+    });
+
+    it('nombra los proveedores de correo y SMS de las cuentas conectadas (0.58.0)', async () => {
+        const user = userEvent.setup();
+        render(wrap(<PrivacyPolicyGuide />, [{ channel: 'email', provider: 'resend', status: 'active' }, { channel: 'sms', provider: 'infobip', status: 'active' }]));
+        await user.click(screen.getByRole('button', { name: 'Armar la política con una guía' }));
+        const dialog = screen.getByRole('dialog');
+        await user.type(within(dialog).getByLabelText('Correo o WhatsApp para temas de datos personales'), 'datos@modaandina.co');
+        await user.click(within(dialog).getByRole('switch', { name: t('consent.policyGuide.purpose.sms') }));
+        const preview = within(dialog).getByTestId('policy-preview');
+        await within(preview).findByText('Resend: envío de correos (Estados Unidos).');
+        expect(preview.textContent).toContain('Infobip: envío de mensajes de texto (Croacia).');
+        expect(preview.textContent).not.toContain('Amazon Web Services');
     });
 });

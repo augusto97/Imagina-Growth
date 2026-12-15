@@ -1,5 +1,6 @@
 import type { TFunction } from 'i18next';
 import type { PlanModule } from '@/api/types';
+import type { ChannelAccount } from '@/features/channels/api';
 
 /*
  * La política de privacidad guiada (0.34.0, revisión de módulos M13; cumplimiento.md §11, generador de cláusulas
@@ -13,9 +14,62 @@ export const POLICY_PURPOSES = ['whatsapp', 'email', 'sms', 'analytics', 'ads', 
 export type PolicyPurpose = (typeof POLICY_PURPOSES)[number];
 export type PolicyPurposes = Record<PolicyPurpose, boolean>;
 
-/** Los proveedores que tratan datos por cuenta de la plataforma (subencargados, cumplimiento.md §1), en este orden. */
-export const POLICY_PROCESSORS = ['hetzner', 'meta', 'amazon_ses', 'twilio', 'anthropic', 'google', 'tiktok'] as const;
+/**
+ * Los proveedores que tratan datos por cuenta de la plataforma (subencargados, cumplimiento.md §1), en este orden. Desde
+ * la 0.58.0 también los de correo y SMS con la cuenta propia del negocio (Mailgun según la región de su cuenta).
+ */
+export const POLICY_PROCESSORS = [
+    'hetzner',
+    'meta',
+    'amazon_ses',
+    'brevo',
+    'mailgun',
+    'mailgun_eu',
+    'postmark',
+    'resend',
+    'sendgrid',
+    'twilio',
+    'infobip',
+    'bulkgate',
+    'anthropic',
+    'google',
+    'tiktok',
+] as const;
 export type PolicyProcessor = (typeof POLICY_PROCESSORS)[number];
+
+/**
+ * Con qué proveedores envía el negocio el correo y los SMS (0.58.0), según sus cuentas conectadas: null si no tiene
+ * cuentas de ese canal (entonces se nombra el de la plataforma: Amazon SES o Twilio); una lista vacía si las que tiene no
+ * se nombran (su propio servidor SMTP).
+ */
+export interface PolicyChannels {
+    email: PolicyProcessor[] | null;
+    sms: PolicyProcessor[] | null;
+}
+
+const ACCOUNT_PROCESSOR: Partial<Record<string, PolicyProcessor>> = {
+    ses: 'amazon_ses',
+    brevo: 'brevo',
+    postmark: 'postmark',
+    resend: 'resend',
+    sendgrid: 'sendgrid',
+    twilio: 'twilio',
+    infobip: 'infobip',
+    bulkgate: 'bulkgate',
+};
+
+/** Los proveedores de correo y SMS de las cuentas conectadas (las desconectadas no cuentan). */
+export function policyChannels(accounts: readonly Pick<ChannelAccount, 'channel' | 'provider' | 'status' | 'region'>[] | null | undefined): PolicyChannels {
+    const pick = (channel: 'email' | 'sms'): PolicyProcessor[] | null => {
+        const list = (accounts ?? []).filter((a) => a.channel === channel && a.status !== 'disconnected');
+        if (list.length === 0) return null;
+        return list.flatMap((a) => {
+            const processor = a.provider === 'mailgun' ? (a.region === 'eu' ? 'mailgun_eu' : 'mailgun') : ACCOUNT_PROCESSOR[a.provider];
+            return processor ? [processor] : [];
+        });
+    };
+    return { email: pick('email'), sms: pick('sms') };
+}
 
 /** La ley que se cita: Colombia, México, Venezuela o, para otro país, el estándar de Colombia sin citar leyes. */
 export type PolicyLaw = 'CO' | 'MX' | 'VE' | 'other';
@@ -32,6 +86,8 @@ export interface PolicyInput {
     locale: string;
     /** Recibe llamadas de WhatsApp (0.35.0): se dice qué se guarda de una llamada y que no se graba. */
     calls?: boolean;
+    /** Los proveedores de correo y SMS de sus cuentas (0.58.0); sin esto, Amazon SES y Twilio. */
+    channels?: PolicyChannels;
 }
 
 export interface PolicySection {
@@ -52,18 +108,30 @@ export function defaultPurposes(modules: readonly PlanModule[] | null | undefine
     return { whatsapp: true, email: true, sms: false, analytics: true, ads: false, ai };
 }
 
-/** Los proveedores que hay que nombrar según lo que el negocio usa (el alojamiento, siempre; Meta también con las llamadas de WhatsApp). */
-export function policyProcessors(p: PolicyPurposes, calls = false): PolicyProcessor[] {
-    const on: Record<PolicyProcessor, boolean> = {
-        hetzner: true,
-        meta: p.whatsapp || p.ads || calls,
-        amazon_ses: p.email,
-        twilio: p.sms,
-        anthropic: p.ai,
-        google: p.ads,
-        tiktok: p.ads,
+/**
+ * Los proveedores que hay que nombrar según lo que el negocio usa (el alojamiento, siempre; Meta también con las llamadas
+ * de WhatsApp). El correo y los SMS, con los proveedores de sus cuentas (`channels`, 0.58.0) o, si no tiene, los de la
+ * plataforma.
+ */
+export function policyProcessors(p: PolicyPurposes, calls = false, channels?: PolicyChannels): PolicyProcessor[] {
+    const email = new Set<PolicyProcessor>(p.email ? (channels?.email ?? ['amazon_ses']) : []);
+    const sms = new Set<PolicyProcessor>(p.sms ? (channels?.sms ?? ['twilio']) : []);
+    const on = (k: PolicyProcessor): boolean => {
+        switch (k) {
+            case 'hetzner':
+                return true;
+            case 'meta':
+                return p.whatsapp || p.ads || calls;
+            case 'anthropic':
+                return p.ai;
+            case 'google':
+            case 'tiktok':
+                return p.ads;
+            default:
+                return email.has(k) || sms.has(k);
+        }
     };
-    return POLICY_PROCESSORS.filter((k) => on[k]);
+    return POLICY_PROCESSORS.filter(on);
 }
 
 /** El contacto para temas de datos: un correo o un número (con o sin +, espacios y guiones). */
@@ -120,7 +188,7 @@ export function policySections(t: TFunction, input: PolicyInput): PolicySection[
             key: 'processors',
             title: k('processors.title'),
             paragraphs: [k('processors.body', { platform: input.platform })],
-            items: policyProcessors(p, input.calls === true).map((x) => t(`consent.policyGuide.processor.${x}`)),
+            items: policyProcessors(p, input.calls === true, input.channels).map((x) => t(`consent.policyGuide.processor.${x}`)),
         },
         { key: 'transfer', title: k('transfer.title'), paragraphs: [k('transfer.body', { where: t(`consent.policyGuide.outside.${law}`) })] },
         { key: 'rights', title: k('rights.title'), paragraphs: [k(`rights.${law}`)] },

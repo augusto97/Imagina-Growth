@@ -4,12 +4,19 @@ declare(strict_types=1);
 
 namespace App\Domain\Messaging\Channels;
 
+use App\Domain\Messaging\Channels\Drivers\BrevoDriver;
+use App\Domain\Messaging\Channels\Drivers\BulkGateSmsDriver;
 use App\Domain\Messaging\Channels\Drivers\DemoDriver;
 use App\Domain\Messaging\Channels\Drivers\ImaginaWhatsDriver;
+use App\Domain\Messaging\Channels\Drivers\InfobipSmsDriver;
+use App\Domain\Messaging\Channels\Drivers\MailgunDriver;
 use App\Domain\Messaging\Channels\Drivers\MetaCloudDriver;
 use App\Domain\Messaging\Channels\Drivers\MetaInstagramDriver;
 use App\Domain\Messaging\Channels\Drivers\MetaMessengerDriver;
 use App\Domain\Messaging\Channels\Drivers\PlatformMailDriver;
+use App\Domain\Messaging\Channels\Drivers\PostmarkDriver;
+use App\Domain\Messaging\Channels\Drivers\ResendDriver;
+use App\Domain\Messaging\Channels\Drivers\SendGridDriver;
 use App\Domain\Messaging\Channels\Drivers\SesDriver;
 use App\Domain\Messaging\Channels\Drivers\SmtpDriver;
 use App\Domain\Messaging\Channels\Drivers\TwilioSmsDriver;
@@ -19,7 +26,7 @@ use App\Domain\Messaging\Channels\Drivers\ZenderDriver;
 use App\Domain\Messaging\Models\ChannelAccount;
 use InvalidArgumentException;
 
-/** Proveedor → driver (hub/CLAUDE.md §8). Infobip queda para cuando un cliente lo pida. */
+/** Proveedor → driver (hub/CLAUDE.md §8). */
 final class DriverRegistry
 {
     public const PROVIDERS = [
@@ -39,10 +46,24 @@ final class DriverRegistry
         'web_push' => WebPushDriver::class,
         // WhatsApp de la demo de validación (`igr:seed-demo --validacion`): no envía nada y en producción falla.
         'demo' => DemoDriver::class,
+        // 0.58.0 SMS: Infobip y BulkGate con la cuenta propia del cliente.
+        'infobip' => InfobipSmsDriver::class,
+        'bulkgate' => BulkGateSmsDriver::class,
+        // 0.58.0 correo: la cuenta propia del cliente en Brevo, Mailgun, Postmark, Resend o SendGrid (Email\ApiEmailProviders).
+        'brevo' => BrevoDriver::class,
+        'mailgun' => MailgunDriver::class,
+        'postmark' => PostmarkDriver::class,
+        'resend' => ResendDriver::class,
+        'sendgrid' => SendGridDriver::class,
     ];
 
     /** @var array<string, string> proveedor → canal */
-    public const CHANNEL = ['ses' => 'email', 'smtp' => 'email', 'meta_cloud' => 'whatsapp', 'zender' => 'whatsapp', 'imagina_whats' => 'whatsapp', 'twilio' => 'sms', 'meta_messenger' => 'messenger', 'meta_instagram' => 'instagram', 'platform_mail' => 'email', 'web' => 'web', 'web_push' => 'push', 'demo' => 'whatsapp'];
+    public const CHANNEL = ['ses' => 'email', 'smtp' => 'email', 'meta_cloud' => 'whatsapp', 'zender' => 'whatsapp', 'imagina_whats' => 'whatsapp', 'twilio' => 'sms', 'meta_messenger' => 'messenger', 'meta_instagram' => 'instagram', 'platform_mail' => 'email', 'web' => 'web', 'web_push' => 'push', 'demo' => 'whatsapp',
+        // 0.58.0 SMS
+        'infobip' => 'sms', 'bulkgate' => 'sms',
+        // 0.58.0 correo
+        'brevo' => 'email', 'mailgun' => 'email', 'postmark' => 'email', 'resend' => 'email', 'sendgrid' => 'email',
+    ];
 
     /** Qué puede enviar el hub por la cuenta (según su proveedor). */
     public function capabilitiesOf(ChannelAccount $account): ChannelCapabilities

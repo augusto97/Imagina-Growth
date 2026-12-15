@@ -7,7 +7,11 @@ import type { ChannelCapabilities } from './capabilities';
 /* Canales de mensajería (M07). Rutas en hub/routes/api/messaging.php. */
 
 export type ChannelKind = 'email' | 'whatsapp' | 'sms' | 'messenger' | 'instagram';
-export type Provider = 'ses' | 'smtp' | 'meta_cloud' | 'zender' | 'imagina_whats' | 'twilio' | 'meta_messenger' | 'meta_instagram' | 'demo';
+/** Correo con la cuenta propia del cliente en un proveedor con API (0.58.0). */
+export type EmailApiProvider = 'brevo' | 'mailgun' | 'postmark' | 'resend' | 'sendgrid';
+/** SMS con la cuenta propia del cliente (0.58.0: Infobip y BulkGate además de Twilio). */
+export type SmsProvider = 'twilio' | 'infobip' | 'bulkgate';
+export type Provider = 'ses' | 'smtp' | EmailApiProvider | 'meta_cloud' | 'zender' | 'imagina_whats' | SmsProvider | 'meta_messenger' | 'meta_instagram' | 'demo';
 
 /** WhatsApp por WhatsApp Web (Zender, Imagina Whats): sin marketing y con topes fijos (cumplimiento.md §5.2). */
 export const UNOFFICIAL_PROVIDERS: readonly Provider[] = ['zender', 'imagina_whats'];
@@ -34,6 +38,10 @@ export interface ChannelAccount {
     /** Qué puede mandar este número (ChannelCapabilities del hub): botones, plantillas de Meta, archivos… */
     capabilities: ChannelCapabilities;
     webhook_url: string | null;
+    /** 0.58.0: la URL del webhook de los proveedores nuevos (con su token); si el hub la manda en `webhook_url`, se usa esa. */
+    webhook?: string | null;
+    /** 0.58.0: Mailgun, la región de la cuenta (para nombrarla en la política de privacidad); null en los demás. */
+    region?: 'us' | 'eu' | null;
     /** Messenger e Instagram (Fase 5): qué suscribir en la app de Meta. */
     webhook_subscription?: { object: 'page' | 'instagram'; fields: string[] } | null;
     page_id?: string | null;
@@ -47,8 +55,10 @@ export interface ChannelAccount {
     webhook_manual?: boolean | null;
     /** Imagina Whats (0.43.1): los eventos que se marcan al crear el webhook a mano. */
     webhook_events?: string[] | null;
-    /** Imagina Whats (0.43.1): cuándo llegó el último aviso firmado (un mensaje, un estado o la prueba). */
+    /** Imagina Whats (0.43.1) e Infobip y BulkGate (0.58.0): cuándo llegó el último aviso firmado. */
     webhook_seen_at?: string | null;
+    /** 0.58.0, Infobip y BulkGate: el saldo que dio el proveedor al conectar o al comprobar (BulkGate en créditos); null si no se pudo leer. */
+    sms_balance?: { amount: number | null; currency: string | null; checked_at?: string } | null;
     created_at: string | null;
 }
 
@@ -61,6 +71,10 @@ export interface ChannelsResponse {
         zender_caps: { hourly: number; daily: number };
         /** Imagina Whats: la URL de la plataforma, los topes fijos y los permisos que pide la clave. */
         imagina_whats?: { url: string; caps: { hourly: number; daily: number }; abilities: string[]; optional_abilities?: string[]; oauth?: boolean };
+        /** Si el plan incluye correo por la cuenta de SES de la plataforma. */
+        platform_email?: boolean;
+        /** 0.58.0: los proveedores que se pueden conectar (`ses` solo con `platform_email`); ver `providers.ts`. */
+        providers?: { email?: string[]; sms?: string[] };
     };
 }
 
@@ -83,11 +97,29 @@ export interface DnsRecord {
     ok: boolean | null;
 }
 
+/** 0.58.0: si el proveedor de correo (Brevo, Mailgun…) ya verificó el dominio del remitente en su panel. */
+export interface ProviderDomain {
+    verified: boolean;
+    message: string | null;
+}
+
+/**
+ * 0.58.0: el aviso de entregas, rebotes y respuestas (webhook) de un proveedor nuevo. `registered`: el hub lo creó por la
+ * API; `needs_manual`: hay que pegar `url` en el panel del proveedor; `problem`: por qué no se pudo registrar.
+ */
+export interface WebhookSetup {
+    registered?: boolean;
+    url: string | null;
+    needs_manual: boolean;
+    problem?: string | null;
+}
+
 export interface DnsResponse {
     data: ChannelAccount;
     records: DnsRecord[];
     ses_status: string | null;
     verified: boolean;
+    provider_domain?: ProviderDomain | null;
 }
 
 /** Tipos de botón de una plantilla de WhatsApp; `VOICE_CALL` es «Llamar por WhatsApp» (0.36.0; Meta lo guarda como `voice_call`). */
@@ -193,6 +225,32 @@ export interface EmailForm {
 export const useCreateEmail = (ws: string) =>
     useChannelMutation(ws, (body: EmailForm) => api.post<{ data: ChannelAccount; dns: DnsRecord[] }>(`${wsPath(ws)}/channels/email`, body));
 
+/** Lo que se manda a `POST channels/email/api` (0.58.0); lo arma `apiEmailBody` (providers.ts). */
+export interface ApiEmailBody {
+    provider: EmailApiProvider;
+    api_key: string;
+    from_email: string;
+    from_name: string;
+    reply_to?: string;
+    display_name?: string;
+    region?: 'us' | 'eu';
+    signing_key?: string;
+    /** Mailgun: el dominio de envío si no es el del remitente (un subdominio suyo). */
+    sending_domain?: string;
+    webhook_secret?: string;
+    marketing_stream?: string;
+}
+
+export interface ApiEmailResponse {
+    data: ChannelAccount;
+    dns: DnsRecord[];
+    provider_domain?: ProviderDomain | null;
+    webhook?: WebhookSetup | null;
+}
+
+/** Correo con la cuenta del cliente en Brevo, Mailgun, Postmark, Resend o SendGrid (0.58.0). */
+export const useCreateApiEmail = (ws: string) => useChannelMutation(ws, (body: ApiEmailBody) => api.post<ApiEmailResponse>(`${wsPath(ws)}/channels/email/api`, body));
+
 export const useCheckDns = (ws: string) => useChannelMutation(ws, (id: string) => api.get<DnsResponse>(`${wsPath(ws)}/channels/${id}/dns`));
 
 export const useConnectWhatsApp = (ws: string) =>
@@ -220,10 +278,22 @@ export const useConnectImaginaWhats = (ws: string) =>
         api.post<{ data: ChannelAccount; webhook_problem: string | null }>(`${wsPath(ws)}/channels/whatsapp/imagina-whats`, body),
     );
 
-export const useConnectTwilio = (ws: string) =>
-    useChannelMutation(ws, (body: { account_sid: string; auth_token: string; from?: string; messaging_service_sid?: string; display_name?: string }) =>
-        api.post<{ data: ChannelAccount }>(`${wsPath(ws)}/channels/sms/twilio`, body),
-    );
+/** Lo que se manda a `POST channels/sms/{proveedor}`; lo arma `smsBody` (providers.ts). */
+export interface SmsBodies {
+    twilio: { account_sid: string; auth_token: string; from?: string; messaging_service_sid?: string; display_name?: string };
+    infobip: { base_url: string; api_key: string; from: string; display_name?: string };
+    bulkgate: { application_id: string; application_token: string; sender_id: string; sender_value?: string; display_name?: string };
+}
+
+export interface SmsConnectResponse {
+    data: ChannelAccount;
+    /** Infobip y BulkGate: la URL que se pega en su panel (`needs_manual: true`). Twilio no la manda. */
+    webhook?: WebhookSetup | null;
+}
+
+/** Conectar SMS con Twilio, Infobip o BulkGate (0.58.0). */
+export const useCreateSms = <P extends SmsProvider>(ws: string, provider: P) =>
+    useChannelMutation(ws, (body: SmsBodies[P]) => api.post<SmsConnectResponse>(`${wsPath(ws)}/channels/sms/${provider}`, body));
 
 export interface SocialConnectBody {
     page_id: string;
@@ -248,6 +318,10 @@ export const useImaginaWhatsWebhook = (ws: string) =>
     useChannelMutation(ws, ({ id, secret }: { id: string; secret: string }) =>
         api.post<{ data: ChannelAccount }>(`${wsPath(ws)}/channels/${id}/imagina-whats-webhook`, { secret }),
     );
+
+/** Resend (0.58.0): el «Signing secret» del aviso que el dueño creó a mano allá. */
+export const useEmailWebhookSecret = (ws: string) =>
+    useChannelMutation(ws, ({ id, secret }: { id: string; secret: string }) => api.post<{ data: ChannelAccount }>(`${wsPath(ws)}/channels/${id}/webhook-secret`, { secret }));
 
 export const useSyncChannel = (ws: string) =>
     useChannelMutation(ws, (id: string) => api.post<{ data: ChannelAccount; templates: number }>(`${wsPath(ws)}/channels/${id}/sync`));

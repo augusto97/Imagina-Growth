@@ -550,7 +550,7 @@
         "cost": {
             "cost": "Costo estimado",
             "costCol": "Costo (estimado)",
-            "costHelp": "Lo que cobra cada proveedor por los mensajes, según sus tarifas públicas: Meta por cada WhatsApp entregado (por país y categoría), Amazon SES por cada correo y Twilio por cada SMS. Es una estimación: el cobro real llega en la factura de cada proveedor.",
+            "costHelp": "Lo que cobra cada proveedor por los mensajes, según sus tarifas públicas: Meta por cada WhatsApp entregado (por país y categoría), Amazon SES por cada correo y Twilio, Infobip o BulkGate por cada SMS. Los correos por SMTP, Brevo, Mailgun, Postmark, Resend o SendGrid no tienen estimado: los pagas en tu plan allá. Es una estimación: el cobro real llega en la factura de cada proveedor.",
             "roi": "Retorno",
             "roiHelp": "Ventas atribuidas divididas entre el costo estimado de los mensajes: cuántas veces las ventas cubren lo que costó enviarlos.",
             "perSale": "Costo por venta",

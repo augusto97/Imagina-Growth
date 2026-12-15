@@ -8,9 +8,12 @@ use App\Domain\Messaging\Calls\Support\CallingAccount;
 use App\Domain\Messaging\Channels\DriverRegistry;
 use App\Domain\Messaging\Channels\ImaginaWhats\ImaginaWhatsContactNames;
 use App\Domain\Messaging\Channels\ImaginaWhats\ImaginaWhatsSetup;
+use App\Domain\Messaging\Email\ApiEmailProviders;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Support\ContactLinkToken;
 use App\Domain\Messaging\Support\SendCaps;
+use App\Domain\Messaging\Support\WebhookSeen;
+use App\Domain\Messaging\Support\WebhookUrlToken;
 use App\Domain\Platform\Settings\SetupGuideValues;
 use libphonenumber\NumberParseException;
 use libphonenumber\PhoneNumberFormat;
@@ -28,6 +31,10 @@ final class ChannelAccountPresenter
             'twilio' => ContactLinkToken::base().'/webhooks/twilio/'.$account->publicId(),
             'meta_cloud', 'meta_messenger', 'meta_instagram' => ContactLinkToken::base().'/webhooks/meta',
             'ses' => ContactLinkToken::base().'/webhooks/ses',
+            // 0.58.0 SMS: la URL completa, con el token de la cuenta, que el cliente pega en el panel del proveedor.
+            'infobip', 'bulkgate' => WebhookUrlToken::url($account, $account->provider),
+            // 0.58.0 correo
+            'brevo', 'mailgun', 'postmark', 'resend', 'sendgrid' => ApiEmailProviders::webhookUrl($account),
             default => null,
         };
 
@@ -47,6 +54,8 @@ final class ChannelAccountPresenter
             'from_name' => $account->credential('from_name'),
             'reply_to' => $account->credential('reply_to'),
             'domain' => $account->credential('domain'),
+            // 0.58.0 correo: la región de Mailgun y SendGrid (`us` o `eu`), para nombrar bien al encargado en la política.
+            'region' => in_array($account->provider, ['mailgun', 'sendgrid'], true) ? ($account->credential('region') ?? 'us') : null,
             'warmup' => SendCaps::warmup($account),
             'caps' => $account->unofficialCaps(),
             'capabilities' => app(DriverRegistry::class)->capabilitiesOf($account)->toArray(),
@@ -63,14 +72,36 @@ final class ChannelAccountPresenter
             // 0.36.4: Imagina Whats, si se leen los nombres de los contactos del negocio (`ok`, `permission`, `plan`, `unknown`).
             'contact_names' => ImaginaWhatsContactNames::state($account),
             // 0.43.1: Imagina Whats, si el aviso de mensajes entrantes (webhook) quedó registrado; null en los demás.
-            'webhook_ready' => $account->provider === ChannelAccount::IMAGINA_WHATS ? ($account->credential('webhook_id') !== null && $account->credential('webhook_secret') !== null) : null,
+            'webhook_ready' => match (true) {
+                $account->provider === ChannelAccount::IMAGINA_WHATS => $account->credential('webhook_id') !== null && $account->credential('webhook_secret') !== null,
+                // 0.58.0 SMS: el aviso se pega a mano; queda listo cuando llega el primero (`WebhookSeen`).
+                in_array($account->provider, SmsChannelController::PROVIDERS, true) => WebhookSeen::last($account) !== null,
+                // 0.58.0 correo: lo dice el driver (registrado por API o con el secreto pegado).
+                default => self::webhookReady($account),
+            },
             // 0.43.1: si el webhook se creó a mano en Imagina Whats, los eventos que se marcan para crearlo así y cuándo
             // llegó el último aviso firmado.
             'webhook_manual' => $account->provider === ChannelAccount::IMAGINA_WHATS ? ImaginaWhatsSetup::isManual($account) : null,
             'webhook_events' => $account->provider === ChannelAccount::IMAGINA_WHATS ? array_values((array) config('igr-messaging.imagina_whats.events')) : null,
-            'webhook_seen_at' => $account->provider === ChannelAccount::IMAGINA_WHATS ? ImaginaWhatsSetup::lastSeen($account) : null,
+            'webhook_seen_at' => match (true) {
+                $account->provider === ChannelAccount::IMAGINA_WHATS => ImaginaWhatsSetup::lastSeen($account),
+                in_array($account->provider, SmsChannelController::PROVIDERS, true) => WebhookSeen::last($account), // 0.58.0 SMS
+                default => null,
+            },
+            // 0.58.0 SMS: el saldo que dio el proveedor al conectar o al comprobar (Infobip en su moneda, BulkGate en
+            // créditos), solo para mostrarlo; null si no se pudo leer.
+            'sms_balance' => in_array($account->provider, SmsChannelController::PROVIDERS, true) && is_array($account->config['balance'] ?? null) ? $account->config['balance'] : null,
             'created_at' => $account->created_at?->toIso8601String(),
         ];
+    }
+
+    /**
+     * 0.58.0 correo: si la cuenta de Brevo, Mailgun, Postmark, Resend o SendGrid tiene con qué verificar sus avisos (el
+     * webhook registrado o, en Resend, su secreto pegado a mano); null en los demás proveedores.
+     */
+    private static function webhookReady(ChannelAccount $account): ?bool
+    {
+        return ApiEmailProviders::driverFor($account)?->webhookReady($account);
     }
 
     /** Un número E.164 se muestra legible (+57 300 555 1515); lo demás (dominio, SID) tal cual. */

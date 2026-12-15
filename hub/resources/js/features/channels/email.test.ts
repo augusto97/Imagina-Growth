@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { platformEmailAllowed } from './dialogs/EmailDialog';
+import { platformEmailAllowed } from './providers';
 
 describe('correo por la plataforma', () => {
     it('solo se apaga cuando el plan lo dice', () => {

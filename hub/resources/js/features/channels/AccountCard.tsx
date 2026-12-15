@@ -16,6 +16,8 @@ import { CapabilityNotes } from './CapabilityNotes';
 import { CONTACTS_ABILITY, contactNamesNotice } from './iwContactNames';
 import { IwManualWebhook } from './IwManualWebhook';
 import { webhookRetry, webhookSeen } from './iwWebhook';
+import { cardWebhook, isEmailApiProvider, smsCardInfo } from './providers';
+import { ProviderWebhook } from './ProviderWebhook';
 import { QualityBadge, StatusBadge } from './shared';
 
 const ICONS = { email: Mail, whatsapp: MessageCircle, sms: Phone, messenger: MessagesSquare, instagram: Camera } as const;
@@ -52,6 +54,9 @@ export function AccountCard({ account, onTest, onDns }: { account: ChannelAccoun
     const [comments, setComments] = useState(false);
     const [breakers, setBreakers] = useState(false);
     const [calling, setCalling] = useState(false);
+    // 0.58.0: Infobip y BulkGate (la URL que se pega en su panel) y el correo por API (si falta el webhook).
+    const hook = cardWebhook(account);
+    const sms = smsCardInfo(account);
     const Icon = ICONS[account.channel];
     const fail = (error: unknown) => toast.error(t('channels.toast.updated'), isApiError(error) ? error.message : undefined);
     const warmup = account.warmup;
@@ -94,8 +99,8 @@ export function AccountCard({ account, onTest, onDns }: { account: ChannelAccoun
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
                             {account.status === 'active' && canMarketing && !account.webhook_subscription && <DropdownMenuItem onSelect={onTest}>{t('channels.actions.test')}</DropdownMenuItem>}
-                            {account.channel === 'email' && account.provider === 'ses' && <DropdownMenuItem onSelect={onDns}>{t('channels.actions.verifyDns')}</DropdownMenuItem>}
-                            {(account.webhook_subscription || account.provider === 'imagina_whats') && canMarketing && (
+                            {account.channel === 'email' && (account.provider === 'ses' || isEmailApiProvider(account.provider)) && <DropdownMenuItem onSelect={onDns}>{t('channels.actions.verifyDns')}</DropdownMenuItem>}
+                            {(account.webhook_subscription || account.provider === 'imagina_whats' || isEmailApiProvider(account.provider)) && canMarketing && (
                                 <DropdownMenuItem
                                     onSelect={() =>
                                         sync.mutate(account.id, {
@@ -184,6 +189,48 @@ export function AccountCard({ account, onTest, onDns }: { account: ChannelAccoun
                 </div>
             )}
             {account.last_error && <p className="igr:rounded-md igr:bg-destructive/10 igr:p-2 igr:text-xs igr:text-destructive">{account.last_error}</p>}
+            {hook && !hook.manual ? (
+                <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2">
+                    {account.last_error ? null : <p className="igr:flex-1 igr:text-xs igr:text-muted-foreground">{t('channels.webhookSetup.missing')}</p>}
+                    {canMarketing ? (
+                        <Button
+                            size="sm"
+                            variant="outline"
+                            loading={sync.isPending}
+                            onClick={() =>
+                                sync.mutate(account.id, {
+                                    onSuccess: (r) => (r.data.webhook_ready === false ? toast.error(t('channels.webhookSetup.still')) : toast.success(t('channels.webhookSetup.fixed'))),
+                                    onError: fail,
+                                })
+                            }
+                        >
+                            {t('channels.webhookSetup.retry')}
+                        </Button>
+                    ) : null}
+                </div>
+            ) : null}
+            {hook?.url ? (
+                <details open={hook.missing} className="igr:group igr:rounded-md igr:bg-muted igr:p-2.5">
+                    <summary className="igr:cursor-pointer igr:text-xs igr:font-medium">{t('channels.webhookSetup.summary', { provider: t(`channels.provider.${account.provider}`) })}</summary>
+                    <div className="igr:mt-2">
+                        <ProviderWebhook provider={account.provider} url={hook.url} accountId={hook.secret ? account.id : undefined} />
+                    </div>
+                </details>
+            ) : null}
+            {sms ? (
+                <p className="igr:text-xs igr:text-muted-foreground">
+                    {[
+                        sms.seenAt ? t('channels.sms.seen', { provider: t(`channels.provider.${account.provider}`), when: formatRelative(sms.seenAt, workspace.locale) }) : null,
+                        sms.balance
+                            ? sms.balance.credits
+                                ? t('channels.sms.balanceCredits', { provider: t(`channels.provider.${account.provider}`), amount: formatNumber(sms.balance.amount, workspace.locale) })
+                                : t('channels.sms.balance', { provider: t(`channels.provider.${account.provider}`), amount: formatNumber(sms.balance.amount, workspace.locale), currency: sms.balance.currency ?? '' })
+                            : null,
+                    ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                </p>
+            ) : null}
             {retry ? (
                 <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2">
                     {retry === 'missing' && !account.last_error ? <p className="igr:flex-1 igr:text-xs igr:text-muted-foreground">{t('channels.imaginaWhats.webhookMissing')}</p> : null}
