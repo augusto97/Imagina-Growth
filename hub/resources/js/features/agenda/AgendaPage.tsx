@@ -16,6 +16,7 @@ import { ServicesTab } from './ServicesTab';
 import { StaffTab } from './StaffTab';
 import { StrategyPendingSteps } from '@/features/strategies/PendingSteps';
 import { returnReason } from '@/features/connections/returnReason';
+import { calendarReturn } from './meetings';
 
 const TABS = ['calendario', 'servicios', 'personas', 'pagina'] as const;
 type Tab = (typeof TABS)[number];
@@ -36,20 +37,22 @@ export function AgendaPage() {
         if (next === 'calendario') p.delete('pestana');
         else p.set('pestana', next);
         p.delete('google');
+        p.delete('microsoft');
         setParams(p, { replace: true });
     };
 
-    // Vuelta del consentimiento de Google Calendar (?google=ok|error|cancelado y, con error, motivo y detalle: 0.52.1).
-    const google = params.get('google');
+    // Vuelta del consentimiento del calendario (?google= o ?microsoft= con ok|error|cancelado y, con error, motivo y detalle).
     useEffect(() => {
-        if (google === null) return;
-        if (google === 'ok') toast.success(t('agenda.staff.googleConnected'));
-        else if (google === 'cancelado') toast.error(t('agenda.staff.googleCancelled'));
-        else toast.error(t('agenda.staff.googleError'), returnReason(t, params.get('motivo'), params.get('detalle')));
+        const back = calendarReturn(params);
+        if (back === null) return;
+        const name = t(`agenda.staff.provider.${back.provider}`);
+        if (back.status === 'ok') toast.success(t('agenda.staff.calendarConnected', { name }));
+        else if (back.status === 'cancelled') toast.error(t('agenda.staff.calendarCancelled', { name }));
+        else toast.error(t('agenda.staff.calendarError', { name }), returnReason(t, params.get('motivo'), params.get('detalle')));
         const p = new URLSearchParams(params);
-        ['google', 'motivo', 'detalle'].forEach((k) => p.delete(k));
+        ['google', 'microsoft', 'motivo', 'detalle'].forEach((k) => p.delete(k));
         setParams(p, { replace: true });
-    }, [google, params, setParams, t]);
+    }, [params, setParams, t]);
 
     const header = (
         <>

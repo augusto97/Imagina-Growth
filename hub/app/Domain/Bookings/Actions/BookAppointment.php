@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Domain\Bookings\Actions;
 
-use App\Domain\Bookings\Jobs\SyncAppointmentCalendar;
 use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Bookings\Models\BookingService;
 use App\Domain\Bookings\Support\AppointmentEvents;
@@ -22,8 +21,9 @@ use Illuminate\Support\Facades\DB;
  * Agenda una cita sin doble reserva (M18): candado por persona en Redis y, dentro
  * de la transacción, se vuelve a revisar que el horario siga libre y dentro de la
  * disponibilidad. Después crea el lead (`LeadIntake`, origen booking), emite
- * `appointment.booked`, sincroniza Google Calendar en cola y manda la confirmación
- * (con `confirmedInChat`, la del chat ya salió: solo el correo).
+ * `appointment.booked`, lleva la cita al calendario de quien atiende (`AppointmentCalendar`: con Meet o Teams, antes
+ * del aviso para que lleve el enlace; si no, en cola) y manda la confirmación (con `confirmedInChat`, la del chat ya
+ * salió: solo el correo).
  */
 final class BookAppointment
 {
@@ -31,6 +31,7 @@ final class BookAppointment
         private readonly SlotFinder $slots,
         private readonly LeadIntake $leads,
         private readonly AppointmentNotifier $notifier,
+        private readonly AppointmentCalendar $calendar,
     ) {}
 
     /**
@@ -83,7 +84,7 @@ final class BookAppointment
             $appointment->forceFill(['lead_id' => $leadUlid])->save();
         }
         AppointmentEvents::booked($workspace, $appointment, $service);
-        SyncAppointmentCalendar::dispatch($workspace->id, $appointment->id)->afterCommit();
+        $this->calendar->afterChange($workspace->id, $appointment, $service);
         $this->notifier->send($workspace, $appointment, 'confirmation', whatsapp: ! $confirmedInChat);
 
         return $appointment;

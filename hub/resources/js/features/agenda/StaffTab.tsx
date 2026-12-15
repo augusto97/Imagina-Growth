@@ -20,7 +20,8 @@ import { TIMEZONES } from '@/features/onboarding/workspaceOptions';
 import { useAgendaMutations } from './api';
 import { colorFor, copyDay, dayRuns, fromOverrides, fromWeek, nextRange, toOverrides, toWeek, weekSummary, type DateOverride, type DayHours } from './model';
 import { ColorPicker } from './ServiceEditor';
-import type { BookingOverview, Staff } from './types';
+import { calendarChoices } from './meetings';
+import type { BookingOverview, CalendarProvider, Staff } from './types';
 
 type Range = { start: string; end: string };
 
@@ -63,7 +64,11 @@ export function StaffTab({ data }: { data: BookingOverview }) {
                             </span>
                         }
                         title={s.name}
-                        badge={s.calendar_connected ? <CalendarSync className="igr:size-3.5 igr:shrink-0 igr:text-success" aria-label={t('agenda.staff.googleOn')} /> : null}
+                        badge={
+                            s.calendar_connected ? (
+                                <CalendarSync className="igr:size-3.5 igr:shrink-0 igr:text-success" aria-label={t(`agenda.staff.calendarOn.${s.calendar_provider ?? 'google'}`)} />
+                            ) : null
+                        }
                         summary={<Summary data={data} staffId={s.id} />}
                     />
                 ))}
@@ -150,7 +155,11 @@ function weekText(t: TFunction, week: DayHours[]): string {
 function HoursEditor({ data, staff, onEdit, onRemoved }: { data: BookingOverview; staff: Staff | null; onEdit: () => void; onRemoved: () => void }) {
     const { t, i18n } = useTranslation();
     const { workspace } = useWorkspace();
-    const { saveAvailability, deleteStaff, connectGoogle, disconnectGoogle } = useAgendaMutations(workspace.id);
+    const { saveAvailability, deleteStaff, connectCalendar, disconnectCalendar } = useAgendaMutations(workspace.id);
+    const choices = calendarChoices(data.calendars);
+    const provider = staff?.calendar_connected ? (staff.calendar_provider ?? 'google') : null;
+    const connect = (id: string, to: CalendarProvider) =>
+        connectCalendar.mutate({ id, provider: to }, { onSuccess: (res) => window.location.assign(res.url), onError: (e) => toast.error(errorMessage(e, t)) });
     const staffId = staff?.id ?? null;
     const hasOwn = data.availability.some((r) => r.staff_id === staffId);
     // Una persona sin horario propio arranca con una copia de la semana del negocio (sin sus fechas especiales).
@@ -234,22 +243,37 @@ function HoursEditor({ data, staff, onEdit, onRemoved }: { data: BookingOverview
                 </div>
                 {staff && manage ? (
                     <div className="igr:flex igr:shrink-0 igr:items-center igr:gap-1">
-                        {staff.calendar_connected ? (
-                            <Badge variant="success" className="igr:max-sm:hidden">
+                        {provider !== null ? (
+                            <Badge variant="success" className="igr:max-sm:hidden" title={staff.calendar_email ?? undefined}>
                                 <CalendarSync className="igr:mr-1 igr:size-3" aria-hidden />
-                                {t('agenda.staff.googleOn')}
+                                {t(`agenda.staff.calendarOn.${provider}`)}
                             </Badge>
-                        ) : data.google_configured ? (
-                            <Button
-                                size="sm"
-                                variant="outline"
-                                className="igr:max-sm:hidden"
-                                loading={connectGoogle.isPending}
-                                onClick={() => connectGoogle.mutate(staff.id, { onSuccess: (res) => window.location.assign(res.url), onError: (e) => toast.error(errorMessage(e, t)) })}
-                            >
+                        ) : choices.length === 1 && choices[0] ? (
+                            <Button size="sm" variant="outline" className="igr:max-sm:hidden" loading={connectCalendar.isPending} onClick={() => choices[0] && connect(staff.id, choices[0])}>
                                 <CalendarSync />
-                                {t('agenda.staff.connect')}
+                                {t(`agenda.staff.connectProvider.${choices[0]}`)}
                             </Button>
+                        ) : choices.length > 1 ? (
+                            <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                    <Button size="sm" variant="outline" className="igr:max-sm:hidden" loading={connectCalendar.isPending}>
+                                        <CalendarSync />
+                                        {t('agenda.staff.connectCalendar')}
+                                    </Button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end">
+                                    {choices.map((p) => (
+                                        <DropdownMenuItem key={p} onSelect={() => connect(staff.id, p)}>
+                                            {t(`agenda.staff.provider.${p}`)}
+                                        </DropdownMenuItem>
+                                    ))}
+                                </DropdownMenuContent>
+                            </DropdownMenu>
+                        ) : null}
+                        {provider === 'microsoft' && staff.teams === false ? (
+                            <Badge variant="warning" className="igr:max-sm:hidden" title={t('agenda.staff.noTeamsHelp')}>
+                                {t('agenda.staff.noTeams')}
+                            </Badge>
                         ) : null}
                         <DropdownMenu>
                             <DropdownMenuTrigger asChild>
@@ -262,22 +286,26 @@ function HoursEditor({ data, staff, onEdit, onRemoved }: { data: BookingOverview
                                     <Pencil />
                                     {t('agenda.staff.edit')}
                                 </DropdownMenuItem>
-                                {staff.calendar_connected ? (
+                                {provider !== null ? (
                                     <DropdownMenuItem
-                                        onSelect={() => disconnectGoogle.mutate(staff.id, { onSuccess: () => toast.success(t('agenda.staff.googleDisconnected')), onError: (e) => toast.error(errorMessage(e, t)) })}
+                                        onSelect={() =>
+                                            disconnectCalendar.mutate(staff.id, {
+                                                onSuccess: () => toast.success(t('agenda.staff.calendarDisconnected', { name: t(`agenda.staff.provider.${provider}`) })),
+                                                onError: (e) => toast.error(errorMessage(e, t)),
+                                            })
+                                        }
                                     >
                                         <CalendarSync />
-                                        {t('agenda.staff.disconnect')}
+                                        {t(`agenda.staff.disconnectProvider.${provider}`)}
                                     </DropdownMenuItem>
-                                ) : data.google_configured ? (
-                                    <DropdownMenuItem
-                                        className="igr:sm:hidden"
-                                        onSelect={() => connectGoogle.mutate(staff.id, { onSuccess: (res) => window.location.assign(res.url), onError: (e) => toast.error(errorMessage(e, t)) })}
-                                    >
-                                        <CalendarSync />
-                                        {t('agenda.staff.connect')}
-                                    </DropdownMenuItem>
-                                ) : null}
+                                ) : (
+                                    choices.map((p) => (
+                                        <DropdownMenuItem key={p} className="igr:sm:hidden" onSelect={() => connect(staff.id, p)}>
+                                            <CalendarSync />
+                                            {t(`agenda.staff.connectProvider.${p}`)}
+                                        </DropdownMenuItem>
+                                    ))
+                                )}
                                 <DropdownMenuSeparator />
                                 <DropdownMenuItem className="igr:text-destructive" onSelect={() => setRemoving(true)}>
                                     <Trash2 />

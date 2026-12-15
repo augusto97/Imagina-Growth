@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace App\Domain\Connections\Actions;
 
+use App\Domain\Bookings\Microsoft\OutlookCalendar;
 use App\Domain\Bookings\Models\BookingStaff;
 use App\Domain\Connections\Data\TokenSet;
 use App\Domain\Connections\Enums\ConnectionProvider;
 use App\Domain\Connections\Models\OAuthConnection;
 use App\Domain\Connections\Providers\GoogleProvider;
+use App\Domain\Connections\Providers\MicrosoftProvider;
 use App\Domain\Connections\Providers\ProviderRegistry;
 use App\Domain\Connections\Support\ConnectionError;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
@@ -25,6 +27,7 @@ final class CompleteAuthorization
     private const REQUIRED = [
         'google:measurement' => ['https://www.googleapis.com/auth/datamanager', 'https://www.googleapis.com/auth/adwords', 'https://www.googleapis.com/auth/analytics.edit'],
         'google:calendar' => ['https://www.googleapis.com/auth/calendar.events'],
+        'microsoft:calendar' => ['Calendars.ReadWrite'],
     ];
 
     public function __construct(private readonly ProviderRegistry $providers, private readonly RecordAuditLog $audit) {}
@@ -46,8 +49,8 @@ final class CompleteAuthorization
         }
 
         $connection = $this->save($workspaceId, $userId, $provider, $subject, $tokens);
-        if ($provider === ConnectionProvider::Google && $purpose === 'calendar') {
-            $this->linkCalendar($connection, $subject);
+        if ($purpose === 'calendar' && in_array($provider, [ConnectionProvider::Google, ConnectionProvider::Microsoft], true)) {
+            $this->linkCalendar($connection, $provider, $subject);
         }
         $this->audit->handle('connection.connected', $connection, ['provider' => $provider->value, 'purpose' => $purpose, 'scopes' => $tokens->scopes], $workspaceId, null, $userId);
 
@@ -79,20 +82,34 @@ final class CompleteAuthorization
         return $connection;
     }
 
-    /** Agenda (M18): la persona `staff:{id}` usa esta conexión para su Google Calendar. */
-    private function linkCalendar(OAuthConnection $connection, string $subject): void
+    /**
+     * Agenda (M18): la persona `staff:{id}` usa esta conexión para su calendario de Google o de Microsoft (0.60.0).
+     * Una persona tiene un solo calendario: si antes tenía el del otro proveedor, esa conexión se desconecta.
+     */
+    private function linkCalendar(OAuthConnection $connection, ConnectionProvider $provider, string $subject): void
     {
         $id = str_starts_with($subject, 'staff:') ? substr($subject, 6) : '';
         $staff = PrefixedId::isUlid($id) ? BookingStaff::query()->find($id) : null;
         if ($staff === null) {
             throw new ConnectionError(__('No encontramos a esa persona de la agenda.'), 'asset');
         }
-        $staff->forceFill(['calendar' => [
+        $previous = (string) ($staff->calendar['connection_id'] ?? '');
+        if ($previous !== '' && $previous !== $connection->id) {
+            $old = OAuthConnection::query()->whereKey($previous)->first();
+            if ($old !== null && $old->status !== OAuthConnection::REVOKED) {
+                app(DisconnectConnection::class)->handle($old);
+            }
+        }
+        $microsoft = $provider === ConnectionProvider::Microsoft;
+        $staff->forceFill(['calendar' => array_filter([
+            'provider' => $provider->value,
             'connection_id' => $connection->id,
             'calendar_id' => 'primary',
             'email' => $connection->account_name,
             'connected_at' => now()->toIso8601String(),
-            'scopes' => array_values(array_intersect($connection->scopes ?? [], GoogleProvider::scopesFor('calendar'))),
-        ]])->save();
+            'scopes' => array_values(array_intersect($connection->scopes ?? [], $microsoft ? MicrosoftProvider::scopes() : GoogleProvider::scopesFor('calendar'))),
+            // Si su calendario de Microsoft 365 puede crear reuniones de Teams (las cuentas personales no siempre).
+            'teams' => $microsoft ? app(OutlookCalendar::class)->teamsAvailable($connection) : null,
+        ], fn ($v) => $v !== null)])->save();
     }
 }

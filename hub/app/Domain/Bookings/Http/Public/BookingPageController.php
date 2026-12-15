@@ -7,6 +7,7 @@ namespace App\Domain\Bookings\Http\Public;
 use App\Domain\Agency\Domains\CustomDomains;
 use App\Domain\Bookings\Actions\BookAppointment;
 use App\Domain\Bookings\Actions\ChangeAppointment;
+use App\Domain\Bookings\Calendars\MeetingLinks;
 use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Bookings\Models\BookingService;
 use App\Domain\Bookings\Models\BookingStaff;
@@ -262,7 +263,7 @@ final class BookingPageController
                 'DTSTART:'.$fmt($appointment->starts_at),
                 'DTEND:'.$fmt($appointment->ends_at),
                 'SUMMARY:'.$esc(($service->name ?? __('Cita')).' · '.$business),
-                'LOCATION:'.$esc(self::where($business, $service)),
+                'LOCATION:'.$esc(self::where($business, $service, $appointment)),
                 'DESCRIPTION:'.$esc(__('Para reprogramar o cancelar: :url', ['url' => self::base($key).'/cita/'.$token])),
                 'STATUS:'.($appointment->status === 'cancelled' ? 'CANCELLED' : 'CONFIRMED'),
                 'SEQUENCE:'.max(0, (int) CarbonImmutable::instance($appointment->updated_at ?? now())->getTimestamp() % 100000),
@@ -462,9 +463,11 @@ final class BookingPageController
         $serviceName = $service->name ?? __('Cita');
         $title = $serviceName.' · '.$business;
         $details = __('Para reprogramar o cancelar: :url', ['url' => $base]);
-        $where = self::where($business, $service);
-        $detail = $service?->locationDetail();
+        $where = self::where($business, $service, $appointment);
+        // El enlace de la reunión de Meet o Teams de esta cita (0.60.0) o el enlace fijo del servicio.
+        $detail = MeetingLinks::detail($appointment, $service);
         $kind = $service->location ?? 'onsite';
+        $meeting = $appointment->meeting_url !== null ? MeetingLinks::label($appointment->meeting_provider) : null;
 
         return [
             'service' => $service !== null ? $this->serviceCard($workspace, $service, $settings) : [
@@ -478,7 +481,7 @@ final class BookingPageController
             // Quien tiene el enlace de la cita ve el detalle completo: la dirección con mapa o el enlace de la videollamada.
             'place' => match (true) {
                 $detail === null => null,
-                $kind === 'online' && str_starts_with($detail, 'https://') => ['kind' => 'online', 'text' => $detail, 'url' => $detail],
+                $kind === 'online' && str_starts_with($detail, 'https://') => ['kind' => 'online', 'text' => $detail, 'url' => $detail, 'app' => $meeting],
                 $kind === 'onsite' => ['kind' => 'onsite', 'text' => $detail, 'url' => 'https://www.google.com/maps/search/?api=1&query='.rawurlencode($detail)],
                 default => ['kind' => $kind, 'text' => $detail, 'url' => null],
             },
@@ -721,10 +724,10 @@ final class BookingPageController
         return $digits !== null ? 'https://wa.me/'.$digits.'?text='.rawurlencode($text) : null;
     }
 
-    /** El lugar para el calendario: el negocio y cómo es la cita, con la dirección o el enlace si los hay. */
-    private static function where(string $business, ?BookingService $service): string
+    /** El lugar para el calendario: el negocio y cómo es la cita, con la dirección o el enlace (de su reunión) si los hay. */
+    private static function where(string $business, ?BookingService $service, ?Appointment $appointment = null): string
     {
-        $detail = $service?->locationDetail();
+        $detail = $appointment !== null ? MeetingLinks::detail($appointment, $service) : $service?->locationDetail();
 
         return $business.' ('.__('booking.location.'.($service->location ?? 'onsite')).')'.($detail !== null ? ' · '.$detail : '');
     }

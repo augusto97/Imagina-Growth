@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain\Bookings\Google;
 
+use App\Domain\Bookings\Calendars\CalendarDriver;
+use App\Domain\Bookings\Calendars\CalendarEvent;
 use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Bookings\Models\BookingService;
 use App\Domain\Bookings\Models\BookingStaff;
@@ -16,6 +18,7 @@ use App\Domain\Connections\Support\ConnectionError;
 use App\Domain\Connections\Support\ConnectionTokens;
 use App\Domain\Connections\Support\OAuthStates;
 use Carbon\CarbonImmutable;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
@@ -33,8 +36,12 @@ use RuntimeException;
  *   `STATE_KEY`, 0.42.0) y la vuelta va con la sesión (`routes/web.php`).
  *
  * Sin ninguna de las dos apps configuradas, todo esto queda apagado.
+ *
+ * **Google Meet (0.60.0):** un servicio en línea con `meeting_provider = google_meet` crea la videollamada con el evento
+ * (`conferenceData.createRequest` con `conferenceDataVersion=1`, el `requestId` fijo por cita y persona: repetirlo no crea
+ * otra). Una cuenta que no deja crear reuniones (Google la rechaza con un 400) recibe el evento sin la reunión.
  */
-final class GoogleCalendar
+final class GoogleCalendar implements CalendarDriver
 {
     /** Clave del `state` de OAuth del cliente propio de la agenda (OAuthStates). */
     public const STATE_KEY = 'google_calendar';
@@ -123,8 +130,8 @@ final class GoogleCalendar
         return $out;
     }
 
-    /** Crea o actualiza el evento de la cita; devuelve su ID. */
-    public function upsert(BookingStaff $staff, Appointment $appointment, BookingService $service): string
+    /** Crea o actualiza el evento de la cita y, con `$meeting = google_meet`, su reunión de Google Meet. */
+    public function upsert(BookingStaff $staff, Appointment $appointment, BookingService $service, ?string $meeting = null): CalendarEvent
     {
         $calendar = rawurlencode((string) ($staff->calendar['calendar_id'] ?? 'primary'));
         $body = [
@@ -134,15 +141,81 @@ final class GoogleCalendar
             'start' => ['dateTime' => CarbonImmutable::instance($appointment->starts_at)->utc()->toIso8601ZuluString()],
             'end' => ['dateTime' => CarbonImmutable::instance($appointment->ends_at)->utc()->toIso8601ZuluString()],
         ];
-        $id = $appointment->external_calendar_event_id;
-        $res = $id !== null
-            ? Http::withToken($this->token($staff))->timeout(8)->patch(self::api("/calendars/{$calendar}/events/".rawurlencode($id)), $body)
-            : Http::withToken($this->token($staff))->timeout(8)->post(self::api("/calendars/{$calendar}/events"), $body);
+        $wantsMeet = $meeting === 'google_meet' && ($appointment->meeting_url === null || $appointment->meeting_provider !== 'google_meet');
+        $withMeet = $wantsMeet ? $body + ['conferenceData' => ['createRequest' => [
+            'requestId' => self::meetRequestId($appointment, $staff),
+            'conferenceSolutionKey' => ['type' => 'hangoutsMeet'],
+        ]]] : $body;
+
+        $res = $this->write($staff, $calendar, $appointment->external_calendar_event_id, $withMeet, $wantsMeet);
+        $error = null;
+        if ($wantsMeet && $res->status() === 400 && self::aboutConference($res)) {
+            // La cuenta no deja crear reuniones de Meet (o no las tiene): el evento va sin ella.
+            Log::notice('igr.bookings.meet_not_allowed', ['staff' => $staff->id, 'appointment' => $appointment->publicId()]);
+            $res = $this->write($staff, $calendar, $appointment->external_calendar_event_id, $body, false);
+            $error = CalendarEvent::NOT_ALLOWED;
+        }
         if (! $res->successful() || ! is_string($res->json('id'))) {
             throw new RuntimeException('event '.$res->status());
         }
+        $url = null;
+        if ($wantsMeet && $error === null) {
+            $url = self::meetUrl($res);
+            if ($url === null && $res->json('conferenceData.createRequest.status.statusCode') === 'failure') {
+                $error = CalendarEvent::NOT_ALLOWED;
+            } elseif ($url === null) {
+                $error = CalendarEvent::PENDING;
+            }
+        }
 
-        return (string) $res->json('id');
+        return new CalendarEvent((string) $res->json('id'), $url, $error);
+    }
+
+    /**
+     * PATCH del evento que ya existe; si ya no está (lo borraron o era de otro calendario), se crea otro.
+     *
+     * @param  array<string, mixed>  $body
+     */
+    private function write(BookingStaff $staff, string $calendar, ?string $id, array $body, bool $conference): Response
+    {
+        $query = $conference ? '?conferenceDataVersion=1' : '';
+        if ($id !== null) {
+            $res = Http::withToken($this->token($staff))->timeout(8)->patch(self::api("/calendars/{$calendar}/events/".rawurlencode($id).$query), $body);
+            if ($res->status() !== 404 && $res->status() !== 410) {
+                return $res;
+            }
+        }
+
+        return Http::withToken($this->token($staff))->timeout(8)->post(self::api("/calendars/{$calendar}/events".$query), $body);
+    }
+
+    /** El mismo para la misma cita y persona: si Google ya creó la reunión, devuelve esa y no otra. */
+    public static function meetRequestId(Appointment $appointment, BookingStaff $staff): string
+    {
+        return 'igr-'.substr(hash('sha256', $appointment->id.':'.$staff->id), 0, 32);
+    }
+
+    /** El enlace de Meet de la respuesta: `hangoutLink` o la entrada de video de `conferenceData`. */
+    private static function meetUrl(Response $res): ?string
+    {
+        $url = CalendarEvent::safeUrl($res->json('hangoutLink'));
+        if ($url !== null) {
+            return $url;
+        }
+        foreach ((array) $res->json('conferenceData.entryPoints', []) as $entry) {
+            if (is_array($entry) && ($entry['entryPointType'] ?? null) === 'video') {
+                return CalendarEvent::safeUrl($entry['uri'] ?? null);
+            }
+        }
+
+        return null;
+    }
+
+    private static function aboutConference(Response $res): bool
+    {
+        $text = mb_strtolower((string) json_encode($res->json('error') ?? $res->body()));
+
+        return str_contains($text, 'conference');
     }
 
     public function delete(BookingStaff $staff, string $eventId): void

@@ -23,7 +23,7 @@ use Closure;
 final class PlatformSettingsRegistry
 {
     /** Orden de las secciones en el panel. */
-    public const SECTIONS = ['mail', 'ses', 'meta', 'google', 'tiktok', 'ai', 'security', 'push', 'billing', 'legal', 'monitor', 'retention', 'fx'];
+    public const SECTIONS = ['mail', 'ses', 'meta', 'google', 'tiktok', 'microsoft', 'ai', 'security', 'push', 'billing', 'legal', 'monitor', 'retention', 'fx'];
 
     private const HOST = '/^(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9-]{0,62}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,62}[A-Za-z0-9])?)*$/';
 
@@ -126,6 +126,10 @@ final class PlatformSettingsRegistry
             // ── TikTok for Business ──
             new SettingDefinition('tiktok.app_id', 'text', ['igr-connections.tiktok.app_id'], 'IGR_TIKTOK_APP_ID', ['max:64', 'regex:/^\S+$/']),
             new SettingDefinition('tiktok.app_secret', 'secret', ['igr-connections.tiktok.app_secret'], 'IGR_TIKTOK_APP_SECRET', ['max:255']),
+
+            // ── Microsoft (0.60.0): el calendario de Outlook y Microsoft 365 de la agenda, con las reuniones de Teams ──
+            new SettingDefinition('microsoft.client_id', 'text', ['igr-connections.microsoft.client_id'], 'IGR_MICROSOFT_CLIENT_ID', ['max:64', 'regex:/^[0-9a-fA-F-]{36}$/']),
+            new SettingDefinition('microsoft.client_secret', 'secret', ['igr-connections.microsoft.client_secret'], 'IGR_MICROSOFT_CLIENT_SECRET', ['max:255']),
 
             // ── IA (Anthropic) ──
             new SettingDefinition('ai.enabled', 'bool', ['igr-ai.enabled'], 'IGR_AI_ENABLED'),

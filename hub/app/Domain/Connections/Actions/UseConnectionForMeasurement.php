@@ -45,6 +45,7 @@ final class UseConnectionForMeasurement
             ConnectionProvider::Google => Platform::Google,
             ConnectionProvider::TikTok => Platform::TikTok,
             ConnectionProvider::MetaWhatsApp => throw new ConnectionError(__('Esta conexión es de WhatsApp.'), 'asset'),
+            ConnectionProvider::Microsoft => throw new ConnectionError(__('Esta conexión es del calendario de Microsoft.'), 'asset'),
         };
         if (! $connection->isActive()) {
             throw ConnectionError::reconnect($connection->provider->label());

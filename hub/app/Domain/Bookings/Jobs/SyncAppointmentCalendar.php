@@ -4,10 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain\Bookings\Jobs;
 
-use App\Domain\Bookings\Google\GoogleCalendar;
+use App\Domain\Bookings\Actions\AppointmentCalendar;
 use App\Domain\Bookings\Models\Appointment;
-use App\Domain\Bookings\Models\BookingService;
-use App\Domain\Bookings\Models\BookingStaff;
 use App\Support\Tenancy\SetWorkspaceContext;
 use App\Support\Tenancy\WorkspaceAware;
 use Illuminate\Bus\Queueable;
@@ -15,7 +13,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 
-/** Lleva la cita al Google Calendar de la persona: crea, mueve o borra el evento. */
+/** Lleva la cita al calendario de la persona (Google o Microsoft): crea, mueve o borra el evento y guarda su reunión. */
 final class SyncAppointmentCalendar implements ShouldQueue, WorkspaceAware
 {
     use Dispatchable, InteractsWithQueue, Queueable;
@@ -41,25 +39,11 @@ final class SyncAppointmentCalendar implements ShouldQueue, WorkspaceAware
         return [new SetWorkspaceContext];
     }
 
-    public function handle(GoogleCalendar $google): void
+    public function handle(AppointmentCalendar $calendar): void
     {
-        if (! GoogleCalendar::configured()) {
-            return;
-        }
         $appointment = Appointment::query()->find($this->appointmentId);
-        $staff = $appointment?->staff_id !== null ? BookingStaff::query()->find($appointment->staff_id) : null;
-        if ($appointment === null || $staff === null || ! $staff->calendarConnected()) {
-            return;
+        if ($appointment !== null) {
+            $calendar->sync($appointment);
         }
-        if (! $appointment->isActive()) {
-            if ($appointment->external_calendar_event_id !== null) {
-                $google->delete($staff, $appointment->external_calendar_event_id);
-                $appointment->forceFill(['external_calendar_event_id' => null])->save();
-            }
-
-            return;
-        }
-        $service = BookingService::query()->findOrFail($appointment->service_id);
-        $appointment->forceFill(['external_calendar_event_id' => $google->upsert($staff, $appointment, $service)])->save();
     }
 }

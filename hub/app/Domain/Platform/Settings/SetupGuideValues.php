@@ -6,6 +6,7 @@ namespace App\Domain\Platform\Settings;
 
 use App\Domain\Bookings\Google\GoogleCalendar;
 use App\Domain\Connections\Enums\ConnectionProvider;
+use App\Domain\Connections\Providers\MicrosoftProvider;
 use App\Domain\Messaging\Support\SesEventSetup;
 use App\Domain\Platform\Legal\Support\LegalPages;
 
@@ -83,6 +84,7 @@ final class SetupGuideValues
                 'legacy_callback_url' => GoogleCalendar::legacyConfigured() ? GoogleCalendar::redirect() : null,
             ], fn ($v) => $v !== null && $v !== ''),
             'tiktok' => ['callback_url' => ConnectionProvider::TikTok->callbackUrl()],
+            'microsoft' => ['callback_url' => ConnectionProvider::Microsoft->callbackUrl(), 'scopes' => MicrosoftProvider::scopes()],
             'ses' => $this->ses($panel),
             default => [],
         };

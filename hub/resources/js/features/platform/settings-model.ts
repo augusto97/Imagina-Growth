@@ -3,14 +3,14 @@ import type { SettingField, SettingValue } from './settings-api';
 /* Lógica de la pantalla Plataforma → Ajustes (F17), sin React: qué sección abrir, qué se envía al guardar y cómo se muestra un valor. */
 
 /** Secciones de los ajustes guardados (las mismas del registro del hub) y las tres herramientas que reemplazan comandos. */
-export const SETTING_SECTIONS = ['mail', 'ses', 'meta', 'google', 'tiktok', 'ai', 'security', 'push', 'billing', 'legal', 'monitor', 'retention', 'fx'] as const;
+export const SETTING_SECTIONS = ['mail', 'ses', 'meta', 'google', 'tiktok', 'microsoft', 'ai', 'security', 'push', 'billing', 'legal', 'monitor', 'retention', 'fx'] as const;
 export const TOOL_SECTIONS = ['admins', 'holidays', 'wa_rates'] as const;
 export type SectionKey = (typeof SETTING_SECTIONS)[number] | (typeof TOOL_SECTIONS)[number];
 
 /** Grupos del menú de la pantalla, en el orden en que los recorre quien instala. */
 export const SECTION_GROUPS: { key: string; sections: SectionKey[] }[] = [
     { key: 'email', sections: ['mail', 'ses'] },
-    { key: 'apps', sections: ['meta', 'google', 'tiktok', 'ai'] },
+    { key: 'apps', sections: ['meta', 'google', 'tiktok', 'microsoft', 'ai'] },
     { key: 'access', sections: ['security', 'admins', 'push'] },
     { key: 'business', sections: ['billing', 'legal', 'wa_rates', 'holidays', 'fx'] },
     { key: 'operation', sections: ['monitor', 'retention'] },

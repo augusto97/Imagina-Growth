@@ -134,7 +134,8 @@ function valueLength(value: string, limits: SmsLimits): number {
     const path = value.toLowerCase();
     if (path === 'enlaces.baja' || path === 'enlaces.preferencias') return limits.unsubscribe_length;
     const last = path.split('.').pop() ?? path;
-    if (path.startsWith('enlaces.') || last.includes('url') || last.includes('enlace')) return limits.link_length;
+    // `cita.reunion` es el enlace de Meet o Teams (0.60.0): también sale rastreado.
+    if (path.startsWith('enlaces.') || last.includes('url') || last.includes('enlace') || path === 'cita.reunion') return limits.link_length;
     if (path === 'tienda.nombre') return limits.store_name_length;
     return LENGTHS[path] ?? SUFFIXES[last] ?? DEFAULT_LENGTH;
 }

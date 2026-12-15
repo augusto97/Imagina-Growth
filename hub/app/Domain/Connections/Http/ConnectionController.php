@@ -46,6 +46,10 @@ final class ConnectionController
         $connections = OAuthConnection::query()->where('status', '!=', OAuthConnection::REVOKED)->orderBy('created_at')->get();
         $out = [];
         foreach (ConnectionProvider::cases() as $provider) {
+            // Microsoft solo sirve para el calendario de la agenda: se conecta desde Agenda → Personas.
+            if (! $provider->onConnectionsPage()) {
+                continue;
+            }
             $oauth = $this->providers->for($provider);
             $mine = $connections->filter(fn (OAuthConnection $c) => $c->provider === $provider && ! str_starts_with($c->subject, 'staff:'));
             $out[] = [
@@ -108,6 +112,7 @@ final class ConnectionController
             },
             ConnectionProvider::TikTok => isset($data['advertiser']) ? ['pixels' => $tiktok->pixels($model, (string) $data['advertiser'])] : $tiktok->list($model),
             ConnectionProvider::MetaWhatsApp => ['whatsapp' => $model->asset('whatsapp')],
+            ConnectionProvider::Microsoft => abort(404),
         }));
     }
 

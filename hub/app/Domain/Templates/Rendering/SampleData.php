@@ -84,7 +84,7 @@ final class SampleData
             'cupon' => ['codigo' => 'VUELVE-7K2Q9XAB', 'descuento' => '10%', 'vence' => now()->addDays(7)->toDateString()],
             'pedido' => ['numero' => '10620', 'total' => $subtotal, 'estado' => 'Pendiente de pago', 'metodo_pago' => $place['metodo_pago'], 'url_pago' => $base.'/pagar/10620', 'url' => $base.'/mi-cuenta/pedidos/10620'],
             'producto' => ['nombre' => 'Pintura Azul Cielo 1 galón', 'precio' => (string) $price['oferta'], 'precio_anterior' => (string) $price['pintura'], 'imagen' => '', 'url' => $base.'/producto/pintura-azul'],
-            'cita' => ['servicio' => 'Valoración inicial', 'fecha' => now()->addDay()->toDateString(), 'hora' => '10:30 a. m.', 'duracion' => '30', 'lugar' => $place['direccion'], 'enlace' => $base.'/cita/ejemplo', 'calendario' => $base.'/cita/ejemplo/calendario.ics', 'url_reprogramar' => $base.'/citas'],
+            'cita' => ['servicio' => 'Valoración inicial', 'fecha' => now()->addDay()->toDateString(), 'hora' => '10:30 a. m.', 'duracion' => '30', 'lugar' => $place['direccion'], 'enlace' => $base.'/cita/ejemplo', 'calendario' => $base.'/cita/ejemplo/calendario.ics', 'url_reprogramar' => $base.'/citas', 'reunion' => 'https://meet.google.com/abc-defg-hij'],
             'lead' => ['servicio' => 'Valoración inicial', 'valor' => (string) (10 * $price['pintura']), 'etapa' => 'Contactado'],
             'envio' => ['estado' => __('Despachado'), 'transportadora' => 'Servientrega', 'guia' => '2154876932', 'url' => $base.'/envio/ejemplo', 'url_transportadora' => 'https://www.servientrega.com/', 'novedad' => ''],
             'cotizacion' => ['servicio' => 'Plan de tratamiento', 'valor' => (string) (15 * $price['pintura']), 'moneda' => $currency],

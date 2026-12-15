@@ -1,11 +1,12 @@
-# Guía para crear las apps de Meta, Google y TikTok
+# Guía para crear las apps de Meta, Google, TikTok y Microsoft
 
-Esta guía es para quien administra la plataforma (el dueño de Imagina Growth). Con estas tres apps, los clientes
+Esta guía es para quien administra la plataforma (el dueño de Imagina Growth). Con estas apps, los clientes
 conectan WhatsApp, sus anuncios, Messenger, Instagram, Google Ads, Analytics, la agenda de Google y TikTok **con un
 clic**, sin copiar ni pegar claves. Sin ellas, cada tarjeta de **Conexiones** dice qué falta y los campos manuales
-siguen funcionando.
+siguen funcionando. La app de Microsoft (§7) es solo para la agenda: el calendario de Outlook y las reuniones de
+Microsoft Teams.
 
-**Todo se pega en el panel:** **Plataforma → Ajustes**, secciones **Meta**, **Google** y **TikTok** (solo quien
+**Todo se pega en el panel:** **Plataforma → Ajustes**, secciones **Meta**, **Google**, **TikTok** y **Microsoft** (solo quien
 administra la plataforma, con la verificación en dos pasos). Lo que guardes se usa enseguida, sin tocar el servidor
 ni reiniciar nada. Cada sección muestra también las direcciones que hay que registrar en la app, listas para copiar.
 
@@ -40,6 +41,7 @@ Ten a mano:
 | Meta: URL de devolución de llamada del webhook | `https://growth.imagina.cloud/webhooks/meta` |
 | Google: «URI de redireccionamiento autorizados» | `https://growth.imagina.cloud/oauth/google/callback` |
 | TikTok: «Advertiser redirect URL» | `https://growth.imagina.cloud/oauth/tiktok/callback` |
+| Microsoft: «URI de redirección» (Web) | `https://growth.imagina.cloud/oauth/microsoft/callback` |
 
 > Si ya tenías Google Calendar conectado con `IGR_GOOGLE_CALENDAR_CLIENT_ID`, deja también
 > `https://growth.imagina.cloud/p/_google/calendar/callback` en ese cliente: las personas que ya lo conectaron
@@ -308,7 +310,9 @@ nombres exactos de los permisos y los campos de `pixel/list` y `advertiser/get` 
   de WhatsApp Business, el cliente lo elige ahí y la sigue usando.
 - **Medición** y **Canales → Messenger / Instagram** llevan a Conexiones; los campos para pegar los datos a mano
   siguen ahí.
-- **Agenda → Personas → Conectar Google Calendar** usa la misma app de Google.
+- **Agenda → Personas → Conectar Google** usa la misma app de Google; **Conectar Microsoft**, la de §7. Cada persona
+  conecta uno. En el servicio en línea se elige **Google Meet** (necesita Google) o **Microsoft Teams** (necesita
+  Microsoft).
 
 ---
 
@@ -328,6 +332,8 @@ y con la verificación en dos pasos). Se guarda con **Guardar** en cada sección
 | Secreto del cliente de Google (2.3) | Google | Secreto del cliente |
 | App ID de TikTok (3) | TikTok | App ID |
 | Secret de TikTok (3) | TikTok | Secret |
+| Id. de aplicación (cliente) de Microsoft (7) | Microsoft | ID de la aplicación (cliente) |
+| Valor del secreto de cliente de Microsoft (7) | Microsoft | Secreto de cliente |
 
 Los secretos se guardan cifrados y no se vuelven a mostrar: el panel solo dice si están y sus últimos 4 caracteres.
 Si una instalación anterior los tenía en el `.env` del servidor (`IGR_META_*`, `IGR_GOOGLE_*`, `IGR_TIKTOK_*`), siguen
@@ -364,3 +370,34 @@ disponible». Prueba primero con tus propias cuentas.
 | … `invalid_scope` | Falta habilitar la Google Calendar API (2.1) o los alcances de calendario en 2.2. |
 | … `admin_policy_enforced` | El Google Workspace del cliente bloquea apps externas: su administrador la permite en Consola de administración → Seguridad → Controles de API. |
 | … `no_refresh_token` | Google ya había dado acceso antes: el cliente quita Imagina Growth en myaccount.google.com/permissions y vuelve a conectar. |
+| Microsoft: «AADSTS50011» o «la dirección de respuesta no coincide» | Falta `https://growth.imagina.cloud/oauth/microsoft/callback` como URI de redirección **Web** en la app (7), exacto. |
+| Microsoft: «Necesita la aprobación del administrador» | La empresa de esa persona no deja aprobar apps de editores sin verificar. Su administrador de Microsoft 365 la aprueba una vez, o verificas la app como editor (7, paso 5). |
+| Microsoft: `invalid_client` o «AADSTS7000215» | El secreto de Plataforma → Ajustes → Microsoft no es el **Valor** del secreto (no el Id.) o ya venció: crea otro (7, paso 3). |
+| La persona dice «Sin Teams» en la agenda | Su cuenta de Microsoft no crea reuniones de Teams (cuenta personal o sin licencia de Teams). La cita va a su calendario igual, sin enlace. |
+
+---
+
+## 7. Microsoft (calendario de Outlook y Microsoft Teams para la agenda)
+
+1. Entra a [entra.microsoft.com](https://entra.microsoft.com) → **Aplicaciones → Registros de aplicaciones →
+   Nuevo registro.** Nombre: «Imagina Growth». En **Tipos de cuenta compatibles** elige «Cuentas en cualquier
+   directorio organizativo y cuentas de Microsoft personales». En **URI de redirección** elige **Web** y pega
+   `https://growth.imagina.cloud/oauth/microsoft/callback`. Pulsa **Registrar**.
+2. En **Información general** copia el **Id. de aplicación (cliente)** a Plataforma → Ajustes → Microsoft.
+3. **Certificados y secretos → Nuevo secreto de cliente** (24 meses). Copia el **Valor** (no el Id. del secreto) a
+   Plataforma → Ajustes → Microsoft → Secreto de cliente. Anota cuándo vence: ese día hay que crear otro.
+4. **Permisos de API → Agregar un permiso → Microsoft Graph → Permisos delegados:** `openid`, `email`,
+   `offline_access`, `User.Read` y `Calendars.ReadWrite`. No hace falta el consentimiento del administrador.
+5. Recomendado: en **Personalización de marca y propiedades** pon el logo y las URL de privacidad y términos, y
+   haz la **verificación del editor** (pide una cuenta del Microsoft AI Cloud Partner Program). Sin ella, muchas
+   empresas exigen que su administrador apruebe la app.
+
+La plataforma usa OAuth 2.0 con PKCE en `login.microsoftonline.com/common` y Microsoft Graph v1.0: crea, mueve y
+borra el evento de cada cita (`/me/events`, con `isOnlineMeeting` y `teamsForBusiness` cuando el servicio pide
+Teams) y lee lo ocupado (`/me/calendarView`). Teams solo sale de cuentas de Microsoft 365 de trabajo o escuela.
+Fuentes: [registrar una app](https://learn.microsoft.com/entra/identity-platform/quickstart-register-app),
+[crear un evento](https://learn.microsoft.com/graph/api/user-post-events),
+[verificación del editor](https://learn.microsoft.com/entra/identity-platform/publisher-verification-overview).
+
+**[verificar con la app real]** Los nombres de los menús de Entra cambian seguido y el comportamiento de Teams con
+cuentas personales se confirma con una cuenta real.

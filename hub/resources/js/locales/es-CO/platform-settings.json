@@ -31,6 +31,10 @@
                 "title": "TikTok",
                 "description": "La app de TikTok for Business de la plataforma. Con ella los clientes envían sus ventas a TikTok y traen el gasto de sus campañas."
             },
+            "microsoft": {
+                "title": "Microsoft",
+                "description": "La app de Microsoft Entra de la plataforma. Con ella cada persona de la agenda conecta su calendario de Outlook y las citas en línea llevan su enlace de Teams."
+            },
             "ai": {
                 "title": "Inteligencia artificial",
                 "description": "La IA escribe el informe semanal, responde «Pregúntale a la IA» y atiende como agente de ventas. Aquí eliges la clave, el modelo y cuánto piensa, y la pruebas. Sin clave, todo funciona con plantillas sin IA."
@@ -204,6 +208,17 @@
                 "app_secret": {
                     "label": "Secret",
                     "help": "Está junto al App ID."
+                }
+            },
+            "microsoft": {
+                "client_id": {
+                    "label": "ID de la aplicación (cliente)",
+                    "help": "El identificador de la app, con guiones.",
+                    "where": "En entra.microsoft.com → Registros de aplicaciones → tu app → Información general."
+                },
+                "client_secret": {
+                    "label": "Secreto de cliente",
+                    "help": "El «Valor» del secreto, no su ID. Vence en la fecha que muestra Microsoft."
                 }
             },
             "ai": {

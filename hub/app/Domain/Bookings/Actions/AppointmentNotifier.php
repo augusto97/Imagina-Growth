@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Bookings\Actions;
 
+use App\Domain\Bookings\Calendars\MeetingLinks;
 use App\Domain\Bookings\Http\Public\PublicBooking;
 use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Bookings\Models\BookingService;
@@ -136,14 +137,14 @@ final class AppointmentNotifier
     }
 
     /**
-     * Cómo es la cita, con la dirección, el número o el enlace de la videollamada si el servicio los tiene (0.59.0).
-     * Al cancelar no se repite.
+     * Cómo es la cita, con la dirección, el número o el enlace de la videollamada si el servicio los tiene (0.59.0);
+     * desde la 0.60.0, el de la reunión de Meet o Teams de esa cita. Al cancelar no se repite.
      *
      * @param  array<string, string>  $v
      */
     private static function place(string $kind, array $v, BookingService $service): string
     {
-        $detail = $kind !== 'cancelled' ? $service->locationDetail() : null;
+        $detail = $kind !== 'cancelled' ? (($v['reunion'] ?? '') !== '' ? $v['reunion'] : $service->locationDetail()) : null;
 
         return $v['lugar'].($detail !== null ? ': '.$detail : '');
     }
@@ -153,13 +154,16 @@ final class AppointmentNotifier
     {
         $tz = $workspace->timezone ?: 'America/Bogota';
         $start = PublicBooking::es(CarbonImmutable::instance($appointment->starts_at)->setTimezone($tz));
+        $meeting = $appointment->meeting_url !== null ? MeetingLinks::label($appointment->meeting_provider) : null;
 
         return [
             'servicio' => $service->name,
             'fecha' => $start->isoFormat('dddd D [de] MMMM'),
             'hora' => $start->format('g:i a'),
             'duracion' => (string) $service->duration_min,
-            'lugar' => __('booking.location.'.$service->location),
+            'lugar' => $meeting !== null ? __('en línea por :app', ['app' => $meeting]) : __('booking.location.'.$service->location),
+            // El enlace de la reunión de Meet o Teams de esta cita (0.60.0); vacío si no tiene.
+            'reunion' => (string) ($appointment->meeting_url ?? ''),
             'enlace' => BookingSettings::manageUrl($workspace, (string) $appointment->manage_token),
             'calendario' => BookingSettings::manageUrl($workspace, (string) $appointment->manage_token).'/calendario.ics',
         ];

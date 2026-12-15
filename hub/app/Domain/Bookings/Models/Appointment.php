@@ -29,6 +29,8 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $channel page | inbox | agent | manual | api
  * @property string|null $manage_token
  * @property string|null $external_calendar_event_id
+ * @property string|null $meeting_url enlace de la reunión de Meet o Teams de esta cita (cifrado, 0.60.0)
+ * @property string|null $meeting_provider google_meet | teams
  * @property array<string, string>|null $reminders
  * @property string|null $notes
  * @property list<array{id: string, label: string, value: string}>|null $answers respuestas a las preguntas del servicio (cifradas)
@@ -45,13 +47,13 @@ class Appointment extends Model
     public const STATUSES = ['booked', 'confirmed', 'rescheduled', 'cancelled', 'completed', 'no_show'];
 
     protected $fillable = ['workspace_id', 'contact_id', 'service_id', 'staff_id', 'lead_id', 'starts_at', 'ends_at', 'status', 'channel',
-        'manage_token', 'external_calendar_event_id', 'reminders', 'notes', 'answers'];
+        'manage_token', 'external_calendar_event_id', 'meeting_url', 'meeting_provider', 'reminders', 'notes', 'answers'];
 
-    protected $hidden = ['manage_token', 'manage_token_hash', 'notes', 'answers'];
+    protected $hidden = ['manage_token', 'manage_token_hash', 'notes', 'answers', 'meeting_url'];
 
     protected function casts(): array
     {
-        return ['starts_at' => 'datetime', 'ends_at' => 'datetime', 'reminders' => 'array', 'notes' => 'encrypted', 'answers' => 'encrypted:array'];
+        return ['starts_at' => 'datetime', 'ends_at' => 'datetime', 'reminders' => 'array', 'notes' => 'encrypted', 'answers' => 'encrypted:array', 'meeting_url' => 'encrypted'];
     }
 
     /** @return Attribute<string|null, string|null> */

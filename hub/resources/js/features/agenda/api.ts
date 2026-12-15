@@ -1,7 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { wsPath } from '@/api/queries';
 import { api } from '@/lib/api';
-import type { Appointment, AppointmentAction, AppointmentDetail, BookingMetrics, BookingOverview, BookingSettings, PageImages, Service, Slot, Staff } from './types';
+import type { Appointment, AppointmentAction, AppointmentDetail, BookingMetrics, BookingOverview, BookingSettings, CalendarProvider, PageImages, Service, Slot, Staff } from './types';
 
 export const agendaKeys = {
     all: (ws: string) => ['ws', ws, 'bookings'] as const,
@@ -105,11 +105,13 @@ export function useAgendaMutations(ws: string) {
             mutationFn: (id: string) => api.delete<null>(`${base(ws)}/staff/${enc(id)}`),
             onSuccess: done,
         }),
-        connectGoogle: useMutation({
-            mutationFn: (id: string) => api.post<{ url: string }>(`${base(ws)}/staff/${enc(id)}/google`, {}),
+        /** Conectar el calendario de Google o de Microsoft (0.60.0): devuelve la dirección para entrar con la cuenta. */
+        connectCalendar: useMutation({
+            mutationFn: ({ id, provider }: { id: string; provider: CalendarProvider }) =>
+                api.post<{ url: string }>(`${base(ws)}/staff/${enc(id)}/calendar/${provider}`, {}),
         }),
-        disconnectGoogle: useMutation({
-            mutationFn: (id: string) => api.delete<Staff>(`${base(ws)}/staff/${enc(id)}/google`),
+        disconnectCalendar: useMutation({
+            mutationFn: (id: string) => api.delete<Staff>(`${base(ws)}/staff/${enc(id)}/calendar`),
             onSuccess: done,
         }),
         saveAvailability: useMutation({

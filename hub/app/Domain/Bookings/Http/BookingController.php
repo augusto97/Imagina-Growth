@@ -6,6 +6,8 @@ namespace App\Domain\Bookings\Http;
 
 use App\Domain\Bookings\Actions\BookAppointment;
 use App\Domain\Bookings\Actions\ChangeAppointment;
+use App\Domain\Bookings\Calendars\MeetingLinks;
+use App\Domain\Bookings\Calendars\StaffCalendar;
 use App\Domain\Bookings\Google\GoogleCalendar;
 use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Bookings\Models\BookingAvailability;
@@ -60,6 +62,8 @@ final class BookingController
             // La misma página servida por el hub, para la vista previa del panel (un dominio propio no se deja enmarcar aquí).
             'preview_url' => self::previewUrl($ws),
             'google_configured' => GoogleCalendar::configured(),
+            // Qué calendarios se pueden conectar (0.60.0): Google para Meet y Microsoft para Teams.
+            'calendars' => StaffCalendar::available(),
             'can_manage' => Gate::allows('ws.manageServices'),
             'timezone' => $ws->timezone,
             'services' => BookingService::query()->orderBy('name')->get()->map(fn (BookingService $s) => self::service($s))->values(),
@@ -145,7 +149,8 @@ final class BookingController
             'duration_min' => ['sometimes', 'integer', 'min:5', 'max:600'], 'buffer_min' => ['sometimes', 'integer', 'min:0', 'max:'.SlotFinder::MAX_BUFFER],
             'buffer_before_min' => ['sometimes', 'integer', 'min:0', 'max:'.SlotFinder::MAX_BUFFER],
             'price' => ['sometimes', 'nullable', 'numeric', 'min:0', 'max:999999999'], 'location' => ['sometimes', Rule::in(BookingService::LOCATIONS)],
-            'location_detail' => ['sometimes', 'nullable', 'string', 'max:500'], 'color' => ['sometimes', 'nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
+            'location_detail' => ['sometimes', 'nullable', 'string', 'max:500'],
+            'meeting_provider' => ['sometimes', 'nullable', Rule::in(BookingService::MEETING_PROVIDERS)], 'color' => ['sometimes', 'nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
             'staff_ids' => ['sometimes', 'array'], 'staff_ids.*' => ['string'],
             'min_notice_hours' => ['sometimes', 'integer', 'min:0', 'max:720'], 'max_days_ahead' => ['sometimes', 'integer', 'min:1', 'max:365'],
             'slot_interval_min' => ['sometimes', 'nullable', 'integer', Rule::in(BookingService::INTERVALS)],
@@ -161,6 +166,10 @@ final class BookingController
         }
         if (array_key_exists('location_detail', $data)) {
             $data['location_detail'] = trim((string) $data['location_detail']) ?: null;
+        }
+        // Meet o Teams solo en un servicio en línea.
+        if (($data['location'] ?? $model->location ?? 'onsite') !== 'online' && ($model->meeting_provider !== null || array_key_exists('meeting_provider', $data))) {
+            $data['meeting_provider'] = null;
         }
         if (array_key_exists('staff_ids', $data)) {
             $data['staff_ids'] = array_values(array_filter(array_map(fn ($id) => BookingStaff::findByPublicId((string) $id)?->id, (array) $data['staff_ids'])));
@@ -229,7 +238,7 @@ final class BookingController
         Gate::authorize('ws.manageServices');
         $model = BookingStaff::findByPublicId($staff) ?? abort(404);
         if ($model->calendarConnected()) {
-            app(GoogleCalendar::class)->disconnect($model);  // también revoca la conexión común de esa persona
+            app(StaffCalendar::class)->disconnect($model);  // también revoca la conexión común de esa persona
         }
         $model->forceFill(['active' => false, 'calendar' => null])->save();
         $this->audit->handle('booking_staff.deactivated', $model, [], $this->current->id());
@@ -237,23 +246,38 @@ final class BookingController
         return response()->json(null, 204);
     }
 
-    /** POST bookings/staff/{staff}/google — URL para conectar · DELETE para desconectar */
-    public function google(Request $request, string $staff, GoogleCalendar $google): JsonResponse
+    /** POST bookings/staff/{staff}/google — URL para conectar · DELETE para desconectar (la ruta de antes, solo Google) */
+    public function google(Request $request, string $staff, StaffCalendar $calendars): JsonResponse
+    {
+        return $this->calendar($request, $staff, $calendars, 'google');
+    }
+
+    /**
+     * POST bookings/staff/{staff}/calendar/{google|microsoft} — URL para conectar ese calendario · DELETE
+     * bookings/staff/{staff}/calendar — quita el que tenga (0.60.0). Una persona tiene un solo calendario: conectar el
+     * otro desconecta el de antes al volver.
+     */
+    public function calendar(Request $request, string $staff, StaffCalendar $calendars, ?string $provider = null): JsonResponse
     {
         Gate::authorize('ws.manageServices');
         $model = BookingStaff::findByPublicId($staff) ?? abort(404);
         if ($request->isMethod('delete')) {
-            $google->disconnect($model);
-            $this->audit->handle('booking_staff.calendar_disconnected', $model, [], $this->current->id());
+            $from = $model->calendarProvider();
+            $calendars->disconnect($model);
+            $this->audit->handle('booking_staff.calendar_disconnected', $model, array_filter(['provider' => $from]), $this->current->id());
 
             return response()->json(self::staff($model->refresh()));
         }
-        if (! GoogleCalendar::configured()) {
-            return response()->json(['message' => __('La conexión con Google Calendar todavía no está disponible en esta instalación. Escríbenos para activarla.')], 422);
+        $provider ??= 'google';
+        abort_unless(in_array($provider, StaffCalendar::PROVIDERS, true), 404);
+        if (! StaffCalendar::configured($provider)) {
+            return response()->json(['message' => $provider === 'microsoft'
+                ? __('La conexión con el calendario de Microsoft todavía no está disponible en esta instalación. Escríbenos para activarla.')
+                : __('La conexión con Google Calendar todavía no está disponible en esta instalación. Escríbenos para activarla.')], 422);
         }
 
         try {
-            return response()->json(['url' => $google->connectUrl($model, (string) $request->user()?->getAuthIdentifier())]);
+            return response()->json(['url' => $calendars->connectUrl($provider, $model, (string) $request->user()?->getAuthIdentifier())]);
         } catch (ConnectionError $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         }
@@ -346,13 +370,19 @@ final class BookingController
         $this->guardContact($model);
         $ws = $this->current->get();
         $service = BookingService::query()->find($model->service_id);
+        $staff = $model->staff_id !== null ? BookingStaff::query()->find($model->staff_id) : null;
+        $wanted = $service?->meetingProvider();
 
         return response()->json(self::appointment($model, Contact::query()->find($model->contact_id), $service) + [
             'notes' => $model->notes,
             'answers' => array_values(array_map(fn ($a) => ['label' => (string) ($a['label'] ?? ''), 'value' => (string) ($a['value'] ?? '')], (array) ($model->answers ?? []))),
             'created_at' => $model->created_at?->toIso8601ZuluString(),
-            'location_detail' => $service?->locationDetail(),
+            'location_detail' => MeetingLinks::detail($model, $service),
             'manage_url' => $model->manage_token !== null ? BookingSettings::manageUrl($ws, $model->manage_token) : null,
+            // La reunión de Meet o Teams (0.60.0) o, si el servicio la pide y no hay, por qué (`pending` si se está creando).
+            'meeting' => $model->meeting_url !== null ? ['url' => $model->meeting_url, 'provider' => $model->meeting_provider] : null,
+            'meeting_issue' => $wanted !== null && $model->meeting_url === null && $model->isActive()
+                ? ($service !== null ? MeetingLinks::blocker($service, $staff) : null) ?? 'pending' : null,
         ]);
     }
 
@@ -493,7 +523,7 @@ final class BookingController
         return [
             'id' => $s->publicId(), 'name' => $s->name, 'slug' => $s->slug, 'description' => $s->description,
             'duration_min' => $s->duration_min, 'buffer_min' => $s->buffer_min, 'price' => $s->price !== null ? (string) $s->price : null,
-            'location' => $s->location, 'location_detail' => $s->location_detail, 'color' => $s->color,
+            'location' => $s->location, 'location_detail' => $s->location_detail, 'meeting_provider' => $s->meetingProvider(), 'color' => $s->color,
             'buffer_before_min' => $s->before(), 'slot_interval_min' => $s->slot_interval_min, 'max_per_day' => $s->max_per_day,
             'questions' => $s->questionList(),
             'staff_ids' => array_map(fn ($id) => PrefixedId::encode('sf', (string) $id), array_values((array) $s->staff_ids)),
@@ -508,6 +538,10 @@ final class BookingController
             'id' => $s->publicId(), 'name' => $s->name, 'email' => ContactAccess::email($s->email), 'timezone' => $s->timezone, 'color' => $s->color,
             'user_id' => $s->user_id !== null ? PrefixedId::encode('usr', $s->user_id) : null, 'active' => $s->active,
             'calendar_connected' => $s->calendarConnected(),
+            // Cuál calendario tiene (0.60.0), con qué cuenta y si puede crear reuniones de Teams (null: no se sabe).
+            'calendar_provider' => $s->calendarProvider(),
+            'calendar_email' => $s->calendarConnected() && is_string($s->calendar['email'] ?? null) ? ContactAccess::email((string) $s->calendar['email']) : null,
+            'teams' => $s->calendarProvider() === 'microsoft' && is_bool($s->calendar['teams'] ?? null) ? $s->calendar['teams'] : null,
         ];
     }
 

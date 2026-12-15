@@ -160,7 +160,8 @@ final class SmsEstimate
             return $limits['unsubscribe_length'];
         }
         $last = substr($path, (int) strrpos('.'.$path, '.'));
-        if (str_starts_with($path, 'enlaces.') || str_contains($last, 'url') || str_contains($last, 'enlace')) {
+        // `cita.reunion` es el enlace de Meet o Teams (0.60.0): también sale rastreado.
+        if (str_starts_with($path, 'enlaces.') || str_contains($last, 'url') || str_contains($last, 'enlace') || $path === 'cita.reunion') {
             return $limits['link_length'];
         }
         if ($path === 'tienda.nombre') {

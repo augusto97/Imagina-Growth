@@ -1,0 +1,79 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domain\Bookings\Actions;
+
+use App\Domain\Bookings\Calendars\CalendarEvent;
+use App\Domain\Bookings\Calendars\MeetingLinks;
+use App\Domain\Bookings\Calendars\StaffCalendar;
+use App\Domain\Bookings\Jobs\SyncAppointmentCalendar;
+use App\Domain\Bookings\Models\Appointment;
+use App\Domain\Bookings\Models\BookingService;
+use App\Domain\Bookings\Models\BookingStaff;
+use Illuminate\Support\Facades\Log;
+use Throwable;
+
+/**
+ * Lleva la cita al calendario de quien atiende (Google o Microsoft) y guarda el enlace de su reunión (0.60.0).
+ *
+ * Al agendar o mover una cita de un servicio con reunión (Meet o Teams), el evento se crea **antes** de mandar la
+ * confirmación, así el aviso ya lleva el enlace; si el calendario falla o la reunión todavía no está, la cita queda
+ * igual y el job lo reintenta (el aviso sale con el enlace fijo del servicio, si lo hay). Si la cuenta no deja crear
+ * la reunión, no se reintenta. Sin reunión, todo va al job como antes.
+ */
+final class AppointmentCalendar
+{
+    public function __construct(private readonly StaffCalendar $calendars) {}
+
+    public function afterChange(string $workspaceId, Appointment $appointment, BookingService $service): void
+    {
+        $staff = $appointment->staff_id !== null ? BookingStaff::query()->find($appointment->staff_id) : null;
+        if (MeetingLinks::pending($appointment, $service, $staff)) {
+            try {
+                $event = $this->sync($appointment);
+                if ($event === null || $event->meetingError !== CalendarEvent::PENDING) {
+                    return;
+                }
+            } catch (Throwable $e) {
+                Log::warning('igr.bookings.meeting_failed', ['appointment' => $appointment->publicId(), 'error' => class_basename($e)]);
+            }
+        }
+        SyncAppointmentCalendar::dispatch($workspaceId, $appointment->id)->afterCommit();
+    }
+
+    /**
+     * Crea, mueve o borra el evento de la cita y guarda su reunión. Lanza si el calendario falla (el job reintenta).
+     * Devuelve el evento escrito, o null si no había calendario o la cita ya no está activa.
+     */
+    public function sync(Appointment $appointment): ?CalendarEvent
+    {
+        $staff = $appointment->staff_id !== null ? BookingStaff::query()->find($appointment->staff_id) : null;
+        $driver = $staff !== null ? $this->calendars->driver($staff) : null;
+        if ($staff === null || $driver === null) {
+            return null;
+        }
+        if (! $appointment->isActive()) {
+            if ($appointment->external_calendar_event_id !== null) {
+                $driver->delete($staff, $appointment->external_calendar_event_id);
+                $appointment->forceFill(['external_calendar_event_id' => null])->save();
+            }
+
+            return null;
+        }
+        $service = BookingService::query()->findOrFail($appointment->service_id);
+        $meeting = MeetingLinks::blocker($service, $staff) === null ? $service->meetingProvider() : null;
+        $event = $driver->upsert($staff, $appointment, $service, $meeting);
+        $fill = ['external_calendar_event_id' => $event->id];
+        if ($event->meetingUrl !== null) {
+            $fill += ['meeting_url' => $event->meetingUrl, 'meeting_provider' => $meeting];
+        }
+        $appointment->forceFill($fill)->save();
+        if ($meeting === 'teams' && $event->meetingError === CalendarEvent::NOT_ALLOWED) {
+            // Su cuenta de Microsoft no tiene Teams: la agenda lo dice y no se vuelve a intentar en cada cita.
+            $staff->forceFill(['calendar' => ['teams' => false] + (array) $staff->calendar])->save();
+        }
+
+        return $event;
+    }
+}

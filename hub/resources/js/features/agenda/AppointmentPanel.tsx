@@ -16,6 +16,7 @@ import { ContactChatPeek } from '@/features/inbox/ChatPeek';
 import { useAppointmentNotices } from '@/features/notices/api';
 import { NoticeLogList } from '@/features/notices/NoticeLogList';
 import { useAgendaMutations, useAppointmentDetail } from './api';
+import { meetingLabel, safeMeetingUrl } from './meetings';
 import { actionsFor, durationLabel, localDate, localTime, statusTone } from './model';
 import { SlotPicker } from './SlotPicker';
 import type { Appointment, AppointmentAction, BookingOverview, Location } from './types';
@@ -61,6 +62,8 @@ export function AppointmentPanel({
     const day = new Intl.DateTimeFormat(i18n.language, { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(`${localDate(a.starts_at, tz)}T12:00:00Z`));
     const minutes = Math.round((Date.parse(a.ends_at) - Date.parse(a.starts_at)) / 60000);
     const PlaceIcon = PLACE_ICON[a.service?.location ?? 'onsite'];
+    const meeting = detail.data?.meeting ?? null;
+    const meetingUrl = safeMeetingUrl(meeting?.url);
 
     const act = (action: AppointmentAction, start?: string) =>
         change.mutate(
@@ -164,8 +167,23 @@ export function AppointmentPanel({
                                     {staff?.name ?? t('agenda.panel.anyStaff')}
                                 </Fact>
                                 <Fact icon={PlaceIcon} label={t('agenda.panel.place')}>
-                                    {t(`agenda.location.${a.service?.location ?? 'onsite'}`)}
-                                    {detail.data?.location_detail ? <span className="igr:block igr:break-words igr:text-muted-foreground">{detail.data.location_detail}</span> : null}
+                                    {meeting ? meetingLabel(meeting.provider) ?? t(`agenda.location.${a.service?.location ?? 'onsite'}`) : t(`agenda.location.${a.service?.location ?? 'onsite'}`)}
+                                    {meeting && meetingUrl ? (
+                                        <span className="igr:mt-1 igr:flex igr:items-center igr:gap-2">
+                                            <Button asChild size="sm" variant="outline">
+                                                <a href={meetingUrl} target="_blank" rel="noopener noreferrer">
+                                                    <Video />
+                                                    {t('agenda.panel.join')}
+                                                </a>
+                                            </Button>
+                                            <CopyButton value={meetingUrl} size="sm" variant="ghost" />
+                                        </span>
+                                    ) : detail.data?.location_detail ? (
+                                        <span className="igr:block igr:break-words igr:text-muted-foreground">{detail.data.location_detail}</span>
+                                    ) : null}
+                                    {detail.data?.meeting_issue ? (
+                                        <span className="igr:mt-1 igr:block igr:text-caption igr:text-warning">{t(`agenda.panel.meetingIssue.${detail.data.meeting_issue}`)}</span>
+                                    ) : null}
                                 </Fact>
                                 {detail.data?.notes ? (
                                     <Fact icon={NotebookPen} label={t('agenda.panel.notes')}>

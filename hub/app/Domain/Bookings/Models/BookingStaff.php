@@ -44,4 +44,14 @@ class BookingStaff extends Model
     {
         return is_array($this->calendar) && (($this->calendar['refresh_token'] ?? '') !== '' || ($this->calendar['connection_id'] ?? '') !== '');
     }
+
+    /** `google` o `microsoft` (0.60.0); las conexiones de antes no guardaban el proveedor y son de Google. */
+    public function calendarProvider(): ?string
+    {
+        if (! $this->calendarConnected()) {
+            return null;
+        }
+
+        return ($this->calendar['provider'] ?? null) === 'microsoft' ? 'microsoft' : 'google';
+    }
 }

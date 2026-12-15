@@ -76,6 +76,7 @@ const overview: BookingOverview = {
     page_qr: '',
     preview_url: 'https://growth.imagina.cloud/p/pk_1/reservar',
     google_configured: false,
+    calendars: { google: false, microsoft: false },
     can_manage: true,
     timezone: 'America/Bogota',
     services: [
@@ -90,6 +91,7 @@ const overview: BookingOverview = {
             price: '80000',
             location: 'onsite',
             location_detail: 'Calle 85 # 15-20',
+            meeting_provider: null,
             color: '#0ea5e9',
             staff_ids: [],
             min_notice_hours: 0,
@@ -100,7 +102,7 @@ const overview: BookingOverview = {
             active: true,
         },
     ],
-    staff: [{ id: 'sf_1', name: 'Laura Gómez', email: null, timezone: 'America/Bogota', color: '#10b981', user_id: null, active: true, calendar_connected: false }],
+    staff: [{ id: 'sf_1', name: 'Laura Gómez', email: null, timezone: 'America/Bogota', color: '#10b981', user_id: null, active: true, calendar_connected: false, calendar_provider: null, calendar_email: null, teams: null }],
     availability: [1, 2, 3, 4, 5].map((weekday) => ({ id: `ba_${weekday}`, staff_id: null, weekday, start: '09:00', end: '17:00', exceptions: [] })),
 };
 
@@ -125,6 +127,8 @@ const detail: AppointmentDetail = {
     created_at: '2026-12-01T15:00:00Z',
     location_detail: 'Calle 85 # 15-20',
     manage_url: 'https://andina.co/p/pk_1/cita/abc',
+    meeting: null,
+    meeting_issue: null,
 };
 
 function mockApi() {
@@ -268,5 +272,99 @@ describe('la pantalla de la agenda', () => {
         await user.click(screen.getByRole('radio', { name: 'Uno propio' }));
         expect(screen.getByRole('switch', { name: 'Lunes' })).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Guardar horario' })).toBeEnabled();
+    });
+});
+
+describe('Meet y Teams en la agenda (0.60.0)', () => {
+    function defined<T>(value: T | null | undefined): T {
+        if (value === null || value === undefined) throw new Error('Falta un dato de prueba');
+        return value;
+    }
+    const laura = defined(overview.staff[0]);
+    const online = { ...defined(overview.services[0]), location: 'online' as const, location_detail: null, meeting_provider: null };
+    const both = { ...overview, calendars: { google: true, microsoft: true } };
+
+    it('un servicio en línea elige Google Meet, avisa quién no tiene el calendario y lo guarda', async () => {
+        const user = userEvent.setup();
+        mockApi();
+        const patch = vi.spyOn(api, 'patch').mockResolvedValue({});
+        render(wrap(<ServicesTab data={{ ...both, services: [online] }} />));
+        await user.click(screen.getByRole('button', { name: 'Valoración' }));
+        const editor = await screen.findByRole('dialog', { name: 'Editar servicio' });
+
+        expect(within(editor).getByRole('button', { name: 'Enlace fijo' })).toHaveAttribute('aria-pressed', 'true');
+        await user.click(within(editor).getByRole('button', { name: 'Google Meet' }));
+        expect(within(editor).getByText('Sin Google Calendar conectado: Laura Gómez. Sus citas irán sin enlace.')).toBeInTheDocument();
+        expect(within(editor).getByLabelText('Enlace de respaldo (opcional)')).toBeInTheDocument();
+
+        await user.click(within(editor).getByRole('button', { name: 'Guardar cambios' }));
+        expect(patch).toHaveBeenCalledWith('/api/w/ws_1/bookings/services/bs_1', expect.objectContaining({ location: 'online', meeting_provider: 'google_meet' }));
+    });
+
+    it('sin calendarios configurados no ofrece Meet ni Teams; un servicio presencial no guarda la reunión', async () => {
+        const user = userEvent.setup();
+        mockApi();
+        const patch = vi.spyOn(api, 'patch').mockResolvedValue({});
+        render(wrap(<ServicesTab data={{ ...overview, services: [{ ...online, meeting_provider: 'teams' }] }} />));
+        await user.click(screen.getByRole('button', { name: 'Valoración' }));
+        const editor = await screen.findByRole('dialog', { name: 'Editar servicio' });
+        // La que ya tenía se sigue viendo para poder quitarla; la otra no se ofrece.
+        expect(within(editor).getByRole('button', { name: 'Microsoft Teams' })).toHaveAttribute('aria-pressed', 'true');
+        expect(within(editor).queryByRole('button', { name: 'Google Meet' })).toBeNull();
+
+        await user.click(within(editor).getByRole('radio', { name: 'Presencial' }));
+        expect(within(editor).queryByRole('button', { name: 'Microsoft Teams' })).toBeNull();
+        await user.click(within(editor).getByRole('button', { name: 'Guardar cambios' }));
+        expect(patch).toHaveBeenCalledWith('/api/w/ws_1/bookings/services/bs_1', expect.objectContaining({ location: 'onsite', meeting_provider: null }));
+    });
+
+    it('una persona conecta Microsoft y otra muestra su Outlook sin Teams', async () => {
+        const user = userEvent.setup();
+        mockApi();
+        const post = vi.spyOn(api, 'post').mockResolvedValue({ url: 'https://login.microsoftonline.com/common/oauth2/v2.0/authorize?x=1' });
+        const assign = vi.fn();
+        vi.stubGlobal('location', { href: window.location.href, origin: window.location.origin, pathname: window.location.pathname, search: window.location.search, hash: window.location.hash, assign });
+        const ana = { ...laura, id: 'sf_2', name: 'Ana Ríos', calendar_connected: true, calendar_provider: 'microsoft' as const, calendar_email: 'a***@outlook.com', teams: false };
+        render(wrap(<StaffTab data={{ ...both, staff: [laura, ana] }} />));
+
+        await user.click(screen.getByRole('button', { name: /Laura Gómez/ }));
+        await user.click(screen.getByRole('button', { name: 'Conectar calendario' }));
+        await user.click(await screen.findByRole('menuitem', { name: 'Outlook (Microsoft 365)' }));
+        expect(post).toHaveBeenCalledWith('/api/w/ws_1/bookings/staff/sf_1/calendar/microsoft', {});
+        expect(assign).toHaveBeenCalledWith('https://login.microsoftonline.com/common/oauth2/v2.0/authorize?x=1');
+
+        await user.click(screen.getByRole('button', { name: /Ana Ríos/ }));
+        expect(screen.getByText('Outlook')).toHaveAttribute('title', 'a***@outlook.com');
+        expect(screen.getByText('Sin Teams')).toBeInTheDocument();
+    });
+
+    it('la cita muestra «Unirse» con el enlace de Teams', async () => {
+        mockApi();
+        const teams = { ...detail, service: { ...defined(appointment.service), location: 'online' as const }, location_detail: 'https://teams.microsoft.com/l/meetup-join/abc', meeting: { url: 'https://teams.microsoft.com/l/meetup-join/abc', provider: 'teams' as const } };
+        vi.spyOn(api, 'get').mockImplementation((url: string) => {
+            if (url.includes('/bookings/appointments/ap_1')) return Promise.resolve(teams);
+            if (url.includes('/bookings/appointments')) return Promise.resolve({ data: [{ ...appointment, service: teams.service }] });
+            return Promise.resolve({ data: [] });
+        });
+        render(wrap(<CalendarTab data={overview} bookFor={null} onBookClosed={() => undefined} />, '/?cita=ap_1'));
+        const panel = await screen.findByRole('dialog', { name: 'Valoración' });
+        const join = await within(panel).findByRole('link', { name: 'Unirse' });
+        expect(join).toHaveAttribute('href', 'https://teams.microsoft.com/l/meetup-join/abc');
+        expect(join).toHaveAttribute('rel', 'noopener noreferrer');
+        expect(within(panel).getByText('Microsoft Teams')).toBeInTheDocument();
+    });
+
+    it('si la cita no tiene su reunión, dice por qué', async () => {
+        mockApi();
+        const missing = { ...detail, service: { ...defined(appointment.service), location: 'online' as const }, location_detail: null, meeting: null, meeting_issue: 'other_calendar' as const };
+        vi.spyOn(api, 'get').mockImplementation((url: string) => {
+            if (url.includes('/bookings/appointments/ap_1')) return Promise.resolve(missing);
+            if (url.includes('/bookings/appointments')) return Promise.resolve({ data: [{ ...appointment, service: missing.service }] });
+            return Promise.resolve({ data: [] });
+        });
+        render(wrap(<CalendarTab data={overview} bookFor={null} onBookClosed={() => undefined} />, '/?cita=ap_1'));
+        const panel = await screen.findByRole('dialog', { name: 'Valoración' });
+        expect(await within(panel).findByText(/Sin enlace: quien atiende conectó otro calendario/)).toBeInTheDocument();
+        expect(within(panel).queryByRole('link', { name: 'Unirse' })).toBeNull();
     });
 });

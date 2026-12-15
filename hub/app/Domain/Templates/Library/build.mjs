@@ -122,7 +122,7 @@ export const BLOCKS = {
     appointment: () => `
     <mj-section padding="8px 24px">
       <mj-column background-color="${SOFT}" border-radius="8px" padding="8px 0">
-        <mj-text font-size="15px" line-height="22px" color="${INK}"><strong>{{ cita.fecha | fecha }}</strong> a las <strong>{{ cita.hora }}</strong>{% if cita.lugar != "" %}<br>{{ cita.lugar }}{% endif %}</mj-text>
+        <mj-text font-size="15px" line-height="22px" color="${INK}"><strong>{{ cita.fecha | fecha }}</strong> a las <strong>{{ cita.hora }}</strong>{% if cita.lugar != "" %}<br>{{ cita.lugar }}{% endif %}{% if cita.reunion and cita.reunion != "" %}<br><a href="{{ cita.reunion }}" style="color:${INK};font-weight:600">Unirse a la reunión</a>{% endif %}</mj-text>
       </mj-column>
     </mj-section>`,
     event: () => `

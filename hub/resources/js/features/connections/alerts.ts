@@ -11,7 +11,7 @@ export function reconnectAction(alert: ConnectionAlert): ReconnectAction {
     if (alert.subject === 'calendar') {
         return { kind: 'link', path: 'agenda?pestana=personas' };
     }
-    if (alert.kind === 'connection' && alert.provider !== 'meta_whatsapp') {
+    if (alert.kind === 'connection' && alert.provider !== 'meta_whatsapp' && alert.provider !== 'microsoft') {
         return { kind: 'oauth', provider: alert.provider };
     }
     // WhatsApp se vuelve a conectar con la ventana de Meta (Embedded Signup); Messenger e Instagram, eligiendo la página.
@@ -25,7 +25,7 @@ export function isUrgent(alert: ConnectionAlert): boolean {
 
 function providerName(t: TFunction, alert: ConnectionAlert): string {
     if (alert.subject === 'calendar') {
-        return t('connections.alerts.calendar');
+        return t(alert.provider === 'microsoft' ? 'connections.alerts.calendarMicrosoft' : 'connections.alerts.calendar');
     }
     if (alert.kind === 'channel') {
         return t(`connections.usedBy.${alert.subject}`, { defaultValue: alert.subject });

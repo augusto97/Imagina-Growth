@@ -22,6 +22,8 @@ Route::post('bookings/staff', [BookingController::class, 'saveStaff']);
 Route::patch('bookings/staff/{staff}', [BookingController::class, 'saveStaff']);
 Route::delete('bookings/staff/{staff}', [BookingController::class, 'deleteStaff']);
 Route::match(['post', 'delete'], 'bookings/staff/{staff}/google', [BookingController::class, 'google']);
+Route::post('bookings/staff/{staff}/calendar/{provider}', [BookingController::class, 'calendar'])->whereIn('provider', ['google', 'microsoft']);
+Route::delete('bookings/staff/{staff}/calendar', [BookingController::class, 'calendar']);
 Route::get('bookings/slots', [BookingController::class, 'slots']);
 Route::get('bookings/metrics', [BookingController::class, 'metrics']);
 Route::get('bookings/appointments', [BookingController::class, 'appointments']);

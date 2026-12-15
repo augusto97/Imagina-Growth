@@ -186,6 +186,7 @@
             "reconnect": "Reconectar",
             "askAdmin": "Pídele a quien administra el espacio de trabajo que lo vuelva a conectar.",
             "calendar": "Google Calendar de la agenda",
+            "calendarMicrosoft": "Calendario de Microsoft de la agenda",
             "title": {
                 "expires_7d": "{{provider}} vence el {{date}}",
                 "expires_1d": "{{provider}} vence mañana",

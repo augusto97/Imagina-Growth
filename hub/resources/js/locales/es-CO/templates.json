@@ -493,6 +493,7 @@
                 "apptTime": "Hora de la cita",
                 "apptPlace": "Lugar de la cita",
                 "apptLink": "Enlace de la cita",
+                "apptMeeting": "Enlace de la reunión",
                 "leadService": "Lo que pidió",
                 "leadStage": "Etapa",
                 "quoteService": "Qué se cotizó",

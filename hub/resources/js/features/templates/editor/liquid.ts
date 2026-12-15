@@ -178,6 +178,7 @@ const VAR_KEYS: Record<string, string> = {
     'cita.hora': 'apptTime',
     'cita.lugar': 'apptPlace',
     'cita.enlace': 'apptLink',
+    'cita.reunion': 'apptMeeting',
     'lead.servicio': 'leadService',
     'lead.etapa': 'leadStage',
     'cotizacion.servicio': 'quoteService',

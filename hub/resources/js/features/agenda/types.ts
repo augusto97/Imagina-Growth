@@ -2,6 +2,12 @@ export type Location = 'onsite' | 'online' | 'phone' | 'whatsapp';
 export type AppointmentStatus = 'booked' | 'confirmed' | 'rescheduled' | 'cancelled' | 'completed' | 'no_show';
 export type AppointmentAction = 'confirm' | 'complete' | 'no-show' | 'cancel' | 'reschedule';
 export type QuestionType = 'text' | 'textarea' | 'select';
+/** El calendario que conecta una persona (0.60.0). */
+export type CalendarProvider = 'google' | 'microsoft';
+/** La reunión que crea una cita en línea: Meet con Google, Teams con Microsoft (0.60.0). */
+export type MeetingProvider = 'google_meet' | 'teams';
+/** Por qué una cita que pide reunión no la tiene: `pending` = se está creando. */
+export type MeetingIssue = 'no_staff' | 'no_calendar' | 'other_calendar' | 'teams_unavailable' | 'pending';
 
 /** Una pregunta propia del servicio al agendar (0.59.0). El `id` amarra las respuestas: se conserva al editarla. */
 export interface Question {
@@ -51,6 +57,8 @@ export interface Service {
     location: Location;
     /** La dirección, el número o el enlace de la videollamada (este solo se ve después de agendar). */
     location_detail: string | null;
+    /** La reunión que se crea con cada cita en línea; null = el enlace fijo de `location_detail` o ninguno. */
+    meeting_provider: MeetingProvider | null;
     color: string | null;
     staff_ids: string[];
     min_notice_hours: number;
@@ -72,6 +80,11 @@ export interface Staff {
     user_id: string | null;
     active: boolean;
     calendar_connected: boolean;
+    calendar_provider: CalendarProvider | null;
+    /** La cuenta del calendario (enmascarada si quien mira no ve datos personales). */
+    calendar_email: string | null;
+    /** Solo Microsoft: si su cuenta puede crear reuniones de Teams; null = no se sabe. */
+    teams: boolean | null;
 }
 
 export interface AvailabilityException {
@@ -104,6 +117,8 @@ export interface BookingOverview {
     /** La página servida por el hub, para la vista previa (sin dominio propio). */
     preview_url: string;
     google_configured: boolean;
+    /** Los calendarios que la plataforma tiene configurados. */
+    calendars: Record<CalendarProvider, boolean>;
     can_manage: boolean;
     timezone: string;
     services: Service[];
@@ -136,6 +151,8 @@ export interface AppointmentDetail extends Appointment {
     created_at: string | null;
     location_detail: string | null;
     manage_url: string | null;
+    meeting: { url: string; provider: MeetingProvider | null } | null;
+    meeting_issue: MeetingIssue | null;
 }
 
 export interface Slot {

@@ -162,7 +162,15 @@
             "cancelTitle": "¿Cancelar la cita?",
             "cancelHelp": "Le avisamos a {{name}} que se canceló.",
             "cancelConfirm": "Cancelar cita",
-            "keep": "Mantener"
+            "keep": "Mantener",
+            "join": "Unirse",
+            "meetingIssue": {
+                "pending": "Creando el enlace de la reunión…",
+                "no_staff": "Sin enlace: la cita no tiene quién la atienda.",
+                "no_calendar": "Sin enlace: quien atiende no tiene conectado el calendario.",
+                "other_calendar": "Sin enlace: quien atiende conectó otro calendario (Meet necesita Google y Teams, Microsoft).",
+                "teams_unavailable": "Sin enlace: la cuenta de Microsoft de quien atiende no crea reuniones de Teams."
+            }
         },
         "reschedule": {
             "title": "Reagendar la cita",
@@ -274,6 +282,19 @@
                 "remove": "Quitar pregunta",
                 "add": "Agregar pregunta",
                 "needsOptions": "Una pregunta de opciones necesita al menos una opción."
+            },
+            "meeting": {
+                "label": "Reunión",
+                "none": "Enlace fijo",
+                "help": "Con Meet o Teams cada cita tiene su propio enlace, creado en el calendario de quien atiende. Va en la confirmación y en los recordatorios.",
+                "fallback": "Enlace de respaldo (opcional)",
+                "fallbackHint": "Se usa solo si no se puede crear la reunión.",
+                "issue": {
+                    "no_staff": "Agrega en Horarios a la persona que atiende: la reunión la crea su calendario.",
+                    "no_calendar": "Sin {{calendar}} conectado: {{names}}. Sus citas irán sin enlace.",
+                    "other_calendar": "{{meeting}} necesita {{calendar}} y {{names}} conectó otro calendario.",
+                    "teams_unavailable": "La cuenta de Microsoft de {{names}} no crea reuniones de Teams."
+                }
             }
         },
         "staff": {
@@ -295,13 +316,29 @@
             "removeTitle": "¿Quitar a {{name}} de la agenda?",
             "removeHelp": "Deja de recibir citas nuevas. Sus citas agendadas se mantienen.",
             "removed": "Persona quitada de la agenda.",
-            "connect": "Conectar Google",
-            "disconnect": "Desconectar Google Calendar",
-            "googleOn": "Google Calendar",
-            "googleConnected": "Google Calendar quedó conectado. Las citas se copian a su calendario y lo ocupado allí no se ofrece.",
-            "googleDisconnected": "Google Calendar desconectado.",
-            "googleCancelled": "No se conectó Google Calendar.",
-            "googleError": "Google no aceptó la conexión. Inténtalo de nuevo."
+            "provider": {
+                "google": "Google Calendar",
+                "microsoft": "Outlook (Microsoft 365)"
+            },
+            "calendarOn": {
+                "google": "Google Calendar",
+                "microsoft": "Outlook"
+            },
+            "connectCalendar": "Conectar calendario",
+            "connectProvider": {
+                "google": "Conectar Google",
+                "microsoft": "Conectar Microsoft"
+            },
+            "disconnectProvider": {
+                "google": "Desconectar Google Calendar",
+                "microsoft": "Desconectar Outlook"
+            },
+            "calendarConnected": "{{name}} quedó conectado. Las citas se copian a su calendario y lo ocupado allí no se ofrece.",
+            "calendarDisconnected": "{{name}} desconectado.",
+            "calendarCancelled": "No se conectó {{name}}.",
+            "calendarError": "{{name}} no aceptó la conexión. Inténtalo de nuevo.",
+            "noTeams": "Sin Teams",
+            "noTeamsHelp": "Su cuenta de Microsoft no crea reuniones de Teams (las cuentas personales no tienen). Sus citas en línea con Teams van sin enlace."
         },
         "hours": {
             "title": "Horario · {{name}}",

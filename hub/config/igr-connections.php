@@ -2,7 +2,7 @@
 
 /*
  * Conexiones con un clic (docs/auditoria-2026-11.md §6, docs/guia-apps-oauth.md): las apps de
- * desarrollador de la plataforma (Meta, Google, TikTok) van en Plataforma → Ajustes (F17; este archivo lee el .env de
+ * desarrollador de la plataforma (Meta, Google, TikTok y, para la agenda, Microsoft) van en Plataforma → Ajustes (F17; este archivo lee el .env de
  * respaldo y el panel lo pisa al arrancar); los tokens de cada
  * cliente, cifrados en oauth_connections. Sin el client_id de un proveedor, su botón explica qué falta y
  * los campos manuales siguen disponibles.
@@ -58,6 +58,20 @@ return [
             'analytics' => ['https://www.googleapis.com/auth/analytics.edit'],
             'calendar' => ['https://www.googleapis.com/auth/calendar.events', 'https://www.googleapis.com/auth/calendar.freebusy'],
         ],
+    ],
+
+    // Microsoft (0.60.0): el calendario de Outlook o Microsoft 365 de cada persona de la agenda y sus reuniones de Teams.
+    // Plataforma de identidad de Microsoft (OAuth 2.0 con PKCE): https://learn.microsoft.com/entra/identity-platform/v2-oauth2-auth-code-flow
+    // `common` acepta cuentas de trabajo o escuela de cualquier organización y cuentas personales; Teams solo se crea
+    // con una cuenta de Microsoft 365 de trabajo o escuela.
+    'microsoft' => [
+        'client_id' => env('IGR_MICROSOFT_CLIENT_ID'),
+        'client_secret' => env('IGR_MICROSOFT_CLIENT_SECRET'),
+        'tenant' => env('IGR_MICROSOFT_TENANT', 'common'),
+        'login_url' => env('IGR_MICROSOFT_LOGIN_URL', 'https://login.microsoftonline.com'),
+        'graph_url' => env('IGR_MICROSOFT_GRAPH_URL', 'https://graph.microsoft.com/v1.0'),
+        // Permisos delegados de Microsoft Graph: leer y escribir el calendario de la persona y su perfil básico.
+        'scopes' => ['openid', 'email', 'offline_access', 'User.Read', 'Calendars.ReadWrite'],
     ],
 
     'tiktok' => [

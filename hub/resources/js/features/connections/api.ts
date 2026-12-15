@@ -172,7 +172,8 @@ export type AlertState = 'expires_7d' | 'expires_1d' | 'expired' | 'disconnected
 export interface ConnectionAlert {
     kind: 'connection' | 'channel';
     id: string;
-    provider: ProviderKey;
+    /** `microsoft` solo en el calendario de una persona de la agenda (0.60.0). */
+    provider: ProviderKey | 'microsoft';
     /** De la conexión: del espacio de trabajo, de WhatsApp o del calendario de una persona; de una cuenta: su canal. */
     subject: 'workspace' | 'whatsapp' | 'calendar' | 'messenger' | 'instagram';
     state: AlertState;

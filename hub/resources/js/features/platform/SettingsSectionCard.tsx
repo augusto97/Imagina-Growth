@@ -483,6 +483,7 @@ function SectionExtras({ section }: { section: SettingsSection }) {
         case 'meta':
         case 'google':
         case 'tiktok':
+        case 'microsoft':
             return (
                 <div className={box}>
                     <p className="igr:text-[13px] igr:font-medium">{t('platformSettings.urls.title')}</p>

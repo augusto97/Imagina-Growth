@@ -98,7 +98,7 @@
                 @if ($place && $status !== 'cancelled')
                     <div class="place">
                         @include('bookings._icon', ['name' => $place['kind'] === 'onsite' ? 'map' : $place['kind']])
-                        <span>{{ $place['kind'] === 'online' ? __('Videollamada') : $place['text'] }}</span>
+                        <span>{{ $place['kind'] === 'online' ? (! empty($place['app']) ? __('Videollamada por :app', ['app' => $place['app']]) : __('Videollamada')) : $place['text'] }}</span>
                         @if ($place['url'])<a href="{{ $live ? $place['url'] : '#' }}" target="_blank" rel="noopener noreferrer">{{ $place['kind'] === 'online' ? __('Unirse') : __('Ver mapa') }}</a>@endif
                     </div>
                 @endif

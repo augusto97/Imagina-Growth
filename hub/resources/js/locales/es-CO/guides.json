@@ -46,6 +46,7 @@
             "googleAdsAccess": "Niveles de acceso de la Google Ads API",
             "googleVerification": "Verificación de alcances sensibles",
             "tiktokPortal": "Portal de TikTok API for Business",
+            "entraApps": "Registros de aplicaciones en Microsoft Entra",
             "awsSes": "Amazon SES",
             "awsSns": "Amazon SNS",
             "awsIam": "Usuarios de IAM",
@@ -470,6 +471,58 @@
                 ],
                 "check": "La tarjeta de TikTok en Configuración → Conexiones dice «Sin conectar». Conecta tu cuenta y elige el anunciante y el píxel."
             },
+            "microsoft": {
+                "intro": "Con la app de Microsoft cada persona de la agenda conecta su calendario de Outlook y las citas en línea llevan su enlace de Microsoft Teams.",
+                "before": [
+                    "Una cuenta de Microsoft con acceso a entra.microsoft.com (sirve la de la empresa o una personal)."
+                ],
+                "steps": {
+                    "register": {
+                        "title": "Registra la app",
+                        "body": [
+                            "En Registros de aplicaciones (App registrations) → «Nuevo registro», escribe el nombre que verán tus clientes.",
+                            "En «Tipos de cuenta compatibles» elige «Cuentas en cualquier directorio organizativo y cuentas de Microsoft personales». En «URI de redirección» elige «Web» y pega la dirección de abajo. Pulsa «Registrar».",
+                            "Copia el «Id. de aplicación (cliente)» de «Información general» y pégalo abajo."
+                        ]
+                    },
+                    "secret": {
+                        "title": "Crea el secreto",
+                        "body": [
+                            "En «Certificados y secretos» → «Nuevo secreto de cliente», elige la duración más larga y pulsa «Agregar».",
+                            "Copia la columna «Valor» (no el «Id. de secreto») y pégala abajo. Pulsa «Guardar». Anota la fecha en que vence: ese día hay que crear otro."
+                        ]
+                    },
+                    "permissions": {
+                        "title": "Agrega los permisos",
+                        "body": [
+                            "En «Permisos de API» → «Agregar un permiso» → «Microsoft Graph» → «Permisos delegados», marca los alcances de abajo y pulsa «Agregar permisos». No hace falta el consentimiento del administrador."
+                        ]
+                    }
+                },
+                "problems": [
+                    {
+                        "problem": "La tarjeta de Microsoft dice «No disponible»",
+                        "fix": "Falta el ID de la aplicación o el secreto."
+                    },
+                    {
+                        "problem": "Microsoft dice que la dirección de respuesta no coincide",
+                        "fix": "La URI de redirección de la app debe ser exactamente la de esta guía y de tipo «Web»."
+                    },
+                    {
+                        "problem": "Al conectar pide la aprobación de un administrador",
+                        "fix": "La empresa de esa persona no deja aprobar apps por su cuenta. Un administrador de su Microsoft 365 la aprueba una vez, o verifica tu app como editor en «Personalización de marca y propiedades»."
+                    },
+                    {
+                        "problem": "Las citas no llevan enlace de Teams",
+                        "fix": "Teams solo crea reuniones con cuentas de Microsoft 365 de trabajo o escuela que tienen Teams. Con una cuenta personal la cita va al calendario sin enlace."
+                    },
+                    {
+                        "problem": "Dejó de funcionar después de meses",
+                        "fix": "Venció el secreto. Crea uno nuevo y pégalo abajo."
+                    }
+                ],
+                "check": "En Agenda → Personas aparece «Conectar Microsoft». Conecta un calendario y agenda una cita de prueba de un servicio en línea con Teams."
+            },
             "ai": {
                 "intro": "La IA escribe el informe semanal, responde «Pregúntale a tus datos», ayuda con las campañas y atiende como agente de ventas. Funciona con la API de Anthropic (Claude); sin clave, todo sigue con plantillas sin IA.",
                 "before": [
@@ -823,16 +876,21 @@
             },
             "calendar": {
                 "need": [
-                    "La cuenta de Google donde cada persona del equipo tiene el calendario de sus citas."
+                    "La cuenta de Google o de Microsoft (Outlook) donde cada persona del equipo tiene el calendario de sus citas."
                 ],
                 "steps": [
-                    "En Agenda → Personas, pulsa «Conectar Google Calendar» en la persona.",
-                    "Entra con su cuenta de Google y acepta los permisos."
+                    "En Agenda → Personas, pulsa «Conectar Google» o «Conectar Microsoft» en la persona.",
+                    "Entra con su cuenta y acepta los permisos.",
+                    "Para citas en línea con enlace, en el servicio elige «Google Meet» o «Microsoft Teams». Meet necesita el calendario de Google y Teams el de Microsoft."
                 ],
                 "problems": [
                     {
                         "problem": "Las citas no aparecen en el calendario",
-                        "fix": "Revisa que la persona conectó el calendario correcto. Lo ocupado en Google también bloquea esos horarios en la agenda."
+                        "fix": "Revisa que la persona conectó el calendario correcto. Lo ocupado en ese calendario también bloquea esos horarios en la agenda."
+                    },
+                    {
+                        "problem": "La cita no trae el enlace de la reunión",
+                        "fix": "La persona necesita el calendario que corresponde (Google para Meet, Microsoft para Teams). Teams solo funciona con cuentas de Microsoft 365 de trabajo o escuela."
                     }
                 ]
             }

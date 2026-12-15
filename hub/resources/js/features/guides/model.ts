@@ -7,7 +7,7 @@ import type { SettingsSection } from '@/features/platform/settings-api';
  */
 
 /** Las secciones de Plataforma → Ajustes que piden credenciales de un tercero (las mismas que exige la prueba del hub). */
-export const GUIDE_SECTIONS = ['mail', 'ses', 'meta', 'google', 'tiktok', 'ai', 'monitor'] as const;
+export const GUIDE_SECTIONS = ['mail', 'ses', 'meta', 'google', 'tiktok', 'microsoft', 'ai', 'monitor'] as const;
 export type GuideSection = (typeof GUIDE_SECTIONS)[number];
 
 /** Enlaces a las consolas: el texto del botón va en `guides.links.<clave>`. */
@@ -29,6 +29,7 @@ export const GUIDE_LINKS = {
     googleAdsAccess: 'https://developers.google.com/google-ads/api/docs/access-levels',
     googleVerification: 'https://developers.google.com/identity/protocols/oauth2/production-readiness/sensitive-scope-verification',
     tiktokPortal: 'https://business-api.tiktok.com/portal',
+    entraApps: 'https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade',
     awsSes: 'https://console.aws.amazon.com/ses/home',
     awsSns: 'https://console.aws.amazon.com/sns/v3/home',
     awsIam: 'https://console.aws.amazon.com/iam/home#/users',
@@ -151,6 +152,15 @@ export const PLATFORM_GUIDES: Record<GuideSection, PlatformGuide> = {
             { id: 'app', links: ['tiktokPortal'], values: ['callback_url'] },
             { id: 'review' },
             { id: 'keys', fields: ['app_id', 'app_secret'] },
+        ],
+    },
+    microsoft: {
+        section: 'microsoft',
+        minutes: 15,
+        steps: [
+            { id: 'register', links: ['entraApps'], values: ['callback_url'], fields: ['client_id'] },
+            { id: 'secret', fields: ['client_secret'] },
+            { id: 'permissions', values: ['scopes'] },
         ],
     },
     ai: {

@@ -1,5 +1,31 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-15 — Versión 0.60.0: Google Meet y Microsoft Teams en la agenda
+
+Se instala con el botón de actualizar. Trae una migración (`2027_06_25_600100_add_meeting_links_to_bookings`); el
+plugin y el contrato de eventos no cambian.
+
+- **La reunión en línea sale sola (`docs/modulos.md` M18):**
+  - Un servicio en línea elige «Enlace fijo» (como antes), «Google Meet» o «Microsoft Teams».
+  - Al agendar, el calendario de quien atiende crea el evento con su reunión antes de mandar la confirmación. El
+    aviso, el recordatorio y la página de la cita llevan el enlace («en línea por Microsoft Teams»).
+  - Mover la cita mueve el mismo evento con la misma reunión; cancelarla lo borra.
+  - Si no se puede crear, la cita se agenda igual con el enlace fijo de respaldo. El panel dice por qué en el
+    servicio y en la cita: la persona no conectó el calendario, conectó el otro o su cuenta no tiene Teams.
+- **Calendario de Outlook (Microsoft 365) en la agenda:**
+  - En Agenda → Personas, cada persona conecta Google Calendar u Outlook (uno a la vez). Outlook también cuenta lo
+    ocupado al ofrecer horarios.
+  - Al conectar se revisa si la cuenta puede crear reuniones de Teams; si no, la agenda muestra «Sin Teams».
+  - Microsoft no aparece en Conexiones: es solo de la agenda.
+- **Para quien administra la plataforma:** nueva sección Plataforma → Ajustes → Microsoft (ID de la aplicación y
+  secreto) con su guía paso a paso. Cómo crear la app en Microsoft Entra: `docs/guia-apps-oauth.md` §7. Sin ella,
+  la agenda no ofrece Outlook ni Teams y todo lo demás sigue igual.
+- **Pendiente:** probar con una cuenta real de Microsoft 365 y de Google Workspace (lo marcado **[verificar]**).
+  Zoom no está.
+- API de la SPA: `calendars` en `GET bookings`; `meeting_provider` en el servicio; `calendar_provider`,
+  `calendar_email` y `teams` en la persona; `meeting` y `meeting_issue` en la cita; `POST
+  bookings/staff/{id}/calendar/{google|microsoft}` y `DELETE bookings/staff/{id}/calendar`.
+
 ## 2026-12-15 — Versión 0.59.2: Meta sin anuncios, aviso de Analytics y filtros del chat
 
 Se instala con el botón de actualizar. Sin migraciones; el plugin y el contrato de eventos no cambian.

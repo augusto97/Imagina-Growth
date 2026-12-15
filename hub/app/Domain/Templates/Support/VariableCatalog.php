@@ -95,6 +95,7 @@ final class VariableCatalog
                 ['expr' => '{{ cita.hora }}', 'label' => __('Hora'), 'example' => '10:30 am', 'phase' => 5],
                 ['expr' => '{{ cita.lugar }}', 'label' => __('Lugar'), 'example' => __('presencial'), 'phase' => 5],
                 ['expr' => '{{ cita.enlace }}', 'label' => __('Enlace para reprogramar o cancelar'), 'example' => $url.'/cita/…', 'phase' => 5],
+                ['expr' => '{{ cita.reunion }}', 'label' => __('Enlace de la reunión (Meet o Teams)'), 'example' => 'https://meet.google.com/abc-defg-hij', 'phase' => 5],
             ]],
             ['key' => 'lead', 'label' => __('Lead'), 'items' => [
                 ['expr' => "{{ lead.servicio | default: 'tu solicitud' }}", 'label' => __('Lo que pidió'), 'example' => 'Valoración inicial', 'phase' => 5],

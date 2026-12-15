@@ -84,6 +84,7 @@ final class ConnectionPresenter
             ],
             ConnectionProvider::MetaWhatsApp => ['whatsapp' => true],
             ConnectionProvider::TikTok => ['conversions' => true, 'audiences' => true, 'spend' => true],
+            ConnectionProvider::Microsoft => ['calendar' => $has('Calendars.ReadWrite')],
         }));
     }
 }

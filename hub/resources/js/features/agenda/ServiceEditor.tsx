@@ -2,6 +2,7 @@ import { ArrowDown, ArrowUp, Check, MapPin, MessageCircle, Phone, Plus, Trash2, 
 import { useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
+import { Callout } from '@/components/ui/callout';
 import { Checkbox, Input, Select, Textarea } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
@@ -13,7 +14,8 @@ import { errorMessage } from '@/features/contacts/errors';
 import { Avatar } from '@/components/ui/avatar';
 import { useAgendaMutations } from './api';
 import { cleanQuestions, colorFor, DURATIONS, INTERVALS, PALETTE, questionWithoutOptions } from './model';
-import type { BookingOverview, Location, Question, QuestionType, Service } from './types';
+import { MEETING_CALENDAR, meetingChoices, meetingFor, meetingLabel, meetingWarnings, type MeetingWarning } from './meetings';
+import type { BookingOverview, Location, MeetingProvider, Question, QuestionType, Service } from './types';
 
 const LOCATIONS: { value: Location; icon: typeof MapPin }[] = [
     { value: 'onsite', icon: MapPin },
@@ -31,6 +33,7 @@ interface Form {
     color: string | null;
     location: Location;
     location_detail: string;
+    meeting_provider: MeetingProvider | null;
     buffer_before_min: number;
     buffer_min: number;
     min_notice_hours: number;
@@ -51,6 +54,7 @@ function initial(service: Service | null): Form {
         color: service?.color ?? null,
         location: service?.location ?? 'onsite',
         location_detail: service?.location_detail ?? '',
+        meeting_provider: service?.meeting_provider ?? null,
         buffer_before_min: service?.buffer_before_min ?? 0,
         buffer_min: service?.buffer_min ?? 0,
         min_notice_hours: service?.min_notice_hours ?? 2,
@@ -98,6 +102,7 @@ export function ServiceEditor({ data, service, onClose }: { data: BookingOvervie
                     color: form.color,
                     location: form.location,
                     location_detail: form.location_detail.trim() || null,
+                    meeting_provider: meetingFor(form.location, form.meeting_provider),
                     buffer_before_min: form.buffer_before_min,
                     buffer_min: form.buffer_min,
                     min_notice_hours: form.min_notice_hours,
@@ -217,7 +222,19 @@ export function ServiceEditor({ data, service, onClose }: { data: BookingOvervie
                                 );
                             })}
                         </div>
-                        <Field label={t(`agenda.editor.detail.${form.location}`)} htmlFor={`${id}-detail`} hint={t(`agenda.editor.detailHint.${form.location}`)}>
+                        {form.location === 'online' ? (
+                            <MeetingPicker
+                                value={form.meeting_provider}
+                                choices={meetingChoices(data.calendars, service?.meeting_provider ?? null)}
+                                warnings={meetingWarnings(form.meeting_provider, form.staff_ids, data.staff, data.calendars)}
+                                onChange={(m) => set('meeting_provider', m)}
+                            />
+                        ) : null}
+                        <Field
+                            label={form.location === 'online' && form.meeting_provider !== null ? t('agenda.editor.meeting.fallback') : t(`agenda.editor.detail.${form.location}`)}
+                            htmlFor={`${id}-detail`}
+                            hint={form.location === 'online' && form.meeting_provider !== null ? t('agenda.editor.meeting.fallbackHint') : t(`agenda.editor.detailHint.${form.location}`)}
+                        >
                             <Input
                                 id={`${id}-detail`}
                                 value={form.location_detail}
@@ -354,6 +371,47 @@ function NumberField({ label, unit, value, onChange, min = 0, max, step = 1 }: {
                 <Input id={id} type="number" min={min} max={max} step={step} value={value} className="igr:w-24" onChange={(e) => onChange(Math.min(max, num(e.target.value, min)))} />
                 <span className="igr:text-support igr:text-muted-foreground">{unit}</span>
             </div>
+        </div>
+    );
+}
+
+/**
+ * Google Meet o Microsoft Teams en un servicio en línea (0.60.0): cada cita crea su reunión en el calendario de quien
+ * atiende. Solo se ofrecen las de los calendarios configurados; los avisos dicen quién no la podría crear.
+ */
+function MeetingPicker({ value, choices, warnings, onChange }: { value: MeetingProvider | null; choices: MeetingProvider[]; warnings: MeetingWarning[]; onChange: (m: MeetingProvider | null) => void }) {
+    const { t, i18n } = useTranslation();
+    if (choices.length === 0) return null;
+    const list = (names: string[]) => new Intl.ListFormat(i18n.language, { style: 'long', type: 'conjunction' }).format(names);
+    return (
+        <div className="igr:space-y-2">
+            <p className="igr:text-[13px] igr:font-medium">{t('agenda.editor.meeting.label')}</p>
+            <div className="igr:flex igr:flex-wrap igr:gap-1.5">
+                <Pill pressed={value === null} onClick={() => onChange(null)}>
+                    {t('agenda.editor.meeting.none')}
+                </Pill>
+                {choices.map((m) => (
+                    <Pill key={m} pressed={value === m} onClick={() => onChange(m)}>
+                        {meetingLabel(m)}
+                    </Pill>
+                ))}
+            </div>
+            <p className="igr:text-xs igr:text-muted-foreground">{t('agenda.editor.meeting.help')}</p>
+            {value !== null && warnings.length > 0 ? (
+                <Callout tone="warning">
+                    <ul className="igr:space-y-1">
+                        {warnings.map((w) => (
+                            <li key={w.issue}>
+                                {t(`agenda.editor.meeting.issue.${w.issue}`, {
+                                    names: list(w.names),
+                                    meeting: meetingLabel(value),
+                                    calendar: t(`agenda.staff.provider.${MEETING_CALENDAR[value]}`),
+                                })}
+                            </li>
+                        ))}
+                    </ul>
+                </Callout>
+            ) : null}
         </div>
     );
 }

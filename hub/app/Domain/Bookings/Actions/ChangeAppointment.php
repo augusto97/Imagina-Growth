@@ -19,11 +19,11 @@ use InvalidArgumentException;
 /**
  * Cambios de una cita (M18): reprogramar (con las mismas reglas que agendar),
  * cancelar y marcar cumplida o no asistida. Cada cambio emite su evento, mueve
- * Google Calendar en cola y avisa a la persona cuando corresponde.
+ * el calendario de quien atiende (`AppointmentCalendar`) y avisa a la persona cuando corresponde.
  */
 final class ChangeAppointment
 {
-    public function __construct(private readonly SlotFinder $slots, private readonly AppointmentNotifier $notifier) {}
+    public function __construct(private readonly SlotFinder $slots, private readonly AppointmentNotifier $notifier, private readonly AppointmentCalendar $calendar) {}
 
     /**
      * @param  'contact'|'staff'|'system'  $by
@@ -52,7 +52,7 @@ final class ChangeAppointment
             });
         });
         AppointmentEvents::rescheduled($workspace, $appointment, $from, $by);
-        SyncAppointmentCalendar::dispatch($workspace->id, $appointment->id)->afterCommit();
+        $this->calendar->afterChange($workspace->id, $appointment, $service);
         $this->notifier->send($workspace, $appointment, 'rescheduled', whatsapp: ! $confirmedInChat);
 
         return $appointment;

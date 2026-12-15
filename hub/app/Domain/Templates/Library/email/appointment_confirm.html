@@ -207,7 +207,7 @@
                   
       <div
          style="font-family:Inter, Helvetica, Arial, sans-serif;font-size:15px;line-height:22px;text-align:left;color:#111827;"
-      ><strong>{{ cita.fecha | fecha }}</strong> a las <strong>{{ cita.hora }}</strong>{% if cita.lugar != "" %}<br>{{ cita.lugar }}{% endif %}</div>
+      ><strong>{{ cita.fecha | fecha }}</strong> a las <strong>{{ cita.hora }}</strong>{% if cita.lugar != "" %}<br>{{ cita.lugar }}{% endif %}{% if cita.reunion and cita.reunion != "" %}<br><a href="{{ cita.reunion }}" style="color:#111827;font-weight:600">Unirse a la reunión</a>{% endif %}</div>
     
                 </td>
               </tr>
