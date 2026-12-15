@@ -99,6 +99,13 @@ final class PluginRelease
     public const STORE_WIDGETS_V3 = '0.1.12';
 
     /**
+     * El plugin con los ajustes finos del diseño de los widgets (0.59.0, modulos.md M12): ancho del cuadro, qué tanto se
+     * oscurece la página detrás, la letra y el título centrado (`--w`, `--wi`, `--ov`, `--ff` y `--ta` en
+     * `tracker/widgets/lib/forms.ts`). Con uno anterior el widget sale con el tamaño, el fondo y la letra de siempre.
+     */
+    public const WIDGET_LOOK = '0.1.21';
+
+    /**
      * El plugin con «Llamar por WhatsApp» (0.36.0, docs/diseno/llamadas-whatsapp.md §3.2): el botón flotante de WhatsApp
      * pinta el enlace `wa.me/call/…` y el chat de la web lo pone en su menú, cuando `widgets.json` lo trae (el número
      * tiene las llamadas activas y la opción está encendida). Con uno anterior el sitio sigue como antes.

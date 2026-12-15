@@ -45,6 +45,14 @@ final class PublicWidgetConfig
             ->orderBy('priority')->orderBy('created_at')->limit(50)->get()
             ->filter(fn (OnsiteWidget $w) => self::matchesPage($w, $pageType, $path));
 
+        // Días y horas (0.59.0): se decide aquí, así vale con cualquier plugin; solo se lee el negocio si alguno lo usa.
+        if ($widgets->contains(fn (OnsiteWidget $w) => is_array($w->targeting['hours'] ?? null))) {
+            $workspace = Workspace::query()->find($site->workspace_id);
+            if ($workspace !== null) {
+                $widgets = $widgets->filter(fn (OnsiteWidget $w) => WidgetHours::allows($w, $workspace, $now));
+            }
+        }
+
         // Chat de la web (0.21.0, docs/diseno/chat-web.md §3.5): su paquete llega con el plugin 0.1.6; con uno anterior
         // no se publica. Con WhatsApp dentro del chat, el botón de WhatsApp aparte no sale (una sola burbuja).
         if (PluginRelease::older($site->getAttribute('plugin_version'), PluginRelease::WEB_CHAT_MIN)) {
@@ -119,6 +127,8 @@ final class PublicWidgetConfig
         $targeting = $widget->targeting ?? WidgetSchema::defaults($widget->kind)['targeting'];
         $targeting['utm'] = (object) ($targeting['utm'] ?? []);
         $targeting['segments'] = array_values((array) ($targeting['segments'] ?? []));
+        // Los días y horas se aplican en el hub (`live`): el navegador no los necesita.
+        unset($targeting['hours']);
 
         $entry = [
             'id' => $widget->publicId(),
@@ -317,7 +327,7 @@ final class PublicWidgetConfig
             'accent_text' => ReadableColor::on($accent, (string) ($theme['accent_text'] ?? '#FFFFFF')),
             'image' => $design['image_url'] ?? null,
             'image_layout' => (string) ($design['layout'] ?? 'text_only'),
-        ] + (($vars = WidgetSchema::styleVars(is_string($design['style'] ?? null) ? $design['style'] : null)) !== [] ? ['vars' => $vars] : [])
+        ] + (($vars = WidgetSchema::lookVars($design)) !== [] ? ['vars' => $vars] : [])
             // El botón de WhatsApp (0.59.0, plugin 0.1.21): solo lo que cambia respecto a lo de fábrica.
             + ($widget->kind === 'wa_widget' ? LauncherStyle::publish('wa_widget', $design) : []);
     }

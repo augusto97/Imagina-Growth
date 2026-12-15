@@ -51,6 +51,8 @@ export interface WidgetDesign {
     image_url?: string | null;
     /** Estilo de diseño (0.34.0, W11): la forma del cuadro, del botón y de los campos; sin valor es el clásico. */
     style?: WidgetStyle;
+    /** Ajustes finos (0.59.0): afinan la forma del estilo y suman tamaño, fondo, letra y alineación; solo lo que se cambió. */
+    look?: WidgetLook;
     theme: WidgetTheme;
     /** Chat de la web (0.26.0, chat-web.md §7): tema del panel, forma del botón, foto del agente y separación del borde. */
     mode?: ChatMode;
@@ -91,6 +93,22 @@ export interface WidgetDesign {
 }
 
 export type WidgetStyle = 'classic' | 'rounded' | 'square' | 'bold';
+
+/** Los ajustes finos del diseño (0.59.0, `WidgetSchema::LOOK`); `width`, `backdrop`, `font` y `align` llegan con el plugin 0.1.21. */
+export interface WidgetLook {
+    corners?: number;
+    button?: 'match' | 'pill' | 'square';
+    shadow?: 'none' | 'soft' | 'strong';
+    stripe?: boolean;
+    caps?: boolean;
+    width?: 'narrow' | 'normal' | 'wide';
+    backdrop?: 'none' | 'light' | 'normal' | 'dark';
+    font?: 'site' | 'system' | 'serif';
+    align?: 'start' | 'center';
+}
+
+/** Días y horas en que se muestra (0.59.0): el horario de atención o días ISO (1 = lunes) con una franja `HH:MM`. */
+export type WidgetHours = { mode: 'business' } | { mode: 'custom'; days: number[]; from: string; to: string };
 
 /** La barra de la tienda (0.55.0): envío gratis con progreso, «sale hoy» o la cuenta regresiva hasta el fin del widget. */
 export type StoreBarMode = 'free_shipping' | 'ships_today' | 'countdown';
@@ -211,6 +229,8 @@ export interface Targeting {
     frequency: { max_views: number; cooldown_days: number };
     /** Por ciudad (0.55.0): hasta 30; sin la ciudad del visitante (conocido o por Cloudflare), el widget no sale. */
     cities?: string[];
+    /** Días y horas (0.59.0): sin la llave, siempre. Se aplica en el hub, no en el navegador. */
+    hours?: WidgetHours;
 }
 
 export interface CouponSpec {
@@ -307,6 +327,8 @@ export interface WidgetSummary {
     updated_at: string | null;
     created_at: string | null;
     stats?: WidgetStatsRow | null;
+    /** 0.59.0: las reglas también llegan en la lista, para «cuándo se muestra» en cada fila. */
+    targeting?: Targeting;
 }
 
 export interface WidgetDetail extends WidgetSummary {
@@ -394,6 +416,8 @@ export interface OnsiteOptions {
         plugin: string;
         old_sites: { id: string; name: string; plugin_version: string | null }[];
     };
+    /** 0.59.0: el horario de atención del negocio en palabras, para «En tu horario de atención». */
+    business_hours?: string;
     /** 0.34.0 (W11): los estilos de diseño, los tipos que los usan y los que llevan imagen, y los sitios con un plugin anterior al `plugin`. */
     design_styles?: {
         styles: WidgetStyle[];
@@ -401,6 +425,10 @@ export interface OnsiteOptions {
         image_kinds: WidgetKind[];
         plugin: string;
         old_sites: { id: string; name: string; plugin_version: string | null }[];
+        /** 0.59.0: los ajustes finos que necesitan el plugin nuevo, su versión y los sitios con uno anterior. */
+        look_new?: (keyof WidgetLook)[];
+        look_plugin?: string;
+        look_old_sites?: { id: string; name: string; plugin_version: string | null }[];
     };
     /**
      * 0.30.0 (W9): el horario del saludo (null = sin guardar, va `default_hours`; un horario por día desde la 0.34.0,

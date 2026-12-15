@@ -15,7 +15,9 @@
             "views": "Vistas",
             "submissions": "Envíos",
             "rate": "Tasa de envío",
+            "rateShort": "Tasa",
             "revenue": "Ingresos atribuidos",
+            "revenueShort": "Ventas",
             "ab_one": "A/B · {{count}} variante",
             "ab_other": "A/B · {{count}} variantes",
             "coupon": "Con cupón",
@@ -23,7 +25,15 @@
             "showArchived": "Ver archivados",
             "hideArchived": "Ver activos y borradores",
             "windowServices": "Últimos 30 días. Envíos: personas que dejaron sus datos en el widget.",
-            "mobile": "Tus widgets"
+            "mobile": "Tus widgets",
+            "filter": "Filtrar por estado",
+            "filters": {
+                "all": "Todos · {{count}}",
+                "live": "Activos · {{count}}",
+                "scheduled": "Programados · {{count}}",
+                "paused": "En pausa · {{count}}",
+                "draft": "Borradores · {{count}}"
+            }
         },
         "status": {
             "draft": "Borrador",
@@ -147,16 +157,16 @@
             "archived": "Widget archivado",
             "tabs": {
                 "content": "Contenido",
-                "targeting": "Segmentación",
+                "design": "Diseño",
+                "targeting": "Reglas",
                 "consent": "Consentimiento",
                 "coupon": "Regalo",
                 "prizes": "Premios",
                 "quiz": "Quiz",
-                "schedule": "Programación",
-                "stats": "Estadísticas"
+                "stats": "Resultados"
             },
             "variants": {
-                "title": "Variantes A/B",
+                "title": "Prueba A/B",
                 "help": "Cada visitante ve siempre la misma variante. El peso es el porcentaje del tráfico que la ve.",
                 "name": "Variante {{key}}",
                 "weight": "Peso de la variante {{key}}",
@@ -164,7 +174,11 @@
                 "remove": "Quitar la variante {{key}}",
                 "total": "Los pesos suman {{total}} %; se reparten en proporción.",
                 "auto": "Elegir la ganadora sola",
-                "autoHelp": "Cuando una variante supera a la otra en tasa de envío con 95 % de confianza y al menos 100 vistas cada una, se queda con todo el tráfico."
+                "autoHelp": "Cuando una variante supera a la otra en tasa de envío con 95 % de confianza y al menos 100 vistas cada una, se queda con todo el tráfico.",
+                "pitch": "¿Cuál texto vende más? Prueba otra versión con parte de tus visitantes.",
+                "start": "Probar otra versión",
+                "editing": "Editando",
+                "short": "{{key}} · {{weight}} %"
             },
             "content": {
                 "title": "Textos y campos",
@@ -247,7 +261,7 @@
                     "size": "La imagen pesa más de 5 MB."
                 },
                 "style": "Estilo",
-                "styleHelp": "La forma del cuadro, del botón y de los campos. Los colores los eliges abajo.",
+                "styleHelp": "La forma del cuadro, del botón y de los campos; abajo la afinas.",
                 "styleSample": "Quiero",
                 "styles": {
                     "classic": "Clásico",
@@ -544,14 +558,15 @@
             "optionImageUrl": "Enlace de la foto de la respuesta {{n}}"
         },
         "schedule": {
-            "title": "Programación",
+            "title": "Fechas",
             "help": "Fuera de estas fechas no se muestra aunque esté activo. Vacío: sin límite.",
             "starts": "Empieza",
             "ends": "Termina",
             "site": "Sitio",
             "priority": "Prioridad",
             "priorityHelp": "Si dos widgets coinciden, aparece primero el de número más bajo.",
-            "timezone": "Hora de {{tz}}."
+            "timezone": "Hora de {{tz}}.",
+            "placeTitle": "Sitio y prioridad"
         },
         "preview": {
             "title": "Vista previa",
@@ -858,7 +873,9 @@
             "stickyBuy": "En la ficha del producto, cuando el botón de compra queda fuera de la pantalla",
             "cartSuggest": "Cuando agrega un producto al carrito (nunca en la página del carrito)",
             "popularity": "En la ficha del producto, debajo del precio, si la cifra llega a tu mínimo",
-            "cities": "solo a visitantes de {{list}}"
+            "cities": "solo a visitantes de {{list}}",
+            "businessHours": "en tu horario de atención",
+            "customHours": "{{days}} de {{from}} a {{to}}"
         },
         "waButton": {
             "call": "Agregar «Llamar por WhatsApp»",
@@ -1109,6 +1126,82 @@
                 "suggestTitle": "Combínalo con",
                 "timeLeft": "2 h 15 min"
             }
+        },
+        "design": {
+            "colors": "Colores",
+            "useBrand": "Usar el color de mi marca",
+            "place": "Dónde aparece",
+            "shape": "Forma",
+            "corners": "Esquinas: {{px}} px",
+            "button": "Botón",
+            "buttons": {
+                "match": "Como el cuadro",
+                "pill": "Redondo",
+                "square": "Recto"
+            },
+            "shadow": "Sombra",
+            "shadows": {
+                "none": "Sin",
+                "soft": "Suave",
+                "normal": "Normal",
+                "strong": "Fuerte"
+            },
+            "stripe": "Franja de color arriba",
+            "caps": "Botón en mayúsculas",
+            "size": "Tamaño, fondo y letra",
+            "sizeHelp": "Con el plugin {{version}} o más nuevo.",
+            "text": "Letra y alineación",
+            "width": "Tamaño del cuadro",
+            "widths": {
+                "narrow": "Pequeño",
+                "normal": "Mediano",
+                "wide": "Grande"
+            },
+            "backdrop": "Fondo de la página",
+            "backdrops": {
+                "none": "Sin",
+                "light": "Claro",
+                "normal": "Normal",
+                "dark": "Oscuro"
+            },
+            "font": "Letra",
+            "fonts": {
+                "site": "La de tu web",
+                "system": "Moderna",
+                "serif": "Con serifa"
+            },
+            "align": "Título y texto",
+            "aligns": {
+                "start": "A la izquierda",
+                "center": "Centrados"
+            },
+            "oldPlugin": "El tamaño, el fondo y la letra llegan con el plugin {{version}}",
+            "oldPluginBody_one": "{{sites}} tiene un plugin anterior: ahí se ve con el tamaño, el fondo y la letra de siempre (lo demás sí cambia).",
+            "oldPluginBody_other": "{{sites}} tienen un plugin anterior: ahí se ve con el tamaño, el fondo y la letra de siempre (lo demás sí cambia)."
+        },
+        "hours": {
+            "title": "Días y horas",
+            "help": "Fuera de esos días y horas no se muestra, aunque esté activo.",
+            "modes": {
+                "always": "Siempre",
+                "business": "Horario de atención",
+                "custom": "Elegir días y horas"
+            },
+            "change": "Cambiar el horario",
+            "days": "Días",
+            "from": "Desde",
+            "to": "Hasta",
+            "problem": {
+                "days": "Elige al menos un día.",
+                "time": "Escribe desde y hasta qué hora se muestra (por ejemplo, 08:00 a 18:00)."
+            },
+            "overnight": "Pasa la medianoche: cuenta para el día en que empieza.",
+            "note": "Hora de {{tz}}. Al cambiar de franja, tu web puede tardar hasta 5 minutos en mostrarlo o esconderlo.",
+            "everyDay": "todos los días",
+            "range": "{{from}} a {{to}}"
+        },
+        "pluginNotice": {
+            "what": "Qué cambia"
         }
     }
 }

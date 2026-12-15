@@ -67,7 +67,7 @@
                 "ofTotal": "{{n}} de {{total}}",
                 "withSales": "Con ventas en {{days}} días",
                 "trending": "En tendencia",
-                "rules": "Reglas de «comprados juntos»",
+                "rules": "Reglas «comprados juntos»",
                 "rulesValue": "{{rules}} en {{products}} productos",
                 "updated": "Popularidad actualizada {{when}}",
                 "never": "Todavía no se ha calculado",

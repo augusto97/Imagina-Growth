@@ -65,6 +65,8 @@ it('muestra el formulario con un token válido y responde 404 si está alterado 
     $path = $this->reviewsFormPath($this->request);
     $this->get($path.'?nota=5')->assertOk()->assertSee('Pintura Azul 1 galón')->assertSee('Rodillo profesional')
         ->assertSee('La tienda en general')->assertSee('value="5" checked', false)->assertSee('Ana R.')
+        // 0.59.0: subir fotos es una zona con su texto en español, no el botón nativo del navegador.
+        ->assertSee('Agregar fotos o video')->assertSee('id="media"', false)
         ->assertHeader('X-Robots-Tag', 'noindex');
 
     $tampered = substr($path, 0, -1).(str_ends_with($path, 'a') ? 'b' : 'a');

@@ -1,28 +1,14 @@
-import { Plus, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { Button } from '@/components/ui/button';
 import { Input, Select, Textarea } from '@/components/ui/input';
-import { cn } from '@/lib/cn';
-import { addVariant, removeVariant } from '../model';
 import type { FieldKey, OnsiteOptions, WaContent, WidgetContent, WidgetDesign, WidgetDraft, WidgetField, WidgetKind, WidgetStep, WidgetTheme } from '../types';
 import { Check, Field, Section } from './fields';
 import { ClaimSection, DeclineField } from './PopupExtras';
-import { ImageField, StylePicker } from './DesignStyle';
-import { usesImage, usesStyle, withStyle } from '../design';
+import { VariantPicker, VariantsSection } from './Variants';
 import { WaButtonEditor } from './WaButtonEditor';
 import { WaWidgetEditor } from './WaWidgetEditor';
 
 const FIELD_KEYS: FieldKey[] = ['email', 'phone', 'first_name', 'last_name'];
-const POSITIONS: Partial<Record<WidgetKind, string[]>> = {
-    popup: ['center', 'corner', 'fullscreen'],
-    two_step: ['center', 'corner', 'fullscreen'],
-    spin_wheel: ['center', 'corner', 'fullscreen'],
-    referral_welcome: ['center', 'corner', 'fullscreen'],
-    quiz: ['center', 'corner', 'fullscreen'],
-    bar: ['top', 'bottom'],
-    teaser: ['left', 'right'],
-    wa_widget: ['right', 'left'],
-};
+const WA_POSITIONS = ['right', 'left'];
 
 interface Props {
     kind: WidgetKind;
@@ -34,93 +20,30 @@ interface Props {
     hasWhatsapp?: boolean;
     /** El botón de WhatsApp usa el horario y los colores de las opciones (0.30.0, W9). */
     options?: OnsiteOptions;
-    /** 0.34.0 (W11): el widget al que se sube la imagen; sin él, solo el enlace. */
-    widgetId?: string;
-    /** Quien puede cambiar el widget sube imágenes (manageMarketing). */
-    canManage?: boolean;
 }
 
 /**
- * Textos, campos y diseño de cada variante, con las variantes A/B. El botón de WhatsApp tiene su editor desde la 0.59.0
- * (`WaWidgetEditor`: forma, tamaño, color, posición por dispositivo y aparición).
+ * Textos y campos de cada variante, con la prueba A/B al final (el diseño va en su pestaña desde la 0.59.0). El botón de
+ * WhatsApp tiene su editor desde la 0.59.0 (`WaWidgetEditor`: forma, tamaño, color, posición por dispositivo y aparición).
  */
 export function ContentEditor(props: Props) {
     return props.kind === 'wa_widget' ? <WaWidgetEditor draft={props.draft} variant={props.variant} options={props.options} onChange={props.onChange} /> : <ContentFields {...props} />;
 }
 
-function ContentFields({ kind, draft, variant, onVariant, onChange, hasWhatsapp, options, widgetId, canManage = false }: Props) {
+function ContentFields({ kind, draft, variant, onVariant, onChange, hasWhatsapp, options }: Props) {
     const { t } = useTranslation();
     const current = draft.variants[variant] ?? draft.variants[0];
     if (!current) return null;
     const setContent = (patch: Partial<WidgetContent>) =>
         onChange({ ...draft, variants: draft.variants.map((v, i) => (i === variant ? { ...v, content: { ...v.content, ...patch } } : v)) });
     const setDesign = (patch: Partial<WidgetDesign>) => onChange({ ...draft, variants: draft.variants.map((v, i) => (i === variant ? { ...v, design: { ...v.design, ...patch } } : v)) });
-    const setTheme = (patch: Partial<WidgetTheme>) => setDesign({ theme: { ...current.design.theme, ...patch } });
     const c = current.content;
     // El botón de WhatsApp guarda todo junto en `wa`: cambiar el número no borra el color ni el saludo.
     const setWa = (patch: Partial<WaContent>) => setContent({ wa: { number: '', text: '', ...c.wa, ...patch } });
-    const total = draft.variants.reduce((s, v) => s + v.weight, 0);
 
     return (
         <div className="igr:space-y-5">
-            {kind !== 'wa_widget' ? (
-                <Section title={t('onsite.editor.variants.title')} description={t('onsite.editor.variants.help')}>
-                    <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2">
-                        {draft.variants.map((v, i) => (
-                            <div key={v.key} className={cn('igr:flex igr:items-center igr:gap-1 igr:rounded-md igr:border igr:py-1 igr:pr-1 igr:pl-2', i === variant && 'igr:border-primary igr:bg-primary/5')}>
-                                <button type="button" className="igr:text-[13px] igr:font-medium" onClick={() => onVariant(i)} aria-pressed={i === variant}>
-                                    {t('onsite.editor.variants.name', { key: v.key.toUpperCase() })}
-                                </button>
-                                <Input
-                                    type="number"
-                                    min={0}
-                                    max={100}
-                                    value={v.weight}
-                                    aria-label={t('onsite.editor.variants.weight', { key: v.key.toUpperCase() })}
-                                    className="igr:h-7 igr:w-16"
-                                    onChange={(e) => onChange({ ...draft, variants: draft.variants.map((x, j) => (j === i ? { ...x, weight: Number(e.target.value) || 0 } : x)) })}
-                                />
-                                <span className="igr:text-xs igr:text-muted-foreground">%</span>
-                                {draft.variants.length > 1 ? (
-                                    <Button
-                                        type="button"
-                                        variant="ghost"
-                                        size="icon"
-                                        className="igr:size-7"
-                                        aria-label={t('onsite.editor.variants.remove', { key: v.key.toUpperCase() })}
-                                        onClick={() => {
-                                            onChange({ ...draft, variants: removeVariant(draft.variants, i) });
-                                            onVariant(0);
-                                        }}
-                                    >
-                                        <X />
-                                    </Button>
-                                ) : null}
-                            </div>
-                        ))}
-                        {draft.variants.length < 4 ? (
-                            <Button
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                onClick={() => {
-                                    onChange({ ...draft, variants: addVariant(draft.variants) });
-                                    onVariant(draft.variants.length);
-                                }}
-                            >
-                                <Plus />
-                                {t('onsite.editor.variants.add')}
-                            </Button>
-                        ) : null}
-                    </div>
-                    {total !== 100 && draft.variants.length > 1 ? <p className="igr:text-xs igr:text-warning">{t('onsite.editor.variants.total', { total })}</p> : null}
-                    {draft.variants.length > 1 ? (
-                        <Check checked={draft.ab_auto_winner} onChange={(v) => onChange({ ...draft, ab_auto_winner: v })} help={t('onsite.editor.variants.autoHelp')}>
-                            {t('onsite.editor.variants.auto')}
-                        </Check>
-                    ) : null}
-                </Section>
-            ) : null}
+            <VariantPicker variants={draft.variants} variant={variant} onVariant={onVariant} />
 
             <Section title={t('onsite.editor.content.title')}>
                 {kind === 'teaser' ? (
@@ -185,59 +108,24 @@ function ContentFields({ kind, draft, variant, onVariant, onChange, hasWhatsapp,
 
             {kind === 'two_step' && c.step2 ? <StepEditor step={c.step2} onChange={(step2) => setContent({ step2 })} /> : null}
 
-            <Section title={t('onsite.editor.design.title')}>
-                <div className="igr:grid igr:gap-3 igr:sm:grid-cols-2">
-                    {POSITIONS[kind] ? (
-                        <Field label={t('onsite.editor.design.position')}>
-                            {(id) => (
-                                <Select id={id} value={current.design.position ?? ''} onChange={(e) => setDesign({ position: e.target.value })}>
-                                    {(POSITIONS[kind] ?? []).map((p) => (
-                                        <option key={p} value={p}>
-                                            {t(`onsite.editor.design.positions.${p}`)}
-                                        </option>
-                                    ))}
-                                </Select>
-                            )}
-                        </Field>
-                    ) : null}
-                    {kind === 'quiz' ? (
-                        <Field label={t('onsite.editor.design.display')} help={t('onsite.editor.design.displayHelp')}>
-                            {(id) => (
-                                <Select id={id} value={current.design.display ?? 'popup'} onChange={(e) => setDesign({ display: e.target.value === 'embedded' ? 'embedded' : 'popup' })}>
-                                    <option value="popup">{t('onsite.editor.design.displays.popup')}</option>
-                                    <option value="embedded">{t('onsite.editor.design.displays.embedded')}</option>
-                                </Select>
-                            )}
-                        </Field>
-                    ) : null}
-                    {['popup', 'two_step', 'referral_welcome', 'embedded_form'].includes(kind) ? (
-                        <>
-                            <Field label={t('onsite.editor.design.layout')}>
-                                {(id) => (
-                                    <Select id={id} value={current.design.layout ?? 'text_only'} onChange={(e) => setDesign({ layout: e.target.value as WidgetDesign['layout'] })}>
-                                        {(['text_only', 'image_top', 'image_left'] as const).map((l) => (
-                                            <option key={l} value={l}>
-                                                {t(`onsite.editor.design.layouts.${l}`)}
-                                            </option>
-                                        ))}
-                                    </Select>
-                                )}
-                            </Field>
-                            {usesImage(kind, options) ? <ImageField value={current.design.image_url} onChange={(image_url) => setDesign({ image_url })} widgetId={widgetId} canUpload={canManage} /> : null}
-                        </>
-                    ) : null}
-                </div>
-                {usesStyle(kind, options) ? (
-                    <StylePicker
-                        design={current.design}
-                        options={options}
-                        siteId={draft.site_id}
-                        onChange={(style) => onChange({ ...draft, variants: draft.variants.map((v, i) => (i === variant ? { ...v, design: withStyle(v.design, style) } : v)) })}
-                    />
-                ) : null}
-                {/* El botón de WhatsApp no usa estos colores: va con el verde de WhatsApp o tu marca (arriba). */}
-                {kind !== 'wa_widget' ? <ThemeColors theme={current.design.theme} onChange={setTheme} /> : null}
-            </Section>
+            {/* El diseño de los demás va en su pestaña (DesignEditor, 0.59.0); el botón de WhatsApp solo elige el lado. */}
+            {kind === 'wa_widget' ? (
+                <Section title={t('onsite.editor.design.title')}>
+                    <Field label={t('onsite.editor.design.position')}>
+                        {(id) => (
+                            <Select id={id} value={current.design.position ?? ''} onChange={(e) => setDesign({ position: e.target.value })}>
+                                {WA_POSITIONS.map((p) => (
+                                    <option key={p} value={p}>
+                                        {t(`onsite.editor.design.positions.${p}`)}
+                                    </option>
+                                ))}
+                            </Select>
+                        )}
+                    </Field>
+                </Section>
+            ) : (
+                <VariantsSection draft={draft} variant={variant} onVariant={onVariant} onChange={onChange} />
+            )}
         </div>
     );
 }
