@@ -68,8 +68,10 @@
             "best_hour": {
                 "title": "Mejor hora y canal",
                 "help": "",
-                "done": "{{contacts}} contactos con hora propia; mejor hora del negocio: WhatsApp {{whatsapp}} h, correo {{email}} h.",
-                "meaning": "A qué hora y por qué canal responde mejor cada contacto."
+                "done": "{{contacts}} contactos con hora propia; mejor hora del negocio: WhatsApp {{whatsapp}}, correo {{email}}.",
+                "meaning": "A qué hora y por qué canal responde mejor cada contacto.",
+                "hour": "{{hour}} h",
+                "noHour": "sin datos aún"
             },
             "engagement": {
                 "title": "Puntaje de interacción",

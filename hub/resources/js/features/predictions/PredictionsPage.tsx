@@ -39,6 +39,7 @@ import {
     usePredictions,
     useRunPredictions,
 } from './api';
+import { summaryValues } from './summary';
 import { AtRiskCard, NextOrderCard, NothingYet, ServicesPredictions } from './PredictionParts';
 
 const MAIN = MAIN_MODELS;
@@ -243,7 +244,7 @@ function ModelCard({
                     </p>
                 ) : null}
                 {facts ? <p>{t(`predictions.facts.${facts.key}`, formatFacts(facts.values, workspace.locale))}</p> : null}
-                {run.status === 'completed' && !facts ? <p className="igr:text-muted-foreground">{t(`predictions.models.${run.key}.done`, { ...summaryValues(run) })}</p> : null}
+                {run.status === 'completed' && !facts ? <p className="igr:text-muted-foreground">{t(`predictions.models.${run.key}.done`, { ...summaryValues(run, (h) => (h === null ? t('predictions.models.best_hour.noHour') : t('predictions.models.best_hour.hour', { hour: h }))) })}</p> : null}
                 {run.status === 'heuristic' ? <p className="igr:text-muted-foreground">{t('predictions.heuristicHelp')}</p> : null}
                 {needsService && ready === null ? (
                     <p className="igr:text-muted-foreground">{t('predictions.needsServiceHelp')}</p>
@@ -277,17 +278,6 @@ function formatFacts(values: Record<string, number>, locale: string): Record<str
     return Object.fromEntries(Object.entries(values).map(([k, v]) => [k, fmt.format(v)]));
 }
 
-function summaryValues(run: ModelRun): Record<string, number | string> {
-    const m = run.metrics;
-    const channels = run.params?.channels ?? {};
-    return {
-        contacts: m.contacts ?? m.contacts_with_hour ?? 0,
-        transitions: m.transitions ?? 0,
-        withChannel: m.contacts_with_channel ?? 0,
-        whatsapp: channels.whatsapp ?? '—',
-        email: channels.email ?? '—',
-    };
-}
 
 function CalibrationChart({ deciles, days }: { deciles: Decile[]; days: number }) {
     const { t } = useTranslation();

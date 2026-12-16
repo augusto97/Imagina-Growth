@@ -98,7 +98,7 @@ final class RunPredictions
         $minBuyers = (int) config('igr-predictions.thresholds.propensity_buyers', 2000);
         $minSessions = (int) config('igr-predictions.thresholds.propensity_sessions_month', 50000);
         $reason = $buyers < $minBuyers || $sessions < $minSessions
-            ? __('Hay :b compradores y :s sesiones en 30 días; la propensión necesita :mb compradores y :ms sesiones al mes.', ['b' => $buyers, 's' => $sessions, 'mb' => $minBuyers, 'ms' => $minSessions])
+            ? __('Hay :b compradores y :s sesiones en 30 días; la propensión necesita :mb compradores y :ms sesiones al mes.', ['b' => number_format($buyers, 0, ',', '.'), 's' => number_format($sessions, 0, ',', '.'), 'mb' => number_format($minBuyers, 0, ',', '.'), 'ms' => number_format($minSessions, 0, ',', '.')])
             : __('Hay volumen suficiente, pero el modelo de propensión todavía no está activo en esta versión.');
         PredictionRun::record($workspace->id, 'propensity', 'insufficient_data', ['reason' => $reason, 'buyers' => $buyers, 'sessions_30d' => $sessions]);
 

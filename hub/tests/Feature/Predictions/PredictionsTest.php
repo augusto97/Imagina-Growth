@@ -118,6 +118,15 @@ it('con pocos datos no predice: queda «Datos insuficientes» con el motivo y el
         ->and($profile->json('predictions.method.churn'))->toBe('heuristic');
 });
 
+it('el motivo de la propensión escribe las cifras con separador de miles', function () {
+    config(['igr-predictions.thresholds.propensity_buyers' => 2000, 'igr-predictions.thresholds.propensity_sessions_month' => 50000]);
+    Http::fake();
+    app(RunPredictions::class)->handle($this->ws, true, ['propensity']);
+
+    $reason = PredictionRun::latestByModel($this->ws->id)['propensity']->metrics['reason'];
+    expect($reason)->toContain('2.000 compradores')->and($reason)->toContain('50.000 sesiones');
+});
+
 it('si el servicio de predicciones no responde, la corrida falla y las predicciones anteriores se quedan', function () {
     config(['igr-predictions.thresholds.clv_customers' => 1, 'igr-predictions.thresholds.clv_history_months' => 1]);
     $ana = predictContact($this, ['predicted_clv_12m_ws' => 555000, 'churn_band' => 'low', 'p_alive' => 0.8]);
