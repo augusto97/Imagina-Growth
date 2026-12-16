@@ -134,7 +134,7 @@ function suggestion(key: StrategyKey, slot: SectionSlot, name: string): SectionS
 }
 
 /** El hub de mentira: la lista de automatizaciones, las sugeridas de la sección; lo demás se queda cargando. */
-function mockHub(flows: FlowSummary[]) {
+function mockHub(flows: FlowSummary[], totals: Record<string, unknown> = {}) {
     const suggested = [
         suggestion('payment_pending', 'recover', 'Cobra los pagos pendientes'),
         suggestion('second_purchase', 'buy_again', 'La segunda compra'),
@@ -155,6 +155,7 @@ function mockHub(flows: FlowSummary[]) {
                         orders: 0,
                         replied: 0,
                         chat_sales: { revenue: '0.00', orders: 0 },
+                        ...totals,
                     },
                     window_days: 5,
                 },
@@ -271,5 +272,60 @@ describe('Automatizaciones (M8)', () => {
         expect(within(strip).getByText('Cuidar al cliente')).toBeInTheDocument();
         expect(within(strip).getAllByRole('button', { name: 'Activar' })).toHaveLength(3);
         expect(within(strip).getByRole('list').className).toContain('igr:md:grid-cols-3');
+    });
+    it('las cifras del mes se comparan con el mismo tramo del mes anterior y «Entraron» trae su minigráfica (0.61.0)', async () => {
+        mockHub([flow()], {
+            revenue: '300000.00',
+            orders: 3,
+            conversions: 6,
+            entered: 30,
+            messages: 40,
+            daily: Array.from({ length: 30 }, (_, i) => (i % 3 === 0 ? 2 : 0)),
+            previous: { revenue: '200000.00', orders: 2, conversions: 0, entered: 20, messages: 10 },
+        });
+        render(wrap(<FlowsPage />));
+        await screen.findByText('Carrito abandonado');
+        // Ingresos +50 % y entraron +50 %; los logros no tienen con qué compararse (0 el mes pasado).
+        expect(screen.getAllByText(/\+50\s?%/)).toHaveLength(2);
+        expect(screen.getAllByText('vs. mes pasado')).toHaveLength(2);
+        expect(screen.getByText('Entraron')).toBeInTheDocument();
+    });
+
+    it('filtra por estado, busca y dice cuando nada coincide (0.61.0)', async () => {
+        const user = userEvent.setup();
+        mockHub([
+            flow({ id: 'f1', name: 'Carrito abandonado' }),
+            flow({ id: 'f2', name: 'Segunda compra', status: 'paused' }),
+            flow({ id: 'f3', name: 'Cumpleaños', status: 'draft' }),
+            flow({ id: 'f4', name: 'Pago pendiente', status: 'active' }),
+            flow({ id: 'f5', name: 'Reponer producto', status: 'active' }),
+        ]);
+        render(wrap(<FlowsPage />));
+        await screen.findByText('Segunda compra');
+        const filters = screen.getByRole('group', { name: 'Filtrar por estado' });
+        await user.click(within(filters).getByRole('button', { name: /Pausadas/ }));
+        expect(screen.getByText('Segunda compra')).toBeInTheDocument();
+        expect(screen.queryByText('Carrito abandonado')).not.toBeInTheDocument();
+        await user.click(within(filters).getByRole('button', { name: /Todas/ }));
+        await user.type(screen.getByRole('searchbox', { name: 'Buscar automatización' }), 'cumpleanos');
+        expect(screen.getByText('Cumpleaños')).toBeInTheDocument();
+        expect(screen.queryByText('Pago pendiente')).not.toBeInTheDocument();
+        await user.type(screen.getByRole('searchbox', { name: 'Buscar automatización' }), 'xyz');
+        expect(screen.getByText('Ninguna automatización coincide con el filtro')).toBeInTheDocument();
+        await user.click(screen.getByRole('button', { name: 'Quitar filtros' }));
+        expect(screen.getByText('Pago pendiente')).toBeInTheDocument();
+    });
+
+    it('cada fila dice sus canales, sus pasos y ofrece pausar desde «Más» (0.61.0)', async () => {
+        const user = userEvent.setup();
+        mockHub([flow({ channels: ['whatsapp', 'email'], steps: 5 })]);
+        const post = vi.spyOn(api, 'post').mockResolvedValue({});
+        render(wrap(<FlowsPage />));
+        await screen.findByText('Carrito abandonado');
+        expect(screen.getByText('5 pasos')).toBeInTheDocument();
+        expect(screen.getByRole('img', { name: 'WhatsApp' })).toBeInTheDocument();
+        await user.click(screen.getByRole('button', { name: 'Más acciones de «Carrito abandonado»' }));
+        await user.click(await screen.findByRole('menuitem', { name: 'Pausar' }));
+        expect(post).toHaveBeenCalledWith('/api/w/ws_1/flows/flw_1/pause');
     });
 });

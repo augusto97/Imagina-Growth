@@ -126,3 +126,56 @@ it('la lista dice el recorrido del mes en personas: entraron → recibieron → 
     $row = collect($this->actingAs($this->owner)->getJson($this->api())->assertOk()->json('data'))->firstWhere('id', $id);
     expect($row['month'])->toMatchArray(['entered' => 3, 'received' => 2, 'converted' => 1, 'conversions' => 1]);
 });
+
+it('la galería trae la forma de cada recorrido para su miniatura, sin la configuración (0.61.0)', function () {
+    $library = collect($this->actingAs($this->owner)->getJson($this->api('/library'))->assertOk()->json('data'))->keyBy('key');
+    $shape = $library['abandoned_cart']['shape'];
+    $types = collect($shape['nodes'])->pluck('type');
+    expect($types->first())->toBe('trigger')
+        ->and($types)->toContain('send_whatsapp')->toContain('send_email')
+        ->and($shape['nodes'][0])->not->toHaveKey('config')
+        ->and(collect($shape['edges'])->pluck('branch')->filter()->values()->all())->toContain('failed')
+        // Cada conexión une dos pasos que existen.
+        ->and(collect($shape['edges'])->every(fn ($e) => $types->count() > 0 && collect($shape['nodes'])->pluck('id')->contains($e['from']) && collect($shape['nodes'])->pluck('id')->contains($e['to'])))->toBeTrue()
+        // Los que hace su módulo no tienen recorrido.
+        ->and($library['nps']['shape'])->toBeNull();
+    // El seguimiento con IA dice el primer canal que prueba.
+    $followup = collect($library['service_lead']['shape']['nodes'])->firstWhere('type', 'lead_followup');
+    expect($followup['channel'] ?? null)->toBeIn(['whatsapp', 'email']);
+});
+
+it('la lista trae los canales, los pasos, la minigráfica de 30 días y el mismo tramo del mes anterior (0.61.0)', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-11-20 10:00:00', 'America/Bogota'));
+    $id = $this->actingAs($this->owner)->postJson($this->api('/library/abandoned_cart'), ['activate' => true])->assertCreated()->json('id');
+    $flow = Flow::findByPublicId($id);
+    $beto = $this->flowContact('beto@ejemplo.com', '+573001112233');
+    $run = fn (string $contact, bool $holdout, ?string $exit, DateTimeInterface $at, string $trigger = 'event:') => DB::table('flow_runs')->insert([
+        'id' => strtoupper((string) Str::ulid()), 'workspace_id' => $this->ws->id, 'flow_id' => $flow->id, 'flow_version_id' => $flow->current_version_id,
+        'contact_id' => $contact, 'status' => $exit === null ? 'waiting' : 'completed', 'is_holdout' => $holdout, 'exit_reason' => $exit,
+        'trigger_key' => $trigger.Str::ulid(), 'context' => '{}', 'started_at' => $at, 'ended_at' => $exit === null ? null : $at,
+        'created_at' => now(), 'updated_at' => now(),
+    ]);
+    // Hoy entran dos personas; hace 3 días, una que compra. El grupo de control y las pruebas no cuentan.
+    $run($this->contact->id, false, null, now()->subHour());
+    $run($beto->id, false, null, now()->subMinutes(30));
+    $run($beto->id, false, 'goal_reached', now()->subDays(3));
+    $run($beto->id, true, null, now()->subHours(2));
+    $run($beto->id, false, null, now()->subHours(2), 'test:');
+    // El mismo tramo del mes anterior (del 1 al 20 de octubre a las 10:00): una meta lograda y una entrada; después del 20, no cuenta.
+    $run($this->contact->id, false, 'goal_reached', CarbonImmutable::parse('2026-10-05 12:00:00', 'America/Bogota'));
+    $run($beto->id, false, 'goal_reached', CarbonImmutable::parse('2026-10-25 12:00:00', 'America/Bogota'));
+
+    $res = $this->actingAs($this->owner)->getJson($this->api())->assertOk();
+    $row = collect($res->json('data'))->firstWhere('id', $id);
+    expect($row['channels'])->toBe(['whatsapp', 'email'])
+        ->and($row['steps'])->toBeGreaterThan(3)
+        ->and($row['month']['daily'])->toHaveCount(30)
+        ->and($row['month']['daily'][29])->toBe(2)
+        ->and($row['month']['daily'][26])->toBe(1)
+        // La del 25 de octubre está entre los últimos 30 días (no en el mes).
+        ->and($row['month']['daily'][3])->toBe(1)
+        ->and(array_sum($row['month']['daily']))->toBe(4);
+    expect($res->json('meta.totals'))->toMatchArray(['conversions' => 1, 'entered' => 2])
+        ->and($res->json('meta.totals.daily.29'))->toBe(2)
+        ->and($res->json('meta.totals.previous'))->toMatchArray(['conversions' => 1, 'entered' => 1, 'revenue' => '0.00', 'orders' => 0]);
+});
