@@ -11,6 +11,8 @@ Se instala con el botón de actualizar. Sin migraciones; el plugin y el contrato
 - **«Relación, etiquetas y notas» en «Más»:** en el celular, la franja con la relación, las etiquetas y la calidad del
   chat se abre desde el menú «Más» del chat («Ver…» y «Ocultar…»). Así el nombre conserva su espacio. En pantallas
   grandes la franja sigue siempre a la vista.
+- **CI:** las imágenes de MariaDB, ClickHouse y Redis de la CI se bajan del espejo público de Google
+  (`mirror.gcr.io`). Docker Hub rechazó por horas a los servidores de GitHub y frenó esta publicación.
 
 ## 2026-12-16 — Versión 0.63.0: editor de correo que funciona bien y correo creado con IA
 

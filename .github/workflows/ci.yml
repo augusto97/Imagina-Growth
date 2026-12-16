@@ -12,6 +12,11 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# Las imágenes de los servicios (MariaDB, ClickHouse, Redis) salen del espejo público de Google de Docker Hub
+# (mirror.gcr.io), no de Docker Hub directo: el 16 de diciembre de 2026 Docker Hub rechazó por horas a los
+# servidores de GitHub («too many failed login attempts») y la publicación de la 0.63.1 se frenó por eso.
+# Son las mismas imágenes oficiales; para volver a Docker Hub basta con quitar el prefijo.
+
 jobs:
   hub-backend:
     name: Hub · Pest, Larastan, Pint
@@ -21,7 +26,7 @@ jobs:
         working-directory: hub
     services:
       mariadb:
-        image: mariadb:11.4
+        image: mirror.gcr.io/library/mariadb:11.4
         env:
           MARIADB_ROOT_PASSWORD: root
           MARIADB_DATABASE: igr_test
@@ -32,7 +37,7 @@ jobs:
           --health-cmd="healthcheck.sh --connect --innodb_initialized"
           --health-interval=5s --health-timeout=5s --health-retries=20
       clickhouse:
-        image: clickhouse/clickhouse-server:25.8
+        image: mirror.gcr.io/clickhouse/clickhouse-server:25.8
         env:
           CLICKHOUSE_SKIP_USER_SETUP: "1"
         ports: ["8123:8123"]
@@ -41,7 +46,7 @@ jobs:
           --health-cmd="wget -qO- http://127.0.0.1:8123/ping"
           --health-interval=5s --health-timeout=5s --health-retries=20
       redis:
-        image: redis:7-alpine
+        image: mirror.gcr.io/library/redis:7-alpine
         ports: ["6379:6379"]
         options: --health-cmd="redis-cli ping" --health-interval=5s --health-retries=20
     steps:
@@ -103,7 +108,7 @@ jobs:
         working-directory: connector
     services:
       mariadb:
-        image: mariadb:11.4
+        image: mirror.gcr.io/library/mariadb:11.4
         env:
           MARIADB_ROOT_PASSWORD: root
           MARIADB_DATABASE: wp_igr_tests
@@ -238,7 +243,7 @@ jobs:
     runs-on: ubuntu-24.04
     services:
       mariadb:
-        image: mariadb:11.4
+        image: mirror.gcr.io/library/mariadb:11.4
         env:
           MARIADB_ROOT_PASSWORD: root
           MARIADB_DATABASE: wp_igr
