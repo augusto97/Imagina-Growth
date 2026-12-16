@@ -1,5 +1,33 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-16 — Versión 0.62.0: el mensaje de cada campaña es suyo
+
+Se instala con el botón de actualizar. Incluye una migración: agrega `templates.campaign_id` y pasa a su campaña los
+mensajes que el hub creó para ella. El plugin y el contrato de eventos no cambian.
+
+Antes, cada mensaje escrito en una campaña quedaba en Plantillas y el selector de «¿Qué les dices?» era una lista que
+crecía con cada campaña. Ahora el mensaje es de la campaña, se elige en una galería y se edita como un paso más del
+asistente. Plantillas guarda solo lo que se guarda a propósito (`docs/modulos.md` M08 y M10).
+
+- **Cinco pasos:** ¿A quién? → ¿Qué les dices? → Tu mensaje → ¿Cuándo? → Revisar.
+- **¿Qué les dices?:** el nombre, el canal y una galería visual con «En blanco», «Tus plantillas» (con buscador y
+  «Mostrar más») y «Diseños listos», cada uno con su miniatura y «Ver». Usar uno lo **copia** a la campaña: cambiarlo
+  no toca la plantilla original. Un WhatsApp aprobado se copia con su aprobación de Meta.
+- **Tu mensaje:** el editor de Plantillas dentro del asistente, con vista previa, prueba, revisión y «Enviar a Meta»;
+  las variantes de la prueba A/B en pestañas («Probar otra variante» copia el mensaje abierto); el cupón, la prueba
+  A/B y el grupo de control debajo; «Cambiar diseño» y **«Guardar como plantilla»**.
+- **Reporte:** «Editar el mensaje» mientras la campaña se puede editar y «Guardar como plantilla» cuando ya salió.
+- **Campañas de antes:** la que usa una plantilla de Plantillas la sigue enviando igual; «Editar una copia para esta
+  campaña» la cambia sin tocar la plantilla.
+- **La migración** solo pasa a su campaña los mensajes que el hub creó para ella («WhatsApp · …», «… · IA», «… ·
+  correo») y que usa una sola campaña y ningún otro módulo. Las plantillas hechas a mano no cambian.
+- **WhatsApp aprobado compartido:** la copia de una campaña y su plantilla usan la misma aprobación de Meta. Si se
+  cambia el texto de una, no se edita la aprobada en Meta (cambiaría la otra): se envía como una nueva.
+- **Guías de Meta y Messenger:** dos problemas nuevos en la guía de Meta de la plataforma: Facebook dice «Función no
+  disponible… estamos actualizando otros detalles de la app», y solo tú puedes conectar. Para eso, Evaluador mientras
+  tanto; después, verificación del negocio, revisión de permisos y publicar. La guía de Messenger suma «Dice que
+  Messenger no está conectado».
+
 ## 2026-12-16 — Versión 0.61.0: rediseño de los demás módulos
 
 Se instala con el botón de actualizar. Sin migraciones; el plugin y el contrato de eventos no cambian.

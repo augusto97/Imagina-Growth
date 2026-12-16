@@ -337,6 +337,14 @@
                     {
                         "problem": "Meta rechaza la revisión",
                         "fix": "Casi siempre es el video: debe mostrar el permiso en uso dentro de la plataforma, de principio a fin, y haber una llamada exitosa en los últimos 30 días."
+                    },
+                    {
+                        "problem": "Facebook dice «Función no disponible… estamos actualizando otros detalles de la app»",
+                        "fix": "Meta bloquea el inicio de sesión de la app. Con tu cuenta de administrador: completa las «Acciones requeridas» del panel de la app (revisión del uso de datos, verificación del negocio) y revisa que esté publicada. Con otra cuenta: mira el problema de abajo."
+                    },
+                    {
+                        "problem": "Solo tú puedes conectar; otra persona o un cliente no",
+                        "fix": "Sin acceso avanzado solo conectan las personas con un rol en la app. Mientras Meta lo aprueba, agrégalas en Roles de la app → Roles → Agregar personas → Evaluador (aceptan en developers.facebook.com/requests). Para todos los clientes: los pasos «Verifica el negocio», «Pide la revisión de los permisos» y «Publica la app»."
                     }
                 ],
                 "check": "En Configuración → Conexiones, las tarjetas de WhatsApp y Meta dicen «Sin conectar» (listas para usar) en lugar de «No disponible». Conecta tu número: un mensaje que te escriban debe aparecer en la bandeja."
@@ -710,6 +718,10 @@
                     {
                         "problem": "No puedo responder un mensaje viejo",
                         "fix": "Messenger deja responder libremente dentro de las 24 horas del último mensaje del cliente; una persona del equipo tiene hasta 7 días."
+                    },
+                    {
+                        "problem": "Dice que Messenger no está conectado",
+                        "fix": "Pulsa «Elegir la página» y toca «Usar en Messenger» junto a tu página. Si Facebook responde «Función no disponible», el bloqueo es de la app de Meta, no de tu cuenta: avísale a soporte."
                     }
                 ]
             },

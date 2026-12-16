@@ -532,6 +532,13 @@ cupo) la caja no aparece y el constructor funciona igual.
   - **SMS:** al lado del texto, cómo le llega en el teléfono con los datos de ejemplo. **Correo:** la vista previa muestra el correo real debajo del asunto y el preencabezado.
   - **Plantillas que ya están en Meta** (`canales/plantillas-whatsapp` → `plantillas?canal=whatsapp`): tarjetas con la burbuja (encabezado, cuerpo, pie y botones, con los `{{1}}` a la vista), el estado de Meta, la categoría y el idioma; usar, editar, borrar y traer de Meta siguen igual.
   - **Editor de correo:** cabecera en una línea (nombre, tipo, categoría, estado, «Vista previa», «Enviar prueba» y «Guardar») y el asunto y el preencabezado en una tarjeta fina. El correo se ve centrado sobre un fondo gris, con su ancho real, su sombra y los estilos de su cabecera (colores, letra y márgenes de `<mj-attributes>`), como llega a la bandeja. Los contornos de los bloques solo aparecen al pasar el mouse o al seleccionar (un botón muestra todos). Barra del lienzo: Escritorio o Celular (el celular, 375 px dentro de un marco de teléfono), deshacer y rehacer, «Variable», contornos, código (MJML y HTML) y pantalla completa (Esc sale). Panel con pestañas **Bloques**, **Estilo**, **Ajustes** y **Capas**: al seleccionar un bloque pasa a Estilo (no justo después de soltar uno) y sin selección Estilo y Ajustes dicen qué hacer. Variables, condicionales, A/B, IA, carrusel y deshacer siguen igual.
+- **Plantillas reutilizables (0.62.0):** Plantillas guarda lo que se reutiliza, no cada mensaje enviado.
+  - El mensaje que se escribe en una campaña es de esa campaña (`templates.campaign_id`) y no sale en la lista, la
+    galería ni los selectores de automatizaciones, bandeja, avisos, reseñas, widgets, leads o la agencia.
+  - Para reutilizar uno, «Guardar como plantilla» en la campaña (M10) deja una copia con el nombre elegido. En
+    WhatsApp conserva el estado de Meta; un correo o un SMS queda lista solo si pasa la revisión.
+  - Usar una plantilla en una campaña la copia: editar la copia no cambia la plantilla. Una de WhatsApp aprobada que
+    comparten dos plantillas no se edita en Meta: el cambio se envía como una nueva.
 
 ---
 
@@ -712,7 +719,7 @@ cupo) la caja no aparece y el constructor funciona igual.
 
 - Asistente en 4 pasos: a quién (incluir y excluir: «compró en los últimos 7 días», «recibió un mensaje hace menos de 3 días») → qué (canal y contenido) → cuándo → revisión.
 - **Programación:** ahora, fecha fija, por zona horaria del contacto o **mejor hora por contacto**, siempre dentro de la ventana legal.
-- **Asistente en 4 pasos (rediseño v2, Mensajes):** a quién → qué (canal y contenido) → cuándo → revisar. `POST campaigns/{id}/audience-count` devuelve además `by_channel` (por canal, cuántos de la audiencia aceptaron marketing por él y si el canal está conectado) y `whatsapp_cost` (escribirles a todos los que aceptaron WhatsApp con la tarifa de marketing de su país, en USD y en la moneda del negocio; `AudienceReach`). `GET campaigns/send-window?mode=&at=` explica la ventana legal antes de guardar (`SendWindowExplainer`): a qué hora saldría para un contacto del país del negocio, si se mueve y por qué (`sunday`, `holiday` con su nombre, `outside_hours` con la franja de ese día o `past`), los domingos y festivos que se salta y si cada contacto tiene su propia hora. Un negocio sin tienda no ve las reglas de compras.
+- **Asistente en 4 pasos (rediseño v2, Mensajes; desde la 0.62.0 son cinco, abajo):** a quién → qué (canal y contenido) → cuándo → revisar. `POST campaigns/{id}/audience-count` devuelve además `by_channel` (por canal, cuántos de la audiencia aceptaron marketing por él y si el canal está conectado) y `whatsapp_cost` (escribirles a todos los que aceptaron WhatsApp con la tarifa de marketing de su país, en USD y en la moneda del negocio; `AudienceReach`). `GET campaigns/send-window?mode=&at=` explica la ventana legal antes de guardar (`SendWindowExplainer`): a qué hora saldría para un contacto del país del negocio, si se mueve y por qué (`sunday`, `holiday` con su nombre, `outside_hours` con la franja de ese día o `past`), los domingos y festivos que se salta y si cada contacto tiene su propia hora. Un negocio sin tienda no ve las reglas de compras.
 - **A/B** de 2 a 4 variantes con ganador automático por métrica (clics, ingresos) tras una muestra.
 - **Grupo de control** opcional para medir el incremento.
 - **Estimación de costo antes de enviar:** destinatarios por país × tarifa de Meta por categoría (la tabla `wa_rates` se actualiza cada trimestre), más los correos.
@@ -749,7 +756,7 @@ cupo) la caja no aparece y el constructor funciona igual.
   - **A/B:** la muestra (20% por defecto) recibe las variantes y, pasadas las horas de espera (4 por defecto), el resto recibe la de más clics o ingresos por enviado.
 - **Incremento:** compara la conversión (pedido pagado) en los días de la ventana de atribución (`attribution.click_days`, 5 por defecto) entre los destinatarios y el grupo de control, por intención de tratar, con intervalo de confianza del 95%.
 - **Esperar a Meta (0.28.0, revisión de módulos M5):** una campaña de WhatsApp cuya plantilla ya se envió a Meta y sigue en revisión se puede dejar con «Programar cuando Meta la apruebe» (`POST campaigns/{id}/wait-for-meta`, `manageMarketing`): queda `awaiting_meta` con la revisión hecha (audiencia, canal activo y fecha en el futuro). Cuando Meta aprueba todas sus plantillas (aviso de Meta o sincronización, y como respaldo `igr:campaigns:tick` cada minuto) se aprueba sola con la misma regla que «Aprobar» (revisión recién hecha; si la fecha elegida ya pasó, sale apenas se pueda dentro de la ventana legal) y avisa a quien la dejó esperando y a quien la creó. Si Meta rechaza, pausa o desactiva una, vuelve a borrador con el motivo en palabras y el consejo para corregirla (`meta_wait`) y el mismo aviso. Editarla mientras espera la devuelve a borrador. Nunca sale nada con una plantilla que Meta no aprobó. Una plantilla que no se ha enviado a Meta no puede esperar: primero «Enviar a Meta».
-- **El WhatsApp sin salir del asistente (0.28.0, M5):** en «¿Qué les dices?», con WhatsApp, «Usar uno aprobado» (solo las aprobadas por Meta, `wa_status` en `GET campaigns/options`) o «Escribir uno nuevo» con el mismo editor de Plantillas (burbuja, fichas de datos, «Escribir con IA», «Enviarme una prueba»), siempre de marketing. Al guardarlo la primera vez se crea la plantilla («WhatsApp · nombre de la campaña») y queda unida a la campaña; «Enviar a Meta» la manda a revisión sin salir. Un mensaje aprobado no se edita desde aquí: se escribe uno nuevo. La prueba A/B usa solo mensajes aprobados. En «Revisar», si lo único que falta es la aprobación de Meta, el botón es «Programar cuando Meta la apruebe»; arriba del asistente se ve «Esperando a que Meta apruebe el mensaje» con «Dejar de esperar» o, si Meta lo rechazó, el motivo, el consejo y «Corregir el mensaje».
+- **El WhatsApp sin salir del asistente (0.28.0, M5; desde la 0.62.0 el mensaje es de la campaña, abajo):** en «¿Qué les dices?», con WhatsApp, «Usar uno aprobado» (solo las aprobadas por Meta, `wa_status` en `GET campaigns/options`) o «Escribir uno nuevo» con el mismo editor de Plantillas (burbuja, fichas de datos, «Escribir con IA», «Enviarme una prueba»), siempre de marketing. Al guardarlo la primera vez se crea la plantilla («WhatsApp · nombre de la campaña») y queda unida a la campaña; «Enviar a Meta» la manda a revisión sin salir. Un mensaje aprobado no se edita desde aquí: se escribe uno nuevo. La prueba A/B usa solo mensajes aprobados. En «Revisar», si lo único que falta es la aprobación de Meta, el botón es «Programar cuando Meta la apruebe»; arriba del asistente se ve «Esperando a que Meta apruebe el mensaje» con «Dejar de esperar» o, si Meta lo rechazó, el motivo, el consejo y «Corregir el mensaje».
 - **El copiloto propone un WhatsApp nuevo (0.28.0, M5):** sin ninguna plantilla de WhatsApp aprobada, el copiloto de campañas escribe el mensaje (`template.mode = whatsapp_new`, el texto en `copy.intro`, hasta 600 caracteres, cifras con `NumberValidator`; si inventa una cifra se quita el canal con un aviso) en lugar de quitar WhatsApp. Al aplicar, la plantilla queda en borrador (marketing, con el pie de baja) y la campaña la usa: se envía a Meta desde el asistente y se programa para cuando Meta la apruebe.
 - **Calendario comercial:** las fechas se calculan con reglas por año. Hot Sale, Buen Fin y los CyberLunes de Colombia usan la regla de los últimos años **[verificar cada año]**.
 - **Cupón único por persona (0.34.0, revisión de módulos M13):** en «¿Qué les dices?», «Dar un cupón único a cada persona» (apagado por defecto) con el tipo (porcentaje de 1 a 100, monto fijo mayor que 0 o envío gratis), la vigencia (1 a 90 días, 7 por defecto), la compra mínima opcional y el inicio del código (letras y números, hasta 12; `CMP` por defecto). Las reglas se guardan en `campaigns.coupon` (`PATCH campaigns/{id}` con `coupon`, null lo quita; `CampaignCoupon::normalize`). El cupón se crea **al enviar** a cada destinatario con `CouponIssuer` (el comando firmado `coupon.create` a la tienda conectada, solo para el correo de esa persona) y el mensaje lo muestra con `{{ cupon.codigo }}`, `{{ cupon.descuento }}` y `{{ cupon.vence | fecha }}`, como el paso «Cupón» de un flujo. **No se gasta:** antes de crearlo se revisa la política de envío sin reservar (quien no tiene consentimiento, está fuera de horario o pasó su tope no recibe cupón; el grupo de control tampoco). **Nunca dos por persona:** el cupón queda en `campaign_recipients.coupon_id` antes de enviar; un envío aplazado o repetido usa el mismo, uno que la tienda creó pero no se alcanzó a guardar se encuentra por campaña y persona, y uno vencido se cambia. **Si la tienda no responde:** la persona se aplaza 5, 15 y 60 minutos (con el cuarto intento queda `failed` con el motivo «La tienda no creó su cupón»), el lote se corta y la campaña espera ese tiempo antes de volver a pedir cupones (`stats.coupon`); con cinco fallas seguidas la campaña se **pausa**, queda en el registro de actividad (`campaign.coupon_paused`) y el detalle lo dice con «Revisar la tienda»; reanudarla vuelve a intentar con quienes faltan. Los lotes con cupón son de 40 (cada cupón espera a la tienda). **Revisión:** no se aprueba (ni se deja esperando a Meta) sin una tienda conectada o con un mensaje que no muestra el código (`coupon_issues` con `no_site` o `no_code`); el asistente lo avisa antes con `GET campaigns/options` (`coupons.available` y `shows_coupon` por plantilla). El resumen de «Revisar» dice el cupón en palabras y el informe cuántos se crearon y cuántos se usaron.
@@ -764,6 +771,46 @@ cupo) la caja no aparece y el constructor funciona igual.
 - **Asistente:** los cuatro pasos arriba con lo elegido en cada uno y la marca de listo (en el celular, el número arriba y el nombre corto debajo); en «Revisar», si falta a quién o el mensaje, lo dice con un botón para ir a ese paso (antes un error suelto). «¿Cuándo?» lleva al lado lo elegido (a quién y cuántos aceptaron el canal, el mensaje y cuándo saldría, que cambia con lo que se elige) y cómo le llega al cliente.
 - **Reporte:** el dinero generado arriba, las cifras con su base, el embudo con el porcentaje de cada paso frente al anterior y, al lado, el mensaje como le llegó y los detalles (a quién, sin quién, canal, envío, grupo de control, A/B). La acción principal cambia con el estado (seguir editando, pausar, reanudar o duplicar) y el resto va en «Más acciones».
 - **Calendario:** cada fecha con su clase (ofertas, celebración, temporada, pagos y cierres) y filtro por clase; los nombres ocupan hasta dos líneas en vez de cortarse; el mes marca los festivos del país y los domingos como días sin envíos de marketing (`holidays` en `GET campaigns/calendar`, de `Holidays`) y, en pantallas anchas, las fechas del mes al lado.
+
+**Mensaje propio y editor en el asistente (0.62.0):** antes cada mensaje que se escribía en una campaña quedaba en
+Plantillas («WhatsApp · nombre de la campaña», «… · correo») y el selector de «¿Qué les dices?» era una lista que
+crecía sin fin. Ahora el mensaje es **de la campaña** y Plantillas guarda solo lo que se guarda a propósito.
+- **Cinco pasos:** ¿A quién? → ¿Qué les dices? → Tu mensaje → ¿Cuándo? → Revisar. En la dirección,
+  `?paso=message&variante=B` abre el editor de una variante.
+- **¿Qué les dices?:** el nombre, el canal y «¿Con qué empiezas?», una galería visual:
+  - **En blanco** («Escribir uno nuevo» en WhatsApp).
+  - **Tus plantillas:** las de Plantillas del canal, de marketing y sin archivar, con su miniatura (la burbuja o el
+    correo a escala), buscador sin tildes ni mayúsculas por nombre, asunto y texto, y «Mostrar más» de 12 en 12. En
+    WhatsApp primero las que Meta aprobó; con un número no oficial, las que tienen texto.
+  - **Diseños listos:** los de la galería de campañas del canal (SMS no tiene).
+  - «Ver» abre la vista previa con datos de ejemplo. «Usar» **copia** el mensaje a la campaña y lleva al paso
+    siguiente: lo que se cambie después no toca la plantilla original. Una plantilla de WhatsApp aprobada se copia con
+    su aprobación de Meta (no se vuelve a revisar mientras no se cambie el texto).
+  - Si la campaña ya tiene mensaje, arriba se ve «Tu mensaje actual» con «Seguir editando»; elegir otro pide
+    confirmar (el propio se borra; una plantilla de Plantillas solo se deja de usar). Cambiar de canal con un mensaje
+    también pide confirmar y lo quita.
+- **Tu mensaje:** el editor de Plantillas dentro del asistente (correo, WhatsApp con su burbuja o SMS), con la vista
+  previa, «Enviar prueba» o «Enviarme una prueba», la revisión del mensaje y, en WhatsApp oficial, «Enviar a Meta».
+  - **Prueba A/B:** las variantes van en pestañas. «Probar otra variante» crea la siguiente como copia del mensaje
+    abierto; quitar una borra su mensaje y, si queda una sola, apaga la prueba y su mensaje vuelve a llamarse como la
+    campaña.
+  - **Cupón y opciones:** el cupón único por persona, la prueba A/B y el grupo de control van debajo del mensaje. Cada
+    variante avisa si no muestra el código del cupón (`shows_coupon` en `messages`).
+  - **«Guardar como plantilla»** deja una copia en Plantillas con el nombre que se elija, para usarla en otras
+    campañas; lo que se cambie después en la campaña no la toca.
+  - **«Cambiar diseño»** vuelve a la galería. Salir con cambios sin guardar pregunta si guardarlos.
+- **Campañas de antes:** una campaña que usa una plantilla de Plantillas la sigue enviando tal cual. «Tu mensaje» dice
+  «Usa la plantilla «…»» con «Editar una copia para esta campaña», que la copia sin tocar la original.
+- **Reporte:** en la tarjeta del mensaje, «Editar el mensaje» si la campaña todavía se puede editar (lleva a «Tu
+  mensaje») o «Guardar como plantilla» si ya salió; con una plantilla de Plantillas, «Abrir la plantilla».
+- **Revisar:** si a una variante le falta el mensaje, lo dice con «Ir al mensaje».
+- **Duplicar y borrar:** duplicar una campaña copia sus mensajes; borrarla borra los suyos. Un mensaje de campaña no se
+  borra desde Plantillas (no aparece ahí).
+- **Crear con IA y el calendario comercial** crean el mensaje de la campaña igual (el calendario instala la plantilla
+  de WhatsApp de la galería una vez y cada campaña usa una copia).
+- **Al actualizar:** la migración pasa a su campaña solo los mensajes que el hub creó para ella («WhatsApp · …»,
+  «… · IA», «… · correo») y que usa una sola campaña y ningún otro módulo (automatizaciones, ajustes, widgets,
+  estrategias…). Lo demás se queda en Plantillas, sin cambios.
 
 ---
 
