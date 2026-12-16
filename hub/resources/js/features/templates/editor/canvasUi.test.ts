@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EDITOR_TABS, EMAIL_DEVICES, deviceCommand, deviceFromName, droppedRecently, tabOnSelect, withHead } from './canvasUi';
+import { EDITOR_TABS, EMAIL_DEVICES, deviceCommand, deviceFromName, droppedRecently, tabOnSelect, withBodyWidth, withHead } from './canvasUi';
 
 describe('tamaños del lienzo del correo', () => {
     it('el escritorio va a lo ancho y el celular a 375 px, por debajo del corte de columnas del MJML', () => {
@@ -68,5 +68,19 @@ describe('cabecera del correo en el lienzo', () => {
         expect(withHead('<mjml><mj-head/><mj-body></mj-body></mjml>', head)).toBe('<mjml><mj-head/><mj-body></mj-body></mjml>');
         expect(withHead('<div>hola</div>', head)).toBe('<div>hola</div>');
         expect(withHead('<mjml><mj-body></mj-body></mjml>', '  ')).toBe('<mjml><mj-body></mj-body></mjml>');
+    });
+});
+
+describe('ancho del correo en el lienzo', () => {
+    it('se lo pone al cuerpo sin ancho de una columna o un texto', () => {
+        expect(withBodyWidth('<mjml><mj-body><mj-column></mj-column></mj-body></mjml>', '700px')).toBe('<mjml><mj-body width="700px"><mj-column></mj-column></mj-body></mjml>');
+        expect(withBodyWidth('<mjml><mj-body background-color="#fff"></mj-body></mjml>', '560px')).toBe('<mjml><mj-body width="560px" background-color="#fff"></mj-body></mjml>');
+    });
+
+    it('respeta el ancho que ya trae y no toca lo que no es un ancho válido', () => {
+        const own = '<mjml><mj-body width="640px"></mj-body></mjml>';
+        expect(withBodyWidth(own, '700px')).toBe(own);
+        expect(withBodyWidth('<mjml><mj-body></mj-body></mjml>', '100%')).toBe('<mjml><mj-body></mj-body></mjml>');
+        expect(withBodyWidth('<div>hola</div>', '600px')).toBe('<div>hola</div>');
     });
 });

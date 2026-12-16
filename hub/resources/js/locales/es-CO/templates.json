@@ -150,7 +150,6 @@
             "notFoundTitle": "No encontramos esta plantilla",
             "notFoundHelp": "Puede que se haya eliminado, que la dirección esté incompleta o que sea de otro espacio de trabajo.",
             "backToList": "Volver a plantillas",
-            "styleEmpty": "Haz clic en un bloque del correo para cambiar sus colores, tamaños y espacios.",
             "settingsEmpty": "Haz clic en un bloque del correo para ver sus ajustes, como el enlace de un botón o el texto alternativo de una imagen.",
             "tabs": {
                 "label": "Panel del editor",
@@ -167,6 +166,37 @@
                 "code": "Ver el código (MJML y HTML)",
                 "expand": "Pantalla completa",
                 "collapse": "Salir de pantalla completa (Esc)"
+            },
+            "doc": {
+                "title": "Estilo del correo",
+                "help": "Cambia todo el correo a la vez. Para un solo bloque, haz clic en él.",
+                "useBrand": "Usar los colores de tu marca",
+                "layout": "Tamaño y fondos",
+                "width": "Ancho",
+                "px": "{{n}} px",
+                "widthHelp": "600 px es lo que mejor se ve en Gmail y Outlook. En el celular el correo siempre ocupa toda la pantalla.",
+                "backdrop": "Fondo de afuera",
+                "paper": "Fondo del correo",
+                "typography": "Letra y colores",
+                "font": "Letra",
+                "fontSafe": "Se ve igual en todos los correos",
+                "fontWeb": "De Google Fonts",
+                "fontWebHelp": "Se ve en Apple Mail, el iPhone y Outlook de Mac. Gmail y Outlook de Windows muestran {{fallback}} en su lugar.",
+                "text": "Texto y títulos",
+                "muted": "Texto secundario",
+                "link": "Enlaces",
+                "buttons": "Botones",
+                "button": "Color de los botones",
+                "corners": "Esquinas",
+                "corner0": "Rectas",
+                "corner8": "Suaves",
+                "corner24": "Redondas",
+                "reset": "Volver al estilo de fábrica"
+            },
+            "path": {
+                "label": "Lo que tienes elegido",
+                "root": "Correo",
+                "hint": "Haz clic en un bloque del correo para editarlo"
             }
         },
         "checks": {

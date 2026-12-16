@@ -16,11 +16,15 @@ import { toast } from '@/stores/toast';
 import { BLANK_EMAIL_MJML } from '../content';
 import { iconSvg } from './blockIcons';
 import { BLOCK_CATEGORIES, type BlockContext, INK, blocksFor, textOn } from './blocks';
-import { EDITOR_TABS, EMAIL_DEVICES, type EditorTab, type EmailDevice, deviceCommand, deviceFromName, droppedRecently, tabOnSelect, withHead } from './canvasUi';
+import { EDITOR_TABS, EMAIL_DEVICES, type EditorTab, type EmailDevice, deviceCommand, deviceFromName, droppedRecently, tabOnSelect, withBodyWidth, withHead } from './canvasUi';
 import { CAROUSEL_BLOCK_ID, type CarouselChoice, carouselContent } from './carousel';
 import { CarouselSourceDialog } from './CarouselSourceDialog';
+import { applyDocEdits, docSnapshot, syncCanvasDocStyle } from './docStyleCanvas';
+import { DocumentStylePanel } from './DocumentStylePanel';
+import { DOC_DEFAULTS, type DocStyle, hasEdits, planDocStyle, readDocStyle } from './documentStyle';
 import './email-editor.css';
 import { LIQUID_ATTR, type Translate, liquidChip, normalizeMjml, wrapLiquid } from './liquid';
+import { type PathItem, SelectionPath } from './SelectionPath';
 import { VariablePicker } from './VariablePicker';
 
 /*
@@ -39,6 +43,11 @@ import { VariablePicker } from './VariablePicker';
  *
  * Al soltar el carrusel de productos se pregunta de dónde salen (`CarouselSourceDialog`) y el bloque se cambia por el
  * de esa lista; si se cierra sin elegir, quedan las novedades.
+ *
+ * 0.63.0: debajo de la barra va la ruta de lo elegido («Correo › Sección › Columna › Texto», `SelectionPath`) y, sin
+ * nada elegido, «Estilo» muestra el estilo de todo el correo (`DocumentStylePanel`, `documentStyle.ts`). El lienzo se
+ * vuelve a medir cuando la página se desplaza: GrapesJS guarda dónde está el lienzo y solo lo recalcula si se mueve la
+ * ventana, así que al bajar por la página el recuadro del bloque bajo el mouse salía corrido y se elegía otro.
  */
 
 /**
@@ -87,6 +96,8 @@ img[src*="{{"],img[src*="%7B%7B"],img[src=""]{content:url("${PLACEHOLDER_IMG}");
 const CANVAS_CSS_URL = `data:text/css;charset=utf-8,${encodeURIComponent(CANVAS_CSS)}`;
 
 const OUTLINE_COMMAND = 'core:component-outline';
+/** Avisa que la cabecera o el ancho del correo cambiaron («Estilo del correo»): el lienzo vuelve a leerlos. */
+const HEAD_CHANGED = 'igr:head-changed';
 const TAB_ICON: Record<EditorTab, LucideIcon> = { blocks: LayoutGrid, style: Paintbrush, settings: SlidersHorizontal, layers: Layers };
 
 export interface EmailOutput {
@@ -198,18 +209,34 @@ function canvasHead(editor: Editor): string {
 /**
  * El plugin de MJML compila cada bloque del lienzo por separado y sin el `<mj-head>` del correo, así que no aplicaba
  * sus `<mj-attributes>`: las secciones blancas se veían del gris del fondo y la letra era otra. Se envuelve su
- * compilador para ponerle esa cabecera (`withHead`); el correo completo, que ya la trae, se compila igual.
+ * compilador para ponerle esa cabecera (`withHead`) y el ancho del correo (`withBodyWidth`); el correo completo, que
+ * ya los trae, se compila igual.
  */
 function headInCanvas(editor: Editor, { opt }: { opt: { mjmlParser: MjmlParser } }) {
     const base = opt.mjmlParser;
-    let cached = '';
-    editor.on('update', () => {
-        cached = '';
+    let cached: { head: string; width: string } | null = null;
+    editor.on(`update ${HEAD_CHANGED}`, () => {
+        cached = null;
     });
     opt.mjmlParser = (mjml, options) => {
-        if (cached === '') cached = canvasHead(editor);
-        return base(withHead(mjml, cached), options);
+        cached ??= { head: canvasHead(editor), width: String(editor.getWrapper()?.findType('mj-body')[0]?.getAttributes().width ?? '') };
+        return base(withBodyWidth(withHead(mjml, cached.head), cached.width), options);
     };
+}
+
+/** Lo elegido y lo que lo contiene, desde la sección hasta el bloque (sin el cuerpo del correo). */
+function selectionPath(editor: Editor): Component[] {
+    const out: Component[] = [];
+    let current: Component | undefined = editor.getSelected();
+    while (current && !['mj-body', 'wrapper', 'mjml'].includes(String(current.get('type')))) {
+        out.unshift(current);
+        current = current.parent();
+    }
+    return out;
+}
+
+function sameStyle(a: DocStyle, b: DocStyle): boolean {
+    return (Object.keys(a) as (keyof DocStyle)[]).every((k) => a[k] === b[k]);
 }
 
 /** Botón de ícono de la barra del lienzo, con su nombre al pasar el mouse. */
@@ -263,6 +290,13 @@ export const EmailCanvas = forwardRef<EmailCanvasHandle, Props>(function EmailCa
     const [selected, setSelected] = useState(false);
     const [outlines, setOutlines] = useState(false);
     const [history, setHistory] = useState({ undo: false, redo: false });
+    // La ruta de lo elegido (`cid` → componente para volver a elegirlo con un clic).
+    const [path, setPath] = useState<PathItem[]>([]);
+    const pathRef = useRef(new Map<string, Component>());
+    // «Estilo del correo»: lo que muestra el panel y lo que ya tiene el correo (el punto de partida del plan).
+    const [docStyle, setDocStyle] = useState<DocStyle>(DOC_DEFAULTS);
+    const appliedRef = useRef<DocStyle>(DOC_DEFAULTS);
+    const docTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
     // «Pantalla completa» ocupa toda la ventana del navegador (no la del sistema): así los menús y las ventanas de la
     // app, que se abren fuera del editor, se siguen viendo encima.
     const [expanded, setExpanded] = useState(false);
@@ -361,11 +395,22 @@ export const EmailCanvas = forwardRef<EmailCanvasHandle, Props>(function EmailCa
                 },
             });
         });
+        /** Lee otra vez el estilo de todo el correo (al abrir, al deshacer y al volver a «Correo»). */
+        const readDoc = () => {
+            const style = readDocStyle(docSnapshot(editor).snapshot);
+            appliedRef.current = style;
+            setDocStyle(style);
+            syncCanvasDocStyle(editor);
+        };
         // Al hacer clic en un bloque del correo se abre su estilo; al soltar uno nuevo se sigue en «Bloques».
         editor.on('component:toggled', () => {
             const has = editor.getSelected() !== undefined;
             setSelected(has);
+            const chain = selectionPath(editor);
+            pathRef.current = new Map(chain.map((c) => [c.cid, c]));
+            setPath(chain.map((c) => ({ id: c.cid, label: c.getName() })));
             if (has) setTab((current) => tabOnSelect(current, { justDropped: droppedRecently(droppedAt, Date.now()) }));
+            else if (docTimer.current === undefined) readDoc();
         });
         editor.on('change:device', () => setDeviceState(deviceFromName(editor.getDevice())));
         editor.on(`run:${OUTLINE_COMMAND}`, () => setOutlines(true));
@@ -383,6 +428,7 @@ export const EmailCanvas = forwardRef<EmailCanvasHandle, Props>(function EmailCa
             // Lo de abrir la plantilla no cuenta como un cambio que se pueda deshacer.
             editor.UndoManager.clear();
             syncHistory();
+            readDoc();
         });
         editor.on('update', () => {
             if (!ready) return;
@@ -390,11 +436,42 @@ export const EmailCanvas = forwardRef<EmailCanvasHandle, Props>(function EmailCa
             clearTimeout(timer);
             timer = setTimeout(() => onChangeRef.current(compile(editor)), 500);
         });
-        editor.on('undo redo', syncHistory);
+        editor.on('undo redo', () => {
+            syncHistory();
+            // Un cambio del panel que todavía no se aplicaba ya no corresponde a lo que hay en el correo.
+            clearTimeout(docTimer.current);
+            docTimer.current = undefined;
+            // Deshacer un cambio de «Estilo del correo» vuelve atrás la cabecera, que el lienzo no vuelve a pintar solo.
+            const style = readDocStyle(docSnapshot(editor).snapshot);
+            if (!sameStyle(style, appliedRef.current)) {
+                editor.trigger(HEAD_CHANGED);
+                editor.getWrapper()?.findType('mj-body')[0]?.view?.render();
+                editor.refresh({ tools: true });
+            }
+            readDoc();
+        });
         editorRef.current = editor;
+
+        // GrapesJS guarda dónde está el lienzo en la página y solo lo vuelve a medir si se mueve la ventana; la app se
+        // desplaza dentro de un contenedor, así que el recuadro del bloque bajo el mouse salía corrido. Se vuelve a medir
+        // con cualquier desplazamiento de la página (no del lienzo, que GrapesJS ya sigue) y al cambiar de tamaño.
+        let frame = 0;
+        const remeasure = () => {
+            cancelAnimationFrame(frame);
+            frame = requestAnimationFrame(() => editor.refresh({ tools: true }));
+        };
+        document.addEventListener('scroll', remeasure, { capture: true, passive: true });
+        window.addEventListener('resize', remeasure);
+        const resizes = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(remeasure);
+        resizes?.observe(container.current);
 
         return () => {
             clearTimeout(timer);
+            clearTimeout(docTimer.current);
+            cancelAnimationFrame(frame);
+            document.removeEventListener('scroll', remeasure, { capture: true });
+            window.removeEventListener('resize', remeasure);
+            resizes?.disconnect();
             editor.destroy();
             editorRef.current = null;
         };
@@ -412,6 +489,31 @@ export const EmailCanvas = forwardRef<EmailCanvasHandle, Props>(function EmailCa
         window.addEventListener('keydown', onKey);
         return () => window.removeEventListener('keydown', onKey);
     }, [expanded]);
+
+    /** Un cambio del panel «Estilo del correo»: se ve al instante en el panel y se aplica al correo un momento después. */
+    const changeDocStyle = useCallback((next: DocStyle) => {
+        setDocStyle(next);
+        clearTimeout(docTimer.current);
+        docTimer.current = setTimeout(() => {
+            docTimer.current = undefined;
+            const editor = editorRef.current;
+            if (!editor) return;
+            const { snapshot, nodes } = docSnapshot(editor);
+            const edits = planDocStyle(snapshot, appliedRef.current, next);
+            appliedRef.current = next;
+            if (hasEdits(edits)) applyDocEdits(editor, nodes, edits, () => editor.trigger(HEAD_CHANGED));
+        }, 150);
+    }, []);
+
+    const pickInPath = useCallback((id: string) => {
+        const component = pathRef.current.get(id);
+        if (component) editorRef.current?.select(component);
+    }, []);
+
+    const pickRoot = useCallback(() => {
+        editorRef.current?.select();
+        setTab('style');
+    }, []);
 
     const changeDevice = useCallback((next: EmailDevice) => {
         setDeviceState(next);
@@ -497,6 +599,7 @@ export const EmailCanvas = forwardRef<EmailCanvasHandle, Props>(function EmailCa
                     />
                 </div>
             </div>
+            {!readOnly ? <SelectionPath items={path} onPick={pickInPath} onRoot={pickRoot} /> : null}
             <div className="igr:flex igr:min-h-0 igr:flex-1 igr:flex-col igr:md:flex-row">
                 <div className="igr-email-stage igr:relative igr:min-h-[420px] igr:min-w-0 igr:flex-1">
                     <div ref={container} className="igr:absolute igr:inset-0" />
@@ -526,7 +629,7 @@ export const EmailCanvas = forwardRef<EmailCanvasHandle, Props>(function EmailCa
                         <div ref={blocksEl} />
                     </TabsContent>
                     <TabsContent value="style" forceMount className="igr:min-h-0 igr:flex-1 igr:overflow-y-auto igr:pt-0 igr:data-[state=inactive]:hidden">
-                        {selected ? null : <PickHint>{t('templates.editor.styleEmpty')}</PickHint>}
+                        {selected ? null : <DocumentStylePanel value={docStyle} brand={brand ?? null} onChange={changeDocStyle} />}
                         <div ref={styleEl} className={selected ? undefined : 'igr:hidden'} />
                     </TabsContent>
                     <TabsContent value="settings" forceMount className="igr:min-h-0 igr:flex-1 igr:overflow-y-auto igr:pt-0 igr:data-[state=inactive]:hidden">

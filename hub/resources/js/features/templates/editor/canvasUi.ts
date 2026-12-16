@@ -58,3 +58,15 @@ export function withHead(mjml: string, head: string): string {
     if (!open) return mjml;
     return `${open[0]}<mj-head>${head}</mj-head>${mjml.slice(open[0].length)}`;
 }
+
+/**
+ * El MJML de una columna o de un texto suelto trae un `<mj-body>` sin atributos, que MJML compila a 600 px: con un
+ * correo más ancho o más angosto («Estilo del correo»), las imágenes y las columnas se medían mal en el lienzo. Le
+ * pone el ancho del correo; un `<mj-body>` que ya trae el suyo queda igual.
+ */
+export function withBodyWidth(mjml: string, width: string): string {
+    if (!/^\d{3}px$/.test(width)) return mjml;
+    const body = /<mj-body(\s[^>]*)?>/i.exec(mjml);
+    if (!body || /\swidth\s*=/i.test(body[1] ?? '')) return mjml;
+    return `${mjml.slice(0, body.index)}<mj-body width="${width}"${body[1] ?? ''}>${mjml.slice(body.index + body[0].length)}`;
+}

@@ -539,6 +539,14 @@ cupo) la caja no aparece y el constructor funciona igual.
     WhatsApp conserva el estado de Meta; un correo o un SMS queda lista solo si pasa la revisión.
   - Usar una plantilla en una campaña la copia: editar la copia no cambia la plantilla. Una de WhatsApp aprobada que
     comparten dos plantillas no se edita en Meta: el cambio se envía como una nueva.
+- **Editor de correo que funciona bien (0.63.0):**
+  - Pasar el mouse o hacer clic en el correo marca el bloque que está debajo, también después de bajar la página.
+  - Arriba del correo, la ruta de lo elegido («Correo › Sección › Columna › Texto»): cada paso elige ese bloque.
+  - **Estilo del correo** (pestaña Estilo sin nada elegido, o «Correo» en la ruta): ancho del correo (480 a 800 px),
+    fondo de afuera y del correo, letra (las seguras en todos los correos y las de Google Fonts, que Gmail y Outlook
+    cambian por su respaldo), color del texto, de lo secundario y de los enlaces, color y esquinas de los botones y
+    «Usar mi marca». Solo cambia lo que tenía el valor de antes: un bloque con su propio color lo conserva. Cada
+    cambio se deshace de una vez.
 
 ---
 
