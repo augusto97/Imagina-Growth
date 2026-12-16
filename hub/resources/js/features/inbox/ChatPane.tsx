@@ -18,7 +18,6 @@ import {
     PanelRight,
     Pause,
     Settings2,
-    SlidersHorizontal,
     Sparkles,
     Tag,
     UserCheck,
@@ -180,13 +179,14 @@ export const ChatPane = memo(function ChatPane({
 });
 
 /**
- * La cabecera del chat en una sola línea de 56 px (0.59.0): avatar (abre el perfil), nombre editable y, debajo, la
- * ventana de 24 h y el carrito en pocas palabras; a la derecha, las acciones como íconos con su nombre en un tooltip. Las
+ * La cabecera del chat en una sola línea de 56 px (0.59.0): avatar y nombre (los dos abren el perfil), el lápiz para
+ * cambiar el nombre y, debajo, la ventana de 24 h y el carrito en pocas palabras; a la derecha, las acciones como íconos
+ * con su nombre en un tooltip y, al final, el botón del perfil (también en el celular, 0.63.1). Las
  * etiquetas cortas (a quién está asignado, el estado) solo salen cuando el chat tiene ancho (consultas de contenedor:
  * el ancho del chat cambia con la barra lateral y el perfil, no con la pantalla), así nada se parte en dos renglones y
  * el nombre nunca se pierde. Debajo, una franja delgada con la relación, las etiquetas y la calidad.
  */
-function ChatHeader({ c, onBack, onTogglePanel, panelOpen, onOpenPrefs }: { c: ConversationDetail; onBack: () => void; onTogglePanel: () => void; panelOpen: boolean; onOpenPrefs: () => void }) {
+export function ChatHeader({ c, onBack, onTogglePanel, panelOpen, onOpenPrefs }: { c: ConversationDetail; onBack: () => void; onTogglePanel: () => void; panelOpen: boolean; onOpenPrefs: () => void }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const actions = useConversationActions(workspace.id, c.id);
@@ -203,7 +203,7 @@ function ChatHeader({ c, onBack, onTogglePanel, panelOpen, onOpenPrefs }: { c: C
         setSeen(joined);
         setLabels(joined);
     }
-    // Celular: la relación, las etiquetas y las notas van plegadas para dejarle la pantalla a los mensajes.
+    // Celular: la relación, las etiquetas y las notas van plegadas para dejarle la pantalla a los mensajes; se abren desde «Más».
     const [tools, setTools] = useState(false);
     const fail = (e: unknown) => toast.error(errorMessage(e, t));
     // «Llamar» (0.36.0): con las llamadas de WhatsApp de la plataforma, el permiso «Contestar llamadas» y el número del chat.
@@ -232,7 +232,10 @@ function ChatHeader({ c, onBack, onTogglePanel, panelOpen, onOpenPrefs }: { c: C
                 </button>
                 <div className="igr:group igr:min-w-[6.5rem] igr:flex-1 igr:basis-0">
                     <h2 className="igr:flex igr:min-w-0 igr:items-center igr:gap-0.5 igr:text-[14px] igr:leading-5 igr:font-semibold igr:tracking-tight">
-                        <span className="igr:truncate">{c.contact?.name ?? t('inbox.unknownContact')}</span>
+                        {/* Tocar el nombre también abre el perfil, como en WhatsApp (el botón de la derecha es el camino con teclado). */}
+                        <button type="button" onClick={onTogglePanel} tabIndex={-1} className="igr:min-w-0 igr:truncate igr:text-left igr:outline-none">
+                            {c.contact?.name ?? t('inbox.unknownContact')}
+                        </button>
                         {c.contact ? (
                             <RenameContact
                                 conversationId={c.id}
@@ -255,21 +258,12 @@ function ChatHeader({ c, onBack, onTogglePanel, panelOpen, onOpenPrefs }: { c: C
                     {canCall && c.account?.calls === true ? <CallButton conversationId={c.id} name={c.contact?.name ?? null} /> : null}
                     <AssigneeMenu c={c} onGone={onBack} />
                     <StatusMenu value={c.status} onChange={undoable.setStatus} />
-                    <ChatMoreMenu c={c} onOpenPrefs={onOpenPrefs} />
-                    <Button
-                        size="icon"
-                        variant={tools ? 'secondary' : 'ghost'}
-                        className="igr:size-8 igr:md:hidden"
-                        onClick={() => setTools((v) => !v)}
-                        aria-expanded={tools}
-                        aria-controls={`chat-tools-${c.id}`}
-                        aria-label={t('inbox.chat.tools')}
-                    >
-                        <SlidersHorizontal aria-hidden />
-                    </Button>
-                    {/* En el celular el perfil se abre tocando la foto: el botón sobra y le quita espacio al nombre. */}
+                    <ChatMoreMenu c={c} onOpenPrefs={onOpenPrefs} tools={{ shown: tools, toggle: () => setTools((v) => !v) }} />
+                    {/* El perfil siempre tiene su botón, también en el celular (0.63.1: en la 0.59.0 se quitó y el perfil quedó
+                        escondido detrás de la foto). Para no quitarle espacio al nombre, «Relación, etiquetas y notas» pasó al
+                        menú «Más» en el celular. */}
                     <Tooltip content={panelLabel} side="bottom">
-                        <Button size="icon" variant={panelOpen ? 'secondary' : 'ghost'} className="igr:size-8 igr:max-md:hidden" onClick={onTogglePanel} aria-label={panelLabel} aria-pressed={panelOpen}>
+                        <Button size="icon" variant={panelOpen ? 'secondary' : 'ghost'} className="igr:size-8" onClick={onTogglePanel} aria-label={panelLabel} aria-pressed={panelOpen}>
                             <PanelRight aria-hidden />
                         </Button>
                     </Tooltip>
@@ -315,7 +309,7 @@ function ChatHeader({ c, onBack, onTogglePanel, panelOpen, onOpenPrefs }: { c: C
  * del cliente, cómo se resolvió; queda en «Por revisar» y no se usa hasta que lo apruebes) y «Guardar como caso de
  * prueba» (0.18.0).
  */
-export function ChatMoreMenu({ c, onOpenPrefs }: { c: ConversationDetail; onOpenPrefs: () => void }) {
+export function ChatMoreMenu({ c, onOpenPrefs, tools }: { c: ConversationDetail; onOpenPrefs: () => void; tools?: { shown: boolean; toggle: () => void } }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const canManage = useCan('manageInbox');
@@ -333,6 +327,13 @@ export function ChatMoreMenu({ c, onOpenPrefs }: { c: ConversationDetail; onOpen
                     </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="igr:w-72">
+                    {tools ? (
+                        // Celular: la franja de la relación, las etiquetas y la calidad va plegada; desde la 0.63.1 se abre aquí.
+                        <DropdownMenuItem onSelect={tools.toggle} className="igr:md:hidden" aria-controls={`chat-tools-${c.id}`}>
+                            <Tag aria-hidden />
+                            {t(tools.shown ? 'inbox.chat.toolsHide' : 'inbox.chat.toolsShow')}
+                        </DropdownMenuItem>
+                    ) : null}
                     <DropdownMenuItem onSelect={remind.open}>
                         <Bell aria-hidden />
                         {t('inbox.later.remind')}

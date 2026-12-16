@@ -1,5 +1,17 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-16 — Versión 0.63.1: el perfil del contacto otra vez a la vista en el celular
+
+Se instala con el botón de actualizar. Sin migraciones; el plugin y el contrato de eventos no cambian.
+
+- **Arreglado:** en el chat del celular no había cómo abrir el perfil del contacto (la barra de la derecha). En la
+  0.59.0 el botón se escondió para darle espacio al nombre y el perfil quedó detrás de la foto, sin ninguna pista.
+  El botón vuelve al final de la cabecera en cualquier pantalla y la foto y el nombre también abren el perfil, como en
+  WhatsApp (`docs/modulos.md` M11).
+- **«Relación, etiquetas y notas» en «Más»:** en el celular, la franja con la relación, las etiquetas y la calidad del
+  chat se abre desde el menú «Más» del chat («Ver…» y «Ocultar…»). Así el nombre conserva su espacio. En pantallas
+  grandes la franja sigue siempre a la vista.
+
 ## 2026-12-16 — Versión 0.63.0: editor de correo que funciona bien y correo creado con IA
 
 Se instala con el botón de actualizar. Sin migraciones; el plugin y el contrato de eventos no cambian.
