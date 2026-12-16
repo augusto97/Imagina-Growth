@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { VerticalProfile } from '@/features/verticals/types';
-import { DEFAULT_HOURS, businessTypeEdit, hoursFromSettings, verticalsFor } from './logic';
+import { DEFAULT_HOURS, businessTypeEdit, footerLine, hoursFromSettings, settingsSections, verticalsFor } from './logic';
 
 const profile = (key: VerticalProfile['key'], business_type: VerticalProfile['business_type']) => ({ key, business_type }) as VerticalProfile;
 
@@ -36,5 +36,17 @@ describe('«A qué te dedicas» (0.59.0)', () => {
         expect(businessTypeEdit({ type: 'store', vertical: 'store' }, { ...suggested, confirmed: true })).toEqual({ canSave: false, showChanges: false });
         expect(businessTypeEdit({ type: 'services', vertical: null }, suggested).canSave).toBe(false);
         expect(businessTypeEdit({ type: 'store', vertical: 'store' }, undefined)).toEqual({ canSave: false, showChanges: false });
+    });
+});
+
+describe('índice y pie de Tu negocio (0.61.0)', () => {
+    it('lista las secciones que la persona puede ver, con cerrar el negocio al final solo para el dueño', () => {
+        expect(settingsSections({ seeBrand: true, close: true })).toEqual(['tipo', 'datos', 'horario', 'marca', 'contacto', 'cerrar']);
+        expect(settingsSections({ seeBrand: false, close: false })).toEqual(['tipo', 'datos', 'horario', 'marca']);
+    });
+
+    it('arma el pie de los correos como la biblioteca: nombre, dirección y contacto, sin separadores de más', () => {
+        expect(footerLine({ name: '', address: 'Calle 10 # 20-30', contact: 'hola@cafe.co' }, 'Café Luna')).toEqual({ name: 'Café Luna', line: 'Café Luna · Calle 10 # 20-30 · hola@cafe.co' });
+        expect(footerLine({ name: 'Luna', address: ' ', contact: '' }, 'Café Luna')).toEqual({ name: 'Luna', line: 'Luna' });
     });
 });

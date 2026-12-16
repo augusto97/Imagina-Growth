@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQueryClient } from '@tanstack/react-query';
-import { Briefcase, Building2, Clock, Palette, Sparkles, Store } from 'lucide-react';
+import { Briefcase, Building2, Clock, DoorClosed, Paintbrush, Palette, Sparkles, Store } from 'lucide-react';
 import { type ReactNode, type SyntheticEvent, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
@@ -12,6 +12,7 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { IconTile, type IconTone } from '@/components/ui/icon-tile';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { SettingsNav, useScrollToHash } from '@/components/ui/settings';
 import { ErrorState, FieldError, PageHeader } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
 import { WorkspaceFields, type WorkspaceFormValues } from '@/features/onboarding/WorkspaceFields';
@@ -28,7 +29,7 @@ import { toast } from '@/stores/toast';
 import { BrandKitCard } from './BrandKitCard';
 import { CloseBusinessCard } from './CloseBusiness';
 import { HoursEditor } from './HoursEditor';
-import { businessTypeEdit, verticalsFor } from './logic';
+import { businessTypeEdit, footerLine, settingsSections, type SettingsSectionId, verticalsFor } from './logic';
 import { useHoursForm } from './useHoursForm';
 
 /**
@@ -39,36 +40,67 @@ import { useHoursForm } from './useHoursForm';
  */
 export function WorkspaceSettingsPage() {
     const { t } = useTranslation();
+    const { workspace } = useWorkspace();
     const canManage = useCan('manageWorkspace');
+    const canSee = useCan('viewDashboards');
+    useScrollToHash();
+    const sections = settingsSections({ seeBrand: canSee, close: workspace.abilities.includes('deleteWorkspace') });
+    const nav = sections.map((id) => ({ id, label: t(`business.nav.${id}`), icon: SECTION_ICONS[id], danger: id === 'cerrar' }));
     return (
         <>
             <PageHeader title={t('settings.title')} description={t('business.description')} />
             {!canManage ? <Callout tone="neutral" className="igr:mb-5" title={t('settings.readOnly')} /> : null}
-            {/* En pantallas anchas, los datos y el horario lado a lado: sin una columna angosta con un hueco a la derecha. */}
-            <div className="igr:grid igr:items-start igr:gap-6 igr:2xl:grid-cols-2">
-                <div className="igr:2xl:col-span-2">
-                    <BusinessTypeCard />
-                </div>
-                <DetailsCard />
-                <HoursCard />
-                <div className="igr:2xl:col-span-2">
-                    <BrandKitCard />
-                </div>
-                <div className="igr:2xl:col-span-2">
-                    <BrandCard />
-                </div>
-                {/* 0.34.0 (A14): solo el dueño; al final, lejos de lo que se cambia a diario. */}
-                <div className="igr:2xl:col-span-2">
-                    <CloseBusinessCard />
+            {/* Como Linear y Vercel: el índice de secciones a la izquierda (sigue el scroll) y cada bloque con su propio «Guardar». */}
+            <div className="igr:grid igr:items-start igr:gap-8 igr:xl:grid-cols-[12.5rem_minmax(0,1fr)]">
+                <SettingsNav label={t('business.nav.label')} items={nav} className="igr:max-xl:hidden" />
+                <div className="igr:min-w-0 igr:space-y-6">
+                    <section id="tipo" className="igr:scroll-mt-6">
+                        <BusinessTypeCard />
+                    </section>
+                    {/* En pantallas muy anchas, los datos y el horario lado a lado. */}
+                    <div className="igr:grid igr:items-start igr:gap-6 igr:2xl:grid-cols-2">
+                        <section id="datos" className="igr:scroll-mt-6">
+                            <DetailsCard />
+                        </section>
+                        <section id="horario" className="igr:scroll-mt-6">
+                            <HoursCard />
+                        </section>
+                    </div>
+                    <section id="marca" className="igr:scroll-mt-6">
+                        <BrandKitCard />
+                    </section>
+                    {canSee ? (
+                        <section id="contacto" className="igr:scroll-mt-6">
+                            <BrandCard />
+                        </section>
+                    ) : null}
+                    {/* 0.34.0 (A14): solo el dueño; al final, lejos de lo que se cambia a diario, como zona de peligro. */}
+                    {sections.includes('cerrar') ? (
+                        <section id="cerrar" aria-labelledby="zona-peligro" className="igr:scroll-mt-6 igr:pt-2">
+                            <h2 id="zona-peligro" className="igr:mb-3 igr:text-caption igr:font-semibold igr:tracking-wide igr:text-destructive igr:uppercase">
+                                {t('business.close.zone')}
+                            </h2>
+                            <CloseBusinessCard />
+                        </section>
+                    ) : null}
                 </div>
             </div>
         </>
     );
 }
 
-function Block({ icon, tone, title, description, children, footer, id }: { icon: typeof Store; tone: IconTone; title: ReactNode; description: ReactNode; children: ReactNode; footer?: ReactNode; id?: string }) {
+const SECTION_ICONS: Record<SettingsSectionId, typeof Store> = {
+    tipo: Briefcase,
+    datos: Building2,
+    horario: Clock,
+    marca: Paintbrush,
+    contacto: Palette,
+    cerrar: DoorClosed,
+};
+
+function Block({ icon, tone, title, description, children, footer }: { icon: typeof Store; tone: IconTone; title: ReactNode; description: ReactNode; children: ReactNode; footer?: ReactNode }) {
     return (
-        <Card id={id} className="igr:scroll-mt-6">
+        <Card>
             <CardHeader className="igr:flex-row igr:items-start igr:gap-3">
                 <IconTile icon={icon} tone={tone} />
                 <div className="igr:min-w-0">
@@ -304,7 +336,6 @@ function HoursCard() {
     return (
         <form onSubmit={submit}>
             <Block
-                id="horario"
                 icon={Clock}
                 tone="sky"
                 title={t('business.hours.title')}
@@ -373,39 +404,62 @@ function BrandCard() {
                 ) : profile.isPending ? (
                     <Skeleton className="igr:h-40" />
                 ) : (
-                    <fieldset disabled={!canManage} className="igr:grid igr:gap-4 igr:sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-                        <div className="igr:space-y-1.5">
-                            <Label htmlFor="brand-name">{t('business.brand.name')}</Label>
-                            <Input id="brand-name" placeholder={workspace.name} value={field('name')} onChange={(e) => set('name', e.target.value)} />
-                            <FieldError message={errors.name} />
-                        </div>
-                        <div className="igr:space-y-1.5">
-                            <Label htmlFor="brand-logo">{t('business.brand.logo')}</Label>
-                            <div className="igr:flex igr:items-center igr:gap-2">
-                                {field('logo_url') !== '' ? <img src={field('logo_url')} alt="" className="igr:size-9 igr:shrink-0 igr:rounded-md igr:border igr:object-contain" /> : null}
-                                <Input id="brand-logo" type="url" placeholder="https://" value={field('logo_url')} onChange={(e) => set('logo_url', e.target.value)} />
+                    <div className="igr:grid igr:gap-6 igr:lg:grid-cols-[minmax(0,1fr)_20rem]">
+                        <fieldset disabled={!canManage} className="igr:grid igr:content-start igr:gap-4 igr:sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+                            <div className="igr:space-y-1.5">
+                                <Label htmlFor="brand-name">{t('business.brand.name')}</Label>
+                                <Input id="brand-name" placeholder={workspace.name} value={field('name')} onChange={(e) => set('name', e.target.value)} />
+                                <FieldError message={errors.name} />
                             </div>
-                            <FieldError message={errors.logo_url} />
-                        </div>
-                        <div className="igr:space-y-1.5 igr:sm:col-span-2">
-                            <Label htmlFor="brand-address">{t('business.brand.address')}</Label>
-                            <Input id="brand-address" placeholder={t('business.brand.addressPlaceholder')} value={field('address')} onChange={(e) => set('address', e.target.value)} />
-                            <FieldError message={errors.address} />
-                        </div>
-                        <div className="igr:space-y-1.5">
-                            <Label htmlFor="brand-contact">{t('business.brand.contact')}</Label>
-                            <Input id="brand-contact" placeholder={t('business.brand.contactPlaceholder')} value={field('contact')} onChange={(e) => set('contact', e.target.value)} />
-                            <FieldError message={errors.contact} />
-                        </div>
-                        <div className="igr:space-y-1.5">
-                            <Label htmlFor="brand-whatsapp">{t('business.brand.whatsapp')}</Label>
-                            <Input id="brand-whatsapp" inputMode="tel" placeholder={t('business.brand.whatsappPlaceholder')} value={field('whatsapp')} onChange={(e) => set('whatsapp', e.target.value)} />
-                            <FieldError message={errors.whatsapp} />
-                        </div>
-                        <p className="igr:text-xs igr:text-muted-foreground igr:sm:col-span-2">{t('business.brand.help')}</p>
-                    </fieldset>
+                            <div className="igr:space-y-1.5">
+                                <Label htmlFor="brand-logo">{t('business.brand.logo')}</Label>
+                                <div className="igr:flex igr:items-center igr:gap-2">
+                                    {field('logo_url') !== '' ? <img src={field('logo_url')} alt="" className="igr:size-9 igr:shrink-0 igr:rounded-md igr:border igr:object-contain" /> : null}
+                                    <Input id="brand-logo" type="url" placeholder="https://" value={field('logo_url')} onChange={(e) => set('logo_url', e.target.value)} />
+                                </div>
+                                <FieldError message={errors.logo_url} />
+                            </div>
+                            <div className="igr:space-y-1.5 igr:sm:col-span-2">
+                                <Label htmlFor="brand-address">{t('business.brand.address')}</Label>
+                                <Input id="brand-address" placeholder={t('business.brand.addressPlaceholder')} value={field('address')} onChange={(e) => set('address', e.target.value)} />
+                                <FieldError message={errors.address} />
+                            </div>
+                            <div className="igr:space-y-1.5">
+                                <Label htmlFor="brand-contact">{t('business.brand.contact')}</Label>
+                                <Input id="brand-contact" placeholder={t('business.brand.contactPlaceholder')} value={field('contact')} onChange={(e) => set('contact', e.target.value)} />
+                                <FieldError message={errors.contact} />
+                            </div>
+                            <div className="igr:space-y-1.5">
+                                <Label htmlFor="brand-whatsapp">{t('business.brand.whatsapp')}</Label>
+                                <Input id="brand-whatsapp" inputMode="tel" placeholder={t('business.brand.whatsappPlaceholder')} value={field('whatsapp')} onChange={(e) => set('whatsapp', e.target.value)} />
+                                <FieldError message={errors.whatsapp} />
+                            </div>
+                            <p className="igr:text-xs igr:text-muted-foreground igr:sm:col-span-2">{t('business.brand.help')}</p>
+                        </fieldset>
+                        <FooterPreview name={field('name')} address={field('address')} contact={field('contact')} />
+                    </div>
                 )}
             </Block>
         </form>
+    );
+}
+
+/** Así queda el pie legal de los correos de la biblioteca con lo que escribes (mismo orden y separadores que `build.mjs`). */
+function FooterPreview({ name, address, contact }: { name: string; address: string; contact: string }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const footer = footerLine({ name, address, contact }, workspace.name);
+    return (
+        <figure className="igr:self-start igr:rounded-xl igr:bg-muted/60 igr:p-3">
+            <figcaption className="igr:mb-2 igr:px-1 igr:text-caption igr:font-medium igr:text-muted-foreground">{t('business.brand.previewTitle')}</figcaption>
+            <div className="igr:rounded-lg igr:bg-white igr:px-4 igr:py-5 igr:text-center igr:text-[12px] igr:leading-[18px] igr:text-[#6b7280] igr:shadow-xs">
+                <p>{t('business.brand.previewWhy', { name: footer.name })}</p>
+                <p>{footer.line}</p>
+                <p>
+                    <span className="igr:underline">{t('business.brand.previewPrefs')}</span> · <span className="igr:underline">{t('business.brand.previewUnsubscribe')}</span>
+                </p>
+            </div>
+            {address.trim() === '' && contact.trim() === '' ? <p className="igr:mt-2 igr:px-1 igr:text-caption igr:text-warning">{t('business.brand.previewMissing')}</p> : null}
+        </figure>
     );
 }

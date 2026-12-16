@@ -27,3 +27,20 @@ export function verticalsFor(profiles: readonly VerticalProfile[], type: Busines
     if (type === 'both') return [...profiles];
     return profiles.filter((p) => (type === 'store' ? p.business_type === 'store' : p.business_type !== 'store'));
 }
+
+/** Las secciones de Tu negocio, en orden, para el índice de la izquierda (0.61.0): la marca y contacto solo si la ve, cerrar el negocio solo el dueño. */
+export type SettingsSectionId = 'tipo' | 'datos' | 'horario' | 'marca' | 'contacto' | 'cerrar';
+
+export function settingsSections(can: { seeBrand: boolean; close: boolean }): SettingsSectionId[] {
+    const out: SettingsSectionId[] = ['tipo', 'datos', 'horario', 'marca'];
+    if (can.seeBrand) out.push('contacto');
+    if (can.close) out.push('cerrar');
+    return out;
+}
+
+/** Cómo se ve el pie legal de los correos de la biblioteca (`Library/build.mjs`): el nombre, la dirección y el contacto con «·». */
+export function footerLine(profile: { name?: string; address?: string; contact?: string }, fallbackName: string): { name: string; line: string } {
+    const name = (profile.name ?? '').trim() || fallbackName;
+    const parts = [name, (profile.address ?? '').trim(), (profile.contact ?? '').trim()].filter((x) => x !== '');
+    return { name, line: parts.join(' · ') };
+}

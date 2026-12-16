@@ -3,13 +3,22 @@
         "description": "Lo que la plataforma sabe de tu negocio: a qué te dedicas, dónde estás, cuándo atiendes y cómo se ve tu marca.",
         "type": {
             "title": "A qué te dedicas",
-            "description": "Con esto la plataforma te habla con tus palabras, te recomienda lo que sirve a negocios como el tuyo y oculta lo que no aplica.",
+            "description": "Cambia las palabras que ves, lo que te recomendamos y lo que aparece en el menú.",
             "kind": "Tipo de negocio",
             "vertical": "Tu actividad",
             "kinds": {
-                "store": { "title": "Tienda online", "help": "Vendes productos en tu web (WooCommerce)." },
-                "services": { "title": "Servicios", "help": "Consigues clientes por formularios, WhatsApp o citas." },
-                "both": { "title": "Tienda y servicios", "help": "Vendes productos y además prestas servicios." }
+                "store": {
+                    "title": "Tienda online",
+                    "help": "Vendes productos en tu web (WooCommerce)."
+                },
+                "services": {
+                    "title": "Servicios",
+                    "help": "Consigues clientes por formularios, WhatsApp o citas."
+                },
+                "both": {
+                    "title": "Tienda y servicios",
+                    "help": "Vendes productos y además prestas servicios."
+                }
             },
             "changes": {
                 "title": "Esto cambia al guardar",
@@ -31,7 +40,7 @@
         },
         "hours": {
             "title": "Horario de atención",
-            "description": "El único horario de tu negocio, día por día. Lo usan tu equipo y el agente con IA (cuándo atiende solo), la bienvenida y la ausencia automáticas, «Mientras dormías» en el Inicio y el saludo del botón de WhatsApp.",
+            "description": "Lo usan tu equipo, el agente con IA, la bienvenida y la ausencia automáticas y el botón de WhatsApp.",
             "notSet": "Todavía no lo has definido: por ahora se usa lunes a viernes de 8:00 a 18:00 y los festivos cerrado.",
             "openOn": "Abre el {{day}}",
             "startOn": "Hora en que abre el {{day}}",
@@ -44,8 +53,24 @@
             "closedHolidays": "Cerrado en festivos",
             "closedHolidaysHelp": "Los festivos de tu país cuentan como día cerrado: la ausencia automática dice cuándo vuelves y el agente atiende si lo pusiste a atender fuera de tu horario.",
             "uses": "En la hora de tu negocio ({{timezone}}). Los mensajes de marketing además respetan el horario legal de cada país: tu horario nunca lo amplía.",
-            "short": { "1": "Lun", "2": "Mar", "3": "Mié", "4": "Jue", "5": "Vie", "6": "Sáb", "7": "Dom" },
-            "long": { "1": "lunes", "2": "martes", "3": "miércoles", "4": "jueves", "5": "viernes", "6": "sábado", "7": "domingo" },
+            "short": {
+                "1": "Lun",
+                "2": "Mar",
+                "3": "Mié",
+                "4": "Jue",
+                "5": "Vie",
+                "6": "Sáb",
+                "7": "Dom"
+            },
+            "long": {
+                "1": "lunes",
+                "2": "martes",
+                "3": "miércoles",
+                "4": "jueves",
+                "5": "viernes",
+                "6": "sábado",
+                "7": "domingo"
+            },
             "words": {
                 "everyDay": "todos los días",
                 "range": "{{from}} a {{to}}",
@@ -71,7 +96,12 @@
             "whatsappPlaceholder": "+57 300 123 4567",
             "help": "Si dejas el nombre vacío, se usa el nombre del negocio. Si subiste un logo arriba, se usa ese; la dirección debe ser una imagen en https.",
             "save": "Guardar tu marca",
-            "saved": "Tu marca quedó guardada"
+            "saved": "Tu marca quedó guardada",
+            "previewTitle": "Así se ve el pie de tus correos",
+            "previewWhy": "Recibes este correo porque aceptaste recibir novedades de {{name}}.",
+            "previewPrefs": "Preferencias",
+            "previewUnsubscribe": "Darte de baja",
+            "previewMissing": "Falta la dirección o un contacto: la ley pide uno en el pie."
         },
         "kit": {
             "title": "Tu logo y tus colores",
@@ -109,7 +139,8 @@
             "saveColor": "Guardar el color",
             "colorSaved": "Tu color quedó guardado",
             "uses": "Lo que ya guardaste en un popup, el chat o un correo no cambia: el kit se usa en lo nuevo.",
-            "detect": "Volver a leer de mi web"
+            "detect": "Volver a leer de mi web",
+            "sampleButtonServices": "Agendar una cita"
         },
         "close": {
             "title": "Cerrar este negocio",
@@ -122,7 +153,17 @@
             "confirmDescription": "Se detiene todo lo automático y tu equipo deja de entrar. Puedes volver a abrirlo durante 30 días; a los 60 se borra todo.",
             "typeName": "Escribe «{{name}}» para confirmar",
             "confirm": "Cerrar el negocio",
-            "done": "Cerraste el negocio"
+            "done": "Cerraste el negocio",
+            "zone": "Zona de peligro"
+        },
+        "nav": {
+            "label": "Secciones de Tu negocio",
+            "tipo": "A qué te dedicas",
+            "datos": "Datos del negocio",
+            "horario": "Horario",
+            "marca": "Logo y colores",
+            "contacto": "Marca y contacto",
+            "cerrar": "Cerrar el negocio"
         }
     }
 }
