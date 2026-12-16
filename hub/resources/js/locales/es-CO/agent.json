@@ -207,7 +207,32 @@
                 "callback": "pide que lo contacten",
                 "other": "algo que debes ver"
             },
-            "notifiedBody": "En un chat real te llega el aviso con el resumen y la IA sigue atendiendo."
+            "notifiedBody": "En un chat real te llega el aviso con el resumen y la IA sigue atendiendo.",
+            "inspector": {
+                "title": "Qué hizo el agente",
+                "lastHelp": "En su última respuesta de esta prueba.",
+                "checksTitle": "Antes de cada respuesta",
+                "checks": {
+                    "knowledge": {
+                        "title": "Lee lo que sabe",
+                        "body": "La ficha de tu negocio y, si hace falta, tu biblioteca."
+                    },
+                    "rules": {
+                        "title": "Sigue tus reglas",
+                        "body": "Tus instrucciones y el procedimiento que toca en cada situación."
+                    },
+                    "numbers": {
+                        "title": "Revisa sus cifras",
+                        "body": "Cada precio o dato que da debe estar en lo que sabe; si no, no lo envía."
+                    },
+                    "team": {
+                        "title": "Sabe cuándo pasar el chat",
+                        "body": "Si hace falta una persona, le pasa la conversación a tu equipo con un resumen."
+                    }
+                },
+                "facts": "Detalles de la respuesta",
+                "noTools": "No consultó nada más: respondió con la ficha, tus reglas y tus instrucciones."
+            }
         },
         "settings": {
             "generalTitle": "Agente",
