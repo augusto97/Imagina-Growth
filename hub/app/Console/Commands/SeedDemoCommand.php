@@ -12,6 +12,7 @@ use App\Domain\Contacts\Jobs\RecalculateContactStats;
 use App\Domain\Intelligence\Insights\InsightEngine;
 use App\Domain\Intelligence\Rfm\RfmCalculator;
 use App\Domain\Onboarding\Support\Verticals;
+use App\Domain\Segments\Actions\ComputeSegmentsQuietly;
 use App\Domain\Sites\Actions\UpdateBackfillState;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Sites\Queries\ReconciliationQuery;
@@ -160,6 +161,7 @@ final class SeedDemoCommand extends Command
             app(RfmCalculator::class)->run($workspace);
             app(InsightEngine::class)->run($workspace);
             $this->info(sprintf('Sesiones, KPI diarios, RFM y hallazgos listos en %.1f s.', microtime(true) - $started));
+            $this->computeGroups($workspace);
 
             $result = $reconciliation->handle($site->fresh() ?? $site);
             $this->table(['Estado', 'WooCommerce', 'Hub', 'Total WC', 'Total hub', 'OK'], array_map(fn ($r) => [
@@ -173,6 +175,23 @@ final class SeedDemoCommand extends Command
 
             return $this->validation($workspace, 'store');
         });
+    }
+
+    /**
+     * Los grupos de clientes, calculados aquí con los datos ya cargados (0.61.0): la demo no tiene quién atienda la cola,
+     * y los que encoló la biblioteca al crear el negocio se calculaban antes de los datos (o nunca), así que se quedaban
+     * en «Calculando…».
+     */
+    private function computeGroups(Workspace $workspace): void
+    {
+        $started = microtime(true);
+        $result = app(ComputeSegmentsQuietly::class)->now($workspace);
+        if ($result['computed'] + $result['failed'] > 0) {
+            $this->info(sprintf('%d grupos de clientes calculados en %.1f s.', $result['computed'], microtime(true) - $started));
+        }
+        if ($result['failed'] > 0) {
+            $this->warn(sprintf('%d grupos no se pudieron calcular: se calculan esta noche.', $result['failed']));
+        }
     }
 
     /** La demo de agencia (DemoAgencySeeder): la cuenta, su negocio y tres clientes, sin duplicar al repetirse. */
@@ -208,6 +227,9 @@ final class SeedDemoCommand extends Command
         }
         $this->info(sprintf('«%s» (%s): %d contactos, %d leads, %d citas, %d cotizaciones y %d conversaciones en %.1f s.', $result['workspace']->name, $result['workspace']->publicId(),
             $result['contacts'], $result['leads'], $result['appointments'], $result['quotes'], $result['conversations'], microtime(true) - $started));
+        if ($result['created']) {
+            $this->computeGroups($result['workspace']);
+        }
 
         return $this->validation($result['workspace'], 'services');
     }

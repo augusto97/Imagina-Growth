@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Segments\Http;
 
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\Segments\Actions\ComputeSegmentsQuietly;
 use App\Domain\Segments\Actions\CreateStaticSegment;
 use App\Domain\Segments\Actions\SaveSegment;
 use App\Domain\Segments\Compiler\SegmentTimeout;
@@ -35,21 +36,26 @@ final class SegmentController
 {
     public function __construct(private readonly CurrentWorkspace $current) {}
 
-    /** GET segments */
-    public function index(): JsonResponse
+    /**
+     * GET segments. Los grupos que nunca se calcularon vuelven a la cola (0.61.0): si su primer cálculo se perdió, la
+     * lista no se queda en «Calculando…» para siempre (la SPA la vuelve a pedir mientras haya alguno pendiente).
+     */
+    public function index(ComputeSegmentsQuietly $compute): JsonResponse
     {
         Gate::authorize('ws.viewAllContacts');
         $segments = Segment::query()->orderByDesc('is_system')->orderBy('folder')->orderBy('name')->get();
+        $compute->resume($this->current->id(), $segments);
         $trends = SegmentTrends::forWorkspace($this->current->id());
 
         return response()->json(['data' => $segments->map(fn (Segment $s) => SegmentPresenter::make($s, trend: $trends[$s->id] ?? null))->values()]);
     }
 
-    /** GET segments/{segment} */
-    public function show(string $segment): JsonResponse
+    /** GET segments/{segment} (como la lista, retoma el primer cálculo si se perdió) */
+    public function show(string $segment, ComputeSegmentsQuietly $compute): JsonResponse
     {
         Gate::authorize('ws.viewAllContacts');
         $model = $this->find($segment);
+        $compute->resume($this->current->id(), collect([$model]));
 
         return response()->json(SegmentPresenter::make($model, withDefinition: true, trend: SegmentTrends::forWorkspace($this->current->id(), [$model->id])[$model->id] ?? null));
     }

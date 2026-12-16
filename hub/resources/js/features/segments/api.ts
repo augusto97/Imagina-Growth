@@ -2,6 +2,7 @@ import { keepPreviousData, queryOptions, useMutation, useQuery, useQueryClient }
 import { wsPath } from '@/api/queries';
 import type { Paginated } from '@/api/types';
 import { api, apiRequest } from '@/lib/api';
+import { pollInterval } from './computing';
 import type { Group, LibraryResponse, PickerItem, Preview, SegmentContact, SegmentDetail, SegmentOptions, SegmentSummary } from './types';
 
 export const segmentKeys = {
@@ -20,8 +21,12 @@ export function segmentsQuery(ws: string) {
     return queryOptions({ queryKey: segmentKeys.all(ws), queryFn: async ({ signal }) => (await api.get<{ data: SegmentSummary[] }>(base(ws), signal)).data });
 }
 
-export function useSegments(ws: string) {
-    return useQuery(segmentsQuery(ws));
+/**
+ * La lista de grupos. Mientras alguno se calcula por primera vez se vuelve a pedir sola (0.61.0): antes se quedaba en
+ * «Calculando…» hasta recargar la página aunque el cálculo ya hubiera terminado.
+ */
+export function useSegments(ws: string, options: { enabled?: boolean } = {}) {
+    return useQuery({ ...segmentsQuery(ws), enabled: options.enabled ?? true, refetchInterval: (query) => pollInterval(query.state.data, Date.now()) });
 }
 
 /**
@@ -57,8 +62,8 @@ export function useSegment(ws: string, id: string | undefined) {
         queryKey: segmentKeys.one(ws, id ?? ''),
         queryFn: ({ signal }) => api.get<SegmentDetail>(`${base(ws)}/${encodeURIComponent(id ?? '')}`, signal),
         enabled: id !== undefined,
-        // Mientras el primer cálculo está pendiente, se refresca solo.
-        refetchInterval: (query) => (query.state.data && query.state.data.kind === 'dynamic' && query.state.data.last_computed_at === null ? 3000 : false),
+        // Mientras el primer cálculo está pendiente, se refresca solo (rápido al principio y después cada 30 s).
+        refetchInterval: (query) => pollInterval(query.state.data ? [query.state.data] : [], Date.now()),
     });
 }
 
