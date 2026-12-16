@@ -1,9 +1,9 @@
-import { ArrowRight, Bell, CalendarDays, Camera, CircleCheck, CreditCard, Globe, Mail, MessageCircle, MessagesSquare, QrCode, Smartphone, Truck, type LucideIcon } from 'lucide-react';
+import { ArrowRight, CalendarDays, Camera, Check, ChevronRight, CreditCard, Globe, Mail, MessageCircle, MessagesSquare, QrCode, Smartphone, Sparkles, Truck, type LucideIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 import { useSites } from '@/api/queries';
-import { StatusDot } from '@/components/ui/badge';
+import { Badge, StatusDot } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { IconTile, type IconTone } from '@/components/ui/icon-tile';
@@ -174,7 +174,6 @@ export function ConnectionsPage() {
     const summary = summarize(statuses, essentials);
     const loading = channels.isPending || list.isPending;
     const next = loading ? null : nextStep(statuses, essentials);
-    const helpList = essentials.map((k) => t(`connections.hub.summary.helpList.${k}`));
 
     return (
         <div>
@@ -189,55 +188,29 @@ export function ConnectionsPage() {
                     }}
                 />
             ) : null}
-            {/* El resumen en una tarjeta baja (0.59.0): cuántas esenciales funcionan y, en la misma, el paso siguiente. */}
-            <Card className="igr:mb-8 igr:p-4">
-                <div className="igr:flex igr:items-center igr:gap-3">
-                    <IconTile icon={summary.on === summary.total ? CircleCheck : Bell} tone={summary.on === summary.total ? 'emerald' : 'brand'} />
-                    <div className="igr:min-w-0 igr:flex-1">
-                        {loading ? (
-                            <Skeleton className="igr:h-5 igr:w-full igr:max-w-64" />
-                        ) : (
-                            <p className="igr:text-support igr:font-semibold">{summary.on === summary.total ? t('connections.hub.summary.allSet') : t('connections.hub.summary.progress', { on: summary.on, total: summary.total })}</p>
-                        )}
-                        <p className="igr:truncate igr:text-caption igr:text-muted-foreground">
-                            {t('connections.hub.summary.help', { list: new Intl.ListFormat(workspace.locale, { type: 'conjunction' }).format(helpList) })}
-                        </p>
-                    </div>
-                    <div className="igr:hidden igr:w-40 igr:shrink-0 igr:sm:block">
-                        <Progress value={loading ? 0 : summary.on / Math.max(1, summary.total)} tone={summary.on === summary.total ? 'success' : 'brand'} label={t('connections.hub.summary.label')} />
-                    </div>
-                </div>
-                {next ? (
-                    <div className="igr:mt-3 igr:flex igr:items-center igr:gap-3 igr:border-t igr:pt-3">
-                        <p className="igr:min-w-0 igr:flex-1 igr:text-support">
-                            <span className="igr:font-semibold">{t('connections.hub.next.title', { what: t(`connections.hub.next.${next.action}.${next.card}`) })}</span>
-                            <span className="igr:text-muted-foreground igr:max-sm:block">
-                                <span className="igr:max-sm:hidden"> · </span>
-                                {t(`connections.hub.next.why.${next.card}`)}
-                            </span>
-                        </p>
-                        <Button size="sm" className="igr:shrink-0" variant={next.action === 'fix' ? 'outline' : 'default'} onClick={() => setCard(next.card)}>
-                            {t(`connections.hub.next.button.${next.action}`)}
-                            <ArrowRight />
-                        </Button>
-                    </div>
-                ) : null}
-            </Card>
-            {canManageApi ? <EcosystemBand className="igr:-mt-4 igr:mb-8" /> : null}
-            <div className="igr:space-y-8">
+            {/* 0.61.0: lo esencial como mosaicos con su estado (se abren con un clic) y, en la misma tarjeta, el paso siguiente. */}
+            <EssentialsCard essentials={essentials} statuses={statuses} summary={summary} loading={loading} next={next} onOpen={setCard} />
+            {canManageApi ? <EcosystemBand className="igr:mb-8" /> : null}
+            {/* Cada grupo como en los ajustes de Linear o Vercel: el nombre y para qué sirve a la izquierda, y las conexiones
+                en filas (nombre, estado completo y la acción) a la derecha; en pantallas angostas, uno debajo del otro. */}
+            <div className="igr:space-y-6 igr:xl:space-y-8">
                 {groups.map((group) => (
-                    <section key={group.key} aria-labelledby={`grupo-${group.key}`}>
-                        <div className="igr:mb-3">
-                            <h2 id={`grupo-${group.key}`} className="igr:text-section igr:font-semibold igr:tracking-tight">
+                    <section key={group.key} aria-labelledby={`grupo-${group.key}`} className="igr:grid igr:gap-3 igr:xl:grid-cols-[15rem_minmax(0,1fr)] igr:xl:gap-8">
+                        <div className="igr:min-w-0 igr:xl:pt-3">
+                            <h2 id={`grupo-${group.key}`} className="igr:text-body igr:font-semibold igr:tracking-tight">
                                 {t(`connections.hub.groups.${group.key}.title`)}
                             </h2>
-                            <p className="igr:text-support igr:text-muted-foreground">{t(`connections.hub.groups.${group.key}.description${group.key === 'web' && services ? 'Services' : ''}`, { defaultValue: t(`connections.hub.groups.${group.key}.description`) })}</p>
+                            <p className="igr:mt-0.5 igr:text-caption igr:text-muted-foreground igr:text-pretty">
+                                {t(`connections.hub.groups.${group.key}.description${group.key === 'web' && services ? 'Services' : ''}`, { defaultValue: t(`connections.hub.groups.${group.key}.description`) })}
+                            </p>
                         </div>
-                        <div className="igr:grid igr:gap-3 igr:md:grid-cols-2 igr:xl:grid-cols-3">
-                            {group.cards.map((key) => (
-                                <ConnectionCard key={key} cardKey={key} status={statuses[key]} essential={essentials.includes(key)} onOpen={() => setCard(key)} />
-                            ))}
-                        </div>
+                        <Card className="igr:overflow-hidden igr:p-0">
+                            <ul className="igr:divide-y igr:divide-border/70">
+                                {group.cards.map((key) => (
+                                    <ConnectionRow key={key} cardKey={key} status={statuses[key]} essential={essentials.includes(key)} onOpen={() => setCard(key)} />
+                                ))}
+                            </ul>
+                        </Card>
                     </section>
                 ))}
             </div>
@@ -304,16 +277,38 @@ function CardMark({ cardKey }: { cardKey: CardKey }) {
     return icon ? <IconTile icon={icon.icon} tone={icon.tone} /> : null;
 }
 
-/** El estado en palabras, con un punto de color (nunca el color solo) y, si hay, el dato que lo identifica (el número, el dominio). */
-function StatusLine({ status, detail }: { status: CardStatus | undefined; detail?: string | null }) {
+/**
+ * El estado en palabras, con un punto de color (nunca el color solo) y, si hay, el dato que lo identifica (el número, el
+ * dominio). `wrap` (las filas, 0.61.0): el estado completo en hasta dos líneas y el dato debajo, sin cortar la frase.
+ */
+function StatusLine({ status, detail, wrap = false, compact = false }: { status: CardStatus | undefined; detail?: string | null; wrap?: boolean; compact?: boolean }) {
     const { t } = useTranslation();
     if (!status) return <Skeleton className="igr:mt-1 igr:h-3.5 igr:w-28" />;
     const tone = status.tone === 'on' ? 'success' : status.tone === 'attention' ? 'warning' : 'muted';
+    const color = status.tone === 'on' ? 'igr:text-success' : status.tone === 'attention' ? 'igr:text-warning' : 'igr:text-muted-foreground';
+    const text = t(`connections.hub.status.${status.label}`, status.params ?? {});
+    if (wrap) {
+        return (
+            <div className="igr:min-w-0 igr:text-caption">
+                <p className="igr:flex igr:min-w-0 igr:items-start igr:gap-1.5">
+                    <span className="igr:mt-[5px] igr:flex">
+                        <StatusDot tone={tone} />
+                    </span>
+                    <span className={cn('igr:line-clamp-2 igr:font-medium', color)}>{text}</span>
+                </p>
+                {detail ? (
+                    <p className="igr:truncate igr:pl-3 igr:text-muted-foreground" title={detail}>
+                        {detail}
+                    </p>
+                ) : null}
+            </div>
+        );
+    }
     return (
-        <p className="igr:mt-0.5 igr:flex igr:min-w-0 igr:items-center igr:gap-1.5 igr:text-xs">
+        <p className={cn('igr:mt-0.5 igr:flex igr:min-w-0 igr:items-center igr:gap-1.5', compact ? 'igr:text-caption' : 'igr:text-xs')}>
             <StatusDot tone={tone} />
-            <span className={cn('igr:truncate igr:font-medium', status.tone === 'on' ? 'igr:text-success' : status.tone === 'attention' ? 'igr:text-warning' : 'igr:text-muted-foreground')}>
-                {t(`connections.hub.status.${status.label}`, status.params ?? {})}
+            <span className={cn('igr:truncate igr:font-medium', color)} title={text}>
+                {text}
             </span>
             {detail ? (
                 <span className="igr:min-w-0 igr:flex-1 igr:truncate igr:text-muted-foreground" title={detail}>
@@ -324,30 +319,132 @@ function StatusLine({ status, detail }: { status: CardStatus | undefined; detail
     );
 }
 
+/** Lo esencial (según el tipo de negocio): cuántas funcionan, un mosaico por conexión con su estado y el paso siguiente. */
+function EssentialsCard({
+    essentials,
+    statuses,
+    summary,
+    loading,
+    next,
+    onOpen,
+}: {
+    essentials: CardKey[];
+    statuses: Partial<Record<CardKey, CardStatus>>;
+    summary: { on: number; total: number };
+    loading: boolean;
+    next: ReturnType<typeof nextStep>;
+    onOpen: (card: CardKey) => void;
+}) {
+    const { t } = useTranslation();
+    const done = summary.on === summary.total;
+    return (
+        <Card className="igr:mb-6 igr:overflow-hidden igr:p-0">
+            <div className="igr:flex igr:items-center igr:gap-4 igr:px-4 igr:pt-4 igr:pb-3 igr:sm:px-5">
+                <div className="igr:min-w-0 igr:flex-1">
+                    <p className="igr:text-caption igr:font-semibold igr:tracking-wide igr:text-muted-foreground igr:uppercase">{t('connections.hub.summary.kicker')}</p>
+                    {loading ? (
+                        <Skeleton className="igr:mt-1 igr:h-5 igr:w-full igr:max-w-72" />
+                    ) : (
+                        <p className="igr:mt-0.5 igr:text-body igr:font-semibold">{done ? t('connections.hub.summary.allSet') : t('connections.hub.summary.progress', { on: summary.on, total: summary.total })}</p>
+                    )}
+                </div>
+                <div className="igr:hidden igr:w-44 igr:shrink-0 igr:sm:block">
+                    <div className="igr:mb-1 igr:flex igr:justify-between igr:text-caption igr:text-muted-foreground igr:tabular-nums">
+                        <span>{t('connections.hub.summary.working')}</span>
+                        <span className="igr:font-medium igr:text-foreground">
+                            {loading ? '–' : summary.on}/{summary.total}
+                        </span>
+                    </div>
+                    <Progress value={loading ? 0 : summary.on / Math.max(1, summary.total)} tone={done ? 'success' : 'brand'} label={t('connections.hub.summary.label')} />
+                </div>
+            </div>
+            <ul className={cn('igr:grid igr:gap-px igr:border-t igr:bg-border/70 igr:sm:grid-cols-2', essentials.length >= 4 ? 'igr:xl:grid-cols-4' : 'igr:xl:grid-cols-3')}>
+                {essentials.map((key) => {
+                    const status = statuses[key];
+                    const on = status?.tone === 'on';
+                    return (
+                        <li key={key} className="igr:bg-card">
+                            <button
+                                type="button"
+                                onClick={() => onOpen(key)}
+                                className="igr:group igr:flex igr:h-full igr:w-full igr:items-center igr:gap-3 igr:px-4 igr:py-3 igr:text-left igr:transition-colors igr:hover:bg-accent/50 igr:focus-visible:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring/40 igr:focus-visible:ring-inset igr:sm:px-5"
+                            >
+                                <span className="igr:relative igr:shrink-0">
+                                    <CardMark cardKey={key} />
+                                    {on ? (
+                                        <span className="igr:absolute igr:-right-1 igr:-bottom-1 igr:grid igr:size-4 igr:place-items-center igr:rounded-full igr:bg-success igr:text-white igr:ring-2 igr:ring-card">
+                                            <Check className="igr:size-2.5" strokeWidth={3.5} aria-hidden />
+                                        </span>
+                                    ) : null}
+                                </span>
+                                <span className="igr:min-w-0 igr:flex-1">
+                                    <span className="igr:block igr:truncate igr:text-support igr:font-medium igr:text-foreground">{t(`connections.hub.cards.${key}.name`)}</span>
+                                    <StatusLine status={status} compact />
+                                </span>
+                                <ChevronRight className="igr:size-4 igr:shrink-0 igr:text-muted-foreground/60 igr:transition-transform igr:group-hover:translate-x-0.5" aria-hidden />
+                            </button>
+                        </li>
+                    );
+                })}
+            </ul>
+            {next ? (
+                <div className="igr:flex igr:items-center igr:gap-3 igr:border-t igr:bg-muted/40 igr:px-4 igr:py-3 igr:sm:px-5">
+                    <Sparkles className="igr:size-4 igr:shrink-0 igr:text-primary igr:max-sm:hidden" aria-hidden />
+                    <p className="igr:min-w-0 igr:flex-1 igr:text-support">
+                        <span className="igr:font-semibold">{t('connections.hub.next.title', { what: t(`connections.hub.next.${next.action}.${next.card}`) })}</span>
+                        <span className="igr:text-muted-foreground igr:max-sm:block">
+                            <span className="igr:max-sm:hidden"> · </span>
+                            {t(`connections.hub.next.why.${next.card}`)}
+                        </span>
+                    </p>
+                    <Button size="sm" className="igr:shrink-0" variant={next.action === 'fix' ? 'outline' : 'default'} onClick={() => onOpen(next.card)}>
+                        {t(`connections.hub.next.button.${next.action}`)}
+                        <ArrowRight />
+                    </Button>
+                </div>
+            ) : null}
+        </Card>
+    );
+}
+
 /**
- * Una tarjeta compacta (0.59.0): el nombre, el estado y el botón en una fila, y para qué sirve en dos líneas. El dato
- * que la identifica (el número, el dominio) va junto al estado.
+ * Una conexión en su fila (0.61.0): el nombre con para qué sirve, el estado completo (sin cortarlo) con el dato que la
+ * identifica (el número, el dominio) y el botón con la acción exacta. En el celular, el estado y el botón bajan.
  */
-function ConnectionCard({ cardKey, status, essential, onOpen }: { cardKey: CardKey; status: CardStatus | undefined; essential: boolean; onOpen: () => void }) {
+function ConnectionRow({ cardKey, status, essential, onOpen }: { cardKey: CardKey; status: CardStatus | undefined; essential: boolean; onOpen: () => void }) {
     const { t } = useTranslation();
     const action = !status ? 'manage' : status.tone === 'off' ? 'connect' : status.tone === 'attention' ? 'fix' : 'manage';
     const label = t(`connections.hub.actions.${action === 'connect' && cardKey === 'capture' ? 'capture' : action}`);
     const name = t(`connections.hub.cards.${cardKey}.name`);
     return (
-        <Card className={cn('igr:flex igr:flex-col igr:gap-2.5 igr:p-4 igr:transition-shadow igr:hover:shadow-md', status?.tone === 'attention' && 'igr:border-warning/40')}>
-            <div className="igr:flex igr:items-center igr:gap-3">
+        <li
+            className={cn(
+                'igr:flex igr:flex-col igr:gap-2.5 igr:px-4 igr:py-3.5 igr:transition-colors igr:hover:bg-accent/30 igr:sm:flex-row igr:sm:items-center igr:sm:gap-4 igr:sm:px-5',
+                status?.tone === 'attention' && 'igr:bg-warning/4',
+            )}
+        >
+            <div className="igr:flex igr:min-w-0 igr:flex-1 igr:items-center igr:gap-3">
                 <CardMark cardKey={cardKey} />
-                <div className="igr:min-w-0 igr:flex-1">
-                    <h3 className="igr:truncate igr:text-[15px] igr:font-semibold igr:tracking-tight" title={name}>
-                        {name}
+                <div className="igr:min-w-0">
+                    <h3 className="igr:flex igr:min-w-0 igr:items-center igr:gap-2 igr:text-support igr:font-semibold igr:tracking-tight">
+                        <span className="igr:truncate">{name}</span>
+                        {essential ? (
+                            <Badge variant="outline" className="igr:shrink-0">
+                                {t('connections.hub.essential')}
+                            </Badge>
+                        ) : null}
                     </h3>
-                    <StatusLine status={status} detail={status?.detail} />
+                    <p className="igr:line-clamp-2 igr:text-caption igr:text-muted-foreground igr:lg:line-clamp-1">{t(`connections.hub.cards.${cardKey}.allows`)}</p>
                 </div>
-                <Button size="sm" className="igr:shrink-0" variant={action === 'connect' && essential ? 'default' : 'outline'} onClick={onOpen} aria-label={`${label}: ${name}`}>
+            </div>
+            <div className="igr:flex igr:items-center igr:gap-3 igr:max-sm:pl-12 igr:sm:contents">
+                <div className="igr:min-w-0 igr:flex-1 igr:sm:w-60 igr:sm:flex-none igr:xl:w-64">
+                    <StatusLine status={status} detail={status?.detail} wrap />
+                </div>
+                <Button size="sm" className="igr:shrink-0 igr:sm:min-w-28" variant={action === 'connect' && essential ? 'default' : 'outline'} onClick={onOpen} aria-label={`${label}: ${name}`}>
                     {label}
                 </Button>
             </div>
-            <p className="igr:line-clamp-2 igr:text-caption igr:text-muted-foreground">{t(`connections.hub.cards.${cardKey}.allows`)}</p>
-        </Card>
+        </li>
     );
 }

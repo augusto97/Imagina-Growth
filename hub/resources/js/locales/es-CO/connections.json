@@ -205,14 +205,9 @@
             "summary": {
                 "progress": "Tienes {{on}} de {{total}} conexiones esenciales funcionando",
                 "allSet": "Tus conexiones esenciales están funcionando",
-                "help": "Lo esencial: {{list}}.",
                 "label": "Conexiones esenciales funcionando",
-                "helpList": {
-                    "whatsapp": "WhatsApp",
-                    "web": "tu web",
-                    "email": "tu correo",
-                    "meta": "los anuncios de Meta"
-                }
+                "kicker": "Lo esencial",
+                "working": "Funcionando"
             },
             "groups": {
                 "web": {
@@ -547,7 +542,8 @@
                 "connected_other": "{{count}} conectados: {{names}}.",
                 "connect": "Ver productos",
                 "manage": "Administrar"
-            }
+            },
+            "essential": "Esencial"
         },
         "detail": {
             "redirect_uri_mismatch": "La dirección de vuelta no está registrada en la app de Google: quien administra la plataforma debe agregarla en Google Cloud (Credenciales → el cliente OAuth → URI de redireccionamiento autorizados).",
