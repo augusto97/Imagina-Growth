@@ -8,7 +8,7 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import type { Ability, Me, MembersResponse, Workspace } from '@/api/types';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
 import { api } from '@/lib/api';
-import { busyInvitation, EXPIRES_SOON_MS, invitationStatus, isRevoking, seatsFull, seatsLabel } from './logic';
+import { busyInvitation, EXPIRES_SOON_MS, invitationStatus, isRevoking, seatsFull, seatsLabel, teamSummary } from './logic';
 import { TeamPage } from './TeamPage';
 
 /*
@@ -101,6 +101,19 @@ describe('reglas de Equipo', () => {
         expect(invitationStatus({ expires_at: '2026-12-20T12:00:00Z', expired: true }, now)).toBe('expired');
         expect(invitationStatus({ expires_at: new Date(now + EXPIRES_SOON_MS - 1).toISOString() }, now)).toBe('soon');
         expect(invitationStatus({ expires_at: '2026-12-18T12:00:00Z', expired: false }, now)).toBe('pending');
+    });
+});
+
+describe('resumen del equipo (0.61.0)', () => {
+    it('cuenta quién atiende ahora, la verificación en dos pasos y los equipos de la bandeja', () => {
+        expect(
+            teamSummary([
+                { two_factor_enabled: true, online: true, teams: ['Ventas', 'Soporte'] },
+                { two_factor_enabled: false, online: false, teams: ['Ventas'] },
+                { two_factor_enabled: true },
+            ]),
+        ).toEqual({ people: 3, online: 1, twoFactor: 2, teams: [{ name: 'Ventas', count: 2 }, { name: 'Soporte', count: 1 }] });
+        expect(teamSummary([])).toEqual({ people: 0, online: 0, twoFactor: 0, teams: [] });
     });
 });
 

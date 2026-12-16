@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Spa;
 
+use App\Domain\Inbox\Actions\InboxPresence;
+use App\Domain\Inbox\Models\InboxTeam;
 use App\Domain\Workspaces\Actions\ChangeMemberRole;
 use App\Domain\Workspaces\Actions\InviteMember;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
@@ -26,12 +28,18 @@ final class MemberController
 
     public function __construct(private readonly CurrentWorkspace $current) {}
 
-    /** GET /api/w/{workspace}/members (con `seats`: personas e invitaciones pendientes frente al límite del plan) */
-    public function index(TeamSeats $seats): JsonResponse
+    /**
+     * GET /api/w/{workspace}/members (con `seats`: personas e invitaciones pendientes frente al límite del plan).
+     * Desde la 0.61.0 cada persona trae `online` (atendiendo la bandeja ahora, `InboxPresence`) y `teams` (los nombres
+     * de sus equipos de la bandeja, `InboxTeam`), para la pantalla de Equipo.
+     */
+    public function index(TeamSeats $seats, InboxPresence $presence): JsonResponse
     {
         Gate::authorize('ws.viewWorkspace');
         $ws = $this->current->get();
         $canManage = Gate::allows('ws.manageMembers');
+        // El *global scope* de InboxTeam ya filtra por el espacio de trabajo actual; el where lo deja explícito.
+        $teams = InboxTeam::query()->where('workspace_id', $ws->id)->orderBy('name')->get(['name', 'member_ids']);
 
         $members = $ws->users()->orderBy('name')->get()->map(fn (User $u) => [
             'id' => $u->publicId(),
@@ -40,6 +48,8 @@ final class MemberController
             'role' => $u->pivot?->getAttribute('role'),
             'two_factor_enabled' => $u->hasTwoFactorEnabled(),
             'last_login_at' => $u->getAttribute('last_login_at')?->toIso8601String(),
+            'online' => $presence->isOnline($ws->id, $u->id),
+            'teams' => $teams->filter(fn (InboxTeam $team) => in_array($u->id, $team->members(), true))->pluck('name')->values()->all(),
         ]);
         // Las vencidas de los últimos `EXPIRED_DAYS` días también salen (A9): «Reenviar» les da otro enlace.
         $invitations = $canManage
