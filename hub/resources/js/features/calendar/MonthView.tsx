@@ -1,4 +1,4 @@
-import { CalendarHeart, ChevronLeft, ChevronRight, Megaphone, Send } from 'lucide-react';
+import { Ban, CalendarHeart, ChevronLeft, ChevronRight, Megaphone, Send } from 'lucide-react';
 import { useMemo, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -8,7 +8,9 @@ import { Card } from '@/components/ui/card';
 import type { CampaignSummary } from '@/features/campaigns/types';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
+import { KIND_STYLE, holidaysByDay, momentKind } from './kinds';
 import { momentDate, useCreateMomentCampaign } from './MomentCard';
+import { MomentTile } from './MomentTile';
 import { agenda, monthEvents, monthGrid, shiftMonth, spanStart, weekdayNames, type DayEvents } from './month';
 import type { CalendarMoment } from './types';
 
@@ -33,13 +35,15 @@ interface Props {
     moments: readonly CalendarMoment[];
     campaigns: readonly CampaignSummary[];
     onMonth: (month: string) => void;
+    /** Los festivos del país (0.61.0): ese día no sale marketing; los domingos tampoco. */
+    holidays?: readonly { date: string; name: string }[];
 }
 
 /**
  * El calendario por mes (0.34.0, revisión de módulos M13): las fechas comerciales, el día ideal para enviar cada campaña y
  * las campañas del negocio en una cuadrícula de lunes a domingo. En el celular, la misma información como agenda.
  */
-export function MonthView({ month, today, bounds, moments, campaigns, onMonth }: Props) {
+export function MonthView({ month, today, bounds, moments, campaigns, onMonth, holidays }: Props) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const events = useMemo(() => monthEvents(month, moments, campaigns, workspace.timezone), [month, moments, campaigns, workspace.timezone]);
@@ -47,6 +51,9 @@ export function MonthView({ month, today, bounds, moments, campaigns, onMonth }:
     const days = useMemo(() => weekdayNames(workspace.locale), [workspace.locale]);
     const title = new Intl.DateTimeFormat(workspace.locale, { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${month}-15T12:00:00Z`));
     const list = agenda(events);
+    const festive = useMemo(() => holidaysByDay(holidays, month), [holidays, month]);
+    // Las fechas de este mes (las que empiezan o siguen en él), para la columna de la derecha.
+    const inMonth = moments.filter((m) => m.date.slice(0, 7) <= month && m.ends.slice(0, 7) >= month);
 
     return (
         <section aria-labelledby="month-title" className="igr:space-y-4">
@@ -77,9 +84,10 @@ export function MonthView({ month, today, bounds, moments, campaigns, onMonth }:
                         {t('campaigns.moments.month.today')}
                     </Button>
                 ) : null}
-                <Legend />
+                <Legend holidays={holidays !== undefined} />
             </div>
 
+            <div className="igr:grid igr:gap-4 igr:2xl:grid-cols-[minmax(0,1fr)_340px] igr:2xl:items-start">
             <Card className="igr:hidden igr:overflow-hidden igr:md:block" data-testid="month-grid">
                 <div role="grid" aria-labelledby="month-title" className="igr:text-caption">
                     <div role="row" className="igr:grid igr:grid-cols-7 igr:border-b igr:bg-muted/40">
@@ -103,12 +111,35 @@ export function MonthView({ month, today, bounds, moments, campaigns, onMonth }:
                                     outside={cell.outside}
                                     today={cell.date === today}
                                     events={events.get(cell.date)}
+                                    holiday={festive.get(cell.date) ?? null}
+                                    noSend={holidays !== undefined && (festive.has(cell.date) || isSunday(cell.date))}
                                 />
                             ))}
                         </div>
                     ))}
                 </div>
             </Card>
+            {inMonth.length > 0 ? (
+                <aside className="igr:hidden igr:space-y-2 igr:2xl:block" aria-label={t('campaigns.moments.month.thisMonth')}>
+                    <h3 className="igr:text-caption igr:font-medium igr:tracking-wide igr:text-muted-foreground igr:uppercase">{t('campaigns.moments.month.thisMonth')}</h3>
+                    {inMonth.map((m) => (
+                        <MomentTile key={`${m.key}-${m.year}`} moment={m} showChannel />
+                    ))}
+                    {festive.size > 0 ? (
+                        <div className="igr:rounded-xl igr:border igr:border-dashed igr:p-3 igr:text-caption igr:text-muted-foreground">
+                            <p className="igr:font-medium igr:text-foreground">{t('campaigns.moments.month.holidaysTitle')}</p>
+                            <ul className="igr:mt-1 igr:space-y-0.5">
+                                {[...festive.entries()].map(([date, name]) => (
+                                    <li key={date}>
+                                        {momentDate(date, workspace.locale)} · {name}
+                                    </li>
+                                ))}
+                            </ul>
+                        </div>
+                    ) : null}
+                </aside>
+            ) : null}
+            </div>
 
             <div className="igr:space-y-3 igr:md:hidden" data-testid="month-agenda">
                 {list.length === 0 ? null : (
@@ -132,7 +163,13 @@ export function MonthView({ month, today, bounds, moments, campaigns, onMonth }:
     );
 }
 
-function Legend() {
+/** ¿Es domingo? (Y-m-d, sin zona: el día del calendario). */
+function isSunday(ymd: string): boolean {
+    const [y, m, d] = ymd.split('-').map(Number);
+    return new Date(Date.UTC(y ?? 2026, (m ?? 1) - 1, d ?? 1, 12)).getUTCDay() === 0;
+}
+
+function Legend({ holidays = false }: { holidays?: boolean }) {
     const { t } = useTranslation();
     return (
         <ul
@@ -151,11 +188,33 @@ function Legend() {
                 <Megaphone className="igr:size-3.5 igr:text-info" aria-hidden />
                 {t('campaigns.moments.month.legendCampaign')}
             </li>
+            {holidays ? (
+                <li className="igr:flex igr:items-center igr:gap-1">
+                    <Ban className="igr:size-3.5 igr:text-muted-foreground" aria-hidden />
+                    {t('campaigns.moments.month.legendNoSend')}
+                </li>
+            ) : null}
         </ul>
     );
 }
 
-function DayCell({ date, day, outside, today, events }: { date: string; day: number; outside: boolean; today: boolean; events: DayEvents | undefined }) {
+function DayCell({
+    date,
+    day,
+    outside,
+    today,
+    events,
+    holiday = null,
+    noSend = false,
+}: {
+    date: string;
+    day: number;
+    outside: boolean;
+    today: boolean;
+    events: DayEvents | undefined;
+    holiday?: string | null;
+    noSend?: boolean;
+}) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     // Una temporada que sigue ese día sin escribir su nombre: el día se marca suave.
@@ -165,21 +224,30 @@ function DayCell({ date, day, outside, today, events }: { date: string; day: num
             role="gridcell"
             aria-label={momentDate(date, workspace.locale, true)}
             className={cn(
-                'igr:min-h-24 igr:border-r igr:p-1.5 igr:last:border-r-0',
+                'igr:min-h-28 igr:border-r igr:p-1.5 igr:last:border-r-0',
                 outside && 'igr:bg-muted/30 igr:text-muted-foreground/60',
                 ongoing && 'igr:bg-rose-50/60 igr:dark:bg-rose-950/20',
+                noSend && !outside && !ongoing && 'igr:bg-[repeating-linear-gradient(135deg,transparent,transparent_6px,var(--muted)_6px,var(--muted)_7px)]',
             )}
         >
-            <span
-                className={cn(
-                    'igr:inline-flex igr:size-6 igr:items-center igr:justify-center igr:rounded-full igr:tabular-nums',
-                    today && 'igr:bg-primary igr:font-semibold igr:text-primary-foreground',
-                )}
-                aria-current={today ? 'date' : undefined}
-            >
-                {day}
-                {today ? <span className="igr:sr-only"> {t('campaigns.moments.month.isToday')}</span> : null}
-            </span>
+            <div className="igr:flex igr:items-center igr:gap-1">
+                <span
+                    className={cn(
+                        'igr:inline-flex igr:size-6 igr:items-center igr:justify-center igr:rounded-full igr:tabular-nums',
+                        today && 'igr:bg-primary igr:font-semibold igr:text-primary-foreground',
+                    )}
+                    aria-current={today ? 'date' : undefined}
+                >
+                    {day}
+                    {today ? <span className="igr:sr-only"> {t('campaigns.moments.month.isToday')}</span> : null}
+                </span>
+                {holiday && !outside ? (
+                    <span className="igr:min-w-0 igr:truncate igr:text-[11px] igr:font-medium igr:text-muted-foreground" title={t('campaigns.moments.month.holidayTitle', { name: holiday })}>
+                        {holiday}
+                    </span>
+                ) : null}
+                {noSend && !outside ? <span className="igr:sr-only">{t('campaigns.moments.month.legendNoSend')}</span> : null}
+            </div>
             {events && !outside ? <DayItems date={date} events={events} /> : null}
         </div>
     );
@@ -203,8 +271,8 @@ function DayItems({ date, events, wide = false }: { date: string; events: DayEve
         items.push({
             key: `m-${m.key}-${m.year}`,
             node: (
-                <span className={cn(chip, 'igr:bg-rose-100/70 igr:text-rose-900 igr:dark:bg-rose-950/40 igr:dark:text-rose-200')} title={range ?? m.name}>
-                    <CalendarHeart className="igr:size-3 igr:shrink-0" aria-hidden />
+                <span className={cn(chip, KIND_STYLE[momentKind(m.key)].soft, 'igr:text-foreground')} title={range ?? m.name}>
+                    <span className={cn('igr:size-1.5 igr:shrink-0 igr:rounded-full', KIND_STYLE[momentKind(m.key)].dot)} aria-hidden />
                     <span className={cn(!wide && 'igr:truncate')}>
                         {m.name}
                         {wide && range ? <span className="igr:text-muted-foreground"> · {range}</span> : null}

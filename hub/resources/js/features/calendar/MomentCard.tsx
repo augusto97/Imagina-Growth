@@ -1,16 +1,17 @@
-import { CalendarHeart, ChevronDown, Lightbulb, Mail, MessageCircle, PlugZap, Smartphone, Users } from 'lucide-react';
+import { ChevronDown, Lightbulb, Mail, MessageCircle, PlugZap, Smartphone, Users } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { IconTile } from '@/components/ui/icon-tile';
 import { errorMessage } from '@/features/contacts/errors';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { toast } from '@/stores/toast';
 import { useCreateCalendarCampaign } from './api';
 import { campaignAudienceLine, campaignChannelLine } from './channel';
+import { DateBadge } from './DateBadge';
+import { KIND_STYLE, momentKind } from './kinds';
 import type { CalendarMoment } from './types';
 
 const CHANNEL_ICON = { whatsapp: MessageCircle, email: Mail, sms: Smartphone } as const;
@@ -67,10 +68,12 @@ export function MomentCard({ moment: m, compact = false }: { moment: CalendarMom
     return (
         <Card className={cn('igr:flex igr:flex-col igr:p-4', soon && 'igr:border-primary/30')}>
             <div className="igr:flex igr:items-start igr:gap-3">
-                <IconTile icon={CalendarHeart} tone="rose" />
+                <DateBadge ymd={m.date} kind={momentKind(m.key)} />
                 <div className="igr:min-w-0 igr:flex-1">
                     <h3 className="igr:font-semibold igr:leading-snug igr:text-foreground">{m.name}</h3>
-                    <p className="igr:text-support igr:text-muted-foreground">{range}</p>
+                    <p className="igr:text-support igr:text-muted-foreground">
+                        <span className={cn('igr:font-medium', KIND_STYLE[momentKind(m.key)].text)}>{t(`campaigns.moments.kind.${momentKind(m.key)}`)}</span> · {range}
+                    </p>
                 </div>
                 <Badge variant={m.days_left <= 0 ? 'success' : soon ? 'brand' : 'secondary'} className="igr:shrink-0 igr:tabular-nums">
                     {m.days_left <= 0 ? t('campaigns.moments.now') : t('campaigns.moments.daysLeft', { count: m.days_left })}

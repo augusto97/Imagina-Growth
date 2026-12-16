@@ -1,4 +1,4 @@
-import { Check, ChevronDown, Info, Mail, MessageCircle, ShieldCheck, Smartphone, Users } from 'lucide-react';
+import { Check, ChevronDown, Info, Mail, Megaphone, MessageCircle, ShieldCheck, Smartphone, Users } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
@@ -18,6 +18,7 @@ import { businessKind } from '@/features/flows/business';
 import { humanizeLiquid } from '@/features/templates/content';
 import { TemplatePreview } from '@/features/templates/editor/TemplatePreview';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
+import { isApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { formatDate, formatDateTime, formatMoney, formatNumber } from '@/lib/format';
 import { toast } from '@/stores/toast';
@@ -25,11 +26,13 @@ import { type CampaignPatch, useAudienceReach, useCampaign, useCampaignActions, 
 import { CouponFields, CouponIssues } from './CampaignCoupon';
 import { couponBody, couponDraft, couponProblem, couponSummary } from './coupon';
 import { StatusBadge } from './labels';
+import { MissingState } from './MissingState';
 import { WaCampaignMessage } from './WaCampaignMessage';
 import { approvedChoices, draftTemplateId, initialWaMode, marketingChoices, type WaContentMode, waitsOnlyForMeta } from './waContent';
 import { describeWindow, type WindowSentence } from './sendWindow';
 import { TemplateIssues } from './TemplateIssues';
 import { isoToWall, wallToIso } from './time';
+import { missingForReview, stepDone } from './wizard';
 import type { AbConfig, Audience, AudienceReach, AudienceRule, CampaignChannel, CampaignDetail, CampaignOptions, SendMode, Variant, VariantKey } from './types';
 
 /** Los cuatro pasos: a quién → qué → cuándo → revisar. `?paso=channel` (de antes) abre «¿Qué les dices?». */
@@ -80,12 +83,32 @@ export function formToAudience(f: AudienceForm, channel: CampaignChannel): Audie
 }
 
 export function CampaignWizardPage() {
+    const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const { campaignId = '' } = useParams();
     const campaign = useCampaign(workspace.id, campaignId);
     const options = useCampaignOptions(workspace.id);
     const back = <AutoBreadcrumbs />;
 
+    if (campaign.isError && isApiError(campaign.error, 'not_found')) {
+        return (
+            <>
+                {back}
+                <MissingState
+                    icon={Megaphone}
+                    title={t('campaigns.notFound.title')}
+                    description={t('campaigns.notFound.description')}
+                    backTo={`/w/${workspace.id}/campanas`}
+                    backLabel={t('campaigns.notFound.back')}
+                    extra={
+                        <Button asChild variant="outline">
+                            <Link to={`/w/${workspace.id}/campanas/nueva`}>{t('campaigns.new')}</Link>
+                        </Button>
+                    }
+                />
+            </>
+        );
+    }
     if (campaign.isError || options.isError) {
         return (
             <>
@@ -99,8 +122,11 @@ export function CampaignWizardPage() {
             <>
                 {back}
                 <Skeleton className="igr:mb-4 igr:h-10 igr:w-72" />
-                <Skeleton className="igr:mb-5 igr:h-12" />
-                <Skeleton className="igr:h-96 igr:rounded-xl" />
+                <Skeleton className="igr:mb-5 igr:h-16 igr:rounded-xl" />
+                <div className="igr:grid igr:gap-4 igr:lg:grid-cols-[minmax(0,1fr)_300px]">
+                    <Skeleton className="igr:h-96 igr:rounded-xl" />
+                    <Skeleton className="igr:hidden igr:h-72 igr:rounded-xl igr:lg:block" />
+                </div>
             </>
         );
     }
@@ -118,7 +144,6 @@ function Wizard({ campaign, options }: { campaign: CampaignDetail; options: Camp
     const canManage = useCan('manageMarketing');
     const [params, setParams] = useSearchParams();
     const step = stepFromParam(params.get('paso'));
-    const index = STEPS.indexOf(step);
     const go = (s: Step) => setParams(s === 'audience' ? {} : { paso: s }, { replace: true });
     const actions = useCampaignActions(workspace.id, campaign.id);
 
@@ -147,37 +172,7 @@ function Wizard({ campaign, options }: { campaign: CampaignDetail; options: Camp
     return (
         <>
             <PageHeader title={campaign.name} description={t('campaigns.wizard.subtitle')} meta={<StatusBadge status={campaign.status} />} breadcrumb={false} />
-            <nav aria-label={t('campaigns.wizard.steps')} className="igr:mb-5">
-                <ol className="igr:grid igr:grid-cols-4 igr:gap-1.5 igr:sm:gap-2">
-                    {STEPS.map((s, i) => (
-                        <li key={s} className="igr:min-w-0">
-                            <button
-                                type="button"
-                                onClick={() => go(s)}
-                                aria-current={s === step ? 'step' : undefined}
-                                className={cn(
-                                    'igr:flex igr:w-full igr:min-w-0 igr:flex-col igr:items-start igr:gap-1 igr:rounded-lg igr:border igr:px-2.5 igr:py-2 igr:text-left igr:transition-colors igr:focus-visible:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring igr:sm:flex-row igr:sm:items-center igr:sm:gap-2',
-                                    s === step ? 'igr:border-primary/50 igr:bg-brand-soft/60' : 'igr:bg-card igr:hover:bg-accent',
-                                )}
-                            >
-                                <span
-                                    aria-hidden
-                                    className={cn(
-                                        'igr:flex igr:size-6 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-full igr:border igr:text-caption igr:font-semibold igr:tabular-nums',
-                                        i < index ? 'igr:border-primary igr:bg-primary igr:text-primary-foreground' : s === step ? 'igr:border-primary igr:text-primary' : 'igr:text-muted-foreground',
-                                    )}
-                                >
-                                    {i < index ? <Check className="igr:size-3.5" /> : i + 1}
-                                </span>
-                                <span className="igr:w-full igr:min-w-0 igr:truncate igr:text-caption igr:font-medium igr:sm:text-support">
-                                    <span className="igr:sm:hidden">{t(`campaigns.wizard.stepShort.${s}`)}</span>
-                                    <span className="igr:hidden igr:sm:inline">{t(`campaigns.wizard.step.${s}`)}</span>
-                                </span>
-                            </button>
-                        </li>
-                    ))}
-                </ol>
-            </nav>
+            <WizardSteps campaign={campaign} step={step} onGo={go} />
             <MetaWaitNotice campaign={campaign} canManage={canManage} saving={actions.update.isPending} onStopWaiting={() => actions.update.mutate({})} onFix={() => go('content')} />
             <FieldError message={actions.update.isError ? errorMessage(actions.update.error, t) : undefined} />
             {step === 'audience' && <AudienceStep campaign={campaign} options={options} saving={actions.update.isPending} canManage={canManage} onSave={(p) => save(p, 'content')} />}
@@ -195,6 +190,70 @@ function Wizard({ campaign, options }: { campaign: CampaignDetail; options: Camp
             {step === 'schedule' && <ScheduleStep campaign={campaign} saving={actions.update.isPending} canManage={canManage} onSave={(p) => save(p, 'review')} onBack={() => go('content')} />}
             {step === 'review' && <ReviewStep campaign={campaign} options={options} canManage={canManage} onEdit={go} />}
         </>
+    );
+}
+
+/**
+ * La barra de pasos (0.61.0): cada paso con su número (o la marca si ya está listo), su nombre y, debajo, lo que se
+ * eligió («Clientes VIP», «Oferta de diciembre», «Al aprobar») o lo que falta, unidos por una línea de progreso.
+ */
+function WizardSteps({ campaign, step, onGo }: { campaign: CampaignDetail; step: Step; onGo: (s: Step) => void }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const options = useCampaignOptions(workspace.id);
+    const segments = new Map((options.data?.segments ?? []).map((s) => [s.id, s.name]));
+    const templateId = campaign.template_id ?? campaign.variants[0]?.template_id ?? null;
+    const template = options.data?.templates.find((tpl) => tpl.id === templateId);
+    const summary: Record<Step, string> = {
+        audience: campaign.audience.all_contacts
+            ? t('campaigns.audience.all')
+            : campaign.audience.segments_include.length > 0
+              ? campaign.audience.segments_include.map((id) => segments.get(id) ?? '…').join(', ')
+              : t('campaigns.wizard.missing'),
+        content: template ? `${t(`campaigns.channel.${campaign.channel}`)} · ${template.name}` : templateId ? t(`campaigns.channel.${campaign.channel}`) : t('campaigns.wizard.missing'),
+        schedule: campaign.send_mode === 'scheduled' && campaign.send_at ? formatDateTime(campaign.send_at, workspace.locale, workspace.timezone) : t(`campaigns.schedule.mode.${campaign.send_mode}`),
+        review: stepDone(campaign, 'review') ? t('campaigns.wizard.readyToApprove') : t('campaigns.wizard.reviewPending'),
+    };
+    return (
+        <nav aria-label={t('campaigns.wizard.steps')} className="igr:mb-5">
+            <ol className="igr:grid igr:grid-cols-4 igr:overflow-hidden igr:rounded-xl igr:border igr:bg-card">
+                {STEPS.map((s, i) => {
+                    const done = stepDone(campaign, s);
+                    const current = s === step;
+                    return (
+                        <li key={s} className={cn('igr:relative igr:min-w-0', i > 0 && 'igr:border-l')}>
+                            <button
+                                type="button"
+                                onClick={() => onGo(s)}
+                                aria-current={current ? 'step' : undefined}
+                                className={cn(
+                                    'igr:flex igr:h-full igr:w-full igr:min-w-0 igr:items-start igr:gap-2.5 igr:px-3 igr:py-3 igr:text-left igr:transition-colors igr:focus-visible:relative igr:focus-visible:z-10 igr:focus-visible:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring igr:sm:px-4',
+                                    current ? 'igr:bg-brand-soft/50' : 'igr:hover:bg-accent/60',
+                                )}
+                            >
+                                <span
+                                    aria-hidden
+                                    className={cn(
+                                        'igr:mt-0.5 igr:flex igr:size-6 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-full igr:border igr:text-caption igr:font-semibold igr:tabular-nums',
+                                        done && !current ? 'igr:border-success igr:bg-success igr:text-white' : current ? 'igr:border-primary igr:bg-primary igr:text-primary-foreground' : 'igr:text-muted-foreground',
+                                    )}
+                                >
+                                    {done && !current ? <Check className="igr:size-3.5" /> : i + 1}
+                                </span>
+                                <span className="igr:min-w-0 igr:flex-1">
+                                    <span className={cn('igr:block igr:truncate igr:text-caption igr:font-semibold igr:sm:text-support', current ? 'igr:text-foreground' : 'igr:text-muted-foreground')}>
+                                        <span className="igr:sm:hidden">{t(`campaigns.wizard.stepShort.${s}`)}</span>
+                                        <span className="igr:hidden igr:sm:inline">{t(`campaigns.wizard.step.${s}`)}</span>
+                                    </span>
+                                    <span className={cn('igr:hidden igr:truncate igr:text-caption igr:md:block', done ? 'igr:text-muted-foreground' : 'igr:text-muted-foreground/80 igr:italic')}>{summary[s]}</span>
+                                </span>
+                            </button>
+                            {current ? <span className="igr:absolute igr:inset-x-0 igr:bottom-0 igr:h-0.5 igr:bg-primary" aria-hidden /> : null}
+                        </li>
+                    );
+                })}
+            </ol>
+        </nav>
     );
 }
 
@@ -777,7 +836,7 @@ function ReviewStep({ campaign, options, canManage, onEdit }: { campaign: Campai
 
     return (
         <div className="igr:space-y-4">
-            <FieldError message={actions.review.isError ? errorMessage(actions.review.error, t) : undefined} />
+            <FieldError message={actions.review.isError && ran ? errorMessage(actions.review.error, t) : undefined} />
             <div className="igr:grid igr:gap-4 igr:lg:grid-cols-[minmax(0,1fr)_340px] igr:lg:items-start">
                 <div className="igr:space-y-4">
                     <Card>
@@ -807,7 +866,9 @@ function ReviewStep({ campaign, options, canManage, onEdit }: { campaign: Campai
                             </dl>
                         </CardContent>
                     </Card>
-                    {compliance === null || cost === null || actions.review.isPending ? (
+                    {!ran && actions.review.isError ? (
+                        <ReviewBlocked campaign={campaign} error={actions.review.error} retrying={actions.review.isPending} onRetry={() => actions.review.mutate()} onEdit={onEdit} />
+                    ) : compliance === null || cost === null || actions.review.isPending ? (
                         <div className="igr:space-y-3" aria-busy="true">
                             <p className="igr:text-support igr:text-muted-foreground">{t('campaigns.review.running')}</p>
                             <Skeleton className="igr:h-28 igr:rounded-xl" />
@@ -914,7 +975,11 @@ function ReviewStep({ campaign, options, canManage, onEdit }: { campaign: Campai
                 </div>
                 <div className="igr:space-y-2 igr:lg:sticky igr:lg:top-4">
                     <p className="igr:text-support igr:font-medium">{t('campaigns.content.previewTitle')}</p>
-                    {template ? <TemplatePreview templateId={template.id} channel={campaign.channel} /> : null}
+                    {template ? (
+                        <TemplatePreview templateId={template.id} channel={campaign.channel} />
+                    ) : (
+                        <div className="igr:grid igr:min-h-48 igr:place-items-center igr:rounded-xl igr:border igr:border-dashed igr:p-4 igr:text-center igr:text-support igr:text-muted-foreground">{t('campaigns.content.previewEmpty')}</div>
+                    )}
                 </div>
             </div>
             {compliance !== null && cost !== null && !actions.review.isPending ? (
@@ -962,6 +1027,35 @@ function ReviewStep({ campaign, options, canManage, onEdit }: { campaign: Campai
             ) : null}
             <FieldError message={actions.schedule.isError ? errorMessage(actions.schedule.error, t) : actions.waitForMeta.isError ? errorMessage(actions.waitForMeta.error, t) : undefined} />
         </div>
+    );
+}
+
+/**
+ * La revisión no se pudo hacer (0.61.0): qué falta (a quién o el mensaje) con el botón para ir a ese paso, o el error
+ * con «Revisar de nuevo». Antes los esqueletos se quedaban cargando para siempre.
+ */
+function ReviewBlocked({ campaign, error, retrying, onRetry, onEdit }: { campaign: CampaignDetail; error: unknown; retrying: boolean; onRetry: () => void; onEdit: (s: Step) => void }) {
+    const { t } = useTranslation();
+    const missing = missingForReview(campaign);
+    return (
+        <Callout
+            tone="warning"
+            title={missing ? t(`campaigns.review.blocked.${missing}`) : t('campaigns.review.blocked.title')}
+            action={
+                <div className="igr:flex igr:flex-wrap igr:gap-2">
+                    {missing ? (
+                        <Button size="sm" onClick={() => onEdit(missing)}>
+                            {t(`campaigns.review.blocked.go.${missing}`)}
+                        </Button>
+                    ) : null}
+                    <Button size="sm" variant="outline" loading={retrying} onClick={onRetry}>
+                        {t('campaigns.review.blocked.retry')}
+                    </Button>
+                </div>
+            }
+        >
+            {missing ? t(`campaigns.review.blocked.${missing}Help`) : errorMessage(error, t)}
+        </Callout>
     );
 }
 

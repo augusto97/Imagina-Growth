@@ -156,3 +156,60 @@ export function humanizeLiquid(text: string, business: string): string {
         .replace(/\s+\n/g, '\n')
         .trim();
 }
+
+/**
+ * El texto de una plantilla como lo leería el cliente (0.61.0), para las miniaturas y la lista: cada variable con su
+ * dato de ejemplo (`examples`: `contacto.nombre` → «Laura»), con su nombre entre corchetes si no hay ejemplo, sin la
+ * lógica `{% … %}` y sin una variable cortada al final (la lista del hub trae el inicio del texto: «Hola {{ cup»). Si se
+ * cortó algo, termina en «…».
+ */
+export function readableExcerpt(text: string | null | undefined, opts: { business: string; examples?: Record<string, string>; max?: number }): string {
+    if (!text) return '';
+    let body = text;
+    let clipped = false;
+    // Una variable o una etiqueta sin cerrar al final: se quita.
+    const open = Math.max(body.lastIndexOf('{{'), body.lastIndexOf('{%'));
+    if (open >= 0) {
+        const rest = body.slice(open);
+        if (!/\}\}|%\}/.test(rest)) {
+            body = body.slice(0, open);
+            clipped = true;
+        }
+    }
+    if (body.endsWith('…')) {
+        body = body.slice(0, -1);
+        clipped = true;
+    }
+    const out = body
+        .replace(/\{%[^%]*%\}/g, '')
+        // Los {{1}} de una plantilla de Meta: no se sabe qué dato va ahí.
+        .replace(/\{\{\s*\d+\s*\}\}/g, '…')
+        .replace(/\{\{\s*([a-z_]+(?:\.[a-z_]+)*)[^}]*\}\}/gi, (_, path: string) => {
+            const example = opts.examples?.[path];
+            if (example !== undefined && example !== '') return example;
+            if (path === 'contacto.nombre') return 'Laura';
+            if (path === 'tienda.nombre') return opts.business;
+            const field = path.split('.').pop() ?? path;
+            return `[${field.replace(/_/g, ' ')}]`;
+        })
+        .replace(/[ \t]+\n/g, '\n')
+        .replace(/\n{3,}/g, '\n\n')
+        .trim();
+    const max = opts.max ?? 0;
+    if (max > 0 && out.length > max) {
+        return `${out.slice(0, max).trimEnd()}…`;
+    }
+    return clipped && out !== '' ? `${out.trimEnd()}…` : out;
+}
+
+/** Los ejemplos del catálogo de variables por ruta (`contacto.nombre` → «Laura»), para `readableExcerpt`. */
+export function examplesFrom(groups: readonly { items: readonly { expr: string; example?: string | null }[] }[] | undefined): Record<string, string> {
+    const out: Record<string, string> = {};
+    for (const g of groups ?? []) {
+        for (const item of g.items) {
+            const m = /^\{\{\s*([a-z_]+(?:\.[a-z_]+)*)/i.exec(item.expr.trim());
+            if (m?.[1] && item.example) out[m[1]] = item.example;
+        }
+    }
+    return out;
+}

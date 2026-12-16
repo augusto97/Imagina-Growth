@@ -517,6 +517,13 @@ cupo) la caja no aparece y el constructor funciona igual.
   - **Revisión:** sin tienda conectada avisa que el correo saldría sin productos (`catalog_no_store`); con una lista vacía hoy, lo mismo (`catalog_empty`). Son avisos, no errores: la lista puede llenarse antes de enviar.
   - **Correo:** el carrusel es HTML con desplazamiento horizontal (sin JavaScript), así funciona en Gmail, Apple Mail y los celulares; Outlook de escritorio muestra las tarjetas una debajo de otra.
 - **IA:** llega en la Fase 4.
+- **Rediseño (0.61.0):**
+  - **Lista en cuadrícula:** cada plantilla con su miniatura (la burbuja de WhatsApp o del SMS con los datos de ejemplo; el correo real a escala), su estado, la categoría y dónde se usa. `?vista=lista` deja la lista de antes. En WhatsApp, filtros por la aprobación de Meta (aprobadas, en revisión, con problemas, sin enviar a Meta). `GET templates` trae `preview`: el inicio del texto sin cortar una variable (`LiquidText::clip`); en el correo, el preencabezado.
+  - **Galería:** la miniatura es el mensaje (burbuja o correo a escala) y abre la vista previa.
+  - **`plantillas/nueva` sin canal** pregunta por dónde va el mensaje (WhatsApp, correo o SMS, o la galería) y conserva los demás parámetros; antes volvía a la lista sin decir nada.
+  - **Una plantilla que no existe** (o de otro espacio de trabajo) dice «No encontramos esta plantilla» con «Volver a plantillas», no «Algo salió mal».
+  - **SMS:** al lado del texto, cómo le llega en el teléfono con los datos de ejemplo. **Correo:** la vista previa muestra el correo real debajo del asunto y el preencabezado.
+  - **Plantillas que ya están en Meta** (`canales/plantillas-whatsapp` → `plantillas?canal=whatsapp`): tarjetas con la burbuja (encabezado, cuerpo, pie y botones, con los `{{1}}` a la vista), el estado de Meta, la categoría y el idioma; usar, editar, borrar y traer de Meta siguen igual.
 
 ---
 
@@ -735,6 +742,14 @@ cupo) la caja no aparece y el constructor funciona igual.
 - **Dinero y respuestas (0.28.0, revisión de módulos M6):** la lista lleva arriba lo que vendieron las campañas este mes (la misma cifra de «Campañas» en Resultados) y cuántos respondieron, con sus ventas en el chat. Cada campaña que ya salió tiene la columna «Resultado»: «Vendió $X» (de toda la campaña, con la regla única del dinero: pagado, sin cancelados ni reembolsos y cada pedido una sola vez; lo de un afiliado, un referido o una automatización no es de la campaña) y «respondieron 84 → 12 ventas en el chat»; un borrador, «—». El informe de la campaña usa la misma cifra de ventas y suma la nota de respuestas. Respondieron y ventas en el chat como en M09. Sin tienda, solo las respuestas.
 
 **Estabilización (0.59.0):** en «¿Qué les dices?» solo se eligen plantillas de marketing (o la que ya tenía la campaña) y la vista previa de un WhatsApp escrito en la plataforma muestra el texto con los datos de ejemplo, el pie y los botones (antes salía `{{1}}`). «Excluir a quien compró en los últimos [7] días» deja ver los días aunque la regla esté apagada. La cabecera de Campañas pasa el calendario comercial a «Más acciones» (ya está en «Próximas fechas para vender») y la de Plantillas, «Datos del negocio».
+
+**Rediseño (0.61.0):**
+- **`campanas/nueva`** abre la página para crear una (nombre y canal, con los canales conectados; al lado, los pasos que siguen, las próximas fechas para vender, repetir una que ya salió y la IA) y sigue en «¿A quién?». Antes la dirección caía en el reporte de una campaña inexistente y mostraba «Algo salió mal». «Nueva campaña» lleva ahí.
+- **Una campaña que no existe** (o de otro espacio de trabajo) dice «No encontramos esta campaña» con «Volver a campañas», en el reporte y en el asistente.
+- **Lista:** arriba, lo que vendieron, los mensajes enviados, quién respondió y lo que está en curso, cada cifra frente al mismo tramo del mes anterior (`meta.previous`, `meta.sent`); las próximas fechas para vender; filtros por estado (`?estado=`), canal (`?canal=`) y búsqueda (nombre, mensaje o segmento). Cada fila con la miniatura del mensaje, a quién va, enviados y entregados, leídos o abiertos y clics con su tasa, y lo que vendió (`delivery`, `audience` y `message` en `GET campaigns`; las aperturas sin las automáticas de Apple Mail, como el reporte). Sin campañas, por dónde empezar con fechas, la galería, en blanco o la IA y un «Ejemplo».
+- **Asistente:** los cuatro pasos arriba con lo elegido en cada uno y la marca de listo; en «Revisar», si falta a quién o el mensaje, lo dice con un botón para ir a ese paso (antes un error suelto).
+- **Reporte:** el dinero generado arriba, las cifras con su base, el embudo con el porcentaje de cada paso frente al anterior y, al lado, el mensaje como le llegó y los detalles (a quién, sin quién, canal, envío, grupo de control, A/B). La acción principal cambia con el estado (seguir editando, pausar, reanudar o duplicar) y el resto va en «Más acciones».
+- **Calendario:** cada fecha con su clase (ofertas, celebración, temporada, pagos y cierres) y filtro por clase; el mes marca los festivos del país y los domingos como días sin envíos de marketing (`holidays` en `GET campaigns/calendar`, de `Holidays`) y, en pantallas anchas, las fechas del mes al lado.
 
 ---
 

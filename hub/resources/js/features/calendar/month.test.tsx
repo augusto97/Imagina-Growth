@@ -253,6 +253,28 @@ describe('MonthView', () => {
         expect(screen.getAllByText('Enviar: Navidad').length).toBeGreaterThan(0);
     });
 
+    it('marca los festivos y los domingos como días sin envíos de marketing, con el nombre del festivo', () => {
+        render(
+            wrap(
+                <MonthView
+                    month="2026-12"
+                    today="2026-12-11"
+                    bounds={bounds}
+                    moments={[]}
+                    campaigns={[]}
+                    holidays={[{ date: '2026-12-08', name: 'Inmaculada Concepción' }, { date: '2027-01-01', name: 'Año Nuevo' }]}
+                    onMonth={() => undefined}
+                />,
+                ['viewWorkspace'],
+            ),
+        );
+        const grid = screen.getByTestId('month-grid');
+        expect(within(grid).getByTitle('Inmaculada Concepción: festivo, sin envíos de marketing')).toBeTruthy();
+        // El 8 (festivo) y los 4 domingos de diciembre; el 1 de enero queda fuera del mes.
+        expect(within(grid).getAllByText('Sin envíos de marketing')).toHaveLength(5);
+        expect(within(grid).queryByText('Año Nuevo')).toBeNull();
+    });
+
     it('se mueve de mes dentro de los límites y vuelve al actual', async () => {
         const onMonth = vi.fn();
         const { rerender } = render(

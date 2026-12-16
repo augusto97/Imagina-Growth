@@ -10,7 +10,7 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input, Select } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { EmptyState, ErrorState, FieldError } from '@/components/ui/misc';
+import { ErrorState, FieldError } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
 import { PHONE_QUERY, useMedia } from '@/hooks/useMedia';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
@@ -51,6 +51,7 @@ import { PreviewContactPicker, PreviewView } from './editor/PreviewPanel';
 import { SmsEditor } from './editor/SmsEditor';
 import { VariablePicker } from './editor/VariablePicker';
 import { AutoBreadcrumbs } from '@/components/ui/page-header';
+import { MissingState } from '@/features/campaigns/MissingState';
 
 const EmailCanvas = lazy(() => import('./editor/EmailCanvas'));
 
@@ -116,7 +117,18 @@ export function TemplateEditorPage() {
             <>
                 {back}
                 {isApiError(template.error, 'not_found') ? (
-                    <EmptyState icon={Mail} title={t('templates.editor.notFound')} />
+                    <MissingState
+                        icon={Mail}
+                        title={t('templates.editor.notFoundTitle')}
+                        description={t('templates.editor.notFoundHelp')}
+                        backTo={`/w/${workspace.id}/plantillas`}
+                        backLabel={t('templates.editor.backToList')}
+                        extra={
+                            <Button asChild variant="outline">
+                                <Link to={`/w/${workspace.id}/plantillas/nueva`}>{t('templates.new')}</Link>
+                            </Button>
+                        }
+                    />
                 ) : (
                     <ErrorState error={template.error} onRetry={() => void template.refetch()} />
                 )}

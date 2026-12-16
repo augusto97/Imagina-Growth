@@ -32,7 +32,7 @@ export function TemplatePreview({ templateId, channel }: { templateId: string; c
         return <Callout tone="warning">{t('templates.mock.failed')}</Callout>;
     }
     if (channel === 'email') {
-        return <EmailMock business={workspace.name} subject={result.subject} preheader={result.preheader} text={result.text} />;
+        return <EmailMock business={workspace.name} subject={result.subject} preheader={result.preheader} text={result.text} html={result.html} />;
     }
     if (channel === 'sms') {
         return (

@@ -7,10 +7,12 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Checkbox, Textarea } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { FieldError } from '@/components/ui/misc';
-import { useCan } from '@/hooks/useWorkspace';
+import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { SuggestVariantsButton } from '@/features/copilot/Suggest';
-import { insertAt } from '../content';
+import { useVariableExamples } from '../api';
+import { insertAt, readableExcerpt } from '../content';
+import { PhoneMock, SmsBubble } from './MessageMock';
 import { estimateSms, maxParts, measureSms, smsOverflow, transliterateSms, type SmsLimits } from '../sms';
 import { VariablePicker } from './VariablePicker';
 
@@ -22,7 +24,8 @@ export function quoteChars(chars: string[]): string {
 /**
  * El texto de un SMS (modulos.md M08): el contador del peor caso (variables a su largo máximo, como el hub), qué
  * letra lo pasa a 70 caracteres con el botón para cambiarlas por letras sin tilde, y el permiso de 2 partes, que solo
- * da el dueño. Sin ese permiso el hub no guarda ni envía un SMS que se partiría.
+ * da el dueño. Sin ese permiso el hub no guarda ni envía un SMS que se partiría. Desde la 0.61.0, al lado, el celular
+ * con el mensaje como le llega a la persona (con los datos de ejemplo en lugar de las variables).
  */
 export function SmsEditor({
     text,
@@ -53,8 +56,12 @@ export function SmsEditor({
     const leftover = canTransliterate ? measureSms(plain).offenders : info.offenders;
     const ratio = limit > 0 ? Math.min(1, info.length / limit) : 0;
     const tone = overflow ? 'destructive' : info.encoding === 'UCS-2' ? 'warning' : 'success';
+    const { workspace } = useWorkspace();
+    const examples = useVariableExamples(workspace.id);
+    const preview = readableExcerpt(text, { business: workspace.name, examples });
 
     return (
+        <div className="igr:grid igr:gap-4 igr:lg:grid-cols-[minmax(0,1fr)_340px] igr:lg:items-start">
         <Card>
             <CardHeader>
                 <CardTitle>{t('templates.sms.title')}</CardTitle>
@@ -140,5 +147,13 @@ export function SmsEditor({
                 <FieldError message={error} />
             </CardContent>
         </Card>
+        <aside className="igr:space-y-2 igr:lg:sticky igr:lg:top-4" aria-label={t('templates.sms.previewTitle')}>
+            <p className="igr:text-caption igr:font-medium igr:tracking-wide igr:text-muted-foreground igr:uppercase">{t('templates.sms.previewTitle')}</p>
+            <PhoneMock business={workspace.name} variant="sms">
+                {preview !== '' ? <SmsBubble text={preview} /> : <p className="igr:self-center igr:pt-8 igr:text-[12.5px] igr:text-slate-400">{t('templates.sms.previewEmpty')}</p>}
+            </PhoneMock>
+            <p className="igr:text-center igr:text-caption igr:text-muted-foreground">{t('templates.sms.previewHelp')}</p>
+        </aside>
+        </div>
     );
 }

@@ -124,6 +124,15 @@ describe('editor de SMS', () => {
         expect(onChange).toHaveBeenCalledWith({ body_text: 'Tu cotizacion esta lista 😀' });
     });
 
+    it('muestra al lado cómo le llega, con datos de ejemplo en lugar de las variables', () => {
+        mount({ text: '{{ tienda.nombre }}: hola {{ contacto.nombre }}, tu pedido va en camino' });
+        const preview = screen.getByRole('complementary', { name: 'Así le llega' });
+        expect(preview.textContent).toContain('Pinturas del Eje: hola Laura, tu pedido va en camino');
+        cleanup();
+        mount({ text: '' });
+        expect(screen.getByText('Escribe el mensaje para verlo aquí.')).toBeTruthy();
+    });
+
     it('avisa cuánto sobra si no cabe', () => {
         mount({ text: 'a'.repeat(165) });
         expect(screen.getByText('No cabe en un SMS')).toBeTruthy();

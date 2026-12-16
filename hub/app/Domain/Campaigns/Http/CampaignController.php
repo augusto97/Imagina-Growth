@@ -11,6 +11,7 @@ use App\Domain\Campaigns\Actions\WaitForMetaApproval;
 use App\Domain\Campaigns\Audience\AudienceQuery;
 use App\Domain\Campaigns\Audience\AudienceReach;
 use App\Domain\Campaigns\Models\Campaign;
+use App\Domain\Campaigns\Queries\CampaignListDetails;
 use App\Domain\Campaigns\Queries\CampaignListResults;
 use App\Domain\Campaigns\Queries\CampaignReport;
 use App\Domain\Campaigns\Support\CampaignCoupon;
@@ -40,7 +41,7 @@ final class CampaignController
     public function __construct(private readonly CurrentWorkspace $current) {}
 
     /** GET campaigns?status= */
-    public function index(Request $request, CampaignListResults $results): JsonResponse
+    public function index(Request $request, CampaignListResults $results, CampaignListDetails $details): JsonResponse
     {
         Gate::authorize('ws.viewDashboards');
         $status = $request->query('status');
@@ -56,16 +57,21 @@ final class CampaignController
             ->get()->keyBy('campaign_id');
         // Dinero, respuestas y ventas en el chat de cada una y el total del mes (M6), en lote.
         $ws = $this->current->get();
-        $money = $results->handle($ws, array_values(array_map(strval(...), $campaigns->whereNotNull('started_at')->pluck('id')->all())),
-            array_values(array_map(strval(...), Campaign::query()->whereNotNull('started_at')->pluck('id')->all())));
+        $started = array_values(array_map(strval(...), $campaigns->whereNotNull('started_at')->pluck('id')->all()));
+        $money = $results->handle($ws, $started, array_values(array_map(strval(...), Campaign::query()->whereNotNull('started_at')->pluck('id')->all())));
+        // A quién va, el mensaje y cómo le fue al envío (0.61.0): para la miniatura y las tasas de la lista.
+        $described = $details->describe($ws, $campaigns);
+        $delivery = $details->delivery($ws, $started);
 
         return response()->json([
             'data' => $campaigns->map(fn (Campaign $c) => CampaignPresenter::make($c) + [
                 'recipients' => isset($counts[$c->id]) ? (int) $counts[$c->id]->recipients : null,
                 'sent' => isset($counts[$c->id]) ? (int) $counts[$c->id]->sent : null,
                 'money' => $money['campaigns'][(string) $c->id] ?? null,
-            ])->values(),
-            'meta' => ['currency' => (string) ($ws->currency ?: 'COP'), 'month' => $money['month'], 'window_days' => $money['window_days']],
+                'delivery' => $delivery[(string) $c->id] ?? null,
+            ] + ($described[(string) $c->id] ?? ['audience' => null, 'message' => null]))->values(),
+            'meta' => ['currency' => (string) ($ws->currency ?: 'COP'), 'month' => $money['month'], 'window_days' => $money['window_days'],
+                'previous' => $money['previous'], 'sent' => $money['sent']],
         ]);
     }
 

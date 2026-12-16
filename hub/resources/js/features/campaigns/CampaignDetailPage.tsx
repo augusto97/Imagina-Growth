@@ -1,4 +1,4 @@
-import { CircleCheck, CircleMinus, Copy, MessageCircleReply, Pause, Pencil, Play, Trophy, Wallet, XCircle } from 'lucide-react';
+import { ArrowRight, CalendarClock, ChevronRight, CircleCheck, CircleMinus, Copy, Megaphone, MessageCircleReply, MousePointerClick, Pause, Pencil, Play, Send, Trophy, Users, Wallet, XCircle } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router';
@@ -6,18 +6,24 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu';
 import { HeroCard } from '@/components/ui/hero-card';
 import { ErrorState, FieldError, PageHeader } from '@/components/ui/misc';
+import { MoreMenu } from '@/components/ui/more-menu';
 import { Skeleton } from '@/components/ui/skeleton';
+import { StatCard, StatCardSkeleton, StatGrid } from '@/components/ui/stat-card';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
-import { Tooltip } from '@/components/ui/tooltip';
 import { CostNote, formatCost, formatCostPerSale, formatRoi } from '@/features/analytics/cost';
 import { errorMessage } from '@/features/contacts/errors';
+import { TemplatePreview } from '@/features/templates/editor/TemplatePreview';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
+import { isApiError } from '@/lib/api';
+import { cn } from '@/lib/cn';
 import { formatDateTime, formatMoney, formatNumber, formatPercent } from '@/lib/format';
-import { useCampaignActions, useCampaignReport } from './api';
+import { useCampaignActions, useCampaignOptions, useCampaignReport } from './api';
 import { ChannelLabel, StatusBadge } from './labels';
 import { CouponPauseNotice, CouponResults } from './CampaignCoupon';
+import { MissingState } from './MissingState';
 import { repliesLine } from './money';
 import type { CampaignDetail, CampaignReport } from './types';
 import { AutoBreadcrumbs } from '@/components/ui/page-header';
@@ -35,12 +41,41 @@ export function funnelSteps(report: CampaignReport, channel: CampaignDetail['cha
     return steps.map((s) => ({ ...s, ratio: base > 0 ? s.value / base : 0 }));
 }
 
+/** El paso a paso del embudo (0.61.0): qué parte del paso anterior llegó a este; null en el primero o sin base. */
+export function stepConversion(steps: readonly { value: number }[], i: number): number | null {
+    const prev = steps[i - 1];
+    const cur = steps[i];
+    if (!prev || !cur || prev.value <= 0) return null;
+    return Math.min(1, cur.value / prev.value);
+}
+
+/** La plantilla que se ve en el reporte: la de la campaña o la de su primera variante. */
+export function reportTemplate(campaign: Pick<CampaignDetail, 'template_id' | 'variants'>): string | null {
+    return campaign.template_id ?? campaign.variants[0]?.template_id ?? null;
+}
+
 export function CampaignDetailPage() {
+    const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const { campaignId = '' } = useParams();
     const data = useCampaignReport(workspace.id, campaignId);
     const back = <AutoBreadcrumbs />;
     if (data.isError) {
+        // Un ID que no existe (o de otro espacio de trabajo): decirlo y volver, no «Algo salió mal» (0.61.0).
+        if (isApiError(data.error, 'not_found')) {
+            return (
+                <>
+                    {back}
+                    <MissingState
+                        icon={Megaphone}
+                        title={t('campaigns.notFound.title')}
+                        description={t('campaigns.notFound.description')}
+                        backTo={`/w/${workspace.id}/campanas`}
+                        backLabel={t('campaigns.notFound.back')}
+                    />
+                </>
+            );
+        }
         return (
             <>
                 {back}
@@ -52,11 +87,19 @@ export function CampaignDetailPage() {
         return (
             <>
                 {back}
-                <Skeleton className="igr:mb-4 igr:h-10 igr:w-80" />
-                <div className="igr:grid igr:gap-3 igr:sm:grid-cols-4">
-                    {Array.from({ length: 4 }, (_, i) => (
-                        <Skeleton key={i} className="igr:h-20" />
-                    ))}
+                <Skeleton className="igr:mb-2 igr:h-9 igr:w-80" />
+                <Skeleton className="igr:mb-6 igr:h-5 igr:w-96" />
+                <div className="igr:grid igr:gap-6 igr:xl:grid-cols-[minmax(0,1fr)_360px]">
+                    <div className="igr:space-y-4">
+                        <Skeleton className="igr:h-36 igr:rounded-xl" />
+                        <StatGrid className="igr:lg:grid-cols-2 igr:2xl:grid-cols-4">
+                            {Array.from({ length: 4 }, (_, i) => (
+                                <StatCardSkeleton key={i} />
+                            ))}
+                        </StatGrid>
+                        <Skeleton className="igr:h-64 igr:rounded-xl" />
+                    </div>
+                    <Skeleton className="igr:hidden igr:h-[520px] igr:rounded-xl igr:xl:block" />
                 </div>
             </>
         );
@@ -82,6 +125,35 @@ function Header({ campaign }: { campaign: CampaignDetail }) {
     const base = `/w/${workspace.id}/campanas`;
     const when = campaign.started_at ?? campaign.send_at;
     const error = [actions.pause, actions.resume, actions.cancel, actions.duplicate].find((m) => m.isError)?.error;
+    const canPause = ['scheduled', 'sending'].includes(campaign.status);
+    const canCancel = ['scheduled', 'sending', 'paused'].includes(campaign.status);
+    const duplicate = () => actions.duplicate.mutate(undefined, { onSuccess: (c) => void navigate(`${base}/${c.id}/editar`) });
+
+    // La acción principal según el estado; lo demás va en «Más acciones».
+    const primary = !canManage ? null : campaign.editable ? (
+        <Button asChild>
+            <Link to={`${base}/${campaign.id}/editar`}>
+                <Pencil />
+                {campaign.status === 'draft' ? t('campaigns.actions.continue') : t('campaigns.actions.edit')}
+            </Link>
+        </Button>
+    ) : canPause ? (
+        <Button variant="outline" loading={actions.pause.isPending} onClick={() => actions.pause.mutate()}>
+            <Pause />
+            {t('campaigns.actions.pause')}
+        </Button>
+    ) : campaign.status === 'paused' ? (
+        <Button loading={actions.resume.isPending} onClick={() => actions.resume.mutate()}>
+            <Play />
+            {t('campaigns.actions.resume')}
+        </Button>
+    ) : (
+        <Button variant="outline" loading={actions.duplicate.isPending} onClick={duplicate}>
+            <Copy />
+            {t('campaigns.actions.duplicate')}
+        </Button>
+    );
+    const primaryIsDuplicate = canManage && !campaign.editable && !canPause && campaign.status !== 'paused';
 
     return (
         <>
@@ -100,42 +172,32 @@ function Header({ campaign }: { campaign: CampaignDetail }) {
                 }
                 actions={
                     canManage ? (
-                        <div className="igr:flex igr:flex-wrap igr:gap-2">
-                            {campaign.editable ? (
-                                <Button variant="outline" asChild>
-                                    <Link to={`${base}/${campaign.id}/editar`}>
-                                        <Pencil />
-                                        {campaign.status === 'draft' ? t('campaigns.actions.continue') : t('campaigns.actions.edit')}
+                        <>
+                            <MoreMenu label={t('campaigns.more')}>
+                                {!primaryIsDuplicate ? (
+                                    <DropdownMenuItem onSelect={duplicate}>
+                                        <Copy className="igr:size-4" />
+                                        {t('campaigns.actions.duplicate')}
+                                    </DropdownMenuItem>
+                                ) : null}
+                                <DropdownMenuItem asChild>
+                                    <Link to={base}>
+                                        <Megaphone className="igr:size-4" />
+                                        {t('campaigns.notFound.back')}
                                     </Link>
-                                </Button>
-                            ) : null}
-                            {['scheduled', 'sending'].includes(campaign.status) ? (
-                                <Button variant="outline" loading={actions.pause.isPending} onClick={() => actions.pause.mutate()}>
-                                    <Pause />
-                                    {t('campaigns.actions.pause')}
-                                </Button>
-                            ) : null}
-                            {campaign.status === 'paused' ? (
-                                <Button variant="outline" loading={actions.resume.isPending} onClick={() => actions.resume.mutate()}>
-                                    <Play />
-                                    {t('campaigns.actions.resume')}
-                                </Button>
-                            ) : null}
-                            <Button
-                                variant="outline"
-                                loading={actions.duplicate.isPending}
-                                onClick={() => actions.duplicate.mutate(undefined, { onSuccess: (c) => void navigate(`${base}/${c.id}/editar`) })}
-                            >
-                                <Copy />
-                                {t('campaigns.actions.duplicate')}
-                            </Button>
-                            {['scheduled', 'sending', 'paused'].includes(campaign.status) ? (
-                                <Button variant="destructive" onClick={() => setConfirmCancel(true)}>
-                                    <XCircle />
-                                    {t('campaigns.actions.cancel')}
-                                </Button>
-                            ) : null}
-                        </div>
+                                </DropdownMenuItem>
+                                {canCancel ? (
+                                    <>
+                                        <DropdownMenuSeparator />
+                                        <DropdownMenuItem onSelect={() => setConfirmCancel(true)} className="igr:text-destructive">
+                                            <XCircle className="igr:size-4" />
+                                            {t('campaigns.actions.cancel')}
+                                        </DropdownMenuItem>
+                                    </>
+                                ) : null}
+                            </MoreMenu>
+                            {primary}
+                        </>
                     ) : null
                 }
             />
@@ -167,13 +229,62 @@ function Header({ campaign }: { campaign: CampaignDetail }) {
     );
 }
 
-function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
+/**
+ * La columna de la derecha del reporte (0.61.0): el mensaje como le llegó a la persona y los datos de la campaña (a
+ * quién, por dónde, cuándo, grupo de control y prueba A/B).
+ */
+function SideRail({ campaign }: { campaign: CampaignDetail }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const options = useCampaignOptions(workspace.id);
+    const templateId = reportTemplate(campaign);
+    const names = new Map((options.data?.segments ?? []).map((s) => [s.id, s.name]));
+    const include = campaign.audience.segments_include.map((id) => names.get(id) ?? null).filter((n): n is string => n !== null);
+    const exclude = campaign.audience.segments_exclude.map((id) => names.get(id) ?? null).filter((n): n is string => n !== null);
+    const audience = campaign.audience.all_contacts ? t('campaigns.listV2.audienceAll') : include.length > 0 ? include.join(', ') : options.isPending ? '…' : t('campaigns.listV2.audienceNone');
+    const rows: { label: string; value: string }[] = [
+        { label: t('campaigns.report.side.audience'), value: audience },
+        ...(exclude.length > 0 ? [{ label: t('campaigns.report.side.excluded'), value: exclude.join(', ') }] : []),
+        { label: t('campaigns.report.side.channel'), value: t(`campaigns.channel.${campaign.channel}`) },
+        {
+            label: t('campaigns.report.side.when'),
+            value: campaign.started_at
+                ? formatDateTime(campaign.started_at, workspace.locale, workspace.timezone)
+                : campaign.send_at
+                  ? formatDateTime(campaign.send_at, workspace.locale, workspace.timezone)
+                  : t('campaigns.list.whenNow'),
+        },
+        { label: t('campaigns.report.side.holdout'), value: campaign.holdout_pct > 0 ? formatPercent(campaign.holdout_pct / 100, workspace.locale) : t('campaigns.report.side.none') },
+        ...(campaign.is_ab ? [{ label: t('campaigns.report.side.ab'), value: t('campaigns.report.side.abValue', { count: campaign.variants.length }) }] : []),
+    ];
     return (
-        <Card className="igr:p-3">
-            <p className="igr:text-xs igr:text-muted-foreground">{label}</p>
-            <p className="igr:mt-1 igr:text-xl igr:font-semibold igr:tabular-nums">{value}</p>
-            {hint ? <p className="igr:mt-0.5 igr:text-xs igr:text-muted-foreground">{hint}</p> : null}
-        </Card>
+        <aside className="igr:space-y-4 igr:xl:sticky igr:xl:top-4" aria-label={t('campaigns.report.side.label')}>
+            <Card className="igr:overflow-hidden">
+                <div className="igr:flex igr:items-center igr:justify-between igr:gap-2 igr:border-b igr:px-4 igr:py-3">
+                    <h2 className="igr:text-support igr:font-semibold">{t('campaigns.report.side.message')}</h2>
+                    {templateId ? (
+                        <Link to={`/w/${workspace.id}/plantillas/${templateId}`} className="igr:inline-flex igr:items-center igr:gap-0.5 igr:text-caption igr:font-medium igr:text-primary igr:hover:underline">
+                            {t('campaigns.report.side.openTemplate')}
+                            <ChevronRight className="igr:size-3.5" aria-hidden />
+                        </Link>
+                    ) : null}
+                </div>
+                <div className="igr:bg-muted/30 igr:p-4">
+                    {templateId ? <TemplatePreview templateId={templateId} channel={campaign.channel} /> : <p className="igr:text-support igr:text-muted-foreground">{t('campaigns.listV2.noMessage')}</p>}
+                </div>
+            </Card>
+            <Card className="igr:p-4">
+                <h2 className="igr:mb-2 igr:text-support igr:font-semibold">{t('campaigns.report.side.details')}</h2>
+                <dl className="igr:divide-y igr:text-support">
+                    {rows.map((r) => (
+                        <div key={r.label} className="igr:flex igr:justify-between igr:gap-4 igr:py-2">
+                            <dt className="igr:shrink-0 igr:text-muted-foreground">{r.label}</dt>
+                            <dd className="igr:min-w-0 igr:text-right igr:font-medium">{r.value}</dd>
+                        </div>
+                    ))}
+                </dl>
+            </Card>
+        </aside>
     );
 }
 
@@ -187,10 +298,96 @@ function Overview({ campaign, report }: { campaign: CampaignDetail; report: Camp
 
     if (notStarted) {
         return (
-            <Card>
-                <CardHeader>
-                    <CardTitle>{t('campaigns.detail.notStarted')}</CardTitle>
-                    <CardDescription>
+            <div className="igr:grid igr:gap-6 igr:xl:grid-cols-[minmax(0,1fr)_360px] igr:xl:items-start">
+                <NotStarted campaign={campaign} />
+                <SideRail campaign={campaign} />
+            </div>
+        );
+    }
+
+    const revenue = report.revenue.total;
+    const base = d.delivered > 0 ? d.delivered : d.sent;
+    const engaged = campaign.channel === 'email' ? d.opened : d.read;
+    return (
+        <div className="igr:grid igr:gap-6 igr:xl:grid-cols-[minmax(0,1fr)_360px] igr:xl:items-start">
+            <div className="igr:min-w-0 igr:space-y-4">
+                <HeroCard
+                    icon={Wallet}
+                    eyebrow={t('campaigns.report.heroEyebrow')}
+                    value={formatMoney(report.revenue.total, report.currency, locale)}
+                    description={
+                        revenue > 0
+                            ? t('campaigns.report.heroHelp', { count: report.revenue.orders, n: formatNumber(report.revenue.orders, locale) })
+                            : campaign.status === 'sending'
+                              ? t('campaigns.report.heroSending')
+                              : t('campaigns.report.heroEmpty')
+                    }
+                >
+                    {report.uplift && report.uplift.incremental_revenue > 0 ? (
+                        <p className="igr:text-support igr:text-foreground">{t('campaigns.report.incremental', { amount: formatMoney(report.uplift.incremental_revenue, report.currency, locale) })}</p>
+                    ) : null}
+                    <RepliesNote report={report} />
+                    <CouponResults report={report} locale={locale} />
+                </HeroCard>
+                <StatGrid className="igr:lg:grid-cols-2 igr:2xl:grid-cols-4">
+                    <StatCard
+                        icon={Users}
+                        tone="slate"
+                        label={t('campaigns.report.recipients')}
+                        value={formatNumber(recipients, locale)}
+                        hint={report.recipients.holdout > 0 ? t('campaigns.report.holdoutHint', { n: formatNumber(report.recipients.holdout, locale) }) : t('campaigns.report.sentHint', { n: formatNumber(d.sent, locale) })}
+                        hintLines={2}
+                    />
+                    <StatCard
+                        icon={Send}
+                        tone="sky"
+                        label={t(campaign.channel === 'email' ? 'campaigns.report.openRate' : campaign.channel === 'whatsapp' ? 'campaigns.report.readRate' : 'campaigns.report.deliveryRate')}
+                        value={campaign.channel === 'sms' ? (d.sent > 0 ? formatPercent(d.delivered / d.sent, locale, 1) : '—') : base > 0 ? formatPercent(engaged / base, locale, 1) : '—'}
+                        hint={t('campaigns.report.deliveredHint', { n: formatNumber(d.delivered, locale) })}
+                    />
+                    <StatCard
+                        icon={MousePointerClick}
+                        tone="violet"
+                        label={t('campaigns.report.clicks')}
+                        value={formatNumber(d.clicked, locale)}
+                        hint={d.click_rate !== null ? t('campaigns.report.clickRate', { pct: formatPercent(d.click_rate, locale, 1) }) : undefined}
+                    />
+                    <StatCard
+                        icon={Wallet}
+                        tone="emerald"
+                        label={t('analytics.cost.cost')}
+                        value={formatCost(report.cost, report.cost.meta.currency, locale)}
+                        hint={report.cost.roi !== null ? t('campaigns.report.roiHint', { roi: formatRoi(report.cost.roi, locale), perSale: formatCostPerSale(report.cost, report.cost.meta.currency, locale) }) : t('analytics.cost.estimated')}
+                        hintLines={2}
+                    />
+                </StatGrid>
+                <CostNote meta={report.cost.meta} locale={locale} />
+                <Funnel campaign={campaign} report={report} />
+                <Uplift report={report} />
+                {campaign.is_ab ? <Variants report={report} /> : null}
+                <RecipientsBreakdown report={report} />
+            </div>
+            <SideRail campaign={campaign} />
+        </div>
+    );
+}
+
+/** Todavía no sale (borrador, esperando a Meta o programada): qué falta, cuándo sale y el botón para seguir. */
+function NotStarted({ campaign }: { campaign: CampaignDetail }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const canManage = useCan('manageMarketing');
+    const locale = workspace.locale;
+    const willSend = campaign.compliance_check?.will_send ?? campaign.recipients_estimate ?? null;
+    return (
+        <Card className="igr:overflow-hidden">
+            <div className="igr:flex igr:flex-col igr:gap-4 igr:p-6 igr:sm:flex-row igr:sm:items-start">
+                <span className="igr:grid igr:size-11 igr:shrink-0 igr:place-items-center igr:rounded-xl igr:bg-brand-soft igr:text-brand-soft-foreground">
+                    <CalendarClock className="igr:size-5" aria-hidden />
+                </span>
+                <div className="igr:min-w-0 igr:flex-1">
+                    <h2 className="igr:text-section igr:font-semibold">{t('campaigns.detail.notStarted')}</h2>
+                    <p className="igr:mt-1 igr:text-support igr:text-muted-foreground">
                         {campaign.status === 'awaiting_meta'
                             ? t('campaigns.waCompose.awaitingHelp')
                             : campaign.status === 'draft'
@@ -199,63 +396,39 @@ function Overview({ campaign, report }: { campaign: CampaignDetail; report: Camp
                                     count: campaign.compliance_check?.will_send ?? 0,
                                     when: formatDateTime(campaign.send_at, locale, workspace.timezone),
                                 })}
-                    </CardDescription>
-                </CardHeader>
-            </Card>
-        );
-    }
-
-    const revenue = report.revenue.total;
-    return (
-        <div className="igr:space-y-4">
-            <HeroCard
-                icon={Wallet}
-                eyebrow={t('campaigns.report.heroEyebrow')}
-                value={formatMoney(report.revenue.total, report.currency, locale)}
-                description={
-                    revenue > 0
-                        ? t('campaigns.report.heroHelp', { count: report.revenue.orders, n: formatNumber(report.revenue.orders, locale) })
-                        : campaign.status === 'sending'
-                          ? t('campaigns.report.heroSending')
-                          : t('campaigns.report.heroEmpty')
-                }
-            >
-                {report.uplift && report.uplift.incremental_revenue > 0 ? (
-                    <p className="igr:text-support igr:text-foreground">{t('campaigns.report.incremental', { amount: formatMoney(report.uplift.incremental_revenue, report.currency, locale) })}</p>
-                ) : null}
-                <RepliesNote report={report} />
-                <CouponResults report={report} locale={locale} />
-            </HeroCard>
-            <div className="igr:grid igr:gap-3 igr:sm:grid-cols-2 igr:lg:grid-cols-4">
-                <Stat
-                    label={t('campaigns.report.recipients')}
-                    value={formatNumber(recipients, locale)}
-                    hint={report.recipients.holdout > 0 ? t('campaigns.report.holdoutHint', { n: formatNumber(report.recipients.holdout, locale) }) : undefined}
-                />
-                <Stat label={t('campaigns.report.sent')} value={formatNumber(d.sent, locale)} hint={t('campaigns.report.deliveredHint', { n: formatNumber(d.delivered, locale) })} />
-                <Stat
-                    label={t('campaigns.report.clicks')}
-                    value={formatNumber(d.clicked, locale)}
-                    hint={d.click_rate !== null ? t('campaigns.report.clickRate', { pct: formatPercent(d.click_rate, locale, 1) }) : undefined}
-                />
-                <Stat
-                    label={t('analytics.cost.cost')}
-                    value={formatCost(report.cost, report.cost.meta.currency, locale)}
-                    hint={report.cost.roi !== null ? t('campaigns.report.roiHint', { roi: formatRoi(report.cost.roi, locale), perSale: formatCostPerSale(report.cost, report.cost.meta.currency, locale) }) : t('analytics.cost.estimated')}
-                />
+                    </p>
+                    {canManage && campaign.editable ? (
+                        <Button asChild className="igr:mt-4">
+                            <Link to={`/w/${workspace.id}/campanas/${campaign.id}/editar${campaign.status === 'draft' ? '' : '?paso=review'}`}>
+                                {campaign.status === 'draft' ? t('campaigns.actions.continue') : t('campaigns.actions.edit')}
+                                <ArrowRight />
+                            </Link>
+                        </Button>
+                    ) : null}
+                </div>
             </div>
-            <CostNote meta={report.cost.meta} locale={locale} />
-            <div className="igr:grid igr:gap-4 igr:lg:grid-cols-2">
-                <Funnel campaign={campaign} report={report} />
-                <Uplift report={report} />
+            <div className="igr:grid igr:grid-cols-2 igr:divide-x igr:border-t igr:bg-muted/20 igr:sm:grid-cols-3">
+                <div className="igr:p-4">
+                    <p className="igr:text-caption igr:text-muted-foreground">{t('campaigns.detail.willReach')}</p>
+                    <p className="igr:mt-1 igr:text-[20px]/[28px] igr:font-semibold igr:tabular-nums">{willSend !== null ? formatNumber(willSend, locale) : '—'}</p>
+                </div>
+                <div className="igr:p-4">
+                    <p className="igr:text-caption igr:text-muted-foreground">{t('campaigns.detail.costEstimate')}</p>
+                    <p className="igr:mt-1 igr:text-[20px]/[28px] igr:font-semibold igr:tabular-nums">{campaign.cost_estimate_usd !== null ? formatMoney(campaign.cost_estimate_usd, 'USD', locale) : '—'}</p>
+                </div>
+                <div className="igr:col-span-2 igr:border-t igr:p-4 igr:sm:col-span-1 igr:sm:border-t-0">
+                    <p className="igr:text-caption igr:text-muted-foreground">{t('campaigns.detail.sendsAt')}</p>
+                    <p className="igr:mt-1 igr:text-[20px]/[28px] igr:font-semibold">{campaign.send_at ? formatDateTime(campaign.send_at, locale, workspace.timezone) : t('campaigns.list.whenNow')}</p>
+                </div>
             </div>
-            {campaign.is_ab ? <Variants report={report} /> : null}
-            <RecipientsBreakdown report={report} />
-        </div>
+        </Card>
     );
 }
 
-/** Barras de una sola serie (sin paleta categórica): proporción de los enviados, valor en texto. */
+/**
+ * El embudo (0.61.0): una columna por paso con su barra (proporción de los enviados), la cifra y, entre pasos, qué
+ * parte del anterior llegó a este. Una sola serie, sin paleta categórica; la cifra siempre en texto.
+ */
 function Funnel({ campaign, report }: { campaign: CampaignDetail; report: CampaignReport }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
@@ -273,31 +446,32 @@ function Funnel({ campaign, report }: { campaign: CampaignDetail; report: Campai
                 </CardDescription>
             </CardHeader>
             <CardContent>
-                <ul className="igr:space-y-2.5">
-                    {steps.map((s) => (
-                        <li key={s.key}>
-                            <Tooltip
-                                content={`${t(`campaigns.report.step.${s.key}`)}: ${formatNumber(s.value, workspace.locale)} (${formatPercent(s.ratio, workspace.locale, 1)})`}
-                            >
-                                <div className="igr:group">
-                                    <div className="igr:mb-1 igr:flex igr:justify-between igr:text-xs">
-                                        <span>{t(`campaigns.report.step.${s.key}`)}</span>
-                                        <span className="igr:tabular-nums igr:text-muted-foreground">
-                                            {formatNumber(s.value, workspace.locale)} · {formatPercent(s.ratio, workspace.locale, 1)}
-                                        </span>
-                                    </div>
-                                    <div className="igr:h-2 igr:w-full igr:rounded-full igr:bg-muted">
-                                        <div
-                                            className="igr:h-2 igr:rounded-full igr:bg-primary igr:transition-[width] igr:group-hover:bg-primary/80"
-                                            style={{ width: `${Math.max(s.value > 0 ? 2 : 0, Math.round(s.ratio * 100))}%` }}
-                                        />
-                                    </div>
+                <ol className="igr:grid igr:grid-cols-2 igr:gap-3 igr:md:grid-cols-4">
+                    {steps.map((s, i) => {
+                        const conv = stepConversion(steps, i);
+                        return (
+                            <li key={s.key} className="igr:relative igr:min-w-0">
+                                <div className="igr:flex igr:h-32 igr:items-end igr:overflow-hidden igr:rounded-lg igr:bg-muted/50" aria-hidden>
+                                    <div
+                                        className={cn('igr:w-full igr:rounded-t-md igr:transition-[height]', i === 0 ? 'igr:bg-primary' : 'igr:bg-primary/70')}
+                                        style={{ height: `${String(Math.max(s.value > 0 ? 3 : 0, Math.round(s.ratio * 100)))}%` }}
+                                    />
                                 </div>
-                            </Tooltip>
-                        </li>
-                    ))}
-                </ul>
-                <p className="igr:mt-3 igr:text-xs igr:text-muted-foreground">
+                                <p className="igr:mt-2 igr:text-caption igr:font-medium igr:text-muted-foreground">{t(`campaigns.report.step.${s.key}`)}</p>
+                                <p className="igr:text-[20px]/[28px] igr:font-semibold igr:tabular-nums">{formatNumber(s.value, workspace.locale)}</p>
+                                <p className="igr:text-caption igr:text-muted-foreground igr:tabular-nums">
+                                    {i === 0 ? t('campaigns.report.funnelBase') : t('campaigns.report.ofSent', { pct: formatPercent(s.ratio, workspace.locale, 1) })}
+                                </p>
+                                {conv !== null ? (
+                                    <span className="igr:absolute igr:top-2 igr:left-2 igr:rounded-full igr:bg-card igr:px-1.5 igr:py-0.5 igr:text-[11px] igr:font-medium igr:tabular-nums igr:text-muted-foreground igr:shadow-xs" title={t('campaigns.report.stepConversion')}>
+                                        {t('campaigns.report.ofPrevious', { pct: formatPercent(conv, workspace.locale) })}
+                                    </span>
+                                ) : null}
+                            </li>
+                        );
+                    })}
+                </ol>
+                <p className="igr:mt-4 igr:text-xs igr:text-muted-foreground">
                     {t('campaigns.report.unsubscribed', { n: formatNumber(report.delivery.unsubscribed, workspace.locale) })} ·{' '}
                     {t('campaigns.report.failed', { n: formatNumber(report.delivery.failed, workspace.locale) })}
                 </p>
