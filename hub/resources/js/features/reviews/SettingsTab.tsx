@@ -18,9 +18,11 @@ import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
 import { PluginDownloadButton } from '@/features/sites/PluginDownload';
 import type { StorePlugin } from '@/features/loyalty/types';
-import { useGoogleFeed, useReviewSettings, useSaveReviewSettings } from './api';
+import { useGoogleFeed, useReviews, useReviewSettings, useReviewSummary, useSaveReviewSettings } from './api';
 import { CHANNELS, moveChannel, REVIEW_SHORTCODES, settingsPayload, settingsProblems, summaryNote, toggleChannel } from './logic';
+import { previewReviews } from './overview';
 import { feedNote } from './qa';
+import { ReviewsWidgetAside, useExampleWidget } from './StorePreview';
 import type { GoogleFeedOptions, ReviewSettings, ReviewSettingsResponse, ReviewStorefrontOptions } from './types';
 
 /** Ajustes de reseñas: solicitud automática, moderación, Google y publicación en la tienda. */
@@ -28,7 +30,17 @@ export function SettingsTab() {
     const { workspace } = useWorkspace();
     const settings = useReviewSettings(workspace.id);
     if (settings.isError) return <ErrorState error={settings.error} onRetry={() => void settings.refetch()} />;
-    if (settings.isPending) return <Skeleton className="igr:h-[36rem]" />;
+    if (settings.isPending) {
+        return (
+            <div className="igr:grid igr:items-start igr:gap-4 igr:lg:grid-cols-[minmax(0,1fr)_380px]" aria-hidden>
+                <div className="igr:space-y-4">
+                    <Skeleton className="igr:h-[30rem] igr:rounded-xl" />
+                    <Skeleton className="igr:h-48 igr:rounded-xl" />
+                </div>
+                <Skeleton className="igr:h-[34rem] igr:rounded-xl" />
+            </div>
+        );
+    }
     return <Editor key={JSON.stringify(settings.data.settings)} data={settings.data} />;
 }
 
@@ -41,6 +53,7 @@ function Editor({ data }: { data: ReviewSettingsResponse }) {
     const [showErrors, setShowErrors] = useState(false);
     const { options } = data;
     const problems = settingsProblems(draft, options);
+    const dirty = JSON.stringify(draft) !== JSON.stringify(data.settings);
     const serverErrors = isApiError(save.error) ? save.error.fieldErrors : {};
     const r = draft.request;
     const setReq = (patch: Partial<ReviewSettings['request']>) => setDraft({ ...draft, request: { ...r, ...patch } });
@@ -61,7 +74,7 @@ function Editor({ data }: { data: ReviewSettingsResponse }) {
     };
 
     return (
-        <div className="igr:grid igr:items-start igr:gap-4 igr:lg:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="igr:grid igr:items-start igr:gap-4 igr:lg:grid-cols-[minmax(0,1fr)_380px]">
             <fieldset disabled={!canEdit} className="igr:min-w-0 igr:space-y-4">
                 <Card>
                     <CardHeader>
@@ -69,10 +82,7 @@ function Editor({ data }: { data: ReviewSettingsResponse }) {
                         <CardDescription>{t('reviews.settings.requestDescription')}</CardDescription>
                     </CardHeader>
                     <CardContent className="igr:space-y-4">
-                        <label className="igr:flex igr:items-center igr:gap-2 igr:text-[13px] igr:font-medium">
-                            <input type="checkbox" className="igr:size-4" checked={r.enabled} onChange={(e) => setReq({ enabled: e.target.checked })} />
-                            {t('reviews.settings.enabled')}
-                        </label>
+                        <Switch checked={r.enabled} onCheckedChange={(enabled) => setReq({ enabled })} label={t('reviews.settings.enabled')} />
                         <div className="igr:grid igr:gap-3 igr:sm:grid-cols-3">
                             <div>
                                 <Label htmlFor="rs-trigger">{t('reviews.settings.trigger')}</Label>
@@ -261,15 +271,24 @@ function Editor({ data }: { data: ReviewSettingsResponse }) {
                 <StorefrontCard value={draft.storefront} options={options.storefront} onChange={(storefront) => setDraft({ ...draft, storefront })} />
                 {options.qa ? <QaCard value={draft.qa ?? { enabled: true }} options={options.qa} onChange={(qa) => setDraft({ ...draft, qa })} /> : null}
                 {canEdit ? (
-                    <Button onClick={submit} loading={save.isPending}>
-                        {t('common.save')}
-                    </Button>
+                    <div className="igr:sticky igr:bottom-0 igr:z-10 igr:-mx-1 igr:flex igr:items-center igr:justify-end igr:gap-3 igr:rounded-lg igr:border igr:bg-card/95 igr:px-4 igr:py-2.5 igr:shadow-sm igr:backdrop-blur">
+                        {dirty ? <span className="igr:mr-auto igr:text-[13px] igr:text-muted-foreground">{t('reviews.settings.unsaved')}</span> : null}
+                        {dirty ? (
+                            <Button variant="ghost" onClick={() => setDraft(data.settings)}>
+                                {t('reviews.settings.discard')}
+                            </Button>
+                        ) : null}
+                        <Button onClick={submit} loading={save.isPending}>
+                            {t('common.save')}
+                        </Button>
+                    </div>
                 ) : (
                     <p className="igr:text-[13px] igr:text-muted-foreground">{t('reviews.settings.readOnly')}</p>
                 )}
             </fieldset>
 
             <div className="igr:space-y-4">
+                <StorefrontPreview storefront={draft.storefront} />
                 {options.google_feed ? <GoogleFeedCard feed={options.google_feed} canEdit={canEdit} /> : null}
                 <Card>
                     <CardHeader>
@@ -298,6 +317,32 @@ function Editor({ data }: { data: ReviewSettingsResponse }) {
                 </Card>
             </div>
         </div>
+    );
+}
+
+/**
+ * Cómo se ven las reseñas en la ficha del producto (0.61.0), en vivo con los interruptores de «En la ficha del producto»:
+ * con las reseñas y el promedio reales de la tienda o, sin reseñas todavía, con unas de ejemplo.
+ */
+function StorefrontPreview({ storefront }: { storefront: ReviewSettings['storefront'] }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const summary = useReviewSummary(workspace.id);
+    const list = useReviews(workspace.id, { status: 'published', page: 1 });
+    const example = useExampleWidget();
+    const real = previewReviews(list.data?.data ?? []);
+    const s = summary.data?.reviews;
+    const useReal = s !== undefined && s.published > 0 && real.length > 0;
+    const data = useReal ? { avg: s.avg_rating, count: s.published, distribution: s.distribution, withMedia: s.with_media, reviews: real } : example;
+    return (
+        <ReviewsWidgetAside
+            title={t('reviews.preview.title')}
+            description={useReal ? t('reviews.preview.liveHelp') : t('reviews.startPanel.previewHelp')}
+            badge={useReal ? undefined : t('reviews.preview.example')}
+            data={data}
+            aiSummary={storefront.ai_summary}
+            write={storefront.write}
+        />
     );
 }
 

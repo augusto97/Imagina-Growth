@@ -1,27 +1,31 @@
-import { MessageSquareText } from 'lucide-react';
+import { ArrowDownRight, ArrowUpRight, CircleHelp, MessageSquareText, Minus } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Chip, ChipGroup } from '@/components/ui/chip';
+import type { PreviewDevice } from '@/components/ui/device-frame';
 import { Input, Select, Textarea } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { EmptyState, ErrorState, FieldError } from '@/components/ui/misc';
+import { SegmentedControl } from '@/components/ui/segmented';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Switch } from '@/components/ui/switch';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
+import { Tooltip } from '@/components/ui/tooltip';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
-import { formatDate, formatDateTime } from '@/lib/format';
+import { formatDate, formatDateTime, formatRelative } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
 import { CategoryBars, Legend, LineTrend } from '@/features/analytics/components/charts';
-import { TileGrid } from '@/features/analytics/components/StatTile';
 import { useFormatters } from '@/features/analytics/format';
 import { useChartTheme, type ChartTheme } from '@/features/analytics/theme';
 import { useReviewSettings, useSaveSurvey, useSurvey, useSurveyReport } from './api';
-import { Kpi } from './Kpi';
 import { CATEGORY_ORDER, CHANNELS, parseEmails, surveyCategory, surveyDraft, surveyProblems, toggleChannel, type SurveyDraft } from './logic';
+import { categoryShares, categoryTone, filterRecent, recentCounts, scoreDelta, scoreText, type CommentFilter } from './overview';
+import { PreviewShell, SurveyPagePreview, type SurveyView } from './StorePreview';
 import type { SurveyCategory, SurveyKind, SurveyReport, SurveySettings } from './types';
 
 const PERIODS = [30, 90, 365] as const;
@@ -33,7 +37,7 @@ function categoryColor(theme: ChartTheme, cat: SurveyCategory): string {
     return theme.muted;
 }
 
-/** NPS y CSAT (M15, flujo 17): tablero y ajustes de cada encuesta. */
+/** NPS y CSAT (M15, flujo 17): tablero y ajustes de cada encuesta. Rediseño 0.61.0: la nota con su comparación, el reparto, los comentarios filtrables y la página de la encuesta en vivo. */
 export function SurveysTab() {
     const { t } = useTranslation();
     const [kind, setKind] = useState<SurveyKind>('nps');
@@ -41,27 +45,18 @@ export function SurveysTab() {
     return (
         <div className="igr:space-y-4">
             <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-3">
-                <div className="igr:inline-flex igr:rounded-md igr:border igr:p-0.5" role="radiogroup" aria-label={t('reviews.surveys.kind')}>
-                    {(['nps', 'csat'] as const).map((k) => (
-                        <button
-                            key={k}
-                            type="button"
-                            role="radio"
-                            aria-checked={kind === k}
-                            onClick={() => setKind(k)}
-                            className={cn('igr:rounded igr:px-3 igr:py-1 igr:text-[13px] igr:font-medium', kind === k ? 'igr:bg-primary igr:text-primary-foreground' : 'igr:text-muted-foreground igr:hover:text-foreground')}
-                        >
-                            {t(`reviews.surveys.kinds.${k}`)}
-                        </button>
-                    ))}
-                </div>
-                <Select className="igr:w-auto" aria-label={t('reviews.surveys.period')} value={days} onChange={(e) => setDays(Number(e.target.value))}>
-                    {PERIODS.map((d) => (
-                        <option key={d} value={d}>
-                            {t('reviews.surveys.lastDays', { count: d })}
-                        </option>
-                    ))}
-                </Select>
+                <SegmentedControl<SurveyKind>
+                    label={t('reviews.surveys.kind')}
+                    value={kind}
+                    onChange={setKind}
+                    options={(['nps', 'csat'] as const).map((k) => ({ value: k, label: t(`reviews.surveys.kinds.${k}`) }))}
+                />
+                <SegmentedControl<string>
+                    label={t('reviews.surveys.period')}
+                    value={String(days)}
+                    onChange={(v) => setDays(Number(v))}
+                    options={PERIODS.map((d) => ({ value: String(d), label: t(`reviews.surveys.periods.${d}`) }))}
+                />
             </div>
             <div className="igr:grid igr:items-start igr:gap-4 igr:xl:grid-cols-[minmax(0,1fr)_380px]">
                 <Report kind={kind} days={days} />
@@ -74,77 +69,238 @@ export function SurveysTab() {
 function Report({ kind, days }: { kind: SurveyKind; days: number }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
-    const fmt = useFormatters();
     const report = useSurveyReport(workspace.id, kind, days);
     if (report.isError) return <ErrorState error={report.error} onRetry={() => void report.refetch()} />;
-    if (report.isPending) return <Skeleton className="igr:h-96" />;
+    if (report.isPending) {
+        return (
+            <div className="igr:space-y-4" aria-hidden>
+                <Card className="igr:grid igr:gap-6 igr:p-5 igr:md:grid-cols-[14rem_minmax(0,1fr)]">
+                    <div className="igr:space-y-2">
+                        <Skeleton className="igr:h-3.5 igr:w-16" />
+                        <Skeleton className="igr:h-11 igr:w-24" />
+                        <Skeleton className="igr:h-4 igr:w-40" />
+                    </div>
+                    <div className="igr:space-y-3">
+                        <Skeleton className="igr:h-4 igr:w-40" />
+                        <Skeleton className="igr:h-3 igr:w-full igr:rounded-full" />
+                        <Skeleton className="igr:h-4 igr:w-64" />
+                    </div>
+                </Card>
+                <Skeleton className="igr:h-72 igr:rounded-xl" />
+            </div>
+        );
+    }
     const r = report.data;
     return (
         <div className="igr:space-y-4">
-            <TileGrid className="igr:lg:grid-cols-3">
-                <Kpi
-                    label={t(`reviews.surveys.score.${kind}`)}
-                    value={r.score === null ? '—' : kind === 'nps' ? `${r.score > 0 ? '+' : ''}${fmt.decimal(r.score, 0)}` : `${fmt.decimal(r.score, 0)} %`}
-                    hint={t(`reviews.surveys.scoreHint.${kind}`)}
-                    help={t(`reviews.surveys.scoreHelp.${kind}`)}
-                />
-                <Kpi label={t('reviews.surveys.responses')} value={fmt.number(r.responses)} hint={t('reviews.surveys.sent', { count: r.sent })} />
-                <Kpi label={t('reviews.surveys.rate')} value={fmt.percent(r.response_rate, 0)} help={t('reviews.surveys.rateHelp')} />
-            </TileGrid>
+            {r.responses > 0 ? <ScoreHero report={r} /> : null}
             {r.responses === 0 ? (
-                <EmptyState icon={MessageSquareText} title={t('reviews.surveys.emptyTitle')} description={t('reviews.surveys.emptyDescription')} />
+                <EmptyState
+                    icon={MessageSquareText}
+                    title={t('reviews.surveys.emptyTitle')}
+                    description={
+                        r.previous && r.previous.responses > 0
+                            ? t('reviews.surveys.emptyPrevious', { count: r.previous.responses, days: r.days })
+                            : r.sent > 0
+                              ? t('reviews.surveys.emptySent', { count: r.sent })
+                              : t('reviews.surveys.emptyDescription')
+                    }
+                />
             ) : (
                 <>
-                    <Card>
-                        <CardHeader>
-                            <CardTitle>{t('reviews.surveys.distribution')}</CardTitle>
-                            <CardDescription>{t(`reviews.surveys.distributionHelp.${kind}`)}</CardDescription>
-                        </CardHeader>
-                        <CardContent>
-                            <Distribution report={r} />
-                        </CardContent>
-                    </Card>
-                    <Card>
-                        <CardHeader>
-                            <CardTitle>{t(`reviews.surveys.trend.${kind}`)}</CardTitle>
-                            <CardDescription>{t('reviews.surveys.trendHelp')}</CardDescription>
-                        </CardHeader>
-                        <CardContent>
-                            <Trend report={r} />
-                        </CardContent>
-                    </Card>
-                    <Card>
-                        <CardHeader>
-                            <CardTitle>{t('reviews.surveys.recent')}</CardTitle>
-                        </CardHeader>
-                        <CardContent>
-                            <ul className="igr:divide-y">
-                                {r.recent.map((row) => (
-                                    <li key={row.id} className="igr:flex igr:gap-3 igr:py-2.5">
-                                        <span className="igr:flex igr:size-8 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-md igr:border igr:font-semibold igr:tabular-nums">{row.score}</span>
-                                        <div className="igr:min-w-0 igr:flex-1 igr:text-[13px]">
-                                            <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2">
-                                                <Badge variant={row.category === 'detractor' || row.category === 'unsatisfied' ? 'warning' : row.category === 'promoter' || row.category === 'satisfied' ? 'success' : 'secondary'}>
-                                                    {t(`reviews.surveys.category.${row.category}`)}
-                                                </Badge>
-                                                <span className="igr:text-xs igr:text-muted-foreground">{formatDateTime(row.created_at, workspace.locale, workspace.timezone)}</span>
-                                                {row.order ? <span className="igr:text-xs igr:text-muted-foreground">{t('reviews.card.order', { number: row.order })}</span> : null}
-                                                {row.contact_id ? (
-                                                    <Link className="igr:text-xs igr:text-primary igr:hover:underline" to={`/w/${workspace.id}/contactos/${row.contact_id}`}>
-                                                        {t('reviews.card.profile')}
-                                                    </Link>
-                                                ) : null}
-                                            </div>
-                                            {row.comment ? <p className="igr:mt-1 igr:whitespace-pre-line">{row.comment}</p> : null}
-                                        </div>
-                                    </li>
-                                ))}
-                            </ul>
-                        </CardContent>
-                    </Card>
+                    <div className="igr:@container">
+                        <div className="igr:grid igr:gap-4 igr:@5xl:grid-cols-2">
+                            <Card className="igr:min-w-0">
+                                <CardHeader>
+                                    <CardTitle>{t('reviews.surveys.distribution')}</CardTitle>
+                                    <CardDescription>{t(`reviews.surveys.distributionHelp.${kind}`)}</CardDescription>
+                                </CardHeader>
+                                <CardContent>
+                                    <Distribution report={r} />
+                                </CardContent>
+                            </Card>
+                            <Card className="igr:min-w-0">
+                                <CardHeader>
+                                    <CardTitle>{t(`reviews.surveys.trend.${kind}`)}</CardTitle>
+                                    <CardDescription>{t('reviews.surveys.trendHelp')}</CardDescription>
+                                </CardHeader>
+                                <CardContent>
+                                    <Trend report={r} />
+                                </CardContent>
+                            </Card>
+                        </div>
+                    </div>
+                    <Comments report={r} />
                 </>
             )}
         </div>
+    );
+}
+
+/** La nota grande con su cambio contra el periodo anterior, el reparto por categoría y las respuestas sobre las enviadas. */
+function ScoreHero({ report: r }: { report: SurveyReport }) {
+    const { t } = useTranslation();
+    const theme = useChartTheme();
+    const fmt = useFormatters();
+    // Se compara lo que se lee: las dos notas redondeadas como se muestran («+47» frente a «+49» son 2 puntos).
+    const round = (n: number | null | undefined) => (n === null || n === undefined ? null : Math.round(n));
+    const delta = scoreDelta(round(r.score), round(r.previous?.score));
+    const shares = categoryShares(r);
+    const text = (n: number | null) => scoreText(r.kind, n === null ? null : Math.round(n), (v) => fmt.number(v));
+    return (
+        <Card className="igr:@container igr:overflow-hidden">
+            <div className="igr:grid igr:divide-y igr:@2xl:grid-cols-[minmax(0,15rem)_minmax(0,1fr)] igr:@2xl:divide-x igr:@2xl:divide-y-0">
+                <div className="igr:p-5">
+                    <p className="igr:flex igr:items-center igr:gap-1.5 igr:text-support igr:font-medium igr:text-muted-foreground">
+                        {t(`reviews.surveys.score.${r.kind}`)}
+                        <Tooltip content={t(`reviews.surveys.scoreHelp.${r.kind}`)}>
+                            <CircleHelp className="igr:size-3.5 igr:cursor-help" aria-label={t(`reviews.surveys.scoreHelp.${r.kind}`)} />
+                        </Tooltip>
+                    </p>
+                    <p className="igr:mt-2 igr:text-[44px] igr:leading-none igr:font-semibold igr:tracking-tight igr:tabular-nums">{text(r.score)}</p>
+                    <p className="igr:mt-2 igr:text-xs igr:text-muted-foreground">{t(`reviews.surveys.scoreHint.${r.kind}`)}</p>
+                    <p className="igr:mt-3 igr:text-xs">
+                        {delta === null ? (
+                            <span className="igr:text-muted-foreground">{r.previous && r.previous.responses === 0 ? t('reviews.surveys.noPrevious', { count: r.days }) : '\u00a0'}</span>
+                        ) : (
+                            <span
+                                className={cn(
+                                    'igr:inline-flex igr:items-center igr:gap-1 igr:rounded-full igr:px-2 igr:py-0.5 igr:font-medium',
+                                    delta > 0 ? 'igr:bg-success/12 igr:text-success' : delta < 0 ? 'igr:bg-destructive/10 igr:text-destructive' : 'igr:bg-muted igr:text-muted-foreground',
+                                )}
+                            >
+                                {delta > 0 ? (
+                                    <ArrowUpRight className="igr:size-3.5" aria-hidden />
+                                ) : delta < 0 ? (
+                                    <ArrowDownRight className="igr:size-3.5" aria-hidden />
+                                ) : (
+                                    <Minus className="igr:size-3.5" aria-hidden />
+                                )}
+                                {delta === 0 ? t('reviews.surveys.noChange') : t('reviews.surveys.delta', { count: Math.abs(delta), n: fmt.number(Math.abs(delta)) })}
+                            </span>
+                        )}
+                        {delta !== null ? (
+                            <span className="igr:ml-1.5 igr:text-muted-foreground">{t('reviews.surveys.vsPrevious', { count: r.days, score: text(r.previous?.score ?? null) })}</span>
+                        ) : null}
+                    </p>
+                </div>
+                <div className="igr:flex igr:flex-col igr:justify-between igr:gap-4 igr:p-5">
+                    <div>
+                        <p className="igr:text-support igr:font-medium igr:text-muted-foreground">{t('reviews.surveys.breakdown')}</p>
+                        <div
+                            className="igr:mt-3 igr:flex igr:h-3 igr:w-full igr:overflow-hidden igr:rounded-full igr:bg-muted"
+                            role="img"
+                            aria-label={shares.map((c) => `${t(`reviews.surveys.categories.${c.category}`)} ${fmt.percent(c.share, 0)}`).join(', ')}
+                        >
+                            {shares.map((c) =>
+                                c.share > 0 ? <span key={c.category} className="igr:h-full" style={{ width: `${c.share * 100}%`, background: categoryColor(theme, c.category) }} /> : null,
+                            )}
+                        </div>
+                        <ul className="igr:mt-3 igr:grid igr:gap-2 igr:@md:grid-cols-3">
+                            {shares.map((c) => (
+                                <li key={c.category} className="igr:flex igr:items-start igr:gap-2">
+                                    <span className="igr:mt-1 igr:size-2.5 igr:shrink-0 igr:rounded-full" style={{ background: categoryColor(theme, c.category) }} aria-hidden />
+                                    <span className="igr:min-w-0">
+                                        <span className="igr:block igr:text-[13px] igr:font-medium">{t(`reviews.surveys.categories.${c.category}`)}</span>
+                                        <span className="igr:block igr:text-xs igr:text-muted-foreground igr:tabular-nums">
+                                            {fmt.percent(c.share, 0)} · {t('reviews.surveys.people', { count: c.count, n: fmt.number(c.count) })}
+                                        </span>
+                                    </span>
+                                </li>
+                            ))}
+                        </ul>
+                    </div>
+                    <div className="igr:flex igr:flex-wrap igr:gap-x-8 igr:gap-y-2 igr:border-t igr:pt-3 igr:text-[13px]">
+                        <span>
+                            <span className="igr:font-semibold igr:tabular-nums">{fmt.number(r.responses)}</span>{' '}
+                            <span className="igr:text-muted-foreground">{t('reviews.surveys.responsesLabel', { count: r.responses })}</span>
+                        </span>
+                        <span>
+                            <span className="igr:font-semibold igr:tabular-nums">{fmt.percent(r.response_rate, 0)}</span>{' '}
+                            <span className="igr:text-muted-foreground">{t('reviews.surveys.rateLabel')}</span>
+                            <span className="igr:ml-1 igr:text-xs igr:text-muted-foreground">({t('reviews.surveys.sent', { count: r.sent })})</span>
+                        </span>
+                    </div>
+                </div>
+            </div>
+        </Card>
+    );
+}
+
+/** Las respuestas recientes con su comentario, filtradas por categoría con un clic. */
+function Comments({ report }: { report: SurveyReport }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const [category, setCategory] = useState<CommentFilter>('all');
+    const [onlyComments, setOnlyComments] = useState(true);
+    const counts = recentCounts(report.recent, onlyComments);
+    const rows = filterRecent(report.recent, category, onlyComments);
+    return (
+        <Card>
+            <CardHeader className="igr:flex igr:flex-row igr:flex-wrap igr:items-start igr:justify-between igr:gap-3">
+                <div>
+                    <CardTitle>{t('reviews.surveys.recent')}</CardTitle>
+                    <CardDescription>{t('reviews.surveys.recentHelp')}</CardDescription>
+                </div>
+                <label className="igr:flex igr:items-center igr:gap-2 igr:text-[13px] igr:whitespace-nowrap">
+                    <input type="checkbox" className="igr:size-4" checked={onlyComments} onChange={(e) => setOnlyComments(e.target.checked)} />
+                    {t('reviews.surveys.onlyComments')}
+                </label>
+            </CardHeader>
+            <CardContent className="igr:space-y-3">
+                <ChipGroup label={t('reviews.surveys.filterComments')} scroll>
+                    <Chip pressed={category === 'all'} count={counts.all ?? 0} onClick={() => setCategory('all')}>
+                        {t('reviews.surveys.allCategories')}
+                    </Chip>
+                    {CATEGORY_ORDER[report.kind].map((c) => (
+                        <Chip key={c} pressed={category === c} count={counts[c] ?? 0} onClick={() => setCategory(category === c ? 'all' : c)}>
+                            {t(`reviews.surveys.categories.${c}`)}
+                        </Chip>
+                    ))}
+                </ChipGroup>
+                {rows.length === 0 ? (
+                    <p className="igr:rounded-lg igr:border igr:border-dashed igr:px-4 igr:py-6 igr:text-center igr:text-[13px] igr:text-muted-foreground">{t('reviews.surveys.noComments')}</p>
+                ) : (
+                    <ul className="igr:divide-y">
+                        {rows.map((row) => {
+                            const tone = categoryTone(row.category);
+                            return (
+                                <li key={row.id} className="igr:flex igr:gap-3 igr:py-3">
+                                    <span
+                                        className={cn(
+                                            'igr:flex igr:size-9 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-lg igr:text-[15px] igr:font-semibold igr:tabular-nums',
+                                            tone === 'good' ? 'igr:bg-success/12 igr:text-success' : tone === 'bad' ? 'igr:bg-warning/15 igr:text-warning' : 'igr:bg-muted igr:text-muted-foreground',
+                                        )}
+                                        aria-label={t('reviews.surveys.scoreTitle', { score: row.score })}
+                                    >
+                                        {row.score}
+                                    </span>
+                                    <div className="igr:min-w-0 igr:flex-1 igr:text-[13px]">
+                                        <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-2 igr:gap-y-1">
+                                            <span className="igr:font-medium">{t(`reviews.surveys.category.${row.category}`)}</span>
+                                            <span className="igr:text-xs igr:text-muted-foreground" title={formatDateTime(row.created_at, workspace.locale, workspace.timezone)}>
+                                                {formatRelative(row.created_at, workspace.locale)}
+                                            </span>
+                                            {row.order ? <span className="igr:text-xs igr:text-muted-foreground">{t('reviews.card.order', { number: row.order })}</span> : null}
+                                            {row.contact_id ? (
+                                                <Link className="igr:ml-auto igr:text-xs igr:text-primary igr:hover:underline" to={`/w/${workspace.id}/contactos/${row.contact_id}`}>
+                                                    {t('reviews.card.profile')}
+                                                </Link>
+                                            ) : null}
+                                        </div>
+                                        {row.comment ? (
+                                            <p className="igr:mt-1 igr:whitespace-pre-line igr:leading-relaxed">{row.comment}</p>
+                                        ) : (
+                                            <p className="igr:mt-1 igr:text-xs igr:italic igr:text-muted-foreground">{t('reviews.surveys.noComment')}</p>
+                                        )}
+                                    </div>
+                                </li>
+                            );
+                        })}
+                    </ul>
+                )}
+            </CardContent>
+        </Card>
     );
 }
 
@@ -284,96 +440,135 @@ function SurveyEditor({ kind, survey }: { kind: SurveyKind; survey: SurveySettin
     };
 
     return (
-        <Card>
-            <CardHeader>
-                <CardTitle>{t(`reviews.surveys.settingsTitle.${kind}`)}</CardTitle>
-                <CardDescription>{t(`reviews.surveys.settingsDescription.${kind}`)}</CardDescription>
-            </CardHeader>
-            <CardContent className="igr:space-y-4">
-                <fieldset disabled={!canEdit} className="igr:space-y-4">
-                    <label className="igr:flex igr:items-center igr:gap-2 igr:text-[13px] igr:font-medium">
-                        <input type="checkbox" className="igr:size-4" checked={draft.status === 'active'} onChange={(e) => set({ status: e.target.checked ? 'active' : 'paused' })} />
-                        {t('reviews.surveys.active')}
-                    </label>
-                    <div>
-                        <Label htmlFor={`sv-q-${kind}`}>{t('reviews.surveys.question')}</Label>
-                        <Textarea id={`sv-q-${kind}`} className="igr:mt-1.5" rows={2} maxLength={240} value={draft.question} onChange={(e) => set({ question: e.target.value })} />
-                        {showErrors && problems.includes('question') ? <FieldError message={t('reviews.surveys.problems.question')} /> : null}
-                    </div>
-                    <div>
-                        <Label htmlFor={`sv-c-${kind}`}>{t('reviews.surveys.commentLabel')}</Label>
-                        <Input id={`sv-c-${kind}`} className="igr:mt-1.5" maxLength={160} value={draft.comment_label} onChange={(e) => set({ comment_label: e.target.value })} />
-                    </div>
-                    <div>
-                        <Label htmlFor={`sv-t-${kind}`}>{t('reviews.surveys.thanks')}</Label>
-                        <Input id={`sv-t-${kind}`} className="igr:mt-1.5" maxLength={200} value={draft.thanks} onChange={(e) => set({ thanks: e.target.value })} />
-                        {showErrors && problems.includes('thanks') ? <FieldError message={t('reviews.surveys.problems.thanks')} /> : null}
-                    </div>
-                    <div className="igr:grid igr:grid-cols-2 igr:gap-3">
+        <div className="igr:space-y-4">
+            <SurveyPreviewAside kind={kind} question={draft.question} commentLabel={draft.comment_label} thanks={draft.thanks} />
+            <Card>
+                <CardHeader>
+                    <CardTitle>{t(`reviews.surveys.settingsTitle.${kind}`)}</CardTitle>
+                    <CardDescription>{t(`reviews.surveys.settingsDescription.${kind}`)}</CardDescription>
+                </CardHeader>
+                <CardContent className="igr:space-y-4">
+                    <fieldset disabled={!canEdit} className="igr:space-y-4">
+                        <Switch checked={draft.status === 'active'} onCheckedChange={(on) => set({ status: on ? 'active' : 'paused' })} label={t('reviews.surveys.active')} />
                         <div>
-                            <Label htmlFor={`sv-a-${kind}`}>{t('reviews.surveys.after')}</Label>
-                            <Select id={`sv-a-${kind}`} className="igr:mt-1.5" value={draft.after} onChange={(e) => set({ after: e.target.value as 'completed' | 'paid' })}>
-                                <option value="completed">{t('reviews.settings.triggers.completed')}</option>
-                                <option value="paid">{t('reviews.settings.triggers.paid')}</option>
-                            </Select>
+                            <Label htmlFor={`sv-q-${kind}`}>{t('reviews.surveys.question')}</Label>
+                            <Textarea id={`sv-q-${kind}`} className="igr:mt-1.5" rows={2} maxLength={240} value={draft.question} onChange={(e) => set({ question: e.target.value })} />
+                            {showErrors && problems.includes('question') ? <FieldError message={t('reviews.surveys.problems.question')} /> : null}
                         </div>
                         <div>
-                            <Label htmlFor={`sv-d-${kind}`}>{t('reviews.surveys.days')}</Label>
-                            <Input id={`sv-d-${kind}`} className="igr:mt-1.5" type="number" min={0} max={120} value={draft.days} onChange={(e) => set({ days: Number(e.target.value) })} />
+                            <Label htmlFor={`sv-c-${kind}`}>{t('reviews.surveys.commentLabel')}</Label>
+                            <Input id={`sv-c-${kind}`} className="igr:mt-1.5" maxLength={160} value={draft.comment_label} onChange={(e) => set({ comment_label: e.target.value })} />
                         </div>
-                    </div>
-                    <fieldset>
-                        <legend className="igr:text-[13px] igr:font-medium">{t('reviews.surveys.channels')}</legend>
-                        <div className="igr:mt-1.5 igr:space-y-2">
-                            {CHANNELS.map((c) => (
-                                <div key={c} className="igr:space-y-1.5">
-                                    <label className="igr:flex igr:items-center igr:gap-2 igr:text-[13px]">
-                                        <input type="checkbox" className="igr:size-4" checked={draft.channels.includes(c)} onChange={() => set({ channels: toggleChannel(draft.channels, c) })} />
-                                        {t(`reviews.channels.${c}`)}
-                                        {draft.channels.includes(c) ? <span className="igr:text-xs igr:text-muted-foreground">{t('reviews.settings.order', { n: draft.channels.indexOf(c) + 1 })}</span> : null}
-                                    </label>
-                                    {draft.channels.includes(c) ? (
-                                        <Select
-                                            aria-label={t('reviews.settings.templateFor', { channel: t(`reviews.channels.${c}`) })}
-                                            value={draft[`${c}_template_id`] ?? ''}
-                                            onChange={(e) => set({ [`${c}_template_id`]: e.target.value === '' ? null : e.target.value })}
-                                        >
-                                            <option value="">{c === 'email' && kind === 'nps' ? t('reviews.surveys.libraryTemplate') : t('reviews.settings.chooseTemplate')}</option>
-                                            {(templates?.[c] ?? []).map((tpl) => (
-                                                <option key={tpl.id} value={tpl.id}>
-                                                    {tpl.name}
-                                                </option>
-                                            ))}
-                                        </Select>
-                                    ) : null}
-                                </div>
-                            ))}
+                        <div>
+                            <Label htmlFor={`sv-t-${kind}`}>{t('reviews.surveys.thanks')}</Label>
+                            <Input id={`sv-t-${kind}`} className="igr:mt-1.5" maxLength={200} value={draft.thanks} onChange={(e) => set({ thanks: e.target.value })} />
+                            {showErrors && problems.includes('thanks') ? <FieldError message={t('reviews.surveys.problems.thanks')} /> : null}
                         </div>
-                        {showErrors && problems.includes('noChannel') ? <FieldError message={t('reviews.settings.problems.noChannel')} /> : null}
-                        {showErrors && problems.includes('whatsappTemplate') ? <FieldError message={t('reviews.settings.problems.whatsappTemplate')} /> : null}
-                        {showErrors && problems.includes('csatTemplate') ? <FieldError message={t('reviews.surveys.problems.csatTemplate')} /> : null}
+                        <div className="igr:grid igr:grid-cols-2 igr:gap-3">
+                            <div>
+                                <Label htmlFor={`sv-a-${kind}`}>{t('reviews.surveys.after')}</Label>
+                                <Select id={`sv-a-${kind}`} className="igr:mt-1.5" value={draft.after} onChange={(e) => set({ after: e.target.value as 'completed' | 'paid' })}>
+                                    <option value="completed">{t('reviews.settings.triggers.completed')}</option>
+                                    <option value="paid">{t('reviews.settings.triggers.paid')}</option>
+                                </Select>
+                            </div>
+                            <div>
+                                <Label htmlFor={`sv-d-${kind}`}>{t('reviews.surveys.days')}</Label>
+                                <Input id={`sv-d-${kind}`} className="igr:mt-1.5" type="number" min={0} max={120} value={draft.days} onChange={(e) => set({ days: Number(e.target.value) })} />
+                            </div>
+                        </div>
+                        <fieldset>
+                            <legend className="igr:text-[13px] igr:font-medium">{t('reviews.surveys.channels')}</legend>
+                            <div className="igr:mt-1.5 igr:space-y-2">
+                                {CHANNELS.map((c) => (
+                                    <div key={c} className="igr:space-y-1.5">
+                                        <label className="igr:flex igr:items-center igr:gap-2 igr:text-[13px]">
+                                            <input type="checkbox" className="igr:size-4" checked={draft.channels.includes(c)} onChange={() => set({ channels: toggleChannel(draft.channels, c) })} />
+                                            {t(`reviews.channels.${c}`)}
+                                            {draft.channels.includes(c) ? (
+                                                <span className="igr:text-xs igr:text-muted-foreground">{t('reviews.settings.order', { n: draft.channels.indexOf(c) + 1 })}</span>
+                                            ) : null}
+                                        </label>
+                                        {draft.channels.includes(c) ? (
+                                            <Select
+                                                aria-label={t('reviews.settings.templateFor', { channel: t(`reviews.channels.${c}`) })}
+                                                value={draft[`${c}_template_id`] ?? ''}
+                                                onChange={(e) => set({ [`${c}_template_id`]: e.target.value === '' ? null : e.target.value })}
+                                            >
+                                                <option value="">{c === 'email' && kind === 'nps' ? t('reviews.surveys.libraryTemplate') : t('reviews.settings.chooseTemplate')}</option>
+                                                {(templates?.[c] ?? []).map((tpl) => (
+                                                    <option key={tpl.id} value={tpl.id}>
+                                                        {tpl.name}
+                                                    </option>
+                                                ))}
+                                            </Select>
+                                        ) : null}
+                                    </div>
+                                ))}
+                            </div>
+                            {showErrors && problems.includes('noChannel') ? <FieldError message={t('reviews.settings.problems.noChannel')} /> : null}
+                            {showErrors && problems.includes('whatsappTemplate') ? <FieldError message={t('reviews.settings.problems.whatsappTemplate')} /> : null}
+                            {showErrors && problems.includes('csatTemplate') ? <FieldError message={t('reviews.surveys.problems.csatTemplate')} /> : null}
+                        </fieldset>
+                        <div>
+                            <Label htmlFor={`sv-th-${kind}`}>{t(`reviews.surveys.threshold.${kind}`)}</Label>
+                            <Input
+                                id={`sv-th-${kind}`}
+                                className="igr:mt-1.5"
+                                type="number"
+                                min={-1}
+                                max={survey.scale.max}
+                                value={draft.alert_threshold}
+                                onChange={(e) => set({ alert_threshold: Number(e.target.value) })}
+                            />
+                            <p className="igr:mt-1 igr:text-xs igr:text-muted-foreground">{t('reviews.surveys.thresholdHelp')}</p>
+                        </div>
+                        <div>
+                            <Label htmlFor={`sv-e-${kind}`}>{t('reviews.surveys.alertEmails')}</Label>
+                            <Input id={`sv-e-${kind}`} className="igr:mt-1.5" value={emails} onChange={(e) => setEmails(e.target.value)} placeholder={t('reviews.surveys.alertEmailsPlaceholder')} />
+                            <p className="igr:mt-1 igr:text-xs igr:text-muted-foreground">{t('reviews.surveys.alertEmailsHelp')}</p>
+                            {showErrors && problems.includes('alertEmails') ? <FieldError message={t('reviews.surveys.problems.alertEmails')} /> : null}
+                        </div>
                     </fieldset>
-                    <div>
-                        <Label htmlFor={`sv-th-${kind}`}>{t(`reviews.surveys.threshold.${kind}`)}</Label>
-                        <Input id={`sv-th-${kind}`} className="igr:mt-1.5" type="number" min={-1} max={survey.scale.max} value={draft.alert_threshold} onChange={(e) => set({ alert_threshold: Number(e.target.value) })} />
-                        <p className="igr:mt-1 igr:text-xs igr:text-muted-foreground">{t('reviews.surveys.thresholdHelp')}</p>
-                    </div>
-                    <div>
-                        <Label htmlFor={`sv-e-${kind}`}>{t('reviews.surveys.alertEmails')}</Label>
-                        <Input id={`sv-e-${kind}`} className="igr:mt-1.5" value={emails} onChange={(e) => setEmails(e.target.value)} placeholder={t('reviews.surveys.alertEmailsPlaceholder')} />
-                        <p className="igr:mt-1 igr:text-xs igr:text-muted-foreground">{t('reviews.surveys.alertEmailsHelp')}</p>
-                        {showErrors && problems.includes('alertEmails') ? <FieldError message={t('reviews.surveys.problems.alertEmails')} /> : null}
-                    </div>
-                </fieldset>
-                <p className="igr:text-xs igr:text-muted-foreground">{t('reviews.surveys.noGating')}</p>
-                {canEdit ? (
-                    <Button onClick={submit} loading={save.isPending}>
-                        {t('common.save')}
-                    </Button>
-                ) : (
-                    <p className="igr:text-xs igr:text-muted-foreground">{t('reviews.settings.readOnly')}</p>
-                )}
-            </CardContent>
-        </Card>
+                    <p className="igr:text-xs igr:text-muted-foreground">{t('reviews.surveys.noGating')}</p>
+                    {canEdit ? (
+                        <Button onClick={submit} loading={save.isPending}>
+                            {t('common.save')}
+                        </Button>
+                    ) : (
+                        <p className="igr:text-xs igr:text-muted-foreground">{t('reviews.settings.readOnly')}</p>
+                    )}
+                </CardContent>
+            </Card>
+        </div>
+    );
+}
+
+/** La página de la encuesta en vivo (0.61.0): la pregunta o las gracias, en computador o celular. */
+function SurveyPreviewAside({ kind, question, commentLabel, thanks }: { kind: SurveyKind; question: string; commentLabel: string; thanks: string }) {
+    const { t } = useTranslation();
+    const [device, setDevice] = useState<PreviewDevice>('mobile');
+    const [view, setView] = useState<SurveyView>('question');
+    return (
+        <PreviewShell
+            title={t('reviews.preview.surveyTitle')}
+            description={t('reviews.preview.surveyHelp')}
+            device={device}
+            onDevice={setDevice}
+            toolbar={
+                <SegmentedControl<SurveyView>
+                    size="sm"
+                    label={t('reviews.preview.surveyView')}
+                    value={view}
+                    onChange={setView}
+                    options={[
+                        { value: 'question', label: t('reviews.preview.viewQuestion') },
+                        { value: 'thanks', label: t('reviews.preview.viewThanks') },
+                    ]}
+                />
+            }
+        >
+            <SurveyPagePreview kind={kind} question={question} commentLabel={commentLabel} thanks={thanks} view={view} device={device} />
+        </PreviewShell>
     );
 }

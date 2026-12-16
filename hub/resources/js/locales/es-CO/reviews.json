@@ -120,7 +120,8 @@
             "bulkRejected_one": "{{count}} reseña rechazada",
             "bulkRejected_other": "{{count}} reseñas rechazadas",
             "emptyTitle": "No hay reseñas por moderar",
-            "emptyDescription": "Cuando lleguen reseñas nuevas que necesiten revisión, aparecerán aquí."
+            "emptyDescription": "Cuando lleguen reseñas nuevas que necesiten revisión, aparecerán aquí.",
+            "seeAll": "Ver todas las reseñas"
         },
         "filters": {
             "label": "Filtros de reseñas",
@@ -136,7 +137,13 @@
             "count_one": "{{count}} reseña",
             "count_other": "{{count}} reseñas",
             "emptyTitle": "No hay reseñas con estos filtros",
-            "emptyDescription": "Prueba con otros filtros o espera a que lleguen las primeras reseñas."
+            "emptyDescription": "Prueba con otros filtros o espera a que lleguen las primeras reseñas.",
+            "statuses": {
+                "published": "Publicadas",
+                "pending": "Por moderar",
+                "rejected": "Rechazadas"
+            },
+            "clear": "Quitar filtros"
         },
         "pager": {
             "label": "Páginas",
@@ -173,7 +180,20 @@
                 "no_channel": "sin canal"
             },
             "emptyTitle": "Aún no hay solicitudes",
-            "emptyDescription": "Activa la solicitud automática en Ajustes. Cada pedido entregado programará la suya."
+            "emptyDescription": "Activa la solicitud automática en Ajustes. Cada pedido entregado programará la suya.",
+            "kpi": {
+                "scheduled": "Programadas",
+                "scheduledHint": "Saldrán en los próximos días",
+                "sent": "Enviadas",
+                "inDays_one": "En el último día",
+                "inDays_other": "En los últimos {{count}} días",
+                "completedOf_one": "{{count}} respondida de {{sent}}",
+                "completedOf_other": "{{count}} respondidas de {{sent}}",
+                "skipped": "Omitidas",
+                "skippedHint": "Sin consentimiento, sin canal o vencidas"
+            },
+            "emptyStatus": "No hay solicitudes en «{{status}}»",
+            "seeAll": "Ver todas"
         },
         "settings": {
             "saved": "Ajustes guardados",
@@ -324,7 +344,9 @@
                 "rotateTitle": "¿Cambiar el enlace del feed?",
                 "rotateBody": "El enlace de ahora deja de funcionar. Pon el nuevo en Merchant Center para que Google siga leyendo tus reseñas.",
                 "rotated": "Enlace cambiado. Actualízalo en Merchant Center."
-            }
+            },
+            "unsaved": "Tienes cambios sin guardar",
+            "discard": "Descartar"
         },
         "surveys": {
             "kind": "Encuesta",
@@ -418,7 +440,35 @@
                 "satisfied": "Satisfecho",
                 "neutral": "Neutral",
                 "unsatisfied": "Insatisfecho"
-            }
+            },
+            "periods": {
+                "30": "30 días",
+                "90": "90 días",
+                "365": "12 meses"
+            },
+            "breakdown": "Quiénes respondieron",
+            "people_one": "{{n}} persona",
+            "people_other": "{{n}} personas",
+            "responsesLabel_one": "respuesta",
+            "responsesLabel_other": "respuestas",
+            "rateLabel": "de tasa de respuesta",
+            "delta_one": "{{n}} punto",
+            "delta_other": "{{n}} puntos",
+            "vsPrevious_one": "frente al día anterior ({{score}})",
+            "vsPrevious_other": "frente a los {{count}} días anteriores ({{score}})",
+            "noPrevious_one": "Sin respuestas el día anterior para comparar",
+            "noPrevious_other": "Sin respuestas en los {{count}} días anteriores para comparar",
+            "recentHelp": "Las 20 más recientes del periodo.",
+            "onlyComments": "Solo con comentario",
+            "filterComments": "Filtrar por categoría",
+            "allCategories": "Todas",
+            "noComments": "No hay respuestas con este filtro.",
+            "noComment": "Sin comentario.",
+            "noChange": "Sin cambio",
+            "emptyPrevious_one": "En este periodo nadie ha respondido; en los {{days}} días anteriores hubo {{count}} respuesta. Prueba con un periodo más largo.",
+            "emptyPrevious_other": "En este periodo nadie ha respondido; en los {{days}} días anteriores hubo {{count}} respuestas. Prueba con un periodo más largo.",
+            "emptySent_one": "Ya salió {{count}} encuesta en este periodo. Las respuestas aparecen aquí apenas lleguen.",
+            "emptySent_other": "Ya salieron {{count}} encuestas en este periodo. Las respuestas aparecen aquí apenas lleguen."
         },
         "import": {
             "title": "Importar reseñas",
@@ -500,7 +550,10 @@
             "tip3": "Responde cada reseña, buena o mala: los próximos clientes leen cómo atiendes.",
             "toQr": "Crear un QR para el local",
             "toCampaign": "Enviar una campaña",
-            "policy": "Pídela a todos tus clientes por igual. Google no permite pedirla solo a los que quedaron contentos."
+            "policy": "Pídela a todos tus clientes por igual. Google no permite pedirla solo a los que quedaron contentos.",
+            "previewTitle": "Así le llega a tu cliente",
+            "previewHelp": "El mensaje que se abre con «Enviarlo por WhatsApp», con tu enlace.",
+            "previewCard": "Escribe una reseña en Google"
         },
         "start": {
             "title": "Pide la reseña sola después de cada entrega",
@@ -580,6 +633,75 @@
                 "answerLong": "La respuesta pasa de {{max}} caracteres.",
                 "answerMissing": "Para publicarla, escribe la respuesta."
             }
+        },
+        "hero": {
+            "showStars_one": "Ver las reseñas de {{count}} estrella ({{n}})",
+            "showStars_other": "Ver las reseñas de {{count}} estrellas ({{n}})",
+            "upToDate": "Estás al día",
+            "waiting": "Esperan tu revisión",
+            "moderate": "Moderar",
+            "mediaShare": "{{pct}} de las publicadas",
+            "see": "Ver",
+            "noRequests": "Aún no se ha enviado ninguna",
+            "noPublished": "Cuando apruebes las primeras reseñas, aquí verás cómo se reparten las estrellas."
+        },
+        "startPanel": {
+            "step1": "Prende la solicitud automática y elige el canal: WhatsApp, correo o SMS.",
+            "step2": "Unos días después de la entrega, tu cliente califica con estrellas y foto, sin iniciar sesión.",
+            "step3": "Apruebas cada reseña con un clic y sale en la ficha del producto.",
+            "footnote": "Las reseñas que ya tienes en WooCommerce llegan solas; las de otra app las traes desde «Importar».",
+            "previewHelp": "Con reseñas de ejemplo. Cuando lleguen las tuyas, aquí verás las reales."
+        },
+        "preview": {
+            "title": "Así se ven en tu tienda",
+            "example": "Ejemplo",
+            "liveHelp": "Con tus reseñas y tu promedio reales. Cambia al mover los interruptores de «En la ficha del producto».",
+            "region": "Vista previa de las reseñas en la ficha del producto",
+            "productUrl": "tutienda.co/producto/…",
+            "product": "Nombre del producto",
+            "sectionTitle": "Opiniones de clientes",
+            "aiTitle": "Lo que dicen los clientes",
+            "aiText": "A los clientes les gusta la calidad y lo rápido que llega. Algunos comentan que el color se ve un poco distinto al de la foto.",
+            "aiPositives": "Lo que más gusta: ",
+            "aiPositivesList": "calidad · entrega rápida · buen precio",
+            "aiNegatives": "A tener en cuenta: ",
+            "aiNegativesList": "el color cambia un poco frente a la foto",
+            "aiFoot_one": "Resumen hecho con IA a partir de {{count}} reseña",
+            "aiFoot_other": "Resumen hecho con IA a partir de {{count}} reseñas",
+            "write": "Escribir reseña",
+            "all": "Todas",
+            "withPhotos": "Con fotos ({{count}})",
+            "customer": "Cliente",
+            "verified": "Compra verificada",
+            "reply": "Respuesta de la tienda: ",
+            "device": "Vista previa en",
+            "desktop": "Computador",
+            "mobile": "Celular",
+            "surveyTitle": "Así la ve tu cliente",
+            "surveyHelp": "La página que abre desde el mensaje. Cambia mientras escribes.",
+            "surveyRegion": "Vista previa de la encuesta",
+            "surveyView": "Pantalla de la encuesta",
+            "viewQuestion": "Pregunta",
+            "viewThanks": "Gracias",
+            "questionFallback": "Escribe la pregunta",
+            "thanksFallback": "¡Gracias!",
+            "closePage": "Ya puedes cerrar esta página.",
+            "npsLow": "Nada probable",
+            "npsHigh": "Muy probable",
+            "csatLow": "Muy insatisfecho",
+            "csatHigh": "Muy satisfecho",
+            "optional": "(opcional)",
+            "send": "Enviar mi respuesta",
+            "secureForm": "Formulario seguro de {{brand}}"
+        },
+        "example": {
+            "r1Title": "Llegó rapidísimo",
+            "r1Body": "Pedí el lunes y el martes ya lo tenía. Muy buena calidad, lo volvería a comprar.",
+            "r1Author": "Carolina M.",
+            "r2Title": "Buen producto",
+            "r2Body": "Cumple lo que promete. El empaque llegó un poco golpeado.",
+            "r2Author": "Jorge P.",
+            "r2Reply": "Gracias por contarnos, Jorge. Ya lo revisamos con la transportadora."
         }
     }
 }

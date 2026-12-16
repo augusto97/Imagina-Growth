@@ -33,7 +33,16 @@ const me = { user: { id: 'usr_1', name: 'Dueña', email: 'd@x.co', locale: 'es-C
 
 const overview = (over: Partial<LoyaltyOverview> = {}): LoyaltyOverview =>
     ({
-        program: { id: 'lp_1', status: 'active', currency_name: 'Puntos Pintor' },
+        program: {
+            id: 'lp_1',
+            status: 'active',
+            currency_name: 'Puntos Pintor',
+            earn_rules: { per_amount: { points: 1, amount: '1000' }, signup: 100 },
+            redeem_rules: { min_points: 0, coupon_expiry_days: 30 },
+            expiry_policy: { months: 12, warning_days: 15 },
+            pending_days: 15,
+            wallet_rules: { cashback_pct: 0 },
+        },
         tiers: [],
         rewards: [],
         categories: [],
@@ -42,7 +51,7 @@ const overview = (over: Partial<LoyaltyOverview> = {}): LoyaltyOverview =>
         storefront: { launcher: false, position: 'left' },
         plugin: { version: '0.1.10', old_sites: [] },
         ...over,
-    }) as LoyaltyOverview;
+    });
 
 let calls: { url: string; method: string; body: unknown }[] = [];
 
@@ -94,6 +103,18 @@ describe('En tu tienda', () => {
         const put = calls.find((c) => c.method === 'PUT');
         expect(put?.url).toMatch(/\/api\/w\/ws_1\/loyalty\/storefront$/);
         expect(put?.body).toEqual({ launcher: true, position: 'right' });
+    });
+
+    it('muestra en vivo lo que ve el cliente: sin el botón, la ficha con «Gana N puntos» (0.61.0)', async () => {
+        const user = userEvent.setup();
+        show(overview());
+        expect(screen.getByTestId('loyalty-widget-preview')).toBeTruthy();
+        expect(screen.getByTestId('preview-earn').textContent).toContain('Gana 120 Puntos Pintor');
+        expect(screen.queryByText('Mis Puntos Pintor')).toBeNull();
+        await user.click(screen.getByRole('switch', { name: 'Mostrar el botón en mi tienda' }));
+        await user.click(screen.getByRole('radio', { name: 'Mis recompensas' }));
+        expect(screen.getByText('Mis Puntos Pintor')).toBeTruthy();
+        expect(screen.getByText('Cómo ganar más Puntos Pintor')).toBeTruthy();
     });
 
     it('dónde aparece, con los códigos para copiar', () => {

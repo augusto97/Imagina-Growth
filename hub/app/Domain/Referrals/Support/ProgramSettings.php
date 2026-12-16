@@ -130,12 +130,12 @@ final class ProgramSettings
         return __(':reward en su primera compra', ['reward' => $this->discountLabel((string) $this->friend['kind'], (string) $this->friend['amount'])]);
     }
 
-    /** «500 puntos», «$20.000 de saldo a favor», «Un cupón de 10%». */
+    /** «500 puntos», «$20.000 de saldo a favor», «un cupón de 10%» (en minúscula: va dentro de una frase, «tú ganas un cupón de 10%»). */
     public function referrerRewardLabel(): string
     {
         return match ((string) $this->referrer['type']) {
             'wallet' => __(':amount de saldo a favor', ['amount' => MoneyLabel::format((string) ($this->referrer['amount'] ?? '0'), $this->workspace->currency, $this->workspace->locale)]),
-            'coupon' => __('Un cupón de :reward', ['reward' => $this->discountLabel((string) ($this->referrer['coupon_kind'] ?? 'percent'), (string) ($this->referrer['amount'] ?? '0'))]),
+            'coupon' => __('un cupón de :reward', ['reward' => $this->discountLabel((string) ($this->referrer['coupon_kind'] ?? 'percent'), (string) ($this->referrer['amount'] ?? '0'))]),
             // «1 punto» y no «1 puntos» (0.59.0).
             default => (int) ($this->referrer['points'] ?? 0) === 1
                 ? __(':points punto', ['points' => '1'])

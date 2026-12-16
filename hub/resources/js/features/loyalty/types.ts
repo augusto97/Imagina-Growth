@@ -115,6 +115,34 @@ export interface LoyaltyStats {
     by_tier: { id: string; name: string; members: number }[];
     redemptions_30d: number;
     redeemed_orders_revenue_30d: string;
+    /** Los últimos 30 días contra los 30 anteriores (0.61.0). */
+    period?: StatsPeriod;
+    /** Lo que compran los miembros frente a los demás clientes identificados (0.61.0). */
+    revenue_split?: RevenueSplit;
+}
+
+export interface StatsPeriod {
+    days: number;
+    new_members: number;
+    new_members_prev: number;
+    issued: number;
+    issued_prev: number;
+    redeemed: number;
+    redeemed_prev: number;
+    redemptions: number;
+    redemptions_prev: number;
+}
+
+export interface RevenueGroup {
+    revenue: string;
+    orders: number;
+    customers: number;
+}
+
+export interface RevenueSplit {
+    days: number;
+    members: RevenueGroup;
+    others: RevenueGroup;
 }
 
 export interface Member {

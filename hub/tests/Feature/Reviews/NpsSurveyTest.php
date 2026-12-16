@@ -107,7 +107,23 @@ it('el tablero calcula el NPS, la distribución y la evolución; los comentarios
         ->assertJsonPath('distribution.9', 1)->assertJsonPath('categories.promoter', 1)->assertJsonPath('recent.0.comment', 'Todo excelente');
     expect($report->json('score'))->toEqual(100)->and($report->json('trend'))->toHaveCount(1);
 
+    expect($report->json('previous'))->toBe(['responses' => 0, 'score' => null]);
     $viewer = $this->addMember($this->ws, WorkspaceRole::Viewer);
     $this->actingAs($viewer)->getJson($this->api.'/nps/report')->assertOk()->assertJsonPath('recent.0.comment', null);
     $this->actingAs($viewer)->putJson($this->api.'/nps', [])->assertForbidden();
+});
+
+it('el tablero compara con el periodo anterior del mismo largo (0.61.0)', function () {
+    $this->post($this->path, ['score' => 9])->assertOk();
+    $survey = $this->reviewsInWs(fn () => app(NpsSurvey::class)->for($this->ws, 'nps'));
+    $this->reviewsInWs(function () use ($survey) {
+        foreach ([[10, 40], [3, 45], [2, 50], [9, 75]] as [$score, $ago]) {
+            SurveyResponse::query()->create(['survey_id' => $survey->id, 'site_id' => $this->site->id, 'contact_id' => $this->order->contact_id, 'answer' => (string) $score, 'score' => $score, 'answers' => ['score' => $score], 'created_at' => now()->subDays($ago)]);
+        }
+    });
+    $report = $this->actingAs($this->owner)->getJson($this->api.'/nps/report?days=30')->assertOk();
+    // Del día 30 al 60 hay tres respuestas: un promotor y dos detractores (−33,3); la del día 75 queda fuera.
+    expect($report->json('responses'))->toBe(1)
+        ->and($report->json('previous.responses'))->toBe(3)
+        ->and($report->json('previous.score'))->toEqual(-33.3);
 });

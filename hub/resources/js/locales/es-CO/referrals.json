@@ -60,7 +60,9 @@
             "approved": "Referido aprobado. Su recompensa se entrega cuando califique.",
             "approvedRewarded": "Referido aprobado y recompensa entregada.",
             "rejected": "Referido rechazado. No habrá recompensa.",
-            "failed": "No se pudo guardar la decisión"
+            "failed": "No se pudo guardar la decisión",
+            "approveOne": "Aprobar el referido de {{name}}",
+            "rejectOne": "Rechazar el referido de {{name}}"
         },
         "list": {
             "all": "Todos",
@@ -82,7 +84,15 @@
             "emptyReview": "No hay referidos por revisar",
             "page": "Página {{page}} de {{last}}",
             "prev": "Página anterior",
-            "next": "Página siguiente"
+            "next": "Página siguiente",
+            "toReview": "Por revisar",
+            "pair": "Quien refiere y su amigo",
+            "brought": "trajo a",
+            "noFriendYet": "Aún no deja sus datos",
+            "emptyStatus": "No hay referidos con este estado",
+            "emptyReviewHelp": "Cuando un referido tenga señales de fraude, aparecerá aquí para que decidas su recompensa.",
+            "total_one": "{{n}} referido",
+            "total_other": "{{n}} referidos"
         },
         "report": {
             "range": "Periodo",
@@ -106,7 +116,8 @@
                 "rewarded": "Referidos recompensados",
                 "rewardedHelp": "Amigos que compraron, pasaron el periodo de devolución y cuya recompensa se entregó.",
                 "signups_one": "{{count}} amigo se registró",
-                "signups_other": "{{count}} amigos se registraron"
+                "signups_other": "{{count}} amigos se registraron",
+                "noCost": "Aún no hay recompensas entregadas"
             },
             "seriesTitle": "Ventas por semana",
             "seriesDescription": "Lo que vendieron los referidos y los afiliados en cada periodo.",
@@ -139,7 +150,26 @@
             "days_other": "{{count}} días",
             "emptyStep1": "Elige el regalo del amigo (un descuento en su primera compra) y la recompensa de quien recomienda.",
             "emptyStep2": "Cada cliente recibe su enlace y su código para compartir por WhatsApp.",
-            "emptyStep3": "Cuando el amigo compra, quien lo trajo gana su recompensa y ves cuánto vendió."
+            "emptyStep3": "Cuando el amigo compra, quien lo trajo gana su recompensa y ves cuánto vendió.",
+            "vsPrevious_one": "vs. el día anterior",
+            "vsPrevious_other": "vs. los {{count}} días anteriores",
+            "rangeLine_one": "El último día comparado con el anterior.",
+            "rangeLine_other": "Los últimos {{count}} días comparados con los {{count}} anteriores.",
+            "reviewNow": "Revisar ahora",
+            "reviewHelp": "Tienen señales de fraude. El amigo ya recibió su regalo; la recompensa de quien refiere espera tu decisión.",
+            "funnelTitle": "Del enlace a la recompensa",
+            "funnelHelp": "Lo que pasó con los amigos referidos en el periodo.",
+            "funnel": {
+                "signups": "Llegaron con un enlace o código",
+                "orders": "Hicieron su primera compra",
+                "rewarded": "Recompensa entregada",
+                "rejected": "Rechazados",
+                "cost": "Costo de las recompensas"
+            },
+            "friendsBought_one": "{{count}} amigo compró",
+            "friendsBought_other": "{{count}} amigos compraron",
+            "emptyFootnote": "Mientras esté en borrador, nadie recibe regalos: puedes probarlo con calma.",
+            "exampleHelp": "Con el regalo y la recompensa que te sugerimos. Cambian cuando configures el programa."
         },
         "program": {
             "statusTitle": "Programa de referidos",
@@ -200,7 +230,13 @@
             "readOnly": "Solo quien administra el marketing puede cambiar el programa.",
             "inviteOnThanks": "Invitar a referir en la página de gracias",
             "inviteOnThanksHelp": "Después de comprar y de dejar una reseña, tu cliente ve el regalo para su amigo y «Comparte por WhatsApp» con su enlace.",
-            "inviteOldPlugin": "Después de comprar, la invitación sale con el plugin {{version}} o más nuevo. Actualízalo en: {{sites}}. Después de una reseña ya sale."
+            "inviteOldPlugin": "Después de comprar, la invitación sale con el plugin {{version}} o más nuevo. Actualízalo en: {{sites}}. Después de una reseña ya sale.",
+            "offer": "La oferta:",
+            "insert": "Insertar:",
+            "insertVariable": "Insertar {{variable}} en el texto",
+            "shareNeedsLink": "El mensaje debe llevar {enlace} o {codigo}: sin ellos, tu amigo no tiene cómo usar el regalo.",
+            "unsaved": "Tienes cambios sin guardar.",
+            "discard": "Descartar"
         },
         "affiliates": {
             "add": "Nuevo afiliado",
@@ -289,7 +325,34 @@
             "linksTitle": "Sus enlaces y cupones",
             "ordersTitle": "Pedidos atribuidos",
             "portalSent": "Último enlace del panel: {{when}}",
-            "portalNever": "Todavía no se ha enviado el enlace de su panel."
+            "portalNever": "Todavía no se ha enviado el enlace de su panel.",
+            "kpi": {
+                "active": "Afiliados activos",
+                "total_one": "{{count}} en total",
+                "total_other": "{{count}} en total",
+                "orders_one": "{{n}} pedido",
+                "orders_other": "{{n}} pedidos",
+                "toApproveHelp": "Comisiones de pedidos que aún están en el periodo de devolución. Se aprueban solas cuando pasa.",
+                "toApproveHint": "Se aprueban al pasar la devolución",
+                "toPayHelp": "Comisiones aprobadas que aún no has pagado. Págalas desde tu banco y márcalas como pagadas en Comisiones.",
+                "paid": "Ya pagado: {{amount}}"
+            },
+            "listHelp": "Ordenados por lo que venden. Abre uno para ver sus pedidos, enlaces y material.",
+            "more": "Más acciones de {{name}}",
+            "notFound": "No encontramos este afiliado",
+            "notFoundHelp": "Puede que lo hayan archivado o que el enlace esté incompleto.",
+            "backToList": "Volver a afiliados",
+            "ordersHelp": "Los últimos 100 pedidos con su cupón o su enlace, con la comisión de cada uno.",
+            "linksHelp": "Su enlace en cada sitio y sus cupones. Lo que se venda con ellos queda a su nombre.",
+            "start": {
+                "point1": "Cada creador tiene su cupón y su enlace: la venta queda a su nombre aunque compren días después.",
+                "point2": "La comisión se aprueba sola cuando el pedido pasa el periodo de devolución.",
+                "point3": "El creador ve sus ventas y su comisión en su propio panel, sin contraseña.",
+                "exampleTitle": "Así se ve un creador",
+                "exampleName": "Laura Decora",
+                "exampleKind": "Influencer · 10 % de comisión",
+                "exampleHelp": "Un creador de ejemplo. Los tuyos aparecen aquí con sus cifras reales."
+            }
         },
         "portal": {
             "title": "Panel de {{name}}",
@@ -327,7 +390,11 @@
             },
             "approvesOn": "Se aprueba el {{date}}",
             "emptyTitle": "Aún no hay pedidos de afiliados",
-            "emptyDescription": "Cuando alguien compre con el cupón o el enlace de un afiliado, aparecerá aquí con su comisión."
+            "emptyDescription": "Cuando alguien compre con el cupón o el enlace de un afiliado, aparecerá aquí con su comisión.",
+            "toPayHint": "Aprobadas y sin pagar",
+            "paidTotal": "Pagado",
+            "paidHint": "Ya marcadas como pagadas",
+            "emptyStatus": "No hay pedidos con este estado"
         },
         "payouts": {
             "title": "Pagos por hacer",
@@ -345,6 +412,44 @@
             "confirmDescription_other": "{{count}} comisiones por {{amount}} quedarán pagadas. Hazlo después de transferir el dinero.",
             "marked_one": "{{count}} comisión marcada como pagada",
             "marked_other": "{{count}} comisiones marcadas como pagadas"
+        },
+        "preview": {
+            "title": "Así lo ven tu cliente y su amigo",
+            "example": "Ejemplo",
+            "views": {
+                "whatsapp": "WhatsApp",
+                "account": "Mis recompensas",
+                "thanks": "Después de comprar"
+            },
+            "view": "Qué pantalla ver",
+            "device": "Dispositivo",
+            "desktop": "Computador",
+            "mobile": "Celular",
+            "region": "Vista previa de la invitación",
+            "accountUrl": "tutienda.com/mi-cuenta",
+            "thanksUrl": "tutienda.com/pedido-recibido",
+            "senderInitials": "AM",
+            "sender": "Ana María",
+            "online": "en línea",
+            "today": "Hoy",
+            "myAccount": "Mi cuenta",
+            "thanksTitle": "¡Gracias por tu compra!",
+            "thanksOrder": "Recibimos tu pedido #1024. Te avisamos cuando salga.",
+            "thanksAsk": "¿Le cuentas a un amigo?",
+            "thanksText": "Tu amigo recibe {{friend}} y tú recibes {{referrer}} cuando compre.",
+            "shareWaThanks": "Comparte por WhatsApp",
+            "copyLink": "Copiar enlace",
+            "myRewards": "Mis recompensas",
+            "inviteTitle": "Invita a tus amigos",
+            "inviteText": "Tu amigo recibe {{friend}} y tú ganas {{referrer}}.",
+            "yourLink": "Tu enlace para compartir",
+            "shareWa": "Compartir por WhatsApp",
+            "freeShipping": "Envío gratis",
+            "points_one": "{{n}} punto",
+            "points_other": "{{n}} puntos",
+            "wallet": "{{amount}} de saldo a favor",
+            "coupon": "un cupón de {{gift}}",
+            "firstPurchase": "{{gift}} en su primera compra"
         }
     }
 }

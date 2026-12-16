@@ -5,6 +5,10 @@
         },
         "surveys": {
             "alertEmailsPlaceholder": "soporte@tienda.mx"
+        },
+        "preview": {
+            "desktop": "Computadora",
+            "productUrl": "tutienda.mx/producto/…"
         }
     }
 }

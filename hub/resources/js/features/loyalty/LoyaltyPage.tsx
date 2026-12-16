@@ -1,4 +1,4 @@
-import { Gift, Pause, Play } from 'lucide-react';
+import { Pause, Play } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 import { Badge } from '@/components/ui/badge';
@@ -57,10 +57,7 @@ export function LoyaltyPage() {
     if (loyalty.data.program.id === null) {
         return (
             <>
-                <PageHeader title={t('loyalty.title')} description={t('loyalty.description')} />
-                <Callout tone="brand" icon={Gift} className="igr:mb-5" title={t('loyalty.intro.title')}>
-                    {t('loyalty.intro.body')}
-                </Callout>
+                <PageHeader title={t('loyalty.title')} description={t('loyalty.intro.body')} />
                 <SetupWizard data={loyalty.data} />
             </>
         );
@@ -128,7 +125,7 @@ function Program({ data }: { data: LoyaltyOverview }) {
                     ))}
                 </TabsList>
                 <TabsContent value="resumen">
-                    <OverviewTab data={data} />
+                    <OverviewTab data={data} onTab={setTab} />
                 </TabsContent>
                 <TabsContent value="reglas">
                     <RulesTab key={data.program.id ?? 'new'} data={data} />

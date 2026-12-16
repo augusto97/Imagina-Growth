@@ -229,6 +229,8 @@ export interface SurveyReport {
     sent: number;
     response_rate: number | null;
     score: number | null;
+    /** El periodo anterior del mismo largo (0.61.0): para comparar la nota. Un hub anterior no lo manda. */
+    previous?: { responses: number; score: number | null };
     categories: Partial<Record<SurveyCategory, number>>;
     distribution: Record<string, number>;
     trend: { week: string; responses: number; score: number }[];
