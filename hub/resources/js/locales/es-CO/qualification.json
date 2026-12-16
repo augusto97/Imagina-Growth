@@ -110,6 +110,21 @@
                 "agent": "sigue con la IA",
                 "web": "se le envió a la web"
             }
+        },
+        "example": {
+            "title": "Así lo hace el agente",
+            "badge": "Ejemplo",
+            "c1": "Hola, ¿cuánto cuesta el blanqueamiento?",
+            "a1": "¡Hola! Con gusto te cuento. Para darte el precio justo, ¿es para ti o para alguien más?",
+            "c2": "Para mí",
+            "a2": "Perfecto. ¿Para cuándo te gustaría hacerlo?",
+            "c3": "Antes de diciembre",
+            "saved": "Queda en la ficha del lead",
+            "q1": "¿Para quién es?",
+            "q1Answer": "«Para mí»",
+            "q2": "¿Para cuándo?",
+            "q2Answer": "«Antes de diciembre»",
+            "after": "Con las respuestas y el puntaje, el agente sigue atendiendo, lo pasa a un vendedor o lo manda a la web, según lo que elijas."
         }
     }
 }

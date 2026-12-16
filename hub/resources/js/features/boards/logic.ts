@@ -171,3 +171,28 @@ export function filterCards(columns: readonly BoardColumn[], q: string): BoardCo
     if (needle === '') return [...columns];
     return columns.map((c) => ({ ...c, cards: c.cards.filter((card) => sameLabel(cardName(card)).includes(needle)) }));
 }
+
+/*
+ * Plantillas para el primer tablero (0.61.0): cuatro formas comunes de llevar a las personas. Los nombres los pone la
+ * pantalla, ya traducidos (`boards.templates.<clave>.c1…c4`); aquí van el orden y los colores.
+ */
+export type BoardTemplateKey = 'sales' | 'quotes' | 'appointments' | 'support';
+
+export const BOARD_TEMPLATES: Record<BoardTemplateKey, readonly BoardColor[]> = {
+    sales: ['blue', 'yellow', 'orange', 'green'],
+    quotes: ['purple', 'blue', 'yellow', 'green'],
+    appointments: ['blue', 'purple', 'green', 'gray'],
+    support: ['red', 'yellow', 'blue', 'green'],
+};
+
+/** El orden de las plantillas según el negocio: una tienda empieza por vender; un negocio de servicios, por las citas. */
+export function templateOrder(store: boolean, services: boolean): BoardTemplateKey[] {
+    if (services && !store) return ['appointments', 'quotes', 'sales', 'support'];
+    return ['sales', 'support', 'quotes', 'appointments'];
+}
+
+/** El tablero que arma una plantilla, listo para revisar en el editor antes de crearlo. */
+export function templateDraft(key: BoardTemplateKey, name: string, labels: readonly string[]): BoardDraft {
+    const colors = BOARD_TEMPLATES[key];
+    return { name, shared: true, moveTo: {}, columns: labels.map((label, i) => ({ uid: uid(), key: null, label, color: colors[i] ?? 'gray' })) };
+}

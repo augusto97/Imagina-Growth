@@ -5,8 +5,10 @@ import { Callout } from '@/components/ui/callout';
 import { Chip, ChipGroup } from '@/components/ui/chip';
 import { LockedState } from '@/components/ui/locked-state';
 import { PageHeader } from '@/components/ui/misc';
-import { useCan } from '@/hooks/useWorkspace';
+import { useCan, useWorkspace } from '@/hooks/useWorkspace';
+import { formatNumber } from '@/lib/format';
 import { OneByOneList } from '@/features/segments/OneByOneList';
+import { useOneByOne } from '@/features/segments/oneByOne';
 import { STORE_LISTS, storeList } from './store';
 
 /**
@@ -33,17 +35,38 @@ export function TodayStorePage() {
                 <>
                     <ChipGroup label={t('today.store.lists')} scroll>
                         {STORE_LISTS.map((key) => (
-                            <Chip key={key} pressed={list === key} icon={key === 'next_purchase' ? CalendarClock : Crown} onClick={() => choose(key)}>
-                                {t(`today.store.${key}.label`)}
-                            </Chip>
+                            <ListChip key={key} list={key} pressed={list === key} onClick={() => choose(key)} />
                         ))}
                     </ChipGroup>
                     <Callout tone="info">{t(`today.store.${list}.help`)}</Callout>
-                    <OneByOneList key={list} source={list} emptyTitle={t(`today.store.${list}.emptyTitle`)} emptyHelp={t(`today.store.${list}.emptyHelp`)} />
+                    <OneByOneList
+                        key={list}
+                        source={list}
+                        emptyTitle={t(`today.store.${list}.emptyTitle`)}
+                        emptyHelp={t(`today.store.${list}.emptyHelp`)}
+                        emptyExample={{
+                            name: t(`today.store.${list}.example.name`),
+                            facts: t(`today.store.${list}.example.facts`),
+                            badge: list === 'vip_risk' ? t('today.store.vip_risk.example.badge') : undefined,
+                            message: t(`today.store.${list}.example.message`),
+                        }}
+                    />
                 </>
             ) : (
                 <LockedState title={t('today.store.forbiddenTitle')} description={t('today.store.forbidden')} />
             )}
         </div>
+    );
+}
+
+/** Cada lista con cuántas personas tiene hoy (la primera página ya trae el total; es la misma consulta de la lista). */
+function ListChip({ list, pressed, onClick }: { list: (typeof STORE_LISTS)[number]; pressed: boolean; onClick: () => void }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const data = useOneByOne(workspace.id, list, 1);
+    return (
+        <Chip pressed={pressed} icon={list === 'next_purchase' ? CalendarClock : Crown} onClick={onClick} count={data.data ? formatNumber(data.data.total, workspace.locale) : undefined}>
+            {t(`today.store.${list}.label`)}
+        </Chip>
     );
 }

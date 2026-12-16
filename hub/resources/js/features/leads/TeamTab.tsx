@@ -66,7 +66,7 @@ export function TeamTab() {
         return (
             <>
                 {header}
-                <TileGridSkeleton count={5} />
+                <TileGridSkeleton count={5} className="igr:md:grid-cols-3 igr:lg:grid-cols-3 igr:xl:grid-cols-5" />
             </>
         );
     }
@@ -79,7 +79,8 @@ export function TeamTab() {
         <>
             {header}
             <p className="igr:mb-3 igr:text-[13px] igr:text-muted-foreground">{t('leads.team.range', { from: fmt.date(r.from), to: fmt.date(r.to) })}</p>
-            <TileGrid>
+            {/* Cinco cifras en una fila desde el escritorio ancho (antes la quinta quedaba sola abajo). */}
+            <TileGrid className="igr:md:grid-cols-3 igr:lg:grid-cols-3 igr:xl:grid-cols-5">
                 <StatTile label={t('leads.team.tiles.wonValue')} value={Number(r.totals.won_value)} unit="money" fmt={fmt} hint={t('leads.team.tiles.wonCount', { count: r.totals.won })} help={t('leads.team.tiles.wonValueHelp')} />
                 <StatTile label={t('leads.team.tiles.closeRate')} value={r.totals.close_rate} unit="ratio" fmt={fmt} help={t('leads.team.tiles.closeRateHelp')} />
                 <StatTile label={t('leads.team.tiles.unattended')} value={r.totals.unattended} unit="count" fmt={fmt} better="down" help={t('leads.team.tiles.unattendedHelp')} />

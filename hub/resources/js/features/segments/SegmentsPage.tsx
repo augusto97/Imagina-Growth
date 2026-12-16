@@ -1,21 +1,27 @@
 import { Library, Plus, Search, Upload } from 'lucide-react';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
+import { Card } from '@/components/ui/card';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Kbd } from '@/components/ui/kbd';
 import { EmptyState, ErrorState, PageHeader } from '@/components/ui/misc';
 import { MoreMenu } from '@/components/ui/more-menu';
+import { SegmentedControl } from '@/components/ui/segmented';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { useBusiness } from '@/features/contacts/business';
+import { PANEL_QUERY, useMedia } from '@/hooks/useMedia';
 import { useSegments } from './api';
 import { LibraryDialog, StaticSegmentDialog } from './dialogs';
+import { GroupIdeas } from './GroupIdeas';
+import { computingCount, familyOptions, filterSections, pickSelected, type FamilyFilter } from './listing';
 import { appliesTo, familyOf, type GroupFamily } from './look';
-import { SegmentCard } from './SegmentCard';
+import { SegmentList, type UseMode } from './SegmentList';
+import { SegmentPeek } from './SegmentPeek';
 import type { SegmentSummary } from './types';
 import { UseGroupDialog } from './UseGroupDialog';
 
@@ -57,17 +63,23 @@ export function groupsByFamily(segments: SegmentSummary[], store: boolean, servi
 }
 
 /**
- * Clientes → Grupos de clientes (modulos.md M04): cada grupo explicado en palabras, con su tamaño, su tendencia, a
- * cuántos se les puede escribir y las acciones directas (enviar una campaña, crear una automatización). Primero los
- * propios; después los listos para el negocio (de servicios, de compras RFM y de la biblioteca de la tienda).
+ * Clientes → Grupos de clientes (modulos.md M04). Desde 0.61.0, a lo Klaviyo: una tabla con cada grupo explicado, cuántos
+ * son con su variación de 30 días y a cuántos se les puede escribir; en el escritorio ancho, al lado, el grupo elegido
+ * con quiénes entran y las acciones. Sin grupos propios, «Ideas para empezar» con cuántas personas entrarían hoy.
  */
 export function SegmentsPage() {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const canManage = useCan('manageMarketing');
+    const seesAll = useCan('viewAllContacts');
+    const usesInbox = useCan('useInbox');
+    const canOneByOne = seesAll && usesInbox;
     const business = useBusiness();
     const segments = useSegments(workspace.id);
+    const wide = useMedia(PANEL_QUERY);
     const [query, setQuery] = useState('');
+    const [filter, setFilter] = useState<FamilyFilter>('all');
+    const [selected, setSelected] = useState<string | null>(null);
     const [dialog, setDialog] = useState<'library' | 'static' | null>(null);
     const [using, setUsing] = useState<{ segment: SegmentSummary; mode: 'campaign' | 'flow' } | null>(null);
 
@@ -105,10 +117,24 @@ export function SegmentsPage() {
     }, [systemKey, list, navigate, setParams, workspace.id]);
 
     const families = useMemo(() => groupsByFamily(list ?? [], business.store, business.services, query), [list, business.store, business.services, query]);
+    const options = useMemo(() => familyOptions(families), [families]);
+    const sections = useMemo(() => filterSections(families, filter), [families, filter]);
     const folders = useMemo(() => [...new Set((list ?? []).map((s) => s.folder).filter((f): f is string => f !== null))], [list]);
     const custom = (list ?? []).filter((s) => !s.is_system).length;
-    const shown = families.reduce((n, f) => n + f.items.length, 0);
-    const onUse = canManage ? (segment: SegmentSummary) => (mode: 'campaign' | 'flow') => setUsing({ segment, mode }) : null;
+    const shown = sections.reduce((n, f) => n + f.items.length, 0);
+    const computing = computingCount((list ?? []).filter((s) => appliesTo(s, business.store, business.services)));
+    const activeId = wide ? pickSelected(sections, selected) : null;
+    const active = activeId ? (list ?? []).find((s) => s.id === activeId) : undefined;
+    // Cuándo llegó la lista (se vuelve a pedir mientras calcula): sirve de «ahora» sin leer el reloj al dibujar.
+    const now = segments.dataUpdatedAt;
+
+    const onUse =
+        canManage || canOneByOne
+        ? (segment: SegmentSummary, mode: UseMode) => {
+              if (mode === 'oneByOne') void navigate(`/w/${workspace.id}/segmentos/${segment.id}/uno-por-uno`);
+              else setUsing({ segment, mode });
+          }
+        : null;
 
     return (
         <div>
@@ -135,64 +161,94 @@ export function SegmentsPage() {
                             </MoreMenu>
                         ) : null}
                         {canManage ? (
-                            <>
-                                <Button asChild>
-                                    <Link to="nuevo">
-                                        <Plus />
-                                        {t('segments.list.create')}
-                                    </Link>
-                                </Button>
-                            </>
+                            <Button asChild>
+                                <Link to="nuevo">
+                                    <Plus />
+                                    {t('segments.list.create')}
+                                </Link>
+                            </Button>
                         ) : null}
                     </>
                 }
             />
 
-            <div className="igr:relative igr:mb-6 igr:max-w-md">
-                <Search className="igr:pointer-events-none igr:absolute igr:top-2.5 igr:left-3 igr:size-4 igr:text-muted-foreground" aria-hidden />
-                <Input
-                    id="segments-search"
-                    type="search"
-                    className="igr:pr-9 igr:pl-9"
-                    value={query}
-                    onChange={(e) => setQuery(e.target.value)}
-                    placeholder={t('segments.list.search')}
-                    aria-label={t('segments.list.search')}
-                />
-                <Kbd className="igr:absolute igr:top-2 igr:right-2 igr:max-sm:hidden">/</Kbd>
+            {custom === 0 && query === '' && canManage && list !== undefined ? <GroupIdeas store={business.store} services={business.services} /> : null}
+
+            <div className="igr:mb-4 igr:flex igr:flex-col igr:gap-3 igr:lg:flex-row igr:lg:items-center igr:lg:justify-between">
+                <div className="igr:relative igr:w-full igr:lg:max-w-sm">
+                    <Search className="igr:pointer-events-none igr:absolute igr:top-2.5 igr:left-3 igr:size-4 igr:text-muted-foreground" aria-hidden />
+                    <Input
+                        id="segments-search"
+                        type="search"
+                        className="igr:pr-9 igr:pl-9"
+                        value={query}
+                        onChange={(e) => setQuery(e.target.value)}
+                        placeholder={t('segments.list.search')}
+                        aria-label={t('segments.list.search')}
+                    />
+                    <Kbd className="igr:absolute igr:top-2 igr:right-2 igr:max-sm:hidden">/</Kbd>
+                </div>
+                {options.length > 2 ? (
+                    <SegmentedControl
+                        size="sm"
+                        label={t('segments.list.filter')}
+                        value={options.some((o) => o.value === filter) ? filter : 'all'}
+                        onChange={setFilter}
+                        options={options.map((o) => ({
+                            value: o.value,
+                            label: `${t(o.value === 'all' ? 'segments.list.all' : `segments.families.${o.value}.short`)} · ${o.count}`,
+                        }))}
+                    />
+                ) : null}
             </div>
 
+            {computing > 0 ? (
+                <Callout tone="info" className="igr:mb-4">
+                    {t('segments.list.computingNotice', { count: computing })}
+                </Callout>
+            ) : null}
+
             {segments.isPending ? (
-                <div className="igr:grid igr:gap-3 igr:md:grid-cols-2 igr:xl:grid-cols-3" aria-busy>
-                    {[0, 1, 2, 3, 4, 5].map((i) => (
-                        <Skeleton key={i} className="igr:h-52 igr:rounded-xl" />
-                    ))}
+                <div className="igr:grid igr:gap-5 igr:min-[1440px]:grid-cols-[minmax(0,1fr)_360px]" aria-busy>
+                    <Card className="igr:divide-y">
+                        {[0, 1, 2, 3, 4, 5, 6].map((i) => (
+                            <div key={i} className="igr:flex igr:items-center igr:gap-3 igr:px-4 igr:py-3">
+                                <Skeleton className="igr:size-8 igr:rounded-lg" />
+                                <div className="igr:flex-1 igr:space-y-1.5">
+                                    <Skeleton className="igr:h-3.5 igr:w-48" />
+                                    <Skeleton className="igr:h-3 igr:w-72 igr:max-w-full" />
+                                </div>
+                                <Skeleton className="igr:h-4 igr:w-12" />
+                                <Skeleton className="igr:hidden igr:h-6 igr:w-24 igr:lg:block" />
+                            </div>
+                        ))}
+                    </Card>
+                    <Skeleton className="igr:hidden igr:h-96 igr:rounded-xl igr:xl:block" />
                 </div>
             ) : segments.isError ? (
                 <ErrorState error={segments.error} onRetry={() => void segments.refetch()} />
+            ) : query !== '' && shown === 0 ? (
+                <EmptyState illustration="search" size="compact" title={t('segments.noMatches')} description={t('segments.list.noMatchesHelp')} />
             ) : (
-                <div className="igr:space-y-8">
-                    {query !== '' && shown === 0 ? (
-                        <EmptyState illustration="search" size="compact" title={t('segments.noMatches')} description={t('segments.list.noMatchesHelp')} />
+                <div className="igr:grid igr:items-start igr:gap-5 igr:min-[1440px]:grid-cols-[minmax(0,1fr)_360px]">
+                    <Card className="igr:overflow-hidden">
+                        <SegmentList
+                            sections={sections}
+                            titled={sections.length > 1}
+                            showValue={business.store}
+                            selected={activeId}
+                            onSelect={wide ? setSelected : null}
+                            onUse={onUse}
+                            canManage={canManage}
+                            canOneByOne={canOneByOne}
+                            now={now}
+                        />
+                    </Card>
+                    {wide && active ? (
+                        <div className="igr:sticky igr:top-4">
+                            <SegmentPeek segment={active} showValue={business.store} onUse={onUse} canManage={canManage} canOneByOne={canOneByOne} now={now} />
+                        </div>
                     ) : null}
-                    {custom === 0 && query === '' && canManage ? (
-                        // Sin grupos propios la página no está vacía (están los listos): una invitación corta arriba.
-                        // Sin un segundo «Crear grupo»: el de la cabecera está justo arriba.
-                        <Callout tone="brand" title={t('segments.list.emptyTitle')}>
-                            {t(business.servicesOnly ? 'segments.list.emptyServices' : 'segments.list.emptyStore')}
-                        </Callout>
-                    ) : null}
-                    {families.map(({ family, items }) =>
-                        items.length > 0 ? (
-                            <Family key={family} family={family} count={items.length}>
-                                <Grid>
-                                    {items.map((s) => (
-                                        <SegmentCard key={s.id} segment={s} showValue={business.store} onUse={onUse ? onUse(s) : null} />
-                                    ))}
-                                </Grid>
-                            </Family>
-                        ) : null,
-                    )}
                 </div>
             )}
 
@@ -201,24 +257,4 @@ export function SegmentsPage() {
             {using ? <UseGroupDialog segment={using.segment} mode={using.mode} onClose={() => setUsing(null)} /> : null}
         </div>
     );
-}
-
-function Family({ family, count, children }: { family: GroupFamily; count: number; children: ReactNode }) {
-    const { t } = useTranslation();
-    return (
-        <section aria-labelledby={`grupos-${family}`}>
-            <div className="igr:mb-3">
-                <h2 id={`grupos-${family}`} className="igr:flex igr:items-center igr:gap-2 igr:text-section igr:font-semibold igr:tracking-tight">
-                    {t(`segments.families.${family}.title`)}
-                    {count > 0 ? <span className="igr:text-support igr:font-normal igr:text-muted-foreground igr:tabular-nums">{count}</span> : null}
-                </h2>
-                <p className="igr:mt-0.5 igr:max-w-3xl igr:text-support igr:text-muted-foreground">{t(`segments.families.${family}.description`)}</p>
-            </div>
-            {children}
-        </section>
-    );
-}
-
-function Grid({ children }: { children: ReactNode }) {
-    return <div className="igr:grid igr:gap-3 igr:md:grid-cols-2 igr:xl:grid-cols-3">{children}</div>;
 }

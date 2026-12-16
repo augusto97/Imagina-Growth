@@ -16,7 +16,7 @@ import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
 import { leadKeys, useBoard, useCreateStageFlow, useMoveLead } from './api';
 import { LeadCard } from './LeadCard';
-import { BOARD_PAGE, closingZones, firstBusyStage, moveCard, moveNeeds } from './logic';
+import { BOARD_PAGE, boardSummary, closingZones, firstBusyStage, moveCard, moveNeeds } from './logic';
 import { MoveDialog } from './MoveDialog';
 import { StageRulesDialog } from './StageRulesDialog';
 import { columnActions, hasGuide, stageOneByOnePath } from './stageRules';
@@ -239,12 +239,15 @@ export function Board({
             />
         ) : null;
 
+    const summary = total > 0 ? <BoardSummary columns={data.columns} currency={data.currency} /> : null;
+
     if (phone) {
         const activeKey = picked !== null && data.columns.some((c) => c.key === picked) ? picked : firstBusyStage(data.columns);
         const col = data.columns.find((c) => c.key === activeKey) ?? data.columns[0];
         return (
             <>
                 {empty}
+                {summary}
                 <ChipGroup label={t('leads.board.stages')} scroll className="igr:mb-3">
                     {data.columns.map((c) => (
                         <Chip key={c.key} pressed={c.key === col?.key} count={formatNumber(c.count, workspace.locale)} onClick={() => setPicked(c.key)}>
@@ -278,6 +281,7 @@ export function Board({
     return (
         <>
             {empty}
+            {summary}
             <div className="igr:flex igr:gap-3 igr:overflow-x-auto igr:pb-3" role="region" aria-label={t('leads.board.label')} tabIndex={0}>
                 {data.columns.map((col) => (
                     <section
@@ -358,5 +362,30 @@ export function Board({
             {dialog}
             {rulesDialog}
         </>
+    );
+}
+
+/** Las cifras del embudo en una franja (0.61.0): en proceso, quietos, ganados y perdidos, con su dinero. */
+function BoardSummary({ columns, currency }: { columns: BoardColumn[]; currency: string }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const s = boardSummary(columns);
+    const money = (v: number) => formatMoney(v, currency, workspace.locale);
+    const cell = (label: string, value: string, hint: string | null, tone?: string) => (
+        <div className="igr:bg-card igr:px-4 igr:py-3">
+            <dt className="igr:text-caption igr:text-muted-foreground">{label}</dt>
+            <dd className="igr:mt-0.5 igr:flex igr:flex-wrap igr:items-baseline igr:gap-x-2">
+                <span className={cn('igr:text-section igr:font-semibold igr:tabular-nums', tone)}>{value}</span>
+                {hint ? <span className="igr:text-caption igr:text-muted-foreground igr:tabular-nums">{hint}</span> : null}
+            </dd>
+        </div>
+    );
+    return (
+        <dl className="igr:mb-4 igr:grid igr:grid-cols-2 igr:gap-px igr:overflow-hidden igr:rounded-xl igr:border igr:bg-border igr:lg:grid-cols-4" aria-label={t('leads.board.summary.label')}>
+            {cell(t('leads.board.summary.open'), formatNumber(s.open, workspace.locale), money(s.openValue))}
+            {cell(t('leads.board.summary.stale'), formatNumber(s.stale, workspace.locale), t('leads.board.summary.staleHint'), s.stale > 0 ? 'igr:text-warning' : undefined)}
+            {cell(t('leads.board.summary.won'), formatNumber(s.won, workspace.locale), money(s.wonValue), s.won > 0 ? 'igr:text-success' : undefined)}
+            {cell(t('leads.board.summary.lost'), formatNumber(s.lost, workspace.locale), null)}
+        </dl>
     );
 }

@@ -128,7 +128,7 @@
             "reachWhatsapp": "Con WhatsApp de marketing",
             "reachEmail": "Con correo de marketing",
             "value": "Venta histórica",
-            "computing": "Calculando los miembros por primera vez…",
+            "computing": "Estamos viendo quiénes entran por primera vez. La cifra y las personas aparecen aquí solas en unos segundos.",
             "lastComputed": "Calculado: {{when}} · se actualiza en tiempo real con cada evento y por completo cada noche.",
             "staticHelp": "Lista fija: sus miembros solo cambian si los agregas o quitas.",
             "definition": "Condiciones",
@@ -137,7 +137,20 @@
             "people": "Personas en el grupo",
             "inDays": "en {{days}} días",
             "reachHelp": "Personas del grupo que aceptaron mensajes de marketing por este canal: a ellas les puede llegar una campaña.",
-            "valueHelp": "Todo lo que han comprado las personas del grupo."
+            "valueHelp": "Todo lo que han comprado las personas del grupo.",
+            "computingTitle": "Calculando el grupo",
+            "notFound": "No encontramos este grupo",
+            "notFoundHelp": "Puede que lo hayan borrado o que el enlace sea de otro negocio. Vuelve a la lista para elegir uno.",
+            "backToList": "Volver a los grupos",
+            "editConditions": "Editar condiciones",
+            "lastComputedShort": "Actualizado {{when}} · cambia con cada evento",
+            "aside": "Uso del grupo",
+            "todoTitle": "Qué hacer con este grupo",
+            "reachTitle": "A quiénes puedes escribir",
+            "chartTitle": "Tamaño del grupo por día",
+            "chartSoon": "La gráfica del tamaño aparece desde el segundo día: medimos el grupo cada noche.",
+            "chartPoint_one": "{{formatted}} persona",
+            "chartPoint_other": "{{formatted}} personas"
         },
         "members": {
             "title": "Miembros",
@@ -723,24 +736,32 @@
             "value": "Han comprado {{value}}",
             "todo": "Qué hacer: {{action}}",
             "sendCampaign": "Enviar campaña",
-            "automate": "Crear automatización"
+            "automate": "Crear automatización",
+            "all": "Todos",
+            "filter": "Mostrar grupos",
+            "computingNotice_one": "Estamos calculando {{count}} grupo por primera vez. Su cifra aparece aquí sola en unos segundos.",
+            "computingNotice_other": "Estamos calculando {{count}} grupos por primera vez. Sus cifras aparecen aquí solas en unos segundos."
         },
         "families": {
             "custom": {
                 "title": "Tus grupos",
-                "description": "Los que armaste tú, con condiciones que se actualizan solas o como una lista fija."
+                "description": "Los que armaste tú, con condiciones que se actualizan solas o como una lista fija.",
+                "short": "Tuyos"
             },
             "services": {
                 "title": "Listos para tu negocio",
-                "description": "Por en qué va su proceso y sus citas. Ya están creados y se actualizan solos."
+                "description": "Por en qué va su proceso y sus citas. Ya están creados y se actualizan solos.",
+                "short": "De tu negocio"
             },
             "rfm": {
                 "title": "Según cómo compran",
-                "description": "Cada cliente cae en uno de estos grupos según qué tan reciente, seguido y cuánto compra. Se calculan cada noche."
+                "description": "Cada cliente cae en uno de estos grupos según qué tan reciente, seguido y cuánto compra. Se calculan cada noche.",
+                "short": "Cómo compran"
             },
             "library": {
                 "title": "Listos para usar",
-                "description": "Grupos frecuentes en tiendas: recompra, descuentos y carritos. Ya están creados y se actualizan solos."
+                "description": "Grupos frecuentes en tiendas: recompra, descuentos y carritos. Ya están creados y se actualizan solos.",
+                "short": "Listos"
             }
         },
         "rfmAction": {
@@ -881,6 +902,14 @@
                 "estimated": "unos {{value}} (pedido promedio)",
                 "order": "pedido {{number}}",
                 "orderWithLink": "pedido {{number}} con enlace de pago"
+            },
+            "example": {
+                "title": "Así se verá cada persona",
+                "label": "Persona de ejemplo",
+                "badge": "Ejemplo",
+                "suggested": "Mensaje sugerido",
+                "send": "Enviar por WhatsApp",
+                "chat": "Abrir chat"
             }
         },
         "chatFields": {
@@ -898,6 +927,68 @@
             "messenger": "Messenger",
             "instagram": "Instagram",
             "web": "Chat de la web"
+        },
+        "computingSlow": "Está tardando más de lo normal. Sigue en la cola y la cifra aparece sola cuando termine.",
+        "table": {
+            "group": "Grupo",
+            "people": "Personas",
+            "trend": "Últimos 30 días",
+            "reach": "A quiénes puedes escribir",
+            "value": "Han comprado",
+            "updated": "Actualizado",
+            "actions": "Acciones",
+            "noTrend": "Sin historia aún",
+            "use": "Usar el grupo {{name}}",
+            "flat": "igual"
+        },
+        "peek": {
+            "label": "Resumen del grupo {{name}}",
+            "whatsapp": "WhatsApp de marketing",
+            "email": "Correo de marketing",
+            "value": "Han comprado",
+            "who": "Quiénes están",
+            "seeAll_one": "Ver a la persona",
+            "seeAll_other": "Ver a las {{formatted}}",
+            "nobody": "Nadie cumple hoy las condiciones. Cuando alguien las cumpla, entra solo al grupo.",
+            "noPeople": "Aún no hay personas para mostrar.",
+            "seen": "visto {{when}}",
+            "oneByOne": "Uno por uno"
+        },
+        "ideas": {
+            "title": "Ideas para empezar",
+            "help": "Grupos que suelen servir en un negocio como el tuyo, con cuántas personas entrarían hoy. Ábrelos, revísalos y guárdalos.",
+            "today": "hoy",
+            "create": "Crear este grupo",
+            "oneOrder": {
+                "name": "Compraron una sola vez",
+                "help": "Una segunda compra es la que vuelve cliente a alguien: dales una razón para volver."
+            },
+            "lapsed": {
+                "name": "Llevan 90 días sin comprar",
+                "help": "Ya compraron, pero no han vuelto en tres meses. Recuérdales lo que les gustó."
+            },
+            "askedNoPurchase": {
+                "name": "Preguntaron y no compraron",
+                "help": "Escribieron por WhatsApp en la última semana y no hicieron pedido."
+            },
+            "whatsapp": {
+                "name": "Aceptan WhatsApp de marketing",
+                "help": "Quienes dieron permiso para recibir promociones por WhatsApp."
+            },
+            "wroteNoLead": {
+                "name": "Escribieron y no son lead",
+                "help": "Hablaron contigo en los últimos 30 días y no están en el embudo."
+            },
+            "birthday": {
+                "name": "Cumplen años este mes",
+                "help": "Un saludo con un detalle a tiempo se recuerda."
+            },
+            "hotLeads": {
+                "name": "Leads calientes sin cerrar",
+                "help": "Tienen un lead abierto que está caliente: están listos para una llamada o una oferta."
+            },
+            "pickTitle": "O empieza con una idea",
+            "pickHelp": "Con cuántas personas entrarían hoy. Elige una y ajústala a tu gusto."
         }
     }
 }

@@ -1,14 +1,31 @@
-import { Camera, Copy, Download, Lock, Mail, Megaphone, MessageCircle, MoreHorizontal, Pencil, RefreshCw, Target, Trash2, Users, Wallet, Workflow } from 'lucide-react';
+import {
+    ArrowLeft,
+    Camera,
+    Copy,
+    Download,
+    Lightbulb,
+    Lock,
+    Mail,
+    Megaphone,
+    MessageCircle,
+    MessagesSquare,
+    Pencil,
+    RefreshCw,
+    Target,
+    Trash2,
+    Workflow,
+} from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Callout } from '@/components/ui/callout';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { ErrorState, PageHeader } from '@/components/ui/misc';
+import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu';
+import { EmptyState, ErrorState, PageHeader } from '@/components/ui/misc';
+import { MoreMenu } from '@/components/ui/more-menu';
 import { Skeleton } from '@/components/ui/skeleton';
-import { StatCard, StatCardSkeleton, StatGrid } from '@/components/ui/stat-card';
 import { useBusiness } from '@/features/contacts/business';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
@@ -17,40 +34,76 @@ import { toast } from '@/stores/toast';
 import { exportUrl, useSegment, useSegmentAction, useSegmentMembers, useSegmentOptions, useStaticMembers } from './api';
 import { BuilderContext } from './builder/context';
 import { GroupEditor } from './builder/GroupEditor';
+import { isSlow } from './computing';
 import { DeleteSegmentDialog, SnapshotDialog } from './dialogs';
 import { summarize } from './humanize';
 import { explain, lookOf } from './look';
 import { SampleTable } from './PreviewPanel';
+import { ComputingLabel, TrendChange } from './SegmentList';
+import { ReachBar } from './SegmentPeek';
+import { SizeChart } from './SizeChart';
 import { UseGroupDialog } from './UseGroupDialog';
 import { UseInAdsDialog } from './UseInAdsDialog';
 import type { DuplicateState } from './SegmentBuilderPage';
 import type { SegmentContact, SegmentDetail } from './types';
 
 export function SegmentDetailPage() {
+    const { t } = useTranslation();
     const { segmentId = '' } = useParams();
     const { workspace } = useWorkspace();
     const segment = useSegment(workspace.id, segmentId);
 
     if (segment.isPending) {
         return (
-            <div className="igr:space-y-5">
-                <Skeleton className="igr:h-16 igr:w-80" />
-                <StatGrid>
-                    {[0, 1, 2, 3].map((i) => (
-                        <StatCardSkeleton key={i} />
-                    ))}
-                </StatGrid>
-                <Skeleton className="igr:h-64 igr:rounded-xl" />
+            <div className="igr:space-y-5" aria-busy>
+                <div className="igr:flex igr:items-center igr:gap-3">
+                    <Skeleton className="igr:size-10 igr:rounded-xl" />
+                    <div className="igr:space-y-2">
+                        <Skeleton className="igr:h-6 igr:w-64" />
+                        <Skeleton className="igr:h-4 igr:w-96 igr:max-w-full" />
+                    </div>
+                </div>
+                <div className="igr:grid igr:gap-5 igr:xl:grid-cols-[minmax(0,1fr)_340px]">
+                    <div className="igr:space-y-5">
+                        <Skeleton className="igr:h-64 igr:rounded-xl" />
+                        <Skeleton className="igr:h-80 igr:rounded-xl" />
+                    </div>
+                    <Skeleton className="igr:h-96 igr:rounded-xl" />
+                </div>
             </div>
         );
     }
     if (segment.isError) {
+        // Un enlace viejo o de otro negocio: que lo diga y deje volver (no «Algo salió mal»).
+        if (isApiError(segment.error) && segment.error.status === 404) {
+            return (
+                <EmptyState
+                    illustration="search"
+                    title={t('segments.detail.notFound')}
+                    description={t('segments.detail.notFoundHelp')}
+                    action={
+                        <Button asChild variant="outline">
+                            <Link to={`/w/${workspace.id}/segmentos`}>
+                                <ArrowLeft />
+                                {t('segments.detail.backToList')}
+                            </Link>
+                        </Button>
+                    }
+                />
+            );
+        }
         return <ErrorState error={segment.error} onRetry={() => void segment.refetch()} />;
     }
-    return <Detail segment={segment.data} />;
+    return <Detail segment={segment.data} now={segment.dataUpdatedAt} />;
 }
 
-function Detail({ segment }: { segment: SegmentDetail }) {
+/**
+ * El detalle de un grupo (0.61.0, a lo Klaviyo): a la izquierda cuántos son y cómo ha cambiado su tamaño, y quiénes
+ * están; a la derecha qué hacer con él, a cuántos se les puede escribir y sus condiciones. Arriba, la acción principal
+ * (enviar una campaña), la automatización y el resto en «Más acciones».
+ */
+/** `now`: cuándo llegó el grupo (para «está tardando»), sin leer el reloj mientras se dibuja. */
+function Detail({ segment, now }: { segment: SegmentDetail; now: number }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const navigate = useNavigate();
@@ -71,6 +124,10 @@ function Detail({ segment }: { segment: SegmentDetail }) {
     const dynamic = segment.kind === 'dynamic';
     const computing = dynamic && segment.last_computed_at === null;
     const editable = canManage && dynamic && !segment.is_system;
+    const empty = !computing && segment.member_count === 0;
+    const total = segment.member_count;
+    const share = (n: number | undefined) => (total > 0 ? Math.round(((n ?? 0) / total) * 100) : 0);
+    const hasMore = canExport || editable || canManage || (canWriteOneByOne && !computing && !empty);
 
     const recompute = () =>
         actions.recompute.mutate(undefined, {
@@ -101,23 +158,68 @@ function Detail({ segment }: { segment: SegmentDetail }) {
                         <Badge variant="outline">{t(`segments.kind.${segment.kind}`)}</Badge>
                     </>
                 }
-                description={
-                    what || todo ? (
-                        <>
-                            {what}
-                            {todo ? <span className="igr:mt-1 igr:block igr:text-support">{t('segments.list.todo', { action: todo })}</span> : null}
-                        </>
-                    ) : undefined
-                }
+                description={what || undefined}
                 actions={
                     <>
-                        {canWriteOneByOne && !computing && segment.member_count > 0 ? (
-                            <Button asChild variant="outline">
-                                <Link to="uno-por-uno">
-                                    <MessageCircle />
-                                    {t('segments.oneByOne.open')}
-                                </Link>
-                            </Button>
+                        {hasMore ? (
+                            <MoreMenu label={t('segments.detail.more')}>
+                                {canWriteOneByOne && !computing && !empty ? (
+                                    <DropdownMenuItem asChild>
+                                        <Link to="uno-por-uno">
+                                            <MessagesSquare />
+                                            {t('segments.oneByOne.open')}
+                                        </Link>
+                                    </DropdownMenuItem>
+                                ) : null}
+                                {editable ? (
+                                    <DropdownMenuItem asChild>
+                                        <Link to="editar">
+                                            <Pencil />
+                                            {t('segments.detail.editConditions')}
+                                        </Link>
+                                    </DropdownMenuItem>
+                                ) : null}
+                                {canExport ? (
+                                    <DropdownMenuItem asChild>
+                                        <a href={exportUrl(workspace.id, segment.id)} download>
+                                            <Download />
+                                            {t('segments.detail.export')}
+                                        </a>
+                                    </DropdownMenuItem>
+                                ) : null}
+                                {canUseInAds ? (
+                                    <DropdownMenuItem onSelect={() => setDialog('ads')} disabled={computing}>
+                                        <Target />
+                                        {t('segments.ads.open')}
+                                    </DropdownMenuItem>
+                                ) : null}
+                                {canManage && dynamic ? (
+                                    <>
+                                        <DropdownMenuSeparator />
+                                        <DropdownMenuItem onSelect={recompute} disabled={actions.recompute.isPending}>
+                                            <RefreshCw />
+                                            {t('segments.detail.recompute')}
+                                        </DropdownMenuItem>
+                                        <DropdownMenuItem onSelect={duplicate}>
+                                            <Copy />
+                                            {t('segments.detail.duplicate')}
+                                        </DropdownMenuItem>
+                                        <DropdownMenuItem onSelect={() => setDialog('snapshot')}>
+                                            <Camera />
+                                            {t('segments.detail.snapshot')}
+                                        </DropdownMenuItem>
+                                    </>
+                                ) : null}
+                                {canManage && !segment.is_system ? (
+                                    <>
+                                        <DropdownMenuSeparator />
+                                        <DropdownMenuItem onSelect={() => setDialog('delete')} className="igr:text-destructive">
+                                            <Trash2 />
+                                            {t('segments.detail.delete')}
+                                        </DropdownMenuItem>
+                                    </>
+                                ) : null}
+                            </MoreMenu>
                         ) : null}
                         {canManage ? (
                             <>
@@ -125,122 +227,108 @@ function Detail({ segment }: { segment: SegmentDetail }) {
                                     <Workflow />
                                     {t('segments.list.automate')}
                                 </Button>
-                                <Button onClick={() => setDialog('campaign')} disabled={computing || segment.member_count === 0}>
+                                <Button onClick={() => setDialog('campaign')} disabled={computing || empty}>
                                     <Megaphone />
                                     {t('segments.list.sendCampaign')}
                                 </Button>
                             </>
                         ) : null}
-                        {canExport ? (
-                            <Button asChild variant="outline">
-                                <a href={exportUrl(workspace.id, segment.id)} download>
-                                    <Download />
-                                    {t('segments.detail.export')}
-                                </a>
-                            </Button>
-                        ) : null}
-                        {editable ? (
-                            <Button asChild variant="outline">
-                                <Link to="editar">
-                                    <Pencil />
-                                    {t('segments.detail.edit')}
-                                </Link>
-                            </Button>
-                        ) : null}
-                        {canManage ? (
-                            <DropdownMenu>
-                                <DropdownMenuTrigger asChild>
-                                    <Button variant="outline" size="icon" aria-label={t('segments.detail.more')}>
-                                        <MoreHorizontal />
-                                    </Button>
-                                </DropdownMenuTrigger>
-                                <DropdownMenuContent align="end">
-                                    {canUseInAds ? (
-                                        <DropdownMenuItem onSelect={() => setDialog('ads')} disabled={computing}>
-                                            <Target />
-                                            {t('segments.ads.open')}
-                                        </DropdownMenuItem>
-                                    ) : null}
-                                    {dynamic ? (
-                                        <>
-                                            <DropdownMenuItem onSelect={recompute} disabled={actions.recompute.isPending}>
-                                                <RefreshCw />
-                                                {t('segments.detail.recompute')}
-                                            </DropdownMenuItem>
-                                            <DropdownMenuItem onSelect={duplicate}>
-                                                <Copy />
-                                                {t('segments.detail.duplicate')}
-                                            </DropdownMenuItem>
-                                            <DropdownMenuItem onSelect={() => setDialog('snapshot')}>
-                                                <Camera />
-                                                {t('segments.detail.snapshot')}
-                                            </DropdownMenuItem>
-                                        </>
-                                    ) : null}
-                                    {segment.is_system ? null : (
-                                        <DropdownMenuItem onSelect={() => setDialog('delete')} className="igr:text-destructive">
-                                            <Trash2 />
-                                            {t('segments.detail.delete')}
-                                        </DropdownMenuItem>
-                                    )}
-                                </DropdownMenuContent>
-                            </DropdownMenu>
-                        ) : null}
                     </>
                 }
             />
 
-            <StatGrid className={business.store ? undefined : 'igr:lg:grid-cols-3'}>
-                <StatCard
-                    icon={Users}
-                    tone="sky"
-                    label={t('segments.detail.people')}
-                    loading={computing}
-                    value={formatNumber(segment.member_count, workspace.locale)}
-                    trend={segment.trend && segment.trend.points.length > 1 ? segment.trend.points : undefined}
-                    change={segment.trend?.change != null && segment.trend.points[0] ? segment.trend.change / segment.trend.points[0] : null}
-                    changeLabel={segment.trend?.change != null ? `${segment.trend.change > 0 ? '+' : segment.trend.change < 0 ? '−' : ''}${formatNumber(Math.abs(segment.trend.change), workspace.locale)}` : undefined}
-                    compareLabel={t('segments.detail.inDays', { days: segment.trend?.days ?? 30 })}
-                    better="neutral"
-                />
-                <StatCard
-                    icon={MessageCircle}
-                    tone="emerald"
-                    label={t('segments.detail.reachWhatsapp')}
-                    help={t('segments.detail.reachHelp')}
-                    loading={computing}
-                    value={formatNumber(segment.channel_counts.whatsapp ?? 0, workspace.locale)}
-                />
-                <StatCard
-                    icon={Mail}
-                    tone="indigo"
-                    label={t('segments.detail.reachEmail')}
-                    help={t('segments.detail.reachHelp')}
-                    loading={computing}
-                    value={formatNumber(segment.channel_counts.email ?? 0, workspace.locale)}
-                />
-                {business.store ? (
-                    <StatCard
-                        icon={Wallet}
-                        tone="amber"
-                        label={t('segments.detail.value')}
-                        help={t('segments.detail.valueHelp')}
-                        loading={computing}
-                        value={formatMoney(segment.revenue_ws, workspace.currency, workspace.locale)}
-                    />
-                ) : null}
-            </StatGrid>
-            <p className="igr:text-xs igr:text-muted-foreground">
-                {computing
-                    ? t('segments.detail.computing')
-                    : dynamic
-                      ? t('segments.detail.lastComputed', { when: formatDateTime(segment.last_computed_at, workspace.locale, workspace.timezone) })
-                      : t('segments.detail.staticHelp')}
-            </p>
+            {computing ? (
+                <Callout tone="info" title={t('segments.detail.computingTitle')}>
+                    {t(isSlow(segment, now) ? 'segments.computingSlow' : 'segments.detail.computing')}
+                </Callout>
+            ) : null}
 
-            {segment.definition ? <Definition segment={segment} /> : null}
+            <div className="igr:grid igr:items-start igr:gap-5 igr:xl:grid-cols-[minmax(0,1fr)_340px]">
+                <div className="igr:min-w-0 igr:space-y-5">
+                    <Card>
+                        <CardContent className="igr:p-5">
+                            <div className="igr:mb-4 igr:flex igr:flex-wrap igr:items-end igr:justify-between igr:gap-3">
+                                <div>
+                                    <p className="igr:text-caption igr:font-medium igr:text-muted-foreground">{t('segments.detail.people')}</p>
+                                    {computing ? (
+                                        <div className="igr:mt-2 igr:flex igr:items-center igr:gap-3">
+                                            <Skeleton className="igr:h-8 igr:w-24" />
+                                            <ComputingLabel slow={isSlow(segment, now)} />
+                                        </div>
+                                    ) : (
+                                        <p className="igr:mt-1 igr:flex igr:items-baseline igr:gap-2.5">
+                                            <span className="igr:text-figure igr:leading-none igr:font-semibold igr:tabular-nums">{formatNumber(total, workspace.locale)}</span>
+                                            <TrendChange segment={segment} className="igr:text-support" />
+                                        </p>
+                                    )}
+                                </div>
+                                <p className="igr:text-caption igr:text-muted-foreground">
+                                    {computing
+                                        ? null
+                                        : dynamic
+                                          ? t('segments.detail.lastComputedShort', { when: formatDateTime(segment.last_computed_at, workspace.locale, workspace.timezone) })
+                                          : t('segments.detail.staticHelp')}
+                                </p>
+                            </div>
+                            {dynamic && !computing ? (
+                                <SizeChart segment={segment} locale={workspace.locale} />
+                            ) : null}
+                        </CardContent>
+                    </Card>
 
-            <Members segment={segment} removable={canManage && seesAll && !dynamic && !segment.is_system} />
+                    <Members segment={segment} removable={canManage && seesAll && !dynamic && !segment.is_system} />
+                </div>
+
+                <aside className="igr:space-y-4 igr:xl:sticky igr:xl:top-4" aria-label={t('segments.detail.aside')}>
+                    {todo ? (
+                        <div className="igr:flex igr:gap-2.5 igr:rounded-xl igr:border igr:border-primary/12 igr:bg-brand-soft igr:px-4 igr:py-3.5 igr:text-support">
+                            <Lightbulb className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-primary" aria-hidden />
+                            <div>
+                                <p className="igr:font-medium igr:text-foreground">{t('segments.detail.todoTitle')}</p>
+                                <p className="igr:mt-0.5 igr:text-muted-foreground">{todo}</p>
+                            </div>
+                        </div>
+                    ) : null}
+
+                    <Card>
+                        <CardHeader>
+                            <CardTitle className="igr:text-support">{t('segments.detail.reachTitle')}</CardTitle>
+                        </CardHeader>
+                        <CardContent className="igr:space-y-4">
+                            {computing ? (
+                                <div className="igr:space-y-3">
+                                    <Skeleton className="igr:h-8" />
+                                    <Skeleton className="igr:h-8" />
+                                </div>
+                            ) : (
+                                <dl className="igr:space-y-3">
+                                    <ReachBar icon={MessageCircle} tone="igr:bg-success" label={t('segments.peek.whatsapp')} value={segment.channel_counts.whatsapp ?? 0} share={share(segment.channel_counts.whatsapp)} />
+                                    <ReachBar icon={Mail} tone="igr:bg-info" label={t('segments.peek.email')} value={segment.channel_counts.email ?? 0} share={share(segment.channel_counts.email)} />
+                                    {business.store ? (
+                                        <div className="igr:flex igr:items-center igr:justify-between igr:gap-2 igr:border-t igr:pt-3 igr:text-support">
+                                            <dt className="igr:text-muted-foreground" title={t('segments.detail.valueHelp')}>
+                                                {t('segments.detail.value')}
+                                            </dt>
+                                            <dd className="igr:font-semibold igr:tabular-nums">{formatMoney(segment.revenue_ws, workspace.currency, workspace.locale)}</dd>
+                                        </div>
+                                    ) : null}
+                                </dl>
+                            )}
+                            <p className="igr:text-caption igr:text-muted-foreground">{t('segments.detail.reachHelp')}</p>
+                            {canWriteOneByOne && !computing && !empty ? (
+                                <Button asChild variant="soft" size="sm" className="igr:w-full">
+                                    <Link to="uno-por-uno">
+                                        <MessagesSquare />
+                                        {t('segments.oneByOne.open')}
+                                    </Link>
+                                </Button>
+                            ) : null}
+                        </CardContent>
+                    </Card>
+
+                    {segment.definition ? <Definition segment={segment} editable={editable} /> : null}
+                </aside>
+            </div>
 
             {dialog === 'snapshot' ? <SnapshotDialog segment={segment} open onClose={() => setDialog(null)} /> : null}
             {dialog === 'campaign' || dialog === 'flow' ? <UseGroupDialog segment={segment} mode={dialog} onClose={() => setDialog(null)} /> : null}
@@ -250,7 +338,7 @@ function Detail({ segment }: { segment: SegmentDetail }) {
     );
 }
 
-function Definition({ segment }: { segment: SegmentDetail }) {
+function Definition({ segment, editable }: { segment: SegmentDetail; editable: boolean }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const options = useSegmentOptions(workspace.id);
@@ -276,13 +364,21 @@ function Definition({ segment }: { segment: SegmentDetail }) {
     return (
         <Card>
             <CardHeader className="igr:flex-row igr:items-center igr:justify-between">
-                <CardTitle>{t('segments.detail.definition')}</CardTitle>
-                <Button variant="ghost" size="sm" onClick={() => setOpen(!open)} aria-expanded={open}>
-                    {open ? t('segments.detail.hideConditions') : t('segments.detail.showConditions')}
-                </Button>
+                <CardTitle className="igr:text-support">{t('segments.detail.definition')}</CardTitle>
+                {editable ? (
+                    <Button asChild variant="ghost" size="sm">
+                        <Link to="editar">
+                            <Pencil />
+                            {t('segments.detail.edit')}
+                        </Link>
+                    </Button>
+                ) : null}
             </CardHeader>
             <CardContent>
-                <p className="igr:text-[13px] igr:text-muted-foreground">{summarize(t, definition, names)}</p>
+                <p className="igr:text-support igr:text-muted-foreground">{summarize(t, definition, names)}</p>
+                <Button variant="link" size="sm" className="igr:mt-1 igr:h-auto igr:px-0" onClick={() => setOpen(!open)} aria-expanded={open}>
+                    {open ? t('segments.detail.hideConditions') : t('segments.detail.showConditions')}
+                </Button>
                 {open && options.data ? (
                     <div className="igr:mt-3">
                         <BuilderContext.Provider

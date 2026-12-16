@@ -1,4 +1,5 @@
 import { Clock, Mail, MessageCircle, TriangleAlert, UserMinus, Users } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { Button } from '@/components/ui/button';
@@ -18,6 +19,7 @@ export function PreviewPanel({
     loading,
     stale,
     empty,
+    emptyContent,
     commerce = true,
 }: {
     data: Preview | undefined;
@@ -25,12 +27,17 @@ export function PreviewPanel({
     loading: boolean;
     stale: boolean;
     empty: boolean;
+    /** Lo que va en lugar del aviso cuando todavía no hay condiciones (las ideas para empezar, 0.61.0). */
+    emptyContent?: ReactNode;
     /** Con tienda: valor histórico y futuro; sin ella, solo el alcance por canal. */
     commerce?: boolean;
 }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
 
+    if (empty && emptyContent) {
+        return emptyContent;
+    }
     if (empty) {
         return (
             <Card>

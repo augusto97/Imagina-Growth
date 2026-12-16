@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { MoreHorizontal, Pencil, Plus, Search, SquareKanban, UserPlus } from 'lucide-react';
+import { MoreHorizontal, Pencil, Plus, Search, UserPlus } from 'lucide-react';
 import { Fragment, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
@@ -7,7 +7,6 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Chip, ChipGroup } from '@/components/ui/chip';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/input';
 import { ErrorState, PageHeader } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -21,8 +20,9 @@ import { ChannelIcon } from '@/features/inbox/ChannelIcon';
 import { boardKeys, useBoardDetail, useBoards, useMoveCard, useRemoveCard } from './api';
 import { AddPersonDialog } from './AddPersonDialog';
 import { BoardEditor } from './BoardEditor';
+import { BoardTemplates } from './BoardTemplates';
 import { cardName, COLOR_DOT, DEFAULT_LIMITS, dropIndex, filterCards, moveCard, pickBoard, removeCard, visibleColumn } from './logic';
-import type { BoardCard, BoardColumn, BoardDetail, BoardSummary } from './types';
+import type { BoardCard, BoardColumn, BoardDetail, BoardDraft, BoardSummary } from './types';
 
 /**
  * Tableros (0.43.0, modulos.md M11): cada asesor arma sus tableros con las columnas que quiera, con el nombre y el orden
@@ -35,6 +35,7 @@ export function BoardsPage() {
     const [params, setParams] = useSearchParams();
     const boards = useBoards(workspace.id);
     const [editing, setEditing] = useState<BoardSummary | 'new' | null>(null);
+    const [template, setTemplate] = useState<BoardDraft | undefined>(undefined);
     const list = boards.data?.data ?? [];
     const limits = boards.data?.limits ?? DEFAULT_LIMITS;
     const current = pickBoard(list, params.get('tablero'));
@@ -61,19 +62,14 @@ export function BoardsPage() {
                 }
             />
             {boards.isError ? <ErrorState error={boards.error} onRetry={() => void boards.refetch()} /> : null}
-            {boards.isPending ? <Skeleton className="igr:h-80 igr:rounded-xl" /> : null}
+            {boards.isPending ? <BoardSkeleton /> : null}
             {boards.isSuccess && list.length === 0 ? (
-                <EmptyState
-                    illustration="customers"
-                    title={t('boards.empty.title')}
-                    description={t('boards.empty.description')}
-                    steps={[t('boards.empty.step1'), t('boards.empty.step2'), t('boards.empty.step3')]}
-                    action={
-                        <Button onClick={() => setEditing('new')} aria-haspopup="dialog">
-                            <SquareKanban aria-hidden />
-                            {t('boards.empty.action')}
-                        </Button>
-                    }
+                <BoardTemplates
+                    onBlank={() => setEditing('new')}
+                    onPick={(draft) => {
+                        setTemplate(draft);
+                        setEditing('new');
+                    }}
                 />
             ) : null}
             {list.length > 1 ? (
@@ -89,10 +85,15 @@ export function BoardsPage() {
             {editing !== null ? (
                 <BoardEditor
                     board={editing === 'new' ? null : editing}
+                    initial={editing === 'new' ? template : undefined}
                     limits={limits}
-                    onClose={() => setEditing(null)}
+                    onClose={() => {
+                        setEditing(null);
+                        setTemplate(undefined);
+                    }}
                     onSaved={(id) => {
                         setEditing(null);
+                        setTemplate(undefined);
                         choose(id);
                     }}
                     onDeleted={() => {
@@ -102,6 +103,29 @@ export function BoardsPage() {
                 />
             ) : null}
         </>
+    );
+}
+
+/** Mientras carga: la barra del tablero y cuatro columnas con tarjetas, como se verá. */
+function BoardSkeleton() {
+    return (
+        <div aria-busy className="igr:space-y-3">
+            <div className="igr:flex igr:items-center igr:gap-2">
+                <Skeleton className="igr:h-5 igr:w-40" />
+                <Skeleton className="igr:ml-auto igr:h-9 igr:w-56 igr:rounded-lg" />
+                <Skeleton className="igr:h-9 igr:w-36 igr:rounded-lg" />
+            </div>
+            <div className="igr:flex igr:gap-3 igr:overflow-hidden">
+                {[4, 3, 2, 1].map((n, i) => (
+                    <div key={i} className="igr:w-72 igr:shrink-0 igr:space-y-2 igr:rounded-xl igr:bg-muted/50 igr:p-2">
+                        <Skeleton className="igr:h-4 igr:w-28" />
+                        {Array.from({ length: n }, (_, k) => (
+                            <Skeleton key={k} className="igr:h-16 igr:rounded-lg" />
+                        ))}
+                    </div>
+                ))}
+            </div>
+        </div>
     );
 }
 

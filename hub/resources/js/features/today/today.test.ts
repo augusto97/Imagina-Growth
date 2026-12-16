@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import texts from '@/locales/es-CO/today.json';
-import { canSend, chatLink, groupByKind, hoursSince, kindLabelKey, lastMessageLine, telLink, totalItems } from './logic';
+import { canSend, chatLink, groupByKind, hoursSince, kindLabelKey, lastMessageLine, neighbors, nextKey, pickKey, telLink, totalItems } from './logic';
 import { TODAY_KINDS, type TodayItem } from './types';
 
 const item = (key: string, kind: TodayItem['kind']): TodayItem => ({ key, kind, since: null, due_at: null, days: null, overdue: false, lead: null, task: null, owner: null });
@@ -60,5 +60,29 @@ describe('Hoy', () => {
     it('pone las citas en su lugar de urgencia', () => {
         const groups = groupByKind([item('n', 'no_show'), item('b', 'confirm_booking'), item('r', 'reply'), item('s', 'stale')]);
         expect(groups.map((g) => g.kind)).toEqual(['reply', 'confirm_booking', 'no_show', 'stale']);
+    });
+});
+
+describe('plan del día (0.61.0)', () => {
+    const list = [item('a', 'reply'), item('b', 'reply'), item('c', 'stale')];
+
+    it('abre el elegido si sigue en la lista y si no el primero', () => {
+        expect(pickKey(list, 'b')).toBe('b');
+        expect(pickKey(list, 'zz')).toBe('a');
+        expect(pickKey(list, null)).toBe('a');
+        expect(pickKey([], null)).toBeNull();
+    });
+
+    it('al resolver uno pasa al de abajo, o al de arriba si era el último', () => {
+        expect(nextKey(list, 'a')).toBe('b');
+        expect(nextKey(list, 'c')).toBe('b');
+        expect(nextKey([item('solo', 'task')], 'solo')).toBeNull();
+        expect(nextKey(list, 'ya-no-esta')).toBe('a');
+    });
+
+    it('sabe el anterior, el siguiente y la posición', () => {
+        expect(neighbors(list, 'b')).toEqual({ prev: 'a', next: 'c', position: 2 });
+        expect(neighbors(list, 'a')).toEqual({ prev: null, next: 'b', position: 1 });
+        expect(neighbors(list, null)).toEqual({ prev: null, next: null, position: 0 });
     });
 });

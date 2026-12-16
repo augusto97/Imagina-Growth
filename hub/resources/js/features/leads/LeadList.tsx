@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Avatar } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -8,6 +9,7 @@ import { EmptyState, ErrorState } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { useWorkspace } from '@/hooks/useWorkspace';
+import { cn } from '@/lib/cn';
 import { formatMoney, formatRelative } from '@/lib/format';
 import { useLeadList } from './api';
 import { temperatureTone } from './logic';
@@ -25,7 +27,19 @@ export function LeadList({ filters, onOpen, onChange }: { filters: LeadFilters; 
             {list.isError ? (
                 <ErrorState error={list.error} onRetry={() => void list.refetch()} />
             ) : list.isPending ? (
-                <Skeleton className="igr:h-72" />
+                <Card className="igr:divide-y" aria-busy>
+                    {[0, 1, 2, 3, 4, 5].map((i) => (
+                        <div key={i} className="igr:flex igr:items-center igr:gap-3 igr:px-4 igr:py-3">
+                            <Skeleton className="igr:size-8 igr:rounded-full" />
+                            <div className="igr:flex-1 igr:space-y-1.5">
+                                <Skeleton className="igr:h-3.5 igr:w-40" />
+                                <Skeleton className="igr:h-3 igr:w-24" />
+                            </div>
+                            <Skeleton className="igr:h-5 igr:w-20" />
+                            <Skeleton className="igr:hidden igr:h-4 igr:w-24 igr:md:block" />
+                        </div>
+                    ))}
+                </Card>
             ) : list.data.data.length === 0 ? (
                 (filters.q ?? '') !== '' ? (
                     <EmptyState illustration="search" size="compact" title={t('leads.search.emptyTitle', { q: filters.q })} description={t('leads.search.emptyHelp')} />
@@ -33,11 +47,12 @@ export function LeadList({ filters, onOpen, onChange }: { filters: LeadFilters; 
                     <EmptyState illustration="search" size="compact" title={t('leads.list.emptyTitle')} description={t('leads.list.emptyDescription')} />
                 )
             ) : (
-                <Card className="igr:overflow-x-auto">
+                <Card className="igr:overflow-hidden">
                     <ul className="igr:divide-y igr:md:hidden">
                         {list.data.data.map((l) => (
                             <li key={l.id}>
                                 <button type="button" className="igr:flex igr:w-full igr:items-center igr:gap-3 igr:px-3.5 igr:py-2.5 igr:text-left igr:hover:bg-muted/40" onClick={() => onOpen(l.id)}>
+                                    <Avatar name={l.contact?.name ?? '?'} seed={l.contact?.id ?? l.id} size="sm" />
                                     <span className="igr:min-w-0 igr:flex-1">
                                         <span className="igr:block igr:truncate igr:font-medium">{l.contact?.name ?? t('leads.noName')}</span>
                                         <span className="igr:block igr:truncate igr:text-xs igr:text-muted-foreground">
@@ -66,22 +81,60 @@ export function LeadList({ filters, onOpen, onChange }: { filters: LeadFilters; 
                         <TBody>
                             {list.data.data.map((l) => (
                                 <TR key={l.id} className="igr:cursor-pointer igr:hover:bg-muted/40" onClick={() => onOpen(l.id)}>
-                                    <TD>
-                                        <button type="button" className="igr:text-left igr:font-medium igr:hover:underline" onClick={() => onOpen(l.id)}>
-                                            {l.contact?.name ?? t('leads.noName')}
-                                        </button>
-                                        <p className="igr:text-xs igr:text-muted-foreground">{l.service ?? t('leads.noService')}</p>
+                                    <TD className="igr:max-w-72">
+                                        <div className="igr:flex igr:min-w-0 igr:items-center igr:gap-3">
+                                            <Avatar name={l.contact?.name ?? '?'} seed={l.contact?.id ?? l.id} size="sm" />
+                                            <div className="igr:min-w-0">
+                                                <button
+                                                    type="button"
+                                                    className="igr:block igr:max-w-full igr:truncate igr:text-left igr:font-medium igr:outline-none igr:hover:underline igr:focus-visible:underline"
+                                                    onClick={(e) => {
+                                                        e.stopPropagation();
+                                                        onOpen(l.id);
+                                                    }}
+                                                >
+                                                    {l.contact?.name ?? t('leads.noName')}
+                                                </button>
+                                                <p className="igr:truncate igr:text-caption igr:text-muted-foreground">
+                                                    {[l.service ?? t('leads.noService'), l.contact?.city].filter(Boolean).join(' · ')}
+                                                </p>
+                                            </div>
+                                        </div>
                                     </TD>
-                                    <TD>{stageLabel(l.stage)}</TD>
-                                    <TD>
-                                        <Badge variant={temperatureTone(l.temperature)} title={t('leads.card.score', { score: l.score })}>
-                                            {t(`leads.temperature.${l.temperature}`)}
-                                        </Badge>
+                                    <TD className="igr:whitespace-nowrap">
+                                        <span className="igr:inline-flex igr:items-center igr:gap-1.5">
+                                            <span aria-hidden className={cn('igr:size-2 igr:rounded-full', l.won_at ? 'igr:bg-success' : l.lost_at ? 'igr:bg-muted-foreground/50' : 'igr:bg-primary')} />
+                                            {stageLabel(l.stage)}
+                                        </span>
                                     </TD>
-                                    <TD className="igr:text-[13px]">{t(`leads.originsShort.${l.origin}`, { defaultValue: t(`leads.origins.${l.origin}`) })}</TD>
-                                    <TD className="igr:text-[13px]">{l.owner?.name ?? t('leads.unassigned')}</TD>
-                                    <TD className="igr:text-right igr:tabular-nums">{l.value !== null ? formatMoney(l.value, l.currency, workspace.locale) : '—'}</TD>
-                                    <TD className="igr:text-[13px] igr:text-muted-foreground">{formatRelative(l.last_activity_at ?? l.created_at, workspace.locale)}</TD>
+                                    <TD className="igr:whitespace-nowrap">
+                                        <span className="igr:inline-flex igr:items-center igr:gap-2">
+                                            <Badge variant={temperatureTone(l.temperature)}>{t(`leads.temperature.${l.temperature}`)}</Badge>
+                                            <span className="igr:text-caption igr:text-muted-foreground igr:tabular-nums" title={t('leads.card.score', { score: l.score })}>
+                                                {l.score}
+                                            </span>
+                                        </span>
+                                    </TD>
+                                    <TD className="igr:text-[13px]">
+                                        <span className="igr:block igr:whitespace-nowrap">{t(`leads.originsShort.${l.origin}`, { defaultValue: t(`leads.origins.${l.origin}`) })}</span>
+                                        {l.channel ? (
+                                            <span className="igr:block igr:text-caption igr:whitespace-nowrap igr:text-muted-foreground">
+                                                {t(`leads.channels.${l.channel}`, { defaultValue: l.channel_label ?? l.channel })}
+                                            </span>
+                                        ) : null}
+                                    </TD>
+                                    <TD className="igr:text-[13px] igr:whitespace-nowrap">
+                                        {l.owner ? (
+                                            <span className="igr:inline-flex igr:items-center igr:gap-1.5">
+                                                <Avatar name={l.owner.name} seed={l.owner.id} size="sm" className="igr:size-5 igr:text-[9px]" />
+                                                {l.owner.name}
+                                            </span>
+                                        ) : (
+                                            <span className="igr:text-muted-foreground">{t('leads.unassigned')}</span>
+                                        )}
+                                    </TD>
+                                    <TD className="igr:text-right igr:font-medium igr:whitespace-nowrap igr:tabular-nums">{l.value !== null ? formatMoney(l.value, l.currency, workspace.locale) : '—'}</TD>
+                                    <TD className="igr:text-[13px] igr:whitespace-nowrap igr:text-muted-foreground">{formatRelative(l.last_activity_at ?? l.created_at, workspace.locale)}</TD>
                                 </TR>
                             ))}
                         </TBody>

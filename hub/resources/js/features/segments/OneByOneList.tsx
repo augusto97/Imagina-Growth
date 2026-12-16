@@ -24,7 +24,7 @@ import { ROW_STATES, canSendRow, countByState, maxLength, rowState, useOneByOne,
  * páginas de 25, con lo último que escribió cada persona, si se le puede escribir ahora y por qué no. El mensaje
  * sugerido se pide solo de la persona que se abre; se edita y se envía a una persona a la vez.
  */
-export function OneByOneList({ source, emptyTitle, emptyHelp }: { source: string; emptyTitle?: string; emptyHelp?: string }) {
+export function OneByOneList({ source, emptyTitle, emptyHelp, emptyExample }: { source: string; emptyTitle?: string; emptyHelp?: string; emptyExample?: OneByOneExample }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const [page, setPage] = useState(1);
@@ -45,7 +45,17 @@ export function OneByOneList({ source, emptyTitle, emptyHelp }: { source: string
     }
     const data = list.data;
     if (data.total === 0) {
-        return <EmptyState illustration="customers" title={emptyTitle ?? t('segments.oneByOne.emptyTitle')} description={emptyHelp ?? t('segments.oneByOne.emptyHelp')} />;
+        const empty = <EmptyState illustration="customers" title={emptyTitle ?? t('segments.oneByOne.emptyTitle')} description={emptyHelp ?? t('segments.oneByOne.emptyHelp')} />;
+        if (!emptyExample) {
+            return empty;
+        }
+        // Vacío, pero con lo que va a aparecer (0.61.0): una persona de ejemplo tal como se verá, marcada «Ejemplo».
+        return (
+            <div className="igr:grid igr:items-start igr:gap-4 igr:xl:grid-cols-2">
+                {empty}
+                <ExampleCard example={emptyExample} />
+            </div>
+        );
     }
     const counts = countByState(data.items);
     const shown = filter === 'all' ? data.items : data.items.filter((item) => rowState(item) === filter);
@@ -96,6 +106,59 @@ export function OneByOneList({ source, emptyTitle, emptyHelp }: { source: string
                     </Button>
                 </nav>
             ) : null}
+        </div>
+    );
+}
+
+/** Una persona de ejemplo para el estado vacío: los textos ya traducidos. */
+export interface OneByOneExample {
+    name: string;
+    facts: string;
+    badge?: string;
+    message: string;
+}
+
+/** Cómo se verá una persona en la lista, con datos de ejemplo y sin acciones reales (marcada «Ejemplo»). */
+function ExampleCard({ example }: { example: OneByOneExample }) {
+    const { t } = useTranslation();
+    return (
+        <div className="igr:space-y-2">
+            <p className="igr:text-caption igr:font-medium igr:text-muted-foreground">{t('segments.oneByOne.example.title')}</p>
+            <Card className="igr:p-4" aria-label={t('segments.oneByOne.example.label')}>
+                <div className="igr:flex igr:items-start igr:gap-3">
+                    <Avatar name={example.name} seed="ejemplo" />
+                    <div className="igr:min-w-0 igr:flex-1 igr:space-y-3">
+                        <div>
+                            <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-2 igr:gap-y-1">
+                                <span className="igr:font-semibold">{example.name}</span>
+                                <Badge variant="success">{t('segments.oneByOne.states.ready')}</Badge>
+                                {example.badge ? <Badge variant="warning">{example.badge}</Badge> : null}
+                                <Badge variant="outline" className="igr:ml-auto">
+                                    {t('segments.oneByOne.example.badge')}
+                                </Badge>
+                            </div>
+                            <p className="igr:mt-0.5 igr:text-support igr:text-muted-foreground">{example.facts}</p>
+                        </div>
+                        <div className="igr:space-y-1.5 igr:rounded-lg igr:bg-muted/50 igr:p-2.5">
+                            <p className="igr:flex igr:items-center igr:gap-1.5 igr:text-caption igr:font-medium igr:text-muted-foreground">
+                                <Sparkles className="igr:size-3" aria-hidden />
+                                {t('segments.oneByOne.example.suggested')}
+                            </p>
+                            <p className="igr:rounded-md igr:border igr:bg-card igr:px-3 igr:py-2 igr:text-support">{example.message}</p>
+                        </div>
+                        <div className="igr:flex igr:flex-wrap igr:gap-2" aria-hidden>
+                            <Button size="sm" disabled tabIndex={-1}>
+                                <Send />
+                                {t('segments.oneByOne.example.send')}
+                            </Button>
+                            <Button size="sm" variant="outline" disabled tabIndex={-1}>
+                                <MessageCircle />
+                                {t('segments.oneByOne.example.chat')}
+                            </Button>
+                        </div>
+                    </div>
+                </div>
+            </Card>
         </div>
     );
 }

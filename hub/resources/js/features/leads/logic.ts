@@ -157,3 +157,51 @@ export function signedPoints(points: number): string {
     const text = String(Math.abs(rounded)).replace('.', ',');
     return rounded > 0 ? `+${text}` : rounded < 0 ? `−${text}` : '0';
 }
+
+/**
+ * La franja de cifras arriba del tablero (0.61.0, a lo Pipedrive): cuántos leads hay en proceso y cuánto suman, cuántos
+ * están quietos, cuántos se ganaron y cuánto, y cuántos se perdieron. Sale de los totales de cada columna (no de las
+ * tarjetas cargadas), así que cuadra con lo que dice cada encabezado.
+ */
+export function boardSummary(columns: Pick<BoardColumn, 'kind' | 'count' | 'value' | 'stale'>[]): {
+    open: number;
+    openValue: number;
+    stale: number;
+    won: number;
+    wonValue: number;
+    lost: number;
+} {
+    const sum = { open: 0, openValue: 0, stale: 0, won: 0, wonValue: 0, lost: 0 };
+    for (const col of columns) {
+        const value = Number(col.value);
+        if (col.kind === 'won') {
+            sum.won += col.count;
+            sum.wonValue += Number.isFinite(value) ? value : 0;
+        } else if (col.kind === 'lost') {
+            sum.lost += col.count;
+        } else {
+            sum.open += col.count;
+            sum.openValue += Number.isFinite(value) ? value : 0;
+            sum.stale += col.stale ?? 0;
+        }
+    }
+    return sum;
+}
+
+/** Las señales del lead de ejemplo de «Así se calcula el puntaje» (0.61.0): visitó precios, dejó el formulario y escribió. */
+export const EXAMPLE_SIGNALS = ['pricing_page', 'form', 'whatsapp_click', 'service_area'] as const;
+
+/**
+ * El puntaje de un lead de ejemplo con los puntos y umbrales que se están editando, para ver el efecto antes de
+ * guardar: cada señal con sus puntos (las apagadas, en 0, no cuentan), el total (máximo 100) y la temperatura.
+ */
+export function scoreExample(points: Record<string, number>, thresholds: { warm: number; hot: number }): {
+    lines: { signal: string; points: number }[];
+    total: number;
+    temperature: Temperature;
+} {
+    const lines = EXAMPLE_SIGNALS.map((signal) => ({ signal, points: Math.max(0, points[signal] ?? 0) })).filter((l) => l.points > 0);
+    const total = Math.min(100, lines.reduce((sum, l) => sum + l.points, 0));
+    const temperature: Temperature = total >= thresholds.hot ? 'hot' : total >= thresholds.warm ? 'warm' : 'cold';
+    return { lines, total, temperature };
+}

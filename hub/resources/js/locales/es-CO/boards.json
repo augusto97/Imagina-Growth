@@ -104,6 +104,45 @@
             "takeOut": "Quitar del tablero",
             "moved": "Pasó a {{column}} en {{board}}",
             "removed": "Salió de {{board}}"
+        },
+        "templates": {
+            "title": "Empieza con una plantilla",
+            "help": "Revisas las columnas antes de crearlo y las cambias cuando quieras.",
+            "use": "Usar esta plantilla",
+            "useNamed": "Usar la plantilla {{name}}",
+            "columns": "Columnas: {{columns}}",
+            "sales": {
+                "name": "Ventas",
+                "help": "Desde que alguien pregunta hasta que paga.",
+                "c1": "Por contactar",
+                "c2": "Le envié precios",
+                "c3": "Esperando pago",
+                "c4": "Pagó"
+            },
+            "quotes": {
+                "name": "Cotizaciones",
+                "help": "Cada cotización, desde que la piden hasta que la aceptan.",
+                "c1": "Pidió cotización",
+                "c2": "Cotización enviada",
+                "c3": "Negociando",
+                "c4": "Aceptada"
+            },
+            "appointments": {
+                "name": "Citas",
+                "help": "Quién quiere una cita, quién ya la tiene y quién vino.",
+                "c1": "Quiere cita",
+                "c2": "Cita agendada",
+                "c3": "Asistió",
+                "c4": "No vino"
+            },
+            "support": {
+                "name": "Soporte",
+                "help": "Reclamos y dudas de clientes hasta que quedan resueltos.",
+                "c1": "Nuevo",
+                "c2": "Revisando",
+                "c3": "Espera al cliente",
+                "c4": "Resuelto"
+            }
         }
     }
 }

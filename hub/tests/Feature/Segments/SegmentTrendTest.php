@@ -42,7 +42,8 @@ it('guarda el tamaño del día al calcular y devuelve la tendencia de 30 días',
         ['segment_id' => $segment->id, 'day' => now()->subDays(40)->toDateString(), 'workspace_id' => $ws->id, 'member_count' => 90, 'whatsapp_count' => 0, 'email_count' => 0, 'updated_at' => now()],
     ]);
     $row = collect($this->actingAs($this->owner)->getJson($this->base)->assertOk()->json('data'))->firstWhere('id', $segment->publicId());
-    expect($row['trend'])->toBe(['points' => [5, 2], 'change' => -3, 'days' => 30]);
+    // Con el día de cada punto (0.61.0): la gráfica del detalle los pone en su fecha.
+    expect($row['trend'])->toBe(['points' => [5, 2], 'change' => -3, 'days' => 30, 'dates' => [now()->subDays(20)->toDateString(), now()->toDateString()]]);
 
     // Al borrar el grupo se van sus filas diarias.
     $this->actingAs($this->owner)->deleteJson($this->base.'/'.$segment->publicId())->assertOk();

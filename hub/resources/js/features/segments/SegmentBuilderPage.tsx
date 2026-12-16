@@ -19,9 +19,11 @@ import { countConditions, defaultCondition, emptyGroup, prune } from './ast';
 import { BuilderContext, type BuilderContextValue } from './builder/context';
 import { AddConditionMenu, GroupEditor, conditionTypesFor } from './builder/GroupEditor';
 import { DescribeGroup, DescribedNotice } from './DescribeGroup';
+import { IdeaPicker } from './GroupIdeas';
 import { PreviewPanel } from './PreviewPanel';
 import type { Condition, Group, SegmentDetail } from './types';
 import { useBusiness } from '@/features/contacts/business';
+import { useCopilotStatus } from '@/features/copilot/api';
 import { useAutoCrumbs } from '@/components/ui/page-header';
 
 interface Draft {
@@ -31,9 +33,10 @@ interface Draft {
     definition: Group;
 }
 
-/** Estado que deja «Duplicar» en la navegación. */
+/** Estado que deja «Duplicar» (o una idea para empezar, 0.61.0) en la navegación. */
 export interface DuplicateState {
     duplicate?: { name: string; description: string | null; folder: string | null; definition: Group };
+    idea?: { name: string; description: string; definition: Group };
 }
 
 export function SegmentBuilderPage() {
@@ -65,10 +68,14 @@ function Builder({ segment, options }: { segment: SegmentDetail | null; options:
     const segments = useSegments(workspace.id);
     const save = useSaveSegment(workspace.id, segment?.id);
     const duplicate = (location.state as DuplicateState | null)?.duplicate;
+    const idea = (location.state as DuplicateState | null)?.idea;
     const editable = canManage && (segment === null || (segment.kind === 'dynamic' && !segment.is_system));
 
     const [draft, setDraft] = useState<Draft>(() => {
         const source = segment ?? duplicate;
+        if (source === undefined && idea) {
+            return { name: idea.name, description: idea.description, folder: '', definition: idea.definition };
+        }
         return {
             name: segment ? segment.name : duplicate ? t('segments.form.copyOf', { name: duplicate.name }) : '',
             description: source?.description ?? '',
@@ -240,7 +247,31 @@ function Builder({ segment, options }: { segment: SegmentDetail | null; options:
                 </div>
 
                 <div className="igr:lg:sticky igr:lg:top-4" id="segment-preview">
-                    <PreviewPanel data={preview.data} error={preview.error} loading={preview.isFetching} stale={pending} empty={countConditions(pruned) === 0} commerce={business.store} />
+                    <PreviewPanel
+                        data={preview.data}
+                        error={preview.error}
+                        loading={preview.isFetching}
+                        stale={pending}
+                        empty={countConditions(pruned) === 0}
+                        commerce={business.store}
+                        emptyContent={
+                            segment === null && editable ? (
+                                <IdeaPicker
+                                    store={business.store}
+                                    services={business.services}
+                                    onPick={(idea) => {
+                                        setDescribed(null);
+                                        setDraft({
+                                            ...draft,
+                                            name: draft.name.trim() === '' ? idea.name : draft.name,
+                                            description: draft.description.trim() === '' ? idea.description : draft.description,
+                                            definition: idea.definition,
+                                        });
+                                    }}
+                                />
+                            ) : undefined
+                        }
+                    />
                 </div>
             </div>
 
@@ -297,11 +328,15 @@ function StartHere({
     editable: boolean;
 }) {
     const { t } = useTranslation();
+    const { workspace } = useWorkspace();
     const business = useBusiness();
+    const canAi = useCan('useAi');
+    // Sin la IA disponible no se deja el separador de «Descríbelo con tus palabras» vacío arriba (0.61.0).
+    const ai = useCopilotStatus(workspace.id, canAi && onDescribed !== undefined);
     const quick = quickStarts(business.store, business.services);
     return (
         <div className="igr:py-6 igr:text-center">
-            {editable && onDescribed ? (
+            {editable && onDescribed && canAi && ai.data?.available === true ? (
                 <div className="igr:mb-5 igr:border-b igr:pb-5">
                     <DescribeGroup onDone={onDescribed} />
                 </div>

@@ -10,7 +10,7 @@ use App\Domain\Segments\Models\Segment;
 final class SegmentPresenter
 {
     /**
-     * @param  array{points: list<int>, change: int|null, days: int}|null  $trend  tamaño de los últimos días (SegmentTrends)
+     * @param  array{points: list<int>, change: int|null, days: int, dates?: list<string>}|null  $trend  tamaño de los últimos días (SegmentTrends)
      * @return array<string, mixed>
      */
     public static function make(Segment $s, bool $withDefinition = false, ?array $trend = null): array

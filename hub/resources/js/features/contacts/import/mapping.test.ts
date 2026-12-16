@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { consentPayload, consentProblems, customKey, initialMapping, mappingProblems } from './mapping';
+import { consentPayload, consentProblems, customKey, initialMapping, mappingProblems, toCsv } from './mapping';
 
 describe('mapeo de la importación CSV', () => {
     it('exige correo o teléfono', () => {
@@ -46,5 +46,17 @@ describe('declaración de consentimiento', () => {
         expect(consentProblems(ok, today)).toEqual([]);
         expect(consentPayload(ok)).toEqual({ channels: ['whatsapp'], source: 'Formulario de la feria', date: '2026-10-01', legal_basis: 'online_form' });
         expect(consentPayload({ ...ok, mode: 'none' })).toBeNull();
+    });
+});
+
+describe('la plantilla para descargar (0.61.0)', () => {
+    it('arma un CSV con BOM, comas y comillas solo donde hacen falta', () => {
+        const csv = toCsv([
+            ['Nombre', 'Teléfono', 'Ciudad'],
+            ['Laura', '300 123 4567', 'Bogotá, D.C.'],
+            ['Ana "la jefa"', '', 'Cali'],
+        ]);
+        expect(csv.startsWith('﻿')).toBe(true);
+        expect(csv.slice(1)).toBe('Nombre,Teléfono,Ciudad\r\nLaura,300 123 4567,"Bogotá, D.C."\r\n"Ana ""la jefa""",,Cali\r\n');
     });
 });

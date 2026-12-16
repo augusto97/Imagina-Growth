@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+    boardSummary,
+    scoreExample,
     briefDraft,
     briefEdits,
     briefFilled,
@@ -104,5 +106,38 @@ describe('leads', () => {
         expect(firstBusyStage([col('new', []), col('contacted', [lead('a', 'contacted')]), col('won', [lead('b', 'won')])])).toBe('contacted');
         expect(firstBusyStage([col('new', []), col('won', [])])).toBe('new');
         expect(firstBusyStage([])).toBeNull();
+    });
+});
+
+describe('franja del tablero (0.61.0)', () => {
+    it('suma lo abierto, lo quieto, lo ganado y lo perdido desde los totales de cada columna', () => {
+        const columns = [
+            { kind: 'open' as const, count: 37, value: '179090000', stale: 4 },
+            { kind: 'open' as const, count: 30, value: '158560000' },
+            { kind: 'won' as const, count: 12, value: '14380000', stale: 9 },
+            { kind: 'lost' as const, count: 5, value: '9000000' },
+        ];
+        expect(boardSummary(columns)).toEqual({ open: 67, openValue: 337650000, stale: 4, won: 12, wonValue: 14380000, lost: 5 });
+        expect(boardSummary([])).toEqual({ open: 0, openValue: 0, stale: 0, won: 0, wonValue: 0, lost: 0 });
+    });
+});
+
+describe('así se calcula el puntaje (0.61.0)', () => {
+    it('suma las señales del ejemplo con los puntos que se editan y dice la temperatura', () => {
+        const points = { pricing_page: 10, form: 30, whatsapp_click: 15, service_area: 5, corporate_email: 10 };
+        expect(scoreExample(points, { warm: 30, hot: 60 })).toEqual({
+            lines: [
+                { signal: 'pricing_page', points: 10 },
+                { signal: 'form', points: 30 },
+                { signal: 'whatsapp_click', points: 15 },
+                { signal: 'service_area', points: 5 },
+            ],
+            total: 60,
+            temperature: 'hot',
+        });
+        // Una señal en 0 no cuenta; el total no pasa de 100.
+        expect(scoreExample({ ...points, form: 0 }, { warm: 30, hot: 60 }).temperature).toBe('warm');
+        expect(scoreExample({ pricing_page: 90, form: 90 }, { warm: 30, hot: 60 }).total).toBe(100);
+        expect(scoreExample({}, { warm: 30, hot: 60 })).toEqual({ lines: [], total: 0, temperature: 'cold' });
     });
 });

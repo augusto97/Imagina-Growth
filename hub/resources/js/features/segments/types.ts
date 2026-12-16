@@ -199,7 +199,7 @@ export interface SegmentSummary {
     last_computed_at: string | null;
     updated_at: string | null;
     /** Tamaño de los últimos 30 días (uno por día medido); `change` es null con menos de dos días. */
-    trend?: { points: number[]; change: number | null; days: number } | null;
+    trend?: { points: number[]; change: number | null; days: number; /** El día de cada punto (Y-m-d; 0.61.0). */ dates?: string[] } | null;
 }
 
 export interface SegmentDetail extends SegmentSummary {

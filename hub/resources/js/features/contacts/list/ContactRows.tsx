@@ -12,6 +12,7 @@ import { formatMoney, formatNumber, formatRelative } from '@/lib/format';
 import type { ContactListRow } from '../api';
 import type { Business } from '../business';
 import { rfmTone } from '../labels';
+import { type ColumnKey, defaultColumns } from './columns';
 import { ConsentIcons } from './ConsentIcons';
 import { shortDateTime } from './dates';
 import { lastMessageSummary } from './lastMessage';
@@ -25,6 +26,8 @@ interface RowsProps {
     selected: ReadonlySet<string> | null;
     onToggle: (id: string) => void;
     onTogglePage: () => void;
+    /** Las columnas elegidas (0.61.0); sin ellas, las de fábrica. */
+    columns?: ColumnKey[];
 }
 
 /**
@@ -47,14 +50,15 @@ export function ContactRows(props: RowsProps) {
     );
 }
 
-function ContactTable({ rows, business, selected, onToggle, onTogglePage }: RowsProps) {
+function ContactTable({ rows, business, selected, onToggle, onTogglePage, columns }: RowsProps) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const navigate = useNavigate();
-    const services = business.servicesOnly;
     const pageIds = rows.map((r) => r.id);
     const chosen = selected === null ? 0 : pageIds.filter((id) => selected.has(id)).length;
-    const money = (v: string | null | undefined) => formatMoney(v ?? '0', workspace.currency, workspace.locale);
+    const shown = columns ?? defaultColumns(business);
+    // En la tableta, las tres primeras; el resto desde el escritorio (la tabla igual desplaza de lado).
+    const reach = (i: number) => (i < 3 ? undefined : 'igr:hidden igr:lg:table-cell');
 
     return (
         <Table>
@@ -71,25 +75,11 @@ function ContactTable({ rows, business, selected, onToggle, onTogglePage }: Rows
                         </TH>
                     ) : null}
                     <TH>{t('contacts.columns.person')}</TH>
-                    {services ? (
-                        <>
-                            <TH>{t('contacts.columns.lead')}</TH>
-                            <TH>{t('contacts.columns.temperature')}</TH>
-                            <TH className="igr:text-right">{t('contacts.columns.value')}</TH>
-                            <TH className="igr:hidden igr:lg:table-cell">{t('contacts.columns.nextAppointment')}</TH>
-                        </>
-                    ) : (
-                        <>
-                            <TH>{t('contacts.columns.group')}</TH>
-                            <TH className="igr:text-right">{t('contacts.columns.orders')}</TH>
-                            <TH className="igr:text-right">{t('contacts.columns.revenue')}</TH>
-                            <TH className="igr:hidden igr:lg:table-cell">{t('contacts.columns.lastOrder')}</TH>
-                            {business.services ? <TH className="igr:hidden igr:xl:table-cell">{t('contacts.columns.lead')}</TH> : null}
-                        </>
-                    )}
-                    <TH className="igr:hidden igr:lg:table-cell">{t('contacts.columns.lastMessage')}</TH>
-                    <TH className="igr:hidden igr:lg:table-cell">{t('contacts.columns.channels')}</TH>
-                    <TH className="igr:hidden igr:2xl:table-cell">{t('contacts.columns.city')}</TH>
+                    {shown.map((key, i) => (
+                        <TH key={key} className={cn(NUMERIC.has(key) && 'igr:text-right', 'igr:whitespace-nowrap', reach(i))}>
+                            {t(`contacts.columns.${key}`)}
+                        </TH>
+                    ))}
                 </TR>
             </THead>
             <TBody>
@@ -109,57 +99,93 @@ function ContactTable({ rows, business, selected, onToggle, onTogglePage }: Rows
                             <TD className="igr:max-w-56 igr:2xl:max-w-80">
                                 <PersonCell row={c} />
                             </TD>
-                            {services ? (
-                                <>
-                                    <TD className="igr:whitespace-nowrap">
-                                        {c.lead ? (
-                                            <Badge variant="outline">{c.lead.stage_label}</Badge>
-                                        ) : (
-                                            <span className="igr:text-muted-foreground" title={t('contacts.list.noLead')}>
-                                                —
-                                            </span>
-                                        )}
-                                    </TD>
-                                    <TD>{c.lead ? <Badge variant={TEMPERATURE_TONE[c.lead.temperature]}>{t(`contacts.temperature.${c.lead.temperature}`)}</Badge> : <Muted>—</Muted>}</TD>
-                                    <TD className="igr:text-right igr:whitespace-nowrap igr:tabular-nums">{c.lead?.value ? money(c.lead.value) : <Muted>—</Muted>}</TD>
-                                    <TD className="igr:hidden igr:whitespace-nowrap igr:lg:table-cell">
-                                        {c.next_appointment_at ? shortDateTime(c.next_appointment_at, workspace.locale, workspace.timezone) : <Muted>—</Muted>}
-                                    </TD>
-                                </>
-                            ) : (
-                                <>
-                                    <TD>
-                                        {c.rfm_segment ? (
-                                            <Badge variant={rfmTone(c.rfm_segment)} title={t(`contacts.rfmHelp.${c.rfm_segment}`, { defaultValue: '' })}>
-                                                {t(`contacts.rfm.${c.rfm_segment}`, { defaultValue: c.rfm_segment })}
-                                            </Badge>
-                                        ) : (
-                                            <Muted>{c.orders_count > 0 ? '—' : t('contacts.list.noPurchases')}</Muted>
-                                        )}
-                                    </TD>
-                                    <TD className="igr:text-right igr:tabular-nums">{formatNumber(c.orders_count, workspace.locale)}</TD>
-                                    <TD className="igr:text-right igr:font-medium igr:whitespace-nowrap igr:tabular-nums">{money(c.revenue_total_ws)}</TD>
-                                    <TD className="igr:hidden igr:whitespace-nowrap igr:text-muted-foreground igr:lg:table-cell">
-                                        {c.last_order_at ? formatRelative(c.last_order_at, workspace.locale) : '—'}
-                                    </TD>
-                                    {business.services ? (
-                                        <TD className="igr:hidden igr:xl:table-cell">{c.lead ? <Badge variant="outline">{c.lead.stage_label}</Badge> : <Muted>—</Muted>}</TD>
-                                    ) : null}
-                                </>
-                            )}
-                            <TD className="igr:hidden igr:max-w-36 igr:lg:table-cell igr:2xl:max-w-56">
-                                <LastMessageCell row={c} />
-                            </TD>
-                            <TD className="igr:hidden igr:lg:table-cell">
-                                <ConsentIcons granted={c.consents ?? []} />
-                            </TD>
-                            <TD className="igr:hidden igr:max-w-40 igr:truncate igr:text-muted-foreground igr:2xl:table-cell">{c.city ?? '—'}</TD>
+                            {shown.map((key, i) => (
+                                <TD key={key} className={cn(CELL[key], reach(i))}>
+                                    <Cell column={key} row={c} />
+                                </TD>
+                            ))}
                         </TR>
                     );
                 })}
             </TBody>
         </Table>
     );
+}
+
+const NUMERIC = new Set<ColumnKey>(['orders', 'revenue', 'value']);
+
+const CELL: Record<ColumnKey, string> = {
+    group: '',
+    orders: 'igr:text-right igr:tabular-nums',
+    revenue: 'igr:text-right igr:font-medium igr:whitespace-nowrap igr:tabular-nums',
+    lastOrder: 'igr:whitespace-nowrap igr:text-muted-foreground',
+    lead: 'igr:whitespace-nowrap',
+    temperature: '',
+    value: 'igr:text-right igr:whitespace-nowrap igr:tabular-nums',
+    nextAppointment: 'igr:whitespace-nowrap',
+    lastMessage: 'igr:max-w-36 igr:2xl:max-w-56',
+    lastSeen: 'igr:whitespace-nowrap igr:text-muted-foreground',
+    channels: '',
+    tags: 'igr:max-w-48',
+    city: 'igr:max-w-40 igr:truncate igr:text-muted-foreground',
+};
+
+/** El contenido de una celda según la columna. */
+function Cell({ column, row: c }: { column: ColumnKey; row: ContactListRow }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const money = (v: string | null | undefined) => formatMoney(v ?? '0', workspace.currency, workspace.locale);
+    switch (column) {
+        case 'group':
+            return c.rfm_segment ? (
+                <Badge variant={rfmTone(c.rfm_segment)} title={t(`contacts.rfmHelp.${c.rfm_segment}`, { defaultValue: '' })}>
+                    {t(`contacts.rfm.${c.rfm_segment}`, { defaultValue: c.rfm_segment })}
+                </Badge>
+            ) : (
+                <Muted>{c.orders_count > 0 ? '—' : t('contacts.list.noPurchases')}</Muted>
+            );
+        case 'orders':
+            return <>{formatNumber(c.orders_count, workspace.locale)}</>;
+        case 'revenue':
+            return <>{money(c.revenue_total_ws)}</>;
+        case 'lastOrder':
+            return <>{c.last_order_at ? formatRelative(c.last_order_at, workspace.locale) : '—'}</>;
+        case 'lead':
+            return c.lead ? (
+                <Badge variant="outline">{c.lead.stage_label}</Badge>
+            ) : (
+                <span className="igr:text-muted-foreground" title={t('contacts.list.noLead')}>
+                    —
+                </span>
+            );
+        case 'temperature':
+            return c.lead ? <Badge variant={TEMPERATURE_TONE[c.lead.temperature]}>{t(`contacts.temperature.${c.lead.temperature}`)}</Badge> : <Muted>—</Muted>;
+        case 'value':
+            return c.lead?.value ? <>{money(c.lead.value)}</> : <Muted>—</Muted>;
+        case 'nextAppointment':
+            return c.next_appointment_at ? <>{shortDateTime(c.next_appointment_at, workspace.locale, workspace.timezone)}</> : <Muted>—</Muted>;
+        case 'lastMessage':
+            return <LastMessageCell row={c} />;
+        case 'lastSeen':
+            return <>{c.last_seen_at ? formatRelative(c.last_seen_at, workspace.locale) : '—'}</>;
+        case 'channels':
+            return <ConsentIcons granted={c.consents ?? []} />;
+        case 'tags':
+            return c.tags.length > 0 ? (
+                <span className="igr:flex igr:min-w-0 igr:items-center igr:gap-1" title={c.tags.join(', ')}>
+                    {c.tags.slice(0, 2).map((tag) => (
+                        <Badge key={tag} variant="secondary" className="igr:max-w-24 igr:truncate">
+                            {tag}
+                        </Badge>
+                    ))}
+                    {c.tags.length > 2 ? <span className="igr:text-caption igr:text-muted-foreground">+{c.tags.length - 2}</span> : null}
+                </span>
+            ) : (
+                <Muted>—</Muted>
+            );
+        case 'city':
+            return <>{c.city ?? '—'}</>;
+    }
 }
 
 /** Lo último que escribió y cuándo (K13): el texto en una línea, o qué mandó; sin mensajes, una raya. */

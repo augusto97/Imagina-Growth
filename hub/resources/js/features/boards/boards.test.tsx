@@ -26,6 +26,8 @@ import {
     removeColumn,
     removedWithPeople,
     setColumn,
+    templateDraft,
+    templateOrder,
 } from './logic';
 import type { BoardCard, BoardDetail, BoardSummary, ChatBoard } from './types';
 
@@ -102,6 +104,19 @@ describe('el editor de columnas', () => {
         });
         // Si la columna destino también se quita, se olvida a dónde iban.
         expect(removeColumn(d, 1).moveTo).toEqual({});
+    });
+});
+
+describe('las plantillas del primer tablero (0.61.0)', () => {
+    it('ordena según el negocio y arma el tablero con sus colores', () => {
+        expect(templateOrder(true, false)[0]).toBe('sales');
+        expect(templateOrder(false, true)[0]).toBe('appointments');
+        expect(templateOrder(true, true)).toHaveLength(4);
+        const d = templateDraft('sales', 'Ventas', ['Por contactar', 'Le envié precios', 'Esperando pago', 'Pagó']);
+        expect(d.name).toBe('Ventas');
+        expect(d.columns.map((c) => c.color)).toEqual(['blue', 'yellow', 'orange', 'green']);
+        expect(d.columns.every((c) => c.key === null)).toBe(true);
+        expect(draftProblem(d, null)).toBeNull();
     });
 });
 
@@ -192,6 +207,30 @@ describe('la pantalla de Tableros', () => {
                 { label: 'Por contactar', color: 'blue' },
                 { label: 'Pagó', color: 'green' },
                 { label: 'En conversación', color: 'yellow' },
+            ],
+        });
+    });
+
+    it('una plantilla abre el editor ya armado y crea el tablero con sus columnas', async () => {
+        const user = userEvent.setup();
+        vi.spyOn(api, 'get').mockResolvedValue({ data: [], limits, colors: [], can_manage_all: false });
+        const post = vi.spyOn(api, 'post').mockResolvedValue({ ...detail, id: 'brd_3', name: 'Ventas' });
+        render(wrap(<BoardsPage />));
+
+        expect(await screen.findByRole('list', { name: 'Columnas: Por contactar, Le envié precios, Esperando pago, Pagó' })).toBeTruthy();
+        await user.click(screen.getByRole('button', { name: 'Usar la plantilla Ventas' }));
+        expect(screen.getByLabelText<HTMLInputElement>('Nombre del tablero').value).toBe('Ventas');
+        await user.click(screen.getByRole('button', { name: 'Crear tablero' }));
+
+        await waitFor(() => expect(post).toHaveBeenCalled());
+        expect(post.mock.calls[0]?.[1]).toEqual({
+            name: 'Ventas',
+            shared: true,
+            columns: [
+                { label: 'Por contactar', color: 'blue' },
+                { label: 'Le envié precios', color: 'yellow' },
+                { label: 'Esperando pago', color: 'orange' },
+                { label: 'Pagó', color: 'green' },
             ],
         });
     });

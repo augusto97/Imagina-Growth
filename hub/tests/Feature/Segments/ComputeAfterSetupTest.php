@@ -80,3 +80,53 @@ it('al terminar una importación de personas calcula los grupos; apagado, no enc
     expect(quietIds())->not->toBeEmpty();
     expect(app(ComputeSegmentsQuietly::class)->forSegments($this->ws->id, []))->toBe(0);
 });
+
+/*
+ * 0.61.0: los grupos se quedaban en «Calculando…» para siempre cuando su primer cálculo nunca corrió (la demo se arma
+ * sin nadie que atienda la cola) o se perdió. La lista y el detalle lo retoman, y la demo los calcula al terminar.
+ */
+it('la lista y el detalle retoman el primer cálculo que nunca corrió, sin tocar los que ya tienen cifras', function () {
+    config(['igr.segments.compute_after_setup' => true]);
+    $ws = $this->ws;
+    [$pending, $done] = app(CurrentWorkspace::class)->run($ws, function () {
+        $dynamic = Segment::query()->where('kind', Segment::KIND_DYNAMIC)->whereNotNull('definition')->orderBy('id')->get();
+        $pending = $dynamic->first();
+        Segment::query()->whereKey($dynamic->skip(1)->pluck('id'))->update(['last_computed_at' => now()]);
+
+        return [$pending, $dynamic->get(1)];
+    });
+    Queue::fake([RecomputeSegmentJob::class]);
+
+    $this->actingAs($this->owner)->getJson("/api/w/{$ws->publicId()}/segments")->assertOk()
+        ->assertJsonPath('data.*.last_computed_at', fn (array $dates) => count(array_filter($dates, fn ($d) => $d === null)) === 1);
+    expect(quietIds())->toBe([(string) $pending->id]);
+
+    Queue::fake([RecomputeSegmentJob::class]);
+    $this->actingAs($this->owner)->getJson("/api/w/{$ws->publicId()}/segments/{$done->publicId()}")->assertOk();
+    Queue::assertNotPushed(RecomputeSegmentJob::class);
+    $this->actingAs($this->owner)->getJson("/api/w/{$ws->publicId()}/segments/{$pending->publicId()}")->assertOk();
+    expect(quietIds())->toBe([(string) $pending->id]);
+
+    // Apagado (las pruebas de otros módulos): abrir la lista no encola nada.
+    config(['igr.segments.compute_after_setup' => false]);
+    Queue::fake([RecomputeSegmentJob::class]);
+    $this->actingAs($this->owner)->getJson("/api/w/{$ws->publicId()}/segments")->assertOk();
+    Queue::assertNotPushed(RecomputeSegmentJob::class);
+});
+
+it('la demo calcula todos sus grupos dinámicos aquí mismo, sin cola', function () {
+    config(['igr.segments.compute_after_setup' => true]);
+    $ws = $this->ws;
+    Queue::fake([RecomputeSegmentJob::class]);
+
+    $result = app(ComputeSegmentsQuietly::class)->now($ws);
+
+    Queue::assertNotPushed(RecomputeSegmentJob::class);
+    $dynamic = app(CurrentWorkspace::class)->run($ws, fn () => Segment::query()->where('kind', Segment::KIND_DYNAMIC)->whereNotNull('definition')->get());
+    expect($result['computed'])->toBe($dynamic->count())->and($result['failed'])->toBe(0)
+        ->and($dynamic->every(fn (Segment $s) => $s->last_computed_at !== null))->toBeTrue();
+
+    // Apagado (las demás pruebas de la demo): no calcula nada.
+    config(['igr.segments.compute_after_setup' => false]);
+    expect(app(ComputeSegmentsQuietly::class)->now($ws))->toBe(['computed' => 0, 'failed' => 0]);
+});

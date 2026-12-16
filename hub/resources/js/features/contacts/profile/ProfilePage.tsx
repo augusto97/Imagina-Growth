@@ -43,7 +43,7 @@ import { ProductsTab } from './ProductsTab';
 import { ProfileHeader } from './ProfileHeader';
 import { OptInAsk } from '../OptInAsk';
 import { ServicesTab } from './ServicesTab';
-import { SummaryTab } from './SummaryTab';
+import { OriginCard, SummaryTab } from './SummaryTab';
 import { Timeline } from './Timeline';
 
 const ALL_TABS = ['resumen', 'citas', 'pedidos', 'productos', 'mensajes', 'fidelizacion', 'actividad', 'notas', 'datos', 'identidades', 'privacidad'] as const;
@@ -265,7 +265,12 @@ export function ProfilePage() {
                     <TabsContent value="resumen" className="igr:space-y-4">
                         {!desktop ? <HighlightsCard source={{ kind: 'contact', id: p.id }} omit={leadCard ? LEAD_CARD_KEYS : undefined} /> : null}
                         {!desktop ? leadCard : null}
-                        <SummaryTab profile={p} servicesOnly={business.servicesOnly} services={services.data} />
+                        <SummaryTab
+                            profile={p}
+                            servicesOnly={business.servicesOnly}
+                            services={services.data}
+                            activity={desktop ? <Timeline contactId={p.id} available={timelineGroups} /> : undefined}
+                        />
                     </TabsContent>
                     {tabs.includes('citas') ? (
                         <TabsContent value="citas">
@@ -316,7 +321,8 @@ export function ProfilePage() {
                         <HighlightsCard source={{ kind: 'contact', id: p.id }} omit={leadCard ? LEAD_CARD_KEYS : undefined} />
                         {leadCard}
                         <NotesPanel contactId={p.id} />
-                        <Timeline contactId={p.id} available={timelineGroups} />
+                        {/* La actividad va al centro, en el resumen (0.61.0); aquí, de dónde llegó. */}
+                        <OriginCard profile={p} servicesOnly={business.servicesOnly} />
                     </aside>
                 ) : null}
             </div>

@@ -17,7 +17,7 @@ final class SegmentTrends
 
     /**
      * @param  list<string>|null  $segmentIds  ids internos; null = todos los del espacio de trabajo
-     * @return array<string, array{points: list<int>, change: int|null, days: int}>
+     * @return array<string, array{points: list<int>, change: int|null, days: int, dates: list<string>}>
      */
     public static function forWorkspace(string $workspaceId, ?array $segmentIds = null, int $days = self::DAYS): array
     {
@@ -35,6 +35,8 @@ final class SegmentTrends
                 'points' => $values,
                 'change' => count($values) >= 2 ? $values[count($values) - 1] - $values[0] : null,
                 'days' => $days,
+                // El día de cada punto (0.61.0): la gráfica del detalle los pone en su fecha (puede haber días sin medir).
+                'dates' => array_values(array_map(fn ($r) => substr((string) $r->day, 0, 10), $points->all())),
             ];
         }
 
