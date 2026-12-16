@@ -1,9 +1,11 @@
 <?php
 
 use App\Domain\Flows\Models\Flow;
+use App\Domain\Intelligence\Ai\Copilot\ContentWriter;
 use App\Domain\Intelligence\Ai\Copilot\Models\AiDraft;
 use App\Domain\Intelligence\Ai\Copilot\Support\WhatsAppTemplateRules;
 use App\Domain\Intelligence\Ai\Testing\FakeAiGateway;
+use App\Domain\Onboarding\Models\WorkspaceOnboarding;
 use App\Domain\Templates\Models\Template;
 use Illuminate\Support\Facades\Http;
 use Tests\Feature\Campaigns\CampaignFixtures;
@@ -124,4 +126,110 @@ it('aprende el tono de la portada y de «Nosotros» del sitio y lo guarda 7 día
     expect($this->actingAs($this->owner)->getJson("/api/w/{$this->ws->publicId()}/copilot/status")->json('tone.traits'))->toBe(['cercano', 'familiar']);
     $this->travel(8)->days();
     expect($this->actingAs($this->owner)->getJson("/api/w/{$this->ws->publicId()}/copilot/status")->json('tone'))->toBeNull();
+});
+
+/** Un correo por secciones como lo devuelve el modelo. */
+function copilotEmail(array $sections, array $overrides = []): array
+{
+    return $overrides + ['subject' => 'Tu pintura te espera', 'preheader' => 'Colores para tu casa', 'sections' => $sections, 'left_out' => null];
+}
+
+/** Los tipos de sección que el esquema le deja usar al modelo. */
+function copilotEmailTypes(FakeAiGateway $ai, int $i = 0): array
+{
+    return array_map(fn (array $shape) => $shape['properties']['type']['enum'][0], $ai->requests[$i]['request']->outputSchema['properties']['sections']['items']['anyOf']);
+}
+
+it('correo por secciones de una tienda: solo las secciones que le sirven, sin HTML, direcciones web ni más Liquid que el nombre', function () {
+    $this->inWs(fn () => WorkspaceOnboarding::query()->updateOrCreate(['workspace_id' => $this->ws->id], ['business_type' => 'store']));
+    $messy = copilotEmail([
+        ['type' => 'hero', 'title' => '<b>Pinta tu casa</b> con 20% menos', 'text' => 'Hola {{contacto.nombre}}, {% if x %}hoy{% endif %} tu color te espera {{ cupon.codigo }} en https://tienda.co/pinturas .',
+            'button' => ['label' => 'Quiero mi pintura ya mismo, por favor', 'link' => 'https://tienda.co']],
+        ['type' => 'testimonial', 'text' => '«La mejor pintura» — Ana'],
+        ['type' => 'book', 'title' => 'Agenda una visita', 'text' => 'Vamos a tu casa.', 'button' => ['label' => 'Agendar', 'link' => 'book']],
+        ['type' => 'products', 'title' => 'Lo más vendido', 'source' => 'mas_vendidos'],
+        ['type' => 'coupon', 'title' => 'Tu descuento', 'text' => 'Úsalo al pagar.'],
+        ['type' => 'text', 'title' => null, 'text' => "Primer   párrafo.\n\n\n\nSegundo párrafo,\ncon dos líneas.\n\nTercero.\n\nCuarto."],
+        ['type' => 'text', 'title' => 'Vacía', 'text' => '  <br>  '],
+        ['type' => 'features', 'title' => '', 'items' => [['title' => 'Secado rápido', 'text' => 'Pintas y sigues.'], ['title' => 'Sin olor', 'text' => '']]],
+        ['type' => 'faq', 'title' => null, 'items' => [['q' => '¿Cómo uso el descuento?', 'a' => 'Al pagar.'], ['q' => '', 'a' => 'Sin pregunta.']]],
+        ['type' => 'whatsapp', 'text' => '¿Dudas con el color? Escríbenos.', 'label' => ''],
+        ['type' => 'button', 'button' => ['label' => 'Ver la tienda', 'link' => 'store']],
+        ['type' => 'signature', 'text' => 'El equipo de Pinturas La 14'],
+    ], ['subject' => 'Tu 20% en pinturas, {{contacto.nombre}}', 'left_out' => 'No escribí el testimonio que pediste: no venía en el pedido.']);
+    $ai = FakeAiGateway::install()->replyJson($messy)->replyJson($messy);
+
+    $res = $this->actingAs($this->owner)->postJson("/api/w/{$this->ws->publicId()}/copilot/content/email", ['goal' => 'Promoción de pinturas con un testimonio', 'offer' => '20% en pinturas', 'kind' => 'promo'])->assertOk();
+
+    // El modelo solo puede usar las secciones de una tienda con descuento (sin agendar) y botones sin URL.
+    $schema = $ai->requests[0]['request']->outputSchema;
+    expect(copilotEmailTypes($ai))->toBe(['hero', 'text', 'features', 'image_text', 'button', 'faq', 'products', 'coupon', 'whatsapp', 'signature'])
+        ->and($schema['properties']['sections']['items']['anyOf'][0]['properties']['button']['properties']['link']['enum'])->toBe(['store', 'whatsapp'])
+        ->and(json_decode($ai->requests[0]['request']->messages[0]['content'], true)['pedido'])
+        ->toMatchArray(['business' => 'Pinturas La 14', 'categoria' => 'marketing', 'tipo_de_correo' => 'promoción', 'vende_productos' => true, 'vende_servicios' => false])
+        ->and($ai->requests[0]['request']->system)->toContain('`hero` o `text`')->toContain('testimonios')->toContain('pie legal');
+    // Una corrección por la forma: sobran secciones, hay direcciones web y otra variable.
+    $fix = (string) json_encode($ai->requests[1]['request']->messages, JSON_UNESCAPED_UNICODE);
+    expect($fix)->toContain('Usa de 2 a 8 secciones')->toContain('direcciones web')->toContain('{{ contacto.nombre }}');
+
+    $sections = $res->json('sections');
+    expect(array_column($sections, 'type'))->toBe(['hero', 'products', 'coupon', 'text', 'features', 'faq', 'whatsapp', 'button'])
+        ->and($sections[0])->toBe(['type' => 'hero', 'title' => 'Pinta tu casa con 20% menos', 'text' => 'Hola {{ contacto.nombre }}, hoy tu color te espera en.',
+            'button' => ['label' => 'Quiero mi pintura ya mismo, po', 'link' => 'store']])
+        ->and($sections[1])->toBe(['type' => 'products', 'title' => 'Lo más vendido', 'source' => 'mas_vendidos'])
+        ->and($sections[3])->toBe(['type' => 'text', 'title' => null, 'text' => "Primer párrafo.\n\nSegundo párrafo, con dos líneas.\n\nTercero."])
+        ->and($sections[4])->toBe(['type' => 'features', 'title' => null, 'items' => [['title' => 'Secado rápido', 'text' => 'Pintas y sigues.']]])
+        ->and($sections[5]['items'])->toBe([['q' => '¿Cómo uso el descuento?', 'a' => 'Al pagar.']])
+        ->and($sections[6])->toBe(['type' => 'whatsapp', 'text' => '¿Dudas con el color? Escríbenos.', 'label' => 'Escribir por WhatsApp'])
+        ->and($res->json('subject'))->toBe('Tu 20% en pinturas, {{ contacto.nombre }}')
+        ->and($res->json('left_out'))->toBe('No escribí el testimonio que pediste: no venía en el pedido.')
+        ->and($res->json('id'))->toStartWith('aid_');
+
+    $draft = $this->inWs(fn () => AiDraft::query()->where('kind', 'content')->sole());
+    expect($draft->proposal['type'])->toBe('email')->and($draft->proposal['input'])->toMatchArray(['kind' => 'promo', 'category' => 'marketing', 'store' => true, 'services' => false])
+        ->and($draft->proposal['output']['sections'])->toBe($sections);
+});
+
+it('correo de servicios y de utilidad: agendar sí, productos y cupón no, y la primera sección se corrige una vez', function () {
+    $this->inWs(fn () => WorkspaceOnboarding::query()->updateOrCreate(['workspace_id' => $this->ws->id], ['business_type' => 'services']));
+    $book = ['type' => 'book', 'title' => 'Tu revisión anual', 'text' => 'Elige el día que te quede mejor.', 'button' => ['label' => 'Agendar mi cita', 'link' => 'book']];
+    $ai = FakeAiGateway::install()
+        ->replyJson(copilotEmail([$book, ['type' => 'signature', 'text' => 'Clínica Sonrisa']]))
+        ->replyJson(copilotEmail([
+            ['type' => 'text', 'title' => null, 'text' => 'Ya es hora de tu revisión anual.'],
+            $book,
+            ['type' => 'products', 'title' => 'Lo nuevo', 'source' => 'novedades'],
+            ['type' => 'coupon', 'title' => 'Descuento', 'text' => 'Para tu cita.'],
+        ]));
+
+    $res = $this->actingAs($this->owner)->postJson("/api/w/{$this->ws->publicId()}/copilot/content/email",
+        ['goal' => 'Recordar la revisión anual', 'offer' => '10% de descuento', 'category' => 'utility', 'kind' => 'reminder'])->assertOk();
+
+    expect(copilotEmailTypes($ai))->toBe(['hero', 'text', 'features', 'image_text', 'button', 'faq', 'book', 'whatsapp', 'signature'])
+        ->and($ai->requests[0]['request']->outputSchema['properties']['sections']['items']['anyOf'][0]['properties']['button']['properties']['link']['enum'])->toBe(['store', 'whatsapp', 'book'])
+        ->and(json_decode($ai->requests[0]['request']->messages[0]['content'], true)['pedido'])
+        ->toMatchArray(['categoria' => 'utilidad', 'tipo_de_correo' => 'recordatorio', 'vende_productos' => false, 'vende_servicios' => true])
+        ->and(json_encode($ai->requests[1]['request']->messages, JSON_UNESCAPED_UNICODE))->toContain('primera sección');
+    expect($res->json('sections'))->toBe([['type' => 'text', 'title' => null, 'text' => 'Ya es hora de tu revisión anual.'], $book]);
+
+    // El cupón solo cuando el pedido habla de un descuento, un cupón o el envío gratis, y solo en una tienda.
+    expect(ContentWriter::emailSectionsFor(true, false, 'marketing', 'Lanzamiento de la colección de verano'))->not->toContain('coupon')->toContain('products')
+        ->and(ContentWriter::emailSectionsFor(true, false, 'marketing', 'Envío gratis este fin de semana'))->toContain('coupon')
+        ->and(ContentWriter::emailSectionsFor(true, true, 'marketing', 'Usa el CUPÓN de bienvenida'))->toContain('coupon')->toContain('book')
+        ->and(ContentWriter::emailSectionsFor(false, true, 'marketing', '15% en limpiezas'))->not->toContain('coupon')->not->toContain('products');
+});
+
+it('correo: cifras inventadas o ninguna sección que sirva no se entregan', function () {
+    $sections = [['type' => 'hero', 'title' => 'Pinta tu casa', 'text' => 'Colores para todos.', 'button' => ['label' => 'Ver colores', 'link' => 'store']], ['type' => 'signature', 'text' => 'Gracias']];
+    FakeAiGateway::install()->replyJson(copilotEmail($sections, ['subject' => 'Ahorra 40% hoy']))->replyJson(copilotEmail($sections, ['subject' => 'Ahorra 45% hoy']));
+    $this->actingAs($this->owner)->postJson("/api/w/{$this->ws->publicId()}/copilot/content/email", ['goal' => 'Promoción de pinturas', 'offer' => '20% en pinturas'])
+        ->assertUnprocessable()->assertJsonPath('message', fn ($m) => str_contains($m, 'cifras'));
+
+    $useless = copilotEmail([['type' => 'testimonial', 'text' => 'Excelente'], ['type' => 'text', 'title' => 'Hola', 'text' => '<p> </p>']]);
+    FakeAiGateway::install()->replyJson($useless)->replyJson($useless);
+    $this->actingAs($this->owner)->postJson("/api/w/{$this->ws->publicId()}/copilot/content/email", ['goal' => 'Novedades del mes'])
+        ->assertUnprocessable()->assertJsonPath('message', fn ($m) => str_contains($m, 'ninguna sección'))->assertJsonValidationErrors('sections');
+
+    $this->actingAs($this->owner)->postJson("/api/w/{$this->ws->publicId()}/copilot/content/email", ['goal' => 'Novedades', 'kind' => 'boletin'])->assertJsonValidationErrors('kind');
+    expect($this->inWs(fn () => AiDraft::query()->count()))->toBe(0);
 });

@@ -3,6 +3,7 @@ import { useMemo } from 'react';
 import { wsPath } from '@/api/queries';
 import { api } from '@/lib/api';
 import { examplesFrom, hasLiquid } from './content';
+import type { AiEmail, AiEmailBrief } from './editor/aiEmail';
 import type { SmsLimits } from './sms';
 
 /* Plantillas y contenido (modulos.md M08). Rutas en hub/routes/api/templates.php. */
@@ -422,5 +423,19 @@ export function useContactSearch(ws: string, q: string, enabled: boolean) {
         select: (r) => r.data,
         enabled: enabled && q.trim().length >= 2,
         staleTime: 30_000,
+    });
+}
+
+/** «Crear con IA» del editor de correo (0.63.0): los textos del correo por secciones (`ContentWriter::email`), sin HTML. */
+export function useAiEmail(ws: string) {
+    return useMutation({
+        mutationFn: (brief: AiEmailBrief) => api.post<AiEmail>(`${wsPath(ws)}/copilot/content/email`, brief),
+    });
+}
+
+/** El correo de la IA con los datos de ejemplo (el HTML ya compilado en el editor), para verlo antes de usarlo. */
+export function useAiEmailPreview(ws: string) {
+    return useMutation({
+        mutationFn: (v: { category: TemplateCategory; subject: string; preheader: string; body_html: string }) => api.post<PreviewResult>(`${base(ws)}/preview`, { channel: 'email', ...v }),
     });
 }

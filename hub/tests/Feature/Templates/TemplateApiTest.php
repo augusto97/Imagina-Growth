@@ -7,6 +7,7 @@ use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Enums\MessageKind;
 use App\Domain\Messaging\Testing\FakeMessageDispatcher;
 use App\Domain\Templates\Models\Template;
+use App\Domain\Templates\Support\TemplateChecks;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Support\Facades\DB;
@@ -173,6 +174,23 @@ it('envía una prueba del correo del editor con datos de ejemplo y dice qué fal
     $this->actingAs($this->marketing)->postJson("{$this->url}/test-send", ['body_html' => $body, 'to' => 'no-es-correo'])->assertUnprocessable()->assertJsonValidationErrors('to');
     $this->actingAs($this->viewer)->postJson("{$this->url}/test-send", ['body_html' => $body, 'to' => 'prueba@eltornillo.co'])->assertForbidden();
     expect($fake->dispatched)->toHaveCount(1);
+});
+
+it('mide el asunto sin las etiquetas de Liquid y avisa cuando Gmail cortaría el correo', function () {
+    $named = 'Hola{% if contacto.nombre != "" %} {{ contacto.nombre }}{% endif %}, tu primera asesoría va por nuestra cuenta';
+    expect(mb_strlen($named))->toBeGreaterThan(80)
+        ->and(TemplateChecks::visibleLength($named))->toBe(mb_strlen('Hola , tu primera asesoría va por nuestra cuenta') + TemplateChecks::VARIABLE_LENGTH);
+
+    $payload = templatesEmailPayload(['category' => 'utility', 'subject' => $named, 'body_html' => '<html><body><p>Hola</p></body></html>']);
+    $id = $this->actingAs($this->marketing)->postJson($this->url, $payload)->assertCreated()->json('id');
+    $checks = collect($this->actingAs($this->marketing)->getJson("{$this->url}/{$id}")->json('checks'))->pluck('code');
+    expect($checks)->not->toContain('subject_long')->not->toContain('email_heavy');
+
+    // Más de 90 KB: Gmail corta desde 102 KB y esconde el pie con la baja.
+    $heavy = '<html><body><p>'.str_repeat('á', intdiv(TemplateChecks::EMAIL_HEAVY_BYTES, 2)).'</p></body></html>';
+    $this->actingAs($this->marketing)->patchJson("{$this->url}/{$id}", ['subject' => str_repeat('x', 81), 'body_html' => $heavy])->assertOk();
+    $checks = collect($this->actingAs($this->marketing)->getJson("{$this->url}/{$id}")->json('checks'))->pluck('code');
+    expect($checks)->toContain('subject_long')->toContain('email_heavy');
 });
 
 it('avisa cuando quedan imágenes de muestra de los bloques del editor', function () {

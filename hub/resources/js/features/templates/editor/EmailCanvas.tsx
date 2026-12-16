@@ -3,17 +3,22 @@ import 'grapesjs/dist/css/grapes.min.css';
 import grapesjsMjmlImport from 'grapesjs-mjml';
 import mjmlEsImport from 'grapesjs-mjml/locale/es';
 import es from 'grapesjs/locale/es';
-import { CodeXml, Layers, LayoutGrid, Maximize2, Minimize2, Monitor, MousePointerClick, Paintbrush, Redo2, SlidersHorizontal, Smartphone, SquareDashed, Undo2, type LucideIcon } from 'lucide-react';
+import { CodeXml, Layers, LayoutGrid, Maximize2, Minimize2, Monitor, MousePointerClick, Paintbrush, Redo2, SlidersHorizontal, Smartphone, Sparkles, SquareDashed, Undo2, type LucideIcon } from 'lucide-react';
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { SegmentedControl } from '@/components/ui/segmented';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Tooltip } from '@/components/ui/tooltip';
+import { useCopilotStatus } from '@/features/copilot/api';
 import { PHONE_QUERY, useMedia } from '@/hooks/useMedia';
+import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { toast } from '@/stores/toast';
+import type { TemplateCategory } from '../api';
 import { BLANK_EMAIL_MJML } from '../content';
+import { AiEmailDialog } from './AiEmailDialog';
+import { type AiEmail, aiCategory, aiEmailBody, aiSubjectLine, withBodyContent } from './aiEmail';
 import { iconSvg } from './blockIcons';
 import { BLOCK_CATEGORIES, type BlockContext, INK, blocksFor, textOn } from './blocks';
 import { EDITOR_TABS, EMAIL_DEVICES, type EditorTab, type EmailDevice, deviceCommand, deviceFromName, droppedRecently, tabOnSelect, withBodyWidth, withHead } from './canvasUi';
@@ -125,6 +130,10 @@ interface Props {
     business?: { store: boolean; services: boolean };
     /** Color de la marca (#RRGGBB) para los botones de los bloques y la paleta. */
     brand?: string | null;
+    /** La categoría de la plantilla: el correo de «Crear con IA» de una de utilidad solo informa. */
+    category?: TemplateCategory;
+    /** «Crear con IA» con «Usar también el asunto y el preencabezado»: sin esto, no se ofrece llenarlos. */
+    onSubjectLines?: (lines: { subject: string; preheader: string }) => void;
     onChange: (output: EmailOutput) => void;
 }
 
@@ -274,8 +283,14 @@ function PickHint({ children }: { children: ReactNode }) {
     );
 }
 
-export const EmailCanvas = forwardRef<EmailCanvasHandle, Props>(function EmailCanvas({ mjml, state, readOnly = false, business, brand, onChange }, ref) {
+export const EmailCanvas = forwardRef<EmailCanvasHandle, Props>(function EmailCanvas({ mjml, state, readOnly = false, business, brand, category = 'marketing', onSubjectLines, onChange }, ref) {
     const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    // «Crear con IA» solo con permiso de usar la IA y la IA disponible para este negocio.
+    const canAi = useCan('useAi') && !readOnly;
+    const copilot = useCopilotStatus(workspace.id, canAi);
+    const aiReady = canAi && copilot.data?.available === true;
+    const [aiOpen, setAiOpen] = useState(false);
     const container = useRef<HTMLDivElement>(null);
     const blocksEl = useRef<HTMLDivElement>(null);
     const styleEl = useRef<HTMLDivElement>(null);
@@ -292,6 +307,8 @@ export const EmailCanvas = forwardRef<EmailCanvasHandle, Props>(function EmailCa
     const [video, setVideo] = useState<{ place: (video: PlacedVideo) => void } | null>(null);
     // Rearma los bloques del panel con el estilo del correo (lo pone el efecto que crea el editor).
     const rethemeRef = useRef<(snapshot: DocSnapshot, style: DocStyle) => void>(() => undefined);
+    // El contexto de los bloques con el estilo del correo de ahora (lo usa «Crear con IA»).
+    const ctxRef = useRef<BlockContext | null>(null);
     const [device, setDeviceState] = useState<EmailDevice>('desktop');
     const [tab, setTab] = useState<EditorTab>('blocks');
     const [selected, setSelected] = useState(false);
@@ -375,10 +392,12 @@ export const EmailCanvas = forwardRef<EmailCanvasHandle, Props>(function EmailCa
 
         // El contexto de los bloques sigue el estilo del correo (`retheme`): uno nuevo no desentona con el resto.
         let ctx: BlockContext = { brand: brandColor, onBrand: textOn(brandColor), origin: window.location.origin, t: translate };
+        ctxRef.current = ctx;
         const offered = blocksFor(business ?? { store: true, services: true });
         rethemeRef.current = (snapshot, style) => {
             const look = blockLook(snapshot, style, brandColor);
             ctx = { ...ctx, ...look };
+            ctxRef.current = ctx;
             for (const block of offered) editor.Blocks.get(block.id).set('content', block.content(ctx));
         };
         for (const block of offered) {
@@ -548,6 +567,36 @@ export const EmailCanvas = forwardRef<EmailCanvasHandle, Props>(function EmailCa
         editorRef.current?.runCommand(deviceCommand(next));
     }, []);
 
+    /** El correo de la IA armado con el estilo del correo abierto y compilado, para la vista previa (sin tocar el lienzo). */
+    const composeAi = useCallback(
+        (email: AiEmail): string => {
+            const editor = editorRef.current;
+            const ctx = ctxRef.current;
+            if (!editor || !ctx) return '';
+            const doc = withBodyContent(String(editor.runCommand('mjml-code') ?? ''), aiEmailBody(email.sections, ctx, aiCategory(category)));
+            const result = editor.runCommand('mjml-code-to-html', { mjml: doc }) as { html?: string } | undefined;
+            return result?.html ?? '';
+        },
+        [category],
+    );
+
+    /** «Usar este correo»: reemplaza el contenido del correo (la cabecera y el fondo se quedan) en un solo paso de deshacer. */
+    const applyAi = useCallback(
+        (email: AiEmail, withSubject: boolean) => {
+            const editor = editorRef.current;
+            const ctx = ctxRef.current;
+            const body = editor?.getWrapper()?.findType('mj-body')[0];
+            if (!editor || !ctx || !body) return;
+            editor.select();
+            body.components(aiEmailBody(email.sections, ctx, aiCategory(category)));
+            editor.refresh({ tools: true });
+            if (withSubject) onSubjectLines?.(aiSubjectLine(email));
+            setTab('blocks');
+            toast.success(t('templates.ai.used'));
+        },
+        [category, onSubjectLines, t],
+    );
+
     const insertVariable = useCallback((expr: string) => {
         const editor = editorRef.current;
         const rte = editor?.RichTextEditor.globalRte;
@@ -603,6 +652,16 @@ export const EmailCanvas = forwardRef<EmailCanvasHandle, Props>(function EmailCa
                     </>
                 ) : null}
                 <div className="igr:ml-auto igr:flex igr:items-center igr:gap-1">
+                    {aiReady ? (
+                        phone ? (
+                            <ToolButton label={t('templates.ai.open')} icon={Sparkles} onClick={() => setAiOpen(true)} />
+                        ) : (
+                            <Button type="button" size="sm" variant="ghost" className="igr:text-brand igr:hover:text-brand" onClick={() => setAiOpen(true)}>
+                                <Sparkles />
+                                {t('templates.ai.open')}
+                            </Button>
+                        )
+                    ) : null}
                     {!readOnly ? (
                         <>
                             <VariablePicker
@@ -669,6 +728,17 @@ export const EmailCanvas = forwardRef<EmailCanvasHandle, Props>(function EmailCa
                     </TabsContent>
                 </Tabs>
             </div>
+            {aiOpen ? (
+                <AiEmailDialog
+                    open
+                    onOpenChange={setAiOpen}
+                    category={category}
+                    business={workspace.name}
+                    compose={composeAi}
+                    onUse={applyAi}
+                    canFillSubject={onSubjectLines !== undefined}
+                />
+            ) : null}
             {video ? (
                 <VideoLinkDialog
                     open

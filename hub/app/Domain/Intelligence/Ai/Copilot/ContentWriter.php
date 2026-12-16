@@ -16,16 +16,44 @@ use App\Domain\Intelligence\Ai\Support\NarrativeWriter;
 use App\Domain\Messaging\Support\SmsText;
 use App\Domain\Templates\Support\SmsEstimate;
 use App\Domain\Workspaces\Models\Workspace;
+use Illuminate\Support\Str;
 
 /**
  * Redactor (inteligencia.md §6.5): asuntos y preencabezados, cuerpos de plantillas
- * de WhatsApp que cumplen las reglas de Meta y variantes A/B, con el tono de marca.
+ * de WhatsApp que cumplen las reglas de Meta, correos completos por secciones y
+ * variantes A/B, con el tono de marca.
  * Toda cifra debe estar en lo que dio la persona (la oferta, el precio): si el
  * modelo inventa una, se le pide corregir una vez y si insiste no se entrega.
  * Cada resultado queda en `ai_drafts` (tipo `content`) como historial.
  */
 final class ContentWriter
 {
+    /** Las secciones de un correo de «Crear con IA»: la SPA arma el MJML de cada una con sus propios bloques. */
+    public const EMAIL_SECTIONS = ['hero', 'text', 'features', 'image_text', 'button', 'faq', 'products', 'coupon', 'book', 'whatsapp', 'signature'];
+
+    /** De dónde salen los productos de la sección `products`. */
+    public const EMAIL_PRODUCT_SOURCES = ['para_ti', 'mas_vendidos', 'novedades', 'en_oferta'];
+
+    /** A dónde llevan los botones (nunca una URL): la tienda o el sitio, WhatsApp o agendar (solo con servicios). */
+    public const EMAIL_LINKS = ['store', 'whatsapp', 'book'];
+
+    /** Los tipos de correo del pedido, en palabras para el modelo. */
+    public const EMAIL_KINDS = ['promo' => 'promoción', 'news' => 'novedades', 'welcome' => 'bienvenida', 'reminder' => 'recordatorio', 'thanks' => 'agradecimiento', 'other' => 'otro'];
+
+    public const EMAIL_MAX_SECTIONS = 8;
+
+    /** Los largos máximos de lo que se entrega (al modelo se le piden un poco menores). */
+    public const EMAIL_MAX = ['subject' => 80, 'preheader' => 120, 'title' => 90, 'label' => 30, 'item' => 220, 'question' => 140, 'answer' => 300, 'left_out' => 300];
+
+    /** El largo máximo del texto de cada sección. */
+    public const EMAIL_TEXT_MAX = ['hero' => 300, 'text' => 900, 'image_text' => 400, 'coupon' => 300, 'book' => 300, 'whatsapp' => 220, 'signature' => 200];
+
+    /** La única variable que puede llevar un correo de la IA, con o sin espacios. */
+    private const EMAIL_NAME_TAG = '/^\{\{\s*contacto\.nombre\s*\}\}$/u';
+
+    /** Marca de un carácter (uso privado de Unicode) que guarda el lugar de la variable mientras se limpia el texto. */
+    private const NAME_MARK = "\u{E000}";
+
     public function __construct(
         private readonly NarrativeWriter $writer,
         private readonly BrandTone $tone,
@@ -172,6 +200,323 @@ final class ContentWriter
         ];
 
         return ['draft' => $this->store($workspace, $userId, 'landing', $brief, $texts), 'texts' => $texts];
+    }
+
+    /**
+     * Un correo completo por secciones («Crear con IA» del editor de correo): asunto, preencabezado y de 2 a
+     * `EMAIL_MAX_SECTIONS` secciones de `EMAIL_SECTIONS`. Nunca HTML ni MJML: la SPA arma cada sección con sus bloques de
+     * correo y pone el logo arriba y el pie legal abajo. Solo las secciones que le sirven a este negocio
+     * (`emailSectionsFor`: productos y cupón con tienda, agendar con servicios) y, como lo demás, sin cifras, precios,
+     * fechas, códigos, direcciones web, testimonios ni frases de clientes que no estén en el pedido; lo que se pidió y
+     * no se pudo sin inventar lo explica `left_out`. Los botones llevan a un destino de `EMAIL_LINKS`, nunca a una URL.
+     *
+     * @param  array{goal: string, offer?: string|null, audience?: string|null, business?: string|null}  $brief
+     * @param  array{store: bool, services: bool, category?: string|null, kind?: string|null}  $options
+     * @return array{draft: AiDraft, subject: string, preheader: string, sections: list<array<string, mixed>>, left_out: string|null}
+     *
+     * @throws AiUnavailable
+     * @throws CopilotFailed
+     */
+    public function email(Workspace $workspace, ?string $userId, array $brief, array $options): array
+    {
+        $category = ($options['category'] ?? null) === 'utility' ? 'utility' : 'marketing';
+        $kind = (string) ($options['kind'] ?? '');
+        $kind = array_key_exists($kind, self::EMAIL_KINDS) ? $kind : 'other';
+        $store = $options['store'];
+        $services = $options['services'];
+        $allowed = self::emailSectionsFor($store, $services, $category, $brief['goal'].' '.($brief['offer'] ?? ''));
+        $links = $services ? self::EMAIL_LINKS : array_values(array_diff(self::EMAIL_LINKS, ['book']));
+
+        $instructions = 'Escribe un correo completo por secciones para el negocio del pedido (`business`). No escribas HTML ni MJML: solo los textos de cada sección. '
+            .'El editor arma el diseño, pone el logo arriba y el pie legal abajo: no los escribas. Usa el tono de marca si viene.'
+            ."\nAsunto de máximo 60 caracteres (nunca más de 80) y preencabezado de máximo 110 que complemente el asunto sin repetirlo. "
+            .'Puedes usar {{ contacto.nombre }} en el asunto y en los textos; ninguna otra variable ni etiqueta.'
+            ."\nDe 2 a 8 secciones cortas y fáciles de leer: una idea por sección. La primera es `hero` o `text`. Incluye un llamado a la acción claro."
+            ."\nSecciones (usa solo las de `secciones_permitidas`):"
+            ."\n- hero: título (máximo 70), texto corto (máximo 250) y botón."
+            ."\n- text: título o null y de 1 a 3 párrafos cortos separados por una línea en blanco (máximo 800 en total)."
+            ."\n- features: título o null y 2 o 3 puntos, cada uno con título y texto corto (máximo 200)."
+            ."\n- image_text: título, texto (máximo 350) y botón o null; el editor pone la imagen."
+            ."\n- button: solo un botón."
+            ."\n- faq: título o null y de 2 a 4 preguntas con respuestas cortas (máximo 280)."
+            ."\n- products: título y de dónde salen los productos (`source`): para_ti (los recomendados para cada persona), mas_vendidos, novedades o en_oferta. "
+            .'El editor pone los productos con su foto y su precio: no los nombres ni escribas precios.'
+            ."\n- coupon: título y texto que invita a usar el descuento del pedido. El editor pone el código: nunca lo escribas ni lo inventes."
+            ."\n- book: título, texto y botón para agendar una cita."
+            ."\n- whatsapp: texto que invita a escribir por WhatsApp (`text`) y el texto del botón (`label`)."
+            ."\n- signature: la despedida y la firma con el nombre del negocio."
+            ."\nCada botón tiene un texto de máximo 30 caracteres con un verbo o en primera persona («Quiero el mío», «Ver la tienda») y un `link` de `botones_permitidos`: "
+            .'store (la tienda o el sitio), whatsapp (escribir por WhatsApp) o book (agendar). Nunca escribas direcciones web.'
+            ."\nNo inventes cifras, precios, fechas, plazos, códigos de cupón, testimonios, reseñas ni frases de clientes: usa solo lo del pedido. "
+            .'Si el pedido pide algo que no puedes escribir sin inventar (un testimonio, un precio que no está), déjalo por fuera y explícalo en una frase en `left_out` (máximo 250); si no dejaste nada por fuera, `left_out` es null.'
+            ."\nSi `categoria` es utilidad, el correo solo informa: sin promociones, descuentos ni invitaciones a comprar.";
+        $request = $brief + [
+            'categoria' => $category === 'utility' ? 'utilidad' : 'marketing',
+            'tipo_de_correo' => self::EMAIL_KINDS[$kind],
+            'vende_productos' => $store,
+            'vende_servicios' => $services,
+            'secciones_permitidas' => $allowed,
+            'botones_permitidos' => $links,
+        ];
+        $json = $this->generate($workspace, $instructions, $request, self::emailSchema($allowed, $links), fn (array $j): array => self::emailProblems($j, $allowed));
+
+        $sections = [];
+        foreach ((array) ($json['sections'] ?? []) as $raw) {
+            $section = is_array($raw) ? self::emailSection($raw, $allowed, $links) : null;
+            if ($section !== null) {
+                $sections[] = $section;
+            }
+        }
+        $sections = array_slice($sections, 0, self::EMAIL_MAX_SECTIONS);
+        if ($sections === []) {
+            throw new CopilotFailed(__('La IA no armó ninguna sección que se pueda usar. Cambia el pedido e intenta de nuevo, o arma el correo a mano.'),
+                ['sections' => __('El correo no tiene secciones.')]);
+        }
+        $leftOut = self::emailText($json['left_out'] ?? null, self::EMAIL_MAX['left_out']);
+        $email = [
+            'subject' => self::emailText($json['subject'] ?? null, self::EMAIL_MAX['subject']),
+            'preheader' => self::emailText($json['preheader'] ?? null, self::EMAIL_MAX['preheader']),
+            'sections' => $sections,
+            'left_out' => $leftOut !== '' ? $leftOut : null,
+        ];
+        $input = $brief + ['category' => $category, 'kind' => $kind, 'store' => $store, 'services' => $services];
+
+        return ['draft' => $this->store($workspace, $userId, 'email', $input, $email)] + $email;
+    }
+
+    /**
+     * Las secciones que puede usar un correo: los productos solo con tienda y en un correo de marketing; el cupón además
+     * solo si el pedido habla de un descuento, un cupón o el envío gratis; agendar solo con servicios.
+     *
+     * @return list<string>
+     */
+    public static function emailSectionsFor(bool $store, bool $services, string $category, string $ask): array
+    {
+        $marketing = $category !== 'utility';
+
+        return array_values(array_filter(self::EMAIL_SECTIONS, fn (string $type): bool => match ($type) {
+            'products' => $store && $marketing,
+            'coupon' => $store && $marketing && self::mentionsDiscount($ask),
+            'book' => $services,
+            default => true,
+        }));
+    }
+
+    /** ¿El pedido habla de un descuento, un cupón o el envío gratis? Sin tildes ni mayúsculas. */
+    public static function mentionsDiscount(string $text): bool
+    {
+        $text = Str::lower(Str::ascii($text));
+
+        return preg_match('/\b(descuentos?|dctos?|cupon(es)?|rebajas?)\b|\b(envios?|domicilios?) (gratis|gratuitos?|sin costo)\b|\d\s*%/', $text) === 1;
+    }
+
+    /**
+     * El esquema de la respuesta: cada sección es una de las formas permitidas (`anyOf`, con `type` fijo), todo
+     * obligatorio y lo opcional en null.
+     *
+     * @param  list<string>  $allowed
+     * @param  list<string>  $links
+     * @return array<string, mixed>
+     */
+    private static function emailSchema(array $allowed, array $links): array
+    {
+        $string = ['type' => 'string'];
+        $nullable = ['type' => ['string', 'null']];
+        $button = ['type' => 'object', 'additionalProperties' => false, 'required' => ['label', 'link'],
+            'properties' => ['label' => $string, 'link' => ['type' => 'string', 'enum' => $links]]];
+        $list = fn (array $props): array => ['type' => 'array', 'items' => ['type' => 'object', 'additionalProperties' => false,
+            'required' => array_keys($props), 'properties' => $props]];
+        $fields = [
+            'hero' => ['title' => $string, 'text' => $string, 'button' => $button],
+            'text' => ['title' => $nullable, 'text' => $string],
+            'features' => ['title' => $nullable, 'items' => $list(['title' => $string, 'text' => $string])],
+            'image_text' => ['title' => $string, 'text' => $string, 'button' => ['anyOf' => [$button, ['type' => 'null']]]],
+            'button' => ['button' => $button],
+            'faq' => ['title' => $nullable, 'items' => $list(['q' => $string, 'a' => $string])],
+            'products' => ['title' => $string, 'source' => ['type' => 'string', 'enum' => self::EMAIL_PRODUCT_SOURCES]],
+            'coupon' => ['title' => $string, 'text' => $string],
+            'book' => ['title' => $string, 'text' => $string, 'button' => $button],
+            'whatsapp' => ['text' => $string, 'label' => $string],
+            'signature' => ['text' => $string],
+        ];
+        $shapes = [];
+        foreach ($allowed as $type) {
+            $props = ['type' => ['type' => 'string', 'enum' => [$type]]] + ($fields[$type] ?? []);
+            $shapes[] = ['type' => 'object', 'additionalProperties' => false, 'required' => array_keys($props), 'properties' => $props];
+        }
+
+        return ['type' => 'object', 'additionalProperties' => false, 'required' => ['subject', 'preheader', 'sections', 'left_out'], 'properties' => [
+            'subject' => $string, 'preheader' => $string,
+            'sections' => ['type' => 'array', 'items' => ['anyOf' => $shapes]],
+            'left_out' => $nullable,
+        ]];
+    }
+
+    /**
+     * Lo que no cumple la forma del correo, en palabras para el modelo (una corrección en `generate()`).
+     *
+     * @param  array<string, mixed>  $json
+     * @param  list<string>  $allowed
+     * @return list<string>
+     */
+    public static function emailProblems(array $json, array $allowed): array
+    {
+        $problems = [];
+        $sections = array_values(array_filter((array) ($json['sections'] ?? []), 'is_array'));
+        $types = array_map(fn (array $s): string => is_string($s['type'] ?? null) ? $s['type'] : '', $sections);
+        if (count($sections) < 2 || count($sections) > self::EMAIL_MAX_SECTIONS) {
+            $problems[] = 'Usa de 2 a '.self::EMAIL_MAX_SECTIONS.' secciones (hay '.count($sections).').';
+        }
+        if ($types !== [] && ! in_array($types[0], ['hero', 'text'], true)) {
+            $problems[] = 'La primera sección debe ser «hero» o «text».';
+        }
+        if (array_diff($types, $allowed) !== []) {
+            $problems[] = 'Usa solo las secciones permitidas: '.implode(', ', $allowed).'.';
+        }
+        $subject = is_string($json['subject'] ?? null) ? trim($json['subject']) : '';
+        if ($subject === '' || mb_strlen($subject) > self::EMAIL_MAX['subject']) {
+            $problems[] = 'El asunto debe tener entre 1 y 60 caracteres (tiene '.mb_strlen($subject).').';
+        }
+        $preheader = is_string($json['preheader'] ?? null) ? trim($json['preheader']) : '';
+        if (mb_strlen($preheader) > self::EMAIL_MAX['preheader']) {
+            $problems[] = 'El preencabezado debe tener máximo 110 caracteres (tiene '.mb_strlen($preheader).').';
+        }
+        foreach ($sections as $s) {
+            $items = count((array) ($s['items'] ?? []));
+            if (($s['type'] ?? null) === 'features' && ($items < 2 || $items > 3)) {
+                $problems[] = 'La sección «features» lleva 2 o 3 puntos.';
+            } elseif (($s['type'] ?? null) === 'faq' && ($items < 2 || $items > 4)) {
+                $problems[] = 'La sección «faq» lleva de 2 a 4 preguntas.';
+            }
+        }
+        $action = array_filter($sections, fn (array $s): bool => in_array($s['type'] ?? null, ['hero', 'button', 'book', 'whatsapp', 'products', 'coupon'], true)
+            || (($s['type'] ?? null) === 'image_text' && is_array($s['button'] ?? null)));
+        if ($sections !== [] && $action === []) {
+            $problems[] = 'Falta un llamado a la acción claro: un botón, agendar o escribir por WhatsApp.';
+        }
+        $strings = [];
+        array_walk_recursive($json, function (mixed $v) use (&$strings): void {
+            if (is_string($v)) {
+                $strings[] = $v;
+            }
+        });
+        $all = implode("\n", $strings);
+        if (preg_match('~(?:https?://|\bwww\.)\S~i', $all) === 1) {
+            $problems[] = 'Quita las direcciones web: los botones ya llevan a la tienda, a WhatsApp o a agendar.';
+        }
+        $otherTags = array_filter(self::liquidTags($all), fn (string $tag): bool => preg_match(self::EMAIL_NAME_TAG, $tag) !== 1);
+        if (str_contains($all, '{%') || $otherTags !== []) {
+            $problems[] = 'La única variable que puedes usar es {{ contacto.nombre }}.';
+        }
+
+        return $problems;
+    }
+
+    /**
+     * Una sección limpia, o null si no es de un tipo permitido o queda vacía.
+     *
+     * @param  array<mixed>  $raw
+     * @param  list<string>  $allowed
+     * @param  list<string>  $links
+     * @return array<string, mixed>|null
+     */
+    private static function emailSection(array $raw, array $allowed, array $links): ?array
+    {
+        $type = is_string($raw['type'] ?? null) ? $raw['type'] : '';
+        if (! in_array($type, $allowed, true)) {
+            return null;
+        }
+        $title = self::emailText($raw['title'] ?? null, self::EMAIL_MAX['title']);
+        $text = self::emailText($raw['text'] ?? null, self::EMAIL_TEXT_MAX[$type] ?? self::EMAIL_MAX['item'], in_array($type, ['text', 'signature'], true));
+        $button = self::emailButton($raw['button'] ?? null, $links);
+        $items = function (string $a, int $maxA, string $b, int $maxB, int $limit) use ($raw): array {
+            $out = [];
+            foreach ((array) ($raw['items'] ?? []) as $item) {
+                $one = is_array($item) ? [$a => self::emailText($item[$a] ?? null, $maxA), $b => self::emailText($item[$b] ?? null, $maxB)] : null;
+                // Un punto necesita su texto; una pregunta, la pregunta y la respuesta.
+                if ($one !== null && $one[$b] !== '' && ($a === 'title' || $one[$a] !== '')) {
+                    $out[] = $one;
+                }
+            }
+
+            return array_slice($out, 0, $limit);
+        };
+
+        $section = match ($type) {
+            'hero', 'image_text', 'book' => $title === '' && $text === '' ? null : ['type' => $type, 'title' => $title, 'text' => $text, 'button' => $button],
+            'text' => $text === '' ? null : ['type' => $type, 'title' => $title !== '' ? $title : null, 'text' => $text],
+            'features' => ['type' => $type, 'title' => $title !== '' ? $title : null, 'items' => $items('title', self::EMAIL_MAX['title'], 'text', self::EMAIL_MAX['item'], 3)],
+            'faq' => ['type' => $type, 'title' => $title !== '' ? $title : null, 'items' => $items('q', self::EMAIL_MAX['question'], 'a', self::EMAIL_MAX['answer'], 4)],
+            'button' => $button === null ? null : ['type' => $type, 'button' => $button],
+            'products' => ['type' => $type, 'title' => $title,
+                'source' => in_array($raw['source'] ?? null, self::EMAIL_PRODUCT_SOURCES, true) ? (string) $raw['source'] : 'mas_vendidos'],
+            'coupon' => $title === '' && $text === '' ? null : ['type' => $type, 'title' => $title, 'text' => $text],
+            'whatsapp' => $text === '' ? null : ['type' => $type, 'text' => $text,
+                'label' => self::emailText($raw['label'] ?? null, self::EMAIL_MAX['label']) ?: __('Escribir por WhatsApp')],
+            'signature' => $text === '' ? null : ['type' => $type, 'text' => $text],
+            default => null,
+        };
+
+        return $section !== null && array_key_exists('items', $section) && $section['items'] === [] ? null : $section;
+    }
+
+    /**
+     * Un botón con texto y un destino permitido (si el destino no lo es, la tienda o el sitio); null sin texto.
+     *
+     * @param  list<string>  $links
+     * @return array{label: string, link: string}|null
+     */
+    private static function emailButton(mixed $raw, array $links): ?array
+    {
+        if (! is_array($raw)) {
+            return null;
+        }
+        $label = self::emailText($raw['label'] ?? null, self::EMAIL_MAX['label']);
+        $link = is_string($raw['link'] ?? null) && in_array($raw['link'], $links, true) ? $raw['link'] : 'store';
+
+        return $label === '' ? null : ['label' => $label, 'link' => $link];
+    }
+
+    /**
+     * Un texto del correo limpio: sin HTML, sin Liquid salvo `{{ contacto.nombre }}` (con sus espacios), sin
+     * direcciones web, con los espacios en orden y su largo máximo. Con `$paragraphs`, hasta 3 párrafos separados por
+     * una línea en blanco.
+     */
+    private static function emailText(mixed $value, int $max, bool $paragraphs = false): string
+    {
+        if (! is_string($value)) {
+            return '';
+        }
+        $text = strip_tags(str_replace(["\r\n", "\r"], "\n", $value));
+        $text = (string) preg_replace('/\{%.*?%\}/su', ' ', $text);
+        // La variable del nombre pasa por una marca de un carácter mientras se limpia lo demás.
+        $text = (string) preg_replace_callback('/\{\{.*?\}\}/su', fn (array $m): string => preg_match(self::EMAIL_NAME_TAG, $m[0]) === 1 ? self::NAME_MARK : ' ', $text);
+        $text = str_replace(['{{', '}}', '{%', '%}'], ' ', $text);
+        $text = (string) preg_replace('~(?:https?://|\bwww\.)\S+~iu', ' ', $text);
+        $clean = fn (string $t): string => trim((string) preg_replace(['/[^\S\n]+/u', '/ *\n */u', '/ +([,.;:!?)»])/u'], [' ', "\n", '$1'], $t));
+        if ($paragraphs) {
+            $parts = array_filter(array_map(fn (string $p): string => $clean((string) preg_replace('/\s+/u', ' ', $p)), preg_split('/\n\s*\n/u', $text) ?: []), fn (string $p): bool => $p !== '');
+            $text = implode("\n\n", array_slice($parts, 0, 3));
+        } else {
+            $text = $clean((string) preg_replace('/\s+/u', ' ', $text));
+        }
+        $text = str_replace(self::NAME_MARK, '{{ contacto.nombre }}', $text);
+        // Si el tope corta la variable por la mitad, se quita el pedazo.
+        $text = (string) preg_replace('/\{\{[^}]*\}?$/u', '', mb_substr($text, 0, $max));
+
+        return rtrim($text);
+    }
+
+    /**
+     * Las etiquetas `{{ … }}` de un texto.
+     *
+     * @return list<string>
+     */
+    private static function liquidTags(string $text): array
+    {
+        preg_match_all('/\{\{.*?\}\}/su', $text, $m);
+
+        return $m[0];
     }
 
     /**

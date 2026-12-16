@@ -217,7 +217,8 @@
                 "sms_optout_missing": "Los SMS de marketing deben decir cómo darse de baja (por ejemplo: «Responde BAJA para no recibir más»).",
                 "wa_template_missing": "Elige una plantilla aprobada de WhatsApp.",
                 "wa_variables_missing": "Falta asignar una variable a uno o más parámetros.",
-                "placeholder_image": "Todavía hay imágenes de muestra: cámbialas por las tuyas antes de enviar."
+                "placeholder_image": "Todavía hay imágenes de muestra: cámbialas por las tuyas antes de enviar.",
+                "email_heavy": "El correo pesa más de 90 KB: Gmail corta los de más de 102 KB y esconde el final, con el enlace para darse de baja. Quita bloques o imágenes pegadas en el código."
             }
         },
         "testSend": {
@@ -914,6 +915,47 @@
             "why": "Ningún correo (Gmail, Outlook, Apple Mail) reproduce videos adentro del mensaje: por eso se usa la miniatura con enlace, que funciona en todos.",
             "later": "Ahora no",
             "place": "Poner el video"
+        },
+        "ai": {
+            "open": "Crear con IA",
+            "title": "Crear el correo con IA",
+            "description": "Cuéntale qué quieres lograr. La IA escribe el correo completo con los bloques del editor y el estilo de tu correo; después lo cambias a tu gusto.",
+            "kindLabel": "¿Qué tipo de correo es?",
+            "kinds": {
+                "promo": "Promoción",
+                "news": "Novedades",
+                "welcome": "Bienvenida",
+                "reminder": "Recordatorio",
+                "thanks": "Agradecimiento",
+                "other": "Otro"
+            },
+            "goal": "¿Qué quieres lograr con este correo?",
+            "goalExamples": {
+                "promo": "Por ejemplo: que conozcan la colección nueva de invierno y aprovechen el descuento",
+                "news": "Por ejemplo: contar que abrimos una sede nueva y lo que van a encontrar",
+                "welcome": "Por ejemplo: dar la bienvenida a quien se suscribió y contarle qué ofrecemos",
+                "reminder": "Por ejemplo: recordar a los clientes que ya es hora de su próxima compra",
+                "thanks": "Por ejemplo: agradecer la compra y pedir que nos recomienden",
+                "other": "Por ejemplo: explicar en qué consiste el servicio y cómo empezar"
+            },
+            "offer": "Oferta o datos importantes (opcional)",
+            "offerPlaceholder": "20 % en toda la tienda hasta el domingo 15",
+            "offerPlaceholderInfo": "Atendemos de lunes a sábado de 8 a 6",
+            "offerHelp": "La IA solo usa los precios, cifras y fechas que escribas aquí: no inventa ninguno. Los botones llevan a tu tienda, a tu WhatsApp o a agendar.",
+            "utilityNote": "Esta plantilla es de utilidad: el correo solo informa, sin promociones ni descuentos. La IA solo usa las cifras y fechas que escribas aquí.",
+            "audience": "¿A quién va? (opcional)",
+            "audiencePlaceholder": "Clientes que compraron hace más de 3 meses",
+            "create": "Crear el correo",
+            "writing": "Escribiendo tu correo… tarda unos segundos.",
+            "sampleData": "Con datos de ejemplo",
+            "previewLoading": "Preparando la vista previa…",
+            "leftOut": "Lo que la IA dejó por fuera para no inventar",
+            "useSubject": "Usar también el asunto y el preencabezado",
+            "replaceNote": "Reemplaza lo que hay en el lienzo. Si no te convence, «Deshacer» lo devuelve.",
+            "back": "Cambiar el pedido",
+            "again": "Otra versión",
+            "use": "Usar este correo",
+            "used": "Listo: el correo quedó en el lienzo. Cámbialo a tu gusto."
         }
     }
 }

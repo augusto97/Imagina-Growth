@@ -557,6 +557,20 @@ cupo) la caja no aparece y el constructor funciona igual.
     escritorio y nada usa `float` ni `object-fit`. Lo que no se puede igualar: Outlook ignora las esquinas redondeadas
     y las letras de Google Fonts, que salen con su respaldo.
   - Los paneles «Estilo» y «Ajustes» quedan del todo en español.
+  - **Crear con IA** (botón en la barra del editor, con la IA activa): se elige el tipo de correo (promoción,
+    novedades, bienvenida, recordatorio, agradecimiento u otro), se escribe qué se quiere lograr y, si hace falta, la
+    oferta y a quién va. La IA escribe los textos por secciones y el editor arma el correo con sus mismos bloques y el
+    estilo del correo abierto (portada, texto, puntos clave, imagen y texto, preguntas, productos de la tienda, cupón,
+    agendar, WhatsApp y firma), con el logo arriba y el pie legal con la baja en marketing. Se ve con datos de
+    ejemplo antes de usarlo; «Usar este correo» reemplaza el lienzo (un «Deshacer» lo devuelve) y, si se deja
+    marcado, llena el asunto y el preencabezado.
+  - La IA no inventa precios, cifras, fechas, códigos ni testimonios: usa solo lo del pedido y dice lo que dejó por
+    fuera. Los botones solo llevan a la tienda, a WhatsApp o a agendar, y el código del cupón lo pone el editor. El
+    nombre de la persona solo aparece si lo tiene («Hola, …» en lugar de «Hola , …»). Un correo de utilidad solo
+    informa: sin promociones y sin el enlace de baja.
+  - El asunto y el preencabezado se miden como los ve quien los recibe (sin las condiciones y cada variable como un
+    nombre corto). Si el correo pesa más de 90 KB, la revisión avisa: Gmail corta los de más de 102 KB y esconde el
+    final, con el enlace para darse de baja.
 
 ---
 

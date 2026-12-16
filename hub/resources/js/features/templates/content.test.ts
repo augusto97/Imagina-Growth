@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BLANK_EMAIL_MJML, examplesFrom, fillWaText, insertAt, liveChecks, missingWaSlots, readableExcerpt, smsSegments, usesPlaceholderImage } from './content';
+import { BLANK_EMAIL_MJML, EMAIL_HEAVY_BYTES, VARIABLE_LENGTH, examplesFrom, fillWaText, insertAt, liveChecks, missingWaSlots, readableExcerpt, smsSegments, usesPlaceholderImage, visibleLength } from './content';
 import { EMAIL_BLOCKS, blocksFor, textOn } from './editor/blocks';
 
 describe('smsSegments', () => {
@@ -18,6 +18,23 @@ describe('liveChecks', () => {
         expect(codes(liveChecks({ channel: 'email', category: 'marketing', subject: '', body: '<p>Hola</p>' }))).toEqual(['subject_missing', 'unsubscribe_missing']);
         expect(codes(liveChecks({ channel: 'email', category: 'transactional', subject: 'Tu pedido', body: '<p>Hola</p>' }))).toEqual([]);
         expect(codes(liveChecks({ channel: 'email', category: 'marketing', subject: 'x', body: BLANK_EMAIL_MJML }))).toEqual([]);
+    });
+
+    it('mide el asunto como lo ve quien lo recibe, sin las etiquetas de Liquid (0.63.0)', () => {
+        const named = 'Hola{% if contacto.nombre != "" %} {{ contacto.nombre }}{% endif %}, tu primera asesoría va por nuestra cuenta';
+        expect(Array.from(named).length).toBeGreaterThan(80);
+        expect(visibleLength(named)).toBe(Array.from('Hola , tu primera asesoría va por nuestra cuenta').length + VARIABLE_LENGTH);
+        expect(visibleLength('  Llegó tu pedido ')).toBe(15);
+        const codes = (subject: string, preheader = '') => liveChecks({ channel: 'email', category: 'transactional', subject, preheader, body: '<p>Hola</p>' }).map((c) => c.code);
+        expect(codes(named)).toEqual([]);
+        expect(codes('x'.repeat(81))).toEqual(['subject_long']);
+        expect(codes('Hola', `{{ contacto.nombre }} ${'x'.repeat(110)}`)).toEqual(['preheader_long']);
+    });
+
+    it('avisa cuando el correo pesa tanto que Gmail lo corta (0.63.0)', () => {
+        const heavy = `<p>${'á'.repeat(EMAIL_HEAVY_BYTES / 2)}</p>`;
+        expect(liveChecks({ channel: 'email', category: 'transactional', subject: 'Hola', body: heavy }).map((c) => c.code)).toEqual(['email_heavy']);
+        expect(liveChecks({ channel: 'email', category: 'transactional', subject: 'Hola', body: '<p>Hola</p>' })).toEqual([]);
     });
 
     it('un SMS de marketing debe decir cómo darse de baja', () => {

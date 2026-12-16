@@ -18,6 +18,8 @@ use App\Domain\Templates\Support\BusinessProfile;
 use App\Domain\Templates\Support\VariableCatalog;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\User;
+use App\Domain\Workspaces\Models\Workspace;
+use App\Domain\Workspaces\Queries\WorkspaceFeatures;
 use App\Support\Tenancy\CurrentWorkspace;
 use Closure;
 use Illuminate\Http\JsonResponse;
@@ -240,6 +242,29 @@ final class CopilotController
         });
     }
 
+    /**
+     * POST copilot/content/email {goal, offer?, audience?, category?, kind?}: «Crear con IA» del editor de correo. Un
+     * correo completo por secciones (`ContentWriter::email`), nunca HTML: la SPA arma el MJML con sus bloques. El hub
+     * suma el nombre del negocio y si vende productos o servicios, para que solo use las secciones que le sirven.
+     */
+    public function email(Request $request, ContentWriter $writer, WorkspaceFeatures $features): JsonResponse
+    {
+        Gate::authorize('ws.useAi');
+        $ws = $this->current->get();
+        $brief = $this->brief($request) + ['business' => (string) (BusinessProfile::for($ws)['name'] ?: $ws->name)];
+        $extra = $request->validate([
+            'category' => ['sometimes', 'nullable', Rule::in(['marketing', 'utility'])],
+            'kind' => ['sometimes', 'nullable', Rule::in(array_keys(ContentWriter::EMAIL_KINDS))],
+        ]);
+        $options = self::sells($ws, $features) + ['category' => $extra['category'] ?? null, 'kind' => $extra['kind'] ?? null];
+
+        return $this->guard(function () use ($writer, $request, $brief, $options, $ws) {
+            $r = $writer->email($ws, $this->userId($request), $brief, $options);
+
+            return response()->json(['id' => $r['draft']->publicId()] + array_diff_key($r, ['draft' => true]));
+        });
+    }
+
     /** POST copilot/content/variants {text, kind?, count?} — `kind = sms`: cada variante cabe en un SMS (SmsEstimate). */
     public function variants(Request $request, ContentWriter $writer): JsonResponse
     {
@@ -287,6 +312,20 @@ final class CopilotController
             'invalid' => $e->getMessage() !== 'invalid' ? $e->getMessage() : __('La respuesta de la IA no tenía el formato esperado. Intenta de nuevo.'),
             default => __('La IA no respondió. Intenta de nuevo en unos minutos o sigue a mano.'),
         };
+    }
+
+    /**
+     * ¿Vende productos, servicios o los dos? La misma regla de la SPA (`businessKind` en `features/flows/business.ts`)
+     * sobre lo que da `/api/me` (`WorkspaceFeatures`): `business_type` ya es lo elegido en el asistente, la vertical o lo
+     * que dicen los sitios y el uso; sin ninguna señal (null), los dos.
+     *
+     * @return array{store: bool, services: bool}
+     */
+    private static function sells(Workspace $ws, WorkspaceFeatures $features): array
+    {
+        $type = $features->for($ws)['business_type'] ?? 'both';
+
+        return ['store' => $type !== 'services', 'services' => $type !== 'store'];
     }
 
     private function prompt(Request $request): string

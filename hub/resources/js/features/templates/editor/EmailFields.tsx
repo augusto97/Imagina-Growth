@@ -14,7 +14,7 @@ import { PHONE_QUERY, useMedia } from '@/hooks/useMedia';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { useSubjectPreview } from '../api';
-import { hasLiquid, insertAt } from '../content';
+import { PREHEADER_MAX, SUBJECT_MAX, hasLiquid, insertAt, visibleLength } from '../content';
 import type { Draft } from './draft';
 import type { EmailCanvasHandle, EmailOutput } from './EmailCanvas';
 import { VariablePicker } from './VariablePicker';
@@ -64,7 +64,8 @@ export function LiquidField({
     actions?: React.ReactNode;
 }) {
     const { t } = useTranslation();
-    const length = Array.from(value).length;
+    // Lo que ve quien recibe (sin las etiquetas de Liquid), la misma cuenta de la revisión.
+    const length = visibleLength(value);
     return (
         <div className="igr:px-3 igr:py-2 igr:sm:px-4">
             <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-3 igr:gap-y-1 igr:md:flex-nowrap">
@@ -111,7 +112,7 @@ export function LiquidField({
     );
 }
 
-export type EmailDraft = Pick<Draft, 'subject' | 'preheader' | 'body_mjml' | 'editor_state'>;
+export type EmailDraft = Pick<Draft, 'subject' | 'preheader' | 'body_mjml' | 'editor_state' | 'category'>;
 
 /** Asunto, preencabezado y lienzo. `canvasClassName` cambia el alto del lienzo. */
 export function EmailEditor({
@@ -136,6 +137,8 @@ export function EmailEditor({
     const business = useMemo(() => ({ store: store || !services, services: services || !store }), [store, services]);
     const phone = useMedia(PHONE_QUERY);
     const onChange = useCallback((out: EmailOutput) => set({ body_mjml: out.mjml, body_html: out.html, editor_state: out.state }), [set]);
+    // «Crear con IA» con «Usar también el asunto y el preencabezado».
+    const onSubjectLines = useCallback((lines: { subject: string; preheader: string }) => set(lines), [set]);
     const subject = useDebounced(draft.subject, 400);
     const preheader = useDebounced(draft.preheader, 400);
     const inbox = useSubjectPreview(workspace.id, subject, preheader);
@@ -150,7 +153,7 @@ export function EmailEditor({
                     value={draft.subject}
                     onChange={(v) => set({ subject: v })}
                     disabled={!canEdit}
-                    max={80}
+                    max={SUBJECT_MAX}
                     error={errors.subject}
                     rendered={inbox.data?.subject}
                     actions={
@@ -168,7 +171,7 @@ export function EmailEditor({
                     value={draft.preheader}
                     onChange={(v) => set({ preheader: v })}
                     disabled={!canEdit}
-                    max={120}
+                    max={PREHEADER_MAX}
                     error={errors.preheader}
                     help={t('templates.fields.preheaderHelp')}
                     rendered={inbox.data?.preheader}
@@ -185,6 +188,8 @@ export function EmailEditor({
                         readOnly={!canEdit}
                         business={business}
                         brand={workspace.brand_kit?.color ?? workspace.branding?.primary_color ?? null}
+                        category={draft.category}
+                        onSubjectLines={canEdit ? onSubjectLines : undefined}
                         onChange={onChange}
                     />
                 </Suspense>

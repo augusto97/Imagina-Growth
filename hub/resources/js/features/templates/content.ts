@@ -31,6 +31,26 @@ export interface DraftForChecks {
     smsAllowMultipart?: boolean;
 }
 
+/** El largo del asunto y del preencabezado antes de que se corten en la bandeja de entrada (`TemplateChecks`). */
+export const SUBJECT_MAX = 80;
+export const PREHEADER_MAX = 120;
+/** Cada variable cuenta como un nombre corto al medir el asunto y el preencabezado. */
+export const VARIABLE_LENGTH = 10;
+/**
+ * Gmail corta el correo de más de 102 KB y esconde el final, con el enlace para darse de baja: se avisa antes, con espacio
+ * para los enlaces rastreados y los productos de cada persona (0.63.0, `TemplateChecks::EMAIL_HEAVY_BYTES`).
+ */
+export const EMAIL_HEAVY_BYTES = 90_000;
+
+/**
+ * El largo que ve quien recibe el asunto o el preencabezado: sin las etiquetas `{% … %}` y cada variable como un nombre
+ * corto. «Hola{% if contacto.nombre != "" %} {{ contacto.nombre }}{% endif %}, …» no cuenta como 110 letras (0.63.0).
+ */
+export function visibleLength(text: string): number {
+    const visible = text.replace(/\{%[\s\S]*?%\}/g, '').replace(/\{\{[\s\S]*?\}\}/g, 'x'.repeat(VARIABLE_LENGTH));
+    return Array.from(visible.trim()).length;
+}
+
 /** Revisiones rápidas mientras se escribe (el servidor hace la revisión completa al guardar). */
 export function liveChecks(draft: DraftForChecks): TemplateCheck[] {
     const out: TemplateCheck[] = [];
@@ -38,8 +58,9 @@ export function liveChecks(draft: DraftForChecks): TemplateCheck[] {
     if (draft.channel === 'email') {
         const subject = (draft.subject ?? '').trim();
         if (subject === '') out.push({ level: 'error', code: 'subject_missing', message: 'subject_missing' });
-        else if (Array.from(subject).length > 80) out.push({ level: 'warning', code: 'subject_long', message: 'subject_long' });
-        if (Array.from(draft.preheader ?? '').length > 120) out.push({ level: 'warning', code: 'preheader_long', message: 'preheader_long' });
+        else if (visibleLength(subject) > SUBJECT_MAX) out.push({ level: 'warning', code: 'subject_long', message: 'subject_long' });
+        if (visibleLength(draft.preheader ?? '') > PREHEADER_MAX) out.push({ level: 'warning', code: 'preheader_long', message: 'preheader_long' });
+        if (new TextEncoder().encode(body).length > EMAIL_HEAVY_BYTES) out.push({ level: 'warning', code: 'email_heavy', message: 'email_heavy' });
         if (draft.category === 'marketing' && body.trim() !== '' && !usesVariable(body, 'enlaces.baja')) {
             out.push({ level: 'error', code: 'unsubscribe_missing', message: 'unsubscribe_missing' });
         }

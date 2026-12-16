@@ -126,6 +126,9 @@ const coupon = (ctx: BlockContext) =>
         '12px 24px',
     );
 
+/** Las piezas de los bloques, para armar el correo de «Crear con IA» (`aiEmail.ts`) con el mismo diseño. */
+export const blockParts = { section, button, img, logo: LOGO, legal: LEGAL, productCards, coupon, ink, muted, line, soft };
+
 export const EMAIL_BLOCKS: EmailBlock[] = [
     /* ── Estructura ── */
     {

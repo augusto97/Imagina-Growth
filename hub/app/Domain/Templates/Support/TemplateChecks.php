@@ -24,6 +24,32 @@ use Illuminate\Support\Facades\DB;
  */
 final class TemplateChecks
 {
+    /** El largo del asunto y del preencabezado antes de que se corten en la bandeja de entrada. */
+    public const SUBJECT_MAX = 80;
+
+    public const PREHEADER_MAX = 120;
+
+    /** Cada variable cuenta como un nombre corto al medir el asunto y el preencabezado (`visibleLength`). */
+    public const VARIABLE_LENGTH = 10;
+
+    /**
+     * Gmail corta el correo de más de 102 KB y esconde el final, con el enlace para darse de baja (0.63.0): se avisa
+     * antes, con espacio para los enlaces rastreados y los productos de cada persona. La SPA usa el mismo tope.
+     */
+    public const EMAIL_HEAVY_BYTES = 90_000;
+
+    /**
+     * El largo que ve quien recibe el asunto o el preencabezado: sin las etiquetas `{% … %}` y cada variable como un
+     * nombre corto. Es la misma cuenta de `visibleLength` en la SPA (`features/templates/content.ts`).
+     */
+    public static function visibleLength(string $text): int
+    {
+        $visible = preg_replace('/\{%.*?%\}/s', '', $text) ?? $text;
+        $visible = preg_replace('/\{\{.*?\}\}/s', str_repeat('x', self::VARIABLE_LENGTH), $visible) ?? $visible;
+
+        return mb_strlen(trim($visible));
+    }
+
     /** @return list<array{level: string, code: string, message: string}> */
     public static function run(Template $template, Workspace $workspace): array
     {
@@ -43,11 +69,14 @@ final class TemplateChecks
         $subject = trim((string) $template->subject);
         if ($subject === '') {
             $out[] = self::item('error', 'subject_missing', __('Falta el asunto.'));
-        } elseif (mb_strlen($subject) > 80) {
+        } elseif (self::visibleLength($subject) > self::SUBJECT_MAX) {
             $out[] = self::item('warning', 'subject_long', __('El asunto tiene más de 80 caracteres: en el celular se corta.'));
         }
-        if (mb_strlen((string) $template->preheader) > 120) {
+        if (self::visibleLength((string) $template->preheader) > self::PREHEADER_MAX) {
             $out[] = self::item('warning', 'preheader_long', __('El preheader tiene más de 120 caracteres.'));
+        }
+        if (strlen((string) $template->body_html) > self::EMAIL_HEAVY_BYTES) {
+            $out[] = self::item('warning', 'email_heavy', __('El correo pesa más de 90 KB: Gmail corta los de más de 102 KB y esconde el final, con el enlace para darse de baja. Quita bloques o imágenes pegadas en el código.'));
         }
         if (trim($body) === '') {
             $out[] = self::item('error', 'body_missing', __('El correo está vacío.'));
