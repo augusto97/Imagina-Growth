@@ -1,4 +1,4 @@
-import type { TemplateCategory } from '../api';
+import type { AiButton, AiEmail, AiEmailBrief, AiEmailCategory, AiEmailKind, AiEmailLink, AiEmailSection, TemplateCategory } from '../api';
 import { BLANK_EMAIL_MJML } from '../content';
 import { type BlockContext, blockParts as P, themeOf } from './blocks';
 import { carouselList, escapeText } from './carousel';
@@ -13,51 +13,11 @@ import { carouselList, escapeText } from './carousel';
  * solo informa). Los botones nunca llevan una dirección escrita por la IA: van a la tienda, a WhatsApp o a agendar.
  */
 
-export type AiEmailKind = 'promo' | 'news' | 'welcome' | 'reminder' | 'thanks' | 'other';
+/* Las formas del pedido y de la respuesta del hub viven en `../api` (así lo que solo pide datos no arrastra el editor). */
+export type { AiButton, AiEmail, AiEmailBrief, AiEmailCategory, AiEmailKind, AiEmailLink, AiEmailSection, AiProductSource } from '../api';
 
 /** Los tipos de correo en el orden en que se ofrecen (`ContentWriter::EMAIL_KINDS`). */
 export const AI_EMAIL_KINDS: AiEmailKind[] = ['promo', 'news', 'welcome', 'reminder', 'thanks', 'other'];
-
-export type AiEmailLink = 'store' | 'whatsapp' | 'book';
-export type AiProductSource = 'para_ti' | 'mas_vendidos' | 'novedades' | 'en_oferta';
-export type AiEmailCategory = 'marketing' | 'utility';
-
-export interface AiButton {
-    label: string;
-    link: AiEmailLink;
-}
-
-export type AiEmailSection =
-    | { type: 'hero'; title: string; text: string; button: AiButton | null }
-    | { type: 'text'; title: string | null; text: string }
-    | { type: 'features'; title: string | null; items: { title: string; text: string }[] }
-    | { type: 'image_text'; title: string; text: string; button: AiButton | null }
-    | { type: 'button'; button: AiButton }
-    | { type: 'faq'; title: string | null; items: { q: string; a: string }[] }
-    | { type: 'products'; title: string; source: AiProductSource }
-    | { type: 'coupon'; title: string; text: string }
-    | { type: 'book'; title: string; text: string; button: AiButton | null }
-    | { type: 'whatsapp'; text: string; label: string }
-    | { type: 'signature'; text: string };
-
-/** Lo que responde el hub. */
-export interface AiEmail {
-    id: string;
-    subject: string;
-    preheader: string;
-    sections: AiEmailSection[];
-    /** Lo que se pidió y la IA no escribió para no inventar, en una frase; null si no dejó nada. */
-    left_out: string | null;
-}
-
-/** El pedido que se manda al hub. */
-export interface AiEmailBrief {
-    goal: string;
-    offer: string | null;
-    audience: string | null;
-    kind: AiEmailKind;
-    category: AiEmailCategory;
-}
 
 /** Los largos del formulario (los de `CopilotController::brief`). */
 export const AI_BRIEF_MAX = { goal: 500, offer: 300, audience: 300 } as const;

@@ -1,5 +1,41 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-16 — Versión 0.63.0: editor de correo que funciona bien y correo creado con IA
+
+Se instala con el botón de actualizar. Sin migraciones; el plugin y el contrato de eventos no cambian.
+
+El editor de correo marcaba otro bloque al pasar el mouse, no tenía cómo cambiar el estilo del correo completo y le
+faltaban bloques. Esta versión lo arregla, suma bloques, revisa que el correo se vea bien en Gmail y Outlook y deja
+crear un correo con IA (`docs/modulos.md` M08).
+
+- **Arreglado:** pasar el mouse o hacer clic en el correo marca el bloque que está debajo, también después de bajar
+  la página. El editor solo recalculaba la posición del lienzo al mover la ventana, y la app desplaza un contenedor
+  interno.
+- **La ruta de lo elegido** arriba del correo («Correo › Sección › Columna › Texto»): cada paso elige ese bloque.
+- **Estilo del correo:** ancho (480 a 800 px), fondo de afuera y del correo, letra, color del texto, de lo secundario
+  y de los enlaces, color y esquinas de los botones y «Usar mi marca». Solo cambia lo que tenía el valor de antes (un
+  bloque con su propio color lo conserva) y cada cambio se deshace de una vez.
+- **Once bloques nuevos:** logo y menú, barra de aviso, portada con imagen de fondo, texto e imagen, galería, video,
+  dos botones, lista con viñetas, pasos, cifras destacadas y tabla. Un bloque nuevo toma el estilo del correo.
+- **Video:** ningún correo reproduce video adentro, así que va la miniatura (la de YouTube sale sola) con el botón
+  «▶ Ver el video», que abre el enlace.
+- **Gmail y Outlook:** el correo se arma con MJML (tablas que leen todos los correos). Las cuadrículas de productos y
+  del carrito llevan las tablas que solo lee Outlook, la portada con fondo sale con VML en Outlook de escritorio y
+  nada usa `float` ni `object-fit`. Lo que no se puede igualar: Outlook ignora las esquinas redondeadas y las letras
+  de Google Fonts, que salen con su respaldo.
+- **Crear con IA** (con la IA activa): se elige el tipo de correo, se escribe qué se quiere lograr y, si hace falta,
+  la oferta y a quién va. La IA escribe solo los textos por secciones y el editor arma el correo con sus bloques, el
+  estilo del correo abierto, el logo arriba y el pie legal con la baja. Se ve con datos de ejemplo antes de usarlo;
+  «Usar este correo» lo pone en el lienzo (un «Deshacer» lo devuelve) y llena el asunto y el preencabezado si se
+  deja marcado.
+- **La IA no inventa:** sin precios, cifras, fechas, códigos ni testimonios que no estén en el pedido; dice lo que
+  dejó por fuera. Los botones solo llevan a la tienda, a WhatsApp o a agendar, y el código del cupón lo pone el
+  editor. Un correo de utilidad solo informa.
+- **Asunto y peso:** el asunto y el preencabezado se miden como los ve quien los recibe (sin las condiciones de
+  Liquid). La revisión avisa si el correo pasa de 90 KB, porque Gmail corta los de más de 102 KB y esconde el final,
+  con el enlace para darse de baja.
+- Los paneles «Estilo» y «Ajustes» del editor quedan del todo en español.
+
 ## 2026-12-16 — Versión 0.62.0: el mensaje de cada campaña es suyo
 
 Se instala con el botón de actualizar. Incluye una migración: agrega `templates.campaign_id` y pasa a su campaña los

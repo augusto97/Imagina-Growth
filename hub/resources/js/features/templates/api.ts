@@ -3,7 +3,6 @@ import { useMemo } from 'react';
 import { wsPath } from '@/api/queries';
 import { api } from '@/lib/api';
 import { examplesFrom, hasLiquid } from './content';
-import type { AiEmail, AiEmailBrief } from './editor/aiEmail';
 import type { SmsLimits } from './sms';
 
 /* Plantillas y contenido (modulos.md M08). Rutas en hub/routes/api/templates.php. */
@@ -438,4 +437,49 @@ export function useAiEmailPreview(ws: string) {
     return useMutation({
         mutationFn: (v: { category: TemplateCategory; subject: string; preheader: string; body_html: string }) => api.post<PreviewResult>(`${base(ws)}/preview`, { channel: 'email', ...v }),
     });
+}
+
+/* «Crear con IA» del editor de correo: el pedido (`CopilotController::email`) y lo que responde (`ContentWriter::email`). */
+
+export type AiEmailKind = 'promo' | 'news' | 'welcome' | 'reminder' | 'thanks' | 'other';
+
+export type AiEmailLink = 'store' | 'whatsapp' | 'book';
+export type AiProductSource = 'para_ti' | 'mas_vendidos' | 'novedades' | 'en_oferta';
+export type AiEmailCategory = 'marketing' | 'utility';
+
+export interface AiButton {
+    label: string;
+    link: AiEmailLink;
+}
+
+export type AiEmailSection =
+    | { type: 'hero'; title: string; text: string; button: AiButton | null }
+    | { type: 'text'; title: string | null; text: string }
+    | { type: 'features'; title: string | null; items: { title: string; text: string }[] }
+    | { type: 'image_text'; title: string; text: string; button: AiButton | null }
+    | { type: 'button'; button: AiButton }
+    | { type: 'faq'; title: string | null; items: { q: string; a: string }[] }
+    | { type: 'products'; title: string; source: AiProductSource }
+    | { type: 'coupon'; title: string; text: string }
+    | { type: 'book'; title: string; text: string; button: AiButton | null }
+    | { type: 'whatsapp'; text: string; label: string }
+    | { type: 'signature'; text: string };
+
+/** Lo que responde el hub. */
+export interface AiEmail {
+    id: string;
+    subject: string;
+    preheader: string;
+    sections: AiEmailSection[];
+    /** Lo que se pidió y la IA no escribió para no inventar, en una frase; null si no dejó nada. */
+    left_out: string | null;
+}
+
+/** El pedido que se manda al hub. */
+export interface AiEmailBrief {
+    goal: string;
+    offer: string | null;
+    audience: string | null;
+    kind: AiEmailKind;
+    category: AiEmailCategory;
 }
