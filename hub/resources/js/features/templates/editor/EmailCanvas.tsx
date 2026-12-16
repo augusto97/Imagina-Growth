@@ -19,9 +19,12 @@ import { BLOCK_CATEGORIES, type BlockContext, INK, blocksFor, textOn } from './b
 import { EDITOR_TABS, EMAIL_DEVICES, type EditorTab, type EmailDevice, deviceCommand, deviceFromName, droppedRecently, tabOnSelect, withBodyWidth, withHead } from './canvasUi';
 import { CAROUSEL_BLOCK_ID, type CarouselChoice, carouselContent } from './carousel';
 import { CarouselSourceDialog } from './CarouselSourceDialog';
+import { VIDEO_BLOCK_ID, videoContent } from './video';
+import { type PlacedVideo, VideoLinkDialog } from './VideoLinkDialog';
 import { applyDocEdits, docSnapshot, syncCanvasDocStyle } from './docStyleCanvas';
 import { DocumentStylePanel } from './DocumentStylePanel';
-import { DOC_DEFAULTS, type DocStyle, hasEdits, planDocStyle, readDocStyle } from './documentStyle';
+import { withEditorSpanish } from './grapesEs';
+import { DOC_DEFAULTS, type DocSnapshot, type DocStyle, blockLook, hasEdits, planDocStyle, readDocStyle } from './documentStyle';
 import './email-editor.css';
 import { LIQUID_ATTR, type Translate, liquidChip, normalizeMjml, wrapLiquid } from './liquid';
 import { type PathItem, SelectionPath } from './SelectionPath';
@@ -285,6 +288,10 @@ export const EmailCanvas = forwardRef<EmailCanvasHandle, Props>(function EmailCa
     });
     // El carrusel recién soltado, esperando que se elija de dónde salen sus productos.
     const [carousel, setCarousel] = useState<{ place: (choice: CarouselChoice, title: string | null) => void } | null>(null);
+    // El video recién soltado, esperando su enlace.
+    const [video, setVideo] = useState<{ place: (video: PlacedVideo) => void } | null>(null);
+    // Rearma los bloques del panel con el estilo del correo (lo pone el efecto que crea el editor).
+    const rethemeRef = useRef<(snapshot: DocSnapshot, style: DocStyle) => void>(() => undefined);
     const [device, setDeviceState] = useState<EmailDevice>('desktop');
     const [tab, setTab] = useState<EditorTab>('blocks');
     const [selected, setSelected] = useState(false);
@@ -323,7 +330,7 @@ export const EmailCanvas = forwardRef<EmailCanvasHandle, Props>(function EmailCa
             fromElement: false,
             storageManager: false,
             telemetry: false,
-            i18n: { locale: 'es', detectLocale: false, messages: { es } },
+            i18n: { locale: 'es', detectLocale: false, messages: { es: withEditorSpanish(es) } },
             parser: { optionsHtml: { preParser: (input: string) => prepareForCanvas(input) } },
             canvas: { styles: [CANVAS_CSS_URL] },
             // Sin los paneles de GrapesJS: la barra y las pestañas son de la app.
@@ -366,8 +373,15 @@ export const EmailCanvas = forwardRef<EmailCanvasHandle, Props>(function EmailCa
         });
         if (!projectData) editor.setComponents(mjml && mjml.trim() !== '' ? mjml : BLANK_EMAIL_MJML);
 
-        const ctx: BlockContext = { brand: brandColor, onBrand: textOn(brandColor), origin: window.location.origin, t: translate };
-        for (const block of blocksFor(business ?? { store: true, services: true })) {
+        // El contexto de los bloques sigue el estilo del correo (`retheme`): uno nuevo no desentona con el resto.
+        let ctx: BlockContext = { brand: brandColor, onBrand: textOn(brandColor), origin: window.location.origin, t: translate };
+        const offered = blocksFor(business ?? { store: true, services: true });
+        rethemeRef.current = (snapshot, style) => {
+            const look = blockLook(snapshot, style, brandColor);
+            ctx = { ...ctx, ...look };
+            for (const block of offered) editor.Blocks.get(block.id).set('content', block.content(ctx));
+        };
+        for (const block of offered) {
             editor.Blocks.add(block.id, {
                 label: translate(`templates.blocks.items.${block.id}`),
                 category: {
@@ -385,7 +399,18 @@ export const EmailCanvas = forwardRef<EmailCanvasHandle, Props>(function EmailCa
         let droppedAt: number | null = null;
         editor.on('block:drag:stop', (component, block) => {
             droppedAt = Date.now();
-            if (readOnly || !component || block.getId() !== CAROUSEL_BLOCK_ID) return;
+            if (readOnly || !component) return;
+            if (block.getId() === VIDEO_BLOCK_ID) {
+                setVideo({
+                    place: (picked) => {
+                        if (!component.parent()) return;
+                        const [placed] = component.replaceWith(videoContent(ctx, picked));
+                        if (placed) editor.select(placed);
+                    },
+                });
+                return;
+            }
+            if (block.getId() !== CAROUSEL_BLOCK_ID) return;
             setCarousel({
                 place: (choice, title) => {
                     // Si ya lo quitaron del correo mientras elegían, no se vuelve a poner.
@@ -397,10 +422,12 @@ export const EmailCanvas = forwardRef<EmailCanvasHandle, Props>(function EmailCa
         });
         /** Lee otra vez el estilo de todo el correo (al abrir, al deshacer y al volver a «Correo»). */
         const readDoc = () => {
-            const style = readDocStyle(docSnapshot(editor).snapshot);
+            const { snapshot } = docSnapshot(editor);
+            const style = readDocStyle(snapshot);
             appliedRef.current = style;
             setDocStyle(style);
             syncCanvasDocStyle(editor);
+            rethemeRef.current(snapshot, style);
         };
         // Al hacer clic en un bloque del correo se abre su estilo; al soltar uno nuevo se sigue en «Bloques».
         editor.on('component:toggled', () => {
@@ -502,6 +529,7 @@ export const EmailCanvas = forwardRef<EmailCanvasHandle, Props>(function EmailCa
             const edits = planDocStyle(snapshot, appliedRef.current, next);
             appliedRef.current = next;
             if (hasEdits(edits)) applyDocEdits(editor, nodes, edits, () => editor.trigger(HEAD_CHANGED));
+            rethemeRef.current(snapshot, next);
         }, 150);
     }, []);
 
@@ -641,6 +669,15 @@ export const EmailCanvas = forwardRef<EmailCanvasHandle, Props>(function EmailCa
                     </TabsContent>
                 </Tabs>
             </div>
+            {video ? (
+                <VideoLinkDialog
+                    open
+                    onOpenChange={(open) => {
+                        if (!open) setVideo(null);
+                    }}
+                    onPick={video.place}
+                />
+            ) : null}
             {carousel ? (
                 <CarouselSourceDialog
                     open

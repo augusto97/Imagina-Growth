@@ -1,5 +1,5 @@
 import type { EmailCatalog } from '../api';
-import { type BlockContext, INK, LINE, MUTED } from './blocks';
+import { type BlockContext, themeOf } from './blocks';
 
 /*
  * Carrusel de productos del correo (modulos.md M08, 0.34.0, revisión de módulos M13). El bloque es Liquid: los
@@ -96,6 +96,7 @@ export function carouselContent(ctx: BlockContext, choice: CarouselChoice = DEFA
     const list = carouselList(placed) ?? 'catalogo.novedades';
     const heading = escapeText(title && title.trim() !== '' ? title.trim() : carouselTitle(ctx, placed));
     const c = (key: string) => ctx.t(`templates.blockCopy.${key}`);
+    const { ink: INK, muted: MUTED, line: LINE, paper, radius } = themeOf(ctx);
     const card =
         `<div style="display:inline-block;white-space:normal;width:${CARD_WIDTH}px;vertical-align:top;margin:0 12px 12px 0;scroll-snap-align:start;text-align:left">` +
         `<a href="{{ p.url }}" style="color:${INK};text-decoration:none">` +
@@ -107,10 +108,10 @@ export function carouselContent(ctx: BlockContext, choice: CarouselChoice = DEFA
         `<div style="overflow-x:auto;overflow-y:hidden;white-space:nowrap;-webkit-overflow-scrolling:touch;scroll-snap-type:x mandatory">` +
         `{% for p in ${list} limit: ${CAROUSEL_LIMIT} %}${card}{% endfor %}</div>`;
     const button =
-        `<mj-button href="{{ tienda.url }}" align="left" background-color="${ctx.brand}" color="${ctx.onBrand}" font-size="15px" font-weight="600" border-radius="8px" inner-padding="12px 22px">${escapeText(c('carouselCta'))}</mj-button>`;
+        `<mj-button href="{{ tienda.url }}" align="left" background-color="${ctx.brand}" color="${ctx.onBrand}" font-size="15px" font-weight="600" border-radius="${radius}px" inner-padding="12px 22px">${escapeText(c('carouselCta'))}</mj-button>`;
 
     return (
-        `<mj-section padding="12px 24px" background-color="#ffffff"><mj-column>` +
+        `<mj-section padding="12px 24px" background-color="${paper}"><mj-column>` +
         `<mj-text font-size="20px" line-height="28px" font-weight="700" color="${INK}" padding-bottom="2px">${heading}</mj-text>` +
         `<mj-text font-size="13px" line-height="18px" color="${MUTED}" padding-top="0" padding-bottom="10px">${escapeText(c('carouselHint'))}</mj-text>` +
         `<mj-text font-size="14px" line-height="20px" color="${INK}" padding-top="0" padding-bottom="0">${row}</mj-text>` +

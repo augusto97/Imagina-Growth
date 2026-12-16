@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { EDITOR_TABS, EMAIL_DEVICES, deviceCommand, deviceFromName, droppedRecently, tabOnSelect, withBodyWidth, withHead } from './canvasUi';
+import { STYLE_LABELS, TRAIT_LABELS, withEditorSpanish } from './grapesEs';
 
 describe('tamaños del lienzo del correo', () => {
     it('el escritorio va a lo ancho y el celular a 375 px, por debajo del corte de columnas del MJML', () => {
@@ -82,5 +83,27 @@ describe('ancho del correo en el lienzo', () => {
         expect(withBodyWidth(own, '700px')).toBe(own);
         expect(withBodyWidth('<mjml><mj-body></mj-body></mjml>', '100%')).toBe('<mjml><mj-body></mj-body></mjml>');
         expect(withBodyWidth('<div>hola</div>', '600px')).toBe('<div>hola</div>');
+    });
+});
+
+describe('el editor en español', () => {
+    it('agrega lo que GrapesJS y grapesjs-mjml dejan en inglés sin perder lo que ya estaba traducido', () => {
+        const es = { styleManager: { sectors: { decorations: 'Decoraciones' }, properties: { display: 'Vista', 'background-url': 'Background url' } }, traitManager: { empty: 'Elige', traits: { labels: { href: 'Vínculo' } } } };
+        const merged = withEditorSpanish(es) as { styleManager: { sectors: object; properties: Record<string, string> }; traitManager: { empty: string; traits: { labels: Record<string, string> } } };
+        expect(merged.styleManager.sectors).toEqual({ decorations: 'Decoraciones' });
+        expect(merged.styleManager.properties.display).toBe('Vista');
+        expect(merged.styleManager.properties['background-url']).toBe('Imagen de fondo (enlace)');
+        expect(merged.styleManager.properties['padding-top-sub']).toBe('Arriba');
+        expect(merged.traitManager.empty).toBe('Elige');
+        expect(merged.traitManager.traits.labels.href).toBe('Enlace');
+        expect(merged.traitManager.traits.labels['full-width']).toBe('Ocupar todo el ancho');
+        expect(es.styleManager.properties['background-url']).toBe('Background url');
+    });
+
+    it('ninguna etiqueta queda en inglés ni vacía', () => {
+        for (const label of [...Object.values(STYLE_LABELS), ...Object.values(TRAIT_LABELS)]) {
+            expect(label.trim()).not.toBe('');
+            expect(label).not.toMatch(/\b(Top|Left|Right|Bottom|Width|Style|size|url|align)\b/);
+        }
     });
 });

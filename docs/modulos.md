@@ -547,6 +547,16 @@ cupo) la caja no aparece y el constructor funciona igual.
     cambian por su respaldo), color del texto, de lo secundario y de los enlaces, color y esquinas de los botones y
     «Usar mi marca». Solo cambia lo que tenía el valor de antes: un bloque con su propio color lo conserva. Cada
     cambio se deshace de una vez.
+  - **Bloques nuevos:** logo y menú, barra de aviso, portada con imagen de fondo, texto e imagen (en el celular la
+    imagen queda arriba), galería de fotos, video, dos botones, lista con viñetas, pasos (cómo funciona), cifras
+    destacadas y tabla. Un bloque nuevo toma el estilo del correo (texto, fondo, botones y esquinas), así no desentona.
+  - **Video:** al soltar el bloque se pega el enlace (YouTube, Vimeo u otro). Ningún correo reproduce video adentro
+    del mensaje, así que va la miniatura (la de YouTube sale sola) con el botón «▶ Ver el video» que abre el enlace.
+  - **Gmail y Outlook:** el correo se arma con MJML (tablas que leen todos los correos). Las cuadrículas de productos
+    llevan las tablas condicionales que solo lee Outlook, la portada con imagen de fondo sale con VML en Outlook de
+    escritorio y nada usa `float` ni `object-fit`. Lo que no se puede igualar: Outlook ignora las esquinas redondeadas
+    y las letras de Google Fonts, que salen con su respaldo.
+  - Los paneles «Estilo» y «Ajustes» quedan del todo en español.
 
 ---
 

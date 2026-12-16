@@ -145,6 +145,14 @@ describe('estilo del correo: cambiar', () => {
         expect(change({ button: '#1d4ed8' }).edits.nodes[0]?.attrs.color).toBe('#ffffff');
     });
 
+    it('el botón de contorno sigue el color nuevo en el texto y en el borde', () => {
+        const doc = snapshot();
+        doc.nodes.push({ tag: 'mj-button', attrs: { 'background-color': '#ffffff', color: '#111827', border: '2px solid #111827' } });
+        const from = readDocStyle(doc);
+        const edits = planDocStyle(doc, from, { ...from, button: '#1d4ed8' });
+        expect(edits.nodes.at(-1)).toEqual({ index: doc.nodes.length - 1, attrs: { color: '#1d4ed8', border: '2px solid #1d4ed8' } });
+    });
+
     it('el color de los enlaces va en una hoja de estilos que se reconoce al volver a abrir', () => {
         const { edits } = change({ link: '#059669' });
         expect(edits.link).toBe('#059669');

@@ -11,6 +11,8 @@
  * `EmailCanvas` saca la foto de GrapesJS y aplica el plan.
  */
 
+import { BASE_THEME, type BlockTheme } from './blocks';
+
 /** Un elemento del correo: su etiqueta MJML (`mj-text`, `mj-section`…) y sus atributos. */
 export interface DocNode {
     tag: string;
@@ -275,6 +277,11 @@ export function planDocStyle(doc: DocSnapshot, from: DocStyle, to: DocStyle): Do
             if (buttonChanged && sameColor(node.attrs['background-color'], from.button)) {
                 attrs['background-color'] = button;
                 attrs.color = readableOn(button);
+            } else if (buttonChanged && sameColor(node.attrs.color, from.button)) {
+                // El botón de contorno («Dos botones»): el texto y el borde van del color de los botones.
+                attrs.color = button;
+                const border = node.attrs.border;
+                if (border !== undefined) attrs.border = border.replace(/#[0-9a-fA-F]{3,6}\b/, button);
             }
             if (radiusChanged) attrs['border-radius'] = `${radius}px`;
             if (Object.keys(attrs).length > 0) touch(i, attrs);
@@ -300,4 +307,44 @@ export function linkStyle(color: string): string {
 export function linkColorOf(css: string): string | null {
     const m = LINK_STYLE_RE.exec(css);
     return m?.[1] ? normalizeColor(m[1]) : null;
+}
+
+/** Lo que toman los bloques nuevos del correo abierto: el color de los botones y el tema (0.63.0). */
+export interface BlockLook {
+    brand: string;
+    onBrand: string;
+    theme: BlockTheme;
+}
+
+/**
+ * El estilo con el que se arman los bloques que se sueltan: así uno nuevo no desentona con el resto del correo. Si
+ * el correo todavía no tiene botones, los botones nuevos van del color de la marca.
+ */
+export function blockLook(doc: DocSnapshot, style: DocStyle, brand: string): BlockLook {
+    const hasButtons = doc.nodes.some((n) => n.tag === 'mj-button') || isHexColor(normalizeColor(doc.defaults['mj-button']?.['background-color']));
+    const button = hasButtons ? style.button : isHexColor(normalizeColor(brand)) ? normalizeColor(brand) : style.button;
+    const plain = style.paper === BASE_THEME.paper && style.text === BASE_THEME.ink;
+    return {
+        brand: button,
+        onBrand: readableOn(button),
+        theme: {
+            ink: style.text,
+            muted: style.muted,
+            paper: style.paper,
+            line: plain ? BASE_THEME.line : mix(style.paper, style.text, 0.14),
+            soft: plain ? BASE_THEME.soft : mix(style.paper, style.text, 0.04),
+            radius: style.radius,
+        },
+    };
+}
+
+/** Mezcla dos colores #rrggbb (`t` = cuánto del segundo). */
+export function mix(a: string, b: string, t: number): string {
+    const pa = /^#([0-9a-f]{6})$/i.exec(normalizeColor(a))?.[1];
+    const pb = /^#([0-9a-f]{6})$/i.exec(normalizeColor(b))?.[1];
+    if (!pa || !pb) return normalizeColor(a);
+    const na = parseInt(pa, 16);
+    const nb = parseInt(pb, 16);
+    const channel = (shift: number) => Math.round(((na >> shift) & 255) * (1 - t) + ((nb >> shift) & 255) * t);
+    return `#${[16, 8, 0].map((s) => channel(s).toString(16).padStart(2, '0')).join('')}`;
 }
