@@ -4,6 +4,7 @@ import { Link } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { ErrorState } from '@/components/ui/misc';
+import { Progress } from '@/components/ui/progress';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { formatDate, formatNumber } from '@/lib/format';
@@ -82,6 +83,7 @@ function ChannelCard({ channel: c, total }: { channel: ConsentReachChannel; tota
                     <span className="igr:text-2xl igr:font-semibold igr:tabular-nums igr:text-foreground">{formatNumber(c.granted, locale)}</span>{' '}
                     {t('consent.reach.ofTotal', { pct, total: formatNumber(total, locale), count: total })}
                 </CardDescription>
+                <Progress value={c.pct / 100} tone="success" className="igr:mt-2" label={name} />
             </CardHeader>
             <CardContent className="igr:flex-1 igr:space-y-3 igr:text-support">
                 <p data-testid="reach-change">
@@ -104,11 +106,25 @@ function ChannelCard({ channel: c, total }: { channel: ConsentReachChannel; tota
                                     removed: c.weeks[i]?.revoked ?? 0,
                                 })}
                             >
-                                <span className="igr:w-1/2 igr:rounded-sm igr:bg-success/70" style={{ height: `${Math.max(b.granted, 4)}%` }} />
-                                <span className="igr:w-1/2 igr:rounded-sm igr:bg-destructive/50" style={{ height: `${Math.max(b.revoked, 4)}%` }} />
+                                {/* Una semana sin bajas no pinta una raya roja (0.61.0): solo lo que pasó tiene barra. */}
+                                <span className="igr:w-1/2 igr:rounded-t-sm igr:bg-success/70" style={{ height: `${b.granted > 0 ? Math.max(b.granted, 6) : 0}%` }} />
+                                <span className="igr:w-1/2 igr:rounded-t-sm igr:bg-destructive/60" style={{ height: `${b.revoked > 0 ? Math.max(b.revoked, 6) : 0}%` }} />
                             </div>
                         ))}
                     </div>
+                ) : null}
+                {moved ? (
+                    <p aria-hidden className="igr:-mt-1 igr:flex igr:gap-3 igr:text-caption igr:text-muted-foreground">
+                        <span className="igr:inline-flex igr:items-center igr:gap-1.5">
+                            <span className="igr:size-2 igr:rounded-sm igr:bg-success/70" />
+                            {t('consent.reach.legendAdded')}
+                        </span>
+                        <span className="igr:inline-flex igr:items-center igr:gap-1.5">
+                            <span className="igr:size-2 igr:rounded-sm igr:bg-destructive/60" />
+                            {t('consent.reach.legendRemoved')}
+                        </span>
+                        <span className="igr:ml-auto">{t('consent.reach.legendWeeks')}</span>
+                    </p>
                 ) : null}
                 {c.missing > 0 ? (
                     <p className="igr:text-muted-foreground">
