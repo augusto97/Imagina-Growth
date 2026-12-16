@@ -1,5 +1,100 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-16 — Versión 0.61.0: rediseño de los demás módulos
+
+Se instala con el botón de actualizar. Sin migraciones; el plugin y el contrato de eventos no cambian.
+
+La 0.59.0 rediseñó la agenda, el chat de la web y la bandeja. Esta versión hace lo mismo con todas las demás
+pantallas: ancho completo, vista previa fiel de lo que ve el cliente, cifras con su comparación, pantallas vacías
+con un ejemplo y el primer paso, y «No encontramos…» en lugar de «Algo salió mal» para un enlace viejo.
+
+- **Clientes y ventas (`docs/modulos.md` M03, M04, M11 y M18):**
+  - **Arreglado:** un grupo de clientes ya no se queda en «Calculando…». Si su primer cálculo no corrió, la app lo
+    vuelve a pedir, la pantalla se actualiza mientras calcula y la demo nace con sus grupos listos.
+  - Grupos de clientes: tabla con buscador y, al lado, el grupo elegido (cuántos son, a quiénes se les puede
+    escribir, cuánto han comprado). Sin grupos propios, ideas según el negocio con cuántas personas entrarían hoy.
+    El detalle muestra cómo creció en 30 días.
+  - Personas con columnas a elección; Importar con un ejemplo y una plantilla para descargar.
+  - Hoy: un plan del día con la lista a la izquierda y la persona con su mensaje a la derecha (también con las
+    flechas del teclado). Hoy en tu tienda dice cuántos hay en cada lista.
+  - Leads abre con el resumen (en proceso, quietos, ganados y perdidos, con su dinero); las fuentes `paid_social` y
+    `paid_search` ya se leen en español. Tableros empieza con una plantilla. Ventas que se quedaron dice por qué,
+    con el dinero de cada causa.
+- **Automatizaciones, comentarios y la prueba del agente (M09 y M11):**
+  - La lista muestra lo que generaron este mes frente al mismo tramo del mes pasado, filtros y, por fila, canales,
+    pasos y la curva de 30 días. La biblioteca trae un dibujo del recorrido de cada automatización.
+  - En el constructor, «Resultados» muestra «Paso a paso»: cuántos llegaron a cada paso y cuántos compraron.
+  - Comentarios muestra al lado las respuestas automáticas de cada cuenta. «Pruébalo en vivo» del agente suma «Qué
+    hizo el agente»: qué consultó, qué procedimiento siguió, si sus cifras tienen respaldo y cuánto tardó.
+  - **Arreglado:** «nueva automatización» desde un enlace ya no da «Algo salió mal»; el texto largo de un paso ya
+    no se sale de su caja.
+- **Campañas y plantillas (M08 y M10):**
+  - Editor de correo renovado: el correo centrado sobre fondo gris con su ancho real y los colores y la letra que
+    tendrá al enviarse (antes las secciones salían grises), sin contornos punteados (solo al pasar el mouse o al
+    seleccionar), barra con Escritorio/Celular en un marco de teléfono, deshacer, variables, código y pantalla
+    completa, y pestañas Bloques, Estilo, Ajustes y Capas. La cabecera y el asunto quedan en una línea cada uno.
+  - Lista de campañas con miniatura del mensaje, entregados, leídos, clics y lo que vendió, filtros y las cifras
+    del mes frente al mismo tramo del anterior. El reporte abre con el dinero y el embudo paso a paso.
+  - Asistente: lo elegido en cada paso a la vista; «¿Cuándo?» tiene al lado a quién va, el mensaje, cuándo saldría
+    y cómo le llega al cliente. En el celular la barra de pasos ya no corta los nombres.
+  - Calendario comercial con la clase de cada fecha y los festivos y domingos marcados como días sin marketing.
+  - Plantillas en cuadrícula con miniaturas reales (burbuja de WhatsApp o SMS, correo a escala); las de Meta como
+    tarjetas con su estado. El editor de SMS muestra cómo llega al teléfono.
+  - **Arreglado:** «Nueva campaña» abre su propia página (antes «Algo salió mal»); una campaña o plantilla que no
+    existe dice «No encontramos…»; los nombres de las fechas ya no se cortan.
+- **Resultados e inteligencia (M05 y M17):**
+  - Resultados abre con lo que generó la plataforma: la cifra del periodo, si subió o bajó, la gráfica día por día
+    por capa (chats, automatizaciones, campañas y lo demás) con el periodo anterior punteado y de dónde salió el
+    dinero. Debajo, las 3 recomendaciones con más dinero en juego.
+  - Inicio: «Vas $X por encima (o por debajo) del mes pasado a esta altura».
+  - Pregúntale a tus datos: respuestas al instante, sin IA, a las preguntas de siempre (cuánto vendí, por qué
+    canal, por los chats, por ciudad…), con tabla y gráfica.
+  - Predicciones: los clientes valiosos que están por irse y cuándo vuelven a comprar, cada lista con su
+    estrategia; antes del primer cálculo, un ejemplo y «Calcular ahora».
+  - Recomendaciones, informe semanal, Anuncios y conversiones, la encuesta y Contactos y formularios muestran un
+    ejemplo marcado «Ejemplo» en lugar de filas de ceros.
+  - **Arreglado:** el «próximo cálculo» de Predicciones ya no muestra una hora pasada; el valor futuro sin el
+    servicio de predicciones dice qué falta en vez de «$0»; las cifras de los motivos llevan separador de miles
+    («2.000 compradores») y la mejor hora sin datos dice «sin datos aún» en lugar de «— h».
+- **En tu web (M12, M16 y M18):**
+  - Un negocio de servicios ve su propia web en las vistas previas (inicio con «Nuestros servicios» y «Agendar»),
+    no la ficha de una camisa, y las reglas ya no le ofrecen carrito ni pago.
+  - Páginas de captura: los cinco objetivos con su miniatura en el color de la marca y un editor por partes
+    (Diseño, Textos, Formulario, Al enviar, Dirección) con la página real al lado, en computador o celular. El
+    enlace, el QR y Publicar quedan arriba.
+  - Cotizador: editor por partes (Preguntas, Precios, Contacto, Dónde) con la calculadora como la ve el cliente y
+    «Prueba con otras respuestas». Cotizaciones recibidas dice quién pidió qué y el rango, con filtro por
+    calculadora.
+  - Banners: galería de ideas y editor con la vista previa en la página o en Mi cuenta, con y sin sesión.
+  - Popups y formularios con el dibujo de dónde aparecen; QR, avisos de stock, leads de anuncios y recomendados con
+    ejemplos en lugar de ceros.
+  - **Arreglado:** el aviso de la vista previa de una página publicada ya no dice «cuando la publiques».
+- **Fidelizar y reputación (M13, M14 y M15):**
+  - Puntos: el asistente y cada pestaña muestran al lado «Mis recompensas» y la ficha del producto tal como las ve
+    el cliente. El resumen compara con los 30 días anteriores y dice cuánto más compra un miembro.
+  - Referidos: el periodo frente al anterior, el embudo del enlace a la recompensa y la vista previa del WhatsApp
+    y de la invitación después de comprar.
+  - Reseñas: el promedio con sus estrellas y las barras de 5 a 1 (cada barra abre las reseñas con esas estrellas),
+    tarjetas con Aprobar, Rechazar y Responder en una línea, NPS y CSAT con la comparación y la página que abre el
+    cliente, y Ajustes con la vista previa del widget y «Descartar».
+  - **Arreglado:** un afiliado que no existe dice «No encontramos este afiliado»; la recompensa se lee «tú ganas
+    un cupón de 10%»; en la clínica ya no sale la llave `templates.mock.businessAccount`.
+- **Estrategias y configuración (M01, M19, M20, M21 y M23):**
+  - Estrategias: cuántas hay prendidas, cuánto generaron este mes y una lista con el dinero de cada una; el detalle
+    va en dos columnas con los pasos y la vista previa.
+  - Conexiones pone arriba lo esencial con su estado y la acción exacta. Equipo muestra quién atiende ahora y su
+    equipo. Tu negocio tiene un índice al lado y la zona de peligro aparte.
+  - Consumo proyecta el mes contra el tope de la IA y el gasto por día ya no se redondea a dólares enteros. Plan y
+    facturación muestra los topes y el siguiente plan. El registro de actividad se agrupa por día.
+  - **Arreglado:** el registro ya no muestra «Valor: — → —»; la gráfica de Privacidad no pinta rayas rojas sin
+    bajas; los enlaces a `#horario` y `#marca` bajan a su sección; un sitio que no existe dice «No encontramos este
+    sitio».
+- API de la SPA (todo aditivo): `GET segments` vuelve a encolar el primer cálculo pendiente y la tendencia trae
+  `dates`; `GET flows` da `daily`, `previous`, `channels`, `steps` y la `shape` de la biblioteca; `GET|POST
+  ai/ask/quick`; `GET members` da `online` y `teams`; `GET loyalty/stats` da `period` y `revenue_split`; el reporte
+  de NPS da `previous`; `GET quotes/requests` da `calculator_id`; `GET campaigns` y `GET templates` dan lo de la lista
+  (miniaturas, a quién va y resultados).
+
 ## 2026-12-15 — Versión 0.60.0: Google Meet y Microsoft Teams en la agenda
 
 Se instala con el botón de actualizar. Trae una migración (`2027_06_25_600100_add_meeting_links_to_bookings`); el
