@@ -1,4 +1,4 @@
-import { Check, Download, ExternalLink, Gauge, Lock, RefreshCw, Sparkles } from 'lucide-react';
+import { Check, Download, ExternalLink, Gauge, Lock, Receipt, RefreshCw, Sparkles } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { IconTile } from '@/components/ui/icon-tile';
 import { Textarea } from '@/components/ui/input';
 import { ErrorState, PageHeader } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -17,7 +18,7 @@ import { cn } from '@/lib/cn';
 import { formatDate, formatDateTime, formatMoney, formatNumber, formatPeriod } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { type BillingOverview, type Invoice, type PlanInfo, invoicePdfUrl, useBilling, useRefreshUsage, useRequestPlan } from './api';
-import { LIMIT_ROWS, type LimitCell, billingBanner, comparablePlans, limitCell, planGridClass, planPrice, splitMeters, usagePending, visibleCounts } from './model';
+import { LIMIT_ROWS, type LimitCell, billingBanner, comparablePlans, limitCell, planGridClass, planHighlights, planPrice, splitMeters, usagePending, visibleCounts } from './model';
 import { ReturnCard } from './ReturnCard';
 import { formatMeterValue, UsageMeter } from './UsageMeter';
 
@@ -60,9 +61,12 @@ export function BillingPage() {
             {query.isError ? (
                 <ErrorState error={query.error} onRetry={() => void query.refetch()} />
             ) : query.isPending ? (
-                <div className="igr:grid igr:gap-3 igr:md:grid-cols-2">
-                    <Skeleton className="igr:h-40" />
-                    <Skeleton className="igr:h-40" />
+                <div aria-busy className="igr:grid igr:gap-6">
+                    <div className="igr:grid igr:gap-6 igr:xl:grid-cols-2">
+                        <Skeleton className="igr:h-64 igr:rounded-2xl" />
+                        <Skeleton className="igr:h-64 igr:rounded-xl igr:max-xl:hidden" />
+                    </div>
+                    <Skeleton className="igr:h-40 igr:rounded-xl" />
                 </div>
             ) : (
                 <Overview data={query.data} />
@@ -85,12 +89,17 @@ function Overview({ data }: { data: BillingOverview }) {
                 </Callout>
             ) : null}
 
-            <PlanCard data={data} />
-            {data.return ? <ReturnCard data={data.return} locale={locale} /> : null}
+            {/* Como Stripe: el plan y lo que te devolvió lado a lado, el uso contra el tope, los planes y las facturas. */}
+            <div className={cn('igr:grid igr:items-stretch igr:gap-6', data.return && 'igr:xl:grid-cols-2')}>
+                <PlanCard data={data} />
+                {data.return ? <ReturnCard data={data.return} locale={locale} /> : null}
+            </div>
             <UsageCard data={data} />
             <ComparePlans data={data} />
-            <ModulesCard data={data} />
-            {data.invoices !== null ? <InvoicesCard invoices={data.invoices} /> : null}
+            <div className={cn('igr:grid igr:items-start igr:gap-6', data.invoices !== null && 'igr:xl:grid-cols-[minmax(0,1fr)_22rem]')}>
+                {data.invoices !== null ? <InvoicesCard invoices={data.invoices} /> : null}
+                <ModulesCard data={data} />
+            </div>
         </div>
     );
 }
@@ -125,14 +134,18 @@ function UsageCard({ data }: { data: BillingOverview }) {
             </CardHeader>
             <CardContent className="igr:space-y-5">
                 {pending ? (
-                    <p className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-2 igr:gap-y-1 igr:text-support igr:text-muted-foreground">
-                        {t('billing.usage.pending')}
-                        <Button variant="link" size="sm" className="igr:h-auto igr:p-0" loading={refresh.isPending} onClick={update}>
+                    <div className="igr:flex igr:flex-col igr:items-start igr:gap-3 igr:rounded-lg igr:bg-muted/50 igr:p-4 igr:sm:flex-row igr:sm:items-center igr:sm:justify-between">
+                        <div className="igr:flex igr:items-center igr:gap-3">
+                            <IconTile icon={Gauge} tone="indigo" size="sm" />
+                            <p className="igr:text-support">{t('billing.usage.pending')}</p>
+                        </div>
+                        <Button variant="outline" size="sm" className="igr:shrink-0" loading={refresh.isPending} onClick={update}>
+                            <RefreshCw />
                             {t('billing.usage.pendingAction')}
                         </Button>
-                    </p>
+                    </div>
                 ) : limited.length > 0 ? (
-                    <div className="igr:grid igr:gap-x-8 igr:gap-y-5 igr:md:grid-cols-2">
+                    <div className="igr:grid igr:gap-x-8 igr:gap-y-5 igr:md:grid-cols-2 igr:2xl:grid-cols-3">
                         {limited.map((m) => (
                             <UsageMeter key={m.metric} meter={m} locale={locale} />
                         ))}
@@ -143,11 +156,11 @@ function UsageCard({ data }: { data: BillingOverview }) {
                 {!pending && shown.length > 0 ? (
                     <div>
                         <p className="igr:mb-2 igr:text-support igr:font-medium">{t('billing.usage.counts')}</p>
-                        <dl className="igr:grid igr:grid-cols-2 igr:gap-x-6 igr:gap-y-2 igr:sm:grid-cols-3">
+                        <dl className="igr:grid igr:grid-cols-2 igr:gap-2 igr:sm:grid-cols-3 igr:xl:grid-cols-6">
                             {shown.map((m) => (
-                                <div key={m.metric} className="igr:flex igr:items-baseline igr:justify-between igr:gap-2 igr:text-support">
-                                    <dt className="igr:truncate igr:text-muted-foreground">{t(`billing.metric.${m.metric}`)}</dt>
-                                    <dd className="igr:font-semibold igr:tabular-nums">{formatMeterValue(m.metric, m.value, locale)}</dd>
+                                <div key={m.metric} className="igr:rounded-lg igr:bg-muted/50 igr:px-3.5 igr:py-3">
+                                    <dt className="igr:truncate igr:text-caption igr:text-muted-foreground">{t(`billing.metric.${m.metric}`)}</dt>
+                                    <dd className="igr:mt-0.5 igr:text-body igr:font-semibold igr:tabular-nums">{formatMeterValue(m.metric, m.value, locale)}</dd>
                                 </div>
                             ))}
                         </dl>
@@ -175,61 +188,71 @@ function PlanCard({ data }: { data: BillingOverview }) {
     const next = nextPlan(data);
     const enabled = data.modules.filter((m) => m.enabled).length;
     const gained = next ? data.modules.filter((m) => !m.enabled && next.modules.includes(m.key)) : [];
+    const limitText = (c: LimitCell): string =>
+        c.kind === 'unlimited'
+            ? t('billing.compare.unlimited')
+            : c.kind === 'notIncluded'
+              ? t('billing.compare.notIncluded')
+              : c.kind === 'platform'
+                ? '—'
+                : c.kind === 'money'
+                  ? formatMoney(c.value, 'USD', workspace.locale)
+                  : formatNumber(c.value, workspace.locale);
 
     return (
-        <section className="igr:overflow-hidden igr:rounded-2xl igr:border igr:border-primary/15 igr:hero-surface igr:shadow-sm">
-            <div className="igr:grid igr:gap-6 igr:p-5 igr:sm:p-7 igr:lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-                <div className="igr:min-w-0">
-                    <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2">
-                        <p className="igr:text-caption igr:font-semibold igr:tracking-wide igr:text-brand-soft-foreground igr:uppercase">{t('billing.plan.current')}</p>
-                        <Badge variant={status === 'suspended' ? 'destructive' : status === 'grace' ? 'warning' : status === 'trial' ? 'secondary' : 'success'}>{t(`billing.status.${status}`)}</Badge>
-                    </div>
-                    <h2 className="igr:mt-1 igr:text-[22px] igr:leading-7 igr:font-semibold igr:tracking-tight">{plan ? plan.name : t('billing.plan.none')}</h2>
-                    {plan && price ? (
-                        <>
-                            <p className="igr:mt-2">
-                                <span className="igr:text-hero igr:font-semibold igr:tabular-nums">{formatMoney(price.amount, price.currency, workspace.locale)}</span>
-                                <span className="igr:text-muted-foreground"> {t('billing.plan.perMonth')}</span>
-                            </p>
-                            <p className="igr:mt-1 igr:text-support igr:text-muted-foreground">
-                                {plan.included > 0 ? t(`billing.plan.included_${plan.metric}`, { count: plan.included, n: formatNumber(plan.included, workspace.locale) }) : t(`billing.plan.unlimited_${plan.metric}`)}
-                                {' · '}
-                                {t('billing.page.modulesCount', { on: enabled, total: data.modules.length })}
-                            </p>
-                            {data.plan_source === 'default' ? <p className="igr:mt-2 igr:text-support igr:text-muted-foreground">{t('billing.plan.defaultHelp')}</p> : null}
-                        </>
-                    ) : (
-                        <p className="igr:mt-2 igr:text-support igr:text-muted-foreground">{t('billing.plan.noneHelp')}</p>
-                    )}
-                    {data.pending_request ? (
-                        <p className="igr:mt-3 igr:rounded-lg igr:bg-card/80 igr:px-3 igr:py-2 igr:text-support">
-                            {t('billing.compare.pending', { plan: data.plans.find((p) => p.id === data.pending_request?.to_plan)?.name ?? data.pending_request.to_plan })}
-                        </p>
-                    ) : null}
+        <section className="igr:flex igr:flex-col igr:overflow-hidden igr:rounded-2xl igr:border igr:border-primary/15 igr:hero-surface igr:shadow-sm">
+            <div className="igr:flex-1 igr:p-5 igr:sm:p-7">
+                <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2">
+                    <p className="igr:text-caption igr:font-semibold igr:tracking-wide igr:text-brand-soft-foreground igr:uppercase">{t('billing.plan.current')}</p>
+                    <Badge variant={status === 'suspended' ? 'destructive' : status === 'grace' ? 'warning' : status === 'trial' ? 'secondary' : 'success'}>{t(`billing.status.${status}`)}</Badge>
                 </div>
-                {next && gained.length > 0 ? (
-                    <div className="igr:border-t igr:border-primary/15 igr:pt-5 igr:lg:border-t-0 igr:lg:border-l igr:lg:pt-0 igr:lg:pl-6">
+                <h2 className="igr:mt-1 igr:text-[22px] igr:leading-7 igr:font-semibold igr:tracking-tight">{plan ? plan.name : t('billing.plan.none')}</h2>
+                {plan && price ? (
+                    <>
+                        <p className="igr:mt-2">
+                            <span className="igr:text-hero igr:font-semibold igr:tabular-nums">{formatMoney(price.amount, price.currency, workspace.locale)}</span>
+                            <span className="igr:text-muted-foreground"> {t('billing.plan.perMonth')}</span>
+                        </p>
+                        <ul className="igr:mt-3 igr:flex igr:flex-wrap igr:gap-2 igr:text-caption">
+                            <li className="igr:rounded-full igr:bg-card/80 igr:px-2.5 igr:py-1 igr:font-medium igr:ring-1 igr:ring-border/70">
+                                {plan.included > 0 ? t(`billing.plan.included_${plan.metric}`, { count: plan.included, n: formatNumber(plan.included, workspace.locale) }) : t(`billing.plan.unlimited_${plan.metric}`)}
+                            </li>
+                            <li className="igr:rounded-full igr:bg-card/80 igr:px-2.5 igr:py-1 igr:font-medium igr:ring-1 igr:ring-border/70">{t('billing.page.modulesCount', { on: enabled, total: data.modules.length })}</li>
+                        </ul>
+                        {data.plan_source === 'default' ? <p className="igr:mt-3 igr:text-support igr:text-muted-foreground">{t('billing.plan.defaultHelp')}</p> : null}
+                        {/* Los topes del plan, para saber qué incluye sin abrir la comparación. */}
+                        <dl className="igr:mt-5 igr:grid igr:grid-cols-2 igr:gap-2">
+                            {LIMIT_ROWS.map((row) => (
+                                <div key={row} className="igr:rounded-lg igr:bg-card/80 igr:px-3 igr:py-2.5 igr:ring-1 igr:ring-border/60">
+                                    <dt className="igr:text-caption igr:text-muted-foreground">{t(`billing.limit.${row}`)}</dt>
+                                    <dd className="igr:mt-0.5 igr:text-support igr:font-semibold igr:tabular-nums">{limitText(limitCell(row, plan.limits[row]))}</dd>
+                                </div>
+                            ))}
+                        </dl>
+                    </>
+                ) : (
+                    <p className="igr:mt-2 igr:text-support igr:text-muted-foreground">{t('billing.plan.noneHelp')}</p>
+                )}
+                {data.pending_request ? (
+                    <p className="igr:mt-3 igr:rounded-lg igr:bg-card/80 igr:px-3 igr:py-2 igr:text-support">
+                        {t('billing.compare.pending', { plan: data.plans.find((p) => p.id === data.pending_request?.to_plan)?.name ?? data.pending_request.to_plan })}
+                    </p>
+                ) : null}
+            </div>
+            {next && gained.length > 0 ? (
+                <div className="igr:flex igr:flex-col igr:gap-3 igr:border-t igr:border-primary/15 igr:bg-card/50 igr:px-5 igr:py-4 igr:sm:flex-row igr:sm:items-center igr:sm:justify-between igr:sm:px-7">
+                    <div className="igr:min-w-0">
                         <p className="igr:flex igr:items-center igr:gap-1.5 igr:text-support igr:font-semibold">
                             <Sparkles aria-hidden className="igr:size-4 igr:text-primary" />
                             {t('billing.page.nextTitle', { plan: next.name })}
                         </p>
-                        <p className="igr:mt-1 igr:text-support igr:text-muted-foreground">
-                            {next.included > 0 ? t(`billing.plan.included_${next.metric}`, { count: next.included, n: formatNumber(next.included, workspace.locale) }) : t(`billing.plan.unlimited_${next.metric}`)}
-                        </p>
-                        <ul className="igr:mt-3 igr:space-y-1 igr:text-support">
-                            {gained.slice(0, 4).map((m) => (
-                                <li key={m.key} className="igr:flex igr:gap-2">
-                                    <Check aria-hidden className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-success" />
-                                    {t(`billing.module.${m.key}`)}
-                                </li>
-                            ))}
-                        </ul>
-                        <Button asChild className="igr:mt-4" variant="brand">
-                            <a href="#planes">{t('billing.page.upgrade')}</a>
-                        </Button>
+                        <p className="igr:mt-0.5 igr:truncate igr:text-caption igr:text-muted-foreground">{gained.slice(0, 3).map((m) => t(`billing.module.${m.key}`)).join(' · ')}</p>
                     </div>
-                ) : null}
-            </div>
+                    <Button asChild variant="brand" size="sm" className="igr:shrink-0">
+                        <a href="#planes">{t('billing.page.upgrade')}</a>
+                    </Button>
+                </div>
+            ) : null}
         </section>
     );
 }
@@ -238,14 +261,14 @@ function ModulesCard({ data }: { data: BillingOverview }) {
     const { t } = useTranslation();
     return (
         <Card>
-            <CardHeader>
-                <CardTitle>{t('billing.modules.title')}</CardTitle>
+            <CardHeader className="igr:pb-3">
+                <CardTitle className="igr:text-body">{t('billing.modules.title')}</CardTitle>
                 <CardDescription>{t('billing.modules.description')}</CardDescription>
             </CardHeader>
             <CardContent>
-                <ul className="igr:grid igr:gap-x-6 igr:gap-y-2 igr:sm:grid-cols-2 igr:lg:grid-cols-3">
-                    {data.modules.map((m) => (
-                        <li key={m.key} className="igr:flex igr:items-center igr:gap-2 igr:text-sm">
+                <ul className={cn('igr:grid igr:gap-x-6 igr:gap-y-2', data.invoices === null ? 'igr:sm:grid-cols-2 igr:lg:grid-cols-3' : 'igr:sm:grid-cols-2 igr:xl:grid-cols-1')}>
+                    {[...data.modules].sort((a, b) => Number(b.enabled) - Number(a.enabled)).map((m) => (
+                        <li key={m.key} className="igr:flex igr:items-center igr:gap-2 igr:text-support">
                             {m.enabled ? <Check aria-hidden className="igr:size-4 igr:text-success" /> : <Lock aria-hidden className="igr:size-4 igr:text-muted-foreground" />}
                             <span className={m.enabled ? '' : 'igr:text-muted-foreground'}>{t(`billing.module.${m.key}`)}</span>
                             <span className="igr:sr-only">{m.enabled ? t('billing.modules.active') : t('billing.modules.inactive')}</span>
@@ -267,10 +290,15 @@ function InvoicesCard({ invoices }: { invoices: Invoice[] }) {
         <Card>
             <CardHeader>
                 <CardTitle>{t('billing.invoices.title')}</CardTitle>
+                <CardDescription>{t('billing.invoices.description')}</CardDescription>
             </CardHeader>
             <CardContent>
                 {invoices.length === 0 ? (
-                    <p className="igr:text-support igr:text-muted-foreground">{t('billing.invoices.empty')}</p>
+                    <div className="igr:flex igr:flex-col igr:items-center igr:gap-2 igr:rounded-lg igr:bg-muted/50 igr:px-4 igr:py-8 igr:text-center">
+                        <IconTile icon={Receipt} tone="slate" />
+                        <p className="igr:text-support igr:font-medium">{t('billing.invoices.empty')}</p>
+                        <p className="igr:max-w-sm igr:text-caption igr:text-muted-foreground">{t('billing.invoices.emptyHelp')}</p>
+                    </div>
                 ) : (
                     <Table>
                         <THead>
@@ -330,6 +358,7 @@ function ComparePlans({ data }: { data: BillingOverview }) {
     const { workspace } = useWorkspace();
     const [target, setTarget] = useState<PlanInfo | null>(null);
     const plans = comparablePlans(data.plans, data.plan);
+    const highlights = new Map(planHighlights(plans).map((h) => [h.id, h]));
     if (plans.length === 0) return null;
     const n = (v: number) => formatNumber(v, workspace.locale);
     const cell = (c: LimitCell): string => {
@@ -361,7 +390,7 @@ function ComparePlans({ data }: { data: BillingOverview }) {
                     const current = data.plan?.id === p.id;
                     const requested = data.pending_request?.to_plan === p.id;
                     return (
-                        <Card key={p.id} className={cn('igr:flex igr:flex-col igr:p-4', current && 'igr:border-primary igr:ring-1 igr:ring-primary/30')}>
+                        <Card key={p.id} className={cn('igr:flex igr:flex-col igr:p-5', current && 'igr:border-primary igr:bg-brand-soft/30 igr:ring-1 igr:ring-primary/30')}>
                             <div className="igr:flex igr:items-center igr:justify-between igr:gap-2">
                                 <h3 className="igr:text-[15px] igr:font-semibold">{p.name}</h3>
                                 {current ? <Badge variant="brand">{t('billing.compare.current')}</Badge> : null}
@@ -373,7 +402,22 @@ function ComparePlans({ data }: { data: BillingOverview }) {
                             <p className="igr:mt-1 igr:text-support igr:text-muted-foreground">
                                 {p.included > 0 ? t(`billing.plan.included_${p.metric}`, { count: p.included, n: n(p.included) }) : t(`billing.plan.unlimited_${p.metric}`)}
                             </p>
-                            <p className="igr:mt-3 igr:flex-1 igr:text-support">{t('billing.page.planModules', { count: p.modules.length })}</p>
+                            <div className="igr:mt-4 igr:flex-1 igr:border-t igr:pt-3">
+                                <p className="igr:text-caption igr:font-medium igr:text-muted-foreground">
+                                    {highlights.get(p.id)?.previous ? t('billing.page.allOf', { plan: highlights.get(p.id)?.previous }) : t('billing.page.planModules', { count: p.modules.length })}
+                                </p>
+                                <ul className="igr:mt-2 igr:space-y-1.5 igr:text-support">
+                                    {(highlights.get(p.id)?.added ?? []).slice(0, 4).map((key) => (
+                                        <li key={key} className="igr:flex igr:gap-2">
+                                            <Check aria-hidden className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-success" />
+                                            {t(`billing.module.${key}`)}
+                                        </li>
+                                    ))}
+                                    {(highlights.get(p.id)?.added.length ?? 0) > 4 ? (
+                                        <li className="igr:pl-6 igr:text-caption igr:text-muted-foreground">{t('billing.page.andMore', { count: (highlights.get(p.id)?.added.length ?? 0) - 4 })}</li>
+                                    ) : null}
+                                </ul>
+                            </div>
                             {data.can_manage_billing && !current ? (
                                 <Button className="igr:mt-4" size="sm" variant={requested ? 'secondary' : 'outline'} disabled={requested} onClick={() => setTarget(p)}>
                                     {requested ? t('billing.compare.requested') : t('billing.compare.request')}

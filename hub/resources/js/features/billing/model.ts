@@ -142,3 +142,14 @@ export function planGridClass(count: number): string {
     if (count === 4) return 'igr:@xl:grid-cols-2 igr:@4xl:grid-cols-4';
     return count === 3 ? 'igr:@2xl:grid-cols-3' : 'igr:@xl:grid-cols-2';
 }
+
+/**
+ * Lo que suma cada plan frente al anterior de la lista (0.61.0, como las tarjetas de precios de Stripe): «Todo lo de
+ * Inicio, más:» y sus funciones nuevas. El primero no tiene anterior y muestra las suyas.
+ */
+export function planHighlights(plans: PlanInfo[]): { id: string; previous: string | null; added: string[] }[] {
+    return plans.map((p, i) => {
+        const prev = i > 0 ? plans[i - 1] : undefined;
+        return { id: p.id, previous: prev?.name ?? null, added: prev === undefined ? [...p.modules] : p.modules.filter((m) => !prev.modules.includes(m)) };
+    });
+}
