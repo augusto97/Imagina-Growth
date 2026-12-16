@@ -25,6 +25,10 @@ use App\Domain\Workspaces\Models\Workspace;
  *
  * Desde la 0.33.0 (R9) la serie va con la del periodo de comparación (`previous_series`) y los días en que se prendió
  * una estrategia o salió una campaña (`markers`), de `TrendContext`.
+ *
+ * Desde la 0.61.0 el dinero generado también va por día, semana o mes y por capa (`generated_series`: los chats, las
+ * automatizaciones, las campañas y lo demás, `MoneyGenerated::series`), con el total del periodo de comparación alineado
+ * por posición (`generated_previous`, null sin comparación): la gráfica principal de Resultados.
  */
 final class SummaryDashboard extends Dashboard
 {
@@ -66,9 +70,31 @@ final class SummaryDashboard extends Dashboard
                 'previous' => $before === null ? null : ['total' => $previous, 'orders' => $before['orders'], 'share_pct' => $before['share_pct']],
                 'change_pct' => $previous !== null && $previous > 0 ? round(($total - $previous) / $previous * 100, 1) : null,
             ],
+            'generated_series' => self::floats($this->money->series($workspace, $period->from, $period->to, $period->granularity, $period->timezone, $period->buckets())),
+            'generated_previous' => $compare === null ? null : array_map(
+                fn (array $row) => ['date' => $row['date'], 'total' => (float) $row['total']],
+                $this->money->series($workspace, $compare->from, $compare->to, $compare->granularity, $compare->timezone, $compare->buckets()),
+            ),
             'by_strategy' => $this->byStrategy($ctx, $period),
             'by_channel' => $this->byChannel($workspace, $period),
         ];
+    }
+
+    /**
+     * @param  list<array{date: string, total: string, orders: int, chats: string, flows: string, campaigns: string, other: string}>  $rows
+     * @return list<array{date: string, total: float, orders: int, chats: float, flows: float, campaigns: float, other: float}>
+     */
+    private static function floats(array $rows): array
+    {
+        return array_map(fn (array $row) => [
+            'date' => $row['date'],
+            'total' => (float) $row['total'],
+            'orders' => $row['orders'],
+            'chats' => (float) $row['chats'],
+            'flows' => (float) $row['flows'],
+            'campaigns' => (float) $row['campaigns'],
+            'other' => (float) $row['other'],
+        ], $rows);
     }
 
     /**

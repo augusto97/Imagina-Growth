@@ -8,6 +8,7 @@ use App\Domain\Contacts\Http\ContactAccess;
 use App\Domain\Intelligence\Ai\Contracts\AiGateway;
 use App\Domain\Intelligence\Ai\Features\Analyst\WeeklyAnalyst;
 use App\Domain\Intelligence\Ai\Features\AskData\AskYourData;
+use App\Domain\Intelligence\Ai\Features\AskData\QuickQuestions;
 use App\Domain\Intelligence\Ai\Features\AskData\SegmentFromQuery;
 use App\Domain\Intelligence\Ai\Features\Assistant\AiAssistant;
 use App\Domain\Intelligence\Ai\Features\Assistant\AssistantContext;
@@ -33,6 +34,7 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Throwable;
 
 /**
@@ -137,6 +139,33 @@ final class AiController
         }
 
         return response()->json(self::presentAsk($ask->handle($ws, $user, (string) $data['question'])), 201);
+    }
+
+    /** GET ai/ask/quick — las preguntas rápidas del negocio (0.61.0): se responden sin IA. */
+    public function quickQuestions(): JsonResponse
+    {
+        Gate::authorize('ws.useAi');
+
+        return response()->json(['data' => QuickQuestions::for($this->current->get())]);
+    }
+
+    /** POST ai/ask/quick {key} — responde una pregunta rápida con los datos, sin IA, y la deja en el historial. */
+    public function quick(Request $request, AskYourData $ask): JsonResponse
+    {
+        Gate::authorize('ws.useAi');
+        $data = $request->validate(['key' => ['required', 'string', Rule::in(array_keys(QuickQuestions::ALL))]]);
+        $ws = $this->current->get();
+        /** @var User $user */
+        $user = $request->user();
+        if (! RateLimiter::attempt('ai-quick:'.$ws->id.':'.$user->id, 60, fn () => true, 3600)) {
+            abort(429, __('Hiciste muchas preguntas en la última hora. Intenta más tarde.'));
+        }
+        $record = $ask->quick($ws, $user, (string) $data['key']);
+        if ($record === null) {
+            throw ValidationException::withMessages(['key' => __('Esa pregunta no aplica a tu negocio.')]);
+        }
+
+        return response()->json(self::presentAsk($record), 201);
     }
 
     /**

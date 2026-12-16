@@ -91,6 +91,27 @@ final class AskYourData
     }
 
     /**
+     * Una pregunta rápida (0.61.0, `QuickQuestions`): la consulta ya armada corre sin IA y la respuesta es la plantilla
+     * con los totales; queda en el historial como cualquier pregunta (se puede fijar o guardar como grupo). Null si la
+     * clave no es de este negocio.
+     */
+    public function quick(Workspace $workspace, ?User $user, string $key): ?AskDataQuery
+    {
+        $input = QuickQuestions::input($workspace, $key);
+        if ($input === null) {
+            return null;
+        }
+
+        return $this->current->run($workspace, function () use ($workspace, $user, $key, $input): AskDataQuery {
+            $tool = new MetricQueryTool($workspace, $this->runner);
+            $tool->run($input);
+            $record = new AskDataQuery(['workspace_id' => $workspace->id, 'user_id' => $user?->id, 'question' => QuickQuestions::question($key)]);
+
+            return $this->save($record, 'answered', self::templateFor($workspace, $tool), $tool, null, ['quick' => $key, 'fallback_reason' => 'quick']);
+        });
+    }
+
+    /**
      * Vuelve a correr una consulta guardada, sin IA (cifras al día).
      *
      * @return array<string, mixed>

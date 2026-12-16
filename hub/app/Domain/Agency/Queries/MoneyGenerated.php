@@ -359,6 +359,48 @@ final class MoneyGenerated
         return ['total' => $total, 'orders' => $count, 'parts' => $parts, 'other_modules' => $modules];
     }
 
+    /** Las capas de la gráfica del dinero generado (0.61.0): los chats juntos (la IA, el equipo y los leads), las automatizaciones, las campañas y lo demás. */
+    public const SERIES_PARTS = ['chats', 'flows', 'campaigns', 'other'];
+
+    /**
+     * El dinero generado partido por periodo y por capa (0.61.0, Resultados): una fila por cada clave de `$buckets`
+     * (`Period::buckets()`: el día, el lunes de la semana o el primer día del mes, en la zona `$timezone`) con el total,
+     * las ventas y lo de cada capa de `SERIES_PARTS`. Misma regla que `forWorkspace` y `parts` (cada venta una sola vez y
+     * solo las que explica un módulo): la suma de las filas es el total del periodo y la de las capas, el de cada fila.
+     *
+     * @param  list<string>  $buckets
+     * @return list<array{date: string, total: string, orders: int, chats: string, flows: string, campaigns: string, other: string}>
+     */
+    public function series(Workspace $workspace, CarbonImmutable $from, CarbonImmutable $to, string $granularity, string $timezone, array $buckets): array
+    {
+        $rows = [];
+        foreach ($buckets as $bucket) {
+            $rows[$bucket] = ['date' => $bucket, 'total' => '0.00', 'orders' => 0, 'chats' => '0.00', 'flows' => '0.00', 'campaigns' => '0.00', 'other' => '0.00'];
+        }
+        $tz = in_array($timezone, timezone_identifiers_list(), true) ? $timezone : 'UTC';
+        foreach ($this->sales($workspace, $from, $to) as $sale) {
+            $part = self::partOf($sale['module'], $sale['conversation']);
+            if ($part === null || $sale['at'] === null) {
+                continue;
+            }
+            $local = CarbonImmutable::parse($sale['at'])->setTimezone($tz);
+            $key = match ($granularity) {
+                'week' => $local->startOfWeek(CarbonImmutable::MONDAY)->toDateString(),
+                'month' => $local->startOfMonth()->toDateString(),
+                default => $local->toDateString(),
+            };
+            if (! isset($rows[$key])) {
+                continue;
+            }
+            $layer = in_array($part, ['flows', 'campaigns', 'other'], true) ? $part : 'chats';
+            $rows[$key]['total'] = Decimal::add($rows[$key]['total'], $sale['amount']);
+            $rows[$key]['orders']++;
+            $rows[$key][$layer] = Decimal::add($rows[$key][$layer], $sale['amount']);
+        }
+
+        return array_values($rows);
+    }
+
     /** La parte de `parts()` de una venta: la del chat si salió de uno, si no la de su módulo (null si ninguno la explica). */
     public static function partOf(?string $module, ?string $conversation): ?string
     {
