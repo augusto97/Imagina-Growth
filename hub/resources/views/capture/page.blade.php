@@ -19,7 +19,7 @@
                     <span>{{ $business }}</span>
                 @endif
             </header>
-            @if ($preview)<p class="notice" role="status">{{ __('Vista previa: así se verá la página cuando la publiques. Los envíos de esta vista no se guardan.') }}</p>@endif
+            @if ($preview)<p class="notice" role="status">{{ __('Vista previa: así se verá la página. Los envíos de esta vista no se guardan.') }}</p>@endif
             <div class="hero-in">
                 <div class="lead">
                     @if ($eyebrow !== '')<span class="eyebrow">{{ $eyebrow }}</span>@endif

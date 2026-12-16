@@ -10,7 +10,7 @@
             @endif
         </header>
         <main style="max-width:560px;margin:12px auto 0">
-            @if ($preview ?? false)<p class="notice" role="status">{{ __('Vista previa: así se verá la página cuando la publiques. Los envíos de esta vista no se guardan.') }}</p>@endif
+            @if ($preview ?? false)<p class="notice" role="status">{{ __('Vista previa: así se verá la página. Los envíos de esta vista no se guardan.') }}</p>@endif
             <div class="card done" role="status">
                 <div class="mark" aria-hidden="true"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></div>
                 <h1>{{ $title }}</h1>
