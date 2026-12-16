@@ -20,7 +20,7 @@ import { cn } from '@/lib/cn';
 import { formatMoney, formatNumber, formatPercent } from '@/lib/format';
 import { SectionStrategies } from '@/features/strategies/SectionStrategies';
 import type { StrategySection } from '@/features/strategies/types';
-import { isSummarySection, nextParams, useSectionSummary, type SectionFigure, type SectionNext } from './api';
+import { isSummarySection, itemStatus, nextParams, useSectionSummary, type ItemStatus, type SectionFigure, type SectionNext } from './api';
 
 /*
  * Página de entrada de una sección (rediseño v2 §3): qué es la sección en una línea, lo que importa con cifras
@@ -86,7 +86,7 @@ export function figureKey(section: string, key: string): string {
     return key === 'money' ? `sectionEntry.figures.money.${section}` : `sectionEntry.figures.${key}`;
 }
 
-function ItemCard({ item, base, lock, quiet, ctx }: { item: NavItem; base: string; lock: NavLock | null; quiet: boolean; ctx: NavContext }) {
+function ItemCard({ item, base, lock, quiet, ctx, status }: { item: NavItem; base: string; lock: NavLock | null; quiet: boolean; ctx: NavContext; status: ItemStatus | null }) {
     const { t } = useTranslation();
     const intent = useIntentPrefetch();
     return (
@@ -116,6 +116,13 @@ function ItemCard({ item, base, lock, quiet, ctx }: { item: NavItem; base: strin
                 </div>
                 {/* El texto sigue el tipo de negocio: una clínica no lee «en tu tienda» (0.59.0). */}
                 <p className="igr:mt-1 igr:text-support igr:text-muted-foreground">{itemPurpose(t, item.key, ctx)}</p>
+                {/* 0.61.0: cómo está, en una línea (conectado, cuántos son, el pago al día). */}
+                {status !== null && !lock ? (
+                    <p className={cn('igr:mt-2 igr:flex igr:items-center igr:gap-1.5 igr:text-caption igr:font-medium', status.tone === 'ok' ? 'igr:text-success' : status.tone === 'warning' ? 'igr:text-warning' : 'igr:text-muted-foreground')}>
+                        <span aria-hidden className={cn('igr:size-1.5 igr:rounded-full', status.tone === 'ok' ? 'igr:bg-success' : status.tone === 'warning' ? 'igr:bg-warning' : 'igr:bg-muted-foreground/50')} />
+                        {status.count === undefined ? t(`sectionEntry.status.${status.text}`) : t(`sectionEntry.status.${status.text}`, { count: status.count })}
+                    </p>
+                ) : null}
                 {lock && !quiet ? (
                     <Badge variant={lock.kind === 'plan' ? 'brand' : 'outline'} className="igr:mt-2">
                         {lock.kind === 'plan' && lock.plan ? t('ui.locked.inPlan', { plan: lock.plan }) : t(lockLabelKey(lock))}
@@ -250,7 +257,7 @@ export function SectionHomePage() {
             <div className="igr:grid igr:gap-3 igr:sm:grid-cols-2 igr:xl:grid-cols-3">
                 {section.items.map((item) => (
                     // Si toda la sección espera lo mismo, el aviso de arriba lo explica: las tarjetas solo llevan el candado.
-                    <ItemCard key={item.key} item={item} base={base} lock={itemLock(item, nav)} quiet={lock !== null} ctx={nav} />
+                    <ItemCard key={item.key} item={item} base={base} lock={itemLock(item, nav)} quiet={lock !== null} ctx={nav} status={key === 'settings' ? itemStatus(item.key, workspace, figures) : null} />
                 ))}
             </div>
         </>
