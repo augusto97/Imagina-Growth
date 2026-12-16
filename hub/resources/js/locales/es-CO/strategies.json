@@ -11,12 +11,13 @@
             "generatedHelp": "Ventas o valor ganado que llegaron gracias a una estrategia prendida este mes (cada venta cuenta una sola vez).",
             "generatedHint": "Lo que trajeron tus estrategias",
             "ready": "Listas para prender",
-            "readyHint": "Con un clic quedan funcionando",
             "forYou": "Recomendadas para ti",
             "forYouHint": "Las que más le sirven a {{vertical}}, en orden.",
             "all": "Todas las estrategias",
             "allHint": "Por lo que quieres lograr. Abre una para ver cómo funciona y qué necesita.",
-            "vsPrevious": "frente al mismo tramo del mes anterior"
+            "vsPrevious": "frente al mismo tramo del mes anterior",
+            "working": "trabajando",
+            "oneClick": "con un clic"
         },
         "yours": {
             "title": "Tus estrategias",
@@ -26,7 +27,10 @@
             "ordersTitle": "Pedidos de «{{name}}»",
             "sales_one": "Ver la venta",
             "sales_other": "Ver las {{count}} ventas",
-            "salesTitle": "Ventas de «{{name}}»"
+            "salesTitle": "Ventas de «{{name}}»",
+            "colStrategy": "Estrategia",
+            "colMonth": "Este mes",
+            "colChange": "Cambio"
         },
         "verticals": {
             "store": "una tienda online",
@@ -149,7 +153,12 @@
             "adjust": "Ajustar",
             "pause": "Pausar",
             "resume": "Reanudar",
-            "activate": "Prender"
+            "activate": "Prender",
+            "needsDone": "{{done}} de {{total}} listo",
+            "previewAside": "Lo que verá tu cliente",
+            "notFoundTitle": "No encontramos esta estrategia",
+            "notFoundBody": "El enlace puede estar mal escrito o la estrategia ya no existe. Mira todas las que puedes prender.",
+            "notFoundAction": "Ver todas las estrategias"
         },
         "parts": {
             "on": "Prendido",
@@ -630,6 +639,16 @@
             "waitingTitle": "Esperando que Meta apruebe los mensajes",
             "waitingBody": "Enviamos a Meta los mensajes de WhatsApp de esta estrategia. Suele tardar de unos minutos a un día; cuando los apruebe, empieza sola. Si rechaza alguno, te avisamos aquí con el motivo.",
             "successTitle": "«{{name}}» queda lista cuando Meta apruebe los mensajes"
+        },
+        "start": {
+            "kicker": "Empieza por esta",
+            "action": "Ver cómo funciona"
+        },
+        "blocker": {
+            "label": "Lo que frena a varias estrategias",
+            "title_one": "A {{count}} estrategia le falta: {{what}}",
+            "title_other": "A {{count}} estrategias les falta lo mismo: {{what}}",
+            "body": "Resuélvelo una vez y quedan listas para prender."
         }
     }
 }

@@ -1,4 +1,4 @@
-import { ArrowRight, Check, CircleDashed, Pause, Play, Power, Settings2, X } from 'lucide-react';
+import { ArrowRight, Check, CircleDashed, Pause, Play, Power, Settings2, Target, X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -13,7 +13,9 @@ import { Label } from '@/components/ui/label';
 import { ErrorState } from '@/components/ui/misc';
 import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Skeleton, SkeletonText } from '@/components/ui/skeleton';
+import { DESKTOP_QUERY, useMedia } from '@/hooks/useMedia';
 import { useWorkspace } from '@/hooks/useWorkspace';
+import { isApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { formatNumber } from '@/lib/format';
 import { toast } from '@/stores/toast';
@@ -153,14 +155,34 @@ function previewTitle(preview: StrategyDetail['preview']): string {
     return 'strategies.detail.preview';
 }
 
+/** «Cómo funciona» como una línea de tiempo: cada paso con su número y una línea que los une. */
+function StepsTimeline({ steps }: { steps: string[] }) {
+    return (
+        <ol className="igr:relative">
+            {steps.map((step, i) => (
+                <li key={i} className="igr:relative igr:flex igr:gap-3 igr:pb-4 igr:last:pb-0">
+                    {i < steps.length - 1 ? <span aria-hidden className="igr:absolute igr:top-7 igr:bottom-0 igr:left-3 igr:w-px igr:bg-border" /> : null}
+                    <span className="igr:relative igr:flex igr:size-6 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-full igr:bg-brand-soft igr:text-caption igr:font-semibold igr:text-brand-soft-foreground igr:tabular-nums igr:ring-4 igr:ring-popover">
+                        {i + 1}
+                    </span>
+                    <span className="igr:min-w-0 igr:pt-0.5 igr:text-support igr:text-foreground">{step}</span>
+                </li>
+            ))}
+        </ol>
+    );
+}
+
 function DetailBody({ strategy, detail, base, inputs, setInputs }: { strategy: StrategySummary; detail: StrategyDetail | undefined; base: string; inputs: ActivateInput; setInputs: (i: ActivateInput) => void }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
+    // 0.61.0: en el escritorio, dos columnas: a la izquierda qué logra, cómo funciona y qué necesita; a la derecha, fija,
+    // la maqueta y lo que verá el cliente. En el celular, una sola columna en el orden de siempre.
+    const wide = useMedia(DESKTOP_QUERY);
     const currency = detail?.currency ?? workspace.currency;
     const on = isOn(strategy.status);
     const fields = inlineInputs(strategy);
-    return (
-        <div className="igr:space-y-6">
+    const alerts = (
+        <>
             {strategy.status === 'attention' && strategy.problems.length > 0 ? (
                 <Callout tone="warning" title={t('strategies.detail.attention')}>
                     {strategy.problems.map((p) => p.message).join(' ')}
@@ -171,8 +193,12 @@ function DetailBody({ strategy, detail, base, inputs, setInputs }: { strategy: S
                     {t('strategies.waTemplates.waitingBody')}
                 </Callout>
             ) : null}
-            {/* Lo que pone a funcionar, antes de leer nada (pedido de clientes: «que se vea qué voy a activar»). */}
-            <LazyStrategyShowcase strategy={strategy} size="large" />
+        </>
+    );
+    // Lo que pone a funcionar, antes de leer nada (pedido de clientes: «que se vea qué voy a activar»).
+    const showcase = <LazyStrategyShowcase strategy={strategy} size="large" />;
+    const notices = (
+        <>
             {strategy.status === 'coming_soon' ? (
                 <Callout tone="neutral" title={t('strategies.status.coming_soon')}>
                     {t('strategies.detail.comingSoon')}
@@ -193,82 +219,123 @@ function DetailBody({ strategy, detail, base, inputs, setInputs }: { strategy: S
                     {workspace.abilities.includes('manageBilling') ? t('strategies.detail.planBody') : t('strategies.detail.planAsk')}
                 </Callout>
             ) : null}
-
-            {on && strategy.result ? (
-                <div className="igr:rounded-xl igr:border igr:bg-success/6 igr:px-4 igr:py-3">
-                    <p className="igr:text-caption igr:font-medium igr:text-muted-foreground">{t('strategies.detail.thisMonth')}</p>
-                    <p className="igr:mt-0.5 igr:text-body igr:font-semibold igr:text-foreground igr:tabular-nums">
-                        <ResultLine strategy={strategy} currency={currency} />
+        </>
+    );
+    const figure =
+        on && strategy.result ? (
+            <div className="igr:rounded-xl igr:bg-success/8 igr:px-4 igr:py-3">
+                <p className="igr:text-caption igr:font-medium igr:text-muted-foreground">{t('strategies.detail.thisMonth')}</p>
+                <p className="igr:mt-0.5 igr:text-body igr:font-semibold igr:text-foreground igr:tabular-nums">
+                    <ResultLine strategy={strategy} currency={currency} />
+                </p>
+                {strategy.result.messages !== null && strategy.result.messages > 0 && Number(strategy.result.revenue) > 0 ? (
+                    <p className="igr:text-caption igr:text-muted-foreground">
+                        {t('strategies.card.messages', { count: strategy.result.messages, formatted: formatNumber(strategy.result.messages, workspace.locale) })}
                     </p>
-                    {strategy.result.messages !== null && strategy.result.messages > 0 && Number(strategy.result.revenue) > 0 ? (
-                        <p className="igr:text-caption igr:text-muted-foreground">
-                            {t('strategies.card.messages', { count: strategy.result.messages, formatted: formatNumber(strategy.result.messages, workspace.locale) })}
-                        </p>
-                    ) : null}
-                </div>
-            ) : strategy.potential ? (
-                <div className="igr:rounded-xl igr:border igr:border-primary/15 igr:bg-brand-soft/50 igr:px-4 igr:py-3">
+                ) : null}
+            </div>
+        ) : strategy.potential ? (
+            <div className="igr:flex igr:gap-3 igr:rounded-xl igr:bg-brand-soft/70 igr:px-4 igr:py-3">
+                <Target className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-primary" aria-hidden />
+                <div className="igr:min-w-0">
                     <p className="igr:text-caption igr:font-medium igr:text-brand-soft-foreground">{t('strategies.detail.potential')}</p>
                     <p className="igr:mt-0.5 igr:text-support igr:text-foreground">{strategy.potential.summary}</p>
                 </div>
-            ) : null}
-
-            <Block title={t('strategies.detail.how')}>
-                {detail ? (
-                    <ol className="igr:space-y-2.5">
-                        {detail.steps.map((step, i) => (
-                            <li key={i} className="igr:flex igr:gap-3 igr:text-support">
-                                <span className="igr:flex igr:size-6 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-full igr:bg-brand-soft igr:text-caption igr:font-semibold igr:text-brand-soft-foreground igr:tabular-nums">
-                                    {i + 1}
-                                </span>
-                                <span className="igr:min-w-0 igr:pt-0.5 igr:text-foreground">{step}</span>
-                            </li>
-                        ))}
-                    </ol>
-                ) : (
-                    <SkeletonText lines={3} />
-                )}
+            </div>
+        ) : null;
+    const how = <Block title={t('strategies.detail.how')}>{detail ? <StepsTimeline steps={detail.steps} /> : <SkeletonText lines={3} />}</Block>;
+    const preview = <Block title={t(previewTitle(detail?.preview ?? null))}>{detail ? <StrategyPreview preview={detail.preview} /> : <Skeleton className="igr:h-36 igr:rounded-xl" />}</Block>;
+    const needs =
+        strategy.requirements.length > 0 ? (
+            <Block
+                title={
+                    <span className="igr:flex igr:items-center igr:justify-between igr:gap-2">
+                        {t('strategies.detail.needs')}
+                        <span className="igr:font-medium igr:tracking-normal igr:normal-case igr:tabular-nums">
+                            {t('strategies.detail.needsDone', { done: strategy.requirements.filter((r) => r.met).length, total: strategy.requirements.length })}
+                        </span>
+                    </span>
+                }
+            >
+                <RequirementList requirements={strategy.requirements} base={base} />
+                {fields.map((field) => (
+                    <div key={field} className="igr:space-y-1.5 igr:pt-1">
+                        <Label htmlFor={`str-${field}`}>{t(`strategies.detail.inputs.${field}`)}</Label>
+                        <Input
+                            id={`str-${field}`}
+                            inputMode={field === 'wa_number' ? 'tel' : 'url'}
+                            placeholder={t(`strategies.detail.inputs.${field}Placeholder`)}
+                            value={inputs[field] ?? ''}
+                            onChange={(e) => setInputs({ ...inputs, [field]: e.target.value })}
+                        />
+                    </div>
+                ))}
             </Block>
-
-            <Block title={t(previewTitle(detail?.preview ?? null))}>{detail ? <StrategyPreview preview={detail.preview} /> : <Skeleton className="igr:h-36 igr:rounded-xl" />}</Block>
-
-            {strategy.requirements.length > 0 ? (
-                <Block title={t('strategies.detail.needs')}>
-                    <RequirementList requirements={strategy.requirements} base={base} />
-                    {fields.map((field) => (
-                        <div key={field} className="igr:space-y-1.5 igr:pt-1">
-                            <Label htmlFor={`str-${field}`}>{t(`strategies.detail.inputs.${field}`)}</Label>
-                            <Input
-                                id={`str-${field}`}
-                                inputMode={field === 'wa_number' ? 'tel' : 'url'}
-                                placeholder={t(`strategies.detail.inputs.${field}Placeholder`)}
-                                value={inputs[field] ?? ''}
-                                onChange={(e) => setInputs({ ...inputs, [field]: e.target.value })}
+        ) : null;
+    const parts =
+        detail && detail.parts.length > 0 ? (
+            <Block title={on ? t('strategies.detail.includes') : t('strategies.detail.creates')}>
+                <ul className="igr:divide-y igr:divide-border/70 igr:rounded-xl igr:bg-muted/50">
+                    {detail.parts.map((part, i) => (
+                        <li key={`${part.kind}-${part.key ?? i}`} className="igr:flex igr:items-center igr:gap-2.5 igr:px-3 igr:py-2 igr:text-support">
+                            <span
+                                aria-hidden
+                                className={cn('igr:size-2 igr:shrink-0 igr:rounded-full', part.status === 'on' ? 'igr:bg-success' : part.status === 'paused' ? 'igr:bg-warning' : 'igr:bg-muted-foreground/40')}
                             />
-                        </div>
+                            <span className="igr:min-w-0 igr:flex-1 igr:text-foreground">
+                                {part.name}
+                                {!part.primary ? <span className="igr:text-muted-foreground"> · {t('strategies.detail.support')}</span> : null}
+                            </span>
+                            <span className="igr:shrink-0 igr:text-caption igr:text-muted-foreground">{t(`strategies.parts.${part.status}`)}</span>
+                        </li>
                     ))}
-                </Block>
-            ) : null}
+                </ul>
+            </Block>
+        ) : null;
 
-            {detail && detail.parts.length > 0 ? (
-                <Block title={on ? t('strategies.detail.includes') : t('strategies.detail.creates')}>
-                    <ul className="igr:space-y-2">
-                        {detail.parts.map((part, i) => (
-                            <li key={`${part.kind}-${part.key ?? i}`} className="igr:flex igr:items-center igr:gap-2.5 igr:text-support">
-                                <span
-                                    aria-hidden
-                                    className={cn('igr:size-2 igr:shrink-0 igr:rounded-full', part.status === 'on' ? 'igr:bg-success' : part.status === 'paused' ? 'igr:bg-warning' : 'igr:bg-border')}
-                                />
-                                <span className="igr:min-w-0 igr:flex-1 igr:text-foreground">
-                                    {part.name}
-                                    {!part.primary ? <span className="igr:text-muted-foreground"> · {t('strategies.detail.support')}</span> : null}
-                                </span>
-                                <span className="igr:shrink-0 igr:text-caption igr:text-muted-foreground">{t(`strategies.parts.${part.status}`)}</span>
-                            </li>
-                        ))}
-                    </ul>
-                </Block>
-            ) : null}
+    if (wide) {
+        return (
+            <div className="igr:grid igr:grid-cols-[minmax(0,1fr)_minmax(0,25rem)] igr:gap-7">
+                <div className="igr:min-w-0 igr:space-y-6">
+                    {alerts}
+                    {notices}
+                    {figure}
+                    {how}
+                    {needs}
+                    {parts}
+                </div>
+                <aside aria-label={t('strategies.detail.previewAside')} className="igr:min-w-0 igr:space-y-5 igr:self-start igr:lg:sticky igr:lg:top-0">
+                    {showcase}
+                    {preview}
+                </aside>
+            </div>
+        );
+    }
+    return (
+        <div className="igr:space-y-6">
+            {alerts}
+            {showcase}
+            {notices}
+            {figure}
+            {how}
+            {preview}
+            {needs}
+            {parts}
+        </div>
+    );
+}
+
+/** Una dirección con una estrategia que no existe (o ya no): lo dice en palabras y lleva al catálogo. */
+function NotFoundBody({ onBack }: { onBack: () => void }) {
+    const { t } = useTranslation();
+    return (
+        <div className="igr:flex igr:flex-col igr:items-center igr:py-10 igr:text-center">
+            <Illustration name="search" className="igr:w-32" />
+            <SheetTitle className="igr:mt-3">{t('strategies.detail.notFoundTitle')}</SheetTitle>
+            <p className="igr:mt-1 igr:max-w-sm igr:text-support igr:text-muted-foreground">{t('strategies.detail.notFoundBody')}</p>
+            <Button className="igr:mt-5" onClick={onBack}>
+                {t('strategies.detail.notFoundAction')}
+            </Button>
         </div>
     );
 }
@@ -336,7 +403,7 @@ export function StrategySheet({ strategyKey, summary, open, onOpenChange, base }
         <Sheet open={open} onOpenChange={close}>
             <SheetContent
                 side="right"
-                className="igr:sm:max-w-xl"
+                className="igr:sm:max-w-xl igr:lg:max-w-[min(68rem,calc(100vw-5rem))]"
                 aria-describedby={undefined}
                 // El foco queda en la hoja (no en el primer botón): el lector de pantalla empieza por el título.
                 onOpenAutoFocus={(e) => {
@@ -345,7 +412,11 @@ export function StrategySheet({ strategyKey, summary, open, onOpenChange, base }
                 }}
             >
                 {!strategy ? (
-                    detail.isError ? (
+                    detail.isError && isApiError(detail.error) && detail.error.status === 404 ? (
+                        <SheetBody>
+                            <NotFoundBody onBack={() => close(false)} />
+                        </SheetBody>
+                    ) : detail.isError ? (
                         <SheetBody>
                             <SheetTitle className="igr:sr-only">{t('strategies.title')}</SheetTitle>
                             <ErrorState error={detail.error} onRetry={() => void detail.refetch()} />

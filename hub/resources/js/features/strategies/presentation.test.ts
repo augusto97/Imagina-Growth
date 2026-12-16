@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { cardAction, filterCatalog, hiddenCount, monthRevenue, relevantGoals, revenueChange, statusBadge, statusGroup, strategyStyle, yourStrategies } from './presentation';
-import type { StrategyCatalog, StrategyStatus, StrategySummary } from './types';
+import { cardAction, filterCatalog, goalCounts, hiddenCount, monthRevenue, relevantGoals, revenueChange, revenueShare, sharedBlocker, statusBadge, statusGroup, strategyStyle, yourStrategies } from './presentation';
+import type { StrategyCatalog, StrategyRequirement, StrategyStatus, StrategySummary } from './types';
 
 function strategy(key: StrategySummary['key'], goal: StrategySummary['goal'], status: StrategyStatus, extra: Partial<StrategySummary> = {}): StrategySummary {
     return {
@@ -110,5 +110,40 @@ describe('«Tus estrategias» con su dinero (0.34.0, A7)', () => {
         expect(revenueChange(50, 100)).toBeCloseTo(-0.5);
         expect(revenueChange(150, '0.00')).toBeNull();
         expect(revenueChange(150, undefined)).toBeNull();
+    });
+});
+
+describe('lo que frena a varias, dicho una vez (0.61.0)', () => {
+    const channel: StrategyRequirement = { key: 'channel', met: false, required: true, label: 'WhatsApp o correo conectado', hint: null, action: 'Conectar un canal', to: 'conexiones' };
+    const ai: StrategyRequirement = { key: 'ai', met: false, required: true, label: 'La IA disponible', hint: null, action: null, to: null };
+    const met: StrategyRequirement = { ...channel, met: true };
+
+    it('encuentra el requisito que más se repite entre las que le sirven al negocio', () => {
+        const list = [
+            strategy('winback', 'sell_again', 'needs_setup', { requirements: [channel] }),
+            strategy('birthday', 'loyalty', 'needs_setup', { requirements: [met, channel] }),
+            strategy('nps', 'reputation', 'needs_setup', { requirements: [ai] }),
+            strategy('referrals', 'loyalty', 'needs_setup', { relevant: false, requirements: [channel] }),
+            strategy('abandoned_cart', 'recover_sales', 'active', { requirements: [channel] }),
+        ];
+        expect(sharedBlocker(list)).toEqual({ requirement: channel, count: 2 });
+    });
+
+    it('no dice nada si solo frena a una o si no hay adónde ir a resolverlo', () => {
+        expect(sharedBlocker([strategy('winback', 'sell_again', 'needs_setup', { requirements: [channel] })])).toBeNull();
+        expect(sharedBlocker([strategy('nps', 'reputation', 'needs_setup', { requirements: [ai] }), strategy('birthday', 'loyalty', 'needs_setup', { requirements: [ai] })])).toBeNull();
+        expect(sharedBlocker([strategy('winback', 'sell_again', 'needs_setup', { requirements: [{ ...channel, required: false }] }), strategy('birthday', 'loyalty', 'needs_setup', { requirements: [channel] })])).toBeNull();
+    });
+
+    it('cuenta las estrategias de cada objetivo con los filtros', () => {
+        expect(goalCounts(catalog, { status: 'all', showAll: false })).toEqual({ all: 3, recover_sales: 3, services: 0, ads: 0 });
+        expect(goalCounts(catalog, { status: 'all', showAll: true })).toEqual({ all: 5, recover_sales: 3, services: 2, ads: 0 });
+        expect(goalCounts(catalog, { status: 'on', showAll: true })).toEqual({ all: 1, recover_sales: 1, services: 0, ads: 0 });
+    });
+
+    it('la barra de cada estrategia es su parte frente a la que más trajo', () => {
+        expect(revenueShare(300000, catalog.data)).toBe(1);
+        expect(revenueShare(50000, catalog.data)).toBeCloseTo(1 / 6);
+        expect(revenueShare(0, [])).toBe(0);
     });
 });
