@@ -70,7 +70,8 @@ final class AuditActions
         'surveys' => 'capture', 'push' => 'capture',
         'site' => 'connections', 'channel' => 'connections', 'connection' => 'connections',
         'measurement' => 'connections', 'api_token' => 'connections', 'webhook' => 'connections',
-        'integration' => 'connections', 'mcp' => 'connections', 'shipping' => 'connections',
+        'integration' => 'connections', 'imagina_base' => 'connections', 'mcp' => 'connections',
+        'shipping' => 'connections',
         'agency' => 'agency',
         'platform' => 'platform',
     ];

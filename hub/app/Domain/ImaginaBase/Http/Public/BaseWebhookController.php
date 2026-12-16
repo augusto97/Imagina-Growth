@@ -1,0 +1,171 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domain\ImaginaBase\Http\Public;
+
+use App\Domain\ImaginaBase\Jobs\ApplyBaseChangeJob;
+use App\Domain\ImaginaBase\Models\BaseConnection;
+use App\Domain\ImaginaBase\Models\BaseRecord;
+use App\Domain\ImaginaBase\Models\BaseSync;
+use App\Domain\ImaginaBase\Support\GrowthFields;
+use App\Domain\ImaginaBase\Support\ValueCodec;
+use App\Domain\Messaging\Channels\ImaginaWhats\ImaginaWhatsSignature;
+use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Ids\PrefixedId;
+use App\Support\Tenancy\CurrentWorkspace;
+use App\Support\Tenancy\RedisKey;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Symfony\Component\HttpFoundation\Response;
+
+/**
+ * Los avisos de Imagina Base (`POST /webhooks/imagina-base/{ibc_…}`, 0.64.0). Base firma el cuerpo crudo como Imagina
+ * Whats (`X-Webhook-Signature: t=…,v1=HMAC-SHA256(secreto, "t.cuerpo")`, 5 minutos de tolerancia) con el secreto que
+ * devolvió al crear el aviso. Una conexión que ya no existe (o sin secreto) responde 410: Base apaga el aviso solo.
+ *
+ * Responde rápido: aquí solo se decide si el aviso importa (la lista sincronizada, el tipo de cambio, campos de ida y
+ * vuelta que cambiaron y que no son el eco de lo que Growth mandó) y lo demás va a la cola (`ApplyBaseChangeJob`). Cada
+ * aviso cuenta una vez (`X-Webhook-Id`, o el `id` del cuerpo firmado: el mismo en los reintentos de Base).
+ */
+final class BaseWebhookController
+{
+    public function __invoke(Request $request, string $connection): Response
+    {
+        $id = PrefixedId::decode(BaseConnection::ID_PREFIX, $connection);
+        $model = $id !== null ? BaseConnection::withoutWorkspaceScope()->find($id) : null;
+        $secret = $model?->webhookSecret();
+        if ($model === null || $secret === null) {
+            return response('', 410);
+        }
+        $raw = $request->getContent();
+        if (! ImaginaWhatsSignature::valid($raw, (string) $request->header('X-Webhook-Signature'), $secret)) {
+            return response('', 401);
+        }
+        $body = json_decode($raw, true);
+        if (! is_array($body)) {
+            return response('', 400);
+        }
+        $event = (string) ($body['event'] ?? '');
+        // Base manda el mismo aviso otra vez al reintentar: `X-Webhook-Id` y el `id` del cuerpo dicen cuál es (si falta
+        // los dos, el cuerpo mismo). Con cualquiera ya visto, no se vuelve a aplicar.
+        $header = trim((string) $request->header('X-Webhook-Id'));
+        $ids = array_values(array_unique(array_filter([
+            $header !== '' && strlen($header) <= 191 ? 'h:'.$header : null,
+            is_string($body['id'] ?? null) && $body['id'] !== '' ? 'b:'.$body['id'] : null,
+        ])));
+        $keys = array_map(fn (string $id) => RedisKey::for($model->workspace_id, 'ibase:wh:'.sha1($id)), $ids ?: ['r:'.hash('sha256', $raw)]);
+        foreach ($keys as $key) {
+            if (Cache::has($key)) {
+                return response('', 200);
+            }
+        }
+        if ($model->last_event_at === null || $model->last_event_at->lt(now()->subMinute())) {
+            $model->forceFill(['last_event_at' => now()])->save();
+        }
+        $workspace = Workspace::query()->find($model->workspace_id);
+        if ($workspace !== null && in_array($event, ['record.created', 'record.updated', 'record.deleted'], true) && $this->sameTenant($model, $body)) {
+            app(CurrentWorkspace::class)->run($workspace, fn () => $this->route($model, $workspace, $event, $body));
+        }
+        foreach ($keys as $key) {
+            Cache::put($key, 1, now()->addDays(2));
+        }
+
+        return response('', 200);
+    }
+
+    /** @param  array<string, mixed>  $body */
+    private function sameTenant(BaseConnection $connection, array $body): bool
+    {
+        $tenant = (string) (($body['tenant'] ?? [])['id'] ?? '');
+
+        return $connection->tenant_id === null || $connection->tenant_id === '' || $tenant === '' || $tenant === $connection->tenant_id;
+    }
+
+    /** @param  array<string, mixed>  $body */
+    private function route(BaseConnection $connection, Workspace $workspace, string $event, array $body): void
+    {
+        $listId = (int) (($body['list'] ?? [])['id'] ?? 0);
+        $record = is_array($body['record'] ?? null) ? $body['record'] : [];
+        $recordId = (int) ($record['id'] ?? 0);
+        if ($listId === 0 || $recordId === 0) {
+            return;
+        }
+        $sync = BaseSync::withoutWorkspaceScope()->where('workspace_id', $connection->workspace_id)->where('connection_id', $connection->id)
+            ->where('list_id', $listId)->where('enabled', true)->first();
+        if ($sync === null) {
+            return;
+        }
+        $link = BaseRecord::withoutWorkspaceScope()->where('sync_id', $sync->id)->where('record_id', $recordId)->first();
+        $data = is_array($record['data'] ?? null) ? $record['data'] : [];
+        $cells = [];
+        foreach ($sync->mapping() as $m) {
+            if (array_key_exists('f'.$m['field_id'], $data)) {
+                $cells['f'.$m['field_id']] = $data['f'.$m['field_id']];
+            }
+        }
+        $changed = null;
+        if ($event === 'record.deleted') {
+            if ($link === null) {
+                return;
+            }
+        } elseif ($link !== null) {
+            $changed = $this->changedBoth($sync, $link, $body, (string) ($workspace->timezone ?: 'America/Bogota'));
+            if ($changed === []) {
+                return; // nada de ida y vuelta cambió, o es el eco de lo que Growth mandó
+            }
+        } elseif (! $sync->create_from_base || $sync->source === BaseSync::ORDERS || $this->fromGrowth($sync, $cells)) {
+            return;
+        }
+        ApplyBaseChangeJob::dispatch($sync->id, $sync->workspace_id, $event, $recordId, $cells, $event === 'record.updated' ? $changed : null)
+            ->delay(now()->addSeconds(ApplyBaseChangeJob::DELAY_SECONDS));
+    }
+
+    /**
+     * Los campos de ida y vuelta que cambiaron con un valor distinto del que Growth mandó (null si el aviso no trae
+     * `changes`: se revisan todos en la cola).
+     *
+     * @param  array<string, mixed>  $body
+     * @return list<int>|null
+     */
+    private function changedBoth(BaseSync $sync, BaseRecord $link, array $body, string $tz): ?array
+    {
+        $changes = $body['changes'] ?? null;
+        if (! is_array($changes)) {
+            return null;
+        }
+        $after = [];
+        foreach ($changes as $change) {
+            if (is_array($change) && is_string($change['field'] ?? null)) {
+                $after[$change['field']] = $change['after'] ?? null;
+            }
+        }
+        $stored = (array) $link->field_hashes;
+        $out = [];
+        foreach ($sync->mapping() as $m) {
+            $catalog = GrowthFields::find($sync->source, $m['growth']);
+            if ($m['direction'] !== 'both' || $catalog === null || ! $catalog['both'] || ! array_key_exists('f'.$m['field_id'], $after)) {
+                continue;
+            }
+            $hash = ValueCodec::hash($catalog['kind'], ValueCodec::fromBase($catalog['kind'], $sync->meta($m['field_id']), $after['f'.$m['field_id']], $tz));
+            if (($stored[$m['growth'].'@'.$m['field_id']] ?? null) !== $hash) {
+                $out[] = $m['field_id'];
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * ¿El registro trae el ID de Growth? Entonces lo creó Growth y lo enlaza el envío.
+     *
+     * @param  array<string, mixed>  $cells
+     */
+    private function fromGrowth(BaseSync $sync, array $cells): bool
+    {
+        $field = $sync->fieldFor('growth_id');
+        $value = $field !== null ? ($cells['f'.$field] ?? null) : null;
+
+        return is_scalar($value) && trim((string) $value) !== '';
+    }
+}

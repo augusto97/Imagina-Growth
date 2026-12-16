@@ -49,7 +49,7 @@ final class MergeContacts
             $surveys = DB::table('survey_responses')->where('workspace_id', $winner->workspace_id)->where('contact_id', $loser->id)->pluck('id')->all();
 
             ContactIdentity::query()->whereIn('id', $identities->modelKeys())->update(['contact_id' => $winner->id]);
-            Order::query()->whereIn('id', $orders)->update(['contact_id' => $winner->id]);
+            Order::query()->whereIn('id', $orders)->update(['contact_id' => $winner->id, 'projected_at' => now()]);
             DB::table('contact_notes')->whereIn('id', $notes)->update(['contact_id' => $winner->id]);
             DB::table('survey_responses')->whereIn('id', $surveys)->update(['contact_id' => $winner->id]);
             DB::table('segment_memberships')->where('workspace_id', $winner->workspace_id)->where('contact_id', $loser->id)->delete();
@@ -82,6 +82,15 @@ final class MergeContacts
             DB::table('contact_board_cards')->where('workspace_id', $winner->workspace_id)->where('contact_id', $loser->id)
                 ->whereNotIn('board_id', $onBoards)->update(['contact_id' => $winner->id]);
             DB::table('contact_board_cards')->where('workspace_id', $winner->workspace_id)->where('contact_id', $loser->id)->delete();
+            // Imagina Base (0.64.0): el registro del perdedor pasa al ganador si el ganador no tenía uno en esa lista; si ya
+            // tenía, se olvida (el registro del perdedor se queda en Base, ya sin cambios de Growth).
+            $contactSyncs = DB::table('base_syncs')->where('workspace_id', $winner->workspace_id)->where('source', 'contacts')->pluck('id')->all();
+            if ($contactSyncs !== []) {
+                $linked = DB::table('base_records')->where('workspace_id', $winner->workspace_id)->whereIn('sync_id', $contactSyncs)->where('source_id', $winner->id)->pluck('sync_id')->all();
+                DB::table('base_records')->where('workspace_id', $winner->workspace_id)->whereIn('sync_id', $contactSyncs)->where('source_id', $loser->id)
+                    ->whereNotIn('sync_id', $linked)->update(['source_id' => $winner->id]);
+                DB::table('base_records')->where('workspace_id', $winner->workspace_id)->whereIn('sync_id', $contactSyncs)->where('source_id', $loser->id)->delete();
+            }
             $consents = $this->mergeConsents($winner, $loser);
             // Lo que la IA recordaba del perdedor pasa al ganador (0.12.0).
             AgentMemory::merge($winner->workspace_id, $winner->id, $loser->id);

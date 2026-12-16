@@ -1,5 +1,32 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-16 — Versión 0.64.0: Imagina Base de ida y vuelta
+
+Se instala con el botón de actualizar. Trae una migración (tres tablas nuevas e índices en contactos, leads y
+pedidos); el plugin y el contrato de eventos no cambian.
+
+Los clientes, las oportunidades y los pedidos de Growth ahora viven también en las listas de Imagina Base que elija el
+negocio, y lo que el equipo cambia en Base vuelve a Growth (`docs/modulos.md` M19, `docs/api-publica.md` §8.3).
+
+- **Conectar con la llave:** API e integraciones → Ecosistema Imagina → Imagina Base → «Sincronizar con una lista».
+  Se pega una llave de Base (Ajustes → API, permiso completo). Queda cifrada y solo se ven sus últimos 4 caracteres.
+- **Una lista para cada cosa:** clientes y contactos, leads del embudo (con servicios en el plan) y pedidos. Cada uno
+  va con una lista nueva que crea Growth o con una que ya existe. Una lista lleva una sola de las tres.
+- **Emparejar los datos en un asistente de tres pasos:** la lista; los datos (Growth sugiere los campos que parecen el
+  mismo dato y deja elegir otro o «Crear en Base»); y a quiénes (un grupo, un embudo o solo los pedidos pagados). Los
+  pedidos y las oportunidades quedan ligados a su cliente en la lista de clientes.
+- **Ida y vuelta:** nombre, ciudad, cumpleaños, etiquetas y campos propios del cliente, y etapa, servicio, valor y
+  siguiente paso de la oportunidad, se pueden cambiar en Base y vuelven a Growth con las reglas del panel. Opcional:
+  lo nuevo que se agrega en Base entra a Growth como cliente u oportunidad.
+- **Sin duplicados y solo lo que cambió:** antes de crear, Growth busca el registro por su ID, el correo, el WhatsApp o
+  el número de pedido y lo enlaza. Después manda cada minuto solo los campos que cambiaron, y cada noche una vuelta
+  completa lleva lo que se recalcula en bloque (segmento RFM, riesgo, valor futuro, puntos).
+- **A la vista:** cada tarjeta dice cuántos están en Base, lo que no se pudo enviar (con «Volver a enviar»), la última
+  sincronización y si los cambios de Base llegan al instante, con «Sincronizar ahora», «Editar», «Pausar» y «Quitar».
+- **Privacidad:** borrar a una persona en Growth deja su registro en Base (es del negocio) y olvida el enlace; sus
+  pedidos vuelven a pasar sin sus datos. Desconectar borra la llave; los registros se quedan en Base.
+- **Pendiente:** la prueba con una Imagina Base real y lo marcado [verificar] en `docs/api-publica.md` §8.3.
+
 ## 2026-12-16 — Versión 0.63.1: el perfil del contacto otra vez a la vista en el celular
 
 Se instala con el botón de actualizar. Sin migraciones; el plugin y el contrato de eventos no cambian.

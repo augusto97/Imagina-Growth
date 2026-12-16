@@ -206,6 +206,14 @@ return [
         'cname_target' => env('IGR_CUSTOM_DOMAINS_CNAME', parse_url((string) env('APP_URL', ''), PHP_URL_HOST) ?: 'growth.imagina.cloud'),
     ],
 
+    // Imagina Base (0.64.0, modulos.md M19): la dirección de Base y el ritmo de la API. Base deja 300 peticiones por
+    // minuto por llave y 1.200 por empresa; nos quedamos por debajo para no chocar con otras integraciones del cliente.
+    'imagina_base' => [
+        'url' => env('IGR_IMAGINA_BASE_URL', 'https://base.imagina.cloud'),
+        'per_minute' => (int) env('IGR_IMAGINA_BASE_PER_MINUTE', 240),
+        'timeout' => (int) env('IGR_IMAGINA_BASE_TIMEOUT', 25),
+    ],
+
     'roles' => [
         'workspace' => ['owner', 'admin', 'marketing', 'agent', 'viewer'],
         'account' => ['agency_owner', 'agency_member'],

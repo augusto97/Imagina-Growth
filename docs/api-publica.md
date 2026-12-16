@@ -121,7 +121,7 @@ En **API e integraciones → Ecosistema Imagina**, «Conectar» crea un token co
 | Producto | Alcances | Webhook |
 |---|---|---|
 | Imagina CRM | contactos (con datos personales), leads, pedidos | `contact.created`, `form.submitted`, `lead.*`, `appointment.*`, `quote.requested`, `order.paid` |
-| Imagina Base | contactos, pedidos, segmentos | `order.*`, `customer.registered` |
+| Imagina Base | contactos, pedidos, segmentos | `order.*`, `customer.registered` (para las listas de Base, mejor §8.3) |
 | Imagina Proposals | contactos, leads | `lead.stage_changed`, `lead.won`, `quote.requested` |
 | Imagina Reports | `analytics:read` (`GET analytics/kpis?month=`), segmentos, pedidos | — |
 | Imagina Search | `analytics:read`, `events:write` | — |
@@ -183,6 +183,26 @@ Para Imagina Whats el hub es el **cliente**: en Conexiones → WhatsApp → Imag
 - **`POST {IGR_IMAGINA_WHATS_URL}/oauth/token`** (`token_path`): formulario con `grant_type=authorization_code`, `code`, `redirect_uri`, `client_id` y `code_verifier`. Cliente **público** (sin secreto), PKCE S256 obligatorio, código de un solo uso y corto (10 minutos o menos). Responde `200 {"access_token": "<clave de API con esos permisos>", "token_type": "Bearer"}`: el `access_token` **es una clave de API** de la cuenta, la misma que hoy se crea a mano (10 a 300 caracteres), así el resto de la integración no cambia. Errores con `{error, error_description}` y código 4xx.
 
 El hub canjea el código en el servidor y guarda la clave cifrada en su caché 15 minutos (`grant_minutes`), amarrada a la persona y al negocio; nunca va al navegador ni a la URL. De vuelta en Conexiones, el diálogo se abre solo, revisa la cuenta (`authorized: true` en `check` y `connect` en lugar de `api_key`) y la persona elige el número y acepta el riesgo como siempre. La auditoría `channel.imagina_whats_risk_accepted` dice `via` (`key` o `authorization`).
+
+### 8.3 Imagina Base: clientes, oportunidades y pedidos en sus listas (0.64.0)
+
+Aquí el hub es el **cliente** de la API REST de Imagina Base (`https://base.imagina.cloud/api/v1`, o la instalación que diga el negocio, solo https): el negocio pega una llave `ib_pat_…` de **Base → Ajustes → API** con permiso completo y el hub llena las listas que elija (`docs/modulos.md` M19, `hub/CLAUDE.md` §21). La llave va solo en `Authorization: Bearer`, cifrada en reposo, nunca en la URL ni en el log.
+
+| Para qué | Llamada a Base |
+|---|---|
+| Probar la llave (empresa, persona, permiso) | `GET /whoami` |
+| Elegir la lista y sus campos | `GET /lists`, `GET /lists/{id}/fields` |
+| Crear la lista, un campo o una opción | `POST /lists`, `POST /lists/{id}/fields`, `POST /lists/{id}/fields/{campo}/options` |
+| No duplicar: buscar por un dato que no se repite | `GET /lists/{id}/records?filter_tree=…` con el campo y hasta 100 valores |
+| Crear y actualizar por lotes (hasta 500) | `POST /lists/{id}/records/batch`, `PATCH /lists/{id}/records/batch` |
+| El aviso de vuelta | `POST /webhooks`, `PATCH /webhooks/{id}`, `DELETE /webhooks/{id}` |
+
+- **Ritmo:** Base deja 300 peticiones por minuto por llave y 1.200 por empresa; el hub usa hasta `IGR_IMAGINA_BASE_PER_MINUTE` (240) por conexión. Un `429` pausa esa sincronización el tiempo de `Retry-After`.
+- **Valores:** en `data` con la clave `f{id del campo}`. Las relaciones («Cliente») van con los IDs de los registros de la lista de clientes; una selección, con el `value` de su opción (el hub crea la opción si falta).
+- **El aviso:** el hub crea **un** webhook por conexión con `record.created`, `record.updated` y `record.deleted` de las listas que traen algo de vuelta, hacia `POST https://growth.imagina.cloud/webhooks/imagina-base/{ibc_…}`. Base devuelve el secreto una sola vez al crearlo. Cada aviso trae `X-Webhook-Signature: t=<segundos>,v1=<HMAC-SHA256 hex de "t.cuerpo">` (5 minutos de tolerancia, la misma firma de Imagina Whats) y `X-Webhook-Id`; el hub responde `200` rápido (lo demás va a la cola), `401` con otra firma y `410` si la conexión ya no existe (Base borra la suscripción). Un aviso repetido (el mismo `X-Webhook-Id` o el mismo `id` del cuerpo) no se aplica dos veces.
+- **Cuerpo que lee el hub:** `event`, `id`, `tenant.id`, `list.id`, `record.id`, `record.data` y, si viene, `changes [{field, before, after}]`. Sin `changes`, el hub compara cada campo de ida y vuelta con lo último que mandó.
+
+[verificar] Con una Imagina Base real: el filtro de búsqueda por campo, la forma del cuerpo de los avisos (`changes`, `tenant`) y que `PATCH /webhooks/{id}` acepte cambiar las listas.
 
 ## 9. Webhooks salientes
 

@@ -821,6 +821,58 @@ Migración `2027_04_06_470100_add_attention_tracking` (`modulos.md` M11 «Atenci
 
 Sin migración: `workspaces.settings.inbox.service` guarda `{response: {enabled, minutes, hours_only, reassign}, rating: {enabled}, idle: {enabled, remind, remind_hours, close_hours, text}}` y `settings.frequency` suma `skip_complaints` y `pause_active_chat` (`ChatGuard`, los dos encendidos si faltan). `conversation_events` suma `response_late` (`{minutes, user?}`, actor `system`) y `rating_asked`; `visitor_rating` suma `user` (a quién se atribuye), `ai` y `via` (`web` en el chat de la web); el cierre por inactividad es `status` con `reason = idle`.
 
+### Imagina Base de ida y vuelta (0.64.0)
+
+Migración `2027_07_10_640100_create_imagina_base_sync_tables` (`modulos.md` M19, `hub/CLAUDE.md` §21). Los tres modelos usan `BelongsToWorkspace`.
+
+`base_connections` (prefijo `ibc`; una por espacio de trabajo):
+
+| Columna | Tipo | Para qué |
+|---|---|---|
+| `id` | char 26 | `ibc_…`; va en la URL del aviso de Base |
+| `workspace_id` | char 26 | Única |
+| `base_url` | string 255 | La instalación de Base (por defecto `https://base.imagina.cloud`) |
+| `config` | text, cifrado | `token` (la llave `ib_pat_…`) y `webhook_secret` (el que Base devuelve una sola vez). Nunca sale en la API |
+| `token_hint` | string 8, null | Los últimos 4 caracteres de la llave, para mostrarla |
+| `token_scope` | string 16, null | El permiso de la llave según Base |
+| `tenant_id`, `tenant_name`, `connected_as` | string, null | La empresa de Base y la persona dueña de la llave (de `GET /whoami`) |
+| `webhook_id` | string 40, null | El aviso creado en Base |
+| `webhook_status` | string 16, null | `active`, `unavailable` (sin URL https pública del hub), `failed` o null (nada vuelve de Base) |
+| `status`, `last_error` | string | `active` o `error` (la llave ya no sirve) con el motivo en palabras |
+| `last_event_at` | timestamp, null | El último aviso recibido (se anota como mucho una vez por minuto) |
+| `created_by` | char 26, null | Quién conectó |
+
+`base_syncs` (prefijo `ibs`; una por fuente y espacio de trabajo, única `workspace_id` + `source`; una lista lleva una sola fuente):
+
+| Columna | Tipo | Para qué |
+|---|---|---|
+| `connection_id` | char 26 | La conexión |
+| `source` | string 16 | `contacts`, `leads` u `orders` |
+| `list_id`, `list_name`, `list_slug` | | La lista de Base |
+| `fields` | json | `[{growth, field_id, direction}]`: el dato de Growth (`GrowthFields`), el campo de Base y `out` o `both` |
+| `field_meta` | json, null | Tipo, nombre, opciones y lista de destino de cada campo (`{f{id}: …}`), para convertir valores sin volver a pedirlos |
+| `options` | json, null | `segment_id`, `pipeline_id` u `only_paid` |
+| `stats` | json, null | Totales creados, actualizados y enlazados, y `last_run` con lo de la última vuelta (también los fallidos) |
+| `enabled`, `create_from_base` | boolean | Encendida; crear en Growth lo nuevo de Base (nunca pedidos) |
+| `status`, `last_error` | string | `pending`, `syncing`, `ok` o `error` |
+| `cursor_at` (ms), `cursor_id` | | Por dónde va el envío sobre `updated_at` (`projected_at` en pedidos); null = desde el principio |
+| `segment_cursor_at` | timestamp, null | Hasta cuándo se revisaron las entradas al grupo elegido |
+| `caught_up_at`, `last_run_at`, `last_synced_at` | timestamp, null | Cuándo quedó al día, la última vuelta y el último envío |
+| `paused_until` | timestamp, null | Base pidió esperar (429) |
+
+`base_records` (id numérico): qué registro de Base es cada contacto, lead o pedido. Única (`sync_id`, `source_id`); índices (`sync_id`, `record_id`), (`workspace_id`, `source_id`) y (`sync_id`, `failed_at`).
+
+| Columna | Tipo | Para qué |
+|---|---|---|
+| `sync_id`, `source_id` | char 26 | La sincronización y el contacto, lead o pedido de Growth |
+| `record_id` | bigint, null | El registro en Base (null si aún no está o si lo borraron allá) |
+| `field_hashes` | json, null | Una huella por campo (`{dato@campo: huella}`, 16 caracteres de un SHA-1 del valor normalizado) de lo último que quedó igual en los dos lados: solo va lo que cambió y el eco de lo que se mandó no vuelve |
+| `origin` | string 8 | `growth` o `base` (nació en Base y lo creó en Growth) |
+| `synced_at` | timestamp, null | El último envío |
+| `error`, `failed_at`, `failures` | | El motivo en palabras, cuándo y cuántas veces seguidas; `deleted_in_base` = alguien lo borró en Base y no se vuelve a crear solo |
+
+Índices nuevos para leer lo que cambió sin recorrer la tabla: `contacts_ws_updated` y `leads_ws_updated` (`workspace_id`, `updated_at`) y `orders_ws_projected` (`workspace_id`, `projected_at`). Sin datos personales en claro: los valores se leen de Growth al enviar y solo se guardan sus huellas. Borrar a una persona borra sus `base_records` y los de sus leads; fusionarla pasa el del perdedor al ganador.
+
 ### Tableros (0.43.0)
 
 Migración `2027_03_08_430100_create_contact_boards` (`modulos.md` M11 «Tableros con columnas propias»). Los dos modelos usan `BelongsToWorkspace`.

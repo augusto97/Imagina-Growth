@@ -30,7 +30,7 @@ export const ROUTE_TEXTS: Record<string, readonly string[]> = {
     home: ['connections', 'contacts', 'home', 'strategies'],
     inbox: ['agent', 'boards', 'business', 'channels', 'contacts', 'inbox', 'leads', 'payments', 'qualification', 'reviews'],
     insights: ['analytics', 'insights'],
-    integrations: ['contacts', 'integrations'],
+    integrations: ['contacts', 'imagina-base', 'integrations'],
     intelligence: ['analytics', 'insights', 'intelligence'],
     leads: ['analytics', 'contacts', 'leads', 'notices', 'payments', 'qualification', 'segments', 'strategy-steps', 'today'],
     'lostSales': ['contacts', 'lost-sales', 'qualification', 'segments', 'today'],

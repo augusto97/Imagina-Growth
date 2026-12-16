@@ -66,7 +66,8 @@
             "paid_social": "Anuncios en redes",
             "paid_search": "Anuncios en buscadores",
             "booking_page": "Página de reservas",
-            "sms": "SMS"
+            "sms": "SMS",
+            "imagina_base": "Imagina Base"
         },
         "filters": {
             "label": "Filtros de leads",

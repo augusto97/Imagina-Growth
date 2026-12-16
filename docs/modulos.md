@@ -1604,7 +1604,8 @@ Especificación completa en `docs/inteligencia.md`.
 | Producto | Integración |
 |---|---|
 | Imagina Search | búsquedas, búsquedas sin resultados, sinónimos sugeridos |
-| Imagina CRM / Imagina Base | leads y tareas |
+| Imagina CRM | leads y tareas |
+| Imagina Base | clientes, oportunidades y pedidos en las listas que elija el negocio, de ida y vuelta (0.64.0) |
 | Imagina Reports | KPIs de Growth en el reporte del cliente |
 | Imagina Proposals | lead → propuesta |
 | Imagina Turbo | Web Vitals por página para el detector de lentitud que hace perder ventas |
@@ -1623,6 +1624,18 @@ Especificación completa en `docs/inteligencia.md`.
 - **Ecosistema primero y sin copiar tokens (0.34.0, revisión de módulos A14):** «Ecosistema Imagina» es la primera pestaña de API e integraciones (y la de entrada) y Conexiones muestra arriba cuántos productos están conectados (M07). Cada producto se conecta con un **flujo de autorización**: desde el producto, la persona llega al hub, ve qué producto pide acceso, qué podrá hacer y a qué dominio vuelve, elige el negocio (solo los que administra con la API; con varios, ninguno por defecto) y aprueba; el producto recibe un código de un solo uso y lo canjea por su token (y el webhook con su secreto, si lo pidió). El hub es el servidor de OAuth 2.1 de sus productos (clientes públicos con PKCE S256, URL de vuelta https de un dominio permitido; [`api-publica.md`](api-publica.md) §8.1). La tarjeta de cada producto dice desde cuándo está conectado y su último uso, «Desconectar» revoca sus tokens y borra sus webhooks, y «Conectar» abre la página del producto si su URL está configurada. «Conectar a mano» (crear y pegar el token) sigue igual. Quedan en la auditoría la aprobación, la conexión (con `via`) y la desconexión. [verificar] Que cada producto ofrezca su botón «Conectar con Imagina Growth» y su URL de vuelta.
 
 - **Productos de Imagina, como un catálogo (0.61.0):** cada producto es una tarjeta con su marca, si está conectado o no, desde cuándo y su último uso, qué puede leer y escribir, y los botones abajo. Un producto que se conecta desde su lado («Conectar con Imagina Growth» en su configuración) lo dice en la tarjeta; antes ese paso no se mostraba y solo quedaba «Conectar a mano».
+
+
+- **Imagina Base de ida y vuelta (0.64.0):** en API e integraciones → Ecosistema Imagina → Imagina Base, «Sincronizar con una lista» (`integraciones/imagina-base`). Solo dueño y administrador.
+  - **Conectar:** el dueño pega una llave de Base (Base → Ajustes → API → «Crear llave» con permiso «Completo»). Se guarda cifrada y solo se ven sus últimos 4 caracteres. Una llave de solo lectura no sirve.
+  - **Qué se sincroniza:** clientes y contactos («Clientes»), leads del embudo («Oportunidades», solo con servicios en el plan) y pedidos («Pedidos»). Cada uno va con **una** lista: una nueva que crea Growth o una que ya existe. Una lista lleva una sola de las tres.
+  - **Emparejar los datos:** Growth sugiere los campos de la lista que parecen el mismo dato (nombre, correo, WhatsApp, ciudad, total…) y deja elegir otro o «Crear en Base». Solo ofrece campos de un tipo que sirve para ese dato. Los pedidos y las oportunidades llevan un campo «Cliente» que apunta a la lista de clientes, por eso piden primero esa lista. El ID de Growth siempre va: es lo que evita duplicados.
+  - **Ida y vuelta:** cada dato va de Growth a Base. Algunos pueden ir y volver (nombre, ciudad, cumpleaños, etiquetas y campos propios del cliente; etapa, servicio, valor y siguiente paso de la oportunidad): lo que alguien cambia en Base llega a Growth con las mismas reglas del panel. Lo que no las cumple no se escribe y vuelve a quedar en Base el valor de Growth. Los pedidos solo van.
+  - **A quiénes:** todos los clientes con correo o WhatsApp o los de un grupo; las oportunidades de todos los embudos o de uno; todos los pedidos o solo los pagados. Opcional: «Crear en Growth lo nuevo de Base» (un cliente u oportunidad que alguien agrega en Base entra a Growth; nunca pedidos).
+  - **Sin duplicados:** antes de crear un registro, Growth lo busca en la lista por el ID de Growth, el correo, el WhatsApp o el número de pedido; si existe, lo enlaza y solo llena lo vacío. Después solo manda lo que cambió.
+  - **Al día:** cada minuto va lo que cambió y cada noche una vuelta completa, que lleva lo que se recalcula en bloque (segmento RFM, riesgo de abandono, valor futuro, puntos). Los cambios de Base llegan al instante con el aviso que Growth crea en Base; sin una dirección https pública del hub, solo funciona la ida.
+  - **La pantalla:** una tarjeta por cada uno con su lista, cuántos están en Base, cuántos de ida y vuelta, a quiénes, la última sincronización, lo que no se pudo enviar (con «Volver a enviar»), «Sincronizar ahora», «Editar», «Pausar» y «Quitar».
+  - **Privacidad:** al borrar a una persona en Growth, su registro se queda en la lista de Base (es del negocio) y Growth olvida el enlace; sus pedidos vuelven a pasar sin sus datos. Desconectar borra la llave y los enlaces; los registros se quedan en Base.
 
 ---
 

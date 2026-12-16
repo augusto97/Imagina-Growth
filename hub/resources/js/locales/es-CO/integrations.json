@@ -193,7 +193,9 @@
             "disconnectBody": "{{name}} deja de leer y escribir en este negocio y de recibir sus avisos. Para volver a usarlo, conéctalo otra vez desde el producto.",
             "disconnected": "{{name}} quedó desconectado.",
             "notConnected": "Sin conectar",
-            "summary": "{{on}} de {{total}} conectados"
+            "summary": "{{on}} de {{total}} conectados",
+            "baseSync": "Sincronizar con una lista",
+            "baseSyncHint": "Lleva tus clientes, leads o pedidos a una lista de Base, de ida y vuelta."
         }
     },
     "integrationsPage": {

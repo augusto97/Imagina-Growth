@@ -1,6 +1,7 @@
-import { ExternalLink, Unplug } from 'lucide-react';
+import { ArrowRight, Database, ExternalLink, Unplug } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -57,6 +58,20 @@ export function EcosystemTab({ ws, overview }: { ws: string; overview: Integrati
                                 </div>
                             </div>
                             <p className="igr:mt-3 igr:text-support igr:text-muted-foreground">{t(`integrations.ecosystem.${p.key}`)}</p>
+                            {p.key === 'base' && (
+                                // Imagina Base (0.64.0): además de la API, los clientes, leads y pedidos van a una lista.
+                                <Link
+                                    to={`/w/${ws}/integraciones/imagina-base`}
+                                    className="igr:group igr:mt-3 igr:flex igr:items-center igr:gap-2.5 igr:rounded-lg igr:border igr:border-emerald-500/25 igr:bg-emerald-500/8 igr:px-3 igr:py-2.5 igr:outline-none igr:transition-colors igr:hover:bg-emerald-500/12 igr:focus-visible:ring-2 igr:focus-visible:ring-ring"
+                                >
+                                    <Database aria-hidden className="igr:size-4 igr:shrink-0 igr:text-emerald-700 igr:dark:text-emerald-300" />
+                                    <span className="igr:min-w-0 igr:flex-1">
+                                        <span className="igr:block igr:text-support igr:font-medium igr:text-foreground">{t('integrations.ecosystem.baseSync')}</span>
+                                        <span className="igr:block igr:text-caption igr:text-muted-foreground">{t('integrations.ecosystem.baseSyncHint')}</span>
+                                    </span>
+                                    <ArrowRight aria-hidden className="igr:size-4 igr:shrink-0 igr:text-muted-foreground igr:transition-transform igr:group-hover:translate-x-0.5" />
+                                </Link>
+                            )}
                             <div className="igr:mt-3 igr:flex-1 igr:space-y-2 igr:text-caption igr:text-muted-foreground">
                                 {p.connected ? (
                                     <p>

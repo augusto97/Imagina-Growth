@@ -1,0 +1,217 @@
+{
+    "imaginaBase": {
+        "title": "Imagina Base",
+        "description": "Lleva tus clientes, leads y pedidos a una lista de Imagina Base y trae de vuelta lo que tu equipo cambie allá.",
+        "open": "Abrir Imagina Base",
+        "more": "Más opciones de Imagina Base",
+        "noAccess": "Solo el dueño o un administrador conecta Imagina Base.",
+        "connect": {
+            "title": "Conecta tu Imagina Base",
+            "body": "Con una llave de tu Imagina Base, Growth crea o usa la lista que elijas y la mantiene al día sola.",
+            "steps": {
+                "one": "En Imagina Base entra a «Ajustes → API».",
+                "two": "Crea una llave con permiso «Completo».",
+                "three": "Cópiala y pégala aquí."
+            },
+            "token": "Llave de Imagina Base",
+            "tokenHint": "Empieza por ib_pat_. Base la muestra una sola vez; aquí queda guardada cifrada.",
+            "tokenProblem": {
+                "empty": "Pega la llave.",
+                "prefix": "Esa no parece una llave de Imagina Base: empieza por ib_pat_."
+            },
+            "otherUrl": "Uso otra instalación de Imagina Base",
+            "baseUrl": "Dirección de tu Imagina Base",
+            "urlProblem": {
+                "https": "Escribe la dirección completa, con https://.",
+                "path": "Solo la dirección, sin rutas. Por ejemplo: https://base.miempresa.com"
+            },
+            "submit": "Conectar",
+            "done": "Imagina Base quedó conectado.",
+            "changeTitle": "Cambiar la llave",
+            "changeBody": "Pega una llave nueva. Las listas y los datos que ya elegiste se quedan igual.",
+            "changeSubmit": "Guardar la llave",
+            "changed": "La llave quedó cambiada.",
+            "what": {
+                "title": "Qué hace",
+                "one": "Crea los registros en la lista y no duplica los que ya estaban: los empareja por el correo, el WhatsApp o el número.",
+                "two": "Después manda solo lo que cambia, cada minuto.",
+                "three": "Lo que tu equipo cambie en Base en los datos de ida y vuelta vuelve a Growth."
+            }
+        },
+        "strip": {
+            "as": "como {{name}}",
+            "key": "Llave {{hint}}",
+            "since": "Desde el {{date}}"
+        },
+        "webhook": {
+            "active": "Los cambios de Base llegan al instante",
+            "lastEvent": "Último aviso {{when}}",
+            "unavailable": "Los cambios de Base no pueden llegar",
+            "unavailableHelp": "Para traer lo que cambies en Base, Growth necesita una dirección pública con https. Lo de Growth sí sigue llegando a Base.",
+            "failed": "Base no quedó avisando sus cambios",
+            "failedHelp": "Lo de Growth sigue llegando a Base, pero lo que cambies allá no vuelve hasta que esto quede listo.",
+            "retry": "Volver a intentar",
+            "retried": "Listo: Base avisa sus cambios."
+        },
+        "error": {
+            "title": "Imagina Base no está respondiendo",
+            "fallback": "No pudimos hablar con Imagina Base. Revisa la llave o inténtalo en unos minutos.",
+            "action": "Cambiar la llave"
+        },
+        "menu": {
+            "webhook": "Volver a pedir los avisos",
+            "changeKey": "Cambiar la llave",
+            "disconnect": "Desconectar"
+        },
+        "disconnect": {
+            "title": "¿Desconectar Imagina Base?",
+            "body": "Se detienen las sincronizaciones y Base deja de avisar sus cambios. Las listas y sus registros se quedan en Base tal como están.",
+            "confirm": "Desconectar",
+            "done": "Imagina Base quedó desconectado."
+        },
+        "sources": {
+            "contacts": {
+                "title": "Clientes",
+                "body": "Cada cliente o contacto con correo o WhatsApp, con sus compras y su tipo de cliente.",
+                "usedBy": "ya lleva tus clientes"
+            },
+            "leads": {
+                "title": "Leads del embudo",
+                "body": "Cada lead con su etapa, valor, servicio y a cargo de quién está.",
+                "usedBy": "ya lleva tus leads",
+                "locked": "Los leads del embudo vienen con los planes que incluyen leads y citas.",
+                "seePlans": "Ver planes"
+            },
+            "orders": {
+                "title": "Pedidos",
+                "body": "Cada pedido con su número, estado, total y productos, ligado a su cliente.",
+                "usedBy": "ya lleva tus pedidos"
+            }
+        },
+        "card": {
+            "start": "Sincronizar con una lista",
+            "edit": "Editar",
+            "runNow": "Sincronizar ahora",
+            "queued": "Listo: va en camino.",
+            "pause": "Pausar",
+            "resume": "Reanudar",
+            "remove": "Quitar",
+            "openList": "Abrir en Base",
+            "progress": "{{linked}} de {{total}} en Base",
+            "fields_one": "{{count}} dato",
+            "fields_other": "{{count}} datos",
+            "twoWay_one": "{{count}} de ida y vuelta",
+            "twoWay_other": "{{count}} de ida y vuelta",
+            "fromBase_one": "{{count}} llegó de Base",
+            "fromBase_other": "{{count}} llegaron de Base",
+            "failed_one": "{{count}} no se pudo enviar",
+            "failed_other": "{{count}} no se pudieron enviar",
+            "retry": "Volver a enviar",
+            "retried": "Listo: se vuelven a enviar.",
+            "deleted_one": "{{count}} se borró en Base",
+            "deleted_other": "{{count}} se borraron en Base",
+            "deletedHelp": "Un registro que se borra en Base no se vuelve a crear hasta que pidas «Volver a enviar».",
+            "lastSynced": "Al día {{when}}",
+            "never": "Todavía no se ha enviado nada.",
+            "segment": "Solo el grupo «{{name}}»",
+            "pipeline": "Solo el embudo «{{name}}»",
+            "onlyPaid": "Solo pedidos pagados",
+            "createFromBase": "Lo nuevo en Base se crea en Growth",
+            "needsContacts": "Para ligar cada uno con su cliente, sincroniza primero los clientes."
+        },
+        "state": {
+            "paused": "En pausa",
+            "error": "Con un problema",
+            "waiting": "Esperando a Base",
+            "syncing": "Sincronizando",
+            "ok": "Al día"
+        },
+        "waitingHelp": "Imagina Base pidió esperar un momento. Sigue sola {{when}}.",
+        "paused": "Quedó en pausa.",
+        "resumed": "Sigue sincronizando.",
+        "remove": {
+            "title": "¿Quitar la sincronización de {{what}}?",
+            "body": "Growth deja de enviar y de traer cambios de «{{list}}». La lista y sus registros se quedan en Base.",
+            "confirm": "Quitar",
+            "done": "La sincronización quedó quitada."
+        },
+        "editor": {
+            "title": "{{what}} en Imagina Base",
+            "stepOf": "Paso {{n}} de 3",
+            "steps": {
+                "list": "Lista",
+                "fields": "Datos",
+                "options": "Opciones"
+            },
+            "next": "Siguiente",
+            "back": "Atrás",
+            "save": "Guardar y sincronizar",
+            "saved": "Listo: empieza a sincronizar.",
+            "list": {
+                "legend": "¿A qué lista van?",
+                "createTitle": "Crear una lista nueva",
+                "createBody": "Growth la crea con los campos que elijas.",
+                "name": "Nombre de la lista",
+                "existingTitle": "Usar una que ya tengo",
+                "existingBody": "Los registros que ya estén se emparejan por el correo, el WhatsApp o el número, sin duplicarlos.",
+                "pick": "Lista",
+                "pickPlaceholder": "Elige una lista…",
+                "loading": "Buscando tus listas…",
+                "empty": "Tu Imagina Base todavía no tiene listas: crea una nueva.",
+                "changeWarning": "Al cambiar de lista, todo se vuelve a enviar a la nueva. La lista de antes se queda como está.",
+                "problem": {
+                    "listName": "Escribe el nombre de la lista.",
+                    "listPick": "Elige la lista."
+                }
+            },
+            "fields": {
+                "intro": "Elige qué datos van a la lista y a qué campo. «Crear en Base» agrega el campo por ti.",
+                "growth": "Dato de Growth",
+                "base": "Campo en Base",
+                "create": "Crear en Base",
+                "createdHere": "Se crea en Base",
+                "pick": "Elige un campo…",
+                "noneFits": "Ningún campo de la lista sirve para este dato; elige «Crear en Base».",
+                "out": "Solo de Growth a Base",
+                "both": "Ida y vuelta: lo que cambies en Base vuelve a Growth",
+                "onlyOut": "Este dato solo va de Growth a Base",
+                "remove": "Quitar «{{name}}»",
+                "add": "Agregar un dato…",
+                "match": "Empareja",
+                "matchHelp": "Sirve para encontrar el registro que ya estaba en Base y no duplicarlo.",
+                "suggested_one": "Emparejamos {{count}} dato por el nombre del campo. Revísalo.",
+                "suggested_other": "Emparejamos {{count}} datos por el nombre del campo. Revísalos.",
+                "loading": "Leyendo los campos de la lista…",
+                "problem": {
+                    "empty": "Elige al menos un dato.",
+                    "unpicked": "Elige el campo de Base de cada dato o quítalo.",
+                    "noKey": "Lleva el ID de Growth, el correo o el WhatsApp: así no se duplican los clientes."
+                }
+            },
+            "options": {
+                "segment": "¿Quiénes van?",
+                "segmentAll": "Todos los clientes con correo o WhatsApp",
+                "segmentOne": "{{name}} ({{count}})",
+                "pipeline": "¿De qué embudo?",
+                "pipelineAll": "Todos los embudos",
+                "onlyPaid": "Solo pedidos pagados",
+                "onlyPaidHint": "Un pedido pendiente llega a Base cuando se paga.",
+                "fromBase": "Crear en Growth lo que se agregue en Base",
+                "fromBaseHint": {
+                    "contacts": "Un registro nuevo en la lista se vuelve un cliente de Growth.",
+                    "leads": "Un registro nuevo en la lista se vuelve un lead del embudo."
+                },
+                "problem": {
+                    "fromBaseId": "Para crear desde Base, lleva también el ID de Growth (paso «Datos»).",
+                    "fromBaseWho": {
+                        "contacts": "Para crear clientes desde Base, lleva el correo o el WhatsApp (paso «Datos»).",
+                        "leads": "Para crear leads desde Base, lleva el cliente, el correo o el WhatsApp (paso «Datos»)."
+                    }
+                },
+                "summary": "Así queda",
+                "summaryNewList": "Lista nueva «{{name}}»",
+                "note": "La primera vez se envía todo; después, solo lo que cambie, cada minuto."
+            }
+        }
+    }
+}

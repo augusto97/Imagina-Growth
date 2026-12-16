@@ -78,7 +78,7 @@ final class DeleteContactData
                     }
                 }
             }
-            $counts['orders_unlinked'] = Order::query()->whereIn('contact_id', $ids)->update(['contact_id' => null]);
+            $counts['orders_unlinked'] = Order::query()->whereIn('contact_id', $ids)->update(['contact_id' => null, 'projected_at' => now()]);
             $counts['identities'] = ContactIdentity::query()->whereIn('contact_id', $ids)->delete();
             $counts['consents'] = DB::table('contact_consents')->where('workspace_id', $workspace->id)->whereIn('contact_id', $ids)->delete();
             $counts['consent_evidence'] = DB::table('consent_events')->where('workspace_id', $workspace->id)->whereIn('contact_id', $ids)->where('action', '!=', 'revoked')->delete();
@@ -225,6 +225,16 @@ final class DeleteContactData
                 $ws('lead_tasks')->whereIn('lead_id', $chunk)->delete();
             }
             $counts['lead_tasks'] = $ws('lead_tasks')->whereIn('contact_id', $ids)->delete();
+            // Imagina Base (0.64.0): se olvida qué registro de Base era la persona y cada lead suyo (las huellas de lo que se
+            // mandó). El registro en la lista de Base es del negocio y se queda allá; sus pedidos, ya sin la persona,
+            // vuelven a pasar sin su nombre ni sus datos.
+            $counts['base_records'] = 0;
+            foreach ([['contacts', $ids], ['leads', $leads]] as [$source, $sourceIds]) {
+                $syncs = $ws('base_syncs')->where('source', $source)->pluck('id')->all();
+                foreach (array_chunk($sourceIds, 500) as $chunk) {
+                    $counts['base_records'] += $syncs === [] ? 0 : $ws('base_records')->whereIn('sync_id', $syncs)->whereIn('source_id', $chunk)->delete();
+                }
+            }
             // Avisos (lote 0.4.0): los del centro de avisos y el registro de lo que se avisó por sus leads y citas
             // (llevan su nombre o su correo enmascarado).
             $appointments = $ws('appointments')->whereIn('contact_id', $ids)->pluck('id')->all();
