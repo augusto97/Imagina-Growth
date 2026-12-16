@@ -1,5 +1,5 @@
 import { Archive, ArchiveRestore, Building2, Copy, Eye, LayoutGrid, Library, List, Mail, MessageCircle, MessageSquareText, MoreHorizontal, Plus, Search, Sparkles, Wand2 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { Badge } from '@/components/ui/badge';
@@ -16,7 +16,9 @@ import { SegmentedControl } from '@/components/ui/segmented';
 import { Chip, ChipGroup } from '@/components/ui/chip';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { useGallery, useInstallFromGallery, useWaGalleryPreview } from '@/features/gallery/api';
+import { useGallery, useInstallFromGallery } from '@/features/gallery/api';
+import { GalleryPreviewDialog } from '@/features/gallery/GalleryPreviewDialog';
+import { GalleryThumb } from '@/features/gallery/GalleryThumb';
 import type { GalleryEntry, GalleryGoal } from '@/features/gallery/types';
 import { businessKind } from '@/features/flows/business';
 import { useHorizontalScroll } from '@/hooks/useHorizontalScroll';
@@ -36,17 +38,14 @@ import {
     useBusinessProfile,
     useCreateTemplate,
     useDuplicateTemplate,
-    useLibraryPreview,
     useRestoreTemplate,
     useTemplates,
     useUpdateBusinessProfile,
     useVariableExamples,
 } from './api';
-import { BLANK_EMAIL_MJML, humanizeLiquid, readableExcerpt } from './content';
+import { BLANK_EMAIL_MJML, readableExcerpt } from './content';
 import { templatesView, WA_GROUPS, waGroup, waGroupCounts, type WaGroup } from './listView';
-import { TemplateThumb, useInView, WA_THUMB_BG } from './Thumbs';
-import { PhoneMock, ScaledEmail, WaBubble } from './editor/MessageMock';
-import { PreviewView } from './editor/PreviewPanel';
+import { TemplateThumb } from './Thumbs';
 import { notifySubmission, waStateOf, WaStatusAction, WaStatusText } from './WaStatus';
 import { MetaTemplatesSection } from './wa/MetaTemplatesSection';
 
@@ -582,17 +581,29 @@ function GalleryTab() {
                     ))}
                 </div>
             )}
-            <GalleryPreviewDialog entry={preview} canEdit={canEdit} busy={install.isPending} onInstall={run} onClose={() => setPreview(null)} />
+            <GalleryPreviewDialog
+                entry={preview}
+                onClose={() => setPreview(null)}
+                footer={(entry) =>
+                    !entry.installed && canEdit ? (
+                        <>
+                            <Button variant="outline" onClick={() => setPreview(null)}>
+                                {t('common.close')}
+                            </Button>
+                            <Button loading={install.isPending} onClick={() => run(entry)}>
+                                {entry.channel === 'whatsapp' ? t('templates.gallery.installWa') : t('templates.gallery.install')}
+                            </Button>
+                        </>
+                    ) : null
+                }
+            />
         </div>
     );
 }
 
 function GalleryCard({ entry, canEdit, busy, onPreview, onInstall, onOpen }: { entry: GalleryEntry; canEdit: boolean; busy: boolean; onPreview: () => void; onInstall: () => void; onOpen: () => void }) {
     const { t } = useTranslation();
-    const { workspace } = useWorkspace();
     const Icon = CHANNEL_ICON[entry.channel];
-    const examples = useVariableExamples(workspace.id);
-    const body = readableExcerpt(entry.text ?? '', { business: workspace.name, examples });
     return (
         <Card className="igr:flex igr:flex-col igr:overflow-hidden">
             <button
@@ -601,17 +612,7 @@ function GalleryCard({ entry, canEdit, busy, onPreview, onInstall, onOpen }: { e
                 aria-label={t('templates.gallery.previewNamed', { name: entry.name })}
                 className="igr:group igr:relative igr:block igr:w-full igr:overflow-hidden igr:border-b igr:text-left igr:focus-visible:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring igr:focus-visible:ring-inset"
             >
-                {entry.channel === 'whatsapp' ? (
-                    <div className={cn('igr:relative igr:h-44 igr:overflow-hidden igr:p-3', WA_THUMB_BG)}>
-                        <div className="igr:flex igr:flex-col">
-                            <WaBubble body={body} buttons={(entry.whatsapp?.buttons ?? []).slice(0, 2).map((b) => ({ text: b.text, url: b.type === 'URL' }))} />
-                        </div>
-                        {/* El texto largo se desvanece abajo: el mensaje completo está en «Ver». */}
-                        <div aria-hidden className="igr:pointer-events-none igr:absolute igr:inset-x-0 igr:bottom-0 igr:h-10 igr:bg-gradient-to-t igr:from-[#efeae2]" />
-                    </div>
-                ) : (
-                    <GalleryEmailThumb entry={entry} />
-                )}
+                <GalleryThumb entry={entry} />
                 <span className="igr:absolute igr:inset-0 igr:grid igr:place-items-center igr:bg-slate-950/0 igr:opacity-0 igr:transition igr:group-hover:bg-slate-950/25 igr:group-hover:opacity-100 igr:group-focus-visible:opacity-100" aria-hidden>
                     <span className="igr:inline-flex igr:items-center igr:gap-1.5 igr:rounded-full igr:bg-white igr:px-3 igr:py-1.5 igr:text-support igr:font-medium igr:text-slate-900 igr:shadow">
                         <Eye className="igr:size-4" />
@@ -649,76 +650,6 @@ function GalleryCard({ entry, canEdit, busy, onPreview, onInstall, onOpen }: { e
                 </div>
             </div>
         </Card>
-    );
-}
-
-/** El correo de la galería a escala (se pide al hub solo cuando la tarjeta se ve en pantalla), con su asunto encima. */
-function GalleryEmailThumb({ entry }: { entry: GalleryEntry }) {
-    const { t } = useTranslation();
-    const { workspace } = useWorkspace();
-    const ref = useRef<HTMLDivElement>(null);
-    const visible = useInView(ref);
-    const preview = useLibraryPreview(workspace.id, visible ? entry.key : null, null);
-    const html = preview.data?.html ?? null;
-    return (
-        <div ref={ref} className="igr:h-44 igr:overflow-hidden igr:bg-slate-100 igr:px-4 igr:pt-3">
-            {html ? (
-                <ScaledEmail html={html} title={t('templates.preview.title')} height={176} width={600} className="igr:rounded-t-md igr:shadow-sm" />
-            ) : preview.isError || (visible && !preview.isFetching) ? (
-                <div className="igr:h-full igr:rounded-t-md igr:bg-white igr:p-3">
-                    <p className="igr:text-caption igr:text-slate-500">{workspace.name}</p>
-                    <p className="igr:line-clamp-2 igr:text-support igr:font-semibold igr:text-slate-900">{humanizeLiquid(entry.subject ?? entry.name, workspace.name)}</p>
-                </div>
-            ) : (
-                <Skeleton className="igr:h-full igr:rounded-t-md igr:rounded-b-none" />
-            )}
-        </div>
-    );
-}
-
-function GalleryPreviewDialog({ entry, canEdit, busy, onInstall, onClose }: { entry: GalleryEntry | null; canEdit: boolean; busy: boolean; onInstall: (e: GalleryEntry) => void; onClose: () => void }) {
-    const { t } = useTranslation();
-    const { workspace } = useWorkspace();
-    const email = useLibraryPreview(workspace.id, entry?.channel === 'email' ? entry.key : null, null);
-    const wa = useWaGalleryPreview(workspace.id, entry?.channel === 'whatsapp' ? entry.key : null);
-    return (
-        <Dialog open={entry !== null} onOpenChange={(o) => !o && onClose()}>
-            <DialogContent className={entry?.channel === 'email' ? 'igr:max-w-4xl' : 'igr:max-w-lg'}>
-                <DialogHeader>
-                    <DialogTitle>{entry?.name}</DialogTitle>
-                    <DialogDescription>{entry?.channel === 'whatsapp' ? t('templates.gallery.waPreviewHelp', { category: t(`templates.categories.${entry.category}`) }) : t('templates.preview.sampleHelp')}</DialogDescription>
-                </DialogHeader>
-                {entry?.channel === 'email' ? (
-                    email.isPending ? (
-                        <Skeleton className="igr:h-[420px]" />
-                    ) : email.isError ? (
-                        <ErrorState error={email.error} />
-                    ) : (
-                        <PreviewView result={email.data} channel="email" />
-                    )
-                ) : entry ? (
-                    wa.isPending ? (
-                        <Skeleton className="igr:mx-auto igr:h-80 igr:max-w-[320px] igr:rounded-[30px]" />
-                    ) : wa.isError || !wa.data.ok ? (
-                        <ErrorState error={wa.error} />
-                    ) : (
-                        <PhoneMock business={workspace.name}>
-                            <WaBubble body={wa.data.text ?? ''} footer={wa.data.whatsapp?.footer ?? null} buttons={(wa.data.whatsapp?.buttons ?? []).map((b) => ({ text: b.text, url: b.type === 'URL' }))} />
-                        </PhoneMock>
-                    )
-                ) : null}
-                {entry && !entry.installed && canEdit ? (
-                    <DialogFooter>
-                        <Button variant="outline" onClick={onClose}>
-                            {t('common.close')}
-                        </Button>
-                        <Button loading={busy} onClick={() => onInstall(entry)}>
-                            {entry.channel === 'whatsapp' ? t('templates.gallery.installWa') : t('templates.gallery.install')}
-                        </Button>
-                    </DialogFooter>
-                ) : null}
-            </DialogContent>
-        </Dialog>
     );
 }
 
