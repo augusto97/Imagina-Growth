@@ -7,6 +7,7 @@ namespace App\Domain\Templates\Http;
 use App\Domain\Messaging\Calls\Support\CallingAccount;
 use App\Domain\Templates\Actions\SubmitWhatsAppTemplate;
 use App\Domain\Templates\Models\Template;
+use App\Domain\Templates\Support\LiquidText;
 use App\Domain\Templates\Support\SmsEstimate;
 use App\Domain\Templates\Support\WhatsAppApproval;
 use App\Domain\Workspaces\Models\Workspace;
@@ -46,6 +47,12 @@ final class TemplatePresenter
                 'whatsapp' => self::firstLine(trim((string) $t->body_text) !== '' ? (string) $t->body_text : (string) ($wa['body'] ?? '')),
                 default => $t->subject,
             },
+            // El inicio del texto para la miniatura de la lista (0.61.0): varias líneas, sin cortar una variable.
+            'preview' => match ($t->channel) {
+                'sms' => self::previewOf((string) $t->body_text),
+                'whatsapp' => self::previewOf(trim((string) $t->body_text) !== '' ? (string) $t->body_text : (string) ($wa['body'] ?? '')),
+                default => $t->preheader !== null && $t->preheader !== '' ? self::previewOf((string) $t->preheader) : null,
+            },
             'status' => $t->status,
             'library_key' => $t->library_key,
             'wa_template_name' => $wa['name'] ?? null,
@@ -81,6 +88,13 @@ final class TemplatePresenter
             'rejected_reason' => $row->rejected_reason !== null ? (string) $row->rejected_reason : null,
             'body' => $body,
         ];
+    }
+
+    private static function previewOf(string $text): ?string
+    {
+        $text = trim($text);
+
+        return $text === '' ? null : LiquidText::clip($text, 280);
     }
 
     private static function firstLine(string $text): ?string

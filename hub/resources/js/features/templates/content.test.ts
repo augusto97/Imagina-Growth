@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BLANK_EMAIL_MJML, fillWaText, insertAt, liveChecks, missingWaSlots, smsSegments, usesPlaceholderImage } from './content';
+import { BLANK_EMAIL_MJML, examplesFrom, fillWaText, insertAt, liveChecks, missingWaSlots, readableExcerpt, smsSegments, usesPlaceholderImage } from './content';
 import { EMAIL_BLOCKS, blocksFor, textOn } from './editor/blocks';
 
 describe('smsSegments', () => {
@@ -72,5 +72,26 @@ describe('helpers', () => {
         expect(usesPlaceholderImage('<img src="https://growth.test/images/email/placeholder-hero.png">')).toBe(true);
         expect(usesPlaceholderImage('<img src="https://tienda.co/foto.png">')).toBe(false);
         expect(liveChecks({ channel: 'email', category: 'utility', subject: 'Hola', preheader: '', body: '<img src="/images/email/placeholder-image.png">' }).map((c) => c.code)).toContain('placeholder_image');
+    });
+});
+
+describe('readableExcerpt (0.61.0)', () => {
+    it('pone los datos de ejemplo y quita una variable cortada al final', () => {
+        const examples = { 'cupon.descuento': '15 %', 'pedido.numero': '1043' };
+        expect(readableExcerpt('Hola {{ contacto.nombre }}, tu cupón de {{ cupon.descuento }} vence {{ cup', { business: 'Pinturas', examples })).toBe('Hola Laura, tu cupón de 15 % vence…');
+        expect(readableExcerpt('Tu pedido #{{ pedido.numero }} de {{ tienda.nombre }} ya salió', { business: 'Pinturas', examples })).toBe('Tu pedido #1043 de Pinturas ya salió');
+        expect(readableExcerpt('{% if x %}Hola{% endif %} {{ producto.nombre_largo | upcase }}', { business: 'P' })).toBe('Hola [nombre largo]');
+        expect(readableExcerpt('Gracias por tu compra {%', { business: 'P' })).toBe('Gracias por tu compra…');
+        expect(readableExcerpt('Texto con corte del hub…', { business: 'P' })).toBe('Texto con corte del hub…');
+        expect(readableExcerpt(null, { business: 'P' })).toBe('');
+        expect(readableExcerpt('Tu pedido {{1}} va en camino', { business: 'P' })).toBe('Tu pedido … va en camino');
+        expect(readableExcerpt('Un texto largo de verdad', { business: 'P', max: 8 })).toBe('Un texto…');
+    });
+
+    it('toma los ejemplos del catálogo de variables', () => {
+        expect(examplesFrom([{ items: [{ expr: '{{ contacto.nombre }}', example: 'Laura' }, { expr: "{{ cupon.codigo | default: 'X' }}", example: 'HOLA15' }] }])).toEqual({
+            'contacto.nombre': 'Laura',
+            'cupon.codigo': 'HOLA15',
+        });
     });
 });

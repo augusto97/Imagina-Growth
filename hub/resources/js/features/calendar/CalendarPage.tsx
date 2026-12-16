@@ -1,9 +1,10 @@
 import { useQuery, type UseQueryResult } from '@tanstack/react-query';
-import { CalendarDays, CalendarHeart, List, Megaphone } from 'lucide-react';
-import { useMemo } from 'react';
+import { Ban, CalendarDays, CalendarHeart, List, Megaphone } from 'lucide-react';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
 import { Button } from '@/components/ui/button';
+import { Chip, ChipGroup } from '@/components/ui/chip';
 import { HeroCard } from '@/components/ui/hero-card';
 import { EmptyState, ErrorState, PageHeader } from '@/components/ui/misc';
 import { SegmentedControl } from '@/components/ui/segmented';
@@ -12,11 +13,12 @@ import { campaignsQuery } from '@/features/campaigns/api';
 import type { CampaignList } from '@/features/campaigns/types';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { useCommercialCalendar } from './api';
+import { MOMENT_KINDS, momentKind, type MomentKind } from './kinds';
 import { CalendarChannelNotice } from './CalendarChannelNotice';
 import { MomentCard, momentDate, todayIn, useCreateMomentCampaign } from './MomentCard';
 import { calendarView, clampMonth, monthBounds, type CalendarView } from './month';
 import { MonthView } from './MonthView';
-import type { CalendarMoment } from './types';
+import type { CalendarMoment, Holiday } from './types';
 
 /** Los momentos agrupados por el mes en que ocurren («diciembre de 2026»). */
 export function groupMoments(moments: CalendarMoment[]): { month: string; items: CalendarMoment[] }[] {
@@ -48,7 +50,9 @@ export function CalendarPage() {
     // Las campañas solo hacen falta en el mes (la misma consulta y caché de la pantalla de campañas).
     const campaigns = useQuery({ ...campaignsQuery(workspace.id), enabled: view === 'mes' });
     const { run, pending } = useCreateMomentCampaign();
-    const months = useMemo(() => groupMoments(calendar.data?.data ?? []), [calendar.data]);
+    const [kind, setKind] = useState<MomentKind | 'all'>('all');
+    const all = calendar.data?.data ?? [];
+    const months = useMemo(() => groupMoments((calendar.data?.data ?? []).filter((m) => kind === 'all' || momentKind(m.key) === kind)), [calendar.data, kind]);
     const next = calendar.data?.data[0] ?? null;
     const monthName = (ym: string) => new Intl.DateTimeFormat(workspace.locale, { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${ym}-15T12:00:00Z`));
     const country = calendar.data?.country ?? workspace.country;
@@ -126,6 +130,7 @@ export function CalendarPage() {
             ) : (
                 <div className="igr:space-y-8">
                     <CalendarChannelNotice sending={calendar.data.sending} />
+                    <UpcomingHolidays holidays={calendar.data.holidays} today={today} />
                     <HeroCard
                         icon={CalendarHeart}
                         eyebrow={t('campaigns.moments.next')}
@@ -152,6 +157,16 @@ export function CalendarPage() {
                     >
                         {next.ideas[0] ? <p className="igr:text-support igr:text-muted-foreground">{t('campaigns.moments.idea', { idea: next.ideas[0] })}</p> : null}
                     </HeroCard>
+                    <ChipGroup label={t('campaigns.moments.kindFilter')} scroll>
+                        {(['all', ...MOMENT_KINDS] as const).map((k) => {
+                            const count = k === 'all' ? all.length : all.filter((m) => momentKind(m.key) === k).length;
+                            return count === 0 && k !== 'all' ? null : (
+                                <Chip key={k} pressed={kind === k} count={count} onClick={() => setKind(k)}>
+                                    {k === 'all' ? t('campaigns.moments.kindAll') : t(`campaigns.moments.kindPlural.${k}`)}
+                                </Chip>
+                            );
+                        })}
+                    </ChipGroup>
                     {months.map(({ month, items }) => (
                         <section key={month} aria-labelledby={`m-${month}`} className="igr:space-y-3">
                             <h2 id={`m-${month}`} className="igr:text-section igr:font-semibold igr:first-letter:uppercase">
@@ -207,7 +222,31 @@ function MonthSection({
     return (
         <div className="igr:space-y-6">
             <CalendarChannelNotice sending={calendar.data?.sending} />
-            <MonthView month={clampMonth(raw, today, bounds)} today={today} bounds={bounds} moments={moments} campaigns={list} onMonth={onMonth} />
+            <MonthView month={clampMonth(raw, today, bounds)} today={today} bounds={bounds} moments={moments} campaigns={list} onMonth={onMonth} holidays={calendar.data?.holidays ?? []} />
+        </div>
+    );
+}
+
+/** Los próximos festivos del país (0.61.0): ese día no sale ningún mensaje de marketing (se aplaza al siguiente hábil). */
+function UpcomingHolidays({ holidays, today }: { holidays: Holiday[] | undefined; today: string }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const next = (holidays ?? []).filter((h) => h.date >= today).slice(0, 4);
+    if (next.length === 0) return null;
+    return (
+        <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-3 igr:gap-y-2 igr:rounded-xl igr:border igr:bg-card igr:px-4 igr:py-3 igr:text-support">
+            <span className="igr:inline-flex igr:items-center igr:gap-1.5 igr:font-medium">
+                <Ban className="igr:size-4 igr:text-muted-foreground" aria-hidden />
+                {t('campaigns.moments.holidays')}
+            </span>
+            <ul className="igr:flex igr:flex-wrap igr:gap-2">
+                {next.map((h) => (
+                    <li key={h.date} className="igr:rounded-full igr:bg-muted igr:px-2.5 igr:py-0.5 igr:text-caption">
+                        <span className="igr:font-medium igr:tabular-nums">{momentDate(h.date, workspace.locale)}</span> · {h.name}
+                    </li>
+                ))}
+            </ul>
+            <span className="igr:text-caption igr:text-muted-foreground">{t('campaigns.moments.holidaysHelp')}</span>
         </div>
     );
 }

@@ -95,7 +95,14 @@ export interface CalendarResponse {
     business_type: BusinessType;
     vertical: Vertical;
     sending: CalendarSending;
+    /** Los festivos del país desde este mes hasta el año siguiente (0.61.0): ese día no sale marketing. */
+    holidays?: Holiday[];
     data: CalendarMoment[];
+}
+
+export interface Holiday {
+    date: string;
+    name: string;
 }
 
 /** POST calendar/{clave}/campaign: la campaña en borrador (201 nueva, 200 ya existía). */

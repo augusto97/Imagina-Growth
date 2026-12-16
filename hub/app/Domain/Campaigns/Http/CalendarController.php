@@ -12,6 +12,7 @@ use App\Domain\Segments\Models\Segment;
 use App\Domain\Services\Verticals\VerticalCatalog;
 use App\Domain\Templates\Library\TemplateLibrary;
 use App\Domain\Workspaces\Models\User;
+use App\Support\Holidays\Holidays;
 use App\Support\Ids\PrefixedId;
 use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
@@ -51,6 +52,8 @@ final class CalendarController
             'business_type' => $profile['business_type'],
             'vertical' => $profile['vertical'],
             'sending' => $sending,
+            // Los festivos del país desde este mes hasta el año siguiente (0.61.0): ese día no sale marketing (LegalWindow).
+            'holidays' => self::holidays($country, $today),
             'data' => array_map(function (array $m) use ($today, $created, $campaigns, $segments, $sending): array {
                 $id = $created[$m['key'].':'.$m['year']] ?? null;
                 $campaign = is_string($id) ? $campaigns->get($id) : null;
@@ -81,6 +84,25 @@ final class CalendarController
                 ];
             }, CommercialCalendar::upcoming($country, $profile['business_type'], $profile['vertical'], $today, (int) ($data['days'] ?? 180))),
         ]);
+    }
+
+    /**
+     * @return list<array{date: string, name: string}>
+     */
+    public static function holidays(string $country, CarbonImmutable $today): array
+    {
+        $from = $today->startOfMonth()->toDateString();
+        $out = [];
+        foreach ([$today->year, $today->year + 1] as $year) {
+            foreach (Holidays::forYear($country, $year) as $date => $name) {
+                if ($date >= $from) {
+                    $out[] = ['date' => (string) $date, 'name' => (string) $name];
+                }
+            }
+        }
+        usort($out, fn (array $a, array $b) => strcmp($a['date'], $b['date']));
+
+        return $out;
     }
 
     /** POST /api/w/{ws}/calendar/{key}/campaign {year?} */

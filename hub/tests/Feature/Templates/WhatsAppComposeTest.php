@@ -125,6 +125,8 @@ it('la lista dice la primera línea y en cuántas automatizaciones y campañas s
     }
     $row = collect($this->actingAs($this->owner)->getJson("{$this->url}?channel=whatsapp")->assertOk()->json('data'))->firstWhere('id', $draft['id']);
     expect($row['excerpt'])->toBe("Hola {{ contacto.nombre | default: 'hola' }}, te extrañamos en {{ tienda.nombre }}.")
+        // La miniatura de la lista (0.61.0): el texto entero (hasta 280 letras), no solo la primera línea.
+        ->and($row['preview'])->toStartWith("Hola {{ contacto.nombre | default: 'hola' }}, te extrañamos en {{ tienda.nombre }}.")
         ->and($row['usage'])->toBe(['flows' => 1, 'campaigns' => 2]);
 });
 

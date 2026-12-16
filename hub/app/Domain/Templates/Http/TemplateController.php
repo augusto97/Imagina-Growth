@@ -72,7 +72,7 @@ final class TemplateController
             ->when($status !== null && $status !== 'all', fn ($q) => $q->where('status', $status))
             ->when($data['q'] ?? null, fn ($q, $term) => $q->where('name', 'like', '%'.addcslashes((string) $term, '%_').'%'))
             ->orderByDesc('updated_at')
-            ->get(['id', 'workspace_id', 'channel', 'name', 'category', 'subject', 'body_text', 'status', 'library_key', 'wa_template_id', 'created_at', 'updated_at']);
+            ->get(['id', 'workspace_id', 'channel', 'name', 'category', 'subject', 'preheader', 'body_text', 'status', 'library_key', 'wa_template_id', 'created_at', 'updated_at']);
         $wa = DB::table('wa_templates')->where('workspace_id', $this->current->id())
             ->whereIn('id', $templates->pluck('wa_template_id')->filter()->all())->get(['id', 'name', 'status', 'rejected_reason', 'components'])
             ->mapWithKeys(fn ($r) => [(string) $r->id => TemplatePresenter::waRow($r)]);

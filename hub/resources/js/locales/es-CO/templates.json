@@ -67,6 +67,7 @@
             "category": "Categoría",
             "subject": "Asunto",
             "preheader": "Texto junto al asunto (preencabezado)",
+            "preheaderShort": "Preencabezado",
             "preheaderHelp": "El texto que aparece junto al asunto en la bandeja de entrada.",
             "chars": "{{n}}/{{max}}",
             "looksLike": "Así se ve:"
@@ -137,7 +138,7 @@
             "markReady": "Marcar como lista",
             "unsaved": "Cambios sin guardar",
             "saveShortcut": "Guardar (Ctrl+S)",
-            "canvasHelp": "Arrastra bloques desde el panel derecho. Las fichas de color son datos de cada contacto (nombre, carrito, cita…): en el correo se reemplazan por los suyos.",
+            "canvasHelp": "Arrastra un bloque al correo. Las fichas de color son datos de cada contacto (nombre, carrito, cita…): en cada envío se reemplazan por los suyos.",
             "phoneTitle": "Diseñar es más cómodo en una pantalla grande",
             "phoneHelp": "Desde el celular puedes cambiar textos, ver la vista previa y enviarte una prueba. Para armar el correo con bloques, usa un computador o una tableta.",
             "colorChoose": "Elegir",
@@ -145,7 +146,28 @@
             "leaveTitle": "¿Salir sin guardar?",
             "leaveDescription": "Tienes cambios sin guardar en esta plantilla. Si sales, se pierden.",
             "stay": "Seguir editando",
-            "leave": "Salir sin guardar"
+            "leave": "Salir sin guardar",
+            "notFoundTitle": "No encontramos esta plantilla",
+            "notFoundHelp": "Puede que se haya eliminado, que la dirección esté incompleta o que sea de otro espacio de trabajo.",
+            "backToList": "Volver a plantillas",
+            "styleEmpty": "Haz clic en un bloque del correo para cambiar sus colores, tamaños y espacios.",
+            "settingsEmpty": "Haz clic en un bloque del correo para ver sus ajustes, como el enlace de un botón o el texto alternativo de una imagen.",
+            "tabs": {
+                "label": "Panel del editor",
+                "blocks": "Bloques",
+                "style": "Estilo",
+                "settings": "Ajustes",
+                "layers": "Capas"
+            },
+            "toolbar": {
+                "label": "Herramientas del correo",
+                "undo": "Deshacer (Ctrl+Z)",
+                "redo": "Rehacer (Ctrl+Mayús+Z)",
+                "outlines": "Mostrar los contornos de todos los bloques",
+                "code": "Ver el código (MJML y HTML)",
+                "expand": "Pantalla completa",
+                "collapse": "Salir de pantalla completa (Esc)"
+            }
         },
         "checks": {
             "title": "Revisión",
@@ -212,7 +234,10 @@
             "transliterate": "Cambiar por letras sin tilde",
             "allowMultipart": "Permitir mensajes de 2 partes (cuestan el doble)",
             "allowMultipartHelp": "Si el texto no cabe en un SMS, sale en 2 partes que el operador cobra como 2 mensajes. Nunca en más.",
-            "allowMultipartOwner": "Solo el dueño del negocio puede activarlo, porque cada parte se cobra."
+            "allowMultipartOwner": "Solo el dueño del negocio puede activarlo, porque cada parte se cobra.",
+            "previewTitle": "Así le llega",
+            "previewEmpty": "Escribe el mensaje para verlo aquí.",
+            "previewHelp": "Con datos de ejemplo en lugar de las variables."
         },
         "wa": {
             "title": "Plantilla de WhatsApp",
@@ -670,7 +695,8 @@
             "installedDraft": "Instalada: falta la aprobación de Meta",
             "empty": "No hay plantillas con ese filtro",
             "emptyHelp": "Prueba con otro objetivo, canal o tipo de negocio.",
-            "waPreviewHelp": "Con datos de ejemplo. Es de {{category}}: Meta la revisa antes de que puedas enviarla (suele tardar de minutos a un día)."
+            "waPreviewHelp": "Con datos de ejemplo. Es de {{category}}: Meta la revisa antes de que puedas enviarla (suele tardar de minutos a un día).",
+            "previewNamed": "Ver «{{name}}»"
         },
         "meta": {
             "state": {
@@ -716,7 +742,10 @@
             "toYou": "para ti",
             "noSubject": "(sin asunto)",
             "failed": "No se pudo armar la vista previa.",
-            "notApproved": "Esta plantilla todavía no tiene un texto aprobado por Meta: la vista previa aparece cuando la eliges en el editor."
+            "notApproved": "Esta plantilla todavía no tiene un texto aprobado por Meta: la vista previa aparece cuando la eliges en el editor.",
+            "today": "Hoy",
+            "typeMessage": "Mensaje",
+            "typeSms": "Mensaje de texto"
         },
         "carousel": {
             "title": "¿Qué productos muestra el carrusel?",
@@ -759,6 +788,31 @@
             "noStoreShort": "Sin tienda conectada no hay productos que mostrar.",
             "keepDefault": "Dejar lo nuevo",
             "place": "Poner en el correo"
+        },
+        "chooser": {
+            "title": "Nueva plantilla",
+            "description": "¿Por dónde va el mensaje? Después lo escribes y ves cómo le llega a tu cliente.",
+            "help": {
+                "whatsapp": "Para el chat. Las de marketing pasan por la aprobación de Meta.",
+                "email": "Con imágenes y botones, en el editor de bloques.",
+                "sms": "Mensajes cortos de texto, con el conteo de caracteres mientras escribes."
+            },
+            "start": "Empezar",
+            "gallery": "O empieza desde la galería",
+            "galleryHelp": "Plantillas listas por objetivo: bienvenida, promoción, recordatorio y más."
+        },
+        "view": {
+            "label": "Ver como",
+            "grid": "Cuadrícula",
+            "list": "Lista"
+        },
+        "waGroups": {
+            "label": "Filtrar por la aprobación de Meta",
+            "all": "Todas",
+            "approved": "Aprobadas",
+            "pending": "En revisión",
+            "problem": "Con problemas",
+            "draft": "Sin enviar a Meta"
         }
     }
 }

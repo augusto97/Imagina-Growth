@@ -115,7 +115,10 @@
                 "content": "Qué",
                 "schedule": "Cuándo",
                 "review": "Revisar"
-            }
+            },
+            "missing": "Falta elegir",
+            "readyToApprove": "Lista para aprobar",
+            "reviewPending": "Falta revisar"
         },
         "audience": {
             "help": "Elige uno o varios grupos de clientes y saca a quien no deba recibirla. Mira a cuántos llegas de verdad por cada canal.",
@@ -221,13 +224,28 @@
             "sentToast": "Campaña aprobada: empezó el envío",
             "windowSingle": "Saldrán el {{at}}",
             "summary": "Tu campaña",
-            "change": "Cambiar"
+            "change": "Cambiar",
+            "blocked": {
+                "title": "No pudimos revisar la campaña",
+                "audience": "Falta elegir a quién le llega",
+                "audienceHelp": "Elige uno o varios segmentos, o «Todos los contactos», y vuelve a revisar.",
+                "content": "Falta elegir el mensaje",
+                "contentHelp": "Elige la plantilla (o escribe el mensaje) y vuelve a revisar.",
+                "go": {
+                    "audience": "Elegir a quién",
+                    "content": "Elegir el mensaje"
+                },
+                "retry": "Revisar de nuevo"
+            }
         },
         "detail": {
             "finished": "terminó {{when}}",
             "notStarted": "La campaña aún no empieza",
             "draftHelp": "Es un borrador: termina el asistente y apruébala para enviarla.",
-            "scheduledHelp": "Está programada para el {{when}}; según la última revisión la recibirán {{count}} contactos."
+            "scheduledHelp": "Está programada para el {{when}}; según la última revisión la recibirán {{count}} contactos.",
+            "willReach": "Le llegará a",
+            "costEstimate": "Costo estimado",
+            "sendsAt": "Sale"
         },
         "report": {
             "recipients": "Destinatarios",
@@ -278,7 +296,30 @@
             "heroHelp_other": "{{n}} ventas pagadas llegaron por esta campaña.",
             "heroSending": "Se está enviando: las ventas aparecen aquí a medida que llegan.",
             "heroEmpty": "Todavía no hay ventas atribuidas: aparecen cuando alguien compra después de abrir el mensaje o tocar su enlace.",
-            "roiHint": "Retorno {{roi}} · {{perSale}} por venta"
+            "roiHint": "Retorno {{roi}} · {{perSale}} por venta",
+            "side": {
+                "label": "Mensaje y detalles",
+                "message": "El mensaje",
+                "openTemplate": "Abrir la plantilla",
+                "details": "Detalles",
+                "audience": "A quién",
+                "excluded": "Sin",
+                "channel": "Canal",
+                "when": "Envío",
+                "holdout": "Grupo de control",
+                "none": "No",
+                "ab": "Prueba A/B",
+                "abValue_one": "{{count}} variante",
+                "abValue_other": "{{count}} variantes"
+            },
+            "sentHint": "{{n}} enviados",
+            "openRate": "Tasa de apertura",
+            "readRate": "Tasa de lectura",
+            "deliveryRate": "Tasa de entrega",
+            "funnelBase": "el 100 %",
+            "ofSent": "{{pct}} de los enviados",
+            "ofPrevious": "{{pct}} del anterior",
+            "stepConversion": "Qué parte del paso anterior llegó a este"
         },
         "recipientStatus": {
             "pending": "Esperan su hora",
@@ -386,8 +427,28 @@
                 "createFor": "Crear la campaña de {{name}}",
                 "more_one": "+{{count}} más",
                 "more_other": "+{{count}} más",
-                "empty": "Este mes no hay fechas comerciales ni campañas."
-            }
+                "empty": "Este mes no hay fechas comerciales ni campañas.",
+                "thisMonth": "Fechas de este mes",
+                "holidaysTitle": "Festivos del mes (sin envíos de marketing)",
+                "holidayTitle": "{{name}}: festivo, sin envíos de marketing",
+                "legendNoSend": "Sin envíos de marketing"
+            },
+            "kind": {
+                "sale": "Ofertas",
+                "celebration": "Celebración",
+                "season": "Temporada",
+                "money": "Pagos y cierres"
+            },
+            "kindPlural": {
+                "sale": "Ofertas",
+                "celebration": "Celebraciones",
+                "season": "Temporadas",
+                "money": "Pagos y cierres"
+            },
+            "kindAll": "Todas",
+            "kindFilter": "Filtrar por clase de fecha",
+            "holidays": "Próximos festivos",
+            "holidaysHelp": "Esos días y los domingos no sale marketing: se aplaza al siguiente día hábil."
         },
         "calendarWa": {
             "emailTitle": "Estas campañas salen por correo",
@@ -471,6 +532,111 @@
             "paused_other": "Falló {{count}} veces seguidas. Revisa que la tienda esté conectada y reanuda la campaña: seguimos con quienes faltan.",
             "report_one": "{{issued}} cupón creado · {{redeemed}} usados",
             "report_other": "{{issued}} cupones creados · {{redeemed}} usados"
+        },
+        "notFound": {
+            "title": "No encontramos esta campaña",
+            "description": "Puede que se haya eliminado, que la dirección esté incompleta o que sea de otro espacio de trabajo.",
+            "back": "Volver a campañas"
+        },
+        "listV2": {
+            "templates": "Plantillas",
+            "noMessage": "Todavía no tiene mensaje",
+            "openMoment": "Abrir la campaña de {{name}}",
+            "createMoment": "Crear la campaña de {{name}}",
+            "create": "Crear",
+            "vsLastMonth": "vs. el mismo tramo del mes anterior",
+            "sentMonth": "Mensajes enviados este mes",
+            "sentMonthHelp": "Los mensajes de tus campañas que salieron este mes, por todos los canales.",
+            "sentPrevious": "{{n}} en el mismo tramo del mes anterior",
+            "inProgress": "Campañas en curso",
+            "upcomingHelp": "con la campaña lista en un clic",
+            "statusFilter": "Filtrar por estado",
+            "channelFilter": "Filtrar por canal",
+            "allChannels": "Todos",
+            "search": "Buscar campañas",
+            "noMatch": "Ninguna campaña coincide con los filtros.",
+            "clearFilters": "Quitar los filtros",
+            "group": {
+                "all": "Todas",
+                "active": "En curso",
+                "draft": "Borradores",
+                "sent": "Enviadas",
+                "cancelled": "Canceladas"
+            },
+            "sent": "Enviados",
+            "engaged": "Leídos o abiertos",
+            "clicks": "Clics",
+            "engagedKind": {
+                "opened": "abrieron",
+                "read": "leyeron"
+            },
+            "audienceAll": "Todos los contactos",
+            "audienceMore_one": "{{names}} y {{count}} más",
+            "audienceMore_other": "{{names}} y {{count}} más",
+            "audienceNone": "Falta elegir a quién",
+            "when": {
+                "sent": "Enviada {{at}}",
+                "sending": "Enviando desde {{at}}",
+                "scheduled": "Sale {{at}}",
+                "edited": "Editada {{at}}"
+            },
+            "sentShort": "{{n}} enviados",
+            "delivered": "{{pct}} entregados",
+            "rowMenu": "Acciones de {{name}}",
+            "openReport": "Ver el reporte",
+            "edit": "Editar",
+            "delete": "Eliminar el borrador",
+            "deleteTitle": "¿Eliminar «{{name}}»?",
+            "deleteHelp": "Se elimina el borrador con su audiencia y el mensaje elegido. La plantilla no se toca.",
+            "deleted": "Borrador eliminado",
+            "startFrom": "Empieza por aquí",
+            "fromGallery": "Desde una plantilla",
+            "fromGalleryHelp": "Un mensaje listo de la galería, para usarlo en tu campaña.",
+            "blank": "En blanco",
+            "blankHelp": "Ponle nombre, elige el canal y ármala paso a paso.",
+            "orAi": "¿Prefieres que la arme la IA?",
+            "exampleLabel": "Ejemplo de una campaña enviada",
+            "exampleTitle": "Así verás cada campaña",
+            "exampleText": "¡Hola Laura! 🎄 Esta semana tienes 20 % de descuento en toda la tienda con el cupón NAVIDAD20. Válido hasta el domingo.",
+            "exampleName": "Navidad · clientes VIP",
+            "example": "Ejemplo",
+            "exampleMeta": "WhatsApp · Clientes VIP · Enviada el 12 de diciembre",
+            "exampleSold": "vendidos",
+            "exampleReplied": "respondieron",
+            "inProgressScheduled_one": "{{n}} programada",
+            "inProgressScheduled_other": "{{n}} programadas",
+            "inProgressDrafts_one": "{{n}} borrador",
+            "inProgressDrafts_other": "{{n}} borradores",
+            "searchLabel": "Buscar por nombre, mensaje o segmento"
+        },
+        "start": {
+            "description": "Ponle un nombre y elige por dónde la envías. Después eliges a quién, el mensaje y cuándo.",
+            "noPermission": "Tu rol puede ver las campañas, pero no crearlas. Pídele a un administrador el permiso de marketing.",
+            "nameLabel": "¿Cómo se llama la campaña?",
+            "nameHelp": "Solo lo ven tú y tu equipo; tus clientes no lo ven.",
+            "channelLabel": "¿Por dónde la envías?",
+            "channelHelp": "Puedes cambiarlo en el paso del mensaje.",
+            "channel": {
+                "whatsapp": "Llega al chat. Meta cobra cada mensaje de marketing.",
+                "email": "Sin costo por mensaje. Ideal para novedades con imágenes.",
+                "sms": "Avisos cortos que llegan aunque no tengan internet."
+            },
+            "notConnected": "Sin conectar",
+            "notConnectedHelp": "Este canal no está conectado: puedes armar la campaña, pero para enviarla tienes que conectarlo.",
+            "connect": "Conectar un canal",
+            "submit": "Crear y elegir a quién",
+            "asideLabel": "Lo que sigue y por dónde empezar",
+            "nextTitle": "Lo que sigue",
+            "next": {
+                "audience": "Uno o varios segmentos, o todos tus contactos.",
+                "content": "Una plantilla aprobada o un mensaje nuevo, con su vista previa.",
+                "schedule": "Ya, a una hora o según la zona de cada contacto.",
+                "review": "A cuántos llega, cuánto cuesta y quién queda fuera por ley."
+            },
+            "fromMoment": "Una fecha para vender",
+            "repeat": "Repetir una que ya enviaste",
+            "repeatAction": "Repetir",
+            "ai": "Cuéntale a la IA qué quieres vender y te la deja armada."
         }
     }
 }

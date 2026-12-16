@@ -1,5 +1,5 @@
-import { CheckCheck, ExternalLink, Mail, PhoneCall, Reply } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { BatteryFull, CheckCheck, ChevronLeft, ExternalLink, Mail, Mic, PhoneCall, Plus, Reply, Signal, Wifi } from 'lucide-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { cn } from '@/lib/cn';
 
@@ -15,14 +15,31 @@ function initials(name: string): string {
     return ((parts[0]?.[0] ?? '') + (parts[1]?.[0] ?? '')).toUpperCase() || '·';
 }
 
-/** El marco del celular con la barra del chat (WhatsApp o mensajes de texto). `compact`: sin el alto mínimo (dentro de una lista). */
+/** El fondo del chat de WhatsApp: el beige de siempre con un dibujo muy suave (como el de la app). */
+const WA_WALLPAPER =
+    'igr:bg-[#efeae2] igr:bg-[radial-gradient(circle_at_20%_20%,rgba(0,0,0,0.035)_1.5px,transparent_2px),radial-gradient(circle_at_70%_60%,rgba(0,0,0,0.03)_1.5px,transparent_2px)] igr:bg-[length:26px_26px,34px_34px]';
+
+/**
+ * El marco del celular con la barra del chat (WhatsApp o mensajes de texto). Desde la 0.61.0 lleva la barra de estado
+ * del teléfono, el día del chat y, salvo `compact`, la barra para escribir abajo: se lee como un celular de verdad.
+ * `compact`: sin el alto mínimo ni la barra de abajo (dentro de una lista).
+ */
 export function PhoneMock({ business, variant = 'whatsapp', compact = false, children, className }: { business: string; variant?: 'whatsapp' | 'sms'; compact?: boolean; children: ReactNode; className?: string }) {
     const { t } = useTranslation();
     const wa = variant === 'whatsapp';
     return (
         <div className={cn('igr:mx-auto igr:w-full igr:max-w-[320px]', className)}>
-            <div className="igr:overflow-hidden igr:rounded-[30px] igr:border-[7px] igr:border-slate-900 igr:bg-slate-900 igr:shadow-lg igr:dark:border-slate-700">
-                <div className={cn('igr:flex igr:items-center igr:gap-2.5 igr:px-3 igr:py-2.5', wa ? 'igr:bg-[#008069] igr:text-white' : 'igr:bg-slate-100 igr:text-slate-900')}>
+            <div className="igr:overflow-hidden igr:rounded-[32px] igr:border-[7px] igr:border-slate-900 igr:bg-slate-900 igr:shadow-[0_18px_40px_-18px_rgba(15,23,42,0.45)] igr:dark:border-slate-700">
+                <div className={cn('igr:flex igr:items-center igr:justify-between igr:px-4 igr:pt-1.5 igr:pb-1 igr:text-[11px] igr:font-semibold igr:tabular-nums', wa ? 'igr:bg-[#008069] igr:text-white' : 'igr:bg-slate-100 igr:text-slate-900')} aria-hidden>
+                    <span>9:41</span>
+                    <span className="igr:flex igr:items-center igr:gap-1">
+                        <Signal className="igr:size-3" />
+                        <Wifi className="igr:size-3" />
+                        <BatteryFull className="igr:size-3.5" />
+                    </span>
+                </div>
+                <div className={cn('igr:flex igr:items-center igr:gap-2 igr:px-2 igr:pt-1 igr:pb-2.5', wa ? 'igr:bg-[#008069] igr:text-white' : 'igr:border-b igr:border-slate-200 igr:bg-slate-100 igr:text-slate-900')}>
+                    <ChevronLeft className="igr:size-5 igr:shrink-0 igr:opacity-90" aria-hidden />
                     <span aria-hidden className={cn('igr:grid igr:size-8 igr:shrink-0 igr:place-items-center igr:rounded-full igr:text-[12px] igr:font-semibold', wa ? 'igr:bg-white/20' : 'igr:bg-slate-300')}>
                         {initials(business)}
                     </span>
@@ -31,7 +48,23 @@ export function PhoneMock({ business, variant = 'whatsapp', compact = false, chi
                         <p className={cn('igr:text-[11px] igr:leading-tight', wa ? 'igr:text-white/80' : 'igr:text-slate-500')}>{wa ? t('templates.mock.businessAccount') : t('templates.mock.sms')}</p>
                     </div>
                 </div>
-                <div className={cn('igr:flex igr:flex-col igr:gap-1 igr:p-3', !compact && 'igr:min-h-[300px]', wa ? 'igr:bg-[#efeae2]' : 'igr:bg-white')}>{children}</div>
+                <div className={cn('igr:flex igr:flex-col igr:gap-1 igr:p-3', !compact && 'igr:min-h-[300px]', wa ? WA_WALLPAPER : 'igr:bg-white')}>
+                    <span className={cn('igr:mb-1 igr:self-center igr:rounded-md igr:px-2 igr:py-0.5 igr:text-[11px] igr:font-medium', wa ? 'igr:bg-white/90 igr:text-[#54656f] igr:shadow-[0_1px_0.5px_rgba(11,20,26,0.13)]' : 'igr:text-slate-500')} aria-hidden>
+                        {t('templates.mock.today')}
+                    </span>
+                    {children}
+                </div>
+                {!compact ? (
+                    <div className={cn('igr:flex igr:items-center igr:gap-1.5 igr:px-2 igr:py-2', wa ? 'igr:bg-[#efeae2]' : 'igr:border-t igr:border-slate-200 igr:bg-white')} aria-hidden>
+                        <Plus className={cn('igr:size-5 igr:shrink-0', wa ? 'igr:text-[#54656f]' : 'igr:text-slate-500')} />
+                        <span className={cn('igr:h-8 igr:flex-1 igr:rounded-full igr:px-3 igr:text-[12.5px] igr:leading-8', wa ? 'igr:bg-white igr:text-[#8696a0]' : 'igr:border igr:border-slate-300 igr:text-slate-400')}>
+                            {wa ? t('templates.mock.typeMessage') : t('templates.mock.typeSms')}
+                        </span>
+                        <span className={cn('igr:grid igr:size-8 igr:shrink-0 igr:place-items-center igr:rounded-full', wa ? 'igr:bg-[#00a884] igr:text-white' : 'igr:bg-slate-200 igr:text-slate-600')}>
+                            <Mic className="igr:size-4" />
+                        </span>
+                    </div>
+                ) : null}
             </div>
         </div>
     );
@@ -72,8 +105,43 @@ export function SmsBubble({ text }: { text: string }) {
     return <div className="igr:max-w-[85%] igr:self-start igr:rounded-2xl igr:rounded-bl-sm igr:bg-slate-200 igr:px-3 igr:py-2 igr:text-[13.5px] igr:whitespace-pre-wrap igr:text-slate-900">{text}</div>;
 }
 
-/** Un correo en la bandeja de entrada: quién lo envía, asunto, preencabezado y el inicio del texto. */
-export function EmailMock({ business, subject, preheader, text, className }: { business: string; subject: string | null; preheader?: string | null; text?: string | null; className?: string }) {
+/**
+ * Un correo HTML a escala (0.61.0): el correo de 600 px como se ve en una pantalla de ese ancho, reducido para caber en el
+ * contenedor, en un iframe aislado (sin scripts). `interactive`: se puede desplazar; si no, es una miniatura.
+ */
+export function ScaledEmail({ html, title, height, width = 640, interactive = false, className }: { html: string; title: string; height: number; width?: number; interactive?: boolean; className?: string }) {
+    const ref = useRef<HTMLDivElement>(null);
+    const [scale, setScale] = useState(1);
+    useEffect(() => {
+        const el = ref.current;
+        if (!el || typeof ResizeObserver === 'undefined') return;
+        const observer = new ResizeObserver((entries) => {
+            const w = entries[0]?.contentRect.width ?? width;
+            setScale(w > 0 ? Math.min(1, w / width) : 1);
+        });
+        observer.observe(el);
+        return () => observer.disconnect();
+    }, [width]);
+    return (
+        <div ref={ref} className={cn('igr:relative igr:w-full igr:overflow-hidden igr:bg-white', className)} style={{ height }}>
+            <iframe
+                title={title}
+                sandbox=""
+                srcDoc={html}
+                tabIndex={interactive ? 0 : -1}
+                aria-hidden={interactive ? undefined : true}
+                className={cn('igr:absolute igr:top-0 igr:left-0 igr:origin-top-left igr:border-0 igr:bg-white', !interactive && 'igr:pointer-events-none')}
+                style={{ width, height: height / scale, transform: `scale(${String(scale)})` }}
+            />
+        </div>
+    );
+}
+
+/**
+ * Un correo en la bandeja de entrada: quién lo envía, asunto, preencabezado y el inicio del texto. Con `html` (0.61.0),
+ * el correo abierto: el mismo encabezado y debajo el correo de verdad a escala, para ver lo que verá la persona.
+ */
+export function EmailMock({ business, subject, preheader, text, html, htmlHeight = 440, className }: { business: string; subject: string | null; preheader?: string | null; text?: string | null; html?: string | null; htmlHeight?: number; className?: string }) {
     const { t } = useTranslation();
     return (
         <div className={cn('igr:overflow-hidden igr:rounded-xl igr:border igr:bg-card igr:shadow-xs', className)}>
@@ -90,8 +158,9 @@ export function EmailMock({ business, subject, preheader, text, className }: { b
             <div className="igr:space-y-1 igr:px-3 igr:py-3">
                 <p className="igr:text-body igr:font-semibold igr:text-foreground">{subject ?? t('templates.mock.noSubject')}</p>
                 {preheader ? <p className="igr:text-support igr:text-muted-foreground">{preheader}</p> : null}
-                {text ? <p className="igr:mt-2 igr:line-clamp-6 igr:text-support igr:whitespace-pre-wrap igr:text-foreground/90">{text}</p> : null}
+                {!html && text ? <p className="igr:mt-2 igr:line-clamp-6 igr:text-support igr:whitespace-pre-wrap igr:text-foreground/90">{text}</p> : null}
             </div>
+            {html ? <ScaledEmail html={html} title={t('templates.preview.title')} height={htmlHeight} interactive className="igr:border-t" /> : null}
         </div>
     );
 }

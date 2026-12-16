@@ -1,7 +1,8 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMemo } from 'react';
 import { wsPath } from '@/api/queries';
 import { api } from '@/lib/api';
-import { hasLiquid } from './content';
+import { examplesFrom, hasLiquid } from './content';
 import type { SmsLimits } from './sms';
 
 /* Plantillas y contenido (modulos.md M08). Rutas en hub/routes/api/templates.php. */
@@ -28,6 +29,8 @@ export interface TemplateSummary {
     subject: string | null;
     /** Asunto del correo o inicio del SMS, para la lista. */
     excerpt: string | null;
+    /** El texto (hasta 280 letras, sin cortar una variable) para la miniatura de la lista (0.61.0); el preencabezado en un correo. */
+    preview?: string | null;
     status: TemplateStatus;
     library_key: string | null;
     wa_template_name: string | null;
@@ -258,6 +261,20 @@ export function usePreviewTemplate(ws: string, id: string) {
     });
 }
 
+/**
+ * La vista previa de una plantilla guardada para su miniatura en la lista (0.61.0): como consulta (se guarda en caché por
+ * plantilla y versión) y solo cuando se ve en pantalla (`enabled`).
+ */
+export function useTemplateThumbnail(ws: string, id: string, version: string | null, enabled: boolean) {
+    return useQuery({
+        queryKey: ['ws', ws, 'templates', 'thumbnail', id, version],
+        queryFn: () => api.post<PreviewResult>(`${base(ws)}/${id}/preview`, {}),
+        enabled,
+        staleTime: 10 * 60_000,
+        retry: false,
+    });
+}
+
 /** Vista previa de lo que hay en el editor, sin guardar. */
 export function usePreviewDraft(ws: string) {
     return useMutation({
@@ -291,6 +308,12 @@ export function useTestSendDraft(ws: string) {
     return useMutation({
         mutationFn: (draft: { subject: string; preheader: string; category: TemplateCategory; body_html: string; to: string }) => api.post<TestSendResult>(`${base(ws)}/test-send`, draft),
     });
+}
+
+/** Los datos de ejemplo del catálogo por ruta (`contacto.nombre` → «Laura»), para leer los textos sin Liquid (0.61.0). */
+export function useVariableExamples(ws: string): Record<string, string> {
+    const catalog = useVariableCatalog(ws);
+    return useMemo(() => examplesFrom(catalog.data), [catalog.data]);
 }
 
 export function useVariableCatalog(ws: string) {

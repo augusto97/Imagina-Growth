@@ -152,12 +152,49 @@ export interface CampaignSummary {
     sent?: number | null;
     /** Solo en la lista y para las que ya empezaron: ventas, respuestas y ventas en el chat (M6). */
     money?: CampaignMoney | null;
+    /** Solo en la lista y para las que ya empezaron (0.61.0): cómo le fue al envío. */
+    delivery?: ListDelivery | null;
+    /** Solo en la lista (0.61.0): el mensaje, para la miniatura; null si aún no tiene. */
+    message?: ListMessage | null;
 }
 
-/** GET campaigns: la lista y, arriba, el total del mes (M6). */
+export interface ListDelivery {
+    sent: number;
+    delivered: number;
+    read: number;
+    opened: number;
+    clicked: number;
+}
+
+/** A quién va una campaña en la lista: «todos» o los dos primeros segmentos y cuántos más. */
+export interface ListAudience {
+    all: boolean;
+    segments: string[];
+    more: number;
+    excluded: number;
+}
+
+export interface ListMessage {
+    channel: CampaignChannel;
+    name: string;
+    subject: string | null;
+    /** El inicio del texto con sus variables Liquid (sin cortar una a la mitad). */
+    preview: string | null;
+}
+
+/** Una fila de la lista: el resumen con lo que solo trae la lista. */
+export type CampaignListRow = CampaignSummary & { audience?: ListAudience | null };
+
+/** GET campaigns: la lista y, arriba, el total del mes (M6) y, desde la 0.61.0, el mismo tramo del mes anterior. */
 export interface CampaignList {
-    data: CampaignSummary[];
-    meta?: { currency: string; month: MonthMoney; window_days: number };
+    data: CampaignListRow[];
+    meta?: {
+        currency: string;
+        month: MonthMoney;
+        window_days: number;
+        previous?: MonthMoney;
+        sent?: { month: number; previous: number };
+    };
 }
 
 export interface CampaignDetail extends CampaignSummary {

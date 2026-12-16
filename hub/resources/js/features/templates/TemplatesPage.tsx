@@ -1,5 +1,5 @@
-import { Archive, ArchiveRestore, Building2, Copy, Eye, Library, Mail, MessageCircle, MessageSquareText, MoreHorizontal, Plus, Search, Sparkles, Wand2 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { Archive, ArchiveRestore, Building2, Copy, Eye, LayoutGrid, Library, List, Mail, MessageCircle, MessageSquareText, MoreHorizontal, Plus, Search, Sparkles, Wand2 } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { Badge } from '@/components/ui/badge';
@@ -12,6 +12,8 @@ import { Input, Select } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { EmptyState, ErrorState, FieldError, PageHeader } from '@/components/ui/misc';
 import { MoreMenu } from '@/components/ui/more-menu';
+import { SegmentedControl } from '@/components/ui/segmented';
+import { Chip, ChipGroup } from '@/components/ui/chip';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useGallery, useInstallFromGallery, useWaGalleryPreview } from '@/features/gallery/api';
@@ -38,11 +40,14 @@ import {
     useRestoreTemplate,
     useTemplates,
     useUpdateBusinessProfile,
+    useVariableExamples,
 } from './api';
-import { BLANK_EMAIL_MJML, humanizeLiquid } from './content';
-import { PhoneMock, WaBubble } from './editor/MessageMock';
+import { BLANK_EMAIL_MJML, humanizeLiquid, readableExcerpt } from './content';
+import { templatesView, WA_GROUPS, waGroup, waGroupCounts, type WaGroup } from './listView';
+import { TemplateThumb, useInView, WA_THUMB_BG } from './Thumbs';
+import { PhoneMock, ScaledEmail, WaBubble } from './editor/MessageMock';
 import { PreviewView } from './editor/PreviewPanel';
-import { notifySubmission, WaStatusAction, WaStatusText } from './WaStatus';
+import { notifySubmission, waStateOf, WaStatusAction, WaStatusText } from './WaStatus';
 import { MetaTemplatesSection } from './wa/MetaTemplatesSection';
 
 const CHANNEL_ICON = { email: Mail, sms: MessageSquareText, whatsapp: MessageCircle } as const;
@@ -166,7 +171,10 @@ function MyTemplates({ onGoGallery }: { onGoGallery: () => void }) {
     const { workspace } = useWorkspace();
     const navigate = useNavigate();
     const canEdit = useCan('manageMarketing');
-    const [params] = useSearchParams();
+    const [params, setParams] = useSearchParams();
+    const view = templatesView(params.get('vista'));
+    const [waFilter, setWaFilter] = useState<WaGroup | ''>('');
+    const examples = useVariableExamples(workspace.id);
     // `?canal=whatsapp` (también desde la ruta de antes de Canales) abre la lista filtrada.
     const [channel, setChannel] = useState<TemplateChannel | ''>(() => (CHANNELS.includes(params.get('canal') as TemplateChannel) ? (params.get('canal') as TemplateChannel) : ''));
     const [status, setStatus] = useState<TemplateStatus | ''>('');
@@ -183,11 +191,32 @@ function MyTemplates({ onGoGallery }: { onGoGallery: () => void }) {
     const restore = useRestoreTemplate(workspace.id);
     const open = (id: string) => void navigate(`/w/${workspace.id}/plantillas/${id}`);
     const all = list.data?.data ?? [];
-    const rows = channel === '' ? all : all.filter((tpl) => tpl.channel === channel);
+    const connectedMeta = list.data?.meta?.whatsapp_connected ?? false;
+    const textOnlyMeta = list.data?.meta?.whatsapp_text_only ?? false;
+    const byChannel = channel === '' ? all : all.filter((tpl) => tpl.channel === channel);
+    const states = byChannel.filter((tpl) => tpl.channel === 'whatsapp' && tpl.status !== 'archived').map((tpl) => waStateOf(tpl, connectedMeta, textOnlyMeta));
+    const waCounts = waGroupCounts(states);
+    const rows = channel === 'whatsapp' && waFilter !== '' ? byChannel.filter((tpl) => waGroup(waStateOf(tpl, connectedMeta, textOnlyMeta)) === waFilter) : byChannel;
+    const setView = (v: 'grid' | 'list') =>
+        setParams(
+            (p) => {
+                const next = new URLSearchParams(p);
+                if (v === 'list') next.set('vista', 'lista');
+                else next.delete('vista');
+                return next;
+            },
+            { replace: true },
+        );
     const counts = { '': all.length, whatsapp: all.filter((x) => x.channel === 'whatsapp').length, email: all.filter((x) => x.channel === 'email').length, sms: all.filter((x) => x.channel === 'sms').length };
     const connected = list.data?.meta?.whatsapp_connected ?? false;
     const textOnly = list.data?.meta?.whatsapp_text_only ?? false;
-    const filtered = channel !== '' || status !== '' || debounced !== '';
+    const filtered = channel !== '' || status !== '' || debounced !== '' || waFilter !== '';
+    const actionsFor = (tpl: TemplateSummary) => ({
+        onOpen: () => open(tpl.id),
+        onDuplicate: () => duplicate.mutate(tpl.id, { onSuccess: (c) => (toast.success(t('templates.duplicated')), open(c.id)), onError: (e) => toast.error(errorMessage(e, t)) }),
+        onArchive: () => archive.mutate(tpl.id, { onSuccess: () => toast.success(t('templates.archived')), onError: (e) => toast.error(errorMessage(e, t)) }),
+        onRestore: () => restore.mutate(tpl.id, { onSuccess: () => toast.success(t('templates.restored')), onError: (e) => toast.error(errorMessage(e, t)) }),
+    });
 
     return (
         <div className="igr:space-y-4">
@@ -204,12 +233,42 @@ function MyTemplates({ onGoGallery }: { onGoGallery: () => void }) {
                         <option value="ready">{t('templates.statuses.ready')}</option>
                         <option value="archived">{t('templates.statuses.archived')}</option>
                     </Select>
+                    <SegmentedControl
+                        value={view}
+                        onChange={setView}
+                        label={t('templates.view.label')}
+                        iconOnly
+                        options={[
+                            { value: 'grid', label: t('templates.view.grid'), icon: LayoutGrid },
+                            { value: 'list', label: t('templates.view.list'), icon: List },
+                        ]}
+                    />
                 </div>
             </div>
+            {channel === 'whatsapp' && states.length > 0 ? (
+                <ChipGroup label={t('templates.waGroups.label')} scroll>
+                    <Chip pressed={waFilter === ''} count={states.length} onClick={() => setWaFilter('')}>
+                        {t('templates.waGroups.all')}
+                    </Chip>
+                    {WA_GROUPS.filter((g) => waCounts[g] > 0 || waFilter === g).map((g) => (
+                        <Chip key={g} pressed={waFilter === g} count={waCounts[g]} onClick={() => setWaFilter(g)}>
+                            {t(`templates.waGroups.${g}`)}
+                        </Chip>
+                    ))}
+                </ChipGroup>
+            ) : null}
             {list.isError ? (
                 <ErrorState error={list.error} onRetry={() => void list.refetch()} />
             ) : list.isPending ? (
-                <Skeleton className="igr:h-60 igr:rounded-xl" />
+                view === 'grid' ? (
+                    <div className="igr:grid igr:gap-4 igr:sm:grid-cols-2 igr:lg:grid-cols-3 igr:2xl:grid-cols-4" aria-busy>
+                        {Array.from({ length: 8 }, (_, i) => (
+                            <Skeleton key={i} className="igr:h-[264px] igr:rounded-xl" />
+                        ))}
+                    </div>
+                ) : (
+                    <Skeleton className="igr:h-60 igr:rounded-xl" />
+                )
             ) : rows.length === 0 ? (
                 <EmptyState
                     illustration={filtered ? 'search' : 'messages'}
@@ -224,21 +283,17 @@ function MyTemplates({ onGoGallery }: { onGoGallery: () => void }) {
                         )
                     }
                 />
+            ) : view === 'grid' ? (
+                <ul className="igr:grid igr:gap-4 igr:sm:grid-cols-2 igr:lg:grid-cols-3 igr:2xl:grid-cols-4">
+                    {rows.map((tpl) => (
+                        <TemplateCard key={tpl.id} tpl={tpl} connected={connected} textOnly={textOnly} canEdit={canEdit} examples={examples} {...actionsFor(tpl)} />
+                    ))}
+                </ul>
             ) : (
                 <Card className="igr:overflow-hidden">
                     <ul className="igr:divide-y">
                         {rows.map((tpl) => (
-                            <TemplateRow
-                                key={tpl.id}
-                                tpl={tpl}
-                                connected={connected}
-                                textOnly={textOnly}
-                                canEdit={canEdit}
-                                onOpen={() => open(tpl.id)}
-                                onDuplicate={() => duplicate.mutate(tpl.id, { onSuccess: (c) => (toast.success(t('templates.duplicated')), open(c.id)), onError: (e) => toast.error(errorMessage(e, t)) })}
-                                onArchive={() => archive.mutate(tpl.id, { onSuccess: () => toast.success(t('templates.archived')), onError: (e) => toast.error(errorMessage(e, t)) })}
-                                onRestore={() => restore.mutate(tpl.id, { onSuccess: () => toast.success(t('templates.restored')), onError: (e) => toast.error(errorMessage(e, t)) })}
-                            />
+                            <TemplateRow key={tpl.id} tpl={tpl} connected={connected} textOnly={textOnly} canEdit={canEdit} examples={examples} {...actionsFor(tpl)} />
                         ))}
                     </ul>
                 </Card>
@@ -269,34 +324,113 @@ function PlainStatus({ tpl }: { tpl: TemplateSummary }) {
     );
 }
 
-function TemplateRow({
-    tpl,
-    connected,
-    textOnly,
-    canEdit,
-    onOpen,
-    onDuplicate,
-    onArchive,
-    onRestore,
-}: {
+interface RowProps {
     tpl: TemplateSummary;
     connected: boolean;
     textOnly: boolean;
     canEdit: boolean;
+    examples: Record<string, string>;
     onOpen: () => void;
     onDuplicate: () => void;
     onArchive: () => void;
     onRestore: () => void;
-}) {
+}
+
+/** Lo que se ve de la plantilla en una línea: el texto con los datos de ejemplo (sin Liquid cortado) o el nombre de Meta. */
+function excerptOf(tpl: TemplateSummary, business: string, examples: Record<string, string>): string | null {
+    // WhatsApp: la primera línea del mensaje (0.28.0), no el nombre técnico de Meta; los {{1}} de una de Meta, como «…».
+    if (tpl.excerpt) return readableExcerpt(tpl.excerpt, { business, examples });
+    return tpl.channel === 'whatsapp' && tpl.wa_template_name ? tpl.wa_template_name : null;
+}
+
+/**
+ * Una plantilla como tarjeta (0.61.0): la miniatura del mensaje (la burbuja con los datos de ejemplo o el correo de
+ * verdad a escala), el nombre, el estado (en WhatsApp, la aprobación de Meta con lo que falta) y dónde se usa.
+ */
+function TemplateCard({ tpl, connected, textOnly, canEdit, examples, onOpen, onDuplicate, onArchive, onRestore }: RowProps) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const Icon = CHANNEL_ICON[tpl.channel];
-    // WhatsApp: la primera línea del mensaje (0.28.0), no el nombre técnico de Meta; los {{1}} de una de Meta, como «…».
-    const excerpt = tpl.excerpt
-        ? humanizeLiquid(tpl.excerpt, workspace.name).replace(/\{\{\s*\d+\s*\}\}/g, '…')
-        : tpl.channel === 'whatsapp' && tpl.wa_template_name
-          ? tpl.wa_template_name
-          : null;
+    return (
+        <li>
+            <Card className="igr:group igr:relative igr:flex igr:h-full igr:cursor-pointer igr:flex-col igr:overflow-hidden igr:transition-colors igr:hover:border-primary/40" onClick={onOpen}>
+                <TemplateThumb tpl={tpl} examples={examples} height={tpl.channel === 'email' ? 168 : 136} className="igr:border-b" />
+                <div className="igr:flex igr:flex-1 igr:flex-col igr:gap-1.5 igr:p-3">
+                    <div className="igr:flex igr:items-start igr:gap-2">
+                        <Icon className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-muted-foreground" aria-label={t(`templates.channels.${tpl.channel}`)} />
+                        <Link
+                            to={`/w/${workspace.id}/plantillas/${tpl.id}`}
+                            onClick={(e) => e.stopPropagation()}
+                            className="igr:min-w-0 igr:flex-1 igr:truncate igr:rounded-sm igr:font-medium igr:text-foreground igr:hover:underline igr:focus-visible:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring"
+                        >
+                            {tpl.name}
+                        </Link>
+                        <div className="igr:-mt-1 igr:-mr-1" onClick={(e) => e.stopPropagation()}>
+                            <TemplateMenu tpl={tpl} canEdit={canEdit} onOpen={onOpen} onDuplicate={onDuplicate} onArchive={onArchive} onRestore={onRestore} />
+                        </div>
+                    </div>
+                    <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2" onClick={(e) => e.stopPropagation()}>
+                        {tpl.channel === 'whatsapp' && tpl.status !== 'archived' ? <WaStatusText template={tpl} connected={connected} textOnly={textOnly} /> : <PlainStatus tpl={tpl} />}
+                        {tpl.category !== 'marketing' ? <Badge variant="outline">{t(`templates.categories.${tpl.category}`)}</Badge> : null}
+                    </div>
+                    <div className="igr:mt-auto igr:flex igr:items-center igr:justify-between igr:gap-2 igr:pt-1">
+                        <UsageLine usage={tpl.usage} />
+                        <span className="igr:shrink-0 igr:text-caption igr:text-muted-foreground">{formatRelative(tpl.updated_at, workspace.locale)}</span>
+                    </div>
+                    {tpl.channel === 'whatsapp' && tpl.status !== 'archived' ? (
+                        <div className="igr:empty:hidden" onClick={(e) => e.stopPropagation()}>
+                            <WaStatusAction template={tpl} connected={connected} textOnly={textOnly} />
+                        </div>
+                    ) : null}
+                </div>
+            </Card>
+        </li>
+    );
+}
+
+function TemplateMenu({ tpl, canEdit, onOpen, onDuplicate, onArchive, onRestore }: Pick<RowProps, 'tpl' | 'canEdit' | 'onOpen' | 'onDuplicate' | 'onArchive' | 'onRestore'>) {
+    const { t } = useTranslation();
+    return (
+        <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="icon" aria-label={t('templates.columns.actionsFor', { name: tpl.name })}>
+                    <MoreHorizontal className="igr:size-4" />
+                </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+                <DropdownMenuItem onSelect={onOpen}>
+                    <Eye className="igr:size-4" />
+                    {t('templates.actions.open')}
+                </DropdownMenuItem>
+                {canEdit && (
+                    <>
+                        <DropdownMenuItem onSelect={onDuplicate}>
+                            <Copy className="igr:size-4" />
+                            {t('templates.actions.duplicate')}
+                        </DropdownMenuItem>
+                        {tpl.status === 'archived' ? (
+                            <DropdownMenuItem onSelect={onRestore}>
+                                <ArchiveRestore className="igr:size-4" />
+                                {t('templates.actions.restore')}
+                            </DropdownMenuItem>
+                        ) : (
+                            <DropdownMenuItem onSelect={onArchive}>
+                                <Archive className="igr:size-4" />
+                                {t('templates.actions.archive')}
+                            </DropdownMenuItem>
+                        )}
+                    </>
+                )}
+            </DropdownMenuContent>
+        </DropdownMenu>
+    );
+}
+
+function TemplateRow({ tpl, connected, textOnly, canEdit, examples, onOpen, onDuplicate, onArchive, onRestore }: RowProps) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const Icon = CHANNEL_ICON[tpl.channel];
+    const excerpt = excerptOf(tpl, workspace.name, examples);
     return (
         <li className="igr:relative igr:grid igr:cursor-pointer igr:gap-2 igr:py-3 igr:pr-12 igr:pl-4 igr:md:pr-4 igr:transition-colors igr:hover:bg-accent/40 igr:md:grid-cols-[minmax(0,1fr)_minmax(0,300px)_110px_40px] igr:md:items-center igr:md:gap-4" onClick={onOpen}>
             <div className="igr:flex igr:min-w-0 igr:items-start igr:gap-3">
@@ -329,38 +463,7 @@ function TemplateRow({
             </div>
             <span className="igr:hidden igr:text-caption igr:whitespace-nowrap igr:text-muted-foreground igr:md:block">{formatRelative(tpl.updated_at, workspace.locale)}</span>
             <div className="igr:absolute igr:top-2.5 igr:right-2 igr:md:static" onClick={(e) => e.stopPropagation()}>
-                <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                        <Button variant="ghost" size="icon" aria-label={t('templates.columns.actionsFor', { name: tpl.name })}>
-                            <MoreHorizontal className="igr:size-4" />
-                        </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                        <DropdownMenuItem onSelect={onOpen}>
-                            <Eye className="igr:size-4" />
-                            {t('templates.actions.open')}
-                        </DropdownMenuItem>
-                        {canEdit && (
-                            <>
-                                <DropdownMenuItem onSelect={onDuplicate}>
-                                    <Copy className="igr:size-4" />
-                                    {t('templates.actions.duplicate')}
-                                </DropdownMenuItem>
-                                {tpl.status === 'archived' ? (
-                                    <DropdownMenuItem onSelect={onRestore}>
-                                        <ArchiveRestore className="igr:size-4" />
-                                        {t('templates.actions.restore')}
-                                    </DropdownMenuItem>
-                                ) : (
-                                    <DropdownMenuItem onSelect={onArchive}>
-                                        <Archive className="igr:size-4" />
-                                        {t('templates.actions.archive')}
-                                    </DropdownMenuItem>
-                                )}
-                            </>
-                        )}
-                    </DropdownMenuContent>
-                </DropdownMenu>
+                <TemplateMenu tpl={tpl} canEdit={canEdit} onOpen={onOpen} onDuplicate={onDuplicate} onArchive={onArchive} onRestore={onRestore} />
             </div>
         </li>
     );
@@ -488,24 +591,34 @@ function GalleryCard({ entry, canEdit, busy, onPreview, onInstall, onOpen }: { e
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const Icon = CHANNEL_ICON[entry.channel];
-    const body = entry.channel === 'whatsapp' ? humanizeLiquid(entry.text ?? '', workspace.name) : humanizeLiquid(entry.subject ?? entry.text ?? '', workspace.name);
+    const examples = useVariableExamples(workspace.id);
+    const body = readableExcerpt(entry.text ?? '', { business: workspace.name, examples });
     return (
         <Card className="igr:flex igr:flex-col igr:overflow-hidden">
-            <div className={cn('igr:relative igr:h-40 igr:overflow-hidden igr:border-b igr:p-3', entry.channel === 'whatsapp' ? 'igr:bg-[#efeae2]' : 'igr:bg-muted/40')}>
+            <button
+                type="button"
+                onClick={onPreview}
+                aria-label={t('templates.gallery.previewNamed', { name: entry.name })}
+                className="igr:group igr:relative igr:block igr:w-full igr:overflow-hidden igr:border-b igr:text-left igr:focus-visible:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring igr:focus-visible:ring-inset"
+            >
                 {entry.channel === 'whatsapp' ? (
-                    <div className="igr:flex igr:flex-col">
-                        <WaBubble body={body} buttons={(entry.whatsapp?.buttons ?? []).slice(0, 2).map((b) => ({ text: b.text, url: b.type === 'URL' }))} />
+                    <div className={cn('igr:relative igr:h-44 igr:overflow-hidden igr:p-3', WA_THUMB_BG)}>
+                        <div className="igr:flex igr:flex-col">
+                            <WaBubble body={body} buttons={(entry.whatsapp?.buttons ?? []).slice(0, 2).map((b) => ({ text: b.text, url: b.type === 'URL' }))} />
+                        </div>
+                        {/* El texto largo se desvanece abajo: el mensaje completo está en «Ver». */}
+                        <div aria-hidden className="igr:pointer-events-none igr:absolute igr:inset-x-0 igr:bottom-0 igr:h-10 igr:bg-gradient-to-t igr:from-[#efeae2]" />
                     </div>
                 ) : (
-                    <div className="igr:rounded-lg igr:border igr:bg-card igr:p-3">
-                        <p className="igr:text-caption igr:text-muted-foreground">{workspace.name}</p>
-                        <p className="igr:line-clamp-2 igr:text-support igr:font-semibold igr:text-foreground">{body}</p>
-                        {entry.preheader ? <p className="igr:line-clamp-1 igr:text-caption igr:text-muted-foreground">{humanizeLiquid(entry.preheader, workspace.name)}</p> : null}
-                    </div>
+                    <GalleryEmailThumb entry={entry} />
                 )}
-                {/* El texto largo se desvanece abajo: el mensaje completo está en «Ver». */}
-                <div aria-hidden className={cn('igr:pointer-events-none igr:absolute igr:inset-x-0 igr:bottom-0 igr:h-8 igr:bg-gradient-to-t', entry.channel === 'whatsapp' ? 'igr:from-[#efeae2]' : 'igr:from-muted/60')} />
-            </div>
+                <span className="igr:absolute igr:inset-0 igr:grid igr:place-items-center igr:bg-slate-950/0 igr:opacity-0 igr:transition igr:group-hover:bg-slate-950/25 igr:group-hover:opacity-100 igr:group-focus-visible:opacity-100" aria-hidden>
+                    <span className="igr:inline-flex igr:items-center igr:gap-1.5 igr:rounded-full igr:bg-white igr:px-3 igr:py-1.5 igr:text-support igr:font-medium igr:text-slate-900 igr:shadow">
+                        <Eye className="igr:size-4" />
+                        {t('templates.gallery.preview')}
+                    </span>
+                </span>
+            </button>
             <div className="igr:flex igr:flex-1 igr:flex-col igr:p-4">
                 <div className="igr:flex igr:items-center igr:gap-1.5 igr:text-caption igr:text-muted-foreground">
                     <Icon className="igr:size-3.5" aria-hidden />
@@ -536,6 +649,30 @@ function GalleryCard({ entry, canEdit, busy, onPreview, onInstall, onOpen }: { e
                 </div>
             </div>
         </Card>
+    );
+}
+
+/** El correo de la galería a escala (se pide al hub solo cuando la tarjeta se ve en pantalla), con su asunto encima. */
+function GalleryEmailThumb({ entry }: { entry: GalleryEntry }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const ref = useRef<HTMLDivElement>(null);
+    const visible = useInView(ref);
+    const preview = useLibraryPreview(workspace.id, visible ? entry.key : null, null);
+    const html = preview.data?.html ?? null;
+    return (
+        <div ref={ref} className="igr:h-44 igr:overflow-hidden igr:bg-slate-100 igr:px-4 igr:pt-3">
+            {html ? (
+                <ScaledEmail html={html} title={t('templates.preview.title')} height={176} width={600} className="igr:rounded-t-md igr:shadow-sm" />
+            ) : preview.isError || (visible && !preview.isFetching) ? (
+                <div className="igr:h-full igr:rounded-t-md igr:bg-white igr:p-3">
+                    <p className="igr:text-caption igr:text-slate-500">{workspace.name}</p>
+                    <p className="igr:line-clamp-2 igr:text-support igr:font-semibold igr:text-slate-900">{humanizeLiquid(entry.subject ?? entry.name, workspace.name)}</p>
+                </div>
+            ) : (
+                <Skeleton className="igr:h-full igr:rounded-t-md igr:rounded-b-none" />
+            )}
+        </div>
     );
 }
 

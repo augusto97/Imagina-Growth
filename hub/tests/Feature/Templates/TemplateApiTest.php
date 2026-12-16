@@ -41,7 +41,8 @@ it('marketing crea, edita, duplica y archiva; quien solo ve no puede cambiar nad
     $copy = $this->actingAs($this->marketing)->postJson("{$this->url}/{$id}/duplicate")->assertCreated();
     expect($copy->json('name'))->toBe('Carrito 1 (copia)')->and($copy->json('status'))->toBe('draft');
 
-    $this->actingAs($this->viewer)->getJson($this->url)->assertOk()->assertJsonCount(2, 'data');
+    // La lista trae la vista previa de la miniatura (0.61.0): en el correo, el texto de vista previa.
+    $this->actingAs($this->viewer)->getJson($this->url)->assertOk()->assertJsonCount(2, 'data')->assertJsonPath('data.0.preview', 'Lo guardamos para ti');
     $this->actingAs($this->viewer)->getJson("{$this->url}/{$id}")->assertOk()->assertJsonPath('subject', "{{ contacto.nombre | default: 'Hola' }}, dejaste algo");
     $this->actingAs($this->viewer)->postJson($this->url, templatesEmailPayload())->assertForbidden();
     $this->actingAs($this->viewer)->patchJson("{$this->url}/{$id}", ['name' => 'x'])->assertForbidden();
