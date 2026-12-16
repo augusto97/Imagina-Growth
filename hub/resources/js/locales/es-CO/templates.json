@@ -67,6 +67,7 @@
             "category": "Categoría",
             "subject": "Asunto",
             "preheader": "Texto junto al asunto (preencabezado)",
+            "preheaderShort": "Preencabezado",
             "preheaderHelp": "El texto que aparece junto al asunto en la bandeja de entrada.",
             "chars": "{{n}}/{{max}}",
             "looksLike": "Así se ve:"
@@ -137,7 +138,7 @@
             "markReady": "Marcar como lista",
             "unsaved": "Cambios sin guardar",
             "saveShortcut": "Guardar (Ctrl+S)",
-            "canvasHelp": "Arrastra bloques desde el panel derecho. Las fichas de color son datos de cada contacto (nombre, carrito, cita…): en el correo se reemplazan por los suyos.",
+            "canvasHelp": "Arrastra un bloque al correo. Las fichas de color son datos de cada contacto (nombre, carrito, cita…): en cada envío se reemplazan por los suyos.",
             "phoneTitle": "Diseñar es más cómodo en una pantalla grande",
             "phoneHelp": "Desde el celular puedes cambiar textos, ver la vista previa y enviarte una prueba. Para armar el correo con bloques, usa un computador o una tableta.",
             "colorChoose": "Elegir",
@@ -148,7 +149,25 @@
             "leave": "Salir sin guardar",
             "notFoundTitle": "No encontramos esta plantilla",
             "notFoundHelp": "Puede que se haya eliminado, que la dirección esté incompleta o que sea de otro espacio de trabajo.",
-            "backToList": "Volver a plantillas"
+            "backToList": "Volver a plantillas",
+            "styleEmpty": "Haz clic en un bloque del correo para cambiar sus colores, tamaños y espacios.",
+            "settingsEmpty": "Haz clic en un bloque del correo para ver sus ajustes, como el enlace de un botón o el texto alternativo de una imagen.",
+            "tabs": {
+                "label": "Panel del editor",
+                "blocks": "Bloques",
+                "style": "Estilo",
+                "settings": "Ajustes",
+                "layers": "Capas"
+            },
+            "toolbar": {
+                "label": "Herramientas del correo",
+                "undo": "Deshacer (Ctrl+Z)",
+                "redo": "Rehacer (Ctrl+Mayús+Z)",
+                "outlines": "Mostrar los contornos de todos los bloques",
+                "code": "Ver el código (MJML y HTML)",
+                "expand": "Pantalla completa",
+                "collapse": "Salir de pantalla completa (Esc)"
+            }
         },
         "checks": {
             "title": "Revisión",

@@ -1,23 +1,38 @@
-import grapesjs, { type Editor } from 'grapesjs';
+import grapesjs, { type Component, type Editor } from 'grapesjs';
 import 'grapesjs/dist/css/grapes.min.css';
 import grapesjsMjmlImport from 'grapesjs-mjml';
 import mjmlEsImport from 'grapesjs-mjml/locale/es';
 import es from 'grapesjs/locale/es';
-import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { CodeXml, Layers, LayoutGrid, Maximize2, Minimize2, Monitor, MousePointerClick, Paintbrush, Redo2, SlidersHorizontal, Smartphone, SquareDashed, Undo2, type LucideIcon } from 'lucide-react';
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Button } from '@/components/ui/button';
+import { SegmentedControl } from '@/components/ui/segmented';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Tooltip } from '@/components/ui/tooltip';
+import { PHONE_QUERY, useMedia } from '@/hooks/useMedia';
+import { cn } from '@/lib/cn';
+import { toast } from '@/stores/toast';
 import { BLANK_EMAIL_MJML } from '../content';
 import { iconSvg } from './blockIcons';
 import { BLOCK_CATEGORIES, type BlockContext, INK, blocksFor, textOn } from './blocks';
+import { EDITOR_TABS, EMAIL_DEVICES, type EditorTab, type EmailDevice, deviceCommand, deviceFromName, droppedRecently, tabOnSelect, withHead } from './canvasUi';
 import { CAROUSEL_BLOCK_ID, type CarouselChoice, carouselContent } from './carousel';
 import { CarouselSourceDialog } from './CarouselSourceDialog';
 import './email-editor.css';
 import { LIQUID_ATTR, type Translate, liquidChip, normalizeMjml, wrapLiquid } from './liquid';
+import { VariablePicker } from './VariablePicker';
 
 /*
  * Editor de correo de arrastrar y soltar (GrapesJS + MJML, modulos.md M08).
  * Pesa varios cientos de KB: solo se carga en la pantalla del editor (lazy).
  * El MJML se compila a HTML aquí mismo con el MJML del plugin; el hub guarda los
  * dos y el proyecto de GrapesJS (el editor vuelve a abrir desde el MJML, ver abajo).
+ *
+ * La interfaz es propia (0.61.0): GrapesJS solo pinta el lienzo y sus paneles (bloques, estilo, ajustes y capas) se
+ * montan en las pestañas de la derecha. Arriba del lienzo va una barra con Escritorio o Celular (el celular dentro de un
+ * marco de teléfono), las variables, deshacer y rehacer, los contornos, el código y la pantalla completa. Los contornos
+ * punteados de todos los bloques ya no salen de entrada: solo al pasar el mouse o al elegir uno, o con su botón.
  *
  * En el lienzo, el Liquid del texto se ve como fichas legibles (`liquid.ts`) y al exportar vuelve a ser el Liquid
  * de siempre; las imágenes cuya dirección es una variable se ven como una imagen de muestra.
@@ -45,15 +60,34 @@ const mjmlEs = unwrapDefault(mjmlEsImport);
 const PLACEHOLDER_IMG = `data:image/svg+xml,${encodeURIComponent(
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 80"><rect width="120" height="80" fill="#eef2ff"/><g fill="none" stroke="#a5b4fc" stroke-width="2.5" stroke-linejoin="round"><rect x="42" y="25" width="36" height="30" rx="4"/><circle cx="51" cy="34" r="3"/><path d="M44 52l11-11 8 8 5-5 8 8"/></g></svg>',
 )}`;
+/*
+ * Fichas: el dato del contacto en un tinte suave de la marca, sin borde, del tamaño del texto que lo rodea; las
+ * condiciones y listas («Si hay logo», «Por cada producto») en gris, pequeñas y con un rombo de decisión; el «fin»,
+ * apenas un contorno. El correo, con su ancho real y una sombra alrededor de sus secciones (un solo papel, sin cortes
+ * entre ellas) y aire arriba y abajo en el escritorio. El bloque elegido, con el color de la app; los contornos de
+ * todos, solo con su botón y tenues.
+ */
 const CANVAS_CSS = `
 [data-gjs-type="mj-head"]{display:none!important}
-.igr-lq{display:inline-block;border-radius:5px;padding:0 5px;margin:0 1px;font-size:.86em;line-height:1.45;font-weight:600;white-space:nowrap;vertical-align:baseline;cursor:default;user-select:none;font-style:normal;letter-spacing:0;text-transform:none;text-decoration:none}
-.igr-lq--var{background:#eef2ff;color:#3730a3;border:1px solid #c7d2fe}
-.igr-lq--logic{background:#f8fafc;color:#475569;border:1px dashed #94a3b8;font-size:11px;font-weight:500}
-.igr-lq--end{background:transparent;color:#94a3b8;border:1px dashed #cbd5e1;font-size:10px;font-weight:500}
+.igr-lq{display:inline-block;border-radius:4px;padding:0 .3em;margin:0 1px;font-size:.92em;line-height:1.4;font-weight:500;white-space:nowrap;vertical-align:baseline;cursor:default;user-select:none;font-style:normal;letter-spacing:0;text-transform:none;text-decoration:none}
+.igr-lq--var{background:rgba(99,91,255,.1);color:#4338ca;box-shadow:inset 0 0 0 1px rgba(99,91,255,.16)}
+.igr-lq--logic{background:#f1f5f9;color:#475569;box-shadow:inset 0 0 0 1px #e2e8f0;font-family:Inter,ui-sans-serif,system-ui,sans-serif;font-size:11px;line-height:18px;padding:0 7px 0 6px;border-radius:999px;vertical-align:middle;font-weight:500}
+.igr-lq--logic::before{content:"";display:inline-block;width:5px;height:5px;margin:0 5px 1px 1px;border-radius:1px;background:#94a3b8;transform:rotate(45deg);vertical-align:middle}
+.igr-lq--end{background:transparent;color:#94a3b8;box-shadow:inset 0 0 0 1px #e2e8f0;font-family:Inter,ui-sans-serif,system-ui,sans-serif;font-size:10px;line-height:16px;padding:0 6px;border-radius:999px;vertical-align:middle;font-weight:500}
 img[src*="{{"],img[src*="%7B%7B"],img[src=""]{content:url("${PLACEHOLDER_IMG}");min-height:40px;min-width:40px;background:#eef2ff;object-fit:cover}
+[data-gjs-type="mj-body"]>div{background:transparent!important}
+@media (min-width:640px){[data-gjs-type="mj-body"]>div{padding:36px 0 56px}}
+[data-gjs-type="mj-body"]>div>[data-gjs-type]>div>div{box-shadow:0 0 0 1px rgba(15,23,42,.06),0 10px 30px -10px rgba(15,23,42,.18);clip-path:inset(0 -48px)}
+[data-gjs-type="mj-body"]>div>[data-gjs-type]:first-child>div>div{clip-path:inset(-48px -48px 0 -48px)}
+[data-gjs-type="mj-body"]>div>[data-gjs-type]:last-child>div>div{clip-path:inset(0 -48px -48px -48px)}
+[data-gjs-type="mj-body"]>div>[data-gjs-type]:only-child>div>div{clip-path:none}
+.gjs-selected{outline:2px solid oklch(0.53 0.2 282)!important;outline-offset:-2px!important}
+.gjs-dashed [data-gjs-highlightable]{outline:1px dashed rgba(99,91,255,.35)!important;outline-offset:-1px!important}
 `;
 const CANVAS_CSS_URL = `data:text/css;charset=utf-8,${encodeURIComponent(CANVAS_CSS)}`;
+
+const OUTLINE_COMMAND = 'core:component-outline';
+const TAB_ICON: Record<EditorTab, LucideIcon> = { blocks: LayoutGrid, style: Paintbrush, settings: SlidersHorizontal, layers: Layers };
 
 export interface EmailOutput {
     mjml: string;
@@ -65,7 +99,7 @@ export interface EmailOutput {
 export interface EmailCanvasHandle {
     /** Inserta una variable en el texto que se está editando. false si no hay ninguno. */
     insertVariable: (expr: string) => boolean;
-    setDevice: (device: 'desktop' | 'mobile') => void;
+    setDevice: (device: EmailDevice) => void;
     output: () => EmailOutput | null;
 }
 
@@ -148,14 +182,92 @@ function liquidPlugin(t: Translate) {
     };
 }
 
+type MjmlParser = (mjml: string, options?: object) => unknown;
+
+/** Lo de la cabecera del correo que cambia cómo se ven los bloques: los valores por defecto y las fuentes. */
+function canvasHead(editor: Editor): string {
+    const head = editor.getWrapper()?.findType('mj-head')[0];
+    if (!head) return '';
+    return head
+        .components()
+        .filter((c: Component) => ['mj-attributes', 'mj-font'].includes(c.get('tagName') ?? ''))
+        .map((c: Component) => c.toHTML())
+        .join('');
+}
+
+/**
+ * El plugin de MJML compila cada bloque del lienzo por separado y sin el `<mj-head>` del correo, así que no aplicaba
+ * sus `<mj-attributes>`: las secciones blancas se veían del gris del fondo y la letra era otra. Se envuelve su
+ * compilador para ponerle esa cabecera (`withHead`); el correo completo, que ya la trae, se compila igual.
+ */
+function headInCanvas(editor: Editor, { opt }: { opt: { mjmlParser: MjmlParser } }) {
+    const base = opt.mjmlParser;
+    let cached = '';
+    editor.on('update', () => {
+        cached = '';
+    });
+    opt.mjmlParser = (mjml, options) => {
+        if (cached === '') cached = canvasHead(editor);
+        return base(withHead(mjml, cached), options);
+    };
+}
+
+/** Botón de ícono de la barra del lienzo, con su nombre al pasar el mouse. */
+function ToolButton({ label, icon: Icon, onClick, disabled, pressed }: { label: string; icon: LucideIcon; onClick: () => void; disabled?: boolean; pressed?: boolean }) {
+    return (
+        <Tooltip content={label} side="bottom">
+            <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className={cn('igr:size-8 igr:text-muted-foreground igr:hover:text-foreground', pressed && 'igr:bg-brand-soft igr:text-brand-soft-foreground igr:hover:bg-brand-soft')}
+                aria-label={label}
+                aria-pressed={pressed}
+                disabled={disabled}
+                onClick={onClick}
+            >
+                <Icon />
+            </Button>
+        </Tooltip>
+    );
+}
+
+/** Lo que se ve en «Estilo» o «Ajustes» sin un bloque elegido. */
+function PickHint({ children }: { children: ReactNode }) {
+    return (
+        <div className="igr:flex igr:flex-col igr:items-center igr:gap-3 igr:px-6 igr:py-12 igr:text-center">
+            <span className="igr:flex igr:size-10 igr:items-center igr:justify-center igr:rounded-xl igr:bg-muted igr:text-muted-foreground">
+                <MousePointerClick className="igr:size-5" aria-hidden />
+            </span>
+            <p className="igr:max-w-[240px] igr:text-[13px] igr:leading-relaxed igr:text-muted-foreground">{children}</p>
+        </div>
+    );
+}
+
 export const EmailCanvas = forwardRef<EmailCanvasHandle, Props>(function EmailCanvas({ mjml, state, readOnly = false, business, brand, onChange }, ref) {
     const { t } = useTranslation();
     const container = useRef<HTMLDivElement>(null);
+    const blocksEl = useRef<HTMLDivElement>(null);
+    const styleEl = useRef<HTMLDivElement>(null);
+    const traitsEl = useRef<HTMLDivElement>(null);
+    const layersEl = useRef<HTMLDivElement>(null);
     const editorRef = useRef<Editor | null>(null);
     const onChangeRef = useRef(onChange);
-    onChangeRef.current = onChange;
+    useLayoutEffect(() => {
+        onChangeRef.current = onChange;
+    });
     // El carrusel recién soltado, esperando que se elija de dónde salen sus productos.
     const [carousel, setCarousel] = useState<{ place: (choice: CarouselChoice, title: string | null) => void } | null>(null);
+    const [device, setDeviceState] = useState<EmailDevice>('desktop');
+    const [tab, setTab] = useState<EditorTab>('blocks');
+    const [selected, setSelected] = useState(false);
+    const [outlines, setOutlines] = useState(false);
+    const [history, setHistory] = useState({ undo: false, redo: false });
+    // «Pantalla completa» ocupa toda la ventana del navegador (no la del sistema): así los menús y las ventanas de la
+    // app, que se abren fuera del editor, se siguen viendo encima.
+    const [expanded, setExpanded] = useState(false);
+    // En el celular, Escritorio y Celular van como íconos para que la barra quepa.
+    const phone = useMedia(PHONE_QUERY);
 
     useEffect(() => {
         if (!container.current) return;
@@ -180,6 +292,14 @@ export const EmailCanvas = forwardRef<EmailCanvasHandle, Props>(function EmailCa
             i18n: { locale: 'es', detectLocale: false, messages: { es } },
             parser: { optionsHtml: { preParser: (input: string) => prepareForCanvas(input) } },
             canvas: { styles: [CANVAS_CSS_URL] },
+            // Sin los paneles de GrapesJS: la barra y las pestañas son de la app.
+            panels: { defaults: [] },
+            deviceManager: { devices: EMAIL_DEVICES.map((d) => ({ ...d })) },
+            ...(blocksEl.current ? { blockManager: { appendTo: blocksEl.current } } : {}),
+            ...(styleEl.current ? { styleManager: { appendTo: styleEl.current } } : {}),
+            ...(traitsEl.current ? { traitManager: { appendTo: traitsEl.current } } : {}),
+            // Las capas empiezan en el cuerpo del correo: sin «Mjml» ni la cabecera, que no se editan aquí.
+            ...(layersEl.current ? { layerManager: { appendTo: layersEl.current, root: '[data-gjs-type="mj-body"]' } } : {}),
             colorPicker: {
                 showPalette: true,
                 showInput: true,
@@ -197,10 +317,13 @@ export const EmailCanvas = forwardRef<EmailCanvasHandle, Props>(function EmailCa
                 (e) =>
                     grapesjsMjml(e, {
                         resetBlocks: true,
+                        // Los tamaños son los de `EMAIL_DEVICES` y se eligen en la barra de arriba del lienzo.
+                        resetDevices: false,
                         blocks: [],
                         useCustomTheme: false,
                         columnsPadding: '0',
                         imagePlaceholderSrc: '',
+                        customComponents: [headInCanvas],
                         i18n: { es: mjmlEs },
                     }),
                 liquidPlugin(translate),
@@ -224,11 +347,10 @@ export const EmailCanvas = forwardRef<EmailCanvasHandle, Props>(function EmailCa
                 attributes: { title: translate(`templates.blocks.items.${block.id}`) },
             });
         }
-        editor.Panels.removeButton('options', 'mjml-import');
-        // Escritorio o celular se elige arriba del lienzo («Escritorio · Celular»): sin los botones repetidos de GrapesJS (0.59.0).
-        editor.Panels.getPanel('devices-c')?.get('buttons')?.reset([]);
 
+        let droppedAt: number | null = null;
         editor.on('block:drag:stop', (component, block) => {
+            droppedAt = Date.now();
             if (readOnly || !component || block.getId() !== CAROUSEL_BLOCK_ID) return;
             setCarousel({
                 place: (choice, title) => {
@@ -239,23 +361,36 @@ export const EmailCanvas = forwardRef<EmailCanvasHandle, Props>(function EmailCa
                 },
             });
         });
+        // Al hacer clic en un bloque del correo se abre su estilo; al soltar uno nuevo se sigue en «Bloques».
+        editor.on('component:toggled', () => {
+            const has = editor.getSelected() !== undefined;
+            setSelected(has);
+            if (has) setTab((current) => tabOnSelect(current, { justDropped: droppedRecently(droppedAt, Date.now()) }));
+        });
+        editor.on('change:device', () => setDeviceState(deviceFromName(editor.getDevice())));
+        editor.on(`run:${OUTLINE_COMMAND}`, () => setOutlines(true));
+        editor.on(`stop:${OUTLINE_COMMAND}`, () => setOutlines(false));
 
         if (readOnly) {
             editor.Commands.run('core:preview');
         }
 
+        const syncHistory = () => setHistory({ undo: editor.UndoManager.hasUndo(), redo: editor.UndoManager.hasRedo() });
         let timer: ReturnType<typeof setTimeout> | undefined;
         let ready = false;
         editor.on('load', () => {
             ready = true;
-            // Los bloques a la vista desde el principio: es lo primero que se busca al armar un correo.
-            if (!readOnly) editor.Panels.getButton('views', 'open-blocks')?.set('active', true);
+            // Lo de abrir la plantilla no cuenta como un cambio que se pueda deshacer.
+            editor.UndoManager.clear();
+            syncHistory();
         });
         editor.on('update', () => {
             if (!ready) return;
+            syncHistory();
             clearTimeout(timer);
             timer = setTimeout(() => onChangeRef.current(compile(editor)), 500);
         });
+        editor.on('undo redo', syncHistory);
         editorRef.current = editor;
 
         return () => {
@@ -267,24 +402,142 @@ export const EmailCanvas = forwardRef<EmailCanvasHandle, Props>(function EmailCa
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
+    // Con la pantalla completa, Esc vuelve; y el lienzo se vuelve a medir al cambiar de tamaño.
+    useEffect(() => {
+        editorRef.current?.refresh();
+        if (!expanded) return;
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key === 'Escape' && !document.querySelector('[role="dialog"], [role="menu"]')) setExpanded(false);
+        };
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+    }, [expanded]);
+
+    const changeDevice = useCallback((next: EmailDevice) => {
+        setDeviceState(next);
+        editorRef.current?.runCommand(deviceCommand(next));
+    }, []);
+
+    const insertVariable = useCallback((expr: string) => {
+        const editor = editorRef.current;
+        const rte = editor?.RichTextEditor.globalRte;
+        if (!editor || !editor.getEditing() || !rte) return false;
+        // Como ficha: al terminar de editar el texto vuelve a leerse como Liquid (`prepareForCanvas`).
+        rte.insertHTML(expr);
+        return true;
+    }, []);
+
     useImperativeHandle(ref, () => ({
-        insertVariable: (expr: string) => {
-            const editor = editorRef.current;
-            const rte = editor?.RichTextEditor.globalRte;
-            if (!editor || !editor.getEditing() || !rte) return false;
-            // Como ficha: al terminar de editar el texto vuelve a leerse como Liquid (`prepareForCanvas`).
-            rte.insertHTML(expr);
-            return true;
-        },
-        setDevice: (device) => {
-            editorRef.current?.runCommand(device === 'mobile' ? 'set-device-mobile' : 'set-device-desktop');
-        },
+        insertVariable,
+        setDevice: changeDevice,
         output: () => (editorRef.current ? compile(editorRef.current) : null),
     }));
 
+    const runCommand = (command: string) => {
+        editorRef.current?.runCommand(command);
+    };
+    const toggleOutlines = () => {
+        const editor = editorRef.current;
+        if (!editor) return;
+        if (editor.Commands.isActive(OUTLINE_COMMAND)) editor.stopCommand(OUTLINE_COMMAND);
+        else editor.runCommand(OUTLINE_COMMAND);
+    };
+
     return (
-        <>
-            <div ref={container} className="igr-email-canvas igr:h-full igr:min-h-[560px] igr:overflow-hidden igr:rounded-lg igr:border" />
+        <div
+            data-device={device}
+            className={cn(
+                'igr-email-canvas igr:flex igr:flex-col igr:overflow-hidden igr:border igr:bg-card',
+                expanded ? 'igr:fixed igr:inset-0 igr:z-50 igr:h-dvh' : 'igr:h-full igr:min-h-[560px] igr:rounded-xl igr:shadow-xs',
+                readOnly && 'is-readonly',
+            )}
+        >
+            <div role="toolbar" aria-label={t('templates.editor.toolbar.label')} className="igr:flex igr:h-12 igr:shrink-0 igr:items-center igr:gap-1 igr:border-b igr:px-2 igr:sm:px-3">
+                <SegmentedControl
+                    value={device}
+                    onChange={changeDevice}
+                    label={t('templates.preview.device')}
+                    size="sm"
+                    iconOnly={phone}
+                    className="igr:shrink-0"
+                    options={[
+                        { value: 'desktop', label: t('templates.preview.desktop'), icon: Monitor },
+                        { value: 'mobile', label: t('templates.preview.mobile'), icon: Smartphone },
+                    ]}
+                />
+                {!readOnly ? (
+                    <>
+                        <span className="igr:mx-1.5 igr:h-5 igr:w-px igr:bg-border" aria-hidden />
+                        <ToolButton label={t('templates.editor.toolbar.undo')} icon={Undo2} onClick={() => runCommand('core:undo')} disabled={!history.undo} />
+                        <ToolButton label={t('templates.editor.toolbar.redo')} icon={Redo2} onClick={() => runCommand('core:redo')} disabled={!history.redo} />
+                    </>
+                ) : null}
+                <div className="igr:ml-auto igr:flex igr:items-center igr:gap-1">
+                    {!readOnly ? (
+                        <>
+                            <VariablePicker
+                                size={phone ? 'icon' : 'sm'}
+                                onPick={(expr) => {
+                                    if (!insertVariable(expr)) {
+                                        void navigator.clipboard.writeText(expr).catch(() => undefined);
+                                        toast.success(t('templates.variables.copied'));
+                                    }
+                                }}
+                            />
+                            <span className="igr:mx-1 igr:h-5 igr:w-px igr:bg-border" aria-hidden />
+                            <ToolButton label={t('templates.editor.toolbar.outlines')} icon={SquareDashed} onClick={toggleOutlines} pressed={outlines} />
+                        </>
+                    ) : null}
+                    <ToolButton label={t('templates.editor.toolbar.code')} icon={CodeXml} onClick={() => runCommand('export-template')} />
+                    <ToolButton
+                        label={expanded ? t('templates.editor.toolbar.collapse') : t('templates.editor.toolbar.expand')}
+                        icon={expanded ? Minimize2 : Maximize2}
+                        onClick={() => setExpanded((v) => !v)}
+                        pressed={expanded}
+                    />
+                </div>
+            </div>
+            <div className="igr:flex igr:min-h-0 igr:flex-1 igr:flex-col igr:md:flex-row">
+                <div className="igr-email-stage igr:relative igr:min-h-[420px] igr:min-w-0 igr:flex-1">
+                    <div ref={container} className="igr:absolute igr:inset-0" />
+                </div>
+                <Tabs
+                    value={tab}
+                    onValueChange={(v) => setTab(v as EditorTab)}
+                    className={cn(
+                        'igr-email-panel igr:flex igr:h-[380px] igr:shrink-0 igr:flex-col igr:border-t igr:bg-card igr:md:h-auto igr:md:w-[296px] igr:md:border-t-0 igr:md:border-l igr:xl:w-[332px]',
+                        readOnly && 'igr:hidden',
+                    )}
+                >
+                    <TabsList aria-label={t('templates.editor.tabs.label')} className="igr:gap-0 igr:px-1.5">
+                        {EDITOR_TABS.map((key) => {
+                            const Icon = TAB_ICON[key];
+                            return (
+                                <TabsTrigger key={key} value={key} className="igr:flex-1 igr:justify-center igr:gap-1.5 igr:px-2 igr:py-2.5 igr:inline-flex igr:items-center">
+                                    <Icon className="igr:size-3.5" aria-hidden />
+                                    {t(`templates.editor.tabs.${key}`)}
+                                </TabsTrigger>
+                            );
+                        })}
+                    </TabsList>
+                    {/* Los paneles de GrapesJS viven siempre montados (se ocultan); sin el bloque elegido, una ayuda. */}
+                    <TabsContent value="blocks" forceMount className="igr:min-h-0 igr:flex-1 igr:overflow-y-auto igr:pt-0 igr:data-[state=inactive]:hidden">
+                        <p className="igr:px-4 igr:pt-3 igr:pb-1 igr:text-xs igr:leading-relaxed igr:text-muted-foreground">{t('templates.editor.canvasHelp')}</p>
+                        <div ref={blocksEl} />
+                    </TabsContent>
+                    <TabsContent value="style" forceMount className="igr:min-h-0 igr:flex-1 igr:overflow-y-auto igr:pt-0 igr:data-[state=inactive]:hidden">
+                        {selected ? null : <PickHint>{t('templates.editor.styleEmpty')}</PickHint>}
+                        <div ref={styleEl} className={selected ? undefined : 'igr:hidden'} />
+                    </TabsContent>
+                    <TabsContent value="settings" forceMount className="igr:min-h-0 igr:flex-1 igr:overflow-y-auto igr:pt-0 igr:data-[state=inactive]:hidden">
+                        {selected ? null : <PickHint>{t('templates.editor.settingsEmpty')}</PickHint>}
+                        <div ref={traitsEl} className={selected ? undefined : 'igr:hidden'} />
+                    </TabsContent>
+                    <TabsContent value="layers" forceMount className="igr:min-h-0 igr:flex-1 igr:overflow-y-auto igr:pt-0 igr:data-[state=inactive]:hidden">
+                        <div ref={layersEl} />
+                    </TabsContent>
+                </Tabs>
+            </div>
             {carousel ? (
                 <CarouselSourceDialog
                     open
@@ -294,7 +547,7 @@ export const EmailCanvas = forwardRef<EmailCanvasHandle, Props>(function EmailCa
                     onPick={carousel.place}
                 />
             ) : null}
-        </>
+        </div>
     );
 });
 

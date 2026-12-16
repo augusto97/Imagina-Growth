@@ -37,3 +37,9 @@ export function missingForReview(c: Shape): Extract<WizardStep, 'audience' | 'co
     if (!hasMessage(c)) return 'content';
     return null;
 }
+
+/** El mensaje que se ve en la vista previa: el de la campaña o, con prueba A/B, el de la primera variante que tenga uno. */
+export function messageTemplateId(c: Pick<CampaignDetail, 'template_id' | 'variants'>): string | null {
+    if (c.template_id) return c.template_id;
+    return c.variants.find((v) => v.template_id !== null && v.template_id !== '')?.template_id ?? null;
+}

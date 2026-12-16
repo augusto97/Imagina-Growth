@@ -242,7 +242,10 @@ function DayCell({
                     {today ? <span className="igr:sr-only"> {t('campaigns.moments.month.isToday')}</span> : null}
                 </span>
                 {holiday && !outside ? (
-                    <span className="igr:min-w-0 igr:truncate igr:text-[11px] igr:font-medium igr:text-muted-foreground" title={t('campaigns.moments.month.holidayTitle', { name: holiday })}>
+                    <span
+                        className="igr:line-clamp-2 igr:min-w-0 igr:text-[11px] igr:leading-tight igr:font-medium igr:text-muted-foreground"
+                        title={t('campaigns.moments.month.holidayTitle', { name: holiday })}
+                    >
                         {holiday}
                     </span>
                 ) : null}
@@ -261,7 +264,9 @@ function DayItems({ date, events, wide = false }: { date: string; events: DayEve
     const { workspace } = useWorkspace();
     const canManage = useCan('manageMarketing');
     const { run, pending, key } = useCreateMomentCampaign();
-    const chip = 'igr:flex igr:min-w-0 igr:items-center igr:gap-1 igr:rounded-md igr:px-1.5 igr:py-0.5 igr:text-left';
+    // Los nombres no se cortan con «…» (0.61.0): en la celda ocupan hasta dos líneas y el ícono queda en la primera.
+    const chip = 'igr:flex igr:min-w-0 igr:items-start igr:gap-1 igr:rounded-md igr:px-1.5 igr:py-0.5 igr:text-left igr:leading-snug';
+    const text = cn(!wide && 'igr:line-clamp-2 igr:break-words');
     const items: Item[] = [];
 
     for (const m of events.moments) {
@@ -272,8 +277,8 @@ function DayItems({ date, events, wide = false }: { date: string; events: DayEve
             key: `m-${m.key}-${m.year}`,
             node: (
                 <span className={cn(chip, KIND_STYLE[momentKind(m.key)].soft, 'igr:text-foreground')} title={range ?? m.name}>
-                    <span className={cn('igr:size-1.5 igr:shrink-0 igr:rounded-full', KIND_STYLE[momentKind(m.key)].dot)} aria-hidden />
-                    <span className={cn(!wide && 'igr:truncate')}>
+                    <span className={cn('igr:mt-[0.45em] igr:size-1.5 igr:shrink-0 igr:rounded-full', KIND_STYLE[momentKind(m.key)].dot)} aria-hidden />
+                    <span className={text}>
                         {m.name}
                         {wide && range ? <span className="igr:text-muted-foreground"> · {range}</span> : null}
                     </span>
@@ -286,8 +291,8 @@ function DayItems({ date, events, wide = false }: { date: string; events: DayEve
         const label = t('campaigns.moments.month.sendDay', { name: m.name });
         const inner = (
             <>
-                <Send className="igr:size-3 igr:shrink-0" aria-hidden />
-                <span className={cn(!wide && 'igr:truncate')}>{label}</span>
+                <Send className="igr:mt-[0.2em] igr:size-3 igr:shrink-0" aria-hidden />
+                <span className={text}>{label}</span>
             </>
         );
         const cls = cn(chip, 'igr:bg-brand-soft igr:text-brand-soft-foreground');
@@ -320,9 +325,9 @@ function DayItems({ date, events, wide = false }: { date: string; events: DayEve
         items.push({
             key: `c-${c.id}`,
             node: (
-                <Link to={`/w/${workspace.id}/campanas/${c.id}`} className={cn(chip, 'igr:bg-info/10 igr:text-foreground igr:hover:underline')}>
-                    <Megaphone className="igr:size-3 igr:shrink-0 igr:text-info" aria-hidden />
-                    <span className={cn(!wide && 'igr:truncate')}>{c.name}</span>
+                <Link to={`/w/${workspace.id}/campanas/${c.id}`} className={cn(chip, 'igr:bg-info/10 igr:text-foreground igr:hover:underline')} title={c.name}>
+                    <Megaphone className="igr:mt-[0.2em] igr:size-3 igr:shrink-0 igr:text-info" aria-hidden />
+                    <span className={text}>{c.name}</span>
                     {wide ? (
                         <Badge variant={STATUS_VARIANT[c.status]} className="igr:ml-auto">
                             {t(`campaigns.status.${c.status}`)}

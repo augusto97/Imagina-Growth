@@ -9,6 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input, Select } from '@/components/ui/input';
+import { HelpTip } from '@/components/ui/help-tip';
 import { Label } from '@/components/ui/label';
 import { ErrorState, FieldError } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -139,8 +140,13 @@ export function TemplateEditorPage() {
         return (
             <>
                 {back}
-                <Skeleton className="igr:mb-4 igr:h-12" />
-                <Skeleton className="igr:h-[560px]" />
+                <div className="igr:mb-4 igr:flex igr:items-center igr:gap-3">
+                    <Skeleton className="igr:size-8 igr:rounded-lg" />
+                    <Skeleton className="igr:h-7 igr:w-72" />
+                    <Skeleton className="igr:ml-auto igr:h-9 igr:w-80" />
+                </div>
+                <Skeleton className="igr:mb-3 igr:h-[106px] igr:rounded-xl" />
+                <Skeleton className="igr:h-[560px] igr:rounded-xl" />
             </>
         );
     }
@@ -325,51 +331,61 @@ function Editor({ template }: { template: TemplateDetail }) {
 
     return (
         <div className="igr:space-y-4">
-            <div className="igr:flex igr:flex-wrap igr:items-start igr:justify-between igr:gap-3">
-                <div className="igr:flex igr:min-w-0 igr:flex-1 igr:basis-full igr:items-start igr:gap-3 igr:md:basis-0">
-                    <span className="igr:mt-1 igr:flex igr:size-9 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-md igr:bg-muted">
+            {/* Cabecera compacta (0.61.0): el nombre, el tipo, la categoría y el estado a la izquierda; las acciones a la derecha, en una línea. */}
+            <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-4 igr:gap-y-2 igr:xl:flex-nowrap">
+                <div className="igr:flex igr:min-w-0 igr:flex-1 igr:basis-full igr:flex-wrap igr:items-center igr:gap-x-2.5 igr:gap-y-1.5 igr:md:basis-0 igr:md:flex-nowrap">
+                    <span className="igr:flex igr:size-8 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-lg igr:bg-muted" title={t(`templates.channels.${template.channel}`)}>
                         <Icon className="igr:size-4" aria-hidden="true" />
                     </span>
-                    <div className="igr:min-w-0 igr:flex-1 igr:space-y-1.5">
-                        <Input
-                            value={draft.name}
-                            onChange={(e) => set({ name: e.target.value })}
+                    <Input
+                        value={draft.name}
+                        onChange={(e) => set({ name: e.target.value })}
+                        disabled={!canEdit}
+                        aria-label={t('templates.fields.name')}
+                        className="igr:h-9 igr:min-w-[140px] igr:max-w-[380px] igr:flex-1 igr:border-transparent igr:bg-transparent igr:px-2 igr:text-base igr:font-semibold igr:shadow-none igr:hover:border-border igr:focus-visible:border-input igr:focus-visible:bg-card"
+                        maxLength={160}
+                    />
+                    <div className="igr:flex igr:shrink-0 igr:flex-wrap igr:items-center igr:gap-2 igr:text-[13px] igr:text-muted-foreground">
+                        <span className="igr:hidden igr:sm:inline">{t(`templates.channels.${template.channel}`)}</span>
+                        <span className="igr:hidden igr:sm:inline" aria-hidden="true">
+                            ·
+                        </span>
+                        <Label htmlFor="tpl-category" className="igr:sr-only">
+                            {t('templates.fields.category')}
+                        </Label>
+                        <Select
+                            id="tpl-category"
+                            value={draft.category}
+                            onChange={(e) => set({ category: e.target.value as TemplateCategory })}
                             disabled={!canEdit}
-                            aria-label={t('templates.fields.name')}
-                            className="igr:h-9 igr:max-w-xl igr:text-base igr:font-semibold"
-                            maxLength={160}
-                        />
-                        <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2 igr:text-[13px] igr:text-muted-foreground">
-                            <span>{t(`templates.channels.${template.channel}`)}</span>
-                            <span aria-hidden="true">·</span>
-                            <Label htmlFor="tpl-category" className="igr:sr-only">
-                                {t('templates.fields.category')}
-                            </Label>
-                            <Select
-                                id="tpl-category"
-                                value={draft.category}
-                                onChange={(e) => set({ category: e.target.value as TemplateCategory })}
-                                disabled={!canEdit}
-                                className="igr:h-7 igr:w-auto igr:text-[13px]"
-                            >
-                                {CATEGORIES.map((c) => (
-                                    <option key={c} value={c}>
-                                        {t(`templates.categories.${c}`)}
-                                    </option>
-                                ))}
-                            </Select>
-                            {/* WhatsApp tiene un solo estado: el de Meta (o «lista para usar» sin número oficial). */}
-                            {isWa ? (
-                                <WaStatusText template={template} connected={connected} textOnly={numbers.text_only} />
-                            ) : (
-                                <Badge variant={status === 'ready' ? 'success' : status === 'archived' ? 'outline' : 'secondary'}>{t(`templates.statuses.${status}`)}</Badge>
-                            )}
-                            {template.library_key && <Badge variant="outline">{t('templates.fromLibrary')}</Badge>}
-                            {dirty && <span className="igr:text-warning">{t('templates.editor.unsaved')}</span>}
-                        </div>
+                            className="igr:h-7 igr:w-auto igr:text-[13px]"
+                        >
+                            {CATEGORIES.map((c) => (
+                                <option key={c} value={c}>
+                                    {t(`templates.categories.${c}`)}
+                                </option>
+                            ))}
+                        </Select>
+                        {/* WhatsApp tiene un solo estado: el de Meta (o «lista para usar» sin número oficial). */}
+                        {isWa ? (
+                            <WaStatusText template={template} connected={connected} textOnly={numbers.text_only} />
+                        ) : (
+                            <Badge variant={status === 'ready' ? 'success' : status === 'archived' ? 'outline' : 'secondary'}>{t(`templates.statuses.${status}`)}</Badge>
+                        )}
+                        {template.library_key && (
+                            <Badge variant="outline" className="igr:hidden igr:2xl:inline-flex">
+                                {t('templates.fromLibrary')}
+                            </Badge>
+                        )}
+                        {dirty && (
+                            <span className="igr:inline-flex igr:items-center igr:gap-1.5 igr:text-warning">
+                                <span className="igr:size-1.5 igr:rounded-full igr:bg-warning" aria-hidden="true" />
+                                {t('templates.editor.unsaved')}
+                            </span>
+                        )}
                     </div>
                 </div>
-                <div className="igr:flex igr:flex-wrap igr:gap-2">
+                <div className="igr:flex igr:shrink-0 igr:flex-wrap igr:items-center igr:gap-2">
                     {back ? (
                         <Button asChild variant="ghost">
                             <Link to={back}>
@@ -408,7 +424,8 @@ function Editor({ template }: { template: TemplateDetail }) {
                         <>
                             <Button
                                 type="button"
-                                variant="outline"
+                                // Una sola acción principal: «Guardar» si la plantilla ya está lista; si no, «Marcar como lista».
+                                variant={!isWa && status === 'ready' ? 'default' : 'outline'}
                                 onClick={() => save()}
                                 loading={update.isPending && !submitWa.isPending}
                                 disabled={(!dirty && status !== 'archived') || busy}
@@ -532,7 +549,10 @@ function fieldById(id: string): HTMLInputElement | HTMLTextAreaElement | null {
     return document.getElementById(id) as HTMLInputElement | HTMLTextAreaElement | null;
 }
 
-/** Campo de texto de una línea con selector de variables que inserta en el cursor. */
+/**
+ * Una fila de la tarjeta de asunto y preencabezado (0.61.0): el nombre a la izquierda, el campo sin borde hasta pasar el
+ * mouse, el conteo y el selector de variables que inserta en el cursor. Con variables, debajo cómo se verá.
+ */
 function LiquidField({
     id,
     label,
@@ -543,6 +563,7 @@ function LiquidField({
     error,
     help,
     rendered,
+    actions,
 }: {
     id: string;
     label: string;
@@ -554,19 +575,31 @@ function LiquidField({
     help?: string;
     /** El texto con los datos de ejemplo (0.59.0): se muestra debajo solo si el campo lleva variables. */
     rendered?: string | null | undefined;
+    /** Botones al final de la fila (sugerir asuntos, variantes A/B). */
+    actions?: React.ReactNode;
 }) {
     const { t } = useTranslation();
     const length = Array.from(value).length;
     return (
-        <div className="igr:space-y-1.5">
-            <div className="igr:flex igr:items-center igr:justify-between igr:gap-2">
-                <Label htmlFor={id}>{label}</Label>
-                <span className={length > max ? 'igr:text-xs igr:text-warning' : 'igr:text-xs igr:text-muted-foreground'} aria-live="polite">
+        <div className="igr:px-3 igr:py-2 igr:sm:px-4">
+            <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-3 igr:gap-y-1 igr:md:flex-nowrap">
+                <div className="igr:flex igr:w-full igr:shrink-0 igr:items-center igr:gap-1 igr:md:w-32">
+                    <Label htmlFor={id} className="igr:text-[13px] igr:font-medium igr:text-muted-foreground">
+                        {label}
+                    </Label>
+                    {help ? <HelpTip content={help} label={help} /> : null}
+                </div>
+                <Input
+                    id={id}
+                    value={value}
+                    onChange={(e) => onChange(e.target.value)}
+                    disabled={disabled}
+                    aria-invalid={error ? true : undefined}
+                    className="igr:h-9 igr:min-w-0 igr:flex-1 igr:border-transparent igr:bg-transparent igr:px-2 igr:shadow-none igr:hover:border-border igr:focus-visible:border-input igr:focus-visible:bg-card"
+                />
+                <span className={length > max ? 'igr:shrink-0 igr:text-xs igr:tabular-nums igr:text-warning' : 'igr:shrink-0 igr:text-xs igr:tabular-nums igr:text-muted-foreground'} aria-live="polite">
                     {t('templates.fields.chars', { n: length, max })}
                 </span>
-            </div>
-            <div className="igr:flex igr:gap-2">
-                <Input id={id} value={value} onChange={(e) => onChange(e.target.value)} disabled={disabled} aria-invalid={error ? true : undefined} />
                 <VariablePicker
                     size="icon"
                     disabled={disabled}
@@ -581,13 +614,13 @@ function LiquidField({
                         });
                     }}
                 />
+                {actions ? <div className="igr:flex igr:shrink-0 igr:items-center igr:gap-1">{actions}</div> : null}
             </div>
             {rendered && hasLiquid(value) ? (
-                <p className="igr:truncate igr:text-xs igr:text-muted-foreground" title={rendered}>
+                <p className="igr:truncate igr:pt-1 igr:text-xs igr:text-muted-foreground igr:md:pl-[140px]" title={rendered}>
                     <span className="igr:font-medium igr:text-foreground">{t('templates.fields.looksLike')}</span> {rendered}
                 </p>
             ) : null}
-            {help && <p className="igr:text-xs igr:text-muted-foreground">{help}</p>}
             <FieldError message={error} />
         </div>
     );
@@ -599,7 +632,6 @@ function EmailEditor({ draft, set, canEdit, canvas, errors }: EditorProps & { ca
     const { store, services } = useBusiness();
     // Sin datos del tipo de negocio todavía (null), se ofrecen todos los bloques.
     const business = useMemo(() => ({ store: store || !services, services: services || !store }), [store, services]);
-    const [device, setDevice] = useState<'desktop' | 'mobile'>('desktop');
     const phone = useMedia(PHONE_QUERY);
     const onChange = useCallback((out: EmailOutput) => set({ body_mjml: out.mjml, body_html: out.html, editor_state: out.state }), [set]);
     const subject = useDebounced(draft.subject, 400);
@@ -607,72 +639,43 @@ function EmailEditor({ draft, set, canEdit, canvas, errors }: EditorProps & { ca
     const inbox = useSubjectPreview(workspace.id, subject, preheader);
 
     return (
-        <div className="igr:space-y-4">
-            <Card>
-                <CardContent className="igr:grid igr:gap-4 igr:pt-5 igr:md:grid-cols-2">
-                    <LiquidField
-                        id="tpl-subject"
-                        label={t('templates.fields.subject')}
-                        value={draft.subject}
-                        onChange={(v) => set({ subject: v })}
-                        disabled={!canEdit}
-                        max={80}
-                        error={errors.subject}
-                        rendered={inbox.data?.subject}
-                    />
-                    <LiquidField
-                        id="tpl-preheader"
-                        label={t('templates.fields.preheader')}
-                        value={draft.preheader}
-                        onChange={(v) => set({ preheader: v })}
-                        disabled={!canEdit}
-                        max={120}
-                        error={errors.preheader}
-                        help={t('templates.fields.preheaderHelp')}
-                        rendered={inbox.data?.preheader}
-                    />
-                    {canEdit ? (
-                        <div className="igr:flex igr:flex-wrap igr:justify-end igr:gap-1 igr:md:col-span-2">
-                            <SuggestSubjectButton onPick={(subject, preheader) => set({ subject, preheader })} />
-                            {draft.subject.trim() !== '' ? <SuggestVariantsButton text={draft.subject} kind="subject" onPick={(subject) => set({ subject })} /> : null}
-                        </div>
-                    ) : null}
-                </CardContent>
+        <div className="igr:space-y-3">
+            {/* Asunto y preencabezado en una tarjeta fina, como la cabecera de un correo; la IA al final del asunto. */}
+            <Card className="igr:divide-y igr:py-0.5">
+                <LiquidField
+                    id="tpl-subject"
+                    label={t('templates.fields.subject')}
+                    value={draft.subject}
+                    onChange={(v) => set({ subject: v })}
+                    disabled={!canEdit}
+                    max={80}
+                    error={errors.subject}
+                    rendered={inbox.data?.subject}
+                    actions={
+                        canEdit ? (
+                            <>
+                                <SuggestSubjectButton onPick={(subject, preheader) => set({ subject, preheader })} />
+                                {draft.subject.trim() !== '' ? <SuggestVariantsButton text={draft.subject} kind="subject" onPick={(subject) => set({ subject })} /> : null}
+                            </>
+                        ) : null
+                    }
+                />
+                <LiquidField
+                    id="tpl-preheader"
+                    label={t('templates.fields.preheaderShort')}
+                    value={draft.preheader}
+                    onChange={(v) => set({ preheader: v })}
+                    disabled={!canEdit}
+                    max={120}
+                    error={errors.preheader}
+                    help={t('templates.fields.preheaderHelp')}
+                    rendered={inbox.data?.preheader}
+                />
             </Card>
             {phone ? <Callout tone="info" title={t('templates.editor.phoneTitle')}>{t('templates.editor.phoneHelp')}</Callout> : null}
-            <div className="igr:flex igr:flex-wrap igr:items-center igr:justify-between igr:gap-2">
-                <p className="igr:text-[13px] igr:text-muted-foreground">{t('templates.editor.canvasHelp')}</p>
-                <div className="igr:flex igr:gap-2">
-                    <div className="igr:flex igr:gap-1" role="group" aria-label={t('templates.preview.device')}>
-                        {(['desktop', 'mobile'] as const).map((d) => (
-                            <Button
-                                key={d}
-                                type="button"
-                                size="sm"
-                                variant={device === d ? 'secondary' : 'ghost'}
-                                aria-pressed={device === d}
-                                onClick={() => {
-                                    setDevice(d);
-                                    canvas.current?.setDevice(d);
-                                }}
-                            >
-                                {t(`templates.preview.${d}`)}
-                            </Button>
-                        ))}
-                    </div>
-                    <VariablePicker
-                        disabled={!canEdit}
-                        onPick={(expr) => {
-                            if (!canvas.current?.insertVariable(expr)) {
-                                void navigator.clipboard.writeText(expr).catch(() => undefined);
-                                toast.success(t('templates.variables.copied'));
-                            }
-                        }}
-                    />
-                </div>
-            </div>
-            <div className="igr:h-[calc(100vh-300px)] igr:min-h-[560px]">
-                <Suspense fallback={<Skeleton className="igr:h-full" />}>
+            {/* El lienzo con su barra (Escritorio o Celular, variables, deshacer, contornos, código) y las pestañas a la derecha. */}
+            <div className="igr:h-[900px] igr:md:h-[calc(100vh-208px)] igr:md:min-h-[600px]">
+                <Suspense fallback={<CanvasSkeleton />}>
                     <EmailCanvas
                         ref={canvas}
                         mjml={draft.body_mjml}
@@ -689,6 +692,31 @@ function EmailEditor({ draft, set, canEdit, canvas, errors }: EditorProps & { ca
     );
 }
 
+/** Mientras carga el editor: la barra, el correo al centro y el panel de la derecha, con su forma real. */
+function CanvasSkeleton() {
+    return (
+        <div className="igr:flex igr:h-full igr:flex-col igr:overflow-hidden igr:rounded-xl igr:border igr:bg-card" aria-hidden="true">
+            <div className="igr:flex igr:h-12 igr:items-center igr:gap-2 igr:border-b igr:px-3">
+                <Skeleton className="igr:h-8 igr:w-52" />
+                <Skeleton className="igr:ml-auto igr:h-8 igr:w-24" />
+                <Skeleton className="igr:size-8" />
+            </div>
+            <div className="igr:flex igr:min-h-0 igr:flex-1">
+                <div className="igr:flex-1 igr:bg-muted igr:p-8">
+                    <Skeleton className="igr:mx-auto igr:h-full igr:max-w-[600px] igr:bg-card" />
+                </div>
+                <div className="igr:hidden igr:w-[296px] igr:space-y-3 igr:border-l igr:p-3 igr:md:block igr:xl:w-[332px]">
+                    <Skeleton className="igr:h-8" />
+                    <div className="igr:grid igr:grid-cols-2 igr:gap-2">
+                        {Array.from({ length: 8 }, (_, i) => (
+                            <Skeleton key={i} className="igr:h-[88px]" />
+                        ))}
+                    </div>
+                </div>
+            </div>
+        </div>
+    );
+}
 
 function PreviewDialog({
     open,

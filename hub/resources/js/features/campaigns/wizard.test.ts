@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { missingForReview, stepDone } from './wizard';
+import { messageTemplateId, missingForReview, stepDone } from './wizard';
 
 type Shape = Parameters<typeof stepDone>[0];
 
@@ -29,5 +29,17 @@ describe('asistente de campañas (0.61.0)', () => {
         expect(stepDone(ready, 'schedule')).toBe(false);
         expect(stepDone(campaign(), 'schedule')).toBe(true);
         expect(stepDone(campaign(), 'review')).toBe(false);
+    });
+
+    it('elige el mensaje de la vista previa: el de la campaña o la primera variante con uno', () => {
+        expect(messageTemplateId(campaign({ template_id: 'tpl_1' }))).toBe('tpl_1');
+        const ab = campaign({
+            variants: [
+                { key: 'A', template_id: '', weight: 1 },
+                { key: 'B', template_id: 'tpl_2', weight: 1 },
+            ],
+        });
+        expect(messageTemplateId(ab)).toBe('tpl_2');
+        expect(messageTemplateId(campaign())).toBeNull();
     });
 });

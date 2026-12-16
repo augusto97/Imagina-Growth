@@ -32,7 +32,7 @@ import { approvedChoices, draftTemplateId, initialWaMode, marketingChoices, type
 import { describeWindow, type WindowSentence } from './sendWindow';
 import { TemplateIssues } from './TemplateIssues';
 import { isoToWall, wallToIso } from './time';
-import { missingForReview, stepDone } from './wizard';
+import { messageTemplateId, missingForReview, stepDone } from './wizard';
 import type { AbConfig, Audience, AudienceReach, AudienceRule, CampaignChannel, CampaignDetail, CampaignOptions, SendMode, Variant, VariantKey } from './types';
 
 /** Los cuatro pasos: a quién → qué → cuándo → revisar. `?paso=channel` (de antes) abre «¿Qué les dices?». */
@@ -187,7 +187,7 @@ function Wizard({ campaign, options }: { campaign: CampaignDetail; options: Camp
                     onAttach={(id) => actions.update.mutate({ channel: 'whatsapp', variants: [{ key: 'A', template_id: id, weight: 1 }] })}
                 />
             )}
-            {step === 'schedule' && <ScheduleStep campaign={campaign} saving={actions.update.isPending} canManage={canManage} onSave={(p) => save(p, 'review')} onBack={() => go('content')} />}
+            {step === 'schedule' && <ScheduleStep campaign={campaign} options={options} saving={actions.update.isPending} canManage={canManage} onSave={(p) => save(p, 'review')} onBack={() => go('content')} onEdit={go} />}
             {step === 'review' && <ReviewStep campaign={campaign} options={options} canManage={canManage} onEdit={go} />}
         </>
     );
@@ -227,7 +227,7 @@ function WizardSteps({ campaign, step, onGo }: { campaign: CampaignDetail; step:
                                 onClick={() => onGo(s)}
                                 aria-current={current ? 'step' : undefined}
                                 className={cn(
-                                    'igr:flex igr:h-full igr:w-full igr:min-w-0 igr:items-start igr:gap-2.5 igr:px-3 igr:py-3 igr:text-left igr:transition-colors igr:focus-visible:relative igr:focus-visible:z-10 igr:focus-visible:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring igr:sm:px-4',
+                                    'igr:flex igr:h-full igr:w-full igr:min-w-0 igr:flex-col igr:items-center igr:gap-1 igr:px-1.5 igr:py-2.5 igr:text-center igr:transition-colors igr:sm:flex-row igr:sm:items-start igr:sm:gap-2.5 igr:sm:px-3 igr:sm:py-3 igr:sm:text-left igr:focus-visible:relative igr:focus-visible:z-10 igr:focus-visible:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring igr:sm:px-4',
                                     current ? 'igr:bg-brand-soft/50' : 'igr:hover:bg-accent/60',
                                 )}
                             >
@@ -240,7 +240,8 @@ function WizardSteps({ campaign, step, onGo }: { campaign: CampaignDetail; step:
                                 >
                                     {done && !current ? <Check className="igr:size-3.5" /> : i + 1}
                                 </span>
-                                <span className="igr:min-w-0 igr:flex-1">
+                                {/* En el celular, el número arriba y el nombre corto debajo, para que se lea entero. */}
+                                <span className="igr:w-full igr:min-w-0 igr:sm:w-auto igr:sm:flex-1">
                                     <span className={cn('igr:block igr:truncate igr:text-caption igr:font-semibold igr:sm:text-support', current ? 'igr:text-foreground' : 'igr:text-muted-foreground')}>
                                         <span className="igr:sm:hidden">{t(`campaigns.wizard.stepShort.${s}`)}</span>
                                         <span className="igr:hidden igr:sm:inline">{t(`campaigns.wizard.step.${s}`)}</span>
@@ -757,7 +758,7 @@ export function WindowExplanation({ sentence }: { sentence: WindowSentence }) {
     );
 }
 
-function ScheduleStep({ campaign, saving, canManage, onSave, onBack }: Omit<StepProps, 'options'>) {
+function ScheduleStep({ campaign, options, saving, canManage, onSave, onBack, onEdit }: StepProps & { onEdit: (s: Step) => void }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const [mode, setMode] = useState<SendMode>(campaign.send_mode);
@@ -779,32 +780,102 @@ function ScheduleStep({ campaign, saving, canManage, onSave, onBack }: Omit<Step
                 onSave({ send_mode: mode, send_at: sendAt });
             }}
         >
-            <StepCard title={t('campaigns.schedule.title')} description={t('campaigns.schedule.help')} footer={<StepFooter saving={saving} canManage={canManage} disabled={invalid} onBack={onBack} />}>
-                <div role="radiogroup" aria-label={t('campaigns.schedule.title')} className="igr:grid igr:gap-2 igr:sm:grid-cols-2">
-                    {SEND_MODES.map((m) => (
-                        <label key={m} className={cn('igr:flex igr:cursor-pointer igr:gap-3 igr:rounded-lg igr:border igr:p-3 igr:transition-colors', mode === m ? 'igr:border-primary/60 igr:bg-brand-soft/50' : 'igr:hover:bg-accent/50')}>
-                            <input type="radio" name="mode" className="igr:mt-0.5" checked={mode === m} onChange={() => setMode(m)} disabled={!canManage} />
-                            <span>
-                                <span className="igr:block igr:text-support igr:font-medium">{t(`campaigns.schedule.mode.${m}`)}</span>
-                                <span className="igr:block igr:text-caption igr:text-muted-foreground">{t(`campaigns.schedule.modeHelp.${m}`)}</span>
-                            </span>
-                        </label>
-                    ))}
-                </div>
-                {mode !== 'now' ? (
-                    <div className="igr:max-w-xs">
-                        <Label htmlFor="send-at">{mode === 'best_time' ? t('campaigns.schedule.day') : t('campaigns.schedule.at')}</Label>
-                        <Input id="send-at" type="datetime-local" className="igr:mt-1" value={wall} onChange={(e) => setWall(e.target.value)} disabled={!canManage} aria-invalid={invalid} />
-                        <p className="igr:mt-1 igr:text-caption igr:text-muted-foreground">{t('campaigns.schedule.timezone', { tz: workspace.timezone })}</p>
+            <div className="igr:grid igr:gap-4 igr:lg:grid-cols-[minmax(0,1fr)_340px] igr:lg:items-start">
+                <StepCard title={t('campaigns.schedule.title')} description={t('campaigns.schedule.help')} footer={<StepFooter saving={saving} canManage={canManage} disabled={invalid} onBack={onBack} />}>
+                    <div role="radiogroup" aria-label={t('campaigns.schedule.title')} className="igr:grid igr:gap-2 igr:sm:grid-cols-2">
+                        {SEND_MODES.map((m) => (
+                            <label key={m} className={cn('igr:flex igr:cursor-pointer igr:gap-3 igr:rounded-lg igr:border igr:p-3 igr:transition-colors', mode === m ? 'igr:border-primary/60 igr:bg-brand-soft/50' : 'igr:hover:bg-accent/50')}>
+                                <input type="radio" name="mode" className="igr:mt-0.5" checked={mode === m} onChange={() => setMode(m)} disabled={!canManage} />
+                                <span>
+                                    <span className="igr:block igr:text-support igr:font-medium">{t(`campaigns.schedule.mode.${m}`)}</span>
+                                    <span className="igr:block igr:text-caption igr:text-muted-foreground">{t(`campaigns.schedule.modeHelp.${m}`)}</span>
+                                </span>
+                            </label>
+                        ))}
                     </div>
-                ) : null}
-                <div className="igr:min-h-16">{sentence ? <WindowExplanation sentence={sentence} /> : !invalid ? <Skeleton className="igr:h-16 igr:rounded-xl" /> : null}</div>
-                <p className="igr:flex igr:items-start igr:gap-1.5 igr:text-caption igr:text-muted-foreground">
-                    <Info className="igr:mt-0.5 igr:size-3.5 igr:shrink-0" aria-hidden />
-                    {t('campaigns.schedule.legal')}
-                </p>
-            </StepCard>
+                    {mode !== 'now' ? (
+                        <div className="igr:max-w-xs">
+                            <Label htmlFor="send-at">{mode === 'best_time' ? t('campaigns.schedule.day') : t('campaigns.schedule.at')}</Label>
+                            <Input id="send-at" type="datetime-local" className="igr:mt-1" value={wall} onChange={(e) => setWall(e.target.value)} disabled={!canManage} aria-invalid={invalid} />
+                            <p className="igr:mt-1 igr:text-caption igr:text-muted-foreground">{t('campaigns.schedule.timezone', { tz: workspace.timezone })}</p>
+                        </div>
+                    ) : null}
+                    <div className="igr:min-h-16">{sentence ? <WindowExplanation sentence={sentence} /> : !invalid ? <Skeleton className="igr:h-16 igr:rounded-xl" /> : null}</div>
+                    <p className="igr:flex igr:items-start igr:gap-1.5 igr:text-caption igr:text-muted-foreground">
+                        <Info className="igr:mt-0.5 igr:size-3.5 igr:shrink-0" aria-hidden />
+                        {t('campaigns.schedule.legal')}
+                    </p>
+                </StepCard>
+                <ScheduleAside campaign={campaign} options={options} when={sentence ? t(sentence.titleKey, sentence.titleVars) : t(`campaigns.schedule.mode.${mode}`)} onEdit={onEdit} />
+            </div>
         </form>
+    );
+}
+
+/**
+ * La columna del paso «¿Cuándo?» (0.61.0): lo elegido en los pasos anteriores, cuándo saldría (cambia con lo que se
+ * elige al lado) y cómo le llega el mensaje, para decidir la hora viendo la campaña entera.
+ */
+function ScheduleAside({ campaign, options, when, onEdit }: { campaign: CampaignDetail; options: CampaignOptions; when: string; onEdit: (s: Step) => void }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const reach = useAudienceReach(workspace.id, campaign.id);
+    const consented = reach.data?.by_channel?.[campaign.channel]?.consented;
+    const template = options.templates.find((tpl) => tpl.id === messageTemplateId(campaign));
+    const segmentNames = campaign.audience.all_contacts ? [t('campaigns.audience.all')] : campaign.audience.segments_include.map((id) => options.segments.find((s) => s.id === id)?.name ?? id);
+    const Icon = CHANNEL_ICON[campaign.channel];
+
+    return (
+        <aside className="igr:space-y-4 igr:lg:sticky igr:lg:top-4" aria-label={t('campaigns.review.summary')}>
+            <Card className="igr:p-4">
+                <p className="igr:text-support igr:font-semibold">{t('campaigns.review.summary')}</p>
+                <dl className="igr:mt-3 igr:divide-y igr:text-support">
+                    <AsideRow label={t('campaigns.wizard.step.audience')} onEdit={() => onEdit('audience')}>
+                        {segmentNames.join(', ') || '—'}
+                        {consented !== undefined ? (
+                            <span className="igr:block igr:text-caption igr:tabular-nums igr:text-muted-foreground">{t('campaigns.content.reach', { count: consented, n: formatNumber(consented, workspace.locale) })}</span>
+                        ) : null}
+                    </AsideRow>
+                    <AsideRow label={t('campaigns.wizard.step.content')} onEdit={() => onEdit('content')}>
+                        <span className="igr:inline-flex igr:items-start igr:gap-1.5">
+                            <Icon className="igr:mt-[0.2em] igr:size-3.5 igr:shrink-0 igr:text-muted-foreground" aria-hidden />
+                            <span>
+                                {t(`campaigns.channel.${campaign.channel}`)} · {template?.name ?? '—'}
+                                {campaign.is_ab ? ` · ${t('campaigns.list.ab')}` : ''}
+                            </span>
+                        </span>
+                    </AsideRow>
+                    <AsideRow label={t('campaigns.wizard.step.schedule')}>
+                        <span aria-live="polite">{when}</span>
+                    </AsideRow>
+                </dl>
+            </Card>
+            <div className="igr:space-y-2">
+                <p className="igr:text-support igr:font-medium">{t('campaigns.content.previewTitle')}</p>
+                {template ? (
+                    <TemplatePreview templateId={template.id} channel={campaign.channel} />
+                ) : (
+                    <div className="igr:grid igr:min-h-48 igr:place-items-center igr:rounded-xl igr:border igr:border-dashed igr:p-4 igr:text-center igr:text-support igr:text-muted-foreground">{t('campaigns.content.previewEmpty')}</div>
+                )}
+            </div>
+        </aside>
+    );
+}
+
+function AsideRow({ label, onEdit, children }: { label: string; onEdit?: () => void; children: React.ReactNode }) {
+    const { t } = useTranslation();
+    return (
+        <div className="igr:py-2.5 igr:first:pt-0 igr:last:pb-0">
+            <dt className="igr:flex igr:items-center igr:justify-between igr:gap-2 igr:text-caption igr:font-medium igr:text-muted-foreground">
+                {label}
+                {onEdit ? (
+                    <button type="button" onClick={onEdit} className="igr:rounded-sm igr:font-medium igr:text-primary igr:hover:underline igr:focus-visible:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring">
+                        {t('campaigns.review.change')}
+                    </button>
+                ) : null}
+            </dt>
+            <dd className="igr:mt-0.5 igr:min-w-0 igr:text-foreground">{children}</dd>
+        </div>
     );
 }
 
@@ -822,7 +893,7 @@ function ReviewStep({ campaign, options, canManage, onEdit }: { campaign: Campai
     const window_ = useSendWindow(workspace.id, campaign.send_mode, campaign.send_mode === 'now' ? null : campaign.send_at);
     const sentence = window_.data ? describeWindow(t, window_.data, workspace.locale, campaign.send_mode) : null;
     const segmentNames = campaign.audience.all_contacts ? [t('campaigns.audience.all')] : campaign.audience.segments_include.map((id) => options.segments.find((s) => s.id === id)?.name ?? id);
-    const template = options.templates.find((tpl) => tpl.id === (campaign.template_id ?? campaign.variants[0]?.template_id));
+    const template = options.templates.find((tpl) => tpl.id === messageTemplateId(campaign));
 
     useEffect(() => {
         if (!ran && canManage && !actions.review.isPending && !actions.review.isError) actions.review.mutate();

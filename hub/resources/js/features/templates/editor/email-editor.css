@@ -1,6 +1,7 @@
 /*
- * Tema del editor de correo (GrapesJS) con los tokens del panel: claro como el resto de la app (y oscuro con
- * `.dark`), letra Inter y el panel de la derecha más ancho para que los bloques se lean completos. Solo dentro de
+ * Tema del editor de correo (GrapesJS) con los tokens del panel: claro como el resto de la app (y oscuro con `.dark`)
+ * y letra Inter. La interfaz es de la app (0.61.0): GrapesJS solo pinta el lienzo (`.igr-email-stage`) y sus paneles
+ * de bloques, estilo, ajustes y capas se montan en las pestañas de la derecha (`.igr-email-panel`). Solo dentro de
  * `.igr-email-canvas`: el editor se carga perezoso en su pantalla.
  */
 .igr-email-canvas {
@@ -23,8 +24,9 @@
     --gjs-color-highlight: var(--ring);
     --gjs-main-font: Inter, ui-sans-serif, system-ui, sans-serif;
     --gjs-font-size: 0.8125rem;
-    --gjs-left-width: 316px;
-    --gjs-canvas-top: 44px;
+    /* Sin los paneles de GrapesJS: el lienzo ocupa todo su espacio. */
+    --gjs-left-width: 0px;
+    --gjs-canvas-top: 0px;
     --gjs-placeholder-background-color: var(--primary);
     font-family: var(--gjs-main-font);
 }
@@ -36,102 +38,186 @@
 .igr-email-canvas .gjs-two-color {
     color: var(--foreground);
 }
+
+/* El lienzo: gris claro, como el fondo de una bandeja de entrada. */
+.igr-email-canvas .gjs-editor {
+    background-color: var(--muted);
+}
 .igr-email-canvas .gjs-cv-canvas {
     background-color: var(--muted);
+    width: 100%;
+    height: 100%;
+    top: 0;
+}
+.igr-email-canvas .gjs-pn-panels {
+    display: none;
 }
 
-/* Barras de arriba y panel de la derecha. */
-.igr-email-canvas .gjs-pn-panel {
-    padding: 6px 8px;
+/* El celular: el correo a 375 px dentro de un marco de teléfono, centrado y con aire arriba y abajo. */
+.igr-email-canvas[data-device='mobile'] .gjs-frame-wrapper {
+    /* GrapesJS pone `top: 0` en línea. */
+    top: 32px !important;
+    bottom: 32px;
+    height: auto !important;
+    border-radius: 34px;
+    box-shadow:
+        0 0 0 10px #0f172a,
+        0 0 0 11px #334155,
+        0 28px 56px -18px rgb(15 23 42 / 0.45);
 }
-.igr-email-canvas .gjs-pn-commands,
-.igr-email-canvas .gjs-pn-options,
-.igr-email-canvas .gjs-pn-devices-c {
-    box-shadow: none;
-    border-bottom: 1px solid var(--border);
-    min-height: var(--gjs-canvas-top);
+.igr-email-canvas[data-device='mobile'] .gjs-frame-wrapper::before {
+    content: '';
+    position: absolute;
+    z-index: 3;
+    top: -7px;
+    left: 50%;
+    width: 56px;
+    height: 4px;
+    border-radius: 4px;
+    background-color: #334155;
+    transform: translateX(-50%);
+    pointer-events: none;
 }
-.igr-email-canvas .gjs-pn-views {
-    border-bottom: 1px solid var(--border);
-    border-left: 1px solid var(--border);
-    min-height: var(--gjs-canvas-top);
+.igr-email-canvas[data-device='mobile'] .gjs-frame {
+    border-radius: 34px;
 }
-.igr-email-canvas .gjs-pn-views-container {
-    box-shadow: none;
-    border-left: 1px solid var(--border);
-    padding-top: var(--gjs-canvas-top);
+
+/* Solo lectura: sin el botón de GrapesJS para salir de la vista previa. */
+.igr-email-canvas.is-readonly .gjs-off-prv {
+    display: none;
 }
-.igr-email-canvas .gjs-pn-btn {
-    color: var(--muted-foreground);
+
+/* Lo que se ve sobre el lienzo: el componente elegido, su nombre y su barra. */
+.igr-email-canvas .gjs-toolbar,
+.igr-email-canvas .gjs-badge {
+    background-color: var(--primary);
+    color: var(--primary-foreground);
     border-radius: 6px;
-    min-height: 30px;
-    min-width: 30px;
-    margin-right: 2px;
-    transition: background-color 150ms, color 150ms;
 }
-.igr-email-canvas .gjs-pn-btn:hover {
-    background-color: var(--accent);
-    color: var(--foreground);
+.igr-email-canvas .gjs-badge {
+    font-family: var(--gjs-main-font);
+    font-size: 11px;
+    font-weight: 500;
+    padding: 2px 6px;
 }
-.igr-email-canvas .gjs-pn-btn.gjs-pn-active {
-    background-color: var(--brand-soft);
-    color: var(--brand-soft-foreground);
-    box-shadow: none;
+.igr-email-canvas .gjs-toolbar {
+    box-shadow: var(--elevation-sm);
+    overflow: hidden;
+}
+.igr-email-canvas .gjs-toolbar-item {
+    width: 26px;
+    padding: 4px;
+}
+.igr-email-canvas .gjs-selected,
+.igr-email-canvas .gjs-hovered {
+    outline-color: var(--primary) !important;
 }
 
-/* Bloques: tarjetas con ícono y nombre completo, tres por fila. */
-.igr-email-canvas .gjs-block-category .gjs-title {
-    background-color: var(--muted);
+/* Panel de la derecha: lo que GrapesJS pinta dentro de cada pestaña. */
+.igr-email-panel {
+    font-size: 12.5px;
     color: var(--foreground);
-    font-size: 12px;
+}
+.igr-email-panel .gjs-blocks-cs,
+.igr-email-panel .gjs-block-categories,
+.igr-email-panel .gjs-sm-sectors,
+.igr-email-panel .gjs-sm-sector,
+.igr-email-panel .gjs-trt-traits,
+.igr-email-panel .gjs-layers {
+    background-color: transparent;
+}
+
+/* Bloques: tarjetas con el ícono en un recuadro suave y el nombre completo. */
+.igr-email-panel .gjs-block-category {
+    border-bottom: 0;
+}
+.igr-email-panel .gjs-block-category .gjs-title {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    background-color: transparent;
+    border: 0;
+    color: var(--muted-foreground);
+    font-size: 11px;
     font-weight: 600;
-    letter-spacing: 0.01em;
-    padding: 9px 10px;
-    border-bottom: 1px solid var(--border);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    padding: 14px 16px 6px;
 }
-.igr-email-canvas .gjs-blocks-c {
+.igr-email-panel .gjs-block-category .gjs-title:hover {
+    color: var(--foreground);
+}
+.igr-email-panel .gjs-caret-icon {
+    width: 12px;
+    height: 12px;
+    margin-right: 2px;
+}
+.igr-email-panel .gjs-blocks-c {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
     gap: 8px;
-    padding: 10px;
+    padding: 4px 12px 10px;
 }
-.igr-email-canvas .gjs-block {
+.igr-email-panel .gjs-block {
     width: auto;
     min-width: 0;
-    min-height: 78px;
+    min-height: 88px;
     margin: 0;
-    padding: 10px 4px 8px;
+    padding: 12px 8px 10px;
     border: 1px solid var(--border);
     border-radius: 10px;
     background-color: var(--card);
     color: var(--foreground);
-    box-shadow: none;
+    box-shadow: var(--elevation-xs, 0 1px 2px rgb(0 0 0 / 0.04));
     display: flex;
     flex-direction: column;
     align-items: center;
-    justify-content: center;
-    gap: 6px;
-    transition: border-color 150ms, color 150ms, box-shadow 150ms;
+    justify-content: flex-start;
+    gap: 8px;
+    cursor: grab;
+    transition:
+        border-color 150ms,
+        box-shadow 150ms,
+        transform 150ms;
 }
-.igr-email-canvas .gjs-block:hover {
-    border-color: var(--primary);
-    color: var(--primary);
+.igr-email-panel .gjs-block:hover {
+    border-color: color-mix(in oklch, var(--primary) 45%, var(--border));
     box-shadow: var(--elevation-sm);
+    transform: translateY(-1px);
 }
-.igr-email-canvas .gjs-block__media {
+.igr-email-panel .gjs-block:active {
+    cursor: grabbing;
+}
+.igr-email-panel .gjs-block__media {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
     margin: 0;
+    border-radius: 9px;
+    background-color: var(--muted);
+    color: var(--foreground);
     line-height: 0;
+    transition:
+        background-color 150ms,
+        color 150ms;
 }
-.igr-email-canvas .gjs-block__media svg {
-    width: 22px;
-    height: 22px;
+.igr-email-panel .gjs-block:hover .gjs-block__media {
+    background-color: var(--brand-soft);
+    color: var(--primary);
+}
+.igr-email-panel .gjs-block__media svg {
+    width: 18px;
+    height: 18px;
     /* Los íconos son de trazo (lucide): GrapesJS rellena los SVG de los bloques. */
     fill: none;
 }
-.igr-email-canvas .gjs-block-label {
+.igr-email-panel .gjs-block-label {
     font-family: var(--gjs-main-font);
-    font-size: 11.5px;
-    line-height: 1.25;
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1.3;
     text-align: center;
     white-space: normal;
     overflow: visible;
@@ -139,75 +225,98 @@
     hyphens: auto;
 }
 
-/* Estilos, ajustes y capas: campos claros y legibles. */
-.igr-email-canvas .gjs-sm-sector-title,
-.igr-email-canvas .gjs-trait-category .gjs-title,
-.igr-email-canvas .gjs-layer-title {
-    background-color: var(--muted);
+/* Estilo, ajustes y capas: secciones con su título y campos claros. */
+.igr-email-panel .gjs-sm-sector-title,
+.igr-email-panel .gjs-trait-category .gjs-title {
+    background-color: transparent;
     border-bottom: 1px solid var(--border);
     color: var(--foreground);
+    font-size: 12.5px;
     font-weight: 600;
+    letter-spacing: 0;
+    padding: 11px 14px;
 }
-.igr-email-canvas .gjs-sm-label,
-.igr-email-canvas .gjs-label,
-.igr-email-canvas .gjs-trt-trait__label {
+.igr-email-panel .gjs-sm-sector-title:hover {
+    background-color: var(--accent);
+}
+.igr-email-panel .gjs-sm-sector.gjs-sm-open .gjs-sm-sector-title {
+    border-bottom-color: transparent;
+}
+.igr-email-panel .gjs-sm-properties {
+    padding: 4px 10px 12px;
+    border-bottom: 1px solid var(--border);
+}
+.igr-email-panel .gjs-sm-label,
+.igr-email-panel .gjs-label,
+.igr-email-panel .gjs-trt-trait__label {
     color: var(--muted-foreground);
+    font-size: 12px;
 }
-.igr-email-canvas .gjs-field,
-.igr-email-canvas .gjs-clm-tags,
-.igr-email-canvas .gjs-input-holder input {
+.igr-email-panel .gjs-trt-trait {
+    padding: 8px 14px;
+    gap: 8px;
+    font-weight: 400;
+}
+.igr-email-panel .gjs-trt-traits {
+    padding-top: 6px;
+}
+.igr-email-panel .gjs-field input::placeholder,
+.igr-email-panel .gjs-field textarea::placeholder {
+    color: var(--muted-foreground);
+    opacity: 0.7;
+}
+.igr-email-panel .gjs-field,
+.igr-email-panel .gjs-clm-tags,
+.igr-email-panel .gjs-input-holder input {
     background-color: var(--background);
     color: var(--foreground);
     border: 1px solid var(--border);
     border-radius: 6px;
 }
-.igr-email-canvas .gjs-field input,
-.igr-email-canvas .gjs-field select,
-.igr-email-canvas .gjs-field textarea {
+.igr-email-panel .gjs-field:focus-within {
+    border-color: var(--ring);
+    box-shadow: 0 0 0 2px color-mix(in oklch, var(--ring) 25%, transparent);
+}
+.igr-email-panel .gjs-field input,
+.igr-email-panel .gjs-field select,
+.igr-email-panel .gjs-field textarea {
     color: var(--foreground);
 }
-.igr-email-canvas .gjs-layer.gjs-selected .gjs-layer-item {
-    background-color: var(--brand-soft);
+.igr-email-panel .gjs-radio-item {
+    border-color: var(--border);
 }
-.igr-email-canvas .gjs-trt-header,
-.igr-email-canvas .gjs-sm-header,
-.igr-email-canvas .gjs-blocks-no-cat {
+.igr-email-panel .gjs-radio-item input:checked + .gjs-radio-item-label {
+    background-color: var(--brand-soft);
+    color: var(--brand-soft-foreground);
+}
+.igr-email-panel .gjs-layer {
+    font-size: 12.5px;
+    font-weight: 400;
+}
+.igr-email-panel .gjs-layer-item {
+    background-color: transparent;
+    border-bottom: 1px solid color-mix(in oklch, var(--border) 60%, transparent);
+    padding: 6px 12px;
+}
+.igr-email-panel .gjs-layer-title,
+.igr-email-panel .gjs-layer-name {
+    color: var(--foreground);
+    font-weight: 400;
+    letter-spacing: 0;
+}
+.igr-email-panel .gjs-layer-count {
     color: var(--muted-foreground);
 }
-
-/* Lo que se ve sobre el lienzo: el componente elegido y su barra. */
-.igr-email-canvas .gjs-toolbar,
-.igr-email-canvas .gjs-badge {
-    background-color: var(--primary);
-    color: var(--primary-foreground);
-    border-radius: 6px;
+.igr-email-panel .gjs-layer-item:hover {
+    background-color: var(--accent);
 }
-.igr-email-canvas .gjs-selected,
-.igr-email-canvas .gjs-hovered {
-    outline-color: var(--primary) !important;
+.igr-email-panel .gjs-layer.gjs-selected .gjs-layer-item {
+    background-color: var(--brand-soft);
 }
-
-/* Celular: el panel se angosta a una columna de bloques para dejar lienzo (diseñar es mejor en pantalla grande). */
-@media (max-width: 767px) {
-    .igr-email-canvas {
-        --gjs-left-width: 128px;
-    }
-    .igr-email-canvas .gjs-blocks-c {
-        grid-template-columns: minmax(0, 1fr);
-        padding: 6px;
-        gap: 6px;
-    }
-    .igr-email-canvas .gjs-block {
-        min-height: 64px;
-    }
-    .igr-email-canvas .gjs-block-category .gjs-title {
-        font-size: 11px;
-        padding: 8px 6px;
-    }
-    .igr-email-canvas .gjs-pn-commands .gjs-pn-buttons,
-    .igr-email-canvas .gjs-pn-options .gjs-pn-buttons {
-        flex-wrap: wrap;
-    }
+.igr-email-panel .gjs-trt-header,
+.igr-email-panel .gjs-sm-header,
+.igr-email-panel .gjs-blocks-no-cat {
+    color: var(--muted-foreground);
 }
 
 /* Ventanas (código, imágenes) y el color: sobre el panel claro. */
@@ -216,9 +325,25 @@
     color: var(--foreground);
     border-radius: 12px;
     border: 1px solid var(--border);
+    box-shadow: var(--elevation-lg, 0 24px 48px -12px rgb(0 0 0 / 0.25));
 }
 .gjs-mdl-header {
     border-bottom: 1px solid var(--border);
+}
+.gjs-mdl-title {
+    color: var(--foreground);
+    font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+    font-size: 15px;
+    font-weight: 600;
+}
+.gjs-mdl-content .gjs-cm-editor #gjs-cm-title {
+    background-color: transparent;
+    text-align: left;
+    padding: 4px 0 6px;
+    color: var(--muted-foreground);
+    font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+    font-size: 12px;
+    font-weight: 600;
 }
 .gjs-rte-toolbar {
     background-color: var(--card);

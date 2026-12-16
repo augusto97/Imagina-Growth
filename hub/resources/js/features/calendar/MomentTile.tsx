@@ -28,8 +28,11 @@ export function MomentTile({ moment: m, className, showChannel = false }: { mome
         <div className={cn('igr:flex igr:min-w-0 igr:items-center igr:gap-3 igr:rounded-xl igr:border igr:bg-card igr:p-3 igr:transition-colors igr:hover:border-primary/30', className)}>
             <DateBadge ymd={m.date} kind={kind} />
             <div className="igr:min-w-0 igr:flex-1">
-                <p className="igr:line-clamp-2 igr:font-medium igr:leading-snug igr:text-foreground">{m.name}</p>
-                <p className="igr:mt-0.5 igr:line-clamp-2 igr:text-caption igr:text-muted-foreground">
+                <p className="igr:line-clamp-2 igr:font-medium igr:leading-snug igr:text-foreground" title={m.name}>
+                    {m.name}
+                </p>
+                {/* Completo, aunque ocupe otra línea: cuándo enviarla es lo que se busca aquí. */}
+                <p className="igr:mt-0.5 igr:text-caption igr:text-muted-foreground">
                     <span className={cn('igr:font-medium igr:tabular-nums', m.days_left <= 14 && 'igr:text-primary')}>
                         {m.days_left <= 0 ? t('campaigns.moments.now') : t('campaigns.moments.daysLeft', { count: m.days_left })}
                     </span>
