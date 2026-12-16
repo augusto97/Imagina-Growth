@@ -154,7 +154,8 @@ it('la lista y el reporte de automatizaciones traen respuestas y ventas en el ch
     $res = $this->actingAs($this->owner)->getJson("/api/w/{$this->ws->publicId()}/flows")->assertOk();
     $month = collect($res->json('data'))->firstWhere('name', 'Recompra')['month'];
     expect($month)->toMatchArray(['revenue' => '80000.00', 'orders' => 1, 'replied' => 1, 'chat_sales' => ['revenue' => '25000.00', 'orders' => 1]])
-        ->and($res->json('meta.totals'))->toBe(['revenue' => '80000.00', 'orders' => 1, 'replied' => 1, 'chat_sales' => ['revenue' => '25000.00', 'orders' => 1]]);
+        ->and($res->json('meta.totals'))->toMatchArray(['revenue' => '80000.00', 'orders' => 1, 'replied' => 1, 'chat_sales' => ['revenue' => '25000.00', 'orders' => 1], 'messages' => 1])
+        ->and($res->json('meta.totals.previous'))->toMatchArray(['revenue' => '0.00', 'orders' => 0]);
 
     $summary = $this->actingAs($this->owner)->getJson("/api/w/{$this->ws->publicId()}/flows/{$flow->publicId()}/analytics?days=30")->assertOk()->json('summary');
     expect($summary)->toMatchArray(['attributed_orders' => 1, 'attributed_revenue' => '80000.00', 'replied' => 1,
