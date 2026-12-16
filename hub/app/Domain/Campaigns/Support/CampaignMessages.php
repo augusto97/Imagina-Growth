@@ -63,12 +63,14 @@ final class CampaignMessages
      * Lo que ve la SPA de cada variante con mensaje: `owned` = es de la campaña; false = una campaña de antes que usa una
      * plantilla de Plantillas (se edita una copia).
      *
-     * @return list<array{variant: string, id: string, owned: bool, name: string, channel: string, updated_at: string|null}>
+     * @return list<array{variant: string, id: string, owned: bool, name: string, channel: string, updated_at: string|null, shows_coupon: bool}>
      */
     public static function present(Campaign $campaign): array
     {
         $ids = self::ids($campaign);
         $rows = $ids === [] ? collect() : Template::query()->whereIn('id', $ids)->get(['id', 'campaign_id', 'name', 'channel', 'updated_at'])->keyBy('id');
+        // Con la misma regla de la revisión del cupón: el asistente avisa antes si un mensaje no muestra el código.
+        $withoutCode = $ids === [] ? [] : CampaignCoupon::variantsWithoutCode($campaign);
         $out = [];
         foreach ($campaign->variantList() as $v) {
             $row = $v['template_id'] !== null ? $rows->get($v['template_id']) : null;
@@ -78,6 +80,7 @@ final class CampaignMessages
             $out[] = [
                 'variant' => $v['key'], 'id' => (string) CampaignPresenter::template($row->id), 'owned' => $row->campaign_id === $campaign->id,
                 'name' => $row->name, 'channel' => $row->channel, 'updated_at' => $row->updated_at?->toIso8601String(),
+                'shows_coupon' => ! in_array($v['key'], $withoutCode, true),
             ];
         }
 

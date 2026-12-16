@@ -117,6 +117,16 @@ it('prueba A/B: la versión B nace como copia de A, y quitarla borra su mensaje'
         ->assertJsonPath('is_ab', false)->assertJsonPath('template_id', $a['id']);
     expect(DB::table('templates')->where('id', substr($b['message']['id'], 4))->exists())->toBeFalse()
         ->and(DB::table('templates')->where('id', substr($a['id'], 4))->exists())->toBeTrue();
+
+    // Quitar la A y dejar la B: la que queda sola se llama como la campaña. Cada mensaje dice si muestra el cupón.
+    $c = startMessage($this, $id, ['variant' => 'B', 'from' => 'blank'])['message'];
+    $this->actingAs($this->owner)->patchJson("{$this->tpl}/{$c['id']}", ['subject' => 'Tu código {{ cupon.codigo }}'])->assertOk();
+    $both = $this->actingAs($this->owner)->getJson($this->api("/$id"))->json('messages');
+    expect(collect($both)->pluck('shows_coupon', 'variant')->all())->toBe(['A' => false, 'B' => true]);
+    $left = $this->actingAs($this->owner)->patchJson($this->api("/$id"), ['variants' => [['key' => 'B', 'template_id' => $c['id']]], 'ab_config' => null])->assertOk();
+    expect($left->json('template_id'))->toBe($c['id'])
+        ->and($left->json('messages.0'))->toMatchArray(['variant' => 'A', 'id' => $c['id'], 'name' => 'Cyber Lunes', 'shows_coupon' => true])
+        ->and(DB::table('templates')->where('id', substr($a['id'], 4))->exists())->toBeFalse();
 });
 
 it('una plantilla de Plantillas enviada por PATCH se copia sola, y cambiar de canal quita los mensajes', function () {

@@ -210,8 +210,8 @@ final class CampaignController
             }
             $locked->save();
             CampaignMessages::prune($locked);
-            if ($renamed) {
-                CampaignMessages::rename($locked);
+            if ($renamed || array_key_exists('variants', $data)) {
+                CampaignMessages::rename($locked); // también al quitar versiones: la que queda sola se llama como la campaña
             }
 
             return $locked;
