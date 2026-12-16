@@ -195,7 +195,25 @@
                 "indexableHelp": "Apagado, la página no aparece en los buscadores: solo la ve quien tenga el enlace o el QR."
             },
             "share": "Compartir",
-            "saveAndPublish": "Guardar y publicar"
+            "saveAndPublish": "Guardar y publicar",
+            "qr": "Código QR y compartir",
+            "goTo": "Ir a {{section}}",
+            "sectionProblem": "Hay algo por corregir aquí.",
+            "sections": {
+                "label": "Partes de la página",
+                "look": "Diseño",
+                "texts": "Textos",
+                "form": "Formulario",
+                "after": "Al enviar",
+                "address": "Dirección"
+            },
+            "sectionHelp": {
+                "look": "El diseño de la página, tu logo, una imagen y el color de tu marca.",
+                "texts": "Lo que lee la persona: el título, el texto, el botón, los beneficios y las preguntas frecuentes.",
+                "form": "Los datos que pides y el botón para escribirte por WhatsApp.",
+                "after": "Lo que ve la persona al enviar sus datos. La vista previa muestra ese momento.",
+                "address": "Cómo la reconoces tú, la dirección que compartes y si Google la puede mostrar."
+            }
         },
         "preview": {
             "title": "Vista previa de la página",
@@ -365,7 +383,10 @@
                         "Toda la información en un solo mensaje"
                     ]
                 }
-            }
+            },
+            "preview": "Así se verá",
+            "previewLabel": "Ejemplo de la página con el título «{{title}}»",
+            "previewHelp": "Tu logo, tu foto y los demás textos los pones en el editor, con la vista previa real al lado."
         },
         "fields": {
             "listLabel": "Campos del formulario",
@@ -724,6 +745,14 @@
             "whatsapp": "WhatsApp",
             "email": "Correo",
             "send": "Enviar"
+        },
+        "link": {
+            "copy": "Copiar enlace",
+            "open": "Abrir la página",
+            "preview": "Ver como visitante",
+            "live": "Publicada",
+            "draft": "Sin publicar: el enlace funciona al publicar",
+            "draftShort": "El enlace funciona al publicar."
         }
     }
 }

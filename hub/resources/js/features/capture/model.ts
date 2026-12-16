@@ -301,3 +301,34 @@ export function pageLook(page: Pick<LandingPage, 'title' | 'look'>, brand: strin
     } as const;
 }
 
+
+/** Las partes del editor de la página (0.61.0), en el orden en que se recorren: como el editor del chat de la web. */
+export const LANDING_SECTIONS = ['look', 'texts', 'form', 'after', 'address'] as const;
+export type LandingSection = (typeof LANDING_SECTIONS)[number];
+
+/**
+ * Las partes del editor con algo por corregir, en su orden: lo que el hub rechazaría (`LandingSchema`). Sin ninguna, se
+ * puede guardar y publicar; con alguna, la barra de abajo lleva a la primera.
+ */
+export function sectionProblems(draft: LandingDraft, maxFields: number): LandingSection[] {
+    const color = draft.content.color;
+    const redirect = draft.content.redirect_url;
+    const bad: Record<LandingSection, boolean> = {
+        look: color !== null && color !== '' && !isHexColor(color),
+        texts: draft.content.title.trim() === '',
+        form: fieldsProblem(draft.fields, maxFields) !== null,
+        after: redirect !== null && redirect !== '' && !isHttpsUrl(redirect),
+        address: !slugValid(draft.slug) || draft.name.trim().length < 2,
+    };
+    return LANDING_SECTIONS.filter((s) => bad[s]);
+}
+
+/** El momento de la vista previa que muestra lo que se edita: «Al enviar» enseña el gracias; lo demás, el formulario. */
+export function previewStateFor(section: LandingSection): 'form' | 'thanks' {
+    return section === 'after' ? 'thanks' : 'form';
+}
+
+/** La dirección para mostrar (sin https://), como se ve en la barra del navegador. */
+export function displayUrl(url: string): string {
+    return url.replace(/^https?:\/\//, '').replace(/\/$/, '');
+}

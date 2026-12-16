@@ -53,7 +53,7 @@
             "openNamed": "Abrir la página de «{{name}}» en una pestaña nueva"
         },
         "requests": {
-            "title": "Cotizaciones recientes",
+            "title": "Cotizaciones recibidas",
             "empty": "Cuando alguien cotice en tu sitio, aparece aquí.",
             "when": "Fecha",
             "contact": "Contacto",
@@ -62,7 +62,13 @@
             "anonymous": "Sin datos",
             "lead": "Lead",
             "prev": "Anterior",
-            "next": "Siguiente"
+            "next": "Siguiente",
+            "help": "Quién cotizó, qué pidió y el rango que vio.",
+            "filter": "Calculadora",
+            "all": "Todas las calculadoras",
+            "asked": "Lo que pidió",
+            "emptyFiltered": "Esta calculadora todavía no tiene cotizaciones. Comparte su enlace o ponla en tu web para recibir las primeras.",
+            "page": "Página {{page}} de {{pages}}"
         },
         "presets": {
             "service": {
@@ -164,7 +170,38 @@
             "deleteBody": "Deja de mostrarse en tu web. Si ya tiene cotizaciones, queda en pausa para conservarlas.",
             "saveChanges": "Guardar cambios",
             "intro": "Frase de bienvenida (opcional)",
-            "introPlaceholder": "Responde tres preguntas y mira tu precio al instante."
+            "introPlaceholder": "Responde tres preguntas y mira tu precio al instante.",
+            "qr": "Código QR y compartir",
+            "share": "Compartir",
+            "saveAndPublish": "Guardar y publicar",
+            "more": "Más acciones",
+            "received": "Ver cotizaciones recibidas",
+            "addQuestion": "Agregar pregunta:",
+            "try": "Prueba con otras respuestas",
+            "tryHelp": "Elige lo que respondería un cliente: la vista previa muestra su resultado y aquí ves cómo se calcula.",
+            "askFor": "Qué datos pide",
+            "formTexts": "Textos del formulario",
+            "copyShortcode": "Copiar el código",
+            "linkInactive": "El enlace funciona al publicar.",
+            "pane": "Ver",
+            "paneEdit": "Editar",
+            "panePreview": "Vista previa",
+            "unsaved": "Tienes cambios sin guardar.",
+            "unsavedLive": "Tienes cambios sin guardar: el cotizador publicado se actualiza al guardar.",
+            "discard": "Descartar",
+            "sections": {
+                "label": "Partes del cotizador",
+                "questions": "Preguntas",
+                "prices": "Precios",
+                "contact": "Contacto",
+                "place": "Dónde"
+            },
+            "sectionHelp": {
+                "questions": "Lo que responde el cliente, en orden. Cada respuesta suma al precio o lo ajusta.",
+                "prices": "El valor base, el mínimo y cómo se muestra el rango. La vista previa muestra el resultado.",
+                "contact": "Lo que pides antes de mostrar el precio y lo que dice el formulario.",
+                "place": "El nombre que ves tú, la web donde aparece y cómo compartirlo."
+            }
         },
         "emptyAction": "Crear mi cotizador",
         "emptyStep1": "Elige tus servicios o el precio por metro, hora o paquete.",
@@ -198,7 +235,11 @@
             "mobile": "Celular",
             "desktop": "Computador",
             "tabPage": "Así lo ve tu cliente",
-            "tabPrices": "Probar precios"
+            "tabPrices": "Probar precios",
+            "moment": "Momento",
+            "questions": "Inicio",
+            "result": "Resultado",
+            "resultHelp": "Es la página del precio con unas respuestas de ejemplo, con el rango en la moneda de tu negocio. No pide el contacto ni guarda nada."
         },
         "wizard": {
             "title": "Crear cotizador",

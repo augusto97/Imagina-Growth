@@ -271,17 +271,27 @@ export function LandingLivePreview({
     saved,
     options,
     className,
+    state: controlled,
+    onState,
 }: {
     page: LandingPageDetail;
     draft: LandingDraft;
     saved: LandingDraft;
     options: CaptureOptions | undefined;
     className?: string;
+    /** El momento que se ve (0.61.0): el editor lo cambia según la parte que se edita; sin él, lo elige la persona. */
+    state?: PreviewState;
+    onState?: (state: PreviewState) => void;
 }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const [device, setDevice] = useState<PreviewDevice>('desktop');
-    const [state, setState] = useState<PreviewState>('form');
+    const [own, setOwn] = useState<PreviewState>('form');
+    const state = controlled ?? own;
+    const setState = (next: PreviewState) => {
+        setOwn(next);
+        onState?.(next);
+    };
     const [html, setHtml] = useState<string | null>(null);
     const [invalid, setInvalid] = useState(false);
     const preview = useLandingPreview(workspace.id, page.id);
@@ -313,7 +323,7 @@ export function LandingLivePreview({
         const timer = window.setTimeout(run, delay);
         return () => window.clearTimeout(timer);
     }, [request, state, mutate]);
-    const height = device === 'mobile' ? 620 : 600;
+    const height = device === 'mobile' ? 660 : 600;
     const accent = isHexColor(draft.content.color) ? draft.content.color : DEFAULT_ACCENT;
     return (
         <aside className={cn('igr:min-w-0 igr:space-y-3 igr:xl:sticky igr:xl:top-4', className)} aria-label={t('capture.preview.title')}>
