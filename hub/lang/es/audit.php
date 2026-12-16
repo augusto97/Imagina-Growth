@@ -617,6 +617,11 @@ return [
                 'services' => 'Servicios',
                 'both' => 'Tienda y servicios',
             ],
+            'action' => [
+                'complete' => 'Terminó la configuración inicial',
+                'skip' => 'La dejó para después',
+                'resume' => 'La retomó',
+            ],
         ],
         'more' => 'y :count más',
         // Valores que se repiten en muchos registros (estados, roles, modos, canales).

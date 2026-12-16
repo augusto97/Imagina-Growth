@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Workspaces\Support\AuditActions;
+use App\Domain\Workspaces\Support\AuditEntryPresenter;
 use Tests\Support\AuditActionScanner;
 
 /*
@@ -87,4 +88,12 @@ it('los textos son frases y no repiten la clave técnica', function () {
 it('una acción desconocida se dice sin la clave técnica', function () {
     expect(AuditActions::label('nuevo.algo_raro'))->toBe('Otro cambio (algo raro)')
         ->and(AuditActions::groupOf('nuevo.algo_raro'))->toBe('other');
+});
+
+it('no muestra «Valor: — → —» cuando el antes y el después están vacíos y dice el paso en palabras (0.61.0)', function () {
+    $out = AuditEntryPresenter::describe('onboarding.updated', ['before' => [], 'business_type' => 'store', 'action' => 'complete']);
+
+    expect($out['changes'])->toBe([])
+        ->and($out['details'])->toContain(['label' => 'Paso', 'value' => 'Terminó la configuración inicial'])
+        ->and($out['details'])->toContain(['label' => 'Tipo de negocio', 'value' => 'Tienda online']);
 });

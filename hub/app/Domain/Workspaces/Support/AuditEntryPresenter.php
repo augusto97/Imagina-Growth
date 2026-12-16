@@ -166,6 +166,9 @@ final class AuditEntryPresenter
             unset($changes[$b], $changes[$a]);
             if (self::isMap($before) || self::isMap($after)) {
                 self::diff(self::asMap($before), self::asMap($after), '', '', $rows, 0);
+            } elseif (self::blank($before) && self::blank($after)) {
+                // «Valor: — → —» no dice nada (0.61.0): el registro de la bienvenida trae `before: []` sin `after`.
+                continue;
             } elseif (! self::looksLikeId($before) || ! self::looksLikeId($after)) {
                 $rows[] = self::changeRow($a, AuditActions::entry('change_of', $action) ?? self::text('audit.values.value'), $before, $after);
             }
@@ -323,6 +326,11 @@ final class AuditEntryPresenter
     private static function looksLikeId(mixed $value): bool
     {
         return is_string($value) && preg_match('/^([a-z]{2,4}_)?[0-9A-HJKMNP-TV-Z]{26}$/', $value) === 1;
+    }
+
+    private static function blank(mixed $value): bool
+    {
+        return $value === null || $value === '' || $value === [];
     }
 
     private static function isMap(mixed $value): bool
