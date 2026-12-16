@@ -108,6 +108,18 @@ it('sin número oficial pide conectarlo; con solo WhatsApp no oficial el texto s
     expect(WhatsAppApproval::issue($this->ws->id, $model->id)['code'])->toBe(WhatsAppApproval::NOT_LINKED);
 });
 
+it('el número de la demostración tampoco pasa por Meta: el texto queda listo (0.62.0)', function () {
+    composeAccount($this, 'demo');
+    expect(WhatsAppApproval::textOnly($this->ws->id))->toBeTrue();
+    $draft = composeDraft($this);
+    expect($this->actingAs($this->owner)->postJson("{$this->url}/{$draft['id']}/whatsapp/submit")->json('whatsapp_submission.status'))->toBe('text_only')
+        ->and($this->actingAs($this->owner)->getJson("{$this->url}/{$draft['id']}")->json('wa_numbers.text_only'))->toBeTrue();
+
+    // Un proveedor que no conocemos no cuenta como «sin Meta».
+    DB::table('channel_accounts')->where('workspace_id', $this->ws->id)->update(['provider' => 'otro']);
+    expect(WhatsAppApproval::textOnly($this->ws->id))->toBeFalse();
+});
+
 it('la lista dice la primera línea y en cuántas automatizaciones y campañas se usa', function () {
     $draft = composeDraft($this);
     $model = ($this->in)(fn () => Template::findByPublicId($draft['id']));

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Templates\Support;
 
-use App\Domain\Messaging\Models\ChannelAccount;
+use App\Domain\Messaging\Channels\DriverRegistry;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -98,16 +98,26 @@ final class WhatsAppApproval
     }
 
     /**
-     * ¿El negocio solo escribe por un WhatsApp no oficial (Imagina Whats, Zender)? Tiene uno activo y ningún número
-     * oficial de Meta: entonces una plantilla de WhatsApp escrita en el editor sale como texto sin pasar por Meta
-     * (`LiquidTemplateRenderer` la compone con `body_text`). Con un número oficial, siempre hace falta la aprobada.
+     * ¿El negocio solo escribe por números sin plantillas de Meta (Imagina Whats, Zender, el de la demostración)? Tiene
+     * uno activo y ninguno que mande plantillas (`ChannelCapabilities::$templates`): entonces una plantilla de WhatsApp
+     * escrita en el editor sale como texto sin pasar por Meta (`LiquidTemplateRenderer` la compone con `body_text`).
+     * Con un número oficial de Meta, siempre hace falta la aprobada.
      */
     public static function textOnly(string $workspaceId): bool
     {
         $providers = DB::table('channel_accounts')->where('workspace_id', $workspaceId)->where('channel', 'whatsapp')->where('status', 'active')
             ->distinct()->pluck('provider')->map(fn ($p) => (string) $p)->all();
+        if ($providers === []) {
+            return false;
+        }
+        $registry = app(DriverRegistry::class);
+        foreach ($providers as $provider) {
+            if (! isset(DriverRegistry::PROVIDERS[$provider]) || $registry->for($provider)->capabilities()->templates) {
+                return false;
+            }
+        }
 
-        return $providers !== [] && array_diff($providers, ChannelAccount::UNOFFICIAL) === [];
+        return true;
     }
 
     /**

@@ -23,6 +23,8 @@ asistente. Plantillas guarda solo lo que se guarda a propósito (`docs/modulos.m
   correo») y que usa una sola campaña y ningún otro módulo. Las plantillas hechas a mano no cambian.
 - **WhatsApp aprobado compartido:** la copia de una campaña y su plantilla usan la misma aprobación de Meta. Si se
   cambia el texto de una, no se edita la aprobada en Meta (cambiaría la otra): se envía como una nueva.
+- **WhatsApp de la demostración:** cuenta como un número sin plantillas de Meta (`WhatsAppApproval::textOnly` mira lo
+  que puede cada número): un mensaje nuevo queda listo como texto en lugar de pedir la aprobación de Meta.
 - **Guías de Meta y Messenger:** dos problemas nuevos en la guía de Meta de la plataforma: Facebook dice «Función no
   disponible… estamos actualizando otros detalles de la app», y solo tú puedes conectar. Para eso, Evaluador mientras
   tanto; después, verificación del negocio, revisión de permisos y publicar. La guía de Messenger suma «Dice que
