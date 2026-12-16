@@ -1,4 +1,4 @@
-import { ArrowRight, CalendarClock, ChevronRight, CircleCheck, CircleMinus, Copy, Megaphone, MessageCircleReply, MousePointerClick, Pause, Pencil, Play, Send, Trophy, Users, Wallet, XCircle } from 'lucide-react';
+import { ArrowRight, BookmarkPlus, CalendarClock, ChevronRight, CircleCheck, CircleMinus, Copy, Megaphone, MessageCircleReply, MousePointerClick, Pause, Pencil, Play, Send, Trophy, Users, Wallet, XCircle } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router';
@@ -25,6 +25,7 @@ import { ChannelLabel, StatusBadge } from './labels';
 import { CouponPauseNotice, CouponResults } from './CampaignCoupon';
 import { MissingState } from './MissingState';
 import { repliesLine } from './money';
+import { SaveAsTemplateDialog } from './SaveAsTemplateDialog';
 import type { CampaignDetail, CampaignReport } from './types';
 import { AutoBreadcrumbs } from '@/components/ui/page-header';
 
@@ -231,13 +232,18 @@ function Header({ campaign }: { campaign: CampaignDetail }) {
 
 /**
  * La columna de la derecha del reporte (0.61.0): el mensaje como le llegó a la persona y los datos de la campaña (a
- * quién, por dónde, cuándo, grupo de control y prueba A/B).
+ * quién, por dónde, cuándo, grupo de control y prueba A/B). Desde la 0.62.0 el mensaje es de la campaña: se edita en el
+ * asistente mientras se puede y, después, se guarda como plantilla para repetir lo que funcionó.
  */
 function SideRail({ campaign }: { campaign: CampaignDetail }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
+    const canManage = useCan('manageMarketing');
     const options = useCampaignOptions(workspace.id);
     const templateId = reportTemplate(campaign);
+    const own = (campaign.messages ?? []).find((m) => m.id === templateId && m.owned) ?? null;
+    const [saveAs, setSaveAs] = useState(false);
+    const linkClass = 'igr:inline-flex igr:items-center igr:gap-0.5 igr:rounded-sm igr:text-caption igr:font-medium igr:text-primary igr:hover:underline igr:focus-visible:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring';
     const names = new Map((options.data?.segments ?? []).map((s) => [s.id, s.name]));
     const include = campaign.audience.segments_include.map((id) => names.get(id) ?? null).filter((n): n is string => n !== null);
     const exclude = campaign.audience.segments_exclude.map((id) => names.get(id) ?? null).filter((n): n is string => n !== null);
@@ -262,17 +268,28 @@ function SideRail({ campaign }: { campaign: CampaignDetail }) {
             <Card className="igr:overflow-hidden">
                 <div className="igr:flex igr:items-center igr:justify-between igr:gap-2 igr:border-b igr:px-4 igr:py-3">
                     <h2 className="igr:text-support igr:font-semibold">{t('campaigns.report.side.message')}</h2>
-                    {templateId ? (
-                        <Link to={`/w/${workspace.id}/plantillas/${templateId}`} className="igr:inline-flex igr:items-center igr:gap-0.5 igr:text-caption igr:font-medium igr:text-primary igr:hover:underline">
+                    {templateId && own === null ? (
+                        <Link to={`/w/${workspace.id}/plantillas/${templateId}`} className={linkClass}>
                             {t('campaigns.report.side.openTemplate')}
                             <ChevronRight className="igr:size-3.5" aria-hidden />
                         </Link>
+                    ) : own && campaign.editable && canManage ? (
+                        <Link to={`/w/${workspace.id}/campanas/${campaign.id}/editar?paso=message`} className={linkClass}>
+                            {t('campaigns.report.side.editMessage')}
+                            <ChevronRight className="igr:size-3.5" aria-hidden />
+                        </Link>
+                    ) : own && canManage ? (
+                        <button type="button" onClick={() => setSaveAs(true)} className={linkClass}>
+                            <BookmarkPlus className="igr:mr-0.5 igr:size-3.5" aria-hidden />
+                            {t('campaigns.message.saveAsTemplate')}
+                        </button>
                     ) : null}
                 </div>
                 <div className="igr:bg-muted/30 igr:p-4">
                     {templateId ? <TemplatePreview templateId={templateId} channel={campaign.channel} /> : <p className="igr:text-support igr:text-muted-foreground">{t('campaigns.listV2.noMessage')}</p>}
                 </div>
             </Card>
+            {own ? <SaveAsTemplateDialog open={saveAs} onOpenChange={setSaveAs} templateId={own.id} defaultName={campaign.name} /> : null}
             <Card className="igr:p-4">
                 <h2 className="igr:mb-2 igr:text-support igr:font-semibold">{t('campaigns.report.side.details')}</h2>
                 <dl className="igr:divide-y igr:text-support">

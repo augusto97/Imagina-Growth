@@ -297,6 +297,7 @@
                 "label": "Mensaje y detalles",
                 "message": "El mensaje",
                 "openTemplate": "Abrir la plantilla",
+                "editMessage": "Editar el mensaje",
                 "details": "Detalles",
                 "audience": "A quién",
                 "excluded": "Sin",
