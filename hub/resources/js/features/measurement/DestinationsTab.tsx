@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
 import { Card, CardContent } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { EmptyState, ErrorState } from '@/components/ui/misc';
+import { ErrorState } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
@@ -17,6 +17,7 @@ import { toast } from '@/stores/toast';
 import { type CatalogEvent, type Destination, useDeleteDestination, useDestinations, useSaveDestination, useTestDestination } from './api';
 import { ModeBadge, PlatformMark, PlatformName } from './bits';
 import { DestinationDialog } from './DestinationDialog';
+import { MeasurementEmpty } from './MeasurementEmpty';
 import { CTA_EVENT, destinationState, withCta, type DestinationState } from './logic';
 
 const STATE_TONE: Record<DestinationState, 'success' | 'warning' | 'destructive' | 'muted' | 'info'> = {
@@ -53,30 +54,7 @@ export function DestinationsTab() {
     return (
         <div className="igr:space-y-4">
             {list.length === 0 ? (
-                <EmptyState
-                    illustration="results"
-                    title={t('measurement.empty.title')}
-                    description={t('measurement.empty.description')}
-                    action={
-                        canManage ? (
-                            <Button asChild>
-                                <Link to={connections}>
-                                    <Link2 aria-hidden />
-                                    {t('measurement.empty.connect')}
-                                </Link>
-                            </Button>
-                        ) : undefined
-                    }
-                    secondary={
-                        canManage ? (
-                            <Button variant="outline" onClick={() => setEditing('new')}>
-                                <Plus aria-hidden />
-                                {t('measurement.empty.manual')}
-                            </Button>
-                        ) : undefined
-                    }
-                    steps={[t('measurement.empty.step1'), t('measurement.empty.step2'), t('measurement.empty.step3')]}
-                />
+                <MeasurementEmpty canManage={canManage} onManual={() => setEditing('new')} />
             ) : (
                 <>
                     <Callout

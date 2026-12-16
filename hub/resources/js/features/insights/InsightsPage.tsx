@@ -15,7 +15,9 @@ import { formatDate, formatRelative } from '@/lib/format';
 import { CATEGORIES, type Insight, type InsightCategory, LIST_STATUSES, useInsights } from './api';
 import type { InsightListStatus } from './api';
 import { InsightActionButton, InsightOutcome, InsightTriage, actionedHint, useInsightFormatters } from './components';
+import { InsightsEmpty } from './InsightsEmpty';
 import { SEVERITIES, SeverityBadge } from './severity';
+import { showSummary } from './watch';
 
 /*
  * Recomendaciones (antes «hallazgos», inteligencia.md §5): cada una con el dinero en juego, por qué (la cuenta) y el
@@ -56,7 +58,7 @@ export function InsightsPage() {
                     </Button>
                 }
             />
-            {summary ? (
+            {summary && showSummary(summary, status, list.length) ? (
                 <TileGrid className="igr:mb-5 igr:lg:grid-cols-3">
                     <StatTile
                         label={t('insights.summary.impactOpen')}
@@ -129,12 +131,14 @@ export function InsightsPage() {
                         <Skeleton key={i} className="igr:h-36 igr:rounded-xl" />
                     ))}
                 </div>
+            ) : list.length === 0 && status === 'open' && category === '' && severity === '' ? (
+                <InsightsEmpty base={base} />
             ) : list.length === 0 ? (
                 <EmptyState
-                    illustration={status === 'open' ? 'celebration' : 'search'}
+                    illustration="search"
                     title={t(`insights.empty.${status}`)}
-                    description={status === 'open' ? t('insights.emptyHelp') : undefined}
-                    steps={status === 'open' ? [t('insights.how.step1'), t('insights.how.step2'), t('insights.how.step3')] : undefined}
+                    description={status === 'open' ? t('insights.emptyFiltered') : undefined}
+                    size="compact"
                 />
             ) : (
                 <ul className="igr:space-y-3">

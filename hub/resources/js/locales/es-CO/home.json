@@ -54,7 +54,17 @@
             },
             "share": "Es el {{pct}} de lo que cobraste este mes.",
             "shareServices": "Es el {{pct}} del valor que ganaste este mes.",
-            "details": "Ver el detalle"
+            "details": "Ver el detalle",
+            "pace": {
+                "title": "Cómo va el mes",
+                "thisMonth": "Este mes",
+                "lastMonth": "Mes pasado",
+                "ahead": "Vas {{diff}} por encima del mes pasado a esta altura: el día {{day}} llevaba {{then}}.",
+                "behind": "Vas {{diff}} por debajo del mes pasado a esta altura: el día {{day}} llevaba {{then}}.",
+                "even": "Vas igual que el mes pasado a esta altura: el día {{day}} llevaba {{then}}.",
+                "firstMonth": "El mes pasado la plataforma todavía no generaba ventas: este es tu primer mes con resultados.",
+                "label": "Lo generado este mes, acumulado día por día: {{soFar}} hasta hoy, contra {{lastMonth}} en todo el mes pasado."
+            }
         },
         "potential": {
             "eyebrow": "Lo que puedes recuperar este mes",

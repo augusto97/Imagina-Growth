@@ -18,6 +18,8 @@ use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
+use InvalidArgumentException;
+use Throwable;
 
 /**
  * «Pregúntale a tus datos» (inteligencia.md §6.3): pregunta en lenguaje natural →
@@ -87,6 +89,27 @@ final class AskYourData
             $answer = $tool->lastResult !== null ? $this->template($workspace, $tool) : __('No pude responder eso con tus datos. Prueba con una pregunta sobre ventas, pedidos, clientes o tráfico en un rango de fechas.');
 
             return $this->save($record, $tool->lastResult !== null ? 'answered' : 'failed', $answer, $tool, $result, ['attempts' => $attempts, 'ok' => true, 'fallback_reason' => $reason]);
+        });
+    }
+
+    /**
+     * Una pregunta rápida (0.61.0, `QuickQuestions`): la consulta ya armada corre sin IA y la respuesta es la plantilla
+     * con los totales; queda en el historial como cualquier pregunta (se puede fijar o guardar como grupo). Null si la
+     * clave no es de este negocio.
+     */
+    public function quick(Workspace $workspace, ?User $user, string $key): ?AskDataQuery
+    {
+        $input = QuickQuestions::input($workspace, $key);
+        if ($input === null) {
+            return null;
+        }
+
+        return $this->current->run($workspace, function () use ($workspace, $user, $key, $input): AskDataQuery {
+            $tool = new MetricQueryTool($workspace, $this->runner);
+            $tool->run($input);
+            $record = new AskDataQuery(['workspace_id' => $workspace->id, 'user_id' => $user?->id, 'question' => QuickQuestions::question($key)]);
+
+            return $this->save($record, 'answered', self::templateFor($workspace, $tool), $tool, null, ['quick' => $key, 'fallback_reason' => 'quick']);
         });
     }
 
@@ -225,6 +248,34 @@ final class AskYourData
             };
         }
 
-        return __('Esto es lo que encontré del :from al :to: :parts.', ['from' => $tool->lastQuery['from'] ?? '', 'to' => $tool->lastQuery['to'] ?? '', 'parts' => implode('; ', $parts)]);
+        return __('Esto es lo que encontré :span: :parts.', ['span' => self::span((string) ($tool->lastQuery['from'] ?? ''), (string) ($tool->lastQuery['to'] ?? '')), 'parts' => implode('; ', $parts)]);
+    }
+
+    /**
+     * El periodo en palabras (0.61.0): «del 1 al 15 de diciembre de 2026», «del 16 de noviembre al 15 de diciembre de
+     * 2026». Con fechas que no se entienden, tal cual llegaron.
+     */
+    public static function span(string $from, string $to): string
+    {
+        $day = '/^\d{4}-\d{2}-\d{2}/';
+        try {
+            if (preg_match($day, $from) !== 1 || preg_match($day, $to) !== 1) {
+                throw new InvalidArgumentException('fecha');
+            }
+            $a = CarbonImmutable::parse(substr($from, 0, 10));
+            $b = CarbonImmutable::parse(substr($to, 0, 10));
+        } catch (Throwable) {
+            return __('del :from al :to', ['from' => $from, 'to' => $to]);
+        }
+        if ($a->isSameDay($b)) {
+            return __('del :date', ['date' => $a->isoFormat('D [de] MMMM [de] YYYY')]);
+        }
+        $start = match (true) {
+            $a->isSameMonth($b) => $a->isoFormat('D'),
+            $a->isSameYear($b) => $a->isoFormat('D [de] MMMM'),
+            default => $a->isoFormat('D [de] MMMM [de] YYYY'),
+        };
+
+        return __('del :from al :to', ['from' => $start, 'to' => $b->isoFormat('D [de] MMMM [de] YYYY')]);
     }
 }

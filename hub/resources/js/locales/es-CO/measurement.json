@@ -44,7 +44,50 @@
             "manual": "Agregar con mis claves",
             "step1": "Conectas tu cuenta de anuncios con un clic en Conexiones.",
             "step2": "Elegimos qué se envía: compras, contactos y, si quieres, los clics a WhatsApp o para llamar.",
-            "step3": "Aquí ves cada envío, si llegó y, si falló, qué hacer."
+            "step3": "Aquí ves cada envío, si llegó y, si falló, qué hacer.",
+            "lead": {
+                "store": "Les contamos a Meta, Google y TikTok cada compra y cada contacto desde el servidor, aunque el navegador bloquee el píxel. Así tus anuncios aprenden a quién mostrarse: a gente parecida a quien sí te compra.",
+                "services": "Les contamos a Meta, Google y TikTok cada contacto, cada cita y cada negocio ganado desde el servidor, aunque el navegador bloquee el píxel. Así tus anuncios aprenden a quién mostrarse: a gente parecida a quien sí te contrata."
+            },
+            "sends": {
+                "store": {
+                    "meta": "Compras, contactos y chats que llegan de anuncios",
+                    "google": "Compras y contactos, para Google Ads",
+                    "tiktok": "Compras, contactos y clics a WhatsApp"
+                },
+                "services": {
+                    "meta": "Contactos, citas y negocios ganados",
+                    "google": "Contactos y negocios ganados, para Google Ads",
+                    "tiktok": "Contactos y clics a WhatsApp"
+                }
+            },
+            "notConnected": "Sin conectar",
+            "askAdmin": "Pídele a quien administra el negocio que conecte la cuenta de anuncios en Conexiones.",
+            "exampleTitle": "Así verás cada envío",
+            "exampleLabel": "Ejemplo de cómo se verán los envíos a las plataformas",
+            "example": "Ejemplo",
+            "arrived": "Llegó",
+            "tiles": {
+                "sent": {
+                    "label": "Enviados hoy",
+                    "value": "248"
+                },
+                "arrived": {
+                    "label": "Llegaron",
+                    "value": "99,6 %"
+                },
+                "match": {
+                    "label": "Coincidencia",
+                    "value": "Buena"
+                }
+            },
+            "sample": {
+                "purchase": "Compra",
+                "lead": "Contacto nuevo",
+                "whatsapp": "Clic a WhatsApp",
+                "won": "Negocio ganado",
+                "booking": "Cita agendada"
+            }
         },
         "destinations": {
             "add": "Agregar otra plataforma",

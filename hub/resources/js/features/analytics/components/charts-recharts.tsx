@@ -264,6 +264,112 @@ export function StackedBars<T extends { date: string }>({
     );
 }
 
+/**
+ * Barras apiladas por capa con el total del periodo de comparación punteado encima (0.61.0, el dinero que generó la
+ * plataforma en Resultados): cada capa con su color fijo (`series[].color`), 2 px de superficie entre segmentos, la
+ * línea gris punteada del periodo anterior en la misma escala y el cuadro del puntero con cada capa, el total y lo de
+ * antes. La leyenda va arriba (dos o más series).
+ */
+export function LayeredBars<T extends { date: string }>({
+    data,
+    series,
+    previous,
+    previousLabel,
+    totalLabel,
+    unit,
+    granularity,
+    fmt,
+    height = 240,
+    ariaLabel,
+}: {
+    data: T[];
+    series: { key: keyof T & string; label: string; color: string }[];
+    /** El total del periodo de comparación en la misma posición (null donde no hay). */
+    previous?: (number | null)[] | null;
+    previousLabel?: string;
+    totalLabel: string;
+    unit: MetricUnit;
+    granularity: Granularity;
+    fmt: Formatters;
+    height?: number;
+    ariaLabel: string;
+}) {
+    const theme = useChartTheme();
+    const hasPrevious = previous !== null && previous !== undefined && previous.some((v) => v !== null && v > 0);
+    const rows = data.map((row, i) => ({ ...row, igrPrevious: hasPrevious ? (previous[i] ?? null) : null }));
+    type Row = (typeof rows)[number];
+    const legend = [
+        ...series.map((s) => ({ label: s.label, color: s.color })),
+        ...(hasPrevious ? [{ label: previousLabel ?? '', color: theme.muted, kind: 'dashed' as const }] : []),
+    ];
+    return (
+        <div>
+            {legend.length > 1 ? <Legend items={legend} /> : null}
+            <div style={{ height }} role="img" aria-label={ariaLabel}>
+                <ResponsiveContainer width="100%" height="100%">
+                    <ComposedChart data={rows} margin={{ top: 8, right: 8, bottom: 0, left: 0 }} barCategoryGap="22%">
+                        <CartesianGrid vertical={false} stroke={theme.grid} />
+                        <XAxis
+                            dataKey="date"
+                            tickFormatter={(v: string) => fmt.bucket(v, granularity)}
+                            tick={{ fill: theme.muted, fontSize: 11 }}
+                            tickLine={false}
+                            axisLine={{ stroke: theme.axis }}
+                            minTickGap={20}
+                        />
+                        <YAxis tickFormatter={axisFormatter(fmt, unit)} tick={{ fill: theme.muted, fontSize: 11 }} tickLine={false} axisLine={false} width={64} />
+                        <RTooltip
+                            cursor={{ fill: theme.grid, opacity: 0.5 }}
+                            isAnimationActive={false}
+                            content={(props: TooltipContentProps) => {
+                                const row = props.payload[0]?.payload as Row | undefined;
+                                if (!props.active || row === undefined) return null;
+                                const parts = series
+                                    .filter((s) => Number(row[s.key]) > 0)
+                                    .map((s) => ({ label: s.label, value: fmt.byUnit(unit, Number(row[s.key])), color: s.color }));
+                                const total = series.reduce((acc, s) => acc + (Number(row[s.key]) || 0), 0);
+                                const lines: { label: ReactNode; value: ReactNode; color?: string; dashed?: boolean }[] = [...parts, { label: totalLabel, value: fmt.byUnit(unit, total) }];
+                                if (hasPrevious && row.igrPrevious !== null) {
+                                    lines.push({ label: previousLabel ?? '', value: fmt.byUnit(unit, row.igrPrevious), color: theme.muted, dashed: true });
+                                }
+                                return <TooltipBox title={fmt.bucket(row.date, granularity)} rows={lines} />;
+                            }}
+                        />
+                        {series.map((s, i) => (
+                            <Bar
+                                key={s.key}
+                                dataKey={(row: Row) => Number(row[s.key]) || 0}
+                                name={s.label}
+                                stackId="money"
+                                fill={s.color}
+                                stroke={theme.surface}
+                                strokeWidth={1}
+                                radius={i === series.length - 1 ? [4, 4, 0, 0] : 0}
+                                maxBarSize={28}
+                                isAnimationActive={false}
+                            />
+                        ))}
+                        {hasPrevious ? (
+                            <Line
+                                type="linear"
+                                dataKey="igrPrevious"
+                                name={previousLabel}
+                                stroke={theme.muted}
+                                strokeWidth={1.5}
+                                strokeDasharray="4 4"
+                                dot={false}
+                                activeDot={false}
+                                connectNulls={false}
+                                isAnimationActive={false}
+                            />
+                        ) : null}
+                    </ComposedChart>
+                </ResponsiveContainer>
+            </div>
+        </div>
+    );
+}
+
 /** Una fila del cuadro que aparece al pasar el puntero (título y filas con su color). */
 export interface ChartTooltipContent {
     title: ReactNode;

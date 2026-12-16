@@ -1,10 +1,11 @@
-import { ArrowDown, ArrowRight, ArrowUp, Plus, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowRight, ArrowUp, CheckCircle2, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
+import { DeviceFrame } from '@/components/ui/device-frame';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { EmptyState, ErrorState, FieldError, PageHeader } from '@/components/ui/misc';
@@ -19,7 +20,7 @@ import { resultsAudience } from '@/features/analytics/results';
 import { useSites } from '@/api/queries';
 import { SitesHealthNotice, trackerMissing } from '@/features/sites/SiteHealth';
 import { type HdyhauSurvey, answerLabel, useHdyhauSurvey, useUpdateHdyhauSurvey } from './api';
-import { LABEL_MAX, MAX_OPTIONS, MIN_OPTIONS, type SurveyDraft, addOption, breakdown, draftProblems, moveOption, removeOption, toDraft, toPayload } from './options';
+import { LABEL_MAX, MAX_OPTIONS, MIN_OPTIONS, type SurveyDraft, addOption, breakdown, draftProblems, exampleBreakdown, moveOption, removeOption, toDraft, toPayload } from './options';
 
 /** Encuesta «¿Cómo nos conociste?»: se muestra en la página de gracias y alimenta la atribución declarada. */
 export function SurveyPage() {
@@ -37,7 +38,19 @@ export function SurveyPage() {
         <>
             <PageHeader title={t('survey.title')} description={t('survey.description')} />
             {!store ? (
-                <EmptyState illustration="reviews" title={t('survey.services.title')} description={t('survey.services.description')} />
+                <EmptyState
+                    illustration="reviews"
+                    title={t('survey.services.title')}
+                    description={t('survey.services.description')}
+                    action={
+                        <Button asChild variant="outline">
+                            <Link to={`/w/${workspace.id}/resultados`}>
+                                {t('survey.services.action')}
+                                <ArrowRight aria-hidden />
+                            </Link>
+                        </Button>
+                    }
+                />
             ) : survey.isError ? (
                 <ErrorState error={survey.error} onRetry={() => void survey.refetch()} />
             ) : survey.isPending ? (
@@ -312,46 +325,62 @@ function Preview({ draft }: { draft: SurveyDraft }) {
                 </Button>
             </CardHeader>
             <CardContent>
-                <div className={cn('igr:rounded-xl igr:border igr:bg-background igr:p-4 igr:shadow-sm', draft.status === 'paused' && 'igr:opacity-60')} aria-live="polite">
-                    {thanks ? (
-                        <p className="igr:py-6 igr:text-center igr:text-sm igr:font-medium">{draft.thanks || '—'}</p>
-                    ) : (
-                        <>
-                            <p className="igr:text-[11px] igr:font-medium igr:uppercase igr:tracking-wide igr:text-muted-foreground">{draft.title || '—'}</p>
-                            <p className="igr:mt-1 igr:text-sm igr:font-semibold">{draft.question || '—'}</p>
-                            <div className="igr:mt-3 igr:flex igr:flex-wrap igr:gap-1.5">
-                                {draft.options.map((o) => (
-                                    <button
-                                        key={o.uid}
-                                        type="button"
-                                        aria-pressed={selected === o.uid}
-                                        onClick={() => setSelected(o.uid)}
-                                        className={cn(
-                                            'igr:rounded-full igr:border igr:px-3 igr:py-1 igr:text-xs igr:outline-none igr:transition-colors igr:focus-visible:ring-2 igr:focus-visible:ring-ring',
-                                            selected === o.uid ? 'igr:border-primary igr:bg-primary igr:text-primary-foreground' : 'igr:hover:bg-accent',
-                                        )}
-                                    >
-                                        {o.label || '…'}
-                                    </button>
-                                ))}
-                                {draft.allow_other && (
-                                    <button
-                                        type="button"
-                                        aria-pressed={selected === '__other'}
-                                        onClick={() => setSelected('__other')}
-                                        className={cn(
-                                            'igr:rounded-full igr:border igr:border-dashed igr:px-3 igr:py-1 igr:text-xs igr:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring',
-                                            selected === '__other' ? 'igr:border-primary igr:text-primary' : 'igr:hover:bg-accent',
-                                        )}
-                                    >
-                                        {draft.other_label || t('survey.preview.other')}
-                                    </button>
-                                )}
+                {/* En su lugar (0.61.0): la página de gracias de la tienda en un celular, con la encuesta debajo del pedido. */}
+                <DeviceFrame device="mobile" label={t('survey.preview.frame')} height={460}>
+                    <div className="igr:space-y-3 igr:bg-background igr:p-3">
+                        <div className="igr:flex igr:items-center igr:gap-2">
+                            <CheckCircle2 aria-hidden className="igr:size-5 igr:shrink-0 igr:text-emerald-600" />
+                            <div className="igr:min-w-0">
+                                <p className="igr:text-[13px] igr:font-semibold">{t('survey.preview.thanksPage')}</p>
+                                <p className="igr:text-[11px] igr:text-muted-foreground">{t('survey.preview.order')}</p>
                             </div>
-                            {selected === '__other' && <Input className="igr:mt-2" placeholder={t('survey.preview.otherPlaceholder')} aria-label={t('survey.preview.otherPlaceholder')} />}
-                        </>
-                    )}
-                </div>
+                        </div>
+                        <div className="igr:space-y-1.5" aria-hidden>
+                            <div className="igr:h-2 igr:w-4/5 igr:rounded igr:bg-muted" />
+                            <div className="igr:h-2 igr:w-3/5 igr:rounded igr:bg-muted" />
+                        </div>
+                        <div className={cn('igr:rounded-xl igr:border igr:bg-card igr:p-4 igr:shadow-sm', draft.status === 'paused' && 'igr:opacity-60')} aria-live="polite">
+                            {thanks ? (
+                                <p className="igr:py-6 igr:text-center igr:text-sm igr:font-medium">{draft.thanks || '—'}</p>
+                            ) : (
+                                <>
+                                    <p className="igr:text-[11px] igr:font-medium igr:uppercase igr:tracking-wide igr:text-muted-foreground">{draft.title || '—'}</p>
+                                    <p className="igr:mt-1 igr:text-sm igr:font-semibold">{draft.question || '—'}</p>
+                                    <div className="igr:mt-3 igr:flex igr:flex-wrap igr:gap-1.5">
+                                        {draft.options.map((o) => (
+                                            <button
+                                                key={o.uid}
+                                                type="button"
+                                                aria-pressed={selected === o.uid}
+                                                onClick={() => setSelected(o.uid)}
+                                                className={cn(
+                                                    'igr:rounded-full igr:border igr:px-3 igr:py-1 igr:text-xs igr:outline-none igr:transition-colors igr:focus-visible:ring-2 igr:focus-visible:ring-ring',
+                                                    selected === o.uid ? 'igr:border-primary igr:bg-primary igr:text-primary-foreground' : 'igr:hover:bg-accent',
+                                                )}
+                                            >
+                                                {o.label || '…'}
+                                            </button>
+                                        ))}
+                                        {draft.allow_other && (
+                                            <button
+                                                type="button"
+                                                aria-pressed={selected === '__other'}
+                                                onClick={() => setSelected('__other')}
+                                                className={cn(
+                                                    'igr:rounded-full igr:border igr:border-dashed igr:px-3 igr:py-1 igr:text-xs igr:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring',
+                                                    selected === '__other' ? 'igr:border-primary igr:text-primary' : 'igr:hover:bg-accent',
+                                                )}
+                                            >
+                                                {draft.other_label || t('survey.preview.other')}
+                                            </button>
+                                        )}
+                                    </div>
+                                    {selected === '__other' && <Input className="igr:mt-2" placeholder={t('survey.preview.otherPlaceholder')} aria-label={t('survey.preview.otherPlaceholder')} />}
+                                </>
+                            )}
+                        </div>
+                    </div>
+                </DeviceFrame>
                 {draft.status === 'paused' && <p className="igr:mt-2 igr:text-xs igr:text-muted-foreground">{t('survey.preview.paused')}</p>}
             </CardContent>
         </Card>
@@ -390,6 +419,7 @@ function Breakdown({ survey }: { survey: HdyhauSurvey }) {
                     </Button>
                 ) : null}
             </CardHeader>
+            {rows.length === 0 ? <ExampleBreakdown survey={survey} /> : null}
             {rows.length > 0 ? (
                 <CardContent>
                     <ul className="igr:grid igr:gap-x-8 igr:gap-y-2.5 igr:md:grid-cols-2">
@@ -410,5 +440,40 @@ function Breakdown({ survey }: { survey: HdyhauSurvey }) {
                 </CardContent>
             ) : null}
         </Card>
+    );
+}
+
+/**
+ * Antes de la primera respuesta (0.61.0): cómo se verá el reparto con las opciones de tu encuesta, en barras tenues y
+ * marcado «Ejemplo», para que se entienda qué vas a aprender.
+ */
+function ExampleBreakdown({ survey }: { survey: HdyhauSurvey }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const rows = exampleBreakdown(survey.questions.options);
+    if (rows.length === 0) return null;
+    const max = rows[0]?.share ?? 1;
+    return (
+        <CardContent>
+            <div className="igr:rounded-lg igr:border igr:border-dashed igr:p-4" role="group" aria-label={t('survey.breakdown.exampleLabel')}>
+                <div className="igr:mb-3 igr:flex igr:items-center igr:justify-between igr:gap-2">
+                    <p className="igr:text-xs igr:font-medium igr:text-muted-foreground">{t('survey.breakdown.exampleTitle')}</p>
+                    <span className="igr:rounded-full igr:bg-muted igr:px-2 igr:py-0.5 igr:text-[11px] igr:font-medium igr:text-muted-foreground">{t('survey.breakdown.example')}</span>
+                </div>
+                <ul className="igr:grid igr:gap-x-8 igr:gap-y-2.5 igr:md:grid-cols-2">
+                    {rows.map((r) => (
+                        <li key={r.label}>
+                            <div className="igr:flex igr:items-baseline igr:justify-between igr:gap-3 igr:text-[13px] igr:text-muted-foreground">
+                                <span className="igr:truncate">{r.label}</span>
+                                <span className="igr:shrink-0 igr:text-xs igr:tabular-nums">{formatPercent(r.share, workspace.locale)}</span>
+                            </div>
+                            <div className="igr:mt-1 igr:h-1.5 igr:rounded-full igr:bg-muted" aria-hidden="true">
+                                <div className="igr:h-1.5 igr:rounded-full igr:bg-primary/35" style={{ width: `${(r.share / max) * 100}%` }} />
+                            </div>
+                        </li>
+                    ))}
+                </ul>
+            </div>
+        </CardContent>
     );
 }

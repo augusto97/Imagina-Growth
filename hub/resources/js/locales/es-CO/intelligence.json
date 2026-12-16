@@ -32,7 +32,8 @@
             "budget": "Se alcanzó el tope de gasto en IA de este mes.",
             "provider": "El proveedor de IA no respondió; mostramos el texto sin IA.",
             "refusal": "La IA no quiso responder; mostramos el texto sin IA.",
-            "invalid": "La respuesta de la IA no tenía el formato esperado."
+            "invalid": "La respuesta de la IA no tenía el formato esperado.",
+            "quick": "Respuesta al instante: la cifra, la tabla y el gráfico salen directo de tus datos, sin IA."
         },
         "features": {
             "weekly_analyst": "Informe semanal",
@@ -109,7 +110,7 @@
                 "dashboards": "Ver Tableros"
             },
             "empty": "Haz tu primera pregunta",
-            "emptyHelp": "Ventas, pedidos, ticket, clientes nuevos, visitas y conversión, por fecha, canal, ciudad, dispositivo o medio de pago.",
+            "emptyHelp": "Tus preguntas y respuestas quedan aquí. Pregunta por ventas, pedidos, ticket, clientes nuevos, visitas o conversión, por fecha, canal, ciudad, dispositivo o medio de pago.",
             "failed": "No pudimos responder. Intenta de nuevo.",
             "showTable": "Ver tabla",
             "showChart": "Ver gráfico",
@@ -135,7 +136,9 @@
                     "q3": "¿Desde qué ciudades me visitan más?",
                     "q4": "Visitas por dispositivo en los últimos 90 días"
                 }
-            }
+            },
+            "emptyOff": "Tus preguntas y respuestas quedan aquí. Mientras la IA vuelve, empieza con una respuesta al instante.",
+            "noValue": "Sin dato"
         },
         "reports": {
             "title": "Informes de cada semana",
@@ -144,7 +147,6 @@
             "generated": "Informe listo",
             "failed": "No pudimos completar la acción.",
             "empty": "Todavía no hay informes",
-            "emptyHelp": "El primero se escribe el próximo lunes, o ahora mismo con el botón de abajo.",
             "emptyHelpWait": "El primero se escribe el próximo lunes.",
             "weeks": "Semanas",
             "week": "Semana del {{from}} al {{to}}",
@@ -158,7 +160,43 @@
             "openFlow": "Ver la automatización",
             "checked_one": "{{count}} cifra verificada",
             "checked_other": "{{count}} cifras verificadas",
-            "checkedHelp": "Cada número del texto se comparó con los datos de la semana."
+            "checkedHelp": "Cada número del texto se comparó con los datos de la semana.",
+            "emptyHelpNow": "El primero llega el próximo lunes a las 7:00. Si no quieres esperar, escríbelo ahora con la semana que terminó.",
+            "example": {
+                "label": "Ejemplo de cómo llega el informe de cada semana",
+                "badge": "Ejemplo",
+                "subject": "Tu semana en {{name}}",
+                "when": "Así llega cada lunes a las 7:00",
+                "whatTitle": "Qué pasó",
+                "figures": {
+                    "sales": "Ventas",
+                    "orders": "Pedidos",
+                    "generated": "Generado por la plataforma",
+                    "newCustomers": "Clientes nuevos",
+                    "chats": "Chats",
+                    "leads": "Contactos nuevos",
+                    "appointments": "Citas cumplidas",
+                    "won": "Negocios ganados",
+                    "wonValue": "Valor ganado"
+                },
+                "store": {
+                    "what": "Vendiste más que la semana anterior, sobre todo por los chats: el carrito armado en el chat cerró 9 de cada 10 ventas que empezaron ahí. Bajaron los clientes nuevos porque hubo menos visitas desde Instagram.",
+                    "actions": {
+                        "a": "Escríbeles a los 36 clientes valiosos que están por irse",
+                        "b": "Prende «Recupera el carrito» para los que no terminaron de pagar",
+                        "c": "Revisa las búsquedas que no encuentran nada en tu tienda"
+                    }
+                },
+                "services": {
+                    "what": "Llegaron más contactos que la semana anterior y casi todos por WhatsApp. Se ganaron menos negocios porque 4 personas no llegaron a su cita de valoración.",
+                    "actions": {
+                        "a": "Prende el recordatorio de citas para bajar las inasistencias",
+                        "b": "Llama a los 5 contactos con puntaje alto que no han agendado",
+                        "c": "Responde los chats que llevan más de un día esperando"
+                    }
+                },
+                "vsLastWeek": "frente a la semana anterior"
+            }
         },
         "profile": {
             "title": "Resumen del cliente"
@@ -234,6 +272,12 @@
             "atStake": "{{amount}} en juego",
             "pdfHelp": "El PDF lleva tu marca y llega por correo a los dueños."
         },
-        "more": "Más de tus datos con IA"
+        "more": "Más de tus datos con IA",
+        "quick": {
+            "title": "Respuestas al instante",
+            "help": "Salen directo de tus cifras, sin usar IA.",
+            "instant": "Al instante · sin IA",
+            "running": "Calculando…"
+        }
     }
 }

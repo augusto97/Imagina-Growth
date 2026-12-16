@@ -49,14 +49,21 @@ describe('cuándo estará lista', () => {
             [{ when: 'more_data', need: 300, have: 120 }, 'predictions.ready.moreData'],
             [{ when: 'more_data', need: 500, have: 40, need_months: 12, have_months: 7 }, 'predictions.ready.moreDataMonths'],
         ];
+        const now = new Date('2026-12-01T00:00:00Z');
         for (const [ready, key] of cases) {
-            expect(readinessText(ready)?.key).toBe(key);
+            expect(readinessText(ready, now)?.key).toBe(key);
             expect(has(key)).toBe(true);
         }
         expect(readinessText({ when: 'more_data', need: 300, have: 120 })?.values).toEqual({ need: 300, have: 120, missing: 180 });
         // Sin cifras, mejor el motivo que dejó la corrida; ya lista, nada.
         expect(readinessText({ when: 'more_data' })).toBeNull();
         expect(readinessText(null)).toBeNull();
+    });
+
+    it('una hora que ya pasó no se muestra como «próximo cálculo»: se dice que se puede calcular ya (0.61.0)', () => {
+        const ready: Readiness = { when: 'at', at: '2026-12-10T03:40:00+00:00' };
+        expect(readinessText(ready, new Date('2026-12-16T12:00:00Z'))?.key).toBe('predictions.ready.overdue');
+        expect(has('predictions.ready.overdue')).toBe(true);
     });
 
     it('el aviso de arriba: importando o calculando después de importar', () => {

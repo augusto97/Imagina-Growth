@@ -152,7 +152,32 @@ final class HomeOverview
             'change_pct' => $prev > 0 ? round(($total - $prev) / $prev * 100, 1) : null,
             'breakdown' => $breakdown,
             'parts' => self::moneyParts($parts['parts'], $parts['other_modules'] ?? []),
+            'daily' => $this->moneyDaily($workspace, $from, $to, $prevFrom),
             'low' => $total <= 0 || $month['share_pct'] < self::LOW_SHARE_PCT,
+        ];
+    }
+
+    /**
+     * El dinero generado de cada día del mes hasta hoy y de cada día del mes anterior completo (0.61.0): la gráfica de
+     * «cómo va el mes» de «Tu dinero del mes», con la regla de `MoneyGenerated::series` (la suma de `current` es `total`).
+     *
+     * @return array{current: list<float>, previous: list<float>, days_in_month: int}
+     */
+    private function moneyDaily(Workspace $workspace, CarbonImmutable $from, CarbonImmutable $to, CarbonImmutable $prevFrom): array
+    {
+        $tz = (string) ($workspace->timezone ?: 'America/Bogota');
+        $today = CarbonImmutable::now($tz)->startOfDay()->max($from)->min($to->subDay());
+        $days = fn (CarbonImmutable $start, CarbonImmutable $last): array => array_map(
+            fn (int $i) => $start->addDays($i)->toDateString(),
+            range(0, (int) $start->diffInDays($last)),
+        );
+        $current = MetricQueryRunner::remember($workspace, 'home:money-daily:'.$today->toDateString(), fn () => $this->money->series($workspace, $from, $to, 'day', $tz, $days($from, $today)));
+        $previous = MetricQueryRunner::remember($workspace, 'home:money-daily:'.$prevFrom->toDateString().':month', fn () => $this->money->series($workspace, $prevFrom, $from, 'day', $tz, $days($prevFrom, $from->subDay())));
+
+        return [
+            'current' => array_map(fn (array $row) => (float) $row['total'], $current),
+            'previous' => array_map(fn (array $row) => (float) $row['total'], $previous),
+            'days_in_month' => $from->daysInMonth,
         ];
     }
 

@@ -132,3 +132,17 @@ describe('Inteligencia: textos', () => {
         expect(screen.getByText('Sin IA')).toBeTruthy();
     });
 });
+
+describe('valores de dimensión en las respuestas (0.61.0)', () => {
+    it('el canal y el dispositivo usan su nombre de Analítica; lo vacío es «Sin dato»', async () => {
+        const { dimensionValue } = await import('./logic');
+        expect(dimensionValue('channel', 'unknown')).toEqual({ key: 'analytics.channel.unknown', fallback: 'unknown' });
+        expect(dimensionValue('channel', null)).toEqual({ key: 'analytics.channel.unknown', fallback: '' });
+        expect(dimensionValue('device', 'mobile')).toEqual({ key: 'analytics.device.mobile', fallback: 'mobile' });
+        expect(dimensionValue('city', '')).toEqual({ key: 'intelligence.ask.noValue', fallback: '—' });
+        expect(dimensionValue('city', ' Medellín ')).toEqual({ text: 'Medellín' });
+        expect(dimensionValue('payment_method', 'PSE')).toEqual({ text: 'PSE' });
+        expect(i18n.t('analytics.channel.unknown')).toBe('Sin canal');
+        expect(texts.intelligence.ask.noValue).toBe('Sin dato');
+    });
+});

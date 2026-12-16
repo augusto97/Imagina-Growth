@@ -54,7 +54,7 @@ export function ConversationsSummary({ data, fmt, base, compare }: { data: Conve
     const change = data.change_pct;
 
     return (
-        <Card aria-labelledby="results-chats-title" className="igr:hero-surface">
+        <Card aria-labelledby="results-chats-title">
             <CardContent className="igr:grid igr:gap-6 igr:py-5 igr:lg:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]">
                 <div className="igr:min-w-0 igr:space-y-3">
                     <p id="results-chats-title" className="igr:flex igr:items-center igr:gap-1.5 igr:text-caption igr:font-medium igr:text-muted-foreground">

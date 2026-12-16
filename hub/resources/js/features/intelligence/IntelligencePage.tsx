@@ -13,6 +13,7 @@ import { useChartTheme } from '@/features/analytics/theme';
 import { AskBox } from './AskPage';
 import { type AskAnswer, useAiUsage, useRunSaved, useSavedQueries, useUnsave } from './api';
 import { AnswerResult } from './components';
+import { QuickQuestions } from './QuickQuestions';
 import { budgetShare } from './logic';
 
 /*
@@ -44,7 +45,10 @@ export function IntelligencePage() {
                 </CardHeader>
                 <CardContent>
                     {canUse ? (
-                        <AskBox goToAnswers />
+                        <>
+                            <AskBox goToAnswers />
+                            <QuickQuestions goToAnswers className="igr:mt-5 igr:border-t igr:pt-4" />
+                        </>
                     ) : (
                         <p className="igr:text-support igr:text-muted-foreground">{t('intelligence.ask.noPermission')}</p>
                     )}

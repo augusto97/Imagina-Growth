@@ -1,5 +1,6 @@
 import { Sparkles, Table2 } from 'lucide-react';
 import { useState } from 'react';
+import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -10,7 +11,7 @@ import { StatTile } from '@/features/analytics/components/StatTile';
 import { useFormatters } from '@/features/analytics/format';
 import type { Formatters } from '@/features/analytics/format';
 import type { AiSource, AskColumn, AskResult } from './api';
-import { chartUnit, parseMarkdown } from './logic';
+import { chartUnit, dimensionValue, parseMarkdown } from './logic';
 
 /** «Escrito con IA» o «Plantilla sin IA»: todo texto generado se marca (inteligencia.md §6.1). */
 export function SourceBadge({ source, reason }: { source: AiSource | null | undefined; reason?: string | undefined }) {
@@ -59,10 +60,11 @@ export function Markdown({ body }: { body: string }) {
     );
 }
 
-function cell(fmt: Formatters, column: AskColumn, value: string | number | null | undefined): string {
+function cell(fmt: Formatters, t: TFunction, column: AskColumn, value: string | number | null | undefined): string {
     if (column.kind === 'dimension') {
         if (column.key === 'date' && typeof value === 'string') return fmt.date(value);
-        return value === null || value === undefined || value === '' ? '—' : String(value);
+        const shown = dimensionValue(column.key, value);
+        return 'text' in shown ? shown.text : t(shown.key, { defaultValue: shown.fallback || t('intelligence.ask.noValue') });
     }
     return fmt.byUnit(chartUnit(column.unit), value === null || value === undefined ? null : Number(value));
 }
@@ -78,7 +80,7 @@ export function AnswerResult({ result, granularity = 'day' }: { result: AskResul
 
     return (
         <div className="igr:space-y-3">
-            <div className="igr:grid igr:grid-cols-[repeat(auto-fill,minmax(210px,1fr))] igr:gap-2">
+            <div className="igr:grid igr:grid-cols-[repeat(auto-fill,minmax(250px,1fr))] igr:gap-2">
                 {metrics.map((m) => (
                     <StatTile
                         key={m.key}
@@ -112,7 +114,7 @@ export function AnswerResult({ result, granularity = 'day' }: { result: AskResul
                     </p>
                     <BarList
                         rows={result.rows}
-                        label={(r) => cell(fmt, dims[0] as AskColumn, r[(dims[0] as AskColumn).key])}
+                        label={(r) => cell(fmt, t, dims[0] as AskColumn, r[(dims[0] as AskColumn).key])}
                         value={(r) => Number(r[first.key] ?? 0)}
                         format={(v) => fmt.byUnit(chartUnit(first.unit), v)}
                         max={12}
@@ -144,7 +146,7 @@ export function AnswerResult({ result, granularity = 'day' }: { result: AskResul
                                         <TR key={i}>
                                             {result.columns.map((c) => (
                                                 <TD key={c.key} className={c.kind === 'metric' ? 'igr:text-right igr:tabular-nums' : undefined}>
-                                                    {cell(fmt, c, r[c.key])}
+                                                    {cell(fmt, t, c, r[c.key])}
                                                 </TD>
                                             ))}
                                         </TR>

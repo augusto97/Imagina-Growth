@@ -58,3 +58,17 @@ describe('opciones de la encuesta', () => {
         expect(answerLabel(survey, null)).toBeNull();
     });
 });
+
+describe('reparto de ejemplo antes de la primera respuesta (0.61.0)', () => {
+    it('usa las primeras opciones de la encuesta, de la más a la menos frecuente, y suma 100 %', async () => {
+        const { exampleBreakdown, EXAMPLE_SHARES } = await import('./options');
+        const rows = exampleBreakdown([{ label: 'Instagram' }, { label: ' ' }, { label: 'TikTok' }, { label: 'Google' }, { label: 'Radio' }, { label: 'Amigo' }, { label: 'Otro más' }]);
+        expect(rows.map((r) => r.label)).toEqual(['Instagram', 'TikTok', 'Google', 'Radio', 'Amigo']);
+        expect(rows.map((r) => r.share)).toEqual([...EXAMPLE_SHARES]);
+        expect(EXAMPLE_SHARES.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 10);
+        expect(exampleBreakdown([{ label: 'Solo una' }, { label: 'Dos' }])).toEqual([
+            { label: 'Solo una', share: 0.34 },
+            { label: 'Dos', share: 0.22 },
+        ]);
+    });
+});

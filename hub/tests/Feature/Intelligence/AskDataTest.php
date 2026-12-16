@@ -2,7 +2,9 @@
 
 use App\Analytics\Semantic\MetricQueryRunner;
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\Intelligence\Ai\Features\AskData\AskYourData;
 use App\Domain\Intelligence\Ai\Features\AskData\MetricQueryTool;
+use App\Domain\Intelligence\Ai\Features\AskData\QuickQuestions;
 use App\Domain\Intelligence\Ai\Features\Models\AskDataQuery;
 use App\Domain\Intelligence\Ai\Features\Summaries\ProfileSummary;
 use App\Domain\Intelligence\Ai\Testing\FakeAiGateway;
@@ -120,4 +122,63 @@ it('resume el perfil con agregados, sin correo ni teléfono, y lo guarda hasta q
     $contact->forceFill(['orders_count' => $contact->orders_count + 1])->save();
     FakeAiGateway::install()->reply('Gastó $123.456.789.')->reply('Gastó $123.456.789.');
     $this->actingAs($this->owner)->getJson($url)->assertOk()->assertJsonPath('source', 'fallback');
+});
+
+it('las preguntas rápidas se responden sin IA, con los datos, y quedan en el historial para fijarlas (0.61.0)', function () {
+    $ai = FakeAiGateway::install();
+    $ai->enabled = false;
+    $list = $this->actingAs($this->owner)->getJson("{$this->api}/ai/ask/quick")->assertOk()->json('data');
+    expect(collect($list)->pluck('key')->all())->toContain('sales_30d', 'sales_by_channel', 'chat_sales')
+        ->and($list[0]['question'])->toBe('¿Cuánto vendí en los últimos 30 días, día por día?');
+
+    $input = QuickQuestions::input($this->ws, 'sales_30d');
+    $totals = analystTotals($this, $input);
+    $res = $this->actingAs($this->owner)->postJson("{$this->api}/ai/ask/quick", ['key' => 'sales_30d'])->assertCreated();
+    expect($res->json('status'))->toBe('answered')
+        ->and($res->json('source'))->toBe('fallback')
+        ->and($res->json('question'))->toBe('¿Cuánto vendí en los últimos 30 días, día por día?')
+        ->and($res->json('result.visual'))->toBe('line')
+        ->and($res->json('result.totals.orders'))->toBe($totals['orders'])
+        ->and($res->json('result.compare_totals'))->not->toBeNull()
+        ->and($res->json('answer'))->toContain(Money::format($totals['revenue'], 'COP'))
+        ->and($ai->requests)->toBe([]);
+    $this->actingAs($this->owner)->postJson("{$this->api}/ai/ask/{$res->json('id')}/save", ['as' => 'dashboard'])->assertOk();
+    $this->actingAs($this->owner)->getJson("{$this->api}/ai/saved")->assertOk()->assertJsonCount(1, 'data');
+
+    // Por canal, una barra por canal; una clave que no existe o que no es del negocio no se responde.
+    $this->actingAs($this->owner)->postJson("{$this->api}/ai/ask/quick", ['key' => 'sales_by_channel'])->assertCreated()->assertJsonPath('result.visual', 'bar');
+    $this->actingAs($this->owner)->postJson("{$this->api}/ai/ask/quick", ['key' => 'ganancias'])->assertUnprocessable();
+    $this->actingAs($this->owner)->postJson("{$this->api}/ai/ask/quick", ['key' => 'appointments_30d'])->assertUnprocessable();
+
+    // El visor no pregunta.
+    $viewer = $this->addMember($this->ws, WorkspaceRole::Viewer, true);
+    $this->actingAs($viewer)->postJson("{$this->api}/ai/ask/quick", ['key' => 'sales_30d'])->assertForbidden();
+});
+
+it('las preguntas rápidas solo cuentan los datos de su espacio de trabajo (0.61.0)', function () {
+    FakeAiGateway::install()->enabled = false;
+    $mine = $this->actingAs($this->owner)->postJson("{$this->api}/ai/ask/quick", ['key' => 'sales_30d'])->assertCreated()->json('result.totals');
+    $expected = analystTotals($this, QuickQuestions::input($this->ws, 'sales_30d'));
+    expect($mine['orders'])->toBe($expected['orders'])->and($mine['revenue'])->toEqual($expected['revenue']);
+    // Otra persona en otro espacio de trabajo no ve la pregunta ni su respuesta.
+    $stranger = $this->userWith2fa();
+    $theirs = $this->workspaceFor($stranger, 'Tienda ajena');
+    $this->actingAs($stranger)->getJson("/api/w/{$theirs->publicId()}/ai/ask")->assertOk()->assertJsonCount(0, 'data');
+    $res = $this->actingAs($stranger)->postJson("/api/w/{$theirs->publicId()}/ai/ask/quick", ['key' => 'sales_30d']);
+    expect(in_array($res->status(), [201, 422], true))->toBeTrue();
+    if ($res->status() === 201) {
+        expect($res->json('result.totals.orders'))->toBe(0);
+    }
+});
+
+it('la respuesta sin IA dice el periodo en palabras, no en fechas de sistema (0.61.0)', function () {
+    expect(AskYourData::span('2026-12-01', '2026-12-15'))->toBe('del 1 al 15 de diciembre de 2026')
+        ->and(AskYourData::span('2026-11-16', '2026-12-15'))->toBe('del 16 de noviembre al 15 de diciembre de 2026')
+        ->and(AskYourData::span('2025-12-16', '2026-12-15'))->toBe('del 16 de diciembre de 2025 al 15 de diciembre de 2026')
+        ->and(AskYourData::span('2026-12-03', '2026-12-03'))->toBe('del 3 de diciembre de 2026')
+        ->and(AskYourData::span('', 'mañana'))->toBe('del  al mañana');
+
+    FakeAiGateway::install()->enabled = false;
+    $res = $this->actingAs($this->owner)->postJson("{$this->api}/ai/ask/quick", ['key' => 'sales_30d'])->assertCreated();
+    expect($res->json('answer'))->toStartWith('Esto es lo que encontré del ')->not->toMatch('/\d{4}-\d{2}-\d{2}/');
 });

@@ -5,7 +5,7 @@ import { Select } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { EmptyState, ErrorState } from '@/components/ui/misc';
+import { ErrorState } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
@@ -13,6 +13,7 @@ import { formatDate } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { useAiReport, useAiReports, useGenerateReport, useSendReport } from './api';
 import { Markdown, SourceBadge } from './components';
+import { WeeklyEmpty } from './WeeklyEmpty';
 
 /*
  * Informes del analista semanal (inteligencia.md §6.2): qué pasó, por qué y 3 acciones con su botón. Va dentro de
@@ -31,10 +32,10 @@ export function WeeklyReports() {
         next.set('informe', id);
         setSearch(next, { replace: true });
     };
-    const generateButton = canGenerate ? (
+    const generateButtonAs = (variant: 'default' | 'outline') => (
         <Button
             size="sm"
-            variant="outline"
+            variant={variant}
             loading={generate.isPending}
             onClick={() =>
                 generate.mutate(undefined, {
@@ -49,7 +50,8 @@ export function WeeklyReports() {
             <Sparkles className="igr:size-3.5" aria-hidden />
             {t('intelligence.reports.generate')}
         </Button>
-    ) : null;
+    );
+    const generateButton = canGenerate ? generateButtonAs('outline') : null;
 
     if (reports.isError) {
         return <ErrorState error={reports.error} onRetry={() => void reports.refetch()} />;
@@ -58,7 +60,7 @@ export function WeeklyReports() {
         return <Skeleton className="igr:h-60" />;
     }
     if (reports.data.length === 0) {
-        return <EmptyState illustration="results" title={t('intelligence.reports.empty')} description={t(generateButton ? 'intelligence.reports.emptyHelp' : 'intelligence.reports.emptyHelpWait')} action={generateButton ?? undefined} />;
+        return <WeeklyEmpty canGenerate={canGenerate} action={canGenerate ? generateButtonAs('default') : null} />;
     }
     return (
         <div className="igr:space-y-3">

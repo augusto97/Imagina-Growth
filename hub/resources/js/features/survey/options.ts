@@ -104,3 +104,15 @@ export function breakdown(byAnswer: Readonly<Record<string, number>>, total: num
         .map(([answer, count]) => ({ answer, count, share: total > 0 ? count / total : 0 }))
         .sort((a, b) => b.count - a.count || a.answer.localeCompare(b.answer));
 }
+
+/** Reparto del ejemplo (0.61.0): se ve antes de la primera respuesta, siempre marcado «Ejemplo». Suma 100 %. */
+export const EXAMPLE_SHARES = [0.34, 0.22, 0.18, 0.14, 0.12] as const;
+
+/**
+ * Cómo se verán las respuestas antes de que llegue la primera: las primeras opciones de tu encuesta con un reparto de
+ * ejemplo, de la más a la menos frecuente. Las etiquetas vacías no entran.
+ */
+export function exampleBreakdown(options: readonly { label: string }[]): { label: string; share: number }[] {
+    const labels = options.map((o) => o.label.trim()).filter((l) => l !== '');
+    return labels.slice(0, EXAMPLE_SHARES.length).map((label, i) => ({ label, share: EXAMPLE_SHARES[i] ?? 0 }));
+}

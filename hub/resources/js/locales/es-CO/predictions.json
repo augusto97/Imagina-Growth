@@ -18,7 +18,9 @@
             "soon": "Comprarían en 30 días",
             "soonHelp": "Clientes cuya próxima compra esperada cae en los próximos 30 días.",
             "covered": "Clientes con predicción",
-            "coveredHint": "{{with}} de {{total}} clientes"
+            "coveredHint": "{{with}} de {{total}} clientes",
+            "clvPending": "Se calcula con la próxima corrida.",
+            "clvNeedsService": "Falta el servicio completo."
         },
         "models": {
             "edno": {
@@ -128,7 +130,10 @@
             "overdue": "Ya se pasaron (hasta 180 días)",
             "next_7": "Próximos 7 días",
             "next_30": "De 8 a 30 días",
-            "later": "Después"
+            "later": "Después",
+            "summary_one": "{{formatted}} cliente compraría en los próximos 30 días: recuérdale a tiempo.",
+            "summary_other": "{{formatted}} clientes comprarían en los próximos 30 días: recuérdales a tiempo.",
+            "summaryNone": "Cuándo esperamos la próxima compra de cada cliente, según su ritmo."
         },
         "presets": {
             "title": "Úsalas con un clic",
@@ -157,7 +162,14 @@
         "services": {
             "title": "Las predicciones salen de las compras",
             "description": "Como tu negocio no vende por una tienda en línea, aquí no hay compras que predecir. Para saber a quién atender primero, usa el puntaje de cada contacto en Leads.",
-            "action": "Ver tus contactos"
+            "action": "Ver tus leads",
+            "exampleTitle": "A quién atender primero",
+            "score": "{{score}} pts",
+            "sample": {
+                "a": "Pidió precio dos veces y abrió la cotización",
+                "b": "Llegó por un anuncio y respondió en minutos",
+                "c": "Agendó una valoración y no confirmó"
+            }
         },
         "needsServiceHelp": "Necesita el servicio de predicciones completo (Plataforma → Instalación).",
         "ready": {
@@ -165,7 +177,8 @@
             "soon": "Ya terminó la importación: se está calculando y aparece en unos minutos.",
             "moreData": "Aparece cuando tengas {{need}} clientes con 2 o más compras; hoy tienes {{have}} (faltan {{missing}}). Lo revisamos cada noche.",
             "moreDataMonths": "Aparece cuando tengas {{need}} clientes con compras y {{needMonths}} meses de historia; hoy tienes {{have}} y {{haveMonths}} meses. Lo revisamos cada domingo.",
-            "at": "Próximo cálculo: {{date}}."
+            "at": "Próximo cálculo: {{date}}",
+            "overdue": "El cálculo de esta noche todavía no corre: puedes calcularlas ya."
         },
         "pending": {
             "importingTitle": "Estamos importando la historia de tu tienda",
@@ -180,6 +193,36 @@
             "on": "«{{name}}» ya la usa",
             "activated": "Se prendió «{{name}}»",
             "failed": "Le falta algo a «{{name}}» para prenderse"
-        }
+        },
+        "nothingYet": {
+            "title": "Todavía no calculamos tus predicciones",
+            "body_one": "Con las compras de tu cliente calculamos quién va a volver, quién está por irse y cuánto te dejará.",
+            "body_other": "Con las compras de tus {{formatted}} clientes calculamos quién va a volver, quién está por irse y cuánto te dejará cada uno.",
+            "bodyNoCustomers": "Aparecen cuando tu tienda tenga clientes con compras pagadas. Conecta tu tienda o espera a que termine la importación.",
+            "who": "Quién está por volver a comprar, para recordarle a tiempo y sin descuento.",
+            "risk": "Quién está por irse, con lo que te ha comprado, para escribirle antes.",
+            "value": "Cuánto esperamos que te compre cada cliente en los próximos 12 meses.",
+            "run": "Calcular ahora",
+            "runHelp": "Tarda unos minutos; esta pantalla se pone al día sola.",
+            "exampleTitle": "Así se verá",
+            "exampleLabel": "Ejemplo de cómo se verán tus predicciones",
+            "example": "Ejemplo"
+        },
+        "atRisk": {
+            "title": "Clientes valiosos en riesgo de irse",
+            "summary_one": "{{formatted}} cliente con riesgo alto de no volver; te compró {{revenue}}. Los de más valor primero.",
+            "summary_other": "{{formatted}} clientes con riesgo alto de no volver; te compraron {{revenue}} en total. Los de más valor primero.",
+            "none": "Ningún cliente tiene hoy riesgo alto de irse.",
+            "empty": "Cuando un cliente que te compraba deje de hacerlo, aparece aquí.",
+            "hidden": "Cliente (tu rol no ve nombres)",
+            "orders_one": "{{formatted}} pedido",
+            "orders_other": "{{formatted}} pedidos",
+            "lastOrder_one": "última compra hace {{count}} día",
+            "lastOrder_other": "última compra hace {{count}} días",
+            "alive": "{{pct}} sigue activo",
+            "aliveHelp": "La probabilidad de que siga comprando, según su ritmo y el de quienes compran lo mismo.",
+            "all": "Ver tus clientes"
+        },
+        "descriptionServices": "Para un negocio de servicios, a quién atender primero según lo que hace cada contacto."
     }
 }

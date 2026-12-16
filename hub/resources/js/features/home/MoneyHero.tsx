@@ -9,6 +9,7 @@ import { cn } from '@/lib/cn';
 import { formatEstimate, formatMoney, formatPercent } from '@/lib/format';
 import { heroMode, moneyPartRows, moneyTrend } from './api';
 import { Figure } from './Figure';
+import { MonthPace } from './MonthPace';
 import { stretchLabel } from './greeting';
 import type { Home } from './types';
 
@@ -141,6 +142,7 @@ export function MoneyHero({ home, base }: { home: Home; base: string }) {
                 <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2">
                     <Trend home={home} />
                 </div>
+                <MonthPace daily={home.money.daily} monthStart={home.period.from} currency={currency} />
                 <div className="igr:mt-5 igr:@2xl:hidden">
                     <Parts home={home} />
                 </div>

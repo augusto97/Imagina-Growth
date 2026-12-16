@@ -44,7 +44,10 @@
             "showQuestion": "Ver pregunta",
             "other": "Otro",
             "otherPlaceholder": "Cuéntanos cómo nos conociste",
-            "paused": "La encuesta está pausada: no se muestra en el sitio."
+            "paused": "La encuesta está pausada: no se muestra en el sitio.",
+            "frame": "Vista previa de la encuesta en la página de gracias, en un celular",
+            "thanksPage": "¡Gracias por tu compra!",
+            "order": "Pedido #1043 · Recibido"
         },
         "breakdown": {
             "title": "Respuestas",
@@ -54,12 +57,16 @@
             "emptyHelp": "Llegan cuando tus clientes compran y responden en la página de gracias. Revisa abajo que la encuesta esté activa.",
             "top": "«{{answer}}» es la respuesta más común ({{share}})",
             "help": "Lo que dicen tus clientes después de comprar. Compáralo con lo que mide tu web para ver lo que la atribución digital no ve.",
-            "compare": "Comparar con lo que mide tu web"
+            "compare": "Comparar con lo que mide tu web",
+            "exampleTitle": "Así verás lo que responden tus clientes",
+            "example": "Ejemplo",
+            "exampleLabel": "Ejemplo de cómo se verán las respuestas"
         },
         "save": "Guardar la encuesta",
         "services": {
             "title": "Esta encuesta es para tiendas en línea",
-            "description": "Se muestra en la página de gracias después de una compra en WooCommerce. Para saber cómo te conocen tus contactos, mira de dónde llegan en Resultados → Resumen."
+            "description": "Se muestra en la página de gracias después de una compra en WooCommerce. Para saber cómo te conocen tus contactos, mira de dónde llegan en Resultados.",
+            "action": "Ver de dónde llegan tus contactos"
         }
     }
 }

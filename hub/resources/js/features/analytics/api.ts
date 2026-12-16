@@ -3,6 +3,7 @@ import { wsPath } from '@/api/queries';
 import { api } from '@/lib/api';
 import type { CostFields, CostMeta } from './cost';
 import type { ConversationResults } from './summary/conversations';
+import type { GeneratedPoint } from './summary/money';
 import type { TrendMarker } from './trend';
 
 /* Tipos y consultas de Analítica (M05). Rutas en hub/routes/api/analytics.php. */
@@ -341,6 +342,13 @@ export interface SummaryData {
         previous: { total: number; orders: number; share_pct: number } | null;
         change_pct: number | null;
     };
+    /**
+     * Lo generado por día, semana o mes, por capa (0.61.0, `MoneyGenerated::series`): suma lo mismo que `generated.total`.
+     * Opcional para las respuestas guardadas en caché antes de la 0.61.0.
+     */
+    generated_series?: GeneratedPoint[];
+    /** Lo generado en el periodo de comparación, alineado por posición; null sin comparación. */
+    generated_previous?: { date: string; total: number }[] | null;
     by_strategy: SummaryStrategyRow[];
     by_channel: { channel: GeneratedChannel; revenue: number; orders: number; previous: number | null }[];
     insights: OverviewInsight[];

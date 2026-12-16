@@ -1,25 +1,45 @@
-import { ArrowRight, ArrowUpRight, BarChart3, CalendarCheck, FileChartColumn, Lightbulb, Rocket, TrendingUp } from 'lucide-react';
+import {
+    ArrowRight,
+    ArrowUpRight,
+    BarChart3,
+    CheckCircle2,
+    ClipboardList,
+    FileChartColumn,
+    Filter,
+    Lightbulb,
+    MapPin,
+    MessageCircleQuestion,
+    MessagesSquare,
+    Package,
+    PiggyBank,
+    Search,
+    Share2,
+    TicketPercent,
+    TrendingUp,
+    Users,
+    type LucideIcon,
+} from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { HeroCard } from '@/components/ui/hero-card';
+import { IconTile, type IconTone } from '@/components/ui/icon-tile';
 import { EmptyState, ErrorState, PageHeader } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
 import { lockResolution } from '@/components/layout/LockedPage';
 import { navContext, SECTIONS, sectionLock, sectionName, sectionPurpose } from '@/components/layout/nav';
 import { useIntentPrefetch } from '@/app/prefetch';
 import { DetailSheet } from '@/features/home/DetailSheet';
-import { DetailOpenerProvider, Figure } from '@/features/home/Figure';
+import { DetailOpenerProvider } from '@/features/home/Figure';
 import type { DetailMetric } from '@/features/home/types';
 import { SeverityBadge } from '@/features/insights/severity';
 import { useServicesResults } from '@/features/services/api';
 import type { ServicesResults } from '@/features/services/types';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
-import { useSummary, type DashboardSlug, type SummaryData } from '../api';
+import { useSummary, type DashboardSlug, type PeriodInfo, type SummaryData } from '../api';
 import { dashboardHref } from '../paths';
 import { BarList, TrendChart } from '../components/charts';
 import { DataTable, type Column } from '../components/DataTable';
@@ -33,6 +53,8 @@ import { resultsAudience, visibleDashboards } from '../results';
 import { previousValues } from '../trend';
 import { useConclusion, useLabels } from '../dashboards/shared';
 import { ConversationsSummary } from './ConversationsSummary';
+import { GeneratedHero, SeeStrategiesButton, StartStrategyButton } from './GeneratedHero';
+import { ServicesTiles } from './ServicesTiles';
 import { leadSourceName, servicesDrop, servicesNarrative, storeNarrative } from './narrative';
 
 /*
@@ -70,6 +92,9 @@ export function ResultsSummaryPage() {
         return <EmptyState illustration="locked" title={t('analytics.forbidden')} />;
     }
     const purpose = audience.store ? sectionPurpose(t, 'results', workspace.vertical) : t('analytics.summary.servicesPurpose');
+    // Las ventas desde los chats van justo después de lo que generó la plataforma (0.61.0): la cifra grande es una sola.
+    const conversations = summary.data?.data.conversations ?? null;
+    const chats = conversations ? <ConversationsSummary data={conversations} fmt={fmt} base={base} compare={params.compare} /> : null;
     const header = <PageHeader title={sectionName(t, 'results', workspace.vertical)} description={purpose} icon={TrendingUp} tone="emerald" />;
     if (lock !== null) {
         const fix = lockResolution(lock);
@@ -125,10 +150,21 @@ export function ResultsSummaryPage() {
             ) : (
                 <div className={cn('igr:space-y-6 igr:transition-opacity', summary.isFetching && summary.isPlaceholderData && 'igr:opacity-60')} aria-busy={summary.isFetching}>
                     <DetailOpenerProvider value={opener}>
-                        {summary.data.data.conversations ? <ConversationsSummary data={summary.data.data.conversations} fmt={fmt} base={base} compare={params.compare} /> : null}
-                        {audience.store || !showServices ? <StoreSummary data={summary.data.data} granularity={summary.data.period.granularity} fmt={fmt} base={base} compare={params.compare} /> : null}
+                        {audience.store || !showServices ? (
+                            <StoreSummary data={summary.data.data} period={summary.data.period} fmt={fmt} base={base} compare={params.compare} chats={chats} />
+                        ) : null}
+                        {showServices && services.data ? (
+                            <ServicesSummary
+                                results={services.data}
+                                summary={summary.data.data}
+                                period={summary.data.period}
+                                fmt={fmt}
+                                base={base}
+                                standalone={!audience.store}
+                                chats={audience.store ? null : chats}
+                            />
+                        ) : null}
                     </DetailOpenerProvider>
-                    {showServices && services.data ? <ServicesSummary results={services.data} fmt={fmt} base={base} standalone={!audience.store} /> : null}
                     {services.isError && showServices ? <ErrorState error={services.error} onRetry={() => void services.refetch()} /> : null}
                     <Recommendations data={summary.data.data} fmt={fmt} base={base} />
                     <ExploreDashboards dashboards={dashboards} base={base} search={search} />
@@ -214,11 +250,12 @@ function BarRow({ name, value, ratio, detail, change, to }: { name: ReactNode; v
     );
 }
 
-function StoreSummary({ data, granularity, fmt, base, compare }: { data: SummaryData; granularity: 'day' | 'week' | 'month'; fmt: Formatters; base: string; compare: string }) {
+function StoreSummary({ data, period, fmt, base, compare, chats }: { data: SummaryData; period: PeriodInfo; fmt: Formatters; base: string; compare: string; chats: ReactNode }) {
     const { t } = useTranslation();
     const labels = useLabels();
     const conclude = useConclusion();
     const canManage = useCan('manageMarketing');
+    const granularity = period.granularity;
     const channelName = (c: string) => t(`analytics.summary.channels.${c}`);
     const g = data.generated;
     const totals = data.sales.totals;
@@ -234,6 +271,7 @@ function StoreSummary({ data, granularity, fmt, base, compare }: { data: Summary
     const beforeRevenue = before ? previousValues(data.series.length, before, 'revenue') : null;
     const position = new Map(data.series.map((r, i) => [r.date, i]));
     const previousLabel = t(`analytics.chart.previous.${compare}`);
+    const generatedBy = new Map((data.generated_series ?? []).map((r) => [r.date, r.total]));
     const drop = biggestDrop(
         data.series.map((r) => ({ date: r.date, value: r.revenue })),
         beforeRevenue,
@@ -259,61 +297,38 @@ function StoreSummary({ data, granularity, fmt, base, compare }: { data: Summary
               ]
             : []),
         { key: 'orders', label: labels.metric('orders'), align: 'right', render: (r) => fmt.number(r.orders), value: (r) => r.orders },
+        ...(generatedBy.size > 0
+            ? [
+                  {
+                      key: 'generated',
+                      label: t('analytics.summary.money.column'),
+                      align: 'right' as const,
+                      render: (r: Row) => fmt.money(generatedBy.get(r.date) ?? 0),
+                      value: (r: Row) => generatedBy.get(r.date) ?? 0,
+                  },
+              ]
+            : []),
     ];
 
     return (
         <>
-            <HeroCard
-                icon={TrendingUp}
+            <GeneratedHero
+                total={g.total}
+                orders={g.orders}
+                sharePct={g.store_total > 0 ? g.share_pct : null}
+                previousTotal={mode !== null ? (g.previous?.total ?? null) : null}
+                series={data.generated_series}
+                previousSeries={mode !== null ? data.generated_previous : null}
+                period={period}
+                granularity={granularity}
+                fmt={fmt}
                 eyebrow={t('analytics.summary.heroEyebrow')}
-                value={
-                    g.total > 0 ? (
-                        <Figure metric="generated" period="range" label={t('home.detail.open.results_generated')}>
-                            {fmt.money(g.total)}
-                        </Figure>
-                    ) : (
-                        fmt.money(g.total)
-                    )
-                }
-                description={<Sentences items={storeNarrative(data, fmt, channelName)} />}
-                actions={
-                    g.total <= 0 ? (
-                        canManage ? (
-                            <Button asChild variant="brand">
-                                <Link to={`${base}/estrategias`}>
-                                    <Rocket aria-hidden />
-                                    {t('analytics.summary.startStrategy')}
-                                </Link>
-                            </Button>
-                        ) : null
-                    ) : (
-                        <Button asChild variant="outline">
-                            <Link to={`${base}/estrategias`}>
-                                {t('analytics.summary.seeStrategies')}
-                                <ArrowRight aria-hidden />
-                            </Link>
-                        </Button>
-                    )
-                }
-                aside={
-                    <dl className="igr:grid igr:w-56 igr:gap-3 igr:text-right">
-                        <div>
-                            <dt className="igr:text-caption igr:text-muted-foreground">{t('analytics.summary.share')}</dt>
-                            <dd className="igr:text-section igr:font-semibold igr:tabular-nums">{fmt.percent(g.share_pct / 100, 1)}</dd>
-                        </div>
-                        <div>
-                            <dt className="igr:text-caption igr:text-muted-foreground">{t('analytics.summary.salesHelped')}</dt>
-                            <dd className="igr:text-section igr:font-semibold igr:tabular-nums">{fmt.number(g.orders)}</dd>
-                        </div>
-                        {g.previous ? (
-                            <div>
-                                <dt className="igr:text-caption igr:text-muted-foreground">{t(`analytics.summary.before.${compare}`)}</dt>
-                                <dd className="igr:text-section igr:font-semibold igr:tabular-nums">{fmt.money(g.previous.total)}</dd>
-                            </div>
-                        ) : null}
-                    </dl>
-                }
+                narrative={<Sentences items={storeNarrative(data, fmt, channelName)} />}
+                actions={<SeeStrategiesButton base={base} />}
+                emptyAction={canManage ? <StartStrategyButton base={base} /> : null}
             />
+
+            {chats}
 
             <TileGrid>
                 <StatTile
@@ -431,72 +446,30 @@ function StoreSummary({ data, granularity, fmt, base, compare }: { data: Summary
     );
 }
 
-/** Los indicadores de servicios con la unidad de cada uno (minutos, porcentaje y dinero). */
-function ServicesTiles({ results, fmt }: { results: ServicesResults; fmt: Formatters }) {
-    const { t } = useTranslation();
-    const k = results.kpis;
-    const tile = (key: keyof ServicesResults['kpis']): ReactNode => {
-        const kpi = k[key];
-        const unit = results.units[key];
-        const value = kpi.value ?? null;
-        const previous = kpi.previous ?? null;
-        const label = t(`analytics.summary.services.kpi.${key}`);
-        const help = t(`analytics.summary.services.kpiHelp.${key}`);
-        if (unit === 'minutes') {
-            return (
-                <StatTile
-                    key={key}
-                    label={label}
-                    unit="count"
-                    value={value}
-                    previous={previous}
-                    compareMode={previous !== null ? 'previous' : null}
-                    better="down"
-                    fmt={fmt}
-                    help={help}
-                    display={value === null ? '—' : t('analytics.summary.services.minutes', { count: Math.round(value), formatted: fmt.number(Math.round(value)) })}
-                />
-            );
-        }
-        if (unit === 'percent') {
-            return (
-                <StatTile
-                    key={key}
-                    label={label}
-                    unit="ratio"
-                    value={value === null ? null : value / 100}
-                    previous={previous === null ? null : previous / 100}
-                    compareMode={previous !== null ? 'previous' : null}
-                    fmt={fmt}
-                    help={help}
-                    display={value === null ? '—' : fmt.percent(value / 100, 1)}
-                />
-            );
-        }
-        return (
-            <StatTile
-                key={key}
-                label={label}
-                unit={unit === 'money' ? 'money' : 'count'}
-                value={value}
-                previous={previous}
-                compareMode={previous !== null ? 'previous' : null}
-                fmt={fmt}
-                help={help}
-            />
-        );
-    };
-    return (
-        <TileGrid className="igr:lg:grid-cols-3">
-            {(['leads', 'first_response_minutes', 'appointments_booked', 'appointments_attended', 'close_rate', 'won_value'] as const).map((key) => tile(key))}
-        </TileGrid>
-    );
-}
-
-function ServicesSummary({ results, fmt, base, standalone }: { results: ServicesResults; fmt: Formatters; base: string; standalone: boolean }) {
+function ServicesSummary({
+    results,
+    summary,
+    period,
+    fmt,
+    base,
+    standalone,
+    chats,
+}: {
+    results: ServicesResults;
+    summary: SummaryData;
+    period: PeriodInfo;
+    fmt: Formatters;
+    base: string;
+    standalone: boolean;
+    chats: ReactNode;
+}) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const platform = Number(results.attribution.platform_value);
+    const wonValue = Number(results.won.value);
+    // La gráfica va con la serie del dinero generado solo si suma lo mismo que la cifra de arriba (la misma regla).
+    const seriesTotal = (summary.generated_series ?? []).reduce((acc, r) => acc + r.total, 0);
+    const chartMatches = Math.abs(seriesTotal - platform) < 1;
     const groups = results.attribution.groups.filter((g) => g.count > 0).sort((a, b) => Number(b.value) - Number(a.value));
     const maxGroup = Number(groups[0]?.value ?? 0);
     const stages = results.leads.funnel.stages.filter((s) => s.kind !== 'lost');
@@ -520,32 +493,36 @@ function ServicesSummary({ results, fmt, base, standalone }: { results: Services
     return (
         <>
             {standalone ? (
-                <HeroCard
-                    icon={CalendarCheck}
-                    eyebrow={t('analytics.summary.services.heroEyebrow')}
-                    value={fmt.money(platform)}
-                    description={<Sentences items={servicesNarrative(results, fmt)} context={workspace.vertical} />}
-                    aside={
-                        <dl className="igr:grid igr:w-56 igr:gap-3 igr:text-right">
-                            <div>
-                                <dt className="igr:text-caption igr:text-muted-foreground">{t('analytics.summary.services.wonTotal')}</dt>
-                                <dd className="igr:text-section igr:font-semibold igr:tabular-nums">{fmt.money(Number(results.won.value))}</dd>
-                            </div>
-                            <div>
-                                <dt className="igr:text-caption igr:text-muted-foreground">{t('analytics.summary.services.wonCount', { context: workspace.vertical ?? undefined })}</dt>
-                                <dd className="igr:text-section igr:font-semibold igr:tabular-nums">{fmt.number(results.won.count)}</dd>
-                            </div>
-                        </dl>
-                    }
-                    actions={
-                        <Button asChild variant="outline">
-                            <Link to={`${base}/leads`}>
-                                {t('analytics.summary.services.openLeads')}
-                                <ArrowRight aria-hidden />
-                            </Link>
-                        </Button>
-                    }
-                />
+                <>
+                    <GeneratedHero
+                        total={platform}
+                        orders={results.won.count}
+                        sharePct={wonValue > 0 ? (platform / wonValue) * 100 : null}
+                        previousTotal={chartMatches ? (summary.generated.previous?.total ?? null) : null}
+                        series={chartMatches ? summary.generated_series : null}
+                        previousSeries={chartMatches ? summary.generated_previous : null}
+                        period={period}
+                        granularity={period.granularity}
+                        fmt={fmt}
+                        layers={false}
+                        eyebrow={t('analytics.summary.services.heroEyebrow')}
+                        narrative={<Sentences items={servicesNarrative(results, fmt)} context={workspace.vertical} />}
+                        facts={[
+                            { value: fmt.money(wonValue), label: t('analytics.summary.services.wonTotal') },
+                            { value: fmt.number(results.won.count), label: t('analytics.summary.services.wonCount', { context: workspace.vertical ?? undefined }) },
+                            ...(wonValue > 0 ? [{ value: fmt.percent(platform / wonValue, 0), label: t('analytics.summary.services.platformShare') }] : []),
+                        ]}
+                        actions={
+                            <Button asChild variant="outline" className="igr:bg-card/80">
+                                <Link to={`${base}/leads`}>
+                                    {t('analytics.summary.services.openLeads')}
+                                    <ArrowRight aria-hidden />
+                                </Link>
+                            </Button>
+                        }
+                    />
+                    {chats}
+                </>
             ) : (
                 <h2 className="igr:text-section igr:font-semibold">{t('analytics.summary.services.sectionTitle')}</h2>
             )}
@@ -695,18 +672,23 @@ function ServicesSummary({ results, fmt, base, standalone }: { results: Services
     );
 }
 
-/** Las 3 recomendaciones abiertas con más dinero en juego, para pasar de ver a hacer. */
+/**
+ * Las 3 recomendaciones abiertas con más dinero en juego, para pasar de ver a hacer (0.61.0): tarjetas lado a lado con
+ * lo que está en juego grande y el enlace a qué hacer, en vez de una lista de renglones.
+ */
 function Recommendations({ data, fmt, base }: { data: SummaryData; fmt: Formatters; base: string }) {
     const { t } = useTranslation();
+    const intent = useIntentPrefetch();
+    const items = [...data.insights].sort((a, b) => Number(b.impact ?? 0) - Number(a.impact ?? 0));
     return (
-        <Card>
-            <CardHeader className="igr:flex igr:flex-row igr:flex-wrap igr:items-start igr:justify-between igr:gap-2 igr:space-y-0">
-                <div className="igr:min-w-0 igr:flex-1 igr:basis-56">
-                    <CardTitle className="igr:flex igr:items-center igr:gap-1.5">
+        <section aria-labelledby="results-recommendations">
+            <div className="igr:mb-3 igr:flex igr:flex-wrap igr:items-end igr:justify-between igr:gap-2">
+                <div className="igr:min-w-0">
+                    <h2 id="results-recommendations" className="igr:flex igr:items-center igr:gap-1.5 igr:text-section igr:font-semibold">
                         <Lightbulb className="igr:size-4 igr:text-warning" aria-hidden />
                         {t('analytics.summary.recommendations')}
-                    </CardTitle>
-                    <CardDescription>{t('analytics.summary.recommendationsHelp')}</CardDescription>
+                    </h2>
+                    <p className="igr:text-support igr:text-muted-foreground">{t('analytics.summary.recommendationsHelp')}</p>
                 </div>
                 <Button asChild variant="ghost" size="sm">
                     <Link to={`${base}/hallazgos`}>
@@ -714,29 +696,61 @@ function Recommendations({ data, fmt, base }: { data: SummaryData; fmt: Formatte
                         <ArrowRight aria-hidden />
                     </Link>
                 </Button>
-            </CardHeader>
-            <CardContent>
-                {data.insights.length === 0 ? (
-                    <p className="igr:py-2 igr:text-support igr:text-muted-foreground">{t('analytics.summary.noRecommendations')}</p>
-                ) : (
-                    <ul className="igr:divide-y">
-                        {data.insights.map((i) => (
-                            <li key={i.id}>
-                                <Link to={`${base}/hallazgos/${i.id}`} className="igr:flex igr:flex-wrap igr:items-start igr:gap-x-3 igr:gap-y-1 igr:py-3 igr:outline-none igr:hover:text-primary igr:focus-visible:underline">
+            </div>
+            {items.length === 0 ? (
+                <p className="igr:flex igr:items-center igr:gap-2 igr:rounded-xl igr:border igr:border-dashed igr:bg-card igr:px-4 igr:py-3 igr:text-support igr:text-muted-foreground">
+                    <CheckCircle2 className="igr:size-4 igr:text-success" aria-hidden />
+                    {t('analytics.summary.noRecommendations')}
+                </p>
+            ) : (
+                <ul className="igr:grid igr:gap-3 igr:md:grid-cols-3">
+                    {items.slice(0, 3).map((i) => {
+                        const to = `${base}/hallazgos/${i.id}`;
+                        const impact = i.impact !== null && Number(i.impact) > 0 ? Number(i.impact) : null;
+                        return (
+                            <li key={i.id} className="igr:min-w-0">
+                                <Link
+                                    to={to}
+                                    {...intent(to)}
+                                    className="igr:group igr:flex igr:h-full igr:flex-col igr:items-start igr:gap-2 igr:rounded-xl igr:border igr:bg-card igr:p-4 igr:shadow-xs igr:transition-[box-shadow,border-color] igr:outline-none igr:hover:border-primary/25 igr:hover:shadow-md igr:focus-visible:ring-2 igr:focus-visible:ring-ring"
+                                >
                                     <SeverityBadge severity={i.severity} />
-                                    <span className="igr:min-w-0 igr:flex-1 igr:basis-48 igr:text-[13px]">{i.title}</span>
-                                    {i.impact !== null && Number(i.impact) > 0 ? (
-                                        <span className="igr:shrink-0 igr:text-caption igr:text-muted-foreground igr:tabular-nums">{t('analytics.summary.atStake', { amount: t('common.about', { amount: fmt.estimate(i.impact) }) })}</span>
+                                    {impact !== null ? (
+                                        <p className="igr:flex igr:items-baseline igr:gap-1.5">
+                                            <span className="igr:text-figure igr:font-semibold igr:tabular-nums">{t('common.about', { amount: fmt.estimate(impact) })}</span>
+                                            <span className="igr:text-caption igr:text-muted-foreground">{t('analytics.summary.atStakeLabel')}</span>
+                                        </p>
                                     ) : null}
+                                    <p className="igr:line-clamp-3 igr:text-[13px] igr:leading-5 igr:text-foreground">{i.title}</p>
+                                    <span className="igr:mt-auto igr:inline-flex igr:items-center igr:gap-1 igr:text-support igr:font-medium igr:text-primary">
+                                        {t('analytics.summary.whatToDo')}
+                                        <ArrowRight className="igr:size-3.5 igr:transition-transform igr:group-hover:translate-x-0.5" aria-hidden />
+                                    </span>
                                 </Link>
                             </li>
-                        ))}
-                    </ul>
-                )}
-            </CardContent>
-        </Card>
+                        );
+                    })}
+                </ul>
+            )}
+        </section>
     );
 }
+
+/** El ícono y el tono de cada tablero en «Mira el detalle» (decorativos: el nombre va al lado). */
+const DASHBOARD_ICON: Record<DashboardSlug, [LucideIcon, IconTone]> = {
+    overview: [BarChart3, 'indigo'],
+    funnel: [Filter, 'violet'],
+    channels: [Share2, 'sky'],
+    customers: [Users, 'emerald'],
+    products: [Package, 'amber'],
+    searches: [Search, 'slate'],
+    geography: [MapPin, 'rose'],
+    coupons: [TicketPercent, 'orange'],
+    messaging: [MessagesSquare, 'teal'],
+    profitability: [PiggyBank, 'emerald'],
+    services: [ClipboardList, 'violet'],
+    hdyhau: [MessageCircleQuestion, 'sky'],
+};
 
 /** Los tableros que aplican al negocio, con su para qué, para seguir mirando el detalle. */
 function ExploreDashboards({ dashboards, base, search }: { dashboards: DashboardSlug[]; base: string; search: string }) {
@@ -757,8 +771,9 @@ function ExploreDashboards({ dashboards, base, search }: { dashboards: Dashboard
                             {...intent(to)}
                             className="igr:group igr:flex igr:min-w-0 igr:flex-col igr:rounded-xl igr:border igr:bg-card igr:p-4 igr:shadow-xs igr:transition-[box-shadow,border-color] igr:outline-none igr:hover:border-primary/25 igr:hover:shadow-md igr:focus-visible:ring-2 igr:focus-visible:ring-ring"
                         >
-                            <span className="igr:flex igr:items-center igr:justify-between igr:gap-2 igr:text-[14px] igr:font-semibold">
-                                {t(`analytics.dashboards.${d}`)}
+                            <span className="igr:flex igr:items-center igr:gap-2.5 igr:text-[14px] igr:font-semibold">
+                                <IconTile icon={DASHBOARD_ICON[d][0]} tone={DASHBOARD_ICON[d][1]} size="sm" />
+                                <span className="igr:min-w-0 igr:flex-1 igr:truncate">{t(`analytics.dashboards.${d}`)}</span>
                                 <ArrowUpRight className="igr:size-4 igr:text-muted-foreground igr:opacity-0 igr:transition-opacity igr:group-hover:opacity-100" aria-hidden />
                             </span>
                             <span className="igr:mt-1 igr:hidden igr:text-support igr:text-muted-foreground igr:sm:block">{t(`analytics.descriptions.${d}`)}</span>

@@ -197,6 +197,49 @@ it('«Tu dinero del mes» del Inicio es lo de Resultados con «Este mes» y lo d
         ->and($detail('conversation_sales'))->toEqual($summary['conversations']['total']);
 });
 
+it('la gráfica del dinero generado suma lo mismo que la cifra, por día y por capa, en Resultados y en el Inicio (0.61.0)', function () {
+    crWorld($this);
+    $ana = crChat($this, 'Ana');
+    crMessage($this, $ana, 'in');
+    $teamMsg = crMessage($this, $ana, 'out');
+    $this->inWs(fn () => ConversationEvent::record($this->ws->id, $ana, 'message', (string) $this->owner->id, ['message' => 'msg_'.$teamMsg, 'type' => 'text']));
+    crOrder($this, 30000, ['attributed_message_id' => $teamMsg]);                                                       // el chat, hoy (20 nov)
+    crOrder($this, 200000, ['attributed_flow_id' => strtoupper((string) Str::ulid()), 'paid_at' => now()->subDays(2)]); // 18 nov
+    crOrder($this, 50000, ['attributed_campaign_id' => strtoupper((string) Str::ulid()), 'paid_at' => now()->subDays(2)]);
+    crOrder($this, 40000, ['attributed_widget_id' => strtoupper((string) Str::ulid())]);
+    crOrder($this, 900000);                                                                                              // la tienda sola
+    crOrder($this, 12345, ['attributed_flow_id' => strtoupper((string) Str::ulid()), 'paid_at' => now()->subMonth()]); // 20 oct
+
+    $summary = crSummary($this, 'from=2026-11-01&to=2026-11-20&compare=previous');
+    $series = collect($summary['generated_series']);
+    $day = fn (string $date) => $series->firstWhere('date', $date);
+
+    expect($series)->toHaveCount(20)
+        ->and($series->sum('total'))->toEqual($summary['generated']['total'])->toEqual(320000.0)
+        ->and($series->sum('orders'))->toBe($summary['generated']['orders'])
+        ->and($day('2026-11-18'))->toMatchArray(['total' => 250000.0, 'flows' => 200000.0, 'campaigns' => 50000.0, 'chats' => 0.0, 'other' => 0.0, 'orders' => 2])
+        ->and($day('2026-11-20'))->toMatchArray(['total' => 70000.0, 'chats' => 30000.0, 'other' => 40000.0])
+        ->and($series->every(fn ($r) => abs($r['chats'] + $r['flows'] + $r['campaigns'] + $r['other'] - $r['total']) < 0.001))->toBeTrue()
+        // El periodo de comparación (12 al 31 de octubre), alineado por posición: el 20 de octubre es la novena fila.
+        ->and(collect($summary['generated_previous'])->sum('total'))->toEqual(12345.0)
+        ->and($summary['generated_previous'][8])->toEqual(['date' => '2026-10-20', 'total' => 12345.0]);
+
+    // Sin comparación no hay serie anterior; por semana, las filas empiezan el lunes.
+    $weekly = crSummary($this, 'from=2026-09-01&to=2026-11-20&compare=none');
+    expect($weekly['generated_previous'])->toBeNull()
+        ->and(collect($weekly['generated_series'])->sum('total'))->toEqual($weekly['generated']['total'])
+        ->and(collect($weekly['generated_series'])->pluck('date')->contains('2026-11-16'))->toBeTrue();
+
+    // «Tu dinero del mes» del Inicio: cada día del mes hasta hoy y cada día del mes anterior completo.
+    $daily = $this->actingAs($this->owner)->getJson("/api/w/{$this->ws->publicId()}/home")->assertOk()->json('money.daily');
+    expect($daily['current'])->toHaveCount(20)
+        ->and(array_sum($daily['current']))->toEqual(320000.0)
+        ->and($daily['current'][17])->toEqual(250000.0)
+        ->and($daily['previous'])->toHaveCount(31)
+        ->and($daily['previous'][19])->toEqual(12345.0)
+        ->and($daily['days_in_month'])->toBe(30);
+});
+
 it('sin chats dice qué hacer: conectar WhatsApp, prender el agente o esperar, nunca ceros sueltos', function () {
     crWorld($this, []);
     expect(crSummary($this)['conversations'])->toMatchArray(['state' => 'connect', 'total' => 0]);

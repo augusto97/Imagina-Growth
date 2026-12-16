@@ -97,6 +97,7 @@ const keys = {
     saved: (ws: string) => ['ws', ws, 'ai', 'saved'] as const,
     run: (ws: string, id: string) => ['ws', ws, 'ai', 'run', id] as const,
     reviews: (ws: string, product: string) => ['ws', ws, 'ai', 'reviews', product] as const,
+    quick: (ws: string) => ['ws', ws, 'ai', 'quick'] as const,
 };
 
 export function useAiUsage(ws: string) {
@@ -143,6 +144,34 @@ export function useAsk(ws: string) {
         onSuccess: (answer) => {
             qc.setQueryData<AskAnswer[]>(keys.history(ws), (old) => [answer, ...(old ?? [])]);
             void qc.invalidateQueries({ queryKey: keys.usage(ws) });
+        },
+    });
+}
+
+/** Una pregunta rápida (0.61.0, `QuickQuestions`): se responde con el catálogo de métricas, sin gastar IA. */
+export interface QuickQuestion {
+    key: string;
+    question: string;
+}
+
+/** Las preguntas rápidas que aplican a este negocio (GET ai/ask/quick). */
+export function useQuickQuestions(ws: string, enabled = true) {
+    return useQuery({
+        queryKey: keys.quick(ws),
+        queryFn: async ({ signal }) => (await api.get<{ data: QuickQuestion[] }>(`${wsPath(ws)}/ai/ask/quick`, signal)).data,
+        staleTime: 60 * 60_000,
+        enabled,
+    });
+}
+
+/** Responde una pregunta rápida (POST ai/ask/quick): queda arriba del historial como cualquier respuesta. */
+export function useQuickAsk(ws: string) {
+    const qc = useQueryClient();
+    return useMutation({
+        mutationKey: ['ws', ws, 'ai', 'ask'],
+        mutationFn: (key: string) => api.post<AskAnswer>(`${wsPath(ws)}/ai/ask/quick`, { key }),
+        onSuccess: (answer) => {
+            qc.setQueryData<AskAnswer[]>(keys.history(ws), (old) => [answer, ...(old ?? [])]);
         },
     });
 }
