@@ -5,6 +5,7 @@ import { Link, useSearchParams } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
 import { Card, CardContent } from '@/components/ui/card';
+import { IconTile } from '@/components/ui/icon-tile';
 import { ErrorState, PageHeader } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -55,7 +56,15 @@ export function IntegrationsPage() {
             {overview.isError ? (
                 <ErrorState error={overview.error} onRetry={() => void overview.refetch()} />
             ) : overview.isPending ? (
-                <Skeleton className="igr:h-64" />
+                <div aria-busy className="igr:space-y-5">
+                    <Skeleton className="igr:h-28 igr:rounded-xl" />
+                    <Skeleton className="igr:h-9 igr:w-96 igr:max-w-full" />
+                    <div className="igr:grid igr:gap-4 igr:md:grid-cols-2 igr:xl:grid-cols-3">
+                        <Skeleton className="igr:h-56 igr:rounded-xl" />
+                        <Skeleton className="igr:h-56 igr:rounded-xl" />
+                        <Skeleton className="igr:h-56 igr:rounded-xl igr:max-xl:hidden" />
+                    </div>
+                </div>
             ) : (
                 <div className="igr:space-y-5">
                     {!overview.data.plan.api && (
@@ -69,21 +78,23 @@ export function IntegrationsPage() {
                             }
                         />
                     )}
-                    <Callout tone="neutral" icon={Plug} title={t('integrationsPage.whatTitle')}>
-                        {t('integrationsPage.what')}
-                    </Callout>
+                    {/* La API de un vistazo: la dirección, cuánto se usó este mes y el límite, con para qué sirve en una línea. */}
                     <Card>
-                        <CardContent className="igr:grid igr:gap-4 igr:pt-4 igr:sm:grid-cols-3">
-                            <div className="igr:space-y-1">
-                                <p className="igr:text-xs igr:text-muted-foreground">{t('integrations.baseUrl')}</p>
-                                <CopyLine value={overview.data.base_url} label={t('integrations.copy')} />
+                        <CardContent className="igr:grid igr:gap-5 igr:pt-5 igr:lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)] igr:lg:items-center">
+                            <div className="igr:flex igr:min-w-0 igr:items-start igr:gap-3">
+                                <IconTile icon={Plug} tone="indigo" />
+                                <div className="igr:min-w-0 igr:flex-1 igr:space-y-1.5">
+                                    <p className="igr:text-support igr:font-medium">{t('integrations.baseUrl')}</p>
+                                    <CopyLine value={overview.data.base_url} label={t('integrations.copy')} />
+                                    <p className="igr:text-caption igr:text-muted-foreground">{t('integrationsPage.what')}</p>
+                                </div>
                             </div>
-                            <div>
-                                <p className="igr:text-xs igr:text-muted-foreground">{t('integrations.requestsThisMonth')}</p>
+                            <div className="igr:lg:border-l igr:lg:pl-5">
+                                <p className="igr:text-caption igr:text-muted-foreground">{t('integrations.requestsThisMonth')}</p>
                                 <p className="igr:text-figure igr:font-semibold igr:tabular-nums">{formatNumber(overview.data.requests_this_month, workspace.locale)}</p>
                             </div>
-                            <div>
-                                <p className="igr:text-xs igr:text-muted-foreground">{t('integrations.rateLimit')}</p>
+                            <div className="igr:lg:border-l igr:lg:pl-5">
+                                <p className="igr:text-caption igr:text-muted-foreground">{t('integrations.rateLimit')}</p>
                                 <p className="igr:text-figure igr:font-semibold igr:tabular-nums">
                                     {t('integrations.perMinute', {
                                         n: formatNumber(overview.data.rate_limit_per_minute, workspace.locale),

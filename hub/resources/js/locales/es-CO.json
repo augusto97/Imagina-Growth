@@ -142,7 +142,8 @@
             "closedOthers_one": "Cerramos la otra sesión",
             "closedOthers_other": "Cerramos {{count}} sesiones",
             "hint": "Para salir de este equipo usa «Cerrar sesión» en tu menú."
-        }
+        },
+        "pageTitle": "Seguridad de tu cuenta"
     },
     "onboarding": {
         "welcome": "Hola, {{name}}. Creemos tu espacio de trabajo",
@@ -739,6 +740,11 @@
             "subscription_expired": "Suscripción vencida",
             "subscription_renewal_failed": "Renovación fallida",
             "custom": "Evento personalizado"
+        },
+        "notFound": {
+            "title": "No encontramos este sitio",
+            "body": "El enlace puede estar mal escrito o el sitio ya no está conectado a este negocio.",
+            "back": "Volver a Conexiones"
         }
     },
     "reconciliation": {
@@ -835,7 +841,9 @@
         "description": "Quién hizo qué y cuándo en este negocio. Los datos personales salen ocultos.",
         "empty": "Todavía no hay acciones registradas.",
         "who": "Quién",
-        "action": "Qué hizo"
+        "action": "Qué hizo",
+        "count_one": "{{count}} acción",
+        "count_other": "{{count}} acciones"
     },
     "contacts": {
         "title": "Personas",

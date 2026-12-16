@@ -46,7 +46,7 @@ import {
     type LucideIcon,
 } from 'lucide-react';
 import type { IconTone } from '@/components/ui/icon-tile';
-import type { StrategyCatalog, StrategyGoal, StrategyKey, StrategyStatus, StrategySummary } from './types';
+import type { RequirementKey, StrategyCatalog, StrategyGoal, StrategyKey, StrategyRequirement, StrategyStatus, StrategySummary } from './types';
 
 /* Cómo se ven las estrategias (docs/diseno/rediseno-v2.md §6): ícono y color por objetivo, el tono de cada estado, la
  * acción principal de una tarjeta y los filtros del catálogo. Lógica pura, con pruebas en presentation.test.ts. */
@@ -237,4 +237,49 @@ export function yourStrategies<T extends Pick<StrategySummary, 'status' | 'resul
 export function revenueChange(now: number, previous: string | number | null | undefined): number | null {
     const before = Number(previous ?? 0);
     return before > 0 ? (now - before) / before : null;
+}
+
+/**
+ * Lo que frena a varias estrategias a la vez (0.61.0): el primer requisito obligatorio que les falta a las que le sirven
+ * al negocio, si se repite en al menos `min` de ellas y tiene adónde ir a resolverlo. Se dice una vez arriba del
+ * catálogo, con su botón, y las tarjetas dejan de repetirlo.
+ */
+export function sharedBlocker(
+    strategies: readonly Pick<StrategySummary, 'relevant' | 'status' | 'requirements'>[],
+    min = 2,
+): { requirement: StrategyRequirement; count: number } | null {
+    const seen = new Map<RequirementKey, { requirement: StrategyRequirement; count: number }>();
+    for (const s of strategies) {
+        if (!s.relevant || s.status !== 'needs_setup') continue;
+        const fix = s.requirements.find((r) => r.required && !r.met);
+        if (!fix || fix.to === null || fix.action === null) continue;
+        const entry = seen.get(fix.key);
+        if (entry) entry.count++;
+        else seen.set(fix.key, { requirement: fix, count: 1 });
+    }
+    let best: { requirement: StrategyRequirement; count: number } | null = null;
+    for (const entry of seen.values()) {
+        if (best === null || entry.count > best.count) best = entry;
+    }
+    return best !== null && best.count >= min ? best : null;
+}
+
+/** Cuántas estrategias hay en cada objetivo con los filtros de estado y «ver todas» (los números del menú de objetivos). */
+export function goalCounts(catalog: Pick<StrategyCatalog, 'goals' | 'data'>, filter: Omit<CatalogFilter, 'goal'>): Record<StrategyGoal | 'all', number> {
+    // Parcial mientras se arma: un objetivo que no viene en `goals` empieza en 0 igual.
+    const out: Partial<Record<StrategyGoal | 'all', number>> = { all: 0 };
+    for (const g of catalog.goals) out[g.key] = 0;
+    for (const s of catalog.data) {
+        if (!filter.showAll && !s.relevant) continue;
+        if (filter.status !== 'all' && statusGroup(s.status) !== filter.status) continue;
+        out[s.goal] = (out[s.goal] ?? 0) + 1;
+        out.all = (out.all ?? 0) + 1;
+    }
+    return out as Record<StrategyGoal | 'all', number>;
+}
+
+/** La parte de cada estrategia en el dinero del mes (0 a 1 frente a la que más trajo), para la barra de «Tus estrategias». */
+export function revenueShare(revenue: number, strategies: readonly Pick<StrategySummary, 'result'>[]): number {
+    const top = Math.max(0, ...strategies.map((s) => Number(s.result?.revenue ?? 0)));
+    return top > 0 ? Math.max(0, Math.min(1, revenue / top)) : 0;
 }

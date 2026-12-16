@@ -1,4 +1,4 @@
-import { Coins, Power, Rocket, Sparkles } from 'lucide-react';
+import { Rocket } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useParams, useSearchParams } from 'react-router';
@@ -10,14 +10,15 @@ import { Label } from '@/components/ui/label';
 import { ErrorState } from '@/components/ui/misc';
 import { PageHeader } from '@/components/ui/page-header';
 import { Skeleton } from '@/components/ui/skeleton';
-import { StatCard, StatCardSkeleton } from '@/components/ui/stat-card';
+import { StatCardSkeleton } from '@/components/ui/stat-card';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { navContext, NAV_GROUPS, type NavGroup } from '@/components/layout/nav';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
-import { formatMoney, formatNumber, formatPercent } from '@/lib/format';
+import { formatMoney, formatNumber } from '@/lib/format';
 import { DetailSheet } from '@/features/home/DetailSheet';
 import { forYou, useStrategies } from './api';
-import { filterCatalog, GOAL_STYLE, hiddenCount, monthRevenue, relevantGoals, revenueChange, statusGroup, yourStrategies, type CatalogFilter, type StatusFilter } from './presentation';
+import { filterCatalog, GOAL_STYLE, goalCounts, hiddenCount, monthRevenue, relevantGoals, revenueChange, sharedBlocker, statusGroup, yourStrategies, type CatalogFilter, type StatusFilter } from './presentation';
+import { BlockerBanner, GoalRail, MonthSummary, StartHere } from './CatalogParts';
 import { StrategyCard } from './StrategyCard';
 import { StrategySheet } from './StrategySheet';
 import { ToolsCatalog } from './ToolsCatalog';
@@ -44,16 +45,16 @@ function PageSkeleton() {
     return (
         <div aria-busy>
             <Skeleton className="igr:h-8 igr:w-48" />
-            <Skeleton className="igr:mt-2 igr:mb-6 igr:h-5 igr:w-96 igr:max-w-full" />
-            <div className="igr:grid igr:gap-3 igr:sm:grid-cols-3">
-                {Array.from({ length: 3 }, (_, i) => (
-                    <StatCardSkeleton key={i} />
-                ))}
+            <Skeleton className="igr:mt-2 igr:mb-5 igr:h-5 igr:w-96 igr:max-w-full" />
+            <Skeleton className="igr:mb-6 igr:h-9 igr:w-64" />
+            <div className="igr:grid igr:gap-4 igr:xl:grid-cols-[20rem_minmax(0,1fr)]">
+                <StatCardSkeleton className="igr:h-[212px] igr:sm:h-[212px]" />
+                <Skeleton className="igr:h-[212px] igr:rounded-xl" />
             </div>
             <Skeleton className="igr:mt-8 igr:h-6 igr:w-56" />
             <div className="igr:mt-4 igr:grid igr:gap-4 igr:md:grid-cols-2 igr:xl:grid-cols-3">
                 {Array.from({ length: 3 }, (_, i) => (
-                    <Skeleton key={i} className="igr:h-48 igr:rounded-xl" />
+                    <Skeleton key={i} className="igr:h-80 igr:rounded-xl" />
                 ))}
             </div>
         </div>
@@ -124,6 +125,8 @@ export function StrategiesPage() {
     const goals = relevantGoals(data, filter.showAll);
     const hidden = hiddenCount(data);
     const filtered = filter.goal !== 'all' || filter.status !== 'all';
+    const blocker = sharedBlocker(data.data);
+    const counts = goalCounts(data, filter);
 
     return (
         <>
@@ -156,37 +159,26 @@ export function StrategiesPage() {
                             </div>
                         ))}
                     </dl>
-                    <div className="igr:grid igr:gap-3 igr:max-sm:hidden igr:sm:grid-cols-3">
-                        <StatCard
-                            label={t('strategies.page.on')}
-                            value={formatNumber(on.length, workspace.locale)}
-                            icon={Power}
-                            tone="emerald"
-                            hint={t('strategies.page.onHint', {
-                                count: on.length,
-                            })}
-                        />
-                        <StatCard
-                            label={t('strategies.page.generated')}
-                            value={formatMoney(revenue, data.currency, workspace.locale)}
-                            icon={Coins}
-                            tone="violet"
-                            help={t('strategies.page.generatedHelp')}
-                            change={change}
-                            changeLabel={change !== null ? `${change > 0 ? '+' : ''}${formatPercent(change, workspace.locale)}` : undefined}
-                            compareLabel={t('strategies.page.vsPrevious')}
-                            hint={change === null ? t('strategies.page.generatedHint') : undefined}
-                        />
-                        <StatCard
-                            label={t('strategies.page.ready')}
-                            value={formatNumber(ready.length, workspace.locale)}
-                            icon={Sparkles}
-                            tone="indigo"
-                            hint={t('strategies.page.readyHint')}
-                        />
-                    </div>
 
-                    {!filtered ? <YourStrategies strategies={yours} currency={data.currency} services={data.business_type === 'services'} open={open} onOrders={setOrders} /> : null}
+                    {/* 0.61.0: la cifra que importa a la izquierda y, al lado, lo que trajo cada una (o por dónde empezar). */}
+                    {!filtered ? (
+                        <div className="igr:grid igr:gap-4 igr:max-sm:mt-4 igr:xl:grid-cols-[20rem_minmax(0,1fr)]">
+                            <MonthSummary
+                                revenue={formatMoney(revenue, data.currency, workspace.locale)}
+                                change={change}
+                                on={on.length}
+                                ready={ready.length}
+                                className="igr:max-sm:hidden"
+                            />
+                            {yours.length > 0 ? (
+                                <YourStrategies strategies={yours} currency={data.currency} services={data.business_type === 'services'} open={open} onOrders={setOrders} />
+                            ) : recommended[0] ? (
+                                <StartHere strategy={recommended[0]} to={open(recommended[0].key)} />
+                            ) : null}
+                        </div>
+                    ) : null}
+
+                    {blocker && !filtered ? <BlockerBanner blocker={blocker} base={base} /> : null}
 
                     {recommended.length > 0 && !filtered ? (
                         <section className="igr:mt-8" aria-labelledby="str-for-you">
@@ -202,7 +194,7 @@ export function StrategiesPage() {
                             </div>
                             <div className="igr:grid igr:gap-4 igr:md:grid-cols-2 igr:xl:grid-cols-3">
                                 {recommended.map((s) => (
-                                    <StrategyCard key={s.key} strategy={s} currency={data.currency} to={open(s.key)} showRecommended={false} />
+                                    <StrategyCard key={s.key} strategy={s} currency={data.currency} to={open(s.key)} showRecommended={false} quietFix={blocker?.requirement.key ?? null} />
                                 ))}
                             </div>
                         </section>
@@ -255,7 +247,8 @@ export function StrategiesPage() {
                                 </Select>
                             </div>
                         </div>
-                        <Tabs value={filter.goal} onValueChange={(v) => setFilter({ goal: v as CatalogFilter['goal'] })} className="igr:max-sm:hidden">
+                        {/* Entre el celular y el escritorio grande, los objetivos en pestañas; desde xl, en la columna de la izquierda. */}
+                        <Tabs value={filter.goal} onValueChange={(v) => setFilter({ goal: v as CatalogFilter['goal'] })} className="igr:max-sm:hidden igr:xl:hidden">
                             <TabsList aria-label={t('strategies.filters.goal')}>
                                 <TabsTrigger value="all">{t('strategies.filters.allGoals')}</TabsTrigger>
                                 {goals.map((g) => (
@@ -266,61 +259,67 @@ export function StrategiesPage() {
                             </TabsList>
                         </Tabs>
 
-                        {groups.length === 0 ? (
-                            <EmptyState
-                                size="compact"
-                                illustration="search"
-                                title={t('strategies.filters.emptyTitle')}
-                                description={t('strategies.filters.emptyBody')}
-                                action={
-                                    <Button
-                                        variant="outline"
-                                        onClick={() =>
-                                            setFilter({
-                                                goal: 'all',
-                                                status: 'all',
-                                            })
+                        <div className="igr:xl:grid igr:xl:grid-cols-[13.5rem_minmax(0,1fr)] igr:xl:gap-8">
+                            <GoalRail goals={goals} counts={counts} value={filter.goal} onChange={(goal) => setFilter({ goal })} />
+                            <div className="igr:min-w-0">
+                                {groups.length === 0 ? (
+                                    <EmptyState
+                                        size="compact"
+                                        illustration="search"
+                                        title={t('strategies.filters.emptyTitle')}
+                                        description={t('strategies.filters.emptyBody')}
+                                        action={
+                                            <Button
+                                                variant="outline"
+                                                onClick={() =>
+                                                    setFilter({
+                                                        goal: 'all',
+                                                        status: 'all',
+                                                    })
+                                                }
+                                            >
+                                                {t('strategies.filters.clear')}
+                                            </Button>
                                         }
-                                    >
-                                        {t('strategies.filters.clear')}
-                                    </Button>
-                                }
-                                className="igr:mt-6"
-                            />
-                        ) : (
-                            <div className="igr:mt-6 igr:space-y-10">
-                                {groups.map(({ goal, items }) => (
-                                    <section key={goal.key} aria-labelledby={`str-goal-${goal.key}`}>
-                                        <div className="igr:mb-3 igr:flex igr:items-center igr:gap-3">
-                                            <IconTile icon={GOAL_STYLE[goal.key].icon} tone={GOAL_STYLE[goal.key].tone} size="sm" />
-                                            <div className="igr:min-w-0">
-                                                <h3 id={`str-goal-${goal.key}`} className="igr:text-body igr:font-semibold igr:text-foreground">
-                                                    {goal.name}
-                                                </h3>
-                                                <p className="igr:text-caption igr:text-muted-foreground">{goal.description}</p>
-                                            </div>
-                                        </div>
-                                        <div className="igr:grid igr:gap-4 igr:md:grid-cols-2 igr:xl:grid-cols-3">
-                                            {items.map((s) => (
-                                                <StrategyCard key={s.key} strategy={s} currency={data.currency} to={open(s.key)} />
-                                            ))}
-                                        </div>
-                                    </section>
-                                ))}
-                            </div>
-                        )}
+                                        className="igr:mt-6 igr:xl:mt-0"
+                                    />
+                                ) : (
+                                    <div className="igr:mt-6 igr:space-y-8 igr:xl:mt-0">
+                                        {groups.map(({ goal, items }) => (
+                                            <section key={goal.key} aria-labelledby={`str-goal-${goal.key}`} className="igr:scroll-mt-4">
+                                                <div className="igr:mb-3 igr:flex igr:items-center igr:gap-3">
+                                                    <IconTile icon={GOAL_STYLE[goal.key].icon} tone={GOAL_STYLE[goal.key].tone} size="sm" />
+                                                    <div className="igr:min-w-0">
+                                                        <h3 id={`str-goal-${goal.key}`} className="igr:text-body igr:font-semibold igr:text-foreground">
+                                                            {goal.name}
+                                                            <span className="igr:ml-2 igr:text-caption igr:font-normal igr:text-muted-foreground igr:tabular-nums">{items.length}</span>
+                                                        </h3>
+                                                        <p className="igr:text-caption igr:text-muted-foreground">{goal.description}</p>
+                                                    </div>
+                                                </div>
+                                                <div className="igr:grid igr:gap-3 igr:md:grid-cols-2 igr:2xl:grid-cols-3">
+                                                    {items.map((s) => (
+                                                        <StrategyCard key={s.key} strategy={s} currency={data.currency} to={open(s.key)} compact quietFix={blocker?.requirement.key ?? null} />
+                                                    ))}
+                                                </div>
+                                            </section>
+                                        ))}
+                                    </div>
+                                )}
 
-                        {hidden > 0 ? (
-                            <div className="igr:mt-8 igr:flex igr:justify-center">
-                                <Button variant="ghost" onClick={() => setFilter({ showAll: !filter.showAll })}>
-                                    {filter.showAll
-                                        ? t('strategies.filters.hideOthers')
-                                        : t('strategies.filters.showOthers', {
-                                              count: hidden,
-                                          })}
-                                </Button>
+                                {hidden > 0 ? (
+                                    <div className="igr:mt-8 igr:flex igr:justify-center">
+                                        <Button variant="ghost" onClick={() => setFilter({ showAll: !filter.showAll })}>
+                                            {filter.showAll
+                                                ? t('strategies.filters.hideOthers')
+                                                : t('strategies.filters.showOthers', {
+                                                      count: hidden,
+                                                  })}
+                                        </Button>
+                                    </div>
+                                ) : null}
                             </div>
-                        ) : null}
+                        </div>
                     </section>
                 </>
             )}

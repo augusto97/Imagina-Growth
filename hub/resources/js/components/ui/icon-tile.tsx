@@ -23,6 +23,9 @@ const TONE: Record<IconTone, string> = {
     brand: 'igr:brand-gradient igr:text-primary-foreground igr:ring-white/10 igr:shadow-sm',
 };
 
+/** Los mismos tintes, para una marca con letras en lugar de ícono (las iniciales de un producto en un catálogo, 0.61.0). */
+export const ICON_TONE_CLASSES: Readonly<Record<IconTone, string>> = TONE;
+
 const SIZE = {
     sm: 'igr:size-7 igr:rounded-md igr:[&_svg]:size-3.5',
     md: 'igr:size-9 igr:rounded-lg igr:[&_svg]:size-[18px]',

@@ -1,4 +1,4 @@
-import type { PendingInvitation, TeamSeats } from '@/api/types';
+import type { Member, PendingInvitation, TeamSeats } from '@/api/types';
 
 /* Reglas de «Equipo» sin React (se prueban con Vitest). */
 
@@ -35,4 +35,26 @@ export function invitationStatus(inv: Pick<PendingInvitation, 'expires_at' | 'ex
 /** La invitación que está cargando en «Copiar enlace» o «Reenviar» es solo la de la fila que se tocó. */
 export function busyInvitation(pending: boolean, variables: { id: string } | undefined, id: string): boolean {
     return pending && variables?.id === id;
+}
+
+/**
+ * El resumen del equipo (0.61.0): cuántas personas hay, cuántas atienden la bandeja ahora, cuántas tienen la
+ * verificación en dos pasos y los equipos de la bandeja con cuántas personas tiene cada uno (de más a menos).
+ */
+export function teamSummary(members: readonly Pick<Member, 'two_factor_enabled' | 'online' | 'teams'>[]): {
+    people: number;
+    online: number;
+    twoFactor: number;
+    teams: { name: string; count: number }[];
+} {
+    const teams = new Map<string, number>();
+    for (const m of members) {
+        for (const name of m.teams ?? []) teams.set(name, (teams.get(name) ?? 0) + 1);
+    }
+    return {
+        people: members.length,
+        online: members.filter((m) => m.online === true).length,
+        twoFactor: members.filter((m) => m.two_factor_enabled).length,
+        teams: [...teams.entries()].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)),
+    };
 }

@@ -5,6 +5,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { IconTile } from '@/components/ui/icon-tile';
 import { Skeleton } from '@/components/ui/skeleton';
 import { formatDateTime, formatRelative } from '@/lib/format';
 import { toast } from '@/stores/toast';
@@ -41,8 +42,13 @@ export function SessionsCard() {
     return (
         <Card className="igr:mt-4">
             <CardHeader>
-                <CardTitle className="igr:text-base">{t('security.sessions.title')}</CardTitle>
-                <CardDescription>{t('security.sessions.description')}</CardDescription>
+                <div className="igr:flex igr:items-start igr:gap-3">
+                    <IconTile icon={Monitor} tone="slate" size="sm" />
+                    <div className="igr:min-w-0 igr:flex-1">
+                        <CardTitle className="igr:text-base">{t('security.sessions.title')}</CardTitle>
+                        <CardDescription className="igr:mt-1">{t('security.sessions.description')}</CardDescription>
+                    </div>
+                </div>
             </CardHeader>
             <CardContent className="igr:space-y-3">
                 {sessions.isPending ? (

@@ -8,7 +8,7 @@ import { WorkspaceContext } from '@/hooks/useWorkspace';
 import { api } from '@/lib/api';
 import { type AuditEntry, type AuditPage, auditExportUrl } from './api';
 import { AuditPage as AuditScreen } from './AuditPage';
-import { EMPTY_FILTERS, actorTone, auditQuery, changeText, datesInvalid, dayOf, filtersFromSearch, filtersToSearch, flatEntries, hasFilters } from './logic';
+import { EMPTY_FILTERS, actorTone, auditQuery, changeText, datesInvalid, dayGroups, dayOf, filtersFromSearch, filtersToSearch, flatEntries, hasFilters } from './logic';
 
 /*
  * Registro de actividad legible (0.31.0, A8): los filtros viven en la URL en español, la API recibe sus nombres, las
@@ -130,6 +130,22 @@ function renderPage(path = '/w/ws_1/auditoria') {
 afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
+});
+
+describe('línea de tiempo del registro (0.61.0)', () => {
+    it('agrupa por día en la zona del negocio sin cambiar el orden', () => {
+        const rows = [
+            { id: 3, created_at: '2026-12-15T14:00:00Z' },
+            { id: 2, created_at: '2026-12-15T13:00:00Z' },
+            // 01:00 UTC del 15 todavía es el 14 en Bogotá.
+            { id: 1, created_at: '2026-12-15T01:00:00Z' },
+        ];
+        expect(dayGroups(rows, 'America/Bogota').map((g) => [g.day, g.entries.map((e) => e.id)])).toEqual([
+            ['2026-12-15', [3, 2]],
+            ['2026-12-14', [1]],
+        ]);
+        expect(dayGroups([], 'America/Bogota')).toEqual([]);
+    });
 });
 
 describe('pantalla del registro', () => {

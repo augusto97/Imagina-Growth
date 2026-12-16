@@ -1,6 +1,6 @@
-import { ExternalLink, Inbox } from 'lucide-react';
+import { ArrowLeft, ExternalLink, Inbox } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { useParams } from 'react-router';
+import { Link, useParams } from 'react-router';
 import { useSite } from '@/api/queries';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -10,6 +10,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
+import { isApiError } from '@/lib/api';
 import { formatDate, formatDateTime, formatNumber, formatRelative } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { ReconciliationTable } from './ReconciliationTable';
@@ -41,6 +42,24 @@ export function SiteDetailPage() {
     const locale = workspace.locale;
 
     if (query.isError) {
+        // Una dirección con un sitio que no existe (o de otro negocio): lo dice en palabras y lleva a Conexiones.
+        if (isApiError(query.error) && query.error.status === 404) {
+            return (
+                <EmptyState
+                    illustration="search"
+                    title={t('sites.notFound.title')}
+                    description={t('sites.notFound.body')}
+                    action={
+                        <Button asChild>
+                            <Link to={`/w/${workspace.id}/conexiones`}>
+                                <ArrowLeft />
+                                {t('sites.notFound.back')}
+                            </Link>
+                        </Button>
+                    }
+                />
+            );
+        }
         return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
     }
     if (query.isPending) {

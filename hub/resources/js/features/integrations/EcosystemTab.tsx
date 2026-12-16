@@ -1,21 +1,22 @@
-import { ExternalLink, Plug, Unplug } from 'lucide-react';
+import { ExternalLink, Unplug } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Callout } from '@/components/ui/callout';
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card } from '@/components/ui/card';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { ICON_TONE_CLASSES } from '@/components/ui/icon-tile';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { FieldError } from '@/components/ui/misc';
 import { errorMessage } from '@/features/contacts/errors';
 import { useWorkspace } from '@/hooks/useWorkspace';
+import { cn } from '@/lib/cn';
 import { formatDate, formatRelative } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { type EcosystemPreset, type IntegrationsOverview, useConnectPreset, useDisconnectPreset } from './api';
-import { safeConnectUrl } from './ecosystem';
+import { connectedProducts, presetConnect, productMark, safeConnectUrl } from './ecosystem';
 import { SecretReveal } from './SecretReveal';
 
 /**
@@ -29,25 +30,34 @@ export function EcosystemTab({ ws, overview }: { ws: string; overview: Integrati
     const [connecting, setConnecting] = useState<EcosystemPreset | null>(null);
     const [leaving, setLeaving] = useState<EcosystemPreset | null>(null);
     const disconnect = useDisconnectPreset(ws);
+    const connected = connectedProducts(overview.ecosystem);
     return (
         <>
-            <Callout tone="info" icon={Plug} title={t('integrations.ecosystem.introTitle')} className="igr:mb-4">
-                {t('integrations.ecosystem.intro')}
-            </Callout>
+            {/* Como los catálogos de Zapier y Make: la marca de cada producto, si está conectado y la acción exacta. */}
+            <div className="igr:mb-4 igr:flex igr:flex-wrap igr:items-center igr:justify-between igr:gap-2">
+                <p className="igr:text-support igr:text-muted-foreground">{t('integrations.ecosystem.intro')}</p>
+                <Badge variant={connected > 0 ? 'success' : 'secondary'}>{t('integrations.ecosystem.summary', { on: connected, total: overview.ecosystem.length })}</Badge>
+            </div>
             <div className="igr:grid igr:gap-4 igr:md:grid-cols-2 igr:xl:grid-cols-3">
                 {overview.ecosystem.map((p) => {
                     const url = safeConnectUrl(p.connect_url);
+                    const mark = productMark(p);
                     return (
-                        <Card key={p.key} data-testid={`preset-${p.key}`} className="igr:flex igr:flex-col">
-                            <CardHeader>
-                                <CardTitle className="igr:flex igr:items-center igr:gap-2">
-                                    <Plug className="igr:size-4" aria-hidden />
-                                    {p.name}
-                                    {p.connected && <Badge variant="success">{t('integrations.ecosystem.connected')}</Badge>}
-                                </CardTitle>
-                                <CardDescription>{t(`integrations.ecosystem.${p.key}`)}</CardDescription>
-                            </CardHeader>
-                            <CardContent className="igr:flex-1 igr:space-y-2 igr:text-xs igr:text-muted-foreground">
+                        <Card key={p.key} data-testid={`preset-${p.key}`} className="igr:flex igr:flex-col igr:p-5">
+                            <div className="igr:flex igr:items-start igr:gap-3">
+                                <span aria-hidden className={cn('igr:grid igr:size-10 igr:shrink-0 igr:place-items-center igr:rounded-xl igr:text-[13px] igr:font-bold igr:tracking-tight igr:ring-1 igr:ring-inset', ICON_TONE_CLASSES[mark.tone])}>
+                                    {mark.initials}
+                                </span>
+                                <div className="igr:min-w-0 igr:flex-1">
+                                    <h3 className="igr:truncate igr:text-body igr:font-semibold">{p.name}</h3>
+                                    <p className={cn('igr:mt-0.5 igr:flex igr:items-center igr:gap-1.5 igr:text-caption', p.connected ? 'igr:text-success' : 'igr:text-muted-foreground')}>
+                                        <span aria-hidden className={cn('igr:size-1.5 igr:rounded-full', p.connected ? 'igr:bg-success' : 'igr:bg-muted-foreground/50')} />
+                                        {p.connected ? t('integrations.ecosystem.connected') : t('integrations.ecosystem.notConnected')}
+                                    </p>
+                                </div>
+                            </div>
+                            <p className="igr:mt-3 igr:text-support igr:text-muted-foreground">{t(`integrations.ecosystem.${p.key}`)}</p>
+                            <div className="igr:mt-3 igr:flex-1 igr:space-y-2 igr:text-caption igr:text-muted-foreground">
                                 {p.connected ? (
                                     <p>
                                         {t('integrations.ecosystem.since', { date: formatDate(p.connected_at, workspace.locale) })}
@@ -56,6 +66,8 @@ export function EcosystemTab({ ws, overview }: { ws: string; overview: Integrati
                                             ? t('integrations.ecosystem.lastUsed', { when: formatRelative(p.last_used_at, workspace.locale) })
                                             : t('integrations.ecosystem.neverUsed')}
                                     </p>
+                                ) : presetConnect(p) === 'fromProduct' ? (
+                                    <p className="igr:rounded-md igr:bg-muted/60 igr:px-2.5 igr:py-2">{t('integrations.ecosystem.fromProduct', { name: p.name })}</p>
                                 ) : null}
                                 {/* Los alcances y eventos son para quien programa: a la vista solo si los pide (0.59.0). */}
                                 <details className="igr:group">
@@ -71,8 +83,8 @@ export function EcosystemTab({ ws, overview }: { ws: string; overview: Integrati
                                         </p>
                                     )}
                                 </details>
-                            </CardContent>
-                            <CardFooter className="igr:flex-wrap igr:gap-2">
+                            </div>
+                            <div className="igr:mt-4 igr:flex igr:flex-wrap igr:gap-2 igr:border-t igr:pt-3">
                                 {p.connected ? (
                                     <Button variant="outline" size="sm" onClick={() => setLeaving(p)}>
                                         <Unplug aria-hidden />
@@ -89,7 +101,7 @@ export function EcosystemTab({ ws, overview }: { ws: string; overview: Integrati
                                 <Button variant="ghost" size="sm" onClick={() => setConnecting(p)} disabled={!overview.plan.api}>
                                     {p.connected ? t('integrations.ecosystem.newToken') : t('integrations.ecosystem.manual')}
                                 </Button>
-                            </CardFooter>
+                            </div>
                         </Card>
                     );
                 })}

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import texts from '@/locales/es-CO/integrations.json';
 import type { EcosystemPreset } from './api';
-import { connectedProducts, DEFAULT_INTEGRATION_TAB, integrationTab, INTEGRATION_TABS, presetConnect, safeConnectUrl } from './ecosystem';
+import { connectedProducts, DEFAULT_INTEGRATION_TAB, integrationTab, INTEGRATION_TABS, presetConnect, productMark, safeConnectUrl } from './ecosystem';
 
 /*
  * Ecosistema primero (0.34.0, revisión de módulos A14): la pestaña de los productos de Imagina es la primera y la de
@@ -42,5 +42,12 @@ describe('ecosistema primero', () => {
         for (const key of ['introTitle', 'intro', 'fromProduct', 'since', 'lastUsed', 'neverUsed', 'manual', 'disconnect', 'disconnectTitle', 'disconnectBody', 'disconnected']) {
             expect(eco[key], key).toBeTypeOf('string');
         }
+    });
+});
+
+describe('catálogo de productos (0.61.0)', () => {
+    it('da a cada producto sus iniciales y su tono, y a uno nuevo la primera letra sin «Imagina»', () => {
+        expect(productMark({ key: 'crm', name: 'Imagina CRM' })).toEqual({ initials: 'CRM', tone: 'indigo' });
+        expect(productMark({ key: 'nuevo', name: 'Imagina Ventas' })).toEqual({ initials: 'V', tone: 'slate' });
     });
 });

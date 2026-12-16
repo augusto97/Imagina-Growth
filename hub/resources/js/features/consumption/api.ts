@@ -185,3 +185,22 @@ export function whoUsedAi(ai: AiConsumption): { key: string; name: string | null
     rows.push({ key: 'automatic', name: null, kind: 'automatic', part: ai.automatic });
     return rows.filter((r) => r.part.requests > 0 || r.part.cost_usd > 0);
 }
+
+/** El gasto de IA de cada día del mes hasta hoy (o el mes entero si ya cerró), con los días sin uso en cero (0.61.0). */
+export function dailySeries(data: Pick<Consumption, 'month' | 'current' | 'days'> & { ai: Pick<AiConsumption, 'by_day'> }): { day: string; date: string; cost: number }[] {
+    const last = Math.max(0, data.current ? data.days.elapsed : data.days.total);
+    const costs = new Map(data.ai.by_day.map((d) => [d.date, d.cost_usd]));
+    return Array.from({ length: last }, (_, i) => {
+        const date = `${data.month}-${String(i + 1).padStart(2, '0')}`;
+        return { day: String(i + 1), date, cost: costs.get(date) ?? 0 };
+    });
+}
+
+/** Los meses de la historia, del más nuevo al más viejo, con la parte de cada uno frente al mes que más gastó (en dólares). */
+export function historyRows(history: Consumption['history']): (Consumption['history'][number] & { share: number; aiShare: number })[] {
+    const max = Math.max(0, ...history.map((r) => r.ai_usd + r.messages_usd));
+    return [...history].reverse().map((r) => {
+        const total = r.ai_usd + r.messages_usd;
+        return { ...r, share: shareOf(total, max), aiShare: shareOf(r.ai_usd, total) };
+    });
+}

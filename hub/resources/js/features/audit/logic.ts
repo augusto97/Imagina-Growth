@@ -106,3 +106,18 @@ export function dayOf(iso: string | null, timeZone?: string): string {
     const d = new Date(iso);
     return Number.isNaN(d.getTime()) ? '' : new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
 }
+
+/** Las entradas agrupadas por día en la zona del negocio, en el orden en que llegan (0.61.0: la línea de tiempo). */
+export function dayGroups<T extends { created_at: string | null }>(rows: readonly T[], timeZone?: string): { day: string; first: string | null; entries: T[] }[] {
+    const out: { day: string; first: string | null; entries: T[] }[] = [];
+    for (const row of rows) {
+        const day = dayOf(row.created_at, timeZone);
+        const last = out[out.length - 1];
+        if (last !== undefined && last.day === day) {
+            last.entries.push(row);
+        } else {
+            out.push({ day, first: row.created_at, entries: [row] });
+        }
+    }
+    return out;
+}

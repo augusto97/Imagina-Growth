@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import esCO from '@/locales/es-CO/billing.json';
 import type { PlanInfo, PlatformReturn } from './api';
-import { billingBanner, comparablePlans, formatTimes, limitCell, meterState, meterWidth, planGridClass, planPrice, returnHeadline, returnSources, splitMeters, usagePending, visibleCounts } from './model';
+import { billingBanner, comparablePlans, formatTimes, limitCell, meterState, meterWidth, planGridClass, planHighlights, planPrice, returnHeadline, returnSources, splitMeters, usagePending, visibleCounts } from './model';
 
 const plan = (id: string, metric: 'orders' | 'contacts', usd: string, cop: string | null = null): PlanInfo => ({
     id,
@@ -181,5 +181,17 @@ describe('el plan en palabras (0.34.0, A13)', () => {
     it('los textos no dicen «Periodo» con la fecha técnica', () => {
         expect(esCO.billing.usage.title).not.toMatch(/Periodo/);
         expect(esCO.billing.usage.pending).toBe('Aún no calculamos tu uso de este mes.');
+    });
+});
+
+describe('tarjetas de planes (0.61.0)', () => {
+    it('dice lo que suma cada plan frente al anterior', () => {
+        const a = { ...plan('Inicio', 'contacts', '10'), modules: ['analytics', 'segments'] };
+        const b = { ...plan('Pro', 'contacts', '50'), modules: ['analytics', 'segments', 'flows', 'inbox'] };
+        expect(planHighlights([a, b])).toEqual([
+            { id: 'Inicio', previous: null, added: ['analytics', 'segments'] },
+            { id: 'Pro', previous: 'Inicio', added: ['flows', 'inbox'] },
+        ]);
+        expect(planHighlights([])).toEqual([]);
     });
 });

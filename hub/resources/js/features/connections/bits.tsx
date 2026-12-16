@@ -59,7 +59,7 @@ export function ProviderMark({ provider }: { provider: 'meta' | 'meta_whatsapp' 
     return (
         <span
             aria-hidden
-            className={`igr:inline-flex igr:size-8 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-md igr:text-xs igr:font-semibold igr:text-white ${tone}`}
+            className={`igr:inline-flex igr:size-9 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-lg igr:text-[13px] igr:font-semibold igr:text-white igr:shadow-xs ${tone}`}
         >
             {letter}
         </span>

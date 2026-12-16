@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import esCO from '@/locales/es-CO/sections.json';
 import entry from '@/locales/es-CO/section-entry.json';
-import { isSummarySection, nextParams, SUMMARY_SECTIONS } from './api';
+import { isSummarySection, itemStatus, nextParams, SUMMARY_SECTIONS } from './api';
 import { figureKey, formatFigure, sectionPrimary } from './SectionHomePage';
 
 describe('página de entrada de una sección', () => {
@@ -53,5 +53,27 @@ describe('página de entrada de una sección', () => {
         expect(isSummarySection('home')).toBe(false);
         expect(nextParams({ params: [] })).toEqual({});
         expect(nextParams({ params: { count: 3 } })).toEqual({ count: 3 });
+    });
+});
+
+describe('estado de cada tarjeta de Configuración (0.61.0)', () => {
+    it('dice qué falta conectar, cuántos son en el equipo y cómo va el pago', () => {
+        expect(itemStatus('connections', { connections: { site: 'connected', channels: ['whatsapp', 'email'] } }, [])).toEqual({ tone: 'ok', text: 'allConnected', count: 2 });
+        expect(itemStatus('connections', { connections: { site: 'connected', channels: [] } }, [])).toEqual({ tone: 'warning', text: 'noChannel' });
+        expect(itemStatus('connections', { connections: { site: 'none', channels: ['whatsapp'] } }, [])?.text).toBe('noSite');
+        expect(itemStatus('connections', { connections: { site: 'disconnected', channels: ['whatsapp'] } }, [])?.text).toBe('siteDown');
+        // Un WhatsApp desconectado que conserva su historial no cuenta: manda la cifra de canales activos.
+        expect(itemStatus('connections', { connections: { site: 'connected', channels: ['whatsapp'] } }, [{ key: 'channels', value: 0 }])).toEqual({ tone: 'warning', text: 'noChannel' });
+        expect(itemStatus('team', {}, [{ key: 'members', value: 3 }])).toEqual({ tone: 'ok', text: 'people', count: 3 });
+        expect(itemStatus('team', {}, [])).toBeNull();
+        expect(itemStatus('billing', { billing: { status: 'grace', grace_ends_at: null, trial_ends_at: null } }, [])).toEqual({ tone: 'warning', text: 'billing_grace' });
+        expect(itemStatus('audit', {}, [])).toBeNull();
+    });
+
+    it('cada estado tiene su texto', () => {
+        const status = (entry.sectionEntry as unknown as { status: Record<string, string> }).status;
+        for (const key of ['allConnected_one', 'allConnected_other', 'noChannel', 'noSite', 'siteDown', 'people_one', 'people_other', 'billing_trial', 'billing_active', 'billing_grace', 'billing_suspended']) {
+            expect(status[key]).toBeTypeOf('string');
+        }
     });
 });

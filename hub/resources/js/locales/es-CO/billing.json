@@ -107,7 +107,9 @@
             "due": "Vence",
             "actions": "Acciones",
             "pay": "Pagar",
-            "pdf": "PDF"
+            "pdf": "PDF",
+            "description": "Las facturas de tu plan, con su estado y el PDF.",
+            "emptyHelp": "Cuando el equipo te facture el plan, la verás aquí con el enlace para pagarla y el PDF."
         },
         "invoiceStatus": {
             "draft": "Borrador",
@@ -140,7 +142,10 @@
             "upgrade": "Ver planes y subir",
             "planModules_one": "{{count}} función incluida",
             "planModules_other": "{{count}} funciones incluidas",
-            "compareAll": "Comparar todo en detalle"
+            "compareAll": "Comparar todo en detalle",
+            "allOf": "Todo lo de {{plan}}, más:",
+            "andMore_one": "y {{count}} función más",
+            "andMore_other": "y {{count}} funciones más"
         },
         "return": {
             "title": "Lo que te devolvió la plataforma",

@@ -220,7 +220,10 @@
                     "text_other": "{{n}} personas te dejan escribirles por correo, pero no tienes el correo conectado.",
                     "action": "Conectar el correo"
                 }
-            }
+            },
+            "legendAdded": "Nuevos",
+            "legendRemoved": "Bajas",
+            "legendWeeks": "Por semana"
         },
         "policyGuide": {
             "open": "Armar la política con una guía",

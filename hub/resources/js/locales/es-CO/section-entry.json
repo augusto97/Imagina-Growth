@@ -241,6 +241,19 @@
                 "why": "Cada persona entra con su rol: ventas, marketing o atención.",
                 "action": "Invitar"
             }
+        },
+        "status": {
+            "allConnected_one": "Web y {{count}} canal conectados",
+            "allConnected_other": "Web y {{count}} canales conectados",
+            "noChannel": "Falta conectar WhatsApp o el correo",
+            "noSite": "Falta conectar tu web",
+            "siteDown": "Tu web dejó de enviar datos",
+            "people_one": "Solo tú por ahora",
+            "people_other": "{{count}} personas",
+            "billing_trial": "En prueba",
+            "billing_active": "Pago al día",
+            "billing_grace": "Pago pendiente",
+            "billing_suspended": "Cuenta suspendida"
         }
     }
 }

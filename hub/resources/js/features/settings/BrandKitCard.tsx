@@ -69,7 +69,7 @@ export function BrandKitCard() {
     };
 
     return (
-        <Card id="marca" className="igr:scroll-mt-6">
+        <Card>
             <CardHeader className="igr:flex-row igr:items-start igr:gap-3">
                 <IconTile icon={Paintbrush} tone="violet" />
                 <div className="igr:min-w-0">
@@ -199,7 +199,7 @@ export function BrandKitCard() {
                                         className="igr:inline-flex igr:h-9 igr:items-center igr:rounded-md igr:px-4 igr:text-support igr:font-semibold"
                                         style={{ background: color ?? '#4F46E5', color: color ? readableOn(color) : '#FFFFFF' }}
                                     >
-                                        {t('business.kit.sampleButton')}
+                                        {t(workspace.business_type === 'services' ? 'business.kit.sampleButtonServices' : 'business.kit.sampleButton')}
                                     </span>
                                     <span className="igr:text-caption igr:text-muted-foreground">{color ? t('business.kit.sampleHelp') : t('business.kit.noColor')}</span>
                                 </div>

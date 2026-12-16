@@ -1,9 +1,9 @@
 {
     "teamPage": {
         "aloneTitle": "Atiende con tu equipo, no solo",
-        "aloneDescription": "Invita a quien vende, atiende el WhatsApp o lleva el marketing. Cada persona entra con su correo, su verificación en dos pasos y solo ve lo que su rol le permite.",
+        "aloneDescription": "Invita a quien vende, atiende el WhatsApp o lleva el marketing. Cada uno ve solo lo que su rol le permite.",
         "rolesTitle": "Qué puede hacer cada rol",
-        "rolesDescription": "Elige el rol más pequeño que le sirva a cada persona. Lo puedes cambiar cuando quieras.",
+        "rolesDescription": "Elige el rol más pequeño que le sirva. Lo puedes cambiar cuando quieras.",
         "seats": "{{used}} de {{limit}} personas de tu plan",
         "seatsFullTitle": "Llegaste al límite de personas de tu plan",
         "seatsFull_one": "Tu plan permite {{count}} persona en el equipo y ya está ocupada, contando las invitaciones pendientes. Para sumar a alguien, quita a una persona o cancela una invitación.",
@@ -28,6 +28,28 @@
             "soon": "Vence pronto",
             "done": "Listo",
             "another": "Invitar a otra persona"
+        },
+        "listLabel": "Personas del equipo",
+        "roleOf": "Rol de {{name}}",
+        "online": "Atendiendo ahora",
+        "stats": {
+            "people": "Personas",
+            "online": "Atendiendo ahora",
+            "twoFactor": "Con verificación en 2 pasos"
+        },
+        "inboxTeams": {
+            "title": "Equipos de atención",
+            "description": "Los grupos de la bandeja y cuántas personas tiene cada uno. Los chats se reparten entre ellos.",
+            "none": "Arma equipos como Ventas o Soporte para repartir los chats de la bandeja entre las personas correctas.",
+            "manage": "Ajustar equipos y reparto",
+            "create": "Crear un equipo"
+        },
+        "ideas": {
+            "agent": "Quien contesta el WhatsApp",
+            "marketing": "Quien lleva el marketing",
+            "admin": "Quien te ayuda a administrar",
+            "invite": "Invitar",
+            "inviteAs": "Invitar como {{role}}"
         }
     }
 }

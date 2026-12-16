@@ -6,9 +6,11 @@ import { Link, useNavigate, useSearchParams } from 'react-router';
 import { keys, useMe } from '@/api/queries';
 import { Logo } from '@/components/layout/Logo';
 import { FullPageSkeleton } from '@/components/layout/guards';
+import { Avatar } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { IconTile } from '@/components/ui/icon-tile';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { FieldError } from '@/components/ui/misc';
@@ -56,6 +58,7 @@ export function SecurityPage() {
         retry: false,
     });
     const view: Step = showSetup ? 'setup' : step;
+    const on = view === 'enabled' || view === 'codes';
     const qr = setup.data?.svg ?? null;
     const secret = setup.data?.secret ?? null;
 
@@ -161,6 +164,17 @@ export function SecurityPage() {
                         </Button>
                     ) : null}
                 </div>
+                {/* De quién es la cuenta (0.61.0): la página es de la persona, no del negocio. */}
+                <div className="igr:mb-5 igr:flex igr:items-center igr:gap-3">
+                    <Avatar name={me.user.name} seed={me.user.id} size="lg" />
+                    <div className="igr:min-w-0">
+                        <h1 className="igr:text-title igr:font-semibold igr:tracking-tight">{t('security.pageTitle')}</h1>
+                        <p className="igr:truncate igr:text-support igr:text-muted-foreground">
+                            {me.user.name}
+                            {me.user.email ? ` · ${me.user.email}` : ''}
+                        </p>
+                    </div>
+                </div>
                 {required && view !== 'codes' ? (
                     <div className="igr:mb-4 igr:flex igr:gap-2 igr:rounded-lg igr:border igr:border-warning/40 igr:bg-warning/10 igr:p-3 igr:text-[13px]">
                         <ShieldAlert className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-warning" />
@@ -169,19 +183,32 @@ export function SecurityPage() {
                 ) : null}
                 <Card>
                     <CardHeader>
-                        <div className="igr:flex igr:items-center igr:justify-between">
-                            <CardTitle className="igr:text-base">{t('security.title')}</CardTitle>
-                            {view === 'enabled' || view === 'codes' ? <Badge variant="success">{t('security.on')}</Badge> : <Badge variant="warning">{t('security.off')}</Badge>}
+                        <div className="igr:flex igr:items-start igr:gap-3">
+                            <IconTile icon={on ? ShieldCheck : ShieldAlert} tone={on ? 'emerald' : 'amber'} size="sm" />
+                            <div className="igr:min-w-0 igr:flex-1">
+                                <div className="igr:flex igr:items-center igr:justify-between igr:gap-2">
+                                    <CardTitle className="igr:text-base">{t('security.title')}</CardTitle>
+                                    {on ? <Badge variant="success">{t('security.on')}</Badge> : <Badge variant="warning">{t('security.off')}</Badge>}
+                                </div>
+                                <CardDescription className="igr:mt-1">{t('security.description')}</CardDescription>
+                            </div>
                         </div>
-                        <CardDescription>{t('security.description')}</CardDescription>
                     </CardHeader>
                     <CardContent className="igr:space-y-4">
                         {view === 'intro' ? (
                             <>
-                                <ol className="igr:list-decimal igr:space-y-1 igr:pl-5 igr:text-[13px] igr:text-muted-foreground">
-                                    <li>{t('security.introStep1')}</li>
-                                    <li>{t('security.introStep2')}</li>
-                                    <li>{t('security.introStep3')}</li>
+                                <ol className="igr:space-y-2.5">
+                                    {(['introStep1', 'introStep2', 'introStep3'] as const).map((key, i) => (
+                                        <li key={key} className="igr:flex igr:gap-3 igr:text-support">
+                                            <span
+                                                aria-hidden
+                                                className="igr:flex igr:size-6 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-full igr:bg-brand-soft igr:text-caption igr:font-semibold igr:text-brand-soft-foreground"
+                                            >
+                                                {i + 1}
+                                            </span>
+                                            <span className="igr:pt-0.5 igr:text-muted-foreground">{t(`security.${key}`)}</span>
+                                        </li>
+                                    ))}
                                 </ol>
                                 <Button onClick={() => void enable()} loading={busy}>
                                     <ShieldCheck />
