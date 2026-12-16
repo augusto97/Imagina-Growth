@@ -1,7 +1,23 @@
 import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { wsPath } from '@/api/queries';
 import { api } from '@/lib/api';
-import type { Audience, AudienceReach, CalendarResponse, CampaignChannel, CampaignDetail, CampaignList, CampaignOptions, CampaignReport, CouponBody, ReviewResponse, SendMode, SendWindow } from './types';
+import { type TemplateDetail, templateKeys } from '@/features/templates/api';
+import type {
+    Audience,
+    AudienceReach,
+    CalendarResponse,
+    CampaignChannel,
+    CampaignDetail,
+    CampaignList,
+    CampaignOptions,
+    CampaignReport,
+    CouponBody,
+    MessageStart,
+    ReviewResponse,
+    SendMode,
+    SendWindow,
+    VariantKey,
+} from './types';
 
 export const campaignKeys = {
     all: (ws: string) => ['ws', ws, 'campaigns'] as const,
@@ -110,4 +126,35 @@ export function useCampaignActions(ws: string, id: string) {
         remove: useMutation({ mutationFn: () => api.delete<{ ok: boolean }>(one(ws, id)), onSuccess: () => refresh() }),
         count: useMutation({ mutationFn: (audience?: Audience) => api.post<AudienceReach>(`${one(ws, id)}/audience-count`, audience ? { audience } : {}) }),
     };
+}
+
+/**
+ * El mensaje de una versión (0.62.0): en blanco, copia de una plantilla de Plantillas (o del mensaje de otra versión, así
+ * nace la versión B como copia de A) o de un diseño de la galería. Una letra que no estaba se agrega como versión. El
+ * mensaje propio que reemplaza se borra.
+ */
+export function useStartMessage(ws: string, id: string) {
+    const qc = useQueryClient();
+    return useMutation({
+        mutationFn: (body: { variant: VariantKey } & MessageStart) => api.post<{ campaign: CampaignDetail; message: TemplateDetail }>(`${one(ws, id)}/message`, body),
+        onSuccess: ({ campaign, message }) => {
+            qc.setQueryData(templateKeys.one(ws, message.id), message);
+            void qc.invalidateQueries({ queryKey: campaignKeys.all(ws) });
+            void qc.invalidateQueries({ queryKey: templateKeys.lists(ws) });
+            qc.setQueryData(campaignKeys.one(ws, id), campaign);
+        },
+    });
+}
+
+/** «Guardar como plantilla» (0.62.0): una copia del mensaje de la campaña en Plantillas, para usarla en otras. */
+export function useSaveAsTemplate(ws: string) {
+    const qc = useQueryClient();
+    return useMutation({
+        mutationFn: ({ id, name }: { id: string; name: string }) => api.post<TemplateDetail>(`${wsPath(ws)}/templates/${encodeURIComponent(id)}/save-as-template`, { name }),
+        onSuccess: (tpl) => {
+            qc.setQueryData(templateKeys.one(ws, tpl.id), tpl);
+            void qc.invalidateQueries({ queryKey: templateKeys.lists(ws) });
+            void qc.invalidateQueries({ queryKey: campaignKeys.options(ws) });
+        },
+    });
 }

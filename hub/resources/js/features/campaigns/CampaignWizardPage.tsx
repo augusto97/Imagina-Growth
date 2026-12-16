@@ -1,13 +1,12 @@
-import { Check, ChevronDown, Info, Mail, Megaphone, MessageCircle, ShieldCheck, Smartphone, Users } from 'lucide-react';
+import { Check, Info, Megaphone, ShieldCheck, Users } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
-import { SegmentedControl } from '@/components/ui/segmented';
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
-import { Input, Select } from '@/components/ui/input';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { EmptyState, ErrorState, FieldError, PageHeader } from '@/components/ui/misc';
 import { AutoBreadcrumbs } from '@/components/ui/page-header';
@@ -15,7 +14,6 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { errorMessage } from '@/features/contacts/errors';
 import { businessKind } from '@/features/flows/business';
-import { humanizeLiquid } from '@/features/templates/content';
 import { TemplatePreview } from '@/features/templates/editor/TemplatePreview';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
@@ -23,30 +21,28 @@ import { cn } from '@/lib/cn';
 import { formatDate, formatDateTime, formatMoney, formatNumber } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { type CampaignPatch, useAudienceReach, useCampaign, useCampaignActions, useCampaignOptions, useSendWindow } from './api';
-import { CouponFields, CouponIssues } from './CampaignCoupon';
-import { couponBody, couponDraft, couponProblem, couponSummary } from './coupon';
-import { StatusBadge } from './labels';
+import { CouponIssues } from './CampaignCoupon';
+import { ContentStep } from './ContentStep';
+import { couponSummary } from './coupon';
+import { CHANNEL_ICON, StatusBadge } from './labels';
+import { messageSummaryName, variantFromParam, variantsOf, wizardParams } from './message';
+import { MessageStep } from './MessageStep';
 import { MissingState } from './MissingState';
-import { WaCampaignMessage } from './WaCampaignMessage';
-import { approvedChoices, draftTemplateId, initialWaMode, marketingChoices, type WaContentMode, waitsOnlyForMeta } from './waContent';
+import { waitsOnlyForMeta } from './waContent';
 import { describeWindow, type WindowSentence } from './sendWindow';
 import { TemplateIssues } from './TemplateIssues';
 import { isoToWall, wallToIso } from './time';
-import { messageTemplateId, missingForReview, stepDone } from './wizard';
-import type { AbConfig, Audience, AudienceReach, AudienceRule, CampaignChannel, CampaignDetail, CampaignOptions, SendMode, Variant, VariantKey } from './types';
+import { messageTemplateId, missingForReview, STEPS, stepDone, stepFromParam, type WizardStep } from './wizard';
+import { StepCard, StepFooter, type StepProps } from './WizardParts';
+import type { Audience, AudienceReach, AudienceRule, CampaignChannel, CampaignDetail, CampaignOptions, SendMode, VariantKey } from './types';
 
-/** Los cuatro pasos: a quién → qué → cuándo → revisar. `?paso=channel` (de antes) abre «¿Qué les dices?». */
-export const STEPS = ['audience', 'content', 'schedule', 'review'] as const;
-type Step = (typeof STEPS)[number];
-const KEYS: VariantKey[] = ['A', 'B', 'C', 'D'];
+/*
+ * El asistente de campañas: cinco pasos (0.62.0) — a quién → con qué empiezas (nombre, canal y la galería) → tu mensaje
+ * (el editor) → cuándo → revisar. La dirección dice el paso y la versión: `?paso=message&variante=B`.
+ */
+
 const SEND_MODES: SendMode[] = ['now', 'scheduled', 'contact_timezone', 'best_time'];
 const CHANNELS: CampaignChannel[] = ['whatsapp', 'email', 'sms'];
-export const CHANNEL_ICON = { whatsapp: MessageCircle, email: Mail, sms: Smartphone } as const;
-
-export function stepFromParam(value: string | null): Step {
-    if (value === 'channel') return 'content';
-    return STEPS.find((s) => s === value) ?? 'audience';
-}
 
 /** Reglas de la audiencia a partir de los controles del paso «¿A quién?». */
 export interface AudienceForm {
@@ -144,7 +140,8 @@ function Wizard({ campaign, options }: { campaign: CampaignDetail; options: Camp
     const canManage = useCan('manageMarketing');
     const [params, setParams] = useSearchParams();
     const step = stepFromParam(params.get('paso'));
-    const go = (s: Step) => setParams(s === 'audience' ? {} : { paso: s }, { replace: true });
+    const variant = variantFromParam(params.get('variante'), variantsOf(campaign));
+    const go = (s: WizardStep, v?: VariantKey | null) => setParams(wizardParams(s, v), { replace: true });
     const actions = useCampaignActions(workspace.id, campaign.id);
 
     if (!campaign.editable) {
@@ -162,7 +159,7 @@ function Wizard({ campaign, options }: { campaign: CampaignDetail; options: Camp
         );
     }
 
-    const save = (patch: CampaignPatch, next?: Step) =>
+    const save = (patch: CampaignPatch, next?: WizardStep) =>
         actions.update.mutate(patch, {
             onSuccess: () => {
                 if (next) go(next);
@@ -173,21 +170,14 @@ function Wizard({ campaign, options }: { campaign: CampaignDetail; options: Camp
         <>
             <PageHeader title={campaign.name} description={t('campaigns.wizard.subtitle')} meta={<StatusBadge status={campaign.status} />} breadcrumb={false} />
             <WizardSteps campaign={campaign} step={step} onGo={go} />
-            <MetaWaitNotice campaign={campaign} canManage={canManage} saving={actions.update.isPending} onStopWaiting={() => actions.update.mutate({})} onFix={() => go('content')} />
+            <MetaWaitNotice campaign={campaign} canManage={canManage} saving={actions.update.isPending} onStopWaiting={() => actions.update.mutate({})} onFix={() => go('message')} />
             <FieldError message={actions.update.isError ? errorMessage(actions.update.error, t) : undefined} />
             {step === 'audience' && <AudienceStep campaign={campaign} options={options} saving={actions.update.isPending} canManage={canManage} onSave={(p) => save(p, 'content')} />}
             {step === 'content' && (
-                <ContentStep
-                    campaign={campaign}
-                    options={options}
-                    saving={actions.update.isPending}
-                    canManage={canManage}
-                    onSave={(p) => save(p, 'schedule')}
-                    onBack={() => go('audience')}
-                    onAttach={(id) => actions.update.mutate({ channel: 'whatsapp', variants: [{ key: 'A', template_id: id, weight: 1 }] })}
-                />
+                <ContentStep key={variant} campaign={campaign} options={options} canManage={canManage} variant={variant} onBack={() => go('audience')} onNext={(v) => go('message', v)} />
             )}
-            {step === 'schedule' && <ScheduleStep campaign={campaign} options={options} saving={actions.update.isPending} canManage={canManage} onSave={(p) => save(p, 'review')} onBack={() => go('content')} onEdit={go} />}
+            {step === 'message' && <MessageStep key={campaign.channel} campaign={campaign} options={options} canManage={canManage} variant={variant} onGo={go} />}
+            {step === 'schedule' && <ScheduleStep campaign={campaign} options={options} saving={actions.update.isPending} canManage={canManage} onSave={(p) => save(p, 'review')} onBack={() => go('message')} onEdit={go} />}
             {step === 'review' && <ReviewStep campaign={campaign} options={options} canManage={canManage} onEdit={go} />}
         </>
     );
@@ -197,26 +187,26 @@ function Wizard({ campaign, options }: { campaign: CampaignDetail; options: Camp
  * La barra de pasos (0.61.0): cada paso con su número (o la marca si ya está listo), su nombre y, debajo, lo que se
  * eligió («Clientes VIP», «Oferta de diciembre», «Al aprobar») o lo que falta, unidos por una línea de progreso.
  */
-function WizardSteps({ campaign, step, onGo }: { campaign: CampaignDetail; step: Step; onGo: (s: Step) => void }) {
+function WizardSteps({ campaign, step, onGo }: { campaign: CampaignDetail; step: WizardStep; onGo: (s: WizardStep) => void }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const options = useCampaignOptions(workspace.id);
     const segments = new Map((options.data?.segments ?? []).map((s) => [s.id, s.name]));
-    const templateId = campaign.template_id ?? campaign.variants[0]?.template_id ?? null;
-    const template = options.data?.templates.find((tpl) => tpl.id === templateId);
-    const summary: Record<Step, string> = {
+    const messageName = messageSummaryName(campaign);
+    const summary: Record<WizardStep, string> = {
         audience: campaign.audience.all_contacts
             ? t('campaigns.audience.all')
             : campaign.audience.segments_include.length > 0
               ? campaign.audience.segments_include.map((id) => segments.get(id) ?? '…').join(', ')
               : t('campaigns.wizard.missing'),
-        content: template ? `${t(`campaigns.channel.${campaign.channel}`)} · ${template.name}` : templateId ? t(`campaigns.channel.${campaign.channel}`) : t('campaigns.wizard.missing'),
+        content: stepDone(campaign, 'content') ? t(`campaigns.channel.${campaign.channel}`) : t('campaigns.wizard.missing'),
+        message: messageName !== null && stepDone(campaign, 'message') ? `${messageName}${campaign.is_ab ? ` · ${t('campaigns.list.ab')}` : ''}` : t('campaigns.wizard.missing'),
         schedule: campaign.send_mode === 'scheduled' && campaign.send_at ? formatDateTime(campaign.send_at, workspace.locale, workspace.timezone) : t(`campaigns.schedule.mode.${campaign.send_mode}`),
         review: stepDone(campaign, 'review') ? t('campaigns.wizard.readyToApprove') : t('campaigns.wizard.reviewPending'),
     };
     return (
         <nav aria-label={t('campaigns.wizard.steps')} className="igr:mb-5">
-            <ol className="igr:grid igr:grid-cols-4 igr:overflow-hidden igr:rounded-xl igr:border igr:bg-card">
+            <ol className="igr:grid igr:grid-cols-5 igr:overflow-hidden igr:rounded-xl igr:border igr:bg-card">
                 {STEPS.map((s, i) => {
                     const done = stepDone(campaign, s);
                     const current = s === step;
@@ -301,46 +291,6 @@ function MetaWaitNotice({ campaign, canManage, saving, onStopWaiting, onFix }: {
             {wait.message}
             {wait.advice ? <span className="igr:mt-1 igr:block">{wait.advice}</span> : null}
         </Callout>
-    );
-}
-
-interface StepProps {
-    campaign: CampaignDetail;
-    options: CampaignOptions;
-    saving: boolean;
-    canManage: boolean;
-    onSave: (patch: CampaignPatch) => void;
-    onBack?: () => void;
-}
-
-function StepCard({ title, description, children, footer }: { title: string; description?: string; children: React.ReactNode; footer?: React.ReactNode }) {
-    return (
-        <Card>
-            <CardHeader>
-                <CardTitle className="igr:text-section">{title}</CardTitle>
-                {description ? <CardDescription>{description}</CardDescription> : null}
-            </CardHeader>
-            <CardContent className="igr:space-y-5">{children}</CardContent>
-            {footer ? <CardFooter className="igr:justify-end igr:gap-2 igr:border-t igr:pt-4">{footer}</CardFooter> : null}
-        </Card>
-    );
-}
-
-function StepFooter({ saving, canManage, disabled, onBack }: { saving: boolean; canManage: boolean; disabled?: boolean; onBack?: (() => void) | undefined }) {
-    const { t } = useTranslation();
-    return (
-        <>
-            {onBack ? (
-                <Button type="button" variant="ghost" onClick={onBack}>
-                    {t('common.back')}
-                </Button>
-            ) : null}
-            {canManage ? (
-                <Button type="submit" loading={saving} disabled={disabled}>
-                    {t('campaigns.wizard.saveAndNext')}
-                </Button>
-            ) : null}
-        </>
     );
 }
 
@@ -503,250 +453,6 @@ function AudienceStep({ campaign, options, saving, canManage, onSave }: StepProp
     );
 }
 
-function ContentStep({ campaign, options, saving, canManage, onSave, onBack, onAttach }: StepProps & { onAttach: (templateId: string) => void }) {
-    const { t } = useTranslation();
-    const { workspace } = useWorkspace();
-    const reach = useAudienceReach(workspace.id, campaign.id);
-    const [name, setName] = useState(campaign.name);
-    const [channel, setChannel] = useState<CampaignChannel>(campaign.channel);
-    const templates = options.templates.filter((tpl) => tpl.channel === channel);
-    const initial: Variant[] = channel === campaign.channel ? (campaign.variants.length > 1 ? campaign.variants : [{ key: 'A', template_id: campaign.template_id, weight: 1 }]) : [{ key: 'A', template_id: null, weight: 1 }];
-    const [variants, setVariants] = useState<Variant[]>(initial);
-    const [ab, setAb] = useState<AbConfig>(campaign.ab_config ?? { sample_pct: 20, metric: 'clicks', wait_hours: 4 });
-    const [holdout, setHoldout] = useState(campaign.holdout_pct);
-    const [coupon, setCoupon] = useState(() => couponDraft(campaign.coupon));
-    const [previewKey, setPreviewKey] = useState<VariantKey>('A');
-    const isAb = variants.length > 1;
-    const complete = name.trim() !== '' && variants.every((v) => v.template_id) && couponProblem(coupon, options.coupons?.max_days) === null;
-    const setTemplate = (key: VariantKey, id: string) => setVariants((vs) => vs.map((v) => (v.key === key ? { ...v, template_id: id || null } : v)));
-    const [waMode, setWaMode] = useState<WaContentMode>(() => initialWaMode(templates, initial[0]?.template_id ?? null));
-    const pickChannel = (c: CampaignChannel) => {
-        setChannel(c);
-        setVariants([{ key: 'A', template_id: null, weight: 1 }]);
-        setPreviewKey('A');
-        if (c === 'whatsapp') setWaMode(initialWaMode(options.templates.filter((tpl) => tpl.channel === 'whatsapp'), null));
-    };
-    /** M5: escribir el WhatsApp aquí mismo, con el editor de Plantillas (sin prueba A/B). */
-    const writing = channel === 'whatsapp' && waMode === 'write' && !isAb;
-    const choicesFor = (current: string | null) => marketingChoices(channel === 'whatsapp' ? approvedChoices(templates, current) : templates, current);
-    const pickWaMode = (mode: WaContentMode) => {
-        setWaMode(mode);
-        if (mode === 'write') setVariants((vs) => [{ key: 'A', template_id: draftTemplateId(templates, vs[0]?.template_id ?? null), weight: 1 }]);
-    };
-    const previewTemplate = variants.find((v) => v.key === previewKey)?.template_id ?? variants[0]?.template_id ?? null;
-    const active = options.active_channels.includes(channel);
-
-    return (
-        <form
-            onSubmit={(e) => {
-                e.preventDefault();
-                onSave({
-                    name: name.trim(),
-                    ...(channel !== campaign.channel ? { channel } : {}),
-                    variants: variants.map((v) => ({ ...v, template_id: v.template_id ?? '' })),
-                    ab_config: isAb ? ab : null,
-                    holdout_pct: holdout,
-                    coupon: couponBody(coupon),
-                });
-            }}
-        >
-            <div className={cn('igr:grid igr:gap-4', !writing && 'igr:lg:grid-cols-[minmax(0,1fr)_340px] igr:lg:items-start')}>
-                <StepCard title={t('campaigns.content.title')} description={t('campaigns.content.help')} footer={<StepFooter saving={saving} canManage={canManage} disabled={!complete} onBack={onBack} />}>
-                    <div>
-                        <Label htmlFor="w-name">{t('campaigns.fields.name')}</Label>
-                        <Input id="w-name" className="igr:mt-1 igr:max-w-md" value={name} maxLength={160} onChange={(e) => setName(e.target.value)} disabled={!canManage} placeholder={t('campaigns.fields.namePlaceholder')} />
-                    </div>
-                    <fieldset>
-                        <legend className="igr:text-support igr:font-medium">{t('campaigns.content.channelQuestion')}</legend>
-                        <div className="igr:mt-2 igr:grid igr:gap-2 igr:sm:grid-cols-3">
-                            {CHANNELS.map((c) => {
-                                const Icon = CHANNEL_ICON[c];
-                                const on = options.active_channels.includes(c);
-                                const row = reach.data?.by_channel?.[c];
-                                return (
-                                    <label
-                                        key={c}
-                                        className={cn(
-                                            'igr:flex igr:cursor-pointer igr:flex-col igr:gap-1 igr:rounded-lg igr:border igr:p-3 igr:transition-colors igr:has-[:focus-visible]:ring-2 igr:has-[:focus-visible]:ring-ring',
-                                            channel === c ? 'igr:border-primary/60 igr:bg-brand-soft/50' : 'igr:hover:bg-accent/50',
-                                        )}
-                                    >
-                                        <input type="radio" name="channel" className="igr:sr-only" checked={channel === c} onChange={() => pickChannel(c)} disabled={!canManage} />
-                                        <span className="igr:flex igr:items-center igr:gap-2 igr:text-support igr:font-semibold">
-                                            <Icon className="igr:size-4" aria-hidden />
-                                            {t(`campaigns.channel.${c}`)}
-                                        </span>
-                                        <span className="igr:text-caption igr:tabular-nums igr:text-foreground">
-                                            {row ? t('campaigns.content.reach', { count: row.consented, n: formatNumber(row.consented, workspace.locale) }) : '…'}
-                                        </span>
-                                        <span className="igr:text-caption igr:text-muted-foreground">{t(`campaigns.channelHelp.${c}`)}</span>
-                                        {!on ? (
-                                            <Badge variant="outline" className="igr:mt-1 igr:self-start">
-                                                {options.marketing_blocked?.includes(c) ? t('campaigns.wizard.channelUnofficial') : t('campaigns.wizard.channelMissing')}
-                                            </Badge>
-                                        ) : null}
-                                    </label>
-                                );
-                            })}
-                        </div>
-                    </fieldset>
-                    {!active ? (
-                        <Callout
-                            tone="warning"
-                            action={
-                                <Button asChild size="sm" variant="outline">
-                                    <Link to={`/w/${workspace.id}/conexiones`}>{t('campaigns.wizard.goChannels')}</Link>
-                                </Button>
-                            }
-                        >
-                            {channel === 'whatsapp' && options.marketing_blocked?.includes('whatsapp') ? t('campaigns.wizard.connectOfficialWhatsapp') : t('campaigns.wizard.connectChannel')}
-                        </Callout>
-                    ) : null}
-                    {channel === 'whatsapp' && !isAb ? (
-                        <SegmentedControl<WaContentMode>
-                            label={t('campaigns.waCompose.modeLabel')}
-                            value={waMode}
-                            onChange={pickWaMode}
-                            options={[
-                                { value: 'approved', label: t('campaigns.waCompose.modeApproved') },
-                                { value: 'write', label: t('campaigns.waCompose.modeWrite') },
-                            ]}
-                        />
-                    ) : null}
-                    {channel === 'whatsapp' && !writing && choicesFor(null).length === 0 ? (
-                        <Callout tone="info">{t('campaigns.waCompose.noApproved')}</Callout>
-                    ) : null}
-                    {channel !== 'whatsapp' && choicesFor(null).length === 0 ? (
-                        <Callout
-                            tone="info"
-                            action={
-                                <Button asChild size="sm" variant="outline">
-                                    <Link to={`/w/${workspace.id}/plantillas?tab=galeria`}>{t('campaigns.content.goTemplates')}</Link>
-                                </Button>
-                            }
-                        >
-                            {t('campaigns.content.noTemplates', { channel: t(`campaigns.channel.${channel}`) })}
-                        </Callout>
-                    ) : null}
-                    {writing ? (
-                        <WaCampaignMessage
-                            templateId={variants[0]?.template_id ?? null}
-                            campaignName={name.trim() || campaign.name}
-                            canManage={canManage}
-                            onAttach={(id) => {
-                                setTemplate('A', id);
-                                onAttach(id);
-                            }}
-                        />
-                    ) : null}
-                    <div className={cn('igr:space-y-3', writing && 'igr:hidden')}>
-                        {variants.map((v) => (
-                            <div key={v.key} className="igr:flex igr:flex-wrap igr:items-end igr:gap-2">
-                                <div className="igr:min-w-0 igr:max-w-lg igr:flex-1">
-                                    <Label htmlFor={`tpl-${v.key}`}>{isAb ? t('campaigns.content.variant', { key: v.key }) : t('campaigns.content.template')}</Label>
-                                    <Select
-                                        id={`tpl-${v.key}`}
-                                        className="igr:mt-1"
-                                        value={v.template_id ?? ''}
-                                        onChange={(e) => {
-                                            setTemplate(v.key, e.target.value);
-                                            setPreviewKey(v.key);
-                                        }}
-                                        disabled={!canManage}
-                                    >
-                                        <option value="">{t('campaigns.content.chooseTemplate')}</option>
-                                        {choicesFor(v.template_id).map((tpl) => (
-                                            <option key={tpl.id} value={tpl.id}>
-                                                {tpl.name}
-                                                {tpl.subject ? ` — ${humanizeLiquid(tpl.subject, workspace.name)}` : ''}
-                                            </option>
-                                        ))}
-                                    </Select>
-                                </div>
-                                {isAb && v.template_id ? (
-                                    <Button type="button" variant="ghost" size="sm" aria-pressed={previewKey === v.key} onClick={() => setPreviewKey(v.key)}>
-                                        {t('campaigns.content.seeVariant')}
-                                    </Button>
-                                ) : null}
-                                {isAb && variants.length > 2 && canManage ? (
-                                    <Button type="button" variant="ghost" size="sm" onClick={() => setVariants((vs) => vs.filter((x) => x.key !== v.key))}>
-                                        {t('campaigns.content.removeVariant')}
-                                    </Button>
-                                ) : null}
-                            </div>
-                        ))}
-                    </div>
-                    <CouponFields draft={coupon} onChange={setCoupon} options={options} variants={variants} currency={options.workspace.currency} workspaceId={workspace.id} canManage={canManage} />
-                    <details className="igr:group igr:rounded-lg igr:border">
-                        <summary className="igr:flex igr:cursor-pointer igr:list-none igr:items-center igr:justify-between igr:gap-2 igr:px-3 igr:py-2.5 igr:text-support igr:font-medium">
-                            {t('campaigns.content.advanced')}
-                            <ChevronDown className="igr:size-4 igr:text-muted-foreground igr:transition-transform igr:group-open:rotate-180" aria-hidden />
-                        </summary>
-                        <div className="igr:space-y-4 igr:border-t igr:p-3">
-                            <div className="igr:flex igr:flex-wrap igr:gap-2">
-                                {canManage && variants.length < 4 ? (
-                                    <Button
-                                        type="button"
-                                        variant="outline"
-                                        size="sm"
-                                        onClick={() => setVariants((vs) => [...vs, { key: KEYS.find((k) => !vs.some((v) => v.key === k)) ?? 'D', template_id: null, weight: 1 }])}
-                                    >
-                                        {isAb ? t('campaigns.content.addVariant') : t('campaigns.content.startAb')}
-                                    </Button>
-                                ) : null}
-                                {isAb && canManage ? (
-                                    <Button type="button" variant="ghost" size="sm" onClick={() => setVariants((vs) => vs.slice(0, 1))}>
-                                        {t('campaigns.content.stopAb')}
-                                    </Button>
-                                ) : null}
-                            </div>
-                            {isAb ? (
-                                <div className="igr:grid igr:gap-3 igr:sm:grid-cols-3">
-                                    <div>
-                                        <Label htmlFor="ab-sample">{t('campaigns.content.samplePct')}</Label>
-                                        <Input id="ab-sample" type="number" min={5} max={50} className="igr:mt-1" value={ab.sample_pct} onChange={(e) => setAb((a) => ({ ...a, sample_pct: Number(e.target.value) || 20 }))} disabled={!canManage} />
-                                    </div>
-                                    <div>
-                                        <Label htmlFor="ab-metric">{t('campaigns.content.metric')}</Label>
-                                        <Select id="ab-metric" className="igr:mt-1" value={ab.metric} onChange={(e) => setAb((a) => ({ ...a, metric: e.target.value === 'revenue' ? 'revenue' : 'clicks' }))} disabled={!canManage}>
-                                            <option value="clicks">{t('campaigns.content.metricClicks')}</option>
-                                            <option value="revenue">{t('campaigns.content.metricRevenue')}</option>
-                                        </Select>
-                                    </div>
-                                    <div>
-                                        <Label htmlFor="ab-wait">{t('campaigns.content.waitHours')}</Label>
-                                        <Input id="ab-wait" type="number" min={1} max={72} className="igr:mt-1" value={ab.wait_hours} onChange={(e) => setAb((a) => ({ ...a, wait_hours: Number(e.target.value) || 4 }))} disabled={!canManage} />
-                                    </div>
-                                    <p className="igr:text-caption igr:text-muted-foreground igr:sm:col-span-3">{t('campaigns.content.abHelp', { pct: ab.sample_pct, hours: ab.wait_hours })}</p>
-                                </div>
-                            ) : (
-                                <p className="igr:text-caption igr:text-muted-foreground">{t('campaigns.content.abIntro')}</p>
-                            )}
-                            <div className="igr:max-w-xs">
-                                <Label htmlFor="holdout">{t('campaigns.content.holdout')}</Label>
-                                <Input id="holdout" type="number" min={0} max={50} className="igr:mt-1" value={holdout} onChange={(e) => setHoldout(Math.max(0, Math.min(50, Number(e.target.value) || 0)))} disabled={!canManage} />
-                                <p className="igr:mt-1 igr:text-caption igr:text-muted-foreground">{t('campaigns.content.holdoutHelp')}</p>
-                            </div>
-                        </div>
-                    </details>
-                </StepCard>
-                {/* Escribiendo el WhatsApp, la burbuja del editor ya es la vista previa. */}
-                {!writing ? (
-                    <div className="igr:space-y-2 igr:lg:sticky igr:lg:top-4">
-                        <p className="igr:text-support igr:font-medium">{t('campaigns.content.previewTitle')}</p>
-                        {previewTemplate ? (
-                            <TemplatePreview templateId={previewTemplate} channel={channel} />
-                        ) : (
-                            <div className="igr:grid igr:min-h-48 igr:place-items-center igr:rounded-xl igr:border igr:border-dashed igr:p-4 igr:text-center igr:text-support igr:text-muted-foreground">{t('campaigns.content.previewEmpty')}</div>
-                        )}
-                        <p className="igr:text-caption igr:text-muted-foreground">{t('campaigns.content.previewHelp')}</p>
-                    </div>
-                ) : null}
-            </div>
-        </form>
-    );
-}
-
 /** La explicación de la ventana legal en palabras, a partir de `describeWindow`. */
 export function WindowExplanation({ sentence }: { sentence: WindowSentence }) {
     const { t } = useTranslation();
@@ -758,7 +464,7 @@ export function WindowExplanation({ sentence }: { sentence: WindowSentence }) {
     );
 }
 
-function ScheduleStep({ campaign, options, saving, canManage, onSave, onBack, onEdit }: StepProps & { onEdit: (s: Step) => void }) {
+function ScheduleStep({ campaign, options, saving, canManage, onSave, onBack, onEdit }: StepProps & { onEdit: (s: WizardStep) => void }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const [mode, setMode] = useState<SendMode>(campaign.send_mode);
@@ -816,12 +522,12 @@ function ScheduleStep({ campaign, options, saving, canManage, onSave, onBack, on
  * La columna del paso «¿Cuándo?» (0.61.0): lo elegido en los pasos anteriores, cuándo saldría (cambia con lo que se
  * elige al lado) y cómo le llega el mensaje, para decidir la hora viendo la campaña entera.
  */
-function ScheduleAside({ campaign, options, when, onEdit }: { campaign: CampaignDetail; options: CampaignOptions; when: string; onEdit: (s: Step) => void }) {
+function ScheduleAside({ campaign, options, when, onEdit }: { campaign: CampaignDetail; options: CampaignOptions; when: string; onEdit: (s: WizardStep) => void }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const reach = useAudienceReach(workspace.id, campaign.id);
     const consented = reach.data?.by_channel?.[campaign.channel]?.consented;
-    const template = options.templates.find((tpl) => tpl.id === messageTemplateId(campaign));
+    const previewId = messageTemplateId(campaign);
     const segmentNames = campaign.audience.all_contacts ? [t('campaigns.audience.all')] : campaign.audience.segments_include.map((id) => options.segments.find((s) => s.id === id)?.name ?? id);
     const Icon = CHANNEL_ICON[campaign.channel];
 
@@ -836,11 +542,11 @@ function ScheduleAside({ campaign, options, when, onEdit }: { campaign: Campaign
                             <span className="igr:block igr:text-caption igr:tabular-nums igr:text-muted-foreground">{t('campaigns.content.reach', { count: consented, n: formatNumber(consented, workspace.locale) })}</span>
                         ) : null}
                     </AsideRow>
-                    <AsideRow label={t('campaigns.wizard.step.content')} onEdit={() => onEdit('content')}>
+                    <AsideRow label={t('campaigns.wizard.step.message')} onEdit={() => onEdit('message')}>
                         <span className="igr:inline-flex igr:items-start igr:gap-1.5">
                             <Icon className="igr:mt-[0.2em] igr:size-3.5 igr:shrink-0 igr:text-muted-foreground" aria-hidden />
                             <span>
-                                {t(`campaigns.channel.${campaign.channel}`)} · {template?.name ?? '—'}
+                                {t(`campaigns.channel.${campaign.channel}`)} · {messageSummaryName(campaign) ?? '—'}
                                 {campaign.is_ab ? ` · ${t('campaigns.list.ab')}` : ''}
                             </span>
                         </span>
@@ -852,8 +558,8 @@ function ScheduleAside({ campaign, options, when, onEdit }: { campaign: Campaign
             </Card>
             <div className="igr:space-y-2">
                 <p className="igr:text-support igr:font-medium">{t('campaigns.content.previewTitle')}</p>
-                {template ? (
-                    <TemplatePreview templateId={template.id} channel={campaign.channel} />
+                {previewId ? (
+                    <TemplatePreview templateId={previewId} channel={campaign.channel} />
                 ) : (
                     <div className="igr:grid igr:min-h-48 igr:place-items-center igr:rounded-xl igr:border igr:border-dashed igr:p-4 igr:text-center igr:text-support igr:text-muted-foreground">{t('campaigns.content.previewEmpty')}</div>
                 )}
@@ -879,7 +585,7 @@ function AsideRow({ label, onEdit, children }: { label: string; onEdit?: () => v
     );
 }
 
-function ReviewStep({ campaign, options, canManage, onEdit }: { campaign: CampaignDetail; options: CampaignOptions; canManage: boolean; onEdit: (s: Step) => void }) {
+function ReviewStep({ campaign, options, canManage, onEdit }: { campaign: CampaignDetail; options: CampaignOptions; canManage: boolean; onEdit: (s: WizardStep, v?: VariantKey) => void }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const navigate = useNavigate();
@@ -893,7 +599,7 @@ function ReviewStep({ campaign, options, canManage, onEdit }: { campaign: Campai
     const window_ = useSendWindow(workspace.id, campaign.send_mode, campaign.send_mode === 'now' ? null : campaign.send_at);
     const sentence = window_.data ? describeWindow(t, window_.data, workspace.locale, campaign.send_mode) : null;
     const segmentNames = campaign.audience.all_contacts ? [t('campaigns.audience.all')] : campaign.audience.segments_include.map((id) => options.segments.find((s) => s.id === id)?.name ?? id);
-    const template = options.templates.find((tpl) => tpl.id === messageTemplateId(campaign));
+    const previewId = messageTemplateId(campaign);
 
     useEffect(() => {
         if (!ran && canManage && !actions.review.isPending && !actions.review.isError) actions.review.mutate();
@@ -919,15 +625,15 @@ function ReviewStep({ campaign, options, canManage, onEdit }: { campaign: Campai
                                 <SummaryRow label={t('campaigns.wizard.step.audience')} onEdit={() => onEdit('audience')}>
                                     {segmentNames.join(', ') || '—'}
                                 </SummaryRow>
-                                <SummaryRow label={t('campaigns.wizard.step.content')} onEdit={() => onEdit('content')}>
+                                <SummaryRow label={t('campaigns.wizard.step.message')} onEdit={() => onEdit('message')}>
                                     <span className="igr:inline-flex igr:items-center igr:gap-1.5">
                                         <Icon className="igr:size-3.5 igr:text-muted-foreground" aria-hidden />
-                                        {t(`campaigns.channel.${campaign.channel}`)} · {template?.name ?? '—'}
+                                        {t(`campaigns.channel.${campaign.channel}`)} · {messageSummaryName(campaign) ?? '—'}
                                         {campaign.is_ab ? ` · ${t('campaigns.list.ab')}` : ''}
                                     </span>
                                 </SummaryRow>
                                 {campaign.coupon ? (
-                                    <SummaryRow label={t('campaigns.coupon.reviewLabel')} onEdit={() => onEdit('content')}>
+                                    <SummaryRow label={t('campaigns.coupon.reviewLabel')} onEdit={() => onEdit('message')}>
                                         {couponSummary(t, campaign.coupon, options.workspace.currency, workspace.locale)}
                                     </SummaryRow>
                                 ) : null}
@@ -959,8 +665,8 @@ function ReviewStep({ campaign, options, canManage, onEdit }: { campaign: Campai
                                     {t('campaigns.review.noChannel')}
                                 </Callout>
                             ) : null}
-                            <TemplateIssues issues={compliance.template_issues ?? []} workspaceId={workspace.id} />
-                            <CouponIssues issues={couponIssues} workspaceId={workspace.id} />
+                            <TemplateIssues issues={compliance.template_issues ?? []} workspaceId={workspace.id} onFix={canManage ? (v) => onEdit('message', variantFromParam(v, variantsOf(campaign))) : undefined} />
+                            <CouponIssues issues={couponIssues} workspaceId={workspace.id} onFix={canManage ? (v) => onEdit('message', variantFromParam(v, variantsOf(campaign))) : undefined} />
                             {onlyMeta ? (
                                 <Callout tone="info" title={t('campaigns.waCompose.waitTitle')}>
                                     {t('campaigns.waCompose.waitHelp')}
@@ -1046,8 +752,8 @@ function ReviewStep({ campaign, options, canManage, onEdit }: { campaign: Campai
                 </div>
                 <div className="igr:space-y-2 igr:lg:sticky igr:lg:top-4">
                     <p className="igr:text-support igr:font-medium">{t('campaigns.content.previewTitle')}</p>
-                    {template ? (
-                        <TemplatePreview templateId={template.id} channel={campaign.channel} />
+                    {previewId ? (
+                        <TemplatePreview templateId={previewId} channel={campaign.channel} />
                     ) : (
                         <div className="igr:grid igr:min-h-48 igr:place-items-center igr:rounded-xl igr:border igr:border-dashed igr:p-4 igr:text-center igr:text-support igr:text-muted-foreground">{t('campaigns.content.previewEmpty')}</div>
                     )}
@@ -1105,9 +811,11 @@ function ReviewStep({ campaign, options, canManage, onEdit }: { campaign: Campai
  * La revisión no se pudo hacer (0.61.0): qué falta (a quién o el mensaje) con el botón para ir a ese paso, o el error
  * con «Revisar de nuevo». Antes los esqueletos se quedaban cargando para siempre.
  */
-function ReviewBlocked({ campaign, error, retrying, onRetry, onEdit }: { campaign: CampaignDetail; error: unknown; retrying: boolean; onRetry: () => void; onEdit: (s: Step) => void }) {
+function ReviewBlocked({ campaign, error, retrying, onRetry, onEdit }: { campaign: CampaignDetail; error: unknown; retrying: boolean; onRetry: () => void; onEdit: (s: WizardStep, v?: VariantKey) => void }) {
     const { t } = useTranslation();
     const missing = missingForReview(campaign);
+    // Con prueba A/B, «Tu mensaje» abre la versión que todavía no tiene el suyo.
+    const empty = variantsOf(campaign).find((v) => !v.template_id)?.key;
     return (
         <Callout
             tone="warning"
@@ -1115,7 +823,7 @@ function ReviewBlocked({ campaign, error, retrying, onRetry, onEdit }: { campaig
             action={
                 <div className="igr:flex igr:flex-wrap igr:gap-2">
                     {missing ? (
-                        <Button size="sm" onClick={() => onEdit(missing)}>
+                        <Button size="sm" onClick={() => onEdit(missing, missing === 'message' ? empty : undefined)}>
                             {t(`campaigns.review.blocked.go.${missing}`)}
                         </Button>
                     ) : null}

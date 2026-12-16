@@ -25,6 +25,7 @@ export const ROUTE_TEXTS: Record<string, readonly string[]> = {
     contacts: ['channels', 'contacts', 'leads', 'loyalty', 'privacy', 'qualification', 'regions', 'web-push'],
     copilot: ['copilot'],
     flows: ['analytics', 'business', 'campaigns', 'channels', 'copilot', 'flows', 'loyalty', 'reactivation', 'segments', 'strategies', 'strategy-steps', 'templates', 'web-push'],
+    gallery: ['templates'],
     guides: ['guides'],
     home: ['connections', 'contacts', 'home', 'strategies'],
     inbox: ['agent', 'boards', 'business', 'channels', 'contacts', 'inbox', 'leads', 'payments', 'qualification', 'reviews'],

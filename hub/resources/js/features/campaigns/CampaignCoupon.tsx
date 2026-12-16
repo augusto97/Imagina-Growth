@@ -8,7 +8,7 @@ import { Label } from '@/components/ui/label';
 import { FieldError } from '@/components/ui/misc';
 import { Switch } from '@/components/ui/switch';
 import { formatDateTime, formatNumber } from '@/lib/format';
-import { COUPON_KINDS, COUPON_MAX_DAYS, COUPON_PREFIX_MAX, codeExample, type CouponDraft, couponPause, couponProblem, variantsWithoutCode } from './coupon';
+import { COUPON_KINDS, COUPON_MAX_DAYS, COUPON_PREFIX_MAX, codeExample, type CouponDraft, type CouponHint, couponPause, couponProblem, variantsWithoutCode } from './coupon';
 import type { CampaignDetail, CampaignOptions, CampaignReport, CouponIssue, Variant } from './types';
 
 /*
@@ -16,12 +16,16 @@ import type { CampaignDetail, CampaignOptions, CampaignReport, CouponIssue, Vari
  * aprobar, el aviso cuando la tienda no crea los cupones y la línea del informe.
  */
 
-/** «Cupón para cada persona» en «¿Qué les dices?»: apagado por defecto. */
+/**
+ * «Cupón para cada persona» (en «Tu mensaje» desde la 0.62.0): apagado por defecto. `hints` dice qué mensajes muestran
+ * el código; sin ellas, las de las plantillas de las opciones.
+ */
 export function CouponFields({
     draft,
     onChange,
     options,
     variants,
+    hints,
     currency,
     workspaceId,
     canManage,
@@ -30,6 +34,7 @@ export function CouponFields({
     onChange: (draft: CouponDraft) => void;
     options: CampaignOptions;
     variants: Variant[];
+    hints?: readonly CouponHint[];
     currency: string;
     workspaceId: string;
     canManage: boolean;
@@ -38,7 +43,7 @@ export function CouponFields({
     const maxDays = options.coupons?.max_days ?? COUPON_MAX_DAYS;
     const available = options.coupons?.available ?? false;
     const problem = couponProblem(draft, maxDays);
-    const missing = draft.enabled ? variantsWithoutCode(variants, options.templates) : [];
+    const missing = draft.enabled ? variantsWithoutCode(variants, hints ?? options.templates) : [];
     const set = (patch: Partial<CouponDraft>) => onChange({ ...draft, ...patch });
 
     return (
@@ -158,7 +163,7 @@ export function CouponFields({
 }
 
 /** Lo que impide aprobar la campaña por su cupón (la revisión del hub). */
-export function CouponIssues({ issues, workspaceId }: { issues: CouponIssue[]; workspaceId: string }) {
+export function CouponIssues({ issues, workspaceId, onFix }: { issues: CouponIssue[]; workspaceId: string; onFix?: (variant: string) => void }) {
     const { t } = useTranslation();
     if (issues.length === 0) {
         return null;
@@ -170,11 +175,17 @@ export function CouponIssues({ issues, workspaceId }: { issues: CouponIssue[]; w
             tone="danger"
             title={t('campaigns.coupon.issuesTitle')}
             action={
-                <Button asChild size="sm" variant="outline">
-                    <Link to={noSite ? `/w/${workspaceId}/sitios` : `/w/${workspaceId}/plantillas`}>
-                        {noSite ? t('campaigns.coupon.goStore') : t('campaigns.review.goTemplates')}
-                    </Link>
-                </Button>
+                !noSite && onFix ? (
+                    <Button type="button" size="sm" variant="outline" onClick={() => onFix(issues[0]?.variants[0] ?? 'A')}>
+                        {t('campaigns.review.fixMessage')}
+                    </Button>
+                ) : (
+                    <Button asChild size="sm" variant="outline">
+                        <Link to={noSite ? `/w/${workspaceId}/sitios` : `/w/${workspaceId}/plantillas`}>
+                            {noSite ? t('campaigns.coupon.goStore') : t('campaigns.review.goTemplates')}
+                        </Link>
+                    </Button>
+                )
             }
         >
             <ul className="igr:space-y-1">

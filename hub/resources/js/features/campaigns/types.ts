@@ -197,10 +197,31 @@ export interface CampaignList {
     };
 }
 
+/**
+ * El mensaje de cada versión (0.62.0). Es de la campaña (`owned`): no sale en Plantillas y se borra con ella. Una campaña
+ * de antes puede apuntar a una plantilla de Plantillas (`owned = false`): para cambiarla se edita una copia.
+ */
+export interface CampaignMessage {
+    variant: VariantKey;
+    /** `tpl_…`: se edita con la API de plantillas. */
+    id: string;
+    owned: boolean;
+    name: string;
+    channel: CampaignChannel;
+    updated_at: string | null;
+    /** Si ya muestra el código del cupón (`{{ cupon.codigo }}`), una pista: la revisión decide. */
+    shows_coupon?: boolean;
+}
+
+/** Con qué empieza el mensaje de una versión (`POST campaigns/{id}/message`). */
+export type MessageStart = { from: 'blank' } | { from: 'template'; template_id: string } | { from: 'design'; key: string };
+
 export interface CampaignDetail extends CampaignSummary {
     audience: Audience;
     template_id: string | null;
     variants: Variant[];
+    /** El mensaje de cada versión con el suyo (0.62.0), en el orden de las versiones. */
+    messages?: CampaignMessage[];
     ab_config: AbConfig | null;
     cost_estimate: CostEstimate | null;
     compliance_check: ComplianceCheck | null;

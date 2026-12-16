@@ -40,6 +40,8 @@ export interface TemplateSummary {
     /** El rechazo de Meta en palabras y qué cambiar (0.28.0). */
     wa_rejected_text?: string | null;
     wa_rejected_advice?: string | null;
+    /** La campaña de la que es el mensaje (0.62.0); null en una plantilla de Plantillas. */
+    campaign_id?: string | null;
     /** En cuántas automatizaciones y campañas se usa (solo en la lista). */
     usage?: { flows: number; campaigns: number } | null;
     created_at: string | null;
@@ -179,12 +181,14 @@ export interface BusinessProfile {
 }
 
 const base = (ws: string) => `${wsPath(ws)}/templates`;
-const keys = {
+export const templateKeys = {
     all: (ws: string) => ['ws', ws, 'templates'] as const,
+    lists: (ws: string) => ['ws', ws, 'templates', 'list'] as const,
     list: (ws: string, filters: object) => ['ws', ws, 'templates', 'list', filters] as const,
     one: (ws: string, id: string) => ['ws', ws, 'templates', 'one', id] as const,
     library: (ws: string, industry: string | null) => ['ws', ws, 'templates', 'library', industry] as const,
 };
+const keys = templateKeys;
 
 export function useTemplates(ws: string, filters: { channel?: TemplateChannel | ''; status?: TemplateStatus | 'all' | ''; q?: string } = {}) {
     const params = new URLSearchParams();
