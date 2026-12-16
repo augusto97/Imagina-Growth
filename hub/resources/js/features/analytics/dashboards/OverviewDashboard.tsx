@@ -30,7 +30,10 @@ export const OVERVIEW_TILES: { key: string; unit: MetricUnit; better?: 'up' | 'd
     { key: 'returning_customers', unit: 'count' },
 ];
 
-const TREND_METRICS: { key: 'revenue' | 'orders' | 'sessions'; unit: MetricUnit }[] = [
+type TrendKey = 'revenue' | 'orders' | 'sessions';
+const isTrendKey = (key: string): key is TrendKey => key === 'revenue' || key === 'orders' || key === 'sessions';
+
+const TREND_METRICS: { key: TrendKey; unit: MetricUnit }[] = [
     { key: 'revenue', unit: 'money' },
     { key: 'orders', unit: 'count' },
     { key: 'sessions', unit: 'count' },
@@ -113,6 +116,8 @@ export function OverviewDashboard({ response, data, fmt, base, catalog, noTracki
                             better={tile.better}
                             display={blank ? '—' : undefined}
                             hint={blank ? t(gap === 'tracking' ? 'analytics.noTracking' : 'analytics.noVisits') : undefined}
+                            // La minigráfica de las cifras que tienen serie día a día (0.61.0), como en el Resumen.
+                            trend={!blank && isTrendKey(tile.key) && data.series.length > 1 ? data.series.map((r) => r[tile.key as TrendKey]) : undefined}
                         />
                     );
                 })}

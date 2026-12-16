@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import texts from '@/locales/es-CO/predictions.json';
-import { MODEL_KEYS, type ModelRun, PRESETS, reliabilityFacts } from './api';
+import { daysSince, hasModelCharts, MODEL_KEYS, type ModelRun, nothingYet, PRESETS, reliabilityFacts } from './api';
 
 type Tree = { [key: string]: string | Tree };
 
@@ -30,5 +30,27 @@ describe('Predicciones', () => {
         expect(reliabilityFacts(run({ key: 'churn', metrics: { auc: 0.784, holdout_days: 90 } }))?.values.auc).toBe(78);
         expect(reliabilityFacts(run({ key: 'edno', metrics: { within_15_days_pct: 41.2, median_error_days: 18, precision_pct: 55 } }))?.key).toBe('edno');
         expect(reliabilityFacts(run({ status: 'insufficient_data' }))).toBeNull();
+    });
+
+    it('sin ninguna predicción calculada muestra el ejemplo en vez de ceros (0.61.0)', () => {
+        const coverage = { contacts: 2000, customers: 1193, with_clv: 0, with_churn: 0, with_next_order: 0, with_affinity: 0 };
+        const distributions = { churn: {}, p_alive: [], next_order: { overdue: 0, next_7: 0, next_30: 0, later: 0 }, clv_total: '0' };
+        expect(nothingYet({ coverage, distributions })).toBe(true);
+        expect(nothingYet({ coverage: { ...coverage, with_churn: 900 }, distributions })).toBe(false);
+        expect(nothingYet({ coverage, distributions: { ...distributions, clv_total: '1200.00' } })).toBe(false);
+    });
+
+    it('solo muestra las gráficas del modelo cuando hay algo que dibujar (0.61.0)', () => {
+        const distributions = { churn: {}, p_alive: [{ from: 0, to: 0.1, n: 0 }], next_order: { overdue: 0, next_7: 0, next_30: 0, later: 0 }, clv_total: '0' };
+        // El riesgo estimado por días y el valor futuro sin servicio: nada que dibujar.
+        expect(hasModelCharts({ models: [run({ status: 'failed' })], distributions })).toBe(false);
+        expect(hasModelCharts({ models: [run({ metrics: { purchases_by_decile: [{ decile: 1, customers: 10, predicted: 10, actual: 9 }] } })], distributions })).toBe(true);
+        expect(hasModelCharts({ models: [], distributions: { ...distributions, p_alive: [{ from: 0.9, to: 1, n: 12 }] } })).toBe(true);
+    });
+
+    it('cuenta los días desde la última compra', () => {
+        expect(daysSince('2026-12-01T12:00:00Z', new Date('2026-12-16T13:00:00Z'))).toBe(15);
+        expect(daysSince(null)).toBeNull();
+        expect(daysSince('nada')).toBeNull();
     });
 });

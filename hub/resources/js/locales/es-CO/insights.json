@@ -368,6 +368,39 @@
             "sold_other": "Vendió {{value}} en {{count}} pedidos desde que la atendiste",
             "noSalesYet": "Aún sin ventas desde que la atendiste el {{date}}",
             "notMeasured": "Esta acción no se mide en ventas"
+        },
+        "watch": {
+            "title": "Lo que revisamos cada noche",
+            "conversations": "Chats que esperan, lo que la IA pasa a tu equipo y enlaces de pago sin pagar.",
+            "sales": "Caídas en la conversión, búsquedas sin resultado, carritos y productos estrella sin stock.",
+            "customers": "Clientes valiosos en riesgo, primeras compras que no vuelven y ciudades con potencial.",
+            "messaging": "Contactos cansados de tus mensajes, la reputación del correo y la calidad de WhatsApp.",
+            "measurement": "Conversiones que no llegan a Meta o Google y chats de anuncios sin responder.",
+            "services": "Contactos sin respuesta, fuentes que cierran poco y formularios que convierten poco.",
+            "settings": "Elegir qué revisamos",
+            "exampleTitle": "Así se ve una recomendación",
+            "exampleLabel": "Ejemplo de una recomendación",
+            "example": "Ejemplo",
+            "sample": {
+                "store": {
+                    "title": "28 clientes que compraban seguido no vuelven hace 90 días",
+                    "why": "Compraron en promedio cada 35 días y llevan casi tres veces eso sin volver.",
+                    "action": "Crear campaña de recuperación",
+                    "impact": "unos $4,2 M"
+                },
+                "services": {
+                    "title": "9 contactos de anuncios esperan respuesta hace más de 2 horas",
+                    "why": "Los que reciben respuesta en la primera hora se vuelven clientes el doble de veces.",
+                    "action": "Abrir la bandeja",
+                    "impact": "unos $3 M"
+                }
+            }
+        },
+        "emptyFiltered": "Prueba con otro tema u otra urgencia.",
+        "notFound": {
+            "title": "No encontramos esta recomendación",
+            "description": "Puede que el enlace sea viejo o que la recomendación ya no exista en este negocio.",
+            "back": "Volver a las recomendaciones"
         }
     }
 }

@@ -1,14 +1,15 @@
-import { Check, RotateCcw } from 'lucide-react';
+import { ArrowLeft, Check, RotateCcw } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useParams } from 'react-router';
+import { Link, useParams } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { ErrorState } from '@/components/ui/misc';
+import { EmptyState, ErrorState } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
+import { isApiError } from '@/lib/api';
 import { formatDate, formatDateTime, formatEstimate, formatMoney, formatNumber, formatPercent } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { useInsight, useUpdateInsight } from './api';
@@ -106,7 +107,29 @@ export function InsightDetailPage() {
         );
 
     if (insight.isError) {
-        return <ErrorState error={insight.error} onRetry={() => void insight.refetch()} />;
+        // Un enlace viejo o un id que no es de este negocio: se dice qué pasó y se vuelve a la lista (no «Algo salió mal»).
+        return (
+            <>
+                <AutoBreadcrumbs />
+                {isApiError(insight.error, 'not_found') ? (
+                    <EmptyState
+                        illustration="search"
+                        title={t('insights.notFound.title')}
+                        description={t('insights.notFound.description')}
+                        action={
+                            <Button asChild>
+                                <Link to={`/w/${workspace.id}/hallazgos`}>
+                                    <ArrowLeft aria-hidden />
+                                    {t('insights.notFound.back')}
+                                </Link>
+                            </Button>
+                        }
+                    />
+                ) : (
+                    <ErrorState error={insight.error} onRetry={() => void insight.refetch()} />
+                )}
+            </>
+        );
     }
     if (insight.isPending) {
         return (

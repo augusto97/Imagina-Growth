@@ -6,7 +6,7 @@ import { Link, useNavigate } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
 import { Card, CardContent } from '@/components/ui/card';
-import { EmptyState, ErrorState, PageHeader } from '@/components/ui/misc';
+import { ErrorState, PageHeader } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
@@ -15,6 +15,7 @@ import { type AskAnswer, useAiUsage, useAsk, useAskHistory, useSaveAnswer } from
 import { AnswerResult, SourceBadge } from './components';
 import { resultsAudience } from '@/features/analytics/results';
 import { askOffNotice, examplesFor } from './logic';
+import { QuickQuestions } from './QuickQuestions';
 
 /**
  * La caja de «Pregúntale a tus datos» con ejemplos según el negocio (tienda: ventas y pedidos; sin tienda: visitas de la
@@ -138,14 +139,22 @@ export function AskPage() {
                 }
             />
             {canUse && off ? (
-                // Sin IA, el aviso va solo, sin otra caja alrededor.
-                <div className="igr:mb-4">
-                    <AskBox />
-                </div>
+                // Sin IA, el aviso va solo y debajo las respuestas al instante, que no la usan (0.61.0).
+                <>
+                    <div className="igr:mb-4">
+                        <AskBox />
+                    </div>
+                    <Card className="igr:mb-4">
+                        <CardContent className="igr:pt-4">
+                            <QuickQuestions />
+                        </CardContent>
+                    </Card>
+                </>
             ) : canUse ? (
                 <Card className="igr:mb-4">
-                    <CardContent className="igr:pt-4">
+                    <CardContent className="igr:space-y-5 igr:pt-4">
                         <AskBox />
+                        <QuickQuestions className="igr:border-t igr:pt-4" />
                     </CardContent>
                 </Card>
             ) : (
@@ -157,7 +166,10 @@ export function AskPage() {
             ) : history.isPending ? (
                 <Skeleton className="igr:h-40" />
             ) : history.data.length === 0 ? (
-                off ? null : <EmptyState icon={MessageSquareText} title={t('intelligence.ask.empty')} description={t('intelligence.ask.emptyHelp')} />
+                <p className="igr:flex igr:items-center igr:gap-2 igr:rounded-xl igr:border igr:border-dashed igr:bg-card/60 igr:px-4 igr:py-3 igr:text-support igr:text-muted-foreground">
+                    <MessageSquareText className="igr:size-4 igr:shrink-0" aria-hidden />
+                    {t(off ? 'intelligence.ask.emptyOff' : 'intelligence.ask.emptyHelp')}
+                </p>
             ) : (
                 <div className="igr:space-y-3">
                     {history.data.map((a) => (
@@ -192,7 +204,7 @@ function AnswerCard({ answer }: { answer: AskAnswer }) {
                     <div className="igr:flex igr:items-start igr:gap-2">
                         {answer.status === 'failed' ? <TriangleAlert className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-warning" aria-hidden /> : null}
                         <p className={answer.status === 'failed' ? 'igr:flex-1 igr:text-[13px] igr:leading-relaxed igr:text-muted-foreground' : 'igr:flex-1 igr:text-[13px] igr:leading-relaxed'}>{answer.answer}</p>
-                        {answer.status !== 'failed' ? <SourceBadge source={answer.source} /> : null}
+                        {answer.status !== 'failed' ? <SourceBadge source={answer.source} reason={answer.source === 'fallback' ? 'quick' : undefined} /> : null}
                     </div>
                 ) : null}
                 {answer.result ? <AnswerResult result={answer.result} granularity={answer.query?.granularity} /> : null}

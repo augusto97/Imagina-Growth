@@ -3,7 +3,13 @@ import { useTranslation } from 'react-i18next';
 import { Skeleton } from '@/components/ui/skeleton';
 import { numberedMarkers, type TrendMarker } from '../trend';
 import { TrendMarkerList } from './charts-lite';
-import type { CategoryBars as CategoryBarsImpl, LineTrend as LineTrendImpl, StackedBars as StackedBarsImpl, TrendChart as TrendChartImpl } from './charts-recharts';
+import type {
+    CategoryBars as CategoryBarsImpl,
+    LayeredBars as LayeredBarsImpl,
+    LineTrend as LineTrendImpl,
+    StackedBars as StackedBarsImpl,
+    TrendChart as TrendChartImpl,
+} from './charts-recharts';
 
 export type { ChartTooltipContent } from './charts-recharts';
 
@@ -18,6 +24,7 @@ export { BarList, Heatmap, Legend } from './charts-lite';
 const LazyTrend = lazy(async () => ({ default: (await import('./charts-recharts')).TrendChart as ComponentType<unknown> }));
 const LazyStacked = lazy(async () => ({ default: (await import('./charts-recharts')).StackedBars as ComponentType<unknown> }));
 const LazyCategory = lazy(async () => ({ default: (await import('./charts-recharts')).CategoryBars as ComponentType<unknown> }));
+const LazyLayered = lazy(async () => ({ default: (await import('./charts-recharts')).LayeredBars as ComponentType<unknown> }));
 const LazyLine = lazy(async () => ({ default: (await import('./charts-recharts')).LineTrend as ComponentType<unknown> }));
 
 /** Alto de la leyenda que `StackedBars` pinta arriba de las barras (para que el esqueleto mida lo mismo). */
@@ -71,6 +78,17 @@ export function LineTrend<T extends object>(props: ComponentProps<typeof LineTre
     const Chart = LazyLine as ComponentType<ComponentProps<typeof LineTrendImpl<T>>>;
     return (
         <Suspense fallback={<Skeleton className="igr:rounded-lg" style={{ height: props.height ?? 220 }} />}>
+            <Chart {...props} />
+        </Suspense>
+    );
+}
+
+/** Barras apiladas por capa con el periodo anterior punteado (el dinero generado en Resultados), perezosas. */
+export function LayeredBars<T extends { date: string }>(props: ComponentProps<typeof LayeredBarsImpl<T>>) {
+    const Chart = LazyLayered as ComponentType<ComponentProps<typeof LayeredBarsImpl<T>>>;
+    const legend = props.series.length + (props.previous && props.previous.some((v) => v !== null && v > 0) ? 1 : 0) > 1 ? LEGEND_HEIGHT : 0;
+    return (
+        <Suspense fallback={<Skeleton className="igr:rounded-lg" style={{ height: (props.height ?? 240) + legend }} />}>
             <Chart {...props} />
         </Suspense>
     );

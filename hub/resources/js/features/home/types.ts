@@ -1,5 +1,6 @@
 import type { OnboardingStatus, OnboardingStepKey } from '@/features/onboarding/types';
 import type { BusinessType, MonthRange, StrategyKey, StrategyPotential, StrategySummary } from '@/features/strategies/types';
+import type { MoneyDaily } from './pace';
 
 /*
  * El Inicio (docs/diseno/rediseno-v2.md §5 y docs/diseno/enfoque-v3.md §4): GET /api/w/{ws}/home
@@ -33,6 +34,8 @@ export interface HomeMoney {
     parts: MoneyParts;
     /** En cero o bajo: el Inicio muestra el potencial. */
     low: boolean;
+    /** «Cómo va el mes» (0.61.0): lo generado cada día de este mes y del mes pasado completo (`HomeOverview::moneyDaily`). */
+    daily?: MoneyDaily;
 }
 
 export interface MoneyParts {

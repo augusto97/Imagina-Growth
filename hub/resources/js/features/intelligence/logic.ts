@@ -73,3 +73,19 @@ export function askOffNotice(
     }
     return { reason, body: `intelligence.ask.off.body_${reason}`, action: { to: 'facturacion', label: 'intelligence.ask.off.plan' } };
 }
+
+/**
+ * El texto de un valor de dimensión en una respuesta (0.61.0): el canal y el dispositivo con su nombre de Analítica
+ * («Sin canal», no «unknown»); un valor vacío, «Sin dato». Devuelve la clave de i18n y el texto por si no existe.
+ */
+export function dimensionValue(dimension: string, value: string | number | null | undefined): { key: string; fallback: string } | { text: string } {
+    const raw = value === null || value === undefined ? '' : String(value).trim();
+    if (dimension === 'channel' || dimension === 'device') {
+        const code = raw === '' ? 'unknown' : raw;
+        return { key: `analytics.${dimension}.${code}`, fallback: raw === '' ? '' : raw };
+    }
+    if (raw === '' || raw === 'unknown') {
+        return { key: 'intelligence.ask.noValue', fallback: '—' };
+    }
+    return { text: raw };
+}

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain\Intelligence\Predictions\Queries;
 
+use App\Domain\Contacts\Models\Contact;
+use App\Domain\Home\Queries\HomeConversations;
 use App\Domain\Intelligence\Predictions\Models\PredictionRun;
 use App\Domain\Intelligence\Predictions\Support\MlClient;
 use App\Domain\Intelligence\Predictions\Support\PredictionSchedule;
@@ -35,8 +37,15 @@ final class PredictionsOverview
 
     public function __construct(private readonly MlClient $ml, private readonly StrategyCatalog $catalog) {}
 
-    /** @return array<string, mixed> */
-    public function handle(Workspace $workspace): array
+    /** Cuántos clientes en riesgo lista la pantalla (los de más valor primero). */
+    public const AT_RISK_LIMIT = 6;
+
+    /**
+     * @param  bool  $names  Si quien mira puede ver los nombres de los contactos (`ws.viewAllContacts`); si no, la lista
+     *                       va sin nombre (solo las cifras).
+     * @return array<string, mixed>
+     */
+    public function handle(Workspace $workspace, bool $names = false): array
     {
         $runs = PredictionRun::latestByModel($workspace->id);
         $ml = $this->ml->configured();
@@ -87,8 +96,42 @@ final class PredictionsOverview
                 ],
                 'clv_total' => (string) $base()->sum('predicted_clv_12m_ws'),
             ],
+            'at_risk' => $this->atRisk($workspace, $names),
             'thresholds' => (array) config('igr-predictions.thresholds'),
             'holdout_days' => (int) config('igr-predictions.holdout_days', 90),
+        ];
+    }
+
+    /**
+     * Los clientes con riesgo alto de irse que más te han comprado (0.61.0): la lista corta para escribirles hoy, con lo
+     * que compraron, cuántos pedidos, hace cuánto y la probabilidad de que sigan activos. Sin el permiso de ver
+     * contactos, sin nombre.
+     *
+     * @return array{count: int, revenue: string, top: list<array{id: string, name: ?string, revenue: string, orders: int, last_order_at: ?string, p_alive: ?float}>}
+     */
+    private function atRisk(Workspace $workspace, bool $names): array
+    {
+        $high = fn () => DB::table('contacts')->where('workspace_id', $workspace->id)->whereNull('deleted_at')->whereNull('merged_into_id')->where('churn_band', 'high');
+        $rows = $high()->orderByDesc('revenue_total_ws')->orderBy('id')->limit(self::AT_RISK_LIMIT)
+            ->get(['id', 'revenue_total_ws', 'orders_count', 'last_order_at', 'p_alive']);
+        $labels = $names ? HomeConversations::contactNames($rows->pluck('id')->map(fn ($v) => (string) $v)->all()) : [];
+
+        $top = [];
+        foreach ($rows as $r) {
+            $top[] = [
+                'id' => Contact::ID_PREFIX.'_'.$r->id,
+                'name' => $names ? ($labels[(string) $r->id] ?? null) : null,
+                'revenue' => number_format((float) $r->revenue_total_ws, 2, '.', ''),
+                'orders' => (int) $r->orders_count,
+                'last_order_at' => HomeConversations::iso($r->last_order_at),
+                'p_alive' => $r->p_alive !== null ? round((float) $r->p_alive, 4) : null,
+            ];
+        }
+
+        return [
+            'count' => $high()->count(),
+            'revenue' => number_format((float) $high()->sum('revenue_total_ws'), 2, '.', ''),
+            'top' => $top,
         ];
     }
 

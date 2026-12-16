@@ -7,7 +7,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { EmptyState, ErrorState, PageHeader } from '@/components/ui/misc';
+import { ErrorState, PageHeader } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { CategoryBars } from '@/features/analytics/components/charts';
@@ -28,6 +28,8 @@ import {
     type PredictionStrategy,
     type PredictionsOverview,
     type Preset,
+    hasModelCharts,
+    nothingYet,
     pendingNotice,
     predictionsKey,
     readinessText,
@@ -37,6 +39,7 @@ import {
     usePredictions,
     useRunPredictions,
 } from './api';
+import { AtRiskCard, NextOrderCard, NothingYet, ServicesPredictions } from './PredictionParts';
 
 const MAIN = MAIN_MODELS;
 
@@ -58,7 +61,7 @@ export function PredictionsPage() {
         <div>
             <PageHeader
                 title={t('predictions.title')}
-                description={t('predictions.description')}
+                description={t(store ? 'predictions.description' : 'predictions.descriptionServices')}
                 actions={
                     canManage && store ? (
                         <>
@@ -75,19 +78,7 @@ export function PredictionsPage() {
                 }
             />
             {!store ? (
-                <EmptyState
-                    illustration="customers"
-                    title={t('predictions.services.title')}
-                    description={t('predictions.services.description')}
-                    action={
-                        <Button asChild>
-                            <Link to={`/w/${workspace.id}/leads`}>
-                                {t('predictions.services.action')}
-                                <ArrowRight aria-hidden />
-                            </Link>
-                        </Button>
-                    }
-                />
+                <ServicesPredictions />
             ) : query.isError ? (
                 <ErrorState error={query.error} onRetry={() => void query.refetch()} />
             ) : query.isPending ? (
@@ -97,13 +88,13 @@ export function PredictionsPage() {
                     ))}
                 </div>
             ) : (
-                <Overview data={query.data} />
+                <Overview data={query.data} onRun={() => start(false)} running={run.isPending && !run.variables} canRun={canManage} />
             )}
         </div>
     );
 }
 
-function Overview({ data }: { data: PredictionsOverview }) {
+function Overview({ data, onRun, running, canRun }: { data: PredictionsOverview; onRun: () => void; running: boolean; canRun: boolean }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const byKey = Object.fromEntries(data.models.map((m) => [m.key, m])) as Record<ModelRun['key'], ModelRun>;
@@ -111,6 +102,7 @@ function Overview({ data }: { data: PredictionsOverview }) {
     const fmt = makeFormatters(workspace.locale, workspace.currency);
     const churnHigh = data.distributions.churn.high ?? 0;
     const soon = data.distributions.next_order.next_7 + data.distributions.next_order.next_30;
+    const empty = nothingYet(data);
 
     return (
         <div className="igr:space-y-4">
@@ -120,47 +112,72 @@ function Overview({ data }: { data: PredictionsOverview }) {
                     {t('predictions.mlMissing')}
                 </Callout>
             ) : null}
-            <TileGrid>
-                <StatTile label={t('predictions.coverage.clvTotal')} unit="money" value={Number(data.distributions.clv_total)} fmt={fmt} help={t('predictions.coverage.clvTotalHelp')} />
-                <StatTile label={t('predictions.coverage.atRisk')} unit="count" value={churnHigh} fmt={fmt} help={t('predictions.coverage.atRiskHelp')} better="down" />
-                <StatTile label={t('predictions.coverage.soon')} unit="count" value={soon} fmt={fmt} help={t('predictions.coverage.soonHelp')} />
-                <StatTile
-                    label={t('predictions.coverage.covered')}
-                    unit="ratio"
-                    value={data.coverage.customers > 0 ? data.coverage.with_churn / data.coverage.customers : null}
-                    fmt={fmt}
-                    display={data.coverage.customers > 0 ? fmt.percent(data.coverage.with_churn / data.coverage.customers, 0) : '—'}
-                    hint={t('predictions.coverage.coveredHint', { with: fmt.number(data.coverage.with_churn), total: fmt.number(data.coverage.customers) })}
-                />
-            </TileGrid>
+            {empty ? (
+                <NothingYet data={data} onRun={onRun} running={running} canRun={canRun} />
+            ) : (
+                <>
+                <TileGrid>
+                    <StatTile
+                        label={t('predictions.coverage.clvTotal')}
+                        unit="money"
+                        value={Number(data.distributions.clv_total)}
+                        fmt={fmt}
+                        help={t('predictions.coverage.clvTotalHelp')}
+                        // Sin el valor futuro calculado no es «$0»: se dice qué falta (0.61.0).
+                        display={clv.status === 'completed' ? undefined : '—'}
+                        hint={clv.status === 'completed' ? undefined : t(data.ml_configured ? 'predictions.coverage.clvPending' : 'predictions.coverage.clvNeedsService')}
+                    />
+                    <StatTile label={t('predictions.coverage.atRisk')} unit="count" value={churnHigh} fmt={fmt} help={t('predictions.coverage.atRiskHelp')} better="down" />
+                    <StatTile label={t('predictions.coverage.soon')} unit="count" value={soon} fmt={fmt} help={t('predictions.coverage.soonHelp')} />
+                    <StatTile
+                        label={t('predictions.coverage.covered')}
+                        unit="ratio"
+                        value={data.coverage.customers > 0 ? data.coverage.with_churn / data.coverage.customers : null}
+                        fmt={fmt}
+                        display={data.coverage.customers > 0 ? fmt.percent(data.coverage.with_churn / data.coverage.customers, 0) : '—'}
+                        hint={t('predictions.coverage.coveredHint', { with: fmt.number(data.coverage.with_churn), total: fmt.number(data.coverage.customers) })}
+                    />
+                </TileGrid>
+                    <div className="igr:grid igr:gap-3 igr:lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+                        <AtRiskCard
+                            data={data}
+                            actions={
+                                <>
+                                    {data.strategies?.high_value_at_risk ? <StrategyButton strategy={data.strategies.high_value_at_risk} /> : null}
+                                    <Button asChild size="sm" variant="ghost">
+                                        <Link to={`/w/${workspace.id}/contactos`}>
+                                            {t('predictions.atRisk.all')}
+                                            <ArrowRight aria-hidden />
+                                        </Link>
+                                    </Button>
+                                </>
+                            }
+                        />
+                        <NextOrderCard data={data} action={data.strategies?.buying_soon ? <StrategyButton strategy={data.strategies.buying_soon} /> : null} />
+                    </div>
+                </>
+            )}
             <div className="igr:grid igr:gap-3 igr:md:grid-cols-3">
                 {MAIN.map((k) => (
-                    <ModelCard key={k} run={byKey[k]} mlConfigured={data.ml_configured} strategy={data.strategies?.[k]} />
+                    <ModelCard key={k} run={byKey[k]} mlConfigured={data.ml_configured} strategy={data.strategies?.[k]} quietDate={empty} />
                 ))}
             </div>
-            <div className="igr:grid igr:gap-3 igr:lg:grid-cols-2">
-                <CalibrationChart deciles={clv.status === 'completed' ? (clv.metrics.purchases_by_decile ?? []) : []} days={data.holdout_days} />
-                <AliveHistogram data={data} />
-            </div>
-            <NextOrderTiles data={data} />
+            {/* Las dos gráficas salen del modelo completo: sin él no se muestran dos cuadros vacíos (0.61.0). */}
+            {empty || !hasModelCharts(data) ? null : (
+                <div className="igr:grid igr:gap-3 igr:lg:grid-cols-2">
+                    <CalibrationChart deciles={clv.status === 'completed' ? (clv.metrics.purchases_by_decile ?? []) : []} days={data.holdout_days} />
+                    <AliveHistogram data={data} />
+                </div>
+            )}
             <SegmentShortcuts strategies={data.strategies} />
             <section>
                 <h2 className="igr:mb-2 igr:text-[13px] igr:font-semibold">{t('predictions.others')}</h2>
                 <div className="igr:grid igr:gap-3 igr:md:grid-cols-2 igr:xl:grid-cols-3">
                     {(['propensity', 'affinity', 'next_product', 'price_band', 'best_hour', 'engagement'] as const).map((k) => (
-                        <ModelCard key={k} run={byKey[k]} compact strategy={data.strategies?.[k]} />
+                        <ModelCard key={k} run={byKey[k]} compact strategy={data.strategies?.[k]} quietDate={empty} />
                     ))}
                 </div>
             </section>
-        </div>
-    );
-}
-
-function Stat({ label, value }: { label: string; value: string }) {
-    return (
-        <div className="igr:bg-card igr:px-4 igr:py-3">
-            <dt className="igr:text-xs igr:text-muted-foreground">{label}</dt>
-            <dd className="igr:mt-0.5 igr:text-base igr:font-semibold igr:tabular-nums">{value}</dd>
         </div>
     );
 }
@@ -180,7 +197,20 @@ function PendingNotice({ data }: { data: PredictionsOverview }) {
     );
 }
 
-function ModelCard({ run, compact = false, mlConfigured = true, strategy }: { run: ModelRun; compact?: boolean; mlConfigured?: boolean; strategy?: PredictionStrategy }) {
+function ModelCard({
+    run,
+    compact = false,
+    mlConfigured = true,
+    strategy,
+    quietDate = false,
+}: {
+    run: ModelRun;
+    compact?: boolean;
+    mlConfigured?: boolean;
+    strategy?: PredictionStrategy;
+    // Antes de la primera corrida la hora del próximo cálculo ya la dice el bloque de arriba: no se repite en cada tarjeta.
+    quietDate?: boolean;
+}) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const facts = reliabilityFacts(run);
@@ -220,7 +250,7 @@ function ModelCard({ run, compact = false, mlConfigured = true, strategy }: { ru
                 ) : showReason ? (
                     <p className="igr:text-muted-foreground">{run.reason}</p>
                 ) : null}
-                {ready ? (
+                {ready && !(quietDate && ready.key === 'predictions.ready.at') ? (
                     <p className="igr:flex igr:items-start igr:gap-1.5">
                         <Clock aria-hidden className="igr:mt-0.5 igr:size-3.5 igr:shrink-0 igr:text-muted-foreground" />
                         <span>{t(ready.key, readyValues)}</span>
@@ -358,26 +388,6 @@ function AliveHistogram({ data }: { data: PredictionsOverview }) {
                         })}
                     />
                 )}
-            </CardContent>
-        </Card>
-    );
-}
-
-function NextOrderTiles({ data }: { data: PredictionsOverview }) {
-    const { t } = useTranslation();
-    const { workspace } = useWorkspace();
-    const d = data.distributions.next_order;
-    return (
-        <Card>
-            <CardHeader className="igr:pb-2">
-                <CardTitle className="igr:text-sm">{t('predictions.nextOrder.title')}</CardTitle>
-            </CardHeader>
-            <CardContent>
-                <dl className="igr:grid igr:grid-cols-2 igr:gap-px igr:overflow-hidden igr:rounded-md igr:border igr:bg-border igr:md:grid-cols-4">
-                    {(['overdue', 'next_7', 'next_30', 'later'] as const).map((k) => (
-                        <Stat key={k} label={t(`predictions.nextOrder.${k}`)} value={formatNumber(d[k], workspace.locale)} />
-                    ))}
-                </dl>
             </CardContent>
         </Card>
     );

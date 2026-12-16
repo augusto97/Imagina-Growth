@@ -76,6 +76,15 @@ export interface ModelRun {
     };
 }
 
+export interface AtRiskCustomer {
+    id: string;
+    name: string | null;
+    revenue: string;
+    orders: number;
+    last_order_at: string | null;
+    p_alive: number | null;
+}
+
 export interface PredictionsOverview {
     models: ModelRun[];
     ml_configured: boolean;
@@ -87,6 +96,8 @@ export interface PredictionsOverview {
         clv_total: string;
     };
     holdout_days: number;
+    /** Los clientes con riesgo alto de irse que más compraron (0.61.0); `name` null sin permiso para ver contactos. */
+    at_risk?: { count: number; revenue: string; top: AtRiskCustomer[] };
     schedule?: { importing: boolean; imported_at: string | null; next_nightly_at: string; next_training_at: string };
     /** Por predicción (`churn`, `edno`, `next_product`) o atajo (`high_value_at_risk`, `buying_soon`). */
     strategies?: Partial<Record<ModelKey | Preset, PredictionStrategy>>;
@@ -152,8 +163,12 @@ export function pendingNotice(data: PredictionsOverview): 'importing' | 'soon' |
  * Cuándo estará lista, en palabras: la clave del texto y sus valores (la fecha de `at` la formatea la pantalla con la
  * zona del negocio). null si ya está o si lo mejor es mostrar el motivo que dejó la corrida.
  */
-export function readinessText(ready: Readiness | null | undefined): { key: string; values: Record<string, number | string> } | null {
+export function readinessText(ready: Readiness | null | undefined, now: Date = new Date()): { key: string; values: Record<string, number | string> } | null {
     if (!ready) return null;
+    // Una hora ya pasada no es «el próximo cálculo» (la corrida de la noche no llegó): se dice que se puede calcular ya.
+    if (ready.when === 'at' && ready.at && new Date(ready.at).getTime() < now.getTime()) {
+        return { key: 'predictions.ready.overdue', values: {} };
+    }
     switch (ready.when) {
         case 'after_import':
             return { key: 'predictions.ready.afterImport', values: {} };
@@ -182,4 +197,29 @@ export function strategyAction(strategy: PredictionStrategy | undefined, canMana
     if (!strategy) return null;
     if (strategy.on || !canManage) return 'view';
     return strategy.status === 'needs_setup' ? 'setup' : 'activate';
+}
+
+/**
+ * Todavía no hay ninguna predicción calculada para ningún cliente (0.61.0): la pantalla muestra cómo se verá, marcado
+ * «Ejemplo», y el botón para calcular, en lugar de una fila de ceros y gráficas vacías.
+ */
+export function nothingYet(data: Pick<PredictionsOverview, 'coverage' | 'distributions'>): boolean {
+    return data.coverage.with_churn === 0 && data.coverage.with_next_order === 0 && data.coverage.with_clv === 0 && Number(data.distributions.clv_total) <= 0;
+}
+
+/**
+ * Si hay algo que dibujar en «¿Acierta el valor futuro?» y «¿Cuántos siguen activos?» (0.61.0): el valor futuro
+ * calculado con su prueba por deciles o clientes con probabilidad de seguir activos. Sin el modelo completo, no.
+ */
+export function hasModelCharts(data: Pick<PredictionsOverview, 'models' | 'distributions'>): boolean {
+    const clv = data.models.find((m) => m.key === 'clv');
+    const deciles = clv?.status === 'completed' ? (clv.metrics.purchases_by_decile ?? []) : [];
+    return deciles.length > 0 || data.distributions.p_alive.some((b) => b.n > 0);
+}
+
+/** Días desde la última compra (para la lista de clientes en riesgo); null sin fecha. */
+export function daysSince(iso: string | null, now: Date = new Date()): number | null {
+    if (!iso) return null;
+    const t = new Date(iso).getTime();
+    return Number.isNaN(t) ? null : Math.max(0, Math.floor((now.getTime() - t) / 86_400_000));
 }

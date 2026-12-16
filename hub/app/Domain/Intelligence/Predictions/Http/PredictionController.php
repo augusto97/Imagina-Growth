@@ -28,7 +28,7 @@ final class PredictionController
     {
         Gate::authorize('ws.viewDashboards');
 
-        return response()->json($overview->handle($this->current->get()));
+        return response()->json($overview->handle($this->current->get(), Gate::allows('ws.viewAllContacts')));
     }
 
     /** POST predictions/run {train} — recalcula en la cola. */

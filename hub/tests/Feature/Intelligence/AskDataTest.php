@@ -2,6 +2,7 @@
 
 use App\Analytics\Semantic\MetricQueryRunner;
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\Intelligence\Ai\Features\AskData\AskYourData;
 use App\Domain\Intelligence\Ai\Features\AskData\MetricQueryTool;
 use App\Domain\Intelligence\Ai\Features\AskData\QuickQuestions;
 use App\Domain\Intelligence\Ai\Features\Models\AskDataQuery;
@@ -168,4 +169,16 @@ it('las preguntas rápidas solo cuentan los datos de su espacio de trabajo (0.61
     if ($res->status() === 201) {
         expect($res->json('result.totals.orders'))->toBe(0);
     }
+});
+
+it('la respuesta sin IA dice el periodo en palabras, no en fechas de sistema (0.61.0)', function () {
+    expect(AskYourData::span('2026-12-01', '2026-12-15'))->toBe('del 1 al 15 de diciembre de 2026')
+        ->and(AskYourData::span('2026-11-16', '2026-12-15'))->toBe('del 16 de noviembre al 15 de diciembre de 2026')
+        ->and(AskYourData::span('2025-12-16', '2026-12-15'))->toBe('del 16 de diciembre de 2025 al 15 de diciembre de 2026')
+        ->and(AskYourData::span('2026-12-03', '2026-12-03'))->toBe('del 3 de diciembre de 2026')
+        ->and(AskYourData::span('', 'mañana'))->toBe('del  al mañana');
+
+    FakeAiGateway::install()->enabled = false;
+    $res = $this->actingAs($this->owner)->postJson("{$this->api}/ai/ask/quick", ['key' => 'sales_30d'])->assertCreated();
+    expect($res->json('answer'))->toStartWith('Esto es lo que encontré del ')->not->toMatch('/\d{4}-\d{2}-\d{2}/');
 });

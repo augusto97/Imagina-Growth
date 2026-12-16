@@ -509,7 +509,7 @@
         },
         "services": {
             "empty": "Todavía no llegan los formularios ni los clics de tu web",
-            "emptyHelp": "Cuando alguien envíe un formulario o toque WhatsApp, llamar o escribir en tu web, lo verás aquí con la página y el canal de donde vino.",
+            "emptyHelp": "Cuando alguien envíe un formulario o toque WhatsApp, llamar o escribir en tu web, lo verás aquí con la página y el canal de donde vino. Lo cuenta el seguimiento de tu web; sin él no llega nada.",
             "submissions": "Formularios enviados",
             "whatsapp": "Clics a WhatsApp",
             "phone": "Clics para llamar",
@@ -531,7 +531,22 @@
             "leads": "Contactos nuevos",
             "webTitle": "Lo que pasa en tu web",
             "callsHint_one": "{{count}} clic para llamar o escribir",
-            "callsHint_other": "{{count}} clics para llamar o escribir"
+            "callsHint_other": "{{count}} clics para llamar o escribir",
+            "counted": {
+                "forms": "Cada formulario que envían, con la página y el canal",
+                "whatsapp": "Cada clic al botón de WhatsApp de tu web",
+                "calls": "Cada clic para llamar o escribir al correo",
+                "pages": "Qué páginas traen más contactos"
+            },
+            "checkTracking": "Revisar el seguimiento de tu web",
+            "exampleTitle": "Así se verá",
+            "example": "Ejemplo",
+            "exampleLabel": "Ejemplo de cómo se verán los formularios y clics de tu web",
+            "sample": {
+                "contact": "Formulario de contacto",
+                "whatsapp": "Botón de WhatsApp",
+                "call": "Clic para llamar"
+            }
         },
         "hdyhau": {
             "empty": "Aún no hay respuestas",
@@ -803,7 +818,8 @@
                     "paid_search": "Anuncios en buscadores",
                     "unknown": "Sin dato"
                 },
-                "sourceDetail": "{{won}} ganados · {{value}} · cierre {{rate}}"
+                "sourceDetail": "{{won}} ganados · {{value}} · cierre {{rate}}",
+                "platformShare": "de lo ganado vino de la plataforma"
             },
             "recommendations": "Qué hacer ahora",
             "recommendationsHelp": "Las recomendaciones con más dinero en juego, para pasar de ver a hacer.",
@@ -828,7 +844,35 @@
                 "step2": "Traemos tu historial de ventas y clientes.",
                 "step3": "Prende una estrategia y mira cuánto genera cada mes."
             },
-            "servicesPurpose": "Cuántos contactos llegaron, cuántos se volvieron clientes y cuánto trajo la plataforma"
+            "servicesPurpose": "Cuántos contactos llegaron, cuántos se volvieron clientes y cuánto trajo la plataforma",
+            "money": {
+                "newPeriod": "Nuevo en este periodo",
+                "newHelp": "En el periodo anterior todavía no había ventas con ayuda de la plataforma.",
+                "against": "vs. {{from}} – {{to}}",
+                "layer": {
+                    "chats": "Desde tus chats",
+                    "flows": "Automatizaciones",
+                    "campaigns": "Campañas",
+                    "other": "Lo demás"
+                },
+                "total": "Generado",
+                "shareOf": "de tus ventas",
+                "orders_one": "venta con ayuda",
+                "orders_other": "ventas con ayuda",
+                "perSale": "por venta con ayuda",
+                "from": "De dónde salió",
+                "chartTitle": {
+                    "day": "Día por día",
+                    "week": "Semana por semana",
+                    "month": "Mes por mes"
+                },
+                "chartLabel": "Lo que generó la plataforma en el periodo, por capa: {{total}} en total.",
+                "example": "Ejemplo",
+                "emptyChart": "Aquí verás, día por día, lo que vende cada estrategia. Prende la primera y su primera venta aparece aquí.",
+                "column": "Generado por la plataforma"
+            },
+            "atStakeLabel": "en juego",
+            "whatToDo": "Ver qué hacer"
         },
         "conversations": {
             "eyebrow": "Ventas desde tus chats",

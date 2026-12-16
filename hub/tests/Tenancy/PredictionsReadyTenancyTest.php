@@ -4,6 +4,7 @@ use App\Domain\Contacts\Models\Contact;
 use App\Domain\Intelligence\Jobs\ProcessImportedHistory;
 use App\Domain\Intelligence\Predictions\Jobs\RunPredictionsJob;
 use App\Domain\Intelligence\Predictions\Models\PredictionRun;
+use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
@@ -61,4 +62,29 @@ it('la pantalla de B no ve las corridas, la importación ni las estrategias de A
 
     // B no puede leer la pantalla de A.
     $this->actingAs($this->b->owner)->getJson("/api/w/{$this->a->ws->publicId()}/predictions")->assertNotFound();
+});
+
+it('los clientes en riesgo de A no aparecen en B, van los de más valor primero y sin nombre para quien no ve contactos (0.61.0)', function () {
+    [$rich, $poor] = $this->a->contacts;
+    DB::table('contacts')->where('id', $rich->id)->update(['churn_band' => 'high', 'revenue_total_ws' => 900000, 'orders_count' => 4, 'p_alive' => 0.12, 'last_order_at' => now()->subDays(200)]);
+    DB::table('contacts')->where('id', $poor->id)->update(['churn_band' => 'high', 'revenue_total_ws' => 50000, 'orders_count' => 1]);
+    DB::table('contacts')->where('id', $this->b->contacts[0]->id)->update(['churn_band' => 'high', 'revenue_total_ws' => 5000000]);
+
+    $a = $this->actingAs($this->a->owner)->getJson("/api/w/{$this->a->ws->publicId()}/predictions")->assertOk();
+    expect($a->json('at_risk.count'))->toBe(2)
+        ->and($a->json('at_risk.revenue'))->toBe('950000.00')
+        ->and($a->json('at_risk.top.0.id'))->toBe($rich->publicId())
+        ->and($a->json('at_risk.top.0.name'))->toBe('Cliente 1')
+        ->and($a->json('at_risk.top.0.orders'))->toBe(4)
+        ->and($a->json('at_risk.top.0.p_alive'))->toEqual(0.12)
+        ->and($a->json('at_risk.top.1.id'))->toBe($poor->publicId());
+
+    $b = $this->actingAs($this->b->owner)->getJson("/api/w/{$this->b->ws->publicId()}/predictions")->assertOk();
+    expect($b->json('at_risk.count'))->toBe(1)
+        ->and(collect($b->json('at_risk.top'))->pluck('id')->all())->toBe([$this->b->contacts[0]->publicId()]);
+
+    $viewer = $this->addMember($this->a->ws, WorkspaceRole::Viewer, true);
+    $seen = $this->actingAs($viewer)->getJson("/api/w/{$this->a->ws->publicId()}/predictions")->assertOk();
+    expect($seen->json('at_risk.top.0.name'))->toBeNull()
+        ->and($seen->json('at_risk.top.0.revenue'))->toBe('900000.00');
 });

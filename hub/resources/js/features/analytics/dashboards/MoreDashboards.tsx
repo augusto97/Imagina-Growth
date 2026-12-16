@@ -10,6 +10,8 @@ import { DashboardSkeleton, StatTile, TileGrid } from '../components/StatTile';
 import { regionName } from '@/lib/regions';
 import { useServicesResults } from '@/features/services/api';
 import { leadSourceName } from '../summary/narrative';
+import { ServicesTiles } from '../summary/ServicesTiles';
+import { WebActivityEmpty } from './WebActivityEmpty';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cityTop, couponsShare, couponsTop, hdyhauTop, regionTop, searchesZero, servicesTopForm, servicesTopPage, zeroTop } from '../conclusions';
 import { useConclusion, useExporter, useLabels } from './shared';
@@ -234,6 +236,8 @@ export function ProfitabilityDashboard({ response, data, fmt }: DashboardProps<'
 }
 
 /* 11. Servicios (sitios de leads) */
+const WITHOUT_WEB = ['leads', 'first_response_minutes', 'close_rate', 'won_value'] as const;
+
 export function ServicesDashboard({ response, data, fmt }: DashboardProps<'services'>) {
     const { t } = useTranslation();
     const labels = useLabels();
@@ -287,6 +291,10 @@ export function ServicesDashboard({ response, data, fmt }: DashboardProps<'servi
     ];
     return (
         <div className="igr:space-y-4">
+            {!web && r ? (
+                // Sin formularios ni clics de la web no se muestran cuadros en cero: lo que sí hay (contactos, respuesta, cierre y valor ganado).
+                <ServicesTiles results={r} fmt={fmt} keys={WITHOUT_WEB} className="igr:lg:grid-cols-4" />
+            ) : (
             <TileGrid>
                 <StatTile
                     label={t('analytics.services.leads')}
@@ -308,6 +316,7 @@ export function ServicesDashboard({ response, data, fmt }: DashboardProps<'servi
                 <StatTile label={t('analytics.services.submissions')} unit="count" value={submissions} fmt={fmt} />
                 <StatTile label={t('analytics.services.whatsapp')} unit="count" value={clicks('whatsapp')} fmt={fmt} hint={t('analytics.services.callsHint', { count: clicks('phone') + clicks('email') })} />
             </TileGrid>
+            )}
             {r && r.leads.by_source.length > 0 ? (
                 <Section
                     kicker={t('analytics.services.leadsTitle')}
@@ -319,9 +328,7 @@ export function ServicesDashboard({ response, data, fmt }: DashboardProps<'servi
                     <DataTable columns={sourceColumns} rows={r.leads.by_source} rowKey={(row) => row.channel} />
                 </Section>
             ) : null}
-            {!web ? (
-                <EmptyState illustration="web" size="compact" title={t('analytics.services.empty')} description={t('analytics.services.emptyHelp')} />
-            ) : null}
+            {!web ? <WebActivityEmpty /> : null}
             <div className={web ? 'igr:grid igr:gap-4 igr:xl:grid-cols-2' : 'igr:hidden'}>
                 <Section
                     kicker={t('analytics.services.formsTitle')}
