@@ -7,7 +7,7 @@ import type { Workspace } from '@/api/types';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
 import { api } from '@/lib/api';
 import i18n from '@/lib/i18n';
-import { type AiPart, type Consumption, budgetTone, channelRow, closingState, metaBill, otherChannels, projectFactor, shareOf, tokensOf, whoUsedAi } from './api';
+import { type AiPart, type Consumption, budgetTone, channelRow, closingState, dailySeries, historyRows, metaBill, otherChannels, projectFactor, shareOf, tokensOf, whoUsedAi } from './api';
 import { ConsumptionPage } from './ConsumptionPage';
 
 /* «Consumo» (0.40.0): la IA y los mensajes del mes, con lo que se paga a cada quien y la proyección al cierre. */
@@ -151,6 +151,25 @@ describe('lógica de Consumo', () => {
         expect(mine.map((r) => r.kind)).toEqual(['you', 'others', 'automatic']);
         // Lo que está en cero no aparece.
         expect(whoUsedAi({ ...ai, people: [], automatic: part() })).toEqual([]);
+    });
+});
+
+describe('gráficas de Consumo (0.61.0)', () => {
+    it('llena los días sin IA en cero hasta hoy, o el mes entero si ya cerró', () => {
+        const days = dailySeries(sample());
+        expect(days).toHaveLength(10);
+        expect(days[9]).toEqual({ day: '10', date: '2026-11-10', cost: 3 });
+        expect(days[0]?.cost).toBe(0);
+        expect(dailySeries(sample({ current: false, days: { elapsed: 30, total: 30 } }))).toHaveLength(30);
+    });
+
+    it('ordena la historia del mes más nuevo al más viejo con su parte frente al que más gastó', () => {
+        const rows = historyRows(sample().history);
+        expect(rows.map((r) => r.month)).toEqual(['2026-11', '2026-10']);
+        expect(rows[1]?.share).toBe(1);
+        expect(rows[0]?.share).toBeCloseTo(3.0758 / 9.0125, 4);
+        expect(rows[1]?.aiShare).toBeCloseTo(9 / 9.0125, 4);
+        expect(historyRows([{ month: '2026-10', ai_usd: 0, messages: 0, messages_usd: 0 }])[0]).toMatchObject({ share: 0, aiShare: 0 });
     });
 });
 

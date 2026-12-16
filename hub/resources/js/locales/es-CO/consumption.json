@@ -9,13 +9,12 @@
             "meta": "WhatsApp (Meta)",
             "metaHint_one": "{{n}} mensaje enviado",
             "metaHint_other": "{{n}} mensajes enviados",
-            "closingPace": "al cierre, unos {{value}}",
             "closing_early": "aún es pronto para el cierre",
             "closing_closed": "el mes ya cerró"
         },
         "ai": {
             "title": "Inteligencia artificial",
-            "description": "Cada vez que la IA lee o escribe gasta tokens. Aquí ves cuántos, en qué y quién los usó.",
+            "description": "Cuánto gastó, en qué y quién la usó.",
             "ofBudget": "de {{budget}} de tope",
             "ofBudgetPct": "{{pct}} % de {{budget}} de tope del mes",
             "projected": "Al ritmo de este mes, cerrarías en unos {{value}}.",
@@ -43,11 +42,15 @@
             "callsShort_one": "{{n}} llamada",
             "callsShort_other": "{{n}} llamadas",
             "models": "Modelos: {{list}}.",
-            "none": "Este mes todavía no se ha usado la IA."
+            "none": "Este mes todavía no se ha usado la IA.",
+            "byDay": "Gasto por día",
+            "goAgent": "Ver el agente",
+            "peak": "El día que más: {{value}} ({{day}})",
+            "byDayLabel": "Gasto de IA por día. El día que más gastó fue el {{day}}, con {{value}}."
         },
         "wa": {
             "title": "WhatsApp",
-            "description": "Lo que Meta te cobra por los mensajes que entregó. Meta cobra directo a tu cuenta; esto es un estimado para que sepas cuánto viene.",
+            "description": "Un estimado de lo que Meta cobra a tu cuenta por los mensajes entregados.",
             "notConnected": "Todavía no tienes un número de WhatsApp conectado.",
             "projected": "Al ritmo que vas, unos {{value}} al cierre.",
             "byKind": "Por tipo de mensaje",
@@ -63,7 +66,9 @@
             "calls_one": "{{n}} llamada que hiciste contestada · {{minutes}} min",
             "calls_other": "{{n}} llamadas que hiciste contestadas · {{minutes}} min",
             "metaNote": "Meta cobra los mensajes de marketing, utilidad y autenticación según el país de cada cliente. Las respuestas dentro de las 24 horas desde que te escribió son gratis hasta {{free}} por número al mes.",
-            "unofficialNote": "Los números no oficiales (Imagina Whats, Zender) no pagan a Meta: cobran con su propio plan o créditos."
+            "unofficialNote": "Los números no oficiales (Imagina Whats, Zender) no pagan a Meta: cobran con su propio plan o créditos.",
+            "connect": "Conectar WhatsApp",
+            "noneYet": "Este mes todavía no hay mensajes con costo."
         },
         "kinds": {
             "marketing": "Marketing",
@@ -96,6 +101,17 @@
             "month": "Mes",
             "ai": "IA",
             "messages": "Mensajes"
+        },
+        "hero": {
+            "day": "Día {{day}} de {{total}}",
+            "dayLabel": "Días que van del mes",
+            "closed": "Mes cerrado",
+            "included": "Incluida en tu plan",
+            "used": "Usaste el {{pct}} % del tope",
+            "projectedKey": "A dónde llegarías al cierre",
+            "paidToMeta": "Lo cobra Meta",
+            "metaPace": "Al ritmo que vas, unos {{value}} al cierre del mes.",
+            "metaNone": "Sin cobros de Meta este mes."
         }
     }
 }
