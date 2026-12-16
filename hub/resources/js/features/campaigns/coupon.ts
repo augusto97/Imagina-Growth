@@ -1,6 +1,6 @@
 import type { TFunction } from 'i18next';
 import { formatMoney } from '@/lib/format';
-import type { CampaignCouponRules, CampaignDetail, CampaignOptions, CouponBody, CouponKind, CouponState, Variant } from './types';
+import type { CampaignCouponRules, CampaignDetail, CouponBody, CouponKind, CouponState, Variant } from './types';
 
 /**
  * Cupón único por persona en campañas (0.34.0, revisión de módulos M13, modulos.md M10). El hub crea cada cupón en la
@@ -108,12 +108,18 @@ export function codeExample(prefix: string): string {
     return `${start.slice(0, COUPON_PREFIX_MAX)}-7K2Q9X`;
 }
 
+/** Lo que se sabe de un mensaje para el cupón: si ya muestra el código (`shows_coupon`). */
+export interface CouponHint {
+    id: string;
+    shows_coupon?: boolean | undefined;
+}
+
 /**
- * Las variantes cuyo mensaje no muestra el código, según la pista de las opciones (`shows_coupon`). Una plantilla que
- * no está en las opciones (recién escrita) no cuenta: la revisión lo vuelve a mirar.
+ * Las variantes cuyo mensaje no muestra el código, según las pistas (`shows_coupon` de las opciones o, desde la 0.62.0,
+ * de los mensajes de la campaña). Un mensaje sin pista no cuenta: la revisión lo vuelve a mirar.
  */
-export function variantsWithoutCode(variants: Variant[], templates: CampaignOptions['templates']): string[] {
-    return variants.filter((v) => v.template_id !== null && templates.find((tpl) => tpl.id === v.template_id)?.shows_coupon === false).map((v) => v.key);
+export function variantsWithoutCode(variants: Variant[], hints: readonly CouponHint[]): string[] {
+    return variants.filter((v) => v.template_id !== null && hints.find((h) => h.id === v.template_id)?.shows_coupon === false).map((v) => v.key);
 }
 
 /** «15% de descuento · vence en 5 días · en compras desde $80.000», como lo ve la persona. */

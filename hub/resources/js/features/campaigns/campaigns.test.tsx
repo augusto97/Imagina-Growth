@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { funnelSteps } from './CampaignDetailPage';
 import { defaultChannel } from './CampaignsPage';
-import { audienceToForm, formToAudience, STEPS, stepFromParam } from './CampaignWizardPage';
+import { audienceToForm, formToAudience } from './CampaignWizardPage';
 import { describeWindow, hourLabel } from './sendWindow';
 import { statusVariant } from './labels';
 import { isoToWall, wallToIso } from './time';
@@ -35,11 +35,6 @@ describe('audiencia del paso 2', () => {
         expect(audienceToForm(audience)).toEqual(form);
         expect(formToAudience({ ...form, all: true }, 'email').segments_include).toEqual([]);
         expect(audienceToForm(null).include).toEqual([]);
-        // Cuatro pasos: a quién → qué → cuándo → revisar; el enlace de antes (`?paso=channel`) abre «¿Qué les dices?».
-        expect(STEPS).toEqual(['audience', 'content', 'schedule', 'review']);
-        expect(stepFromParam('channel')).toBe('content');
-        expect(stepFromParam(null)).toBe('audience');
-        expect(stepFromParam('review')).toBe('review');
     });
 
     it('una campaña nueva empieza por el primer canal conectado', () => {

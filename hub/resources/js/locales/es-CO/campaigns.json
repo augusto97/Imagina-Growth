@@ -90,12 +90,13 @@
             "confirm": "Sí, cancelar"
         },
         "wizard": {
-            "subtitle": "Cuatro pasos: a quién, qué, cuándo y revisar. Se guarda al avanzar.",
+            "subtitle": "Cinco pasos: a quién, con qué empiezas, tu mensaje, cuándo y revisar. Se guarda al avanzar.",
             "steps": "Pasos de la campaña",
             "step": {
                 "channel": "¿Qué les dices?",
                 "audience": "¿A quién?",
                 "content": "¿Qué les dices?",
+                "message": "Tu mensaje",
                 "schedule": "¿Cuándo?",
                 "review": "Revisar y aprobar"
             },
@@ -113,6 +114,7 @@
             "stepShort": {
                 "audience": "A quién",
                 "content": "Qué",
+                "message": "Mensaje",
                 "schedule": "Cuándo",
                 "review": "Revisar"
             },
@@ -142,16 +144,8 @@
             "waCost": "Escribirles a todos por WhatsApp costaría unos {{amount}}. Meta te lo cobra directo en tu cuenta."
         },
         "content": {
-            "help": "Elige el canal y el mensaje. A la derecha lo ves como le llega a tu cliente.",
-            "template": "Mensaje (plantilla)",
+            "help": "Ponle un nombre, elige por dónde y con qué mensaje empiezas.",
             "variant": "Variante {{key}}",
-            "chooseTemplate": "Elige el mensaje",
-            "noTemplates": "Todavía no tienes mensajes de {{channel}}. En la galería hay listos para instalar en un clic.",
-            "goTemplates": "Ver la galería de plantillas",
-            "startAb": "Probar otra variante (A/B)",
-            "addVariant": "Agregar variante",
-            "removeVariant": "Quitar",
-            "stopAb": "Quitar la prueba A/B",
             "samplePct": "Muestra (%)",
             "metric": "Gana la de más",
             "metricClicks": "Clics",
@@ -166,10 +160,8 @@
             "reach_other": "{{n}} aceptaron este canal",
             "advanced": "Opciones avanzadas: prueba A/B y grupo de control",
             "abIntro": "Prueba de dos a cuatro mensajes con una parte de la audiencia; el resto recibe el que mejor funcione.",
-            "seeVariant": "Ver",
             "previewTitle": "Así le llega a tu cliente",
-            "previewEmpty": "Elige un mensaje para verlo aquí.",
-            "previewHelp": "Con datos de ejemplo de tu país; cada persona recibe los suyos."
+            "previewEmpty": "Elige un mensaje para verlo aquí."
         },
         "schedule": {
             "help": "La ley de cada país dice en qué horario se pueden enviar mensajes comerciales. Si eliges una hora fuera de él, te decimos cuándo saldrá y por qué.",
@@ -230,13 +222,17 @@
                 "audience": "Falta elegir a quién le llega",
                 "audienceHelp": "Elige uno o varios segmentos, o «Todos los contactos», y vuelve a revisar.",
                 "content": "Falta elegir el mensaje",
-                "contentHelp": "Elige la plantilla (o escribe el mensaje) y vuelve a revisar.",
+                "contentHelp": "Elige con qué empiezas (en blanco, una plantilla o un diseño) y vuelve a revisar.",
+                "message": "Falta el mensaje de una variante",
+                "messageHelp": "Cada variante de la prueba A/B necesita su mensaje. Escríbelo o quita la variante.",
                 "go": {
                     "audience": "Elegir a quién",
-                    "content": "Elegir el mensaje"
+                    "content": "Elegir el mensaje",
+                    "message": "Ir al mensaje"
                 },
                 "retry": "Revisar de nuevo"
-            }
+            },
+            "fixMessage": "Corregir el mensaje"
         },
         "detail": {
             "finished": "terminó {{when}}",
@@ -466,18 +462,10 @@
             "everyone": "Todos tus contactos que aceptaron recibir mensajes"
         },
         "waCompose": {
-            "modeLabel": "Mensaje de WhatsApp",
-            "modeApproved": "Usar uno aprobado",
-            "modeWrite": "Escribir uno nuevo",
-            "noApproved": "Aún no tienes mensajes de WhatsApp aprobados por Meta. Escribe uno nuevo aquí mismo y envíalo a Meta.",
-            "templateName": "WhatsApp · {{name}}",
             "intro": "Escribe el mensaje y envíalo a Meta. Meta suele aprobarlo en minutos y puede tardar hasta 24 horas.",
             "pendingHint": "Mientras Meta lo revisa, termina la campaña: en «Revisar» elige «Programar cuando Meta la apruebe» y saldrá sola.",
-            "save": "Guardar mensaje",
-            "saved": "Mensaje guardado",
             "send": "Enviar a Meta",
             "resend": "Enviar de nuevo a Meta",
-            "test": "Enviarme una prueba",
             "waitTitle": "Solo falta que Meta apruebe el mensaje",
             "waitHelp": "Puedes dejarla lista: la campaña se programa sola en cuanto Meta lo apruebe. Si Meta lo rechaza, vuelve a borrador con el motivo y te avisamos.",
             "waitButton": "Programar cuando Meta la apruebe",
@@ -637,6 +625,83 @@
             "repeat": "Repetir una que ya enviaste",
             "repeatAction": "Repetir",
             "ai": "Cuéntale a la IA qué quieres vender y te la deja armada."
+        },
+        "gallery": {
+            "title": "¿Con qué empiezas?",
+            "titleReplace": "¿Quieres empezar con otro?",
+            "help": "Elige un diseño o empieza en blanco. Se copia para esta campaña: lo que cambies no toca tus plantillas.",
+            "current": "Tu mensaje actual",
+            "currentOwned": "Es de esta campaña. Sigue editándolo o elige otro abajo.",
+            "currentLibrary": "Usa una plantilla de Plantillas. Para cambiarlo, edita una copia en el paso siguiente.",
+            "updated": "Editado {{when}}",
+            "keepEditing": "Seguir editando",
+            "blank": "En blanco",
+            "blankHelp": "Empieza desde cero y escríbelo a tu manera.",
+            "blankWa": "Escribir uno nuevo",
+            "blankWaHelp": "Escríbelo aquí y envíalo a Meta para aprobarlo.",
+            "tabsLabel": "Con qué empezar",
+            "tabMine": "Tus plantillas ({{n}})",
+            "tabDesigns": "Diseños listos ({{n}})",
+            "mineTitle": "Tus plantillas",
+            "search": "Buscar por nombre o texto",
+            "noMatches": "Nada coincide con «{{q}}».",
+            "noMine": "Todavía no tienes plantillas de {{channel}}. Empieza en blanco o con un diseño listo.",
+            "noDesigns": "No hay diseños listos para este canal.",
+            "seeDesigns": "Ver diseños listos",
+            "showMore": "Mostrar más ({{n}})",
+            "use": "Usar",
+            "useNamed": "Usar «{{name}}»",
+            "preview": "Ver",
+            "previewNamed": "Ver «{{name}}»",
+            "previewHelp": "Con datos de ejemplo. Al usarlo se copia a la campaña y lo editas en el paso siguiente.",
+            "useDesign": "Usar este diseño",
+            "useTemplate": "Usar esta plantilla",
+            "replaceTitle": "¿Empezar con otro mensaje?",
+            "replaceOwn": "El mensaje que tienes en esta campaña se borra y se reemplaza por el nuevo.",
+            "replaceLibrary": "La campaña deja de usar «{{name}}». La plantilla sigue en Plantillas.",
+            "replaceConfirm": "Reemplazar",
+            "channelTitle": "¿Cambiar a {{channel}}?",
+            "channelHelp": "El mensaje de {{current}} no sirve para {{channel}}: se quita y eliges uno nuevo.",
+            "channelConfirm": "Cambiar de canal",
+            "nameRequired": "Ponle un nombre a la campaña.",
+            "continue": "Seguir con este mensaje",
+            "pickFirst": "Elige con qué empiezas para seguir."
+        },
+        "message": {
+            "title": "Tu mensaje",
+            "help": "Escríbelo como quieres que llegue. Se guarda al seguir.",
+            "save": "Guardar",
+            "saved": "Mensaje guardado",
+            "versionsLabel": "Variantes de la prueba A/B",
+            "addVariant": "Probar otra variante",
+            "addVariantHelp": "Se crea como copia de este mensaje para que cambies lo que quieras probar.",
+            "removeVariant": "Quitar la variante {{key}}",
+            "removeTitle": "¿Quitar la variante {{key}}?",
+            "removeHelp": "Su mensaje se borra. Si queda una sola, la prueba A/B se apaga.",
+            "removeConfirm": "Quitar",
+            "changeDesign": "Cambiar diseño",
+            "saveAsTemplate": "Guardar como plantilla",
+            "none": "Esta variante no tiene mensaje",
+            "noneHelp": "Elige un diseño o empieza en blanco.",
+            "choose": "Elegir con qué empezar",
+            "libraryTitle": "Usa la plantilla «{{name}}»",
+            "libraryHelp": "Así se envía tal cual. Para cambiarla sin tocar Plantillas, edita una copia para esta campaña.",
+            "editCopy": "Editar una copia para esta campaña",
+            "extrasTitle": "Cupón y opciones",
+            "extrasHelp": "Un cupón único por persona, una prueba A/B o un grupo de control.",
+            "leaveTitle": "Tienes cambios sin guardar",
+            "leaveHelp": "Guárdalos antes de salir o se pierden.",
+            "leaveStay": "Seguir editando",
+            "leaveDiscard": "Salir sin guardar",
+            "leaveSave": "Guardar y salir"
+        },
+        "saveAsTemplate": {
+            "title": "Guardar como plantilla",
+            "help": "Queda en Plantillas para usarla en otras campañas. Lo que cambies después aquí no la toca.",
+            "name": "Nombre de la plantilla",
+            "confirm": "Guardar en Plantillas",
+            "saved": "«{{name}}» quedó en Plantillas",
+            "open": "Ver en Plantillas"
         }
     }
 }
