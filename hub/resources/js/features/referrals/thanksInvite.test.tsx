@@ -81,6 +81,25 @@ describe('Invitar a referir en la página de gracias', () => {
         expect((bodies[0]?.['rules'] as Record<string, unknown>)['invite_on_thanks']).toBe(false);
     });
 
+    it('muestra en vivo la oferta, la tarjeta de «Mis recompensas» y la invitación después de comprar (0.61.0)', async () => {
+        const user = userEvent.setup();
+        show();
+        await screen.findByTestId('share-bubble');
+        expect(screen.getByText(/Tu amigo recibe 10% en su primera compra y tú ganas \$\s?20\.000 de saldo a favor\./)).toBeTruthy();
+        await user.click(screen.getByRole('radio', { name: 'Valor fijo' }));
+        await user.clear(screen.getByLabelText('Valor en COP', { selector: '#rp-friend-amount' }));
+        await user.type(screen.getByLabelText('Valor en COP', { selector: '#rp-friend-amount' }), '15000');
+        await user.click(screen.getByRole('radio', { name: 'Mis recompensas' }));
+        const card = screen.getByTestId('referral-preview');
+        expect(card.textContent).toContain('Invita a tus amigos');
+        expect(card.textContent).toMatch(/Tu amigo recibe \$\s?15\.000 en su primera compra/);
+        await user.click(screen.getByRole('radio', { name: 'Después de comprar' }));
+        expect(screen.getByTestId('referral-preview').textContent).toContain('¿Le cuentas a un amigo?');
+        // Sin la invitación de la página de gracias, esa vista ya no se ofrece.
+        await user.click(screen.getByRole('checkbox', { name: /Invitar a referir en la página de gracias/ }));
+        expect(screen.queryByRole('radio', { name: 'Después de comprar' })).toBeNull();
+    });
+
     it('sin sitios con un plugin anterior no avisa', async () => {
         current = program({ plugin: { version: '0.1.12', old_sites: [] } });
         show();

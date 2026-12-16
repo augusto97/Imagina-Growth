@@ -1,20 +1,22 @@
-import { Info, Save } from 'lucide-react';
+import { Coins, Gift, Info, Percent, Plus, Ticket, Truck, Wallet } from 'lucide-react';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Callout } from '@/components/ui/callout';
+import { ChoiceCard } from '@/components/ui/choice-card';
 import { Input, Select, Textarea } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Callout } from '@/components/ui/callout';
 import { ErrorState, FieldError } from '@/components/ui/misc';
+import { SegmentedControl } from '@/components/ui/segmented';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { formatMoney } from '@/lib/format';
-import { WaBubble } from '@/features/templates/editor/MessageMock';
 import { toast } from '@/stores/toast';
 import { useProgram, useSaveProgram } from './api';
+import { shareHasLink, shareMessage } from './preview';
+import { ReferralPreviewAside, useRewardTexts } from './ReferralPreview';
 import type { DiscountKind, Program, ProgramInput, ProgramStatus, ReferrerRewardType } from './types';
 
 type Form = {
@@ -88,13 +90,35 @@ function Field({ id, label, help, error, children }: { id: string; label: string
     );
 }
 
-/** Configuración del programa de referidos: regalo del amigo, recompensa, reglas antifraude y texto para compartir. */
+/** Una sección del formulario: título en versalitas y su ayuda, separada de la siguiente por una línea. */
+function Group({ title, help, children }: { title: string; help?: string; children: ReactNode }) {
+    return (
+        <section className="igr:space-y-3 igr:border-b igr:px-4 igr:py-5 igr:last:border-b-0 igr:sm:px-5">
+            <div>
+                <h3 className="igr:text-caption igr:font-semibold igr:tracking-wide igr:text-muted-foreground igr:uppercase">{title}</h3>
+                {help ? <p className="igr:mt-0.5 igr:text-support igr:text-muted-foreground">{help}</p> : null}
+            </div>
+            {children}
+        </section>
+    );
+}
+
+const FRIEND_ICON: Record<DiscountKind, typeof Gift> = { percent: Percent, fixed_cart: Ticket, free_shipping: Truck };
+const REWARD_ICON: Record<ReferrerRewardType, typeof Gift> = { wallet: Wallet, points: Coins, coupon: Ticket };
+const VARIABLES = ['{regalo}', '{tienda}', '{enlace}', '{codigo}'] as const;
+
+/** Configuración del programa de referidos: regalo del amigo, recompensa, reglas antifraude y texto para compartir, con lo que ve el amigo al lado. */
 export function ProgramTab() {
     const { workspace } = useWorkspace();
     const program = useProgram(workspace.id);
 
     if (program.isPending) {
-        return <Skeleton className="igr:h-96" />;
+        return (
+            <div className="igr:grid igr:items-start igr:gap-5 igr:xl:grid-cols-[minmax(0,1fr)_24rem]">
+                <Skeleton className="igr:h-[640px] igr:rounded-xl" />
+                <Skeleton className="igr:h-[420px] igr:rounded-xl" />
+            </div>
+        );
     }
     if (program.isError) {
         return <ErrorState error={program.error} onRetry={() => void program.refetch()} />;
@@ -108,22 +132,31 @@ function ProgramForm({ program: p }: { program: Program }) {
     const { workspace } = useWorkspace();
     const canManage = useCan('manageMarketing');
     const save = useSaveProgram(workspace.id);
-    const [form, setForm] = useState<Form>(() => toForm(p));
+    const [initial, setInitial] = useState<Form>(() => toForm(p));
+    const [form, setForm] = useState<Form>(initial);
     const [errors, setErrors] = useState<Record<string, string>>({});
+    const dirty = JSON.stringify(form) !== JSON.stringify(initial);
 
     const set = <K extends keyof Form>(key: K, value: Form[K]) => setForm({ ...form, [key]: value });
     const money = t('referrals.program.inCurrency', { currency: p.currency });
-    const preview = (form.shareText.trim() || p.default_share_text)
-        .replaceAll('{regalo}', form.friendKind === 'free_shipping' ? t('referrals.program.freeShipping') : form.friendKind === 'percent' ? `${form.friendAmount}%` : formatMoney(form.friendAmount || 0, p.currency, workspace.locale))
-        .replaceAll('{tienda}', workspace.name)
-        .replaceAll('{enlace}', p.labels.example_link)
-        .replaceAll('{codigo}', 'ANA7K2');
+    const reward = { type: form.rewardType, points: form.rewardPoints, amount: form.rewardAmount, couponKind: form.rewardCouponKind };
+    const texts = useRewardTexts({ friendKind: form.friendKind, friendAmount: form.friendAmount, referrer: reward });
+    const template = form.shareText.trim() || p.default_share_text;
+    const preview = shareMessage(template, {
+        gift: form.friendKind === 'free_shipping' ? t('referrals.program.freeShipping') : form.friendKind === 'percent' ? `${form.friendAmount}%` : formatMoney(form.friendAmount || 0, p.currency, workspace.locale),
+        store: workspace.name,
+        link: p.labels.example_link,
+        code: 'ANA7K2',
+    });
+    const missingLink = !shareHasLink(form.shareText);
 
     const submit = () => {
         setErrors({});
         save.mutate(toInput(form), {
             onSuccess: (saved) => {
-                setForm(toForm(saved));
+                const next = toForm(saved);
+                setForm(next);
+                setInitial(next);
                 toast.success(t('referrals.program.saved'));
             },
             onError: (error) => {
@@ -134,50 +167,48 @@ function ProgramForm({ program: p }: { program: Program }) {
             },
         });
     };
+    const addVariable = (v: string) => set('shareText', `${form.shareText.trim() === '' ? p.default_share_text : form.shareText}${form.shareText.endsWith(' ') || form.shareText === '' ? '' : ' '}${v}`.trim());
 
     return (
-        <form
-            className="igr:space-y-4"
-            onSubmit={(e) => {
-                e.preventDefault();
-                submit();
-            }}
-        >
-            <fieldset disabled={!canManage} className="igr:space-y-4">
-                <Card>
-                    <CardHeader>
-                        <CardTitle>{t('referrals.program.statusTitle')}</CardTitle>
-                        <CardDescription>{t('referrals.program.statusDescription')}</CardDescription>
-                    </CardHeader>
-                    <CardContent className="igr:grid igr:gap-4 igr:md:grid-cols-3">
-                        <Field id="rp-status" label={t('referrals.program.status')} error={errors.status}>
-                            <Select id="rp-status" value={form.status} onChange={(e) => set('status', e.target.value as ProgramStatus)}>
-                                {(['draft', 'active', 'paused'] as const).map((s) => (
-                                    <option key={s} value={s}>
-                                        {t(`referrals.program.statuses.${s}`)}
-                                    </option>
-                                ))}
-                            </Select>
-                        </Field>
-                    </CardContent>
-                </Card>
+        <div className="igr:grid igr:items-start igr:gap-5 igr:xl:grid-cols-[minmax(0,1fr)_24rem]">
+            <form
+                className="igr:overflow-hidden igr:rounded-xl igr:border igr:bg-card igr:shadow-xs"
+                onSubmit={(e) => {
+                    e.preventDefault();
+                    submit();
+                }}
+            >
+                <fieldset disabled={!canManage} className="igr:min-w-0">
+                    <header className="igr:flex igr:flex-wrap igr:items-start igr:justify-between igr:gap-3 igr:border-b igr:px-4 igr:py-4 igr:sm:px-5">
+                        <div className="igr:min-w-0 igr:max-w-2xl">
+                            <h2 className="igr:text-[15px] igr:font-semibold">{t('referrals.program.statusTitle')}</h2>
+                            <p className="igr:mt-0.5 igr:text-support igr:text-muted-foreground">{t('referrals.program.statusDescription')}</p>
+                        </div>
+                        <SegmentedControl
+                            size="sm"
+                            label={t('referrals.program.status')}
+                            value={form.status}
+                            onChange={(v) => set('status', v)}
+                            options={(['draft', 'active', 'paused'] as const).map((s) => ({ value: s, label: t(`referrals.program.statuses.${s}`) }))}
+                        />
+                        <FieldError message={errors.status} />
+                    </header>
+                    <div className="igr:border-b igr:bg-muted/40 igr:px-4 igr:py-3 igr:sm:px-5">
+                        <p className="igr:flex igr:items-start igr:gap-2 igr:text-[13px]">
+                            <Gift className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-primary" aria-hidden />
+                            <span>
+                                <span className="igr:font-medium">{t('referrals.program.offer')}</span> {t('referrals.preview.inviteText', { friend: texts.friend, referrer: texts.referrer })}
+                            </span>
+                        </p>
+                    </div>
 
-                <div className="igr:grid igr:gap-4 igr:lg:grid-cols-2">
-                    <Card>
-                        <CardHeader>
-                            <CardTitle>{t('referrals.program.friendTitle')}</CardTitle>
-                            <CardDescription>{t('referrals.program.friendDescription')}</CardDescription>
-                        </CardHeader>
-                        <CardContent className="igr:grid igr:gap-4 igr:sm:grid-cols-2">
-                            <Field id="rp-friend-kind" label={t('referrals.program.discountKind')}>
-                                <Select id="rp-friend-kind" value={form.friendKind} onChange={(e) => set('friendKind', e.target.value as DiscountKind)}>
-                                    {(['percent', 'fixed_cart', 'free_shipping'] as const).map((k) => (
-                                        <option key={k} value={k}>
-                                            {t(`referrals.program.kinds.${k}`)}
-                                        </option>
-                                    ))}
-                                </Select>
-                            </Field>
+                    <Group title={t('referrals.program.friendTitle')} help={t('referrals.program.friendDescription')}>
+                        <div className="igr:grid igr:gap-2 igr:sm:grid-cols-3" role="radiogroup" aria-label={t('referrals.program.discountKind')}>
+                            {(['percent', 'fixed_cart', 'free_shipping'] as const).map((k) => (
+                                <ChoiceCard key={k} name="rp-friend-kind" value={k} size="sm" checked={form.friendKind === k} onChange={() => set('friendKind', k)} icon={FRIEND_ICON[k]} title={t(`referrals.program.kinds.${k}`)} />
+                            ))}
+                        </div>
+                        <div className="igr:grid igr:gap-4 igr:sm:grid-cols-3">
                             {form.friendKind !== 'free_shipping' ? (
                                 <Field id="rp-friend-amount" label={form.friendKind === 'percent' ? t('referrals.program.percent') : money} error={errors['friend_reward.amount']}>
                                     <Input id="rp-friend-amount" type="number" min={0} step="any" value={form.friendAmount} onChange={(e) => set('friendAmount', e.target.value)} />
@@ -189,24 +220,27 @@ function ProgramForm({ program: p }: { program: Program }) {
                             <Field id="rp-friend-min" label={t('referrals.program.couponMinimum')} help={t('referrals.program.couponMinimumHelp')} error={errors['friend_reward.minimum_amount']}>
                                 <Input id="rp-friend-min" type="number" min={0} step="any" value={form.friendMinimum} onChange={(e) => set('friendMinimum', e.target.value)} />
                             </Field>
-                        </CardContent>
-                    </Card>
+                        </div>
+                    </Group>
 
-                    <Card>
-                        <CardHeader>
-                            <CardTitle>{t('referrals.program.referrerTitle')}</CardTitle>
-                            <CardDescription>{t('referrals.program.referrerDescription')}</CardDescription>
-                        </CardHeader>
-                        <CardContent className="igr:grid igr:gap-4 igr:sm:grid-cols-2">
-                            <Field id="rp-reward-type" label={t('referrals.program.rewardType')} error={errors['referrer_reward.type']}>
-                                <Select id="rp-reward-type" value={form.rewardType} onChange={(e) => set('rewardType', e.target.value as ReferrerRewardType)}>
-                                    {(['wallet', 'points', 'coupon'] as const).map((k) => (
-                                        <option key={k} value={k}>
-                                            {t(`referrals.program.rewardTypes.${k}`)}
-                                        </option>
-                                    ))}
-                                </Select>
-                            </Field>
+                    <Group title={t('referrals.program.referrerTitle')} help={t('referrals.program.referrerDescription')}>
+                        <div className="igr:grid igr:gap-2 igr:sm:grid-cols-3" role="radiogroup" aria-label={t('referrals.program.rewardType')}>
+                            {(['wallet', 'points', 'coupon'] as const).map((k) => (
+                                <ChoiceCard
+                                    key={k}
+                                    name="rp-reward-type"
+                                    value={k}
+                                    size="sm"
+                                    checked={form.rewardType === k}
+                                    onChange={() => set('rewardType', k)}
+                                    icon={REWARD_ICON[k]}
+                                    tone={k === 'points' ? 'amber' : k === 'wallet' ? 'emerald' : 'violet'}
+                                    title={t(`referrals.program.rewardTypes.${k}`)}
+                                />
+                            ))}
+                        </div>
+                        <FieldError message={errors['referrer_reward.type']} />
+                        <div className="igr:grid igr:gap-4 igr:sm:grid-cols-3">
                             {form.rewardType === 'points' ? (
                                 <Field id="rp-reward-points" label={t('referrals.program.points')} error={errors['referrer_reward.points']}>
                                     <Input id="rp-reward-points" type="number" min={1} value={form.rewardPoints} onChange={(e) => set('rewardPoints', e.target.value)} />
@@ -233,65 +267,36 @@ function ProgramForm({ program: p }: { program: Program }) {
                                     <Input id="rp-reward-days" type="number" min={1} max={365} value={form.rewardDays} onChange={(e) => set('rewardDays', e.target.value)} />
                                 </Field>
                             ) : null}
-                            {form.rewardType === 'points' && !p.loyalty_active ? (
-                                <p className="igr:flex igr:items-start igr:gap-1.5 igr:text-xs igr:text-muted-foreground igr:sm:col-span-2">
-                                    <Info className="igr:mt-0.5 igr:size-3.5 igr:shrink-0" aria-hidden />
-                                    {t('referrals.program.loyaltyInactive')}
-                                </p>
-                            ) : null}
-                        </CardContent>
-                    </Card>
-                </div>
-
-                <Card>
-                    <CardHeader>
-                        <CardTitle>{t('referrals.program.rulesTitle')}</CardTitle>
-                        <CardDescription>{t('referrals.program.rulesDescription')}</CardDescription>
-                    </CardHeader>
-                    <CardContent className="igr:grid igr:gap-4 igr:md:grid-cols-4">
-                        <Field id="rp-min-order" label={t('referrals.program.minOrder')} help={money} error={errors['rules.min_order']}>
-                            <Input id="rp-min-order" type="number" min={0} step="any" value={form.minOrder} onChange={(e) => set('minOrder', e.target.value)} />
-                        </Field>
-                        <Field id="rp-limit" label={t('referrals.program.monthlyLimit')} help={t('referrals.program.monthlyLimitHelp')} error={errors['rules.monthly_limit']}>
-                            <Input id="rp-limit" type="number" min={1} max={1000} value={form.monthlyLimit} onChange={(e) => set('monthlyLimit', e.target.value)} />
-                        </Field>
-                        <Field id="rp-qualify" label={t('referrals.program.qualifyOn')}>
-                            <Select id="rp-qualify" value={form.qualifyOn} onChange={(e) => set('qualifyOn', e.target.value as 'completed' | 'paid')}>
-                                <option value="completed">{t('referrals.program.qualify.completed')}</option>
-                                <option value="paid">{t('referrals.program.qualify.paid')}</option>
-                            </Select>
-                        </Field>
-                        <Field id="rp-return" label={t('referrals.program.returnDays')} help={t('referrals.program.returnDaysHelp')} error={errors['rules.return_days']}>
-                            <Input id="rp-return" type="number" min={0} max={90} value={form.returnDays} onChange={(e) => set('returnDays', e.target.value)} />
-                        </Field>
-                        <label className="igr:flex igr:items-start igr:gap-2 igr:text-[13px] igr:md:col-span-4">
-                            <input type="checkbox" className="igr:mt-0.5" checked={form.reviewSuspicious} onChange={(e) => set('reviewSuspicious', e.target.checked)} />
-                            <span>
-                                {t('referrals.program.reviewSuspicious')}
-                                <span className="igr:block igr:text-xs igr:text-muted-foreground">{t('referrals.program.reviewSuspiciousHelp')}</span>
-                            </span>
-                        </label>
-                    </CardContent>
-                </Card>
-
-                <Card>
-                    <CardHeader>
-                        <CardTitle>{t('referrals.program.shareTitle')}</CardTitle>
-                        <CardDescription>{t('referrals.program.shareDescription')}</CardDescription>
-                    </CardHeader>
-                    <CardContent className="igr:grid igr:gap-4 igr:lg:grid-cols-2">
-                        <Field id="rp-share" label={t('referrals.program.shareText')} help={t('referrals.program.shareVariables')} error={errors.share_text}>
-                            <Textarea id="rp-share" maxLength={500} placeholder={p.default_share_text} value={form.shareText} onChange={(e) => set('shareText', e.target.value)} />
-                        </Field>
-                        <div className="igr:space-y-1.5">
-                            <p className="igr:text-[13px] igr:font-medium">{t('referrals.program.preview')}</p>
-                            {/* W7: el texto como le llega al amigo por WhatsApp. */}
-                            <div data-testid="share-bubble" className="igr:flex igr:flex-col igr:rounded-lg igr:bg-[#efeae2] igr:p-3">
-                                <WaBubble body={preview} />
-                            </div>
-                            <p className="igr:text-xs igr:text-muted-foreground">{t('referrals.program.previewHelp')}</p>
                         </div>
-                        <label className="igr:flex igr:items-start igr:gap-2 igr:text-[13px] igr:lg:col-span-2">
+                        {form.rewardType === 'points' && !p.loyalty_active ? (
+                            <p className="igr:flex igr:items-start igr:gap-1.5 igr:text-xs igr:text-muted-foreground">
+                                <Info className="igr:mt-0.5 igr:size-3.5 igr:shrink-0" aria-hidden />
+                                {t('referrals.program.loyaltyInactive')}
+                            </p>
+                        ) : null}
+                    </Group>
+
+                    <Group title={t('referrals.program.shareTitle')} help={t('referrals.program.shareDescription')}>
+                        <Field id="rp-share" label={t('referrals.program.shareText')} error={errors.share_text}>
+                            <Textarea id="rp-share" rows={3} maxLength={500} placeholder={p.default_share_text} value={form.shareText} onChange={(e) => set('shareText', e.target.value)} />
+                        </Field>
+                        <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-1.5">
+                            <span className="igr:text-caption igr:text-muted-foreground">{t('referrals.program.insert')}</span>
+                            {VARIABLES.map((v) => (
+                                <button
+                                    key={v}
+                                    type="button"
+                                    onClick={() => addVariable(v)}
+                                    className="igr:inline-flex igr:items-center igr:gap-1 igr:rounded-md igr:border igr:bg-background igr:px-1.5 igr:py-0.5 igr:font-mono igr:text-[11.5px] igr:hover:bg-muted igr:focus-visible:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring"
+                                    aria-label={t('referrals.program.insertVariable', { variable: v })}
+                                >
+                                    <Plus className="igr:size-3" aria-hidden />
+                                    {v}
+                                </button>
+                            ))}
+                        </div>
+                        {missingLink ? <Callout tone="warning">{t('referrals.program.shareNeedsLink')}</Callout> : null}
+                        <label className="igr:flex igr:items-start igr:gap-2 igr:text-[13px]">
                             <input type="checkbox" className="igr:mt-0.5" checked={form.inviteOnThanks} onChange={(e) => set('inviteOnThanks', e.target.checked)} />
                             <span>
                                 {t('referrals.program.inviteOnThanks')}
@@ -299,23 +304,59 @@ function ProgramForm({ program: p }: { program: Program }) {
                             </span>
                         </label>
                         {form.inviteOnThanks && (p.plugin?.old_sites.length ?? 0) > 0 ? (
-                            <Callout tone="warning" className="igr:lg:col-span-2">
-                                {t('referrals.program.inviteOldPlugin', { version: p.plugin?.version, sites: p.plugin?.old_sites.map((s) => s.name).join(', ') })}
-                            </Callout>
+                            <Callout tone="warning">{t('referrals.program.inviteOldPlugin', { version: p.plugin?.version, sites: p.plugin?.old_sites.map((s) => s.name).join(', ') })}</Callout>
                         ) : null}
-                    </CardContent>
-                </Card>
-            </fieldset>
-            {canManage ? (
-                <div className="igr:flex igr:justify-end">
-                    <Button type="submit" loading={save.isPending}>
-                        <Save />
-                        {t('referrals.program.save')}
-                    </Button>
-                </div>
-            ) : (
-                <p className="igr:text-xs igr:text-muted-foreground">{t('referrals.program.readOnly')}</p>
-            )}
-        </form>
+                    </Group>
+
+                    <Group title={t('referrals.program.rulesTitle')} help={t('referrals.program.rulesDescription')}>
+                        <div className="igr:grid igr:gap-4 igr:sm:grid-cols-2 igr:2xl:grid-cols-4">
+                            <Field id="rp-min-order" label={t('referrals.program.minOrder')} help={money} error={errors['rules.min_order']}>
+                                <Input id="rp-min-order" type="number" min={0} step="any" value={form.minOrder} onChange={(e) => set('minOrder', e.target.value)} />
+                            </Field>
+                            <Field id="rp-limit" label={t('referrals.program.monthlyLimit')} help={t('referrals.program.monthlyLimitHelp')} error={errors['rules.monthly_limit']}>
+                                <Input id="rp-limit" type="number" min={1} max={1000} value={form.monthlyLimit} onChange={(e) => set('monthlyLimit', e.target.value)} />
+                            </Field>
+                            <Field id="rp-qualify" label={t('referrals.program.qualifyOn')}>
+                                <Select id="rp-qualify" value={form.qualifyOn} onChange={(e) => set('qualifyOn', e.target.value as 'completed' | 'paid')}>
+                                    <option value="completed">{t('referrals.program.qualify.completed')}</option>
+                                    <option value="paid">{t('referrals.program.qualify.paid')}</option>
+                                </Select>
+                            </Field>
+                            <Field id="rp-return" label={t('referrals.program.returnDays')} help={t('referrals.program.returnDaysHelp')} error={errors['rules.return_days']}>
+                                <Input id="rp-return" type="number" min={0} max={90} value={form.returnDays} onChange={(e) => set('returnDays', e.target.value)} />
+                            </Field>
+                        </div>
+                        <label className="igr:flex igr:items-start igr:gap-2 igr:text-[13px]">
+                            <input type="checkbox" className="igr:mt-0.5" checked={form.reviewSuspicious} onChange={(e) => set('reviewSuspicious', e.target.checked)} />
+                            <span>
+                                {t('referrals.program.reviewSuspicious')}
+                                <span className="igr:block igr:text-xs igr:text-muted-foreground">{t('referrals.program.reviewSuspiciousHelp')}</span>
+                            </span>
+                        </label>
+                    </Group>
+                </fieldset>
+                {canManage ? (
+                    <div className="igr:sticky igr:bottom-0 igr:z-10 igr:flex igr:items-center igr:justify-end igr:gap-2 igr:border-t igr:bg-card/95 igr:px-4 igr:py-3 igr:backdrop-blur igr:sm:px-5">
+                        {dirty ? <span className="igr:mr-auto igr:text-caption igr:text-muted-foreground">{t('referrals.program.unsaved')}</span> : null}
+                        {dirty ? (
+                            <Button type="button" variant="ghost" onClick={() => setForm(initial)} disabled={save.isPending}>
+                                {t('referrals.program.discard')}
+                            </Button>
+                        ) : null}
+                        <Button type="submit" loading={save.isPending} disabled={!dirty}>
+                            {t('referrals.program.save')}
+                        </Button>
+                    </div>
+                ) : (
+                    <p className="igr:border-t igr:px-4 igr:py-3 igr:text-xs igr:text-muted-foreground igr:sm:px-5">{t('referrals.program.readOnly')}</p>
+                )}
+            </form>
+            <ReferralPreviewAside
+                title={t('referrals.preview.title')}
+                description={t('referrals.program.previewHelp')}
+                inviteOnThanks={form.inviteOnThanks}
+                data={{ message: preview, friendKind: form.friendKind, friendAmount: form.friendAmount, referrer: reward, link: p.labels.example_link }}
+            />
+        </div>
     );
 }

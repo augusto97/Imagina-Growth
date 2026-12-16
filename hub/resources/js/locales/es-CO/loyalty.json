@@ -65,7 +65,41 @@
             "back": "Atrás",
             "next": "Siguiente",
             "saveDraft": "Guardar como borrador",
-            "activate": "Activar programa"
+            "activate": "Activar programa",
+            "notConfiguredTitle": "El programa aún no está creado",
+            "stepOf": "Paso {{n}} de {{total}}",
+            "singularHint": "Con una sola unidad se escribe «{{example}}».",
+            "ruleLabel": "Regla de cada compra",
+            "ruleGive": "Dar",
+            "ruleEach": "por cada",
+            "presets": "Reglas sugeridas",
+            "preset": {
+                "generous": "Generosa: {{points}} por cada {{amount}}",
+                "balanced": "Equilibrada: {{points}} por cada {{amount}}",
+                "conservative": "Moderada: {{points}} por cada {{amount}}"
+            },
+            "examples": "Así suma una compra",
+            "purchaseOf": "Compra de {{amount}}",
+            "extraOn": "Se dan una vez por cliente.",
+            "extraOff": "Apagado (0).",
+            "kindHelp": {
+                "coupon_fixed": "Un cupón por un monto, para la próxima compra.",
+                "coupon_percent": "Un cupón con un porcentaje de descuento.",
+                "free_shipping": "Un cupón de envío gratis.",
+                "wallet": "Suma a su saldo a favor para el checkout."
+            },
+            "percentReward": "{{pct}} % de descuento",
+            "walletReward": "{{amount}} de saldo a favor",
+            "band": {
+                "low": "Poco atractiva",
+                "balanced": "Equilibrada",
+                "generous": "Generosa"
+            },
+            "bandHelp": "Entre el 2 % y el 10 % suele motivar sin costarte de más.",
+            "noExtras": "Sin puntos extra.",
+            "conditions": "Condiciones",
+            "edit": "Editar",
+            "editStep": "Editar «{{step}}»"
         },
         "rules": {
             "earnTitle": "Cómo se ganan",
@@ -135,7 +169,10 @@
                 "amount": "Indica un monto mayor que cero.",
                 "campaign": "La campaña necesita fechas y debe terminar después de empezar.",
                 "inStoreMax": "Indica el valor máximo por compra."
-            }
+            },
+            "fixedTitle": "Puntos por otras acciones",
+            "unsaved": "Tienes cambios sin guardar.",
+            "discard": "Descartar"
         },
         "tiers": {
             "title": "Niveles VIP",
@@ -174,7 +211,11 @@
             "roleHelp": "El rol (opcional) se le pone al cliente en WooCommerce al subir de nivel, para precios VIP con tu plugin de precios por rol. El rol del nivel anterior se le quita.",
             "add": "Agregar nivel",
             "save": "Guardar niveles",
-            "saved": "Niveles guardados. Los clientes se reubican en unos minutos."
+            "saved": "Niveles guardados. Los clientes se reubican en unos minutos.",
+            "membersShare_one": "{{n}} cliente · {{pct}} del total",
+            "membersShare_other": "{{n}} clientes · {{pct}} del total",
+            "newTier": "Nivel nuevo: se llena al guardar.",
+            "previewHelp": "Un cliente de ejemplo en el segundo nivel, camino al siguiente."
         },
         "rewards": {
             "add": "Nueva recompensa",
@@ -212,7 +253,16 @@
             "editTitle": "Editar recompensa",
             "dialogHelp": "Lo que el cliente puede canjear con sus puntos en «Mis recompensas».",
             "save": "Guardar",
-            "saved": "Recompensa guardada."
+            "saved": "Recompensa guardada.",
+            "title_one": "{{count}} recompensa activa",
+            "title_other": "{{count}} recompensas activas",
+            "templateCost": "Por {{points}} {{name}}",
+            "useTemplate": "Usar esta",
+            "more": "Más acciones de «{{name}}»",
+            "returns": "Devuelve {{pct}}",
+            "archiveTitle": "¿Archivar «{{name}}»?",
+            "archiveHelp": "Deja de aparecer en «Mis recompensas». Los cupones ya canjeados siguen sirviendo.",
+            "previewTitle": "Así se ve en «Mis recompensas»"
         },
         "overview": {
             "members": "Miembros",
@@ -241,7 +291,50 @@
             "byTier": "Clientes por nivel",
             "byTierHelp": "Dónde está cada cliente hoy.",
             "noTiers": "Sin niveles VIP.",
-            "redemptionsHint": "Pedidos con canje: {{revenue}}"
+            "redemptionsHint": "Pedidos con canje: {{revenue}}",
+            "vsPrevious": "vs. los {{days}} días anteriores",
+            "inDays": "en {{days}} días",
+            "newMembers_one": "+{{n}} nuevo",
+            "newMembers_other": "+{{n}} nuevos",
+            "issuedHelp": "Puntos confirmados en los últimos 30 días (sin contar los pendientes del periodo de devolución).",
+            "last30": "En los últimos 30 días",
+            "worth": "Valen unos {{value}} si se canjean",
+            "revenueKicker": "Ventas de los últimos {{days}} días",
+            "revenueTitle": "Lo que compran tus miembros",
+            "revenueLift": "Un miembro te compra {{x}} veces lo que los demás",
+            "revenueHelp": "Promedio de ventas pagadas por cliente identificado: miembros (con algún movimiento de puntos o saldo) frente a los demás. Muestra la diferencia, no prueba que el programa la cause.",
+            "revenueShare": "El {{pct}} de tus ventas de clientes identificados viene de miembros ({{total}}).",
+            "revenueEmpty": "Aparece cuando haya ventas pagadas de clientes identificados en los últimos 90 días.",
+            "membersGroup": "Miembros",
+            "othersGroup": "Los demás clientes",
+            "perCustomer": "por cliente",
+            "groupLine": "{{customers}} clientes · {{orders}} pedidos · {{revenue}}",
+            "owedTitle": "Lo que tienen por usar",
+            "owedHelp": "Lo que tus clientes pueden cambiar en tu tienda.",
+            "pending": "Puntos por confirmar",
+            "pendingHelp": "Se confirman {{days}} días después de completado el pedido (periodo de devolución).",
+            "createTiers": "Crear niveles VIP",
+            "topRewards": "Lo que más canjean",
+            "topRewardsHelp": "Canjes de cada recompensa activa.",
+            "seeAll": "Ver todas",
+            "start": {
+                "title": "Tu programa está listo para empezar",
+                "titleActive": "Tu programa está activo: faltan los primeros miembros",
+                "help": "Los clientes se vuelven miembros con su primer movimiento: una compra confirmada, su registro o una reseña. Estos pasos ayudan a que lleguen pronto.",
+                "active": "Activa el programa",
+                "activeHelp": "Con el programa activo, cada compra da puntos. Usa «Activar programa» arriba.",
+                "rewards": "Ten al menos una recompensa",
+                "rewardsHelp": "Sin recompensas no hay en qué usar los puntos.",
+                "rewardsCta": "Ver recompensas",
+                "store": "Muestra el botón «Mis recompensas» en tu tienda",
+                "storeHelp": "Un botón flotante con los puntos, el nivel y las recompensas de cada cliente.",
+                "storeCta": "Configurar en la tienda",
+                "tell": "Cuéntales a tus clientes",
+                "tellHelp": "Copia el texto de la página del programa para tu sitio, tus redes o un correo.",
+                "tellCta": "Ver la página del programa"
+            },
+            "issued30": "Ganados en 30 días",
+            "noRedemptions": "Todavía nadie canjea una recompensa. Los canjes aparecen aquí apenas ocurren."
         },
         "members": {
             "search": "Buscar por correo, teléfono o nombre",
@@ -306,7 +399,9 @@
                 "body_other": "Estos {{count}} sitios tienen un plugin anterior: sus clientes ven sus recompensas solo en Mi cuenta, sin el botón ni la página del programa.",
                 "site": "{{name}} (plugin {{version}})",
                 "siteUnknown": "{{name}} (versión del plugin sin informar)"
-            }
+            },
+            "previewOn": "El botón abre «Mis recompensas» con los datos de cada cliente.",
+            "previewOff": "Sin el botón, tus clientes ven «Gana N puntos» en cada producto y sus recompensas en Mi cuenta."
         },
         "explainer": {
             "title": "Página del programa",
@@ -314,7 +409,13 @@
             "copy": "Copiar el texto",
             "copied": "Texto copiado.",
             "emptyTitle": "Sin página todavía",
-            "emptyHelp": "Configura el programa para generarla."
+            "emptyHelp": "Configura el programa para generarla.",
+            "previewTitle": "Así se ve en tu tienda",
+            "url": "tutienda.com/programa",
+            "create": "Crear mi cuenta",
+            "login": "Iniciar sesión",
+            "shareTitle": "Cuéntalo donde ya te ven",
+            "shareHelp": "Pega el texto en tu página de preguntas frecuentes, en el pie de tus correos o en la descripción de tus redes. Cambia solo cuando cambias las reglas."
         },
         "contact": {
             "noAccessTitle": "Sin acceso",
@@ -416,6 +517,52 @@
         "intro": {
             "title": "Una razón concreta para volver a comprarte",
             "body": "Tus clientes ganan puntos con cada compra y los cambian por descuentos, envío gratis o saldo. En cinco pasos lo dejas listo; nadie gana puntos hasta que lo actives."
+        },
+        "preview": {
+            "title": "Así lo ven tus clientes",
+            "help": "Vista previa con un cliente de ejemplo. Cambia mientras editas.",
+            "region": "Vista previa de la tienda",
+            "url": "tutienda.com",
+            "device": "Ver en",
+            "desktop": "Computador",
+            "mobile": "Celular",
+            "view": "Pantalla",
+            "views": {
+                "panel": "Mis recompensas",
+                "product": "Ficha del producto"
+            },
+            "launcher": "Mis recompensas",
+            "nav": {
+                "shop": "Tienda",
+                "offers": "Ofertas",
+                "cart": "Carrito"
+            },
+            "productCategory": "Producto de ejemplo",
+            "productName": "Tu producto más vendido",
+            "addToCart": "Agregar al carrito",
+            "earn": "Gana {{points}} {{name}}",
+            "mine": "Mis {{name}}",
+            "pending": "{{points}} por confirmar (se suman cuando se entregue tu pedido).",
+            "tier": "Tu nivel: {{name}}",
+            "toNext": "{{pct}}% del camino a {{name}}.",
+            "redeem": "Canjea tus {{name}}",
+            "redeemButton": "Canjear",
+            "short": "Te faltan {{points}}.",
+            "ways": "Cómo ganar más {{name}}",
+            "benefit": {
+                "multiplier": "{{m}} veces los puntos",
+                "free_shipping": "Envío gratis",
+                "early_access": "Acceso anticipado a lanzamientos y ofertas"
+            },
+            "way": {
+                "per_amount": "Gana {{points}} {{name}} por cada {{amount}} en tus compras.",
+                "signup": "Crea tu cuenta: {{points}} {{name}}.",
+                "birthday": "En tu cumpleaños: {{points}} {{name}} de regalo.",
+                "review": "Deja una reseña: {{points}} {{name}}.",
+                "review_media": "Reseña con foto o video: {{points}} {{name}}.",
+                "profile": "Completa tu perfil: {{points}} {{name}}."
+            },
+            "sample": "Así ve tu programa un cliente de ejemplo en tu tienda."
         }
     }
 }

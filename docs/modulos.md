@@ -1197,6 +1197,11 @@ cupo) la caja no aparece y el constructor funciona igual.
 - **Dónde se usa:** con 1 (o −1) va el singular y con cualquier otra cifra el plural. Lo usan «Cómo ganar» y la página del programa, «Gana N …» de la ficha y la bandeja, `/me`, `/points` y `/program`, «Mis recompensas» y el canje en el checkout (plugin 0.1.21), las reglas, el asistente inicial, las recompensas, el resumen, la ficha del cliente, la recompensa de quien refiere («1 punto») y el saldo que consulta el agente con IA. Ninguna pantalla ni respuesta pública dice «1 Puntos».
 - **El dinero:** los textos del servidor (`MoneyText`, también `MoneyLabel` de referidos) y la pantalla (`formatMoney`) escriben igual en COP, MXN y USD: el símbolo pegado a la cifra («$20.000», «-$5.000», «US$20.000,00»), un código con su espacio («MXN 20.000,00»), sin decimales en COP y VES, y la mitad hacia arriba al redondear. Los dos leen los mismos casos (`hub/tests/fixtures/money/cases.json`) y los del singular (`hub/tests/fixtures/loyalty/singular.json`): si el servidor y la pantalla dejan de coincidir, falla una prueba.
 
+**Pantallas premium (0.61.0):**
+- **Asistente en dos columnas:** los cinco pasos a la izquierda (el actual a la vista, los hechos con ✓) y a la derecha «Así lo ven tus clientes»: «Mis recompensas» y la ficha del producto con un cliente de ejemplo, en computador o celular, que cambian mientras se edita. Para no empezar en blanco: tres ritmos para ganar (generoso, equilibrado, prudente) con cuánto devuelve cada uno, y recompensas de ejemplo.
+- **Resumen con contexto:** miembros nuevos, puntos ganados y canjes de los últimos 30 días contra los 30 anteriores (`GET loyalty/stats` → `period`), cuánto compra un miembro frente a los demás clientes identificados en 90 días (`revenue_split`), lo que tienen por usar, los puntos por mes, los clientes por nivel y lo que más canjean.
+- **Reglas, niveles, recompensas y «En tu tienda»** llevan la misma vista previa al lado; cada nivel tiene su medalla y sus beneficios, cada recompensa su ícono por tipo, y Miembros filtra por nivel con el conteo en cada chip.
+
 ---
 
 ## M14 — Referidos, afiliados e influencers · Fase 3
@@ -1248,6 +1253,12 @@ cupo) la caja no aparece y el constructor funciona igual.
   - El panel del creador muestra lo mismo para sus propios códigos.
   - «Usado» es un cupón canjeado por un pedido (`coupons_issued.status = redeemed`).
 
+**Pantallas premium (0.61.0):**
+- **Resumen:** 30, 90 o 365 días comparados con el periodo anterior del mismo largo, el aviso de los referidos en revisión con «Revisar ahora», las ventas por semana de referidos y afiliados, «Del enlace a la recompensa» (llegaron, compraron, recompensados) y los clientes y creadores que más venden.
+- **Programa:** «La oferta» en una frase y, al lado, «Así lo ven tu cliente y su amigo»: el mensaje de WhatsApp con el enlace, «Mis recompensas» y la invitación después de comprar, que cambian mientras se edita. La recompensa de quien refiere en cupón dice «un cupón de 10%» en minúscula, porque va dentro de la frase («tú ganas un cupón de 10%»).
+- **Estados vacíos que enseñan:** sin afiliados, los pasos y un creador de ejemplo con su enlace, su código y su comisión; sin referidos ni comisiones, qué falta para que aparezcan.
+- **Detalle del afiliado:** una dirección con un ID que no existe muestra «No encontramos este afiliado» con el botón para volver (antes, «Algo salió mal»), y la miga ya no repite la sección.
+
 ---
 
 ## M15 — Reseñas, NPS y prueba social · Fase 3
@@ -1286,6 +1297,15 @@ cupo) la caja no aparece y el constructor funciona igual.
   - **A la tienda:** cada cambio en la lista publicada de un producto encola `SyncProductQaToSite` (uno por producto, `ShouldBeUniqueUntilProcessing`, 6 intentos con espera creciente) con el comando `product.qa.set` y la lista completa (api-connector.md §6); solo a sitios WooCommerce con el plugin 0.1.19 o más nuevo, y al actualizar el plugin se reenvían los productos con preguntas. El plugin las muestra en la pestaña «Preguntas frecuentes» de la ficha y con `[igr_preguntas]`. `onsite.product_qa` de `/v1/s/config` dice si están encendidas (Ajustes → «Preguntas frecuentes en la ficha», encendido de fábrica, y el módulo en el plan). Con un plugin anterior, Ajustes y la pestaña avisan qué sitios actualizar.
   - **El agente con IA** las lee: `search_products` y `get_product` traen `faq` con las publicadas del producto (3 en la búsqueda, 10 en la ficha), solo si están encendidas.
   - **Privacidad:** solo se guarda el texto que la persona aprobó; borrar el contacto deja la pregunta (no tiene datos personales) pero quita la conversación y el mensaje (cumplimiento.md §2).
+- **Pantallas premium (0.61.0):**
+  - **Arriba, la reputación de un vistazo** (en «Por moderar» y «Todas»): el promedio con estrellas en fracción (4,3 pinta cuatro y un tercio), las barras de 5 a 1 estrellas —cada fila lleva a «Todas» con esas estrellas publicadas— y lo que pide acción: por moderar (y cuántas con alertas del filtro), con foto o video y la tasa de solicitudes respondidas.
+  - **Primera vez:** sin reseñas ni solicitudes, tres pasos con «Configurar la solicitud» y el widget de la tienda con reseñas de ejemplo.
+  - **Tarjetas de reseña** con la persona, compra verificada, cuándo, por dónde llegó, el producto, las fotos más grandes, las alertas y «Aprobar», «Rechazar» y «Responder» en una sola línea; en dos columnas en pantallas anchas.
+  - **Filtros:** estado, estrellas, con foto o video y con alertas en una fila de chips (el origen y la búsqueda encima), con «Quitar filtros». «Todas» lee su filtro inicial de la dirección (`?tab=todas&estado=published&estrellas=5&fotos=1&alertas=1&origen=widget`): así las barras y los atajos del resumen la abren ya filtrada.
+  - **Solicitudes:** programadas, enviadas, respondidas («X de Y») y omitidas, con chips por estado y un estado vacío por estado.
+  - **NPS y CSAT:** 30 días, 90 días o 12 meses; la nota grande con la diferencia frente al periodo anterior del mismo largo (`GET reviews/surveys/{kind}/report` → `previous: {responses, score}`), quiénes respondieron (promotores, pasivos y detractores en una barra), la tasa de respuesta, las respuestas por nota, la evolución semanal y los comentarios por categoría («Solo con comentario»). Sin respuestas en el periodo, un estado vacío que dice si hubo respuestas antes o cuántas encuestas salieron, nunca una fila de ceros.
+  - **Vistas previas fieles:** al lado de la encuesta, la página que abre el cliente (pregunta o gracias, con el color de la marca); en Ajustes, «Así se ven en tu tienda» con el promedio y las reseñas reales (o de ejemplo) que cambia con «Resumen con IA en la ficha» y «Escribir reseña»; en un negocio sin tienda, el mensaje de WhatsApp con el enlace de Google.
+  - **Ajustes:** «Pedir reseñas automáticamente» y la encuesta son interruptores, y una barra fija dice «Tienes cambios sin guardar» con «Descartar» y «Guardar cambios».
 - **Pendiente:** el texto de las reseñas nativas de WooCommerce (el evento no lo trae; ver la propuesta en el cierre de la fase).
 
 ---

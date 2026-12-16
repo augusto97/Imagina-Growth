@@ -13,6 +13,7 @@ use App\Domain\Loyalty\Models\LoyaltyReward;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 require_once __DIR__.'/LoyaltyFixtures.php';
 
@@ -135,6 +136,39 @@ it('lista los miembros y las cifras del programa', function () {
     $viewer = $this->addMember($this->ws, WorkspaceRole::Viewer);
     $this->actingAs($viewer)->getJson("{$this->base}/stats")->assertOk();
     $this->actingAs($viewer)->getJson("{$this->base}/members")->assertForbidden();
+});
+
+it('compara los últimos 30 días con los anteriores y separa lo que compran los miembros de los demás (0.61.0)', function () {
+    $program = loyaltyProgram($this->ws);
+    loyaltyReward($this->ws, $program);
+    $old = loyaltyContact($this->ws);
+    $outsider = loyaltyContact($this->ws);
+    $order = function (string $contactId, float $total, int $daysAgo) {
+        $at = now()->subDays($daysAgo);
+        DB::table('orders')->insert(['id' => strtoupper((string) Str::ulid()), 'workspace_id' => $this->ws->id, 'site_id' => 'S1', 'external_id' => (string) random_int(1, 999_999_999),
+            'contact_id' => $contactId, 'status' => 'completed', 'is_paid' => true, 'paid_at' => $at, 'currency' => 'COP', 'total' => $total, 'total_ws' => $total, 'created_at' => $at, 'updated_at' => $at]);
+    };
+    loyaltyIn($this->ws, function ($ledger) use ($old) {
+        $ledger->earnPoints($this->contact->id, 300, 'campaign', 'n1');
+        $ledger->debitPoints($this->contact->id, 100, 'redeem', 'n2', 'reward', 'x');
+        $ledger->earnPoints($old->id, 200, 'campaign', 'o1');
+    });
+    // El miembro «antiguo» entró hace 45 días: cuenta en el periodo anterior.
+    DB::table('loyalty_ledger')->where('contact_id', $old->id)->update(['created_at' => now()->subDays(45)]);
+    $order($this->contact->id, 300000, 5);
+    $order($this->contact->id, 100000, 20);
+    $order($outsider->id, 150000, 10);
+    $order($outsider->id, 90000, 200);   // fuera de los 90 días
+
+    $stats = $this->actingAs($this->owner)->getJson("{$this->base}/stats")->assertOk();
+    expect($stats->json('period'))->toMatchArray(['days' => 30, 'new_members' => 1, 'new_members_prev' => 1, 'issued' => 300, 'issued_prev' => 200, 'redeemed' => 100, 'redeemed_prev' => 0, 'redemptions' => 1, 'redemptions_prev' => 0])
+        ->and($stats->json('revenue_split'))->toBe(['days' => 90, 'members' => ['revenue' => '400000.00', 'orders' => 2, 'customers' => 1], 'others' => ['revenue' => '150000.00', 'orders' => 1, 'customers' => 1]]);
+
+    // Otro espacio de trabajo no ve estas ventas ni estos miembros.
+    $ownerB = $this->userWith2fa();
+    $wsB = $this->workspaceFor($ownerB, 'Otra tienda');
+    $statsB = $this->actingAs($ownerB)->getJson("/api/w/{$wsB->publicId()}/loyalty/stats")->assertOk();
+    expect($statsB->json('period.new_members'))->toBe(0)->and($statsB->json('revenue_split.members.orders'))->toBe(0)->and($statsB->json('revenue_split.others.orders'))->toBe(0);
 });
 
 it('nada de un espacio de trabajo se ve ni se toca desde otro', function () {

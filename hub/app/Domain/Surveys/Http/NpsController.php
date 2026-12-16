@@ -19,7 +19,8 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * NPS y CSAT en la SPA (M15): ajustes de cada encuesta y su tablero (nota,
- * distribución, evolución semanal y respuestas recientes). Los comentarios
+ * distribución, evolución semanal, respuestas recientes y la nota del periodo
+ * anterior para comparar). Los comentarios
  * pueden tener datos personales: solo los ve quien puede ver contactos.
  */
 final class NpsController
@@ -117,6 +118,10 @@ final class NpsController
         ksort($weeks);
         $total = $responses->count();
         $sent = SurveyRequest::query()->where('survey_id', $survey->id)->where('sent_at', '>=', $from)->count();
+        // El periodo anterior del mismo largo (0.61.0): la nota y las respuestas para comparar.
+        $prevCats = SurveyResponse::query()->where('survey_id', $survey->id)->where('created_at', '>=', $from->subDays($days))->where('created_at', '<', $from)->whereNotNull('score')
+            ->pluck('score')->countBy(fn ($score) => NpsSurvey::category($kind, (int) $score))->all();
+        $prevTotal = (int) array_sum($prevCats);
         $canSeePii = Gate::allows('ws.viewAllContacts');
 
         return response()->json([
@@ -126,6 +131,7 @@ final class NpsController
             'sent' => $sent,
             'response_rate' => $sent > 0 ? round(SurveyRequest::query()->where('survey_id', $survey->id)->where('sent_at', '>=', $from)->where('status', 'answered')->count() / $sent, 4) : null,
             'score' => $total > 0 ? self::score($kind, $cats, $total) : null,
+            'previous' => ['responses' => $prevTotal, 'score' => $prevTotal > 0 ? self::score($kind, $prevCats, $prevTotal) : null],
             'categories' => $cats,
             'distribution' => $distribution,
             'trend' => array_map(fn (string $week, array $c) => [

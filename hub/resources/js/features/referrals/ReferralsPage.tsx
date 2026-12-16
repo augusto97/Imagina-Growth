@@ -21,9 +21,12 @@ export function ReferralsPage() {
     const [params, setParams] = useSearchParams();
     const raw = params.get('tab');
     const tab: Tab = (TABS as readonly string[]).includes(raw ?? '') ? (raw as Tab) : 'resumen';
-    const setTab = (next: string) => {
+    const setTab = (next: string, review = false) => {
         const p = new URLSearchParams(params);
         p.set('tab', next);
+        // «Revisar ahora» del resumen abre la lista con el filtro de revisión puesto.
+        if (review) p.set('revision', '1');
+        else p.delete('revision');
         setParams(p, { replace: true });
     };
     const pending = useReferrals(workspace.id, { status: '', review: true, page: 1 }).data?.pending_review ?? 0;
@@ -32,7 +35,7 @@ export function ReferralsPage() {
         <>
             <PageHeader title={t('referrals.title')} description={t('referrals.description')} />
             <StrategyPendingSteps screen="referrals" />
-            <Tabs value={tab} onValueChange={setTab}>
+            <Tabs value={tab} onValueChange={(v) => setTab(v)}>
                 <TabsList>
                     {TABS.map((key) => (
                         <TabsTrigger key={key} value={key}>
@@ -46,10 +49,10 @@ export function ReferralsPage() {
                     ))}
                 </TabsList>
                 <TabsContent value="resumen">
-                    <ReportTab onConfigure={() => setTab('programa')} />
+                    <ReportTab onConfigure={() => setTab('programa')} onReview={() => setTab('referidos', true)} />
                 </TabsContent>
                 <TabsContent value="referidos">
-                    <ReferralsTab />
+                    <ReferralsTab key={params.get('revision') ?? 'todos'} />
                 </TabsContent>
                 <TabsContent value="afiliados">
                     <AffiliatesTab />

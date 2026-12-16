@@ -61,6 +61,14 @@ it('la recompensa de quien refiere dice «1 punto» y no «1 puntos»', function
         ->and($label(1500))->toBe('1.500 puntos');
 });
 
+it('el cupón de quien refiere va en minúscula porque se lee dentro de una frase (0.61.0)', function () {
+    $workspace = new Workspace(['currency' => 'COP', 'locale' => 'es-CO']);
+    $settings = new ProgramSettings(new ReferralProgram(['friend_reward' => [], 'referrer_reward' => ['type' => 'coupon', 'coupon_kind' => 'percent', 'amount' => '15.00'], 'rules' => []]), $workspace);
+
+    // «Tu amigo recibe 10% en su primera compra y tú ganas un cupón de 15%».
+    expect($settings->referrerRewardLabel())->toBe('un cupón de 15%');
+});
+
 it('el dinero de los textos del programa es el mismo de la SPA en COP, MXN y USD', function () {
     foreach (pointsNameCases('money/cases.json') as [$amount, $currency, $locale, $text]) {
         expect(MoneyText::format($amount, $currency, $locale))->toBe($text, "{$amount} {$currency} {$locale}")

@@ -8,6 +8,9 @@
         },
         "surveys": {
             "alertEmailsPlaceholder": "soporte@tienda.com.ve"
+        },
+        "preview": {
+            "productUrl": "tutienda.com.ve/producto/…"
         }
     }
 }
