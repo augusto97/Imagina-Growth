@@ -36,3 +36,20 @@ export function safeConnectUrl(url: string | null | undefined): string | null {
 
 /** Cuántos productos de Imagina están conectados (para la franja de Conexiones). */
 export const connectedProducts = (presets: EcosystemPreset[] | undefined): number => (presets ?? []).filter((p) => p.connected).length;
+
+/** La marca de cada producto en el catálogo (0.61.0): sus iniciales y un tono propio; uno desconocido, la primera letra en gris. */
+const PRODUCT_MARKS: Record<string, { initials: string; tone: 'indigo' | 'violet' | 'sky' | 'emerald' | 'amber' | 'rose' | 'teal' | 'orange' }> = {
+    crm: { initials: 'CRM', tone: 'indigo' },
+    base: { initials: 'B', tone: 'emerald' },
+    proposals: { initials: 'P', tone: 'violet' },
+    reports: { initials: 'R', tone: 'sky' },
+    search: { initials: 'S', tone: 'amber' },
+    turbo: { initials: 'T', tone: 'rose' },
+};
+
+export function productMark(preset: Pick<EcosystemPreset, 'key' | 'name'>): { initials: string; tone: (typeof PRODUCT_MARKS)[string]['tone'] | 'slate' } {
+    const known = PRODUCT_MARKS[preset.key];
+    if (known !== undefined) return known;
+    const word = preset.name.replace(/^Imagina\s+/i, '').trim();
+    return { initials: (word[0] ?? '·').toLocaleUpperCase('es'), tone: 'slate' };
+}

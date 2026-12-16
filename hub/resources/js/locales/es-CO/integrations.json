@@ -191,12 +191,13 @@
             "disconnect": "Desconectar",
             "disconnectTitle": "¿Desconectar {{name}}?",
             "disconnectBody": "{{name}} deja de leer y escribir en este negocio y de recibir sus avisos. Para volver a usarlo, conéctalo otra vez desde el producto.",
-            "disconnected": "{{name}} quedó desconectado."
+            "disconnected": "{{name}} quedó desconectado.",
+            "notConnected": "Sin conectar",
+            "summary": "{{on}} de {{total}} conectados"
         }
     },
     "integrationsPage": {
-        "whatTitle": "¿Para qué sirve?",
-        "what": "Para que tus otras herramientas (tu CRM, tu ERP, Zapier o Make) o tu programador lean y escriban tus datos, reciban un aviso al instante cuando pasa algo (webhooks) o le pregunten a tus datos con IA (MCP). Si no usas otras herramientas, no necesitas nada de esto.",
+        "what": "Para que tu CRM, Zapier, Make o tu programador lean tus datos o reciban avisos. Si no usas otras herramientas, no necesitas nada de esto.",
         "seePlans": "Ver planes"
     }
 }
