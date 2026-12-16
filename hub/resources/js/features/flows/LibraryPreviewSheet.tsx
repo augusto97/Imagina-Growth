@@ -14,6 +14,7 @@ import { useFlowOptions, useLibraryFlowPreview } from './api';
 import { eventLabel, templateKeyName, triggerText } from './catalog';
 import { FlowOutlineList } from './builder/MobileFlowView';
 import { useRunLibraryFlow } from './LibraryGallery';
+import { MiniDiagram } from './MiniDiagram';
 import type { FlowOptions, GraphNode, LibraryFlow, LibraryMessage, ReentryPolicy } from './types';
 
 /**
@@ -46,7 +47,7 @@ export function LibraryPreviewSheet({ flow, onClose }: { flow: LibraryFlow | nul
 
     return (
         <Sheet open={flow !== null} onOpenChange={(o) => !o && onClose()}>
-            <SheetContent className="igr:overflow-hidden igr:sm:max-w-xl">
+            <SheetContent className="igr:overflow-hidden igr:sm:max-w-2xl">
                 <SheetHeader>
                     <SheetTitle>{flow?.name}</SheetTitle>
                     <SheetDescription>{flow?.description}</SheetDescription>
@@ -62,7 +63,12 @@ export function LibraryPreviewSheet({ flow, onClose }: { flow: LibraryFlow | nul
                         </div>
                     ) : (
                         <>
-                            <dl className="igr:grid igr:gap-2 igr:rounded-xl igr:border igr:bg-muted/30 igr:p-3 igr:text-support">
+                            {flow?.shape ? (
+                                <div className="igr:flex igr:justify-center igr:overflow-x-auto igr:rounded-xl igr:bg-muted/60 igr:px-4 igr:py-5">
+                                    <MiniDiagram shape={flow.shape} />
+                                </div>
+                            ) : null}
+                            <dl className="igr:grid igr:gap-2 igr:rounded-xl igr:bg-muted/60 igr:p-3.5 igr:text-support">
                                 {data.trigger ? <Fact icon={Zap} label={t('flows.library.previewSheet.starts')} value={triggerText(t, data.trigger, options.data)} /> : null}
                                 <Fact
                                     icon={Flag}

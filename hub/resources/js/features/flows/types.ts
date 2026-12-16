@@ -82,6 +82,17 @@ export interface FlowMonthResult {
         /** Diferencia de tasas (fracción): expuestos − control. */
         difference: number | null;
     };
+    /** Personas que entraron cada día de los últimos 30 (0.61.0, la minigráfica de la fila); la posición 0 es la más antigua. */
+    daily?: number[];
+}
+
+/** Lo mismo del mismo tramo del mes anterior, para comparar (0.61.0). */
+export interface FlowPreviousTotals {
+    revenue: string;
+    orders: number;
+    conversions: number;
+    messages: number;
+    entered: number;
 }
 
 export interface FlowListMeta {
@@ -90,7 +101,15 @@ export interface FlowListMeta {
     control_days: number;
     min_group: number;
     /** El total del mes: el dinero del módulo de automatizaciones (el de Resultados) y las respuestas (M6). */
-    totals?: SalesSum & ReplySalesResult;
+    totals?: SalesSum &
+        ReplySalesResult & {
+            /** 0.61.0: metas, mensajes y personas del mes, la minigráfica de todas y el mismo tramo del mes anterior. */
+            conversions?: number;
+            messages?: number;
+            entered?: number;
+            daily?: number[];
+            previous?: FlowPreviousTotals;
+        };
     window_days?: number;
 }
 
@@ -113,6 +132,9 @@ export interface FlowSummary {
     month?: FlowMonthResult | null;
     /** La estrategia que la usa (si viene de la biblioteca). */
     strategy?: string | null;
+    /** Solo en la lista (0.61.0): los canales de sus envíos y cuántos pasos tiene (sin el disparador). */
+    channels?: ('whatsapp' | 'email' | 'sms' | 'push')[];
+    steps?: number;
 }
 
 export interface FlowVersionRef {
@@ -206,6 +228,14 @@ export interface LibraryFlow {
     /** `push`: el aviso del navegador del «Carrito abandonado» (0.57.0). */
     channels: ('whatsapp' | 'email' | 'sms' | 'push')[];
     messages: number;
+    /** La forma del recorrido para la miniatura (0.61.0); null en los que hace su módulo. */
+    shape?: FlowShape | null;
+}
+
+/** Los pasos y las conexiones de un recorrido, sin su configuración (la miniatura de la galería). */
+export interface FlowShape {
+    nodes: { id: string; type: string; channel?: string }[];
+    edges: { from: string; to: string; branch: string | null }[];
 }
 
 export type LibraryGoal = 'recover_sales' | 'sell_again' | 'loyalty' | 'capture' | 'reputation' | 'convert_leads' | 'appointments';

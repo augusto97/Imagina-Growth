@@ -81,12 +81,15 @@ it('cada espacio de trabajo ve solo su dinero y sus respuestas en campañas', fu
 
 it('cada espacio de trabajo ve solo su dinero y sus respuestas en automatizaciones', function () {
     $a = $this->actingAs($this->a->owner)->getJson("/api/w/{$this->a->ws->publicId()}/flows")->assertOk();
-    expect($a->json('meta.totals'))->toBe(['revenue' => '80000.00', 'orders' => 1, 'replied' => 1, 'chat_sales' => ['revenue' => '50000.00', 'orders' => 1]]);
+    // Desde la 0.61.0 los totales traen además los logros, los mensajes, la minigráfica y el mes anterior.
+    expect($a->json('meta.totals'))->toMatchArray(['revenue' => '80000.00', 'orders' => 1, 'replied' => 1, 'chat_sales' => ['revenue' => '50000.00', 'orders' => 1]])
+        ->and($a->json('meta.totals.daily'))->toHaveCount(30);
 
     expect($a->json('data.0.month'))->toMatchArray(['revenue' => '80000.00', 'replied' => 1]);
 
     $b = $this->actingAs($this->b->owner)->getJson("/api/w/{$this->b->ws->publicId()}/flows")->assertOk();
-    expect($b->json('meta.totals'))->toBe(['revenue' => '888000.00', 'orders' => 1, 'replied' => 0, 'chat_sales' => ['revenue' => '0.00', 'orders' => 0]])
+    expect($b->json('meta.totals'))->toMatchArray(['revenue' => '888000.00', 'orders' => 1, 'replied' => 0, 'chat_sales' => ['revenue' => '0.00', 'orders' => 0]])
+        ->and($b->json('meta.totals.messages'))->not->toBe($a->json('meta.totals.messages'))
         ->and($b->json('data.0.month'))->toMatchArray(['revenue' => '888000.00', 'replied' => 0]);
     $this->actingAs($this->b->owner)->getJson("/api/w/{$this->b->ws->publicId()}/flows/{$this->a->flow->publicId()}/analytics")->assertNotFound();
 });

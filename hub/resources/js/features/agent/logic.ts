@@ -159,6 +159,21 @@ export function reasonKey(reason: string | null): string | null {
 // `chatPieces` vive en `chatText.ts` (sin textos: lo usa también la vista previa del chat de la web, 0.26.0).
 export { chatPieces, type ChatPiece } from './chatText';
 
+/**
+ * Si las cifras de la respuesta de prueba tienen respaldo (0.61.0, panel «Qué hizo el agente»): sin respuesta no hay
+ * nada que verificar (`null`); si la validación falló o se marcó, «sin respaldo».
+ */
+export function sandboxVerdict(result: Pick<SandboxResult, 'status' | 'validation' | 'flagged'>): 'verified' | 'unverified' | null {
+    if (result.status === 'failed') return null;
+    return result.validation?.ok === false || result.flagged ? 'unverified' : 'verified';
+}
+
+/** Qué parte de lo que leyó el modelo salió de la caché (lo que más abarata cada respuesta), en puntos de 0 a 100. */
+export function cachedShare(u: { tokens_in: number; tokens_cached: number }): number {
+    const total = u.tokens_in + u.tokens_cached;
+    return total > 0 ? Math.round((u.tokens_cached / total) * 100) : 0;
+}
+
 /** «2,4 s» para la línea de la prueba (0.6.0). */
 export function secondsLabel(ms: number | null | undefined, locale: string): string | null {
     if (ms === null || ms === undefined || ms <= 0) return null;

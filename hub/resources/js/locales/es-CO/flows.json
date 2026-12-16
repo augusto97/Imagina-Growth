@@ -94,7 +94,8 @@
             "columns": {
                 "automation": "Automatización",
                 "month": "Este mes",
-                "control": "Contra el grupo de control"
+                "control": "Contra el grupo de control",
+                "trend": "Últimos 30 días"
             },
             "summary": {
                 "active": "Activas",
@@ -108,7 +109,10 @@
                 "conversionsHelp": "Personas que hicieron lo que busca cada automatización (comprar, agendar, confirmar, avanzar…) mientras iban en ella. No cuenta al grupo de control.",
                 "messages": "Mensajes enviados",
                 "messagesHelp": "WhatsApp, correos y SMS que salieron este mes. Los que la ley o la frecuencia aplazaron salen después y cuentan ese día.",
-                "thisMonth": "este mes"
+                "thisMonth": "este mes",
+                "vsPrevious": "vs. mes pasado",
+                "entered": "Entraron",
+                "enteredHelp": "Personas distintas que empezaron alguna automatización este mes, sin el grupo de control ni las pruebas. La minigráfica son los últimos 30 días y la comparación es con los mismos días del mes pasado."
             },
             "revenue": "{{amount}} este mes",
             "sent_one": "{{count}} mensaje enviado",
@@ -149,7 +153,25 @@
                 "entered_other": "{{n}} entraron",
                 "received_one": "{{n}} recibió",
                 "received_other": "{{n}} recibieron"
-            }
+            },
+            "filters": {
+                "label": "Filtrar por estado",
+                "all": "Todas",
+                "active": "Activas",
+                "paused": "Pausadas",
+                "draft": "Borradores"
+            },
+            "search": "Buscar automatización",
+            "noMatch": "Ninguna automatización coincide con el filtro",
+            "clearFilters": "Quitar filtros",
+            "trendHelp": "Cuántas personas entraron cada día en los últimos 30 días, sin el grupo de control ni las pruebas.",
+            "trendCount_one": "{{n}} entrada",
+            "trendCount_other": "{{n}} entradas",
+            "noTrend": "Nadie entró en 30 días",
+            "steps_one": "{{count}} paso",
+            "steps_other": "{{count}} pasos",
+            "more": "Más acciones de «{{name}}»",
+            "open": "Abrir en el constructor"
         },
         "empty": {
             "title": "Prende tu primera automatización: carrito abandonado",
@@ -159,7 +181,9 @@
             "description_services": "Cada persona que te escribe o llena un formulario recibe respuesta enseguida y un seguimiento los días siguientes, sin que nadie se te olvide.",
             "step1": "Elige una de las 35 listas, por objetivo, y mira sus mensajes antes de crearla.",
             "step2": "Actívala en un clic o personalízala en el constructor.",
-            "step3": "Cada mes ves aquí cuánto generó y cuántos lograron el objetivo."
+            "step3": "Cada mes ves aquí cuánto generó y cuántos lograron el objetivo.",
+            "starters": "Recomendadas para empezar",
+            "allLibrary": "Ver las {{count}} de la biblioteca"
         },
         "library": {
             "description": "{{count}} automatizaciones listas, en español y pensadas para LATAM. Mira el recorrido y los mensajes antes de crearla.",
@@ -230,7 +254,17 @@
             "moreAll": "Más automatizaciones",
             "waiting": "Esperando a Meta",
             "waitingHint": "Meta está revisando sus mensajes de WhatsApp. Se activa sola cuando los apruebe.",
-            "rejected": "Meta rechazó un mensaje"
+            "rejected": "Meta rechazó un mensaje",
+            "search": "Buscar en la biblioteca",
+            "noMatch": "Nada coincide con «{{query}}»",
+            "clearSearch": "Borrar la búsqueda",
+            "diagram_one": "Recorrido de {{count}} paso",
+            "diagram_other": "Recorrido de {{count}} pasos",
+            "previewOf": "Ver el recorrido de «{{name}}»",
+            "moduleThumb": "La hace su propio módulo, con su horario y su tope.",
+            "endsLabel": "Termina",
+            "endsWhen": "Logrado cuando: {{event}}",
+            "channelsLabel": "Canales"
         },
         "builder": {
             "back": "Automatizaciones",
@@ -270,7 +304,11 @@
             "deleteNode": "Quitar paso",
             "selectHint": "Elige un paso para configurarlo, o «Cuándo empieza» para los ajustes de la automatización.",
             "canvasLabel": "Lienzo de la automatización",
-            "leave": "Hay cambios sin guardar. ¿Salir igual?"
+            "leave": "Hay cambios sin guardar. ¿Salir igual?",
+            "notFound": "No encontramos esta automatización",
+            "notFoundHelp": "Puede que la hayan borrado o que la dirección esté mal escrita. Vuelve a la lista o crea una desde la biblioteca.",
+            "backToList": "Volver a Automatizaciones",
+            "toLibrary": "Ir a la biblioteca"
         },
         "canvas": {
             "addStep": "Agregar un paso",
@@ -858,7 +896,20 @@
             "hide": "Ocultar resultados",
             "inControl_one": "{{count}} en el grupo de control",
             "inControl_other": "{{count}} en el grupo de control",
-            "nodeHelp": "Los números de cada paso no incluyen el grupo de control."
+            "nodeHelp": "Los números de cada paso no incluyen el grupo de control.",
+            "daysShort_one": "{{count}} día",
+            "daysShort_other": "{{count}} días",
+            "nobody": "Nadie entró en este periodo. Cuando alguien cumpla el disparador, aquí verás cuántos llegan a cada paso y cuántos logran la meta.",
+            "steps": {
+                "title": "Paso a paso",
+                "people_one": "{{n}} persona",
+                "people_other": "{{n}} personas",
+                "reached_one": "{{n}} llegó",
+                "reached_other": "{{n}} llegaron"
+            },
+            "upliftPoints": "{{diff}} pts",
+            "noHoldoutShort": "Sin grupo de control",
+            "smallSampleShort": "Faltan personas para comparar"
         },
         "runs": {
             "title": "Recorridos",

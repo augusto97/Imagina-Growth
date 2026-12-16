@@ -97,6 +97,11 @@ const page = (rows: SocialComment[], accounts: CommentsPageData['meta']['account
     meta: { next: null, status: 'open', open: { facebook: rows.length }, accounts, private_days: 7 },
 });
 
+/** El hub de mentira: los comentarios y, para el panel de la derecha, las respuestas automáticas de la cuenta. */
+function mockGet(data: CommentsPageData, replies: unknown = { data: { network: 'facebook', enabled: false, rules: [], last_error: null, stats: { days: 30, sent: 0, replied: 0 }, limits: {} } }) {
+    return vi.spyOn(api, 'get').mockImplementation((path: string) => Promise.resolve(path.includes('/comment-replies') ? replies : data));
+}
+
 describe('la pantalla de Comentarios', () => {
     beforeEach(async () => {
         await i18n.changeLanguage('es-CO');
@@ -108,7 +113,7 @@ describe('la pantalla de Comentarios', () => {
 
     it('muestra el comentario con su publicación y contesta en público', async () => {
         const user = userEvent.setup();
-        const get = vi.spyOn(api, 'get').mockResolvedValue(page([comment()]));
+        const get = mockGet(page([comment()]));
         const post = vi.spyOn(api, 'post').mockResolvedValue({ data: comment({ status: 'done', reply: { body: 'Sí', at: new Date().toISOString(), by: 'Camilo', from_network: false } }) });
         render(wrap(<CommentsPage />));
 
@@ -117,7 +122,7 @@ describe('la pantalla de Comentarios', () => {
         expect(within(card).getByText('¿Tienen el terracota en galón?')).toBeTruthy();
         expect(within(card).getByText('Nuevo color terracota')).toBeTruthy();
         expect(within(card).getByText('Quedan 7 días para mandarle un mensaje privado.')).toBeTruthy();
-        expect(get.mock.calls[0]?.[0]).toBe('/api/w/ws_1/inbox/comments');
+        expect(get.mock.calls.map((c) => c[0])).toContain('/api/w/ws_1/inbox/comments');
 
         await user.click(within(card).getByRole('button', { name: 'Responder' }));
         await user.type(within(card).getByLabelText('Respuesta en público'), 'Sí, lo tenemos en galón');
@@ -129,7 +134,7 @@ describe('la pantalla de Comentarios', () => {
 
     it('escribe por privado y, ya enviado, enlaza al chat', async () => {
         const user = userEvent.setup();
-        vi.spyOn(api, 'get').mockResolvedValue(page([comment(), comment({ id: 'smc_2', private: { at: new Date().toISOString(), keyword: 'PRECIO', by: null, conversation_id: 'cnv_9' }, can_private: false })]));
+        mockGet(page([comment(), comment({ id: 'smc_2', private: { at: new Date().toISOString(), keyword: 'PRECIO', by: null, conversation_id: 'cnv_9' }, can_private: false })]));
         const post = vi.spyOn(api, 'post').mockResolvedValue({ data: comment() });
         render(wrap(<CommentsPage />));
 
@@ -149,7 +154,7 @@ describe('la pantalla de Comentarios', () => {
 
     it('oculta, marca listo y avisa de las cuentas que faltan por activar', async () => {
         const user = userEvent.setup();
-        vi.spyOn(api, 'get').mockResolvedValue(page([comment()], [{ id: 'cha_1', name: 'Pinturas La 14', network: 'facebook', active: true, comments_since: null }]));
+        mockGet(page([comment()], [{ id: 'cha_1', name: 'Pinturas La 14', network: 'facebook', active: true, comments_since: null }]));
         const post = vi.spyOn(api, 'post').mockResolvedValue({ data: comment({ hidden: true }) });
         render(wrap(<CommentsPage />));
 
@@ -164,7 +169,7 @@ describe('la pantalla de Comentarios', () => {
     });
 
     it('sin cuentas conectadas lleva a Conexiones; sin permiso de la bandeja no muestra nada', async () => {
-        vi.spyOn(api, 'get').mockResolvedValue(page([], []));
+        mockGet(page([], []));
         render(wrap(<CommentsPage />));
         expect((await screen.findByRole('link', { name: 'Ir a Conexiones' })).getAttribute('href')).toBe('/w/ws_1/conexiones?tarjeta=meta');
         cleanup();
@@ -174,5 +179,45 @@ describe('la pantalla de Comentarios', () => {
         render(wrap(<CommentsPage />, { ...workspace, abilities: [] }));
         expect(screen.getByText('No tienes acceso a los comentarios')).toBeTruthy();
         expect(get).not.toHaveBeenCalled();
+    });
+    it('a la derecha, las respuestas automáticas de cada cuenta con sus palabras clave y lo que logran (0.61.0)', async () => {
+        const get = mockGet(page([comment()]), {
+            data: {
+                network: 'facebook',
+                enabled: true,
+                rules: [
+                    { keywords: ['precio', 'cuanto'], message: 'Hola, el galón cuesta $89.900.' },
+                    { keywords: ['envio'], message: 'Enviamos a todo el país.' },
+                    { keywords: ['color'], message: 'Tenemos 40 colores.' },
+                    { keywords: ['tienda'], message: 'Estamos en el centro.' },
+                ],
+                last_error: null,
+                stats: { days: 30, sent: 12, replied: 5 },
+                limits: {},
+            },
+        });
+        render(wrap(<CommentsPage />));
+        const panel = await screen.findByTestId('auto-replies');
+        expect(get).toHaveBeenCalledWith('/api/w/ws_1/channels/cha_1/comment-replies', expect.anything());
+        expect(await within(panel).findByText('Encendidas')).toBeTruthy();
+        expect(within(panel).getByText('precio')).toBeTruthy();
+        expect(within(panel).getByText('Hola, el galón cuesta $89.900.')).toBeTruthy();
+        expect(within(panel).getByText('y 1 regla más')).toBeTruthy();
+        expect(within(panel).getByText('12 mensajes privados en 30 días · 5 respondieron')).toBeTruthy();
+        expect(within(panel).getByRole('button', { name: 'Editar respuestas' })).toBeTruthy();
+    });
+
+    it('sin permiso para las conexiones no pide las reglas; sin cuentas muestra el ejemplo y no los filtros', async () => {
+        const get = mockGet(page([comment()]));
+        render(wrap(<CommentsPage />, { ...workspace, abilities: ['useInbox'] }));
+        await screen.findByTestId('comment-card');
+        expect(screen.getByText(/las configura el dueño o un administrador/)).toBeTruthy();
+        expect(get.mock.calls.some((c) => c[0].includes('comment-replies'))).toBe(false);
+        cleanup();
+
+        mockGet(page([], []));
+        render(wrap(<CommentsPage />));
+        expect(await screen.findByRole('figure', { name: 'Así funciona' })).toBeTruthy();
+        expect(screen.queryByRole('radiogroup', { name: 'Qué comentarios ver' })).toBeNull();
     });
 });

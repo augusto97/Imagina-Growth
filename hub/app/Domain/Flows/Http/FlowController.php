@@ -55,8 +55,8 @@ final class FlowController
 
     /**
      * GET flows: la lista con lo que hizo cada uno (los últimos 30 días: entraron, en curso, lograron la meta) y su
-     * resultado del mes (dinero generado, metas, mensajes y el grupo de control: FlowListResults), más la estrategia
-     * que lo usa si viene de la biblioteca.
+     * resultado del mes (dinero generado, metas, mensajes, el grupo de control y la minigráfica: FlowListResults), más la
+     * estrategia que lo usa si viene de la biblioteca y, desde la 0.61.0, sus canales y cuántos pasos tiene.
      */
     public function index(FlowListResults $results): JsonResponse
     {
@@ -70,6 +70,10 @@ final class FlowController
         $archived = Flow::query()->where('status', Flow::ARCHIVED)->count();
         $ws = $this->current->get();
         $month = $results->handle($ws, array_values(array_map(strval(...), $flows->pluck('id')->all())));
+        // Los canales y los pasos de cada una (0.61.0): los de su última versión, la que se edita o la publicada, en una consulta.
+        $graphs = FlowVersion::query()->whereIn('flow_id', $flows->pluck('id'))
+            ->whereRaw('version = (SELECT MAX(v2.version) FROM flow_versions v2 WHERE v2.flow_id = flow_versions.flow_id)')
+            ->get(['flow_id', 'graph'])->keyBy('flow_id');
 
         return response()->json([
             'data' => $flows->map(fn (Flow $f) => FlowPresenter::summary($f, [
@@ -79,11 +83,23 @@ final class FlowController
             ]) + [
                 'month' => $month['flows'][(string) $f->id] ?? null,
                 'strategy' => $f->template_key !== null ? LibraryCatalog::strategy((string) $f->template_key) : null,
+                'channels' => LibraryCatalog::channels(self::graphOf($graphs->get($f->id))),
+                'steps' => max(0, count((array) (self::graphOf($graphs->get($f->id))['nodes'] ?? [])) - 1),
             ])->values(),
             'archived_count' => $archived,
             'meta' => ['month' => $month['month'], 'currency' => (string) ($ws->currency ?: 'COP'), 'control_days' => FlowListResults::CONTROL_DAYS, 'min_group' => FlowListResults::MIN_GROUP,
                 'totals' => $month['totals'], 'window_days' => $month['window_days']],
         ]);
+    }
+
+    /**
+     * El grafo de una versión (o null).
+     *
+     * @return array<string, mixed>|null
+     */
+    private static function graphOf(?FlowVersion $version): ?array
+    {
+        return $version !== null && is_array($version->graph) ? $version->graph : null;
     }
 
     /** POST flows */
@@ -297,7 +313,7 @@ final class FlowController
     /**
      * GET flows/library: los 35 flujos listos con lo que necesita la galería de «Nueva automatización»: objetivo,
      * tipo de negocio, verticales y lugar recomendado para la vertical del espacio de trabajo (LibraryCatalog), la
-     * estrategia que lo usa, los canales y cuántos mensajes manda.
+     * estrategia que lo usa, los canales, cuántos mensajes manda y la forma del recorrido para su miniatura.
      */
     public function library(): JsonResponse
     {
@@ -336,6 +352,8 @@ final class FlowController
                 'strategy' => LibraryCatalog::strategy($f['key']),
                 'channels' => LibraryCatalog::channels($graph),
                 'messages' => LibraryCatalog::messages($graph),
+                // La forma del recorrido para la miniatura de la galería (0.61.0): los pasos sin su configuración.
+                'shape' => LibraryCatalog::shape($graph),
             ];
         }, FlowLibrary::all()), 'meta' => ['whatsapp_connected' => $hasWhatsapp, 'goals' => LibraryCatalog::GOALS, 'vertical' => $vertical, 'business_type' => $profile['business_type']]]);
     }

@@ -13,6 +13,18 @@ import { branchText, describeNode } from './describe';
 
 const HANDLE = { width: 12, height: 12, border: '2px solid var(--background)' };
 
+/** El globo del mensaje con el tono de su canal: WhatsApp en verde, correo en azul y lo demás en gris. */
+const BUBBLE: Record<'whatsapp' | 'email' | 'other', string> = {
+    whatsapp: 'igr:rounded-tl-sm igr:bg-success/10',
+    email: 'igr:bg-info/10',
+    other: 'igr:bg-muted/70',
+};
+
+function channelOf(node: { type: string; config: Record<string, unknown> }): 'whatsapp' | 'email' | 'other' {
+    const channel = node.type === 'send_whatsapp' ? 'whatsapp' : node.type === 'send_email' ? 'email' : node.config.channel;
+    return channel === 'whatsapp' || channel === 'email' ? channel : 'other';
+}
+
 /**
  * Paso del flujo en el lienzo: qué es, qué hace con su configuración, lo que le falta y, abajo,
  * una salida por rama con su nombre. Las salidas libres ofrecen «+» para agregar el siguiente paso.
@@ -60,8 +72,9 @@ export const FlowNode = memo(function FlowNode({ id, data, selected }: NodeProps
                         {info.summary}
                     </p>
                     {info.message ? (
-                        <p className="igr:mt-1 igr:line-clamp-2 igr:rounded-md igr:bg-muted/60 igr:px-2 igr:py-1 igr:text-[11.5px] igr:leading-snug igr:text-foreground/80" data-step-message="">
-                            {info.message}
+                        // El texto se corta en su propio bloque: el relleno del globo no deja asomar una tercera línea (0.61.0).
+                        <p className={cn('igr:mt-1.5 igr:rounded-lg igr:px-2 igr:py-1.5 igr:text-[11.5px] igr:leading-snug igr:text-foreground/85', BUBBLE[channelOf(node)])} data-step-message="">
+                            <span className="igr:line-clamp-2 igr:break-words">{info.message}</span>
                         </p>
                     ) : null}
                     {info.details.length > 0 ? <p className="igr:mt-0.5 igr:line-clamp-1 igr:text-[11.5px] igr:text-muted-foreground">{info.details.join(' · ')}</p> : null}
@@ -78,7 +91,7 @@ export const FlowNode = memo(function FlowNode({ id, data, selected }: NodeProps
                 </p>
             ) : null}
             {s ? (
-                <div className="igr:mx-3 igr:mb-2.5 igr:flex igr:flex-wrap igr:gap-x-3 igr:gap-y-0.5 igr:border-t igr:pt-1.5 igr:text-[11px] igr:text-muted-foreground">
+                <div className="igr:mx-3 igr:mb-2.5 igr:flex igr:flex-wrap igr:gap-x-3 igr:gap-y-0.5 igr:rounded-md igr:bg-muted/60 igr:px-2 igr:py-1 igr:text-[11px] igr:text-muted-foreground" data-step-stats="">
                     <Stat label={t('flows.analytics.node.reached')} value={formatNumber(s.reached, locale)} />
                     {sent ? <Stat label={t('flows.analytics.node.sent')} value={formatNumber(sent, locale)} /> : null}
                     {notSent ? <Stat label={t('flows.analytics.node.notSent')} value={formatNumber(notSent, locale)} /> : null}

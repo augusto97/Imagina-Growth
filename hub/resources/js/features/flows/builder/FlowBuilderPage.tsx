@@ -15,14 +15,14 @@ import {
     useNodesState,
     useReactFlow,
 } from '@xyflow/react';
-import { Archive, ArrowLeft, BarChart3, Ellipsis, FlaskConical, Keyboard, Maximize2, Minimize2, Pause, Play, Route, Save, Send, Settings2, Wand2, X } from 'lucide-react';
+import { Archive, ArrowLeft, BarChart3, Ellipsis, FlaskConical, Keyboard, Library, Maximize2, Minimize2, Pause, Play, Route, Save, SearchX, Send, Settings2, Wand2, X } from 'lucide-react';
 import { type CSSProperties, type DragEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { ErrorState } from '@/components/ui/misc';
+import { EmptyState, ErrorState } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tooltip } from '@/components/ui/tooltip';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
@@ -55,6 +55,7 @@ import { ResultsBar } from './ResultsBar';
 import { RunsDialog } from './RunsDialog';
 import { type FlowSettings, SettingsPanel } from './SettingsPanel';
 import { ShortcutsDialog } from './ShortcutsDialog';
+import { StepResults } from './StepResults';
 import { TestDialog } from './TestDialog';
 
 const NODE_TYPES = { flow: FlowNode };
@@ -65,12 +66,41 @@ const EDGE_COLORS = { '--xy-edge-stroke': 'var(--muted-foreground)', '--xy-edge-
 const READABLE_ZOOM = 0.9;
 
 export function FlowBuilderPage() {
+    const { t } = useTranslation();
     const { flowId = '' } = useParams();
     const { workspace } = useWorkspace();
     const flow = useFlow(workspace.id, flowId);
     const options = useFlowOptions(workspace.id);
     const phone = useMedia(PHONE_QUERY);
 
+    // Una dirección vieja o mal escrita (0.61.0): lo dice en palabras y lleva de vuelta, en vez de «Algo salió mal».
+    if (flow.isError && isApiError(flow.error, 'not_found')) {
+        return (
+            <div className="igr:flex igr:flex-1 igr:items-center igr:justify-center igr:p-6">
+                <EmptyState
+                    icon={SearchX}
+                    title={t('flows.builder.notFound')}
+                    description={t('flows.builder.notFoundHelp')}
+                    action={
+                        <Button asChild>
+                            <Link to={`/w/${workspace.id}/flujos`}>
+                                <ArrowLeft />
+                                {t('flows.builder.backToList')}
+                            </Link>
+                        </Button>
+                    }
+                    secondary={
+                        <Button asChild variant="outline">
+                            <Link to={`/w/${workspace.id}/flujos?tab=biblioteca`}>
+                                <Library />
+                                {t('flows.builder.toLibrary')}
+                            </Link>
+                        </Button>
+                    }
+                />
+            </div>
+        );
+    }
     if (flow.isPending || options.isPending) {
         return <Skeleton className="igr:m-4 igr:h-[70vh]" />;
     }
@@ -154,6 +184,8 @@ function Builder({ flow, options }: { flow: FlowDetail; options: FlowOptions }) 
     const [issues, setIssues] = useState<Record<string, string[]>>(flow.issues);
     const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
     const [showResults, setShowResults] = useState(false);
+    // «Paso a paso» al lado del lienzo mientras se ven los resultados y no hay un paso abierto (0.61.0).
+    const [stepsOpen, setStepsOpen] = useState(true);
     const [days, setDays] = useState(30);
     const [dialog, setDialog] = useState<'test' | 'runs' | 'publish' | 'archive' | 'shortcuts' | null>(null);
     const [migrate, setMigrate] = useState(false);
@@ -196,6 +228,9 @@ function Builder({ flow, options }: { flow: FlowDetail; options: FlowOptions }) 
         },
         [rf],
     );
+
+    // «Paso a paso» angosta o ensancha el lienzo: el flujo se vuelve a acomodar cuando el ancho ya cambió.
+    const refit = () => requestAnimationFrame(() => requestAnimationFrame(() => showFlow(rf.getNodes())));
 
     const update = useUpdateFlow(workspace.id, flow.id);
     const publish = usePublishFlow(workspace.id, flow.id);
@@ -738,7 +773,11 @@ function Builder({ flow, options }: { flow: FlowDetail; options: FlowOptions }) 
                         size="sm"
                         aria-pressed={showResults}
                         aria-label={t('flows.builder.results')}
-                        onClick={() => setShowResults((v) => !v)}
+                        onClick={() => {
+                            setShowResults((v) => !v);
+                            setStepsOpen(true);
+                            refit();
+                        }}
                     >
                         <BarChart3 />
                         <span className="igr:hidden igr:@4xl:inline">{t('flows.builder.results')}</span>
@@ -977,14 +1016,30 @@ function Builder({ flow, options }: { flow: FlowDetail; options: FlowOptions }) 
                     </CanvasContext.Provider>
                 </div>
 
+                {showResults && stepsOpen && !(panel !== null && (panel === 'trigger' || selectedNode !== null)) ? (
+                    <StepResults
+                        graph={fromCanvas(nodes, edges)}
+                        data={analytics.data}
+                        loading={analytics.isFetching}
+                        options={options}
+                        trigger={settings.trigger}
+                        goal={settings.goal}
+                        onFocus={focusNode}
+                        onClose={() => {
+                            setStepsOpen(false);
+                            refit();
+                        }}
+                    />
+                ) : null}
+
                 {/* Panel lateral: al lado del lienzo (no encima) y se cierra para tener todo el ancho. */}
                 {panel !== null && (panel === 'trigger' || selectedNode !== null) ? (
                     <aside
                         aria-label={panel === 'trigger' ? t('flows.builder.settings') : t('flows.canvas.stepPanel')}
-                        className="igr:flex igr:w-80 igr:shrink-0 igr:flex-col igr:border-l igr:bg-background igr:2xl:w-96"
+                        className="igr:flex igr:w-[360px] igr:shrink-0 igr:flex-col igr:border-l igr:bg-background igr:2xl:w-[440px]"
                     >
-                        <div className="igr:flex igr:h-10 igr:shrink-0 igr:items-center igr:justify-between igr:gap-2 igr:border-b igr:pr-1.5 igr:pl-4">
-                            <span className="igr:truncate igr:text-xs igr:font-medium igr:text-muted-foreground">
+                        <div className="igr:flex igr:h-12 igr:shrink-0 igr:items-center igr:justify-between igr:gap-2 igr:border-b igr:pr-1.5 igr:pl-4">
+                            <span className="igr:truncate igr:text-support igr:font-semibold igr:text-foreground">
                                 {panel === 'trigger' ? t('flows.canvas.flowPanel') : t('flows.canvas.stepPanel')}
                             </span>
                             <Tooltip content={<ShortcutLabel text={t('flows.canvas.closePanel')} keys="Esc" />}>

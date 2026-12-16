@@ -131,6 +131,42 @@ final class LibraryCatalog
     }
 
     /**
+     * La forma del recorrido para la miniatura de la galería (0.61.0): cada paso con su tipo (y el canal de un
+     * seguimiento con IA o «reactivar», el primero que prueba) y las conexiones con su rama, sin la configuración.
+     *
+     * @param  array<string, mixed>|null  $graph
+     * @return array{nodes: list<array{id: string, type: string, channel?: string}>, edges: list<array{from: string, to: string, branch: string|null}>}|null
+     */
+    public static function shape(?array $graph): ?array
+    {
+        if ($graph === null) {
+            return null;
+        }
+        $nodes = [];
+        foreach ((array) ($graph['nodes'] ?? []) as $node) {
+            if (! is_array($node) || ! isset($node['id'], $node['type'])) {
+                continue;
+            }
+            $item = ['id' => (string) $node['id'], 'type' => (string) $node['type']];
+            $channels = array_values(array_filter((array) ($node['config']['channels'] ?? []), 'is_string'));
+            if (in_array($item['type'], ['lead_followup', 'ai_reactivate'], true) && $channels !== []) {
+                $item['channel'] = $channels[0];
+            }
+            $nodes[] = $item;
+        }
+        $edges = [];
+        foreach ((array) ($graph['edges'] ?? []) as $edge) {
+            if (! is_array($edge) || ! isset($edge['from'], $edge['to'])) {
+                continue;
+            }
+            $branch = $edge['branch'] ?? null;
+            $edges[] = ['from' => (string) $edge['from'], 'to' => (string) $edge['to'], 'branch' => is_string($branch) && $branch !== '' ? $branch : null];
+        }
+
+        return ['nodes' => $nodes, 'edges' => $edges];
+    }
+
+    /**
      * Cuántos mensajes manda como máximo un recorrido (los pasos de envío, de seguimiento con IA y de reactivar).
      *
      * @param  array<string, mixed>|null  $graph

@@ -1,29 +1,55 @@
-import { ArrowRight, ChevronRight, CirclePause, CirclePlay, FileEdit, FlaskConical, Library, Plus, Rocket, Workflow } from 'lucide-react';
+import {
+    ArrowRight,
+    BellRing,
+    CirclePause,
+    CirclePlay,
+    FileEdit,
+    FlaskConical,
+    Library,
+    Mail,
+    MessageCircle,
+    MessageSquareText,
+    Pause,
+    Play,
+    Plus,
+    Rocket,
+    Search,
+    SearchX,
+    Sparkles,
+    SquarePen,
+    Workflow,
+} from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { Chip, ChipGroup } from '@/components/ui/chip';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { HelpTip } from '@/components/ui/help-tip';
 import { IconTile, type IconTone } from '@/components/ui/icon-tile';
 import { Input, Textarea } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { EmptyState, ErrorState, FieldError, PageHeader } from '@/components/ui/misc';
+import { MoreMenu } from '@/components/ui/more-menu';
 import { Skeleton } from '@/components/ui/skeleton';
-import { StatCard, StatCardSkeleton, StatGrid } from '@/components/ui/stat-card';
+import { Sparkline, StatCard, StatCardSkeleton, StatGrid } from '@/components/ui/stat-card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { useMedia } from '@/hooks/useMedia';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
-import { formatMoney, formatNumber } from '@/lib/format';
+import { formatMoney, formatNumber, formatPercent } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { CreateWithAiButton } from '@/features/copilot/CopilotDialog';
-import { useCreateFlow, useFlowOptions, useFlows, useUpdateFlow } from './api';
-import { businessKind } from './business';
+import { useCreateFlow, useFlowLibrary, useFlowOptions, useFlows, useFlowStatus, useUpdateFlow } from './api';
+import { businessKind, servesAudience } from './business';
 import { triggerText } from './catalog';
-import { LibraryGallery } from './LibraryGallery';
+import { LibraryCard, LibraryGallery, sortLibrary } from './LibraryGallery';
+import { LibraryPreviewSheet } from './LibraryPreviewSheet';
+import { changeVs, filterFlows, hasTrend, lastDays, STATUS_FILTERS, type StatusFilter, statusCounts } from './listView';
 import type { FlowListMeta, FlowStatus, FlowSummary } from './types';
 import { WaitingForMetaBadge } from './WaitingForMeta';
 import { StrategyPendingSteps } from '@/features/strategies/PendingSteps';
@@ -61,6 +87,10 @@ export function goalWord(event: string | null | undefined): string {
  * Desde la 0.34.0 (revisión de módulos M8): debajo de la lista, tres automatizaciones sugeridas con lo que está en juego
  * y «Activar» (`SectionStrategies` de la sección `automations`); en cada fila, el recorrido del mes en personas
  * («entraron → recibieron → compraron») y «Medir con grupo de control» en un clic para las que no lo tienen.
+ *
+ * Desde la 0.61.0: las cifras del mes se comparan con el mismo tramo del mes anterior, «Entraron» trae la minigráfica
+ * de 30 días, la lista se filtra por estado y se busca, cada fila dice sus canales, sus pasos y sus últimos 30 días, y
+ * se pausa o se vuelve a activar desde «Más». Sin ninguna, las tres recomendadas de la biblioteca con su miniatura.
  */
 export function FlowsPage() {
     const { t } = useTranslation();
@@ -119,6 +149,10 @@ function MyFlows({ onLibrary }: { onLibrary: () => void }) {
     const flows = useFlows(workspace.id);
     const kind = businessKind(workspace);
     const store = kind !== 'services';
+    const [status, setStatus] = useState<StatusFilter>('all');
+    const [query, setQuery] = useState('');
+    // En el celular la tarjeta es angosta: la minigráfica no cabe junto a «Entraron» (está en cada fila).
+    const roomy = useMedia('(min-width: 640px)');
 
     if (flows.isError) {
         return <ErrorState error={flows.error} onRetry={() => void flows.refetch()} />;
@@ -136,14 +170,156 @@ function MyFlows({ onLibrary }: { onLibrary: () => void }) {
         );
     }
     const list = flows.data.data;
-    const suggested = <SectionStrategies section="automations" sectionName={t('flows.title')} nextTo={null} max={3} title={t('flows.suggested.title')} className="igr:mt-8" />;
     if (list.length === 0) {
-        return (
-            <>
+        return <EmptyFlows onLibrary={onLibrary} services={kind === 'services'} />;
+    }
+    const meta = flows.data.meta;
+    const locale = workspace.locale;
+    const sum = (pick: (f: FlowSummary) => number) => list.reduce((acc, f) => acc + pick(f), 0);
+    // El total del mes es el del módulo de MoneyGenerated (el de Resultados, también con las archivadas, M6).
+    const totals = meta?.totals;
+    const previous = totals?.previous;
+    const revenue = totals ? Number(totals.revenue) : sum((f) => Number(f.month?.revenue ?? 0));
+    const orders = totals ? totals.orders : sum((f) => f.month?.orders ?? 0);
+    const conversions = totals?.conversions ?? sum((f) => f.month?.conversions ?? 0);
+    const entered = totals?.entered ?? sum((f) => f.month?.entered ?? 0);
+    const messages = totals?.messages ?? sum((f) => f.month?.messages ?? 0);
+    const replies = totals ? repliesLine(t, 'flows.money', store ? totals : { ...totals, chat_sales: { revenue: '0', orders: 0 } }, locale) : null;
+    const counts = statusCounts(list);
+    const visible = filterFlows(list, status, query);
+    // «+12 %» frente al mismo tramo del mes anterior; sin dato de entonces, el texto de apoyo de siempre.
+    const compare = (current: number, before: number | string | undefined) => {
+        const change = changeVs(current, before === undefined ? null : Number(before));
+        return change === null
+            ? {}
+            : { change, changeLabel: `${change > 0 ? '+' : ''}${formatPercent(change, locale)}`, compareLabel: t('flows.list.summary.vsPrevious') };
+    };
+    const revenueChange = compare(revenue, previous?.revenue);
+    const conversionsChange = compare(conversions, previous?.conversions);
+    const enteredChange = compare(entered, previous?.entered);
+
+    return (
+        <div className="igr:space-y-6">
+            <StatGrid className={store ? undefined : 'igr:lg:grid-cols-3'}>
+                {store ? (
+                    <StatCard
+                        label={t('flows.list.summary.revenue')}
+                        value={formatMoney(revenue, meta?.currency ?? workspace.currency, locale)}
+                        help={t('flows.list.summary.revenueHelp')}
+                        {...revenueChange}
+                        hint={revenueChange.change === undefined ? t('flows.list.summary.revenueHint', { count: orders }) : undefined}
+                    />
+                ) : null}
+                <StatCard
+                    label={t('flows.list.summary.conversions')}
+                    value={formatNumber(conversions, locale)}
+                    help={t('flows.list.summary.conversionsHelp')}
+                    {...conversionsChange}
+                    hint={conversionsChange.change === undefined ? t('flows.list.summary.thisMonth') : undefined}
+                />
+                <StatCard
+                    label={t('flows.list.summary.entered')}
+                    value={formatNumber(entered, locale)}
+                    help={t('flows.list.summary.enteredHelp')}
+                    trend={roomy && hasTrend(totals?.daily) ? totals.daily : undefined}
+                    {...enteredChange}
+                    hint={enteredChange.change === undefined ? t('flows.list.summary.thisMonth') : undefined}
+                />
+                <StatCard
+                    label={t('flows.list.summary.messages')}
+                    value={formatNumber(messages, locale)}
+                    help={`${t('flows.list.summary.messagesHelp')} ${t('flows.money.repliedHelp', { days: meta?.window_days ?? 5 })}`}
+                    hint={replies ?? t('flows.list.summary.thisMonth')}
+                />
+            </StatGrid>
+            <section aria-label={t('flows.tabs.mine')} className="igr:space-y-3">
+                {list.length > 1 ? (
+                    <div className="igr:flex igr:flex-col igr:gap-3 igr:md:flex-row igr:md:items-center igr:md:justify-between">
+                        <ChipGroup label={t('flows.list.filters.label')} scroll>
+                            {STATUS_FILTERS.filter((s) => s === 'all' || s === status || counts[s] > 0).map((s) => (
+                                <Chip key={s} pressed={status === s} count={formatNumber(counts[s], locale)} onClick={() => setStatus(s)}>
+                                    {t(`flows.list.filters.${s}`)}
+                                </Chip>
+                            ))}
+                        </ChipGroup>
+                        {list.length > 4 ? (
+                            <div className="igr:relative igr:w-full igr:md:max-w-xs">
+                                <Search className="igr:pointer-events-none igr:absolute igr:top-2.5 igr:left-3 igr:size-4 igr:text-muted-foreground" aria-hidden />
+                                <Input
+                                    type="search"
+                                    className="igr:pl-9"
+                                    value={query}
+                                    onChange={(e) => setQuery(e.target.value)}
+                                    placeholder={t('flows.list.search')}
+                                    aria-label={t('flows.list.search')}
+                                />
+                            </div>
+                        ) : null}
+                    </div>
+                ) : null}
+                <Card className="igr:overflow-hidden">
+                    <div className="igr:hidden igr:grid-cols-[minmax(0,1fr)_128px_240px_200px_32px] igr:gap-4 igr:border-b igr:bg-muted/40 igr:px-4 igr:py-2 igr:text-caption igr:font-medium igr:text-muted-foreground igr:lg:grid">
+                        <span>{t('flows.list.columns.automation')}</span>
+                        <span className="igr:inline-flex igr:items-center igr:gap-1">
+                            {t('flows.list.columns.trend')}
+                            <HelpTip content={t('flows.list.trendHelp')} label={t('flows.list.columns.trend')} />
+                        </span>
+                        <span>{t('flows.list.columns.month')}</span>
+                        <span className="igr:inline-flex igr:items-center igr:gap-1">
+                            {t('flows.list.columns.control')}
+                            <HelpTip content={t('flows.list.control.help', { days: meta?.control_days ?? 90 })} label={t('flows.list.columns.control')} />
+                        </span>
+                        <span />
+                    </div>
+                    {visible.length > 0 ? (
+                        <ul className="igr:divide-y">
+                            {visible.map((f) => (
+                                <FlowRow key={f.id} flow={f} meta={meta} store={store} />
+                            ))}
+                        </ul>
+                    ) : (
+                        <div className="igr:flex igr:flex-col igr:items-center igr:gap-2 igr:px-4 igr:py-10 igr:text-center">
+                            <SearchX className="igr:size-6 igr:text-muted-foreground" aria-hidden />
+                            <p className="igr:font-medium">{t('flows.list.noMatch')}</p>
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => {
+                                    setStatus('all');
+                                    setQuery('');
+                                }}
+                            >
+                                {t('flows.list.clearFilters')}
+                            </Button>
+                        </div>
+                    )}
+                    {flows.data.archived_count > 0 ? <p className="igr:border-t igr:px-4 igr:py-2 igr:text-caption igr:text-muted-foreground">{t('flows.list.archived', { count: flows.data.archived_count })}</p> : null}
+                </Card>
+            </section>
+            <SectionStrategies section="automations" sectionName={t('flows.title')} nextTo={null} max={3} title={t('flows.suggested.title')} className="igr:mt-8" />
+        </div>
+    );
+}
+
+/**
+ * Sin automatizaciones (0.61.0): qué gana con la primera, los tres pasos y, debajo, las tres recomendadas de la
+ * biblioteca para su negocio, con su recorrido en miniatura, para activarlas desde aquí.
+ */
+function EmptyFlows({ onLibrary, services }: { onLibrary: () => void; services: boolean }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const library = useFlowLibrary(workspace.id);
+    const kind = businessKind(workspace);
+    const starters = library.data ? sortLibrary(library.data.flows.filter((f) => servesAudience(kind, f.audience) && !f.module), kind).slice(0, 3) : [];
+    const [preview, setPreview] = useState<string | null>(null);
+    const selected = library.data?.flows.find((f) => f.key === preview) ?? null;
+
+    return (
+        <div className="igr:space-y-8">
             <EmptyState
                 illustration="messages"
-                title={t('flows.empty.title', { context: kind === 'services' ? 'services' : undefined })}
-                description={t('flows.empty.description', { context: kind === 'services' ? 'services' : undefined })}
+                title={t('flows.empty.title', { context: services ? 'services' : undefined })}
+                description={t('flows.empty.description', { context: services ? 'services' : undefined })}
                 action={
                     <Button onClick={onLibrary}>
                         <Library />
@@ -152,71 +328,37 @@ function MyFlows({ onLibrary }: { onLibrary: () => void }) {
                 }
                 steps={[t('flows.empty.step1'), t('flows.empty.step2'), t('flows.empty.step3')]}
             />
-            {suggested}
-            </>
-        );
-    }
-    const meta = flows.data.meta;
-    const sum = (pick: (f: FlowSummary) => number) => list.reduce((acc, f) => acc + pick(f), 0);
-    // El total del mes es el del módulo de MoneyGenerated (el de Resultados, también con las archivadas, M6).
-    const totals = meta?.totals;
-    const revenue = totals ? Number(totals.revenue) : sum((f) => Number(f.month?.revenue ?? 0));
-    const orders = totals ? totals.orders : sum((f) => f.month?.orders ?? 0);
-    const replies = totals ? repliesLine(t, 'flows.money', store ? totals : { ...totals, chat_sales: { revenue: '0', orders: 0 } }, workspace.locale) : null;
-    const active = list.filter((f) => f.status === 'active').length;
-
-    return (
-        <div className="igr:space-y-5">
-            <StatGrid className={store ? undefined : 'igr:lg:grid-cols-3'}>
-                <StatCard
-                    icon={Rocket}
-                    tone="emerald"
-                    label={t('flows.list.summary.active')}
-                    value={formatNumber(active, workspace.locale)}
-                    hint={t('flows.list.summary.activeHint', { count: list.length })}
-                />
-                {store ? (
-                    <StatCard
-                        label={t('flows.list.summary.revenue')}
-                        value={formatMoney(revenue, meta?.currency ?? workspace.currency, workspace.locale)}
-                        help={t('flows.list.summary.revenueHelp')}
-                        hint={t('flows.list.summary.revenueHint', { count: orders })}
-                    />
-                ) : null}
-                <StatCard
-                    label={t('flows.list.summary.conversions')}
-                    value={formatNumber(sum((f) => f.month?.conversions ?? 0), workspace.locale)}
-                    help={t('flows.list.summary.conversionsHelp')}
-                    hint={t('flows.list.summary.thisMonth')}
-                />
-                <StatCard
-                    label={t('flows.list.summary.messages')}
-                    value={formatNumber(sum((f) => f.month?.messages ?? 0), workspace.locale)}
-                    help={`${t('flows.list.summary.messagesHelp')} ${t('flows.money.repliedHelp', { days: meta?.window_days ?? 5 })}`}
-                    hint={replies ?? t('flows.list.summary.thisMonth')}
-                />
-            </StatGrid>
-            <Card className="igr:overflow-hidden">
-                <div className="igr:hidden igr:grid-cols-[minmax(0,1fr)_240px_210px_20px] igr:gap-4 igr:border-b igr:bg-muted/40 igr:px-4 igr:py-2 igr:text-caption igr:font-medium igr:text-muted-foreground igr:lg:grid">
-                    <span>{t('flows.list.columns.automation')}</span>
-                    <span>{t('flows.list.columns.month')}</span>
-                    <span className="igr:inline-flex igr:items-center igr:gap-1">
-                        {t('flows.list.columns.control')}
-                        <HelpTip content={t('flows.list.control.help', { days: meta?.control_days ?? 90 })} label={t('flows.list.columns.control')} />
-                    </span>
-                    <span />
-                </div>
-                <ul className="igr:divide-y">
-                    {list.map((f) => (
-                        <FlowRow key={f.id} flow={f} meta={meta} store={store} />
+            {library.isPending ? (
+                <div className="igr:grid igr:gap-3 igr:md:grid-cols-2 igr:xl:grid-cols-3" aria-busy="true">
+                    {Array.from({ length: 3 }, (_, i) => (
+                        <Skeleton key={i} className="igr:h-72 igr:rounded-xl" />
                     ))}
-                </ul>
-                {flows.data.archived_count > 0 ? <p className="igr:border-t igr:px-4 igr:py-2 igr:text-caption igr:text-muted-foreground">{t('flows.list.archived', { count: flows.data.archived_count })}</p> : null}
-            </Card>
-            {suggested}
+                </div>
+            ) : starters.length > 0 ? (
+                <section aria-labelledby="flows-starters" className="igr:space-y-3">
+                    <div className="igr:flex igr:flex-wrap igr:items-end igr:justify-between igr:gap-2">
+                        <h2 id="flows-starters" className="igr:flex igr:items-center igr:gap-1.5 igr:text-section igr:font-semibold">
+                            <Sparkles className="igr:size-4 igr:text-primary" aria-hidden />
+                            {t('flows.empty.starters')}
+                        </h2>
+                        <Button variant="ghost" size="sm" onClick={onLibrary}>
+                            {t('flows.empty.allLibrary', { count: library.data?.flows.length ?? 0 })}
+                            <ArrowRight />
+                        </Button>
+                    </div>
+                    <div className="igr:grid igr:gap-3 igr:md:grid-cols-2 igr:xl:grid-cols-3">
+                        {starters.map((f) => (
+                            <LibraryCard key={f.key} flow={f} highlight onPreview={() => setPreview(f.key)} />
+                        ))}
+                    </div>
+                    <LibraryPreviewSheet flow={selected} onClose={() => setPreview(null)} />
+                </section>
+            ) : null}
         </div>
     );
 }
+
+const CHANNEL_ICON = { whatsapp: MessageCircle, email: Mail, sms: MessageSquareText, push: BellRing } as const;
 
 function FlowRow({ flow: f, meta, store }: { flow: FlowSummary; meta: FlowListMeta | undefined; store: boolean }) {
     const { t } = useTranslation();
@@ -228,6 +370,7 @@ function FlowRow({ flow: f, meta, store }: { flow: FlowSummary; meta: FlowListMe
     const sentence = f.description ?? triggerText(t, f.trigger, options.data);
     const revenue = Number(month?.revenue ?? 0);
     const word = goalWord(f.goal?.event);
+    const daily = month?.daily;
     // «respondieron 84 → 12 ventas en el chat» este mes (M6); sin tienda, solo las respuestas.
     const replies = month
         ? repliesLine(t, 'flows.money', { replied: month.replied ?? 0, chat_sales: store ? (month.chat_sales ?? { revenue: '0', orders: 0 }) : { revenue: '0', orders: 0 } }, workspace.locale)
@@ -235,10 +378,10 @@ function FlowRow({ flow: f, meta, store }: { flow: FlowSummary; meta: FlowListMe
 
     return (
         <li
-            className="igr:grid igr:cursor-pointer igr:gap-3 igr:px-4 igr:py-3.5 igr:transition-colors igr:hover:bg-accent/40 igr:lg:grid-cols-[minmax(0,1fr)_240px_210px_20px] igr:lg:items-center igr:lg:gap-4"
+            className="igr:relative igr:grid igr:cursor-pointer igr:gap-3 igr:px-4 igr:py-4 igr:transition-colors igr:hover:bg-accent/40 igr:lg:grid-cols-[minmax(0,1fr)_128px_240px_200px_32px] igr:lg:items-center igr:lg:gap-4"
             onClick={() => void navigate(to)}
         >
-            <div className="igr:flex igr:min-w-0 igr:gap-3">
+            <div className="igr:flex igr:min-w-0 igr:gap-3 igr:pr-10 igr:lg:pr-0">
                 <IconTile icon={Workflow} tone={STATUS_TONE[f.status]} size="md" className="igr:mt-0.5" />
                 <div className="igr:min-w-0">
                     <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-2 igr:gap-y-1">
@@ -249,17 +392,38 @@ function FlowRow({ flow: f, meta, store }: { flow: FlowSummary; meta: FlowListMe
                         <WaitingForMetaBadge waiting={f.waiting} />
                     </div>
                     <p className="igr:mt-0.5 igr:line-clamp-2 igr:text-support igr:text-muted-foreground">{sentence}</p>
-                    {f.strategy ? (
-                        <Link
-                            to={`/w/${workspace.id}/estrategias/${encodeURIComponent(f.strategy)}`}
-                            className="igr:mt-1 igr:inline-flex igr:items-center igr:gap-1 igr:text-caption igr:font-medium igr:text-primary igr:hover:underline"
-                            onClick={(e) => e.stopPropagation()}
-                        >
-                            <Rocket className="igr:size-3" aria-hidden />
-                            {t('flows.list.strategy')}
-                        </Link>
-                    ) : null}
+                    <div className="igr:mt-1.5 igr:flex igr:flex-wrap igr:items-center igr:gap-x-3 igr:gap-y-1 igr:text-caption igr:text-muted-foreground">
+                        {(f.channels ?? []).length > 0 ? (
+                            <span className="igr:inline-flex igr:items-center igr:gap-1.5">
+                                {(f.channels ?? []).map((c) => {
+                                    const Icon = CHANNEL_ICON[c];
+                                    return <Icon key={c} className="igr:size-3.5" aria-label={t(`flows.channels.${c}`)} role="img" />;
+                                })}
+                            </span>
+                        ) : null}
+                        {f.steps ? <span>{t('flows.list.steps', { count: f.steps })}</span> : null}
+                        {f.strategy ? (
+                            <Link
+                                to={`/w/${workspace.id}/estrategias/${encodeURIComponent(f.strategy)}`}
+                                className="igr:inline-flex igr:items-center igr:gap-1 igr:font-medium igr:text-primary igr:hover:underline"
+                                onClick={(e) => e.stopPropagation()}
+                            >
+                                <Rocket className="igr:size-3" aria-hidden />
+                                {t('flows.list.strategy')}
+                            </Link>
+                        ) : null}
+                    </div>
                 </div>
+            </div>
+            <div className="igr:hidden igr:lg:block">
+                {hasTrend(daily) ? (
+                    <>
+                        <Sparkline values={daily} className="igr:h-8 igr:w-28" />
+                        <p className="igr:mt-0.5 igr:text-caption igr:text-muted-foreground igr:tabular-nums">{t('flows.list.trendCount', { count: lastDays(daily, 30), n: formatNumber(lastDays(daily, 30), workspace.locale) })}</p>
+                    </>
+                ) : (
+                    <p className="igr:text-caption igr:text-muted-foreground">{t('flows.list.noTrend')}</p>
+                )}
             </div>
             <div className="igr:pl-12 igr:lg:pl-0">
                 {store && revenue > 0 ? (
@@ -286,8 +450,53 @@ function FlowRow({ flow: f, meta, store }: { flow: FlowSummary; meta: FlowListMe
                 <ControlText flow={f} meta={meta} />
                 {replies !== null ? <p className="igr:mt-0.5 igr:text-caption igr:text-muted-foreground igr:tabular-nums">{replies}</p> : null}
             </div>
-            <ChevronRight className="igr:hidden igr:size-4 igr:text-muted-foreground igr:lg:block" aria-hidden />
+            <div className="igr:absolute igr:top-3.5 igr:right-3 igr:lg:static" onClick={(e) => e.stopPropagation()}>
+                <RowMenu flow={f} to={to} />
+            </div>
         </li>
+    );
+}
+
+/** «Más» de cada fila: abrir, pausar o volver a activar sin entrar, y la estrategia que la usa. */
+function RowMenu({ flow: f, to }: { flow: FlowSummary; to: string }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const canManage = useCan('manageMarketing');
+    const status = useFlowStatus(workspace.id, f.id);
+    const change = (action: 'activate' | 'pause') =>
+        status.mutate(action, {
+            onSuccess: () => toast.success(t(action === 'activate' ? 'flows.builder.activated' : 'flows.builder.paused')),
+            onError: (err) => toast.error(isApiError(err) ? err.message : t('flows.builder.saveFailed')),
+        });
+    return (
+        <MoreMenu label={t('flows.list.more', { name: f.name })} size="sm" className="igr:border-transparent igr:bg-transparent igr:shadow-none igr:hover:border-border">
+            <DropdownMenuItem asChild>
+                <Link to={to}>
+                    <SquarePen />
+                    {t('flows.list.open')}
+                </Link>
+            </DropdownMenuItem>
+            {canManage && f.status === 'active' ? (
+                <DropdownMenuItem disabled={status.isPending} onSelect={() => change('pause')}>
+                    <Pause />
+                    {t('flows.builder.pause')}
+                </DropdownMenuItem>
+            ) : null}
+            {canManage && f.status === 'paused' && f.has_published ? (
+                <DropdownMenuItem disabled={status.isPending} onSelect={() => change('activate')}>
+                    <Play />
+                    {t('flows.builder.activate')}
+                </DropdownMenuItem>
+            ) : null}
+            {f.strategy ? (
+                <DropdownMenuItem asChild>
+                    <Link to={`/w/${workspace.id}/estrategias/${encodeURIComponent(f.strategy)}`}>
+                        <Rocket />
+                        {t('flows.list.strategy')}
+                    </Link>
+                </DropdownMenuItem>
+            ) : null}
+        </MoreMenu>
     );
 }
 

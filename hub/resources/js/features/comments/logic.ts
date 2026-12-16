@@ -88,3 +88,23 @@ export function postExcerpt(text: string | null | undefined, max = 90): string |
     if (clean === '') return null;
     return clean.length > max ? `${clean.slice(0, max - 1).trimEnd()}…` : clean;
 }
+
+/** La inicial de quien comentó para su avatar («Luisa Gómez» → «L»; sin nombre, «?»). */
+export function initialOf(name: string | null | undefined): string {
+    const clean = (name ?? '').replace(/^@/, '').trim();
+    return clean === '' ? '?' : (clean[0] ?? '?').toLocaleUpperCase('es');
+}
+
+/**
+ * La cuenta de Comentarios como la pide el diálogo de las respuestas automáticas de Conexiones (0.61.0): solo usa el ID,
+ * el nombre y el canal (Instagram o la página de Messenger).
+ */
+export function replyAccount(account: { id: string; name: string; network: CommentNetwork }): { id: string; display_name: string; channel: 'instagram' | 'messenger' } {
+    return { id: account.id, display_name: account.name, channel: channelOf(account.network) };
+}
+
+/** Las reglas que se ven en el panel (las primeras `max`) y cuántas quedan sin mostrar. */
+export function visibleRules<T>(rules: readonly T[] | null | undefined, max = 3): { shown: T[]; more: number } {
+    const list = rules ?? [];
+    return { shown: list.slice(0, max), more: Math.max(0, list.length - max) };
+}

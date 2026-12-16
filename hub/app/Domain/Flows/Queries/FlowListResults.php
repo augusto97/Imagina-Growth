@@ -25,6 +25,11 @@ use Illuminate\Support\Facades\DB;
  * `entered` (personas que entraron este mes, sin el grupo de control ni las pruebas), `received` (personas a las que les
  * llegó al menos un mensaje de la automatización este mes: enviado, entregado o leído) y `converted` (personas que lograron
  * la meta este mes). Las tres cuentan personas, no entradas: quien entra dos veces cuenta una.
+ *
+ * Desde la 0.61.0 (rediseño de Automatizaciones), cifras con contexto: `daily` en cada flujo (personas que entraron cada
+ * día de los últimos 30, en la zona del espacio de trabajo, para la minigráfica de la fila) y, en el total, lo mismo de
+ * todas (`daily`), las metas, los mensajes y las entradas del mes, y `previous`: el mismo tramo del mes anterior
+ * (`MoneyGenerated::sameStretchLastMonth`) para comparar el dinero, las metas, los mensajes y las entradas.
  */
 final class FlowListResults
 {
@@ -34,14 +39,19 @@ final class FlowListResults
     /** Contactos por grupo para decir algo del grupo de control (como el incremento de FlowAnalytics). */
     public const MIN_GROUP = 30;
 
+    /** Días de la minigráfica de cada fila (personas que entraron por día). */
+    public const TREND_DAYS = 30;
+
     public function __construct(private readonly MoneyGenerated $money, private readonly ReplySales $replies) {}
 
     /**
      * @param  list<string>  $flowIds  IDs internos
      * @return array{month: array{from: string, to: string}, flows: array<string, array{revenue: string, orders: int, conversions: int, messages: int, entered: int, received: int, converted: int,
      *     replied: int, chat_sales: array{revenue: string, orders: int},
-     *     control: array{treatment_n: int, treatment_converted: int, holdout_n: int, holdout_converted: int, enough: bool, difference: float|null}}>,
-     *     totals: array{revenue: string, orders: int, replied: int, chat_sales: array{revenue: string, orders: int}}, window_days: int}
+     *     control: array{treatment_n: int, treatment_converted: int, holdout_n: int, holdout_converted: int, enough: bool, difference: float|null},
+     *     daily: list<int>}>,
+     *     totals: array{revenue: string, orders: int, replied: int, chat_sales: array{revenue: string, orders: int}, conversions: int, messages: int, entered: int, daily: list<int>,
+     *     previous: array{revenue: string, orders: int, conversions: int, messages: int, entered: int}}, window_days: int}
      */
     public function handle(Workspace $workspace, array $flowIds, ?CarbonImmutable $now = null): array
     {
@@ -57,8 +67,16 @@ final class FlowListResults
         });
         $allIds = array_values(array_map(strval(...), DB::table('flows')->where('workspace_id', $workspace->id)->pluck('id')->all()));
         $replies = $this->replies->handle($workspace, 'flow', $allIds, $from, $to);
+        [$prevFrom, $prevTo] = MoneyGenerated::sameStretchLastMonth($workspace, $now);
+        /** @var array{revenue: string, orders: int} $prevMoney */
+        $prevMoney = MetricQueryRunner::remember($workspace, 'flows:money-prev:'.$prevFrom->toDateString().':'.$prevTo->format('YmdH'), function () use ($workspace, $prevFrom, $prevTo): array {
+            return $this->money->bySource($workspace, $prevFrom, $prevTo)['modules']['flows'] ?? ['revenue' => '0.00', 'orders' => 0];
+        });
+        $zero = ['conversions' => 0, 'messages' => 0, 'entered' => 0];
         $out = ['month' => ['from' => $from->toDateString(), 'to' => $to->subDay()->toDateString()], 'flows' => [],
-            'totals' => $bySource['module'] + $replies['total'], 'window_days' => $replies['window_days']];
+            'totals' => $bySource['module'] + $replies['total'] + $zero + ['daily' => array_fill(0, self::TREND_DAYS, 0),
+                'previous' => ['revenue' => (string) $prevMoney['revenue'], 'orders' => (int) $prevMoney['orders']] + $zero],
+            'window_days' => $replies['window_days']];
         if ($flowIds === []) {
             return $out;
         }
@@ -84,6 +102,15 @@ final class FlowListResults
             ->where(fn ($q) => $q->whereNull('trigger_key')->orWhere('trigger_key', 'not like', 'test:%'))
             ->groupBy('flow_id', 'is_holdout')
             ->selectRaw("flow_id, is_holdout, COUNT(*) AS n, SUM(exit_reason = 'goal_reached') AS converted")->get();
+        // El mismo tramo del mes anterior, para comparar (metas sin el grupo de control, mensajes y personas que entraron).
+        $prevRange = [$prevFrom->utc(), $prevTo->utc()];
+        $out['totals']['previous']['conversions'] = (int) DB::table('flow_runs')->where('workspace_id', $ws)->whereIn('flow_id', $flowIds)->where('exit_reason', 'goal_reached')
+            ->where('is_holdout', false)->whereBetween('ended_at', $prevRange)->where(fn ($q) => $q->whereNull('trigger_key')->orWhere('trigger_key', 'not like', 'test:%'))->count();
+        $out['totals']['previous']['messages'] = (int) DB::table('messages')->where('workspace_id', $ws)->whereIn('flow_id', $flowIds)->where('direction', 'out')
+            ->whereBetween('created_at', $prevRange)->whereNotIn('status', ['denied', 'skipped', 'deferred'])->count();
+        $out['totals']['previous']['entered'] = (int) DB::table('flow_runs')->where('workspace_id', $ws)->whereIn('flow_id', $flowIds)->where('is_holdout', false)
+            ->whereBetween('started_at', $prevRange)->where(fn ($q) => $q->whereNull('trigger_key')->orWhere('trigger_key', 'not like', 'test:%'))->distinct()->count('contact_id');
+        $daily = $this->daily($workspace, $flowIds, $now);
         $control = [];
         foreach ($groups as $row) {
             $side = (int) $row->is_holdout === 1 ? 'holdout' : 'treatment';
@@ -111,7 +138,44 @@ final class FlowListResults
                     // Diferencia de tasas (puntos porcentuales como fracción): expuestos − control.
                     'difference' => $enough ? round($t['converted'] / $t['n'] - $h['converted'] / $h['n'], 4) : null,
                 ],
+                'daily' => $daily[$id] ?? array_fill(0, self::TREND_DAYS, 0),
             ];
+            $out['totals']['conversions'] += $out['flows'][$id]['conversions'];
+            $out['totals']['messages'] += $out['flows'][$id]['messages'];
+            $out['totals']['daily'] = array_map(fn (int $sum, int $n): int => $sum + $n, $out['totals']['daily'], $out['flows'][$id]['daily']);
+        }
+        $out['totals']['entered'] = (int) DB::table('flow_runs')->where('workspace_id', $ws)->whereIn('flow_id', $flowIds)->where('is_holdout', false)
+            ->whereBetween('started_at', $range)->where(fn ($q) => $q->whereNull('trigger_key')->orWhere('trigger_key', 'not like', 'test:%'))->distinct()->count('contact_id');
+
+        return $out;
+    }
+
+    /**
+     * Personas que entraron a cada flujo por día en los últimos `TREND_DAYS` días (hoy incluido, en la zona del espacio de
+     * trabajo), sin el grupo de control ni las pruebas. La posición 0 es el día más antiguo.
+     *
+     * @param  list<string>  $flowIds
+     * @return array<string, list<int>>
+     */
+    private function daily(Workspace $workspace, array $flowIds, CarbonImmutable $now): array
+    {
+        $tz = (string) ($workspace->timezone ?: 'America/Bogota');
+        $today = $now->setTimezone($tz)->startOfDay();
+        $first = $today->subDays(self::TREND_DAYS - 1);
+        $offset = $now->setTimezone($tz)->format('P');
+        $rows = DB::table('flow_runs')->where('workspace_id', $workspace->id)->whereIn('flow_id', $flowIds)->where('is_holdout', false)
+            ->whereBetween('started_at', [$first->utc(), $today->addDay()->utc()])
+            ->where(fn ($q) => $q->whereNull('trigger_key')->orWhere('trigger_key', 'not like', 'test:%'))
+            ->groupBy('flow_id', 'day')
+            ->selectRaw("flow_id, DATE(CONVERT_TZ(started_at, '+00:00', ?)) AS day, COUNT(DISTINCT contact_id) AS n", [$offset])->get();
+        $out = [];
+        foreach ($rows as $row) {
+            $index = (int) $first->diffInDays(CarbonImmutable::parse((string) $row->day, $tz), false);
+            if ($index < 0 || $index >= self::TREND_DAYS) {
+                continue;
+            }
+            $out[(string) $row->flow_id] ??= array_fill(0, self::TREND_DAYS, 0);
+            $out[(string) $row->flow_id][$index] = (int) $row->n;
         }
 
         return $out;

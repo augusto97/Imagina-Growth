@@ -73,7 +73,6 @@ import {
     saleChoice,
     saleChoicePatch,
     sandboxFallbackText,
-    secondsLabel,
     settingsPayload,
     statusBadge,
     STUDIO_SECTIONS,
@@ -85,15 +84,16 @@ import {
     TEST_PARTS,
     VIEWER_SECTIONS,
 } from './logic';
-import { ActionsPart, SandboxActionNotes, useActionTools } from './Actions';
-import { OrganizePart, SandboxOrganizeNotes } from './Organize';
+import { ActionsPart } from './Actions';
+import { OrganizePart } from './Organize';
+import { SandboxInspector } from './SandboxInspector';
 import { ProceduresPart } from './Procedures';
 import { useProcedures } from './proceduresApi';
 import { PublishBar } from './Publish';
 import { ReviewerSection } from './Reviewer';
 import { SectionsEditor } from './Sections';
 import { FollowUpSection, PartNav, PersonalitySection, SectionHeader, SkillsCard, StudioNav } from './Studio';
-import { type AgentSettings, type AgentSettingsResponse, type AiFailure, type ChatMessage, type ReviewFilter, type SandboxResult, type TurnDetail, type TurnRow } from './types';
+import { type AgentSettings, type AgentSettingsResponse, type ChatMessage, type ReviewFilter, type SandboxResult, type TurnDetail, type TurnRow } from './types';
 import { StrategyPendingSteps } from '@/features/strategies/PendingSteps';
 import { AgentPart, AgentSaveBar, AgentSelector, SharedNotice, useAgentEditor } from './AgentParts';
 import { type AgentLookup, agentLabel, MAIN_AGENT, partScope, ROUTE_AGENT, sandboxAgentLines, selectedAgent, withAgent } from './agents';
@@ -708,7 +708,7 @@ function SettingsStudio({
                             <SectionHeader section="probar" />
                             <PartNav section="probar" parts={TEST_PARTS} value={testPart} onChange={(p) => onSection('probar', p === 'chat' ? undefined : p)} />
                             {testPart === 'chat' ? (
-                                <div className="igr:max-w-3xl">
+                                <div className="igr:max-w-5xl">
                                     <SandboxCard
                                         key={hasAgents ? agentKey : MAIN_AGENT}
                                         data={data}
@@ -961,8 +961,6 @@ function SandboxCard({
     const [history, setHistory] = useState<ChatMessage[]>([]);
     const [draft, setDraft] = useState('');
     const [last, setLast] = useState<SandboxResult | null>(null);
-    // Las acciones propias (0.22.0) se nombran como las llamó el dueño.
-    const tools = useActionTools([]);
     // Las fuentes de la biblioteca que usó cada respuesta (por su lugar en la conversación).
     const [sourcesAt, setSourcesAt] = useState<Record<number, string[]>>({});
     // Varios agentes (0.23.0): con quién se prueba y, por respuesta, quién respondió, por qué regla y los traspasos.
@@ -991,7 +989,7 @@ function SandboxCard({
     };
 
     return (
-        <Card className="igr:flex igr:flex-col igr:overflow-hidden">
+        <Card className="igr:@container igr:flex igr:flex-col igr:overflow-hidden">
             <CardHeader className="igr:border-b igr:pb-4">
                 <CardTitle className="igr:flex igr:items-center igr:gap-2">
                     <span className="igr:relative igr:flex igr:size-2">
@@ -1002,7 +1000,9 @@ function SandboxCard({
                 </CardTitle>
                 <CardDescription>{t(store ? 'agent.sandbox.description' : 'agent.page.test.descriptionServices')}</CardDescription>
             </CardHeader>
-            <CardContent className="igr:flex igr:flex-1 igr:flex-col igr:gap-3 igr:pt-4">
+            {/* 0.61.0: el chat a la izquierda y, al lado, qué hizo el agente (abajo cuando no cabe). */}
+            <div className="igr:grid igr:flex-1 igr:@3xl:grid-cols-[minmax(0,1fr)_17.5rem]">
+            <CardContent className="igr:flex igr:min-w-0 igr:flex-col igr:gap-3 igr:pt-4 igr:sm:pt-4">
                 {dirty ? (
                     <p className="igr:rounded-md igr:bg-warning/10 igr:px-2.5 igr:py-1.5 igr:text-xs igr:text-warning">{t('agent.page.test.unsaved')}</p>
                 ) : null}
@@ -1059,9 +1059,14 @@ function SandboxCard({
                         {testing ? <span className="igr:line-clamp-2">{t('agent.procedures.testingBody', { trigger: testing.trigger })}</span> : null}
                     </Callout>
                 ) : null}
-                <ol className="igr:flex igr:min-h-64 igr:flex-col igr:gap-2 igr:rounded-lg igr:bg-muted/40 igr:p-3 igr:xl:max-h-[50vh] igr:xl:overflow-y-auto" aria-live="polite" aria-label={t('agent.sandbox.conversation')}>
+                <ol className="igr-chat-bg-dots igr:flex igr:min-h-72 igr:flex-col igr:gap-2 igr:rounded-xl igr:border igr:p-3 igr:xl:max-h-[55vh] igr:xl:overflow-y-auto" aria-live="polite" aria-label={t('agent.sandbox.conversation')}>
                     {history.length === 0 ? (
-                        <li className="igr:m-auto igr:max-w-60 igr:text-center igr:text-support igr:text-muted-foreground">{t('agent.page.test.empty')}</li>
+                        <li className="igr:m-auto igr:flex igr:max-w-64 igr:flex-col igr:items-center igr:gap-2 igr:text-center igr:text-support igr:text-muted-foreground">
+                            <span aria-hidden className="igr:flex igr:size-10 igr:items-center igr:justify-center igr:rounded-full igr:bg-card igr:text-lg igr:shadow-xs igr:ring-1 igr:ring-border">
+                                {lookup?.main.avatar?.trim() || <Bot className="igr:size-5 igr:text-primary" />}
+                            </span>
+                            {t('agent.page.test.empty')}
+                        </li>
                     ) : null}
                     {history.map((m, i) => (
                         <Fragment key={i}>
@@ -1107,52 +1112,6 @@ function SandboxCard({
                         </li>
                     ) : null}
                 </ol>
-                {last ? (
-                    <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-1.5 igr:text-xs igr:text-muted-foreground">
-                        <Badge variant={statusBadge(last.status)}>{t(`agent.status.${last.status}`)}</Badge>
-                        {/* Sin respuesta no hay cifras que verificar. */}
-                        {last.status !== 'failed' ? (
-                            <span className={last.validation?.ok === false || last.flagged ? 'igr:text-destructive' : 'igr:text-success'}>
-                                {last.validation?.ok === false || last.flagged ? t('agent.page.test.unverified') : t('agent.page.test.verified')}
-                            </span>
-                        ) : null}
-                        {(last.procedures ?? []).length > 0 ? (
-                            <span className="igr:inline-flex igr:items-center igr:gap-1">
-                                · <ListChecks className="igr:size-3" aria-hidden />
-                                {t('agent.procedures.used', { list: (last.procedures ?? []).map((p) => p.name).join(', ') })}
-                            </span>
-                        ) : null}
-                        {last.tool_calls.length > 0 ? <span>· {t('agent.page.test.used', { list: last.tool_calls.map((c) => tools.label(c.name)).join(', ') })}</span> : null}
-                        {secondsLabel(last.latency_ms, workspace.locale) ? <span>· {t('agent.page.test.tookSeconds', { seconds: secondsLabel(last.latency_ms, workspace.locale) })}</span> : null}
-                        {last.usage && last.usage.cost_usd !== null ? (
-                            <span className="igr:basis-full">
-                                {t('agent.page.test.cost', {
-                                    cost: last.usage.cost_usd.toLocaleString(workspace.locale, { minimumFractionDigits: 4, maximumFractionDigits: 4 }),
-                                    cached: cachedShare(last.usage),
-                                })}
-                            </span>
-                        ) : null}
-                    </div>
-                ) : null}
-                {last ? <SandboxActionNotes last={last} /> : null}
-                {last ? <SandboxOrganizeNotes ops={last.organize} /> : null}
-                {last?.status === 'failed' && last.error ? <SandboxFailure failure={last.error} /> : null}
-                {last?.status === 'handoff' ? (
-                    <Callout tone="warning" title={t('agent.sandbox.handoffTitle', { reason: reasonLabel(t, last.handoff_reason ?? '') })}>
-                        {last.handoff_summary ? (
-                            <>
-                                <span className="igr:font-medium">{t('agent.sandbox.handoffSummary')}</span> {last.handoff_summary}
-                            </>
-                        ) : (
-                            t('agent.sandbox.handoffNoSummary')
-                        )}
-                    </Callout>
-                ) : null}
-                {last?.team_notified ? (
-                    <Callout tone="brand" icon={BellRing} title={t('agent.sandbox.notifiedTitle', { what: t(`agent.sandbox.notified.${last.team_notified}`, { defaultValue: t('agent.sandbox.notified.other') }) })}>
-                        {t('agent.sandbox.notifiedBody')}
-                    </Callout>
-                ) : null}
                 {history.length === 0 ? (
                     <div className="igr:flex igr:flex-wrap igr:gap-1.5">
                         {testing?.example ? (
@@ -1204,6 +1163,16 @@ function SandboxCard({
                 </div>
                 {!data.ai_available ? <p className="igr:text-xs igr:text-muted-foreground">{t('agent.page.test.noAi')}</p> : null}
             </CardContent>
+            <SandboxInspector
+                last={last}
+                handoffReason={reasonLabel(t, last?.handoff_reason ?? '')}
+                className={cn(
+                    'igr:border-t igr:bg-muted/30 igr:p-4 igr:sm:p-5 igr:@3xl:border-t-0 igr:@3xl:border-l',
+                    // Sin respuesta todavía, el panel solo explica: en el celular no alarga la página.
+                    last === null && 'igr:hidden igr:@3xl:flex',
+                )}
+            />
+            </div>
         </Card>
     );
 }
@@ -1237,31 +1206,6 @@ function ChatText({ text }: { text: string }) {
                 }
             })}
         </>
-    );
-}
-
-/** Qué parte de lo que leyó el modelo salió de la caché (lo que más abarata cada respuesta). */
-function cachedShare(u: { tokens_in: number; tokens_cached: number }): number {
-    const total = u.tokens_in + u.tokens_cached;
-    return total > 0 ? Math.round((u.tokens_cached / total) * 100) : 0;
-}
-
-/** Por qué el agente no respondió en la prueba (0.5.1): en palabras, con el detalle para el administrador y dónde arreglarlo. */
-function SandboxFailure({ failure }: { failure: AiFailure }) {
-    const { t } = useTranslation();
-    const { workspace } = useWorkspace();
-    const fixTo = failure.fix === 'platform_ai' ? `/w/${workspace.id}/plataforma?pestana=ajustes&seccion=ai` : failure.fix === 'plan' ? `/w/${workspace.id}/facturacion` : null;
-
-    return (
-        <Callout tone="danger" title={t('agent.sandbox.failedTitle')}>
-            <p>{failure.message}</p>
-            {failure.detail ? <p className="igr:mt-1 igr:font-mono igr:text-caption igr:break-words igr:text-muted-foreground">{t('agent.sandbox.failedDetail', { detail: failure.detail })}</p> : null}
-            {fixTo ? (
-                <Button asChild size="sm" variant="outline" className="igr:mt-2">
-                    <Link to={fixTo}>{t(failure.fix === 'plan' ? 'agent.sandbox.fixPlan' : 'agent.sandbox.fixAi')}</Link>
-                </Button>
-            ) : null}
-        </Callout>
     );
 }
 
