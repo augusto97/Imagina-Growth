@@ -38,16 +38,22 @@ final class WidgetPreview
     /** Lo que tarda el envío de ejemplo: se alcanza a ver el «enviando». */
     public const SUBMIT_DELAY_MS = 450;
 
+    /** La página de ejemplo: la ficha de un producto (tienda) o la de un servicio (sin carrito ni precio, 0.61.0). */
+    public const PAGE_PRODUCT = 'product';
+
+    public const PAGE_SERVICE = 'service';
+
     public function __construct(private readonly PublicWidgetConfig $config, private readonly ResolveQuizOutcome $quiz) {}
 
     /**
      * @param  array<string, mixed>  $attributes  el borrador ya validado por WidgetValidator (sin guardar)
      */
-    public function html(Workspace $workspace, OnsiteWidget $saved, array $attributes, int $variant = 0): string
+    public function html(Workspace $workspace, OnsiteWidget $saved, array $attributes, int $variant = 0, string $page = self::PAGE_PRODUCT): string
     {
         $widget = $this->draft($saved, $attributes, $variant);
         $site = $this->site($widget);
-        $product = $this->sampleProduct($workspace, $site);
+        $service = $page === self::PAGE_SERVICE;
+        $product = $service ? $this->sampleService($site) : $this->sampleProduct($workspace, $site);
         $entry = $this->config->entry($workspace, $widget);
         if ($widget->kind === 'wa_widget') {
             // El botón de WhatsApp sin número todavía (uno nuevo) no se pintaba: en la vista previa va con uno de ejemplo
@@ -72,7 +78,7 @@ final class WidgetPreview
                 'siteId' => null,
                 'waRef' => ['enabled' => false, 'widgets' => false],
             ],
-            'page' => ['type' => 'product', 'product' => ['id' => 'preview', 'name' => $product['name']]],
+            'page' => $service ? ['type' => 'other'] : ['type' => 'product', 'product' => ['id' => 'preview', 'name' => $product['name']]],
             'widgets' => ['widgets' => [$entry], 'consents' => $this->config->legalConsents($workspace)],
             'cookie' => '_igr_src='.rawurlencode((string) json_encode(['l' => ['referral_code' => self::SAMPLE_REFERRAL]])),
             'productUrl' => $product['url'],
@@ -90,6 +96,7 @@ final class WidgetPreview
             'slot' => $widget->slot(),
             'widgetId' => $entry['id'],
             'product' => $product,
+            'service' => $service,
             'brand' => $brand,
             'brandText' => $brand !== null ? BrandKit::textOn($brand) : null,
             'logo' => preg_match('#^https?://#i', BrandKit::logoUrl($workspace)) === 1 ? BrandKit::logoUrl($workspace) : null,
@@ -106,7 +113,7 @@ final class WidgetPreview
      *
      * @param  array{targeting: array<string, mixed>, design: array<string, mixed>, content: array<string, mixed>, variants: list<array<string, mixed>>, consent_config: array<string, mixed>, coupon_config: array<string, mixed>, quiz: array<string, mixed>|null}  $built
      */
-    public function template(Workspace $workspace, string $kind, string $name, array $built): string
+    public function template(Workspace $workspace, string $kind, string $name, array $built, string $page = self::PAGE_PRODUCT): string
     {
         $quiz = $built['quiz'];
         unset($built['quiz']);
@@ -115,7 +122,7 @@ final class WidgetPreview
             $widget->setRelation('quiz', is_array($quiz) ? (new Quiz)->forceFill($quiz) : null);
         }
 
-        return $this->html($workspace, $widget, []);
+        return $this->html($workspace, $widget, [], 0, $page);
     }
 
     /**
@@ -193,6 +200,22 @@ final class WidgetPreview
             'price' => ($currency === 'USD' ? 'US$' : '$').number_format($amount, $currency === 'USD' ? 2 : 0, ',', '.'),
             'image' => is_string($card['image'] ?? null) && str_starts_with((string) $card['image'], 'https://') ? (string) $card['image'] : null,
             'url' => $url,
+        ];
+    }
+
+    /**
+     * La página de ejemplo de un negocio de servicios (0.61.0): la portada de su web con un servicio destacado, sin
+     * precio ni carrito, para que una clínica o un estudio no vean su formulario sobre la ficha de una camisa.
+     *
+     * @return array{name: string, price: string, image: string|null, url: string}
+     */
+    private function sampleService(?Site $site): array
+    {
+        return [
+            'name' => __('Agenda tu valoración sin costo'),
+            'price' => '',
+            'image' => null,
+            'url' => rtrim((string) ($site?->getAttribute('url') ?: 'https://tunegocio.com'), '/').'/servicios/',
         ];
     }
 

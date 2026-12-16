@@ -12,7 +12,13 @@ import type { OnsiteOptions, WidgetDraft } from './types';
  * `LivePreview.tsx`.
  */
 
-/** Lo que pide `POST onsite/widgets/{id}/preview`: lo mismo que guardar (sin nombre, reglas ni fechas) y la variante. */
+/**
+ * La página de ejemplo donde se pinta el widget (0.61.0): la ficha de un producto en una tienda o la portada de un
+ * negocio de servicios (sin carrito ni precio) cuando no hay tienda.
+ */
+export type PreviewPage = 'product' | 'service';
+
+/** Lo que pide `POST onsite/widgets/{id}/preview`: lo mismo que guardar (sin nombre, reglas ni fechas), la variante y la página. */
 export interface WidgetPreviewBody {
     site_id: string | null;
     variants: WidgetDraft['variants'];
@@ -20,6 +26,12 @@ export interface WidgetPreviewBody {
     coupon_config: WidgetDraft['coupon_config'];
     quiz: WidgetDraft['quiz'];
     variant: number;
+    page: PreviewPage;
+}
+
+/** Sin tienda, la página de servicios; con tienda (o sin saberlo), la ficha de producto de siempre. */
+export function previewPage(audience: { store: boolean }): PreviewPage {
+    return audience.store ? 'product' : 'service';
 }
 
 /** `html: null` con `reason: 'bundles_missing'` si el servidor no tiene los archivos de los widgets. */
@@ -28,7 +40,7 @@ export interface WidgetPreviewResponse {
     reason: 'bundles_missing' | null;
 }
 
-export function previewBody(draft: WidgetDraft, variant: number): WidgetPreviewBody {
+export function previewBody(draft: WidgetDraft, variant: number, page: PreviewPage = 'product'): WidgetPreviewBody {
     const clean = payload(draft);
     return {
         site_id: clean.site_id,
@@ -37,6 +49,7 @@ export function previewBody(draft: WidgetDraft, variant: number): WidgetPreviewB
         coupon_config: clean.coupon_config,
         quiz: clean.quiz,
         variant: Math.max(0, Math.min(clean.variants.length - 1, variant)),
+        page,
     };
 }
 
@@ -60,9 +73,9 @@ export function previewHeight(device: PreviewDevice): number {
 }
 
 /** Lo que se ve en la barra del navegador de la vista previa: el sitio del widget (o el primero) sin `https://`. */
-export function previewAddress(options: OnsiteOptions | undefined, siteId: string | null): string {
+export function previewAddress(options: OnsiteOptions | undefined, siteId: string | null, page: PreviewPage = 'product'): string {
     const sites = options?.sites ?? [];
     const site = sites.find((s) => s.id === siteId) ?? sites[0];
     const host = (site?.url ?? '').replace(/^https?:\/\//i, '').replace(/\/+$/, '');
-    return host ? `${host}/producto/` : '';
+    return host ? `${host}${page === 'service' ? '/servicios/' : '/producto/'}` : '';
 }

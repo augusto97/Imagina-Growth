@@ -153,10 +153,9 @@ function PosterForm({
     );
 }
 
-/** La hoja a escala: las mismas proporciones que `posterCss`, en píxeles. */
-function PosterPreview({ poster, qrAlt, label }: { poster: Poster; qrAlt: string; label: string }) {
+/** La hoja a escala: las mismas proporciones que `posterCss`, en píxeles (240 de ancho, o `width`). */
+export function PosterPreview({ poster, qrAlt, label, width = 240 }: { poster: Poster; qrAlt: string; label: string; width?: number }) {
     const paper = PAPERS[poster.paper];
-    const width = 240;
     const k = width / paper.width;
     const big = (poster.paper === 'half' ? 15 : 22) * k;
     const accent = poster.color ?? '#0F172A';

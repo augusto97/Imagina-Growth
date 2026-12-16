@@ -12,7 +12,7 @@ export const onsiteKeys = {
     chatStats: (ws: string, id: string, days: number) => ['ws', ws, 'onsite', 'widget', id, 'chat-stats', days] as const,
     captures: (ws: string, id: string) => ['ws', ws, 'onsite', 'widget', id, 'captures'] as const,
     options: (ws: string) => ['ws', ws, 'onsite', 'options'] as const,
-    templatePreview: (ws: string, key: string) => ['ws', ws, 'onsite', 'template-preview', key] as const,
+    templatePreview: (ws: string, key: string, page = 'product') => ['ws', ws, 'onsite', 'template-preview', key, page] as const,
 };
 
 const base = (ws: string) => `${wsPath(ws)}/onsite`;
@@ -148,10 +148,14 @@ export function useChatTry(ws: string) {
 }
 
 /** La miniatura real de una plantilla de la galería (0.34.0, W11): el widget que crearía «Usar», pintado por el hub. */
-export function useTemplatePreview(ws: string, key: string, enabled: boolean) {
+export function useTemplatePreview(ws: string, key: string, enabled: boolean, page: 'product' | 'service' = 'product') {
     return useQuery({
-        queryKey: onsiteKeys.templatePreview(ws, key),
-        queryFn: ({ signal }) => api.get<{ html: string | null; reason: 'bundles_missing' | 'not_available' | null }>(`${base(ws)}/templates/${encodeURIComponent(key)}/preview`, signal),
+        queryKey: onsiteKeys.templatePreview(ws, key, page),
+        queryFn: ({ signal }) =>
+            api.get<{ html: string | null; reason: 'bundles_missing' | 'not_available' | null }>(
+                `${base(ws)}/templates/${encodeURIComponent(key)}/preview${page === 'service' ? '?page=service' : ''}`,
+                signal,
+            ),
         enabled,
         staleTime: 5 * 60_000,
         retry: false,

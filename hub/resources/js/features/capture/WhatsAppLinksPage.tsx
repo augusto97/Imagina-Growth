@@ -1,4 +1,4 @@
-import { Archive, ArrowRight, MessageCircle, MoreHorizontal, Pencil, Plus, QrCode, ScanLine, Target } from 'lucide-react';
+import { Archive, ArrowRight, CreditCard, MessageCircle, MoreHorizontal, Newspaper, Pencil, Plus, QrCode, ScanLine, Store, Target, type LucideIcon } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -10,7 +10,6 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { CopyButton } from '@/components/ui/copy-field';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { EmptyState } from '@/components/ui/empty-state';
 import { Input, Select, Textarea } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ErrorState, FieldError } from '@/components/ui/misc';
@@ -24,6 +23,8 @@ import { formatNumber } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { useCaptureOptions, useWhatsAppLinkMutations, useWhatsAppLinks } from './api';
 import { waMessage } from './model';
+import { posterFrom, sampleQrSvg } from './poster';
+import { PosterPreview } from './QrPoster';
 import { QrShare } from './QrShare';
 import { Warnings } from './shared';
 import type { WhatsAppLink, WhatsAppLinkInput } from './types';
@@ -39,7 +40,7 @@ export function WhatsAppLinksPage() {
     const canManage = useCan('manageMarketing');
     const links = useWhatsAppLinks(workspace.id, 'qr');
     const options = useCaptureOptions(workspace.id);
-    const [editing, setEditing] = useState<WhatsAppLink | 'new' | null>(null);
+    const [editing, setEditing] = useState<{ link: WhatsAppLink | null; idea?: QrIdea } | null>(null);
     const [sharing, setSharing] = useState<WhatsAppLink | null>(null);
     const rows = links.data?.data ?? [];
     const noNumber = options.data !== undefined && options.data.whatsapp_number === null && options.data.whatsapp_accounts.length === 0;
@@ -51,7 +52,7 @@ export function WhatsAppLinksPage() {
                 description={t('capture.wa.description')}
                 actions={
                     canManage && rows.length > 0 ? (
-                        <Button onClick={() => setEditing('new')}>
+                        <Button onClick={() => setEditing({ link: null })}>
                             <Plus aria-hidden />
                             {t('capture.wa.new')}
                         </Button>
@@ -91,31 +92,18 @@ export function WhatsAppLinksPage() {
                     </div>
                 </>
             ) : rows.length === 0 ? (
-                <EmptyState
-                    illustration="conversations"
-                    title={t('capture.wa.empty.title')}
-                    description={t('capture.wa.empty.description')}
-                    action={
-                        canManage ? (
-                            <Button size="lg" onClick={() => setEditing('new')}>
-                                <QrCode aria-hidden />
-                                {t('capture.wa.empty.action')}
-                            </Button>
-                        ) : undefined
-                    }
-                    steps={[t('capture.wa.empty.step1'), t('capture.wa.empty.step2'), t('capture.wa.empty.step3')]}
-                />
+                <QrEmpty canManage={canManage} onCreate={(idea) => setEditing({ link: null, idea })} />
             ) : (
                 <>
                     <Totals links={rows} />
                     <div className="igr:grid igr:gap-4 igr:md:grid-cols-2">
                         {rows.map((link) => (
-                            <LinkCard key={link.id} link={link} canManage={canManage} onEdit={() => setEditing(link)} onShare={() => setSharing(link)} />
+                            <LinkCard key={link.id} link={link} canManage={canManage} onEdit={() => setEditing({ link })} onShare={() => setSharing(link)} />
                         ))}
                     </div>
                 </>
             )}
-            {editing !== null ? <LinkSheet link={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onCreated={(link) => setSharing(link)} /> : null}
+            {editing !== null ? <LinkSheet link={editing.link} idea={editing.idea} onClose={() => setEditing(null)} onCreated={(link) => setSharing(link)} /> : null}
             {sharing !== null ? (
                 <Dialog open onOpenChange={(open) => !open && setSharing(null)}>
                     <DialogContent className="igr:max-w-2xl">
@@ -147,6 +135,15 @@ function Totals({ links }: { links: WhatsAppLink[] }) {
         leads: 0,
     });
     const n = (v: number) => formatNumber(v, workspace.locale);
+    if (sum.scans + sum.chats + sum.leads === 0) {
+        // Nadie ha escaneado todavía: una sola explicación en lugar de tres ceros (0.61.0).
+        return (
+            <p className="igr:mb-6 igr:flex igr:items-start igr:gap-3 igr:rounded-xl igr:bg-muted/60 igr:px-4 igr:py-3 igr:text-support igr:text-muted-foreground">
+                <ScanLine className="igr:mt-0.5 igr:size-4 igr:shrink-0" aria-hidden />
+                {t('capture.wa.totals.none')}
+            </p>
+        );
+    }
     return (
         <StatGrid className="igr:mb-6 igr:lg:grid-cols-3">
             <StatCard
@@ -179,9 +176,14 @@ function LinkCard({ link, canManage, onEdit, onShare }: { link: WhatsAppLink; ca
     return (
         <Card className="igr:flex igr:min-w-0 igr:flex-col">
             <div className="igr:flex igr:items-start igr:gap-3 igr:p-5 igr:pb-3">
-                <div className="igr:flex igr:size-10 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-lg igr:bg-success/12 igr:text-success">
-                    <QrCode className="igr:size-5" aria-hidden />
-                </div>
+                <button
+                    type="button"
+                    onClick={onShare}
+                    className="igr:shrink-0 igr:rounded-lg igr:border igr:bg-white igr:p-1.5 igr:shadow-xs igr:transition-shadow igr:hover:shadow-md igr:focus-visible:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring"
+                    aria-label={t('capture.wa.showQrNamed', { name: link.name })}
+                >
+                    <img src={link.qr.svg} alt="" width={64} height={64} className="igr:size-16" loading="lazy" />
+                </button>
                 <div className="igr:min-w-0 igr:flex-1">
                     <h2 className="igr:truncate igr:text-[15px] igr:font-semibold igr:tracking-tight">{link.name}</h2>
                     <p className="igr:mt-0.5 igr:text-caption igr:text-muted-foreground">
@@ -271,15 +273,15 @@ export function ChatBubble({ text }: { text: string }) {
     );
 }
 
-function LinkSheet({ link, onClose, onCreated }: { link: WhatsAppLink | null; onClose: () => void; onCreated: (link: WhatsAppLink) => void }) {
+function LinkSheet({ link, idea, onClose, onCreated }: { link: WhatsAppLink | null; idea?: QrIdea; onClose: () => void; onCreated: (link: WhatsAppLink) => void }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const options = useCaptureOptions(workspace.id);
     const { create, update } = useWhatsAppLinkMutations(workspace.id);
     const leadsModule = workspace.modules?.includes('services') ?? true;
     const [form, setForm] = useState<WhatsAppLinkInput>(() => ({
-        name: link?.name ?? '',
-        message: link?.message ?? t('capture.wa.form.messageDefault'),
+        name: link?.name ?? (idea ? t(`capture.wa.ideas.${idea}.name`) : ''),
+        message: link?.message ?? (idea ? t(`capture.wa.ideas.${idea}.message`) : t('capture.wa.form.messageDefault')),
         channel_account_id: link?.channel_account_id ?? null,
         settings: { create_lead: link?.settings.create_lead ?? true, ask_consent: link?.settings.ask_consent ?? true, service: link?.settings.service ?? null },
     }));
@@ -413,3 +415,90 @@ function Check({ label, help, checked, onChange }: { label: string; help: string
         </label>
     );
 }
+
+/** Ideas de dónde poner el QR (0.61.0): cada una llena el nombre y el mensaje del QR nuevo. */
+const QR_IDEAS = ['counter', 'window', 'flyer', 'card'] as const;
+type QrIdea = (typeof QR_IDEAS)[number];
+const IDEA_ICON: Record<QrIdea, LucideIcon> = { counter: Store, window: ScanLine, flyer: Newspaper, card: CreditCard };
+
+/**
+ * Sin QR todavía (0.61.0): a un lado qué es y dónde ponerlo, con ideas que llenan el formulario; al otro, el cartel
+ * para imprimir y el mensaje que te llega, de ejemplo y marcados así.
+ */
+function QrEmpty({ canManage, onCreate }: { canManage: boolean; onCreate: (idea?: QrIdea) => void }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const poster = posterFrom(
+        {
+            title: t('capture.wa.posterTitle'),
+            hint: t('capture.wa.posterHint'),
+            business: workspace.name,
+            url: '',
+            showUrl: false,
+            paper: 'letter',
+            qrSrc: sampleQrSvg(),
+            color: workspace.brand_kit?.color ?? null,
+        },
+        t('capture.wa.posterTitle'),
+    );
+    return (
+        <Card className="igr:grid igr:overflow-hidden igr:lg:grid-cols-[minmax(0,1fr)_minmax(0,0.9fr)]">
+            <div className="igr:flex igr:flex-col igr:gap-6 igr:p-6 igr:lg:p-8">
+                <div className="igr:space-y-2">
+                    <h2 className="igr:text-section igr:font-semibold">{t('capture.wa.empty.title')}</h2>
+                    <p className="igr:text-body igr:text-muted-foreground">{t('capture.wa.empty.description')}</p>
+                </div>
+                {canManage ? (
+                    <div className="igr:space-y-2.5">
+                        <p className="igr:text-caption igr:font-medium igr:text-muted-foreground">{t('capture.wa.empty.ideas')}</p>
+                        <div className="igr:grid igr:gap-2 igr:sm:grid-cols-2">
+                            {QR_IDEAS.map((idea) => {
+                                const Icon = IDEA_ICON[idea];
+                                return (
+                                    <button
+                                        key={idea}
+                                        type="button"
+                                        onClick={() => onCreate(idea)}
+                                        className="igr:flex igr:items-center igr:gap-3 igr:rounded-xl igr:border igr:bg-card igr:p-3 igr:text-left igr:shadow-xs igr:transition-colors igr:hover:border-primary/40 igr:hover:bg-accent/40 igr:focus-visible:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring"
+                                    >
+                                        <span className="igr:grid igr:size-9 igr:shrink-0 igr:place-items-center igr:rounded-lg igr:bg-success/12 igr:text-success">
+                                            <Icon className="igr:size-4.5" aria-hidden />
+                                        </span>
+                                        <span className="igr:min-w-0">
+                                            <span className="igr:block igr:text-[13px] igr:font-medium">{t(`capture.wa.ideas.${idea}.label`)}</span>
+                                            <span className="igr:block igr:truncate igr:text-caption igr:text-muted-foreground">«{t(`capture.wa.ideas.${idea}.message`)}»</span>
+                                        </span>
+                                    </button>
+                                );
+                            })}
+                        </div>
+                        <Button size="lg" className="igr:mt-2" onClick={() => onCreate()}>
+                            <QrCode aria-hidden />
+                            {t('capture.wa.empty.action')}
+                        </Button>
+                    </div>
+                ) : null}
+                <ol className="igr:mt-auto igr:space-y-2.5 igr:border-t igr:pt-5">
+                    {[1, 2, 3].map((n) => (
+                        <li key={n} className="igr:flex igr:gap-3 igr:text-support">
+                            <span className="igr:grid igr:size-6 igr:shrink-0 igr:place-items-center igr:rounded-full igr:bg-muted igr:text-caption igr:font-semibold">{n}</span>
+                            <span className="igr:text-muted-foreground">{t(`capture.wa.empty.step${n}`)}</span>
+                        </li>
+                    ))}
+                </ol>
+            </div>
+            <div className="igr:relative igr:flex igr:flex-col igr:items-center igr:justify-center igr:gap-5 igr:border-t igr:bg-muted/50 igr:p-6 igr:lg:flex-row igr:lg:border-t-0 igr:lg:border-l igr:lg:p-8">
+                <Badge variant="outline" className="igr:absolute igr:top-4 igr:left-4">
+                    {t('capture.wa.empty.example')}
+                </Badge>
+                <PosterPreview poster={poster} qrAlt={t('capture.wa.empty.qrAlt')} label={t('capture.wa.empty.posterLabel')} width={210} />
+                <div className="igr:w-full igr:max-w-60 igr:space-y-2">
+                    <p className="igr:text-caption igr:font-medium igr:text-muted-foreground">{t('capture.wa.form.preview')}</p>
+                    <ChatBubble text={waMessage(t('capture.wa.ideas.counter.message'), t('capture.wa.form.codeSample'))} />
+                    <p className="igr:text-caption igr:text-muted-foreground">{t('capture.wa.empty.arrives')}</p>
+                </div>
+            </div>
+        </Card>
+    );
+}
+

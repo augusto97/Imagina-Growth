@@ -48,7 +48,9 @@
             "quotes": "Cotizaciones",
             "leads": "Leads",
             "avg": "Valor medio",
-            "last30": "Últimos 30 días."
+            "last30": "Últimos 30 días.",
+            "open": "Abrir",
+            "openNamed": "Abrir la página de «{{name}}» en una pestaña nueva"
         },
         "requests": {
             "title": "Cotizaciones recientes",
@@ -173,7 +175,8 @@
             "leads": "Leads",
             "leadsHelp": "Personas que dejaron su contacto para ver el precio y entraron a tus leads.",
             "avg": "Valor medio cotizado",
-            "avgHelp": "El punto medio de los rangos que vieron, en los últimos 30 días."
+            "avgHelp": "El punto medio de los rangos que vieron, en los últimos 30 días.",
+            "none": "Ninguna calculadora ha cotizado en los últimos 30 días. Comparte su enlace o ponla en tu web para que lleguen las primeras."
         },
         "share": {
             "title": "Compártelo con un enlace o un QR",
@@ -285,6 +288,22 @@
                 "draftHelp": "Nadie lo ve todavía. Publícalo desde su página cuando quieras.",
                 "edit": "Ajustar detalles"
             }
+        },
+        "example": {
+            "badge": "Ejemplo",
+            "label": "Una calculadora de ejemplo como la ve la persona en tu web",
+            "title": "Cotiza tu proyecto",
+            "question": "¿Qué necesitas?",
+            "option1": "Básico",
+            "option2": "Completo",
+            "option3": "Premium",
+            "estimate": "Tu precio estimado",
+            "cta": "Ver mi precio"
+        },
+        "missing": {
+            "title": "No encontramos esta calculadora",
+            "description": "Puede que la hayan borrado o que el enlace esté incompleto. Búscala en la lista del cotizador.",
+            "back": "Volver al cotizador"
         }
     }
 }

@@ -40,6 +40,14 @@ final class CapturePresenter
             'slug' => $page->slug,
             'status' => $page->status,
             'title' => $page->text('title'),
+            // Para la miniatura de la lista (0.61.0): el diseño, el color, la etiqueta y el botón de la página.
+            'look' => [
+                'template' => (string) ($content['template'] ?? 'split'),
+                'color' => is_string($content['color'] ?? null) ? $content['color'] : null,
+                'eyebrow' => is_string($content['eyebrow'] ?? null) ? $content['eyebrow'] : null,
+                'button' => is_string($content['button'] ?? null) ? $content['button'] : null,
+                'image_src' => $content['image_src'],
+            ],
             'url' => CaptureUrls::page($workspace, $page),
             'qr_url' => CaptureUrls::pageQr($workspace, $page),
             'qr' => ['svg' => $api.'/qr?format=svg', 'png' => $api.'/qr?format=png'],

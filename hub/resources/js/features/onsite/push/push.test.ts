@@ -4,6 +4,7 @@ import {
     browserKey,
     clickRate,
     clip,
+    hasPushActivity,
     contactPushOf,
     fillSample,
     isHttpsUrl,
@@ -51,6 +52,13 @@ describe('lo que llega del hub', () => {
         expect(stats.sales).toEqual({ count: 0, amount: '0', currency: 'COP' });
         expect(newTotal(stats)).toBe(5);
         expect(statsOf({ rate_limited_at: '' }, 'MXN').rate_limited_at).toBeNull();
+    });
+
+    it('sin suscritos, envíos ni ventas no hay actividad que mostrar (0.61.0)', () => {
+        expect(hasPushActivity(statsOf({}, 'COP'))).toBe(false);
+        expect(hasPushActivity(statsOf({ new: { cart: 1, watch: 0, prompt: 0 } }, 'COP'))).toBe(true);
+        expect(hasPushActivity(statsOf({ expired: 2 }, 'COP'))).toBe(true);
+        expect(hasPushActivity(statsOf({ active: 3 }, 'COP'))).toBe(true);
     });
 
     it('la tasa de clics no se inventa sin envíos y nunca pasa del 100 %', () => {

@@ -54,7 +54,9 @@
                 "qrHelp": "Las visitas que llegaron escaneando el QR impreso de cada página. Se cuentan aparte del enlace.",
                 "window": "Últimos 30 días",
                 "published_one": "{{count}} página publicada",
-                "published_other": "{{count}} páginas publicadas"
+                "published_other": "{{count}} páginas publicadas",
+                "noViews": "Tus páginas aún no tienen visitas en 30 días. Comparte el enlace por WhatsApp o en tus redes, o imprime el QR: aquí verás las visitas, los envíos y la conversión.",
+                "noneLive": "Aún no hay páginas publicadas. Termina una y publícala para empezar a recibir contactos."
             },
             "card": {
                 "views": "Visitas",
@@ -64,7 +66,8 @@
                 "finish": "Terminar y publicar",
                 "share": "Compartir",
                 "copy": "Copiar el enlace de {{name}}",
-                "draftHint": "Todavía no la ve nadie"
+                "draftHint": "Todavía no la ve nadie",
+                "thumb": "Miniatura de la página «{{name}}»"
             },
             "create": {
                 "title": "Nueva página de captura",
@@ -75,6 +78,18 @@
                 "headline": "Título que verán tus clientes (opcional)",
                 "headlinePlaceholder": "Agenda tu valoración gratis",
                 "submit": "Crear y diseñar"
+            },
+            "gallery": {
+                "title": "¿Para qué es tu primera página?",
+                "description": "Elige un objetivo: la página nace con sus textos, sus campos y el color de tu marca. Después cambias lo que quieras.",
+                "use": "Crear esta página",
+                "useNamed": "Crear una página para «{{name}}»",
+                "thumb": "Ejemplo de la página para «{{name}}»"
+            },
+            "missing": {
+                "title": "No encontramos esta página de captura",
+                "description": "Puede que la hayan borrado o que el enlace esté incompleto. Búscala en la lista de páginas.",
+                "back": "Volver a Páginas de captura"
             }
         },
         "editor": {
@@ -212,9 +227,18 @@
             "help": "Cómo se acomodan el título, los beneficios y el formulario. Puedes cambiarlo cuando quieras.",
             "template": "Diseño de la página",
             "templates": {
-                "split": { "name": "Clásica", "help": "Texto a la izquierda y formulario a la derecha." },
-                "hero": { "name": "Destacada", "help": "Franja de color (o tu imagen) y el formulario encima." },
-                "centered": { "name": "Sencilla", "help": "Una columna centrada, ideal para el celular." }
+                "split": {
+                    "name": "Clásica",
+                    "help": "Texto a la izquierda y formulario a la derecha."
+                },
+                "hero": {
+                    "name": "Destacada",
+                    "help": "Franja de color (o tu imagen) y el formulario encima."
+                },
+                "centered": {
+                    "name": "Sencilla",
+                    "help": "Una columna centrada, ideal para el celular."
+                }
             },
             "eyebrow": "Etiqueta sobre el título (opcional)",
             "eyebrowHelp": "Dos o tres palabras que llamen la atención.",
@@ -262,16 +286,85 @@
             "ai": "Escribir los textos con IA al abrir el editor",
             "aiHelp": "Te preguntamos de qué se trata y la IA propone los textos. Puedes cambiarlos antes de publicar.",
             "steps": {
-                "goal": { "title": "¿Para qué es la página?", "description": "Elige el objetivo y te damos textos, preguntas y campos pensados para eso." },
-                "template": { "title": "Elige el diseño", "description": "Se ve bien en el celular y en el computador. Lo puedes cambiar después." },
-                "texts": { "title": "Nombre y título", "description": "Lo demás lo ajustas en el editor, con la vista previa al lado." }
+                "goal": {
+                    "title": "¿Para qué es la página?",
+                    "description": "Elige el objetivo y te damos textos, preguntas y campos pensados para eso."
+                },
+                "template": {
+                    "title": "Elige el diseño",
+                    "description": "Se ve bien en el celular y en el computador. Lo puedes cambiar después."
+                },
+                "texts": {
+                    "title": "Nombre y título",
+                    "description": "Lo demás lo ajustas en el editor, con la vista previa al lado."
+                }
             },
             "goals": {
-                "contact": { "name": "Que me contacten", "help": "La persona deja sus datos y le escribes por WhatsApp.", "title": "Te ayudamos hoy mismo", "namePlaceholder": "Contacto general" },
-                "quote": { "name": "Pedir una cotización", "help": "Cuenta qué necesita y le envías una propuesta.", "title": "Recibe tu cotización sin costo", "namePlaceholder": "Cotización de pintura" },
-                "appointment": { "name": "Agendar una cita o valoración", "help": "Deja sus datos y acuerdan el día y la hora.", "title": "Agenda tu valoración", "namePlaceholder": "Valoración gratis" },
-                "offer": { "name": "Una promoción", "help": "Recibe los detalles de la oferta por WhatsApp.", "title": "Aprovecha nuestra promoción", "namePlaceholder": "Promoción de temporada" },
-                "event": { "name": "Inscripción a un evento o clase", "help": "Reserva su cupo y recibe la confirmación.", "title": "Reserva tu cupo", "namePlaceholder": "Taller del sábado" }
+                "contact": {
+                    "name": "Que me contacten",
+                    "help": "La persona deja sus datos y le escribes por WhatsApp.",
+                    "title": "Te ayudamos hoy mismo",
+                    "namePlaceholder": "Contacto general",
+                    "eyebrow": "Respuesta el mismo día",
+                    "button": "Quiero que me contacten",
+                    "benefits": [
+                        "Te respondemos el mismo día hábil",
+                        "Asesoría sin compromiso",
+                        "Por WhatsApp o correo, como prefieras"
+                    ]
+                },
+                "quote": {
+                    "name": "Pedir una cotización",
+                    "help": "Cuenta qué necesita y le envías una propuesta.",
+                    "title": "Recibe tu cotización sin costo",
+                    "namePlaceholder": "Cotización de pintura",
+                    "eyebrow": "Cotización sin costo",
+                    "button": "Quiero mi cotización",
+                    "benefits": [
+                        "Precio claro, sin sorpresas",
+                        "Te respondemos el mismo día hábil",
+                        "Sin compromiso de compra"
+                    ]
+                },
+                "appointment": {
+                    "name": "Agendar una cita o valoración",
+                    "help": "Deja sus datos y acuerdan el día y la hora.",
+                    "title": "Agenda tu valoración",
+                    "namePlaceholder": "Valoración gratis",
+                    "eyebrow": "Agenda abierta",
+                    "button": "Quiero agendar",
+                    "benefits": [
+                        "Te atiende una persona experta",
+                        "Eliges el horario que te quede mejor",
+                        "Te recordamos la cita por WhatsApp"
+                    ]
+                },
+                "offer": {
+                    "name": "Una promoción",
+                    "help": "Recibe los detalles de la oferta por WhatsApp.",
+                    "title": "Aprovecha nuestra promoción",
+                    "namePlaceholder": "Promoción de temporada",
+                    "eyebrow": "Por tiempo limitado",
+                    "button": "Quiero la promoción",
+                    "benefits": [
+                        "Te enviamos la promoción al instante",
+                        "Condiciones claras, sin letra pequeña",
+                        "Cupos limitados"
+                    ]
+                },
+                "event": {
+                    "name": "Inscripción a un evento o clase",
+                    "help": "Reserva su cupo y recibe la confirmación.",
+                    "title": "Reserva tu cupo",
+                    "namePlaceholder": "Taller del sábado",
+                    "eyebrow": "Cupos limitados",
+                    "button": "Reservar mi cupo",
+                    "benefits": [
+                        "Confirmación inmediata",
+                        "Te recordamos el día anterior",
+                        "Toda la información en un solo mensaje"
+                    ]
+                }
             }
         },
         "fields": {
@@ -342,7 +435,11 @@
             "titleLabel": "Título",
             "hintLabel": "Texto debajo del título",
             "paper": "Tamaño de la hoja",
-            "papers": { "letter": "Carta", "half": "Media carta", "a4": "A4" },
+            "papers": {
+                "letter": "Carta",
+                "half": "Media carta",
+                "a4": "A4"
+            },
             "showUrl": "Poner el enlace debajo del QR",
             "showUrlHelp": "Para quien no puede escanear.",
             "urlTooLong": "El enlace es muy largo para leerlo en papel: el cartel lleva solo el QR.",
@@ -428,7 +525,8 @@
                 "chats": "Chats",
                 "chatsHelp": "Las personas que de verdad escribieron por WhatsApp después de escanear.",
                 "leads": "Leads",
-                "window": "Últimos 30 días"
+                "window": "Últimos 30 días",
+                "none": "Nadie ha escaneado tus QR en los últimos 30 días. Imprímelos y ponlos donde te vean: aquí verás los escaneos, los chats y los leads de cada uno."
             },
             "card": {
                 "scans": "Escaneos",
@@ -441,7 +539,12 @@
                 "action": "Crear mi primer QR",
                 "step1": "Escribe el mensaje con el que te van a escribir.",
                 "step2": "Descarga el QR e imprímelo donde te vean.",
-                "step3": "Cada chat llega a tu bandeja como lead y se le pide permiso para promociones."
+                "step3": "Cada chat llega a tu bandeja como lead y se le pide permiso para promociones.",
+                "ideas": "¿Dónde lo vas a poner?",
+                "example": "Ejemplo",
+                "qrAlt": "QR de ejemplo",
+                "posterLabel": "Cartel de ejemplo para imprimir",
+                "arrives": "Te llega a la bandeja con su origen y, si quieres, se crea el lead."
             },
             "form": {
                 "newTitle": "Nuevo QR de WhatsApp",
@@ -467,7 +570,30 @@
                 "save": "Guardar cambios",
                 "create": "Crear QR"
             },
-            "warningsTitle": "Revisa esto antes de imprimirlo"
+            "warningsTitle": "Revisa esto antes de imprimirlo",
+            "showQrNamed": "Ver el QR de «{{name}}»",
+            "ideas": {
+                "counter": {
+                    "label": "Mostrador o caja",
+                    "name": "QR del mostrador",
+                    "message": "Hola, estoy en el local y quiero más información"
+                },
+                "window": {
+                    "label": "Vitrina o fachada",
+                    "name": "QR de la vitrina",
+                    "message": "Hola, vi su vitrina y quiero saber más"
+                },
+                "flyer": {
+                    "label": "Volantes y publicidad",
+                    "name": "QR del volante",
+                    "message": "Hola, recibí su volante y quiero información"
+                },
+                "card": {
+                    "label": "Tarjeta de presentación",
+                    "name": "QR de la tarjeta",
+                    "message": "Hola, tengo su tarjeta y quiero hablar con ustedes"
+                }
+            }
         },
         "ads": {
             "title": "Leads de anuncios",
@@ -563,7 +689,17 @@
                 "openLead": "Ver lead",
                 "noConsent": "Solo respuesta 1 a 1",
                 "retry": "Reintentar",
-                "retried": "Reintentando: en un momento se actualiza"
+                "retried": "Reintentando: en un momento se actualiza",
+                "emptyFiltered": "No hay leads con estos filtros",
+                "emptyFilteredBody": "Prueba con otra plataforma o con «Cualquier estado».",
+                "example": {
+                    "badge": "Ejemplo",
+                    "when": "Hace 5 minutos",
+                    "name": "Laura Gómez",
+                    "form": "Valoración gratis",
+                    "campaign": "Campaña de diciembre",
+                    "ad": "Anuncio con video"
+                }
             },
             "forms": {
                 "title": "Formularios de {{name}}",
@@ -582,6 +718,12 @@
                 "save": "Guardar este formulario",
                 "saved": "Formulario guardado"
             }
+        },
+        "miniature": {
+            "name": "Nombre",
+            "whatsapp": "WhatsApp",
+            "email": "Correo",
+            "send": "Enviar"
         }
     }
 }

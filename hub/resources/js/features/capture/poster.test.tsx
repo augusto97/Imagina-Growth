@@ -8,8 +8,9 @@ import type { Workspace } from '@/api/types';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
 import { api } from '@/lib/api';
 import i18n from '@/lib/i18n';
-import { absoluteUrl, cleanLine, displayUrl, drawPoster, posterCss, posterFrom, qrSizeMm, urlFits, type PosterInput } from './poster';
+import { absoluteUrl, cleanLine, displayUrl, drawPoster, posterCss, posterFrom, qrSizeMm, sampleQrSvg, urlFits, type PosterInput } from './poster';
 import { QrShare } from './QrShare';
+import { WhatsAppLinksPage } from './WhatsAppLinksPage';
 
 const printPoster = vi.hoisted(() => vi.fn<(...args: unknown[]) => Promise<void>>());
 vi.mock('./poster', async (importOriginal) => ({ ...(await importOriginal<typeof import('./poster')>()), printPoster }));
@@ -37,12 +38,12 @@ const me = {
     require_two_factor: false,
 };
 
-function wrap(node: ReactNode) {
+function wrap(node: ReactNode, ws: Workspace = workspace) {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     return (
         <QueryClientProvider client={client}>
             <MemoryRouter>
-                <WorkspaceContext.Provider value={{ workspace, me }}>{node}</WorkspaceContext.Provider>
+                <WorkspaceContext.Provider value={{ workspace: ws, me }}>{node}</WorkspaceContext.Provider>
             </MemoryRouter>
         </QueryClientProvider>
     );
@@ -183,3 +184,32 @@ describe('cartel para imprimir: pantalla', () => {
         expect(within(dialog).queryByRole('switch', { name: 'Poner el logo de tu negocio' })).toBeNull();
     });
 });
+
+describe('WhatsApp con QR sin QR todavía (0.61.0)', () => {
+    it('el QR de ejemplo es un SVG que siempre sale igual, con los cuadros de las esquinas', () => {
+        const qr = sampleQrSvg();
+        expect(qr.startsWith('data:image/svg+xml;utf8,')).toBe(true);
+        expect(sampleQrSvg()).toBe(qr);
+        const svg = decodeURIComponent(qr.slice('data:image/svg+xml;utf8,'.length));
+        // Esquina de arriba a la izquierda: borde lleno, anillo vacío, centro lleno.
+        expect(svg).toContain('<rect x="2" y="2" width="1" height="1"/>');
+        expect(svg).not.toContain('<rect x="3" y="3" width="1" height="1"/>');
+        expect(svg).toContain('<rect x="5" y="5" width="1" height="1"/>');
+    });
+
+    it('muestra el cartel y el mensaje de ejemplo, y una idea llena el QR nuevo', async () => {
+        const user = userEvent.setup();
+        vi.spyOn(api, 'get').mockImplementation((url: string) =>
+            Promise.resolve(url.includes('/whatsapp-links') ? { data: [], from: '2026-11-16' } : { whatsapp_number: '+57 300 000 0000', whatsapp_accounts: [] }),
+        );
+        render(wrap(<WhatsAppLinksPage />, { ...workspace, abilities: [...workspace.abilities, 'manageMarketing'] }));
+        expect(await screen.findByText('Convierte tu local en una fuente de clientes')).toBeInTheDocument();
+        expect(screen.getByText('Ejemplo')).toBeInTheDocument();
+        expect(screen.getByRole('figure', { name: 'Cartel de ejemplo para imprimir' })).toBeInTheDocument();
+        await user.click(screen.getByRole('button', { name: /Vitrina o fachada/ }));
+        const sheet = await screen.findByRole('dialog');
+        expect(within(sheet).getByLabelText('Dónde lo vas a poner')).toHaveValue('QR de la vitrina');
+        expect(within(sheet).getByLabelText('Mensaje con el que te escriben')).toHaveValue('Hola, vi su vitrina y quiero saber más');
+    });
+});
+

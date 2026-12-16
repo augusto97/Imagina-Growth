@@ -7,7 +7,7 @@ import { WorkspaceContext } from '@/hooks/useWorkspace';
 import { api, ApiError } from '@/lib/api';
 import '@/lib/i18n';
 import { LIVE_PREVIEW_SANDBOX, LivePreview } from './LivePreview';
-import { previewAddress, previewBody, previewHeight, previewWidth } from './livePreview';
+import { previewAddress, previewBody, previewHeight, previewPage, previewWidth } from './livePreview';
 import type { OnsiteOptions, WidgetDraft } from './types';
 
 /* Vista previa fiel de los widgets (W1, 0.30.0): el borrador sin guardar pintado por el hub con el paquete del plugin. */
@@ -57,7 +57,9 @@ function wrapper({ children }: { children: ReactNode }) {
 describe('vista previa fiel: lógica', () => {
     it('manda lo mismo que guardar, sin nombre, reglas ni fechas, y la variante dentro del rango', () => {
         const body = previewBody(draft(), 1);
-        expect(Object.keys(body).sort()).toEqual(['consent_config', 'coupon_config', 'quiz', 'site_id', 'variant', 'variants']);
+        expect(Object.keys(body).sort()).toEqual(['consent_config', 'coupon_config', 'page', 'quiz', 'site_id', 'variant', 'variants']);
+        expect(body.page).toBe('product');
+        expect(previewBody(draft(), 0, 'service').page).toBe('service');
         expect(body.site_id).toBe('st_2');
         expect(body.variant).toBe(1);
         // Los campos van como al guardar: solo clave, obligatorio y etiqueta.
@@ -70,6 +72,10 @@ describe('vista previa fiel: lógica', () => {
         expect(previewAddress(options, 'st_2')).toBe('blog.tienda.co/producto/');
         expect(previewAddress(options, null)).toBe('tienda.co/producto/');
         expect(previewAddress(undefined, null)).toBe('');
+        // Sin tienda (0.61.0): la portada de servicios, no la ficha de un producto.
+        expect(previewAddress(options, null, 'service')).toBe('tienda.co/servicios/');
+        expect(previewPage({ store: false })).toBe('service');
+        expect(previewPage({ store: true })).toBe('product');
         expect(previewWidth('mobile')).toBe(390);
         expect(previewWidth('desktop')).toBe(1024);
         expect(previewHeight('mobile')).toBeGreaterThan(previewHeight('desktop'));

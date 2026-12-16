@@ -9,12 +9,13 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Input, Select, Textarea } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { ErrorState, FieldError } from '@/components/ui/misc';
+import { FieldError } from '@/components/ui/misc';
 import { PageHeader } from '@/components/ui/page-header';
 import { SegmentedControl } from '@/components/ui/segmented';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { errorMessage } from '@/features/contacts/errors';
+import { MissingOrError } from '@/features/onsite/Missing';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { toast } from '@/stores/toast';
@@ -33,11 +34,21 @@ const VIEW_PARAM: Record<View, string> = { design: 'diseno', share: 'compartir',
 
 /** Editor de una página de captura (modulos.md M12): diseño con vista previa en vivo, compartir (enlace y QR) y resultados. */
 export function LandingEditorPage() {
+    const { t } = useTranslation();
     const { pageId } = useParams();
     const { workspace } = useWorkspace();
     const page = useLandingPage(workspace.id, pageId ?? null);
     if (page.isError) {
-        return <ErrorState error={page.error} onRetry={() => void page.refetch()} />;
+        return (
+            <MissingOrError
+                error={page.error}
+                onRetry={() => void page.refetch()}
+                title={t('capture.pages.missing.title')}
+                description={t('capture.pages.missing.description')}
+                back={`/w/${workspace.id}/paginas-de-captura`}
+                backLabel={t('capture.pages.missing.back')}
+            />
+        );
     }
     if (page.isPending) {
         return (

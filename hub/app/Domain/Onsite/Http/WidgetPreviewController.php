@@ -18,13 +18,16 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 
 /**
- * POST onsite/widgets/{widget}/preview {variants, consent_config, coupon_config, quiz, site_id, variant}: el borrador sin
- * guardar pintado con el paquete del plugin (W1, 0.30.0), como HTML para el `srcdoc` del editor. Valida igual que
- * guardar (422 con el motivo) y no guarda nada. Quien ve el widget puede verlo (viewDashboards). Sin los paquetes en el
- * servidor responde `html: null` con `reason: bundles_missing`.
+ * POST onsite/widgets/{widget}/preview {variants, consent_config, coupon_config, quiz, site_id, variant, page}: el
+ * borrador sin guardar pintado con el paquete del plugin (W1, 0.30.0), como HTML para el `srcdoc` del editor. Valida
+ * igual que guardar (422 con el motivo) y no guarda nada. Quien ve el widget puede verlo (viewDashboards). Sin los
+ * paquetes en el servidor responde `html: null` con `reason: bundles_missing`.
  *
- * GET onsite/templates/{key}/preview (0.34.0, W11): la miniatura real de una plantilla de la galería, el widget que
- * crearía «Usar» pintado igual (sin guardar nada). El chat de la web no tiene miniatura (`reason: not_available`).
+ * GET onsite/templates/{key}/preview?page= (0.34.0, W11): la miniatura real de una plantilla de la galería, el widget
+ * que crearía «Usar» pintado igual (sin guardar nada). El chat de la web no tiene miniatura (`reason: not_available`).
+ *
+ * `page` (0.61.0): `product` (la ficha de una tienda, la de siempre) o `service` (la página de un negocio de servicios,
+ * sin carrito ni precio): el panel manda `service` cuando el negocio no tiene tienda.
  */
 final class WidgetPreviewController
 {
@@ -48,12 +51,12 @@ final class WidgetPreviewController
         $attributes = $validator->validate($model->load('quiz'), Arr::only($request->all(), ['site_id', 'variants', 'consent_config', 'coupon_config', 'quiz']));
 
         return response()->json([
-            'html' => $preview->html($current->get(), $model, $attributes, max(0, min(9, $request->integer('variant')))),
+            'html' => $preview->html($current->get(), $model, $attributes, max(0, min(9, $request->integer('variant'))), self::page($request)),
             'reason' => null,
         ]);
     }
 
-    public function template(string $key, WidgetPreview $preview, CreateWidget $create, CurrentWorkspace $current): JsonResponse
+    public function template(Request $request, string $key, WidgetPreview $preview, CreateWidget $create, CurrentWorkspace $current): JsonResponse
     {
         Gate::authorize('ws.viewDashboards');
         $kind = WidgetTemplates::kind($key);
@@ -67,8 +70,14 @@ final class WidgetPreviewController
         $workspace = $current->get();
 
         return response()->json([
-            'html' => $preview->template($workspace, $kind, $key, $create->build($kind, WidgetTemplates::overrides($key, $workspace))),
+            'html' => $preview->template($workspace, $kind, $key, $create->build($kind, WidgetTemplates::overrides($key, $workspace)), self::page($request)),
             'reason' => null,
         ])->header('Cache-Control', 'private, max-age=300');
+    }
+
+    /** La página de ejemplo: la ficha de producto salvo que el panel pida la de servicios. */
+    private static function page(Request $request): string
+    {
+        return $request->input('page') === WidgetPreview::PAGE_SERVICE ? WidgetPreview::PAGE_SERVICE : WidgetPreview::PAGE_PRODUCT;
     }
 }

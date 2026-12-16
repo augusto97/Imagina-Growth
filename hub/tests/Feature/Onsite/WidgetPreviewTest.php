@@ -125,6 +125,22 @@ it('el formulario incrustado va en su espacio de la página y la bienvenida de r
     expect(urldecode($data['cookie']))->toContain('"referral_code":"'.WidgetPreview::SAMPLE_REFERRAL.'"');
 });
 
+it('sin tienda, el formulario se ve sobre la portada de un negocio de servicios y no sobre una ficha de producto (0.61.0)', function () {
+    $form = livePreviewWidget($this, 'embedded_form');
+    $html = $this->actingAs($this->owner)->postJson("{$this->base}/widgets/{$form['id']}/preview", ['page' => 'service'])->assertOk()->json('html');
+    expect($html)->toContain('Nuestros servicios')->toContain('Agenda tu valoración sin costo')->toContain('data-igr-slot="form"')
+        ->not->toContain('Agregar al carrito')->not->toContain('class="cart"')
+        ->and(livePreviewData($html)['page'])->toBe(['type' => 'other']);
+
+    // Sin `page` (o con uno que no existe) sigue la ficha de producto de siempre.
+    $store = $this->actingAs($this->owner)->postJson("{$this->base}/widgets/{$form['id']}/preview", ['page' => 'otra'])->assertOk()->json('html');
+    expect($store)->toContain('Agregar al carrito')->not->toContain('Nuestros servicios');
+
+    // La miniatura de la galería también.
+    $thumb = $this->actingAs($this->owner)->getJson("{$this->base}/templates/exit_coupon/preview?page=service")->assertOk()->json('html');
+    expect($thumb)->toContain('Nuestros servicios')->not->toContain('Agregar al carrito');
+});
+
 it('el botón de WhatsApp sin número se pinta con uno de ejemplo y aparece enseguida (0.59.0)', function () {
     $wa = livePreviewWidget($this, 'wa_widget');
     $variants = [['design' => ['appear' => 'time', 'appear_after' => 30] + $wa['variants'][0]['design'], 'content' => $wa['variants'][0]['content']]];

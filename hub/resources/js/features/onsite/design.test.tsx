@@ -147,10 +147,14 @@ describe('miniatura de la plantilla', () => {
         expect(shell).toHaveAttribute('inert');
     });
 
-    it('sin paquetes o en el chat de la web queda el ícono', async () => {
-        vi.spyOn(api, 'get').mockResolvedValue({ html: null, reason: 'not_available' });
-        const { container } = render(<TemplateThumb templateKey="web_chat" name="Chat" icon={Sparkles} />, { wrapper });
+    it('sin paquetes queda el ícono; el chat de la web se pinta aquí (0.61.0)', async () => {
+        const get = vi.spyOn(api, 'get').mockResolvedValue({ html: null, reason: 'not_available' });
+        const { container } = render(<TemplateThumb templateKey="contact_form" name="Contacto" icon={Sparkles} />, { wrapper });
         await waitFor(() => expect(container.querySelector('[data-thumb="icon"]')).not.toBeNull());
         expect(container.querySelector('iframe')).toBeNull();
+        get.mockClear();
+        const chat = render(<TemplateThumb templateKey="web_chat" name="Chat" icon={Sparkles} />, { wrapper });
+        expect(chat.container.querySelector('[data-thumb="chat"]')).not.toBeNull();
+        expect(get).not.toHaveBeenCalled();
     });
 });

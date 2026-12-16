@@ -176,7 +176,7 @@ export interface StoreColor {
 export interface BannersResponse {
     data: Banner[];
     segments: { id: string; name: string; members: number }[];
-    sites: { id: string; name: string }[];
+    sites: { id: string; name: string; url: string }[];
     variables: { private: string[]; public: string[] };
     store_color?: StoreColor | null;
 }

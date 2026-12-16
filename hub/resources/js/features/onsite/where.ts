@@ -29,3 +29,34 @@ export const BANNER_SHORTCODES = [
     { key: 'account', code: '[igr_banner]' },
     { key: 'top', code: '[igr_banner placement="top"]' },
 ] as const;
+
+/** Los tipos de página que solo existen en una tienda (WooCommerce): un negocio de servicios no los ve (0.61.0). */
+export const STORE_PAGE_TYPES: readonly string[] = ['product', 'category', 'cart', 'thankyou', 'account'];
+
+/**
+ * Los tipos de página que se ofrecen en «Dónde aparece»: sin tienda, sin los de la tienda (salvo uno que ya estuviera
+ * marcado, para poder desmarcarlo); los sugeridos al carrito nunca van en el carrito.
+ */
+export function pageTypesFor(types: readonly string[], kind: WidgetKind, store: boolean, selected: readonly string[] = []): string[] {
+    return types.filter((p) => (kind !== 'cart_suggest' || p !== 'cart') && (store || !STORE_PAGE_TYPES.includes(p) || selected.includes(p)));
+}
+
+/** Dónde se ve cada tipo en la página, para la miniatura de la lista (0.61.0). */
+export type WidgetShape = 'modal' | 'inline' | 'top' | 'bottom' | 'tab' | 'bubble' | 'drawer' | 'badge';
+
+export const KIND_SHAPE: Record<WidgetKind, WidgetShape> = {
+    popup: 'modal',
+    spin_wheel: 'modal',
+    quiz: 'modal',
+    referral_welcome: 'modal',
+    two_step: 'modal',
+    embedded_form: 'inline',
+    bar: 'top',
+    store_bar: 'top',
+    sticky_buy: 'bottom',
+    teaser: 'tab',
+    wa_widget: 'bubble',
+    web_chat: 'bubble',
+    cart_suggest: 'drawer',
+    popularity: 'badge',
+};

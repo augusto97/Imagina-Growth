@@ -699,7 +699,13 @@
             "unnamed": "Sin nombre",
             "attributionServices": "Envíos: personas que dejaron sus datos en este widget.",
             "days_one": "{{count}} día",
-            "days_other": "{{count}} días"
+            "days_other": "{{count}} días",
+            "empty": {
+                "title_one": "Nadie lo ha visto en el último día",
+                "title_other": "Nadie lo ha visto en los últimos {{count}} días",
+                "active": "Está activo, pero el sitio no ha enviado vistas. Revisa que el plugin esté conectado y que las reglas digan en qué páginas se muestra. Aquí verás las vistas, los envíos, la tasa y las variantes.",
+                "off": "No está activo, así que no se muestra en tu web. Actívalo cuando quieras empezar a recibir datos."
+            }
         },
         "descriptionServices": "Formularios de contacto, botón de WhatsApp y popups para que quien visita tu web te deje sus datos y te escriba.",
         "totals": {
@@ -714,7 +720,9 @@
             "revenueHelp": "Pedidos pagados de quienes dejaron sus datos en un widget en los 7 días anteriores.",
             "newContacts": "Contactos nuevos",
             "newContactsHelp": "Personas que no estaban en tu base y llegaron por un widget.",
-            "window": "Últimos 30 días"
+            "window": "Últimos 30 días",
+            "noViews": "Todavía nadie los ha visto en los últimos 30 días. Revisa que el plugin esté conectado y que las reglas de cada uno digan dónde se muestra: aquí verás las vistas, los datos capturados y la tasa.",
+            "noneActive": "Activa uno para empezar a recibir datos: aquí verás las vistas, los datos capturados y la tasa."
         },
         "gallery": {
             "title": "¿Qué quieres lograr?",
@@ -737,7 +745,10 @@
             "created": "Plantilla lista",
             "createdBody": "Revisa los textos en la vista previa y préndela cuando quieras.",
             "blank": "O empieza en blanco con un tipo de widget",
-            "thumbAria": "Así se ve «{{name}}» en tu tienda"
+            "thumbAria": "Así se ve «{{name}}» en tu tienda",
+            "chatGreeting": "¡Hola! ¿En qué te puedo ayudar?",
+            "chatInput": "Escribe tu mensaje…",
+            "thumbAriaWeb": "Así se ve «{{name}}» en tu web"
         },
         "templates": {
             "whatsapp_coupon": {
@@ -990,7 +1001,8 @@
             "block": {
                 "form": "También sirve el bloque «Formulario de Imagina Growth» del editor de WordPress o el widget de Elementor con el mismo nombre: pega ahí el ID {{id}}.",
                 "quiz": "También sirve el bloque «Quiz de Imagina Growth» del editor de WordPress o el widget de Elementor con el mismo nombre: pega ahí el ID {{id}}."
-            }
+            },
+            "titleWeb": "Dónde aparece en tu web"
         },
         "store": {
             "content": "Textos",
@@ -1202,6 +1214,17 @@
         },
         "pluginNotice": {
             "what": "Qué cambia"
+        },
+        "ideas": {
+            "title": "Más ideas para tu web",
+            "description": "Tipos que todavía no usas, listos para ajustar.",
+            "all": "Ver todas las plantillas",
+            "useNamed": "Usar la plantilla «{{name}}»"
+        },
+        "missing": {
+            "title": "No encontramos este popup o formulario",
+            "description": "Puede que lo hayan borrado o que el enlace esté incompleto. Búscalo en Popups y formularios.",
+            "back": "Volver a Popups y formularios"
         }
     }
 }

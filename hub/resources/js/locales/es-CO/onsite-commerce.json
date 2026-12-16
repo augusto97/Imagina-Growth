@@ -72,7 +72,9 @@
                 "updated": "Popularidad actualizada {{when}}",
                 "never": "Todavía no se ha calculado",
                 "rebuild": "Recalcular ahora",
-                "rebuildQueued": "Recalculando en segundo plano. Tarda unos minutos."
+                "rebuildQueued": "Recalculando en segundo plano. Tarda unos minutos.",
+                "neverHelp": "Todavía no calculamos qué se vende, qué está en tendencia ni qué se compra junto. Mientras tanto, los bloques muestran productos con stock. El cálculo corre solo cada noche, o ahora con «Recalcular ahora».",
+                "noSalesHelp": "No hay ventas en los últimos {{days}} días para saber qué recomendar. Mientras tanto, los bloques muestran productos con stock; con los primeros pedidos aparecen los más vendidos y los que se compran juntos."
             },
             "auto": {
                 "title": "En tu tienda, sin shortcodes",
@@ -254,11 +256,24 @@
                 }
             },
             "days_one": "{{count}} día",
-            "days_other": "{{count}} días"
+            "days_other": "{{count}} días",
+            "example": {
+                "badge": "Ejemplo",
+                "productLabel": "Ficha de un producto agotado con el aviso abierto, de ejemplo",
+                "product": "Producto agotado",
+                "price": "$89.900",
+                "out": "Agotado",
+                "field": "Tu correo o WhatsApp",
+                "submit": "Avisarme",
+                "consent": "Quiero recibir novedades y promociones por correo",
+                "arrives": "Cuando vuelve, le llega:",
+                "message": "¡Hola, Ana! Volvió el producto que esperabas. Cómpralo antes de que se agote otra vez: tienda.co/p/123",
+                "settingsHint": "Los avisos salen por WhatsApp, correo o SMS según el permiso de cada persona, dentro del horario legal. Ajusta los mensajes más abajo."
+            }
         },
         "banners": {
             "title": "Banners personalizados",
-            "description": "Un mensaje distinto arriba de tu tienda o en Mi cuenta según quién la visita.",
+            "description": "Un mensaje distinto arriba de tu tienda o en Mi cuenta según quién la visita: sus puntos, su carrito pendiente o una invitación a volver.",
             "new": "Nuevo banner",
             "edit": "Editar banner",
             "delete": "Eliminar banner",
@@ -316,7 +331,8 @@
                 "placement": "Dónde",
                 "style": "Estilo",
                 "priority": "Prioridad (menor gana)",
-                "status": "Estado"
+                "status": "Estado",
+                "minPointsAny": "Cualquiera"
             },
             "editNamed": "Editar «{{name}}»",
             "deleteNamed": "Eliminar «{{name}}»",
@@ -329,6 +345,110 @@
                     "account": "Banner de «Mi cuenta» en cualquier página",
                     "top": "Banner de arriba, si tu tema no lo muestra solo"
                 }
+            },
+            "create": "Crear banner",
+            "blank": "Empezar en blanco",
+            "editShort": "Editar",
+            "moreNamed": "Más acciones de «{{name}}»",
+            "pause": "Pausar",
+            "activate": "Activar",
+            "pausedToast": "Banner en pausa",
+            "activatedToast": "Banner activo",
+            "onlySession": "solo con sesión",
+            "noViews": "Sin vistas en 30 días",
+            "noViewsPaused": "En pausa: no se muestra",
+            "listHelp": "Si a una persona le aplican varios, ve el activo de menor prioridad. Las cifras son de los últimos 30 días.",
+            "ctaFallback": "Ver más",
+            "sample": {
+                "name": "Ana"
+            },
+            "gallery": {
+                "title": "Empieza con una idea",
+                "description": "Elige una y ajústala: el mensaje, a quién y el color. Así se ve en el celular de tus clientes.",
+                "use": "Usar esta idea",
+                "useNamed": "Usar la idea «{{name}}»",
+                "thumb": "Vista de la tienda con el banner «{{name}}»"
+            },
+            "starters": {
+                "points_top": {
+                    "name": "Tus puntos te esperan",
+                    "why": "A quien tiene 100 puntos o más, arriba de toda la tienda. Sin sesión invita a entrar.",
+                    "text": "{{nombre}}, tienes {{puntos}} puntos para usar en tu próxima compra.",
+                    "textPublic": "Inicia sesión y usa tus puntos en esta compra.",
+                    "cta": "Ver mis puntos"
+                },
+                "pending_cart": {
+                    "name": "Tu carrito te espera",
+                    "why": "A quien dejó productos sin pagar en los últimos 7 días. El botón le devuelve su carrito.",
+                    "text": "{{nombre}}, tus {{carrito_items}} productos siguen en el carrito.",
+                    "textPublic": "Tus {{carrito_items}} productos siguen en el carrito.",
+                    "cta": "Terminar mi compra"
+                },
+                "win_back": {
+                    "name": "Te extrañamos",
+                    "why": "A los clientes en riesgo de no volver, cuando entran con su cuenta.",
+                    "text": "{{nombre}}, te extrañamos: mira lo nuevo que llegó a la tienda.",
+                    "cta": "Ver novedades"
+                },
+                "account_rewards": {
+                    "name": "Puntos en Mi cuenta",
+                    "why": "En Mi cuenta, a quien tiene puntos por usar: el mejor momento para recordárselo.",
+                    "text": "Tienes {{puntos}} puntos: cámbialos por un descuento antes de pagar.",
+                    "cta": "Usar mis puntos"
+                }
+            },
+            "audienceShort": {
+                "points": "Con saldo de puntos",
+                "pending_cart": "Dejó productos sin pagar",
+                "at_risk": "Hace rato no compra",
+                "segment": "Un grupo que tú armas"
+            },
+            "scene": {
+                "nav": [
+                    "Inicio",
+                    "Tienda",
+                    "Ofertas",
+                    "Contacto"
+                ],
+                "accountNav": [
+                    "Escritorio",
+                    "Pedidos",
+                    "Recompensas",
+                    "Direcciones",
+                    "Salir"
+                ],
+                "shop": "Ver la tienda",
+                "news": "Novedades",
+                "account": "Mi cuenta",
+                "rewards": "Tus recompensas"
+            },
+            "editor": {
+                "ideas": "Empezar desde una idea",
+                "who": "Para quién",
+                "message": "Mensaje",
+                "look": "Dónde y cómo se ve",
+                "more": "Nombre y estado",
+                "insert": "Insertar un dato",
+                "ctaNoLink": "Sin enlace, tu tienda no muestra el botón.",
+                "cartLink": "Sin enlace, el botón le devuelve a la persona su carrito.",
+                "active": "Activo en tu tienda",
+                "preview": "Así se ve en tu tienda",
+                "previewOf": "Vista previa del banner «{{name}}» en tu tienda",
+                "as": "Ver como",
+                "device": "Vista previa en",
+                "desktop": "Escritorio",
+                "mobile": "Celular",
+                "hiddenPublic": "Sin sesión no se muestra: escribe un texto sin sesión",
+                "sampleSession": "Con datos de ejemplo: {{name}}, con {{points}} puntos y 2 productos en el carrito.",
+                "samplePublic": "Así lo ve quien no ha iniciado sesión: sin nombre ni puntos.",
+                "pausedTitle": "Está en pausa",
+                "pausedBody": "Se guarda sin mostrarse en tu tienda hasta que lo actives."
+            },
+            "problem": {
+                "name": "Ponle un nombre para encontrarlo después.",
+                "text": "Escribe el texto con sesión.",
+                "segment": "Elige el segmento.",
+                "public_leak": "Quita el nombre y los puntos del texto sin sesión."
             }
         },
         "results": {

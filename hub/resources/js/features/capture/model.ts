@@ -5,6 +5,7 @@ import type {
     LandingFaqItem,
     LandingField,
     LandingFieldType,
+    LandingPage,
     LandingPageDetail,
     LandingPagePatch,
     LandingTexts,
@@ -282,3 +283,21 @@ export function rebase(draft: LandingDraft, prev: LandingDraft, next: LandingDra
         site_id: pick(draft.site_id, prev.site_id, next.site_id),
     };
 }
+
+/**
+ * Lo que pinta la miniatura de una página de la lista (0.61.0): su diseño, su color (o el de la marca, o el azul de
+ * siempre), su etiqueta, su título y su botón. Las páginas de antes sin `look` se ven con el diseño clásico.
+ */
+export function pageLook(page: Pick<LandingPage, 'title' | 'look'>, brand: string | null | undefined) {
+    const look = page.look;
+    const color = [look?.color, brand].find((c): c is string => isHexColor(c ?? '')) ?? DEFAULT_ACCENT;
+    return {
+        template: look?.template ?? 'split',
+        color,
+        eyebrow: look?.eyebrow?.trim() || null,
+        title: page.title,
+        button: look?.button?.trim() || null,
+        image_src: look?.image_src ?? null,
+    } as const;
+}
+

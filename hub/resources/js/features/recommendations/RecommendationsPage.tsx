@@ -31,6 +31,7 @@ import {
 import { ProductCard } from './ProductCard';
 import { OnsiteResults } from './OnsiteResults';
 import { ProductPicker } from './ProductPicker';
+import { recoCoverage } from './reco';
 
 /** Recomendaciones (M16): bloques, vista previa con datos reales y reglas de «comprados juntos». */
 export function RecommendationsPage() {
@@ -86,12 +87,43 @@ function StatusStrip({ overview }: { overview: RecoOverview }) {
     const rebuild = useRebuildReco(workspace.id);
     const s = overview.stats;
     if (s === null) return null;
+    const coverage = recoCoverage(s);
     const items = [
         { label: t('onsiteCommerce.reco.stats.inStock'), value: t('onsiteCommerce.reco.stats.ofTotal', { n: s.in_stock, total: s.products }) },
         { label: t('onsiteCommerce.reco.stats.withSales', { days: overview.config.best_sellers_days }), value: String(s.with_sales_90d) },
         { label: t('onsiteCommerce.reco.stats.trending'), value: String(s.trending) },
         { label: t('onsiteCommerce.reco.stats.rules'), value: t('onsiteCommerce.reco.stats.rulesValue', { rules: s.rules, products: s.products_with_rules }) },
     ];
+    const rebuildButton = canManage ? (
+        <Button
+            variant="outline"
+            size="sm"
+            loading={rebuild.isPending}
+            onClick={() => rebuild.mutate(undefined, { onSuccess: () => toast.success(t('onsiteCommerce.reco.stats.rebuildQueued')) })}
+        >
+            <RefreshCw />
+            {t('onsiteCommerce.reco.stats.rebuild')}
+        </Button>
+    ) : null;
+
+    // Sin calcular o sin ventas (0.61.0): los productos con stock y una frase que explica los ceros, en lugar de tres ceros.
+    if (coverage !== 'ready') {
+        return (
+            <Card>
+                <CardContent className="igr:flex igr:flex-col igr:gap-4 igr:py-4 igr:md:flex-row igr:md:items-center">
+                    <dl className="igr:shrink-0 igr:md:w-44">
+                        <dt className="igr:text-xs igr:text-muted-foreground">{items[0]?.label}</dt>
+                        <dd className="igr:mt-0.5 igr:text-lg igr:font-semibold igr:tabular-nums">{items[0]?.value}</dd>
+                    </dl>
+                    <p className="igr:flex igr:flex-1 igr:items-start igr:gap-2 igr:text-support igr:text-muted-foreground igr:md:border-l igr:md:pl-4">
+                        <Sparkles className="igr:mt-0.5 igr:size-4 igr:shrink-0" aria-hidden />
+                        {t(`onsiteCommerce.reco.stats.${coverage}Help`, { days: overview.config.best_sellers_days })}
+                    </p>
+                    {rebuildButton ? <div className="igr:md:shrink-0">{rebuildButton}</div> : null}
+                </CardContent>
+            </Card>
+        );
+    }
 
     return (
         <Card>
@@ -110,20 +142,55 @@ function StatusStrip({ overview }: { overview: RecoOverview }) {
                             ? t('onsiteCommerce.reco.stats.updated', { when: formatRelative(s.stats_computed_at, workspace.locale) })
                             : t('onsiteCommerce.reco.stats.never')}
                     </p>
-                    {canManage ? (
-                        <Button
-                            variant="outline"
-                            size="sm"
-                            loading={rebuild.isPending}
-                            onClick={() => rebuild.mutate(undefined, { onSuccess: () => toast.success(t('onsiteCommerce.reco.stats.rebuildQueued')) })}
-                        >
-                            <RefreshCw />
-                            {t('onsiteCommerce.reco.stats.rebuild')}
-                        </Button>
-                    ) : null}
+                    {rebuildButton}
                 </div>
             </CardContent>
         </Card>
+    );
+}
+
+/**
+ * Dónde aparece cada bloque automático (0.61.0): la ficha con «Llévalos juntos» debajo de la foto, o el carrito con
+ * «Completa tu compra» al lado de los productos. Solo un dibujo de referencia (`aria-hidden`).
+ */
+function AutoGlyph({ where }: { where: 'product' | 'cart' }) {
+    return (
+        <span aria-hidden className="igr:relative igr:hidden igr:h-[60px] igr:w-[92px] igr:shrink-0 igr:overflow-hidden igr:rounded-md igr:border igr:bg-background igr:p-1.5 igr:sm:block">
+            <span className="igr:block igr:h-1 igr:rounded-full igr:bg-muted" />
+            {where === 'product' ? (
+                <span className="igr:mt-1 igr:grid igr:grid-cols-[1fr_1fr] igr:gap-1">
+                    <span className="igr:h-5 igr:rounded-sm igr:bg-muted" />
+                    <span className="igr:space-y-0.5">
+                        <span className="igr:block igr:h-1 igr:w-4/5 igr:rounded-full igr:bg-muted-foreground/30" />
+                        <span className="igr:block igr:h-1 igr:w-1/2 igr:rounded-full igr:bg-muted-foreground/30" />
+                        <span className="igr:block igr:h-1.5 igr:w-3/5 igr:rounded-sm igr:bg-muted-foreground/40" />
+                    </span>
+                    <span className="igr:col-span-2 igr:flex igr:items-center igr:gap-0.5 igr:rounded-sm igr:bg-primary/15 igr:p-0.5">
+                        <span className="igr:size-2.5 igr:rounded-[2px] igr:bg-primary/60" />
+                        <span className="igr:text-[7px] igr:leading-none igr:text-primary">+</span>
+                        <span className="igr:size-2.5 igr:rounded-[2px] igr:bg-primary/60" />
+                        <span className="igr:ml-auto igr:h-1.5 igr:w-5 igr:rounded-sm igr:bg-primary" />
+                    </span>
+                </span>
+            ) : (
+                <span className="igr:mt-1 igr:grid igr:grid-cols-[1.4fr_1fr] igr:gap-1">
+                    <span className="igr:space-y-1">
+                        <span className="igr:block igr:h-2.5 igr:rounded-sm igr:bg-muted" />
+                        <span className="igr:block igr:h-2.5 igr:rounded-sm igr:bg-muted" />
+                        <span className="igr:flex igr:gap-0.5 igr:rounded-sm igr:bg-primary/15 igr:p-0.5">
+                            <span className="igr:size-2.5 igr:rounded-[2px] igr:bg-primary/60" />
+                            <span className="igr:size-2.5 igr:rounded-[2px] igr:bg-primary/60" />
+                            <span className="igr:size-2.5 igr:rounded-[2px] igr:bg-primary/60" />
+                        </span>
+                    </span>
+                    <span className="igr:space-y-0.5 igr:rounded-sm igr:bg-muted igr:p-0.5">
+                        <span className="igr:block igr:h-1 igr:w-4/5 igr:rounded-full igr:bg-muted-foreground/30" />
+                        <span className="igr:block igr:h-1 igr:w-3/5 igr:rounded-full igr:bg-muted-foreground/30" />
+                        <span className="igr:mt-1 igr:block igr:h-1.5 igr:rounded-sm igr:bg-muted-foreground/40" />
+                    </span>
+                </span>
+            )}
+        </span>
     );
 }
 
@@ -151,25 +218,28 @@ export function AutoCard({ overview }: { overview: RecoOverview }) {
             </CardHeader>
             <CardContent className="igr:space-y-3 igr:pt-0">
                 {rows.map((row) => (
-                    <div key={row.key}>
-                        <Switch
-                            checked={auto[row.key]}
-                            disabled={!canManage || save.isPending}
-                            label={t(`onsiteCommerce.reco.auto.${row.key}`)}
-                            description={t(`onsiteCommerce.reco.auto.${row.key}Help`)}
-                            onCheckedChange={(on) =>
-                                save.mutate(
-                                    { auto: { [row.key]: on } },
-                                    {
-                                        onSuccess: () => toast.success(t('onsiteCommerce.reco.auto.saved')),
-                                        onError: (err) => toast.error(t('errors.title'), isApiError(err) ? err.message : undefined),
-                                    },
-                                )
-                            }
-                        />
-                        {auto[row.key] && !overview.settings.kinds[row.kind] ? (
-                            <p className="igr:mt-1 igr:ml-11 igr:text-xs igr:text-warning">{t('onsiteCommerce.reco.auto.kindOff')}</p>
-                        ) : null}
+                    <div key={row.key} className="igr:flex igr:items-start igr:gap-4">
+                        <AutoGlyph where={row.key} />
+                        <div className="igr:min-w-0 igr:flex-1">
+                            <Switch
+                                checked={auto[row.key]}
+                                disabled={!canManage || save.isPending}
+                                label={t(`onsiteCommerce.reco.auto.${row.key}`)}
+                                description={t(`onsiteCommerce.reco.auto.${row.key}Help`)}
+                                onCheckedChange={(on) =>
+                                    save.mutate(
+                                        { auto: { [row.key]: on } },
+                                        {
+                                            onSuccess: () => toast.success(t('onsiteCommerce.reco.auto.saved')),
+                                            onError: (err) => toast.error(t('errors.title'), isApiError(err) ? err.message : undefined),
+                                        },
+                                    )
+                                }
+                            />
+                            {auto[row.key] && !overview.settings.kinds[row.kind] ? (
+                                <p className="igr:mt-1 igr:ml-11 igr:text-xs igr:text-warning">{t('onsiteCommerce.reco.auto.kindOff')}</p>
+                            ) : null}
+                        </div>
                     </div>
                 ))}
                 {old.length > 0 ? (
@@ -203,7 +273,7 @@ function BlocksGrid({ overview }: { overview: RecoOverview }) {
             <p className="igr:mb-3 igr:text-[13px] igr:text-muted-foreground">{t('onsiteCommerce.reco.blocks.help')}</p>
             <div className="igr:grid igr:grid-cols-1 igr:gap-3 igr:md:grid-cols-2 igr:xl:grid-cols-3">
                 {overview.kinds.map((k) => (
-                    <Card key={k.kind} className={k.enabled ? '' : 'igr:opacity-70'}>
+                    <Card key={k.kind} className={k.enabled ? '' : 'igr:bg-muted/40'}>
                         <CardHeader className="igr:space-y-1 igr:pb-2">
                             <div className="igr:flex igr:items-start igr:justify-between igr:gap-2">
                                 <CardTitle>{t(`onsiteCommerce.kinds.${k.kind}.name`)}</CardTitle>
@@ -224,20 +294,21 @@ function BlocksGrid({ overview }: { overview: RecoOverview }) {
                                 {copied === k.shortcode ? <Check className="igr:size-3" /> : <Copy className="igr:size-3" />}
                             </button>
                             {canManage ? (
-                                <label className="igr:flex igr:shrink-0 igr:cursor-pointer igr:items-center igr:gap-1.5 igr:text-xs">
-                                    <input
-                                        type="checkbox"
+                                <span className="igr:flex igr:shrink-0 igr:items-center igr:gap-2 igr:text-xs igr:text-muted-foreground">
+                                    {k.enabled ? t('onsiteCommerce.reco.blocks.on') : t('onsiteCommerce.reco.blocks.off')}
+                                    <Switch
+                                        size="sm"
                                         checked={k.enabled}
                                         disabled={save.isPending}
-                                        onChange={(e) =>
+                                        aria-label={t(`onsiteCommerce.kinds.${k.kind}.name`)}
+                                        onCheckedChange={(on) =>
                                             save.mutate(
-                                                { kinds: { [k.kind]: e.target.checked } },
+                                                { kinds: { [k.kind]: on } },
                                                 { onError: (err) => toast.error(t('errors.title'), isApiError(err) ? err.message : undefined) },
                                             )
                                         }
                                     />
-                                    {k.enabled ? t('onsiteCommerce.reco.blocks.on') : t('onsiteCommerce.reco.blocks.off')}
-                                </label>
+                                </span>
                             ) : (
                                 <span className="igr:text-xs igr:text-muted-foreground">
                                     {k.enabled ? t('onsiteCommerce.reco.blocks.on') : t('onsiteCommerce.reco.blocks.off')}

@@ -432,21 +432,26 @@ function RecentLeads() {
                         <Skeleton key={i} className="igr:h-11" />
                     ))}
                 </CardContent>
-            ) : leads.data.data.length === 0 ? (
+            ) : leads.data.data.length === 0 && (platform !== 'all' || status !== '') ? (
                 <CardContent>
-                    <EmptyState size="compact" illustration="customers" title={t('capture.ads.leads.emptyTitle')} description={t('capture.ads.leads.emptyBody')} />
+                    <EmptyState size="compact" illustration="customers" title={t('capture.ads.leads.emptyFiltered')} description={t('capture.ads.leads.emptyFilteredBody')} />
                 </CardContent>
+            ) : leads.data.data.length === 0 ? (
+                // Sin leads todavía (0.61.0): cómo se verá uno, marcado «Ejemplo», en lugar de una tabla vacía.
+                <>
+                    <Table>
+                        <LeadsHead />
+                        <TBody>
+                            <LeadRow row={exampleLead(t)} example />
+                        </TBody>
+                    </Table>
+                    <p className="igr:border-t igr:px-6 igr:py-4 igr:text-support igr:text-muted-foreground">
+                        <span className="igr:font-medium igr:text-foreground">{t('capture.ads.leads.emptyTitle')}.</span> {t('capture.ads.leads.emptyBody')}
+                    </p>
+                </>
             ) : (
                 <Table>
-                    <THead>
-                        <TR>
-                            <TH>{t('capture.ads.leads.when')}</TH>
-                            <TH>{t('capture.ads.leads.who')}</TH>
-                            <TH>{t('capture.ads.leads.from')}</TH>
-                            <TH>{t('capture.ads.leads.consent')}</TH>
-                            <TH>{t('capture.ads.leads.state')}</TH>
-                        </TR>
-                    </THead>
+                    <LeadsHead />
                     <TBody>
                         {leads.data.data.map((row) => (
                             <LeadRow key={row.id} row={row} />
@@ -458,7 +463,43 @@ function RecentLeads() {
     );
 }
 
-function LeadRow({ row }: { row: LeadAdLeadRow }) {
+function LeadsHead() {
+    const { t } = useTranslation();
+    return (
+        <THead>
+            <TR>
+                <TH>{t('capture.ads.leads.when')}</TH>
+                <TH>{t('capture.ads.leads.who')}</TH>
+                <TH>{t('capture.ads.leads.from')}</TH>
+                <TH>{t('capture.ads.leads.consent')}</TH>
+                <TH>{t('capture.ads.leads.state')}</TH>
+            </TR>
+        </THead>
+    );
+}
+
+/** Un lead de ejemplo (sin datos de nadie): así se ve uno de Meta cuando llega bien, con su campaña y su permiso. */
+function exampleLead(t: ReturnType<typeof useTranslation>['t']): LeadAdLeadRow {
+    return {
+        id: 'example',
+        platform: 'meta',
+        status: 'processed',
+        is_test: false,
+        error: null,
+        form_id: null,
+        form_name: t('capture.ads.leads.example.form'),
+        campaign: { id: null, name: t('capture.ads.leads.example.campaign') },
+        adset: { id: null, name: null },
+        ad: { id: null, name: t('capture.ads.leads.example.ad') },
+        consents: ['whatsapp'],
+        lead_id: null,
+        contact: { id: 'example', name: t('capture.ads.leads.example.name'), email: null, phone: null },
+        received_at: new Date(Date.now() - 5 * 60_000).toISOString(),
+        processed_at: null,
+    };
+}
+
+function LeadRow({ row, example = false }: { row: LeadAdLeadRow; example?: boolean }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const canManage = useCan('manageServices');
@@ -468,10 +509,17 @@ function LeadRow({ row }: { row: LeadAdLeadRow }) {
     const campaign = [row.campaign.name, row.ad.name].filter((v): v is string => v !== null && v !== '').join(' · ');
     const tone = row.status === 'processed' ? 'success' : row.status === 'failed' ? 'destructive' : row.status === 'test' ? 'info' : 'secondary';
     return (
-        <TR>
-            <TD className="igr:whitespace-nowrap igr:text-muted-foreground igr:tabular-nums">{formatDateTime(row.received_at, workspace.locale, workspace.timezone)}</TD>
+        <TR className={example ? 'igr:bg-muted/30' : undefined}>
+            <TD className="igr:whitespace-nowrap igr:text-muted-foreground igr:tabular-nums">
+                {example ? t('capture.ads.leads.example.when') : formatDateTime(row.received_at, workspace.locale, workspace.timezone)}
+            </TD>
             <TD className="igr:min-w-40">
                 {who ? <span className="igr:font-medium">{who}</span> : <span className="igr:text-muted-foreground">{row.is_test ? t('capture.ads.leads.testPerson') : '—'}</span>}
+                {example ? (
+                    <Badge variant="outline" className="igr:ml-2">
+                        {t('capture.ads.leads.example.badge')}
+                    </Badge>
+                ) : null}
                 {row.lead_id && canSeeLeads ? (
                     <Link to={`/w/${workspace.id}/leads?lead=${row.lead_id}`} className="igr:ml-2 igr:text-caption igr:font-medium igr:text-primary igr:hover:underline">
                         {t('capture.ads.leads.openLead')}

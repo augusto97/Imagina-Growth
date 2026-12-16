@@ -5,6 +5,7 @@ import { linesToList } from '../model';
 import type { RulesSummary } from '../rules';
 import { CITIES, citiesFromText, hasFrequency, isConversion, onProductPage } from '../store';
 import type { OnsiteOptions, Targeting, TriggerType, WidgetKind } from '../types';
+import { pageTypesFor } from '../where';
 import { Check, Field, MultiCheck, Section } from './fields';
 
 const COUNTRIES = ['CO', 'MX', 'VE', 'EC', 'PE', 'CL', 'AR', 'PA', 'CR', 'GT', 'DO', 'US', 'ES'];
@@ -37,7 +38,7 @@ export function TargetingEditor({
     // popularidad van siempre en la ficha del producto y sin límite de veces; los sugeridos nunca salen en el carrito.
     const conversion = isConversion(kind);
     const productOnly = onProductPage(kind);
-    const pageTypes = (options?.page_types ?? []).filter((p) => kind !== 'cart_suggest' || p !== 'cart');
+    const pageTypes = pageTypesFor(options?.page_types ?? [], kind, store, targeting.page_types);
 
     return (
         <div className="igr:space-y-5">

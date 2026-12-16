@@ -78,6 +78,9 @@ it('crea la página con valores por defecto, la edita, la publica y la despublic
     $list = $this->actingAs($this->owner)->getJson("{$this->api}/capture/pages")->assertOk();
     expect($list->json('data'))->toHaveCount(2)->and(collect($list->json('data'))->sum('stats.views'))->toBe(1)
         ->and($list->json('data.0.stats'))->toHaveKeys(['views', 'submissions', 'qr_views']);
+    // La lista trae lo que pinta la miniatura de cada página (0.61.0).
+    $look = collect($list->json('data'))->firstWhere('id', $id)['look'];
+    expect($look)->toMatchArray(['template' => 'split', 'color' => '#0E7490', 'button' => 'Quiero mi valoración'])->toHaveKeys(['eyebrow', 'image_src']);
     $audit = DB::table('audit_logs')->where('workspace_id', $this->ws->id)->where('action', 'like', 'landing_page.%')->pluck('action')->all();
     expect($audit)->toContain('landing_page.created')->toContain('landing_page.published')->toContain('landing_page.unpublished');
 });

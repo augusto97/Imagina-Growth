@@ -83,12 +83,14 @@ const row: WatchRow = {
 
 let calls: { url: string; method: string; body: unknown }[] = [];
 let current: WatchSettings = settings();
+let none = false;
 
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
 
 beforeEach(() => {
     calls = [];
     current = settings();
+    none = false;
     document.cookie = 'XSRF-TOKEN=prueba';
     vi.stubGlobal(
         'fetch',
@@ -97,7 +99,10 @@ beforeEach(() => {
             const method = init?.method ?? 'GET';
             const body: unknown = typeof init?.body === 'string' ? JSON.parse(init.body) : null;
             calls.push({ url, method, body });
-            if (url.includes('/watches/summary')) return Promise.resolve(json(summary(current)));
+            if (url.includes('/watches/summary')) {
+                const base = summary(current);
+                return Promise.resolve(json(none ? { ...base, totals: { ...base.totals, active: 0, active_back_in_stock: 0 } } : base));
+            }
             if (url.includes('/watches/settings')) return Promise.resolve(json({ settings: current }));
             const page: Paged<WatchRow> = { data: [row], page: 1, per_page: 25, total: 1 };
             return Promise.resolve(json(page));
@@ -199,5 +204,23 @@ describe('«Avísame» por el navegador', () => {
         expect(within(section).getByLabelText('Título')).toBeDisabled();
         expect(within(section).queryByRole('button', { name: 'Guardar cambios' })).not.toBeInTheDocument();
         expect(screen.getByRole('checkbox', { name: 'Navegador' })).toBeDisabled();
+    });
+});
+
+describe('Sin avisos todavía (0.61.0)', () => {
+    it('muestra el ejemplo de la tienda y del mensaje en lugar de cuatro indicadores en cero', async () => {
+        none = true;
+        show();
+        expect(await screen.findByText('Ejemplo')).toBeTruthy();
+        const product = screen.getByRole('figure', { name: 'Ficha de un producto agotado con el aviso abierto, de ejemplo' });
+        expect(within(product).getByText('Avisarme')).toBeTruthy();
+        expect(screen.getByText('Cuando vuelve, le llega:')).toBeTruthy();
+        expect(screen.queryByText('Esperando aviso')).toBeNull();
+    });
+
+    it('con avisos muestra los indicadores', async () => {
+        show();
+        expect(await screen.findByText('Esperando aviso')).toBeTruthy();
+        expect(screen.queryByText('Cuando vuelve, le llega:')).toBeNull();
     });
 });

@@ -49,3 +49,10 @@ it('la lista de banners da el color del estilo «marca» para la vista previa', 
     storeThemeTestColor($this->ws, ['color' => '#FACC15']);
     expect($this->actingAs($this->owner)->getJson($api)->assertOk()->json('store_color'))->toBe(['accent' => '#FACC15', 'accent_text' => '#111827']);
 });
+
+it('la lista de banners da la dirección de cada sitio para llenar el enlace del botón (0.61.0)', function () {
+    $api = '/api/w/'.$this->ws->publicId().'/onsite-commerce/banners';
+    $sites = $this->actingAs($this->owner)->getJson($api)->assertOk()->json('sites');
+    expect($sites)->toHaveCount(1)
+        ->and($sites[0])->toBe(['id' => $this->site->publicId(), 'name' => $this->site->name, 'url' => $this->site->url]);
+});
