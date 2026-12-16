@@ -1,6 +1,7 @@
 import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input, Select, Textarea } from '@/components/ui/input';
@@ -13,7 +14,7 @@ import { cn } from '@/lib/cn';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
 import { useLeadSettings, usePipelines, useSaveLeadSettings, useSellers, useTeam } from './api';
-import { parseList, pipelineErrors, stageKey } from './logic';
+import { parseList, pipelineErrors, scoreExample, stageKey, temperatureTone } from './logic';
 import { type AlertRules, CHAT_LEADS_MODES, type ChatLeadsMode, type LeadSettings, type Pipeline, type ScoringRules, type Stage } from './types';
 
 /** Ajustes de leads (M18): puntaje, avisos, asignación, vendedores y pipelines. */
@@ -72,8 +73,9 @@ function RulesForm({ s }: { s: LeadSettings }) {
                     <CardTitle>{t('leads.settings.scoreTitle')}</CardTitle>
                     <CardDescription>{t('leads.settings.scoreHelp')}</CardDescription>
                 </CardHeader>
-                <CardContent className="igr:space-y-4">
-                    <div className="igr:grid igr:gap-3 igr:sm:grid-cols-2 igr:lg:grid-cols-4">
+                <CardContent className="igr:grid igr:items-start igr:gap-5 igr:xl:grid-cols-[minmax(0,1fr)_300px]">
+                    <div className="igr:min-w-0 igr:space-y-4">
+                    <div className="igr:grid igr:gap-3 igr:sm:grid-cols-2 igr:2xl:grid-cols-4">
                         {s.signals.map((signal) => (
                             <div key={signal} className="igr:space-y-1">
                                 <Label htmlFor={`pts-${signal}`}>{t(`leads.settings.signals.${signal}`)}</Label>
@@ -123,6 +125,8 @@ function RulesForm({ s }: { s: LeadSettings }) {
                             <span className="igr:block igr:text-xs igr:text-muted-foreground">{s.ai_available ? t('leads.settings.aiBriefHelp') : t('leads.settings.aiUnavailable')}</span>
                         </span>
                     </label>
+                    </div>
+                    <ScorePreview points={scoring.points} thresholds={scoring.thresholds} />
                 </CardContent>
             </Card>
 
@@ -508,5 +512,52 @@ function PipelineEditor({ pipeline, onDone }: { pipeline: Pipeline | null; onDon
                 ) : null}
             </div>
         </form>
+    );
+}
+
+/**
+ * «Así se calcula» (0.61.0): un lead de ejemplo con los puntos y umbrales que se están editando, para ver el efecto
+ * antes de guardar (marcado «Ejemplo»: no es una persona real).
+ */
+function ScorePreview({ points, thresholds }: { points: Record<string, number>; thresholds: { warm: number; hot: number } }) {
+    const { t } = useTranslation();
+    const example = scoreExample(points, thresholds);
+    const width = (n: number) => `${Math.max(0, Math.min(100, n))}%`;
+    return (
+        <aside className="igr:space-y-3 igr:rounded-xl igr:border igr:bg-muted/30 igr:p-4 igr:xl:sticky igr:xl:top-4" aria-label={t('leads.settings.preview.title')}>
+            <div className="igr:flex igr:items-center igr:justify-between igr:gap-2">
+                <p className="igr:text-support igr:font-semibold">{t('leads.settings.preview.title')}</p>
+                <Badge variant="outline">{t('leads.settings.preview.example')}</Badge>
+            </div>
+            <p className="igr:text-caption igr:text-muted-foreground">{t('leads.settings.preview.help')}</p>
+            <ul className="igr:space-y-1.5 igr:text-support">
+                {example.lines.map((line) => (
+                    <li key={line.signal} className="igr:flex igr:items-baseline igr:justify-between igr:gap-3">
+                        <span className="igr:min-w-0 igr:text-muted-foreground">{t(`leads.settings.signals.${line.signal}`)}</span>
+                        <span className="igr:shrink-0 igr:font-medium igr:tabular-nums">+{line.points}</span>
+                    </li>
+                ))}
+                {example.lines.length === 0 ? <li className="igr:text-muted-foreground">{t('leads.settings.preview.none')}</li> : null}
+            </ul>
+            <div className="igr:border-t igr:pt-3">
+                <div className="igr:flex igr:items-center igr:justify-between igr:gap-2">
+                    <span className="igr:text-support igr:font-medium">{t('leads.settings.preview.total')}</span>
+                    <span className="igr:flex igr:items-center igr:gap-2">
+                        <span className="igr:text-section igr:font-semibold igr:tabular-nums">{example.total}</span>
+                        <Badge variant={temperatureTone(example.temperature)}>{t(`leads.temperature.${example.temperature}`)}</Badge>
+                    </span>
+                </div>
+                {/* La escala de 0 a 100 con los dos umbrales marcados. */}
+                <div className="igr:relative igr:mt-3 igr:h-2 igr:rounded-full igr:bg-muted" aria-hidden>
+                    <div className="igr:absolute igr:inset-y-0 igr:left-0 igr:rounded-full igr:bg-primary" style={{ width: width(example.total) }} />
+                    <span className="igr:absolute igr:-top-1 igr:h-4 igr:w-px igr:bg-warning" style={{ left: width(thresholds.warm) }} />
+                    <span className="igr:absolute igr:-top-1 igr:h-4 igr:w-px igr:bg-destructive" style={{ left: width(thresholds.hot) }} />
+                </div>
+                <p className="igr:mt-2 igr:flex igr:justify-between igr:text-caption igr:text-muted-foreground igr:tabular-nums">
+                    <span>{t('leads.settings.preview.warmFrom', { n: thresholds.warm })}</span>
+                    <span>{t('leads.settings.preview.hotFrom', { n: thresholds.hot })}</span>
+                </p>
+            </div>
+        </aside>
     );
 }

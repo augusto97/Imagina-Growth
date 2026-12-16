@@ -24,6 +24,18 @@
         "allCauses": "Todas",
         "emptyTitle": "No se quedó ninguna venta en los chats",
         "emptyHelp_one": "En el último día, todos los que escribieron con intención de compra compraron o siguen conversando.",
-        "emptyHelp_other": "En los últimos {{count}} días, todos los que escribieron con intención de compra compraron o siguen conversando."
+        "emptyHelp_other": "En los últimos {{count}} días, todos los que escribieron con intención de compra compraron o siguen conversando.",
+        "breakdown": {
+            "title": "Por qué se quedaron",
+            "total_one": "{{count}} chat · {{value}}",
+            "total_other": "{{count}} chats · {{value}}",
+            "line_one": "{{chats}} chat · {{value}}",
+            "line_other": "{{chats}} chats · {{value}}"
+        },
+        "example": {
+            "name": "Marcela Ríos",
+            "facts": "Preguntó el precio y si había disponibilidad · nadie le respondió en 26 horas",
+            "message": "Hola Marcela, perdona la demora en responderte. Lo que preguntaste sigue disponible. ¿Quieres que te lo separe?"
+        }
     }
 }

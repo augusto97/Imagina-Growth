@@ -2,16 +2,18 @@ import { HandCoins, MessagesSquare, Undo2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 import { Callout } from '@/components/ui/callout';
+import { Card } from '@/components/ui/card';
 import { Chip, ChipGroup } from '@/components/ui/chip';
 import { LockedState } from '@/components/ui/locked-state';
 import { ErrorState, PageHeader } from '@/components/ui/misc';
 import { SegmentedControl } from '@/components/ui/segmented';
 import { StatCard, StatGrid } from '@/components/ui/stat-card';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
-import { formatMoney, formatNumber } from '@/lib/format';
+import { cn } from '@/lib/cn';
+import { formatMoney, formatNumber, formatPercent } from '@/lib/format';
 import { OneByOneList } from '@/features/segments/OneByOneList';
 import { useLostSales } from './api';
-import { LOST_RANGES, causeChips, estimateShare, hasRecoveries, lostSource, parseCause, parseDays, type LostCause, type LostDays } from './logic';
+import { LOST_RANGES, causeBreakdown, causeChips, estimateShare, hasRecoveries, lostSource, parseCause, parseDays, type LostCause, type LostDays } from './logic';
 
 /**
  * «Ventas que se quedaron en los chats» (0.50.0, modulos.md M11): `ventas-sin-cerrar?dias=&causa=`. Cuántos chats con
@@ -107,7 +109,11 @@ export function LostSalesPage() {
                 </StatGrid>
             )}
 
-            <Callout tone="info">{t('lostSales.howItWorks', { hours: data?.quiet_hours ?? 24 })}</Callout>
+            {data && data.chats > 0 ? (
+                <CauseBreakdown items={causeBreakdown(data.by_cause)} chats={data.chats} value={money(data.value)} money={money} note={t('lostSales.howItWorks', { hours: data.quiet_hours })} />
+            ) : (
+                <Callout tone="info">{t('lostSales.howItWorks', { hours: data?.quiet_hours ?? 24 })}</Callout>
+            )}
 
             {chips.length > 0 ? (
                 <ChipGroup label={t('lostSales.causeFilter')} scroll>
@@ -122,7 +128,83 @@ export function LostSalesPage() {
                 </ChipGroup>
             ) : null}
 
-            <OneByOneList key={lostSource(days, cause)} source={lostSource(days, cause)} emptyTitle={t('lostSales.emptyTitle')} emptyHelp={t('lostSales.emptyHelp', { count: days })} />
+            <OneByOneList
+                key={lostSource(days, cause)}
+                source={lostSource(days, cause)}
+                emptyTitle={t('lostSales.emptyTitle')}
+                emptyHelp={t('lostSales.emptyHelp', { count: days })}
+                emptyExample={
+                    cause === null
+                        ? {
+                              name: t('lostSales.example.name'),
+                              facts: t('lostSales.example.facts'),
+                              badge: t('segments.oneByOne.lost.causes.no_reply'),
+                              message: t('lostSales.example.message'),
+                          }
+                        : undefined
+                }
+            />
         </div>
+    );
+}
+
+/** El color de cada causa en «Por qué se quedaron». */
+const CAUSE_COLOR: Record<LostCause, string> = {
+    no_reply: 'igr:bg-rose-500',
+    unpaid_order: 'igr:bg-amber-500',
+    cart_sent: 'igr:bg-violet-500',
+    slow_reply: 'igr:bg-sky-500',
+    complaint: 'igr:bg-orange-500',
+    went_quiet: 'igr:bg-slate-400',
+};
+
+/**
+ * «Por qué se quedaron» (0.61.0): una barra con la parte del valor de cada causa y, debajo, cada causa con sus chats y
+ * su valor. Así se ve de un vistazo qué arreglar primero (no responder, cobros sin pagar…).
+ */
+function CauseBreakdown({
+    items,
+    chats,
+    value,
+    money,
+    note,
+}: {
+    items: ReturnType<typeof causeBreakdown>;
+    chats: number;
+    value: string;
+    money: (v: string) => string;
+    note: string;
+}) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    return (
+        <Card className="igr:p-5">
+            <div className="igr:flex igr:flex-wrap igr:items-baseline igr:justify-between igr:gap-x-4 igr:gap-y-1">
+                <h2 className="igr:text-section igr:font-semibold">{t('lostSales.breakdown.title')}</h2>
+                <p className="igr:text-support igr:text-muted-foreground igr:tabular-nums">{t('lostSales.breakdown.total', { count: chats, value })}</p>
+            </div>
+            <div aria-hidden className="igr:mt-3 igr:flex igr:h-2.5 igr:gap-0.5 igr:overflow-hidden igr:rounded-full igr:bg-muted">
+                {items.map((c) =>
+                    c.share > 0 ? <span key={c.cause} className={cn('igr:h-full igr:min-w-1', CAUSE_COLOR[c.cause])} style={{ width: `${String(c.share * 100)}%` }} /> : null,
+                )}
+            </div>
+            <ul className="igr:mt-4 igr:grid igr:gap-x-6 igr:gap-y-3 igr:sm:grid-cols-2 igr:lg:grid-cols-3">
+                {items.map((c) => (
+                    <li key={c.cause} className="igr:flex igr:min-w-0 igr:items-start igr:gap-2.5">
+                        <span aria-hidden className={cn('igr:mt-1.5 igr:size-2 igr:shrink-0 igr:rounded-full', CAUSE_COLOR[c.cause])} />
+                        <div className="igr:min-w-0">
+                            <p className="igr:flex igr:items-baseline igr:gap-2 igr:text-body igr:font-medium">
+                                <span className="igr:truncate">{t(`segments.oneByOne.lost.causes.${c.cause}`)}</span>
+                                <span className="igr:text-support igr:text-muted-foreground igr:tabular-nums">{formatPercent(c.share, workspace.locale)}</span>
+                            </p>
+                            <p className="igr:text-support igr:text-muted-foreground igr:tabular-nums">
+                                {t('lostSales.breakdown.line', { count: c.chats, chats: formatNumber(c.chats, workspace.locale), value: money(c.value) })}
+                            </p>
+                        </div>
+                    </li>
+                ))}
+            </ul>
+            <p className="igr:mt-4 igr:border-t igr:pt-3 igr:text-caption igr:text-muted-foreground">{note}</p>
+        </Card>
     );
 }

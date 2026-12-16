@@ -21,6 +21,9 @@ final class LeadFacts
             'paid_meta' => 'anuncios de Meta',
             'paid_tiktok' => 'anuncios de TikTok',
             'paid_other' => 'anuncios',
+            // Canales de datos anteriores a la agrupación por red (0.61.0: el tablero los mostraba en crudo).
+            'paid_social' => 'anuncios en redes',
+            'paid_search' => 'anuncios en buscadores',
             'ctwa' => 'un anuncio de clic a WhatsApp',
             'organic_search' => 'búsqueda en Google',
             'organic_social' => 'redes sociales',

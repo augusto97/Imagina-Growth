@@ -60,3 +60,32 @@ export function timeOf(iso: string, locale: string, timeZone?: string): string {
     const date = new Date(iso);
     return Number.isNaN(date.getTime()) ? '—' : new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit', timeZone }).format(date);
 }
+
+/** Filas por grupo en la lista compacta del plan del día (escritorio ancho, 0.61.0) antes de «Ver más». */
+export const PLAN_PAGE = 8;
+
+/** El ítem abierto en el panel del plan del día: el elegido si sigue en la lista; si no, el primero (o ninguno). */
+export function pickKey(items: readonly { key: string }[], selected: string | null): string | null {
+    if (selected !== null && items.some((i) => i.key === selected)) {
+        return selected;
+    }
+    return items[0]?.key ?? null;
+}
+
+/**
+ * Al resolver un ítem (enviado, hecho o pospuesto) el panel pasa solo al siguiente: el de abajo o, si era el último, el
+ * de arriba. null si no queda ninguno.
+ */
+export function nextKey(items: readonly { key: string }[], current: string): string | null {
+    const index = items.findIndex((i) => i.key === current);
+    if (index === -1) {
+        return items[0]?.key ?? null;
+    }
+    return items[index + 1]?.key ?? items[index - 1]?.key ?? null;
+}
+
+/** El anterior y el siguiente de la lista (para moverse con los botones o con las flechas). */
+export function neighbors(items: readonly { key: string }[], current: string | null): { prev: string | null; next: string | null; position: number } {
+    const index = current === null ? -1 : items.findIndex((i) => i.key === current);
+    return { prev: index > 0 ? (items[index - 1]?.key ?? null) : null, next: index >= 0 ? (items[index + 1]?.key ?? null) : null, position: index + 1 };
+}

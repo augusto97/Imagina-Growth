@@ -22,6 +22,11 @@
             },
             "consent": {
                 "description": "Es obligatorio declararlo (Ley Federal de Protección de Datos Personales en Posesión de los Particulares). Sin consentimiento solo podrán recibir mensajes transaccionales."
+            },
+            "sample": {
+                "r1": "Laura;Gómez;55 1234 5678;laura@correo.mx",
+                "r2": "Andrés;Rojas;81 9876 5432;",
+                "r3": "Marcela;Ríos;;marcela@correo.mx"
             }
         },
         "filtersPanel": {

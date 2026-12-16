@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, Check, FileSpreadsheet, ShieldAlert, ShieldCheck, Upload } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, Download, FileSpreadsheet, ShieldAlert, ShieldCheck, Smartphone, Upload } from 'lucide-react';
 import type { TFunction } from 'i18next';
 import { useId, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -7,6 +7,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
+import { IconTile } from '@/components/ui/icon-tile';
 import { Input, Select, Textarea } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { EmptyState, ErrorState, FieldError, PageHeader } from '@/components/ui/misc';
@@ -29,7 +30,7 @@ import {
 } from '../api';
 import { errorMessage } from '../errors';
 import { CONSENT_CHANNELS } from '../labels';
-import { type ConsentDraft, STANDARD_FIELDS, consentPayload, consentProblems, customKey, initialMapping, isCustom, mappingProblems, perRowConsentFields } from './mapping';
+import { type ConsentDraft, STANDARD_FIELDS, consentPayload, consentProblems, customKey, initialMapping, isCustom, mappingProblems, perRowConsentFields, toCsv } from './mapping';
 import { ImportStatusBadge } from './StatusBadge';
 
 /** CSV, Excel y contactos del celular (0.33.0, K15): el hub convierte los dos últimos a CSV. */
@@ -292,61 +293,126 @@ function UploadStep({ onFile, loading, error }: { onFile: (file: File) => void; 
     const { t } = useTranslation();
     const input = useRef<HTMLInputElement | null>(null);
     const [over, setOver] = useState(false);
+    const tips = [t('contacts.import.upload.tip1'), t('contacts.import.upload.tip2'), t('contacts.import.upload.tip3')];
 
     return (
-        <Card>
-            <CardContent className="igr:p-4">
-                <div
-                    onDragOver={(e) => {
-                        e.preventDefault();
-                        setOver(true);
-                    }}
-                    onDragLeave={() => setOver(false)}
-                    onDrop={(e) => {
-                        e.preventDefault();
-                        setOver(false);
-                        const dropped = e.dataTransfer.files[0];
-                        if (dropped) {
-                            onFile(dropped);
-                        }
-                    }}
-                    className={cn(
-                        'igr:flex igr:flex-col igr:items-center igr:rounded-lg igr:border igr:border-dashed igr:px-6 igr:py-12 igr:text-center igr:transition-colors',
-                        over && 'igr:border-primary igr:bg-primary/5',
-                    )}
-                >
-                    <div className="igr:mb-3 igr:flex igr:size-10 igr:items-center igr:justify-center igr:rounded-full igr:bg-muted">
-                        <FileSpreadsheet className="igr:size-5 igr:text-muted-foreground" />
-                    </div>
-                    <p className="igr:text-sm igr:font-medium">{t('contacts.import.upload.title')}</p>
-                    <p className="igr:mt-1 igr:max-w-md igr:text-[13px] igr:text-muted-foreground">{t('contacts.import.upload.help')}</p>
-                    <input
-                        ref={input}
-                        type="file"
-                        accept={FILE_ACCEPT}
-                        className="igr:sr-only"
-                        aria-label={t('contacts.import.upload.choose')}
-                        onChange={(e) => {
-                            const picked = e.target.files?.[0];
-                            if (picked) {
-                                onFile(picked);
-                            }
-                            e.target.value = '';
+        <div className="igr:grid igr:items-start igr:gap-4 igr:lg:grid-cols-[minmax(0,1fr)_380px]">
+            <Card>
+                <CardContent className="igr:p-4">
+                    <div
+                        onDragOver={(e) => {
+                            e.preventDefault();
+                            setOver(true);
                         }}
-                    />
-                    <Button className="igr:mt-4" loading={loading} onClick={() => input.current?.click()}>
-                        <Upload />
-                        {t('contacts.import.upload.choose')}
-                    </Button>
-                    <FieldError message={error ?? undefined} />
-                </div>
-                <ul className="igr:mt-4 igr:grid igr:gap-2 igr:text-xs igr:text-muted-foreground igr:sm:grid-cols-3">
-                    <li>{t('contacts.import.upload.tip1')}</li>
-                    <li>{t('contacts.import.upload.tip2')}</li>
-                    <li>{t('contacts.import.upload.tip3')}</li>
-                </ul>
-                <p className="igr:mt-2 igr:text-xs igr:text-muted-foreground">{t('contacts.import.upload.fromPhoneHelp')}</p>
-            </CardContent>
+                        onDragLeave={() => setOver(false)}
+                        onDrop={(e) => {
+                            e.preventDefault();
+                            setOver(false);
+                            const dropped = e.dataTransfer.files[0];
+                            if (dropped) {
+                                onFile(dropped);
+                            }
+                        }}
+                        className={cn(
+                            'igr:flex igr:flex-col igr:items-center igr:rounded-lg igr:border igr:border-dashed igr:bg-muted/30 igr:px-6 igr:py-14 igr:text-center igr:transition-colors',
+                            over && 'igr:border-primary igr:bg-primary/5',
+                        )}
+                    >
+                        <IconTile icon={FileSpreadsheet} tone="emerald" size="lg" className="igr:mb-3" />
+                        <p className="igr:text-section igr:font-semibold">{t('contacts.import.upload.title')}</p>
+                        <p className="igr:mt-1 igr:max-w-md igr:text-support igr:text-muted-foreground">{t('contacts.import.upload.help')}</p>
+                        <input
+                            ref={input}
+                            type="file"
+                            accept={FILE_ACCEPT}
+                            className="igr:sr-only"
+                            aria-label={t('contacts.import.upload.choose')}
+                            onChange={(e) => {
+                                const picked = e.target.files?.[0];
+                                if (picked) {
+                                    onFile(picked);
+                                }
+                                e.target.value = '';
+                            }}
+                        />
+                        <Button className="igr:mt-5" loading={loading} onClick={() => input.current?.click()}>
+                            <Upload />
+                            {t('contacts.import.upload.choose')}
+                        </Button>
+                        <FieldError message={error ?? undefined} />
+                    </div>
+                    <ul className="igr:mt-4 igr:grid igr:gap-2.5 igr:text-support igr:text-muted-foreground igr:sm:grid-cols-3">
+                        {tips.map((tip) => (
+                            <li key={tip} className="igr:flex igr:gap-2">
+                                <Check aria-hidden className="igr:mt-0.5 igr:size-3.5 igr:shrink-0 igr:text-success" />
+                                <span>{tip}</span>
+                            </li>
+                        ))}
+                    </ul>
+                </CardContent>
+            </Card>
+            <SampleFile />
+        </div>
+    );
+}
+
+/**
+ * «Así debe verse tu archivo» (0.61.0): una tabla de ejemplo con las columnas que el hub reconoce solas, la plantilla para
+ * descargar y cómo sacar los contactos del celular.
+ */
+function SampleFile() {
+    const { t } = useTranslation();
+    const headers = t('contacts.import.sample.headers').split(';');
+    const rows = [t('contacts.import.sample.r1'), t('contacts.import.sample.r2'), t('contacts.import.sample.r3')].map((r) => r.split(';'));
+    const download = () => {
+        const url = URL.createObjectURL(new Blob([toCsv([headers, ...rows])], { type: 'text/csv;charset=utf-8' }));
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = t('contacts.import.sample.filename');
+        a.click();
+        URL.revokeObjectURL(url);
+    };
+
+    return (
+        <Card className="igr:p-4">
+            <div className="igr:flex igr:items-center igr:justify-between igr:gap-2">
+                <h2 className="igr:text-body igr:font-semibold">{t('contacts.import.sample.title')}</h2>
+                <Badge variant="outline">{t('contacts.import.sample.badge')}</Badge>
+            </div>
+            <p className="igr:mt-1 igr:text-support igr:text-muted-foreground">{t('contacts.import.sample.help')}</p>
+            <div className="igr:mt-3 igr:overflow-x-auto igr:rounded-lg igr:border">
+                <table className="igr:w-full igr:text-left igr:text-caption">
+                    <caption className="igr:sr-only">{t('contacts.import.sample.caption')}</caption>
+                    <thead className="igr:bg-muted/60">
+                        <tr>
+                            {headers.map((h) => (
+                                <th key={h} scope="col" className="igr:px-2 igr:py-1.5 igr:font-semibold igr:whitespace-nowrap">
+                                    {h}
+                                </th>
+                            ))}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {rows.map((row, i) => (
+                            <tr key={i} className="igr:border-t">
+                                {row.map((cell, j) => (
+                                    <td key={j} className="igr:px-2 igr:py-1.5 igr:whitespace-nowrap igr:text-muted-foreground">
+                                        {cell}
+                                    </td>
+                                ))}
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            </div>
+            <Button variant="outline" size="sm" className="igr:mt-3 igr:w-full" onClick={download}>
+                <Download />
+                {t('contacts.import.sample.download')}
+            </Button>
+            <div className="igr:mt-4 igr:flex igr:gap-2.5 igr:border-t igr:pt-3">
+                <Smartphone aria-hidden className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-muted-foreground" />
+                <p className="igr:text-caption igr:text-muted-foreground">{t('contacts.import.upload.fromPhoneHelp')}</p>
+            </div>
         </Card>
     );
 }

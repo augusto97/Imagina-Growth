@@ -48,8 +48,8 @@ export function QualificationTab() {
     const { sets, can_manage: canManage } = index.data;
 
     return (
-        <div className="igr:space-y-4">
-            <Card>
+        <div className="igr:grid igr:items-start igr:gap-5 igr:xl:grid-cols-[minmax(0,1fr)_340px]">
+            <Card className="igr:min-w-0">
                 <CardHeader>
                     <CardTitle>{t('qualification.title')}</CardTitle>
                     <CardDescription>{t('qualification.description')}</CardDescription>
@@ -102,7 +102,59 @@ export function QualificationTab() {
                     ) : null}
                 </CardContent>
             </Card>
+            <QualificationExample />
         </div>
+    );
+}
+
+/**
+ * «Así lo hace el agente» (0.61.0): una conversación de ejemplo, como la ve el cliente en WhatsApp, y cómo quedan sus
+ * respuestas en la ficha del lead. Marcada «Ejemplo»: no son datos reales.
+ */
+function QualificationExample() {
+    const { t } = useTranslation();
+    const turns: { who: 'agent' | 'client'; key: string }[] = [
+        { who: 'client', key: 'c1' },
+        { who: 'agent', key: 'a1' },
+        { who: 'client', key: 'c2' },
+        { who: 'agent', key: 'a2' },
+        { who: 'client', key: 'c3' },
+    ];
+    return (
+        <aside className="igr:space-y-3 igr:xl:sticky igr:xl:top-4" aria-label={t('qualification.example.title')}>
+            <Card className="igr:overflow-hidden">
+                <div className="igr:flex igr:items-center igr:justify-between igr:gap-2 igr:border-b igr:px-4 igr:py-3">
+                    <p className="igr:text-support igr:font-semibold">{t('qualification.example.title')}</p>
+                    <Badge variant="outline">{t('qualification.example.badge')}</Badge>
+                </div>
+                <div className="igr:space-y-2 igr:bg-muted/40 igr:px-3 igr:py-4">
+                    {turns.map((turn) => (
+                        <p
+                            key={turn.key}
+                            className={
+                                turn.who === 'client'
+                                    ? 'igr:w-fit igr:max-w-[85%] igr:rounded-2xl igr:rounded-tl-sm igr:bg-card igr:px-3 igr:py-2 igr:text-support igr:shadow-xs'
+                                    : 'igr:ml-auto igr:w-fit igr:max-w-[85%] igr:rounded-2xl igr:rounded-tr-sm igr:bg-brand-soft igr:px-3 igr:py-2 igr:text-support igr:text-brand-soft-foreground'
+                            }
+                        >
+                            {t(`qualification.example.${turn.key}`)}
+                        </p>
+                    ))}
+                </div>
+                <div className="igr:space-y-2 igr:border-t igr:px-4 igr:py-3">
+                    <p className="igr:text-caption igr:font-medium igr:text-muted-foreground">{t('qualification.example.saved')}</p>
+                    <dl className="igr:space-y-1.5 igr:text-support">
+                        {(['q1', 'q2'] as const).map((q) => (
+                            <div key={q} className="igr:flex igr:items-baseline igr:justify-between igr:gap-3">
+                                <dt className="igr:text-muted-foreground">{t(`qualification.example.${q}`)}</dt>
+                                <dd className="igr:text-right igr:font-medium">{t(`qualification.example.${q}Answer`)}</dd>
+                            </div>
+                        ))}
+                    </dl>
+                    <p className="igr:text-caption igr:text-muted-foreground">{t('qualification.example.after')}</p>
+                </div>
+            </Card>
+        </aside>
     );
 }
 

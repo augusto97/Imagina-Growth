@@ -188,6 +188,8 @@
 
 **Estabilización (0.59.0):** la lista de Personas cabe sin cortar columnas de 1280 a 1920 px (la ciudad desde 1536 px, el último mensaje en una línea, la próxima cita sin el año y una raya cuando no hay proceso abierto); la cabecera deja «Nueva persona» y pasa «Importar contactos» y «Marcar números» a «Más acciones». En el perfil de servicios, los cuatro indicadores (valor ganado, citas cumplidas, no asistió y cotizaciones) van en una franja. En el perfil de un posible cliente, «Destacados» ya no repite la etapa, el valor ni el interés que dice «Su proceso» (en el chat se siguen viendo).
 
+**Rediseño (0.61.0, «Clientes y ventas»):** en Personas, «Columnas» elige qué columnas ver (grupo, compras, total comprado, última compra, lead, temperatura, valor, próxima cita, último mensaje, última actividad, por dónde puede recibir, etiquetas, ciudad, según el negocio); se guarda en el navegador de cada persona y nunca queda vacía. En el perfil, la actividad pasa a la columna principal y el origen («Cómo llegó») al panel de al lado. Importar contactos muestra al lado cómo debe verse el archivo (marcado «Ejemplo») y descarga una plantilla CSV con las columnas que el hub reconoce solas.
+
 ---
 
 ## M04 — Segmentación · Fase 1
@@ -296,6 +298,8 @@ una vez y, si sigue mal, responde 422 con el motivo. Si nada se puede armar, 422
 cupo) la caja no aparece y el constructor funciona igual.
 
 **Estabilización (0.59.0):** el detalle de un grupo recién creado vuelve a pedir sus personas cuando termina el cálculo (antes decía «Nadie cumple todavía» con el conteo ya arriba). En «Escribirles uno por uno», si la persona tiene teléfono o correo pero el negocio no tiene WhatsApp ni correo conectados, la fila lo dice (motivo `no_account`) y el envío responde 422 con «conéctalos en Conexiones», en vez de pedir una plantilla o decir que la persona no tiene canal. La cabecera de Grupos deja «Crear grupo» y pasa la biblioteca y «Lista fija desde un archivo» a «Más acciones».
+
+**Rediseño (0.61.0, «Clientes y ventas»):** Grupos de clientes es una tabla con buscador, filtro por familia y, desde 1440 px, un panel con el grupo elegido (cuántos son, por dónde se les puede escribir, cuánto han comprado y quiénes están). Sin grupos propios salen «Ideas para empezar» según el negocio (compraron una vez, 90 días sin comprar, preguntaron y no compraron, aceptan WhatsApp, leads calientes, escribieron y no son lead, cumpleaños) con cuántos entrarían hoy; «Crear este grupo» abre el constructor con las condiciones puestas para revisarlas. El detalle lleva la gráfica del tamaño en los últimos 30 días (desde el segundo día) y un grupo que no existe dice «No encontramos este grupo». **Arreglo:** los grupos ya no se quedan en «Calculando…»: si el primer cálculo no corrió (la demo se sembraba sin trabajador), la lista y el detalle lo vuelven a pedir, la pantalla se actualiza sola mientras calcula y la demo nace con sus grupos calculados.
 
 ---
 
@@ -1048,6 +1052,9 @@ cupo) la caja no aparece y el constructor funciona igual.
   número del pedido con el correo o el teléfono para consultarlo y responde como máximo 60 veces por hora en cada
   conversación (lo demás espera a una persona). Desde la 0.32.0 (C9) la bandeja y el agente le mandan **fotos y PDF**
   que el visitante ve dentro del chat (plugin 0.1.11; con uno anterior, como enlace en el mensaje).
+
+**Rediseño (0.61.0, «Clientes y ventas»):** sin tableros, Tableros ofrece cuatro plantillas (Ventas, Cotizaciones, Citas y Soporte, en el orden que conviene al negocio) que abren el editor ya armado para revisarlo antes de crearlo; «Crear mi primer tablero» sigue armándolo desde cero. Ventas que se quedaron suma «Por qué se quedaron»: la parte del valor de cada causa en una barra y cada causa con sus chats y su valor; sin ventas que se quedaron, la lista muestra cómo se verá una persona (marcada «Ejemplo»).
+
 ---
 
 ## M12 — Captación en el sitio · Fase 3
@@ -1451,6 +1458,8 @@ Especificación completa en `docs/inteligencia.md`.
 - **Página del cotizador en el hub** (`QuotePageController`, `resources/views/quotes`): `/p/{clave}/cotizar/{qc_…}` para compartir por enlace o QR sin WordPress (la clave es la del sitio del cotizador o la de la agenda: sitio o espacio de trabajo). Vive en el dominio propio verificado de las páginas públicas (el de la agenda, M22) o en el del hub, con la marca del negocio y la de la agencia en el pie; noindex, `no-store` y CSP con el nonce del único script. Con JavaScript, una pregunta por paso como el widget; sin él, todas en un formulario normal. Sin sesión ni CSRF: campo trampa y límites por IP con hash (60 vistas y 10 envíos por minuto). El envío usa la misma acción que el widget (`SubmitQuote`: cálculo, contacto con sus casillas, cotización, lead `quote` con origen `quote_page` y las UTM del enlace, `quote.requested` y `quote.sent`) y redirige al resultado con un enlace firmado (`/r/{qt_…}/{firma}`, HMAC con la llave de la app, 30 días): el rango, lo que incluye, la nota, «Hablar por WhatsApp» con la referencia y «Cotizar de nuevo». El panel muestra el enlace, el QR (SVG para imprimir y PNG, con `utm_source=qr`; `GET quotes/calculators/{id}/qr`) y lo comparte por WhatsApp. En borrador o en pausa, o sin el módulo `quotes`, la página dice que no está disponible.
 
 **Estabilización (0.59.0):** en Leads, la búsqueda, «Filtros» (vendedor, temperatura, fuente y servicio en una hoja, también en el escritorio) y, en la lista, la etapa, el estado y el orden van en una sola fila; en el celular la etapa, el estado y el orden entran a la misma hoja y la lista se vuelve renglones (nombre, etapa, servicio, valor y temperatura). El cajón del lead junta «No continuó» y «No es un lead» en «Más acciones». «Escribirles uno por uno» de una etapa trae el selector de etapa en la cabecera (las etapas abiertas de cada embudo) cuando el enlace no la trae. En «Hoy», si el negocio no tiene WhatsApp ni correo conectados (motivo `no_account` de `LeadReach`), la tarjeta ofrece «Conectar WhatsApp o correo», que lleva a Conexiones. La demo de servicios usa los canales `paid_meta` y `paid_google` (antes `paid_social` y `paid_search`, que salían como clave en Indicadores).
+
+**Rediseño (0.61.0, «Clientes y ventas»):** Hoy es un plan del día en el escritorio (desde 1280 px): la lista agrupada por tipo a la izquierda y la persona elegida con su mensaje a la derecha, con «1 de 16», anterior y siguiente (también ↑/↓ o j/k); al enviar, posponer o marcar hecho pasa a la siguiente. Hoy en tu tienda muestra cuántos hay en cada lista y, si está vacía, cómo se verá una persona («Ejemplo»). En Leads, el tablero abre con el resumen (en proceso y su valor, quietos, ganados y su valor, perdidos); la lista lleva avatar, etapa con su color, temperatura con el puntaje, fuente con su canal y vendedor; Ajustes muestra cómo se calcula el puntaje con un lead de ejemplo y Calificación, una conversación de ejemplo y lo que queda en la ficha. «Escribirles uno por uno» sin etapa elegida muestra las etapas con cuántos y cuánto valen. **Arreglo:** los canales viejos `paid_social` y `paid_search` ya no se ven en crudo («Anuncios en redes», «Anuncios en buscadores»), tampoco en los textos que arma el hub (`LeadFacts`).
 
 ---
 

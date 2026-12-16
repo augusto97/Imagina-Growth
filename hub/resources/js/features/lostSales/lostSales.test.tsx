@@ -11,7 +11,7 @@ import segmentTexts from '@/locales/es-CO/segments.json';
 import type { OneByOneItem, OneByOneResponse } from '@/features/segments/oneByOne';
 import type { LostSalesSummary } from './api';
 import { LostSalesPage } from './LostSalesPage';
-import { DEFAULT_DAYS, LOST_CAUSES, causeChips, estimateShare, hasRecoveries, lostSource, parseCause, parseDays } from './logic';
+import { DEFAULT_DAYS, LOST_CAUSES, causeBreakdown, causeChips, estimateShare, hasRecoveries, lostSource, parseCause, parseDays } from './logic';
 
 /*
  * «Ventas que se quedaron en los chats» (0.50.0, modulos.md M11): la lógica de la URL y de la fuente de la lista, los
@@ -43,6 +43,24 @@ describe('lógica', () => {
             { cause: 'cart_sent', chats: 1, value: '120000.00' },
         ]);
         expect(chips.map((c) => c.cause)).toEqual(['no_reply', 'cart_sent', 'went_quiet']);
+    });
+
+    it('reparte el valor entre las causas (o los chats si nada tiene valor) y suma 1', () => {
+        const items = causeBreakdown([
+            { cause: 'no_reply', chats: 2, value: '50000.00' },
+            { cause: 'cart_sent', chats: 1, value: '150000.00' },
+            { cause: 'complaint', chats: 0, value: '0.00' },
+        ]);
+        expect(items.map((c) => [c.cause, c.share])).toEqual([
+            ['no_reply', 0.25],
+            ['cart_sent', 0.75],
+        ]);
+        const noValue = causeBreakdown([
+            { cause: 'went_quiet', chats: 3, value: '0.00' },
+            { cause: 'slow_reply', chats: 1, value: '0.00' },
+        ]);
+        expect(noValue.map((c) => c.share)).toEqual([0.75, 0.25]);
+        expect(causeBreakdown([])).toEqual([]);
     });
 
     it('dice si el valor es estimado y si ya hay recuperaciones', () => {
@@ -170,11 +188,26 @@ describe('pantalla', () => {
         expect(get).toHaveBeenCalledWith('/api/w/ws_1/inbox/lost-sales?days=30', expect.anything());
         expect(get).toHaveBeenCalledWith(expect.stringContaining('/one-by-one?source=lost_sales%3A30&page=1'), expect.anything());
 
+        // «Por qué se quedaron» con la parte de cada causa (0.61.0).
+        expect(screen.getByRole('heading', { name: 'Por qué se quedaron' })).toBeTruthy();
+
         const lines = await screen.findAllByTestId('lost-line');
         expect(lines[0]?.textContent).toContain('No pagó el pedido');
         expect(lines[0]?.textContent).toContain('pedido 1042 con enlace de pago');
         expect(lines[1]?.textContent).toContain('Le respondimos tarde');
         expect(lines[1]?.textContent).toContain('(pedido promedio)');
+    });
+
+    it('sin ventas que se quedaron enseña cómo se verá una persona, marcada «Ejemplo»', async () => {
+        vi.spyOn(api, 'get').mockImplementation((path: string) =>
+            Promise.resolve(path.includes('/inbox/lost-sales') ? { data: { ...summary, chats: 0, value: '0.00', estimated: 0, by_cause: [] } } : { ...list, items: [], total: 0 }),
+        );
+        renderPage();
+
+        expect(await screen.findByText('No se quedó ninguna venta en los chats')).toBeTruthy();
+        expect(screen.getByText('Marcela Ríos')).toBeTruthy();
+        expect(screen.getByText('Ejemplo')).toBeTruthy();
+        expect(screen.queryByRole('heading', { name: 'Por qué se quedaron' })).toBeNull();
     });
 
     it('filtra por causa y cambia el periodo en la URL', async () => {

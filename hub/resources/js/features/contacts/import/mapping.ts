@@ -126,3 +126,12 @@ export function consentPayload(draft: ConsentDraft): ImportConsent | null {
 export function perRowConsentFields(mapping: Readonly<Record<string, ImportField>>): ImportField[] {
     return Object.values(mapping).filter((f) => f === 'consent_email' || f === 'consent_whatsapp' || f === 'consent_sms');
 }
+
+/**
+ * La plantilla para descargar (0.61.0): un CSV con BOM (Excel abre bien las tildes; `CsvReader` lo quita), separado por
+ * comas y con comillas solo donde hacen falta.
+ */
+export function toCsv(rows: readonly (readonly string[])[]): string {
+    const cell = (value: string) => (/[",\r\n]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value);
+    return `\uFEFF${rows.map((row) => row.map(cell).join(',')).join('\r\n')}\r\n`;
+}

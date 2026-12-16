@@ -19,6 +19,11 @@
             },
             "consent": {
                 "description": "Es obligatorio declararlo. Sin consentimiento solo podrán recibir mensajes transaccionales."
+            },
+            "sample": {
+                "r1": "Laura;Gómez;0412 123 4567;laura@correo.com",
+                "r2": "Andrés;Rojas;0414 987 6543;",
+                "r3": "Marcela;Ríos;;marcela@correo.com"
             }
         },
         "filtersPanel": {

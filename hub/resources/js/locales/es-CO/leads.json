@@ -62,7 +62,11 @@
             "manual": "Manual",
             "affiliates": "Afiliados",
             "ai_assistants": "Asistentes de IA",
-            "unknown": "Sin fuente"
+            "unknown": "Sin fuente",
+            "paid_social": "Anuncios en redes",
+            "paid_search": "Anuncios en buscadores",
+            "booking_page": "Página de reservas",
+            "sms": "SMS"
         },
         "filters": {
             "label": "Filtros de leads",
@@ -107,7 +111,15 @@
             "emptyStep3": "Muévelos de etapa hasta ganarlos; «Hoy» te dice a quién escribir.",
             "closeZones": "Suelta aquí para cerrar el lead",
             "dropWon": "Soltar para marcar como «{{stage}}»",
-            "dropLost": "Soltar para marcar como «{{stage}}»"
+            "dropLost": "Soltar para marcar como «{{stage}}»",
+            "summary": {
+                "label": "Resumen del embudo",
+                "open": "En proceso",
+                "stale": "Quietos",
+                "staleHint": "más días de lo normal en su etapa",
+                "won": "Ganados",
+                "lost": "Perdidos"
+            }
         },
         "move": {
             "done": "Lead movido a «{{stage}}»",
@@ -393,7 +405,16 @@
             "digest": "Resumen matutino a cada vendedor",
             "digestHelp": "De lunes a sábado a las 7:00, cuántos clientes esperan respuesta, calientes sin contactar, tareas y leads quietos, con el enlace a «Hoy». Por WhatsApp con la plantilla de avisos al equipo, o por correo. Sin datos de los clientes.",
             "aiBrief": "Llenar la ficha con IA desde el chat",
-            "aiBriefHelp": "Mientras el cliente escribe por la bandeja, la IA anota qué necesita, cuánto, dónde, para cuándo, su presupuesto y qué tan interesado está. Solo guarda lo que el cliente dijo, con la frase de origen."
+            "aiBriefHelp": "Mientras el cliente escribe por la bandeja, la IA anota qué necesita, cuánto, dónde, para cuándo, su presupuesto y qué tan interesado está. Solo guarda lo que el cliente dijo, con la frase de origen.",
+            "preview": {
+                "title": "Así se calcula el puntaje",
+                "example": "Ejemplo",
+                "help": "Un lead que visitó tus precios, dejó el formulario, te escribió y es de tu zona, con los puntos que tienes arriba. Cambia los números y mira el efecto antes de guardar.",
+                "none": "Con estas señales en 0, el ejemplo no suma puntos.",
+                "total": "Puntaje",
+                "warmFrom": "Tibio desde {{n}}",
+                "hotFrom": "Caliente desde {{n}}"
+            }
         },
         "profile": {
             "title": "Su proceso",
@@ -604,7 +625,11 @@
             "stage": "Etapa",
             "pickStage": "Elige la etapa…",
             "emptyTitle": "Nadie en esta etapa por ahora",
-            "emptyHelp": "Cuando haya leads abiertos aquí, aparecen para escribirles uno por uno."
+            "emptyHelp": "Cuando haya leads abiertos aquí, aparecen para escribirles uno por uno.",
+            "pickTitle": "Elige la etapa",
+            "pickHelp": "Verás a cada persona de esa etapa con lo último que escribió y un mensaje sugerido, para escribirle de a una.",
+            "people_one": "persona",
+            "people_other": "personas"
         },
         "team": {
             "period": "Periodo",

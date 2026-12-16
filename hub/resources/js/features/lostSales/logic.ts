@@ -45,3 +45,17 @@ export function estimateShare(chats: number, estimated: number): 'all' | 'some' 
     if (estimated <= 0 || chats <= 0) return 'none';
     return estimated >= chats ? 'all' : 'some';
 }
+
+/**
+ * El reparto de «Por qué se quedaron» (0.61.0): cada causa con su parte del valor (o de los chats, si nada tiene valor),
+ * en el orden de los chips. `share` va de 0 a 1 y entre todas suman 1.
+ */
+export function causeBreakdown(byCause: readonly { cause: LostCause; chats: number; value: string }[]): { cause: LostCause; chats: number; value: string; share: number }[] {
+    const items = causeChips(byCause);
+    const totalValue = items.reduce((sum, c) => sum + Math.max(0, Number(c.value) || 0), 0);
+    const totalChats = items.reduce((sum, c) => sum + c.chats, 0);
+    return items.map((c) => ({
+        ...c,
+        share: totalValue > 0 ? Math.max(0, Number(c.value) || 0) / totalValue : totalChats > 0 ? c.chats / totalChats : 0,
+    }));
+}

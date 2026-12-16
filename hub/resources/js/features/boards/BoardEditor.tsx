@@ -21,6 +21,7 @@ import type { BoardColor, BoardDraft, BoardLimits, BoardSummary } from './types'
  */
 export function BoardEditor({
     board,
+    initial,
     limits = DEFAULT_LIMITS,
     onClose,
     onSaved,
@@ -28,6 +29,8 @@ export function BoardEditor({
 }: {
     /** null = tablero nuevo. */
     board: BoardSummary | null;
+    /** Un tablero nuevo que llega armado (de una plantilla); sin esto, las columnas sugeridas. */
+    initial?: BoardDraft;
     limits?: BoardLimits;
     onClose: () => void;
     onSaved: (id: string) => void;
@@ -38,7 +41,7 @@ export function BoardEditor({
     const save = useSaveBoard(workspace.id);
     const remove = useDeleteBoard(workspace.id);
     const [draft, setDraft] = useState<BoardDraft>(() =>
-        board ? draftFrom(board) : newDraft([t('boards.editor.suggested.first'), t('boards.editor.suggested.second'), t('boards.editor.suggested.third')]),
+        board ? draftFrom(board) : (initial ?? newDraft([t('boards.editor.suggested.first'), t('boards.editor.suggested.second'), t('boards.editor.suggested.third')])),
     );
     const [tried, setTried] = useState(false);
     const [confirmDelete, setConfirmDelete] = useState(false);

@@ -13,39 +13,28 @@ import { Skeleton } from '@/components/ui/skeleton';
 /** La gráfica mensual (Recharts) llega en su propio chunk; mientras, un esqueleto de su alto (docs/rendimiento.md §7.1, 3). */
 const MonthlyChart = lazy(async () => ({ default: (await import('./MonthlyChart')).MonthlyChart }));
 
-export function SummaryTab({ profile, servicesOnly = false, services }: { profile: ContactProfile; servicesOnly?: boolean; services?: ContactServices | undefined }) {
+/**
+ * El resumen del perfil. En el escritorio (0.61.0) la actividad va aquí, en el centro y al final (a lo HubSpot), y «De
+ * dónde llegó» pasa a la columna de la derecha (`activity` presente); en el celular y la tableta, como antes.
+ */
+export function SummaryTab({
+    profile,
+    servicesOnly = false,
+    services,
+    activity,
+}: {
+    profile: ContactProfile;
+    servicesOnly?: boolean;
+    services?: ContactServices | undefined;
+    activity?: ReactNode;
+}) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
-    const can = useContactAbilities();
-    const survey = useHdyhauSurvey(workspace.id, can.viewDashboards && profile.hdyhau !== null);
     const s = profile.stats;
     const locale = workspace.locale;
     const avgDays = s.avg_days_between_orders === null ? null : Number(s.avg_days_between_orders);
     const couponRatio = s.coupon_orders_ratio === null ? null : Number(s.coupon_orders_ratio);
-    const origin = (
-        <Card>
-            <CardHeader>
-                <CardTitle>{t('contacts.profile.origin.title')}</CardTitle>
-            </CardHeader>
-            <CardContent>
-                <DescriptionList
-                    items={[
-                        { label: t('contacts.profile.origin.first'), value: <TouchValue touch={profile.first_source} /> },
-                        ...(servicesOnly ? [] : [{ label: t('contacts.profile.origin.firstOrder'), value: <TouchValue touch={profile.first_order_source} /> }]),
-                        {
-                            label: t('contacts.profile.origin.hdyhau'),
-                            value: answerLabel(survey.data, profile.hdyhau) ?? <span className="igr:text-muted-foreground">{t('contacts.profile.origin.noAnswer')}</span>,
-                        },
-                        { label: t('contacts.profile.origin.firstSeen'), value: formatDate(profile.first_seen_at, locale, workspace.timezone) },
-                        { label: t('contacts.profile.origin.lastSeen'), value: profile.last_seen_at ? formatRelative(profile.last_seen_at, locale) : '—' },
-                        ...(profile.merged_count > 0
-                            ? [{ label: t('contacts.profile.origin.merged'), value: t('contacts.profile.origin.mergedCount', { count: profile.merged_count }) }]
-                            : []),
-                    ]}
-                />
-            </CardContent>
-        </Card>
-    );
+    const origin = activity ?? <OriginCard profile={profile} servicesOnly={servicesOnly} />;
 
     if (servicesOnly) {
         const totals = services?.totals;
@@ -117,5 +106,38 @@ function TouchValue({ touch }: { touch: Touch | null }) {
             {detail && <span className="igr:text-muted-foreground"> · {detail}</span>}
             {touch.at && <span className="igr:text-muted-foreground"> · {formatDate(touch.at, workspace.locale, workspace.timezone)}</span>}
         </span>
+    );
+}
+
+/** «De dónde llegó»: la primera visita, el origen de la primera compra, la encuesta y cuándo lo vimos. */
+export function OriginCard({ profile, servicesOnly = false }: { profile: ContactProfile; servicesOnly?: boolean }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const can = useContactAbilities();
+    const survey = useHdyhauSurvey(workspace.id, can.viewDashboards && profile.hdyhau !== null);
+    const locale = workspace.locale;
+    return (
+        <Card>
+            <CardHeader>
+                <CardTitle>{t('contacts.profile.origin.title')}</CardTitle>
+            </CardHeader>
+            <CardContent>
+                <DescriptionList
+                    items={[
+                        { label: t('contacts.profile.origin.first'), value: <TouchValue touch={profile.first_source} /> },
+                        ...(servicesOnly ? [] : [{ label: t('contacts.profile.origin.firstOrder'), value: <TouchValue touch={profile.first_order_source} /> }]),
+                        {
+                            label: t('contacts.profile.origin.hdyhau'),
+                            value: answerLabel(survey.data, profile.hdyhau) ?? <span className="igr:text-muted-foreground">{t('contacts.profile.origin.noAnswer')}</span>,
+                        },
+                        { label: t('contacts.profile.origin.firstSeen'), value: formatDate(profile.first_seen_at, locale, workspace.timezone) },
+                        { label: t('contacts.profile.origin.lastSeen'), value: profile.last_seen_at ? formatRelative(profile.last_seen_at, locale) : '—' },
+                        ...(profile.merged_count > 0
+                            ? [{ label: t('contacts.profile.origin.merged'), value: t('contacts.profile.origin.mergedCount', { count: profile.merged_count }) }]
+                            : []),
+                    ]}
+                />
+            </CardContent>
+        </Card>
     );
 }

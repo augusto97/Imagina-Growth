@@ -1,5 +1,5 @@
-import { AlarmClock, CalendarCheck, CalendarClock, CalendarX, Check, ChevronDown, ExternalLink, Flame, ListTodo, MessageCircle, MessageCircleReply, Phone, Plug, Send, Snail, Sparkles } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { AlarmClock, CalendarCheck, CalendarClock, CalendarX, Check, ChevronDown, ChevronLeft, ChevronRight, ExternalLink, Flame, ListTodo, MessageCircle, MessageCircleReply, Phone, Plug, Send, Snail, Sparkles } from 'lucide-react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { Avatar } from '@/components/ui/avatar';
@@ -12,6 +12,7 @@ import { IconTile, type IconTone } from '@/components/ui/icon-tile';
 import { Select, Textarea } from '@/components/ui/input';
 import { EmptyState, ErrorState, PageHeader } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
+import { useMedia, XL_QUERY } from '@/hooks/useMedia';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { formatDate, formatDateTime, formatNumber } from '@/lib/format';
@@ -22,7 +23,7 @@ import { temperatureTone } from '@/features/leads/logic';
 import { LastMessage } from './LastMessage';
 import { PaceCard } from './PaceCard';
 import { useDoneToday, useSendToday, useSnoozeToday, useSuggestion, useToday } from './api';
-import { AUTO_SUGGEST, GROUP_PAGE, canSend, chatLink, groupByKind, hoursSince, kindLabelKey, telLink, timeOf, totalItems } from './logic';
+import { AUTO_SUGGEST, GROUP_PAGE, PLAN_PAGE, canSend, chatLink, groupByKind, hoursSince, kindLabelKey, neighbors, nextKey, pickKey, telLink, timeOf, totalItems } from './logic';
 import { TODAY_KINDS, type TodayItem, type TodayKind } from './types';
 
 const KIND: Record<TodayKind, { icon: typeof Flame; tone: IconTone }> = {
@@ -54,6 +55,8 @@ export function TodayPage() {
     const today = useToday(workspace.id, canUse ? owner : '');
     const team = useTeam(workspace.id);
     const total = totalItems(today.data?.counts);
+    const wide = useMedia(XL_QUERY);
+    const groups = useMemo(() => groupByKind(today.data?.items ?? []).filter((group) => kind === 'all' || group.kind === kind), [today.data?.items, kind]);
 
     if (!canUse) return <EmptyState icon={ListTodo} title={t('today.forbidden')} />;
 
@@ -102,7 +105,7 @@ export function TodayPage() {
                     }
                 />
             ) : (
-                <div className="igr:space-y-6">
+                <div className="igr:space-y-5">
                     <div className="igr:space-y-2">
                         <p className="igr:text-body igr:font-medium">{t('today.summary', { count: total, formatted: formatNumber(total, workspace.locale) })}</p>
                         <ChipGroup label={t('today.filter')} scroll>
@@ -116,9 +119,16 @@ export function TodayPage() {
                             ))}
                         </ChipGroup>
                     </div>
-                    {groupByKind(today.data.items)
-                        .filter((group) => kind === 'all' || group.kind === kind)
-                        .map((group) => {
+                    {wide ? (
+                        <Plan
+                            groups={groups}
+                            counts={today.data.counts}
+                            filtered={kind !== 'all'}
+                            staleDays={today.data.stale_days}
+                            showOwner={owner !== 'me'}
+                        />
+                    ) : (
+                        groups.map((group) => {
                             const limit = shown[group.kind] ?? (kind === group.kind ? GROUP_PAGE * 2 : GROUP_PAGE);
                             const rest = group.items.length - limit;
                             return (
@@ -144,14 +154,180 @@ export function TodayPage() {
                                     ) : null}
                                 </section>
                             );
-                        })}
+                        })
+                    )}
                 </div>
             )}
         </>
     );
 }
 
-function ItemCard({ item, autoSuggest, staleDays, showOwner }: { item: TodayItem; autoSuggest: boolean; staleDays: number; showOwner: boolean }) {
+/**
+ * El plan del día en el escritorio ancho (0.61.0): a la izquierda la lista compacta en orden de urgencia y a la derecha
+ * el ítem elegido con su mensaje y sus acciones. Al enviar, marcar hecho o posponer, el panel pasa solo al siguiente;
+ * con «↑» y «↓» (o los botones) se recorre la lista sin el mouse.
+ */
+function Plan({
+    groups,
+    counts,
+    filtered,
+    staleDays,
+    showOwner,
+}: {
+    groups: { kind: TodayKind; items: TodayItem[] }[];
+    counts: Partial<Record<TodayKind, number>>;
+    filtered: boolean;
+    staleDays: number;
+    showOwner: boolean;
+}) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const [selected, setSelected] = useState<string | null>(null);
+    const [shown, setShown] = useState<Partial<Record<TodayKind, number>>>({});
+    const visible = useMemo(
+        () =>
+            groups.map((g) => {
+                const limit = shown[g.kind] ?? (filtered ? PLAN_PAGE * 3 : PLAN_PAGE);
+                return { ...g, limit, rows: g.items.slice(0, limit) };
+            }),
+        [groups, shown, filtered],
+    );
+    const flat = useMemo(() => visible.flatMap((g) => g.rows), [visible]);
+    const current = pickKey(flat, selected);
+    const item = flat.find((i) => i.key === current) ?? null;
+    const around = neighbors(flat, current);
+
+    // ↑ y ↓ recorren la lista (fuera de los campos de texto).
+    useEffect(() => {
+        const onKey = (e: KeyboardEvent) => {
+            const target = e.target as HTMLElement | null;
+            if (target && (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable)) return;
+            if (e.altKey || e.metaKey || e.ctrlKey) return;
+            const to = e.key === 'ArrowDown' || e.key === 'j' ? around.next : e.key === 'ArrowUp' || e.key === 'k' ? around.prev : null;
+            if (to !== null) {
+                e.preventDefault();
+                setSelected(to);
+                document.getElementById(`today-row-${to}`)?.scrollIntoView({ block: 'nearest' });
+            }
+        };
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+    }, [around.next, around.prev]);
+
+    return (
+        <div className="igr:grid igr:items-start igr:gap-5 igr:xl:grid-cols-[minmax(340px,420px)_minmax(0,1fr)]">
+            <Card className="igr:overflow-hidden">
+                <ul aria-label={t('today.planList')}>
+                    {visible.map((group) => (
+                        <li key={group.kind}>
+                            <p className="igr:flex igr:items-center igr:gap-2 igr:border-b igr:bg-muted/40 igr:px-3.5 igr:py-2 igr:text-caption igr:font-semibold igr:text-muted-foreground">
+                                {t(kindLabelKey(group.kind))}
+                                <span className="igr:font-normal igr:tabular-nums">{formatNumber(counts[group.kind] ?? 0, workspace.locale)}</span>
+                            </p>
+                            <ul className="igr:divide-y">
+                                {group.rows.map((row) => (
+                                    <PlanRow key={row.key} item={row} active={row.key === current} onSelect={() => setSelected(row.key)} staleDays={staleDays} />
+                                ))}
+                            </ul>
+                            {group.items.length > group.limit ? (
+                                <button
+                                    type="button"
+                                    className="igr:flex igr:w-full igr:items-center igr:justify-center igr:gap-1.5 igr:border-t igr:px-3 igr:py-2 igr:text-caption igr:font-medium igr:text-primary igr:outline-none igr:hover:bg-accent/60 igr:focus-visible:bg-accent/60"
+                                    onClick={() => setShown({ ...shown, [group.kind]: group.limit + PLAN_PAGE * 2 })}
+                                >
+                                    <ChevronDown className="igr:size-3.5" aria-hidden />
+                                    {t('today.showMore', { count: Math.min(group.items.length - group.limit, PLAN_PAGE * 2), rest: group.items.length - group.limit })}
+                                </button>
+                            ) : null}
+                        </li>
+                    ))}
+                </ul>
+            </Card>
+            <div className="igr:sticky igr:top-4 igr:min-w-0 igr:space-y-2">
+                {item ? (
+                    <>
+                        <div className="igr:flex igr:items-center igr:justify-between igr:gap-2 igr:text-caption igr:text-muted-foreground">
+                            <span className="igr:tabular-nums">{t('today.position', { position: around.position, total: flat.length })}</span>
+                            <span className="igr:flex igr:items-center igr:gap-1">
+                                <Button size="icon" variant="ghost" className="igr:size-7" disabled={around.prev === null} onClick={() => setSelected(around.prev)} aria-label={t('today.previous')} title={t('today.previous')}>
+                                    <ChevronLeft />
+                                </Button>
+                                <Button size="icon" variant="ghost" className="igr:size-7" disabled={around.next === null} onClick={() => setSelected(around.next)} aria-label={t('today.next')} title={t('today.next')}>
+                                    <ChevronRight />
+                                </Button>
+                            </span>
+                        </div>
+                        <ItemCard
+                            key={item.key}
+                            item={item}
+                            autoSuggest
+                            staleDays={staleDays}
+                            showOwner={showOwner}
+                            panel
+                            onHandled={() => setSelected(nextKey(flat, item.key))}
+                        />
+                    </>
+                ) : null}
+            </div>
+        </div>
+    );
+}
+
+function PlanRow({ item, active, onSelect, staleDays }: { item: TodayItem; active: boolean; onSelect: () => void; staleDays: number }) {
+    const { t } = useTranslation();
+    const look = KIND[item.kind];
+    const name = item.contact?.name ?? item.lead?.name ?? t('today.noName');
+    const temperature = item.lead ? (item.lead.brief_temperature === 'hot' ? 'hot' : item.lead.temperature) : null;
+    return (
+        <li>
+            <button
+                id={`today-row-${item.key}`}
+                type="button"
+                onClick={onSelect}
+                aria-current={active || undefined}
+                className={cn(
+                    'igr:flex igr:w-full igr:items-start igr:gap-3 igr:px-3.5 igr:py-2.5 igr:text-left igr:outline-none igr:transition-colors igr:hover:bg-accent/50 igr:focus-visible:bg-accent/60',
+                    active && 'igr:bg-brand-soft/70 igr:shadow-[inset_3px_0_0_var(--primary)] igr:hover:bg-brand-soft/80',
+                )}
+            >
+                <Avatar name={name} seed={item.contact?.id ?? item.key} size="sm" className="igr:mt-0.5" />
+                <span className="igr:min-w-0 igr:flex-1">
+                    <span className="igr:flex igr:items-center igr:gap-1.5">
+                        <span className="igr:truncate igr:text-support igr:font-medium">{name}</span>
+                        {temperature === 'hot' ? <Flame className="igr:size-3.5 igr:shrink-0 igr:text-destructive" aria-label={t('leads.temperature.hot')} /> : null}
+                        {item.overdue ? (
+                            <Badge variant="destructive" className="igr:ml-auto igr:shrink-0">
+                                {t('today.overdue')}
+                            </Badge>
+                        ) : null}
+                    </span>
+                    <span className="igr:mt-0.5 igr:line-clamp-1 igr:text-caption igr:text-muted-foreground">
+                        <Reason item={item} staleDays={staleDays} />
+                    </span>
+                </span>
+                <look.icon className="igr:mt-1 igr:size-3.5 igr:shrink-0 igr:text-muted-foreground" aria-hidden />
+            </button>
+        </li>
+    );
+}
+
+function ItemCard({
+    item,
+    autoSuggest,
+    staleDays,
+    showOwner,
+    panel = false,
+    onHandled,
+}: {
+    item: TodayItem;
+    autoSuggest: boolean;
+    staleDays: number;
+    showOwner: boolean;
+    /** En el panel del plan del día: más aire y el nombre más grande. */
+    panel?: boolean;
+    /** Tras enviar, marcar hecho o posponer (el plan pasa al siguiente). */
+    onHandled?: () => void;
+}) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const [wanted, setWanted] = useState(autoSuggest);
@@ -172,13 +348,14 @@ function ItemCard({ item, autoSuggest, staleDays, showOwner }: { item: TodayItem
     const tel = telLink(item.contact?.phone);
 
     return (
-        <Card className="igr:p-3.5">
+        <Card className={panel ? 'igr:p-5' : 'igr:p-3.5'}>
             <div className="igr:flex igr:items-start igr:gap-3">
                 <IconTile icon={item.task?.kind === 'call' ? Phone : look.icon} tone={look.tone} className="igr:max-sm:hidden" />
-                <div className="igr:min-w-0 igr:flex-1 igr:space-y-2.5">
+                <div className={cn('igr:min-w-0 igr:flex-1', panel ? 'igr:space-y-4' : 'igr:space-y-2.5')}>
                     <div>
+                        {panel ? <p className="igr:mb-0.5 igr:text-caption igr:font-medium igr:text-muted-foreground">{t(kindLabelKey(item.kind))}</p> : null}
                         <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-2 igr:gap-y-1">
-                            <span className="igr:font-semibold">{name ?? t('today.noName')}</span>
+                            <span className={cn('igr:font-semibold', panel && 'igr:text-section igr:tracking-tight')}>{name ?? t('today.noName')}</span>
                             {item.lead ? <Badge variant="outline">{item.lead.stage_label}</Badge> : null}
                             {temperature ? <Badge variant={temperatureTone(temperature)}>{t(`leads.temperature.${temperature}`)}</Badge> : null}
                         </div>
@@ -220,7 +397,14 @@ function ItemCard({ item, autoSuggest, staleDays, showOwner }: { item: TodayItem
                                         </Badge>
                                     ) : null}
                                 </div>
-                                <Textarea id={messageId} rows={2} maxLength={1000} value={text} onChange={(e) => setDraft(e.target.value)} className="igr:max-h-48 igr:min-h-16 igr:bg-card igr:[field-sizing:content]" />
+                                <Textarea
+                                    id={messageId}
+                                    rows={panel ? 4 : 2}
+                                    maxLength={1000}
+                                    value={text}
+                                    onChange={(e) => setDraft(e.target.value)}
+                                    className={cn('igr:max-h-48 igr:bg-card igr:[field-sizing:content]', panel ? 'igr:min-h-24' : 'igr:min-h-16')}
+                                />
                                 <p className={cn('igr:text-caption', mode === 'none' || suggestion.isError ? 'igr:text-warning' : 'igr:text-muted-foreground')}>
                                     {suggestion.isError ? errorMessage(suggestion.error, t) : t(`today.reach.${mode ?? 'none'}`, { channel: t(`today.channels.${channel ?? 'none'}`) })}
                                     {mode === 'none' && suggestion.data?.reach.reason ? ` ${t(`today.noReach.${suggestion.data.reach.reason}`, { defaultValue: '' })}` : ''}
@@ -248,8 +432,10 @@ function ItemCard({ item, autoSuggest, staleDays, showOwner }: { item: TodayItem
                                     send.mutate(
                                         { key: item.key, text, client_id: clientId },
                                         {
-                                            onSuccess: (r) =>
-                                                toast.success(t(r.status === 'duplicate' ? 'today.sentAlready' : 'today.sent', { channel: t(`today.channels.${r.channel ?? 'none'}`) })),
+                                            onSuccess: (r) => {
+                                                toast.success(t(r.status === 'duplicate' ? 'today.sentAlready' : 'today.sent', { channel: t(`today.channels.${r.channel ?? 'none'}`) }));
+                                                onHandled?.();
+                                            },
                                             onError: fail,
                                         },
                                     )
@@ -275,7 +461,13 @@ function ItemCard({ item, autoSuggest, staleDays, showOwner }: { item: TodayItem
                                 </a>
                             </Button>
                         ) : null}
-                        <Button variant="outline" size="sm" disabled={done.isPending} onClick={() => done.mutate(item.key, { onSuccess: () => toast.success(t('today.doneToast')), onError: fail })}>
+                        <Button variant="outline" size="sm" disabled={done.isPending} onClick={() => done.mutate(item.key, {
+                                    onSuccess: () => {
+                                        toast.success(t('today.doneToast'));
+                                        onHandled?.();
+                                    },
+                                    onError: fail,
+                                })}>
                             <Check aria-hidden />
                             {t('today.done')}
                         </Button>
@@ -294,7 +486,10 @@ function ItemCard({ item, autoSuggest, staleDays, showOwner }: { item: TodayItem
                                             snooze.mutate(
                                                 { key: item.key, days },
                                                 {
-                                                    onSuccess: (r) => toast.success(t('today.snoozed', { date: formatDate(r.until, workspace.locale, workspace.timezone) })),
+                                                    onSuccess: (r) => {
+                                                        toast.success(t('today.snoozed', { date: formatDate(r.until, workspace.locale, workspace.timezone) }));
+                                                        onHandled?.();
+                                                    },
                                                     onError: fail,
                                                 },
                                             )

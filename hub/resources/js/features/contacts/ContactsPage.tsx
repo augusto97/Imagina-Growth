@@ -23,6 +23,7 @@ import { type ContactFilters, type ContactSelection, type ContactSort, contactsE
 import { useBusiness, usePersonTerms } from './business';
 import { canEnroll } from './enroll';
 import { useContactFields } from './fields';
+import { ColumnsMenu, useVisibleColumns } from './list/ColumnsMenu';
 import {
     DEFAULT_FILTERS,
     PANEL_FILTERS,
@@ -64,6 +65,7 @@ export function ContactsPage() {
     const canGroup = canMarket && canSeeGroups;
     const canConnect = useCan('manageSites');
     const business = useBusiness();
+    const columns = useVisibleColumns(business);
     const terms = usePersonTerms();
     const phone = useMedia(PHONE_QUERY);
     const [params, setParams] = useSearchParams();
@@ -250,21 +252,26 @@ export function ContactsPage() {
                             {t('contacts.saveGroup.open')}
                         </Button>
                     ) : null}
-                    <label className="igr:flex igr:items-center igr:gap-2 igr:max-sm:hidden igr:sm:ml-auto">
-                        <span className="igr:text-support igr:text-muted-foreground igr:max-sm:sr-only">{t('contacts.sort.label')}</span>
-                        <Select
-                            className="igr:w-auto"
-                            aria-label={t('contacts.sort.label')}
-                            value={sorts.includes(filters.sort) ? filters.sort : 'last_seen'}
-                            onChange={(e) => update({ sort: e.target.value as ContactSort })}
-                        >
-                            {sorts.map((s) => (
-                                <option key={s} value={s}>
-                                    {t(`contacts.sort.${s}`)}
-                                </option>
-                            ))}
-                        </Select>
-                    </label>
+                    <div className="igr:flex igr:items-center igr:gap-2 igr:max-sm:hidden igr:sm:ml-auto">
+                        <label className="igr:flex igr:items-center igr:gap-2">
+                            <span className="igr:text-support igr:text-muted-foreground igr:max-sm:sr-only">{t('contacts.sort.label')}</span>
+                            <Select
+                                className="igr:w-auto"
+                                aria-label={t('contacts.sort.label')}
+                                value={sorts.includes(filters.sort) ? filters.sort : 'last_seen'}
+                                onChange={(e) => update({ sort: e.target.value as ContactSort })}
+                            >
+                                {sorts.map((s) => (
+                                    <option key={s} value={s}>
+                                        {t(`contacts.sort.${s}`)}
+                                    </option>
+                                ))}
+                            </Select>
+                        </label>
+                        <div className="igr:max-md:hidden">
+                            <ColumnsMenu business={business} />
+                        </div>
+                    </div>
                 </div>
                 <ChipGroup label={t('contacts.list.quickLabel')} scroll>
                     {quick.map((qf) => (
@@ -331,7 +338,7 @@ export function ContactsPage() {
                 )
             ) : (
                 <Card className={contacts.isPlaceholderData ? 'igr:overflow-hidden igr:opacity-70 igr:transition-opacity' : 'igr:overflow-hidden'}>
-                    <ContactRows rows={rows} business={business} selected={bulkEnabled ? chosen.ids : null} onToggle={toggle} onTogglePage={togglePage} />
+                    <ContactRows rows={rows} business={business} selected={bulkEnabled ? chosen.ids : null} onToggle={toggle} onTogglePage={togglePage} columns={columns} />
                     <div className="igr:flex igr:items-center igr:justify-between igr:gap-2 igr:border-t igr:px-3 igr:py-2 igr:text-support igr:text-muted-foreground">
                         <span className="igr:tabular-nums">
                             {meta
