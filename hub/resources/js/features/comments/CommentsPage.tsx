@@ -7,21 +7,25 @@ import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
 import { Card } from '@/components/ui/card';
 import { Chip, ChipGroup } from '@/components/ui/chip';
-import { Textarea } from '@/components/ui/input';
+import { IconTile } from '@/components/ui/icon-tile';
+import { Select, Textarea } from '@/components/ui/input';
 import { LockedState } from '@/components/ui/locked-state';
 import { EmptyState, ErrorState, PageHeader } from '@/components/ui/misc';
 import { SegmentedControl } from '@/components/ui/segmented';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
+import { cn } from '@/lib/cn';
 import { formatRelative } from '@/lib/format';
 import { errorMessage } from '@/features/contacts/errors';
 import { ChannelIcon } from '@/features/inbox/ChannelIcon';
 import { toast } from '@/stores/toast';
+import { AutoReplies } from './AutoReplies';
 import { type CommentAccount, type SocialComment, useCommentAction, useCommentDraft, useComments, useSubscribeComments } from './api';
 import {
     channelOf,
     COMMENT_NETWORKS,
     type CommentFilters,
+    initialOf,
     openTotal,
     parseAccount,
     parseNetwork,
@@ -40,6 +44,9 @@ import {
  * «Comentarios» (0.53.0, modulos.md M11): `comentarios?estado=&red=&cuenta=`. Los comentarios de las publicaciones de
  * Instagram y Facebook (`GET inbox/comments`): contestar en público, ocultar, marcar listo y escribirle por privado a quien
  * comentó (Meta deja un solo mensaje y hasta 7 días después), con un borrador de la IA si se quiere.
+ *
+ * Desde la 0.61.0: a la derecha, las respuestas automáticas por palabra clave de cada cuenta (`AutoReplies`); sin cuentas,
+ * un ejemplo de cómo funciona en lugar de los filtros vacíos; cada comentario con el avatar de quien comentó.
  */
 export function CommentsPage() {
     const { t } = useTranslation();
@@ -73,91 +80,148 @@ export function CommentsPage() {
     const rows = list.data?.pages.flatMap((p) => p.data) ?? [];
     const accounts = meta?.accounts ?? [];
 
+    const filtersBar =
+        accounts.length > 0 ? (
+            <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-3">
+                <ChipGroup label={t('comments.networkLabel')} scroll>
+                    <Chip pressed={filters.network === null} onClick={() => set({ network: null })}>
+                        {t('comments.allNetworks')}
+                    </Chip>
+                    {COMMENT_NETWORKS.map((n) => (
+                        <Chip key={n} pressed={filters.network === n} count={meta?.open[n] ?? undefined} onClick={() => set({ network: n })}>
+                            {t(`comments.networks.${n}`)}
+                        </Chip>
+                    ))}
+                </ChipGroup>
+                {accounts.length > 1 ? (
+                    <Select aria-label={t('comments.accountLabel')} className="igr:h-8 igr:w-auto igr:min-w-48 igr:text-[13px]" value={filters.account ?? ''} onChange={(e) => set({ account: e.target.value || null })}>
+                        <option value="">{t('comments.allAccounts')}</option>
+                        {accounts.map((a) => (
+                            <option key={a.id} value={a.id}>
+                                {t(`comments.networks.${a.network}`)} · {a.name}
+                            </option>
+                        ))}
+                    </Select>
+                ) : null}
+            </div>
+        ) : null;
+
     return (
         <div className="igr:space-y-5">
             <PageHeader
                 title={t('comments.title')}
                 description={t('comments.description')}
                 actions={
-                    <SegmentedControl
-                        size="sm"
-                        label={t('comments.statusLabel')}
-                        value={filters.status}
-                        onChange={(status) => set({ status })}
-                        options={STATUS_FILTERS.map((s) => ({
-                            value: s,
-                            label: s === 'open' && meta ? t('comments.status.openCount', { count: openTotal(meta.open) }) : t(`comments.status.${s}`),
-                        }))}
-                    />
+                    accounts.length > 0 ? (
+                        <SegmentedControl
+                            size="sm"
+                            label={t('comments.statusLabel')}
+                            value={filters.status}
+                            onChange={(status) => set({ status })}
+                            options={STATUS_FILTERS.map((s) => ({
+                                value: s,
+                                label: s === 'open' && meta ? t('comments.status.openCount', { count: openTotal(meta.open) }) : t(`comments.status.${s}`),
+                            }))}
+                        />
+                    ) : null
                 }
             />
             {list.isError ? <ErrorState error={list.error} onRetry={() => void list.refetch()} /> : null}
-            {meta && accounts.length === 0 ? (
-                <EmptyState
-                    icon={MessageCircle}
-                    title={t('comments.noAccountsTitle')}
-                    description={t('comments.noAccounts')}
-                    action={
-                        <Button asChild>
-                            <Link to={`/w/${workspace.id}/conexiones?tarjeta=meta`}>{t('comments.connect')}</Link>
-                        </Button>
-                    }
-                />
-            ) : null}
-            {accounts.length > 0 ? <SetupNotice accounts={accounts} /> : null}
-            {accounts.length > 0 ? (
-                <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-3">
-                    <ChipGroup label={t('comments.networkLabel')} scroll>
-                        <Chip pressed={filters.network === null} onClick={() => set({ network: null })}>
-                            {t('comments.allNetworks')}
-                        </Chip>
-                        {COMMENT_NETWORKS.map((n) => (
-                            <Chip key={n} pressed={filters.network === n} count={meta?.open[n] ?? undefined} onClick={() => set({ network: n })}>
-                                {t(`comments.networks.${n}`)}
-                            </Chip>
-                        ))}
-                    </ChipGroup>
-                    {accounts.length > 1 ? (
-                        <select
-                            aria-label={t('comments.accountLabel')}
-                            className="igr:h-8 igr:rounded-md igr:border igr:bg-card igr:px-2 igr:text-[13px]"
-                            value={filters.account ?? ''}
-                            onChange={(e) => set({ account: e.target.value || null })}
-                        >
-                            <option value="">{t('comments.allAccounts')}</option>
-                            {accounts.map((a) => (
-                                <option key={a.id} value={a.id}>
-                                    {t(`comments.networks.${a.network}`)} · {a.name}
-                                </option>
-                            ))}
-                        </select>
-                    ) : null}
-                </div>
-            ) : null}
+            {meta && accounts.length === 0 ? <NoAccounts /> : null}
             {list.isPending ? (
                 <div className="igr:space-y-3">
                     <Skeleton className="igr:h-28" />
                     <Skeleton className="igr:h-28" />
                 </div>
             ) : null}
-            {meta && accounts.length > 0 && rows.length === 0 ? (
-                <EmptyState size="compact" icon={Check} title={t(`comments.empty.${filters.status}`)} description={t('comments.emptyHint')} />
-            ) : null}
-            <ul className="igr:space-y-3" data-testid="comments-list">
-                {rows.map((c) => (
-                    <li key={c.id}>
-                        <CommentCard comment={c} privateDays={meta?.private_days ?? 7} />
-                    </li>
-                ))}
-            </ul>
-            {list.hasNextPage ? (
-                <div className="igr:flex igr:justify-center">
-                    <Button variant="outline" disabled={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()}>
-                        {t('comments.more')}
-                    </Button>
+            {accounts.length > 0 ? (
+                <div className="igr:grid igr:gap-6 igr:xl:grid-cols-[minmax(0,1fr)_360px] igr:xl:items-start">
+                    <div className="igr:min-w-0 igr:space-y-4">
+                        <SetupNotice accounts={accounts} />
+                        {filtersBar}
+                        {meta && rows.length === 0 ? (
+                            <EmptyState size="compact" icon={Check} title={t(`comments.empty.${filters.status}`)} description={t('comments.emptyHint')} />
+                        ) : null}
+                        <ul className="igr:space-y-3" data-testid="comments-list">
+                            {rows.map((c) => (
+                                <li key={c.id}>
+                                    <CommentCard comment={c} privateDays={meta?.private_days ?? 7} />
+                                </li>
+                            ))}
+                        </ul>
+                        {list.hasNextPage ? (
+                            <div className="igr:flex igr:justify-center">
+                                <Button variant="outline" disabled={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()}>
+                                    {t('comments.more')}
+                                </Button>
+                            </div>
+                        ) : null}
+                    </div>
+                    <aside className="igr:xl:sticky igr:xl:top-4">
+                        <AutoReplies accounts={accounts} />
+                    </aside>
                 </div>
             ) : null}
         </div>
+    );
+}
+
+/**
+ * Sin cuentas conectadas (0.61.0): qué hace la pantalla con un ejemplo de verdad (un comentario que pregunta el precio,
+ * la respuesta en público y el mensaje privado que le llega) y el botón para conectar.
+ */
+function NoAccounts() {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    return (
+        <Card className="igr:overflow-hidden">
+            <div className="igr:grid igr:gap-8 igr:p-6 igr:md:p-8 igr:lg:grid-cols-[minmax(0,1fr)_minmax(0,420px)] igr:lg:items-center">
+                <div className="igr:space-y-4">
+                    <IconTile icon={MessageCircle} tone="indigo" size="lg" />
+                    <div>
+                        <h2 className="igr:text-title igr:font-semibold">{t('comments.noAccountsTitle')}</h2>
+                        <p className="igr:mt-1 igr:max-w-prose igr:text-body igr:text-muted-foreground">{t('comments.noAccounts')}</p>
+                    </div>
+                    <ul className="igr:space-y-2 igr:text-support">
+                        {(['one', 'two', 'three'] as const).map((k) => (
+                            <li key={k} className="igr:flex igr:items-start igr:gap-2">
+                                <Check className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-success" aria-hidden />
+                                {t(`comments.benefits.${k}`)}
+                            </li>
+                        ))}
+                    </ul>
+                    <Button asChild>
+                        <Link to={`/w/${workspace.id}/conexiones?tarjeta=meta`}>{t('comments.connect')}</Link>
+                    </Button>
+                </div>
+                <figure aria-label={t('comments.example.label')} className="igr:space-y-3 igr:rounded-xl igr:bg-muted/60 igr:p-4 igr:md:p-5">
+                    <figcaption className="igr:text-caption igr:font-medium igr:text-muted-foreground">{t('comments.example.label')}</figcaption>
+                    <div className="igr:flex igr:items-start igr:gap-2.5">
+                        <span className="igr:grid igr:size-8 igr:shrink-0 igr:place-items-center igr:rounded-full igr:bg-brand-soft igr:text-[13px] igr:font-semibold igr:text-brand-soft-foreground" aria-hidden>
+                            {initialOf(t('comments.example.author'))}
+                        </span>
+                        <div className="igr:min-w-0 igr:rounded-xl igr:rounded-tl-sm igr:bg-card igr:px-3 igr:py-2 igr:shadow-xs">
+                            <p className="igr:flex igr:items-center igr:gap-1.5 igr:text-caption igr:font-semibold">
+                                <ChannelIcon channel="instagram" />
+                                {t('comments.example.author')}
+                            </p>
+                            <p className="igr:text-support">{t('comments.example.comment')}</p>
+                        </div>
+                    </div>
+                    <div className="igr:ml-10 igr:border-l-2 igr:border-primary/30 igr:pl-3">
+                        <p className="igr:text-caption igr:text-muted-foreground">{t('comments.example.publicLabel')}</p>
+                        <p className="igr:text-support">{t('comments.example.public')}</p>
+                    </div>
+                    <div className="igr:ml-10 igr:space-y-1">
+                        <p className="igr:flex igr:items-center igr:gap-1.5 igr:text-caption igr:text-muted-foreground">
+                            <Lock className="igr:size-3" aria-hidden />
+                            {t('comments.example.privateLabel')}
+                        </p>
+                        <p className="igr:rounded-xl igr:rounded-tl-sm igr:bg-success/10 igr:px-3 igr:py-2 igr:text-support">{t('comments.example.private')}</p>
+                    </div>
+                </figure>
+            </div>
+        </Card>
     );
 }
 
@@ -241,19 +305,25 @@ function CommentCard({ comment, privateDays }: { comment: SocialComment; private
     };
 
     return (
-        <Card className="igr:space-y-3 igr:p-4" data-testid="comment-card">
-            <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2 igr:text-[13px]">
-                <ChannelIcon channel={channelOf(comment.network)} />
+        <Card className={cn('igr:flex igr:gap-3 igr:p-4', (comment.hidden || removed) && 'igr:opacity-80')} data-testid="comment-card">
+            <span className="igr:relative igr:grid igr:size-9 igr:shrink-0 igr:place-items-center igr:rounded-full igr:bg-brand-soft igr:text-[14px] igr:font-semibold igr:text-brand-soft-foreground" aria-hidden>
+                {initialOf(comment.author)}
+                <span className="igr:absolute igr:-right-1 igr:-bottom-1 igr:rounded-full igr:bg-card igr:p-0.5">
+                    <ChannelIcon channel={channelOf(comment.network)} />
+                </span>
+            </span>
+            <div className="igr:min-w-0 igr:flex-1 igr:space-y-3">
+            <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-2 igr:gap-y-1 igr:text-[13px]">
                 <span className="igr:font-semibold">{comment.author ?? t('comments.someone')}</span>
                 <span className="igr:text-muted-foreground">
                     {comment.account ? t('comments.onAccount', { name: comment.account.name }) : null} · {formatRelative(comment.commented_at, workspace.locale)}
                 </span>
                 {comment.is_reply ? <Badge variant="secondary">{t('comments.badges.reply')}</Badge> : null}
                 {comment.hidden ? <Badge variant="secondary">{t('comments.badges.hidden')}</Badge> : null}
-                {comment.status === 'done' ? <Badge variant="secondary">{t('comments.badges.done')}</Badge> : null}
+                {comment.status === 'done' ? <Badge variant="success">{t('comments.badges.done')}</Badge> : null}
                 {removed ? <Badge variant="secondary">{t('comments.badges.removed')}</Badge> : null}
             </div>
-            <p className="igr:text-[14px] igr:leading-relaxed igr:whitespace-pre-wrap">{comment.body ?? t('comments.noText')}</p>
+            <p className="igr:-mt-2 igr:text-[14px] igr:leading-relaxed igr:whitespace-pre-wrap">{comment.body ?? t('comments.noText')}</p>
             {comment.post && (excerpt || comment.post.url) ? (
                 <div className="igr:flex igr:items-center igr:gap-2 igr:rounded-md igr:bg-muted/50 igr:p-2 igr:text-[12px] igr:text-muted-foreground">
                     {comment.post.image ? <img src={comment.post.image} alt="" className="igr:size-9 igr:shrink-0 igr:rounded igr:object-cover" loading="lazy" referrerPolicy="no-referrer" /> : null}
@@ -267,7 +337,7 @@ function CommentCard({ comment, privateDays }: { comment: SocialComment; private
                 </div>
             ) : null}
             {comment.reply ? (
-                <div className="igr:border-l-2 igr:border-primary/40 igr:pl-3 igr:text-[13px]">
+                <div className="igr:rounded-lg igr:bg-muted/60 igr:px-3 igr:py-2 igr:text-[13px]">
                     <p className="igr:text-muted-foreground">
                         {comment.reply.from_network
                             ? t('comments.repliedFromNetwork', { network: t(`comments.networks.${comment.network}`), when: formatRelative(comment.reply.at, workspace.locale) })
@@ -310,12 +380,12 @@ function CommentCard({ comment, privateDays }: { comment: SocialComment; private
                 </div>
             ) : removed ? null : (
                 <div className="igr:flex igr:flex-wrap igr:gap-2">
-                    <Button size="sm" variant="outline" onClick={() => open('public')}>
+                    <Button size="sm" variant="soft" onClick={() => open('public')}>
                         <MessageCircle />
                         {t('comments.actions.reply')}
                     </Button>
                     {state === 'available' ? (
-                        <Button size="sm" variant="outline" onClick={() => open('private')}>
+                        <Button size="sm" variant="soft" onClick={() => open('private')}>
                             <Lock />
                             {t('comments.actions.private')}
                         </Button>
@@ -342,6 +412,7 @@ function CommentCard({ comment, privateDays }: { comment: SocialComment; private
                     )}
                 </div>
             )}
+            </div>
         </Card>
     );
 }

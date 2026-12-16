@@ -84,6 +84,36 @@
         "openChat": "Abrir el chat",
         "privateExpired": "Ya no se puede mandar por privado: pasaron más de {{days}} días.",
         "privateLeft_one": "Queda {{count}} día para mandarle un mensaje privado.",
-        "privateLeft_other": "Quedan {{count}} días para mandarle un mensaje privado."
+        "privateLeft_other": "Quedan {{count}} días para mandarle un mensaje privado.",
+        "auto": {
+            "title": "Respuestas automáticas",
+            "description": "Cuando alguien comenta una palabra clave, le llega un mensaje privado al instante y la conversación sigue en la bandeja.",
+            "askAdmin": "Las respuestas automáticas las configura el dueño o un administrador en Conexiones.",
+            "on": "Encendidas",
+            "off": "Apagadas",
+            "loadFailed": "No pudimos cargar las respuestas de esta cuenta.",
+            "none": "Todavía no hay palabras clave. Por ejemplo: «precio» o «info», con el mensaje que le llega por privado.",
+            "sends": "manda",
+            "private": "Mensaje privado",
+            "more_one": "y {{count}} regla más",
+            "more_other": "y {{count}} reglas más",
+            "stats_one": "{{n}} mensaje privado en {{days}} días · {{replied}} respondieron",
+            "stats_other": "{{n}} mensajes privados en {{days}} días · {{replied}} respondieron",
+            "edit": "Editar respuestas"
+        },
+        "benefits": {
+            "one": "Todos los comentarios de Instagram y Facebook en un solo lugar, sin abrir cada publicación.",
+            "two": "Responde en público o por privado, con un borrador de la IA si quieres.",
+            "three": "Las palabras clave («precio», «info») mandan un mensaje privado solas y la conversación sigue en la bandeja."
+        },
+        "example": {
+            "label": "Así funciona",
+            "author": "maria.gomez",
+            "comment": "¿Precio? ¿Hacen envíos a Medellín?",
+            "publicLabel": "Respuesta en público",
+            "public": "¡Hola, María! Te escribimos por privado.",
+            "privateLabel": "Mensaje privado automático por «precio»",
+            "private": "Hola, María. El kit cuesta $89.900 y el envío a Medellín llega en 2 días. ¿Te lo separo?"
+        }
     }
 }
