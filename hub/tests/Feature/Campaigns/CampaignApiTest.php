@@ -119,8 +119,11 @@ it('A/B: valida variantes del canal, guarda la configuración y la presenta con 
         'ab_config' => ['sample_pct' => 20, 'metric' => 'revenue', 'wait_hours' => 6],
         'holdout_pct' => 10,
     ])->assertOk();
+    // Cada versión es un mensaje propio de la campaña (0.62.0): una copia de la plantilla elegida, no la plantilla.
     expect($res->json('is_ab'))->toBeTrue()
-        ->and($res->json('variants.1.template_id'))->toBe($b)
+        ->and($res->json('variants.1.template_id'))->toStartWith('tpl_')->not->toBe($b)
+        ->and($res->json('messages.*.variant'))->toBe(['A', 'B'])->and($res->json('messages.*.owned'))->toBe([true, true])
+        ->and($res->json('messages.1.name'))->toBe('Black Friday VIP · B')
         ->and($res->json('ab_config'))->toBe(['sample_pct' => 20, 'metric' => 'revenue', 'wait_hours' => 6]);
     $this->actingAs($this->owner)->patchJson($this->api("/{$campaign->publicId()}"), ['variants' => [['key' => 'A', 'template_id' => $a], ['key' => 'A', 'template_id' => $b]]])->assertUnprocessable();
 });
@@ -182,14 +185,14 @@ it('una campaña de WhatsApp no se aprueba con una plantilla que Meta no aprobó
     $review = $this->actingAs($this->owner)->postJson($this->api("/$id/review"))->assertOk();
     expect($review->json('compliance.template_issues'))->toHaveCount(1)
         ->and($review->json('compliance.template_issues.0.code'))->toBe('pending')
-        ->and($review->json('compliance.template_issues.0.message'))->toContain('Meta todavía está revisando la plantilla «Promo de noviembre»');
+        ->and($review->json('compliance.template_issues.0.message'))->toContain('Meta todavía está revisando la plantilla «Black Friday VIP»');
     $res = $this->actingAs($this->owner)->postJson($this->api("/$id/schedule"))->assertUnprocessable()->assertJsonValidationErrors('template_id');
     expect($res->json('errors.template_id.0'))->toContain('Meta todavía está revisando');
 
     // Rechazada: con el motivo de Meta en palabras.
     $this->actingAs($this->owner)->patchJson($this->api("/$id"), ['template_id' => $this->template('whatsapp', 'Otra', null, 'REJECTED', 'INCORRECT_CATEGORY')])->assertOk();
     $res = $this->actingAs($this->owner)->postJson($this->api("/$id/schedule"))->assertUnprocessable();
-    expect($res->json('errors.template_id.0'))->toContain('Meta rechazó la plantilla «Otra» (la categoría no corresponde al contenido)');
+    expect($res->json('errors.template_id.0'))->toContain('Meta rechazó la plantilla «Black Friday VIP» (la categoría no corresponde al contenido)');
 
     // Sin plantilla de Meta enlazada tampoco.
     $this->actingAs($this->owner)->patchJson($this->api("/$id"), ['template_id' => $this->template('whatsapp', 'Suelta', null, null)])->assertOk();

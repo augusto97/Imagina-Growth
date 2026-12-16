@@ -150,7 +150,7 @@ final class OutboundCalls
      */
     public static function permissionTemplates(ChannelAccount $account): array
     {
-        $templates = Template::query()->where('channel', 'whatsapp')->where('status', '!=', 'archived')->whereNotNull('wa_template_id')->orderBy('name')->get();
+        $templates = Template::query()->inLibrary()->where('channel', 'whatsapp')->where('status', '!=', 'archived')->whereNotNull('wa_template_id')->orderBy('name')->get();
         if ($templates->isEmpty()) {
             return [];
         }

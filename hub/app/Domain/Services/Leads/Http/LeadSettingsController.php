@@ -56,7 +56,7 @@ final class LeadSettingsController
             'free_email_domains' => LeadDefaults::FREE_EMAIL_DOMAINS,
             'sellers' => $this->sellers(),
             'pipelines' => LeadPipeline::query()->orderByDesc('is_default')->orderBy('created_at')->get()->map(fn (LeadPipeline $p) => LeadController::pipelinePayload($p))->values()->all(),
-            'whatsapp_templates' => DB::table('templates')->where('workspace_id', $ws->id)->where('channel', 'whatsapp')->where('status', '!=', 'archived')
+            'whatsapp_templates' => DB::table('templates')->where('workspace_id', $ws->id)->whereNull('campaign_id')->where('channel', 'whatsapp')->where('status', '!=', 'archived')
                 ->orderBy('name')->limit(100)->get(['id', 'name', 'category'])->map(fn ($t) => ['id' => TemplateRef::encode((string) $t->id), 'name' => (string) $t->name, 'category' => (string) $t->category])->values()->all(),
             'can_manage' => Gate::allows('ws.manageServices'),
         ]);

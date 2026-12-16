@@ -119,7 +119,7 @@ final class AgencyController
             'segment' => Segment::query()->where('kind', Segment::KIND_DYNAMIC)->where('is_system', false)->orderBy('name')->limit(500)->get()
                 ->map(fn (Segment $s) => ['id' => $s->publicId(), 'name' => $s->name, 'detail' => $s->folder]),
             'widget' => OnsiteWidget::query()->orderBy('name')->limit(500)->get()->map(fn (OnsiteWidget $w) => ['id' => $w->publicId(), 'name' => $w->name, 'detail' => $w->kind]),
-            'template' => Template::query()->where('status', '!=', 'archived')->orderBy('name')->limit(500)->get()
+            'template' => Template::query()->inLibrary()->where('status', '!=', 'archived')->orderBy('name')->limit(500)->get()
                 ->map(fn (Template $t) => ['id' => Template::ID_PREFIX.'_'.$t->id, 'name' => $t->name, 'detail' => $t->channel]),
             default => Campaign::query()->orderByDesc('created_at')->limit(500)->get()->map(fn (Campaign $c) => ['id' => $c->publicId(), 'name' => $c->name, 'detail' => $c->channel]),
         });

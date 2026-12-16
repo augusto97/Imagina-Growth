@@ -483,7 +483,7 @@ final class InboxController
         // quedan en borrador con su aprobada y no salían en la bandeja («Todavía no tienes plantillas aprobadas»).
         // Sin las que leen datos de una automatización sin valor por defecto (el código del cupón, la fecha de la cita, el
         // enlace del carrito): desde el chat no hay de dónde sacarlos y el envío fallaba con «revisa sus variables».
-        $rows = Template::query()->where('channel', 'whatsapp')->where('status', '!=', 'archived')
+        $rows = Template::query()->inLibrary()->where('channel', 'whatsapp')->where('status', '!=', 'archived')
             ->where(fn (EloquentBuilder $q) => TemplateRef::usableWhatsapp($q->getQuery()))->orderBy('name')->get()
             ->filter(fn (Template $t) => self::fillableHere((array) ($t->variables ?? [])));
 

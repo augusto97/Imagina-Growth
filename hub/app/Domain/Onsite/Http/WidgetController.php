@@ -77,7 +77,7 @@ final class WidgetController
             ->map(fn (Site $s) => ['id' => $s->publicId(), 'name' => (string) ($s->getAttribute('name') ?: $s->getAttribute('host')), 'url' => $s->getAttribute('url'), 'status' => $s->getAttribute('status')])->values();
         $segments = Segment::query()->orderBy('is_system')->orderBy('name')->get()
             ->map(fn (Segment $s) => ['id' => $s->publicId(), 'name' => $s->name, 'member_count' => $s->member_count])->values();
-        $templates = DB::table('templates')->where('workspace_id', $ws->id)->where('channel', 'email')->where('status', '!=', 'archived')
+        $templates = DB::table('templates')->where('workspace_id', $ws->id)->whereNull('campaign_id')->where('channel', 'email')->where('status', '!=', 'archived')
             ->orderBy('name')->get(['id', 'name'])->map(fn ($t) => ['id' => 'tpl_'.$t->id, 'name' => (string) $t->name])->values();
         $categories = DB::table('product_categories')->where('workspace_id', $ws->id)->whereNull('deleted_at')
             ->orderBy('name')->limit(500)->get(['external_id', 'name'])->map(fn ($c) => ['id' => (string) $c->external_id, 'name' => (string) $c->name])->values();

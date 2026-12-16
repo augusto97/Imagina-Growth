@@ -28,6 +28,8 @@ Route::get('templates/{template}', [TemplateController::class, 'show']);
 Route::patch('templates/{template}', [TemplateController::class, 'update']);
 Route::delete('templates/{template}', [TemplateController::class, 'destroy']);
 Route::post('templates/{template}/duplicate', [TemplateController::class, 'duplicate']);
+// «Guardar como plantilla» del mensaje de una campaña (0.62.0).
+Route::post('templates/{template}/save-as-template', [TemplateController::class, 'saveAsTemplate']);
 Route::post('templates/{template}/preview', [TemplateController::class, 'preview']);
 // El WhatsApp en una sola pantalla (0.28.0, M2 y M9).
 Route::post('templates/{template}/whatsapp/submit', [WhatsAppComposeController::class, 'submit'])->middleware('throttle:20,1');

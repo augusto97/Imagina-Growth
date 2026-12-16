@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Campaigns\Http;
 
 use App\Domain\Campaigns\Models\Campaign;
+use App\Domain\Campaigns\Support\CampaignMessages;
 use App\Support\Ids\PrefixedId;
 
 /** Forma JSON de una campaña para la SPA. */
@@ -46,6 +47,8 @@ final class CampaignPresenter
                 'cost_estimate' => $c->cost_estimate,
                 'compliance_check' => $c->compliance_check,
                 'editable' => $c->isEditable(),
+                // El mensaje de cada variante (0.62.0): `owned` = es de la campaña; false = una plantilla de Plantillas de antes.
+                'messages' => CampaignMessages::present($c),
             ];
         }
 

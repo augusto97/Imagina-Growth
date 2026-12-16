@@ -7,6 +7,7 @@ namespace App\Domain\Campaigns\Http;
 use App\Domain\Campaigns\Actions\ApproveCampaign;
 use App\Domain\Campaigns\Actions\CampaignSender;
 use App\Domain\Campaigns\Actions\ReviewCampaign;
+use App\Domain\Campaigns\Actions\StartCampaignMessage;
 use App\Domain\Campaigns\Actions\WaitForMetaApproval;
 use App\Domain\Campaigns\Audience\AudienceQuery;
 use App\Domain\Campaigns\Audience\AudienceReach;
@@ -15,11 +16,15 @@ use App\Domain\Campaigns\Queries\CampaignListDetails;
 use App\Domain\Campaigns\Queries\CampaignListResults;
 use App\Domain\Campaigns\Queries\CampaignReport;
 use App\Domain\Campaigns\Support\CampaignCoupon;
+use App\Domain\Campaigns\Support\CampaignMessages;
 use App\Domain\Campaigns\Support\CommercialCalendar;
 use App\Domain\Campaigns\Support\SendWindowExplainer;
 use App\Domain\Campaigns\Support\WaRateCard;
 use App\Domain\Messaging\Channels\DriverRegistry;
 use App\Domain\Segments\Models\Segment;
+use App\Domain\Templates\Http\TemplatePresenter;
+use App\Domain\Templates\Models\Template;
+use App\Domain\Templates\Support\TemplateChecks;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\User;
 use App\Support\Tenancy\CurrentWorkspace;
@@ -143,17 +148,24 @@ final class CampaignController
             }
         }
         $channel = $data['channel'] ?? $model->channel;
-        if (array_key_exists('template_id', $data)) {
-            $data['template_id'] = $this->templateKey($data['template_id'], $channel, 'template_id');
+        $templateFields = array_intersect(['template_id', 'variants'], array_keys($data)) !== [];
+        // Otro canal sin mensaje nuevo: los mensajes de antes ya no sirven (0.62.0) y se borran al guardar.
+        if (isset($data['channel']) && $data['channel'] !== $model->channel && ! $templateFields) {
+            $data['template_id'] = null;
+            $data['variants'] = null;
         }
-        if (array_key_exists('variants', $data)) {
+        if (array_key_exists('template_id', $data) && $data['template_id'] !== null) {
+            $data['template_id'] = $this->templateKey($data['template_id'], $channel, 'template_id', $model);
+        }
+        if (array_key_exists('variants', $data) && $data['variants'] !== null) {
             $variants = [];
             foreach ((array) $data['variants'] as $i => $v) {
-                $variants[] = ['key' => (string) $v['key'], 'template_id' => $this->templateKey((string) $v['template_id'], $channel, "variants.$i.template_id"), 'weight' => (int) ($v['weight'] ?? 1)];
+                $variants[] = ['key' => (string) $v['key'], 'template_id' => $this->templateKey((string) $v['template_id'], $channel, "variants.$i.template_id", $model), 'weight' => (int) ($v['weight'] ?? 1)];
             }
             if (count(array_unique(array_column($variants, 'key'))) !== count($variants)) {
                 throw ValidationException::withMessages(['variants' => __('Cada variante necesita una letra distinta.')]);
             }
+            usort($variants, fn (array $a, array $b) => strcmp($a['key'], $b['key']));
             $data['variants'] = count($variants) > 1 ? $variants : null;
             if (count($variants) === 1) {
                 $data['template_id'] = $variants[0]['template_id'];
@@ -168,15 +180,42 @@ final class CampaignController
         if (array_key_exists('ab_config', $data) && is_array($data['ab_config'])) {
             $data['ab_config'] = ['sample_pct' => (int) ($data['ab_config']['sample_pct'] ?? 20), 'metric' => (string) ($data['ab_config']['metric'] ?? 'clicks'), 'wait_hours' => (int) ($data['ab_config']['wait_hours'] ?? 4)];
         }
-        // Cambiar algo invalida la revisión anterior.
-        $model->fill($data)->forceFill(['cost_estimate' => null, 'compliance_check' => null]);
-        if ($model->status === Campaign::AWAITING_META || array_intersect(['channel', 'template_id', 'variants'], array_keys($data)) !== []) {
-            $model->meta_wait = null; // deja de esperar a Meta, o cambió el contenido que Meta rechazó
-        }
-        if (in_array($model->status, [Campaign::SCHEDULED, Campaign::AWAITING_META], true)) {
-            $model->status = Campaign::DRAFT; // otra aprobación con la revisión nueva
-        }
-        $model->save();
+        /** @var User $user */
+        $user = $request->user();
+        $model = DB::transaction(function () use ($model, $data, $user): Campaign {
+            $locked = Campaign::query()->lockForUpdate()->findOrFail($model->id);
+            $renamed = isset($data['name']) && $data['name'] !== $locked->name;
+            if ($renamed) {
+                $locked->name = (string) $data['name']; // las copias de abajo ya nacen con el nombre nuevo
+            }
+            // Una plantilla de Plantillas se copia como mensaje propio de la campaña (0.62.0): editarla aquí no la cambia.
+            if (array_key_exists('template_id', $data) && $data['template_id'] !== null && ! array_key_exists('variants', $data)) {
+                $data['template_id'] = $this->own($locked, $data['template_id'], 'A', $user->id);
+            }
+            if (is_array($data['variants'] ?? null)) {
+                foreach ($data['variants'] as $i => $v) {
+                    $data['variants'][$i]['template_id'] = $this->own($locked, (string) $v['template_id'], $v['key'], $user->id);
+                }
+                $data['template_id'] = $data['variants'][0]['template_id'];
+            } elseif (array_key_exists('variants', $data) && isset($data['template_id']) && is_string($data['template_id'])) {
+                $data['template_id'] = $this->own($locked, $data['template_id'], 'A', $user->id);
+            }
+            // Cambiar algo invalida la revisión anterior.
+            $locked->fill($data)->forceFill(['cost_estimate' => null, 'compliance_check' => null]);
+            if ($locked->status === Campaign::AWAITING_META || array_intersect(['channel', 'template_id', 'variants'], array_keys($data)) !== []) {
+                $locked->meta_wait = null; // deja de esperar a Meta, o cambió el contenido que Meta rechazó
+            }
+            if (in_array($locked->status, [Campaign::SCHEDULED, Campaign::AWAITING_META], true)) {
+                $locked->status = Campaign::DRAFT; // otra aprobación con la revisión nueva
+            }
+            $locked->save();
+            CampaignMessages::prune($locked);
+            if ($renamed) {
+                CampaignMessages::rename($locked);
+            }
+
+            return $locked;
+        });
 
         return response()->json(CampaignPresenter::make($model, true));
     }
@@ -190,7 +229,10 @@ final class CampaignController
             throw ValidationException::withMessages(['status' => __('Solo se pueden borrar las campañas en borrador.')]);
         }
         $audit->handle('campaign.deleted', $model, ['name' => $model->name], $this->current->id());
-        $model->delete();
+        DB::transaction(function () use ($model): void {
+            $model->delete();
+            Template::query()->where('campaign_id', $model->id)->delete(); // sus mensajes se van con ella
+        });
 
         return response()->json(['ok' => true]);
     }
@@ -202,10 +244,42 @@ final class CampaignController
         $model = $this->find($campaign);
         /** @var User $user */
         $user = $request->user();
-        $copy = $model->replicate(['status', 'cost_estimate', 'compliance_check', 'stats', 'started_at', 'finished_at', 'winner_variant']);
-        $copy->forceFill(['name' => mb_substr(__('Copia de :name', ['name' => $model->name]), 0, 160), 'status' => Campaign::DRAFT, 'created_by' => $user->id])->save();
+        $copy = DB::transaction(function () use ($model, $user): Campaign {
+            $copy = $model->replicate(['status', 'cost_estimate', 'compliance_check', 'stats', 'started_at', 'finished_at', 'winner_variant', 'meta_wait']);
+            $copy->forceFill(['name' => mb_substr(__('Copia de :name', ['name' => $model->name]), 0, 160), 'status' => Campaign::DRAFT, 'created_by' => $user->id])->save();
+            // Sus mensajes propios pasan a la copia como mensajes nuevos de ella (0.62.0).
+            CampaignMessages::duplicateInto($model, $copy, $user->id);
+
+            return $copy;
+        });
 
         return response()->json(CampaignPresenter::make($copy, true), 201);
+    }
+
+    /**
+     * POST campaigns/{campaign}/message {variant, from: blank|template|design, template_id?, key?}: «¿Con qué empiezas?»
+     * del asistente (0.62.0). Crea el mensaje propio de la variante y lo pone en la campaña.
+     */
+    public function startMessage(Request $request, string $campaign, StartCampaignMessage $start): JsonResponse
+    {
+        Gate::authorize('ws.manageMarketing');
+        $model = $this->find($campaign);
+        $data = $request->validate([
+            'variant' => ['required', Rule::in(CampaignMessages::VARIANTS)],
+            'from' => ['required', Rule::in(StartCampaignMessage::FROM)],
+            'template_id' => ['required_if:from,template', 'nullable', 'string', 'max:40'],
+            'key' => ['required_if:from,design', 'nullable', 'string', 'max:60', 'regex:/^[a-z0-9_]+$/'],
+        ]);
+        /** @var User $user */
+        $user = $request->user();
+        $result = $start->handle($this->current->get(), $model, (string) $data['variant'], (string) $data['from'],
+            isset($data['template_id']) ? (string) $data['template_id'] : null, isset($data['key']) ? (string) $data['key'] : null, $user->id);
+        $message = $result['message']->refresh();
+
+        return response()->json([
+            'campaign' => CampaignPresenter::make($result['campaign']->refresh(), true),
+            'message' => TemplatePresenter::full($message, TemplateChecks::run($message, $this->current->get())),
+        ], 201);
     }
 
     /**
@@ -308,7 +382,7 @@ final class CampaignController
         // `wa_status`: el estado en Meta de una de WhatsApp (null sin enlazar), para elegir solo aprobadas o escribir una nueva (0.28.0).
         $templates = DB::table('templates')->leftJoin('wa_templates', function ($j) use ($ws) {
             $j->on('wa_templates.id', '=', 'templates.wa_template_id')->where('wa_templates.workspace_id', '=', $ws->id);
-        })->where('templates.workspace_id', $ws->id)->where('templates.status', '!=', 'archived')
+        })->where('templates.workspace_id', $ws->id)->where('templates.status', '!=', 'archived')->whereNull('templates.campaign_id')
             ->orderBy('templates.name')->select(['templates.id', 'templates.name', 'templates.channel', 'templates.category', 'templates.subject', 'templates.status', 'wa_templates.status as wa_status'])
             // `shows_coupon` (0.34.0, M13): si el mensaje ya muestra el código del cupón; una pista para el asistente, la revisión decide.
             ->selectRaw("(CONCAT_WS(' ', templates.subject, templates.body_mjml, templates.body_html, templates.body_text, templates.wa_compose) LIKE '%cupon.codigo%') AS shows_coupon")
@@ -406,19 +480,32 @@ final class CampaignController
         return CampaignCoupon::normalize($raw);
     }
 
-    private function templateKey(?string $id, string $channel, string $field): ?string
+    /** Una plantilla de Plantillas o un mensaje de **esta** campaña, del mismo canal (nunca el mensaje de otra). */
+    private function templateKey(?string $id, string $channel, string $field, Campaign $campaign): ?string
     {
         if ($id === null || $id === '') {
             return null;
         }
         $key = CampaignPresenter::templateKey($id);
         $ok = $key !== null && DB::table('templates')->where('workspace_id', $this->current->id())->where('id', $key)
-            ->where('channel', $channel)->where('status', '!=', 'archived')->exists();
+            ->where('channel', $channel)->where('status', '!=', 'archived')
+            ->where(fn ($q) => $q->whereNull('campaign_id')->orWhere('campaign_id', $campaign->id))->exists();
         if (! $ok) {
             throw ValidationException::withMessages([$field => __('La plantilla no existe o no es del canal de la campaña.')]);
         }
 
         return $key;
+    }
+
+    /** El mensaje propio de la variante: el mismo si ya es de la campaña; si es de Plantillas, una copia. */
+    private function own(Campaign $campaign, string $templateId, string $variant, ?string $userId): string
+    {
+        $template = Template::query()->findOrFail($templateId);
+        if ($template->campaign_id === $campaign->id) {
+            return $template->id;
+        }
+
+        return CampaignMessages::copy($campaign, $template, $variant, $userId)->id;
     }
 
     private function find(string $publicId): Campaign

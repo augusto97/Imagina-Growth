@@ -16,6 +16,7 @@ use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Enums\MessageKind;
 use App\Domain\Messaging\Support\WaTemplateBuilder;
 use App\Domain\Services\Verticals\VerticalCatalog;
+use App\Domain\Templates\Actions\SaveMessageAsTemplate;
 use App\Domain\Templates\Actions\SubmitWhatsAppTemplate;
 use App\Domain\Templates\Data\RenderContext;
 use App\Domain\Templates\Exceptions\TemplateRenderException;
@@ -66,13 +67,14 @@ final class TemplateController
             'q' => ['nullable', 'string', 'max:100'],
         ]);
         $status = $data['status'] ?? null;
-        $templates = Template::query()
+        // Solo las de Plantillas: el mensaje de cada campaña vive en su campaña (0.62.0).
+        $templates = Template::query()->inLibrary()
             ->when($data['channel'] ?? null, fn ($q, $c) => $q->where('channel', $c))
             ->when($status === null, fn ($q) => $q->where('status', '!=', 'archived'))
             ->when($status !== null && $status !== 'all', fn ($q) => $q->where('status', $status))
             ->when($data['q'] ?? null, fn ($q, $term) => $q->where('name', 'like', '%'.addcslashes((string) $term, '%_').'%'))
             ->orderByDesc('updated_at')
-            ->get(['id', 'workspace_id', 'channel', 'name', 'category', 'subject', 'preheader', 'body_text', 'status', 'library_key', 'wa_template_id', 'created_at', 'updated_at']);
+            ->get(['id', 'workspace_id', 'campaign_id', 'channel', 'name', 'category', 'subject', 'preheader', 'body_text', 'status', 'library_key', 'wa_template_id', 'created_at', 'updated_at']);
         $wa = DB::table('wa_templates')->where('workspace_id', $this->current->id())
             ->whereIn('id', $templates->pluck('wa_template_id')->filter()->all())->get(['id', 'name', 'status', 'rejected_reason', 'components'])
             ->mapWithKeys(fn ($r) => [(string) $r->id => TemplatePresenter::waRow($r)]);
@@ -136,8 +138,9 @@ final class TemplateController
         $model = $this->find($template);
         /** @var User $user */
         $user = $request->user();
-        $copy = $model->replicate(['library_key']);
+        $copy = $model->replicate(['library_key', 'campaign_id']);
         $copy->forceFill([
+            'campaign_id' => null, // la copia de un mensaje de campaña va a Plantillas
             'name' => mb_substr(__(':name (copia)', ['name' => $model->name]), 0, 160),
             'status' => 'draft',
             'created_by' => $user->id,
@@ -151,10 +154,28 @@ final class TemplateController
     {
         Gate::authorize('ws.manageMarketing');
         $model = $this->find($template);
+        if ($model->isCampaignMessage()) {
+            throw ValidationException::withMessages(['template' => __('Este es el mensaje de una campaña: se borra con la campaña.')]);
+        }
         $model->forceFill(['status' => 'archived'])->save();
         $audit->handle('template.archived', $model, ['name' => $model->name], $this->current->id());
 
         return response()->json(['ok' => true]);
+    }
+
+    /**
+     * POST templates/{template}/save-as-template {name}: «Guardar como plantilla» desde el asistente de campañas (0.62.0).
+     * Copia el mensaje de la campaña a Plantillas (sin campaña ni clave de la biblioteca), lista si no tiene errores.
+     */
+    public function saveAsTemplate(Request $request, string $template, SaveMessageAsTemplate $save): JsonResponse
+    {
+        Gate::authorize('ws.manageMarketing');
+        $data = $request->validate(['name' => ['required', 'string', 'max:160']]);
+        /** @var User $user */
+        $user = $request->user();
+        $copy = $save->handle($this->current->get(), $this->find($template), (string) $data['name'], $user->id);
+
+        return response()->json(TemplatePresenter::full($copy, TemplateChecks::run($copy, $this->current->get())), 201);
     }
 
     /** POST templates/{template}/preview {contact_id?} */
@@ -272,7 +293,7 @@ final class TemplateController
         $channel = $request->validate(['channel' => ['nullable', Rule::in(['email', 'sms', 'whatsapp', 'all'])]])['channel'] ?? null;
         $industry = $this->industry($request);
         // La más antigua de cada clave (la que usan los flujos): pluck se queda con la última fila.
-        $installed = Template::query()->whereNotNull('library_key')->where('status', '!=', 'archived')
+        $installed = Template::query()->inLibrary()->whereNotNull('library_key')->where('status', '!=', 'archived')
             ->orderByDesc('created_at')->orderByDesc('id')->pluck('id', 'library_key');
 
         return response()->json([
@@ -300,7 +321,7 @@ final class TemplateController
         $own = VerticalCatalog::forWorkspace($this->current->get())['vertical'];
         $vertical = ($data['vertical'] ?? null) === 'all' ? null : ($data['vertical'] ?? $own);
         $industry = $this->industry($request) ?? VerticalCatalog::industry($vertical);
-        $installed = Template::query()->whereNotNull('library_key')->where('status', '!=', 'archived')
+        $installed = Template::query()->inLibrary()->whereNotNull('library_key')->where('status', '!=', 'archived')
             ->orderByDesc('created_at')->orderByDesc('id')->get(['id', 'library_key', 'status', 'wa_template_id'])->keyBy('library_key');
 
         return response()->json([

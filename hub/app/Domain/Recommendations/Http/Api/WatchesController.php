@@ -261,7 +261,7 @@ final class WatchesController
     private function settingsPayload(): array
     {
         $settings = CommerceSettings::current()->watchSettings();
-        $templates = Template::query()->whereIn('channel', ['email', 'whatsapp', 'sms'])->where('status', '!=', 'archived')
+        $templates = Template::query()->inLibrary()->whereIn('channel', ['email', 'whatsapp', 'sms'])->where('status', '!=', 'archived')
             ->orderBy('name')->limit(300)->get(['id', 'name', 'channel', 'category', 'library_key', 'wa_template_id']);
 
         $workspace = $this->current->get();

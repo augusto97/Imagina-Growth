@@ -183,7 +183,7 @@ final class TemplateLibrary
     {
         return app(CurrentWorkspace::class)->run($workspace, function () use ($workspace, $key, $industry, $createdBy, $copy, $copyOverride, $name): Template {
             if (! $copy && $copyOverride === []) {
-                $existing = Template::query()->where('library_key', $key)->where('status', '!=', 'archived')->orderBy('created_at')->orderBy('id')->first();
+                $existing = Template::query()->inLibrary()->where('library_key', $key)->where('status', '!=', 'archived')->orderBy('created_at')->orderBy('id')->first();
                 if ($existing !== null) {
                     return $existing;
                 }

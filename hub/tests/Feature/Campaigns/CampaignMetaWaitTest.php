@@ -98,7 +98,7 @@ it('no deja esperar una plantilla que no se ha enviado a Meta, ni campañas que 
 
     $this->actingAs($this->owner)->patchJson($this->api("/$id"), ['template_id' => $this->template('whatsapp', 'Suelta', null, null)])->assertOk();
     $res = $this->actingAs($this->owner)->postJson($this->api("/$id/wait-for-meta"))->assertUnprocessable();
-    expect($res->json('errors.template_id.0'))->toContain('Primero envía a Meta la plantilla «Suelta»');
+    expect($res->json('errors.template_id.0'))->toContain('Primero envía a Meta la plantilla «Black Friday VIP»');
 
     $this->actingAs($this->owner)->patchJson($this->api("/$id"), ['template_id' => $this->template('whatsapp', 'Rechazada', null, 'REJECTED', 'PROMOTIONAL')])->assertOk();
     $this->actingAs($this->owner)->postJson($this->api("/$id/wait-for-meta"))->assertUnprocessable()->assertJsonValidationErrors('template_id');

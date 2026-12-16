@@ -53,7 +53,7 @@ final class CopilotCatalog
     public function templates(Workspace $workspace, string $channel): array
     {
         $rows = DB::table('templates as t')->leftJoin('wa_templates as w', 'w.id', '=', 't.wa_template_id')
-            ->where('t.workspace_id', $workspace->id)->where('t.channel', $channel)->where('t.status', '!=', 'archived')
+            ->where('t.workspace_id', $workspace->id)->whereNull('t.campaign_id')->where('t.channel', $channel)->where('t.status', '!=', 'archived')
             ->orderByDesc('t.updated_at')->limit(60)
             ->select(['t.id', 't.name', 't.category', 't.subject', 't.library_key', 't.body_text', 'w.status as wa_status', 'w.name as wa_name', 'w.category as wa_category'])
             // ¿Muestra el código del cupón? (0.34.0: cada persona recibe el suyo al enviarse la campaña)

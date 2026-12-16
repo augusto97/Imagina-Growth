@@ -26,7 +26,7 @@ final class TemplatePreview
      */
     public static function options(string $workspaceId): array
     {
-        $rows = DB::table('templates')->where('workspace_id', $workspaceId)->where('status', '!=', 'archived')->orderBy('name')
+        $rows = DB::table('templates')->where('workspace_id', $workspaceId)->whereNull('campaign_id')->where('status', '!=', 'archived')->orderBy('name')
             ->get(['id', 'name', 'channel', 'category', 'library_key', 'status', 'subject', 'preheader', 'body_text', 'body_html', 'variables', 'wa_template_id']);
         $waIds = $rows->pluck('wa_template_id')->filter()->unique()->values()->all();
         $wa = $waIds === [] ? collect() : DB::table('wa_templates')->where('workspace_id', $workspaceId)->whereIn('id', $waIds)

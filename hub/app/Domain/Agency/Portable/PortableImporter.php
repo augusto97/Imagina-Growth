@@ -281,7 +281,7 @@ final class PortableImporter
             'body_text' => $def['body_text'] ?? null,
         ];
         if ($reuse) {
-            $same = Template::query()->where('status', '!=', 'archived');
+            $same = Template::query()->inLibrary()->where('status', '!=', 'archived');
             foreach ($fields as $column => $v) {
                 $v === null ? $same->whereNull($column) : $same->where($column, $v);
             }

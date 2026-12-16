@@ -7,11 +7,11 @@ namespace App\Domain\Campaigns\Actions;
 use App\Domain\Campaigns\Audience\AudienceQuery;
 use App\Domain\Campaigns\Models\Campaign;
 use App\Domain\Campaigns\Support\CalendarChannel;
+use App\Domain\Campaigns\Support\CampaignMessages;
 use App\Domain\Campaigns\Support\CommercialCalendar;
 use App\Domain\Segments\Models\Segment;
 use App\Domain\Services\Verticals\VerticalCatalog;
 use App\Domain\Templates\Library\InstallLibraryTemplate;
-use App\Domain\Templates\Library\TemplateLibrary;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Tenancy\CurrentWorkspace;
@@ -27,7 +27,8 @@ use Illuminate\Validation\ValidationException;
  * momento y año: la segunda vez devuelve la misma (`settings.calendar_campaigns`), salvo que se haya cancelado.
  * El canal sale de `CalendarChannel` (0.28.0, M7): por WhatsApp, la plantilla de WhatsApp de la galería con
  * `InstallLibraryTemplate` (a revisión de Meta la primera vez); por correo, la de la galería con los textos del momento;
- * sin canal para enviarla, no crea nada y dice qué conectar.
+ * sin canal para enviarla, no crea nada y dice qué conectar. Desde la 0.62.0 el mensaje es de la campaña
+ * (`CampaignMessages`): no llena Plantillas.
  */
 final class CreateCalendarCampaign
 {
@@ -89,9 +90,9 @@ final class CreateCalendarCampaign
         /** @var array{for: string, template: string, channel: string, segment: string|null, copy: array<string, string>} $suggested */
         $suggested = CalendarChannel::apply($moment['campaign'], $choice);
         $name = mb_substr($moment['name'].' '.$moment['year'], 0, 160);
-        $template = $suggested['channel'] === 'email'
-            ? TemplateLibrary::install($workspace, $suggested['template'], null, $userId, true, $suggested['copy'], $name.' · '.__('correo'))
-            : $this->install->handle($workspace, $suggested['template'], null, $userId)['template'];
+        // WhatsApp: la de la galería se instala en Plantillas (a revisión de Meta la primera vez) y la campaña lleva una copia
+        // enlazada a esa misma aprobación.
+        $shared = $suggested['channel'] === 'email' ? null : $this->install->handle($workspace, $suggested['template'], null, $userId)['template'];
         $segment = $suggested['segment'] !== null ? Segment::query()->where('system_key', $suggested['segment'])->first() : null;
         $send = CarbonImmutable::parse((string) $moment['starts_communicating'], $tz)->setTime(10, 0);
         $campaign = Campaign::query()->create([
@@ -99,11 +100,15 @@ final class CreateCalendarCampaign
             'name' => $name,
             'channel' => $suggested['channel'],
             'audience' => AudienceQuery::normalize($segment !== null ? ['segments_include' => [$segment->publicId()]] : ['all_contacts' => true]),
-            'template_id' => $template->id,
             'send_mode' => $send->greaterThan($today->setTimezone($tz)->setTime(10, 0)) ? 'scheduled' : 'now',
             'send_at' => $send->greaterThan($today->setTimezone($tz)->setTime(10, 0)) ? $send->utc() : null,
             'created_by' => $userId,
         ]);
+        // El mensaje es de la campaña (0.62.0): el correo con los textos del momento; el WhatsApp, copia del instalado.
+        $message = $shared === null
+            ? CampaignMessages::create($campaign, 'A', CampaignMessages::designAttributes($workspace, $suggested['template'], $suggested['copy']), $userId)
+            : CampaignMessages::copy($campaign, $shared, 'A', $userId);
+        $campaign->forceFill(['template_id' => $message->id])->save();
         $known[$ref] = $campaign->id;
         $settings = (array) ($workspace->settings ?? []);
         $settings['calendar_campaigns'] = $known;

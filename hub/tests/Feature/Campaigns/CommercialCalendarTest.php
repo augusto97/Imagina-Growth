@@ -147,7 +147,10 @@ it('crea la campaña del momento en borrador, con la plantilla de la galería y 
     $template = app(CurrentWorkspace::class)->run($this->ws, fn () => Template::query()->findOrFail($campaign->template_id));
     expect($campaign->audience['all_contacts'])->toBeTrue()
         ->and($campaign->send_at?->toImmutable()->setTimezone('America/Bogota')->toDateTimeString())->toBe('2026-04-25 10:00:00')
-        ->and($template->subject)->toBe('Regálale a mamá un momento para ella')->and($template->name)->toBe('Día de la Madre 2026 · correo')
+        ->and($template->subject)->toBe('Regálale a mamá un momento para ella')->and($template->name)->toBe('Día de la Madre 2026')
+        // El correo es de la campaña (0.62.0): no queda en Plantillas.
+        ->and($template->campaign_id)->toBe($campaign->id)->and($template->library_key)->toBeNull()
+        ->and($this->actingAs($this->owner)->getJson("/api/w/{$this->ws->publicId()}/templates")->json('data'))->toBe([])
         ->and($template->body_html)->toContain('Consiente a mamá');
 
     $again = $this->actingAs($this->owner)->postJson($url)->assertOk();
@@ -212,7 +215,11 @@ it('con un número oficial de WhatsApp las fechas proponen WhatsApp y la campañ
 
         return [$t, DB::table('wa_templates')->where('id', $t->wa_template_id)->first()];
     });
-    expect($template->library_key)->toBe('wa_gal_promotion')->and($wa?->status)->toBe('PENDING')->and($wa?->name)->toBe('igr_gal_promotion');
+    // La campaña lleva su copia, enlazada a la misma revisión de Meta que la instalada en Plantillas (0.62.0).
+    $installed = app(CurrentWorkspace::class)->run($this->ws, fn () => Template::query()->inLibrary()->where('library_key', 'wa_gal_promotion')->sole());
+    expect($template->campaign_id)->not->toBeNull()->and($template->library_key)->toBeNull()
+        ->and($template->wa_template_id)->toBe($installed->wa_template_id)
+        ->and($wa?->status)->toBe('PENDING')->and($wa?->name)->toBe('igr_gal_promotion');
     Http::assertSent(fn (HttpRequest $r) => str_contains($r->url(), 'graph.test') && str_contains($r->url(), '/message_templates'));
 });
 

@@ -211,7 +211,7 @@ final class ReviewSettingsController
     private function options(LoyaltyLedger $ledger): array
     {
         $ws = $this->current->id();
-        $templates = Template::query()->where('status', '!=', 'archived')->orderBy('name')->get(['id', 'channel', 'name', 'category', 'library_key', 'status']);
+        $templates = Template::query()->inLibrary()->where('status', '!=', 'archived')->orderBy('name')->get(['id', 'channel', 'name', 'category', 'library_key', 'status']);
         $byChannel = [];
         foreach (['email', 'whatsapp', 'sms'] as $channel) {
             $byChannel[$channel] = $templates->where('channel', $channel)->map(fn (Template $t) => [

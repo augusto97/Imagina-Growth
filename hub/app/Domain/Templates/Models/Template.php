@@ -6,6 +6,7 @@ namespace App\Domain\Templates\Models;
 
 use App\Support\Ids\HasPrefixedUlid;
 use App\Support\Tenancy\BelongsToWorkspace;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
 /**
@@ -17,8 +18,12 @@ use Illuminate\Database\Eloquent\Model;
  * variables en `body_text` y el pie y los botones en `wa_compose`; al enviarla a Meta se compila
  * (`SubmitWhatsAppTemplate`) y queda enlazada.
  *
+ * Desde la 0.62.0 el mensaje de una campaña es suyo (`campaign_id`): no sale en Plantillas ni en los selectores, y
+ * «Guardar como plantilla» hace una copia sin campaña (`Campaigns\Support\CampaignMessages`).
+ *
  * @property string $id
  * @property string $workspace_id
+ * @property string|null $campaign_id La campaña dueña del mensaje; null = una plantilla de Plantillas
  * @property string $channel
  * @property string $name
  * @property string $category
@@ -48,7 +53,7 @@ class Template extends Model
 
     public const STATUSES = ['draft', 'ready', 'archived'];
 
-    protected $fillable = ['workspace_id', 'channel', 'name', 'category', 'subject', 'preheader', 'body_mjml', 'body_html', 'body_text', 'sms_allow_multipart', 'editor_state', 'wa_template_id', 'variables', 'wa_compose', 'library_key', 'status', 'created_by'];
+    protected $fillable = ['workspace_id', 'campaign_id', 'channel', 'name', 'category', 'subject', 'preheader', 'body_mjml', 'body_html', 'body_text', 'sms_allow_multipart', 'editor_state', 'wa_template_id', 'variables', 'wa_compose', 'library_key', 'status', 'created_by'];
 
     protected $attributes = ['category' => 'marketing', 'status' => 'draft', 'sms_allow_multipart' => false];
 
@@ -60,5 +65,22 @@ class Template extends Model
     public function isMarketing(): bool
     {
         return $this->category === 'marketing';
+    }
+
+    /** ¿Es el mensaje de una campaña (y no una plantilla de Plantillas)? */
+    public function isCampaignMessage(): bool
+    {
+        return $this->campaign_id !== null;
+    }
+
+    /**
+     * Solo las plantillas de Plantillas, sin los mensajes de las campañas (0.62.0). Úsala en toda lista o selector.
+     *
+     * @param  Builder<self>  $query
+     * @return Builder<self>
+     */
+    public function scopeInLibrary(Builder $query): Builder
+    {
+        return $query->whereNull($query->qualifyColumn('campaign_id'));
     }
 }

@@ -85,7 +85,11 @@ final class SubmitWhatsAppTemplate
         CallingAccount::guardTemplate($account, $components, 'wa_compose');
 
         $linked = $template->wa_template_id !== null ? WaTemplate::query()->find($template->wa_template_id) : null;
-        if ($linked !== null && $linked->channel_account_id === $account->id) {
+        // Una aprobada que también usa otra plantilla (la copia de una campaña, 0.62.0) no se edita: con otro texto se
+        // crea una nueva para esta, y la otra sigue con la suya.
+        $shared = $linked !== null && $linked->components !== $components
+            && Template::query()->where('wa_template_id', $linked->id)->whereKeyNot($template->id)->exists();
+        if ($linked !== null && $linked->channel_account_id === $account->id && ! $shared) {
             return $this->resubmit($workspace, $template, $account, $linked, $components, $compiled['variables']);
         }
 

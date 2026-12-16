@@ -7,6 +7,7 @@ namespace App\Domain\Intelligence\Ai\Copilot;
 use App\Domain\Campaigns\Http\CampaignPresenter;
 use App\Domain\Campaigns\Models\Campaign;
 use App\Domain\Campaigns\Support\CampaignCoupon;
+use App\Domain\Campaigns\Support\CampaignMessages;
 use App\Domain\Consent\Policy\LegalWindow;
 use App\Domain\Consent\Policy\PolicyDecision;
 use App\Domain\Intelligence\Ai\Contracts\AiGateway;
@@ -27,12 +28,10 @@ use App\Domain\Segments\Definition\DefinitionValidator;
 use App\Domain\Segments\Definition\InvalidDefinition;
 use App\Domain\Segments\Models\Segment;
 use App\Domain\Segments\Queries\SegmentPreview;
-use App\Domain\Templates\Library\TemplateLibrary;
 use App\Domain\Templates\Models\Template;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
-use App\Domain\Workspaces\Support\BrandKit;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
@@ -171,36 +170,28 @@ final class CampaignCopilot
             $multi = count($proposal['channels']) > 1;
             $campaigns = [];
             foreach ($proposal['channels'] as $channel) {
-                $templateId = $channel['template']['template_id'];
-                if ($channel['template']['mode'] === 'library') {
-                    // Copia propia del diseño con los textos propuestos (sin library_key: no reemplaza la de la biblioteca).
-                    $industry = is_string($workspace->getAttribute('industry')) ? $workspace->getAttribute('industry') : null;
-                    $template = Template::query()->create(array_replace(
-                        TemplateLibrary::attributes((string) $channel['template']['library_key'], $industry, (array) $channel['template']['copy'], BrandKit::color($workspace)),
-                        ['workspace_id' => $workspace->id, 'created_by' => $user->id, 'name' => mb_substr($proposal['name'].' · '.__('IA'), 0, 160), 'library_key' => null],
-                    ));
-                    $templateId = $template->id;
-                } elseif ($channel['template']['mode'] === 'whatsapp_new') {
-                    // El mensaje nuevo de WhatsApp: borrador que se envía a Meta desde la campaña (0.28.0, M5).
-                    $template = Template::query()->create([
-                        'workspace_id' => $workspace->id, 'created_by' => $user->id, 'channel' => 'whatsapp', 'category' => 'marketing', 'status' => 'draft',
-                        'name' => mb_substr($proposal['name'].' · '.__('IA'), 0, 160), 'body_text' => self::whatsappText((string) ($channel['template']['copy']['intro'] ?? ''), (bool) $proposal['coupon']['enabled']),
-                        'wa_compose' => ['footer' => __('Responde BAJA si no quieres recibir más mensajes.'), 'buttons' => []],
-                    ]);
-                    $templateId = $template->id;
-                } else {
-                    $templateId = CampaignPresenter::templateKey((string) $templateId);
-                }
                 $name = $multi ? $proposal['name'].' · '.self::channelLabel($channel['channel']) : $proposal['name'];
                 $campaign = Campaign::query()->create([
                     'workspace_id' => $workspace->id, 'name' => mb_substr($name, 0, 160), 'channel' => $channel['channel'],
                     'audience' => ['segments_include' => [$segmentId], 'segments_exclude' => [], 'all_contacts' => false, 'rules_include' => [], 'rules_exclude' => []],
-                    'template_id' => $templateId, 'send_mode' => $proposal['schedule']['send_mode'],
+                    'send_mode' => $proposal['schedule']['send_mode'],
                     'send_at' => CarbonImmutable::parse((string) $proposal['schedule']['send_at']), 'holdout_pct' => (int) $proposal['holdout_pct'],
                     // El cupón único por persona (0.34.0): se crea al enviarse, uno por destinatario.
                     'coupon' => $proposal['coupon']['enabled'] ? CampaignCoupon::normalize((array) $proposal['coupon']) : null,
                     'created_by' => $user->id, 'status' => Campaign::DRAFT,
                 ]);
+                // El mensaje es de la campaña (0.62.0): no llena Plantillas. Un diseño o una plantilla elegida se copia.
+                $message = match ($channel['template']['mode']) {
+                    'library' => CampaignMessages::create($campaign, 'A', CampaignMessages::designAttributes($workspace, (string) $channel['template']['library_key'], (array) $channel['template']['copy']), $user->id),
+                    // El mensaje nuevo de WhatsApp: borrador que se envía a Meta desde la campaña (0.28.0, M5).
+                    'whatsapp_new' => CampaignMessages::create($campaign, 'A', [
+                        'channel' => 'whatsapp', 'category' => 'marketing', 'status' => 'draft',
+                        'body_text' => self::whatsappText((string) ($channel['template']['copy']['intro'] ?? ''), (bool) $proposal['coupon']['enabled']),
+                        'wa_compose' => ['footer' => CampaignMessages::optOutFooter(), 'buttons' => []],
+                    ], $user->id),
+                    default => CampaignMessages::copy($campaign, Template::query()->findOrFail(CampaignPresenter::templateKey((string) $channel['template']['template_id'])), 'A', $user->id),
+                };
+                $campaign->forceFill(['template_id' => $message->id])->save();
                 app(RecordAuditLog::class)->handle('campaign.created', $campaign, ['name' => $campaign->name, 'channel' => $campaign->channel, 'source' => 'copilot', 'draft' => $draft->publicId()], $workspace->id);
                 $campaigns[] = $campaign;
             }

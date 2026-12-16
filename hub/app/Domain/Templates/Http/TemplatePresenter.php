@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Templates\Http;
 
+use App\Domain\Campaigns\Models\Campaign;
 use App\Domain\Messaging\Calls\Support\CallingAccount;
 use App\Domain\Templates\Actions\SubmitWhatsAppTemplate;
 use App\Domain\Templates\Models\Template;
@@ -11,6 +12,7 @@ use App\Domain\Templates\Support\LiquidText;
 use App\Domain\Templates\Support\SmsEstimate;
 use App\Domain\Templates\Support\WhatsAppApproval;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Ids\PrefixedId;
 use Illuminate\Support\Facades\DB;
 
 /** JSON de una plantilla para la SPA. */
@@ -55,6 +57,8 @@ final class TemplatePresenter
             },
             'status' => $t->status,
             'library_key' => $t->library_key,
+            // El mensaje de una campaña (0.62.0): `cmp_…`; null = una plantilla de Plantillas.
+            'campaign_id' => $t->campaign_id !== null ? PrefixedId::encode(Campaign::ID_PREFIX, $t->campaign_id) : null,
             'wa_template_name' => $wa['name'] ?? null,
             // APPROVED, PENDING, REJECTED, PAUSED o DISABLED (Meta); null si no está enlazada.
             'wa_status' => $wa !== null ? strtoupper($wa['status']) : null,
