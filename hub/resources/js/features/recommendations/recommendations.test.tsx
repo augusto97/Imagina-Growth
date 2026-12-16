@@ -3,7 +3,7 @@ import audienceTexts from '@/locales/es-CO/audiences.json';
 import texts from '@/locales/es-CO/onsite-commerce.json';
 import { RECO_KINDS, SITE_DEFAULT_ACCENT, bannerColors, renderBannerText, usesPrivateVariables } from './api';
 
-type Tree = { [key: string]: string | Tree };
+type Tree = { [key: string]: string | string[] | Tree };
 
 function has(tree: Tree, path: string): boolean {
     let node: string | Tree = tree;

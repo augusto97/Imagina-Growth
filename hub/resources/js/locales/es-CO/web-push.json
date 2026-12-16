@@ -98,7 +98,8 @@
             "sales": "Ventas atribuidas",
             "salesHint_one": "{{count}} pedido",
             "salesHint_other": "{{count}} pedidos",
-            "salesHelp": "Pedidos pagados después de un clic en un aviso del navegador, con la misma atribución de tus mensajes."
+            "salesHelp": "Pedidos pagados después de un clic en un aviso del navegador, con la misma atribución de tus mensajes.",
+            "none": "todavía nadie se suscribió ni hubo avisos. Cuando tus clientes acepten en el carrito o en «Avísame», aquí verás los suscritos, los avisos, los clics y las ventas."
         },
         "rateLimited": {
             "title": "Un navegador frenó los envíos",

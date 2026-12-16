@@ -62,9 +62,9 @@ export function OnsiteResults({ scope }: { scope: 'recommendations' | 'banners' 
                 ) : (
                     <>
                         <OldPlugin plugin={q.data.plugin} />
-                        <Totals stats={q.data} />
                         {hasActivity(q.data.totals) ? (
                             <>
+                                <Totals stats={q.data} />
                                 <Daily stats={q.data} />
                                 {scope === 'recommendations' && reco.data ? (
                                     <Breakdown
@@ -82,7 +82,9 @@ export function OnsiteResults({ scope }: { scope: 'recommendations' | 'banners' 
                                 ) : null}
                             </>
                         ) : (
-                            <p className="igr:rounded-lg igr:bg-muted/60 igr:px-4 igr:py-3 igr:text-[13px] igr:text-muted-foreground">
+                            // Sin actividad, una sola explicación en lugar de cuatro cifras en cero (0.61.0).
+                            <p className="igr:flex igr:items-start igr:gap-3 igr:rounded-lg igr:bg-muted/60 igr:px-4 igr:py-3 igr:text-[13px] igr:text-muted-foreground">
+                                <Eye className="igr:mt-0.5 igr:size-4 igr:shrink-0" aria-hidden />
                                 {t(`onsiteCommerce.results.empty.${scope}`)}
                             </p>
                         )}

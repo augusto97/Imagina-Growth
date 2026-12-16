@@ -9,7 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Callout } from '@/components/ui/callout';
 import { Input, Select, Textarea } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { ErrorState, PageHeader } from '@/components/ui/misc';
+import { PageHeader } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useWorkspace } from '@/hooks/useWorkspace';
@@ -17,6 +17,7 @@ import { isApiError } from '@/lib/api';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
 import { QrShare } from '@/features/capture/QrShare';
+import { MissingOrError } from '@/features/onsite/Missing';
 import { quoteQrPaths, useCalculator, useCalculators, useQuoteMutations } from './api';
 import { formatRange, multiplierToPct, newField, pctToMultiplier, sampleAnswers } from './model';
 import { EmojiInput } from './PricesEditor';
@@ -37,7 +38,14 @@ export function QuoteEditorPage() {
         return (
             <>
                 <PageHeader title={t('quotes.title')} />
-                <ErrorState error={calc.error} onRetry={() => void calc.refetch()} />
+                <MissingOrError
+                    error={calc.error}
+                    onRetry={() => void calc.refetch()}
+                    title={t('quotes.missing.title')}
+                    description={t('quotes.missing.description')}
+                    back={back}
+                    backLabel={t('quotes.missing.back')}
+                />
             </>
         );
     }

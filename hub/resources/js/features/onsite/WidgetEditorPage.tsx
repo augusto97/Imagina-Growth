@@ -8,7 +8,7 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Card, CardContent } from '@/components/ui/card';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Input, Select } from '@/components/ui/input';
-import { ErrorState, FieldError } from '@/components/ui/misc';
+import { FieldError } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
 import { SegmentedControl } from '@/components/ui/segmented';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -41,14 +41,30 @@ import { StatsPanel } from './StatsPanel';
 import { isConversion } from './store';
 import type { OnsiteOptions, WidgetDetail, WidgetDraft, WidgetKind } from './types';
 import { WhereItAppears } from './WhereItAppears';
+import { MissingOrError } from './Missing';
 import { AutoBreadcrumbs } from '@/components/ui/page-header';
 
 export function WidgetEditorPage() {
+    const { t } = useTranslation();
     const { widgetId } = useParams();
     const { workspace } = useWorkspace();
     const widget = useWidget(workspace.id, widgetId);
 
-    if (widget.isError) return <ErrorState error={widget.error} onRetry={() => void widget.refetch()} />;
+    if (widget.isError) {
+        return (
+            <>
+                <AutoBreadcrumbs />
+                <MissingOrError
+                    error={widget.error}
+                    onRetry={() => void widget.refetch()}
+                    title={t('onsite.missing.title')}
+                    description={t('onsite.missing.description')}
+                    back={`/w/${workspace.id}/en-el-sitio`}
+                    backLabel={t('onsite.missing.back')}
+                />
+            </>
+        );
+    }
     if (widget.isPending) {
         return (
             <div className="igr:space-y-3" aria-busy>

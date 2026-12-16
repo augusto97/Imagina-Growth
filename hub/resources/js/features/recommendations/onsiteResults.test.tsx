@@ -108,10 +108,12 @@ describe('OnsiteResults', () => {
         await waitFor(() => expect(urls.some((u) => u.endsWith('/recommendations/stats?days=7'))).toBe(true));
     });
 
-    it('sin actividad lo dice en lugar de la gráfica', async () => {
+    it('sin actividad lo dice una vez en lugar de las cifras en cero y la gráfica (0.61.0)', async () => {
         show(<OnsiteResults scope="banners" />);
         expect(await screen.findByText(/Todavía no hay vistas ni clics en este periodo/)).toBeTruthy();
         expect(screen.queryByText('Envío gratis')).toBeNull();
+        expect(screen.queryByText('Vistas')).toBeNull();
+        expect(screen.queryByText('Ventas')).toBeNull();
         expect(screen.queryByText(/actualiza el plugin/)).toBeNull();
     });
 

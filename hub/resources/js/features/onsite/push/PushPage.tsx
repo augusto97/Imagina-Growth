@@ -22,6 +22,7 @@ import { CountedField } from './PushFields';
 import { NotificationPreviewPanel, StorePushPreview, type StoreScene } from './PushPreview';
 import {
     clickRate,
+    hasPushActivity,
     limitsOf,
     newTotal,
     pluginOf,
@@ -161,6 +162,20 @@ function Stats({ stats }: { stats: PushStats }) {
     const { workspace } = useWorkspace();
     const n = (v: number) => formatNumber(v, workspace.locale);
     const rate = clickRate(stats);
+    if (!hasPushActivity(stats)) {
+        // Sin suscritos ni avisos en el periodo: una sola explicación en lugar de cuatro ceros (0.61.0).
+        return (
+            <section aria-labelledby="push-stats" className="igr:flex igr:items-start igr:gap-3 igr:rounded-xl igr:bg-muted/60 igr:px-4 igr:py-3 igr:text-support igr:text-muted-foreground">
+                <BellRing className="igr:mt-0.5 igr:size-4 igr:shrink-0" aria-hidden />
+                <p>
+                    <span id="push-stats" className="igr:font-medium igr:text-foreground">
+                        {t('webPush.stats.title', { days: stats.days })}:
+                    </span>{' '}
+                    {t('webPush.stats.none')}
+                </p>
+            </section>
+        );
+    }
     return (
         <section aria-labelledby="push-stats" className="igr:space-y-2">
             <h2 id="push-stats" className="igr:text-caption igr:font-medium igr:text-muted-foreground">

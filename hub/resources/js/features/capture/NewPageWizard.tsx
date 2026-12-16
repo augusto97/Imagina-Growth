@@ -17,7 +17,7 @@ import type { LandingGoal, LandingTemplate } from './types';
 
 export const GOALS: readonly LandingGoal[] = ['contact', 'quote', 'appointment', 'offer', 'event'];
 
-const GOAL_ICON: Record<LandingGoal, LucideIcon> = { contact: MessageCircle, quote: Calculator, appointment: CalendarCheck, offer: Tag, event: Ticket };
+export const GOAL_ICON: Record<LandingGoal, LucideIcon> = { contact: MessageCircle, quote: Calculator, appointment: CalendarCheck, offer: Tag, event: Ticket };
 
 /** El diseño que mejor le va a cada objetivo (el mismo de `LandingPresets::TEMPLATE` en el hub). */
 export const GOAL_TEMPLATE: Record<LandingGoal, LandingTemplate> = { contact: 'split', quote: 'split', appointment: 'centered', offer: 'hero', event: 'hero' };
@@ -30,15 +30,15 @@ const STEPS: readonly Step[] = ['goal', 'template', 'texts'];
  * textos, los beneficios, las preguntas y los campos de ese objetivo, en borrador; con la IA disponible se puede abrir
  * el editor con «Escribir con IA» listo.
  */
-export function NewPageWizard({ onClose }: { onClose: () => void }) {
+export function NewPageWizard({ onClose, initialGoal }: { onClose: () => void; /** Elegido en la galería: empieza en los textos con su diseño. */ initialGoal?: LandingGoal }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const navigate = useNavigate();
     const { create } = useLandingMutations(workspace.id);
     const canWrite = useCanWriteWithAi();
-    const [step, setStep] = useState<Step>('goal');
-    const [goal, setGoal] = useState<LandingGoal>('contact');
-    const [template, setTemplate] = useState<LandingTemplate>(GOAL_TEMPLATE.contact);
+    const [step, setStep] = useState<Step>(initialGoal ? 'texts' : 'goal');
+    const [goal, setGoal] = useState<LandingGoal>(initialGoal ?? 'contact');
+    const [template, setTemplate] = useState<LandingTemplate>(GOAL_TEMPLATE[initialGoal ?? 'contact']);
     const [name, setName] = useState('');
     const [title, setTitle] = useState('');
     const [withAi, setWithAi] = useState(true);

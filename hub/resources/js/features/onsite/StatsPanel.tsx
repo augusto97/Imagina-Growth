@@ -60,6 +60,24 @@ function WidgetStats({ widget }: { widget: WidgetDetail }) {
     const tot = s.totals;
     const ab = s.ab;
 
+    // Sin vistas ni envíos en el periodo (0.61.0): qué revisar, en una frase, en lugar de tarjetas, gráfica y tablas en cero.
+    if (tot.views === 0 && tot.submissions === 0) {
+        const why = widget.status === 'active' ? 'active' : 'off';
+        return (
+            <div className="igr:space-y-4">
+                {header}
+                <div className="igr:flex igr:items-start igr:gap-3 igr:rounded-xl igr:border igr:border-dashed igr:p-5">
+                    <Eye className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-muted-foreground" aria-hidden />
+                    <div className="igr:space-y-1">
+                        <p className="igr:text-body igr:font-medium">{t('onsite.stats.empty.title', { count: Number(days) })}</p>
+                        <p className="igr:text-support igr:text-muted-foreground">{t(`onsite.stats.empty.${why}`)}</p>
+                    </div>
+                </div>
+                <Captures widget={widget} hideEmpty />
+            </div>
+        );
+    }
+
     return (
         <div className="igr:space-y-4">
             {header}
@@ -190,11 +208,12 @@ function WidgetStats({ widget }: { widget: WidgetDetail }) {
     );
 }
 
-function Captures({ widget }: { widget: WidgetDetail }) {
+function Captures({ widget, hideEmpty = false }: { widget: WidgetDetail; hideEmpty?: boolean }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const captures = useWidgetCaptures(workspace.id, widget.id);
     if (captures.isPending || captures.isError) return null;
+    if (hideEmpty && captures.data.length === 0) return null;
     return (
         <Section title={t('onsite.stats.captures')} description={t('onsite.stats.capturesHelp')} flush>
             {captures.data.length === 0 ? (

@@ -187,10 +187,10 @@ describe('resultados del popup', () => {
         winner: null,
     });
 
-    function renderStats(stats: WidgetStatsDetail) {
+    function renderStats(stats: WidgetStatsDetail, status = 'active') {
         vi.spyOn(api, 'get').mockImplementation((path: string) => Promise.resolve(path.includes('/stats') ? stats : { data: [] }));
         const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-        const widget = { id: 'wg_1', kind: 'popup', variants: [variant()] } as unknown as WidgetDetail;
+        const widget = { id: 'wg_1', kind: 'popup', status, variants: [variant()] } as unknown as WidgetDetail;
         render(
             <QueryClientProvider client={client}>
                 <MemoryRouter>
@@ -212,5 +212,16 @@ describe('resultados del popup', () => {
     it('sin envíos por WhatsApp, como antes', async () => {
         renderStats(detail(0));
         expect(await screen.findByText('20 contactos nuevos')).toBeInTheDocument();
+    });
+
+    it('sin vistas ni envíos dice qué revisar en lugar de cifras en cero (0.61.0)', async () => {
+        const zero = { ...detail(0), totals: { ...row(0), views: 0, visitors: 0, submissions: 0, new_contacts: 0, known_contacts: 0, orders: 0, buyers: 0, revenue: '0', submit_rate: null, conversion_rate: null } } as unknown as WidgetStatsDetail;
+        renderStats(zero);
+        expect(await screen.findByText('Nadie lo ha visto en los últimos 30 días')).toBeInTheDocument();
+        expect(screen.getByText(/Revisa que el plugin esté conectado/)).toBeInTheDocument();
+        expect(screen.queryByText('Envíos por día')).toBeNull();
+        cleanup();
+        renderStats(zero, 'paused');
+        expect(await screen.findByText(/No está activo, así que no se muestra en tu web/)).toBeInTheDocument();
     });
 });

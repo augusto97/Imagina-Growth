@@ -200,3 +200,13 @@ export function missingPrices(kind: CalculatorKind, def: QuoteDefinition, needs:
     }
     return out;
 }
+
+/**
+ * El rango del ejemplo del estado vacío (0.61.0), en una cifra creíble para la moneda del negocio: un tratamiento o
+ * un trabajo mediano, no un precio real de nadie.
+ */
+export function sampleEstimate(currency: string): { min: string; max: string } {
+    if (currency === 'COP') return { min: '765000', max: '935000' };
+    if (currency === 'MXN') return { min: '3800', max: '4600' };
+    return { min: '190', max: '230' };
+}

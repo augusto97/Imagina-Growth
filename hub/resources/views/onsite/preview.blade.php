@@ -1,6 +1,6 @@
 {{--
     Vista previa fiel de un widget (W1, 0.30.0; App\Domain\Onsite\Preview\WidgetPreview): una ficha de producto de ejemplo
-    con el widget pintado por el paquete del plugin. Va en el `srcdoc` de un iframe con sandbox (origen opaco). El guion
+    (o, sin tienda, la portada de un negocio de servicios: 0.61.0) con el widget pintado por el paquete del plugin. Va en el `srcdoc` de un iframe con sandbox (origen opaco). El guion
     con nonce corre antes del runtime: reemplaza fetch, sendBeacon, cookies y almacenamiento, así nada sale de aquí.
 --}}
 <!DOCTYPE html>
@@ -40,6 +40,15 @@
     .card span+span{width:60%}
     .text{margin:48px 0}
     footer{margin-top:64px;padding:32px 0;background:#f9fafb;color:#9ca3af;font-size:13px}
+    .cta{border-radius:999px;padding:8px 16px;font-size:14px;font-weight:600;background:var(--brand);color:var(--brand-text);white-space:nowrap}
+    .hero{display:grid;grid-template-columns:1.1fr .9fr;gap:40px;align-items:center;margin:32px 0 8px}
+    .hero p.lead{font-size:17px;color:#4b5563;margin:0 0 20px}
+    .hero .photo{aspect-ratio:4/3}
+    .services{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}
+    .service{border:1px solid #e5e7eb;border-radius:12px;padding:18px}
+    .service i{display:block;width:36px;height:36px;border-radius:10px;background:#f3f4f6;margin-bottom:12px}
+    .service span{display:block;height:8px;border-radius:4px;background:#f3f4f6;margin-bottom:8px}
+    .service span+span{width:70%}
     #igr-preview-note{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);z-index:2147483647;max-width:min(92vw,560px);padding:10px 14px;border-radius:10px;background:#111827;color:#fff;font-size:14px;line-height:1.4;box-shadow:0 8px 24px rgba(0,0,0,.25)}
     @media (max-width:700px){
         .nav{display:none}
@@ -47,6 +56,8 @@
         .product{grid-template-columns:1fr;gap:20px}
         h1{font-size:22px}
         .grid{grid-template-columns:repeat(2,1fr);gap:14px}
+        .hero{grid-template-columns:1fr;gap:20px}
+        .services{grid-template-columns:1fr}
     }
 </style>
 </head>
@@ -54,11 +65,37 @@
 <header class="hd">
     <div class="wrap">
         <span class="logo">@if ($logo)<img src="{{ $logo }}" alt="{{ $workspace->name }}">@else{{ $workspace->name }}@endif</span>
+        @if ($service)
+        <nav class="nav" aria-label="{{ __('Menú') }}"><span>{{ __('Inicio') }}</span><span>{{ __('Servicios') }}</span><span>{{ __('Nosotros') }}</span><span>{{ __('Contacto') }}</span></nav>
+        <span class="cta" aria-hidden="true">{{ __('Agendar') }}</span>
+        @else
         <nav class="nav" aria-label="{{ __('Menú') }}"><span>{{ __('Inicio') }}</span><span>{{ __('Tienda') }}</span><span>{{ __('Nosotros') }}</span><span>{{ __('Contacto') }}</span></nav>
         <span class="cart" aria-hidden="true">0</span>
+        @endif
     </div>
 </header>
 <main class="wrap">
+    @if ($service)
+    {{-- Un negocio de servicios (0.61.0): la portada con un servicio destacado, sin precio ni carrito. --}}
+    <section class="hero">
+        <div>
+            <h1>{{ $product['name'] }}</h1>
+            <p class="lead">{{ __('Te atendemos con cita, sin filas y con un plan claro desde la primera visita.') }}</p>
+            <div class="bars" aria-hidden="true"><span style="width:88%"></span><span style="width:72%"></span></div>
+            <button type="button" class="buy">{{ __('Quiero mi cita') }}</button>
+        </div>
+        <div class="photo"></div>
+    </section>
+    @if ($slot)
+        <div class="slot" data-igr-slot="{{ $slot }}" data-igr-ctx="{{ json_encode(['widgetId' => $widgetId]) }}"></div>
+    @endif
+    <h2>{{ __('Nuestros servicios') }}</h2>
+    <div class="services" aria-hidden="true">
+        @for ($i = 0; $i < 3; $i++)
+            <div class="service"><i></i><span></span><span></span></div>
+        @endfor
+    </div>
+    @else
     <p class="crumbs">{{ __('Inicio') }} / {{ __('Tienda') }} / {{ $product['name'] }}</p>
     <section class="product">
         <div class="photo">@if ($product['image'])<img src="{{ $product['image'] }}" alt="">@endif</div>
@@ -78,6 +115,7 @@
             <div class="card"><div></div><span></span><span></span></div>
         @endfor
     </div>
+    @endif
     <div class="text bars" aria-hidden="true">
         @for ($i = 0; $i < 8; $i++)
             <span style="width:{{ [96, 88, 92, 70, 94, 82, 90, 60][$i] }}%"></span>

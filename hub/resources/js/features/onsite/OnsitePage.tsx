@@ -21,7 +21,7 @@ import { formatMoney, formatNumber, formatPercent } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { useCreateWidget, useOnsiteOptions, useWidgetActions, useWidgets } from './api';
 import { useAudience } from './audience';
-import { KIND_ICON, KindLabel, StatusBadge } from './labels';
+import { KIND_ICON, KindGlyph, KindLabel, StatusBadge } from './labels';
 import { PushEntry } from './push/PushEntry';
 import { TemplateThumb } from './TemplateThumb';
 import { filterCounts, filterRows, listRule, type ListFilter } from './list';
@@ -96,6 +96,7 @@ export function OnsitePage() {
                 <>
                     <Totals widgets={rows} store={audience.store} />
                     <WidgetList archived={false} />
+                    {canManage ? <MoreIdeas widgets={rows} onAll={() => setGallery(true)} /> : null}
                 </>
             )}
             {rows.length > 0 ? (
@@ -151,6 +152,18 @@ function Totals({ widgets, store }: { widgets: WidgetSummary[]; store: boolean }
     );
     const active = widgets.filter((w) => w.status === 'active').length;
     const n = (v: number) => formatNumber(v, workspace.locale);
+    if (sum.views === 0 && sum.submissions === 0) {
+        // Sin vistas todavía: una sola explicación en lugar de cuatro ceros (0.61.0).
+        return (
+            <p className="igr:mb-6 igr:flex igr:items-start igr:gap-3 igr:rounded-xl igr:bg-muted/60 igr:px-4 igr:py-3 igr:text-support igr:text-muted-foreground">
+                <Eye className="igr:mt-0.5 igr:size-4 igr:shrink-0" aria-hidden />
+                <span>
+                    <span className="igr:font-medium igr:text-foreground">{t('onsite.totals.active', { count: active })}.</span>{' '}
+                    {active > 0 ? t('onsite.totals.noViews') : t('onsite.totals.noneActive')}
+                </span>
+            </p>
+        );
+    }
     return (
         <StatGrid className="igr:mb-6">
             <StatCard label={t('onsite.totals.views')} value={n(sum.views)} hint={t('onsite.totals.active', { count: active })} icon={Eye} tone="sky" />
@@ -441,19 +454,24 @@ function WidgetRow({ widget: w, store, rule }: { widget: WidgetSummary; store: b
 
     return (
         <TR>
-            <TD className="igr:min-w-56 igr:max-w-[30rem]">
-                <span className="igr:flex igr:min-w-0 igr:items-center igr:gap-2">
-                    <Link to={to} className="igr:truncate igr:font-medium igr:hover:underline">
-                        {w.name}
-                    </Link>
-                    <Extras widget={w} />
-                </span>
-                {/* Una línea: el tipo y cuándo se muestra (la frase entera queda en el título). */}
-                <span className="igr:mt-0.5 igr:flex igr:min-w-0 igr:items-center igr:gap-1.5 igr:text-caption igr:text-muted-foreground" title={rule || undefined}>
-                    <span className="igr:shrink-0">
-                        <KindLabel kind={w.kind} />
+            <TD className="igr:min-w-56 igr:max-w-[34rem]">
+                <span className="igr:flex igr:min-w-0 igr:items-center igr:gap-3">
+                    <KindGlyph kind={w.kind} />
+                    <span className="igr:min-w-0">
+                        <span className="igr:flex igr:min-w-0 igr:items-center igr:gap-2">
+                            <Link to={to} className="igr:truncate igr:font-medium igr:hover:underline">
+                                {w.name}
+                            </Link>
+                            <Extras widget={w} />
+                        </span>
+                        {/* Una línea: el tipo y cuándo se muestra (la frase entera queda en el título). */}
+                        <span className="igr:mt-0.5 igr:flex igr:min-w-0 igr:items-center igr:gap-1.5 igr:text-caption igr:text-muted-foreground" title={rule || undefined}>
+                            <span className="igr:shrink-0">
+                                <KindLabel kind={w.kind} />
+                            </span>
+                            {rule ? <span className="igr:truncate">· {rule}</span> : null}
+                        </span>
                     </span>
-                    {rule ? <span className="igr:truncate">· {rule}</span> : null}
                 </span>
             </TD>
             <TD>
@@ -501,8 +519,9 @@ export function WidgetCard({ widget: w, store, rule = '' }: { widget: WidgetSumm
     return (
         <li>
             <Link to={`/w/${workspace.id}/en-el-sitio/${w.id}`} className="igr:block igr:px-4 igr:py-3 igr:outline-none igr:hover:bg-muted/40 igr:focus-visible:bg-muted/40">
-                <span className="igr:flex igr:items-start igr:justify-between igr:gap-2">
-                    <span className="igr:min-w-0">
+                <span className="igr:flex igr:items-start igr:justify-between igr:gap-3">
+                    <KindGlyph kind={w.kind} className="igr:mt-0.5" />
+                    <span className="igr:min-w-0 igr:flex-1">
                         <span className="igr:flex igr:min-w-0 igr:items-center igr:gap-2">
                             <span className="igr:truncate igr:font-medium">{w.name}</span>
                             <Extras widget={w} />
@@ -543,3 +562,75 @@ function Extras({ widget: w }: { widget: Pick<WidgetSummary, 'variants_count' | 
         </span>
     );
 }
+
+/**
+ * «Más ideas para tu web» (0.61.0): debajo de la lista, tres plantillas de tipos que todavía no usas, con su miniatura
+ * real y «Usar»; «Ver todas» abre la galería completa.
+ */
+function MoreIdeas({ widgets, onAll }: { widgets: WidgetSummary[]; onAll: () => void }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const navigate = useNavigate();
+    const audience = useAudience();
+    const options = useOnsiteOptions(workspace.id);
+    const create = useCreateWidget(workspace.id);
+    if (!options.data) return null;
+    const used = new Set(widgets.map((w) => w.kind));
+    const ideas = templatesFor(options.data.templates, audience)
+        .filter((tpl) => !used.has(tpl.kind))
+        .slice(0, 3);
+    if (ideas.length === 0) return null;
+    return (
+        <section className="igr:mt-8 igr:space-y-3" aria-labelledby="onsite-more-ideas">
+            <div className="igr:flex igr:flex-wrap igr:items-end igr:justify-between igr:gap-2">
+                <div className="igr:min-w-0">
+                    <h2 id="onsite-more-ideas" className="igr:text-[15px] igr:font-semibold">
+                        {t('onsite.ideas.title')}
+                    </h2>
+                    <p className="igr:text-support igr:text-muted-foreground">{t('onsite.ideas.description')}</p>
+                </div>
+                <Button variant="ghost" size="sm" onClick={onAll}>
+                    {t('onsite.ideas.all')}
+                </Button>
+            </div>
+            <ul className="igr:grid igr:gap-3 igr:md:grid-cols-3">
+                {ideas.map((tpl) => {
+                    const busy = create.isPending && create.variables.template === tpl.key;
+                    return (
+                        <li key={tpl.key} className="igr:flex igr:min-w-0 igr:flex-col igr:gap-3 igr:rounded-xl igr:border igr:bg-card igr:p-3 igr:transition-[border-color,box-shadow] igr:hover:border-primary/25 igr:hover:shadow-sm">
+                            <TemplateThumb templateKey={tpl.key} name={t(`onsite.templates.${tpl.key}.name`)} icon={KIND_ICON[tpl.kind]} />
+                            <div className="igr:flex igr:items-center igr:gap-3">
+                                <div className="igr:min-w-0 igr:flex-1">
+                                    <p className="igr:truncate igr:text-[13px] igr:font-semibold">{t(`onsite.templates.${tpl.key}.name`)}</p>
+                                    <p className="igr:truncate igr:text-caption igr:text-muted-foreground">{t(`onsite.templates.${tpl.key}.result`)}</p>
+                                </div>
+                                <Button
+                                    size="sm"
+                                    variant="soft"
+                                    loading={busy}
+                                    disabled={create.isPending && !busy}
+                                    aria-label={t('onsite.ideas.useNamed', { name: t(`onsite.templates.${tpl.key}.name`) })}
+                                    onClick={() =>
+                                        create.mutate(
+                                            { name: t(`onsite.templates.${tpl.key}.name`), template: tpl.key, site_id: null },
+                                            {
+                                                onSuccess: (w) => {
+                                                    toast.success(t('onsite.gallery.created'), t('onsite.gallery.createdBody'));
+                                                    void navigate(`/w/${workspace.id}/en-el-sitio/${w.id}`);
+                                                },
+                                                onError: (e) => toast.error(errorMessage(e, t)),
+                                            },
+                                        )
+                                    }
+                                >
+                                    {t('onsite.gallery.use')}
+                                </Button>
+                            </div>
+                        </li>
+                    );
+                })}
+            </ul>
+        </section>
+    );
+}
+

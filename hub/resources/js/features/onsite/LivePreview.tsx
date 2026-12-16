@@ -8,7 +8,8 @@ import { PagePreviewFrame } from '@/components/ui/page-preview';
 import { errorMessage } from '@/features/contacts/errors';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
-import { previewAddress, previewBody, previewHeight, previewWidth, useWidgetPreview } from './livePreview';
+import { useAudience } from './audience';
+import { previewAddress, previewBody, previewHeight, previewPage, previewWidth, useWidgetPreview } from './livePreview';
 import type { OnsiteOptions, WidgetDraft, WidgetKind } from './types';
 
 /**
@@ -42,6 +43,8 @@ export function LivePreview({
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const { mutate } = useWidgetPreview(workspace.id, widgetId);
+    // Un negocio sin tienda ve su formulario sobre la portada de un negocio de servicios (0.61.0).
+    const page = previewPage(useAudience());
     const [html, setHtml] = useState<string | null>(null);
     const [missing, setMissing] = useState(false);
     const [problem, setProblem] = useState<string | null>(null);
@@ -50,7 +53,7 @@ export function LivePreview({
     const [round, setRound] = useState(0);
     const latest = useRef(0);
     const first = useRef(true);
-    const request = JSON.stringify(previewBody(draft, variant));
+    const request = JSON.stringify(previewBody(draft, variant, page));
 
     useEffect(() => {
         const run = () => {
@@ -80,7 +83,7 @@ export function LivePreview({
     const kindName = t(`onsite.kinds.${kind}.name`);
     return (
         <div className="igr:space-y-2">
-            <DeviceFrame device={device} label={t('onsite.preview.aria', { kind: kindName })} url={previewAddress(options, draft.site_id)} height={height}>
+            <DeviceFrame device={device} label={t('onsite.preview.aria', { kind: kindName })} url={previewAddress(options, draft.site_id, page)} height={height}>
                 {missing ? (
                     <div className="igr:flex igr:h-full igr:items-center igr:p-4" style={{ height }}>
                         <Callout tone="warning" title={t('onsite.preview.live.missingTitle')}>

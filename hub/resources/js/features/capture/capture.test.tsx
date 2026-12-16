@@ -7,6 +7,7 @@ import type { Me, Workspace } from '@/api/types';
 import { PagePreviewFrame } from '@/components/ui/page-preview';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
 import { api } from '@/lib/api';
+import { CapturePagesPage } from './CapturePagesPage';
 import { NewPageWizard } from './NewPageWizard';
 import {
     applyTexts,
@@ -18,6 +19,7 @@ import {
     isHttpsUrl,
     keepPossible,
     moveField,
+    pageLook,
     paragraphs,
     patchFrom,
     possibleChannels,
@@ -256,3 +258,39 @@ describe('asistente de nueva página', () => {
         expect(post).toHaveBeenCalledWith('/api/w/ws_1/capture/pages', { name: 'Cotización de pintura', goal: 'quote', template: 'hero' });
     });
 });
+
+describe('páginas de captura: galería y miniatura (0.61.0)', () => {
+    it('la miniatura usa el diseño y el color de la página, o el de la marca, o el azul de siempre', () => {
+        const look = { template: 'hero' as const, color: '#0E7490', eyebrow: ' Agenda abierta ', button: '', image_src: null };
+        expect(pageLook({ title: 'Agenda', look }, '#111111')).toEqual({ template: 'hero', color: '#0E7490', eyebrow: 'Agenda abierta', title: 'Agenda', button: null, image_src: null });
+        expect(pageLook({ title: 'Agenda', look: { ...look, color: null } }, '#111111').color).toBe('#111111');
+        expect(pageLook({ title: 'Agenda', look: { ...look, color: 'rojo' } }, null).color).toBe('#2563eb');
+        expect(pageLook({ title: 'Antes' }, null)).toMatchObject({ template: 'split', eyebrow: null, button: null });
+    });
+
+    it('sin páginas muestra un objetivo por tarjeta y al elegir uno el asistente salta a los textos', async () => {
+        const user = userEvent.setup();
+        vi.spyOn(api, 'get').mockImplementation((url: string) => (url.endsWith('/capture/pages') ? Promise.resolve({ data: [] }) : Promise.reject(new Error('sin IA'))));
+        const post = vi.spyOn(api, 'post').mockResolvedValue({ id: 'lp_9' });
+        const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        render(
+            <QueryClientProvider client={client}>
+                <MemoryRouter>
+                    <WorkspaceContext.Provider value={{ workspace, me }}>
+                        <CapturePagesPage />
+                    </WorkspaceContext.Provider>
+                </MemoryRouter>
+            </QueryClientProvider>,
+        );
+        expect(await screen.findByText('¿Para qué es tu primera página?')).toBeInTheDocument();
+        expect(screen.getAllByRole('img', { name: /Ejemplo de la página para/ })).toHaveLength(5);
+        expect(screen.getAllByText('Quiero agendar').length).toBeGreaterThan(0);
+        await user.click(screen.getByRole('button', { name: 'Crear una página para «Agendar una cita o valoración»' }));
+        expect(screen.getByRole('heading', { name: 'Nombre y título' })).toBeInTheDocument();
+        expect(screen.getByPlaceholderText('Agenda tu valoración')).toBeInTheDocument();
+        await user.type(screen.getByLabelText('Nombre de la página'), 'Valoración gratis');
+        await user.click(screen.getByRole('button', { name: 'Crear y diseñar' }));
+        expect(post).toHaveBeenCalledWith('/api/w/ws_1/capture/pages', { name: 'Valoración gratis', goal: 'appointment', template: 'centered' });
+    });
+});
+

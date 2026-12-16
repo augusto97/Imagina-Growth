@@ -82,6 +82,8 @@ export interface LandingPage {
     slug: string;
     status: LandingStatus;
     title: string;
+    /** Para la miniatura de la lista (0.61.0): el diseño, el color, la etiqueta, el botón y la imagen de la página. */
+    look?: { template: LandingTemplate; color: string | null; eyebrow: string | null; button: string | null; image_src: string | null };
     url: string;
     /** La URL del QR impreso (con utm_source=qr). */
     qr_url: string;

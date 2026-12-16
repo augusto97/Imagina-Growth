@@ -376,3 +376,9 @@ export function contactPushOf(raw: Partial<ContactPush> | null | undefined): Con
     const browsers = rows.filter((b): b is PushBrowserRow => isRecord(b));
     return { active: Math.max(num(raw?.active), 0), browsers };
 }
+
+/** ¿Hay algo que contar en el periodo? Sin suscritos, envíos, clics ni ventas, la pantalla lo dice una vez (0.61.0). */
+export function hasPushActivity(stats: PushStats): boolean {
+    return stats.active + stats.sent + stats.clicked + stats.sales.count + stats.unsubscribed + stats.expired + newTotal(stats) > 0;
+}
+

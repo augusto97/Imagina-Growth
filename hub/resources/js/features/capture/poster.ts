@@ -209,3 +209,32 @@ export async function printPoster(poster: Poster, labels: { qrAlt: string }): Pr
     win.focus();
     win.print();
 }
+
+/**
+ * Un QR de ejemplo para la pantalla vacía (0.61.0): la forma de un QR (los tres cuadros de las esquinas y módulos al
+ * azar, siempre los mismos), en SVG como `data:`. No lleva a ninguna parte: va marcado «Ejemplo».
+ */
+export function sampleQrSvg(size = 25): string {
+    let seed = 20261216;
+    const rand = () => {
+        seed = (seed * 1103515245 + 12345) % 2147483648;
+        return seed / 2147483648;
+    };
+    const finder = (x: number, y: number) => x < 7 && y < 7;
+    const inFinder = (x: number, y: number) => finder(x, y) || finder(size - 1 - x, y) || finder(x, size - 1 - y);
+    const finderOn = (x: number, y: number) => {
+        const fx = x >= size - 7 ? size - 1 - x : x;
+        const fy = y >= size - 7 ? size - 1 - y : y;
+        const d = Math.max(Math.abs(fx - 3), Math.abs(fy - 3));
+        return d !== 2;
+    };
+    let rects = '';
+    for (let y = 0; y < size; y++) {
+        for (let x = 0; x < size; x++) {
+            const on = inFinder(x, y) ? finderOn(x, y) : !(x === 7 || y === 7 || x === size - 8 || y === size - 8) && rand() < 0.48;
+            if (on) rects += `<rect x="${x + 2}" y="${y + 2}" width="1" height="1"/>`;
+        }
+    }
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size + 4} ${size + 4}" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="#fff"/><g fill="#0f172a">${rects}</g></svg>`;
+    return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+}

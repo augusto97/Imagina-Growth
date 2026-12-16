@@ -1,4 +1,4 @@
-import { BarChart3, BellRing, Send, ShoppingBag, Table2, UserCheck } from 'lucide-react';
+import { BarChart3, BellRing, ImageIcon, Send, ShoppingBag, Table2, UserCheck } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -6,7 +6,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Select } from '@/components/ui/input';
-import { EmptyState, ErrorState, PageHeader } from '@/components/ui/misc';
+import { ErrorState, PageHeader } from '@/components/ui/misc';
 import { SegmentedControl } from '@/components/ui/segmented';
 import { Skeleton } from '@/components/ui/skeleton';
 import { StatCard, StatCardSkeleton, StatGrid } from '@/components/ui/stat-card';
@@ -25,12 +25,14 @@ import {
     type WatchKind,
     type WatchSettings,
     type WatchSummary,
+    SITE_DEFAULT_ACCENT,
     useCancelWatch,
     useSaveWatchSettings,
     useWatchSummary,
     useWatches,
 } from './api';
 import { StrategyPendingSteps } from '@/features/strategies/PendingSteps';
+import { readableOn } from '@/lib/brand';
 import { WatchPushTexts } from './WatchPushTexts';
 
 const RANGES = [30, 90, 365] as const;
@@ -74,16 +76,12 @@ export function WatchesPage() {
                 <ErrorState error={summary.error} onRetry={() => void summary.refetch()} />
             ) : (
                 <div className="igr:space-y-5">
-                    <Kpis summary={summary.data} />
                     {summary.data.totals.active + summary.data.totals.notified + summary.data.totals.cancelled === 0 ? (
-                        <EmptyState
-                            illustration="messages"
-                            title={t('onsiteCommerce.watches.empty.title')}
-                            description={t('onsiteCommerce.watches.empty.description')}
-                            steps={[t('onsiteCommerce.watches.empty.step1'), t('onsiteCommerce.watches.empty.step2'), t('onsiteCommerce.watches.empty.step3')]}
-                        />
+                        // Sin avisos todavía (0.61.0): cómo se ve en la tienda y qué le llega a la persona, en lugar de cuatro ceros.
+                        <WatchExample />
                     ) : (
                         <>
+                            <Kpis summary={summary.data} />
                             <div className="igr:grid igr:gap-5 igr:xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
                                 <WeeklyChart summary={summary.data} />
                                 <TopProducts summary={summary.data} />
@@ -517,3 +515,70 @@ function SettingsCard({ settings, pushAvailable }: { settings: WatchSettings; pu
         </Card>
     );
 }
+
+/**
+ * Sin avisos todavía (0.61.0): a un lado cómo funciona; al otro, la ficha de un producto agotado con «Avísame cuando
+ * vuelva» abierto (como lo pinta la tienda) y el mensaje que le llega a la persona. Todo marcado «Ejemplo».
+ */
+function WatchExample() {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const accent = workspace.brand_kit?.color && /^#[0-9a-f]{6}$/i.test(workspace.brand_kit.color) ? workspace.brand_kit.color : SITE_DEFAULT_ACCENT;
+    const k = 'onsiteCommerce.watches.example';
+    return (
+        <Card className="igr:grid igr:overflow-hidden igr:lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
+            <div className="igr:flex igr:flex-col igr:gap-5 igr:p-6 igr:lg:p-8">
+                <div className="igr:space-y-2">
+                    <h2 className="igr:text-section igr:font-semibold">{t('onsiteCommerce.watches.empty.title')}</h2>
+                    <p className="igr:text-body igr:text-muted-foreground">{t('onsiteCommerce.watches.empty.description')}</p>
+                </div>
+                <ol className="igr:space-y-3">
+                    {[1, 2, 3].map((n) => (
+                        <li key={n} className="igr:flex igr:gap-3 igr:text-support">
+                            <span className="igr:grid igr:size-6 igr:shrink-0 igr:place-items-center igr:rounded-full igr:bg-muted igr:text-caption igr:font-semibold">{n}</span>
+                            <span className="igr:text-muted-foreground">{t(`onsiteCommerce.watches.empty.step${n}`)}</span>
+                        </li>
+                    ))}
+                </ol>
+                <p className="igr:mt-auto igr:text-caption igr:text-muted-foreground">{t(`${k}.settingsHint`)}</p>
+            </div>
+            <div className="igr:relative igr:grid igr:items-center igr:gap-5 igr:border-t igr:bg-muted/50 igr:px-6 igr:pt-14 igr:pb-6 igr:sm:grid-cols-[minmax(0,1fr)_minmax(0,0.85fr)] igr:lg:border-t-0 igr:lg:border-l igr:lg:px-8 igr:lg:pb-8">
+                <Badge variant="outline" className="igr:absolute igr:top-4 igr:left-4">
+                    {t(`${k}.badge`)}
+                </Badge>
+                <figure aria-label={t(`${k}.productLabel`)} className="igr:rounded-xl igr:border igr:bg-white igr:p-4 igr:text-slate-900 igr:shadow-sm">
+                    <div className="igr:grid igr:h-28 igr:place-items-center igr:rounded-lg igr:bg-slate-100 igr:text-slate-400">
+                        <ImageIcon className="igr:size-8" aria-hidden />
+                    </div>
+                    <p className="igr:mt-3 igr:text-[15px] igr:font-semibold">{t(`${k}.product`)}</p>
+                    <p className="igr:flex igr:items-center igr:gap-2 igr:text-[14px]">
+                        {t(`${k}.price`)}
+                        <span className="igr:rounded igr:bg-slate-100 igr:px-1.5 igr:py-0.5 igr:text-[11px] igr:font-semibold igr:text-slate-600">{t(`${k}.out`)}</span>
+                    </p>
+                    <div className="igr:mt-3 igr:space-y-2 igr:text-[13px]">
+                        <p className="igr:font-semibold">{t(`${k}.field`)}</p>
+                        <div className="igr:flex igr:gap-2">
+                            <span className="igr:h-9 igr:flex-1 igr:rounded-lg igr:border igr:border-slate-400 igr:px-2.5 igr:leading-9 igr:text-slate-500">ana@correo.com</span>
+                            <span className="igr:rounded-lg igr:px-3 igr:leading-9 igr:font-medium" style={{ background: accent, color: readableOn(accent) }}>
+                                {t(`${k}.submit`)}
+                            </span>
+                        </div>
+                        <p className="igr:flex igr:items-start igr:gap-1.5 igr:text-[12px] igr:text-slate-600">
+                            <span className="igr:mt-0.5 igr:size-3.5 igr:shrink-0 igr:rounded-[3px] igr:border igr:border-slate-400" />
+                            {t(`${k}.consent`)}
+                        </p>
+                    </div>
+                </figure>
+                <div className="igr:space-y-2">
+                    <p className="igr:text-caption igr:font-medium igr:text-muted-foreground">{t(`${k}.arrives`)}</p>
+                    <div className="igr:rounded-lg igr:bg-muted/60 igr:p-3">
+                        <p className="igr:ml-auto igr:w-fit igr:max-w-[90%] igr:rounded-lg igr:rounded-tr-sm igr:bg-success/15 igr:px-3 igr:py-2 igr:text-[13px] igr:break-words igr:text-foreground">
+                            {t(`${k}.message`)}
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </Card>
+    );
+}
+
