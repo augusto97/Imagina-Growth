@@ -168,7 +168,7 @@ function PageCard({ page }: { page: LandingPage }) {
                 {page.status === 'published' ? (
                     <>
                         <Button asChild size="sm" variant="ghost">
-                            <Link to={`${to}?vista=compartir`}>
+                            <Link to={`${to}?compartir=1`}>
                                 <QrCode aria-hidden />
                                 {t('capture.pages.card.share')}
                             </Link>

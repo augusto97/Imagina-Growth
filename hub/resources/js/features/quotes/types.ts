@@ -98,6 +98,8 @@ export interface QuoteRequest {
     id: string;
     created_at: string;
     calculator: string;
+    /** La calculadora (0.61.0), para leer las respuestas con sus preguntas; null si ya no existe. */
+    calculator_id?: string | null;
     estimate_min: string | null;
     estimate_max: string | null;
     currency: string;

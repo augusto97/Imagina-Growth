@@ -59,7 +59,8 @@ it('lista las cotizaciones con estadísticas y datos enmascarados para quien no 
     ]))->assertOk();
 
     $this->actingAs($this->owner)->getJson("{$this->base}/requests")->assertOk()->assertJsonPath('data.0.contact.email', 'ana@example.com')
-        ->assertJsonPath('data.0.calculator', 'Pintura de interiores')->assertJsonPath('data.0.lead_id', fn ($v) => str_starts_with((string) $v, 'ld_'));
+        ->assertJsonPath('data.0.calculator', 'Pintura de interiores')->assertJsonPath('data.0.calculator_id', $calc->publicId())
+        ->assertJsonPath('data.0.lead_id', fn ($v) => str_starts_with((string) $v, 'ld_'));
     $masked = $this->actingAs($marketing)->getJson("{$this->base}/requests?calculator={$calc->publicId()}")->assertOk()->json('data.0.contact.email');
     expect($masked)->not->toBe('ana@example.com');
     $this->actingAs($this->owner)->getJson("{$this->base}/calculators")->assertJsonPath('data.0.stats.quotes_30d', 1)->assertJsonPath('data.0.stats.leads_30d', 1);

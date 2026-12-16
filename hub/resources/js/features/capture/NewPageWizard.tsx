@@ -10,9 +10,11 @@ import { FieldError } from '@/components/ui/misc';
 import { errorMessage } from '@/features/contacts/errors';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
+import { ScaleToFit } from '@/features/onsite/ScaleToFit';
 import { useLandingMutations } from './api';
 import { TemplatePicker, useCanWriteWithAi } from './LandingDesignParts';
-import { DEFAULT_ACCENT } from './model';
+import { LandingMiniature, MINIATURE_WIDTH } from './LandingMiniature';
+import { DEFAULT_ACCENT, pageLook } from './model';
 import type { LandingGoal, LandingTemplate } from './types';
 
 export const GOALS: readonly LandingGoal[] = ['contact', 'quote', 'appointment', 'offer', 'event'];
@@ -55,12 +57,12 @@ export function NewPageWizard({ onClose, initialGoal }: { onClose: () => void; /
         );
     return (
         <Dialog open onOpenChange={(open) => !open && onClose()}>
-            <DialogContent className="igr:sm:max-w-2xl">
+            <DialogContent className={cn('igr:sm:max-w-2xl', step === 'texts' && 'igr:md:max-w-3xl')}>
                 <DialogHeader>
                     <DialogTitle>{t(`capture.wizard.steps.${step}.title`)}</DialogTitle>
                     <DialogDescription>{t(`capture.wizard.steps.${step}.description`)}</DialogDescription>
                 </DialogHeader>
-                <ol className="igr:mb-1 igr:flex igr:gap-1.5" aria-label={t('capture.wizard.progress', { current: index + 1, total: STEPS.length })}>
+                <ol className="igr:mb-3 igr:flex igr:gap-1.5" aria-label={t('capture.wizard.progress', { current: index + 1, total: STEPS.length })}>
                     {STEPS.map((s, i) => (
                         <li key={s} className={cn('igr:h-1 igr:flex-1 igr:rounded-full', i <= index ? 'igr:bg-primary' : 'igr:bg-muted')} aria-current={s === step ? 'step' : undefined}>
                             <span className="igr:sr-only">{t(`capture.wizard.steps.${s}.title`)}</span>
@@ -102,40 +104,43 @@ export function NewPageWizard({ onClose, initialGoal }: { onClose: () => void; /
                     ) : null}
                     {step === 'template' ? <TemplatePicker value={template} accent={DEFAULT_ACCENT} onChange={setTemplate} /> : null}
                     {step === 'texts' ? (
-                        <>
-                            <div className="igr:space-y-1.5">
-                                <Label htmlFor={`${id}-name`}>{t('capture.pages.create.name')}</Label>
-                                <Input
-                                    id={`${id}-name`}
-                                    required
-                                    minLength={2}
-                                    maxLength={160}
-                                    value={name}
-                                    onChange={(e) => setName(e.target.value)}
-                                    placeholder={t(`capture.wizard.goals.${goal}.namePlaceholder`)}
-                                    autoFocus
-                                />
-                                <p className="igr:text-caption igr:text-muted-foreground">{t('capture.pages.create.nameHelp')}</p>
-                            </div>
-                            <div className="igr:space-y-1.5">
-                                <Label htmlFor={`${id}-title`}>{t('capture.pages.create.headline')}</Label>
-                                <Input id={`${id}-title`} maxLength={120} value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t(`capture.wizard.goals.${goal}.title`)} />
-                                <p className="igr:text-caption igr:text-muted-foreground">{t('capture.wizard.titleHelp')}</p>
-                            </div>
-                            {canWrite ? (
-                                <label className="igr:flex igr:items-start igr:gap-2 igr:rounded-lg igr:border igr:p-3 igr:text-[13px]">
-                                    <input type="checkbox" className="igr:mt-0.5 igr:size-4 igr:accent-primary" checked={withAi} onChange={(e) => setWithAi(e.target.checked)} />
-                                    <span>
-                                        <span className="igr:flex igr:items-center igr:gap-1.5 igr:font-medium">
-                                            <Sparkles className="igr:size-4 igr:text-primary" aria-hidden />
-                                            {t('capture.wizard.ai')}
+                        <div className="igr:grid igr:gap-5 igr:md:grid-cols-[minmax(0,1fr)_17rem]">
+                            <div className="igr:min-w-0 igr:space-y-4">
+                                <div className="igr:space-y-1.5">
+                                    <Label htmlFor={`${id}-name`}>{t('capture.pages.create.name')}</Label>
+                                    <Input
+                                        id={`${id}-name`}
+                                        required
+                                        minLength={2}
+                                        maxLength={160}
+                                        value={name}
+                                        onChange={(e) => setName(e.target.value)}
+                                        placeholder={t(`capture.wizard.goals.${goal}.namePlaceholder`)}
+                                        autoFocus
+                                    />
+                                    <p className="igr:text-caption igr:text-muted-foreground">{t('capture.pages.create.nameHelp')}</p>
+                                </div>
+                                <div className="igr:space-y-1.5">
+                                    <Label htmlFor={`${id}-title`}>{t('capture.pages.create.headline')}</Label>
+                                    <Input id={`${id}-title`} maxLength={120} value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t(`capture.wizard.goals.${goal}.title`)} />
+                                    <p className="igr:text-caption igr:text-muted-foreground">{t('capture.wizard.titleHelp')}</p>
+                                </div>
+                                {canWrite ? (
+                                    <label className="igr:flex igr:items-start igr:gap-2 igr:rounded-lg igr:border igr:p-3 igr:text-[13px]">
+                                        <input type="checkbox" className="igr:mt-0.5 igr:size-4 igr:accent-primary" checked={withAi} onChange={(e) => setWithAi(e.target.checked)} />
+                                        <span>
+                                            <span className="igr:flex igr:items-center igr:gap-1.5 igr:font-medium">
+                                                <Sparkles className="igr:size-4 igr:text-primary" aria-hidden />
+                                                {t('capture.wizard.ai')}
+                                            </span>
+                                            <span className="igr:block igr:text-caption igr:text-muted-foreground">{t('capture.wizard.aiHelp')}</span>
                                         </span>
-                                        <span className="igr:block igr:text-caption igr:text-muted-foreground">{t('capture.wizard.aiHelp')}</span>
-                                    </span>
-                                </label>
-                            ) : null}
-                            {create.isError ? <FieldError message={errorMessage(create.error, t)} /> : null}
-                        </>
+                                    </label>
+                                ) : null}
+                                {create.isError ? <FieldError message={errorMessage(create.error, t)} /> : null}
+                            </div>
+                            <WizardPreview goal={goal} template={template} title={title} />
+                        </div>
                     ) : null}
                     <DialogFooter>
                         {index > 0 ? (
@@ -162,5 +167,30 @@ export function NewPageWizard({ onClose, initialGoal }: { onClose: () => void; /
                 </form>
             </DialogContent>
         </Dialog>
+    );
+}
+
+/**
+ * Cómo se verá la página (0.61.0): la miniatura con el diseño elegido, el título que se escribe (o el del ejemplo), la
+ * etiqueta, el botón y los beneficios del objetivo, en el color de la marca. Cambia mientras se escribe.
+ */
+function WizardPreview({ goal, template, title }: { goal: LandingGoal; template: LandingTemplate; title: string }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const k = `capture.wizard.goals.${goal}`;
+    const look = pageLook(
+        { title: title.trim() || t(`${k}.title`), look: { template, color: null, eyebrow: t(`${k}.eyebrow`), button: t(`${k}.button`), image_src: null } },
+        workspace.brand_kit?.color,
+    );
+    return (
+        <figure className="igr:min-w-0 igr:space-y-2 igr:max-md:hidden">
+            <figcaption className="igr:text-caption igr:font-medium igr:text-muted-foreground">{t('capture.wizard.preview')}</figcaption>
+            <div className="igr:overflow-hidden igr:rounded-lg igr:border igr:bg-muted/40 igr:shadow-xs">
+                <ScaleToFit virtualWidth={MINIATURE_WIDTH} height={190} fallbackWidth={272} label={t('capture.wizard.previewLabel', { title: look.title })}>
+                    <LandingMiniature look={{ ...look, benefits: t(`${k}.benefits`, { returnObjects: true }) as string[] }} business={workspace.name} />
+                </ScaleToFit>
+            </div>
+            <p className="igr:text-caption igr:text-muted-foreground">{t('capture.wizard.previewHelp')}</p>
+        </figure>
     );
 }

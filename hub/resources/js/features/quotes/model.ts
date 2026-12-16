@@ -210,3 +210,46 @@ export function sampleEstimate(currency: string): { min: string; max: string } {
     if (currency === 'MXN') return { min: '3800', max: '4600' };
     return { min: '190', max: '230' };
 }
+
+/** Las partes del editor de la calculadora (0.61.0), en el orden en que se arma: como el editor del chat de la web. */
+export const QUOTE_SECTIONS = ['questions', 'prices', 'contact', 'place'] as const;
+export type QuoteSection = (typeof QUOTE_SECTIONS)[number];
+
+/** El momento de la página que se ve en la vista previa: las preguntas o el resultado con el rango. */
+export type QuoteMoment = 'questions' | 'result';
+
+/** El momento que muestra lo que se edita: los precios se ven en el resultado; lo demás, en las preguntas. */
+export function momentFor(section: QuoteSection): QuoteMoment {
+    return section === 'prices' ? 'result' : 'questions';
+}
+
+/**
+ * Las respuestas de ejemplo como las manda el formulario del cotizador público (`QuotePage::answersFrom`):
+ * `a[package]`, `a[clave]` y `a[clave][]` por cada casilla marcada. Con esto la vista previa abre el resultado, con el
+ * rango en la moneda del negocio, sin pasar por las preguntas.
+ */
+export function resultQuery(def: QuoteDefinition, answers: Record<string, unknown>): string {
+    const q = new URLSearchParams();
+    if (def.packages.length > 0 && typeof answers.package === 'string') q.append('a[package]', answers.package);
+    for (const f of def.fields) {
+        const value = answers[f.key];
+        if (f.type === 'checkbox') {
+            for (const v of Array.isArray(value) ? value : []) if (typeof v === 'string') q.append(`a[${f.key}][]`, v);
+        } else if (f.type === 'number') {
+            if (typeof value === 'number' && Number.isFinite(value)) q.append(`a[${f.key}]`, String(value));
+        } else if (typeof value === 'string' && value !== '') {
+            q.append(`a[${f.key}]`, value);
+        }
+    }
+    return q.toString();
+}
+
+/** Las respuestas guardadas de una cotización, con los números como números (del sitio pueden llegar como texto). */
+export function storedAnswers(def: QuoteDefinition, raw: Record<string, unknown> | null | undefined): Record<string, unknown> {
+    const out: Record<string, unknown> = { ...(raw ?? {}) };
+    for (const f of def.fields) {
+        const value = out[f.key];
+        if (f.type === 'number' && typeof value === 'string' && value.trim() !== '' && Number.isFinite(Number(value))) out[f.key] = Number(value);
+    }
+    return out;
+}

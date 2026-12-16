@@ -274,7 +274,7 @@ final class QuoteController
         return 'ws:'.$workspaceId.':quote-preview:'.hash('sha256', $token);
     }
 
-    /** GET quotes/requests?calculator=&page= */
+    /** GET quotes/requests?calculator=&page= — 25 por página, con `calculator` (nombre) y `calculator_id` para leer sus respuestas */
     public function requests(Request $request): JsonResponse
     {
         Gate::authorize('ws.useLeads');
@@ -289,12 +289,13 @@ final class QuoteController
         }
         $page = $query->paginate(25);
         $contacts = Contact::query()->whereIn('id', collect($page->items())->pluck('contact_id')->filter()->unique())->get()->keyBy('id');
-        $calculators = QuoteCalculator::query()->pluck('name', 'id');
+        $calculators = QuoteCalculator::query()->get(['id', 'name'])->keyBy('id');
 
         return response()->json([
             'data' => collect($page->items())->map(fn (Quote $q) => [
                 'id' => $q->publicId(), 'created_at' => $q->created_at->toIso8601ZuluString(),
-                'calculator' => (string) ($calculators[$q->calculator_id] ?? '—'),
+                'calculator' => (string) ($calculators->get($q->calculator_id)->name ?? '—'),
+                'calculator_id' => $calculators->get($q->calculator_id)?->publicId(),
                 'estimate_min' => $q->estimate_min !== null ? (string) $q->estimate_min : null, 'estimate_max' => $q->estimate_max !== null ? (string) $q->estimate_max : null,
                 'currency' => $q->currency, 'answers' => $q->answers,
                 'lead_id' => $q->lead_id !== null ? PrefixedId::encode('ld', $q->lead_id) : null,

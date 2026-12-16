@@ -1,17 +1,18 @@
 import { Calculator as CalculatorIcon, ExternalLink, FileText, Plus, Target, Wallet } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router';
+import { Link, useLocation, useSearchParams } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card } from '@/components/ui/card';
 import { ErrorState, PageHeader } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
 import { StatCard, StatCardSkeleton, StatGrid } from '@/components/ui/stat-card';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { formatNumber } from '@/lib/format';
-import { useCalculators, useQuoteRequests } from './api';
+import { useCalculators } from './api';
+import { QuoteRequests } from './QuoteRequests';
 import { formatRange, sampleEstimate } from './model';
 import type { Calculator, CalculatorStatus } from './types';
 import { StrategyPendingSteps } from '@/features/strategies/PendingSteps';
@@ -25,7 +26,14 @@ export function QuotesPage() {
     const { workspace } = useWorkspace();
     const list = useCalculators(workspace.id);
     const [page, setPage] = useState(1);
-    const requests = useQuoteRequests(workspace.id, '', page);
+    // El editor llega con ?calculadora=…#cotizaciones para ver las de una calculadora.
+    const [params, setParams] = useSearchParams();
+    const filter = params.get('calculadora') ?? '';
+    const { hash } = useLocation();
+    const ready = list.isSuccess;
+    useEffect(() => {
+        if (ready && hash === '#cotizaciones') document.getElementById('cotizaciones')?.scrollIntoView({ block: 'start' });
+    }, [ready, hash]);
     const wizard = `/w/${workspace.id}/en-el-sitio/cotizador/nuevo`;
 
     return (
@@ -111,78 +119,21 @@ export function QuotesPage() {
             )}
 
             {/* Sin calculadoras no hay cotizaciones: la tarjeta vacía sobraba debajo del estado vacío (0.59.0). */}
-            {list.data?.data.length === 0 && requests.data?.data.length === 0 ? null : (
-                <Card className="igr:mt-6">
-                    <CardHeader>
-                        <CardTitle>{t('quotes.requests.title')}</CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                        {requests.isPending ? (
-                            <Skeleton className="igr:h-32" />
-                        ) : requests.isError ? (
-                            <ErrorState error={requests.error} onRetry={() => void requests.refetch()} />
-                        ) : requests.data.data.length === 0 ? (
-                            <p className="igr:py-6 igr:text-center igr:text-support igr:text-muted-foreground">{t('quotes.requests.empty')}</p>
-                        ) : (
-                            <>
-                                <Table>
-                                    <THead>
-                                        <TR>
-                                            <TH>{t('quotes.requests.when')}</TH>
-                                            <TH>{t('quotes.requests.contact')}</TH>
-                                            <TH>{t('quotes.requests.calculator')}</TH>
-                                            <TH className="igr:text-right">{t('quotes.requests.estimate')}</TH>
-                                        </TR>
-                                    </THead>
-                                    <TBody>
-                                        {requests.data.data.map((r) => (
-                                            <TR key={r.id}>
-                                                <TD className="igr:whitespace-nowrap igr:tabular-nums">
-                                                    {new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(r.created_at))}
-                                                </TD>
-                                                <TD>
-                                                    {r.contact ? (
-                                                        <Link to={`/w/${workspace.id}/contactos/${r.contact.id}`} className="igr:hover:underline">
-                                                            {r.contact.name ?? r.contact.phone ?? r.contact.email}
-                                                        </Link>
-                                                    ) : (
-                                                        <span className="igr:text-muted-foreground">{t('quotes.requests.anonymous')}</span>
-                                                    )}
-                                                    {r.lead_id ? (
-                                                        <Link
-                                                            to={`/w/${workspace.id}/leads?lead=${r.lead_id}`}
-                                                            className="igr:ml-2 igr:rounded-full igr:focus-visible:ring-2 igr:focus-visible:ring-ring"
-                                                        >
-                                                            <Badge variant="brand">{t('quotes.requests.lead')}</Badge>
-                                                        </Link>
-                                                    ) : null}
-                                                </TD>
-                                                <TD>{r.calculator}</TD>
-                                                <TD className="igr:text-right igr:tabular-nums">
-                                                    {r.estimate_min && r.estimate_max ? formatRange(r.estimate_min, r.estimate_max, r.currency, i18n.language) : '—'}
-                                                </TD>
-                                            </TR>
-                                        ))}
-                                    </TBody>
-                                </Table>
-                                {requests.data.meta.last_page > 1 ? (
-                                    <div className="igr:mt-3 igr:flex igr:items-center igr:justify-end igr:gap-2 igr:text-[13px]">
-                                        <Button size="sm" variant="outline" disabled={page <= 1} onClick={() => setPage(page - 1)}>
-                                            {t('quotes.requests.prev')}
-                                        </Button>
-                                        <span className="igr:tabular-nums">
-                                            {page} / {requests.data.meta.last_page}
-                                        </span>
-                                        <Button size="sm" variant="outline" disabled={page >= requests.data.meta.last_page} onClick={() => setPage(page + 1)}>
-                                            {t('quotes.requests.next')}
-                                        </Button>
-                                    </div>
-                                ) : null}
-                            </>
-                        )}
-                    </CardContent>
-                </Card>
-            )}
+            {list.data && list.data.data.length > 0 ? (
+                <QuoteRequests
+                    calculators={list.data.data}
+                    filter={filter}
+                    onFilter={(id) => {
+                        const p = new URLSearchParams(params);
+                        if (id === '') p.delete('calculadora');
+                        else p.set('calculadora', id);
+                        setParams(p, { replace: true });
+                        setPage(1);
+                    }}
+                    page={page}
+                    onPage={setPage}
+                />
+            ) : null}
         </>
     );
 }

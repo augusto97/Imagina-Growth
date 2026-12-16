@@ -1,19 +1,22 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Me, Workspace } from '@/api/types';
 import { PagePreviewFrame } from '@/components/ui/page-preview';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
 import { api } from '@/lib/api';
 import { CapturePagesPage } from './CapturePagesPage';
+import { LandingEditorPage } from './LandingEditorPage';
+import { LinkChip } from './LinkChip';
 import { NewPageWizard } from './NewPageWizard';
 import {
     applyTexts,
     cleanFaq,
     consentsAfter,
     customKey,
+    displayUrl,
     draftFrom,
     fieldsProblem,
     isHttpsUrl,
@@ -23,12 +26,14 @@ import {
     paragraphs,
     patchFrom,
     possibleChannels,
+    previewStateFor,
     readableOn,
     rebase,
+    sectionProblems,
     slugValid,
     waMessage,
 } from './model';
-import type { LandingField, LandingPageDetail } from './types';
+import type { CaptureOptions, LandingField, LandingPageDetail } from './types';
 
 afterEach(() => {
     cleanup();
@@ -294,3 +299,135 @@ describe('páginas de captura: galería y miniatura (0.61.0)', () => {
     });
 });
 
+
+describe('editor de la página: partes, enlace y asistente (0.61.0)', () => {
+    it('marca las partes con algo por corregir, en su orden, con las mismas reglas del hub', () => {
+        const ok = draftFrom(page);
+        expect(sectionProblems(ok, 12)).toEqual([]);
+        const bad = {
+            ...ok,
+            name: ' x ',
+            slug: 'Mal Slug',
+            fields: ok.fields.filter((f) => f.key === 'name'),
+            content: { ...ok.content, title: '  ', color: '#12', redirect_url: 'http://inseguro.co' },
+        };
+        expect(sectionProblems(bad, 12)).toEqual(['look', 'texts', 'form', 'after', 'address']);
+        // La redirección vacía todavía no es un error (se está escribiendo) y el color vacío usa el de la marca.
+        expect(sectionProblems({ ...ok, content: { ...ok.content, color: null, redirect_url: '' } }, 12)).toEqual([]);
+        expect(sectionProblems({ ...ok, fields: [...ok.fields, ...ok.fields] }, 4)).toEqual(['form']);
+    });
+
+    it('la vista previa muestra el gracias al editar «Al enviar» y el formulario en lo demás', () => {
+        expect(previewStateFor('after')).toBe('thanks');
+        expect(previewStateFor('texts')).toBe('form');
+        expect(previewStateFor('look')).toBe('form');
+        expect(displayUrl('https://growth.imagina.cloud/p/valoracion-gratis/')).toBe('growth.imagina.cloud/p/valoracion-gratis');
+    });
+
+    it('el enlace publicado se copia y se abre; sin publicar no se copia y abre la vista previa', () => {
+        const { rerender } = render(<LinkChip url={page.url} live previewUrl={page.preview_url} />);
+        expect(screen.getByText('growth.imagina.cloud/p/valoracion-gratis')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Copiar enlace' })).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: 'Abrir la página' })).toHaveAttribute('href', page.url);
+        rerender(<LinkChip url={page.url} live={false} previewUrl={page.preview_url} />);
+        expect(screen.queryByRole('button', { name: 'Copiar enlace' })).not.toBeInTheDocument();
+        expect(screen.getByRole('link', { name: 'Ver como visitante' })).toHaveAttribute('href', page.preview_url);
+        expect(screen.getByText('Sin publicar: el enlace funciona al publicar')).toBeInTheDocument();
+    });
+
+    it('el asistente muestra cómo se verá la página con el título que se escribe', async () => {
+        const user = userEvent.setup();
+        vi.spyOn(api, 'get').mockRejectedValue(new Error('sin IA'));
+        const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        render(
+            <QueryClientProvider client={client}>
+                <MemoryRouter>
+                    <WorkspaceContext.Provider value={{ workspace, me }}>
+                        <NewPageWizard onClose={() => undefined} initialGoal="appointment" />
+                    </WorkspaceContext.Provider>
+                </MemoryRouter>
+            </QueryClientProvider>,
+        );
+        expect(screen.getByText('Así se verá')).toBeInTheDocument();
+        expect(screen.getByRole('img', { name: 'Ejemplo de la página con el título «Agenda tu valoración»' })).toBeInTheDocument();
+        await user.type(screen.getByLabelText(/Título que verán tus clientes/), 'Tu sonrisa, sin filas');
+        expect(screen.getByRole('img', { name: 'Ejemplo de la página con el título «Tu sonrisa, sin filas»' })).toBeInTheDocument();
+        expect(screen.getAllByText('Quiero agendar').length).toBeGreaterThan(0);
+    });
+});
+
+describe('editor de la página por partes (0.61.0)', () => {
+    const options: CaptureOptions = {
+        base_url: 'https://growth.imagina.cloud/p/',
+        fields: [],
+        custom_types: ['text', 'textarea', 'select', 'checkbox'],
+        max_fields: 12,
+        consent_texts: [],
+        whatsapp_accounts: [],
+        whatsapp_number: null,
+        sites: [],
+        privacy_policy_url: null,
+        images: { max_kb: 2048, supported: true },
+        reviews: null,
+        templates: ['split', 'hero', 'centered'],
+        goals: ['contact'],
+    };
+
+    function renderEditor() {
+        vi.spyOn(api, 'get').mockImplementation((url: string) => {
+            if (url.endsWith('/capture/pages/lp_1')) return Promise.resolve(page);
+            if (url.endsWith('/capture/options')) return Promise.resolve(options);
+            return Promise.reject(new Error('sin IA'));
+        });
+        const post = vi.spyOn(api, 'post').mockResolvedValue({ html: '<h1>Agenda tu valoración</h1>' });
+        const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        render(
+            <QueryClientProvider client={client}>
+                <MemoryRouter initialEntries={['/w/ws_1/paginas-de-captura/lp_1']}>
+                    <WorkspaceContext.Provider value={{ workspace, me }}>
+                        <Routes>
+                            <Route path="/w/:ws/paginas-de-captura/:pageId" element={<LandingEditorPage />} />
+                        </Routes>
+                    </WorkspaceContext.Provider>
+                </MemoryRouter>
+            </QueryClientProvider>,
+        );
+        return { post };
+    }
+
+    it('cabecera compacta: estado, enlace sin publicar con la vista previa, QR y Publicar; «Al enviar» muestra el gracias', async () => {
+        const user = userEvent.setup();
+        renderEditor();
+        expect(await screen.findByRole('heading', { name: 'Valoración gratis' })).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: 'Ver como visitante' })).toHaveAttribute('href', page.preview_url);
+        expect(screen.getByRole('button', { name: 'Publicar' })).toBeEnabled();
+        expect(screen.queryByRole('tab', { name: 'Compartir' })).not.toBeInTheDocument();
+        // Empieza en «Diseño» con el formulario en la vista previa; «Al enviar» cambia la vista previa al gracias.
+        expect(screen.getByRole('radio', { name: 'Diseño' })).toBeChecked();
+        expect(screen.getByRole('radio', { name: 'Formulario' , checked: false })).toBeInTheDocument();
+        await user.click(screen.getByRole('radio', { name: 'Al enviar' }));
+        expect(screen.getByRole('radio', { name: 'Gracias' })).toBeChecked();
+        expect(screen.getByText('Mostrar un mensaje de gracias')).toBeInTheDocument();
+        await user.click(screen.getByRole('radio', { name: 'Textos' }));
+        expect(screen.getByRole('radio', { name: 'Gracias' })).not.toBeChecked();
+        // El QR de un borrador explica que hay que publicar primero.
+        await user.click(screen.getByRole('button', { name: 'Código QR y compartir' }));
+        expect(await screen.findByRole('heading', { name: 'Publica la página para compartirla' })).toBeInTheDocument();
+    });
+
+    it('una dirección inválida bloquea guardar y la barra lleva a esa parte', async () => {
+        const user = userEvent.setup();
+        renderEditor();
+        await user.click(await screen.findByRole('radio', { name: 'Dirección' }));
+        const slug = screen.getByLabelText('Dirección');
+        await user.clear(slug);
+        await user.type(slug, 'x');
+        await user.click(screen.getByRole('radio', { name: 'Textos' }));
+        expect(screen.getByText('Corrige lo marcado en rojo para poder guardar.')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Guardar borrador' })).toBeDisabled();
+        expect(screen.getByRole('button', { name: 'Guardar y publicar' })).toBeDisabled();
+        await user.click(screen.getByRole('button', { name: 'Ir a Dirección' }));
+        expect(screen.getByRole('radio', { name: 'Dirección' })).toBeChecked();
+        expect(screen.getByText(/Hay algo por corregir aquí/)).toBeInTheDocument();
+    });
+});
