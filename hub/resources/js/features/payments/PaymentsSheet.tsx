@@ -38,6 +38,8 @@ export function PaymentsSheet() {
     const connected = new Set(data.accounts.map((a) => a.provider));
     const missing = PROVIDERS.filter((p) => !connected.has(p));
     const provider = adding ?? missing[0] ?? null;
+    // 0.67.0: volver a conectar una pasarela ya conectada cambia sus llaves (p. ej. para pegar la clave secreta de webhooks).
+    const changing = provider !== null && connected.has(provider);
 
     return (
         <>
@@ -48,15 +50,23 @@ export function PaymentsSheet() {
                 <SheetSection title={t('payments.sheet.accounts')}>
                     <ul className="igr:space-y-2">
                         {data.accounts.map((a) => (
-                            <AccountRow key={a.id} account={a} many={data.accounts.length > 1} canManage={canManage} />
+                            <AccountRow key={a.id} account={a} many={data.accounts.length > 1} canManage={canManage} onChangeKeys={() => setAdding(a.provider)} />
                         ))}
                     </ul>
                     {data.stats !== null ? <PaymentStats stats={data.stats} currency={data.currency} locale={workspace.locale} /> : null}
                 </SheetSection>
             ) : null}
             {canManage && provider !== null ? (
-                <SheetSection title={data.accounts.length > 0 ? t('connections.hub.sheet.another') : t('connections.hub.sheet.connect')}>
-                    {missing.length > 1 ? (
+                <SheetSection
+                    title={
+                        changing
+                            ? t('payments.sheet.changeKeysTitle', { provider: t(`payments.providers.${provider}`) })
+                            : data.accounts.length > 0
+                              ? t('connections.hub.sheet.another')
+                              : t('connections.hub.sheet.connect')
+                    }
+                >
+                    {!changing && missing.length > 1 ? (
                         <SegmentedControl<PaymentProvider>
                             label={t('payments.sheet.provider')}
                             value={provider}
@@ -72,7 +82,7 @@ export function PaymentsSheet() {
     );
 }
 
-function AccountRow({ account, many, canManage }: { account: PaymentAccount; many: boolean; canManage: boolean }) {
+function AccountRow({ account, many, canManage, onChangeKeys }: { account: PaymentAccount; many: boolean; canManage: boolean; onChangeKeys: () => void }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const setDefault = useDefaultPayments(workspace.id);
@@ -89,6 +99,11 @@ function AccountRow({ account, many, canManage }: { account: PaymentAccount; man
             </div>
             {account.status === 'error' && account.last_error ? <p className="igr:text-caption igr:text-destructive">{account.last_error}</p> : null}
             {account.mode === 'test' ? <p className="igr:text-caption igr:text-muted-foreground">{t('payments.sheet.testHint')}</p> : null}
+            {account.provider === 'mercadopago' ? (
+                <p className="igr:text-caption igr:text-muted-foreground" data-testid="payments-mp-signed">
+                    {account.signed_notices ? t('payments.sheet.mercadopago.signed') : t('payments.sheet.mercadopago.unsigned')}
+                </p>
+            ) : null}
             {account.webhook_url ? (
                 <div className="igr:space-y-1">
                     <p className="igr:text-caption igr:text-muted-foreground">{t('payments.sheet.wompi.eventsUrl')}</p>
@@ -110,6 +125,9 @@ function AccountRow({ account, many, canManage }: { account: PaymentAccount; man
                             {t('payments.sheet.makeDefault')}
                         </Button>
                     ) : null}
+                    <Button size="sm" variant="outline" onClick={onChangeKeys}>
+                        {t('payments.sheet.changeKeys')}
+                    </Button>
                     <Button size="sm" variant="ghost" className="igr:text-destructive" onClick={() => setConfirming(true)}>
                         {t('payments.sheet.disconnect')}
                     </Button>
@@ -142,7 +160,7 @@ function ConnectForm({ provider, currency, onDone }: { provider: PaymentProvider
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const connect = useConnectPayments(workspace.id);
-    const [form, setForm] = useState({ access_token: '', public_key: '', private_key: '', events_secret: '' });
+    const [form, setForm] = useState({ access_token: '', webhook_secret: '', public_key: '', private_key: '', events_secret: '' });
     const field = (name: string) => (isApiError(connect.error) ? connect.error.fieldErrors[name] : undefined);
     const general = isApiError(connect.error) && Object.keys(connect.error.fieldErrors).length === 0 ? connect.error.message : field('provider');
     const steps = t(`payments.sheet.${provider}.steps`, { returnObjects: true });
@@ -151,7 +169,7 @@ function ConnectForm({ provider, currency, onDone }: { provider: PaymentProvider
         e.preventDefault();
         const body =
             provider === 'mercadopago'
-                ? { provider, access_token: form.access_token.trim() }
+                ? { provider, access_token: form.access_token.trim(), ...(form.webhook_secret.trim() !== '' ? { webhook_secret: form.webhook_secret.trim() } : {}) }
                 : { provider, public_key: form.public_key.trim(), private_key: form.private_key.trim(), events_secret: form.events_secret.trim() };
         connect.mutate(body, {
             onSuccess: () => {
@@ -173,6 +191,10 @@ function ConnectForm({ provider, currency, onDone }: { provider: PaymentProvider
                     <Label htmlFor="pay-mp-token">{t('payments.sheet.mercadopago.token')}</Label>
                     <Input id="pay-mp-token" type="password" autoComplete="off" required placeholder="APP_USR-…" value={form.access_token} onChange={(e) => setForm({ ...form, access_token: e.target.value })} />
                     <FieldError message={field('access_token')} />
+                    <Label htmlFor="pay-mp-secret">{t('payments.sheet.mercadopago.secret')}</Label>
+                    <Input id="pay-mp-secret" type="password" autoComplete="off" value={form.webhook_secret} onChange={(e) => setForm({ ...form, webhook_secret: e.target.value })} />
+                    <p className="igr:text-caption igr:text-muted-foreground">{t('payments.sheet.mercadopago.secretHint')}</p>
+                    <FieldError message={field('webhook_secret')} />
                 </div>
             ) : (
                 <>

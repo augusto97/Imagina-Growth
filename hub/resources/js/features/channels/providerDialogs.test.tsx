@@ -324,6 +324,19 @@ describe('La tarjeta de la cuenta', () => {
         expect(screen.getByDisplayValue('https://go.test/webhooks/infobip/cha_9/tok')).toBeTruthy();
     });
 
+    it('Infobip: quien administra regenera la URL del webhook (0.67.0); la de antes deja de servir', async () => {
+        const user = userEvent.setup();
+        const infobip = account({ channel: 'sms', provider: 'infobip', status: 'active', webhook_url: 'https://go.test/webhooks/infobip/cha_9/tok' });
+        const post = vi.spyOn(api, 'post').mockResolvedValue({ data: { ...infobip, webhook_url: 'https://go.test/webhooks/infobip/cha_9/nuevo' }, webhook: { url: 'https://go.test/webhooks/infobip/cha_9/nuevo', needs_manual: true } });
+        renderWith(<AccountCard account={infobip} onTest={vi.fn()} onDns={vi.fn()} />);
+        await user.click(screen.getByRole('button', { name: 'Más acciones' }));
+        await user.click(await screen.findByRole('menuitem', { name: 'Regenerar la URL del webhook' }));
+        const dialog = await screen.findByRole('dialog');
+        expect(within(dialog).getByText(/La URL de ahora deja de funcionar en el momento/)).toBeTruthy();
+        await user.click(within(dialog).getByRole('button', { name: 'Regenerar' }));
+        await waitFor(() => expect(post).toHaveBeenCalledWith(`/api/w/ws_1/channels/${infobip.id}/webhook-token`));
+    });
+
     it('BulkGate: cuándo llegó el último aviso y el saldo en créditos', () => {
         const seen = new Date(Date.now() - 5 * 60_000).toISOString();
         renderWith(

@@ -121,6 +121,11 @@ export function useFlowStatus(ws: string, id: string) {
     return useFlowMutation(ws, (action: 'activate' | 'pause' | 'archive') => api.post<FlowDetail>(`${base(ws)}/${encodeURIComponent(id)}/${action}`));
 }
 
+/** 0.67.0: «Regenerar la URL» del webhook de entrada; la de antes deja de servir. */
+export function useRotateFlowWebhook(ws: string, id: string) {
+    return useFlowMutation(ws, () => api.post<FlowDetail>(`${base(ws)}/${encodeURIComponent(id)}/webhook-token`));
+}
+
 export function useRestoreVersion(ws: string, id: string) {
     return useFlowMutation(ws, (versionId: string) => api.post<FlowDetail>(`${base(ws)}/${encodeURIComponent(id)}/restore/${encodeURIComponent(versionId)}`));
 }

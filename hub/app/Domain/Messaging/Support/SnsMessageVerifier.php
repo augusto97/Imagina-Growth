@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Messaging\Support;
 
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -15,10 +16,15 @@ use Throwable;
  * 1. El tema (`TopicArn`) debe ser uno de los configurados en `IGR_SES_SNS_TOPIC_ARN` (separados por comas). Sin
  *    tema configurado se rechaza todo: de lo contrario cualquiera con una cuenta de AWS podría mandar rebotes y quejas
  *    falsos desde su propio tema (con firma válida de SNS) y suprimir correos de los clientes.
- * 2. El certificado debe venir de `sns.<región>.amazonaws.com` y la región debe ser la del tema.
+ * 2. El certificado debe ser el archivo de AWS (`sns.<región>.amazonaws.com/SimpleNotificationService-<32 hex>.pem`,
+ *    0.67.0, auditoría C16) y la región debe ser la del tema.
  * 3. La firma cubre los campos que AWS documenta para cada tipo de mensaje (SignatureVersion 1 = SHA1, 2 = SHA256).
+ * 4. Un aviso (`Notification`) con más de `igr-hooks.sns_max_age_minutes` (60) o de más de 5 minutos en el futuro es una
+ *    repetición y no se aplica (0.67.0, auditoría C8). SNS conserva la hora original en sus reintentos y su política
+ *    de reintentos hacia HTTP no pasa de una hora; la de por defecto termina en segundos.
  *
- * El certificado se guarda en caché un día, solo si la descarga salió bien y es un PEM.
+ * El certificado se guarda en caché un día, solo si la descarga salió bien y es un PEM. Una URL que AWS no tiene (4xx)
+ * se recuerda 10 minutos y no se vuelve a descargar; una falla pasajera (5xx, sin red) no se recuerda.
  */
 final class SnsMessageVerifier
 {
@@ -32,7 +38,7 @@ final class SnsMessageVerifier
     public function verify(array $message): bool
     {
         $certUrl = (string) ($message['SigningCertURL'] ?? '');
-        if (preg_match('#^https://sns\.([a-z0-9-]+)\.amazonaws\.com(\.cn)?/[A-Za-z0-9/_.-]+\.pem$#', $certUrl, $cert) !== 1) {
+        if (preg_match('#^https://sns\.([a-z0-9-]+)\.amazonaws\.com(\.cn)?/SimpleNotificationService-[A-Fa-f0-9]{32}\.pem$#', $certUrl, $cert) !== 1) {
             return false;
         }
         $topic = (string) ($message['TopicArn'] ?? '');
@@ -47,6 +53,9 @@ final class SnsMessageVerifier
         $version = (string) ($message['SignatureVersion'] ?? '');
         $type = (string) ($message['Type'] ?? '');
         if (! in_array($version, ['1', '2'], true) || ! in_array($type, self::TYPES, true)) {
+            return false;
+        }
+        if ($type === 'Notification' && ! self::fresh($message['Timestamp'] ?? null)) {
             return false;
         }
         $pem = $this->certificate($certUrl);
@@ -78,6 +87,22 @@ final class SnsMessageVerifier
         return $topic !== '' && in_array($topic, self::allowedTopics(), true);
     }
 
+    /** Si la hora del aviso está dentro de la ventana (no es una repetición vieja ni viene del futuro). */
+    public static function fresh(mixed $timestamp): bool
+    {
+        if (! is_string($timestamp) || $timestamp === '') {
+            return false;
+        }
+        try {
+            $at = CarbonImmutable::parse($timestamp);
+        } catch (Throwable) {
+            return false;
+        }
+        $maxAge = max(1, (int) config('igr-hooks.sns_max_age_minutes', 60));
+
+        return $at->greaterThanOrEqualTo(now()->subMinutes($maxAge)) && $at->lessThanOrEqualTo(now()->addMinutes(5));
+    }
+
     private function certificate(string $url): ?string
     {
         $cacheKey = 'sns:cert:'.sha1($url);
@@ -85,12 +110,19 @@ final class SnsMessageVerifier
         if (is_string($cached) && str_contains($cached, 'BEGIN CERTIFICATE')) {
             return $cached;
         }
+        $missing = 'sns:cert:missing:'.sha1($url);
+        if (Cache::has($missing)) {
+            return null;
+        }
         try {
             $response = Http::timeout(5)->withoutRedirecting()->get($url);
         } catch (Throwable) {
             return null;
         }
         $pem = $response->body();
+        if ($response->clientError()) {
+            Cache::put($missing, 1, 600);
+        }
         if (! $response->successful() || ! str_contains($pem, 'BEGIN CERTIFICATE')) {
             return null;
         }

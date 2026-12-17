@@ -275,6 +275,22 @@ describe('la hoja «Cobros» de Conexiones', () => {
         expect(await screen.findByTestId('payments-account-mercadopago')).toBeTruthy();
     });
 
+    it('Mercado Pago: «Cambiar llaves» deja pegar la clave secreta de webhooks y la cuenta dice si los avisos van firmados (0.67.0)', async () => {
+        const user = userEvent.setup();
+        reply = (method) => [200, { data: data({ accounts: [account({ signed_notices: method === 'POST' })] }) }];
+        show(<PaymentsSheet />);
+        expect(await screen.findByText(/toca «Cambiar llaves» y pega la clave secreta de webhooks/)).toBeTruthy();
+        await user.click(screen.getByRole('button', { name: 'Cambiar llaves' }));
+        expect(screen.getByText('Cambiar las llaves de Mercado Pago')).toBeTruthy();
+        await user.type(screen.getByLabelText('Access Token'), 'APP_USR-123');
+        await user.type(screen.getByLabelText('Clave secreta de webhooks (opcional)'), ' clave-secreta-0123456789 ');
+        await user.click(screen.getByRole('button', { name: 'Conectar Mercado Pago' }));
+        await waitFor(() =>
+            expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ provider: 'mercadopago', access_token: 'APP_USR-123', webhook_secret: 'clave-secreta-0123456789' }),
+        );
+        expect(await screen.findByText('Los avisos de Mercado Pago se revisan con tu clave secreta de webhooks.')).toBeTruthy();
+    });
+
     it('Wompi: tres llaves, el aviso del plugin de la tienda y, conectado, la URL de eventos para pegar', async () => {
         const user = userEvent.setup();
         const wompi = account({ provider: 'wompi', provider_label: 'Wompi', webhook_url: 'https://growth.imagina.cloud/webhooks/pagos/wompi/pya_01JABCDEFGHJKMNPQRSTVWXYZ0' });

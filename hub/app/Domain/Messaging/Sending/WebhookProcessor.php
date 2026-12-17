@@ -308,6 +308,11 @@ final class WebhookProcessor
                 }
                 break;
             case 'bounced':
+                // Una vez por mensaje (0.67.0, auditoría C8): los proveedores entregan «al menos una vez» y un aviso
+                // repetido ya no duplica el evento ni las métricas de rebote.
+                if ($message->status === 'bounced') {
+                    break;
+                }
                 $message->forceFill(['status' => 'bounced', 'failed_reason' => $update->error, 'error_code' => $update->errorCode])->save();
                 $this->events->emit($workspace, $message, 'message.bounced', ['bounce_type' => $update->bounceType, 'reason' => $update->error !== null ? mb_substr($update->error, 0, 500) : null], $at);
                 if ($update->bounceType === 'hard') {
@@ -315,6 +320,13 @@ final class WebhookProcessor
                 }
                 break;
             case 'complained':
+                // También una vez por mensaje: la queja queda marcada en el mensaje (`payload.complained_at`).
+                $payload = (array) ($message->payload ?? []);
+                if (isset($payload['complained_at'])) {
+                    break;
+                }
+                $payload['complained_at'] = $at->toIso8601String();
+                $message->forceFill(['payload' => $payload])->save();
                 $this->events->emit($workspace, $message, 'message.complained', [], $at);
                 $this->suppress($workspace, $message, $update, 'complaint');
                 if ($message->contact_id !== null) {
@@ -334,17 +346,28 @@ final class WebhookProcessor
         return (Message::PROGRESS[$status] ?? 0) > (Message::PROGRESS[$message->status] ?? 0) ? $status : $message->status;
     }
 
+    /**
+     * Suprime al contacto del mensaje (0.67.0, auditoría C9): antes se suprimía la dirección que decía el aviso, y con la
+     * credencial de un proveedor se podía suprimir cualquier correo del negocio. Ahora el índice ciego es el del contacto;
+     * la dirección del aviso solo cuenta para confirmar que es la suya (si es otra, el contacto cambió de correo después
+     * del envío y no se suprime nada). Un mensaje sin contacto no suprime a nadie.
+     */
     private function suppress(Workspace $workspace, Message $message, StatusUpdate $update, string $reason): void
     {
-        $bidx = null;
-        if ($update->recipient !== null && filter_var($update->recipient, FILTER_VALIDATE_EMAIL) !== false) {
-            $bidx = BlindIndex::email($workspace->id, $update->recipient);
-        } elseif ($message->contact_id !== null) {
-            $contact = Contact::query()->find($message->contact_id);
-            $bidx = $message->channel->value === 'email' ? $contact?->email_bidx : $contact?->phone_bidx;
+        $contact = $message->contact_id !== null ? Contact::query()->find($message->contact_id) : null;
+        if ($contact === null) {
+            return;
+        }
+        $email = $message->channel->value === 'email';
+        $bidx = $email ? $contact->email_bidx : $contact->phone_bidx;
+        if ($email && $update->recipient !== null && filter_var($update->recipient, FILTER_VALIDATE_EMAIL) !== false
+            && $bidx !== null && ! hash_equals((string) $bidx, BlindIndex::email($workspace->id, $update->recipient))) {
+            Log::info('igr.messaging.suppression_skipped', ['reason' => $reason, 'recipient' => Pii::mask($update->recipient)]);
+
+            return;
         }
         if ($bidx !== null) {
-            Suppression::add($workspace->id, $message->channel->value, $bidx, $reason);
+            Suppression::add($workspace->id, $message->channel->value, (string) $bidx, $reason);
             Log::info('igr.messaging.suppressed', ['reason' => $reason, 'recipient' => Pii::mask((string) $update->recipient)]);
         }
     }

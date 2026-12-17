@@ -89,6 +89,8 @@ function pyRoute($test, HttpRequest $r)
             ], 201])),
             str_starts_with($path, '/checkout/preferences/') => Http::response(['id' => 'ok'], 200),
             $path === '/v1/payments/search' => Http::response(['results' => $test->mpSearch]),
+            // Un pago de otro vendedor: Mercado Pago no deja verlo con esta llave (0.67.0, C5).
+            str_starts_with($path, '/v1/payments/ajeno') => Http::response(['message' => 'forbidden'], 403),
             str_starts_with($path, '/v1/payments/') => isset($test->mpPayments[substr($path, 13)])
                 ? Http::response($test->mpPayments[substr($path, 13)]) : Http::response(['message' => 'not found'], 404),
             default => Http::response([], 404),
@@ -429,8 +431,9 @@ it('el aviso de Wompi se revisa con el secreto de eventos y la transacción se c
     $this->wompiTx['tx-2'] = ['id' => 'tx-2', 'status' => 'APPROVED', 'amount_in_cents' => 9000000, 'currency' => 'COP', 'payment_link_id' => 'otro-enlace'];
     $before = count($this->gw);
 
-    // Firma con otro secreto u otro evento: no se consulta nada.
-    pyWompiEvent($this, $wompi, 'tx-1', (string) $link->external_id, 9000000, 'prod_events_OtroSecreto123')->assertOk();
+    // Firma con otro secreto u otro evento: no se consulta nada (0.67.0: la firma mala responde 401 y no anota el aviso).
+    pyWompiEvent($this, $wompi, 'tx-1', (string) $link->external_id, 9000000, 'prod_events_OtroSecreto123')->assertUnauthorized();
+    expect($wompi->fresh()?->last_event_at)->toBeNull();
     pyWompiEvent($this, $wompi, 'tx-1', (string) $link->external_id, 9000000, PY_EVENTS, 'nequi_token.updated')->assertOk();
     expect(count($this->gw))->toBe($before)->and($link->fresh()?->status)->toBe('pending');
 
@@ -598,4 +601,78 @@ it('la historia del chat muestra lo que pasó con un pedido desde el chat (0.48.
 
     $show = $this->actingAs($this->owner)->getJson("{$this->api}/inbox/conversations/{$this->chat->publicId()}")->assertOk();
     expect(collect($show->json('events'))->firstWhere('kind', 'order_action')['data'])->toMatchArray(['status' => 'done', 'number' => '1055']);
+});
+
+it('un aviso falso de Mercado Pago no apaga la cuenta ni gasta la llave con el mismo ID; solo una llave revocada la marca (0.67.0, C5/B17)', function () {
+    $account = pyAccount($this);
+
+    // Un ID de pago de otro vendedor: Mercado Pago responde 403, pero la llave sirve (`/users/me`): la cuenta sigue.
+    pyMpWebhook($this, $account, 'ajeno-1')->assertOk();
+    expect($account->fresh()?->status)->toBe('active')->and($account->fresh()?->last_event_at)->toBeNull()
+        ->and(collect($this->gw)->where('url', 'https://api.mercadopago.com/users/me'))->toHaveCount(1);
+    // Otra vez en los 10 minutos siguientes: no se vuelve a revisar la llave.
+    pyMpWebhook($this, $account, 'ajeno-2')->assertOk();
+    expect(collect($this->gw)->where('url', 'https://api.mercadopago.com/users/me'))->toHaveCount(1);
+
+    // Un ID que no existe se consulta una sola vez en 10 minutos.
+    pyMpWebhook($this, $account, '777')->assertOk();
+    pyMpWebhook($this, $account, '777')->assertOk();
+    expect(collect($this->gw)->where('url', 'https://api.mercadopago.com/v1/payments/777'))->toHaveCount(1)
+        ->and($account->fresh()?->last_event_at)->toBeNull();
+});
+
+it('con la clave secreta de webhooks, Mercado Pago solo acepta el aviso con x-signature buena (0.67.0, C5/B17)', function () {
+    $secret = 'mp-webhook-secret-0123456789abcdef';
+    $res = $this->actingAs($this->owner)->postJson("{$this->api}/payments/accounts", ['provider' => 'mercadopago', 'access_token' => PY_MP_TOKEN, 'webhook_secret' => $secret])->assertCreated();
+    expect($res->json('data.accounts.0.signed_notices'))->toBeTrue()->and($res->getContent())->not->toContain($secret);
+    $account = ($this->in)(fn () => PaymentAccount::query()->sole());
+    $link = pyLink($this, (string) pyCharge($this)->assertCreated()->json('link.id'));
+    pyMpPayment($this, '9100', $link);
+    $before = count($this->gw);
+    $url = "/webhooks/pagos/mercadopago/{$account->publicId()}?data.id=9100&type=payment";
+    $signed = fn (string $key, string $ts = '1765380600') => ['x-signature' => 'ts='.$ts.',v1='.hash_hmac('sha256', 'id:9100;request-id:req-1;ts:'.$ts.';', $key), 'x-request-id' => 'req-1'];
+
+    $this->postJson($url, ['type' => 'payment', 'data' => ['id' => '9100']])->assertUnauthorized();
+    $this->withHeaders($signed('otra-clave-0123456789'))->postJson($url, ['type' => 'payment', 'data' => ['id' => '9100']])->assertUnauthorized();
+    expect(count($this->gw))->toBe($before)->and($link->fresh()?->status)->toBe('pending');
+
+    $this->withHeaders($signed($secret))->postJson($url, ['type' => 'payment', 'data' => ['id' => '9100']])->assertOk();
+    expect($link->fresh()?->status)->toBe('paid');
+
+    // Sin la clave (la que tenía antes), cualquier aviso pasa a consultarse, como hasta ahora.
+    $plain = $this->actingAs($this->owner)->postJson("{$this->api}/payments/accounts", ['provider' => 'mercadopago', 'access_token' => PY_MP_TOKEN])->assertOk();
+    expect($plain->json('data.accounts.0.signed_notices'))->toBeFalse();
+});
+
+it('los avisos de pago con firma mala cuentan por red y los buenos tienen tope por cuenta (0.67.0, C2/C5)', function () {
+    config(['igr-hooks.bad_per_minute' => 3, 'igr-hooks.per_minute.payments' => 2]);
+    $account = pyAccount($this);
+    $wompi = pyAccount($this, 'wompi', false);
+    for ($i = 0; $i < 3; $i++) {
+        $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.40'])->postJson('/webhooks/pagos/mercadopago/pya_'.str_repeat('0', 26).'?data.id=1&type=payment', [])->assertNotFound();
+    }
+    $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.40'])->postJson("/webhooks/pagos/wompi/{$wompi->publicId()}", ['event' => 'transaction.updated'])->assertStatus(429)->assertHeader('Retry-After');
+
+    pyMpWebhook($this, $account, '1')->assertOk();
+    pyMpWebhook($this, $account, '2')->assertOk();
+    pyMpWebhook($this, $account, '3')->assertStatus(429)->assertHeader('Retry-After');
+    expect($account->fresh()?->status)->toBe('active');
+});
+
+it('un pago aprobado por menos que el enlace no lo marca pagado ni gana el lead; queda una vez en la auditoría (0.67.0, C7)', function () {
+    $account = pyAccount($this);
+    $lead = pyLead($this);
+    $link = pyLink($this, (string) pyCharge($this)->assertCreated()->json('link.id'));
+    pyMpPayment($this, '9300', $link, ['transaction_amount' => 75000]);
+
+    pyMpWebhook($this, $account, '9300')->assertOk();
+    pyMpWebhook($this, $account, '9300')->assertOk();
+    $this->artisan('igr:payments:check')->assertSuccessful();
+    expect($link->fresh()?->status)->toBe('pending')->and($lead->fresh()?->stage)->not->toBe('won')
+        ->and(DB::table('audit_logs')->where('workspace_id', $this->ws->id)->where('action', 'payments.amount_mismatch')->count())->toBe(1);
+
+    // Con el redondeo de la pasarela (hasta 1 peso menos) sí cuenta.
+    pyMpPayment($this, '9301', $link, ['transaction_amount' => 149999.5]);
+    pyMpWebhook($this, $account, '9301')->assertOk();
+    expect($link->fresh()?->status)->toBe('paid');
 });

@@ -9,4 +9,4 @@ use Illuminate\Support\Facades\Route;
  */
 
 Route::post('webhooks/imagina-base/{connection}', BaseWebhookController::class)
-    ->where('connection', 'ibc_[0-9A-Z]{26}')->middleware('throttle:1200,1');
+    ->where('connection', 'ibc_[0-9A-Z]{26}'); // topes después de la firma (0.67.0, WebhookGuard)

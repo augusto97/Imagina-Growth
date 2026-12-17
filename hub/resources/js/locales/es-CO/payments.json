@@ -75,6 +75,8 @@
             "disconnected": "{{provider}} desconectado",
             "connected": "{{provider}} conectado",
             "connect": "Conectar {{provider}}",
+            "changeKeys": "Cambiar llaves",
+            "changeKeysTitle": "Cambiar las llaves de {{provider}}",
             "saveError": "No se pudo guardar. Inténtalo otra vez.",
             "askOwner": "Pídele al dueño o a un administrador que conecte Mercado Pago o Wompi.",
             "currency": "Los cobros salen en {{currency}}, la moneda de tu negocio. La cuenta tiene que cobrar en esa moneda.",
@@ -89,7 +91,11 @@
                     "En el menú de la izquierda: «Producción» → «Credenciales de producción».",
                     "Copia el «Access Token» (empieza por APP_USR-) y pégalo aquí. No hay que configurar nada más."
                 ],
-                "token": "Access Token"
+                "token": "Access Token",
+                "secret": "Clave secreta de webhooks (opcional)",
+                "secretHint": "Está en tu aplicación de Mercado Pago Developers, en «Webhooks» → «Configurar notificaciones». Con ella solo entran los avisos firmados por Mercado Pago.",
+                "signed": "Los avisos de Mercado Pago se revisan con tu clave secreta de webhooks.",
+                "unsigned": "Para que solo entren los avisos firmados por Mercado Pago, toca «Cambiar llaves» y pega la clave secreta de webhooks."
             },
             "wompi": {
                 "steps": [

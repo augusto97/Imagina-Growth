@@ -117,6 +117,19 @@ it('la agenda dice por qué Google no conectó el calendario (0.52.1): el motivo
     expect($this->urlQuery($location))->toMatchArray(['conexion' => 'google', 'estado' => 'error', 'motivo' => 'exchange', 'detalle' => 'invalid_client']);
 });
 
+it('el calendario con el cliente propio de antes usa PKCE: el desafío va a Google y el verificador sale en el canje (C17)', function () {
+    config(['igr-connections.google.client_id' => null, 'igr-connections.google.client_secret' => null,
+        'igr-bookings.google.client_id' => 'cliente-viejo', 'igr-bookings.google.client_secret' => 'secreto-viejo']);
+    $laura = bookingStaff($this->ws);
+    $q = $this->urlQuery((string) $this->actingAs($this->owner)->postJson("{$this->api}/bookings/staff/{$laura->publicId()}/google")->assertOk()->json('url'));
+    expect($q['code_challenge_method'] ?? null)->toBe('S256')->and(preg_match('/^[A-Za-z0-9_-]{43}$/', (string) ($q['code_challenge'] ?? '')))->toBe(1);
+    Http::fake(['oauth2.googleapis.com/token' => Http::response(['access_token' => 'nuevo', 'refresh_token' => 'rt', 'expires_in' => 3600])]);
+    $this->actingAs($this->owner)->get('/p/_google/calendar/callback?'.http_build_query(['state' => $q['state'], 'code' => '4/viejo']))
+        ->assertRedirect("https://growth.test/w/{$this->ws->publicId()}/agenda?pestana=personas&google=ok");
+    Http::assertSent(fn (Request $r) => str_contains($r->url(), 'oauth2.googleapis.com/token') && $r['code'] === '4/viejo'
+        && is_string($r['code_verifier']) && rtrim(strtr(base64_encode(hash('sha256', $r['code_verifier'], true)), '+/', '-_'), '=') === $q['code_challenge']);
+});
+
 it('el calendario con el cliente propio de antes también dice el motivo (0.52.1)', function () {
     config(['igr-connections.google.client_id' => null, 'igr-connections.google.client_secret' => null,
         'igr-bookings.google.client_id' => 'cliente-viejo', 'igr-bookings.google.client_secret' => 'secreto-viejo']);

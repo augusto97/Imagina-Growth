@@ -358,3 +358,59 @@ it('lee las respuestas de LinkedIn con las claves estándar como las de Meta y s
         ->and($data->campaignId)->toBe('301234567')->and($data->adId)->toBe('701234567')->and($data->formId)->toBe('3162')
         ->and($data->leadUrn)->toBe('urn:li:leadGenFormResponse:r-1');
 });
+
+it('el reto solo firma un UUID: ya no sirve para sacar la firma de un aviso inventado (0.67.0, auditoría C1)', function () {
+    liLeadsConnection($this);
+    liLeadsFake([]);
+    liLeadsEnable($this);
+    $forged = (string) json_encode(['leadGenFormResponse' => 'urn:li:leadGenFormResponse:x', 'owner' => ['sponsoredAccount' => 507404993], 'leadAction' => 'CREATED']);
+
+    foreach (['hmacsha256='.$forged, '{"a":1}', 'abc', str_repeat('a', 36), '890e4665-4dfe-4ab1-b689-ed553bceeed2x'] as $code) {
+        $this->getJson('/webhooks/linkedin/leads?challengeCode='.urlencode($code))->assertStatus(400)->assertJsonMissingPath('challengeResponse');
+    }
+    // El reto real de LinkedIn sigue funcionando.
+    $this->getJson('/webhooks/linkedin/leads?challengeCode=890E4665-4dfe-4ab1-b689-ed553bceeed2')->assertOk();
+
+    // Sin el oráculo, la firma que alguien pudiera inventar no sirve: nada entra.
+    $this->call('POST', '/webhooks/linkedin/leads', [], [], [], ['CONTENT_TYPE' => 'application/json', 'HTTP_X_LI_SIGNATURE' => hash('sha256', $forged)], $forged)->assertForbidden();
+    expect(LeadAdLead::withoutWorkspaceScope()->count())->toBe(0);
+});
+
+it('un aviso de una respuesta que LinkedIn no encuentra (404) deja solo esa fila fallida: la cuenta sigue activa (0.67.0, C1)', function () {
+    liLeadsConnection($this);
+    liLeadsFake([]);
+    $source = liLeadsEnable($this);
+    $this->refake([]);
+    liLeadsFake([], ['api.linkedin.test/rest/leadFormResponses/no-existe' => Http::response(['message' => 'Not found'], 404)]);
+    $body = (string) json_encode(['leadGenFormResponse' => 'urn:li:leadGenFormResponse:no-existe', 'owner' => ['sponsoredAccount' => 'urn:li:sponsoredAccount:507404993'], 'leadAction' => 'CREATED']);
+    $this->call('POST', '/webhooks/linkedin/leads', [], [], [], [
+        'CONTENT_TYPE' => 'application/json', 'HTTP_X_LI_SIGNATURE' => hash_hmac('sha256', 'hmacsha256='.$body, 'li-secret-de-prueba'),
+    ], $body)->assertOk()->assertJsonPath('queued', 1);
+
+    expect(captureIn($this->ws, fn () => LeadAdLead::query()->sole()->status))->toBe('failed')
+        ->and($source->fresh()->status)->toBe('active')
+        ->and($source->fresh()->last_error)->toBeNull();
+});
+
+it('la basura con firma mala no gasta el cupo de los avisos buenos y se frena por red (0.67.0, auditoría C2)', function () {
+    liLeadsConnection($this);
+    liLeadsFake([]);
+    liLeadsEnable($this);
+    config(['igr-hooks.per_minute.linkedin' => 5, 'igr-hooks.bad_per_minute' => 20]);
+    $body = (string) json_encode(['leadGenFormResponse' => 'urn:li:leadGenFormResponse:lead-0002', 'owner' => ['sponsoredAccount' => 'urn:li:sponsoredAccount:1'], 'leadAction' => 'CREATED']);
+    $post = fn (string $ip, bool $good) => $this->withServerVariables(['REMOTE_ADDR' => $ip])->call('POST', '/webhooks/linkedin/leads', [], [], [], [
+        'CONTENT_TYPE' => 'application/json', 'HTTP_X_LI_SIGNATURE' => hash_hmac('sha256', 'hmacsha256='.$body, $good ? 'li-secret-de-prueba' : 'otra'),
+    ], $body);
+
+    // 20 con firma mala desde una red: 403; la 21 ya es 429 con Retry-After.
+    for ($i = 0; $i < 20; $i++) {
+        $post('203.0.113.9', false)->assertForbidden();
+    }
+    $post('203.0.113.9', false)->assertStatus(429)->assertHeader('Retry-After')->assertJsonPath('error', 'too_many_requests');
+
+    // Los buenos pasan, aun desde la misma red, hasta su propio tope (5 por minuto en esta prueba).
+    for ($i = 0; $i < 5; $i++) {
+        $post($i === 0 ? '203.0.113.9' : '198.51.100.'.$i, true)->assertOk();
+    }
+    $post('198.51.100.50', true)->assertStatus(429)->assertHeader('Retry-After');
+});

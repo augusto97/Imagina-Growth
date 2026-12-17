@@ -21,6 +21,8 @@ Route::post('channels/sms/twilio', [ChannelController::class, 'twilio']);
 // 0.58.0 SMS
 Route::post('channels/sms/infobip', [SmsChannelController::class, 'infobip'])->middleware('throttle:20,1');
 Route::post('channels/sms/bulkgate', [SmsChannelController::class, 'bulkgate'])->middleware('throttle:20,1');
+// 0.67.0 (auditoría C4/D2): «Regenerar la URL» del aviso de Infobip o BulkGate.
+Route::post('channels/{channel}/webhook-token', [SmsChannelController::class, 'rotateWebhookToken'])->middleware('throttle:10,1,igr-sms-webhook-token');
 Route::post('channels/messenger', [SocialChannelController::class, 'messenger']);
 Route::post('channels/instagram', [SocialChannelController::class, 'instagram']);
 Route::get('channels/{channel}/dns', [ChannelController::class, 'dns']);

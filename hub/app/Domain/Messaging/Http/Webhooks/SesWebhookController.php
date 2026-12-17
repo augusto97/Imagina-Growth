@@ -7,9 +7,9 @@ namespace App\Domain\Messaging\Http\Webhooks;
 use App\Domain\Messaging\Channels\DriverRegistry;
 use App\Domain\Messaging\Sending\WebhookProcessor;
 use App\Domain\Messaging\Support\SnsMessageVerifier;
+use App\Support\Http\WebhookGuard;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Log;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -22,9 +22,7 @@ final class SesWebhookController
     {
         $message = json_decode($request->getContent(), true);
         if (! is_array($message) || ! $verifier->verify($message)) {
-            Log::warning('igr.messaging.sns_bad_signature');
-
-            return response('', 403);
+            return WebhookGuard::reject($request, 'ses', 403);
         }
         $type = (string) ($message['Type'] ?? '');
         if ($type === 'SubscriptionConfirmation') {

@@ -13,8 +13,12 @@ use Illuminate\Support\Facades\DB;
  * RFC 7636, RFC 9700). El `client_id` es la clave del producto en `EcosystemPresets` y no hay secreto: lo que amarra el
  * código a quien lo pidió es el desafío S256, siempre obligatorio.
  *
- * - `request()` valida lo que trae el producto. La URL de vuelta debe ser https y de un dominio de
- *   `igr.api.ecosystem.redirect_hosts`: con una que no lo es, el hub nunca redirige a ella.
+ * - `request()` valida lo que trae el producto. La URL de vuelta debe ser https y del producto (0.67.0, auditoría C6):
+ *   una de sus URL exactas (`igr.api.ecosystem.redirect_uris.{producto}`) o, sin ellas, en uno de sus dominios
+ *   (`productHosts`): el de su URL de «Conectar», `<producto>.<dominio>` o el dominio mismo de
+ *   `igr.api.ecosystem.redirect_hosts`. Ya no sirve cualquier subdominio: quien tomara `algo.imaginalaweb.com` recibía
+ *   el código. Con una que no sirve, el hub nunca redirige a ella. El webhook, si viene, también va a un dominio del
+ *   producto, y la pantalla de consentimiento lo muestra.
  * - `issue()` deja el código (hash en `ecosystem_auth_codes`, lo demás cifrado; vence en `code_minutes`).
  * - `redeem()` lo canjea una sola vez (se borra antes de mirar el resto) con el mismo producto, la misma URL de vuelta
  *   y el verificador cuyo S256 es el desafío.
@@ -39,14 +43,14 @@ final class EcosystemAuthorization
         if (! isset(EcosystemPresets::ALL[$preset])) {
             return ['ok' => false, 'error' => 'invalid_client', 'redirect' => null, 'state' => $state];
         }
-        if (! self::allowedRedirect($redirect)) {
+        if (! self::allowedRedirect($redirect, $preset)) {
             return ['ok' => false, 'error' => 'invalid_redirect_uri', 'redirect' => null, 'state' => $state];
         }
         $challenge = is_string($input['code_challenge'] ?? null) ? $input['code_challenge'] : '';
         $method = $input['code_challenge_method'] ?? null;
         $webhook = is_string($input['webhook_url'] ?? null) && $input['webhook_url'] !== '' ? $input['webhook_url'] : null;
         $badState = $state !== null && strlen($state) > 500;
-        $badWebhook = $webhook !== null && (strlen($webhook) > 500 || filter_var($webhook, FILTER_VALIDATE_URL) === false || ! str_starts_with(strtolower($webhook), 'https://'));
+        $badWebhook = $webhook !== null && (strlen($webhook) > 500 || filter_var($webhook, FILTER_VALIDATE_URL) === false || ! self::allowedWebhook($webhook, $preset));
         if ($method !== 'S256' || preg_match('/^[A-Za-z0-9_-]{43}$/', $challenge) !== 1 || $badState || $badWebhook) {
             return ['ok' => false, 'error' => 'invalid_request', 'redirect' => $redirect, 'state' => $badState ? null : $state];
         }
@@ -54,27 +58,81 @@ final class EcosystemAuthorization
         return ['ok' => true, 'preset' => $preset, 'redirect_uri' => $redirect, 'state' => $state, 'challenge' => $challenge, 'webhook_url' => $webhook];
     }
 
-    /** https, sin usuario ni fragmento, y de un dominio permitido (el mismo o un subdominio). */
-    public static function allowedRedirect(string $uri): bool
+    /** https, sin usuario ni fragmento, y del producto: una de sus URL exactas o, sin ellas, en uno de sus dominios. */
+    public static function allowedRedirect(string $uri, string $preset): bool
     {
-        if ($uri === '' || strlen($uri) > 500) {
+        if (strlen($uri) > 500 || self::httpsHost($uri) === null) {
             return false;
         }
-        $parts = parse_url($uri);
-        if (! is_array($parts) || strtolower((string) ($parts['scheme'] ?? '')) !== 'https' || isset($parts['user']) || isset($parts['pass']) || isset($parts['fragment'])) {
-            return false;
-        }
-        $host = strtolower((string) ($parts['host'] ?? ''));
-        if ($host === '') {
-            return false;
-        }
-        foreach (self::redirectHosts() as $allowed) {
-            if ($host === $allowed || str_ends_with($host, '.'.$allowed)) {
-                return true;
-            }
+        $exact = self::redirectUris($preset);
+        if ($exact !== []) {
+            return in_array($uri, $exact, true);
         }
 
-        return false;
+        return in_array(self::httpsHost($uri), self::productHosts($preset), true);
+    }
+
+    /** El webhook del producto: https y en uno de sus dominios (no a cualquier servidor que diga el enlace). */
+    public static function allowedWebhook(string $url, string $preset): bool
+    {
+        $host = self::httpsHost($url);
+
+        return $host !== null && in_array($host, self::productHosts($preset), true);
+    }
+
+    /**
+     * Los dominios del producto: los de sus URL de vuelta exactas si las tiene; si no, el de su URL de «Conectar» y,
+     * por cada dominio de `redirect_hosts`, el dominio mismo y `<producto>.<dominio>` (sin otros subdominios).
+     *
+     * @return list<string>
+     */
+    public static function productHosts(string $preset): array
+    {
+        $exact = self::redirectUris($preset);
+        if ($exact !== []) {
+            return array_values(array_unique(array_filter(array_map(self::httpsHost(...), $exact), fn (?string $h) => $h !== null)));
+        }
+        $hosts = [];
+        $connect = config('igr.api.ecosystem.connect_urls.'.$preset);
+        if (is_string($connect) && ($host = self::httpsHost($connect)) !== null) {
+            $hosts[] = $host;
+        }
+        foreach (self::redirectHosts() as $domain) {
+            $hosts[] = $domain;
+            $hosts[] = $preset.'.'.$domain;
+        }
+
+        return array_values(array_unique($hosts));
+    }
+
+    /**
+     * Las URL de vuelta exactas del producto (`IGR_ECOSYSTEM_<PRODUCTO>_REDIRECT_URIS`, separadas por comas).
+     *
+     * @return list<string>
+     */
+    public static function redirectUris(string $preset): array
+    {
+        $uris = config('igr.api.ecosystem.redirect_uris.'.$preset);
+        if (is_string($uris)) {
+            $uris = explode(',', $uris);
+        }
+
+        return array_values(array_filter(array_map(fn ($u) => trim((string) $u), (array) $uris), fn (string $u) => $u !== '' && self::httpsHost($u) !== null));
+    }
+
+    /** El host en minúsculas de una URL https sin usuario ni fragmento, o null. */
+    private static function httpsHost(string $url): ?string
+    {
+        if ($url === '' || strlen($url) > 500) {
+            return null;
+        }
+        $parts = parse_url($url);
+        if (! is_array($parts) || strtolower((string) ($parts['scheme'] ?? '')) !== 'https' || isset($parts['user']) || isset($parts['pass']) || isset($parts['fragment'])) {
+            return null;
+        }
+        $host = strtolower((string) ($parts['host'] ?? ''));
+
+        return $host !== '' ? $host : null;
     }
 
     /** @return list<string> */

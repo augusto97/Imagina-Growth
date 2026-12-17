@@ -11,6 +11,7 @@ use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Sending\WebhookProcessor;
 use App\Domain\Messaging\Support\WebhookSeen;
 use App\Domain\Messaging\Support\WebhookUrlToken;
+use App\Support\Http\WebhookGuard;
 use App\Support\Ids\PrefixedId;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -18,19 +19,17 @@ use Symfony\Component\HttpFoundation\Response;
 /**
  * Reportes de entrega y SMS entrantes de Infobip (`POST /webhooks/infobip/{cuenta}/{token}`) y de BulkGate
  * (`GET|POST /webhooks/bulkgate/{cuenta}/{token}`), 0.58.0. Ninguno de los dos firma lo que manda: vale el token de la
- * URL (`WebhookUrlToken`), que se revisa antes de buscar la cuenta (un token malo no dice si la cuenta existe) → 401.
- * Una cuenta borrada o desconectada responde 410. Responde rápido: lo pesado va a las colas por los eventos del dominio.
+ * URL (`WebhookUrlToken`, aleatorio y rotable por cuenta desde la 0.67.0). Un token malo responde 401 y cuenta por red
+ * (`WebhookGuard`); con el token bueno, una cuenta desconectada, de otro proveedor o borrada (con la URL derivada de
+ * antes) responde 410. Responde rápido: lo pesado va a las colas por los eventos del dominio.
+ *
+ * Tope por cuenta **después** de revisar el token (`igr-hooks.per_minute.sms`, 1.800 por minuto): no por IP, porque los
+ * avisos de todos los clientes de un proveedor salen de las mismas IP, y la basura con un token malo no gasta el cupo de
+ * la cuenta. Holgado: un envío grande trae un reporte por mensaje y los dos proveedores reintentan lo que no recibe 2xx.
  */
 final class SmsWebhookController
 {
-    /**
-     * El límite de peticiones de las dos rutas (`AppServiceProvider`): por cuenta de la URL y no por IP, porque los
-     * avisos de todos los clientes de un proveedor salen de las mismas IP. Holgado: un envío grande trae un reporte por
-     * mensaje (10 por segundo son 600 por minuto) y los dos proveedores reintentan lo que no recibe un 2xx.
-     */
-    public const LIMITER = 'sms-webhooks';
-
-    public const PER_MINUTE = 1800;
+    public const HOOK = 'sms';
 
     public function __construct(private readonly DriverRegistry $drivers, private readonly WebhookProcessor $processor) {}
 
@@ -47,12 +46,16 @@ final class SmsWebhookController
     private function handle(Request $request, string $provider, string $publicId, string $token): Response
     {
         $id = PrefixedId::decode(ChannelAccount::ID_PREFIX, $publicId);
-        if ($id === null || ! WebhookUrlToken::validId((string) $id, $token)) {
-            return response('', 401);
+        $model = $id !== null && strlen($token) === WebhookUrlToken::LENGTH ? ChannelAccount::withoutWorkspaceScope()->find($id) : null;
+        $valid = $model !== null ? WebhookUrlToken::valid($model, $token) : ($id !== null && WebhookUrlToken::validId((string) $id, $token));
+        if (! $valid) {
+            return WebhookGuard::reject($request, self::HOOK, 401);
         }
-        $model = ChannelAccount::withoutWorkspaceScope()->where('provider', $provider)->find($id);
-        if ($model === null || $model->status === 'disconnected') {
+        if ($model === null || $model->provider !== $provider || $model->status === 'disconnected') {
             return response('', 410);
+        }
+        if (($limited = WebhookGuard::overAccount($request, self::HOOK, (string) $model->id)) !== null) {
+            return $limited;
         }
         $batch = $this->drivers->for($provider)->handleWebhook($request, $model);
         // La tarjeta deja de decir «falta configurar el aviso» con el primero que llega: en BulkGate, cualquiera (también

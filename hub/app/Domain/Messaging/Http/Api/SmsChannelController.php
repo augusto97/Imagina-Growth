@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Messaging\Http\Api;
 
 use App\Domain\Messaging\Actions\CreateChannelAccount;
+use App\Domain\Messaging\Actions\RotateWebhookUrlToken;
 use App\Domain\Messaging\Channels\Drivers\BulkGateSmsDriver;
 use App\Domain\Messaging\Channels\Drivers\InfobipSmsDriver;
 use App\Domain\Messaging\Channels\Sms\BulkGateApi;
@@ -19,6 +20,7 @@ use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -56,6 +58,7 @@ final class SmsChannelController
         $balance = $this->checked(fn () => InfobipApi::check($baseUrl, $data['api_key']));
         $account = $this->create->handle($this->current->id(), Channel::Sms, InfobipSmsDriver::PROVIDER, $data['display_name'] ?? __('SMS (Infobip)'), [
             'base_url' => $baseUrl, 'api_key' => $data['api_key'], 'from' => $sender['value'], 'balance' => self::balanceConfig($balance),
+            WebhookUrlToken::CONFIG_KEY => Str::random(WebhookUrlToken::LENGTH),
         ], $sender['value'], $sender['value'], 'active');
         $this->audit->handle('channel.created', $account, ['provider' => InfobipSmsDriver::PROVIDER], $account->workspace_id);
 
@@ -79,6 +82,7 @@ final class SmsChannelController
         $account = $this->create->handle($this->current->id(), Channel::Sms, BulkGateSmsDriver::PROVIDER, $data['display_name'] ?? __('SMS (BulkGate)'), array_filter([
             'application_id' => $applicationId, 'application_token' => $data['application_token'], 'sender_id' => $data['sender_id'],
             'sender_value' => $senderValue, 'balance' => self::balanceConfig($balance),
+            WebhookUrlToken::CONFIG_KEY => Str::random(WebhookUrlToken::LENGTH),
         ], fn ($v) => $v !== null), $applicationId, $senderValue, 'active');
         $this->audit->handle('channel.created', $account, ['provider' => BulkGateSmsDriver::PROVIDER], $account->workspace_id);
 
@@ -131,6 +135,22 @@ final class SmsChannelController
         }
 
         return $valid;
+    }
+
+    /**
+     * POST /api/w/{ws}/channels/{channel}/webhook-token (0.67.0, auditoría C4/D2): «Regenerar la URL» del aviso. La URL
+     * anterior deja de valer en el momento; la nueva se pega otra vez en el panel del proveedor.
+     */
+    public function rotateWebhookToken(Request $request, string $channel, RotateWebhookUrlToken $rotate): JsonResponse
+    {
+        Gate::authorize('ws.manageWorkspace');
+        $account = ChannelAccount::findByPublicId($channel) ?? abort(404);
+        if (! in_array($account->provider, self::PROVIDERS, true) || $account->status === 'disconnected') {
+            abort(404);
+        }
+        $url = $rotate->handle($account, (string) $request->user()?->getAuthIdentifier());
+
+        return response()->json(['data' => ChannelAccountPresenter::present($account), 'webhook' => ['url' => $url, 'needs_manual' => true]]);
     }
 
     /**

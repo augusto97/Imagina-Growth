@@ -2,6 +2,7 @@
 
 use App\Domain\Consent\Models\ContactConsent;
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\Inbox\Events\InboundMessageReceived;
 use App\Domain\Messaging\Channels\ImaginaWhats\ImaginaWhatsSignature;
 use App\Domain\Messaging\Contracts\MessageDispatcher;
 use App\Domain\Messaging\Data\DispatchResult;
@@ -20,6 +21,7 @@ use Illuminate\Bus\UniqueLock;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
@@ -508,4 +510,31 @@ it('con la cola atrasada, la vuelta de cada 10 minutos y abrir el chat no apilan
     Cache::lock(UniqueLock::getKey($job))->forceRelease();
     Queue::swap($real);
     app()->instance('queue', $real);
+});
+
+it('una entrega igual que llega mientras la primera sigue no se aplica dos veces, y una que falla se puede reintentar (0.67.0, C10)', function () {
+    $account = iwAccount($this);
+    $inbound = ['event' => 'wa.message.received', 'payload' => ['id' => 9200, 'channel' => 'wa', 'direction' => 'in', 'from' => '+573001234567', 'to' => '+573105550000',
+        'body' => 'Hola', 'type' => 'text', 'status' => 'received', 'attachments' => [], 'created_at' => '2026-11-17T09:58:00-05:00']];
+    $count = fn () => app(CurrentWorkspace::class)->run($this->ws, fn () => Message::query()->where('provider', 'imagina_whats')->where('provider_message_id', '9200')->count());
+
+    // La primera entrega ya apartó la clave y sigue en curso: la segunda responde 200 sin aplicar nada.
+    Cache::add(ImaginaWhatsWebhookController::deliveryKey($account->id, 'en-curso', ''), 1, now()->addMinute());
+    iwPost($this, $account, $inbound, delivery: 'en-curso')->assertOk();
+    expect($count())->toBe(0);
+
+    // Si aplicarla falla, la clave se suelta y el reintento del proveedor sí entra.
+    $fail = true;
+    Event::listen(InboundMessageReceived::class, function () use (&$fail) {
+        if ($fail) {
+            $fail = false;
+
+            throw new RuntimeException('falla pasajera');
+        }
+    });
+    iwPost($this, $account, $inbound, delivery: 'reintento')->assertServerError();
+    expect(Cache::has(ImaginaWhatsWebhookController::deliveryKey($account->id, 'reintento', '')))->toBeFalse();
+    iwPost($this, $account, $inbound, delivery: 'reintento')->assertOk();
+    expect(Cache::has(ImaginaWhatsWebhookController::deliveryKey($account->id, 'reintento', '')))->toBeTrue()
+        ->and($count())->toBe(1);
 });

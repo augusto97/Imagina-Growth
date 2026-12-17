@@ -10,10 +10,13 @@ use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\Models\Suppression;
 use App\Domain\Messaging\Models\WaTemplate;
+use App\Domain\Messaging\Support\SnsMessageVerifier;
 use App\Support\Pii\BlindIndex;
 use App\Support\Tenancy\CurrentWorkspace;
+use App\Support\Tenancy\RedisKey;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Client\Factory;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
@@ -167,7 +170,7 @@ function snsMessage(array $fields): array
     }
     Http::fake(['sns.us-east-1.amazonaws.com/*' => Http::response($pem), 'graph.test/*' => Http::response(['messages' => [['id' => 'wamid.X']]])]);
     $msg = $fields + ['MessageId' => 'sns-1', 'Timestamp' => now()->toIso8601String(), 'TopicArn' => 'arn:aws:sns:us-east-1:1:igr', 'SignatureVersion' => '1',
-        'SigningCertURL' => 'https://sns.us-east-1.amazonaws.com/SimpleNotificationService-test.pem'];
+        'SigningCertURL' => 'https://sns.us-east-1.amazonaws.com/SimpleNotificationService-0123456789abcdef0123456789abcdef.pem'];
     $order = $msg['Type'] === 'Notification' ? ['Message', 'MessageId', 'Subject', 'Timestamp', 'TopicArn', 'Type'] : ['Message', 'MessageId', 'SubscribeURL', 'Timestamp', 'Token', 'TopicArn', 'Type'];
     $data = '';
     foreach ($order as $f) {
@@ -223,7 +226,7 @@ it('SES por SNS: solo del tema configurado, de su misma región y con una versi�
     // Firma válida de SNS, pero desde el tema de otra cuenta de AWS: se rechaza.
     $delivery(['TopicArn' => 'arn:aws:sns:us-east-1:999999999999:atacante'])->assertForbidden();
     // El tema es el nuestro pero el certificado es de otra región.
-    $delivery(['SigningCertURL' => 'https://sns.eu-west-1.amazonaws.com/SimpleNotificationService-test.pem'])->assertForbidden();
+    $delivery(['SigningCertURL' => 'https://sns.eu-west-1.amazonaws.com/SimpleNotificationService-0123456789abcdef0123456789abcdef.pem'])->assertForbidden();
     // Versión de firma desconocida.
     $delivery(['SignatureVersion' => '3'])->assertForbidden();
     // Sin tema configurado no se acepta nada, aunque la firma sea válida.
@@ -244,6 +247,69 @@ it('SES por SNS: una descarga fallida del certificado no queda en caché', funct
     Http::fake(['sns.us-east-1.amazonaws.com/*' => Http::sequence()->push('error', 500)->push($pem)]);
     $this->call('POST', '/webhooks/ses', [], [], [], ['CONTENT_TYPE' => 'text/plain'], json_encode($msg))->assertForbidden();
     $this->call('POST', '/webhooks/ses', [], [], [], ['CONTENT_TYPE' => 'text/plain'], json_encode($msg))->assertOk();
+});
+
+it('SES por SNS: un aviso firmado de hace días o con un certificado fuera de la ruta de AWS se rechaza (C16)', function () {
+    $m = outbound($this, 'ses', 'ses-003', 'email');
+    $bounce = json_encode(['eventType' => 'Bounce', 'mail' => ['messageId' => 'ses-003'], 'bounce' => ['bounceType' => 'Permanent', 'bouncedRecipients' => [['emailAddress' => 'ana@ejemplo.com']]]]);
+    $send = fn (array $over) => $this->call('POST', '/webhooks/ses', [], [], [], ['CONTENT_TYPE' => 'text/plain'], json_encode(snsMessage($over + ['Type' => 'Notification', 'Message' => $bounce])));
+
+    // Un aviso viejo (capturado y repetido días después) con su firma original: ya no cuenta.
+    $send(['Timestamp' => now()->subDays(3)->toIso8601String()])->assertForbidden();
+    // Ni uno con la hora en el futuro.
+    $send(['Timestamp' => now()->addHour()->toIso8601String()])->assertForbidden();
+    // El certificado tiene que estar en la ruta de SNS: otra ruta del mismo dominio no se descarga.
+    Http::swap(new Factory);
+    Http::fake();
+    $send(['SigningCertURL' => 'https://sns.us-east-1.amazonaws.com/subido/por-otro.pem'])->assertForbidden();
+    Http::assertNothingSent();
+    expect(Message::withoutWorkspaceScope()->find($m->id)->status)->toBe('sent');
+    expect(SnsMessageVerifier::fresh(now()->subMinutes(30)->toIso8601String()))->toBeTrue()
+        ->and(SnsMessageVerifier::fresh(now()->subMinutes(61)->toIso8601String()))->toBeFalse()
+        ->and(SnsMessageVerifier::fresh('ayer'))->toBeFalse();
+});
+
+it('SES por SNS: un certificado que AWS dice que no existe no se vuelve a pedir en cada aviso (C16)', function () {
+    $msg = snsMessage(['Type' => 'Notification', 'Message' => json_encode(['eventType' => 'Delivery', 'mail' => ['messageId' => 'nada']])]);
+    Http::swap(new Factory);
+    Http::fake(['sns.us-east-1.amazonaws.com/*' => Http::response('no existe', 404)]);
+    foreach (range(1, 3) as $_) {
+        $this->call('POST', '/webhooks/ses', [], [], [], ['CONTENT_TYPE' => 'text/plain'], json_encode($msg))->assertForbidden();
+    }
+    Http::assertSentCount(1);
+});
+
+it('un rebote o una queja repetidos cuentan una sola vez (C8)', function () {
+    outbound($this, 'ses', 'ses-004', 'email');
+    $bounce = ['eventType' => 'Bounce', 'mail' => ['messageId' => 'ses-004'], 'bounce' => ['bounceType' => 'Permanent', 'bouncedRecipients' => [['emailAddress' => 'ana@ejemplo.com']]]];
+    $complaint = ['eventType' => 'Complaint', 'mail' => ['messageId' => 'ses-004'], 'complaint' => ['complainedRecipients' => [['emailAddress' => 'ana@ejemplo.com']]]];
+    foreach (range(1, 3) as $i) {
+        sesEvent($this, $bounce + ['_' => $i])->assertOk();
+        sesEvent($this, $complaint + ['_' => $i])->assertOk();
+    }
+    expect(hubEvents($this, 'message.bounced'))->toHaveCount(1)
+        ->and(hubEvents($this, 'message.complained'))->toHaveCount(1)
+        ->and(hubEvents($this, 'message.unsubscribed'))->toHaveCount(1);
+});
+
+it('un rebote suprime al contacto del mensaje, no a la dirección que diga el aviso (C9)', function () {
+    $m = outbound($this, 'ses', 'ses-005', 'email');
+    sesEvent($this, ['eventType' => 'Bounce', 'mail' => ['messageId' => 'ses-005'], 'bounce' => ['bounceType' => 'Permanent', 'bouncedRecipients' => [['emailAddress' => 'gerente@tienda.co']]]])->assertOk();
+    app(CurrentWorkspace::class)->run($this->ws, function () {
+        expect(Suppression::query()->where('value_bidx', BlindIndex::email($this->ws->id, 'gerente@tienda.co'))->exists())->toBeFalse()
+            ->and(Suppression::query()->where('value_bidx', BlindIndex::email($this->ws->id, 'ana@ejemplo.com'))->exists())->toBeFalse();
+    });
+    expect(Message::withoutWorkspaceScope()->find($m->id)->status)->toBe('bounced');
+
+    // Un mensaje sin contacto no suprime a nadie; uno con contacto suprime su correo aunque el aviso no traiga dirección.
+    $sinContacto = outbound($this, 'ses', 'ses-006', 'email');
+    Message::withoutWorkspaceScope()->whereKey($sinContacto->id)->update(['contact_id' => null]);
+    sesEvent($this, ['eventType' => 'Bounce', 'mail' => ['messageId' => 'ses-006'], 'bounce' => ['bounceType' => 'Permanent', 'bouncedRecipients' => [['emailAddress' => 'otro@tienda.co']]]])->assertOk();
+    outbound($this, 'ses', 'ses-007', 'email');
+    sesEvent($this, ['eventType' => 'Bounce', 'mail' => ['messageId' => 'ses-007'], 'bounce' => ['bounceType' => 'Permanent']])->assertOk();
+    app(CurrentWorkspace::class)->run($this->ws, function () {
+        expect(Suppression::query()->pluck('value_bidx')->all())->toBe([BlindIndex::email($this->ws->id, 'ana@ejemplo.com')]);
+    });
 });
 
 it('Zender con su secreto y Twilio con su firma; sin ellos, 403', function () {
@@ -271,6 +337,48 @@ it('Zender con su secreto y Twilio con su firma; sin ellos, 403', function () {
     $this->post($url, $params, ['X-Twilio-Signature' => 'malo'])->assertForbidden();
     $this->post($url, $params, ['X-Twilio-Signature' => $sign($params)])->assertOk();
     app(CurrentWorkspace::class)->run($this->ws, fn () => expect(ContactConsent::query()->where('contact_id', $this->contact->id)->where('channel', 'sms')->value('status'))->toBe('revoked'));
+});
+
+it('el mismo ID de mensaje en dos canales del negocio son dos mensajes; Zender sin ID no duplica el reintento (C11)', function () {
+    $zender = fn (string $device, string $secret) => app(CurrentWorkspace::class)->run($this->ws, fn () => ChannelAccount::query()->create([
+        'workspace_id' => $this->ws->id, 'channel' => 'whatsapp', 'provider' => 'zender', 'display_name' => 'Z '.$device, 'status' => 'active', 'external_id' => $device,
+        'config' => ['base_url' => 'https://zender.test', 'api_secret' => 'a', 'account_id' => $device, 'webhook_secret' => $secret]]));
+    $a = $zender('dev1', 'secreto-uno');
+    $b = $zender('dev2', 'secreto-dos');
+    $this->post('/webhooks/zender/'.$a->publicId(), ['secret' => 'secreto-uno', 'type' => 'whatsapp', 'data' => ['id' => '1001', 'phone' => '573001234567', 'message' => 'Hola']])->assertOk();
+    $this->post('/webhooks/zender/'.$b->publicId(), ['secret' => 'secreto-dos', 'type' => 'whatsapp', 'data' => ['id' => '1001', 'phone' => '573001234567', 'message' => 'Hola desde el otro']])->assertOk();
+    expect(Message::withoutWorkspaceScope()->where('provider_message_id', '1001')->where('direction', 'in')->pluck('channel_account_id')->all())
+        ->toEqualCanonicalizing([$a->id, $b->id]);
+
+    // Sin ID: el reintento de Zender (mismo teléfono, hora y texto) es el mismo mensaje.
+    $sinId = ['secret' => 'secreto-uno', 'type' => 'whatsapp', 'data' => ['phone' => '573001234567', 'message' => '¿Tienen envío?', 'timestamp' => now()->timestamp]];
+    $this->post('/webhooks/zender/'.$a->publicId(), $sinId)->assertOk();
+    $this->post('/webhooks/zender/'.$a->publicId(), $sinId)->assertOk();
+    expect(Message::withoutWorkspaceScope()->where('channel_account_id', $a->id)->where('direction', 'in')->count())->toBe(2);
+
+    // Mientras un aviso sigue en curso, el reintento simultáneo del mismo mensaje no entra otra vez.
+    Cache::add(RedisKey::for($this->ws->id, 'inbound:'.$a->id.':'.sha1('1002')), 1, 60);
+    $this->post('/webhooks/zender/'.$a->publicId(), ['secret' => 'secreto-uno', 'type' => 'whatsapp', 'data' => ['id' => '1002', 'phone' => '573001234567', 'message' => 'Otra']])->assertOk();
+    expect(Message::withoutWorkspaceScope()->where('provider_message_id', '1002')->exists())->toBeFalse();
+});
+
+it('Twilio: un SMS con espacios o un salto de línea al final pasa la firma, que se calcula con el texto tal como llegó (C12)', function () {
+    $twilio = app(CurrentWorkspace::class)->run($this->ws, fn () => ChannelAccount::query()->create(['workspace_id' => $this->ws->id, 'channel' => 'sms', 'provider' => 'twilio',
+        'display_name' => 'SMS', 'status' => 'active', 'external_id' => '+15005550006',
+        'config' => ['account_sid' => 'AC'.str_repeat('a', 32), 'auth_token' => 'twilio-token-123456', 'from' => '+15005550006']]));
+    $url = 'http://localhost/webhooks/twilio/'.$twilio->publicId();
+    $params = ['MessageSid' => 'SM9', 'From' => '+573001234567', 'Body' => " Hola, ¿tienen envío?\n", 'SmsStatus' => 'received', 'MessageStatus' => 'received'];
+    ksort($params);
+    $data = $url;
+    foreach ($params as $k => $v) {
+        $data .= $k.$v;
+    }
+    $signature = base64_encode(hash_hmac('sha1', $data, 'twilio-token-123456', true));
+    $this->call('POST', $url, $params, [], [], ['CONTENT_TYPE' => 'application/x-www-form-urlencoded', 'HTTP_X_TWILIO_SIGNATURE' => $signature], http_build_query($params))->assertOk();
+    expect(Message::withoutWorkspaceScope()->where('provider_message_id', 'SM9')->where('direction', 'in')->exists())->toBeTrue();
+    // Con el texto cambiado, la firma ya no sirve.
+    $params['Body'] = 'Otro texto';
+    $this->call('POST', $url, $params, [], [], ['CONTENT_TYPE' => 'application/x-www-form-urlencoded', 'HTTP_X_TWILIO_SIGNATURE' => $signature], http_build_query($params))->assertForbidden();
 });
 
 it('guarda el texto entrante cifrado para la bandeja y avisa con InboundMessageReceived después del commit', function () {

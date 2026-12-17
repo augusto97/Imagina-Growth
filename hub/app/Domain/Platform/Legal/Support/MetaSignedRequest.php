@@ -8,10 +8,18 @@ namespace App\Domain\Platform\Legal\Support;
  * El `signed_request` que Meta manda a la devolución de llamada de borrado de datos de la app
  * (https://developers.facebook.com/docs/development/create-an-app/app-dashboard/data-deletion-callback): dos partes en
  * base64 URL separadas por un punto, la firma HMAC-SHA256 de la segunda con el secreto de la app y el JSON con
- * `algorithm` y `user_id` (el identificador de la persona en esta app).
+ * `algorithm`, `issued_at` y `user_id` (el identificador de la persona en esta app).
+ *
+ * Vence (0.67.0, auditoría C13): sin `issued_at`, con la hora más de 5 minutos en el futuro o de hace más de 24 horas no
+ * sirve. Antes, uno capturado se podía repetir meses después y desconectaba las conexiones que la persona volvió a hacer.
  */
 final class MetaSignedRequest
 {
+    /** Cuánto dura un `signed_request` (Meta llama enseguida; un día cubre sus reintentos). */
+    public const MAX_AGE_SECONDS = 86400;
+
+    private const FUTURE_SKEW_SECONDS = 300;
+
     /** El identificador de la persona, o null si la firma, el algoritmo o el contenido no sirven. */
     public static function userId(string $signedRequest, string $secret): ?string
     {
@@ -31,6 +39,14 @@ final class MetaSignedRequest
         if (! is_array($payload) || strtoupper((string) ($payload['algorithm'] ?? '')) !== 'HMAC-SHA256') {
             return null;
         }
+        $issuedAt = $payload['issued_at'] ?? null;
+        if (is_string($issuedAt) && ctype_digit($issuedAt)) {
+            $issuedAt = (int) $issuedAt;
+        }
+        $now = now()->getTimestamp();
+        if (! is_int($issuedAt) || $issuedAt > $now + self::FUTURE_SKEW_SECONDS || $issuedAt < $now - self::MAX_AGE_SECONDS) {
+            return null;
+        }
         $userId = $payload['user_id'] ?? null;
         if (is_int($userId)) {
             $userId = (string) $userId;
@@ -42,7 +58,7 @@ final class MetaSignedRequest
     /** Arma uno firmado (lo usan las pruebas y la herramienta de prueba de la guía). */
     public static function make(string $userId, string $secret, ?int $issuedAt = null): string
     {
-        $payload = self::encode((string) json_encode(['algorithm' => 'HMAC-SHA256', 'issued_at' => $issuedAt ?? time(), 'user_id' => $userId]));
+        $payload = self::encode((string) json_encode(['algorithm' => 'HMAC-SHA256', 'issued_at' => $issuedAt ?? now()->getTimestamp(), 'user_id' => $userId]));
 
         return self::encode(hash_hmac('sha256', $payload, $secret, true)).'.'.$payload;
     }

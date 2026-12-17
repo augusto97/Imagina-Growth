@@ -196,6 +196,23 @@ describe('ajustes del flujo', () => {
         fireEvent.click(screen.getByLabelText('Bienvenida'));
         expect(state().exclusions).toEqual(['fl_2']);
     });
+
+    it('regenerar la URL del webhook pide confirmación y avisa que la de antes deja de servir (0.67.0)', () => {
+        let rotated = 0;
+        const webhook: FlowSettings = { ...initial, trigger: { type: 'webhook' } };
+        const url = 'https://growth.test/webhooks/flows/fl_1.abc';
+        const { rerender } = render(
+            <SettingsPanel flowId="fl_1" value={webhook} options={options} readOnly={false} errors={{}} webhookUrl={url} onRotateWebhook={() => rotated++} onChange={() => undefined} />,
+        );
+        fireEvent.click(screen.getByRole('button', { name: 'Regenerar la URL' }));
+        expect(screen.getByText(/La URL de ahora deja de servir en el momento/)).toBeInTheDocument();
+        expect(rotated).toBe(0);
+        fireEvent.click(screen.getAllByRole('button', { name: 'Regenerar la URL' }).at(-1) as HTMLElement);
+        expect(rotated).toBe(1);
+        // Sin permiso para cambiar el flujo no hay botón.
+        rerender(<SettingsPanel flowId="fl_1" value={webhook} options={options} readOnly errors={{}} webhookUrl={url} onRotateWebhook={() => rotated++} onChange={() => undefined} />);
+        expect(screen.queryByRole('button', { name: 'Regenerar la URL' })).toBeNull();
+    });
 });
 
 describe('galería de la biblioteca', () => {

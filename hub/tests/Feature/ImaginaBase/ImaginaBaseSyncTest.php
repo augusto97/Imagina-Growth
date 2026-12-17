@@ -18,8 +18,10 @@ use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Support\Pii\BlindIndex;
 use App\Support\Tenancy\CurrentWorkspace;
+use App\Support\Tenancy\RedisKey;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Tests\Feature\ImaginaBase\Support\FakeBase;
@@ -607,4 +609,32 @@ it('traduce los errores de Base a palabras y quita los datos de personas', funct
             ->and($e->errors['correo'])->not->toContain('ana@correo.co')
             ->and($e->words())->toContain('no admite valores repetidos');
     }
+});
+
+it('un aviso firmado sin `id` no se repite cambiando `X-Webhook-Id`, y uno en curso no se aplica dos veces (0.67.0, auditoría C10)', function () {
+    $ana = ibContact($this, 'Ana', 'ana@correo.co', null, ['city' => 'Manizales']);
+    ibConnect($this);
+    $sync = ibContactsSync($this);
+    $recordId = ibLink($this, $sync->id, $ana->id)->record_id;
+    [$raw] = $this->base->delivery(ibSecret($this), 'record.updated', $sync->list_id, $recordId, ['ciudad' => 'Pereira'],
+        [['slug' => 'ciudad', 'before' => 'Manizales', 'after' => 'Pereira']]);
+    $body = (array) json_decode($raw, true);
+    unset($body['id']);
+    $raw = (string) json_encode($body);
+    $signed = [$raw, BaseSignature::sign($raw, ibSecret($this))];
+
+    Queue::fake();
+    ibDeliver($this, $signed, 'whd_a')->assertOk();
+    // La misma entrega capturada, con otra cabecera (que no va firmada): no entra otra vez.
+    ibDeliver($this, $signed, 'whd_b')->assertOk();
+    ibDeliver($this, $signed)->assertOk();
+    Queue::assertPushed(ApplyBaseChangeJob::class, 1);
+
+    // Una entrega igual que llega mientras la primera sigue (la clave ya está apartada): tampoco.
+    $body['id'] = 'evt_en_curso';
+    $raw = (string) json_encode($body);
+    $connection = ($this->in)(fn () => BaseConnection::query()->firstOrFail());
+    Cache::add(RedisKey::for($connection->workspace_id, 'ibase:wh:'.sha1('b:evt_en_curso')), 1, now()->addMinute());
+    ibDeliver($this, [$raw, BaseSignature::sign($raw, ibSecret($this))])->assertOk();
+    Queue::assertPushed(ApplyBaseChangeJob::class, 1);
 });

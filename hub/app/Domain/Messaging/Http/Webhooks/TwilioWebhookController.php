@@ -8,6 +8,7 @@ use App\Domain\Messaging\Channels\DriverRegistry;
 use App\Domain\Messaging\Channels\Drivers\TwilioSmsDriver;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Sending\WebhookProcessor;
+use App\Support\Http\WebhookGuard;
 use App\Support\Ids\PrefixedId;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -21,7 +22,10 @@ final class TwilioWebhookController
         $model = $id !== null ? ChannelAccount::withoutWorkspaceScope()->where('provider', 'twilio')->find($id) : null;
         $token = $model?->credential('auth_token');
         if ($model === null || $token === null || ! TwilioSmsDriver::validSignature($request, $token)) {
-            return response('', 403);
+            return WebhookGuard::reject($request, 'twilio', 403);
+        }
+        if (($limited = WebhookGuard::overAccount($request, 'twilio', (string) $model->id)) !== null) {
+            return $limited;
         }
         $processor->apply($drivers->for('twilio')->handleWebhook($request, $model), ['twilio'], $model);
 

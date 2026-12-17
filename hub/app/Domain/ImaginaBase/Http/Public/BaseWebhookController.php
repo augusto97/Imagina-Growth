@@ -12,12 +12,14 @@ use App\Domain\ImaginaBase\Support\BaseSignature;
 use App\Domain\ImaginaBase\Support\GrowthFields;
 use App\Domain\ImaginaBase\Support\ValueCodec;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Http\WebhookGuard;
 use App\Support\Ids\PrefixedId;
 use App\Support\Tenancy\CurrentWorkspace;
 use App\Support\Tenancy\RedisKey;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Symfony\Component\HttpFoundation\Response;
+use Throwable;
 
 /**
  * Los avisos de Imagina Base (`POST /webhooks/imagina-base/{ibc_…}`, 0.64.0). Base firma el cuerpo crudo
@@ -31,7 +33,9 @@ use Symfony\Component\HttpFoundation\Response;
  *
  * Responde rápido: aquí solo se decide si el aviso importa (la lista sincronizada, el tipo de cambio, campos de ida y
  * vuelta que cambiaron y que no son el eco de lo que Growth mandó) y lo demás va a la cola (`ApplyBaseChangeJob`). Cada
- * aviso cuenta una vez (`X-Webhook-Id`, o el `id` del cuerpo firmado: el mismo en los reintentos de Base).
+ * aviso cuenta una vez: la clave que decide es siempre algo firmado (el `id` del cuerpo o, sin él, el hash del cuerpo) y
+ * se aparta **antes** de aplicar (`Cache::add`, sin carreras entre dos entregas iguales). `X-Webhook-Id` (sin firma)
+ * solo suma: con uno ya visto tampoco se aplica, pero cambiarlo nunca deja repetir una entrega (0.67.0, auditoría C10).
  */
 final class BaseWebhookController
 {
@@ -45,35 +49,39 @@ final class BaseWebhookController
         }
         $raw = $request->getContent();
         if (! BaseSignature::valid($raw, (string) $request->header('X-Webhook-Signature'), $secret)) {
-            return response('', 401);
+            return WebhookGuard::reject($request, 'imagina_base', 401);
+        }
+        if (($limited = WebhookGuard::overAccount($request, 'imagina_base', (string) $model->id)) !== null) {
+            return $limited;
         }
         $body = json_decode($raw, true);
         if (! is_array($body)) {
             return response('', 400);
         }
         $event = (string) ($body['event'] ?? '');
-        // Base manda el mismo aviso otra vez al reintentar: `X-Webhook-Id` y el `id` del cuerpo dicen cuál es (si falta
-        // los dos, el cuerpo mismo). Con cualquiera ya visto, no se vuelve a aplicar.
+        // Base manda el mismo aviso otra vez al reintentar: el `id` del cuerpo (o el cuerpo mismo) dice cuál es y va
+        // firmado; `X-Webhook-Id` también, pero solo para no aplicar uno ya visto.
         $header = trim((string) $request->header('X-Webhook-Id'));
-        $ids = array_values(array_unique(array_filter([
-            $header !== '' && strlen($header) <= 191 ? 'h:'.$header : null,
-            is_string($body['id'] ?? null) && $body['id'] !== '' ? 'b:'.$body['id'] : null,
-        ])));
-        $keys = array_map(fn (string $id) => RedisKey::for($model->workspace_id, 'ibase:wh:'.sha1($id)), $ids ?: ['r:'.hash('sha256', $raw)]);
-        foreach ($keys as $key) {
-            if (Cache::has($key)) {
-                return response('', 200);
+        $signed = RedisKey::for($model->workspace_id, 'ibase:wh:'.sha1(is_string($body['id'] ?? null) && $body['id'] !== '' ? 'b:'.$body['id'] : 'r:'.hash('sha256', $raw)));
+        $byHeader = $header !== '' && strlen($header) <= 191 ? RedisKey::for($model->workspace_id, 'ibase:wh:'.sha1('h:'.$header)) : null;
+        if (($byHeader !== null && Cache::has($byHeader)) || ! Cache::add($signed, 1, now()->addDays(2))) {
+            return response('', 200);
+        }
+        try {
+            if ($model->last_event_at === null || $model->last_event_at->lt(now()->subMinute())) {
+                $model->forceFill(['last_event_at' => now()])->save();
             }
+            $workspace = Workspace::query()->find($model->workspace_id);
+            if ($workspace !== null && in_array($event, ['record.created', 'record.updated', 'record.deleted'], true) && $this->sameTenant($model, $body)) {
+                app(CurrentWorkspace::class)->run($workspace, fn () => $this->route($model, $workspace, $event, $body));
+            }
+        } catch (Throwable $e) {
+            Cache::forget($signed);
+
+            throw $e;
         }
-        if ($model->last_event_at === null || $model->last_event_at->lt(now()->subMinute())) {
-            $model->forceFill(['last_event_at' => now()])->save();
-        }
-        $workspace = Workspace::query()->find($model->workspace_id);
-        if ($workspace !== null && in_array($event, ['record.created', 'record.updated', 'record.deleted'], true) && $this->sameTenant($model, $body)) {
-            app(CurrentWorkspace::class)->run($workspace, fn () => $this->route($model, $workspace, $event, $body));
-        }
-        foreach ($keys as $key) {
-            Cache::put($key, 1, now()->addDays(2));
+        if ($byHeader !== null) {
+            Cache::put($byHeader, 1, now()->addDays(2));
         }
 
         return response('', 200);

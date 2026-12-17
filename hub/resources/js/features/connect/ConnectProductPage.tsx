@@ -18,6 +18,7 @@ interface ConsentInfo {
     product: { key: string; name: string; scopes: string[]; events: string[]; include_pii: boolean };
     redirect_host: string;
     webhook: boolean;
+    webhook_host?: string | null;
     deny_url: string;
 }
 
@@ -134,7 +135,7 @@ export function ConnectProductPage() {
                                         {info.webhook ? (
                                             <li className="igr:flex igr:gap-2">
                                                 <Check className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-success" aria-hidden />
-                                                {t('connect.product.webhook')}
+                                                {info.webhook_host ? t('connect.product.webhookTo', { host: info.webhook_host }) : t('connect.product.webhook')}
                                             </li>
                                         ) : null}
                                     </ul>

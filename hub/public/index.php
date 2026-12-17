@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\Http\WebhookBodyLimit;
 use Illuminate\Foundation\Application;
 use Illuminate\Http\Request;
 
@@ -12,6 +13,13 @@ if (file_exists($maintenance = __DIR__.'/../storage/framework/maintenance.php'))
 
 // Register the Composer autoloader...
 require __DIR__.'/../vendor/autoload.php';
+
+// Avisos entrantes (webhooks) con un cuerpo más grande que el de cualquier proveedor: 413 sin leerlo ni decodificarlo
+// (0.67.0, auditoría C3; App\Support\Http\WebhookBodyLimit).
+if (WebhookBodyLimit::tooLarge($_SERVER)) {
+    http_response_code(413);
+    exit;
+}
 
 // Bootstrap Laravel and handle the request...
 /** @var Application $app */

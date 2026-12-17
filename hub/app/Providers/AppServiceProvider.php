@@ -4,7 +4,6 @@ namespace App\Providers;
 
 use App\Analytics\Ch;
 use App\Analytics\Console\ClickHouseMigrateCommand;
-use App\Domain\Messaging\Http\Webhooks\SmsWebhookController;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Domain\Workspaces\Models\User;
 use App\Ingest\Console\IngestWorkCommand;
@@ -81,9 +80,6 @@ class AppServiceProvider extends ServiceProvider
             .'/restablecer/'.$token.'?email='.rawurlencode($user->getEmailForPasswordReset()));
 
         RateLimiter::for('connect', fn (Request $request) => Limit::perMinute(10)->by($request->ip()));
-        // 0.58.0 SMS: los avisos de Infobip y BulkGate, por cuenta de la URL.
-        RateLimiter::for(SmsWebhookController::LIMITER, fn (Request $request) => Limit::perMinute(SmsWebhookController::PER_MINUTE)
-            ->by('sms-webhook:'.(is_string($request->route('account')) ? $request->route('account') : $request->ip())));
 
         Event::listen(Login::class, function (Login $event): void {
             if ($event->user instanceof User) {

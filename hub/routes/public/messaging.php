@@ -11,6 +11,7 @@ use App\Domain\Messaging\Http\Webhooks\SesWebhookController;
 use App\Domain\Messaging\Http\Webhooks\SmsWebhookController;
 use App\Domain\Messaging\Http\Webhooks\TwilioWebhookController;
 use App\Domain\Messaging\Http\Webhooks\ZenderWebhookController;
+use App\Support\Http\WebhookGuard;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -25,17 +26,19 @@ Route::post('u/{token}', [UnsubscribeController::class, 'store'])->middleware('t
 Route::get('preferencias/{token}', [PreferenceCenterController::class, 'show'])->middleware('throttle:60,1');
 Route::post('preferencias/{token}', [PreferenceCenterController::class, 'update'])->middleware('throttle:60,1');
 
-Route::get('webhooks/meta', [MetaWebhookController::class, 'verify']);
+// Avisos de los proveedores (0.67.0, auditoría C2 y C3): la firma o el token se revisan antes de cualquier límite; lo
+// que no pasa cuenta por red y lo bueno por cuenta (App\Support\Http\WebhookGuard). El tope del cuerpo va antes de
+// Laravel (WebhookBodyLimit). La validación por GET de Meta tiene su límite por red (`igr-hook-verify`).
+Route::get('webhooks/meta', [MetaWebhookController::class, 'verify'])->middleware('throttle:'.WebhookGuard::VERIFY);
 Route::post('webhooks/meta', [MetaWebhookController::class, 'handle']);
 Route::post('webhooks/ses', SesWebhookController::class);
 Route::post('webhooks/zender/{account}', ZenderWebhookController::class);
 Route::post('webhooks/imagina-whats/{account}', ImaginaWhatsWebhookController::class);
 Route::post('webhooks/twilio/{account}', TwilioWebhookController::class);
 // 0.58.0 SMS: Infobip y BulkGate no firman sus avisos; la URL lleva el token de la cuenta (WebhookUrlToken). BulkGate
-// manda uno por uno por GET o en lote por POST. Límite por cuenta (SmsWebhookController::LIMITER).
-Route::post('webhooks/infobip/{account}/{token}', [SmsWebhookController::class, 'infobip'])->middleware('throttle:'.SmsWebhookController::LIMITER);
-Route::match(['get', 'post'], 'webhooks/bulkgate/{account}/{token}', [SmsWebhookController::class, 'bulkgate'])->middleware('throttle:'.SmsWebhookController::LIMITER);
+// manda uno por uno por GET o en lote por POST. Tope por cuenta después de revisar el token (SmsWebhookController).
+Route::post('webhooks/infobip/{account}/{token}', [SmsWebhookController::class, 'infobip']);
+Route::match(['get', 'post'], 'webhooks/bulkgate/{account}/{token}', [SmsWebhookController::class, 'bulkgate']);
 
 // 0.58.0 correo: entregas, rebotes, quejas y aperturas de Brevo, Mailgun, Postmark, Resend y SendGrid (cuenta propia).
-Route::post('webhooks/email/{provider}/{account}', EmailWebhookController::class)
-    ->whereIn('provider', ApiEmailProviders::ALL)->middleware('throttle:3000,1');
+Route::post('webhooks/email/{provider}/{account}', EmailWebhookController::class)->whereIn('provider', ApiEmailProviders::ALL);

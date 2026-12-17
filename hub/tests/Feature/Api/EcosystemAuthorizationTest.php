@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Api\Models\ApiClient;
+use App\Domain\Api\Support\EcosystemAuthorization;
 use App\Domain\Webhooks\Models\WebhookSubscription;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Support\Tenancy\CurrentWorkspace;
@@ -68,10 +69,43 @@ it('la pantalla de consentimiento dice qué producto, qué permisos y a dónde v
     $this->getJson('/api/ecosystem/authorize?'.http_build_query($this->params))->assertUnauthorized();
     $res = $this->actingAs($this->owner)->getJson('/api/ecosystem/authorize?'.http_build_query($this->params))->assertOk();
     expect($res->json('product.key'))->toBe('crm')->and($res->json('product.scopes'))->toContain('leads:write')
-        ->and($res->json('redirect_host'))->toBe('crm.imagina.test')->and($res->json('webhook'))->toBeTrue()
+        ->and($res->json('redirect_host'))->toBe('crm.imagina.test')->and($res->json('webhook'))->toBeTrue()->and($res->json('webhook_host'))->toBe('crm.imagina.test')
         ->and($res->json('deny_url'))->toBe('https://crm.imagina.test/conectar/vuelta?error=access_denied&state=estado-del-crm');
     $this->actingAs($this->owner)->getJson('/api/ecosystem/authorize?'.http_build_query(['redirect_uri' => 'https://malo.test/x'] + $this->params))
         ->assertUnprocessable()->assertJsonPath('error', 'invalid_redirect_uri');
+});
+
+it('la vuelta y el webhook son del producto: no sirve otro subdominio ni un webhook a otro servidor (C6)', function () {
+    $home = rtrim((string) config('app.url'), '/');
+    // Cualquier subdominio ya no: solo el dominio mismo y el del producto (`crm.`).
+    expect(EcosystemAuthorization::allowedRedirect('https://crm.imagina.test/cb', 'crm'))->toBeTrue()
+        ->and(EcosystemAuthorization::allowedRedirect('https://imagina.test/cb', 'crm'))->toBeTrue()
+        ->and(EcosystemAuthorization::allowedRedirect('https://x.imagina.test/cb', 'crm'))->toBeFalse()
+        ->and(EcosystemAuthorization::allowedRedirect('https://base.imagina.test/cb', 'crm'))->toBeFalse()
+        ->and(EcosystemAuthorization::allowedRedirect('https://a.crm.imagina.test/cb', 'crm'))->toBeFalse();
+    $this->get('/oauth/ecosystem/authorize?'.http_build_query(['redirect_uri' => 'https://sitio-de-prueba.imagina.test/cb'] + $this->params))
+        ->assertRedirect($home.'/conectar-producto?error=invalid_redirect_uri');
+
+    // El webhook a otro servidor: el error vuelve al producto y aprobar da 422.
+    $this->get('/oauth/ecosystem/authorize?'.http_build_query(['webhook_url' => 'https://atacante.test/hook'] + $this->params))
+        ->assertRedirect('https://crm.imagina.test/conectar/vuelta?error=invalid_request&state=estado-del-crm');
+    $this->actingAs($this->owner)->postJson(($this->api)('integrations/ecosystem/crm/authorize'), ['webhook_url' => 'https://x.imagina.test/hook'] + $this->params)
+        ->assertUnprocessable();
+    expect(DB::table('ecosystem_auth_codes')->count())->toBe(0);
+
+    // Con la URL de «Conectar» del producto, su dominio también sirve.
+    config(['igr.api.ecosystem.connect_urls' => ['crm' => 'https://app.crm-imagina.test/conectar-growth']]);
+    expect(EcosystemAuthorization::allowedRedirect('https://app.crm-imagina.test/vuelta', 'crm'))->toBeTrue()
+        ->and(EcosystemAuthorization::allowedRedirect('https://app.crm-imagina.test/vuelta', 'base'))->toBeFalse();
+
+    // Con URL exactas, solo esas (ni otra ruta del mismo dominio), y el webhook en su dominio.
+    config(['igr.api.ecosystem.redirect_uris' => ['crm' => 'https://crm.imagina.test/conectar/vuelta, https://crm2.imagina.test/vuelta']]);
+    expect(EcosystemAuthorization::allowedRedirect('https://crm.imagina.test/conectar/vuelta', 'crm'))->toBeTrue()
+        ->and(EcosystemAuthorization::allowedRedirect('https://crm2.imagina.test/vuelta', 'crm'))->toBeTrue()
+        ->and(EcosystemAuthorization::allowedRedirect('https://crm.imagina.test/otra', 'crm'))->toBeFalse()
+        ->and(EcosystemAuthorization::allowedWebhook('https://crm2.imagina.test/hooks', 'crm'))->toBeTrue()
+        ->and(EcosystemAuthorization::allowedWebhook('https://imagina.test/hooks', 'crm'))->toBeFalse();
+    ecoApprove($this);
 });
 
 it('aprobar pide administrar la API y el plan con API; deja un código de un solo uso y lo audita', function () {

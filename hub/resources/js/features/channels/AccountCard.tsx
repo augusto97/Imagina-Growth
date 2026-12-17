@@ -11,12 +11,12 @@ import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { formatNumber, formatRelative } from '@/lib/format';
 import { toast } from '@/stores/toast';
-import { type ChannelAccount, UNOFFICIAL_PROVIDERS, useDisconnectChannel, useSyncChannel, useUpdateChannel } from './api';
+import { type ChannelAccount, UNOFFICIAL_PROVIDERS, useDisconnectChannel, useRotateSmsWebhook, useSyncChannel, useUpdateChannel } from './api';
 import { CapabilityNotes } from './CapabilityNotes';
 import { CONTACTS_ABILITY, contactNamesNotice } from './iwContactNames';
 import { IwManualWebhook } from './IwManualWebhook';
 import { webhookRetry, webhookSeen } from './iwWebhook';
-import { cardWebhook, isEmailApiProvider, smsCardInfo } from './providers';
+import { cardWebhook, isEmailApiProvider, MANUAL_WEBHOOK_PROVIDERS, smsCardInfo } from './providers';
 import { ProviderWebhook } from './ProviderWebhook';
 import { QualityBadge, StatusBadge } from './shared';
 
@@ -47,7 +47,11 @@ export function AccountCard({ account, onTest, onDns }: { account: ChannelAccoun
     const update = useUpdateChannel(workspace.id);
     const sync = useSyncChannel(workspace.id);
     const disconnect = useDisconnectChannel(workspace.id);
+    const rotate = useRotateSmsWebhook(workspace.id);
     const [confirm, setConfirm] = useState(false);
+    const [rotating, setRotating] = useState(false);
+    // 0.67.0: la URL de Infobip y BulkGate lleva su clave; si se filtró, quien administra el negocio la cambia.
+    const canRotate = canManage && account.status !== 'disconnected' && (MANUAL_WEBHOOK_PROVIDERS as readonly string[]).includes(account.provider);
     const [profile, setProfile] = useState(false);
     const namesNotice = contactNamesNotice(account);
     const retry = canMarketing ? webhookRetry(account) : null;
@@ -154,6 +158,7 @@ export function AccountCard({ account, onTest, onDns }: { account: ChannelAccoun
                                     {account.status === 'active' ? t('channels.actions.pause') : t('channels.actions.resume')}
                                 </DropdownMenuItem>
                             )}
+                            {canRotate && <DropdownMenuItem onSelect={() => setRotating(true)}>{t('channels.actions.rotateWebhook')}</DropdownMenuItem>}
                             {canManage && (
                                 <>
                                     <DropdownMenuSeparator />
@@ -296,6 +301,34 @@ export function AccountCard({ account, onTest, onDns }: { account: ChannelAccoun
                     <CallingDialog account={account} onClose={() => setCalling(false)} />
                 </Suspense>
             ) : null}
+
+            <Dialog open={rotating} onOpenChange={setRotating}>
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>{t('channels.rotateWebhook.title')}</DialogTitle>
+                        <DialogDescription>{t('channels.rotateWebhook.description', { provider: t(`channels.provider.${account.provider}`) })}</DialogDescription>
+                    </DialogHeader>
+                    <DialogFooter>
+                        <Button variant="outline" onClick={() => setRotating(false)}>
+                            {t('common.cancel')}
+                        </Button>
+                        <Button
+                            loading={rotate.isPending}
+                            onClick={() =>
+                                rotate.mutate(account.id, {
+                                    onSuccess: () => {
+                                        setRotating(false);
+                                        toast.success(t('channels.rotateWebhook.done', { provider: t(`channels.provider.${account.provider}`) }));
+                                    },
+                                    onError: fail,
+                                })
+                            }
+                        >
+                            {t('channels.rotateWebhook.confirm')}
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
 
             <Dialog open={confirm} onOpenChange={setConfirm}>
                 <DialogContent>

@@ -55,14 +55,15 @@ final class GoogleCallbackController
             return redirect()->to($panel.'cancelado');
         }
         $staffId = $state['payload']['staff'] ?? null;
+        $verifier = is_string($state['payload']['code_verifier'] ?? null) ? $state['payload']['code_verifier'] : null;
 
-        return $current->run($workspace, function () use ($staffId, $google, $code, $panel, $audit, $workspace, $user): RedirectResponse {
+        return $current->run($workspace, function () use ($staffId, $google, $code, $verifier, $panel, $audit, $workspace, $user): RedirectResponse {
             $staff = is_string($staffId) ? BookingStaff::query()->find($staffId) : null;
             if ($staff === null) {
                 return redirect()->to($panel.'error&motivo=asset');
             }
             try {
-                $google->connect($staff, $code);
+                $google->connect($staff, $code, $verifier);
             } catch (Throwable $e) {
                 $detail = $e instanceof ConnectionError ? $e->detail : null;
                 Log::warning('bookings.google_connect_failed', ['staff' => $staff->publicId(), 'error' => $e::class, 'detail' => $detail]);

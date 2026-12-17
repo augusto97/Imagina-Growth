@@ -91,6 +91,15 @@ final class WompiGateway implements PaymentGateway
         return ['external_id' => $id, 'url' => self::CHECKOUT.rawurlencode($id)];
     }
 
+    public function authentic(PaymentAccount $account, Request $request): bool
+    {
+        $payload = $request->json()->all();
+        $secret = $account->credential('events_secret');
+
+        // Los eventos que no son de una transacción no consultan nada; los de una transacción, con el checksum bueno.
+        return ($payload['event'] ?? null) !== 'transaction.updated' || ($secret !== null && self::validChecksum($payload, $secret));
+    }
+
     public function fromWebhook(PaymentAccount $account, Request $request): ?GatewayPayment
     {
         $payload = $request->json()->all();

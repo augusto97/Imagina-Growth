@@ -38,13 +38,18 @@ final class PaymentAccountController
         return response()->json(['data' => $this->data()]);
     }
 
-    /** POST payments/accounts {provider, access_token | public_key, private_key, events_secret} */
+    /**
+     * POST payments/accounts {provider, access_token [, webhook_secret] | public_key, private_key, events_secret}. Volver a
+     * conectar la misma pasarela cambia sus llaves (la cuenta y sus enlaces siguen). `webhook_secret` (Mercado Pago,
+     * opcional, 0.67.0): la clave secreta de webhooks de su aplicación; con ella solo entran los avisos firmados.
+     */
     public function store(Request $request, Gateways $gateways, RecordAuditLog $audit): JsonResponse
     {
         Gate::authorize('ws.manageWorkspace');
         $data = $request->validate([
             'provider' => ['required', Rule::in(PaymentAccount::PROVIDERS)],
             'access_token' => ['required_if:provider,mercadopago', 'nullable', 'string', 'max:300'],
+            'webhook_secret' => ['nullable', 'string', 'max:200', 'regex:/^[A-Za-z0-9_-]{16,200}$/'],
             'public_key' => ['required_if:provider,wompi', 'nullable', 'string', 'max:200'],
             'private_key' => ['required_if:provider,wompi', 'nullable', 'string', 'max:200'],
             'events_secret' => ['required_if:provider,wompi', 'nullable', 'string', 'max:200'],
@@ -52,7 +57,7 @@ final class PaymentAccountController
         $provider = (string) $data['provider'];
         $credentials = array_map(fn ($v) => trim((string) $v), array_filter(
             $provider === PaymentAccount::MERCADO_PAGO
-                ? ['access_token' => $data['access_token'] ?? null]
+                ? ['access_token' => $data['access_token'] ?? null, 'webhook_secret' => $data['webhook_secret'] ?? null]
                 : ['public_key' => $data['public_key'] ?? null, 'private_key' => $data['private_key'] ?? null, 'events_secret' => $data['events_secret'] ?? null],
             fn ($v) => is_string($v) && trim($v) !== '',
         ));
@@ -133,6 +138,8 @@ final class PaymentAccountController
                 // Wompi avisa a una sola URL de eventos por ambiente, que el negocio pega en su panel; Mercado Pago recibe
                 // la dirección en cada enlace y no hay que configurar nada.
                 'webhook_url' => $a->provider === PaymentAccount::WOMPI ? PaymentUrls::webhook($a) : null,
+                // 0.67.0: si los avisos de Mercado Pago se revisan con la clave secreta (nunca la clave misma).
+                'signed_notices' => $a->provider === PaymentAccount::WOMPI || $a->credential('webhook_secret') !== null,
             ])->values()->all(),
             'currency' => strtoupper((string) ($workspace->currency ?: 'COP')),
             // 0.67.0 (auditoría D7): lo cobrado solo para quien ve los tableros; un agente o un rol sin cifras ve las cuentas.

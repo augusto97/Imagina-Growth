@@ -41,6 +41,7 @@ final class AuditActions
         'payments.link_created' => 'sales',
         'payments.link_paid' => 'sales',
         'payments.link_cancelled' => 'sales',
+        'payments.amount_mismatch' => 'sales',
         'bookings.settings_updated' => 'settings',
         'reviews.settings_updated' => 'settings',
         'agent.quality_settings_changed' => 'agent',

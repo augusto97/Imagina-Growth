@@ -1,4 +1,7 @@
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Button } from '@/components/ui/button';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Input, Select, Textarea } from '@/components/ui/input';
 import { FieldError } from '@/components/ui/misc';
 import type { Filter, FlowOptions, Goal, ReentryPolicy, Trigger } from '../types';
@@ -21,6 +24,9 @@ interface Props {
     readOnly: boolean;
     errors: Record<string, string>;
     webhookUrl: string | null;
+    /** 0.67.0: regenera la URL del webhook de entrada (solo quien puede cambiar el flujo). */
+    onRotateWebhook?: () => void;
+    rotatingWebhook?: boolean;
     onChange: (next: FlowSettings) => void;
 }
 
@@ -42,8 +48,9 @@ function defaultTrigger(type: (typeof TRIGGER_TYPES)[number]): Trigger {
 }
 
 /** Ajustes del flujo: cómo entran, la meta y las políticas (modulos.md M09). */
-export function SettingsPanel({ flowId, value, options, readOnly, errors, webhookUrl, onChange }: Props) {
+export function SettingsPanel({ flowId, value, options, readOnly, errors, webhookUrl, onRotateWebhook, rotatingWebhook = false, onChange }: Props) {
     const { t } = useTranslation();
+    const [confirmRotate, setConfirmRotate] = useState(false);
     const set = (patch: Partial<FlowSettings>) => onChange({ ...value, ...patch });
     const trigger = value.trigger;
     const setTrigger = (patch: Partial<Trigger>) => set({ trigger: { ...trigger, ...patch } as Trigger });
@@ -159,6 +166,26 @@ export function SettingsPanel({ flowId, value, options, readOnly, errors, webhoo
                 {trigger.type === 'webhook' ? (
                     <Field label={t('flows.settings.webhookUrl')} help={t('flows.settings.webhookHelp')}>
                         {webhookUrl ? <code className="igr:block igr:break-all igr:rounded-md igr:bg-muted igr:px-2 igr:py-1 igr:text-[11.5px]">{webhookUrl}</code> : <span className="igr:text-xs igr:text-muted-foreground">—</span>}
+                        {webhookUrl && onRotateWebhook && !readOnly ? (
+                            <>
+                                <Button type="button" size="sm" variant="outline" className="igr:mt-2" onClick={() => setConfirmRotate(true)}>
+                                    {t('flows.settings.webhookRotate')}
+                                </Button>
+                                <ConfirmDialog
+                                    open={confirmRotate}
+                                    onOpenChange={setConfirmRotate}
+                                    title={t('flows.settings.webhookRotateTitle')}
+                                    description={t('flows.settings.webhookRotateBody')}
+                                    confirmLabel={t('flows.settings.webhookRotate')}
+                                    tone="danger"
+                                    loading={rotatingWebhook}
+                                    onConfirm={() => {
+                                        onRotateWebhook();
+                                        setConfirmRotate(false);
+                                    }}
+                                />
+                            </>
+                        ) : null}
                     </Field>
                 ) : null}
             </section>

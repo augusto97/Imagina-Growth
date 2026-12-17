@@ -33,7 +33,7 @@ import { toast } from '@/stores/toast';
 import { useEffectiveTheme } from '@/stores/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCreateTemplate } from '@/features/templates/api';
-import { flowKeys, useFlow, useFlowAnalytics, useFlowOptions, useFlowStatus, usePublishFlow, useRestoreVersion, useUpdateFlow } from '../api';
+import { flowKeys, useFlow, useFlowAnalytics, useFlowOptions, useFlowStatus, usePublishFlow, useRestoreVersion, useRotateFlowWebhook, useUpdateFlow } from '../api';
 import { metaOf } from '../catalog';
 import { StatusBadge } from '../FlowsPage';
 import { branchOf, edgeId, type FlowCanvasNode, freeBranch, fromCanvas, handleOf, nextNodeId, pruneEdges, toCanvas } from '../graph';
@@ -236,6 +236,7 @@ function Builder({ flow, options }: { flow: FlowDetail; options: FlowOptions }) 
     const publish = usePublishFlow(workspace.id, flow.id);
     const status = useFlowStatus(workspace.id, flow.id);
     const restoreVersion = useRestoreVersion(workspace.id, flow.id);
+    const rotateWebhook = useRotateFlowWebhook(workspace.id, flow.id);
     const analytics = useFlowAnalytics(workspace.id, flow.id, days, showResults);
 
     const markDirty = useCallback(() => setDirty(true), []);
@@ -1057,6 +1058,13 @@ function Builder({ flow, options }: { flow: FlowDetail; options: FlowOptions }) 
                                     readOnly={readOnly}
                                     errors={fieldErrors}
                                     webhookUrl={flow.webhook?.url ?? null}
+                                    rotatingWebhook={rotateWebhook.isPending}
+                                    onRotateWebhook={() =>
+                                        rotateWebhook.mutate(undefined, {
+                                            onSuccess: () => toast.success(t('flows.settings.webhookRotated')),
+                                            onError: () => toast.error(t('flows.settings.webhookRotateError')),
+                                        })
+                                    }
                                     onChange={(next) => {
                                         checkpoint('settings');
                                         setSettings(next);
