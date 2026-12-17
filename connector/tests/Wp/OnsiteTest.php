@@ -21,6 +21,7 @@ use ImaginaGrowth\Connector\Onsite\Store;
 use ImaginaGrowth\Connector\Onsite\Wallet;
 use ImaginaGrowth\Connector\Settings;
 use ImaginaGrowth\Connector\Support\Hmac;
+use ImaginaGrowth\Connector\Support\RateLimit;
 use ImaginaGrowth\Connector\Tests\Support\WpTestCase;
 use ImaginaGrowth\Connector\Tracking\TrackerConfig;
 
@@ -390,6 +391,43 @@ final class OnsiteTest extends WpTestCase {
 		// Sin sesión no hay botón.
 		wp_set_current_user( 0 );
 		$this->assertSame( '', Wallet::html() );
+		WC()->cart->empty_cart();
+	}
+
+	public function test_el_canje_de_saldo_va_de_a_uno_por_cliente_y_con_limite_por_hora(): void {
+		$this->hub_modules( array( 'wallet' => true ) );
+		WC()->frontend_includes();
+		WC()->initialize_session();
+		WC()->initialize_cart();
+		WC()->cart->empty_cart();
+		$user = self::factory()->user->create( array( 'role' => 'customer' ) );
+		wp_set_current_user( $user );
+		WC()->cart->add_to_cart( $this->product( '90000' )->get_id(), 1 );
+		WC()->cart->calculate_totals();
+		$this->responder = static fn( array $req ): array => array(
+			'status' => 409,
+			'body'   => '{"ok":false,"error":{"code":"no_balance"}}',
+		);
+
+		// Otro clic del mismo cliente mientras el primero espera al hub: no llama al hub (G4).
+		$this->assertTrue( RateLimit::lock( 'wallet|' . $user, 30 ) );
+		$this->assertSame( 'Estamos aplicando tu saldo. Inténtalo de nuevo en unos segundos.', Wallet::redeem( $user )['message'] );
+		$this->assertSame( array(), $this->http );
+		RateLimit::unlock( 'wallet|' . $user );
+
+		for ( $i = 0; $i < Wallet::CALLS_PER_HOUR; $i++ ) {
+			$this->assertSame( 'No tienes saldo disponible por ahora.', Wallet::redeem( $user )['message'] );
+		}
+		$this->assertCount( Wallet::CALLS_PER_HOUR, $this->http );
+		$this->assertSame( 'Ya intentaste usar tu saldo varias veces. Inténtalo de nuevo en una hora.', Wallet::redeem( $user )['message'] );
+		$this->assertCount( Wallet::CALLS_PER_HOUR, $this->http, 'la llamada 11 no sale' );
+		$this->assertTrue( RateLimit::lock( 'wallet|' . $user, 30 ), 'el bloqueo se suelta al terminar' );
+		RateLimit::unlock( 'wallet|' . $user );
+
+		// Otro cliente no se ve afectado.
+		$other = self::factory()->user->create( array( 'role' => 'customer' ) );
+		wp_set_current_user( $other );
+		$this->assertSame( 'No tienes saldo disponible por ahora.', Wallet::redeem( $other )['message'] );
 		WC()->cart->empty_cart();
 	}
 
