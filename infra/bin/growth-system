@@ -9,6 +9,13 @@
 #   growth-system apply --hook      desde growth-system.service antes de growth-app (así llega también con un
 #                                   actualizador anterior, que copia las unidades nuevas y reinicia growth-app)
 #   growth-system status            imprime el perfil y lo que aplicaría, sin cambiar nada
+#   El tope por IP en 80/443 (nftables, growth-edge.service) se apaga con GROWTH_EDGE_LIMITS=0 en updater.conf.
+#   growth-system harden-ssh        SSH solo con llave (escribe /etc/ssh/sshd_config.d/10-growth.conf) si root o alguien
+#                                   del grupo sudo ya entra con llave; revisa con `sshd -t` antes de recargar (F11)
+#   growth-system cloudflare-only on|aop|off
+#                                   el bloque del panel solo atiende a Cloudflare (aop: además con Authenticated
+#                                   Origin Pulls). Antes revisa que el DNS del dominio pase por Cloudflare y, después,
+#                                   que el panel responda a través de Cloudflare; si no, lo deja apagado (F2, 0.67.0)
 #
 # Corre como root. Lee las plantillas de la versión (config/, systemd/) junto a este script; el .env con
 # growth-env (nunca con `source`). Con --hook no bloquea a systemd: los reinicios van con --no-block, y si ya se
@@ -27,6 +34,14 @@ UNIT_DIR=${SYSTEMD_UNIT_DIR:-/etc/systemd/system}
 MARIADB_CONF_DIR=${GROWTH_MARIADB_CONF_DIR:-/etc/mysql/mariadb.conf.d}
 CH_CONF_DIR=${GROWTH_CH_CONF_DIR:-/etc/clickhouse-server/config.d}
 REDIS_CONF_DIR=${GROWTH_REDIS_CONF_DIR:-/etc/redis}
+SSHD_CONF_DIR=${GROWTH_SSHD_CONF_DIR:-/etc/ssh/sshd_config.d}
+SSHD=${SSHD:-sshd}
+FAIL2BAN_DIR=${GROWTH_FAIL2BAN_DIR:-/etc/fail2ban}
+APT_CONF_DIR=${GROWTH_APT_CONF_DIR:-/etc/apt/apt.conf.d}
+SYSCTL_DIR=${GROWTH_SYSCTL_DIR:-/etc/sysctl.d}
+PHP_CONF_DIR=${GROWTH_PHP_CONF_DIR:-/etc/php-zts/conf.d}
+JOURNALD_DIR=${GROWTH_JOURNALD_DIR:-/etc/systemd/journald.conf.d}
+SYSCTL=${SYSCTL_BIN:-sysctl}
 GROWTH_USER=${GROWTH_USER:-growth}
 CH_GROUP=${GROWTH_CH_GROUP:-clickhouse}
 REDIS_GROUP=${GROWTH_REDIS_GROUP:-redis}
@@ -41,6 +56,11 @@ CADDYFILE=${GROWTH_CADDYFILE:-/etc/caddy/Caddyfile}
 CADDY=${CADDY:-caddy}
 CURL=${CURL:-curl}
 CF_IPS_URL=${GROWTH_CF_IPS_URL:-https://www.cloudflare.com}
+CF_AOP_CA=${GROWTH_CF_AOP_CA:-/etc/caddy/cloudflare-origin-pull-ca.pem}
+CF_AOP_CA_URL=${GROWTH_CF_AOP_CA_URL:-https://developers.cloudflare.com/ssl/static/authenticated_origin_pull_ca.pem}
+PYTHON3=${PYTHON3:-python3}
+NFT=${NFT:-nft}
+EDGE_FILE=${GROWTH_EDGE_FILE:-$ETC_DIR/edge.nft}
 UPDATE_LOCK=${GROWTH_LOCK_FILE:-/run/lock/growth-update.lock}
 # shellcheck disable=SC2317  # se llama por $CH_PING
 ch_ping_default() { curl -fsS --max-time 3 http://127.0.0.1:8123/ping; }
@@ -50,8 +70,9 @@ CMD=${1:-}
 MODE=${2:-}
 case "$CMD $MODE" in
     "apply --install" | "apply --update" | "apply --hook" | "status ") ;;
+    "cloudflare-only on" | "cloudflare-only aop" | "cloudflare-only off" | "harden-ssh ") ;;
     *)
-        echo "Uso: growth-system apply --install|--update|--hook  ·  growth-system status" >&2
+        echo "Uso: growth-system apply --install|--update|--hook  ·  growth-system status  ·  growth-system cloudflare-only on|aop|off  ·  growth-system harden-ssh" >&2
         exit 2
         ;;
 esac
@@ -62,6 +83,97 @@ note() { SUMMARY+=("$*"); }
 warn() { printf '[growth-system] aviso: %s\n' "$*" >&2; SUMMARY+=("aviso: $*"); }
 
 env_get() { "$PHP" "$ROOT/bin/growth-env" get "$1" "$ENV_FILE" 2>/dev/null || true; }
+# conf_get <variable>: un valor simple de updater.conf (letras, números, punto, guion), sin `source`.
+conf_get() {
+    [[ -f $ETC_DIR/updater.conf ]] || return 0
+    sed -nE "s/^$1=\"?([A-Za-z0-9_.-]*)\"?[[:space:]]*\$/\1/p" "$ETC_DIR/updater.conf" | tail -n1
+}
+conf_set() { # conf_set <variable> <valor>
+    mkdir -p "$ETC_DIR"
+    [[ -f $ETC_DIR/updater.conf ]] && sed -i "/^$1=/d" "$ETC_DIR/updater.conf"
+    printf '%s=%s\n' "$1" "$2" >>"$ETC_DIR/updater.conf"
+}
+
+# ── SSH solo con llave (F11, a pedido) ────────────────────────────────────────────────
+# Nunca deja a nadie afuera: solo si root o alguien del grupo sudo ya tiene una llave en authorized_keys, y la
+# configuración pasa `sshd -t` antes de recargar (la sesión abierta sigue).
+if [[ $CMD == harden-ssh ]]; then
+    [[ $(id -u) -eq 0 || -n ${GROWTH_SYSTEM_ROOT:-} ]] || { echo "Corre growth-system como root." >&2; exit 1; }
+    ssh_keys=${GROWTH_SSH_KEY_FILES:-}
+    if [[ -z $ssh_keys ]]; then
+        ssh_keys=/root/.ssh/authorized_keys
+        for u in $(getent group sudo | cut -d: -f4 | tr ',' ' '); do
+            ssh_keys="$ssh_keys $(getent passwd "$u" | cut -d: -f6)/.ssh/authorized_keys"
+        done
+    fi
+    has_key=0
+    for f in $ssh_keys; do
+        grep -qE '^[^#]*(ssh-(ed25519|rsa|dss)|ecdsa-sha2-|sk-(ssh|ecdsa))' "$f" 2>/dev/null && has_key=1
+    done
+    if ((has_key == 0)); then
+        echo "No se cambió SSH: ni root ni nadie del grupo sudo tiene una llave en authorized_keys. Agrega tu llave (ssh-copy-id) y vuelve a correrlo." >&2
+        exit 1
+    fi
+    mkdir -p "$SSHD_CONF_DIR"
+    ssh_conf=$SSHD_CONF_DIR/10-growth.conf
+    [[ -f $ssh_conf ]] && cp -p "$ssh_conf" "$ssh_conf.growth.bak"
+    install -m 0644 "$ROOT/config/ssh/10-growth.conf" "$ssh_conf"
+    if ! "$SSHD" -t >/dev/null 2>&1; then
+        if [[ -f $ssh_conf.growth.bak ]]; then mv -f "$ssh_conf.growth.bak" "$ssh_conf"; else rm -f "$ssh_conf"; fi
+        echo "sshd no aceptó la configuración (sshd -t): no se cambió nada." >&2
+        exit 1
+    fi
+    rm -f "$ssh_conf.growth.bak"
+    "$SYSTEMCTL" reload ssh.service >/dev/null 2>&1 || "$SYSTEMCTL" reload sshd.service >/dev/null 2>&1 || true
+    echo "SSH solo con llave (sin contraseñas, 3 intentos por conexión). La sesión abierta sigue; prueba entrar desde otra terminal antes de cerrarla."
+    exit 0
+fi
+
+# ── «Solo Cloudflare» (F2) ─────────────────────────────────────────────────────────
+# Guarda la opción en updater.conf y aplica con una corrida normal: el Caddyfile solo la enciende si el DNS del dominio
+# pasa por Cloudflare (y lo revisa en cada actualización). Después prueba el panel a través de Cloudflare; si no
+# responde, la apaga otra vez: el dueño nunca queda fuera de su panel.
+if [[ $CMD == cloudflare-only ]]; then
+    [[ $(id -u) -eq 0 || -n ${GROWTH_SYSTEM_ROOT:-} ]] || { echo "Corre growth-system como root." >&2; exit 1; }
+    cf_domain=$(env_get APP_URL | sed -E 's#^[a-z]+://##; s#[:/].*$##')
+    [[ $cf_domain =~ ^[A-Za-z0-9.-]+$ ]] || { echo "No se pudo leer el dominio de APP_URL en el .env." >&2; exit 1; }
+    if [[ $MODE == off ]]; then
+        conf_set GROWTH_CLOUDFLARE_ONLY 0
+        GROWTH_SYSTEM_FORCE=1 bash "$0" apply --update
+        echo "«Solo Cloudflare» apagado: el panel vuelve a atender conexiones directas."
+        exit 0
+    fi
+    if [[ $MODE == aop ]]; then
+        # El certificado con el que Cloudflare se presenta ante el origen (Authenticated Origin Pulls). Primero hay que
+        # encender «Authenticated Origin Pulls» en Cloudflare (SSL/TLS → Origin Server); si no, la prueba de abajo falla.
+        cf_tmp=$(mktemp)
+        if ! "$CURL" -fsS --max-time 20 -o "$cf_tmp" "$CF_AOP_CA_URL" \
+            || ! openssl x509 -in "$cf_tmp" -noout -subject 2>/dev/null | grep -q 'CN *= *origin-pull.cloudflare.net'; then
+            rm -f "$cf_tmp"
+            echo "No se pudo descargar el certificado de Authenticated Origin Pulls de Cloudflare ($CF_AOP_CA_URL)." >&2
+            exit 1
+        fi
+        mkdir -p "$(dirname "$CF_AOP_CA")"
+        install -m 0644 "$cf_tmp" "$CF_AOP_CA"
+        rm -f "$cf_tmp"
+    fi
+    conf_set GROWTH_CLOUDFLARE_ONLY "$([[ $MODE == aop ]] && echo aop || echo 1)"
+    GROWTH_SYSTEM_FORCE=1 bash "$0" apply --update
+    if ! grep -qE "^[[:space:]]*import cloudflare_only_${MODE}[[:space:]]*\$" "$CADDYFILE" 2>/dev/null; then
+        conf_set GROWTH_CLOUDFLARE_ONLY 0
+        echo "No se encendió: $cf_domain no apunta solo a Cloudflare (nube naranja en el DNS), o el Caddyfile fue editado a mano. Nada cambió." >&2
+        exit 1
+    fi
+    # Por Cloudflare el panel tiene que responder; si no (p. ej. aop sin encenderlo en Cloudflare), se apaga.
+    if ! "$CURL" -fsS --max-time 20 -o /dev/null "https://$cf_domain/up"; then
+        conf_set GROWTH_CLOUDFLARE_ONLY 0
+        GROWTH_SYSTEM_FORCE=1 bash "$0" apply --update >/dev/null 2>&1 || true
+        echo "El panel no respondió a través de Cloudflare con «solo Cloudflare» encendido: se apagó otra vez. Revisa en Cloudflare que el dominio tenga la nube naranja$([[ $MODE == aop ]] && echo ' y que Authenticated Origin Pulls esté encendido (SSL/TLS → Origin Server)')." >&2
+        exit 1
+    fi
+    echo "«Solo Cloudflare» encendido para $cf_domain$([[ $MODE == aop ]] && echo ' (con Authenticated Origin Pulls)'). Los dominios de los clientes siguen llegando directo."
+    exit 0
+fi
 
 # put <destino> <modo> <dueño:grupo>: escribe stdin en destino solo si cambió. Código 0 = cambió.
 put() {
@@ -155,6 +267,12 @@ shared_lockdown() {
     for d in models venvs; do
         [[ -e $sh/$d || -L $sh/$d ]] || install -d -m 0750 -o "$GROWTH_USER" -g "$GROWTH_USER" "$sh/$d" 2>/dev/null || true
     done
+    # El .env es de root y la app solo lo lee (0.67.0, F5): root ejecuta lo que dice (contraseñas de Redis y MariaDB) y
+    # la app nunca lo escribe (los ajustes del panel van a la base). Un symlink no se sigue.
+    if [[ -f $sh/.env && ! -L $sh/.env ]]; then
+        chown -h root:"$GROWTH_USER" "$sh/.env" 2>/dev/null || true
+        chmod 0640 "$sh/.env" 2>/dev/null || true
+    fi
     # Un state/ que la app cambió por un symlink se borra (rm quita el enlace, no lo que apunta) y se crea de nuevo.
     [[ -L $sh/state ]] && rm -f -- "$sh/state"
     [[ -d $sh/state ]] || install -d -m 1775 -o root -g "$GROWTH_USER" "$sh/state" 2>/dev/null || true
@@ -209,8 +327,8 @@ if [[ -f $ENV_FILE && ! -L $ENV_FILE ]]; then
             else
                 printf 'IGR_WORKERS_PROFILE=%s\n' "$PROFILE" >>"$ENV_FILE"
             fi
-            chown -h "$GROWTH_USER:$GROWTH_USER" "$ENV_FILE" 2>/dev/null || true
-            chmod 0600 "$ENV_FILE"
+            chown -h "root:$GROWTH_USER" "$ENV_FILE" 2>/dev/null || true
+            chmod 0640 "$ENV_FILE"
         fi
         ENV_CHANGED=1
         note "perfil de procesos: $PROFILE"
@@ -276,6 +394,10 @@ if [[ -f $ROOT/config/mariadb/90-growth.cnf && -d $(dirname "$MARIADB_CONF_DIR")
         elif [[ $CMD != status ]] && active mariadb; then
             "$MARIADB" -e "SET GLOBAL innodb_buffer_pool_size = $((POOL_MB * 1024 * 1024))" >/dev/null 2>&1 \
                 || MARIADB_RESTART=1
+            # Techo de binlogs y sin LOAD DATA LOCAL también en caliente (0.67.0, F16); si la versión no los conoce,
+            # quedan para el próximo arranque.
+            "$MARIADB" -e "SET GLOBAL local_infile = 0" >/dev/null 2>&1 || true
+            "$MARIADB" -e "SET GLOBAL slave_connections_needed_for_purge = 0; SET GLOBAL max_binlog_total_size = 4294967296" >/dev/null 2>&1 || true
         fi
     fi
     if printf '[Service]\n# Lo escribe growth-system: lo último que el kernel mata si falta memoria.\nOOMScoreAdjust=-300\n' \
@@ -341,7 +463,8 @@ EOF
         fi
         IGR_SHA=$(printf '%s' "$CH_PASS" | sha256sum | cut -d' ' -f1)
         DEFAULT_SHA=$({ tr -d '\n' <"$ETC_DIR/clickhouse-default.pass"; } 2>/dev/null | sha256sum | cut -d' ' -f1)
-        sed -e "s/__IGR_SHA256__/$IGR_SHA/" -e "s/__DEFAULT_SHA256__/$DEFAULT_SHA/" "$ROOT/config/clickhouse/growth-users.xml" \
+        sed -e "s/__IGR_SHA256__/$IGR_SHA/" -e "s/__DEFAULT_SHA256__/$DEFAULT_SHA/" \
+            -e "s/__MAX_QUERY_MEMORY__/$((MEM_BYTES * CH_PCT / 100 / 2))/" "$ROOT/config/clickhouse/growth-users.xml" \
             | put "${GROWTH_CH_USERS_DIR:-$(dirname "$CH_CONF_DIR")/users.d}/growth-users.xml" 0640 "root:$CH_GROUP" \
             && note "ClickHouse: usuarios"
     fi
@@ -353,34 +476,61 @@ EOF
     oom_live clickhouse-server.service 200
 fi
 
-# ── Redis: colas (sin desalojo, con tope) y caché ──────────────────────────────────
+# ── Redis: colas (sin desalojo, con tope), caché y sesiones ─────────────────────────
 
+# Tres instancias (0.67.0, F1/B3): colas, streams, candados y límites de tasa (6379, noeviction); caché (6380) y
+# sesiones (6381, allkeys-lru): una lluvia de visitas anónimas solo puede llenar la de sesiones, que borra las más
+# viejas en vez de rechazar escrituras. La de sesiones se crea y arranca aquí en los servidores que ya existían.
 REDIS_RESTART=()
+REDIS_START=()
+REDIS_LIVE_ACL='on ~* &* +@all -flushall -shutdown -debug -module -replicaof -slaveof -migrate -failover -sync -psync -monitor -bgsave -save -bgrewriteaof -acl'
 if [[ -f $ROOT/systemd/redis-server@.service ]] && put "$UNIT_DIR/redis-server@.service" 0644 root:root <"$ROOT/systemd/redis-server@.service"; then
     UNITS_CHANGED=1
     note "Redis: unidad"
 fi
 REDIS_PASS=$(env_get REDIS_PASSWORD)
+# La contraseña entra a un sed y a la configuración de Redis como root: solo letras y números (los que genera el
+# instalador son hex). Con otra cosa (la app escribió el .env, F5), Redis no se reconfigura.
+if [[ -n $REDIS_PASS && ! $REDIS_PASS =~ ^[A-Za-z0-9]{16,128}$ ]]; then
+    warn "REDIS_PASSWORD del .env tiene caracteres no permitidos (solo letras y números): Redis no se reconfigura."
+    REDIS_PASS=""
+fi
 CACHE_MB=$((MEM_MB / 10)); ((CACHE_MB < 64)) && CACHE_MB=64
 QUEUE_MB=$((MEM_MB / 5)); ((QUEUE_MB < 192)) && QUEUE_MB=192
+SESSIONS_MB=$((MEM_MB / 20)); ((SESSIONS_MB < 64)) && SESSIONS_MB=64
+REDIS_DATA=${GROWTH_REDIS_DATA_ROOT:-/var/lib}
+REDIS_USER=${GROWTH_REDIS_USER:-redis}
 if [[ -n $REDIS_PASS && -d $ROOT/config/redis ]]; then
-    for inst in queue cache; do
+    for inst in queue cache sessions; do
         [[ -f $ROOT/config/redis/redis-$inst.conf ]] || continue
+        case $inst in
+            queue) port=6379 mem=$QUEUE_MB ;;
+            cache) port=6380 mem=$CACHE_MB ;;
+            sessions) port=6381 mem=$SESSIONS_MB ;;
+        esac
+        # La carpeta de datos (la plantilla de la unidad solo deja escribir en /var/lib/redis-<instancia>).
+        if [[ $CMD != status && ! -d $REDIS_DATA/redis-$inst ]]; then
+            install -d -m 0750 -o "$REDIS_USER" -g "$REDIS_GROUP" "$REDIS_DATA/redis-$inst" 2>/dev/null \
+                || warn "Redis $inst: no se pudo crear $REDIS_DATA/redis-$inst."
+        fi
         # La contraseña va en el archivo (0640 "root:$REDIS_GROUP"), nunca en la línea de comandos.
         if sed -e "s/__REDIS_PASSWORD__/$REDIS_PASS/" -e "s/__MAXMEMORY__/${CACHE_MB}mb/" -e "s/__QUEUE_MAXMEMORY__/${QUEUE_MB}mb/" \
+            -e "s/__SESSIONS_MAXMEMORY__/${SESSIONS_MB}mb/" \
             "$ROOT/config/redis/redis-$inst.conf" | put "$REDIS_CONF_DIR/redis-$inst.conf" 0640 "root:$REDIS_GROUP"; then
             note "Redis ($inst): configuración"
             if [[ $MODE == --install ]]; then
                 REDIS_RESTART+=("redis-server@$inst.service")
             elif [[ $CMD != status ]] && active "redis-server@$inst.service"; then
-                # En caliente lo que cambia con el perfil; lo demás, en el próximo arranque de Redis.
-                port=6379
-                [[ $inst == cache ]] && port=6380
-                mem=$QUEUE_MB
-                [[ $inst == cache ]] && mem=$CACHE_MB
+                # En caliente lo que cambia con el perfil y los permisos; lo demás, en el próximo arranque de Redis.
                 REDISCLI_AUTH=$REDIS_PASS "$REDIS_CLI" -p "$port" CONFIG SET maxmemory "${mem}mb" >/dev/null 2>&1 || warn "Redis $inst: no se pudo aplicar maxmemory en caliente."
                 REDISCLI_AUTH=$REDIS_PASS "$REDIS_CLI" -p "$port" CONFIG SET save "" >/dev/null 2>&1 || true
+                # shellcheck disable=SC2086  # las reglas van como argumentos separados
+                REDISCLI_AUTH=$REDIS_PASS "$REDIS_CLI" -p "$port" ACL SETUSER default $REDIS_LIVE_ACL >/dev/null 2>&1 || true
             fi
+        fi
+        # Una instancia nueva (la de sesiones en un servidor de antes de la 0.67.0) se habilita y arranca.
+        if [[ $CMD != status && $MODE != --install ]] && ! active "redis-server@$inst.service"; then
+            REDIS_START+=("redis-server@$inst.service")
         fi
         oom_live "redis-server@$inst.service" -400
     done
@@ -412,6 +562,41 @@ restart_clickhouse() {
     fi
 }
 
+# ── PHP (F17): los ajustes de la versión; los servicios los toman al reiniciar ──────────
+
+if [[ -f $ROOT/config/php/90-growth.ini && -d $PHP_CONF_DIR ]]; then
+    put "$PHP_CONF_DIR/90-growth.ini" 0644 root:root <"$ROOT/config/php/90-growth.ini" && note "PHP: 90-growth.ini"
+fi
+
+# ── fail2ban y actualizaciones automáticas de Caddy (F11) ────────────────────────────
+
+if [[ -f $ROOT/config/fail2ban/growth.conf && -d $FAIL2BAN_DIR ]]; then
+    if put "$FAIL2BAN_DIR/jail.d/growth.conf" 0644 root:root <"$ROOT/config/fail2ban/growth.conf"; then
+        note "fail2ban: SSH con 5 intentos"
+        [[ $CMD == status ]] || { "$SYSTEMCTL" enable fail2ban.service >/dev/null 2>&1; sctl restart fail2ban.service >/dev/null 2>&1; } || true
+    fi
+fi
+if [[ -f $ROOT/config/apt/52growth-unattended && -d $APT_CONF_DIR ]]; then
+    put "$APT_CONF_DIR/52growth-unattended" 0644 root:root <"$ROOT/config/apt/52growth-unattended" \
+        && note "actualizaciones automáticas de seguridad también para Caddy"
+fi
+
+# ── Kernel y diario de systemd (F16, F22) ───────────────────────────────────────────
+
+if [[ -f $ROOT/config/sysctl/90-growth.conf && -d $(dirname "$SYSCTL_DIR") ]]; then
+    if put "$SYSCTL_DIR/90-growth.conf" 0644 root:root <"$ROOT/config/sysctl/90-growth.conf"; then
+        note "kernel: enlaces protegidos y colas de conexiones"
+        [[ $CMD == status ]] || "$SYSCTL" -q -p "$SYSCTL_DIR/90-growth.conf" >/dev/null 2>&1 \
+            || warn "No se pudieron aplicar todos los ajustes del kernel (quedan para el próximo arranque)."
+    fi
+fi
+if [[ -f $ROOT/config/journald/90-growth.conf && -d $(dirname "$JOURNALD_DIR") ]]; then
+    if put "$JOURNALD_DIR/90-growth.conf" 0644 root:root <"$ROOT/config/journald/90-growth.conf"; then
+        note "diario de systemd con techo de disco"
+        sctl restart systemd-journald.service >/dev/null 2>&1 || true
+    fi
+fi
+
 # ── Unidades y reinicios ────────────────────────────────────────────────────────────
 
 if ((UNITS_CHANGED)) && [[ $CMD != status ]]; then
@@ -426,6 +611,9 @@ if [[ $CMD != status ]]; then
     fi
     for u in "${REDIS_RESTART[@]}"; do
         active "$u" && { sctl restart "$u" || warn "No se pudo reiniciar $u."; }
+    done
+    for u in "${REDIS_START[@]}"; do
+        if sctl enable --now "$u" >/dev/null 2>&1; then note "Redis: $u en marcha"; else warn "No se pudo arrancar $u."; fi
     done
     # Workers de ingesta del perfil estándar: arrancan si la app ya corre.
     if ((INGEST_CHANGED)) && [[ $PROFILE == standard ]] && active growth.target; then
@@ -460,7 +648,51 @@ caddy_norm() { # caddy_norm <archivo> <dominio>
     local d=${2//./\\.}
     sed -E -e "s/$d/__DOMAIN__/g" -e 's/^[[:space:]]+//; s/[[:space:]]+$//; s/[[:space:]]+/ /g' "$1" \
         | grep -vE '^(#|$|email |__EMAIL_LINE__$)' \
-        | sed -E 's/^trusted_proxies static .*/trusted_proxies static __TRUSTED_PROXIES__/' || true
+        | sed -E -e 's/^trusted_proxies static .*/trusted_proxies static __TRUSTED_PROXIES__/' \
+            -e 's/^(@not_cloudflare(_peer)? not remote_ip) .*/\1 __TRUSTED_PROXIES__/' \
+            -e 's/^import cloudflare_only_(off|on|aop)$/import cloudflare_only___CLOUDFLARE_ONLY__/' || true
+}
+
+# «Solo Cloudflare» en el bloque del panel (F2): GROWTH_CLOUDFLARE_ONLY=1 (o aop) en updater.conf, que escribe
+# `growth-system cloudflare-only`. En cada corrida se revisa que el DNS del dominio siga en Cloudflare: si apunta a
+# otra IP, queda apagado (nunca deja al dueño fuera de su panel); si el DNS no responde, se deja como estaba.
+resolve_ips() { # las IP del dominio en el DNS de Internet (no /etc/hosts, si hay dig)
+    if [[ -n ${GROWTH_RESOLVE:-} ]]; then
+        "$GROWTH_RESOLVE" "$1"
+    elif command -v dig >/dev/null 2>&1; then
+        { dig +short +time=3 +tries=2 A "$1"; dig +short +time=3 +tries=2 AAAA "$1"; } 2>/dev/null | grep -E '^[0-9a-fA-F:.]+$' || true
+    else
+        getent ahosts "$1" 2>/dev/null | awk '{print $1}' | sort -u
+    fi
+}
+in_ranges() { # in_ranges "<ips>" "<rangos>": 0 si todas las IP están dentro de los rangos
+    "$PYTHON3" -I -c 'import ipaddress, sys
+nets = [ipaddress.ip_network(n, strict=False) for n in sys.argv[2].split()]
+ips = [ipaddress.ip_address(i) for i in sys.argv[1].split()]
+sys.exit(0 if ips and all(any(i in n for n in nets) for i in ips) else 1)' "$1" "$2" 2>/dev/null
+}
+CF_MODE=off
+cloudflare_only_mode() { # cloudflare_only_mode <dominio> <rangos>: deja off, on o aop en CF_MODE
+    local want ips
+    want=$(conf_get GROWTH_CLOUDFLARE_ONLY)
+    CF_MODE=off
+    case $want in 1 | on) want=on ;; aop) ;; *) return 0 ;; esac
+    ips=$(resolve_ips "$1" | tr '\n' ' ' | sed -E 's/ +$//')
+    if [[ -z $ips ]]; then
+        CF_MODE=$(sed -nE 's/^[[:space:]]*import cloudflare_only_(off|on|aop)[[:space:]]*$/\1/p' "$CADDYFILE" | head -n1)
+        CF_MODE=${CF_MODE:-off}
+        warn "Caddy: el DNS de $1 no respondió; «solo Cloudflare» se deja como estaba ($CF_MODE)."
+        return 0
+    fi
+    if ! in_ranges "$ips" "$2"; then
+        warn "Caddy: «solo Cloudflare» queda apagado: $1 apunta a $ips, fuera de Cloudflare (falta la nube naranja)."
+        return 0
+    fi
+    if [[ $want == aop && ! -s $CF_AOP_CA ]]; then
+        warn "Caddy: falta $CF_AOP_CA; «solo Cloudflare» sin Authenticated Origin Pulls."
+        want=on
+    fi
+    CF_MODE=$want
 }
 
 caddy_apply() {
@@ -474,10 +706,12 @@ caddy_apply() {
     email=$(sed -nE 's/^[[:space:]]*email[[:space:]]+([^[:space:]]+).*/\1/p' "$CADDYFILE" | head -n1)
     proxies=$(cloudflare_ranges)
     [[ -n $proxies ]] || proxies="173.245.48.0/20"
+    cloudflare_only_mode "$domain" "$proxies"
     # Subdominios que servía el Caddyfile de antes (in., go. de la 0.1.0): siguen atendidos por el bloque principal.
     extra=$(grep -oE "^[A-Za-z0-9.-]+\.${domain//./\\.}([[:space:]]*,[^{]*)?[[:space:]]*\{" "$CADDYFILE" | sed -E 's/[[:space:]]*[,{].*$//' | sort -u | tr '\n' ' ' || true)
     tmp=$(mktemp)
-    sed -e "s|__DOMAIN__|$domain|g" -e "s|__EMAIL_LINE__|${email:+email $email}|" -e "s|__TRUSTED_PROXIES__|$proxies|" "$tpl" >"$tmp"
+    sed -e "s|__DOMAIN__|$domain|g" -e "s|__EMAIL_LINE__|${email:+email $email}|" -e "s|__TRUSTED_PROXIES__|$proxies|g" \
+        -e "s|__CLOUDFLARE_ONLY__|$CF_MODE|" "$tpl" >"$tmp"
     if [[ -n ${extra// /} ]]; then
         local hosts="$domain"
         for f in $extra; do hosts="$hosts, $f"; done
@@ -516,17 +750,96 @@ caddy_apply() {
     cp -p "$CADDYFILE" "$CADDYFILE.growth.bak"
     install -m 0644 "$tmp" "$CADDYFILE"
     rm -f "$tmp" "$CADDYFILE.growth.new"
-    if ! active caddy || timeout 60 "$SYSTEMCTL" reload caddy >/dev/null 2>&1; then
+    # El Caddy en marcha con un Caddyfile de antes de la 0.67.0 escucha su API en localhost:2019, y `caddy reload` la
+    # busca donde dice el Caddyfile nuevo (el socket): la configuración nueva se le carga por 2019 y desde ahí queda en
+    # el socket. Si no se puede, un reinicio corto de Caddy.
+    local via_tcp=0
+    grep -q 'admin "unix/' "$CADDYFILE.growth.bak" || via_tcp=1
+    if ! active caddy || caddy_reload "$via_tcp"; then
         mkdir -p "$STATE"
         sha256sum <"$CADDYFILE" | cut -d' ' -f1 >"$STATE/caddyfile.sha256"
-        note "Caddy: configuración actualizada (registros sin tokens, IP real detrás de Cloudflare)"
+        note "Caddy: configuración actualizada (registros sin tokens, IP real detrás de Cloudflare, topes de conexiones lentas)"
     else
         install -m 0644 "$CADDYFILE.growth.bak" "$CADDYFILE"
-        timeout 60 "$SYSTEMCTL" reload caddy >/dev/null 2>&1 || true
+        if ((via_tcp)); then
+            timeout 90 "$SYSTEMCTL" restart caddy >/dev/null 2>&1 || true
+        else
+            timeout 60 "$SYSTEMCTL" reload caddy >/dev/null 2>&1 || true
+        fi
         warn "Caddy no aceptó la configuración nueva; se volvió a la anterior."
     fi
 }
+caddy_reload() { # caddy_reload <1 = por la API de antes en localhost:2019>
+    if (($1)); then
+        timeout 60 "$CADDY" reload --config "$CADDYFILE" --adapter caddyfile --address localhost:2019 --force >/dev/null 2>&1 \
+            || timeout 90 "$SYSTEMCTL" restart caddy >/dev/null 2>&1
+    else
+        timeout 60 "$SYSTEMCTL" reload caddy >/dev/null 2>&1
+    fi
+}
 caddy_apply
+
+# ── Tope por IP en 80/443 (nftables, F2/F3) ───────────────────────────────────────────
+
+# Una tabla propia (inet growth_edge) que limita conexiones nuevas por segundo y abiertas a la vez por IPv4 o red /64,
+# salvo lo que llega desde Cloudflare. No toca ufw. GROWTH_EDGE_LIMITS=0 en updater.conf la quita. Si nft no está o no
+# acepta la tabla, lo dice y sigue: nunca deja al servidor sin atender.
+edge_apply() {
+    local tpl=$ROOT/config/nftables/growth-edge.nft unit=$ROOT/systemd/growth-edge.service ranges v4 v6 tmp changed=0
+    [[ -f $tpl && -f $unit ]] || return 0
+    if [[ $(conf_get GROWTH_EDGE_LIMITS) == 0 ]]; then
+        [[ -f $EDGE_FILE ]] || return 0
+        if [[ $CMD == status ]]; then note "nftables: se quitaría el tope por IP en 80/443"; return 0; fi
+        "$SYSTEMCTL" disable --now growth-edge.service >/dev/null 2>&1 || true
+        "$NFT" delete table inet growth_edge >/dev/null 2>&1 || true
+        rm -f "$EDGE_FILE"
+        note "nftables: tope por IP en 80/443 apagado (GROWTH_EDGE_LIMITS=0)"
+        return 0
+    fi
+    if ! command -v "$NFT" >/dev/null 2>&1; then
+        warn "nftables no está instalado: sin tope por IP en 80/443 (sudo apt install nftables y otra vez growth-system apply --update)."
+        return 0
+    fi
+    # Los rangos de Cloudflare que acaba de guardar caddy_apply (o los del paquete).
+    if [[ -s $STATE/cloudflare-ips ]]; then ranges=$(cat "$STATE/cloudflare-ips"); else ranges=$(cat "$ROOT/caddy/cloudflare-ips.txt" 2>/dev/null || true); fi
+    v4=$(grep -E '^[0-9.]+/[0-9]{1,2}$' <<<"$ranges" | paste -sd, - | sed 's/,/, /g')
+    v6=$(grep -E '^[0-9a-fA-F:]+:[0-9a-fA-F:]*/[0-9]{1,3}$' <<<"$ranges" | paste -sd, - | sed 's/,/, /g')
+    if [[ -z $v4 || -z $v6 ]]; then
+        warn "nftables: sin la lista de rangos de Cloudflare; el tope por IP no se cambia."
+        return 0
+    fi
+    tmp=$(mktemp)
+    sed -e "s|__CLOUDFLARE_V4__|$v4|" -e "s|__CLOUDFLARE_V6__|$v6|" "$tpl" >"$tmp"
+    if ! "$NFT" -c -f "$tmp" >/dev/null 2>&1; then
+        warn "nftables no aceptó la tabla del tope por IP; se deja como estaba."
+        rm -f "$tmp"
+        return 0
+    fi
+    put "$EDGE_FILE" 0644 root:root <"$tmp" && changed=1
+    rm -f "$tmp"
+    if put "$UNIT_DIR/growth-edge.service" 0644 root:root <"$unit"; then
+        changed=1
+        [[ $CMD == status ]] || "$SYSTEMCTL" daemon-reload >/dev/null 2>&1 || true
+    fi
+    [[ $CMD == status ]] && { ((changed)) && note "nftables: se aplicaría el tope por IP en 80/443"; return 0; }
+    [[ $("$SYSTEMCTL" is-enabled growth-edge.service 2>/dev/null || true) == enabled ]] \
+        || "$SYSTEMCTL" enable growth-edge.service >/dev/null 2>&1 || warn "No se pudo habilitar growth-edge.service."
+    "$NFT" list table inet growth_edge >/dev/null 2>&1 || changed=1
+    ((changed)) || return 0
+    if [[ $MODE == --hook ]]; then
+        sctl restart growth-edge.service >/dev/null 2>&1 || true
+        note "nftables: tope por IP en 80/443 (fuera de Cloudflare)"
+        return 0
+    fi
+    # La tabla se carga ya: si nft la rechaza, se borra la nuestra y el servidor sigue atendiendo.
+    if "$SYSTEMCTL" restart growth-edge.service >/dev/null 2>&1 || "$NFT" -f "$EDGE_FILE" >/dev/null 2>&1; then
+        note "nftables: tope por IP en 80/443 (fuera de Cloudflare)"
+    else
+        "$NFT" delete table inet growth_edge >/dev/null 2>&1 || true
+        warn "nftables: no se pudo cargar el tope por IP en 80/443."
+    fi
+}
+edge_apply
 
 
 
@@ -570,7 +883,8 @@ rebuild_config_cache() {
     chown "$GROWTH_USER:$GROWTH_USER" "$cache"
     (cd "$hub" && "$RUNUSER" -u "$GROWTH_USER" -- env HOME=/tmp "$PHP" artisan config:cache --no-interaction >/dev/null 2>&1) \
         || warn "No se pudo rearmar la caché de configuración."
-    find "$cache" -mindepth 1 ! -type f -exec rm -rf -- {} + 2>/dev/null || true
+    # Solo archivos comunes con un único enlace (un enlace duro de «growth» a un archivo de root, F22).
+    find "$cache" -mindepth 1 \( ! -type f -o -links +1 \) -exec rm -rf -- {} + 2>/dev/null || true
     chown -R -h root:root "$cache"
     chmod -R u+rwX,go+rX,go-w "$cache"
 }

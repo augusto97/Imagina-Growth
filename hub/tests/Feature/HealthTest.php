@@ -1,6 +1,7 @@
 <?php
 
 use App\Analytics\Ch;
+use Illuminate\Support\Facades\Cache;
 
 it('informa la salud de MariaDB, ClickHouse, Redis y el stream de ingesta', function () {
     $this->useIngestInfrastructure();
@@ -29,7 +30,8 @@ it('en público (por el proxy) solo dice ok o degraded, sin el detalle de depend
     $res = $this->call('GET', '/health', [], [], [], ['REMOTE_ADDR' => '203.0.114.9', 'HTTP_ACCEPT' => 'application/json']);
     expect($res->json())->toBe(['status' => 'ok']);
 
-    // Caído, el público ve 503 sin saber qué falla.
+    // Caído, el público ve 503 sin saber qué falla (pasados los segundos en que se reutiliza la respuesta, F15).
+    Cache::flush();
     config(['igr.clickhouse.url' => 'http://127.0.0.1:1']);
     app()->forgetInstance(Ch::class);
     $this->getJson('/health', $public)->assertStatus(503)->assertExactJson(['status' => 'degraded']);

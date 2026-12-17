@@ -3,6 +3,9 @@
 <clickhouse>
     <logger>
         <level>warning</level>
+        <!-- Registros con techo (0.67.0, F16): 5 archivos de 100 MB, no 10 de 1 GB. -->
+        <size>100M</size>
+        <count>5</count>
     </logger>
     <profiles>
         <default>

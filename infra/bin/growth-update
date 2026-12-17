@@ -555,7 +555,9 @@ artisan "$NEW_DIR/hub" config:cache
 artisan "$NEW_DIR/hub" route:cache
 artisan "$NEW_DIR/hub" view:cache
 artisan "$NEW_DIR/hub" event:cache
-find "$CACHE_DIR" -mindepth 1 ! -type f -exec rm -rf -- {} +
+# Solo archivos comunes con un único enlace: un enlace duro de «growth» hacia un archivo de root no se vuelve
+# legible con lock_down (0.67.0, F22).
+find "$CACHE_DIR" -mindepth 1 \( ! -type f -o -links +1 \) -exec rm -rf -- {} +
 lock_down "$CACHE_DIR"
 done_step
 

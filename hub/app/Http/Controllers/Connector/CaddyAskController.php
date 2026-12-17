@@ -4,9 +4,8 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Connector;
 
-use App\Domain\Agency\Domains\CustomDomains;
-use App\Domain\Sites\Models\Site;
 use App\Domain\Sites\Support\SiteKeys;
+use App\Support\Net\TlsAsk;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 
@@ -33,11 +32,8 @@ final class CaddyAskController
         if ($domain === null) {
             return response('', 404);
         }
-        $known = Site::withoutWorkspaceScope()
-            ->whereIn('status', [Site::STATUS_CONNECTED, Site::STATUS_DEGRADED])
-            ->where('tracking_domain', $domain)
-            ->exists() || CustomDomains::servable($domain);
 
-        return response('', $known ? 200 : 404);
+        // Barato y con los «no» recordados (0.67.0, F4): cada nombre nuevo en el TLS llega aquí.
+        return response('', TlsAsk::allows($domain) ? 200 : 404);
     }
 }

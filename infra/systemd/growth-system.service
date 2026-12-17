@@ -5,7 +5,7 @@
 [Unit]
 Description=Imagina Growth · configuración del sistema
 Before=growth-app.service
-After=mariadb.service clickhouse-server.service redis-server@queue.service redis-server@cache.service
+After=mariadb.service clickhouse-server.service redis-server@queue.service redis-server@cache.service redis-server@sessions.service
 
 [Service]
 Type=oneshot

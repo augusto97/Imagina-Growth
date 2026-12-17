@@ -12,17 +12,19 @@ Todo escucha en `127.0.0.1` salvo Caddy. El firewall (ufw) solo abre SSH, `80/tc
 | Servicio (systemd) | Qué corre | Puerto |
 |---|---|---|
 | `growth-app` | FrankenPHP (`frankenphp run` con `config/frankenphp/Caddyfile`, admin apagado): panel, API, SPA, webhooks, páginas públicas. Los archivos del build (`/build/assets/*`, con hash en el nombre) salen con `Cache-Control: public, max-age=31536000, immutable` solo si existen (docs/rendimiento.md §4) | 8080 |
-| `growth-ingest-api@1`, `@2` | FrankenPHP: ingesta `/v1/*` y `/p/*` (dos réplicas detrás de Caddy, que las balancea con chequeo en `/up` para no sacarlas si ClickHouse va lento) | 8081, 8082 (`8080 + instancia`) |
+| `growth-ingest-api@1`, `@2` | FrankenPHP: ingesta `/v1/*` y lo liviano de `/p/*` (widgets, avisos, puntos; las páginas públicas de `/p/` —landing, reservas, citas, cotizador, doble opt-in— van a `growth-app` desde la 0.67.0) (dos réplicas detrás de Caddy, que las balancea con chequeo en `/up` para no sacarlas si ClickHouse va lento) | 8081, 8082 (`8080 + instancia`) |
 | `growth-ingest@1` … `@4` | `artisan igr:ingest:work --shard=<instancia − 1>` | — |
 | `growth-horizon` | `artisan horizon` | — |
 | `growth-reverb` | `artisan reverb:start` | 8085 |
 | `growth-scheduler` | `artisan schedule:work` | — |
+| `growth-edge` | `nft -f /etc/growth/edge.nft` (oneshot, 0.67.0): el tope por IP en 80/443 para lo que no llega de Cloudflare (§7) | — |
 | `growth-ml` | uvicorn (`hub/ml`, entorno de `uv`), un proceso (0.7.0: el modelo de vectores de la biblioteca, ~600 MB, vive una vez; se descarga la primera vez a `shared/models`, ~240 MB) y los ajustes de predicciones en procesos hijos (2, o 1 en el perfil pequeño) | 8095 |
 | `mariadb` | MariaDB LTS del repositorio oficial: 11.4 en Ubuntu 24.04 y 11.8 en 26.04 (el repositorio no publica 11.4 para 26.04) | 3306 |
 | `clickhouse-server` | ClickHouse 25.8 (repositorio oficial, fijado a 25.8.*) | 8123 HTTP, 9000 nativo |
-| `redis-server@queue` | Redis del repositorio oficial, fijado por sistema: `7.4.*` en Ubuntu 24.04 (si no, instala Redis 8) y `8.*` en 26.04 (no hay Redis 7 para 26.04); la app usa lo mismo en ambas: colas, streams de ingesta, candados. `noeviction` + AOF (`everysec`), sin instantáneas RDB y con `maxmemory` del 20% de la RAM (mínimo 192 MB): lleno, rechaza escrituras y el plugin reintenta, en vez de que el kernel mate procesos; `growth:monitor` avisa al 85%. El worker de ingesta recorta del stream lo ya confirmado. La plantilla `redis-server@.service` es nuestra: el paquete oficial no la trae | 6379 |
+| `redis-server@queue` | Redis del repositorio oficial, fijado por sistema: `7.4.*` en Ubuntu 24.04 (si no, instala Redis 8) y `8.*` en 26.04 (no hay Redis 7 para 26.04); la app usa lo mismo en ambas: colas, streams de ingesta, candados y los contadores de los límites de tasa (base 4, todos con vencimiento; desde la 0.67.0, para que un atacante no los borre llenando la caché). `noeviction` + AOF (`everysec`), sin instantáneas RDB y con `maxmemory` del 20% de la RAM (mínimo 192 MB): lleno, rechaza escrituras y el plugin reintenta, en vez de que el kernel mate procesos; `growth:monitor` avisa al 85%. El worker de ingesta recorta del stream lo ya confirmado. La plantilla `redis-server@.service` es nuestra: el paquete oficial no la trae | 6379 |
 | `redis-server@cache` | La misma versión de Redis: caché. `allkeys-lru`, sin persistencia | 6380 |
-| `caddy` | Caddy (repositorio oficial), TLS automático y bajo demanda | 80, 443 |
+| `redis-server@sessions` | La misma versión de Redis: sesiones del panel y de los visitantes (desde la 0.67.0; antes iban al de colas y una lluvia de visitas anónimas lo llenaba). `allkeys-lru` + AOF, `maxmemory` del 5 % de la RAM (mínimo 64 MB): lleno, borra las sesiones más viejas en vez de rechazar escrituras. `growth-system` la crea y la arranca al actualizar. Las tres instancias usan un usuario de Redis sin `FLUSHALL`, `SHUTDOWN`, `REPLICAOF`, `MODULE`, `DEBUG`, `MONITOR` ni `ACL` | 6381 |
+| `caddy` | Caddy (repositorio oficial), TLS automático y bajo demanda. Su API de administración, solo en el socket `/var/lib/caddy/admin.sock` (0600, de `caddy`; desde la 0.67.0, antes en `localhost:2019`) | 80, 443 |
 
 Todos los servicios `growth-*` tienen `PartOf=growth.target` y `WantedBy=growth.target`; `growth.target` está en
 `multi-user.target`. Corren como el usuario sin privilegios `growth` (sin shell de inicio de sesión), con
@@ -47,7 +49,9 @@ Todos los servicios `growth-*` tienen `PartOf=growth.target` y `WantedBy=growth.
   current -> releases/<versión>       root     symlink a la versión activa
   shared/                             root:growth 0755  growth escribe solo en sus subcarpetas (desde la 0.42.0; antes era de growth): no
                                                puede cambiar `.env` ni `state/` por un symlink que root siga
-    .env                              0600     arranque y secretos de la instalación (nunca en el repo); lo demás, Plataforma → Ajustes (§9)
+    .env                              root:growth 0640  arranque y secretos de la instalación (nunca en el repo); lo demás, Plataforma → Ajustes (§9).
+                                               Desde la 0.67.0 es de root y la app solo lo lee (antes era de growth: quien tomara la app
+                                               podía poner en `REDIS_PASSWORD` algo que root ejecutara)
     storage/                          Laravel storage: app/, framework/{cache,sessions,views}, logs/
     state/                            root:growth 1775 (sticky): pedidos del panel y estado que escribe root
       update-request.json             growth 0600  pedido de actualización (§5)
@@ -113,6 +117,15 @@ paquete con `infra/release/build.sh <versión>` y sube estos assets:
 versión sin `.sig` o con una firma de otra llave no se instala. Para activarla después: crear la llave
 (`infra/release/keygen.sh`), guardar el secreto y copiar la llave pública a `/etc/growth/release-signing.pub.pem`
 (root, 0644) en cada servidor.
+
+**Quién ve qué en el workflow (0.67.0, F7).** El token es de solo lectura en todo el workflow y en `ci.yml`; solo el
+job final `publish` puede escribir en el release, y no hace checkout ni corre dependencias (baja lo que armaron los
+otros jobs). La llave privada solo entra a dos jobs cortos del entorno `release`: `pubkey` (saca la llave pública,
+sin checkout) y `sign` (solo `openssl`, `sign.sh` y `verify.sh`; comprueba que la llave pública del paquete y la de
+`install.sh` sean las del secreto). El job `package`, que corre composer, npm y uv, nunca ve el secreto. Las acciones
+van fijadas por SHA (con la versión en un comentario) y los checkout sin credenciales (`persist-credentials: false`).
+El secreto puede estar en el repositorio o, mejor, en el entorno `release` (Settings → Environments), limitado a las
+ramas que publican.
 | `install.sh` | instalador para un servidor limpio |
 | `imagina-growth-connector.zip` (y `-<versión>.zip`) | el plugin de WordPress, listo para subir en Plugins → Añadir nuevo → Subir plugin (`connector/bin/build-zip.sh`). El zip del hub lo trae también en `hub/public/downloads/` para el botón «Descargar plugin» del panel |
 
@@ -169,7 +182,7 @@ install.sh                  el instalador
 ## 4. Salud y versión
 
 - `GET /health/ready` (sin dominio, cualquier host): `200 {"status":"ok","version":"X.Y.Z","checks":{...}}` si
-  MariaDB, ClickHouse y los dos Redis (`redis_queue` y `redis_cache`) responden; `503` si no. La versión sale del archivo `VERSION` de la raíz de la
+  MariaDB, ClickHouse y los Redis (`redis_queue`, `redis_cache` y, con sesiones en Redis, `redis_sessions`) responden; `503` si no. La versión sale del archivo `VERSION` de la raíz de la
   versión (`base_path('../VERSION')`; en desarrollo, el `VERSION` del repositorio).
 - `GET /health` (ya existe) sigue siendo la salud de la ingesta con el atraso de los streams.
 - **Detalle solo para la máquina o con token** (S16): lo que llega por Caddy (siempre con `X-Forwarded-For`) o desde
@@ -178,6 +191,10 @@ install.sh                  el instalador
   `growth-update`, que llama a `http://127.0.0.1:<puerto>`) o con `IGR_HEALTH_TOKEN` en `X-IGR-Health-Token` o
   `Authorization: Bearer` (un monitor externo que quiera el detalle). Los monitores de Better Stack solo miran el
   código de respuesta y siguen igual.
+- **En público, con tope y respuesta reutilizada** (0.67.0, F15): la respuesta pública se reutiliza 5 s
+  (`IGR_HEALTH_PUBLIC_CACHE_SECONDS`) y cada IP tiene 60 consultas por minuto entre las dos rutas
+  (`IGR_HEALTH_PUBLIC_PER_MINUTE`; luego `429` con `Retry-After`). Desde la máquina o con el token no hay tope y se mide
+  en el momento.
 - El health-check del actualizador exige `status = ok` **y** `version` igual a la versión instalada en
   `growth-app` (8080) y en cada `growth-ingest-api@N`, para no confundirse con un proceso viejo.
 
@@ -215,7 +232,7 @@ install.sh                  el instalador
    5. `config:cache`, `route:cache`, `view:cache` y `event:cache` con la versión nueva;
    6. **copia de MariaDB** (`mariadb-dump --single-transaction`, comprimida) en `/var/lib/growth-backups/pre-update`
       (solo de root). El actualizador entra a MariaDB como root por el socket, igual que la copia nocturna: nunca con
-      el usuario y la clave del `.env`, que escribe la app; del `.env` solo toma `DB_DATABASE`, y solo si tiene letras,
+      el usuario y la clave del `.env`, que la app pudo escribir hasta la 0.66.0; del `.env` solo toma `DB_DATABASE`, y solo si tiene letras,
       números y `_`;
    7. **migraciones** de MariaDB (`migrate --force`) y de ClickHouse (`igr:clickhouse:migrate`), con el código
       nuevo, antes del cambio; tienen que ser compatibles con la versión anterior. Antes espera a que MariaDB
@@ -399,7 +416,7 @@ falta la carpeta del Storage Box y la frase de cifrado (`infra/backup/RESTAURACI
 `curl -fsSL https://github.com/augusto97/Imagina-Growth/releases/latest/download/install.sh | sudo bash -s -- --domain growth.ejemplo.com`
 
 Instala los repositorios oficiales y los paquetes (§1), crea el usuario `growth`, la estructura (§2), el
-`.env` con secretos nuevos, las bases (MariaDB `igr` y usuario, ClickHouse `igr` y usuario), las dos
+`.env` con secretos nuevos (de root, 0640 con el grupo `growth`; las contraseñas solo con letras y números), las bases (MariaDB `igr` y usuario, ClickHouse `igr` y usuario), las tres
 instancias de Redis, la configuración de PHP, las unidades y el firewall; escribe `/etc/growth/*`, el
 Caddyfile (si no existe; después lo mantiene `growth-system`) y baja e instala la última versión con `growth-update --install`.
 **Idempotente:** correrlo otra vez no pisa el `.env`, ni las bases, ni el Caddyfile, ni los datos, y nunca reemplaza
@@ -438,12 +455,14 @@ de la versión (`caddy/Caddyfile`; el dominio sale de `APP_URL` y el correo de L
 **solo si nadie lo editó a mano**: si, sin comentarios, espacios, correo ni dominio, es igual a la plantilla actual o
 a una anterior (`caddy/history/`), o es el que escribió la última vez (`/var/lib/growth-system/caddyfile.sha256`).
 Antes de instalarlo lo valida con `caddy validate`, guarda el anterior en `Caddyfile.growth.bak` y recarga Caddy; si
-la recarga falla vuelve al anterior. Si se editó a mano, no lo toca: la versión nueva queda en
+la recarga falla vuelve al anterior (si el Caddy en marcha todavía tiene la API en `localhost:2019`, la configuración
+nueva se le carga por ahí, o con un reinicio corto). Si se editó a mano, no lo toca: la versión nueva queda en
 `Caddyfile.growth.new` y lo avisa una vez. Los subdominios `in.` y `go.` de las instalaciones anteriores a 0.1.4 se
 conservan en el bloque principal. Lo que trae la plantilla:
-- **IP real detrás de Cloudflare (S8):** `servers { trusted_proxies static <rangos de Cloudflare> }` y
-  `client_ip_headers CF-Connecting-IP X-Forwarded-For`; la IP del visitante solo se toma de esos encabezados si la
-  petición llega desde una IP de Cloudflare. Los rangos se descargan de `cloudflare.com/ips-v4` e `ips-v6` en cada
+- **IP real detrás de Cloudflare (S8):** `servers { trusted_proxies static <rangos de Cloudflare> }`,
+  `trusted_proxies_strict` y `client_ip_headers CF-Connecting-IP` (desde la 0.67.0 nunca `X-Forwarded-For`); la IP del
+  visitante solo se toma de ese encabezado si la petición llega desde una IP de Cloudflare. Si no viene de Cloudflare,
+  `CF-IPCountry`, `CF-IPCity`, `CF-Connecting-IP` y `True-Client-IP` se borran antes de llegar a la app. Los rangos se descargan de `cloudflare.com/ips-v4` e `ips-v6` en cada
   aplicación (`/var/lib/growth-system/cloudflare-ips`; sin internet, la última lista o `caddy/cloudflare-ips.txt`).
   Hacia la app, `X-Forwarded-For` lleva solo la IP ya resuelta (`header_up X-Forwarded-For {client_ip}`) y el hub
   confía únicamente en Caddy (`IGR_TRUSTED_PROXIES`, por defecto `127.0.0.1` y `::1`).
@@ -454,7 +473,56 @@ conservan en el bloque principal. Lo que trae la plantilla:
   cotización, `calendario.ics`); sin `Cookie`, `Authorization`, firmas, `Referer`, `CF-Connecting-IP`,
   `X-Forwarded-For`, `Set-Cookie` ni `Location`. La plantilla anterior queda en `infra/caddy/history/0.1.9.Caddyfile`
   para que `growth-system` reconozca y reemplace los Caddyfile que nadie editó; la regla la prueba
-  `hub/tests/Unit/Config/CaddyLogRedactionTest.php`.
+  `hub/tests/Unit/Config/CaddyLogRedactionTest.php`. Desde la 0.67.0 no se guarda ninguna cabecera de la petición
+  (`request>headers delete`) y también se tapan `/webhooks/infobip/` y `/webhooks/bulkgate/`.
+- **Borde endurecido (0.67.0):** `strict_sni_host on` (el `Host` tiene que ser el nombre del TLS); `timeouts`
+  (`read_header 10s`, `read_body 5m`, `idle 2m`: una conexión que manda la petición byte a byte se corta; los WebSocket
+  no, porque al pasar a WebSocket la conexión deja de contar) y `max_header_size 32KB`; cuerpos de hasta 25 MB en el
+  panel y 4 MB en la ingesta, con el primer MB recibido entero antes de pasarlo a PHP (`request_buffers 1MB`);
+  `/internal/*` y la API HTTP de Reverb (`/apps/*`) dan 404 desde afuera (en un `handle` antes de los demás; el hub
+  publica por 127.0.0.1:8085). Reverb tiene techo (`config/reverb.php`): 5.000 conexiones
+  (`REVERB_APP_MAX_CONNECTIONS`), 100 canales por conexión y 300 mensajes por minuto por conexión, y corta a quien se
+  pasa; pasado el techo, el panel sigue consultando cada pocos segundos. El origen queda en `*` por los paneles de
+  marca blanca (`REVERB_ALLOWED_ORIGINS` para fijarlo);
+  `request_header -X-Forwarded-Host` (y el hub ya no lo cree, `bootstrap/app.php`); `Permissions-Policy` con cámara,
+  ubicación, pagos y USB apagados y el micrófono solo para la propia página. FrankenPHP: `max_wait_time 15s` si la
+  versión instalada lo entiende (`bin/growth-web` lo prueba con `frankenphp adapt`) y solo ejecuta `public/index.php`.
+- **«Solo Cloudflare» (0.67.0, apagado por defecto):** `sudo /opt/growth/current/bin/growth-system cloudflare-only on`
+  (o `install.sh --cloudflare-only`) hace que el bloque del panel corte sin respuesta lo que no llega desde Cloudflare;
+  `cloudflare-only aop` exige además el certificado de Cloudflare (Authenticated Origin Pulls; primero se enciende en
+  Cloudflare, SSL/TLS → Origin Server) y `cloudflare-only off` lo apaga. Solo se enciende si el DNS del dominio apunta
+  solo a Cloudflare y el panel responde a través de Cloudflare; queda en `GROWTH_CLOUDFLARE_ONLY` de `updater.conf` y en
+  cada actualización se vuelve a revisar el DNS: si ya no pasa por Cloudflare, queda apagado solo (nadie queda fuera
+  de su panel). Los dominios de los clientes (seguimiento, enlaces, marca blanca) no pasan por ese bloque y siguen
+  llegando directo.
+- **Tope por IP en 80/443 (0.67.0, nftables):** `growth-system` escribe `/etc/growth/edge.nft` (plantilla
+  `config/nftables/growth-edge.nft`, revisada con `nft -c`) y la carga `growth-edge.service`: una tabla propia
+  (`inet growth_edge`, no toca ufw) que, para lo que **no** llega desde Cloudflare, corta más de 100 conexiones nuevas
+  por segundo (ráfaga 400) o más de 1.024 abiertas a la vez por IPv4, y 50/s o 256 por red /64 de IPv6. Altos a
+  propósito por el CGNAT de los operadores móviles. Se apaga con `GROWTH_EDGE_LIMITS=0` en `updater.conf` (o
+  `install.sh --skip-firewall`) y `growth-system apply --update`. Para ver a quién frenó:
+  `sudo nft list set inet growth_edge rate4`.
+
+**Endurecimiento del servidor (0.67.0).** `growth-system` mantiene además, en cada actualización:
+`/etc/php-zts/conf.d/90-growth.ini` (sin errores en la respuesta ni argumentos en las trazas:
+`display_errors`/`display_startup_errors`/`html_errors` apagados, `zend.exception_ignore_args = On`);
+`/etc/sysctl.d/90-growth.conf` (enlaces y FIFO protegidos, SYN cookies, colas de 4.096/8.192);
+`/etc/systemd/journald.conf.d/90-growth.conf` (diario de hasta 2 GB, deja 5 GB libres); MariaDB con binlogs de hasta
+4 GB (`loose-max-binlog-total-size`, se aplica al próximo reinicio de MariaDB) y sin `LOAD DATA LOCAL`; ClickHouse con
+registros de 5 × 100 MB y cada consulta con la mitad del tope de memoria del servidor (`max_memory_usage` en
+`users.d/growth-users.xml`). Las unidades `growth-*` que corren como `growth` van sin capacidades, sin espacios de
+nombres propios, solo con sockets de red y locales y con `TasksMax=4096`; Reverb con `MemoryMax=15%` (si una lluvia
+de WebSocket lo llena, solo él reinicia).
+
+**SSH y parches (0.67.0, F11).** `install.sh` abre SSH con `ufw limit` (más de 6 conexiones en 30 s desde una IP se
+cortan) e instala fail2ban; `growth-system` mantiene `/etc/fail2ban/jail.d/growth.conf` (5 intentos fallidos en 10
+min: una hora afuera, y más si repite) si fail2ban está instalado, y `/etc/apt/apt.conf.d/52growth-unattended` (Caddy,
+que atiende a Internet, recibe sus parches solo; nunca reinicia el servidor). PHP/FrankenPHP, MariaDB, Redis y
+ClickHouse reinician servicios: se actualizan a mano en una ventana (`sudo apt update && sudo apt upgrade`).
+`sudo /opt/growth/current/bin/growth-system harden-ssh` (o `install.sh --harden-ssh`) deja SSH solo con llave
+(`/etc/ssh/sshd_config.d/10-growth.conf`: sin contraseñas, root solo con llave, 3 intentos por conexión), pero solo si
+root o alguien del grupo sudo ya tiene una llave y `sshd -t` acepta la configuración; la sesión abierta sigue. Los
+túneles SSH (p. ej. hacia MariaDB) siguen permitidos.
 
 **Memoria y perfil de procesos.** `growth-system` mide la RAM y elige el perfil. La RAM es, en este orden: la fijada a
 mano (`GROWTH_MEMORY_MB` en `/etc/growth/updater.conf`; el instalador la guarda si se la pasaron), o la de
@@ -472,6 +540,7 @@ la máquina anfitriona.
 | Hilos de PHP por proceso web (`bin/growth-web` lee `IGR_WORKERS_PROFILE`) | 2 | el doble de CPU |
 | Procesos del ML (`bin/growth-ml`) | 1 | 2 |
 | Redis de colas `maxmemory` | 20 % de la RAM (mínimo 192 MB) | 20 % |
+| Redis de sesiones `maxmemory` | 5 % de la RAM (mínimo 64 MB) | 5 % |
 
 En los dos perfiles ClickHouse va sin los logs de sistema que la app no usa (`trace_log`, `text_log`, `metric_log`,
 `asynchronous_metric_log`, `query_thread_log`, `processors_profile_log`, `opentelemetry_span_log`, `latency_log`,

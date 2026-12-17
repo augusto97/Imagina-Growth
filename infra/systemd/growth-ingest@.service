@@ -1,7 +1,7 @@
 # Worker de ingesta %i: lee el stream de Redis del shard %i − 1. Con SIGTERM termina el lote y sale.
 [Unit]
 Description=Imagina Growth · worker de ingesta %i
-After=network-online.target mariadb.service clickhouse-server.service redis-server@queue.service redis-server@cache.service
+After=network-online.target mariadb.service clickhouse-server.service redis-server@queue.service redis-server@cache.service redis-server@sessions.service
 Wants=network-online.target
 PartOf=growth.target
 StartLimitIntervalSec=300
@@ -29,6 +29,18 @@ ProtectKernelTunables=true
 ProtectKernelModules=true
 ProtectControlGroups=true
 RestrictSUIDSGID=true
+# Más endurecimiento (0.67.0, F23): sin capacidades, sin espacios de nombres propios, sin tocar el reloj, el nombre
+# del equipo ni los registros del kernel, y solo sockets de red y locales.
+CapabilityBoundingSet=
+ProtectKernelLogs=true
+ProtectClock=true
+ProtectHostname=true
+RestrictNamespaces=true
+LockPersonality=true
+RestrictRealtime=true
+SystemCallArchitectures=native
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+TasksMax=4096
 LimitNOFILE=65535
 SyslogIdentifier=%N
 

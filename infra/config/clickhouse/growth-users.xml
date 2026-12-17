@@ -3,8 +3,15 @@
      __IGR_SHA256__ y __DEFAULT_SHA256__ son el sha256 de las contraseñas (nunca van en claro).
      - igr: el de la app (CLICKHOUSE_PASSWORD del .env); también hace las copias y la prueba de restauración.
        Sin administración de usuarios ni de colecciones con nombre: la app no las usa (auditoría S13).
-     - default: con contraseña aleatoria y solo desde la máquina (no lo usa nadie). -->
+     - default: con contraseña aleatoria y solo desde la máquina (no lo usa nadie).
+     __MAX_QUERY_MEMORY__: la mitad del tope de memoria del servidor por consulta (0.67.0, F13): una consulta pesada
+     ya no se lleva toda la memoria de ClickHouse y deja sin respuesta a las demás. -->
 <clickhouse>
+    <profiles>
+        <default>
+            <max_memory_usage>__MAX_QUERY_MEMORY__</max_memory_usage>
+        </default>
+    </profiles>
     <users>
         <default>
             <password remove="1"/>

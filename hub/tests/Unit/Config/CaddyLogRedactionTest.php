@@ -39,6 +39,9 @@ it('borra los tokens de las rutas públicas y la consulta del registro', functio
     'portal de creadores' => ['/creadores/tok.firma', '/creadores/***'],
     'webhook de un flujo' => ['/webhooks/flows/whk_secreto', '/webhooks/flows/***'],
     'formularios de Google' => ['/webhooks/google/lead-forms/glf_secreto', '/webhooks/google/lead-forms/***'],
+    // 0.67.0: los avisos de SMS llevan el token en el camino.
+    'avisos de Infobip' => ['/webhooks/infobip/acc_01ABC/tok_secreto', '/webhooks/infobip/***'],
+    'avisos de BulkGate' => ['/webhooks/bulkgate/acc_01ABC/tok_secreto?status=1', '/webhooks/bulkgate/***?***'],
     'solo la consulta' => ['/api/w/ws_1/contacts?q=ana%40ejemplo.com', '/api/w/ws_1/contacts?***'],
     'sin nada que borrar' => ['/api/w/ws_1/inbox/conversations', '/api/w/ws_1/inbox/conversations'],
 ]);

@@ -14,7 +14,12 @@
 #   --pubkey ARCHIVO    llave pública ed25519 (PEM) que valida las versiones. Por defecto, la que el CI
 #                       incrusta en este archivo si el repositorio tiene llave de firma (marcas GROWTH_PUBKEY).
 #                       La firma es opcional: sin llave, las versiones se validan solo con sha256.
-#   --skip-firewall     no tocar ufw.
+#   --skip-firewall     no tocar ufw ni el tope por IP en 80/443 (nftables; queda GROWTH_EDGE_LIMITS=0).
+#   --cloudflare-only   al terminar, el bloque del panel solo atiende a Cloudflare (growth-system cloudflare-only on):
+#                       solo se enciende si el DNS del dominio ya pasa por Cloudflare y el panel responde a través de
+#                       Cloudflare. Los dominios de los clientes siguen llegando directo.
+#   --harden-ssh        al terminar, SSH solo con llave (growth-system harden-ssh): solo si root o alguien del grupo
+#                       sudo ya entra con llave; la sesión abierta sigue.
 #   --no-release        prepara el servidor sin instalar una versión de la app.
 #
 # Idempotente: correrlo otra vez no pisa el .env, ni las bases, ni el Caddyfile, ni los datos; solo agrega lo
@@ -41,6 +46,8 @@ API_GIVEN=0
 PUBKEY_FILE=""
 SKIP_FIREWALL=0
 NO_RELEASE=0
+CLOUDFLARE_ONLY=0
+HARDEN_SSH=0
 
 # La llave pública de las versiones. El workflow de release reemplaza el marcador por el PEM.
 EMBEDDED_PUBKEY=$(cat <<'GROWTH_PUBKEY'
@@ -62,8 +69,10 @@ while [ $# -gt 0 ]; do
         --releases-api) API=${2%/}; API_GIVEN=1; shift 2 ;;
         --pubkey) PUBKEY_FILE=${2:?}; shift 2 ;;
         --skip-firewall) SKIP_FIREWALL=1; shift ;;
+        --cloudflare-only) CLOUDFLARE_ONLY=1; shift ;;
+        --harden-ssh) HARDEN_SSH=1; shift ;;
         --no-release) NO_RELEASE=1; shift ;;
-        -h|--help) sed -n 2,24p "$0" 2>/dev/null || true; exit 0 ;;
+        -h|--help) sed -n 2,26p "$0" 2>/dev/null || true; exit 0 ;;
         *) die "Opción desconocida: $1" ;;
     esac
 done
@@ -241,7 +250,7 @@ fetch_release() {
 
 log "Paquetes base"
 "${APT[@]}" update >/dev/null
-"${APT[@]}" install ca-certificates curl gnupg openssl unzip jq zstd ufw rclone openssh-client python3 python3-venv procps >/dev/null
+"${APT[@]}" install ca-certificates curl gnupg openssl unzip jq zstd ufw nftables rclone openssh-client python3 python3-venv procps >/dev/null
 
 if [ -z "$TPL" ]; then
     fetch_release
@@ -388,7 +397,8 @@ fi
 [[ $DOMAIN =~ ^[A-Za-z0-9.-]+$ ]] || die "Dominio inválido: $DOMAIN"
 NEW_ENV=0
 if [ ! -f "$ENV_FILE" ]; then
-    install -m 0600 -o growth -g growth /dev/null "$ENV_FILE"
+    # De root y solo de lectura para la app (0.67.0, F5): root usa sus contraseñas y la app nunca lo escribe.
+    install -m 0640 -o root -g growth /dev/null "$ENV_FILE"
     printf '# Configuración de Imagina Growth. La creó infra/install.sh; no se versiona. docs/despliegue.md §2.\n' >"$ENV_FILE"
     NEW_ENV=1
 fi
@@ -468,6 +478,12 @@ env_add REDIS_PORT 6379
 env_has REDIS_PASSWORD || env_add REDIS_PASSWORD "$(rand_hex 24)"
 env_add REDIS_CACHE_HOST 127.0.0.1
 env_add REDIS_CACHE_PORT 6380
+# Sesiones en su propia instancia (6381) y límites de tasa en el Redis de colas, que no desaloja (0.67.0, F1/B13).
+env_add REDIS_SESSION_HOST 127.0.0.1
+env_add REDIS_SESSION_PORT 6381
+env_add REDIS_SESSION_DB 0
+env_add REDIS_LIMITER_DB 4
+env_add CACHE_LIMITER_STORE limiter
 env_add MAIL_MAILER log
 env_add MAIL_FROM_ADDRESS "hola@$DOMAIN"
 env_add MAIL_FROM_NAME "Imagina Growth"
@@ -481,8 +497,8 @@ fi
 env_add IGR_ANTHROPIC_API_KEY ""
 env_add GROWTH_UPDATE_REPO "$REPO"
 env_add GROWTH_UPDATE_API "$API"
-chown growth:growth "$ENV_FILE"
-chmod 0600 "$ENV_FILE"
+chown root:growth "$ENV_FILE"
+chmod 0640 "$ENV_FILE"
 if [ "$NEW_ENV" = 1 ]; then
     info "Creado con secretos nuevos."
 elif [ ${#ENV_ADDED[@]} -gt 0 ]; then
@@ -537,11 +553,15 @@ fi
 log "Configuración del sistema (memoria, Redis, MariaDB, ClickHouse)"
 # bin/growth-system es el único lugar donde vive esta configuración: el botón de actualizar del panel la aplica
 # en cada versión, así que nunca hace falta volver a correr el instalador para recibirla (docs/despliegue.md §7).
-install -d -m 0750 -o redis -g redis /var/lib/redis-queue /var/lib/redis-cache
+install -d -m 0750 -o redis -g redis /var/lib/redis-queue /var/lib/redis-cache /var/lib/redis-sessions
 # Una RAM fijada a mano (GROWTH_MEMORY_MB) queda en updater.conf: así cada actualización usa la misma.
 if [ -n "${GROWTH_MEMORY_MB:-}" ] && ! grep -qx "GROWTH_MEMORY_MB=$GROWTH_MEMORY_MB" "$ETC_DIR/updater.conf" 2>/dev/null; then
     sed -i '/^GROWTH_MEMORY_MB=/d' "$ETC_DIR/updater.conf" 2>/dev/null || true
     printf 'GROWTH_MEMORY_MB=%s\n' "$GROWTH_MEMORY_MB" >>"$ETC_DIR/updater.conf"
+fi
+# Con --skip-firewall el administrador maneja su propio firewall: tampoco se pone el tope por IP (nftables).
+if [ "$SKIP_FIREWALL" = 1 ] && ! grep -q '^GROWTH_EDGE_LIMITS=' "$ETC_DIR/updater.conf" 2>/dev/null; then
+    printf 'GROWTH_EDGE_LIMITS=0\n' >>"$ETC_DIR/updater.conf"
 fi
 SYSTEM_OUT=$(GROWTH_SYSTEM_ROOT="$TPL" GROWTH_ROOT="$GROWTH_ROOT" GROWTH_ENV_FILE="$ENV_FILE" GROWTH_ETC="$ETC_DIR" \
     GROWTH_MEMORY_MB="$MEM_MB" PHP=/usr/local/bin/growth-php bash "$TPL/bin/growth-system" apply --install 2>&1) \
@@ -556,6 +576,8 @@ log "MariaDB"
 systemctl enable --now mariadb >/dev/null 2>&1
 wait_for MariaDB mariadb-admin ping
 DB_PASS=$(env_get DB_PASSWORD)
+# Entra a un SQL de root: solo letras y números (los que genera el instalador son hex; 0.67.0, F5).
+[[ $DB_PASS =~ ^[A-Za-z0-9]{16,128}$ ]] || die "DB_PASSWORD del .env no es válida (solo letras y números, de 16 a 128)."
 mariadb <<SQL
 CREATE DATABASE IF NOT EXISTS igr CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 CREATE USER IF NOT EXISTS 'igr'@'localhost' IDENTIFIED BY '$DB_PASS';
@@ -586,15 +608,16 @@ info "Base igr y usuario igr listos."
 
 # ── 9. Redis: colas y caché ─────────────────────────────────────────────
 
-log "Redis (colas en 6379 y caché en 6380)"
+log "Redis (colas en 6379, caché en 6380 y sesiones en 6381)"
 REDIS_PASS=$(env_get REDIS_PASSWORD)
-for inst in queue cache; do
+[[ $REDIS_PASS =~ ^[A-Za-z0-9]{16,128}$ ]] || die "REDIS_PASSWORD del .env no es válida (solo letras y números, de 16 a 128)."
+for inst in queue cache sessions; do
     systemctl enable --now "redis-server@$inst" >/dev/null 2>&1
 done
-for port in 6379 6380; do
+for port in 6379 6380 6381; do
     wait_for "Redis $port" env REDISCLI_AUTH="$REDIS_PASS" redis-cli -p "$port" ping
 done
-info "Colas: $(REDISCLI_AUTH=$REDIS_PASS redis-cli -p 6379 config get maxmemory-policy | tail -1) + AOF (maxmemory $(REDISCLI_AUTH=$REDIS_PASS redis-cli -p 6379 config get maxmemory | tail -1)) · caché: $(REDISCLI_AUTH=$REDIS_PASS redis-cli -p 6380 config get maxmemory-policy | tail -1)"
+info "Colas: $(REDISCLI_AUTH=$REDIS_PASS redis-cli -p 6379 config get maxmemory-policy | tail -1) + AOF (maxmemory $(REDISCLI_AUTH=$REDIS_PASS redis-cli -p 6379 config get maxmemory | tail -1)) · caché: $(REDISCLI_AUTH=$REDIS_PASS redis-cli -p 6380 config get maxmemory-policy | tail -1) · sesiones: $(REDISCLI_AUTH=$REDIS_PASS redis-cli -p 6381 config get maxmemory-policy | tail -1)"
 
 # ── 10. Servicios de systemd ─────────────────────────────────────────────
 
@@ -618,7 +641,8 @@ EMAIL_LINE=""
 # growth-system en cada actualización, igual que el resto del Caddyfile mientras nadie lo edite a mano.
 CF_RANGES=$(grep -hE '^[0-9a-fA-F:.]+/[0-9]{1,3}$' /var/lib/growth-system/cloudflare-ips 2>/dev/null || grep -hE '^[0-9a-fA-F:.]+/[0-9]{1,3}$' "$TPL/caddy/cloudflare-ips.txt")
 CF_RANGES=$(tr '\n' ' ' <<<"$CF_RANGES" | sed -E 's/ +$//')
-sed -e "s/__DOMAIN__/$DOMAIN/g" -e "s/__EMAIL_LINE__/$EMAIL_LINE/" -e "s|__TRUSTED_PROXIES__|$CF_RANGES|" "$TPL/caddy/Caddyfile" >"$WORK/Caddyfile"
+sed -e "s/__DOMAIN__/$DOMAIN/g" -e "s/__EMAIL_LINE__/$EMAIL_LINE/" -e "s|__TRUSTED_PROXIES__|$CF_RANGES|g" \
+    -e "s|__CLOUDFLARE_ONLY__|off|" "$TPL/caddy/Caddyfile" >"$WORK/Caddyfile"
 caddy fmt --overwrite "$WORK/Caddyfile" >/dev/null 2>&1 || true
 CADDY_DEST=/etc/caddy/Caddyfile
 if [ ! -f "$CADDY_DEST" ] || grep -q 'root \* /usr/share/caddy' "$CADDY_DEST"; then
@@ -644,14 +668,24 @@ else
     log "Firewall (ufw)"
     ssh_ports=$( (command -v sshd >/dev/null && sshd -T 2>/dev/null | awk '$1 == "port" {print $2}') || true)
     [ -n "$ssh_ports" ] || ssh_ports=22
-    for p in $ssh_ports; do ufw allow "$p/tcp" >/dev/null; done
+    # limit: más de 6 conexiones en 30 s desde una IP se cortan (fuerza bruta, F11); fail2ban banea a quien falla.
+    for p in $ssh_ports; do ufw limit "$p/tcp" >/dev/null; done
     ufw allow 80/tcp >/dev/null
     ufw allow 443/tcp >/dev/null
     ufw allow 443/udp >/dev/null
     ufw default deny incoming >/dev/null
     ufw default allow outgoing >/dev/null
     ufw --force enable >/dev/null
-    info "Abiertos: SSH ($(echo "$ssh_ports" | tr '\n' ' ' | xargs)), 80/tcp, 443/tcp y 443/udp."
+    info "Abiertos: SSH ($(echo "$ssh_ports" | tr '\n' ' ' | xargs), con tope por IP), 80/tcp, 443/tcp y 443/udp."
+    # fail2ban para SSH (F11): growth-system escribe /etc/fail2ban/jail.d/growth.conf en cada actualización.
+    if "${APT[@]}" install fail2ban >/dev/null 2>&1; then
+        install -d -m 0755 /etc/fail2ban/jail.d
+        put_file "$TPL/config/fail2ban/growth.conf" /etc/fail2ban/jail.d/growth.conf || true
+        systemctl enable fail2ban >/dev/null 2>&1 || true
+        systemctl restart fail2ban >/dev/null 2>&1 || warn "fail2ban no arrancó."
+    else
+        warn "No se pudo instalar fail2ban."
+    fi
 fi
 
 # ── 13. La app ──────────────────────────────────────────────────────────
@@ -668,7 +702,9 @@ elif [ -L "$GROWTH_ROOT/current" ]; then
     chown growth:growth "$CACHE_DIR"
     (cd "$GROWTH_ROOT/current/hub" && runuser -u growth -- env HOME=/tmp /usr/local/bin/growth-php artisan config:cache --no-interaction >/dev/null) \
         || warn "No se pudo rearmar la caché de configuración; corre el instalador otra vez."
-    find "$CACHE_DIR" -mindepth 1 ! -type f -exec rm -rf -- {} +
+    # Solo archivos comunes con un único enlace: un enlace duro que dejó «growth» hacia un archivo de root no se
+    # vuelve legible con el chmod de abajo (0.67.0, F22).
+    find "$CACHE_DIR" -mindepth 1 \( ! -type f -o -links +1 \) -exec rm -rf -- {} +
     chown -R -h root:root "$CACHE_DIR"
     chmod -R u+rwX,go+rX,go-w "$CACHE_DIR"
     if [ "$PROFILE_CHANGED" = 1 ] || [ "$URLS_CHANGED" = 1 ]; then
@@ -700,6 +736,22 @@ if [ -L "$GROWTH_ROOT/current" ]; then
     [ -e /etc/systemd/system/growth-monitor.timer ] && systemctl enable --now growth-monitor.timer >/dev/null 2>&1
 fi
 
+# «Solo Cloudflare» (F2): growth-system revisa el DNS y prueba el panel a través de Cloudflare antes de dejarlo.
+if [ "$CLOUDFLARE_ONLY" = 1 ]; then
+    if [ -x "$GROWTH_ROOT/current/bin/growth-system" ]; then
+        PHP=/usr/local/bin/growth-php bash "$GROWTH_ROOT/current/bin/growth-system" cloudflare-only on \
+            || warn "«Solo Cloudflare» no se encendió (ver arriba). Cuando el DNS pase por Cloudflare: sudo $GROWTH_ROOT/current/bin/growth-system cloudflare-only on"
+    else
+        warn "--cloudflare-only necesita una versión instalada."
+    fi
+fi
+
+# SSH solo con llave (F11), solo a pedido: growth-system revisa que haya una llave y `sshd -t` antes de recargar.
+if [ "$HARDEN_SSH" = 1 ]; then
+    GROWTH_SYSTEM_ROOT="$TPL" bash "$TPL/bin/growth-system" harden-ssh \
+        || warn "SSH no se cambió (ver arriba). Con tu llave ya instalada: sudo $GROWTH_ROOT/current/bin/growth-system harden-ssh"
+fi
+
 log "Listo"
 # DNS: sin estos registros el panel no abre o los sitios no pueden enviar datos (el plugin muestra
 # «Could not resolve host: in.…»). Solo se avisa: el instalador no toca el DNS.
@@ -715,5 +767,5 @@ if [ ${#MISSING_DNS[@]} -gt 0 ]; then
     warn "Estos nombres no tienen registro DNS: ${MISSING_DNS[*]}. Crea un registro A hacia la IP de este servidor para cada uno."
 fi
 info "Panel, ingesta y enlaces: https://$DOMAIN"
-info "Configuración: $ENV_FILE (solo el usuario growth) · actualizador: $ETC_DIR/updater.conf"
+info "Configuración: $ENV_FILE (de root; la app solo la lee) · actualizador: $ETC_DIR/updater.conf"
 info "Copias a la Storage Box: se configuran en el panel, Plataforma → Copias de seguridad (infra/backup/README.md)."

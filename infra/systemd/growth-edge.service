@@ -1,0 +1,19 @@
+# Tope por IP de conexiones nuevas a 80/443 para lo que no llega desde Cloudflare (nftables, docs/despliegue.md §7).
+# La tabla la escribe growth-system en /etc/growth/edge.nft; sin ese archivo no hace nada.
+[Unit]
+Description=Imagina Growth · tope por IP en 80/443 (nftables)
+DefaultDependencies=no
+Wants=network-pre.target
+Before=network-pre.target shutdown.target
+Conflicts=shutdown.target
+ConditionPathExists=/etc/growth/edge.nft
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /etc/growth/edge.nft
+ExecReload=/usr/sbin/nft -f /etc/growth/edge.nft
+ExecStop=-/usr/sbin/nft delete table inet growth_edge
+
+[Install]
+WantedBy=multi-user.target

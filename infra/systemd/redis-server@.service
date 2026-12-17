@@ -1,4 +1,4 @@
-# Instancia de Redis con su propio archivo /etc/redis/redis-%i.conf (redis-server@queue y redis-server@cache).
+# Instancia de Redis con su propio archivo /etc/redis/redis-%i.conf (redis-server@queue, @cache y @sessions).
 # El paquete oficial de Redis (packages.redis.io) trae solo una instancia; esta plantilla imita su unidad.
 [Unit]
 Description=Redis (%i)

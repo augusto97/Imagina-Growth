@@ -9,6 +9,12 @@ server-id = 1
 log-bin = mariadb-bin
 binlog-format = ROW
 binlog-expire-logs-seconds = 1209600
+# Techo de los binlogs (0.67.0, F16): una lluvia de escrituras ya no llena el disco. Las copias los suben cada día.
+# «loose-»: una MariaDB que no conozca la opción la ignora en vez de no arrancar.
+loose-max-binlog-total-size = 4G
+loose-slave-connections-needed-for-purge = 0
+# Sin LOAD DATA LOCAL (la app no lo usa).
+local-infile = 0
 innodb-buffer-pool-size = __BUFFER_POOL__
 innodb-flush-log-at-trx-commit = 1
 max-connections = 400

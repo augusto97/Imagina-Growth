@@ -6,6 +6,7 @@ namespace App\Domain\Agency\Domains;
 
 use App\Domain\Agency\Models\CustomDomain;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
+use App\Support\Net\TlsAsk;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -43,6 +44,12 @@ final class CustomDomains
         }
         if (CustomDomain::query()->where('host', $host)->exists()) {
             throw ValidationException::withMessages(['host' => __('Ese dominio ya está registrado.')]);
+        }
+        // Tope por cuenta (0.67.0, F25): cada dominio verificado pide certificados a Let's Encrypt con la cuenta del
+        // servidor; una cuenta tomada no puede gastar los límites de todos.
+        $max = max(1, (int) config('igr.custom_domains.max_per_account', 100));
+        if (CustomDomain::query()->where('account_id', $accountId)->count() >= $max) {
+            throw ValidationException::withMessages(['host' => __('Esta cuenta ya tiene :max dominios propios, el máximo. Borra uno que no uses para agregar otro.', ['max' => $max])]);
         }
         $domain = CustomDomain::query()->create([
             'account_id' => $accountId,
@@ -82,6 +89,7 @@ final class CustomDomains
         ])->save();
         Cache::forget(self::cacheKey($domain->host));
         if ($error === null) {
+            TlsAsk::forget($domain->host);
             $this->audit->handle('agency.domain_verified', $domain, ['host' => $domain->host], $domain->workspace_id, $domain->account_id, $userId);
         }
 
