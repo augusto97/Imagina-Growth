@@ -136,6 +136,9 @@ it('el botón «Confirmo» marca la respuesta al mensaje original con su payload
 });
 
 it('un número nuevo con «ref:» del sitio crea el contacto y lo vincula con el visitante del clic', function () {
+    // El clic se busca en ClickHouse con `now() - 30 DAY` del reloj real: con la fecha fija del archivo la prueba fallaba
+    // pasado un mes. Aquí corre con la hora real.
+    $this->travelBack();
     [$site] = $this->connectedSite($this->ws);
     $click = $this->envelope($site, 'cta.clicked', ['kind' => 'whatsapp', 'target' => 'https://wa.me/573000000000', 'label' => 'Escríbenos', 'wa_ref' => 'K7Q2X'],
         ['schema_version' => 2, 'source' => ['type' => 'browser'], 'identity' => ['anonymous_id' => 'anon-wa-1']]);
