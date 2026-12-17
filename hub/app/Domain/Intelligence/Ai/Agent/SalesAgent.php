@@ -53,6 +53,7 @@ use App\Domain\Intelligence\Ai\Data\AiResult;
 use App\Domain\Intelligence\Ai\Data\AiTool;
 use App\Domain\Intelligence\Ai\Exceptions\AiUnavailable;
 use App\Domain\Intelligence\Ai\Features\Reactivation\ReactivationWriter;
+use App\Domain\Intelligence\Ai\Support\LinkGuard;
 use App\Domain\Intelligence\Ai\Support\PiiScrubber;
 use App\Domain\Knowledge\Actions\RecordKnowledgeGap;
 use App\Domain\Messaging\Channels\DriverRegistry;
@@ -71,6 +72,7 @@ use App\Domain\Messaging\Support\WhatsAppInteractive;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Ids\PrefixedId;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Throwable;
 
@@ -469,7 +471,9 @@ final class SalesAgent implements ConversationAgent
                 'actions' => RecentActions::facts($run),
                 // El único horario de Tu negocio (0.34.0, A11), que va en la ficha del system.
                 'business_hours' => (string) PromptBuilder::schedule($run->workspace)];
-            $check = $this->guard->check($reply, [...$prior, ...$calls], $facts, $customerTexts, $said);
+            // Los dominios del negocio: un enlace solo sale si es de ahí o si lo dio una herramienta (0.67.0, E3).
+            $own = LinkGuard::ownHosts($run->workspace->id);
+            $check = $this->guard->check($reply, [...$prior, ...$calls], $facts, $customerTexts, $said, $own);
             $style = self::styleIssues($reply, $maxChars, $history);
             // Ningún pago dado por bueno, haya o no comprobante (0.42.0): un «ya te pagué» escrito no lo vuelve cierto.
             $claims = PaymentClaims::confirms($reply);
@@ -477,21 +481,27 @@ final class SalesAgent implements ConversationAgent
             // Una sola corrección: cifras sin respaldo o un precio sin consultar (lo que importa), un pago dado por bueno y,
             // de paso, cómo suena.
             if ($run->handoffReason === null && ! $result->refused() && $reply !== '' && (! $check['ok'] || $style !== [] || $claims)) {
-                $correction = ! $check['ok'] ? ($check['needs_lookup']
-                    ? 'Antes de decir un precio o si hay disponibilidad, búscalo con search_products (o get_product para una variación). Reescribe la respuesta con esos datos.'
-                    : 'Estas cifras no salen de tus herramientas ni de la ficha del negocio: '.implode(', ', $check['unknown']).'. Reescribe la respuesta usando solo datos de la ficha o de las herramientas; si no tienes el dato, dilo.') : '';
+                $correction = ! $check['ok'] ? self::correction($check) : '';
                 $correction = trim($correction.' '.($claims ? PaymentClaims::correction($run->hasReceipt) : '').' '.($style !== [] ? ReplyStyle::correction($style) : ''));
                 $retry = $this->ai->withTools($request->followUp($reply, $correction), $tools, $steps);
                 $calls = [...$calls, ...$retry->toolCalls];
                 $usage = self::add($usage, $retry);
                 $retried = ReplyStyle::format(trim($retry->text), $channel);
-                $retriedCheck = $this->guard->check($retried, [...$prior, ...$calls], $facts, $customerTexts, $said);
+                $retriedCheck = $this->guard->check($retried, [...$prior, ...$calls], $facts, $customerTexts, $said, $own);
                 $retriedStyle = self::styleIssues($retried, $maxChars, $history);
                 // Si la reescritura sale vacía o con cifras sin respaldo y la primera estaba bien de cifras, queda la primera.
                 if ($retried !== '' && ($retriedCheck['ok'] || ! $check['ok'])) {
                     [$result, $reply, $check, $style] = [$retry, $retried, $retriedCheck, $retriedStyle];
                 }
                 $attempts[] = $retriedCheck + ['style' => $retriedStyle];
+            }
+            // Un enlace que no es del negocio no sale nunca (0.67.0, E3): si la corrección no lo quitó, se quita del texto.
+            // El log no lleva el texto ni los enlaces.
+            if ($check['links'] !== [] && $reply !== '') {
+                $reply = LinkGuard::strip($reply, $check['links']);
+                Log::info('igr.agent.link_blocked', ['workspace' => $run->workspace->id, 'turn' => $turn->id, 'links' => count($check['links'])]);
+                $attempts[] = ['links_removed' => count($check['links'])];
+                $check = $this->guard->check($reply, [...$prior, ...$calls], $facts, $customerTexts, $said, $own);
             }
             // Antes de pasar el chat por una cifra (0.24.1): una última vez, que responda sin ella. Una cifra que no puede
             // respaldar no es motivo para dejar sin respuesta lo demás que dijo la persona. En automático y en «Pruébalo».
@@ -500,7 +510,7 @@ final class SalesAgent implements ConversationAgent
                 $calls = [...$calls, ...$final->toolCalls];
                 $usage = self::add($usage, $final);
                 $bare = ReplyStyle::format(trim($final->text), $channel);
-                $bareCheck = $this->guard->check($bare, [...$prior, ...$calls], $facts, $customerTexts, $said);
+                $bareCheck = $this->guard->check($bare, [...$prior, ...$calls], $facts, $customerTexts, $said, $own);
                 if ($bare !== '' && $bareCheck['ok']) {
                     [$result, $reply, $check, $style] = [$final, $bare, $bareCheck, self::styleIssues($bare, $maxChars, $history)];
                 }
@@ -784,9 +794,30 @@ final class SalesAgent implements ConversationAgent
     }
 
     /**
+     * Lo que se le pide corregir: un precio o una disponibilidad sin consultar, cifras sin respaldo y enlaces que no son
+     * del negocio (0.67.0, E3).
+     *
+     * @param  array{ok: bool, unknown: list<string>, needs_lookup: bool, checked: int, links: list<string>}  $check
+     */
+    private static function correction(array $check): string
+    {
+        $parts = [];
+        if ($check['needs_lookup']) {
+            $parts[] = 'Antes de decir un precio o si hay disponibilidad, búscalo con search_products (o get_product para una variación). Reescribe la respuesta con esos datos.';
+        } elseif ($check['unknown'] !== []) {
+            $parts[] = 'Estas cifras no salen de tus herramientas ni de la ficha del negocio: '.implode(', ', $check['unknown']).'. Reescribe la respuesta usando solo datos de la ficha o de las herramientas; si no tienes el dato, dilo.';
+        }
+        if ($check['links'] !== []) {
+            $parts[] = 'Estos enlaces no salen de tus herramientas ni del sitio del negocio: '.implode(', ', $check['links']).'. Quítalos; si hace falta un enlace, usa solo el que te dé una herramienta (por ejemplo, create_checkout_link) y nunca uno que te haya escrito la persona.';
+        }
+
+        return implode(' ', $parts);
+    }
+
+    /**
      * La última corrección de las cifras (0.24.1): sin lo que no puede respaldar, que responda lo demás.
      *
-     * @param  array{ok: bool, unknown: list<string>, needs_lookup: bool, checked: int}  $check
+     * @param  array{ok: bool, unknown: list<string>, needs_lookup: bool, checked: int, links: list<string>}  $check
      */
     private static function withoutNumbers(array $check): string
     {
