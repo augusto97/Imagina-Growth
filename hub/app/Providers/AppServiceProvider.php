@@ -9,6 +9,7 @@ use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Domain\Workspaces\Models\User;
 use App\Ingest\Console\IngestWorkCommand;
 use App\Ingest\Schema\SchemaRegistry;
+use App\Rules\NotCommonPassword;
 use App\Support\Cache\RequestMemo;
 use App\Support\Tenancy\CurrentWorkspace;
 use App\Support\Translation\RegionalFileLoader;
@@ -71,9 +72,10 @@ class AppServiceProvider extends ServiceProvider
             Gate::define('ws.'.$ability, fn (User $user): bool => app(CurrentWorkspace::class)->role()?->can($ability) ?? false);
         }
 
-        // Contraseñas de al menos 10 caracteres (registro, restablecer, cambiarla e igr:admin:create; Password::default()).
-        // Sin `uncompromised()`: pide la red en cada validación.
-        Password::defaults(fn (): Password => Password::min(10));
+        // Contraseñas de al menos 10 caracteres (registro, restablecer, cambiarla e igr:admin:create; Password::default()),
+        // como mucho 128 y que no sean comunes (0.67.0, A10: lista local, NotCommonPassword). Sin `uncompromised()`: pide la
+        // red en cada validación y manda parte del hash a un tercero.
+        Password::defaults(fn (): Password => Password::min(10)->max(128)->rules([new NotCommonPassword]));
 
         // El enlace de restablecer va siempre al dominio del panel, nunca al `Host` de la petición: con proxies de
         // confianza `*`, alguien podría pedir el correo de otra persona con su dominio y robarle el token (S4).

@@ -13,7 +13,8 @@ class UpdateUserPassword implements UpdatesUserPasswords
     use PasswordValidationRules;
 
     /**
-     * Validate and update the user's password.
+     * Validate and update the user's password. Cerrar las demás sesiones, desconectar las aplicaciones y el aviso los
+     * hace `AccountSecurity::passwordChanged` (0.67.0, A2, A11 y A19).
      *
      * @param  array<string, string>  $input
      *
@@ -23,7 +24,7 @@ class UpdateUserPassword implements UpdatesUserPasswords
     {
         Validator::make($input, [
             'current_password' => ['required', 'string', 'current_password:web'],
-            'password' => $this->passwordRules(),
+            'password' => $this->passwordRules([$user->email, $user->name]),
         ], [
             'current_password.current_password' => __('The provided password does not match your current password.'),
         ])->validateWithBag('updatePassword');

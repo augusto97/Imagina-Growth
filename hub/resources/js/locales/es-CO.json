@@ -92,7 +92,9 @@
         "confirmPasswordTitle": "Confirma tu contraseña",
         "confirmPasswordDescription": "Por seguridad, confirma tu contraseña antes de cambiar la verificación en dos pasos.",
         "wrongPassword": "La contraseña no es correcta.",
-        "inviteOnly": "Las cuentas se crean por invitación. Si trabajas con un negocio que usa Imagina Growth, pide que te inviten."
+        "inviteOnly": "Las cuentas se crean por invitación. Si trabajas con un negocio que usa Imagina Growth, pide que te inviten.",
+        "remember": "Mantener la sesión iniciada en este equipo",
+        "rememberHelp": "Durante 30 días. No lo marques si otras personas usan este equipo."
     },
     "security": {
         "title": "Verificación en dos pasos",
@@ -137,10 +139,12 @@
             "confirmOneBody": "La sesión de {{device}} se cierra en su siguiente clic y tendrá que volver a iniciar sesión.",
             "confirmOthersTitle_one": "¿Cerrar la otra sesión?",
             "confirmOthersTitle_other": "¿Cerrar las otras {{count}} sesiones?",
-            "confirmOthersBody": "Solo queda abierta la de este equipo. En los demás tendrás que volver a iniciar sesión.",
+            "confirmOthersBody": "Solo queda abierta la de este equipo. En los demás tendrás que volver a iniciar sesión, y las aplicaciones conectadas a tu cuenta se desconectan.",
             "closedOne": "Sesión cerrada",
             "closedOthers_one": "Cerramos la otra sesión",
             "closedOthers_other": "Cerramos {{count}} sesiones",
+            "appsDisconnected_one": "También desconectamos una aplicación conectada a tu cuenta",
+            "appsDisconnected_other": "También desconectamos {{count}} aplicaciones conectadas a tu cuenta",
             "hint": "Para salir de este equipo usa «Cerrar sesión» en tu menú."
         },
         "pageTitle": "Seguridad de tu cuenta"

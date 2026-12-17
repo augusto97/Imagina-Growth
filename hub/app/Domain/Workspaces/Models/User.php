@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Workspaces\Models;
 
+use App\Domain\Workspaces\Notifications\ResetPasswordNotification;
 use App\Support\Ids\HasPrefixedUlid;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\UseFactory;
@@ -59,6 +60,12 @@ class User extends Authenticatable
     public function accounts(): BelongsToMany
     {
         return $this->belongsToMany(Account::class)->withPivot('role')->withTimestamps();
+    }
+
+    /** El enlace de «Olvidé mi contraseña» sale por la cola (0.67.0, A5): el tiempo de la respuesta no dice si la cuenta existe. */
+    public function sendPasswordResetNotification(#[\SensitiveParameter] $token): void
+    {
+        $this->notify(new ResetPasswordNotification($token));
     }
 
     public function hasTwoFactorEnabled(): bool

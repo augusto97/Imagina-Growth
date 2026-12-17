@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Domain\Api\Support;
 
+use App\Domain\Api\Actions\IssueApiToken;
 use App\Domain\Api\Models\ApiClient;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Domain\Workspaces\Support\TwoFactorRequirement;
 use App\Http\Middleware\ResolveWorkspace;
 use GuzzleHttp\Psr7\ServerRequest;
 use Illuminate\Support\Facades\DB;
@@ -53,10 +55,15 @@ final class McpOAuthTokens
         if ($client === null || $workspace === null || $user === null) {
             return ['error' => [401, 'token_revoked', __('Esta conexión fue desconectada. Vuelve a conectar Claude.')]];
         }
-        // La conexión es de una persona: si ya no es parte del negocio, deja de servir.
-        [$role] = ResolveWorkspace::membership($user, $workspace);
-        if ($role === null) {
+        // La conexión es de una persona: si ya no es parte del negocio, deja de servir. Tampoco sirve por una entrada de
+        // soporte de la plataforma (0.67.0, D6): esa entrada vence y una conexión no debe durar más que ella.
+        [$role, , $via] = ResolveWorkspace::membership($user, $workspace);
+        if ($role === null || $via === 'platform') {
             return ['error' => [401, 'token_revoked', __('Ya no eres parte de este negocio. Vuelve a conectar Claude.')]];
+        }
+        // 0.67.0 (D7.4): la misma regla de la 2FA que en el panel; si el negocio la exige y la persona no la tiene, no entra.
+        if (TwoFactorRequirement::missing($user, $role)) {
+            return ['error' => [403, 'two_factor_required', __('Activa la verificación en dos pasos en tu cuenta para usar Claude con este negocio.')]];
         }
         $allowed = McpOAuthScopes::forRole($role);
         if ($allowed === []) {
@@ -78,6 +85,28 @@ final class McpOAuthTokens
         return ApiClient::withoutWorkspaceScope()
             ->where('oauth_client_id', $oauthClientId)->where('user_id', $userId)->whereNull('revoked_at')
             ->latest('created_at')->first();
+    }
+
+    /**
+     * Desconecta todas las aplicaciones que una persona conectó con OAuth (0.67.0, auditoría de seguridad A19): al
+     * restablecer o cambiar la contraseña y al cerrar las demás sesiones, un Claude que conectó quien robó la cuenta deja
+     * de servir. Cada conexión queda revocada en su negocio (como «Desconectar» en API e integraciones) y, además, cualquier
+     * token, token de renovación o código de esa persona. Devuelve cuántas conexiones cerró. Los tokens `igr_…` de un
+     * negocio no son de una persona y siguen (son las integraciones de la tienda).
+     */
+    public static function revokeAllFor(User $user): int
+    {
+        $issue = app(IssueApiToken::class);
+        $bindings = ApiClient::withoutWorkspaceScope()->where('user_id', $user->id)->whereNotNull('oauth_client_id')->whereNull('revoked_at')->get();
+        foreach ($bindings as $binding) {
+            $issue->revoke($binding);
+        }
+        $ids = DB::table('oauth_access_tokens')->where('user_id', $user->id)->where('revoked', false)->pluck('id');
+        DB::table('oauth_access_tokens')->whereIn('id', $ids)->update(['revoked' => true]);
+        DB::table('oauth_refresh_tokens')->whereIn('access_token_id', $ids)->update(['revoked' => true]);
+        DB::table('oauth_auth_codes')->where('user_id', $user->id)->update(['revoked' => true]);
+
+        return $bindings->count();
     }
 
     /** Revoca los tokens, los de renovación y los códigos de una persona con un cliente OAuth. */

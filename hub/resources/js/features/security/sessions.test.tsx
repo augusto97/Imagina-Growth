@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import type { TFunction } from 'i18next';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { api } from '@/lib/api';
+import { useToasts } from '@/stores/toast';
 import { SessionsCard } from './SessionsCard';
 import { deviceName, othersOf, sessionsKey, sortSessions, type UserSessionRow } from './sessions';
 
@@ -99,5 +100,16 @@ describe('tarjeta de sesiones abiertas', () => {
         await userEvent.click(inDialog('Cerrar las demás sesiones'));
 
         await waitFor(() => expect(post).toHaveBeenCalledWith('/api/me/sessions/close-others'));
+    });
+
+    it('dice cuántas aplicaciones conectadas también se desconectaron (0.67.0, A19)', async () => {
+        vi.spyOn(api, 'post').mockResolvedValue({ closed: 1, apps: 2 });
+        vi.spyOn(api, 'get').mockResolvedValue({ sessions: [] });
+        renderCard([row({ id: 'uss_me', current: true }), row({ id: 'uss_a' }), row({ id: 'uss_b', os: 'iOS', browser: 'Safari' })]);
+
+        await userEvent.click(screen.getByRole('button', { name: 'Cerrar las demás sesiones' }));
+        await userEvent.click(inDialog('Cerrar las demás sesiones'));
+
+        await waitFor(() => expect(useToasts.getState().toasts.map((x) => x.title)).toContain('También desconectamos 2 aplicaciones conectadas a tu cuenta'));
     });
 });

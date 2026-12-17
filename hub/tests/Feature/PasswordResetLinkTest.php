@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Workspaces\Models\User;
+use App\Domain\Workspaces\Notifications\ResetPasswordNotification;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Support\Facades\Notification;
 
@@ -11,7 +12,7 @@ it('envía el enlace de restablecimiento hacia la pantalla de la SPA', function 
 
     $this->postJson('/auth/forgot-password', ['email' => 'ana@tienda.co'])->assertOk();
 
-    Notification::assertSentTo($user, ResetPassword::class, function (ResetPassword $notification) use ($user) {
+    Notification::assertSentTo($user, ResetPasswordNotification::class, function (ResetPassword $notification) use ($user) {
         $url = $notification->toMail($user)->actionUrl;
 
         return str_contains($url, '/restablecer/'.$notification->token) && str_contains($url, 'email=ana%40tienda.co');

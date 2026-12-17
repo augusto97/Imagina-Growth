@@ -1,6 +1,8 @@
 <?php
 
+use App\Http\Middleware\TrackUserSession;
 use Illuminate\Support\Str;
+use Laravel\Sanctum\Http\Middleware\AuthenticateSession;
 
 $smallProfile = env('IGR_WORKERS_PROFILE') === 'small';
 
@@ -85,7 +87,8 @@ return [
     |
     */
 
-    'middleware' => ['web'],
+    // 0.67.0 (A2): una sesión cerrada desde «Seguridad» o por un cambio de contraseña tampoco entra a Horizon.
+    'middleware' => ['web', TrackUserSession::class, AuthenticateSession::class],
 
     /*
     |--------------------------------------------------------------------------

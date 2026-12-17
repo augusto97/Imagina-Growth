@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Spa;
 
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\UserSession;
+use App\Domain\Workspaces\Support\AccountSecurity;
 use App\Domain\Workspaces\Support\UserSessions;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -14,11 +15,12 @@ use Illuminate\Http\Request;
  * Sesiones activas de la persona (0.34.0, revisión de módulos A14, modulos.md M01), en Seguridad: cuáles tiene
  * abiertas (`GET me/sessions`), cerrar una (`DELETE me/sessions/{id}`) o todas las demás
  * (`POST me/sessions/close-others`). Son de la persona: una sesión de otra persona responde 404 y la de este equipo no
- * se cierra aquí (422, para eso está «Cerrar sesión»).
+ * se cierra aquí (422, para eso está «Cerrar sesión»). Desde la 0.67.0 (A2, A19) cerrar las demás también desconecta las
+ * aplicaciones conectadas con OAuth (`apps`) y este equipo conserva su «Mantener la sesión iniciada».
  */
 final class SessionController
 {
-    public function __construct(private readonly UserSessions $sessions) {}
+    public function __construct(private readonly UserSessions $sessions, private readonly AccountSecurity $security) {}
 
     public function index(Request $request): JsonResponse
     {
@@ -41,6 +43,7 @@ final class SessionController
             return response()->json(['error' => 'current_session', 'message' => __('Esta es la sesión de este equipo: usa «Cerrar sesión».')], 422);
         }
         $this->sessions->close($user, $row);
+        $this->security->keepThisDevice($user, $request);
 
         return response()->json(['closed' => 1]);
     }
@@ -49,7 +52,7 @@ final class SessionController
     {
         $user = self::user($request);
 
-        return response()->json(['closed' => $this->sessions->closeOthers($user, UserSessions::currentId($request))]);
+        return response()->json($this->security->closeOtherSessions($user, $request));
     }
 
     /** @return array<string, mixed> */

@@ -26,15 +26,16 @@ export function LoginPage() {
     const schema = z.object({
         email: z.string().trim().pipe(z.email(t('validation.email'))),
         password: z.string().min(1, t('validation.required')),
+        remember: z.boolean(),
     });
     type Values = z.infer<typeof schema>;
-    const form = useForm<Values>({ resolver: zodResolver(schema), defaultValues: { email: params.get('email') ?? '', password: '' } });
+    const form = useForm<Values>({ resolver: zodResolver(schema), defaultValues: { email: params.get('email') ?? '', password: '', remember: false } });
 
     const onSubmit = form.handleSubmit(async (values) => {
         setFormError(null);
         try {
             await ensureCsrf(true);
-            const res = await api.post<{ two_factor?: boolean }>('/auth/login', { email: values.email, password: values.password, remember: true });
+            const res = await api.post<{ two_factor?: boolean }>('/auth/login', { email: values.email, password: values.password, remember: values.remember });
             if (res.two_factor === true) {
                 await navigate(`/verificacion?next=${encodeURIComponent(next)}`);
                 return;
@@ -85,6 +86,14 @@ export function LoginPage() {
                     <Input id="password" type="password" autoComplete="current-password" aria-invalid={form.formState.errors.password ? true : undefined} {...form.register('password')} />
                     <FieldError message={form.formState.errors.password?.message} />
                 </div>
+                {/* 0.67.0 (A2): la sesión larga es una decisión de la persona, no algo que pasa siempre. */}
+                <label className="igr:flex igr:items-start igr:gap-2 igr:text-[13px]">
+                    <input type="checkbox" className="igr:mt-0.5" {...form.register('remember')} />
+                    <span>
+                        {t('auth.remember')}
+                        <span className="igr:block igr:text-xs igr:text-muted-foreground">{t('auth.rememberHelp')}</span>
+                    </span>
+                </label>
                 {formError ? (
                     <p role="alert" className="igr:rounded-md igr:bg-destructive/10 igr:px-3 igr:py-2 igr:text-[13px] igr:text-destructive">
                         {formError}
