@@ -70,3 +70,13 @@ export function withBodyWidth(mjml: string, width: string): string {
     if (!body || /\swidth\s*=/i.test(body[1] ?? '')) return mjml;
     return `${mjml.slice(0, body.index)}<mj-body width="${width}"${body[1] ?? ''}>${mjml.slice(body.index + body[0].length)}`;
 }
+
+/**
+ * Con qué abre el lienzo (0.67.0, seguridad E1): siempre con el MJML que se envía y, sin él, con el correo en blanco.
+ * Nunca con el proyecto guardado de GrapesJS (`editor_state`): ese proyecto ponía sus atributos y su contenido tal cual
+ * dentro del lienzo, que es del mismo origen que el panel, y así un `onerror` o un `iframe srcdoc` corría con la sesión
+ * de quien abría la plantilla.
+ */
+export function canvasStart(mjml: string | null | undefined, blank: string): string {
+    return mjml && mjml.trim() !== '' ? mjml : blank;
+}

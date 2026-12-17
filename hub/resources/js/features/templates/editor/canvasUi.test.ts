@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EDITOR_TABS, EMAIL_DEVICES, deviceCommand, deviceFromName, droppedRecently, tabOnSelect, withBodyWidth, withHead } from './canvasUi';
+import { EDITOR_TABS, EMAIL_DEVICES, canvasStart, deviceCommand, deviceFromName, droppedRecently, tabOnSelect, withBodyWidth, withHead } from './canvasUi';
 import { STYLE_LABELS, TRAIT_LABELS, withEditorSpanish } from './grapesEs';
 
 describe('tamaños del lienzo del correo', () => {
@@ -105,5 +105,16 @@ describe('el editor en español', () => {
             expect(label.trim()).not.toBe('');
             expect(label).not.toMatch(/\b(Top|Left|Right|Bottom|Width|Style|size|url|align)\b/);
         }
+    });
+});
+
+describe('con qué abre el lienzo (0.67.0, E1)', () => {
+    it('abre con el MJML guardado y, sin MJML, con el correo en blanco; nunca con el proyecto guardado', () => {
+        expect(canvasStart('<mjml><mj-body></mj-body></mjml>', 'BLANCO')).toBe('<mjml><mj-body></mj-body></mjml>');
+        expect(canvasStart('', 'BLANCO')).toBe('BLANCO');
+        expect(canvasStart('   ', 'BLANCO')).toBe('BLANCO');
+        expect(canvasStart(null, 'BLANCO')).toBe('BLANCO');
+        // La firma no recibe el proyecto: un `editor_state` con `iframe srcdoc` u `onerror` no tiene por dónde entrar.
+        expect(canvasStart.length).toBe(2);
     });
 });

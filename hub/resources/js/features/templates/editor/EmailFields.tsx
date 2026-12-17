@@ -184,7 +184,6 @@ export function EmailEditor({
                     <EmailCanvas
                         ref={canvas}
                         mjml={draft.body_mjml}
-                        state={draft.editor_state}
                         readOnly={!canEdit}
                         business={business}
                         brand={workspace.brand_kit?.color ?? workspace.branding?.primary_color ?? null}
