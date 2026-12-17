@@ -25,9 +25,37 @@ export function applyServerErrors<T extends FieldValues>(error: unknown, setErro
     return fallback;
 }
 
-/** Solo rutas internas como destino de ?next= (evita redirecciones abiertas). */
+/** Una base inventada para leer `next` como lo leería el navegador (cualquier otro origen es una redirección abierta). */
+const NEXT_BASE = 'https://igr.invalid';
+
+/**
+ * Solo rutas internas como destino de ?next= (evita redirecciones abiertas). El navegador lee `/\\evil.com` (y con
+ * tabulaciones o saltos de línea en medio) como `//evil.com`, otro sitio: se rechazan las barras invertidas, los
+ * caracteres de control y una ruta que, decodificada, empiece por dos barras (0.67.0, seguridad E8).
+ */
 export function safeNext(next: string | null | undefined, fallback = '/'): string {
     if (!next || !next.startsWith('/') || next.startsWith('//')) {
+        return fallback;
+    }
+    // eslint-disable-next-line no-control-regex
+    if (/[\\\u0000-\u001f\u007f]/.test(next)) {
+        return fallback;
+    }
+    const path = next.split(/[?#]/, 1)[0] ?? '';
+    let decoded: string;
+    try {
+        decoded = decodeURIComponent(path);
+    } catch {
+        return fallback;
+    }
+    if (decoded.startsWith('//') || decoded.includes('\\')) {
+        return fallback;
+    }
+    try {
+        if (new URL(next, NEXT_BASE).origin !== NEXT_BASE) {
+            return fallback;
+        }
+    } catch {
         return fallback;
     }
     return next;
