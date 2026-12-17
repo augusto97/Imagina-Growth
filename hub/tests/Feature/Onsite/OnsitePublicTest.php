@@ -403,7 +403,11 @@ it('el doble opt-in deja el correo pendiente, envía la confirmación y la pági
     expect($url)->toContain("/p/{$this->key}/confirmar/");
     $path = parse_url($url, PHP_URL_PATH);
 
-    $page = $this->get($path)->assertOk()->assertSee('Confirmaste tu suscripción');
+    // 0.67.0 (B11): abrir el enlace no cambia nada (los escáneres de los correos lo abren solos); el botón confirma.
+    $ask = $this->get($path)->assertOk()->assertSee('Confirmar mi suscripción')->assertSee('method="post"', false);
+    expect($ask->headers->get('Cache-Control'))->toContain('no-store')
+        ->and(DB::table('contact_consents')->where('contact_id', $contact->id)->value('status'))->toBe('pending_double_optin');
+    $page = $this->post($path)->assertOk()->assertSee('Confirmaste tu suscripción');
     expect($page->headers->get('Cache-Control'))->toContain('no-store');
     $consent = DB::table('contact_consents')->where('contact_id', $contact->id)->first();
     expect($consent->status)->toBe('granted')->and($consent->source)->toBe("widget:{$w}")->and($consent->legal_text_version)->toBe('v1');
@@ -411,6 +415,7 @@ it('el doble opt-in deja el correo pendiente, envía la confirmación y la pági
     expect(json_decode($event->evidence, true))->toMatchArray(['double_opt_in' => true, 'widget_id' => $w]);
 
     $this->get($path)->assertOk()->assertSee('ya estaba confirmada');
+    $this->post($path)->assertOk()->assertSee('ya estaba confirmada');
     $this->get("/p/{$this->key}/confirmar/abc.".str_repeat('0', 32))->assertNotFound()->assertSee('Este enlace ya no funciona');
 });
 

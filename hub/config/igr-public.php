@@ -63,6 +63,8 @@ return [
         'seller_alerts_per_hour' => (int) env('IGR_FORMS_SELLER_ALERTS_PER_HOUR', 20),
         // Página de captura: envíos válidos de una misma red por página y hora (el tope de la página es de igr-capture).
         'landing_per_network_per_hour' => 60,
+        // Confirmación del doble opt-in (GET y POST) por red y minuto (B22).
+        'confirm_per_network_per_minute' => 30,
         // Un formulario de una página del hub enviado antes de esto (segundos) es de un robot.
         'min_seconds' => 2,
     ],

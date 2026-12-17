@@ -13,6 +13,7 @@ use App\Domain\Onsite\Support\OptInToken;
 use App\Domain\Onsite\Support\PublicSite;
 use App\Domain\Onsite\Support\PublicWidgetConfig;
 use App\Support\Ids\PrefixedId;
+use App\Support\Net\PublicLimit;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -78,25 +79,37 @@ final class OnsitePublicController
         return response()->json($payload, $status)->withHeaders($cors);
     }
 
-    /** GET /p/{publicKey}/confirmar/{token}: doble opt-in por correo. */
+    /**
+     * GET y POST /p/{publicKey}/confirmar/{token}: doble opt-in por correo. El GET solo muestra el botón «Confirmar mi
+     * suscripción» (los escáneres de enlaces de los correos abren los enlaces solos); el consentimiento cambia con el POST
+     * del botón (0.67.0, B11). Los dos con tope por red (B22).
+     */
     public function confirm(Request $request, string $publicKey, string $token, ConfirmDoubleOptIn $confirm): Response
     {
         $headers = ['Cache-Control' => 'no-store, private', 'X-Robots-Tag' => 'noindex'];
+        $wait = PublicLimit::attempt([[PublicLimit::network('doi-confirm', $request), (int) config('igr-public.forms.confirm_per_network_per_minute', 30), 60]]);
+        if ($wait !== null) {
+            return response()->view('onsite.confirm', ['state' => 'busy', 'brand' => '', 'shop' => null], 429)
+                ->withHeaders($headers + ['Retry-After' => (string) $wait]);
+        }
         [$site, $workspace] = $this->sites->resolve($publicKey) ?? [null, null];
         $data = OptInToken::parse($token);
         if ($site === null || $workspace === null || $data === null || $data['w'] !== $workspace->id) {
             return response()->view('onsite.confirm', ['state' => ConfirmDoubleOptIn::INVALID, 'brand' => $workspace->name ?? '', 'shop' => null], 404)->withHeaders($headers);
         }
-        $state = $this->current->run($workspace, fn () => $confirm->handle($workspace, $data['c'], array_filter([
-            'widget_id' => OnsiteWidget::ID_PREFIX.'_'.$data['g'],
-            'ip_hash' => RecordConsent::evidenceHash($request->ip()),
-            'ua_hash' => RecordConsent::evidenceHash($request->userAgent()),
-        ])));
+        $state = $this->current->run($workspace, fn () => $request->isMethod('POST')
+            ? $confirm->handle($workspace, $data['c'], array_filter([
+                'widget_id' => OnsiteWidget::ID_PREFIX.'_'.$data['g'],
+                'ip_hash' => RecordConsent::evidenceHash($request->ip()),
+                'ua_hash' => RecordConsent::evidenceHash($request->userAgent()),
+            ]))
+            : $confirm->state($data['c']));
 
         return response()->view('onsite.confirm', [
             'state' => $state,
             'brand' => (string) ($workspace->getAttribute('legal_name') ?: $workspace->name),
             'shop' => $site->getAttribute('url'),
+            'action' => '/'.ltrim($request->path(), '/'),
         ], $state === ConfirmDoubleOptIn::INVALID ? 404 : 200)->withHeaders($headers);
     }
 }
