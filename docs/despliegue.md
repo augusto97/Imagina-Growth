@@ -181,6 +181,10 @@ install.sh                  el instalador
   `growth-update`, que llama a `http://127.0.0.1:<puerto>`) o con `IGR_HEALTH_TOKEN` en `X-IGR-Health-Token` o
   `Authorization: Bearer` (un monitor externo que quiera el detalle). Los monitores de Better Stack solo miran el
   código de respuesta y siguen igual.
+- **En público, con tope y respuesta reutilizada** (0.67.0, F15): la respuesta pública se reutiliza 5 s
+  (`IGR_HEALTH_PUBLIC_CACHE_SECONDS`) y cada IP tiene 60 consultas por minuto entre las dos rutas
+  (`IGR_HEALTH_PUBLIC_PER_MINUTE`; luego `429` con `Retry-After`). Desde la máquina o con el token no hay tope y se mide
+  en el momento.
 - El health-check del actualizador exige `status = ok` **y** `version` igual a la versión instalada en
   `growth-app` (8080) y en cada `growth-ingest-api@N`, para no confundirse con un proceso viejo.
 

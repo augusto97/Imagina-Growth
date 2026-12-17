@@ -25,6 +25,25 @@ final class HealthReadyController
 {
     public function __invoke(Request $request, Ch $ch): JsonResponse
     {
+        if (! HealthAccess::detailed($request)) {
+            // En público, la misma respuesta unos segundos (0.67.0, F15); el actualizador siempre mide en el momento.
+            $ok = HealthAccess::publicOk('ready', fn (): bool => ! in_array(false, self::checks($ch), true));
+
+            return response()->json(['status' => $ok ? 'ok' : 'degraded'], $ok ? 200 : 503, ['Cache-Control' => 'no-store']);
+        }
+        $checks = self::checks($ch);
+        $ok = ! in_array(false, $checks, true);
+
+        return response()->json([
+            'status' => $ok ? 'ok' : 'degraded',
+            'version' => AppVersion::current(),
+            'checks' => $checks,
+        ], $ok ? 200 : 503, ['Cache-Control' => 'no-store']);
+    }
+
+    /** @return array<string, bool> */
+    private static function checks(Ch $ch): array
+    {
         $checks = [
             'mariadb' => self::check(fn () => DB::select('SELECT 1') !== []),
             'clickhouse' => self::check(fn () => $ch->ping()),
@@ -35,16 +54,8 @@ final class HealthReadyController
         if (config('session.driver') === 'redis') {
             $checks['redis_sessions'] = self::check(fn () => (bool) Redis::connection((string) (config('session.connection') ?: 'default'))->command('ping'));
         }
-        $ok = ! in_array(false, $checks, true);
-        if (! HealthAccess::detailed($request)) {
-            return response()->json(['status' => $ok ? 'ok' : 'degraded'], $ok ? 200 : 503, ['Cache-Control' => 'no-store']);
-        }
 
-        return response()->json([
-            'status' => $ok ? 'ok' : 'degraded',
-            'version' => AppVersion::current(),
-            'checks' => $checks,
-        ], $ok ? 200 : 503, ['Cache-Control' => 'no-store']);
+        return $checks;
     }
 
     private static function check(callable $probe): bool

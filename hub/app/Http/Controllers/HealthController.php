@@ -22,15 +22,14 @@ final class HealthController
 {
     public function __invoke(Request $request, Ch $ch, IngestStream $stream): JsonResponse
     {
-        $checks = [
-            'mariadb' => $this->check(fn () => DB::select('SELECT 1') !== []),
-            'clickhouse' => $this->check(fn () => $ch->ping()),
-            'redis' => $this->check(fn () => (bool) $stream->connection()->command('ping')),
-        ];
-        $ok = ! in_array(false, $checks, true);
         if (! HealthAccess::detailed($request)) {
+            // En público, la misma respuesta unos segundos (0.67.0, F15).
+            $ok = HealthAccess::publicOk('health', fn (): bool => ! in_array(false, $this->checks($ch, $stream), true));
+
             return response()->json(['status' => $ok ? 'ok' : 'degraded'], $ok ? 200 : 503, ['Cache-Control' => 'no-store']);
         }
+        $checks = $this->checks($ch, $stream);
+        $ok = ! in_array(false, $checks, true);
 
         $ingest = [];
         try {
@@ -57,6 +56,16 @@ final class HealthController
             'ingest' => $ingest,
             'time' => now()->toIso8601String(),
         ], $ok ? 200 : 503, ['Cache-Control' => 'no-store']);
+    }
+
+    /** @return array<string, bool> */
+    private function checks(Ch $ch, IngestStream $stream): array
+    {
+        return [
+            'mariadb' => $this->check(fn () => DB::select('SELECT 1') !== []),
+            'clickhouse' => $this->check(fn () => $ch->ping()),
+            'redis' => $this->check(fn () => (bool) $stream->connection()->command('ping')),
+        ];
     }
 
     private function check(callable $probe): bool

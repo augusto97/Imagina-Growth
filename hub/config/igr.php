@@ -198,6 +198,10 @@ return [
     // propia máquina (127.0.0.1, sin pasar por Caddy) o con este token en `X-IGR-Health-Token` o `Authorization: Bearer`.
     'health' => [
         'token' => env('IGR_HEALTH_TOKEN'),
+        // En público (sin el token ni desde la máquina): consultas por minuto por IP y segundos que se reutiliza la
+        // respuesta (0.67.0, F15/B20: cada consulta tocaba MariaDB, ClickHouse y Redis).
+        'public_per_minute' => (int) env('IGR_HEALTH_PUBLIC_PER_MINUTE', 60),
+        'public_cache_seconds' => (int) env('IGR_HEALTH_PUBLIC_CACHE_SECONDS', 5),
     ],
 
     // Dominios propios de las agencias (M22): el CNAME al que deben apuntar el panel, los enlaces y la página de reservas.

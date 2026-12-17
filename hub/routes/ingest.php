@@ -9,6 +9,7 @@ use App\Http\Controllers\HealthReadyController;
 use App\Http\Middleware\VerifySiteSignature;
 use App\Ingest\Http\BrowserIngestController;
 use App\Ingest\Http\ServerIngestController;
+use App\Providers\SecurityInfraServiceProvider;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -30,10 +31,10 @@ Route::middleware(VerifySiteSignature::class)->prefix('v1/s')->group(function ()
 // Interno: Caddy lo consulta antes de emitir TLS bajo demanda (infra/Caddyfile).
 Route::get('internal/caddy/ask', CaddyAskController::class);
 
-// Salud para Better Stack (hub/CLAUDE.md §16).
-Route::get('health', HealthController::class);
+// Salud para Better Stack (hub/CLAUDE.md §16). En público, con tope por IP (sin tope desde la máquina o con el token).
+Route::get('health', HealthController::class)->middleware('throttle:'.SecurityInfraServiceProvider::HEALTH_LIMITER);
 // Lista para atender, con la versión instalada: la usa el actualizador (docs/despliegue.md §4).
-Route::get('health/ready', HealthReadyController::class);
+Route::get('health/ready', HealthReadyController::class)->middleware('throttle:'.SecurityInfraServiceProvider::HEALTH_LIMITER);
 
 // Widgets públicos del sitio (api-connector.md §8).
 Route::get('p/{publicKey}/widgets.json', [PublicWidgetsController::class, 'widgets']);
