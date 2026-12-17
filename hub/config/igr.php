@@ -204,6 +204,15 @@ return [
     'custom_domains' => [
         // A dónde apuntan con CNAME los dominios propios de las agencias: por defecto, el dominio del panel.
         'cname_target' => env('IGR_CUSTOM_DOMAINS_CNAME', parse_url((string) env('APP_URL', ''), PHP_URL_HOST) ?: 'growth.imagina.cloud'),
+        // Dominios propios por cuenta (0.67.0, F25): cada uno verificado pide certificados a Let's Encrypt con la cuenta
+        // del servidor (300 pedidos cada 3 horas para todos).
+        'max_per_account' => (int) env('IGR_CUSTOM_DOMAINS_MAX_PER_ACCOUNT', 100),
+    ],
+
+    // «Ask» de Caddy antes de un certificado bajo demanda (0.67.0, F4, App\Support\Net\TlsAsk): cuántos «no» por minuto
+    // se recuerdan (un minuto cada uno). Más allá, se consulta la base sin guardar nada.
+    'tls_ask' => [
+        'miss_cache_per_minute' => (int) env('IGR_TLS_ASK_MISS_CACHE_PER_MINUTE', 600),
     ],
 
     // Imagina Base (0.64.0, modulos.md M19): la dirección de Base y el ritmo de la API. Base deja 300 peticiones por
