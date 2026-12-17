@@ -39,6 +39,14 @@ Plataforma → **Copias de seguridad** (superadmin con 2FA). Contrato: `docs/des
 5. «Hacer una copia ahora» corre la de MariaDB y después la de ClickHouse; la pantalla muestra el resultado de cada
    una, la última prueba de restauración y el próximo horario.
 
+**Que una intrusión no borre las copias (0.67.0, F12).** La llave del Storage Box vive en el servidor: quien tome root
+puede borrar lo que subió. En la consola de Hetzner, en el Storage Box:
+1. **Snapshots → Automatic snapshots:** encender, diario, conservar 14 a 30. Las instantáneas no se pueden borrar por
+   SSH/SFTP, solo desde la consola de Hetzner.
+2. **Sub-accounts:** usar una subcuenta solo para estas copias, limitada a su carpeta, con **SSH** y sin Samba,
+   WebDAV ni FTP; en el panel, el usuario `uXXXXXX-subY`.
+3. **Usage alert:** encender el aviso de uso (p. ej. al 80 %).
+
 Lo que queda en el servidor (todo de root): `/etc/growth/backup.conf` y `/etc/growth/backup-rclone.conf` (0600:
 remoto `growth-storagebox` sftp y `growth-backup` crypt, `GROWTH_BACKUP_REMOTE=growth-backup:growth`) y
 `/etc/growth/backup-ssh/` (0700: `id_ed25519` y `known_hosts`). La app nunca puede leerlos.
