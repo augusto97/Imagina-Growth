@@ -1,5 +1,145 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-17 — Versión 0.67.0: seguridad
+
+Versión solo de seguridad. La auditoría revisó siete áreas: inicio de sesión, lo público y los bots, los avisos de
+los proveedores, los permisos, la inyección y la IA, el servidor y el plugin. Cada arreglo tiene su prueba. Se
+instala con el botón de actualizar. Trae cuatro migraciones (correos de las cuentas que ya existen marcados como
+verificados, secreto rotable del webhook de entrada de los flujos, índice del dominio de seguimiento y secreto
+pendiente de los sitios) y el plugin 0.1.23. Detalle técnico en `hub/CLAUDE.md` §23.
+
+**Fuerza bruta e inicio de sesión**
+- Probar contraseñas o códigos a la fuerza ya no funciona. Cada cuenta y cada red tienen un tope:
+  - al entrar, en la verificación en dos pasos y en los códigos de recuperación (como mucho 30 códigos al día por
+    cuenta);
+  - al confirmar o cambiar la contraseña.
+- Quien prueba contraseñas ya no deja fuera al dueño: el navegador donde ya entraste sigue entrando.
+- «Olvidé mi contraseña», «Restablecer» y el registro ya no dicen si un correo tiene cuenta.
+- El registro pide el enlace de la invitación: nadie crea una cuenta con un correo ajeno.
+- Cambiar la contraseña o «Cerrar las demás sesiones» saca de verdad a los otros equipos y a las aplicaciones conectadas.
+- «Mantener la sesión iniciada» es una casilla y dura 30 días. Ver o cambiar la verificación en dos pasos vuelve a
+  pedir la contraseña a los 15 minutos.
+- Se rechazan las contraseñas comunes y las que usan tu correo o tu nombre.
+- Llega un correo cuando entran desde un equipo nuevo, cambian la contraseña, el correo o la verificación en dos
+  pasos, o fallan muchas veces seguidas.
+- El equipo de la plataforma siempre necesita la verificación en dos pasos y entra a los negocios de los clientes
+  solo con «Soporte». Desde «Soporte» no se crean tokens, conexiones, invitaciones ni cambios de rol.
+- La API pública y Claude frenan a quien prueba tokens al azar sin frenar a los clientes conectados.
+
+**Bots y ataques a lo público**
+- Escribir el correo o el WhatsApp de otra persona en un formulario, el chat o el checkout ya no se apropia de su
+  perfil.
+- El chat de la web sin el token de la persona abre una conversación nueva, no la de otra.
+- Un robot ya no gasta la IA del chat: hay topes por red, por conversación y por sitio, y un tope diario de respuestas
+  con IA por sitio.
+- Los formularios ya no regalan cupones en bucle y la agenda ya no se llena con citas falsas (señales de persona y
+  topes por persona y por red).
+- El doble opt-in se confirma con un botón: el escáner de un correo que abre el enlace ya no suscribe a nadie.
+- Inundar el seguimiento del navegador ya no atrasa los pedidos: los eventos del navegador van en su propia fila.
+- Las fotos «bomba» en las reseñas se rechazan antes de abrirlas (25 MP cada una).
+- Los robots ya no suben la factura: un visitante del chat sin correo ni teléfono no cuenta como contacto activo.
+- Después de 20 leads en una hora, al vendedor le llega un solo resumen.
+
+**Avisos de los proveedores (webhooks) y cobros**
+- La firma se revisa antes que nada: la basura no tapa los avisos reales y los cuerpos gigantes se cortan en Caddy.
+- Un aviso de pago inventado ya no apaga la cuenta de cobros. Un pago por menos del valor del enlace queda pendiente.
+- Mercado Pago acepta (opcional) la clave secreta de sus webhooks.
+- La URL del webhook de entrada de un flujo y la de los SMS (Infobip y BulkGate) se pueden regenerar si se filtran.
+- Los rebotes y quejas repetidos ya no cuentan dos veces.
+- Un pedido de borrado de Meta no se puede repetir.
+
+**Permisos**
+- Un asesor ya no abre el perfil de una persona que no atiende al «Empezar un chat».
+- En una agencia, la facturación de la cuenta solo la ve su dueña.
+- Las personas de una automatización, el resumen de los cobros y el diagnóstico del sitio respetan el rol.
+- La cuenta del revisor de Meta solo ve su negocio de demostración (con prueba).
+
+**Inyección, IA, archivos y enlaces**
+- El panel solo corre su propio código (política de contenido con `script-src` y nonce). Se revisaron en el navegador
+  el inicio, la bandeja, las plantillas y el editor de correo, las conexiones, los widgets y su vista previa, el
+  agente y los ajustes: ningún bloqueo.
+- Una plantilla de correo ya no trae código que corra en el editor ni al pasarla a otro negocio.
+- El agente con IA y las respuestas a comentarios solo dan enlaces de tu negocio, de tu catálogo o de tus
+  herramientas.
+- Un enlace rastreado hacia un sitio desconocido muestra primero a dónde lleva (el clic se cuenta igual). Tus sitios,
+  WhatsApp, las redes y las pasarelas conocidas saltan directo.
+- Las descargas desde direcciones de clientes tienen tope de tamaño y no llegan a la red interna. Un Word con trampas
+  ya no tumba el servidor y un PDF se lee hasta 300 páginas.
+
+**Servidor y DDoS**
+- Las sesiones viven en su propio Redis y los contadores de intentos aparte: llenar la caché no da intentos nuevos.
+- Caddy corta las conexiones lentas, los cuerpos y las cabeceras gigantes. `/internal/*` y la API interna de Reverb no
+  responden desde Internet. `/health` tiene tope por IP.
+- El tiempo real tiene tope de conexiones, canales y mensajes. Cada cuenta tiene tope de 100 dominios propios.
+- Hay un tope de conexiones por IP para lo que no llega por Cloudflare, y el modo «solo Cloudflare» queda listo para
+  encender.
+- SSH: tope por IP, fail2ban y «solo con llave» con un comando. Los registros tienen techo para no llenar el disco.
+- La firma de las versiones va en un paso aparte de GitHub con su propio entorno.
+
+**Plugin 0.1.23**
+- Los robots que agregan al carrito ya no atrasan los pedidos.
+- El secreto nuevo viaja cifrado al cambiarlo, y un comando repetido no se ejecuta dos veces.
+- La tienda puede apagar comandos (`IGR_DISABLED_COMMANDS`) y un cupón compartido no pasa del 50 % (ajustable).
+- «Recupera tu carrito» de otra persona ya no borra el tuyo.
+- Desinstalar borra el secreto, los correos guardados, los roles y las tareas.
+
+**También**
+- Una petición sin sesión a la API responde 401 y no un error 500. Pasaba desde antes, no por esta versión.
+- La prueba del clic con «ref:» dejó de depender de la fecha.
+
+**Cambios que se notan**
+- Un cliente que vuelve desde un equipo nuevo se une a su perfil cuando compra o inicia sesión, no solo por escribir
+  su correo.
+- Los enlaces rastreados a sitios que no son tuyos muestran una página de aviso. Para que salten directo, agrégalos a
+  `IGR_LINKS_TRUSTED_HOSTS` (paso 9).
+
+**Pasos a mano**
+
+En la plataforma:
+1. Cada persona del equipo de la plataforma: Mi cuenta → Seguridad → activa la verificación en dos pasos. Sin ella no
+   abre el panel de la plataforma.
+2. Si alguien de la plataforma es miembro de un negocio de un cliente: sácalo en Equipo de ese negocio y que entre
+   con «Soporte».
+3. Actualiza el plugin a la 0.1.23 en cada tienda: Sitios → «Descargar plugin» → en WordPress, Plugins → Añadir nuevo
+   → Subir plugin → «Reemplazar la actual».
+
+En Cloudflare (dominio del panel):
+4. DNS: nube naranja (Proxied). SSL/TLS → Overview: Full (strict). Network → Pseudo IPv4: Off.
+5. Security → WAF → Rate limiting rules: `/auth/*` 20 por minuto por IP (bloquear 10 min) y `/app/*` 30 por minuto
+   por IP.
+6. En el servidor: `sudo /opt/growth/current/bin/growth-system cloudflare-only on`. Si dice «encendido», listo; si no,
+   dice qué falta y no cambia nada.
+
+En el servidor y Hetzner:
+7. `sudo apt install fail2ban nftables` y `sudo ufw limit 22/tcp`. Copia tu llave con `ssh-copy-id` y luego
+   `sudo /opt/growth/current/bin/growth-system harden-ssh` (prueba entrar desde otra terminal antes de cerrar).
+8. Hetzner → Firewalls: 22/tcp solo desde tus IP. Storage Box → Snapshots automáticos encendidos y una subcuenta
+   solo para las copias.
+
+Opcionales:
+9. Enlaces rastreados que deben saltar directo a un sitio ajeno: en el `.env` del hub, `IGR_LINKS_TRUSTED_HOSTS=` con
+   la lista completa (la de `config/igr-messaging.php` más los tuyos).
+10. Mercado Pago firmado: en Mercado Pago Developers → la aplicación → Webhooks, copia la «Clave secreta». Luego, en
+    Growth → Conexiones → Cobros → Mercado Pago → «Cambiar llaves», pégala y guarda.
+11. Plataforma → Ajustes → Registro y seguridad: «Negocios gratis que una persona crea sola» (2) e «Invitaciones por
+    día en cada negocio» (50).
+12. Una vez al mes, en una hora tranquila: `sudo apt update && sudo apt upgrade`. PHP, MariaDB, Redis y ClickHouse no
+    se actualizan solos.
+
+En GitHub (cuando puedas):
+13. Solo si firmas las versiones (secreto `GROWTH_RELEASE_SIGNING_KEY`): Settings → Environments → New environment
+    `release`, con las ramas `main` y `ccr-2bf1a9d4-0xdcjo`. Mueve ahí el secreto y bórralo de Secrets → Actions. Hasta
+    que lo hagas, todo funciona igual; el paso solo guarda mejor la llave.
+
+**Pendiente**
+- Captcha (Turnstile) en los formularios públicos: el panel ya admite el origen en `IGR_CSP_SCRIPT_HOSTS`.
+- Un panel de anomalías (picos de tráfico o de fallos por sitio).
+- Cambiar el correo con confirmación al correo nuevo y un enlace para deshacerlo.
+- Una alerta de Better Stack por muchos 429.
+- **[verificar] con cuentas reales:**
+  - la firma de los webhooks de Mercado Pago;
+  - el ID de la persona en el pedido de borrado de Meta.
+
 ## 2026-12-17 — Versión 0.66.0: LinkedIn
 
 Se instala con el botón de actualizar. Trae dos migraciones (`leads.origin` pasa de 16 a 24 caracteres y los IDs de
