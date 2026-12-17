@@ -3,6 +3,7 @@
 use App\Domain\Connections\Models\OAuthConnection;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\WaTemplate;
+use App\Domain\Platform\Legal\Support\MetaSignedRequest;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Http\Client\Request;
@@ -83,6 +84,31 @@ it('FINISH: canjea el código, revisa el token, suscribe la app, registra el nú
 
     // El state ya se usó: repetir la llamada no vuelve a canjear nada.
     $this->actingAs($this->owner)->postJson("{$this->api}/connections/meta_whatsapp/complete", $body)->assertUnprocessable()->assertJsonPath('reason', 'state');
+});
+
+it('la conexión de WhatsApp queda con el usuario del token y el borrado de datos de Meta la alcanza; el business_id solo si el token lo autorizó (C14)', function () {
+    config(['igr-connections.meta.app_secret' => 'meta-secret']);
+    // Un business_id que el token no autorizó (no está en business_management): no se guarda.
+    waSignupFakes($this, [waPhone('444444')], ['whatsapp_business_management' => ['333333'], 'whatsapp_business_messaging' => ['333333'], 'business_management' => ['999111']]);
+    $state = $this->actingAs($this->owner)->postJson("{$this->api}/connections/meta_whatsapp/start")->json('state');
+    $this->actingAs($this->owner)->postJson("{$this->api}/connections/meta_whatsapp/complete", [
+        'state' => $state, 'code' => 'AQB', 'event' => 'FINISH', 'waba_id' => '333333', 'phone_number_id' => '444444', 'business_id' => '123456789',
+    ])->assertCreated();
+    $connection = OAuthConnection::withoutWorkspaceScope()->where('provider', 'meta_whatsapp')->firstOrFail();
+    expect($connection->external_id)->toBe('777')->and($connection->asset('whatsapp')['business_id'])->toBeNull();
+
+    // El de la empresa que sí autorizó, se guarda.
+    $state = $this->actingAs($this->owner)->postJson("{$this->api}/connections/meta_whatsapp/start")->json('state');
+    $this->actingAs($this->owner)->postJson("{$this->api}/connections/meta_whatsapp/complete", [
+        'state' => $state, 'code' => 'AQB', 'event' => 'FINISH', 'waba_id' => '333333', 'phone_number_id' => '444444', 'business_id' => '999111',
+    ])->assertCreated();
+    $connection = OAuthConnection::withoutWorkspaceScope()->where('provider', 'meta_whatsapp')->firstOrFail();
+    expect($connection->external_id)->toBe('777')->and($connection->asset('whatsapp')['business_id'])->toBe('999111');
+
+    // Cuando esa persona pide a Meta borrar sus datos, la conexión de WhatsApp se revoca.
+    $this->post('/legal/meta/borrado', ['signed_request' => MetaSignedRequest::make('777', 'meta-secret')])->assertOk();
+    $fresh = OAuthConnection::withoutWorkspaceScope()->find($connection->id);
+    expect($fresh->status)->toBe(OAuthConnection::REVOKED)->and($fresh->secret('access_token'))->toBeNull();
 });
 
 it('coexistencia: el número sigue en la app de WhatsApp Business, no se registra y se piden los contactos y el historial', function () {

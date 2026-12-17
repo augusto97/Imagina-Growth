@@ -119,8 +119,25 @@ it('un pedido repetido en el mismo día devuelve el mismo código sin crear otro
 
     expect($again)->toBe($first)->and(PlatformDeletionRequest::query()->count())->toBe(1);
 
+    // Otro día, un pedido nuevo de Meta crea otro código; el de ayer, repetido, ya venció (0.67.0, auditoría C13).
     $this->travel(25)->hours();
-    expect($this->post('/legal/meta/borrado', ['signed_request' => $signed])->assertOk()->json('confirmation_code'))->not->toBe($first);
+    $this->post('/legal/meta/borrado', ['signed_request' => $signed])->assertStatus(400);
+    expect($this->post('/legal/meta/borrado', ['signed_request' => MetaSignedRequest::make('555', 'meta-secret')])->assertOk()->json('confirmation_code'))->not->toBe($first);
+});
+
+it('un signed_request de Meta vence: sin hora, del futuro o de hace más de un día no sirve (C13)', function () {
+    legalMetaConnection($this->ws, '10203040');
+    expect(MetaSignedRequest::userId(MetaSignedRequest::make('10203040', 'meta-secret', now()->subDays(2)->timestamp), 'meta-secret'))->toBeNull()
+        ->and(MetaSignedRequest::userId(MetaSignedRequest::make('10203040', 'meta-secret', now()->addHour()->timestamp), 'meta-secret'))->toBeNull()
+        ->and(MetaSignedRequest::userId(MetaSignedRequest::make('10203040', 'meta-secret', now()->subHours(23)->timestamp), 'meta-secret'))->toBe('10203040');
+
+    $payload = rtrim(strtr(base64_encode((string) json_encode(['algorithm' => 'HMAC-SHA256', 'user_id' => '10203040'])), '+/', '-_'), '=');
+    $sig = rtrim(strtr(base64_encode(hash_hmac('sha256', $payload, 'meta-secret', true)), '+/', '-_'), '=');
+    $this->post('/legal/meta/borrado', ['signed_request' => "{$sig}.{$payload}"])->assertStatus(400);
+    $this->post('/legal/meta/borrado', ['signed_request' => MetaSignedRequest::make('10203040', 'meta-secret', now()->subMonths(3)->timestamp)])->assertStatus(400);
+
+    expect(PlatformDeletionRequest::query()->count())->toBe(0)
+        ->and(OAuthConnection::withoutWorkspaceScope()->where('status', 'active')->count())->toBe(1);
 });
 
 it('rechaza una solicitud sin firma, con otra firma, con otro algoritmo o sin el secreto de la app', function () {

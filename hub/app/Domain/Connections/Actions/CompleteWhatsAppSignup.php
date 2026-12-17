@@ -57,15 +57,24 @@ final class CompleteWhatsAppSignup
             throw new ConnectionError(__('Esa cuenta de WhatsApp no está entre las que autorizaste en Meta.'), 'asset');
         }
 
+        // El `business_id` lo manda el navegador (0.67.0, auditoría C14): se guarda solo si el token lo autorizó
+        // (`business_management` con ese ID, o sin lista = todos). La conexión se identifica con el usuario del token
+        // (`debug_token`), igual que las demás conexiones de Meta: es lo que busca el borrado de datos de Meta.
+        $businessId = isset($input['business_id']) && $input['business_id'] !== '' ? (string) $input['business_id'] : null;
+        if ($businessId !== null && ! (array_key_exists('business_management', $granted)
+            && ($granted['business_management'] === null || in_array($businessId, (array) $granted['business_management'], true)))) {
+            $businessId = null;
+        }
+
         $coexistence = $input['event'] === self::COEXISTENCE_EVENT;
         $subscribed = $this->meta->send('post', $waba.'/subscribed_apps', $tokens->accessToken)->successful();
         $connection = $this->authorization->save($workspaceId, $userId, ConnectionProvider::MetaWhatsApp, 'waba:'.$waba, new TokenSet(
             accessToken: $tokens->accessToken,
             expiresAt: $tokens->expiresAt,
             scopes: $tokens->scopes,
-            externalId: isset($input['business_id']) && $input['business_id'] !== '' ? (string) $input['business_id'] : $tokens->externalId,
+            externalId: $tokens->externalId,
             accountName: $tokens->accountName,
-            assets: $tokens->assets + ['whatsapp' => ['waba_id' => $waba, 'business_id' => $input['business_id'] ?? null, 'coexistence' => $coexistence, 'subscribed' => $subscribed]],
+            assets: $tokens->assets + ['whatsapp' => ['waba_id' => $waba, 'business_id' => $businessId, 'coexistence' => $coexistence, 'subscribed' => $subscribed]],
         ));
         $this->audit->handle('connection.connected', $connection, ['provider' => 'meta_whatsapp', 'coexistence' => $coexistence, 'subscribed' => $subscribed], $workspaceId, null, $userId);
 
