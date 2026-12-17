@@ -21,4 +21,24 @@ if [ -z "${GROWTH_PHP_THREADS:-}" ]; then
     fi
 fi
 export GROWTH_PHP_THREADS
-exec /usr/bin/frankenphp run --config "$ROOT/config/frankenphp/Caddyfile"
+# Espera máxima por un hilo libre (0.67.0, F3): solo si esta FrankenPHP entiende max_wait_time (desde la 1.5); con
+# una más vieja, la opción desconocida no lo dejaría arrancar.
+FRANKENPHP=${FRANKENPHP:-/usr/bin/frankenphp}
+GROWTH_PHP_MAX_WAIT=""
+probe=$(mktemp 2>/dev/null || true)
+if [ -n "$probe" ]; then
+    printf '{
+	admin off
+	frankenphp {
+		num_threads 1
+		max_wait_time 15s
+	}
+}
+' >"$probe"
+    if "$FRANKENPHP" adapt --config "$probe" --adapter caddyfile >/dev/null 2>&1; then
+        GROWTH_PHP_MAX_WAIT="max_wait_time 15s"
+    fi
+    rm -f "$probe"
+fi
+export GROWTH_PHP_MAX_WAIT
+exec "$FRANKENPHP" run --config "$ROOT/config/frankenphp/Caddyfile"

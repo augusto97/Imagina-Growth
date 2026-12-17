@@ -2,7 +2,7 @@
 
 /*
  * Proxies de confianza (S8). Laravel (Illuminate\Http\Middleware\TrustProxies) lee `trustedproxy.proxies` en cada
- * petición: solo de esas direcciones se cree X-Forwarded-For, X-Forwarded-Host y X-Forwarded-Proto, así que
+ * petición: solo de esas direcciones se cree X-Forwarded-For y X-Forwarded-Proto (X-Forwarded-Host nunca), así que
  * $request->ip() es la IP real del visitante solo si la petición pasó por un proxy de la lista; si no, es la IP de
  * la conexión y un X-Forwarded-For escrito por el cliente no cuenta.
  *

@@ -9,6 +9,10 @@
 #   growth-system apply --hook      desde growth-system.service antes de growth-app (así llega también con un
 #                                   actualizador anterior, que copia las unidades nuevas y reinicia growth-app)
 #   growth-system status            imprime el perfil y lo que aplicaría, sin cambiar nada
+#   growth-system cloudflare-only on|aop|off
+#                                   el bloque del panel solo atiende a Cloudflare (aop: además con Authenticated
+#                                   Origin Pulls). Antes revisa que el DNS del dominio pase por Cloudflare y, después,
+#                                   que el panel responda a través de Cloudflare; si no, lo deja apagado (F2, 0.67.0)
 #
 # Corre como root. Lee las plantillas de la versión (config/, systemd/) junto a este script; el .env con
 # growth-env (nunca con `source`). Con --hook no bloquea a systemd: los reinicios van con --no-block, y si ya se
@@ -41,6 +45,9 @@ CADDYFILE=${GROWTH_CADDYFILE:-/etc/caddy/Caddyfile}
 CADDY=${CADDY:-caddy}
 CURL=${CURL:-curl}
 CF_IPS_URL=${GROWTH_CF_IPS_URL:-https://www.cloudflare.com}
+CF_AOP_CA=${GROWTH_CF_AOP_CA:-/etc/caddy/cloudflare-origin-pull-ca.pem}
+CF_AOP_CA_URL=${GROWTH_CF_AOP_CA_URL:-https://developers.cloudflare.com/ssl/static/authenticated_origin_pull_ca.pem}
+PYTHON3=${PYTHON3:-python3}
 UPDATE_LOCK=${GROWTH_LOCK_FILE:-/run/lock/growth-update.lock}
 # shellcheck disable=SC2317  # se llama por $CH_PING
 ch_ping_default() { curl -fsS --max-time 3 http://127.0.0.1:8123/ping; }
@@ -50,8 +57,9 @@ CMD=${1:-}
 MODE=${2:-}
 case "$CMD $MODE" in
     "apply --install" | "apply --update" | "apply --hook" | "status ") ;;
+    "cloudflare-only on" | "cloudflare-only aop" | "cloudflare-only off") ;;
     *)
-        echo "Uso: growth-system apply --install|--update|--hook  ·  growth-system status" >&2
+        echo "Uso: growth-system apply --install|--update|--hook  ·  growth-system status  ·  growth-system cloudflare-only on|aop|off" >&2
         exit 2
         ;;
 esac
@@ -62,6 +70,62 @@ note() { SUMMARY+=("$*"); }
 warn() { printf '[growth-system] aviso: %s\n' "$*" >&2; SUMMARY+=("aviso: $*"); }
 
 env_get() { "$PHP" "$ROOT/bin/growth-env" get "$1" "$ENV_FILE" 2>/dev/null || true; }
+# conf_get <variable>: un valor simple de updater.conf (letras, números, punto, guion), sin `source`.
+conf_get() {
+    [[ -f $ETC_DIR/updater.conf ]] || return 0
+    sed -nE "s/^$1=\"?([A-Za-z0-9_.-]*)\"?[[:space:]]*\$/\1/p" "$ETC_DIR/updater.conf" | tail -n1
+}
+conf_set() { # conf_set <variable> <valor>
+    mkdir -p "$ETC_DIR"
+    [[ -f $ETC_DIR/updater.conf ]] && sed -i "/^$1=/d" "$ETC_DIR/updater.conf"
+    printf '%s=%s\n' "$1" "$2" >>"$ETC_DIR/updater.conf"
+}
+
+# ── «Solo Cloudflare» (F2) ─────────────────────────────────────────────────────────
+# Guarda la opción en updater.conf y aplica con una corrida normal: el Caddyfile solo la enciende si el DNS del dominio
+# pasa por Cloudflare (y lo revisa en cada actualización). Después prueba el panel a través de Cloudflare; si no
+# responde, la apaga otra vez: el dueño nunca queda fuera de su panel.
+if [[ $CMD == cloudflare-only ]]; then
+    [[ $(id -u) -eq 0 || -n ${GROWTH_SYSTEM_ROOT:-} ]] || { echo "Corre growth-system como root." >&2; exit 1; }
+    cf_domain=$(env_get APP_URL | sed -E 's#^[a-z]+://##; s#[:/].*$##')
+    [[ $cf_domain =~ ^[A-Za-z0-9.-]+$ ]] || { echo "No se pudo leer el dominio de APP_URL en el .env." >&2; exit 1; }
+    if [[ $MODE == off ]]; then
+        conf_set GROWTH_CLOUDFLARE_ONLY 0
+        GROWTH_SYSTEM_FORCE=1 bash "$0" apply --update
+        echo "«Solo Cloudflare» apagado: el panel vuelve a atender conexiones directas."
+        exit 0
+    fi
+    if [[ $MODE == aop ]]; then
+        # El certificado con el que Cloudflare se presenta ante el origen (Authenticated Origin Pulls). Primero hay que
+        # encender «Authenticated Origin Pulls» en Cloudflare (SSL/TLS → Origin Server); si no, la prueba de abajo falla.
+        cf_tmp=$(mktemp)
+        if ! "$CURL" -fsS --max-time 20 -o "$cf_tmp" "$CF_AOP_CA_URL" \
+            || ! openssl x509 -in "$cf_tmp" -noout -subject 2>/dev/null | grep -q 'CN *= *origin-pull.cloudflare.net'; then
+            rm -f "$cf_tmp"
+            echo "No se pudo descargar el certificado de Authenticated Origin Pulls de Cloudflare ($CF_AOP_CA_URL)." >&2
+            exit 1
+        fi
+        mkdir -p "$(dirname "$CF_AOP_CA")"
+        install -m 0644 "$cf_tmp" "$CF_AOP_CA"
+        rm -f "$cf_tmp"
+    fi
+    conf_set GROWTH_CLOUDFLARE_ONLY "$([[ $MODE == aop ]] && echo aop || echo 1)"
+    GROWTH_SYSTEM_FORCE=1 bash "$0" apply --update
+    if ! grep -qE "^[[:space:]]*import cloudflare_only_${MODE}[[:space:]]*\$" "$CADDYFILE" 2>/dev/null; then
+        conf_set GROWTH_CLOUDFLARE_ONLY 0
+        echo "No se encendió: $cf_domain no apunta solo a Cloudflare (nube naranja en el DNS), o el Caddyfile fue editado a mano. Nada cambió." >&2
+        exit 1
+    fi
+    # Por Cloudflare el panel tiene que responder; si no (p. ej. aop sin encenderlo en Cloudflare), se apaga.
+    if ! "$CURL" -fsS --max-time 20 -o /dev/null "https://$cf_domain/up"; then
+        conf_set GROWTH_CLOUDFLARE_ONLY 0
+        GROWTH_SYSTEM_FORCE=1 bash "$0" apply --update >/dev/null 2>&1 || true
+        echo "El panel no respondió a través de Cloudflare con «solo Cloudflare» encendido: se apagó otra vez. Revisa en Cloudflare que el dominio tenga la nube naranja$([[ $MODE == aop ]] && echo ' y que Authenticated Origin Pulls esté encendido (SSL/TLS → Origin Server)')." >&2
+        exit 1
+    fi
+    echo "«Solo Cloudflare» encendido para $cf_domain$([[ $MODE == aop ]] && echo ' (con Authenticated Origin Pulls)'). Los dominios de los clientes siguen llegando directo."
+    exit 0
+fi
 
 # put <destino> <modo> <dueño:grupo>: escribe stdin en destino solo si cambió. Código 0 = cambió.
 put() {
@@ -496,7 +560,51 @@ caddy_norm() { # caddy_norm <archivo> <dominio>
     local d=${2//./\\.}
     sed -E -e "s/$d/__DOMAIN__/g" -e 's/^[[:space:]]+//; s/[[:space:]]+$//; s/[[:space:]]+/ /g' "$1" \
         | grep -vE '^(#|$|email |__EMAIL_LINE__$)' \
-        | sed -E 's/^trusted_proxies static .*/trusted_proxies static __TRUSTED_PROXIES__/' || true
+        | sed -E -e 's/^trusted_proxies static .*/trusted_proxies static __TRUSTED_PROXIES__/' \
+            -e 's/^(@not_cloudflare(_peer)? not remote_ip) .*/\1 __TRUSTED_PROXIES__/' \
+            -e 's/^import cloudflare_only_(off|on|aop)$/import cloudflare_only___CLOUDFLARE_ONLY__/' || true
+}
+
+# «Solo Cloudflare» en el bloque del panel (F2): GROWTH_CLOUDFLARE_ONLY=1 (o aop) en updater.conf, que escribe
+# `growth-system cloudflare-only`. En cada corrida se revisa que el DNS del dominio siga en Cloudflare: si apunta a
+# otra IP, queda apagado (nunca deja al dueño fuera de su panel); si el DNS no responde, se deja como estaba.
+resolve_ips() { # las IP del dominio en el DNS de Internet (no /etc/hosts, si hay dig)
+    if [[ -n ${GROWTH_RESOLVE:-} ]]; then
+        "$GROWTH_RESOLVE" "$1"
+    elif command -v dig >/dev/null 2>&1; then
+        { dig +short +time=3 +tries=2 A "$1"; dig +short +time=3 +tries=2 AAAA "$1"; } 2>/dev/null | grep -E '^[0-9a-fA-F:.]+$' || true
+    else
+        getent ahosts "$1" 2>/dev/null | awk '{print $1}' | sort -u
+    fi
+}
+in_ranges() { # in_ranges "<ips>" "<rangos>": 0 si todas las IP están dentro de los rangos
+    "$PYTHON3" -I -c 'import ipaddress, sys
+nets = [ipaddress.ip_network(n, strict=False) for n in sys.argv[2].split()]
+ips = [ipaddress.ip_address(i) for i in sys.argv[1].split()]
+sys.exit(0 if ips and all(any(i in n for n in nets) for i in ips) else 1)' "$1" "$2" 2>/dev/null
+}
+CF_MODE=off
+cloudflare_only_mode() { # cloudflare_only_mode <dominio> <rangos>: deja off, on o aop en CF_MODE
+    local want ips
+    want=$(conf_get GROWTH_CLOUDFLARE_ONLY)
+    CF_MODE=off
+    case $want in 1 | on) want=on ;; aop) ;; *) return 0 ;; esac
+    ips=$(resolve_ips "$1" | tr '\n' ' ' | sed -E 's/ +$//')
+    if [[ -z $ips ]]; then
+        CF_MODE=$(sed -nE 's/^[[:space:]]*import cloudflare_only_(off|on|aop)[[:space:]]*$/\1/p' "$CADDYFILE" | head -n1)
+        CF_MODE=${CF_MODE:-off}
+        warn "Caddy: el DNS de $1 no respondió; «solo Cloudflare» se deja como estaba ($CF_MODE)."
+        return 0
+    fi
+    if ! in_ranges "$ips" "$2"; then
+        warn "Caddy: «solo Cloudflare» queda apagado: $1 apunta a $ips, fuera de Cloudflare (falta la nube naranja)."
+        return 0
+    fi
+    if [[ $want == aop && ! -s $CF_AOP_CA ]]; then
+        warn "Caddy: falta $CF_AOP_CA; «solo Cloudflare» sin Authenticated Origin Pulls."
+        want=on
+    fi
+    CF_MODE=$want
 }
 
 caddy_apply() {
@@ -510,10 +618,12 @@ caddy_apply() {
     email=$(sed -nE 's/^[[:space:]]*email[[:space:]]+([^[:space:]]+).*/\1/p' "$CADDYFILE" | head -n1)
     proxies=$(cloudflare_ranges)
     [[ -n $proxies ]] || proxies="173.245.48.0/20"
+    cloudflare_only_mode "$domain" "$proxies"
     # Subdominios que servía el Caddyfile de antes (in., go. de la 0.1.0): siguen atendidos por el bloque principal.
     extra=$(grep -oE "^[A-Za-z0-9.-]+\.${domain//./\\.}([[:space:]]*,[^{]*)?[[:space:]]*\{" "$CADDYFILE" | sed -E 's/[[:space:]]*[,{].*$//' | sort -u | tr '\n' ' ' || true)
     tmp=$(mktemp)
-    sed -e "s|__DOMAIN__|$domain|g" -e "s|__EMAIL_LINE__|${email:+email $email}|" -e "s|__TRUSTED_PROXIES__|$proxies|" "$tpl" >"$tmp"
+    sed -e "s|__DOMAIN__|$domain|g" -e "s|__EMAIL_LINE__|${email:+email $email}|" -e "s|__TRUSTED_PROXIES__|$proxies|g" \
+        -e "s|__CLOUDFLARE_ONLY__|$CF_MODE|" "$tpl" >"$tmp"
     if [[ -n ${extra// /} ]]; then
         local hosts="$domain"
         for f in $extra; do hosts="$hosts, $f"; done
@@ -552,14 +662,31 @@ caddy_apply() {
     cp -p "$CADDYFILE" "$CADDYFILE.growth.bak"
     install -m 0644 "$tmp" "$CADDYFILE"
     rm -f "$tmp" "$CADDYFILE.growth.new"
-    if ! active caddy || timeout 60 "$SYSTEMCTL" reload caddy >/dev/null 2>&1; then
+    # El Caddy en marcha con un Caddyfile de antes de la 0.67.0 escucha su API en localhost:2019, y `caddy reload` la
+    # busca donde dice el Caddyfile nuevo (el socket): la configuración nueva se le carga por 2019 y desde ahí queda en
+    # el socket. Si no se puede, un reinicio corto de Caddy.
+    local via_tcp=0
+    grep -q 'admin "unix/' "$CADDYFILE.growth.bak" || via_tcp=1
+    if ! active caddy || caddy_reload "$via_tcp"; then
         mkdir -p "$STATE"
         sha256sum <"$CADDYFILE" | cut -d' ' -f1 >"$STATE/caddyfile.sha256"
-        note "Caddy: configuración actualizada (registros sin tokens, IP real detrás de Cloudflare)"
+        note "Caddy: configuración actualizada (registros sin tokens, IP real detrás de Cloudflare, topes de conexiones lentas)"
     else
         install -m 0644 "$CADDYFILE.growth.bak" "$CADDYFILE"
-        timeout 60 "$SYSTEMCTL" reload caddy >/dev/null 2>&1 || true
+        if ((via_tcp)); then
+            timeout 90 "$SYSTEMCTL" restart caddy >/dev/null 2>&1 || true
+        else
+            timeout 60 "$SYSTEMCTL" reload caddy >/dev/null 2>&1 || true
+        fi
         warn "Caddy no aceptó la configuración nueva; se volvió a la anterior."
+    fi
+}
+caddy_reload() { # caddy_reload <1 = por la API de antes en localhost:2019>
+    if (($1)); then
+        timeout 60 "$CADDY" reload --config "$CADDYFILE" --adapter caddyfile --address localhost:2019 --force >/dev/null 2>&1 \
+            || timeout 90 "$SYSTEMCTL" restart caddy >/dev/null 2>&1
+    else
+        timeout 60 "$SYSTEMCTL" reload caddy >/dev/null 2>&1
     fi
 }
 caddy_apply

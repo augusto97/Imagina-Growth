@@ -40,7 +40,9 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias(['workspace' => ResolveWorkspace::class]);
         // Proxies de confianza (S8): solo los de IGR_TRUSTED_PROXIES (config/trustedproxy.php, por defecto el Caddy de la
         // máquina en 127.0.0.1 y ::1) y solo los encabezados que ese Caddy escribe; Prefix, Port y los de AWS no.
-        $middleware->trustProxies(headers: Request::HEADER_X_FORWARDED_FOR | Request::HEADER_X_FORWARDED_HOST | Request::HEADER_X_FORWARDED_PROTO);
+        // X-Forwarded-Host tampoco (0.67.0, F9): Caddy pasa el Host tal cual y un X-Forwarded-Host del visitante cambiaba
+        // la marca blanca, los enlaces y las URL firmadas de la respuesta.
+        $middleware->trustProxies(headers: Request::HEADER_X_FORWARDED_FOR | Request::HEADER_X_FORWARDED_PROTO);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(

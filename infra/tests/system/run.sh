@@ -38,6 +38,7 @@ case "${args[0]}" in
     unmask) sed -i "\#^${args[1]}\$#d" "$FAKE/masked" ;;
     show) u=${args[-1]}; cat "$FAKE/pid-$u" 2>/dev/null || echo 0 ;;
     reload) [[ ! -e $FAKE/reload-fail ]] || exit 1 ;;
+    restart) [[ ${args[1]} == caddy && -e $FAKE/reload-fail ]] && exit 1 ;;
 esac
 exit 0
 EOF
@@ -53,7 +54,8 @@ EOF
     export FAKE="$W/fake" GROWTH_ROOT="$W/opt/growth" GROWTH_ETC="$W/etc/growth" SYSTEMD_UNIT_DIR="$W/etc/systemd/system"
     export GROWTH_MARIADB_CONF_DIR="$W/etc/mysql/mariadb.conf.d" GROWTH_CH_CONF_DIR="$W/etc/clickhouse-server/config.d"
     export GROWTH_REDIS_CONF_DIR="$W/etc/redis" GROWTH_SYSTEM_STATE="$W/var/lib/growth-system" GROWTH_PROC="$W/proc"
-    export GROWTH_REDIS_DATA_ROOT="$W/var/lib" GROWTH_REDIS_USER=$(id -un)
+    GROWTH_REDIS_USER=$(id -un)
+    export GROWTH_REDIS_DATA_ROOT="$W/var/lib" GROWTH_REDIS_USER
     export SYSTEMCTL="$W/fake/systemctl" MARIADB="$W/fake/mariadb" REDIS_CLI="$W/fake/redis-cli" RUNUSER="$W/fake/runuser"
     # ClickHouse «responde» salvo que exista $FAKE/ch-down.
     printf '#!/usr/bin/env bash\n[[ ! -e "$FAKE/ch-down" ]]\n' >"$W/fake/ch-ping"
@@ -220,18 +222,27 @@ caddy_world() {
 #!/usr/bin/env bash
 echo "caddy $*" >>"$FAKE/calls.log"
 [[ $1 == validate && -e $FAKE/caddy-invalid ]] && exit 1
+[[ $1 == reload && -e $FAKE/reload-fail ]] && exit 1
 exit 0
 EOF
+    # curl falso: rangos de Cloudflare, el certificado de Authenticated Origin Pulls (-o) y el /up del panel.
     cat >"$W/fake/curl" <<'EOF'
 #!/usr/bin/env bash
 [[ -e $FAKE/curl-down ]] && exit 7
+echo "curl $*" >>"$FAKE/calls.log"
+out=""; prev=""
+for a in "$@"; do [[ $prev == -o ]] && out=$a; prev=$a; done
 case "${*: -1}" in
     */ips-v4) printf '173.245.48.0/20\n103.21.244.0/22\n103.22.200.0/22\n103.31.4.0/22\n141.101.64.0/18\n108.162.192.0/18\n' ;;
     */ips-v6) printf '2400:cb00::/32\n2606:4700::/32\n2803:f800::/32\n2405:b500::/32\n' ;;
+    *.pem) cp "$FAKE/aop-ca.pem" "$out" ;;
+    */up) [[ ! -e $FAKE/up-down ]] || exit 22 ;;
 esac
 EOF
-    chmod 0755 "$W/fake/caddy" "$W/fake/curl"
-    export CADDY="$W/fake/caddy"
+    # DNS falso del dominio del panel: lo que diga $FAKE/dns.
+    printf '#!/usr/bin/env bash\ncat "$FAKE/dns" 2>/dev/null\n' >"$W/fake/resolve"
+    chmod 0755 "$W/fake/caddy" "$W/fake/curl" "$W/fake/resolve"
+    export CADDY="$W/fake/caddy" GROWTH_RESOLVE="$W/fake/resolve" GROWTH_CF_AOP_CA="$W/etc/caddy/cloudflare-origin-pull-ca.pem"
     echo caddy >>"$FAKE/active"
 }
 render_old() { # render_old <plantilla> <correo>
@@ -244,14 +255,29 @@ cp "$GROWTH_CADDYFILE" "$W/caddy-antes"
 eq "$(GROWTH_MEMORY_MB=1638 run apply --update)" 0 "código de salida"
 has "$GROWTH_CADDYFILE" "trusted_proxies static 173.245.48.0/20 103.21.244.0/22" "rangos de Cloudflare descargados"
 has "$GROWTH_CADDYFILE" "2405:b500::/32" "también los de IPv6"
-has "$GROWTH_CADDYFILE" "client_ip_headers CF-Connecting-IP X-Forwarded-For" "IP real desde Cloudflare"
+has "$GROWTH_CADDYFILE" "client_ip_headers CF-Connecting-IP" "IP real desde Cloudflare"
+hasnt "$GROWTH_CADDYFILE" "client_ip_headers CF-Connecting-IP X-Forwarded-For" "nunca el X-Forwarded-For del visitante (F19)"
+has "$GROWTH_CADDYFILE" "trusted_proxies_strict" "proxies estrictos"
+has "$GROWTH_CADDYFILE" "strict_sni_host on" "Host igual al SNI (F2, F9)"
+has "$GROWTH_CADDYFILE" "read_header 10s" "tope a las cabeceras lentas (F3)"
+has "$GROWTH_CADDYFILE" "max_header_size 32KB" "cabeceras con tope"
+has "$GROWTH_CADDYFILE" "max_size 25MB" "cuerpo con tope en el panel"
+has "$GROWTH_CADDYFILE" "max_size 4MB" "cuerpo con tope en la ingesta"
+has "$GROWTH_CADDYFILE" 'admin "unix//var/lib/caddy/admin.sock|0600"' "API de Caddy en un socket (F6)"
+has "$GROWTH_CADDYFILE" "@blocked path /internal/* /apps/*" "rutas internas cerradas (F14)"
+has "$GROWTH_CADDYFILE" "@not_cloudflare_peer not remote_ip 173.245.48.0/20 103.21.244.0/22" "rangos también en las cabeceras de Cloudflare (F19)"
+has "$GROWTH_CADDYFILE" "request_header -X-Forwarded-Host" "sin el X-Forwarded-Host del visitante (F9)"
+has "$GROWTH_CADDYFILE" "Permissions-Policy" "Permissions-Policy (F24)"
+has "$GROWTH_CADDYFILE" "request>headers delete" "sin cabeceras en los registros (F20)"
+has "$GROWTH_CADDYFILE" "import cloudflare_only_off" "«solo Cloudflare» apagado por defecto"
 has "$GROWTH_CADDYFILE" "header_up X-Forwarded-For {client_ip}" "la app recibe solo la IP resuelta"
 has "$GROWTH_CADDYFILE" "email ops@ejemplo.com" "conserva el correo de Let's Encrypt"
 has "$GROWTH_CADDYFILE" "growth.ejemplo.com {" "dominio de APP_URL"
 has "$GROWTH_CADDYFILE" "resp_headers>Set-Cookie delete" "registros sin cookies"
 hasnt "$GROWTH_CADDYFILE" "__" "sin marcadores sin reemplazar"
 has "$FAKE/calls.log" "caddy validate --adapter caddyfile" "valida antes de instalar"
-has "$FAKE/calls.log" "systemctl reload caddy" "recarga Caddy"
+has "$FAKE/calls.log" "caddy reload --config $GROWTH_CADDYFILE --adapter caddyfile --address localhost:2019 --force" "recarga por la API de antes (2019)"
+hasnt "$FAKE/calls.log" "systemctl restart caddy" "sin reiniciar Caddy"
 eq "$(cat "$GROWTH_CADDYFILE.growth.bak")" "$(cat "$W/caddy-antes")" "copia del anterior"
 [[ -s $GROWTH_SYSTEM_STATE/caddyfile.sha256 ]] && ok || bad "huella del Caddyfile escrito"
 has "$GROWTH_SYSTEM_STATE/cloudflare-ips" "2606:4700::/32" "guarda la lista vigente"
@@ -298,10 +324,65 @@ eq "$(cat "$GROWTH_CADDYFILE")" "$(cat "$W/caddy-antes")" "inválida: se deja la
 has "$W/out.log" "no es válida" "avisa"
 rm -f "$FAKE/caddy-invalid"
 touch "$FAKE/reload-fail"
+: >"$FAKE/calls.log"
 eq "$(GROWTH_MEMORY_MB=1638 run apply --update)" 0 "la recarga falla"
 eq "$(cat "$GROWTH_CADDYFILE")" "$(cat "$W/caddy-antes")" "vuelve a la anterior"
 has "$W/out.log" "se volvió a la anterior" "avisa"
+has "$FAKE/calls.log" "systemctl restart caddy" "sin la API de 2019, un reinicio corto"
 [[ ! -e $GROWTH_SYSTEM_STATE/caddyfile.sha256 ]] && ok || bad "sin huella si no quedó"
+rm -rf "$W"
+
+caddy_world "Caddyfile de la 0.66.0 sin editar"
+CF_LIST=$(grep -hE '^[0-9a-fA-F:.]+/[0-9]{1,3}$' "$REPO/infra/caddy/cloudflare-ips.txt" | tr '\n' ' ' | sed 's/ $//')
+sed -e "s/__DOMAIN__/growth.ejemplo.com/g" -e "s/__EMAIL_LINE__//" -e "s|__TRUSTED_PROXIES__|$CF_LIST|" \
+    "$REPO/infra/caddy/history/0.66.0.Caddyfile" >"$GROWTH_CADDYFILE"
+eq "$(GROWTH_MEMORY_MB=1638 run apply --update)" 0 "código de salida"
+has "$GROWTH_CADDYFILE" "strict_sni_host on" "se reconoce sin editar y se pone al día"
+hasnt "$W/out.log" "editado a mano" "sin aviso de editado"
+rm -rf "$W"
+
+# «Solo Cloudflare» (F2): solo se enciende si el DNS pasa por Cloudflare y el panel responde a través de Cloudflare.
+caddy_world "solo Cloudflare"
+render_old "$REPO/infra/caddy/history/0.66.0.Caddyfile" ""
+sed -i "s|__TRUSTED_PROXIES__|173.245.48.0/20|" "$GROWTH_CADDYFILE"
+GROWTH_MEMORY_MB=1638 run apply --update >/dev/null
+echo "203.0.113.7" >"$FAKE/dns"
+: >"$FAKE/calls.log"
+eq "$(GROWTH_MEMORY_MB=1638 run cloudflare-only on)" 1 "DNS fuera de Cloudflare: no se enciende"
+has "$GROWTH_CADDYFILE" "import cloudflare_only_off" "sigue apagado"
+has "$GROWTH_ETC/updater.conf" "GROWTH_CLOUDFLARE_ONLY=0" "la opción queda apagada"
+has "$W/out.log" "nube naranja" "dice por qué"
+printf '173.245.48.10\n2606:4700::6810:1\n' >"$FAKE/dns"
+: >"$FAKE/calls.log"
+eq "$(GROWTH_MEMORY_MB=1638 run cloudflare-only on)" 0 "DNS en Cloudflare: se enciende"
+has "$GROWTH_CADDYFILE" "import cloudflare_only_on" "bloque del panel solo para Cloudflare"
+has "$GROWTH_ETC/updater.conf" "GROWTH_CLOUDFLARE_ONLY=1" "opción guardada"
+has "$FAKE/calls.log" "systemctl reload caddy" "ya con el socket: recarga normal"
+has "$FAKE/calls.log" "https://growth.ejemplo.com/up" "prueba el panel a través de Cloudflare"
+echo "203.0.113.7" >"$FAKE/dns"
+eq "$(GROWTH_MEMORY_MB=1638 run apply --update)" 0 "actualización con el DNS fuera de Cloudflare"
+has "$GROWTH_CADDYFILE" "import cloudflare_only_off" "se apaga solo: el dueño no queda fuera"
+has "$W/out.log" "queda apagado" "avisa"
+printf '173.245.48.10\n' >"$FAKE/dns"
+GROWTH_MEMORY_MB=1638 run apply --update >/dev/null
+has "$GROWTH_CADDYFILE" "import cloudflare_only_on" "vuelve cuando el DNS vuelve a Cloudflare"
+: >"$FAKE/dns"
+GROWTH_MEMORY_MB=1638 run apply --update >/dev/null
+has "$GROWTH_CADDYFILE" "import cloudflare_only_on" "sin respuesta del DNS: se deja como estaba"
+printf '173.245.48.10\n' >"$FAKE/dns"
+touch "$FAKE/up-down"
+eq "$(GROWTH_MEMORY_MB=1638 run cloudflare-only on)" 1 "el panel no responde por Cloudflare"
+has "$GROWTH_CADDYFILE" "import cloudflare_only_off" "se apaga otra vez"
+has "$GROWTH_ETC/updater.conf" "GROWTH_CLOUDFLARE_ONLY=0" "y la opción también"
+rm -f "$FAKE/up-down"
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -keyout "$W/aop.key" -out "$FAKE/aop-ca.pem" -days 2 \
+    -subj "/O=CloudFlare, Inc./OU=Origin Pull/CN=origin-pull.cloudflare.net" >/dev/null 2>&1
+eq "$(GROWTH_MEMORY_MB=1638 run cloudflare-only aop)" 0 "con Authenticated Origin Pulls"
+has "$GROWTH_CADDYFILE" "import cloudflare_only_aop" "exige el certificado de Cloudflare"
+[[ -s $GROWTH_CF_AOP_CA ]] && ok || bad "certificado de Cloudflare instalado"
+eq "$(GROWTH_MEMORY_MB=1638 run cloudflare-only off)" 0 "apagar"
+has "$GROWTH_CADDYFILE" "import cloudflare_only_off" "apagado"
+hasnt "$W/out.log" "editado a mano" "nunca se toma por editado a mano"
 rm -rf "$W"
 
 caddy_world "Caddyfile de ejemplo del paquete de Caddy"
@@ -362,9 +443,30 @@ eq "$(stat -c %a "$W/victima")" 700 "no tocó lo que apuntaba el symlink"
 eq "$(stat -c %a "$GROWTH_ROOT/shared")" 755 "shared/ sin escritura para la app"
 rm -rf "$W"
 
+# 8. bin/growth-web: la espera máxima por un hilo de PHP solo si la FrankenPHP instalada la entiende (F3).
+world "growth-web y max_wait_time"
+cat >"$W/fake/frankenphp" <<'EOF'
+#!/usr/bin/env bash
+if [[ $1 == adapt ]]; then
+    [[ ! -e $FAKE/fp-vieja ]] && grep -q 'max_wait_time 15s' "$3"
+    exit $?
+fi
+echo "frankenphp $1 espera=[$GROWTH_PHP_MAX_WAIT] hilos=$GROWTH_PHP_THREADS puerto=$GROWTH_PORT" >>"$FAKE/calls.log"
+EOF
+chmod 0755 "$W/fake/frankenphp"
+FRANKENPHP="$W/fake/frankenphp" GROWTH_PHP_THREADS=2 "$REPO/infra/bin/growth-web" 8080 >/dev/null 2>&1
+has "$FAKE/calls.log" "frankenphp run espera=[max_wait_time 15s] hilos=2 puerto=8080" "con una FrankenPHP que lo entiende"
+touch "$FAKE/fp-vieja"
+: >"$FAKE/calls.log"
+FRANKENPHP="$W/fake/frankenphp" GROWTH_PHP_THREADS=2 "$REPO/infra/bin/growth-web" 8081 >/dev/null 2>&1
+has "$FAKE/calls.log" "frankenphp run espera=[] hilos=2 puerto=8081" "con una vieja arranca sin la opción"
+has "$REPO/infra/config/frankenphp/Caddyfile" '{$GROWTH_PHP_MAX_WAIT}' "la plantilla la toma del entorno"
+has "$REPO/infra/config/frankenphp/Caddyfile" "respond @stray_php 404" "solo se ejecuta index.php"
+rm -rf "$W"
+
 # Plantilla: los marcadores y las anteriores guardadas para reconocer los Caddyfile sin editar.
 T="plantilla"
-for m in __DOMAIN__ __EMAIL_LINE__ __TRUSTED_PROXIES__; do has "$REPO/infra/caddy/Caddyfile" "$m" "marcador $m"; done
+for m in __DOMAIN__ __EMAIL_LINE__ __TRUSTED_PROXIES__ __CLOUDFLARE_ONLY__; do has "$REPO/infra/caddy/Caddyfile" "$m" "marcador $m"; done
 [[ $(find "$REPO/infra/caddy/history" -name '*.Caddyfile' | wc -l) -ge 2 ]] && ok || bad "plantillas anteriores en caddy/history"
 
 printf '\ngrowth-system: %d comprobaciones bien, %d mal.\n' "$PASS" "$FAILS"

@@ -12,7 +12,7 @@ Todo escucha en `127.0.0.1` salvo Caddy. El firewall (ufw) solo abre SSH, `80/tc
 | Servicio (systemd) | Qué corre | Puerto |
 |---|---|---|
 | `growth-app` | FrankenPHP (`frankenphp run` con `config/frankenphp/Caddyfile`, admin apagado): panel, API, SPA, webhooks, páginas públicas. Los archivos del build (`/build/assets/*`, con hash en el nombre) salen con `Cache-Control: public, max-age=31536000, immutable` solo si existen (docs/rendimiento.md §4) | 8080 |
-| `growth-ingest-api@1`, `@2` | FrankenPHP: ingesta `/v1/*` y `/p/*` (dos réplicas detrás de Caddy, que las balancea con chequeo en `/up` para no sacarlas si ClickHouse va lento) | 8081, 8082 (`8080 + instancia`) |
+| `growth-ingest-api@1`, `@2` | FrankenPHP: ingesta `/v1/*` y lo liviano de `/p/*` (widgets, avisos, puntos; las páginas públicas de `/p/` —landing, reservas, citas, cotizador, doble opt-in— van a `growth-app` desde la 0.67.0) (dos réplicas detrás de Caddy, que las balancea con chequeo en `/up` para no sacarlas si ClickHouse va lento) | 8081, 8082 (`8080 + instancia`) |
 | `growth-ingest@1` … `@4` | `artisan igr:ingest:work --shard=<instancia − 1>` | — |
 | `growth-horizon` | `artisan horizon` | — |
 | `growth-reverb` | `artisan reverb:start` | 8085 |
@@ -23,7 +23,7 @@ Todo escucha en `127.0.0.1` salvo Caddy. El firewall (ufw) solo abre SSH, `80/tc
 | `redis-server@queue` | Redis del repositorio oficial, fijado por sistema: `7.4.*` en Ubuntu 24.04 (si no, instala Redis 8) y `8.*` en 26.04 (no hay Redis 7 para 26.04); la app usa lo mismo en ambas: colas, streams de ingesta, candados y los contadores de los límites de tasa (base 4, todos con vencimiento; desde la 0.67.0, para que un atacante no los borre llenando la caché). `noeviction` + AOF (`everysec`), sin instantáneas RDB y con `maxmemory` del 20% de la RAM (mínimo 192 MB): lleno, rechaza escrituras y el plugin reintenta, en vez de que el kernel mate procesos; `growth:monitor` avisa al 85%. El worker de ingesta recorta del stream lo ya confirmado. La plantilla `redis-server@.service` es nuestra: el paquete oficial no la trae | 6379 |
 | `redis-server@cache` | La misma versión de Redis: caché. `allkeys-lru`, sin persistencia | 6380 |
 | `redis-server@sessions` | La misma versión de Redis: sesiones del panel y de los visitantes (desde la 0.67.0; antes iban al de colas y una lluvia de visitas anónimas lo llenaba). `allkeys-lru` + AOF, `maxmemory` del 5 % de la RAM (mínimo 64 MB): lleno, borra las sesiones más viejas en vez de rechazar escrituras. `growth-system` la crea y la arranca al actualizar. Las tres instancias usan un usuario de Redis sin `FLUSHALL`, `SHUTDOWN`, `REPLICAOF`, `MODULE`, `DEBUG`, `MONITOR` ni `ACL` | 6381 |
-| `caddy` | Caddy (repositorio oficial), TLS automático y bajo demanda | 80, 443 |
+| `caddy` | Caddy (repositorio oficial), TLS automático y bajo demanda. Su API de administración, solo en el socket `/var/lib/caddy/admin.sock` (0600, de `caddy`; desde la 0.67.0, antes en `localhost:2019`) | 80, 443 |
 
 Todos los servicios `growth-*` tienen `PartOf=growth.target` y `WantedBy=growth.target`; `growth.target` está en
 `multi-user.target`. Corren como el usuario sin privilegios `growth` (sin shell de inicio de sesión), con
@@ -441,12 +441,14 @@ de la versión (`caddy/Caddyfile`; el dominio sale de `APP_URL` y el correo de L
 **solo si nadie lo editó a mano**: si, sin comentarios, espacios, correo ni dominio, es igual a la plantilla actual o
 a una anterior (`caddy/history/`), o es el que escribió la última vez (`/var/lib/growth-system/caddyfile.sha256`).
 Antes de instalarlo lo valida con `caddy validate`, guarda el anterior en `Caddyfile.growth.bak` y recarga Caddy; si
-la recarga falla vuelve al anterior. Si se editó a mano, no lo toca: la versión nueva queda en
+la recarga falla vuelve al anterior (si el Caddy en marcha todavía tiene la API en `localhost:2019`, la configuración
+nueva se le carga por ahí, o con un reinicio corto). Si se editó a mano, no lo toca: la versión nueva queda en
 `Caddyfile.growth.new` y lo avisa una vez. Los subdominios `in.` y `go.` de las instalaciones anteriores a 0.1.4 se
 conservan en el bloque principal. Lo que trae la plantilla:
-- **IP real detrás de Cloudflare (S8):** `servers { trusted_proxies static <rangos de Cloudflare> }` y
-  `client_ip_headers CF-Connecting-IP X-Forwarded-For`; la IP del visitante solo se toma de esos encabezados si la
-  petición llega desde una IP de Cloudflare. Los rangos se descargan de `cloudflare.com/ips-v4` e `ips-v6` en cada
+- **IP real detrás de Cloudflare (S8):** `servers { trusted_proxies static <rangos de Cloudflare> }`,
+  `trusted_proxies_strict` y `client_ip_headers CF-Connecting-IP` (desde la 0.67.0 nunca `X-Forwarded-For`); la IP del
+  visitante solo se toma de ese encabezado si la petición llega desde una IP de Cloudflare. Si no viene de Cloudflare,
+  `CF-IPCountry`, `CF-IPCity`, `CF-Connecting-IP` y `True-Client-IP` se borran antes de llegar a la app. Los rangos se descargan de `cloudflare.com/ips-v4` e `ips-v6` en cada
   aplicación (`/var/lib/growth-system/cloudflare-ips`; sin internet, la última lista o `caddy/cloudflare-ips.txt`).
   Hacia la app, `X-Forwarded-For` lleva solo la IP ya resuelta (`header_up X-Forwarded-For {client_ip}`) y el hub
   confía únicamente en Caddy (`IGR_TRUSTED_PROXIES`, por defecto `127.0.0.1` y `::1`).
@@ -457,7 +459,24 @@ conservan en el bloque principal. Lo que trae la plantilla:
   cotización, `calendario.ics`); sin `Cookie`, `Authorization`, firmas, `Referer`, `CF-Connecting-IP`,
   `X-Forwarded-For`, `Set-Cookie` ni `Location`. La plantilla anterior queda en `infra/caddy/history/0.1.9.Caddyfile`
   para que `growth-system` reconozca y reemplace los Caddyfile que nadie editó; la regla la prueba
-  `hub/tests/Unit/Config/CaddyLogRedactionTest.php`.
+  `hub/tests/Unit/Config/CaddyLogRedactionTest.php`. Desde la 0.67.0 no se guarda ninguna cabecera de la petición
+  (`request>headers delete`) y también se tapan `/webhooks/infobip/` y `/webhooks/bulkgate/`.
+- **Borde endurecido (0.67.0):** `strict_sni_host on` (el `Host` tiene que ser el nombre del TLS); `timeouts`
+  (`read_header 10s`, `read_body 5m`, `idle 2m`: una conexión que manda la petición byte a byte se corta; los WebSocket
+  no, porque al pasar a WebSocket la conexión deja de contar) y `max_header_size 32KB`; cuerpos de hasta 25 MB en el
+  panel y 4 MB en la ingesta, con el primer MB recibido entero antes de pasarlo a PHP (`request_buffers 1MB`);
+  `/internal/*` y la API HTTP de Reverb (`/apps/*`) dan 404 desde afuera (en un `handle` antes de los demás);
+  `request_header -X-Forwarded-Host` (y el hub ya no lo cree, `bootstrap/app.php`); `Permissions-Policy` con cámara,
+  ubicación, pagos y USB apagados y el micrófono solo para la propia página. FrankenPHP: `max_wait_time 15s` si la
+  versión instalada lo entiende (`bin/growth-web` lo prueba con `frankenphp adapt`) y solo ejecuta `public/index.php`.
+- **«Solo Cloudflare» (0.67.0, apagado por defecto):** `sudo /opt/growth/current/bin/growth-system cloudflare-only on`
+  (o `install.sh --cloudflare-only`) hace que el bloque del panel corte sin respuesta lo que no llega desde Cloudflare;
+  `cloudflare-only aop` exige además el certificado de Cloudflare (Authenticated Origin Pulls; primero se enciende en
+  Cloudflare, SSL/TLS → Origin Server) y `cloudflare-only off` lo apaga. Solo se enciende si el DNS del dominio apunta
+  solo a Cloudflare y el panel responde a través de Cloudflare; queda en `GROWTH_CLOUDFLARE_ONLY` de `updater.conf` y en
+  cada actualización se vuelve a revisar el DNS: si ya no pasa por Cloudflare, queda apagado solo (nadie queda fuera
+  de su panel). Los dominios de los clientes (seguimiento, enlaces, marca blanca) no pasan por ese bloque y siguen
+  llegando directo.
 
 **Memoria y perfil de procesos.** `growth-system` mide la RAM y elige el perfil. La RAM es, en este orden: la fijada a
 mano (`GROWTH_MEMORY_MB` en `/etc/growth/updater.conf`; el instalador la guarda si se la pasaron), o la de

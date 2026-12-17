@@ -15,6 +15,9 @@
 #                       incrusta en este archivo si el repositorio tiene llave de firma (marcas GROWTH_PUBKEY).
 #                       La firma es opcional: sin llave, las versiones se validan solo con sha256.
 #   --skip-firewall     no tocar ufw.
+#   --cloudflare-only   al terminar, el bloque del panel solo atiende a Cloudflare (growth-system cloudflare-only on):
+#                       solo se enciende si el DNS del dominio ya pasa por Cloudflare y el panel responde a través de
+#                       Cloudflare. Los dominios de los clientes siguen llegando directo.
 #   --no-release        prepara el servidor sin instalar una versión de la app.
 #
 # Idempotente: correrlo otra vez no pisa el .env, ni las bases, ni el Caddyfile, ni los datos; solo agrega lo
@@ -41,6 +44,7 @@ API_GIVEN=0
 PUBKEY_FILE=""
 SKIP_FIREWALL=0
 NO_RELEASE=0
+CLOUDFLARE_ONLY=0
 
 # La llave pública de las versiones. El workflow de release reemplaza el marcador por el PEM.
 EMBEDDED_PUBKEY=$(cat <<'GROWTH_PUBKEY'
@@ -62,8 +66,9 @@ while [ $# -gt 0 ]; do
         --releases-api) API=${2%/}; API_GIVEN=1; shift 2 ;;
         --pubkey) PUBKEY_FILE=${2:?}; shift 2 ;;
         --skip-firewall) SKIP_FIREWALL=1; shift ;;
+        --cloudflare-only) CLOUDFLARE_ONLY=1; shift ;;
         --no-release) NO_RELEASE=1; shift ;;
-        -h|--help) sed -n 2,24p "$0" 2>/dev/null || true; exit 0 ;;
+        -h|--help) sed -n 2,27p "$0" 2>/dev/null || true; exit 0 ;;
         *) die "Opción desconocida: $1" ;;
     esac
 done
@@ -628,7 +633,8 @@ EMAIL_LINE=""
 # growth-system en cada actualización, igual que el resto del Caddyfile mientras nadie lo edite a mano.
 CF_RANGES=$(grep -hE '^[0-9a-fA-F:.]+/[0-9]{1,3}$' /var/lib/growth-system/cloudflare-ips 2>/dev/null || grep -hE '^[0-9a-fA-F:.]+/[0-9]{1,3}$' "$TPL/caddy/cloudflare-ips.txt")
 CF_RANGES=$(tr '\n' ' ' <<<"$CF_RANGES" | sed -E 's/ +$//')
-sed -e "s/__DOMAIN__/$DOMAIN/g" -e "s/__EMAIL_LINE__/$EMAIL_LINE/" -e "s|__TRUSTED_PROXIES__|$CF_RANGES|" "$TPL/caddy/Caddyfile" >"$WORK/Caddyfile"
+sed -e "s/__DOMAIN__/$DOMAIN/g" -e "s/__EMAIL_LINE__/$EMAIL_LINE/" -e "s|__TRUSTED_PROXIES__|$CF_RANGES|g" \
+    -e "s|__CLOUDFLARE_ONLY__|off|" "$TPL/caddy/Caddyfile" >"$WORK/Caddyfile"
 caddy fmt --overwrite "$WORK/Caddyfile" >/dev/null 2>&1 || true
 CADDY_DEST=/etc/caddy/Caddyfile
 if [ ! -f "$CADDY_DEST" ] || grep -q 'root \* /usr/share/caddy' "$CADDY_DEST"; then
@@ -710,6 +716,16 @@ if [ -L "$GROWTH_ROOT/current" ]; then
     systemctl enable --now growth.target >/dev/null 2>&1
     # La vigilancia usa la app (artisan growth:monitor): solo con una versión instalada.
     [ -e /etc/systemd/system/growth-monitor.timer ] && systemctl enable --now growth-monitor.timer >/dev/null 2>&1
+fi
+
+# «Solo Cloudflare» (F2): growth-system revisa el DNS y prueba el panel a través de Cloudflare antes de dejarlo.
+if [ "$CLOUDFLARE_ONLY" = 1 ]; then
+    if [ -x "$GROWTH_ROOT/current/bin/growth-system" ]; then
+        PHP=/usr/local/bin/growth-php bash "$GROWTH_ROOT/current/bin/growth-system" cloudflare-only on \
+            || warn "«Solo Cloudflare» no se encendió (ver arriba). Cuando el DNS pase por Cloudflare: sudo $GROWTH_ROOT/current/bin/growth-system cloudflare-only on"
+    else
+        warn "--cloudflare-only necesita una versión instalada."
+    fi
 fi
 
 log "Listo"
