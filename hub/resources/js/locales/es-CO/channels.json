@@ -106,7 +106,14 @@
             "commentAi": "La IA en los comentarios",
             "iceBreakers": "Preguntas sugeridas",
             "calling": "Llamadas de WhatsApp",
-            "callingOn": "Llamadas de WhatsApp (encendidas)"
+            "callingOn": "Llamadas de WhatsApp (encendidas)",
+            "rotateWebhook": "Regenerar la URL del webhook"
+        },
+        "rotateWebhook": {
+            "title": "¿Regenerar la URL del webhook?",
+            "description": "La URL de ahora deja de funcionar en el momento. Copia la nueva en la tarjeta y pégala en {{provider}}; mientras tanto no llegan entregas ni respuestas. Hazlo si alguien más pudo ver la URL.",
+            "confirm": "Regenerar",
+            "done": "Listo. Copia la URL nueva y pégala en {{provider}}."
         },
         "toast": {
             "connected": "Canal conectado",

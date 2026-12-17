@@ -326,6 +326,10 @@ export const useEmailWebhookSecret = (ws: string) =>
 export const useSyncChannel = (ws: string) =>
     useChannelMutation(ws, (id: string) => api.post<{ data: ChannelAccount; templates: number }>(`${wsPath(ws)}/channels/${id}/sync`));
 
+/** 0.67.0: «Regenerar la URL» del webhook de Infobip o BulkGate; la de antes deja de servir en el momento. */
+export const useRotateSmsWebhook = (ws: string) =>
+    useChannelMutation(ws, (id: string) => api.post<{ data: ChannelAccount; webhook: WebhookSetup }>(`${wsPath(ws)}/channels/${id}/webhook-token`));
+
 export function useTestSend(ws: string) {
     return useMutation({
         mutationFn: ({ id, to }: { id: string; to: string }) =>
