@@ -43,12 +43,15 @@ describe('clics', () => {
         expect(new URL(empty.href).searchParams.get('text')).toBe('(ref: ' + t2 + ')');
     });
 
+    const HUB = 'https://in.growth.test/p/pk_abc/widgets.json';
+    const SOURCES = {
+        f: { utm: { source: 'facebook' } },
+        l: { utm: { source: 'google', medium: 'cpc', campaign: 'ortodoncia' }, click_ids: { gclid: 'Cj0KCQ-x' } },
+    };
+
     it('el botón de reservas lleva el visitante y el último contacto (UTM y click IDs) a la página del hub', () => {
         const a = anchor('https://in.growth.test/p/pk_abc/reservar/valoracion', 'Agendar cita');
-        addBookingContext(a, 'f2c3a1b0-0000-4000-8000-000000000001', {
-            f: { utm: { source: 'facebook' } },
-            l: { utm: { source: 'google', medium: 'cpc', campaign: 'ortodoncia' }, click_ids: { gclid: 'Cj0KCQ-x' } },
-        });
+        addBookingContext(a, 'f2c3a1b0-0000-4000-8000-000000000001', SOURCES, HUB);
         const p = new URL(a.href).searchParams;
         expect(new URL(a.href).pathname).toBe('/p/pk_abc/reservar/valoracion');
         expect(p.get('aid')).toBe('f2c3a1b0-0000-4000-8000-000000000001');
@@ -57,7 +60,19 @@ describe('clics', () => {
         expect(p.get('gclid')).toBe('Cj0KCQ-x');
         // Sin consentimiento de analítica no hay visitante ni fuentes: el enlace queda igual.
         const b = anchor('https://in.growth.test/p/pk_abc/reservar');
-        addBookingContext(b, '', {});
+        addBookingContext(b, '', {}, HUB);
         expect(b.href).toBe('https://in.growth.test/p/pk_abc/reservar');
+    });
+
+    it('un enlace de reservas que no va al hub no lleva el visitante ni los click IDs (0.67.0, G14)', () => {
+        for (const href of ['https://otro.com/reservar', 'https://in.growth.test.otro.com/p/pk_abc/reservar', 'http://in.growth.test/p/pk_abc/reservar']) {
+            const a = anchor(href, 'Agendar cita');
+            addBookingContext(a, 'f2c3a1b0-0000-4000-8000-000000000001', SOURCES, HUB);
+            expect(a.href).toBe(href);
+        }
+        // Sin la configuración de widgets no se sabe cuál es el hub: tampoco.
+        const c = anchor('https://in.growth.test/p/pk_abc/reservar');
+        addBookingContext(c, 'f2c3a1b0-0000-4000-8000-000000000001', SOURCES, undefined);
+        expect(c.href).toBe('https://in.growth.test/p/pk_abc/reservar');
     });
 });

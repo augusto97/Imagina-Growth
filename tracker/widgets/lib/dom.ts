@@ -118,6 +118,11 @@ export function safeUrl(u: unknown): string | null {
     return typeof u === 'string' && /^https?:\/\//i.test(u) ? u : null;
 }
 
+/** Un enlace del hub: `http(s)://` o una ruta del sitio (`/…`, no `//otro.com`); nunca `javascript:` (0.67.0, G6). */
+export function linkUrl(u: unknown): string | null {
+    return safeUrl(u) || (typeof u === 'string' && /^\/(?![/\\])/.test(u) ? u : null);
+}
+
 /** Tarjeta de producto (recomendaciones y quiz); `add`: el botón «Agregar al carrito» (W8), si aplica. */
 export function productCard(
     p: { name: string; url: string; image?: string | null; price?: string; regular_price?: string | null; sale_price?: string | null; currency?: string; rating_avg?: number | null; rating_count?: number | null },

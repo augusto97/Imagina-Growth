@@ -6,7 +6,7 @@
  * cuentan la suya cuando de verdad aparecen. Los cálculos van en lib/store.ts.
  */
 import { addButton, woo } from './lib/cart';
-import { h, loc, money, overlayHost, register, safeUrl, shadow, uid } from './lib/dom';
+import { h, linkUrl, loc, money, overlayHost, register, safeUrl, shadow, uid } from './lib/dom';
 import { pin } from './lib/pin';
 import { added, buyButton, clock, cookie, fill, freeShip, popular, remaining, ship, toForm } from './lib/store';
 import type { Ctx, Design, Live, Product } from './lib/types';
@@ -111,8 +111,8 @@ function bar(live: Live, x: Ctx): boolean {
     // El texto que cambia se anuncia con calma; la cuenta regresiva es un `timer` (no se lee cada segundo).
     const p = h('p', c.mode === 'countdown' ? { role: 'timer' } : { role: 'status', 'aria-live': 'polite' });
     const fillBar = h('i');
-    const url = c.url || '';
-    const go = c.cta && (safeUrl(url) || /^\/(?![/\\])/.test(url)) ? h('a', { class: 'go', href: url }, c.cta) : null;
+    const url = linkUrl(c.url);
+    const go = c.cta && url ? h('a', { class: 'go', href: url }, c.cta) : null;
     const close = h('button', { type: 'button', class: 'x', 'aria-label': 'Cerrar' }, '×');
     const box = h('div', { class: 'br ' + (top ? 'top' : 'bottom'), role: 'region', 'aria-label': 'Aviso', style: vars(live.design) }, p, c.mode === 'free_shipping' && h('span', { class: 'pb', 'aria-hidden': 'true' }, fillBar), go, close);
     root.append(box);

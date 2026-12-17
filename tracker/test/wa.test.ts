@@ -146,6 +146,31 @@ describe('botón', () => {
         expect(overlay('wa').querySelectorAll('a')).toHaveLength(1);
     });
 
+    it('la llamada solo con un enlace de WhatsApp y los colores solo si son #… (0.67.0, G18)', async () => {
+        fakeTracker(true);
+        const x = await ctx([]);
+        await import('../widgets/wa');
+        for (const url of ['javascript:alert(1)', 'https://evil.com/call', '//wa.me/call/573001234567', 'https://wa.me.evil.com/call/1']) {
+            document.body.innerHTML = '';
+            renderer('wa_widget')(null, x.live(cfg({ number: '573001234567', text: 'Hola', call: { url, label: 'Llamar' } })), x, {});
+            expect(overlay('wa').querySelector('a.c'), url).toBeNull();
+        }
+        document.body.innerHTML = '';
+        renderer('wa_widget')(null, x.live(cfg({ number: '573001234567', text: 'Hola', bg: 'red;background:url(//x)', fg: '#FFFFFF' })), x, {});
+        let host = document.querySelector('[data-igr-w="wa"]') as HTMLElement;
+        expect(host.getAttribute('style')).not.toContain('url(');
+        expect(host.style.getPropertyValue('--b').trim()).toBe('#13803A');
+        expect(host.style.getPropertyValue('--f').trim()).toBe('#FFFFFF');
+
+        // Las variables del botón a la medida tampoco cierran la declaración ni cargan nada.
+        document.body.innerHTML = '';
+        const w = { ...cfg({ number: '573001234567', text: 'Hola' }), design: { vars: { '--bs': '64px', '--lb': '#000;background:url(//x)', '--sh': 'url(//x)' } } };
+        renderer('wa_widget')(null, x.live(w), x, {});
+        host = document.querySelector('[data-igr-w="wa"]') as HTMLElement;
+        expect(host.style.getPropertyValue('--bs').trim()).toBe('64px');
+        expect(host.getAttribute('style')).not.toContain('url(');
+    });
+
     it('en la ficha prellena el producto y su dirección sin la consulta, con la referencia de atribución', async () => {
         setUrl('https://tienda.co/producto/cafe-origen/?utm_source=ig&fbclid=abc');
         W['igrPage'] = { type: 'product', product: { id: '88', name: 'Café de origen' } };

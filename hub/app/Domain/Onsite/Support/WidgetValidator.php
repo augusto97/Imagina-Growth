@@ -20,6 +20,12 @@ use Illuminate\Validation\ValidationException;
  */
 final class WidgetValidator
 {
+    /**
+     * El enlace de una barra: https o una ruta del sitio, nunca `//otro.com` ni `/\otro.com` (que el navegador abre como
+     * otro dominio). 0.67.0 (seguridad, G6); el navegador lo vuelve a revisar (`linkUrl` de tracker/widgets/lib/dom.ts).
+     */
+    public const LINK = '#^(https://|/(?![/\\\\]))#i';
+
     /** @var array<string, list<string>> */
     private array $errors = [];
 
@@ -467,9 +473,9 @@ final class WidgetValidator
             $out['lose'] = $this->text($c['lose'] ?? '', 300);
         }
         if ($kind === 'bar') {
-            // Barra sin campos: el botón lleva a este enlace (https o una ruta del sitio).
+            // Barra sin campos: el botón lleva a este enlace (https o una ruta del sitio, `self::LINK`).
             $url = is_string($c['url'] ?? null) ? trim($c['url']) : '';
-            $out['url'] = preg_match('#^(https://|/)#i', $url) === 1 ? mb_substr($url, 0, 500) : '';
+            $out['url'] = preg_match(self::LINK, $url) === 1 ? mb_substr($url, 0, 500) : '';
         }
         if ($kind === 'teaser') {
             $out['teaser'] = $this->text($c['teaser'] ?? '', 60);
@@ -587,7 +593,7 @@ final class WidgetValidator
                 'cutoff' => $cutoff,
                 'ship_days' => array_key_exists('ship_days', $c) ? $days : (array) $defaults['ship_days'],
                 'cta' => $this->text($c['cta'] ?? '', 40),
-                'url' => preg_match('#^(https://|/)#i', $url) === 1 ? mb_substr($url, 0, 500) : '',
+                'url' => preg_match(self::LINK, $url) === 1 ? mb_substr($url, 0, 500) : '',
             ];
         }
         if ($kind === 'sticky_buy') {

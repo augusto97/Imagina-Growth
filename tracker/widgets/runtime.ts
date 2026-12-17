@@ -7,6 +7,7 @@
  */
 import { MODAL, OVERLAY, device, freqAllows, needsVisitor, pickVariant, staticMatch, visitorMatch, type Env, type Freq } from './lib/targeting';
 import type { ConsentText, Ctx, Live, Renderer, Res, StoreTheme, Visitor, WidgetCfg } from './lib/types';
+import { cleanUrl } from '../src/util';
 
 interface RW {
     igrConfig?: { widgetsUrl?: string; widgetsJs?: string; account?: unknown; currency?: string; siteId?: string; waRef?: { enabled?: boolean; format?: string; widgets?: boolean } };
@@ -181,7 +182,8 @@ export function makeCtx(base: string): Ctx {
         get: <T>(path: string, q?: Record<string, unknown>) => fetch(base + path + qs(q), { credentials: 'omit' }).then((r) => parse<T>(r), () => fail<T>()),
         post: <T>(path: string, body: Record<string, unknown>) =>
             fetch(base + path, { method: 'POST', body: JSON.stringify(body), credentials: 'omit', headers: { 'Content-Type': 'text/plain;charset=UTF-8' } }).then((r) => parse<T>(r), () => fail<T>()),
-        pageUrl: () => (consented() ? location.href : location.origin + location.pathname),
+        // Sin claves de pedido, tokens ni correos en la consulta, igual que el tracker (0.67.0, G7).
+        pageUrl: () => (consented() ? cleanUrl(location.href).href : location.origin + location.pathname),
         widget: (id) => (data.widgets ?? []).find((w) => w && w.id === id),
         live: (w): Live => {
             const aid = x.aid();

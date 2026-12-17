@@ -237,9 +237,11 @@ export function addWaRef(a: HTMLAnchorElement | { href: string }, conf: Config['
 /**
  * Botón de reservas (Fase 5, `[igr_booking]`): la página de reservas vive en el hub, así que el enlace
  * lleva el visitante (`aid`) y el último contacto (UTM y click IDs) para atribuir la cita al anuncio.
+ * Solo si el enlace va al hub (el origen de `widgetsUrl`): un enlace marcado hacia otro dominio queda igual (0.67.0, G14).
  */
-export function addBookingContext(a: HTMLAnchorElement | { href: string }, id: string, src: Sources = readSources()): void {
+export function addBookingContext(a: HTMLAnchorElement | { href: string }, id: string, src: Sources = readSources(), hub = cfg && cfg.widgetsUrl): void {
     const url = new URL(a.href);
+    if (!hub || new URL(hub, location.href).origin != url.origin) return;
     const t = src.l ?? src.f;
     if (id) url.searchParams.set('aid', id);
     for (const [k, v] of Object.entries(t?.utm ?? {})) url.searchParams.set('utm_' + k, v);

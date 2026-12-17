@@ -172,6 +172,22 @@ describe('runtime de widgets', () => {
     });
 });
 
+describe('la dirección de la página que llega al hub (0.67.0, G7)', () => {
+    it('sin la clave del pedido, tokens ni correos; sin consentimiento, sin la consulta', async () => {
+        setUrl('https://tienda.co/checkout/order-received/5/?key=wc_order_abc&utm_source=ig&token=x1&email=ana%40correo.co#pago');
+        fakeTracker(true);
+        const rt = (await boot([], {})) as typeof import('../widgets/runtime');
+        const x = rt.makeCtx(BASE);
+        const url = new URL(x.pageUrl());
+        expect(url.pathname).toBe('/checkout/order-received/5/');
+        expect(url.searchParams.get('utm_source')).toBe('ig');
+        expect(x.pageUrl()).not.toMatch(/key=|token=|email=|wc_order/);
+
+        fakeTracker(false);
+        expect(x.pageUrl()).toBe('https://tienda.co/checkout/order-received/5/');
+    });
+});
+
 describe('disparador «al hacer clic en un elemento» (0.26.1, E5)', () => {
     const clickEv = (el: Element): MouseEvent => {
         const ev = new MouseEvent('click', { bubbles: true, cancelable: true });

@@ -3,7 +3,7 @@
  * con su `Nonce` (la misma que «Aplicar a mi carrito»); si no responde, la tarjeta lleva a `?add-to-cart=` del
  * producto, que WooCommerce atiende en cualquier página. Solo productos simples con stock (`quick_add` del hub).
  */
-import { h } from './dom';
+import { h, safeUrl } from './dom';
 import type { Product } from './types';
 
 type W = { igrConfig?: { platform?: string }; igrPage?: { type?: string }; jQuery?: (e: unknown) => { trigger: (n: string) => void } };
@@ -53,7 +53,8 @@ export function addButton(p: Product, before: () => void, label = 'Agregar al ca
         b.disabled = true;
         void addToCart([p.id]).then((ok) => {
             if (ok) b.textContent = '¡Agregado!';
-            else location.href = p.url + (p.url.indexOf('?') >= 0 ? '&' : '?') + 'add-to-cart=' + encodeURIComponent(p.id);
+            // Solo a una página `http(s)` (la URL viene del hub; 0.67.0, G6).
+            else if (safeUrl(p.url)) location.href = p.url + (p.url.indexOf('?') >= 0 ? '&' : '?') + 'add-to-cart=' + encodeURIComponent(p.id);
         });
     });
     return b;

@@ -160,6 +160,27 @@ describe('captación', () => {
         expect(tracked(pushed)).toEqual(['widget.submitted']);
     });
 
+    it('barra: el enlace solo va a una página http(s) o a una ruta del sitio, nunca javascript: ni otro dominio (0.67.0, G6)', async () => {
+        fakeTracker(true);
+        const x = await ctx([]);
+        await import('../widgets/capture');
+        const cases: [string, boolean][] = [
+            ['javascript:alert(1)', false],
+            ['JaVaScRiPt:fetch(1)', false],
+            ['//evil.com', false],
+            ['/\\evil.com', false],
+            ['data:text/html,<script>1</script>', false],
+            ['/gracias', true],
+            ['https://tienda.co/x', true],
+        ];
+        for (const [url, ok] of cases) {
+            document.body.innerHTML = '';
+            const bar: WidgetCfg = { id: 'wg_b', kind: 'bar', content: { title: 'Envío gratis', cta: 'Ver tienda', url }, design: { position: 'bottom' } };
+            renderer('bar')(null, x.live(bar), x, {});
+            expect(overlay('bar').querySelector('a.go')?.getAttribute('href') ?? null, url).toBe(ok ? url : null);
+        }
+    });
+
     it('barra de arriba (E6): colores del tema, empuja la página y corre el encabezado fijo; la X lo devuelve todo', async () => {
         fakeTracker(true);
         document.body.innerHTML = '<header id="hd" style="position:fixed;top:0;left:0;right:0">Menú</header>';
