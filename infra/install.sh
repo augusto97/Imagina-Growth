@@ -18,6 +18,8 @@
 #   --cloudflare-only   al terminar, el bloque del panel solo atiende a Cloudflare (growth-system cloudflare-only on):
 #                       solo se enciende si el DNS del dominio ya pasa por Cloudflare y el panel responde a través de
 #                       Cloudflare. Los dominios de los clientes siguen llegando directo.
+#   --harden-ssh        al terminar, SSH solo con llave (growth-system harden-ssh): solo si root o alguien del grupo
+#                       sudo ya entra con llave; la sesión abierta sigue.
 #   --no-release        prepara el servidor sin instalar una versión de la app.
 #
 # Idempotente: correrlo otra vez no pisa el .env, ni las bases, ni el Caddyfile, ni los datos; solo agrega lo
@@ -45,6 +47,7 @@ PUBKEY_FILE=""
 SKIP_FIREWALL=0
 NO_RELEASE=0
 CLOUDFLARE_ONLY=0
+HARDEN_SSH=0
 
 # La llave pública de las versiones. El workflow de release reemplaza el marcador por el PEM.
 EMBEDDED_PUBKEY=$(cat <<'GROWTH_PUBKEY'
@@ -67,8 +70,9 @@ while [ $# -gt 0 ]; do
         --pubkey) PUBKEY_FILE=${2:?}; shift 2 ;;
         --skip-firewall) SKIP_FIREWALL=1; shift ;;
         --cloudflare-only) CLOUDFLARE_ONLY=1; shift ;;
+        --harden-ssh) HARDEN_SSH=1; shift ;;
         --no-release) NO_RELEASE=1; shift ;;
-        -h|--help) sed -n 2,27p "$0" 2>/dev/null || true; exit 0 ;;
+        -h|--help) sed -n 2,26p "$0" 2>/dev/null || true; exit 0 ;;
         *) die "Opción desconocida: $1" ;;
     esac
 done
@@ -664,14 +668,24 @@ else
     log "Firewall (ufw)"
     ssh_ports=$( (command -v sshd >/dev/null && sshd -T 2>/dev/null | awk '$1 == "port" {print $2}') || true)
     [ -n "$ssh_ports" ] || ssh_ports=22
-    for p in $ssh_ports; do ufw allow "$p/tcp" >/dev/null; done
+    # limit: más de 6 conexiones en 30 s desde una IP se cortan (fuerza bruta, F11); fail2ban banea a quien falla.
+    for p in $ssh_ports; do ufw limit "$p/tcp" >/dev/null; done
     ufw allow 80/tcp >/dev/null
     ufw allow 443/tcp >/dev/null
     ufw allow 443/udp >/dev/null
     ufw default deny incoming >/dev/null
     ufw default allow outgoing >/dev/null
     ufw --force enable >/dev/null
-    info "Abiertos: SSH ($(echo "$ssh_ports" | tr '\n' ' ' | xargs)), 80/tcp, 443/tcp y 443/udp."
+    info "Abiertos: SSH ($(echo "$ssh_ports" | tr '\n' ' ' | xargs), con tope por IP), 80/tcp, 443/tcp y 443/udp."
+    # fail2ban para SSH (F11): growth-system escribe /etc/fail2ban/jail.d/growth.conf en cada actualización.
+    if "${APT[@]}" install fail2ban >/dev/null 2>&1; then
+        install -d -m 0755 /etc/fail2ban/jail.d
+        put_file "$TPL/config/fail2ban/growth.conf" /etc/fail2ban/jail.d/growth.conf || true
+        systemctl enable fail2ban >/dev/null 2>&1 || true
+        systemctl restart fail2ban >/dev/null 2>&1 || warn "fail2ban no arrancó."
+    else
+        warn "No se pudo instalar fail2ban."
+    fi
 fi
 
 # ── 13. La app ──────────────────────────────────────────────────────────
@@ -730,6 +744,12 @@ if [ "$CLOUDFLARE_ONLY" = 1 ]; then
     else
         warn "--cloudflare-only necesita una versión instalada."
     fi
+fi
+
+# SSH solo con llave (F11), solo a pedido: growth-system revisa que haya una llave y `sshd -t` antes de recargar.
+if [ "$HARDEN_SSH" = 1 ]; then
+    GROWTH_SYSTEM_ROOT="$TPL" bash "$TPL/bin/growth-system" harden-ssh \
+        || warn "SSH no se cambió (ver arriba). Con tu llave ya instalada: sudo $GROWTH_ROOT/current/bin/growth-system harden-ssh"
 fi
 
 log "Listo"

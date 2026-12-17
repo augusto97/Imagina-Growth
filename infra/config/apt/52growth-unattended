@@ -1,0 +1,8 @@
+// Actualizaciones de seguridad automáticas también para Caddy, que atiende a Internet (0.67.0, F11).
+// /etc/apt/apt.conf.d/52growth-unattended; lo escribe growth-system. Ubuntu solo actualiza solo su propio archivo:
+// PHP/FrankenPHP, MariaDB, Redis y ClickHouse reinician servicios y se actualizan a mano en una ventana
+// (sudo apt update && sudo apt upgrade). Nunca reinicia el servidor solo.
+Unattended-Upgrade::Origins-Pattern {
+    "origin=cloudsmith/caddy/stable";
+};
+Unattended-Upgrade::Automatic-Reboot "false";

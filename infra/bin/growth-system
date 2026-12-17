@@ -10,6 +10,8 @@
 #                                   actualizador anterior, que copia las unidades nuevas y reinicia growth-app)
 #   growth-system status            imprime el perfil y lo que aplicaría, sin cambiar nada
 #   El tope por IP en 80/443 (nftables, growth-edge.service) se apaga con GROWTH_EDGE_LIMITS=0 en updater.conf.
+#   growth-system harden-ssh        SSH solo con llave (escribe /etc/ssh/sshd_config.d/10-growth.conf) si root o alguien
+#                                   del grupo sudo ya entra con llave; revisa con `sshd -t` antes de recargar (F11)
 #   growth-system cloudflare-only on|aop|off
 #                                   el bloque del panel solo atiende a Cloudflare (aop: además con Authenticated
 #                                   Origin Pulls). Antes revisa que el DNS del dominio pase por Cloudflare y, después,
@@ -32,6 +34,10 @@ UNIT_DIR=${SYSTEMD_UNIT_DIR:-/etc/systemd/system}
 MARIADB_CONF_DIR=${GROWTH_MARIADB_CONF_DIR:-/etc/mysql/mariadb.conf.d}
 CH_CONF_DIR=${GROWTH_CH_CONF_DIR:-/etc/clickhouse-server/config.d}
 REDIS_CONF_DIR=${GROWTH_REDIS_CONF_DIR:-/etc/redis}
+SSHD_CONF_DIR=${GROWTH_SSHD_CONF_DIR:-/etc/ssh/sshd_config.d}
+SSHD=${SSHD:-sshd}
+FAIL2BAN_DIR=${GROWTH_FAIL2BAN_DIR:-/etc/fail2ban}
+APT_CONF_DIR=${GROWTH_APT_CONF_DIR:-/etc/apt/apt.conf.d}
 SYSCTL_DIR=${GROWTH_SYSCTL_DIR:-/etc/sysctl.d}
 PHP_CONF_DIR=${GROWTH_PHP_CONF_DIR:-/etc/php-zts/conf.d}
 JOURNALD_DIR=${GROWTH_JOURNALD_DIR:-/etc/systemd/journald.conf.d}
@@ -64,9 +70,9 @@ CMD=${1:-}
 MODE=${2:-}
 case "$CMD $MODE" in
     "apply --install" | "apply --update" | "apply --hook" | "status ") ;;
-    "cloudflare-only on" | "cloudflare-only aop" | "cloudflare-only off") ;;
+    "cloudflare-only on" | "cloudflare-only aop" | "cloudflare-only off" | "harden-ssh ") ;;
     *)
-        echo "Uso: growth-system apply --install|--update|--hook  ·  growth-system status  ·  growth-system cloudflare-only on|aop|off" >&2
+        echo "Uso: growth-system apply --install|--update|--hook  ·  growth-system status  ·  growth-system cloudflare-only on|aop|off  ·  growth-system harden-ssh" >&2
         exit 2
         ;;
 esac
@@ -87,6 +93,41 @@ conf_set() { # conf_set <variable> <valor>
     [[ -f $ETC_DIR/updater.conf ]] && sed -i "/^$1=/d" "$ETC_DIR/updater.conf"
     printf '%s=%s\n' "$1" "$2" >>"$ETC_DIR/updater.conf"
 }
+
+# ── SSH solo con llave (F11, a pedido) ────────────────────────────────────────────────
+# Nunca deja a nadie afuera: solo si root o alguien del grupo sudo ya tiene una llave en authorized_keys, y la
+# configuración pasa `sshd -t` antes de recargar (la sesión abierta sigue).
+if [[ $CMD == harden-ssh ]]; then
+    [[ $(id -u) -eq 0 || -n ${GROWTH_SYSTEM_ROOT:-} ]] || { echo "Corre growth-system como root." >&2; exit 1; }
+    ssh_keys=${GROWTH_SSH_KEY_FILES:-}
+    if [[ -z $ssh_keys ]]; then
+        ssh_keys=/root/.ssh/authorized_keys
+        for u in $(getent group sudo | cut -d: -f4 | tr ',' ' '); do
+            ssh_keys="$ssh_keys $(getent passwd "$u" | cut -d: -f6)/.ssh/authorized_keys"
+        done
+    fi
+    has_key=0
+    for f in $ssh_keys; do
+        grep -qE '^[^#]*(ssh-(ed25519|rsa|dss)|ecdsa-sha2-|sk-(ssh|ecdsa))' "$f" 2>/dev/null && has_key=1
+    done
+    if ((has_key == 0)); then
+        echo "No se cambió SSH: ni root ni nadie del grupo sudo tiene una llave en authorized_keys. Agrega tu llave (ssh-copy-id) y vuelve a correrlo." >&2
+        exit 1
+    fi
+    mkdir -p "$SSHD_CONF_DIR"
+    ssh_conf=$SSHD_CONF_DIR/10-growth.conf
+    [[ -f $ssh_conf ]] && cp -p "$ssh_conf" "$ssh_conf.growth.bak"
+    install -m 0644 "$ROOT/config/ssh/10-growth.conf" "$ssh_conf"
+    if ! "$SSHD" -t >/dev/null 2>&1; then
+        if [[ -f $ssh_conf.growth.bak ]]; then mv -f "$ssh_conf.growth.bak" "$ssh_conf"; else rm -f "$ssh_conf"; fi
+        echo "sshd no aceptó la configuración (sshd -t): no se cambió nada." >&2
+        exit 1
+    fi
+    rm -f "$ssh_conf.growth.bak"
+    "$SYSTEMCTL" reload ssh.service >/dev/null 2>&1 || "$SYSTEMCTL" reload sshd.service >/dev/null 2>&1 || true
+    echo "SSH solo con llave (sin contraseñas, 3 intentos por conexión). La sesión abierta sigue; prueba entrar desde otra terminal antes de cerrarla."
+    exit 0
+fi
 
 # ── «Solo Cloudflare» (F2) ─────────────────────────────────────────────────────────
 # Guarda la opción en updater.conf y aplica con una corrida normal: el Caddyfile solo la enciende si el DNS del dominio
@@ -525,6 +566,19 @@ restart_clickhouse() {
 
 if [[ -f $ROOT/config/php/90-growth.ini && -d $PHP_CONF_DIR ]]; then
     put "$PHP_CONF_DIR/90-growth.ini" 0644 root:root <"$ROOT/config/php/90-growth.ini" && note "PHP: 90-growth.ini"
+fi
+
+# ── fail2ban y actualizaciones automáticas de Caddy (F11) ────────────────────────────
+
+if [[ -f $ROOT/config/fail2ban/growth.conf && -d $FAIL2BAN_DIR ]]; then
+    if put "$FAIL2BAN_DIR/jail.d/growth.conf" 0644 root:root <"$ROOT/config/fail2ban/growth.conf"; then
+        note "fail2ban: SSH con 5 intentos"
+        [[ $CMD == status ]] || { "$SYSTEMCTL" enable fail2ban.service >/dev/null 2>&1; sctl restart fail2ban.service >/dev/null 2>&1; } || true
+    fi
+fi
+if [[ -f $ROOT/config/apt/52growth-unattended && -d $APT_CONF_DIR ]]; then
+    put "$APT_CONF_DIR/52growth-unattended" 0644 root:root <"$ROOT/config/apt/52growth-unattended" \
+        && note "actualizaciones automáticas de seguridad también para Caddy"
 fi
 
 # ── Kernel y diario de systemd (F16, F22) ───────────────────────────────────────────

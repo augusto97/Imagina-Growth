@@ -514,6 +514,16 @@ registros de 5 × 100 MB y cada consulta con la mitad del tope de memoria del se
 nombres propios, solo con sockets de red y locales y con `TasksMax=4096`; Reverb con `MemoryMax=15%` (si una lluvia
 de WebSocket lo llena, solo él reinicia).
 
+**SSH y parches (0.67.0, F11).** `install.sh` abre SSH con `ufw limit` (más de 6 conexiones en 30 s desde una IP se
+cortan) e instala fail2ban; `growth-system` mantiene `/etc/fail2ban/jail.d/growth.conf` (5 intentos fallidos en 10
+min: una hora afuera, y más si repite) si fail2ban está instalado, y `/etc/apt/apt.conf.d/52growth-unattended` (Caddy,
+que atiende a Internet, recibe sus parches solo; nunca reinicia el servidor). PHP/FrankenPHP, MariaDB, Redis y
+ClickHouse reinician servicios: se actualizan a mano en una ventana (`sudo apt update && sudo apt upgrade`).
+`sudo /opt/growth/current/bin/growth-system harden-ssh` (o `install.sh --harden-ssh`) deja SSH solo con llave
+(`/etc/ssh/sshd_config.d/10-growth.conf`: sin contraseñas, root solo con llave, 3 intentos por conexión), pero solo si
+root o alguien del grupo sudo ya tiene una llave y `sshd -t` acepta la configuración; la sesión abierta sigue. Los
+túneles SSH (p. ej. hacia MariaDB) siguen permitidos.
+
 **Memoria y perfil de procesos.** `growth-system` mide la RAM y elige el perfil. La RAM es, en este orden: la fijada a
 mano (`GROWTH_MEMORY_MB` en `/etc/growth/updater.conf`; el instalador la guarda si se la pasaron), o la de
 `/proc/meminfo` recortada al límite del cgroup de PID 1 (el menor `memory.max` hasta la raíz, o

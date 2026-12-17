@@ -70,7 +70,11 @@ EOF
     GROWTH_REDIS_USER=$(id -un)
     export GROWTH_REDIS_DATA_ROOT="$W/var/lib" GROWTH_REDIS_USER
     export SYSTEMCTL="$W/fake/systemctl" MARIADB="$W/fake/mariadb" REDIS_CLI="$W/fake/redis-cli" RUNUSER="$W/fake/runuser"
-    mkdir -p "$W/etc/php-zts/conf.d"
+    mkdir -p "$W/etc/php-zts/conf.d" "$W/etc/fail2ban" "$W/etc/apt/apt.conf.d"
+    export GROWTH_FAIL2BAN_DIR="$W/etc/fail2ban" GROWTH_APT_CONF_DIR="$W/etc/apt/apt.conf.d" GROWTH_SSHD_CONF_DIR="$W/etc/ssh/sshd_config.d"
+    printf '#!/usr/bin/env bash\necho "sshd $*" >>"$FAKE/calls.log"\n[[ ! -e $FAKE/sshd-bad ]]\n' >"$W/fake/sshd"
+    chmod 0755 "$W/fake/sshd"
+    export SSHD="$W/fake/sshd" GROWTH_SSH_KEY_FILES="$W/authorized_keys"
     export GROWTH_PHP_CONF_DIR="$W/etc/php-zts/conf.d"
     export NFT="$W/fake/nft" GROWTH_SYSCTL_DIR="$W/etc/sysctl.d" GROWTH_JOURNALD_DIR="$W/etc/systemd/journald.conf.d"
     printf '#!/usr/bin/env bash\necho "sysctl $*" >>"$FAKE/calls.log"\n' >"$W/fake/sysctl"
@@ -144,6 +148,9 @@ has "$FAKE/calls.log" "SET GLOBAL max_binlog_total_size = 4294967296" "techo de 
 has "$GROWTH_CH_CONF_DIR/igr.xml" "<count>5</count>" "registros de ClickHouse con techo"
 has "$W/etc/clickhouse-server/users.d/growth-users.xml" "<max_memory_usage>214695936</max_memory_usage>" "memoria por consulta: la mitad del tope"
 hasnt "$W/etc/clickhouse-server/users.d/growth-users.xml" "__MAX_QUERY_MEMORY__" "sin marcador"
+has "$W/etc/fail2ban/jail.d/growth.conf" "maxretry = 5" "fail2ban para SSH"
+has "$FAKE/calls.log" "systemctl restart fail2ban.service" "fail2ban relee"
+has "$W/etc/apt/apt.conf.d/52growth-unattended" '"origin=cloudsmith/caddy/stable";' "Caddy se actualiza solo"
 has "$W/etc/php-zts/conf.d/90-growth.ini" "zend.exception_ignore_args = On" "PHP sin argumentos en las trazas"
 has "$W/etc/php-zts/conf.d/90-growth.ini" "display_errors = Off" "PHP sin errores en la respuesta"
 has "$W/etc/sysctl.d/90-growth.conf" "fs.protected_hardlinks = 1" "enlaces duros protegidos"
@@ -555,6 +562,27 @@ if command -v nft >/dev/null 2>&1 && [[ $(id -u) == 0 ]]; then
     nft -c -f "$tmpnft" >/dev/null 2>&1 && ok || bad "nft -c rechaza la plantilla"
     rm -f "$tmpnft"
 fi
+
+# 10. SSH solo con llave, a pedido (0.67.0, F11): nunca deja a nadie afuera.
+world "harden-ssh"
+SSHCONF="$GROWTH_SSHD_CONF_DIR/10-growth.conf"
+eq "$(run harden-ssh)" 1 "sin llaves no hace nada"
+has "$W/out.log" "No se cambió SSH" "lo dice"
+[[ ! -e $SSHCONF ]] && ok || bad "sin llaves no escribe la configuración"
+echo "# comentario ssh-ed25519 AAAA" >"$W/authorized_keys"
+eq "$(run harden-ssh)" 1 "una llave comentada no cuenta"
+echo "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExample dueno@equipo" >>"$W/authorized_keys"
+touch "$FAKE/sshd-bad"
+eq "$(run harden-ssh)" 1 "sshd -t falla: no cambia nada"
+[[ ! -e $SSHCONF ]] && ok || bad "quita la configuración rechazada"
+hasnt "$FAKE/calls.log" "systemctl reload ssh" "no recarga con una configuración rechazada"
+rm -f "$FAKE/sshd-bad"
+eq "$(run harden-ssh)" 0 "con llave"
+has "$SSHCONF" "PasswordAuthentication no" "sin contraseñas"
+has "$SSHCONF" "PermitRootLogin prohibit-password" "root solo con llave"
+has "$FAKE/calls.log" "sshd -t" "revisa antes"
+has "$FAKE/calls.log" "systemctl reload ssh.service" "recarga sin cortar la sesión"
+rm -rf "$W"
 
 # Plantilla: los marcadores y las anteriores guardadas para reconocer los Caddyfile sin editar.
 T="plantilla"
