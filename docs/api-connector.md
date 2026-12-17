@@ -221,6 +221,7 @@ Respuesta `202`:
 - El hub responde `202` **después** de dejar el lote en la cola (Redis Stream). El esquema de `properties` se valida en el worker: esos rechazos van a `ingest_rejections` y se ven en el panel del sitio (y en el Diagnóstico del plugin con `site.diagnostics`).
 - Los duplicados (mismo `event_id`) se aceptan y se descartan en silencio: el hub es idempotente.
 - `413` si el lote supera el tamaño; `401`/`403` como en §2; `5xx` o *timeout* → reintento con la espera de `connector/CLAUDE.md` §5.
+- `503 {"error":"busy"}` con `Retry-After` (0.67.0) si la cola de los eventos firmados está muy atrasada: no se escribió nada y el plugin reintenta como con cualquier `5xx`. Los eventos firmados y los del navegador van en streams distintos (`ingest:{shard}` e `ingest:b:{shard}`): una inundación de `/v1/b` nunca saca un pedido de la cola.
 
 ### 4.2 Navegador: `POST {ingest_browser}` (= `/v1/b`)
 
@@ -228,7 +229,8 @@ Respuesta `202`:
 - `Content-Type: text/plain;charset=UTF-8` (así `sendBeacon` no exige *preflight*); el cuerpo es JSON: `{"k": "pk_...", "events": [...]}`, hasta **20 eventos**.
 - `source.type` debe ser `browser`. Los eventos de navegador **nunca** traen correo ni teléfono (lo hace cumplir `_envelope.json`).
 - Solo entran eventos de navegación (§4.1 de `docs/eventos.md` y `custom.*`); pedidos, clientes, formularios, reseñas y catálogo se rechazan con `not_allowed`.
-- Misma respuesta que §4.1. Límite por IP y por sitio.
+- Misma respuesta que §4.1. Límite por red (IPv4, o IPv6 por su /64), contado antes de buscar el sitio, y por sitio; `429` con `Retry-After` también si la cola del navegador está muy atrasada (0.67.0). El tracker no reintenta un `429`.
+- Un user agent de robot evidente (vacío, curl, un navegador sin pantalla, un rastreador) recibe la misma respuesta, pero sus eventos no entran (0.67.0).
 
 ## 5. Otros endpoints del sitio (firmados)
 
@@ -633,6 +635,8 @@ Privado (`Cache-Control: private, no-store`). Responde siempre `{"known": false,
 - **`422`:** `{"ok": false, "message": "…", "errors": {"phone": ["…"]}}`.
 - **`409`:** `{"ok": false, "error": "already_claimed|already_played", "message": "…"}`: ese contacto ya recibió el cupón (o ya giró la ruleta).
 - **`404`:** `{"ok": false, "error": "unknown_widget", "message": "…"}`.
+- **`403`** (0.67.0): `{"ok": false, "error": "forbidden"}` si el user agent es de un robot evidente o el `Origin` no es de `sites.domains` (lo mismo en `POST /p/{key}/watch`). Con el campo trampa `website` lleno (opcional; un tracker que lo mande), `200 {"ok": true}` sin guardar nada.
+- **`429`** (0.67.0): `{"ok": false, "error": "rate_limited", "message": "…"}` con `Retry-After`: por red y navegador, o el mismo correo o WhatsApp más de 5 veces al día en los formularios del sitio. Pasado el tope de cupones (300 por widget al día, 30 por sitio por minuto), `200` sin `coupon` y el mensaje de «no pudimos generar tu cupón»: la captura queda y se puede pedir otra vez.
 
 #### `POST /p/{public_key}/widgets/{widget_id}/whatsapp` (0.30.0, «Recíbelo por WhatsApp»)
 ```json
@@ -720,7 +724,7 @@ Público, caché 5 min:
 - `ai_summary` (0.34.0, W10): «Lo que dicen los clientes» `{"text", "positives": [], "negatives": [], "count", "updated_at"}` o `null`. Solo con `product_id`, en la primera página, con «Resumen con IA en la ficha» encendido y el resumen ya escrito (el endpoint nunca llama a la IA). Texto plano.
 - `write_url` (0.34.0, W10): el formulario «Escribir reseña» del hub (`{hub}/r/escribir/{public_key}?p={product_id}`, sin `p` para la tienda) o `null` con el botón apagado.
 
-**«Escribir reseña»** (0.34.0, W10): `GET /r/escribir/{public_key}?p=&nota=` pinta el formulario con la marca del negocio (`404` si el sitio no está activo, el botón está apagado o el producto no es un producto publicado del catálogo de ese sitio); `POST` (multipart: `rating`, `title`, `body`, `author_name`, `media[]`, la marca `t` y el campo trampa `website`) guarda la reseña **pendiente**, sin verificar y sin contacto (`source: widget`, emite `review.collected`) y redirige con `303` a `/r/escribir/{public_key}/gracias?p=`. Un robot (campo trampa lleno, marca adulterada o de menos de 3 s) recibe la misma redirección sin guardar; una marca de más de 6 horas responde `422` con el formulario, y más de 5 envíos por hora desde la misma IP, `429`. Respuestas `no-store, private`, `noindex`.
+**«Escribir reseña»** (0.34.0, W10): `GET /r/escribir/{public_key}?p=&nota=` pinta el formulario con la marca del negocio (`404` si el sitio no está activo, el botón está apagado o el producto no es un producto publicado del catálogo de ese sitio); `POST` (multipart: `rating`, `title`, `body`, `author_name`, `media[]`, la marca `t` y el campo trampa `website`) guarda la reseña **pendiente**, sin verificar y sin contacto (`source: widget`, emite `review.collected`) y redirige con `303` a `/r/escribir/{public_key}/gracias?p=`. Un robot (campo trampa lleno, marca adulterada, ya usada —desde la 0.67.0 la marca es de un solo uso— o de menos de 3 s) recibe la misma redirección sin guardar; una marca de más de 6 horas responde `422` con el formulario, y más de 5 envíos por hora desde la misma IP, `429`. Respuestas `no-store, private`, `noindex`.
 
 Sin `product_id` responde las reseñas de la tienda; con `scope=all`, todas (para una página de «todas las reseñas»). `GET /p/{public_key}/reviews/badges?product_ids=88,91` → `{"88": {"avg": 4.8, "count": 23}}` (solo los que tienen reseñas).
 
@@ -764,13 +768,13 @@ Sin tracker ni CORS: página Blade del hub para compartir el cotizador por enlac
 
 #### Agenda de citas (Fase 5, páginas del hub)
 Sin tracker ni CORS: páginas Blade del hub, enlazadas desde el sitio con `[igr_booking service=""]` (bloque `imagina-growth/booking`, widget de Elementor «Botón de reservas»), que pinta `<a class="igr-booking igr-booking-button" data-igr-cta="booking" href="{hub}/p/{public_key}/reservar/{servicio}">`. La clave también puede ser el ID del espacio de trabajo (`ws_…`).
-- `GET /p/{key}/reservar` (servicios), `GET /p/{key}/reservar/{servicio}?desde=&dia=&persona=` (días y horarios), `POST /p/{key}/reservar/{servicio}` (formulario: `start` ISO UTC, `persona`, `name`, `phone`, `email`, `notes`, `consent[canal]`, UTM y `aid`): `303` a la gestión de la cita, `422` con errores, `409` si el horario se ocupó. 10 envíos por minuto por IP.
+- `GET /p/{key}/reservar` (servicios), `GET /p/{key}/reservar/{servicio}?desde=&dia=&persona=` (días y horarios), `POST /p/{key}/reservar/{servicio}` (formulario: `start` ISO UTC, `persona`, `name`, `phone`, `email`, `notes`, `consent[canal]`, UTM y `aid`): `303` a la gestión de la cita, `422` con errores, `409` si el horario se ocupó. 10 envíos por minuto por IP. Desde la 0.67.0 el formulario lleva el campo trampa `website` y el sello firmado `t` (`FormStamp`): con la trampa llena o un envío de menos de 2 s, `303` al calendario sin reservar; sin sello válido (o de más de 6 horas), `422`. Como mucho 3 citas por venir por persona (`422`) y 10 citas nuevas por red al día en un negocio (`429` con `Retry-After`).
 - `GET /p/{key}/cita/{token}` (40 caracteres), `POST /p/{key}/cita/{token}/confirmar|reprogramar|cancelar` y `GET /p/{key}/cita/{token}/calendario.ics`.
 - `GET /p/_google/calendar/callback`: vuelta del consentimiento de Google Calendar de una persona con el cliente propio de la agenda. Va con la sesión del panel (grupo `web`): el `state` es de un solo uso, vence en 10 minutos y solo lo acepta quien empezó la conexión, que debe seguir pudiendo manejar la agenda (0.42.0).
 
 #### Páginas que sirve el hub (no pasan por el tracker)
 - `/r/{token}`: formulario de reseña de 1 toque, con fotos y video y sin iniciar sesión. El token va firmado por pedido y contacto.
-- `/p/{public_key}/confirmar/{token}`: doble opt-in por correo (bajo `/p/` porque la SPA atiende las demás rutas del hub; el token va firmado con la clave de la app, por contacto y widget, y vence a los 7 días).
+- `/p/{public_key}/confirmar/{token}`: doble opt-in por correo (bajo `/p/` porque la SPA atiende las demás rutas del hub; el token va firmado con la clave de la app, por contacto y widget, y vence a los 7 días). Desde la 0.67.0 el `GET` solo muestra el botón «Confirmar mi suscripción» y la confirmación es el `POST` del botón (los escáneres de enlaces de los correos abren el `GET` solos); los dos con tope por red.
 - `/creadores/{token}`: panel del creador (afiliados), con enlace mágico.
 - `/p/{slug}` (páginas de captura, modulos.md M12, captación sin tienda): `GET` la página (UTM, `ref`, identificadores
   de clic y `aid` en la URL; `utm_source=qr` la marca como del QR) y `POST` el formulario (`f[campo]`, `consent[canal]`,
