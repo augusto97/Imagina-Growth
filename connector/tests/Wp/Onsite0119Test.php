@@ -344,7 +344,7 @@ final class Onsite0119Test extends WpTestCase {
 	}
 
 	public function test_el_catalogo_manda_el_gtin_v15(): void {
-		$this->assertSame( 15, EventFactory::SCHEMA_VERSION );
+		$this->assertGreaterThanOrEqual( 15, EventFactory::SCHEMA_VERSION, 'el GTIN del catálogo llegó en la v15' );
 		$native = $this->product( '45000' );
 		if ( method_exists( $native, 'set_global_unique_id' ) ) {
 			$native->set_global_unique_id( '7702001000012' );
