@@ -46,8 +46,8 @@ it('calcula el uso del mes: pedidos, contactos activos, mensajes por canal, toke
     DB::table('ai_usage')->insert(['workspace_id' => $this->ws->id, 'date' => now('America/Bogota')->toDateString(), 'feature' => 'analyst', 'model' => 'm', 'requests' => 1, 'tokens_in' => 1000, 'tokens_out' => 500, 'cost_usd' => 0.42]);
 
     app(CurrentWorkspace::class)->run($this->ws, function () {
-        Contact::query()->create(['workspace_id' => $this->ws->id, 'first_name' => 'Activa', 'last_seen_at' => now()]);
-        Contact::query()->create(['workspace_id' => $this->ws->id, 'first_name' => 'Dormida', 'last_seen_at' => now()->subMonths(3)]);
+        Contact::query()->create(['workspace_id' => $this->ws->id, 'first_name' => 'Activa', 'email_bidx' => str_repeat('a', 64), 'last_seen_at' => now()]);
+        Contact::query()->create(['workspace_id' => $this->ws->id, 'first_name' => 'Dormida', 'email_bidx' => str_repeat('b', 64), 'last_seen_at' => now()->subMonths(3)]);
     });
 
     $values = app(ComputeUsage::class)->handle($this->ws);

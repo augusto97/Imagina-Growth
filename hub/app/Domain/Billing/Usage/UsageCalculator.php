@@ -15,7 +15,8 @@ use Throwable;
  * calculado desde las tablas de origen (M21):
  * - `orders`: pedidos creados en el mes.
  * - `contacts`: contactos activos (vistos en el sitio, con un pedido o con un mensaje
- *   entrante o saliente en el mes; sin borrados ni fusionados).
+ *   entrante o saliente en el mes; sin borrados ni fusionados). Sin correo ni teléfono,
+ *   solo con un pedido o un mensaje de un canal que identifica a la persona (B16).
  * - `events`: eventos de ClickHouse del mes.
  * - `emails`, `wa_marketing`, `wa_utility` (utilidad y autenticación), `wa_service`
  *   (servicio y transaccional) y `sms`: mensajes salientes enviados en el mes.
@@ -25,6 +26,9 @@ use Throwable;
 final class UsageCalculator
 {
     public const METRICS = ['contacts', 'orders', 'events', 'emails', 'wa_marketing', 'wa_utility', 'wa_service', 'sms', 'ai_tokens'];
+
+    /** Canales que no identifican a la persona: un mensaje por ellos no hace facturable a un contacto sin correo ni teléfono. */
+    private const ANONYMOUS_CHANNELS = ['web', 'push'];
 
     /** @return array{0: CarbonImmutable, 1: CarbonImmutable} inicio y fin (UTC) del mes del periodo */
     public static function bounds(Workspace $workspace, string $period): array
@@ -82,14 +86,25 @@ final class UsageCalculator
         return ['contacts' => $contacts, 'orders' => $orders, 'events' => $this->events($workspace, $from, $to)] + $out + ['ai_tokens' => $tokens];
     }
 
-    /** Contactos activos del periodo: vistos en el sitio, con un pedido o con un mensaje; sin borrados ni fusionados. */
+    /**
+     * Contactos activos del periodo: vistos en el sitio, con un pedido o con un mensaje; sin borrados ni fusionados.
+     *
+     * Desde la 0.67.0 (auditoría B16) un contacto sin correo ni teléfono solo cuenta con un pedido o un mensaje de un canal
+     * que identifica a la persona (WhatsApp, Instagram, Messenger, SMS, correo): un robot que abre el chat de la web o se
+     * suscribe a las notificaciones del navegador no sube la factura del negocio.
+     */
     public function contacts(string $ws, CarbonImmutable $from, CarbonImmutable $to): int
     {
+        $order = fn ($s) => $s->selectRaw('1')->from('orders as o')->whereColumn('o.contact_id', 'c.id')->where('o.workspace_id', $ws)->where('o.created_at', '>=', $from)->where('o.created_at', '<', $to);
+        $message = fn ($s) => $s->selectRaw('1')->from('messages as m')->whereColumn('m.contact_id', 'c.id')->where('m.workspace_id', $ws)->where('m.created_at', '>=', $from)->where('m.created_at', '<', $to);
+
         return DB::table('contacts as c')->where('c.workspace_id', $ws)->whereNull('c.deleted_at')->whereNull('c.merged_into_id')
-            ->where(function ($q) use ($from, $to, $ws): void {
-                $q->whereBetween('c.last_seen_at', [$from, $to])
-                    ->orWhereExists(fn ($s) => $s->selectRaw('1')->from('orders as o')->whereColumn('o.contact_id', 'c.id')->where('o.workspace_id', $ws)->where('o.created_at', '>=', $from)->where('o.created_at', '<', $to))
-                    ->orWhereExists(fn ($s) => $s->selectRaw('1')->from('messages as m')->whereColumn('m.contact_id', 'c.id')->where('m.workspace_id', $ws)->where('m.created_at', '>=', $from)->where('m.created_at', '<', $to));
+            ->where(function ($q) use ($from, $to, $order, $message): void {
+                $q->where(fn ($known) => $known
+                    ->where(fn ($id) => $id->whereNotNull('c.email_bidx')->orWhereNotNull('c.phone_bidx'))
+                    ->where(fn ($active) => $active->whereBetween('c.last_seen_at', [$from, $to])->orWhereExists($message)))
+                    ->orWhereExists($order)
+                    ->orWhereExists(fn ($s) => $message($s)->whereNotIn('m.channel', self::ANONYMOUS_CHANNELS));
             })->count();
     }
 

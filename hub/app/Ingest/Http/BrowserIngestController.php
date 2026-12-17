@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Ingest\Http;
 
 use App\Ingest\IngestStream;
+use App\Support\Net\BotSignals;
 use App\Support\Net\ClientIp;
 use App\Support\Net\PublicLimit;
 use Illuminate\Http\JsonResponse;
@@ -69,8 +70,12 @@ final class BrowserIngestController
 
         $result = new IngestResult;
         $accepted = $this->checker->check(array_values($payload->events), $site, $result, 'browser');
-        // La IP y el user agent viajan al worker solo para derivar geo y dispositivo; nunca se guardan.
-        $this->stream->push($site, $wsChId, $accepted, ['ip' => (string) $request->ip(), 'ua' => (string) $request->userAgent()], true);
+        // Un robot evidente (sin user agent, curl, un navegador sin pantalla, un rastreador) recibe la misma respuesta, pero
+        // sus eventos no entran: no inflan la analítica ni los eventos que se cobran (0.67.0, B16).
+        if (! BotSignals::automated($request)) {
+            // La IP y el user agent viajan al worker solo para derivar geo y dispositivo; nunca se guardan.
+            $this->stream->push($site, $wsChId, $accepted, ['ip' => (string) $request->ip(), 'ua' => (string) $request->userAgent()], true);
+        }
 
         return $result->toResponse()->withHeaders($this->cors($origin));
     }
