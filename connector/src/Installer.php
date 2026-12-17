@@ -94,13 +94,62 @@ final class Installer {
 	}
 
 	/**
-	 * Desinstalación: borra tabla y opciones.
+	 * Desinstalación (G9): en cada sitio de la red, la tabla del outbox, todas las opciones y transients `igr_…` (la
+	 * conexión, las respuestas de comandos de 24 h, las solicitudes de privacidad con correos, los bloqueos), las
+	 * tareas programadas, los roles que creó el plugin, las metas de usuario (nivel VIP y la copia del perfil) y las
+	 * metas técnicas de pedidos y productos. Se quedan, porque son del negocio: los pedidos, sus notas y su registro de
+	 * consentimiento (`_igr_consents`), las reseñas con sus fotos, los cupones y las preguntas frecuentes de las fichas.
 	 */
 	public static function uninstall(): void {
-		global $wpdb;
-		$wpdb->query( 'DROP TABLE IF EXISTS ' . Outbox::table() ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared
-		foreach ( array( 'igr_state', 'igr_connection', 'igr_remote_config', 'igr_backfill_state', 'igr_flush_status', 'igr_log', 'igr_versions', 'igr_catalog_sync', 'igr_catalog_hub_hashes', 'igr_debug_until' ) as $option ) {
-			delete_option( $option );
+		if ( is_multisite() && function_exists( 'get_sites' ) ) {
+			foreach ( get_sites(
+				array(
+					'fields' => 'ids',
+					'number' => 0,
+				)
+			) as $blog_id ) {
+				switch_to_blog( (int) $blog_id );
+				self::uninstall_site();
+				restore_current_blog();
+			}
+			return;
 		}
+		self::uninstall_site();
+	}
+
+	/**
+	 * Limpia el sitio actual.
+	 */
+	private static function uninstall_site(): void {
+		global $wpdb;
+		Scheduler::unschedule_all();
+		$wpdb->query( 'DROP TABLE IF EXISTS ' . Outbox::table() ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared
+
+		// Los roles de los niveles VIP que creó el plugin (`customer.set_tier`, G15), sin tocar los de otros plugins.
+		$roles = get_option( 'igr_roles', array() );
+		foreach ( is_array( $roles ) ? $roles : array() as $role ) {
+			if ( is_string( $role ) && str_starts_with( $role, 'igr_' ) ) {
+				remove_role( $role );
+			}
+		}
+
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery, WordPress.DB.SlowDBQuery
+		$like = static fn( string $prefix ): string => $wpdb->esc_like( $prefix ) . '%';
+		foreach ( array( 'igr_', '_transient_igr_', '_transient_timeout_igr_', '_site_transient_igr_', '_site_transient_timeout_igr_' ) as $prefix ) {
+			$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s", $like( $prefix ) ) );
+		}
+		foreach ( array( 'igr_', '_igr_' ) as $prefix ) {
+			$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->usermeta} WHERE meta_key LIKE %s", $like( $prefix ) ) );
+		}
+		$technical = array( '_igr_ctx', '_igr_cart_token', '_igr_paid_sent', '_igr_shipments_sent', '_igr_hash', '_igr_price', '_igr_stock_status' );
+		$in        = implode( ',', array_fill( 0, count( $technical ), '%s' ) );
+		$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->postmeta} WHERE meta_key IN ($in)", $technical ) ); // phpcs:ignore WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$orders_meta = $wpdb->prefix . 'wc_orders_meta';
+		if ( $orders_meta === $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $orders_meta ) ) ) ) {
+			$wpdb->query( $wpdb->prepare( "DELETE FROM {$orders_meta} WHERE meta_key IN ($in)", $technical ) ); // phpcs:ignore WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		}
+		// phpcs:enable WordPress.DB.DirectDatabaseQuery, WordPress.DB.SlowDBQuery
+		wp_cache_delete( 'alloptions', 'options' );
+		wp_cache_delete( 'notoptions', 'options' );
 	}
 }
