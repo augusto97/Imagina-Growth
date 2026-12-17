@@ -38,6 +38,11 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->api(append: [TrackUserSession::class, MemoizeSafeRequests::class]);
         $middleware->web(append: [FrameGuard::class]);
         $middleware->alias(['workspace' => ResolveWorkspace::class]);
+        // Sin sesión (0.67.0): la API, la ingesta y /auth responden 401 en JSON aunque el pedido no diga Accept: application/json;
+        // el resto va a la pantalla de entrar de la SPA. Antes, `auth:sanctum` buscaba la ruta «login», que no existe, y daba 500.
+        $middleware->redirectGuestsTo(
+            fn (Request $request): ?string => $request->is('api/*', 'v1/*', 'auth/*', 'oauth/*', 'mcp/*') ? null : '/login',
+        );
         // Proxies de confianza (S8): solo los de IGR_TRUSTED_PROXIES (config/trustedproxy.php, por defecto el Caddy de la
         // máquina en 127.0.0.1 y ::1) y solo los encabezados que ese Caddy escribe; Prefix, Port y los de AWS no.
         // X-Forwarded-Host tampoco (0.67.0, F9): Caddy pasa el Host tal cual y un X-Forwarded-Host del visitante cambiaba
