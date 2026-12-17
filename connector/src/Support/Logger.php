@@ -39,6 +39,16 @@ final class Logger {
 	}
 
 	/**
+	 * Registra un hecho que conviene ver en Diagnóstico (p. ej. el cambio de la clave de conexión).
+	 *
+	 * @param string       $message Mensaje.
+	 * @param array<mixed> $context Contexto (se enmascara).
+	 */
+	public static function info( string $message, array $context = array() ): void {
+		self::write( 'info', $message, $context );
+	}
+
+	/**
 	 * Registra un mensaje de depuración (solo si el modo de depuración está activo).
 	 *
 	 * @param string       $message Mensaje.

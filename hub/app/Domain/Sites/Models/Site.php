@@ -25,6 +25,8 @@ use Illuminate\Support\Carbon;
  * @property string $secret
  * @property string|null $previous_secret
  * @property Carbon|null $previous_secret_expires_at
+ * @property string|null $pending_secret
+ * @property Carbon|null $pending_secret_at
  * @property string $status
  * @property string|null $timezone
  * @property string|null $currency
@@ -52,12 +54,13 @@ class Site extends Model
 
     protected $fillable = [
         'workspace_id', 'platform', 'name', 'url', 'host', 'rest_url', 'domains', 'public_key', 'secret',
-        'secret_rotated_at', 'previous_secret', 'previous_secret_expires_at', 'status', 'timezone', 'currency',
+        'secret_rotated_at', 'previous_secret', 'previous_secret_expires_at', 'pending_secret', 'pending_secret_at',
+        'status', 'timezone', 'currency',
         'plugin_version', 'wp_version', 'wc_version', 'php_version', 'capabilities', 'settings',
         'backfill_state', 'health', 'connected_at', 'last_seen_at', 'last_event_at', 'tracking_domain',
     ];
 
-    protected $hidden = ['secret', 'previous_secret'];
+    protected $hidden = ['secret', 'previous_secret', 'pending_secret'];
 
     protected function casts(): array
     {
@@ -66,6 +69,8 @@ class Site extends Model
             'domains' => 'array',
             'secret' => 'encrypted',
             'previous_secret' => 'encrypted',
+            'pending_secret' => 'encrypted',
+            'pending_secret_at' => 'datetime',
             'capabilities' => 'array',
             'settings' => 'array',
             'backfill_state' => 'array',
@@ -89,6 +94,10 @@ class Site extends Model
         $secrets = [$this->secret];
         if ($this->previous_secret !== null && $this->previous_secret_expires_at?->isFuture()) {
             $secrets[] = $this->previous_secret;
+        }
+        // Una rotación sin respuesta del sitio (0.67.0, G3): el sitio pudo haberla aplicado y ya firmar con la nueva.
+        if ($this->pending_secret !== null) {
+            $secrets[] = $this->pending_secret;
         }
 
         return $secrets;

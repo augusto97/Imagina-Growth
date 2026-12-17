@@ -20,6 +20,8 @@ final class DisconnectSite
             'secret' => SiteKeys::secret(),
             'previous_secret' => null,
             'previous_secret_expires_at' => null,
+            'pending_secret' => null,
+            'pending_secret_at' => null,
         ])->save();
 
         $this->audit->handle('site.disconnected', $site, [], $site->workspace_id);

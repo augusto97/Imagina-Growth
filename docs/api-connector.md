@@ -112,7 +112,8 @@ cadena = "IGR-HMAC-SHA256-V2" "\n"
 - `t` es la hora Unix del emisor. Se rechaza si `|ahora − t| > 300 s`.
 - El secreto completo (`sk_…`) es la clave del HMAC, tal cual, como texto.
 - Comparación en tiempo constante (`hash_equals`).
-- **Rotación:** durante 24 h después de rotar se aceptan el secreto nuevo y el anterior (§6, `secret.rotate`).
+- **Rotación:** durante 24 h después de rotar se aceptan el secreto nuevo y el anterior (§6, `secret.rotate`). En ese
+  tiempo no se encadena otra rotación (0.67.0).
 - **Qué versión se usa, sin cortar a nadie:**
   - El canje (§3.3) y `/v1/s/config` (§5.1) traen `"signature": {"versions": [1, 2]}` (o `[2]` con la v1 apagada).
     El plugin firma en v2 solo si el hub anunció la 2; un hub anterior no trae `signature` y recibe v1. Si el hub
@@ -386,7 +387,7 @@ antes de firmar (en local y pruebas se permite http). La rotación del secreto v
 | `site.diagnostics` | — | versiones, capacidades, outbox (`pending`, `sending`, `dead`, el más antiguo), Action Scheduler (atrasadas), últimos errores enmascarados, estado del backfill |
 | `catalog.resync` | — | `{"queued": true}` |
 | `backfill.start` | `{"from": "YYYY-MM-DD"?, "restart": bool}` | `{"queued": true}` |
-| `secret.rotate` | `{"secret": "sk_..."}` | `{"rotated": true}`. El plugin guarda el nuevo como actual y el anterior 24 h. El hub firma este comando con el secreto **anterior** |
+| `secret.rotate` | `{"secret_box": "…"}` (plugin 0.1.23+) o `{"secret": "sk_..."}` (anteriores) | `{"rotated": true}`. El plugin guarda el nuevo como actual y el anterior 24 h. El hub firma este comando con el secreto **anterior**. Desde la 0.67.0 (auditoría G3): el secreto nuevo va cifrado en `secret_box` = base64url sin relleno de `nonce (24 bytes) ‖ crypto_secretbox(secreto, nonce, HKDF-SHA256(secreto que firma, 32, info "igr-secret-rotate-v1"))` (vectores en `hub/tests/fixtures/signature/secret-box.json`); el plugin 0.1.23 sigue aceptando `secret` de un hub anterior. Mientras el anterior siga vigente, otra rotación devuelve `409 rotation_in_progress`, salvo que repita el mismo secreto (el hub reintenta con el mismo si no supo la respuesta: `200` sin cambios). El hub guarda el secreto nuevo antes de enviarlo (`pending_secret`) y, mientras no sabe si el sitio lo aplicó, acepta también ese en lo que firma el sitio |
 
 | Comando (Fase 2) | `args` | `data` |
 |---|---|---|

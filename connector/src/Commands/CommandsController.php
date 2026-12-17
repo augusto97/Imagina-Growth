@@ -83,7 +83,8 @@ final class CommandsController {
 			return self::error( 'not_connected', 'El sitio no está conectado', 403 );
 		}
 		$signature = (string) $request->get_header( 'x-igr-signature' );
-		$verified  = '' === $signature ? null : Hmac::verify_request( $signature, $request->get_method(), self::targets(), $body, Connection::valid_secrets(), Connection::accepts_v1() );
+		$secrets   = Connection::valid_secrets();
+		$verified  = '' === $signature ? null : Hmac::verify_request( $signature, $request->get_method(), self::targets(), $body, $secrets, Connection::accepts_v1() );
 		if ( null === $verified ) {
 			return self::error( 'signature', 'Firma inválida o fuera de la ventana de tiempo', 401 );
 		}
@@ -118,6 +119,7 @@ final class CommandsController {
 			$response = self::error( 'unknown_command', 'Comando desconocido: ' . sanitize_text_field( $data['command'] ), 404 );
 		} else {
 			try {
+				CommandContext::set( $data['request_id'], $data['command'], $secrets[ $verified['secret'] ] ?? '' );
 				$args     = is_array( $data['args'] ?? null ) ? $data['args'] : array();
 				$result   = ( new $class() )->handle( $args );
 				$response = new \WP_REST_Response(
@@ -132,6 +134,8 @@ final class CommandsController {
 			} catch ( \Throwable $e ) {
 				Logger::error( 'Error al ejecutar el comando ' . $data['command'] . ': ' . $e->getMessage() );
 				$response = self::error( 'internal', 'Error interno al ejecutar el comando', 500 );
+			} finally {
+				CommandContext::clear();
 			}
 		}
 		set_transient(

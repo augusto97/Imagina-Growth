@@ -247,7 +247,7 @@ final class Hmac {
 	 * @param bool         $accept_v1 ¿Se acepta todavía la v1?
 	 * @param int|null     $now       Hora Unix de referencia.
 	 * @param int          $window    Ventana en segundos.
-	 * @return array{version:int, nonce:string|null}|null
+	 * @return array{version:int, nonce:string|null, secret:int}|null
 	 */
 	public static function verify_request( string $header, string $method, array $targets, string $body, array $secrets, bool $accept_v1 = true, ?int $now = null, int $window = self::WINDOW_SECONDS ): ?array {
 		$parsed = self::parse( $header );
@@ -265,7 +265,7 @@ final class Hmac {
 	 * @param bool                                                 $accept_v1 ¿Vale v1?.
 	 * @param int|null                                             $now       Hora de referencia.
 	 * @param int                                                  $window    Ventana.
-	 * @return array{version:int, nonce:string|null}|null
+	 * @return array{version:int, nonce:string|null, secret:int}|null `secret`: posición del secreto que firmó en `$secrets`.
 	 */
 	private static function check( array $parsed, string $method, array $targets, string $body, array $secrets, bool $accept_v1, ?int $now, int $window ): ?array {
 		$now = $now ?? time();
@@ -282,7 +282,7 @@ final class Hmac {
 				$messages[] = self::string_to_sign( $method, $target, $parsed['t'], $parsed['n'], $body );
 			}
 		}
-		foreach ( $secrets as $secret ) {
+		foreach ( array_values( $secrets ) as $index => $secret ) {
 			if ( '' === $secret ) {
 				continue;
 			}
@@ -292,6 +292,7 @@ final class Hmac {
 						return array(
 							'version' => 2,
 							'nonce'   => $parsed['n'],
+							'secret'  => $index,
 						);
 					}
 				}
@@ -303,6 +304,7 @@ final class Hmac {
 					return array(
 						'version' => 1,
 						'nonce'   => null,
+						'secret'  => $index,
 					);
 				}
 			}

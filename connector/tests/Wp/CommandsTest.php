@@ -12,6 +12,8 @@ namespace ImaginaGrowth\Connector\Tests\Wp;
 use ImaginaGrowth\Connector\Commands\CommandsController;
 use ImaginaGrowth\Connector\Connection\Connection;
 use ImaginaGrowth\Connector\Support\Hmac;
+use ImaginaGrowth\Connector\Support\Logger;
+use ImaginaGrowth\Connector\Support\SecretBox;
 use ImaginaGrowth\Connector\Tests\Support\WpTestCase;
 
 /**
@@ -104,5 +106,62 @@ final class CommandsTest extends WpTestCase {
 		$this->assertContains( self::SECRET, Connection::valid_secrets() );
 		$this->assertSame( 200, $this->call( $this->cmd( 'site.diagnostics' ), $new )->get_status() );
 		$this->assertSame( 200, $this->call( $this->cmd( 'site.diagnostics' ), self::SECRET )->get_status() );
+	}
+
+	public function test_dos_rotaciones_seguidas_no_sacan_al_secreto_bueno(): void {
+		$this->connect();
+		// Alguien con el secreto actual (filtrado) rota una vez: el del hub sigue valiendo 24 h…
+		$attacker = 'sk_' . str_repeat( 'A', 43 );
+		$this->assertSame( 200, $this->call( $this->cmd( 'secret.rotate', array( 'secret' => $attacker ) ) )->get_status() );
+		// …y una segunda rotación, firmada con el nuevo o con el anterior, se rechaza.
+		$second = $this->call( $this->cmd( 'secret.rotate', array( 'secret' => 'sk_' . str_repeat( 'B', 43 ) ) ), $attacker );
+		$this->assertSame( 409, $second->get_status() );
+		$this->assertSame( 'rotation_in_progress', $second->get_data()['error']['code'] );
+		$this->assertSame( 409, $this->call( $this->cmd( 'secret.rotate', array( 'secret' => 'sk_' . str_repeat( 'C', 43 ) ) ) )->get_status() );
+		Connection::flush_cache();
+		$this->assertContains( self::SECRET, Connection::valid_secrets(), 'el secreto del hub sigue vigente' );
+		$this->assertSame( $attacker, Connection::secret() );
+	}
+
+	public function test_el_hub_puede_repetir_la_misma_rotacion_si_no_supo_la_respuesta(): void {
+		$this->connect();
+		$new = 'sk_' . str_repeat( 'N', 43 );
+		$this->assertSame( 200, $this->call( $this->cmd( 'secret.rotate', array( 'secret_box' => SecretBox::seal( $new, self::SECRET ) ) ) )->get_status() );
+		// La respuesta se perdió: el hub repite la misma, firmada con el secreto anterior.
+		$again = $this->call( $this->cmd( 'secret.rotate', array( 'secret_box' => SecretBox::seal( $new, self::SECRET ) ) ) );
+		$this->assertSame( 200, $again->get_status() );
+		Connection::flush_cache();
+		$this->assertSame( $new, Connection::secret() );
+		$this->assertSame( array( $new, self::SECRET ), Connection::valid_secrets() );
+	}
+
+	public function test_el_secreto_nuevo_llega_cifrado_y_no_se_abre_con_otro_secreto(): void {
+		$this->connect();
+		$new = 'sk_' . str_repeat( 'Z', 43 );
+		$box = SecretBox::seal( $new, self::SECRET );
+		$this->assertStringNotContainsString( $new, $box );
+		$this->assertSame( 422, $this->call( $this->cmd( 'secret.rotate', array( 'secret_box' => SecretBox::seal( $new, 'sk_otro' ) ) ) )->get_status(), 'cifrado con otro secreto' );
+		$this->assertSame( 422, $this->call( $this->cmd( 'secret.rotate', array( 'secret_box' => 'no-es-una-caja' ) ) )->get_status() );
+		$this->assertSame( 200, $this->call( $this->cmd( 'secret.rotate', array( 'secret_box' => $box ) ) )->get_status() );
+		Connection::flush_cache();
+		$this->assertSame( $new, Connection::secret() );
+		$log = (string) wp_json_encode( Logger::recent(), JSON_UNESCAPED_UNICODE );
+		$this->assertStringContainsString( 'Se cambió la clave de conexión', $log, 'queda en Diagnóstico' );
+		$this->assertStringNotContainsString( $new, $log );
+		$this->assertStringNotContainsString( self::SECRET, $log );
+	}
+
+	public function test_pasadas_las_24_horas_se_puede_volver_a_rotar(): void {
+		$this->connect();
+		$first = 'sk_' . str_repeat( 'F', 43 );
+		$this->assertSame( 200, $this->call( $this->cmd( 'secret.rotate', array( 'secret' => $first ) ) )->get_status() );
+		$data                               = get_option( Connection::OPTION );
+		$data['previous_secret_expires_at'] = time() - 1;
+		update_option( Connection::OPTION, $data, false );
+		Connection::flush_cache();
+		$second = 'sk_' . str_repeat( 'S', 43 );
+		$this->assertSame( 200, $this->call( $this->cmd( 'secret.rotate', array( 'secret_box' => SecretBox::seal( $second, $first ) ) ), $first )->get_status() );
+		Connection::flush_cache();
+		$this->assertSame( array( $second, $first ), Connection::valid_secrets() );
 	}
 }
