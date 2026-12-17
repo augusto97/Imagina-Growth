@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, Navigate } from 'react-router';
 import { Button } from '@/components/ui/button';
+import { landingPath, navContext } from '@/components/layout/nav';
 import { ErrorState } from '@/components/ui/misc';
 import { PageHeader } from '@/components/ui/page-header';
 import { Delayed, Skeleton } from '@/components/ui/skeleton';
@@ -110,7 +111,21 @@ function Blocks({ data, base }: { data: Home; base: string }) {
     );
 }
 
+/**
+ * Quien no puede ver el Inicio (un Agente, «Solo chats») no lo tiene en el menú: `/w/{ws}` lo lleva a su primera
+ * sección en lugar de mostrar «sin permiso» (0.68.0; se vio al entrar como un Agente desde la plataforma).
+ */
 export function HomePage() {
+    const { workspace } = useWorkspace();
+    const base = `/w/${workspace.id}`;
+    const target = landingPath(base, navContext(workspace));
+    if (target !== base) {
+        return <Navigate to={target} replace />;
+    }
+    return <HomeContent />;
+}
+
+function HomeContent() {
     const { t } = useTranslation();
     const { workspace, me } = useWorkspace();
     const canAsk = useCan('useAi');

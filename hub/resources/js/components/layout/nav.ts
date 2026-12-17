@@ -832,6 +832,20 @@ export function sectionLink(base: string, section: Pick<NavSection, 'to' | 'dire
     return item && itemVisible(item, ctx) ? itemPath(base, item) : sectionPath(base, section);
 }
 
+/**
+ * La entrada del espacio de trabajo para esta persona (0.68.0): el Inicio si lo puede ver; si no (un Agente o «Solo
+ * chats»), la primera sección de su menú, así `/w/{ws}` (al iniciar sesión o cambiar de negocio) nunca cae en una
+ * pantalla sin permiso.
+ */
+export function landingPath(base: string, ctx: NavContext, sections: readonly NavSection[] = SECTIONS): string {
+    const home = sections.find((s) => s.to === '');
+    if (!home || !home.ability || ctx.abilities.includes(home.ability)) {
+        return base;
+    }
+    const first = visibleSections(ctx, sections).find((s) => s.to !== '');
+    return first ? sectionLink(base, first, ctx) : base;
+}
+
 export function itemPath(base: string, item: Pick<NavItem, 'to'>): string {
     return item.to === '' ? base : `${base}/${item.to}`;
 }

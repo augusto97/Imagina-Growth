@@ -18,6 +18,13 @@ migración (tabla `impersonations` y la columna `audit_logs.impersonator_id`); s
   {persona}», con la entrada y la salida.
 - «Entrar como soporte» sigue disponible para revisar un negocio que todavía no tiene a nadie.
 
+Arreglos encontrados al probarlo:
+
+- Quien no ve el Inicio (un agente, por ejemplo) entraba a una pantalla de error. Ahora entra a su primera sección,
+  casi siempre la Bandeja.
+- El aviso «sin permiso» salía en inglés («This action is unauthorized.»). Ahora dice «No tienes permiso para hacer
+  esto.».
+
 ## 2026-12-17 — Versión 0.67.2: lo que puede cada perfil, en el mismo menú
 
 Mejora. El perfil de una persona se elegía en una lista sin explicación, y no quedaba claro cuál poner. Ahora el

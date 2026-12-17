@@ -19,5 +19,6 @@
     "Verify Email Address": "Confirmar el correo",
     "If you did not create an account, no further action is required.": "Si no creaste una cuenta, no tienes que hacer nada.",
     "(and :count more error)": "(y :count error más)",
-    "(and :count more errors)": "(y :count errores más)"
+    "(and :count more errors)": "(y :count errores más)",
+    "This action is unauthorized.": "No tienes permiso para hacer esto."
 }

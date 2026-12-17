@@ -6,6 +6,7 @@ use App\Http\Middleware\FrameGuard;
 use App\Http\Middleware\MemoizeSafeRequests;
 use App\Http\Middleware\ResolveWorkspace;
 use App\Http\Middleware\TrackUserSession;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -55,4 +56,13 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->is('v1/*') || $request->is('auth/*') || $request->expectsJson(),
         );
+        // «Sin permiso» sin un motivo propio sale en el idioma de la persona, no con el texto en inglés de Laravel (0.68.0).
+        $exceptions->map(function (AuthorizationException $e): AuthorizationException {
+            if ($e->getMessage() !== 'This action is unauthorized.') {
+                return $e;
+            }
+            $copy = (new AuthorizationException(__('This action is unauthorized.'), $e->getCode(), $e))->setResponse($e->response());
+
+            return $e->hasStatus() ? $copy->withStatus($e->status()) : $copy;
+        });
     })->create();

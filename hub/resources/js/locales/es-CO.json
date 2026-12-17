@@ -188,8 +188,8 @@
         },
         "impersonation": {
             "title": "Estás dentro como {{name}}",
-            "hint": "ves y haces lo mismo que esta persona; queda en su registro con tu nombre",
-            "until": "se cierra sola a las {{time}} como máximo",
+            "hint": "lo que hagas queda en su registro con tu nombre",
+            "until": "hasta las {{time}}",
             "leave": "Volver a mi cuenta",
             "leaveShort": "Volver",
             "noTwoFactor": "Sin verificación en dos pasos",

@@ -10,6 +10,7 @@ import {
     activeChild,
     itemPurpose,
     itemUnlock,
+    landingPath,
     sectionPurpose,
     textBusinessType,
     textKeys,
@@ -373,5 +374,23 @@ describe('los textos siguen el tipo de negocio (0.59.0)', () => {
             expect(itemPurpose(i18n.t, entry.key, ctx), entry.key).not.toMatch(/tu tienda/);
             expect(itemUnlock(i18n.t, entry.key, ctx), entry.key).not.toMatch(/tu tienda/);
         }
+    });
+});
+
+describe('a dónde entra cada perfil (0.68.0)', () => {
+    it('con el Inicio a la vista, entra al Inicio', () => {
+        expect(landingPath(base, { abilities: ALL })).toBe(base);
+    });
+
+    it('sin el Inicio (un agente), entra a su primera sección', () => {
+        const agent: NavContext = { abilities: ['viewWorkspace', 'viewAssignedContacts', 'useInbox'] };
+        const target = landingPath(base, agent);
+        expect(target).not.toBe(base);
+        expect(target.startsWith(`${base}/`)).toBe(true);
+        expect(target).toContain('bandeja');
+    });
+
+    it('sin ninguna sección a la vista, se queda en la base', () => {
+        expect(landingPath(base, { abilities: [] })).toBe(base);
     });
 });
