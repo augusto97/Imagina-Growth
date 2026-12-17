@@ -28,7 +28,8 @@ CI, no de la app).
 ## Publicar una versión
 
 1. **Firma (opcional, se puede activar después):** `infra/release/keygen.sh` crea el par de llaves ed25519. La
-   privada va al secreto `GROWTH_RELEASE_SIGNING_KEY` del repositorio y **nunca** al repositorio. Sin el secreto,
+   privada va al secreto `GROWTH_RELEASE_SIGNING_KEY` (mejor en el entorno `release` de GitHub, que solo ven los
+   jobs de la firma) y **nunca** al repositorio. Sin el secreto,
    las versiones salen sin firma y los servidores validan solo el sha256 (`docs/despliegue.md` §3).
 2. Sube el número en `VERSION` (por ejemplo `0.2.0`) y haz push a `main` (o a la rama de trabajo que lista
    `release.yml`). El workflow crea solo el tag `v0.2.0` y el release, y sube `growth-0.2.0.zip`, su `.sha256`,

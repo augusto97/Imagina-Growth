@@ -116,6 +116,15 @@ paquete con `infra/release/build.sh <versión>` y sube estos assets:
 versión sin `.sig` o con una firma de otra llave no se instala. Para activarla después: crear la llave
 (`infra/release/keygen.sh`), guardar el secreto y copiar la llave pública a `/etc/growth/release-signing.pub.pem`
 (root, 0644) en cada servidor.
+
+**Quién ve qué en el workflow (0.67.0, F7).** El token es de solo lectura en todo el workflow y en `ci.yml`; solo el
+job final `publish` puede escribir en el release, y no hace checkout ni corre dependencias (baja lo que armaron los
+otros jobs). La llave privada solo entra a dos jobs cortos del entorno `release`: `pubkey` (saca la llave pública,
+sin checkout) y `sign` (solo `openssl`, `sign.sh` y `verify.sh`; comprueba que la llave pública del paquete y la de
+`install.sh` sean las del secreto). El job `package`, que corre composer, npm y uv, nunca ve el secreto. Las acciones
+van fijadas por SHA (con la versión en un comentario) y los checkout sin credenciales (`persist-credentials: false`).
+El secreto puede estar en el repositorio o, mejor, en el entorno `release` (Settings → Environments), limitado a las
+ramas que publican.
 | `install.sh` | instalador para un servidor limpio |
 | `imagina-growth-connector.zip` (y `-<versión>.zip`) | el plugin de WordPress, listo para subir en Plugins → Añadir nuevo → Subir plugin (`connector/bin/build-zip.sh`). El zip del hub lo trae también en `hub/public/downloads/` para el botón «Descargar plugin» del panel |
 
