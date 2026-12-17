@@ -70,7 +70,12 @@ EOF
     GROWTH_REDIS_USER=$(id -un)
     export GROWTH_REDIS_DATA_ROOT="$W/var/lib" GROWTH_REDIS_USER
     export SYSTEMCTL="$W/fake/systemctl" MARIADB="$W/fake/mariadb" REDIS_CLI="$W/fake/redis-cli" RUNUSER="$W/fake/runuser"
-    export NFT="$W/fake/nft"
+    mkdir -p "$W/etc/php-zts/conf.d"
+    export GROWTH_PHP_CONF_DIR="$W/etc/php-zts/conf.d"
+    export NFT="$W/fake/nft" GROWTH_SYSCTL_DIR="$W/etc/sysctl.d" GROWTH_JOURNALD_DIR="$W/etc/systemd/journald.conf.d"
+    printf '#!/usr/bin/env bash\necho "sysctl $*" >>"$FAKE/calls.log"\n' >"$W/fake/sysctl"
+    chmod 0755 "$W/fake/sysctl"
+    export SYSCTL_BIN="$W/fake/sysctl"
     # ClickHouse «responde» salvo que exista $FAKE/ch-down.
     printf '#!/usr/bin/env bash\n[[ ! -e "$FAKE/ch-down" ]]\n' >"$W/fake/ch-ping"
     chmod 0755 "$W/fake/ch-ping"
@@ -132,6 +137,19 @@ has "$FAKE/calls.log" "systemctl daemon-reload" "recarga systemd"
 eq "$(stat -c %a "$GROWTH_ROOT/shared/state")" 1775 "shared/state sticky"
 eq "$(stat -c %a "$GROWTH_ROOT/shared")" 755 "shared/ de root, sin escritura para la app"
 [[ -d $GROWTH_ROOT/shared/models && -d $GROWTH_ROOT/shared/venvs ]] && ok || bad "carpetas de la app dentro de shared/"
+# Disco, kernel y memoria por consulta (0.67.0, F13, F16, F22).
+has "$GROWTH_MARIADB_CONF_DIR/90-growth.cnf" "loose-max-binlog-total-size = 4G" "binlogs con techo"
+has "$GROWTH_MARIADB_CONF_DIR/90-growth.cnf" "local-infile = 0" "sin LOAD DATA LOCAL"
+has "$FAKE/calls.log" "SET GLOBAL max_binlog_total_size = 4294967296" "techo de binlogs en caliente"
+has "$GROWTH_CH_CONF_DIR/igr.xml" "<count>5</count>" "registros de ClickHouse con techo"
+has "$W/etc/clickhouse-server/users.d/growth-users.xml" "<max_memory_usage>214695936</max_memory_usage>" "memoria por consulta: la mitad del tope"
+hasnt "$W/etc/clickhouse-server/users.d/growth-users.xml" "__MAX_QUERY_MEMORY__" "sin marcador"
+has "$W/etc/php-zts/conf.d/90-growth.ini" "zend.exception_ignore_args = On" "PHP sin argumentos en las trazas"
+has "$W/etc/php-zts/conf.d/90-growth.ini" "display_errors = Off" "PHP sin errores en la respuesta"
+has "$W/etc/sysctl.d/90-growth.conf" "fs.protected_hardlinks = 1" "enlaces duros protegidos"
+has "$FAKE/calls.log" "sysctl -q -p $W/etc/sysctl.d/90-growth.conf" "kernel en caliente"
+has "$W/etc/systemd/journald.conf.d/90-growth.conf" "SystemMaxUse=2G" "diario con techo"
+has "$FAKE/calls.log" "systemctl restart systemd-journald.service" "journald relee"
 has "$W/out.log" "Perfil small (1638 MB)" "resumen"
 [[ -s $GROWTH_SYSTEM_STATE/applied ]] && ok || bad "sello escrito"
 

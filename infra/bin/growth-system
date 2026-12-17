@@ -32,6 +32,10 @@ UNIT_DIR=${SYSTEMD_UNIT_DIR:-/etc/systemd/system}
 MARIADB_CONF_DIR=${GROWTH_MARIADB_CONF_DIR:-/etc/mysql/mariadb.conf.d}
 CH_CONF_DIR=${GROWTH_CH_CONF_DIR:-/etc/clickhouse-server/config.d}
 REDIS_CONF_DIR=${GROWTH_REDIS_CONF_DIR:-/etc/redis}
+SYSCTL_DIR=${GROWTH_SYSCTL_DIR:-/etc/sysctl.d}
+PHP_CONF_DIR=${GROWTH_PHP_CONF_DIR:-/etc/php-zts/conf.d}
+JOURNALD_DIR=${GROWTH_JOURNALD_DIR:-/etc/systemd/journald.conf.d}
+SYSCTL=${SYSCTL_BIN:-sysctl}
 GROWTH_USER=${GROWTH_USER:-growth}
 CH_GROUP=${GROWTH_CH_GROUP:-clickhouse}
 REDIS_GROUP=${GROWTH_REDIS_GROUP:-redis}
@@ -349,6 +353,10 @@ if [[ -f $ROOT/config/mariadb/90-growth.cnf && -d $(dirname "$MARIADB_CONF_DIR")
         elif [[ $CMD != status ]] && active mariadb; then
             "$MARIADB" -e "SET GLOBAL innodb_buffer_pool_size = $((POOL_MB * 1024 * 1024))" >/dev/null 2>&1 \
                 || MARIADB_RESTART=1
+            # Techo de binlogs y sin LOAD DATA LOCAL también en caliente (0.67.0, F16); si la versión no los conoce,
+            # quedan para el próximo arranque.
+            "$MARIADB" -e "SET GLOBAL local_infile = 0" >/dev/null 2>&1 || true
+            "$MARIADB" -e "SET GLOBAL slave_connections_needed_for_purge = 0; SET GLOBAL max_binlog_total_size = 4294967296" >/dev/null 2>&1 || true
         fi
     fi
     if printf '[Service]\n# Lo escribe growth-system: lo último que el kernel mata si falta memoria.\nOOMScoreAdjust=-300\n' \
@@ -414,7 +422,8 @@ EOF
         fi
         IGR_SHA=$(printf '%s' "$CH_PASS" | sha256sum | cut -d' ' -f1)
         DEFAULT_SHA=$({ tr -d '\n' <"$ETC_DIR/clickhouse-default.pass"; } 2>/dev/null | sha256sum | cut -d' ' -f1)
-        sed -e "s/__IGR_SHA256__/$IGR_SHA/" -e "s/__DEFAULT_SHA256__/$DEFAULT_SHA/" "$ROOT/config/clickhouse/growth-users.xml" \
+        sed -e "s/__IGR_SHA256__/$IGR_SHA/" -e "s/__DEFAULT_SHA256__/$DEFAULT_SHA/" \
+            -e "s/__MAX_QUERY_MEMORY__/$((MEM_BYTES * CH_PCT / 100 / 2))/" "$ROOT/config/clickhouse/growth-users.xml" \
             | put "${GROWTH_CH_USERS_DIR:-$(dirname "$CH_CONF_DIR")/users.d}/growth-users.xml" 0640 "root:$CH_GROUP" \
             && note "ClickHouse: usuarios"
     fi
@@ -511,6 +520,28 @@ restart_clickhouse() {
         warn "ClickHouse no responde después de reiniciar."
     fi
 }
+
+# ── PHP (F17): los ajustes de la versión; los servicios los toman al reiniciar ──────────
+
+if [[ -f $ROOT/config/php/90-growth.ini && -d $PHP_CONF_DIR ]]; then
+    put "$PHP_CONF_DIR/90-growth.ini" 0644 root:root <"$ROOT/config/php/90-growth.ini" && note "PHP: 90-growth.ini"
+fi
+
+# ── Kernel y diario de systemd (F16, F22) ───────────────────────────────────────────
+
+if [[ -f $ROOT/config/sysctl/90-growth.conf && -d $(dirname "$SYSCTL_DIR") ]]; then
+    if put "$SYSCTL_DIR/90-growth.conf" 0644 root:root <"$ROOT/config/sysctl/90-growth.conf"; then
+        note "kernel: enlaces protegidos y colas de conexiones"
+        [[ $CMD == status ]] || "$SYSCTL" -q -p "$SYSCTL_DIR/90-growth.conf" >/dev/null 2>&1 \
+            || warn "No se pudieron aplicar todos los ajustes del kernel (quedan para el próximo arranque)."
+    fi
+fi
+if [[ -f $ROOT/config/journald/90-growth.conf && -d $(dirname "$JOURNALD_DIR") ]]; then
+    if put "$JOURNALD_DIR/90-growth.conf" 0644 root:root <"$ROOT/config/journald/90-growth.conf"; then
+        note "diario de systemd con techo de disco"
+        sctl restart systemd-journald.service >/dev/null 2>&1 || true
+    fi
+fi
 
 # ── Unidades y reinicios ────────────────────────────────────────────────────────────
 

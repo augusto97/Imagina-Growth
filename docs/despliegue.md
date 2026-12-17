@@ -503,6 +503,17 @@ conservan en el bloque principal. Lo que trae la plantilla:
   `install.sh --skip-firewall`) y `growth-system apply --update`. Para ver a quién frenó:
   `sudo nft list set inet growth_edge rate4`.
 
+**Endurecimiento del servidor (0.67.0).** `growth-system` mantiene además, en cada actualización:
+`/etc/php-zts/conf.d/90-growth.ini` (sin errores en la respuesta ni argumentos en las trazas:
+`display_errors`/`display_startup_errors`/`html_errors` apagados, `zend.exception_ignore_args = On`);
+`/etc/sysctl.d/90-growth.conf` (enlaces y FIFO protegidos, SYN cookies, colas de 4.096/8.192);
+`/etc/systemd/journald.conf.d/90-growth.conf` (diario de hasta 2 GB, deja 5 GB libres); MariaDB con binlogs de hasta
+4 GB (`loose-max-binlog-total-size`, se aplica al próximo reinicio de MariaDB) y sin `LOAD DATA LOCAL`; ClickHouse con
+registros de 5 × 100 MB y cada consulta con la mitad del tope de memoria del servidor (`max_memory_usage` en
+`users.d/growth-users.xml`). Las unidades `growth-*` que corren como `growth` van sin capacidades, sin espacios de
+nombres propios, solo con sockets de red y locales y con `TasksMax=4096`; Reverb con `MemoryMax=15%` (si una lluvia
+de WebSocket lo llena, solo él reinicia).
+
 **Memoria y perfil de procesos.** `growth-system` mide la RAM y elige el perfil. La RAM es, en este orden: la fijada a
 mano (`GROWTH_MEMORY_MB` en `/etc/growth/updater.conf`; el instalador la guarda si se la pasaron), o la de
 `/proc/meminfo` recortada al límite del cgroup de PID 1 (el menor `memory.max` hasta la raíz, o
