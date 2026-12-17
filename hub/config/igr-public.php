@@ -1,0 +1,72 @@
+<?php
+
+/*
+ * Lo público (0.67.0, auditoría de seguridad B): topes de la ingesta del navegador, el chat de la web, los formularios y
+ * las páginas del hub. Las claves por red usan `App\Support\Net\ClientIp` (IPv4 tal cual, IPv6 por su /64): son
+ * generosas porque en LATAM muchas personas comparten una IPv4 (CGNAT de los operadores móviles) y se suman a topes por
+ * sitio, visitante, conversación, correo o teléfono. Un tope que se pasa responde 429 con `Retry-After`.
+ */
+return [
+
+    // Una clave pública que no existe se recuerda estos segundos sin consultar la base otra vez (B19).
+    'unknown_key_cache_seconds' => 30,
+    // Todas las peticiones a /p/* de una misma red por minuto (B19): un techo alto, por encima de los topes de cada
+    // ruta, que también cuenta las claves inventadas y los Origin falsos.
+    'per_network_per_minute' => (int) env('IGR_PUBLIC_PER_NETWORK', 3000),
+
+    // POST /v1/b (B4, B19, F1).
+    'ingest' => [
+        'per_network_per_minute' => (int) env('IGR_INGEST_BROWSER_PER_NETWORK', 600),
+        'per_site_per_minute' => (int) env('IGR_INGEST_BROWSER_PER_SITE', 20000),
+        // Contrapresión: con el stream del navegador de un shard por encima de esto, /v1/b responde 429 sin escribir.
+        'browser_backlog' => (int) env('IGR_INGEST_BROWSER_BACKLOG', 200_000),
+        // Y con el de los eventos firmados por encima de esto, /v1/s responde 503: el plugin reintenta (nada se pierde).
+        'server_backlog' => (int) env('IGR_INGEST_SERVER_BACKLOG', 2_000_000),
+        // El user agent viaja al worker solo para el dispositivo: más que esto no es de un navegador (F1).
+        'user_agent_max' => 512,
+        // Dedupe de los eventos del navegador: el tracker reintenta en la misma visita; los días de reintentos son del plugin.
+        'browser_dedupe_ttl_seconds' => (int) env('IGR_INGEST_BROWSER_DEDUPE_TTL', 6 * 3600),
+    ],
+
+    // Chat de la web (B2). Los topes del sitio no bloquean a nadie: el chat entra sin la IA y lo atiende el equipo.
+    'webchat' => [
+        // Conversaciones nuevas.
+        'new_per_network_per_day' => (int) env('IGR_WEBCHAT_NEW_PER_NETWORK_DAY', 20),
+        'new_per_site_per_hour' => (int) env('IGR_WEBCHAT_NEW_PER_SITE_HOUR', 60),
+        'new_per_site_per_day' => (int) env('IGR_WEBCHAT_NEW_PER_SITE_DAY', 300),
+        // Mensajes del visitante.
+        'messages_per_network_per_minute' => 20,
+        'messages_per_network_per_hour' => 300,
+        'messages_per_network_per_day' => 1000,
+        'messages_per_conversation_per_minute' => 12,
+        'messages_per_conversation_per_hour' => 120,
+        'messages_per_site_per_minute' => (int) env('IGR_WEBCHAT_MESSAGES_PER_SITE_MINUTE', 600),
+        // La IA del chat de la web: respuestas por conversación y por sitio al día. Aparte del tope mensual del negocio,
+        // así un robot no gasta la IA que atiende WhatsApp.
+        'ai_turns_per_conversation_per_day' => (int) env('IGR_WEBCHAT_AI_PER_CONVERSATION_DAY', 40),
+        'ai_turns_per_site_per_day' => (int) env('IGR_WEBCHAT_AI_PER_SITE_DAY', 500),
+    ],
+
+    // Formularios públicos (B6, B7, B10, B14): widgets, «avísame», reservas, cotizador, página de captura y chat.
+    'forms' => [
+        // Un mismo correo o teléfono por formulario: más que esto en un día es alguien usando el dato de otra persona.
+        'per_destination_per_day' => 5,
+        // Mensajes a un número o correo que dejó un formulario (WhatsApp, correo de confirmación): por destino al día.
+        'messages_per_destination_per_day' => 3,
+        // Cupones únicos de un widget por día y del sitio por minuto (cada uno escribe en la tienda).
+        'coupons_per_widget_per_day' => (int) env('IGR_FORMS_COUPONS_PER_WIDGET_DAY', 300),
+        'coupons_per_site_per_minute' => 30,
+        // Reservas: citas por venir de una misma persona (su teléfono o su correo; una mamá puede reservar para sus hijos)
+        // y citas nuevas de una misma red al día en un negocio.
+        'bookings_per_destination' => (int) env('IGR_BOOKINGS_PER_DESTINATION', 3),
+        'bookings_per_network_per_day' => (int) env('IGR_BOOKINGS_PER_NETWORK_DAY', 10),
+        // Aviso al vendedor de un lead nuevo: por espacio de trabajo y hora.
+        'seller_alerts_per_hour' => (int) env('IGR_FORMS_SELLER_ALERTS_PER_HOUR', 20),
+        // Página de captura: envíos válidos de una misma red por página y hora (el tope de la página es de igr-capture).
+        'landing_per_network_per_hour' => 60,
+        // Confirmación del doble opt-in (GET y POST) por red y minuto (B22).
+        'confirm_per_network_per_minute' => 30,
+        // Un formulario de una página del hub enviado antes de esto (segundos) es de un robot.
+        'min_seconds' => 2,
+    ],
+];

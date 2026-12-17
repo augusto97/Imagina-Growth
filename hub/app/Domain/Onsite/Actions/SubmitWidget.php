@@ -24,6 +24,7 @@ use App\Domain\Services\Leads\Support\LeadSource;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Domain\Workspaces\Queries\WorkspaceFeatures;
+use App\Support\Net\PublicLimit;
 use App\Support\Phone\Phone;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Cache\LockTimeoutException;
@@ -91,6 +92,18 @@ final class SubmitWidget
             return [422, ['ok' => false, 'message' => __('Revisa los datos e inténtalo de nuevo.'), 'errors' => $errors]];
         }
         $answers ??= [];
+        // Un mismo correo o WhatsApp por día en los formularios de este sitio (0.67.0, B6): más que esto es alguien
+        // escribiendo el dato de otra persona, que recibiría un mensaje por cada envío.
+        $destinations = [];
+        foreach (['email', 'phone'] as $key) {
+            if ($fields[$key] !== null) {
+                $destinations[] = [PublicLimit::hashed('form-dest:'.$site->id, strtolower($fields[$key])), (int) config('igr-public.forms.per_destination_per_day', 5), 86400];
+            }
+        }
+        if ($destinations !== [] && ($wait = PublicLimit::attempt($destinations)) !== null) {
+            return [429, ['ok' => false, 'error' => 'rate_limited', 'retry_after' => $wait,
+                'message' => __('Ya recibimos varios envíos con ese correo o WhatsApp hoy. Inténtalo de nuevo mañana.')]];
+        }
 
         // Quiz sin datos de contacto (opcional): solo el resultado.
         if (! $hasContact && $quiz !== null) {
@@ -321,6 +334,18 @@ final class SubmitWidget
      */
     private function issue(Site $site, OnsiteWidget $widget, array $spec, string $contactId): CouponIssued
     {
+        // Cupones únicos por widget al día y del sitio por minuto (0.67.0, B6): cada uno se crea en la tienda. Pasado el
+        // tope, la captura queda y el cupón se puede pedir otra vez más tarde (como cuando la tienda no responde).
+        $wait = PublicLimit::attempt([
+            ['igr-coupons:widget:'.$widget->id, (int) config('igr-public.forms.coupons_per_widget_per_day', 300), 86400],
+            ['igr-coupons:site:'.$site->id, (int) config('igr-public.forms.coupons_per_site_per_minute', 30), 60],
+        ]);
+        if ($wait !== null) {
+            Log::warning('igr.onsite.coupon_capped', ['widget' => $widget->id, 'site' => $site->id]);
+
+            throw new CouponIssueException('Tope de cupones del widget o del sitio.');
+        }
+
         return $this->coupons->issue(new CouponSpec(
             kind: (string) ($spec['kind'] ?? 'percent'),
             amount: (string) ($spec['amount'] ?? '0'),

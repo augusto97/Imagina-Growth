@@ -22,6 +22,7 @@ use App\Domain\Surveys\Models\SurveyResponse;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Ingest\Http\SiteResolver;
 use App\Support\Ids\PrefixedId;
+use App\Support\Net\ClientIp;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
@@ -110,11 +111,11 @@ final class PublicWidgetsController
         if ($site === null || $workspace === null) {
             return response()->json(['error' => 'unknown_site'], 404);
         }
-        $ip = (string) $request->ip();
-        if (RateLimiter::tooManyAttempts('igr-survey:'.$ip, 30)) {
+        $limiter = 'igr-survey:'.ClientIp::key($request);
+        if (RateLimiter::tooManyAttempts($limiter, 30)) {
             return response()->json(['error' => 'rate_limited'], 429);
         }
-        RateLimiter::hit('igr-survey:'.$ip, 60);
+        RateLimiter::hit($limiter, 60);
         $cors = $this->cors($request, $site);
 
         $body = json_decode($request->getContent(), true);

@@ -8,8 +8,12 @@ use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\WebChat\ChatToken;
 use App\Domain\Messaging\WebChat\WebChat;
 use App\Domain\Messaging\WebChat\WebChatAccounts;
+use App\Domain\Messaging\WebChat\WebChatGuard;
 use App\Domain\Onsite\Support\PublicSite;
 use App\Domain\Sites\Models\Site;
+use App\Support\Net\BotSignals;
+use App\Support\Net\ClientIp;
+use App\Support\Net\PublicLimit;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -33,15 +37,24 @@ final class WebChatController
             return response()->json(['error' => 'unknown_site'], 404);
         }
         $headers = self::headers($request, $site);
+        // Señales de robot (0.67.0, B2): un navegador siempre manda el Origin de la tienda y su user agent.
+        if (BotSignals::automated($request) || BotSignals::crossSite($request, $site->domains)) {
+            return response()->json(['error' => 'forbidden', 'message' => __('No pudimos recibir tu mensaje desde aquí.')], 403)->withHeaders($headers);
+        }
         $body = PublicSite::body($request);
         $aid = is_string($body['aid'] ?? null) ? mb_substr($body['aid'], 0, 64) : null;
-        if (PublicSite::tooMany('chat_send', $request, $aid, 20, 8)) {
-            return response()->json(['error' => 'rate_limited'], 429)->withHeaders($headers);
+        $network = ClientIp::key($request);
+        $wait = WebChatGuard::message($network, $site, $aid);
+        if ($wait !== null) {
+            return PublicLimit::response($wait, [], $headers);
         }
-        if ($body === null) {
+        if ($body === null || BotSignals::trapped($body)) {
             return response()->json(['error' => 'invalid_request', 'message' => __('La solicitud no es válida.')], 422)->withHeaders($headers);
         }
-        [$status, $payload] = $this->current->run($workspace, fn () => $this->chat->send($workspace, $site, $body, PublicSite::country($request)));
+        [$status, $payload] = $this->current->run($workspace, fn () => $this->chat->send($workspace, $site, $body, PublicSite::country($request), $network));
+        if ($status === 429) {
+            $headers['Retry-After'] = (string) max(1, (int) ($payload['retry_after'] ?? 60));
+        }
 
         return response()->json($payload, $status)->withHeaders($headers);
     }
@@ -55,8 +68,9 @@ final class WebChatController
         }
         $headers = self::headers($request, $site);
         $token = ChatToken::verify($site, $request->query('t'));
-        if (PublicSite::tooMany('chat_poll', $request, $token['aid'] ?? null, 120, 40)) {
-            return response()->json(['error' => 'rate_limited'], 429)->withHeaders($headers);
+        $wait = PublicSite::wait('chat_poll', $request, $token['aid'] ?? null, 120, 40);
+        if ($wait !== null) {
+            return PublicLimit::response($wait, [], $headers);
         }
         $after = $request->query('after');
         $page = is_string($request->query('page_url')) ? WebChat::page(['url' => $request->query('page_url'), 'title' => $request->query('page_title')]) : null;
@@ -76,12 +90,16 @@ final class WebChatController
             return response()->json(['ok' => false, 'error' => 'unknown_site'], 404);
         }
         $headers = self::headers($request, $site);
+        if (BotSignals::automated($request) || BotSignals::crossSite($request, $site->domains)) {
+            return response()->json(['ok' => false, 'error' => 'forbidden'], 403)->withHeaders($headers);
+        }
         $body = PublicSite::body($request);
         $aid = is_string($body['aid'] ?? null) ? mb_substr($body['aid'], 0, 64) : null;
-        if (PublicSite::tooMany('chat_contact', $request, $aid, 30, 8)) {
-            return response()->json(['ok' => false, 'error' => 'rate_limited', 'message' => __('Demasiados intentos. Espera un momento e inténtalo de nuevo.')], 429)->withHeaders($headers);
+        $wait = PublicSite::wait('chat_contact', $request, $aid, 30, 8);
+        if ($wait !== null) {
+            return PublicLimit::response($wait, ['ok' => false], $headers);
         }
-        if ($body === null) {
+        if ($body === null || BotSignals::trapped($body)) {
             return response()->json(['ok' => false, 'error' => 'invalid_request', 'message' => __('La solicitud no es válida.')], 422)->withHeaders($headers);
         }
         [$status, $payload] = $this->current->run($workspace, function () use ($workspace, $site, $body, $request): array {
@@ -106,8 +124,9 @@ final class WebChatController
         $headers = self::headers($request, $site);
         $body = PublicSite::body($request);
         $aid = is_string($body['aid'] ?? null) ? mb_substr($body['aid'], 0, 64) : null;
-        if (PublicSite::tooMany('chat_rating', $request, $aid, 30, 8)) {
-            return response()->json(['ok' => false, 'error' => 'rate_limited'], 429)->withHeaders($headers);
+        $wait = PublicSite::wait('chat_rating', $request, $aid, 30, 8);
+        if ($wait !== null) {
+            return PublicLimit::response($wait, ['ok' => false], $headers);
         }
         if ($body === null) {
             return response()->json(['ok' => false, 'error' => 'invalid_request', 'message' => __('La solicitud no es válida.')], 422)->withHeaders($headers);

@@ -12,6 +12,7 @@ use App\Domain\Referrals\Models\Affiliate;
 use App\Domain\Referrals\Support\ReferralCodes;
 use App\Domain\Referrals\Support\UniqueCodes;
 use App\Domain\Sites\Models\Site;
+use App\Support\Net\ClientIp;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\RateLimiter;
@@ -132,6 +133,6 @@ final class IssueAffiliateCode
 
     private static function ipKey(?string $ip): string
     {
-        return 'igr-aff-code:ip:'.hash_hmac('sha256', (string) $ip, (string) config('app.key'));
+        return 'igr-aff-code:ip:'.ClientIp::key($ip);
     }
 }

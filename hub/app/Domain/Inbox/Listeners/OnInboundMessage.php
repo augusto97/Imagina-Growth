@@ -79,6 +79,10 @@ final class OnInboundMessage
             $payload = (array) $message->payload;
             $text = (string) ($payload['text'] ?? '');
             $now = now();
+            // Chat de la web por encima de sus topes (0.67.0, B2, `WebChatGuard`): sin IA y, si el sitio recibe más chats
+            // nuevos de lo normal, sin avisos push al equipo. El chat entra igual y lo atiende una persona.
+            $noAi = ($payload['no_ai'] ?? false) === true;
+            $quiet = ($payload['quiet'] ?? false) === true;
             // El ciclo sigue abierto si empezó y no se cerró. El estado no sirve para saberlo: quien guarda el mensaje
             // (InboundHandler) ya dejó la conversación en `open`; el cierre deja `resolved_at`.
             $wasOpen = $conversation->getAttribute('opened_at') !== null && $conversation->resolved_at === null;
@@ -135,14 +139,14 @@ final class OnInboundMessage
             // Un chat que vuelve (estaba cerrado) puede repartirse otra vez si su persona no está (0.39.0, `reopen_offline`).
             $assignee = $relation['alerts'] ? $this->assign->auto($conversation, [], ! $wasOpen) : null;
             event(new InboxUpdated($workspace->id, $conversation->publicId(), 'inbound', $assignee));
-            if ($relation['alerts']) {
+            if ($relation['alerts'] && ! $quiet) {
                 $this->alerts->inbound($workspace, $conversation, $assignee);
                 // Tiempo de respuesta (0.47.0, `ServiceLevel`): desde el primer mensaje sin respuesta.
                 if (! $wasAwaiting) {
                     WatchResponseTime::schedule($workspace, $conversation, $settings);
                 }
             }
-            $delay = $relation['ai'] && ! in_array($intent, ['optout', 'personal'], true) ? AgentAttention::delay($conversation, $settings, $workspace) : null;
+            $delay = $relation['ai'] && ! $noAi && ! in_array($intent, ['optout', 'personal'], true) ? AgentAttention::delay($conversation, $settings, $workspace) : null;
             if ($delay !== null) {
                 RunConversationAgent::dispatch($workspace->id, $conversation->id, $message->id)->delay($delay);
                 // «La IA no respondió» (0.16.0): si en un rato el cliente sigue sin respuesta, avisa al equipo.

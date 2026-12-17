@@ -12,12 +12,15 @@ use App\Domain\Reviews\Support\ReviewToken;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Ingest\Http\SiteResolver;
+use App\Support\Net\ClientIp;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -69,7 +72,7 @@ final class OpenReviewController
             if ($stamp > self::MAX_SECONDS) {
                 return $this->form($ctx, ['rating' => __('La página llevaba mucho tiempo abierta. Revisa tu reseña y envíala otra vez.')], $request->except('media'), 422);
             }
-            $limiter = 'igr-review-open:'.hash('sha256', (string) $request->ip());
+            $limiter = 'igr-review-open:'.ClientIp::key($request);
             if (RateLimiter::tooManyAttempts($limiter, self::PER_HOUR)) {
                 return $this->form($ctx, ['rating' => __('Ya recibimos varias reseñas desde aquí. Inténtalo más tarde.')], $request->except('media'), 429);
             }
@@ -87,6 +90,10 @@ final class OpenReviewController
             ]);
             if ($validator->fails()) {
                 return $this->form($ctx, $validator->errors()->toArray(), $request->except('media'), 422);
+            }
+            // La marca es de un solo uso (0.67.0, B15): cada envío pide abrir el formulario otra vez y esperar.
+            if (! Cache::add('igr-review-stamp:'.hash('sha256', (string) $request->input('t')), 1, self::MAX_SECONDS + 120)) {
+                return $this->thanksRedirect($ctx);
             }
             RateLimiter::hit($limiter, 3600);
             $files = array_values(array_filter((array) $request->file('media', []), fn ($f) => $f instanceof UploadedFile));
@@ -116,22 +123,34 @@ final class OpenReviewController
         ]);
     }
 
-    /** La marca de tiempo del formulario: `t.firma`, con la clave de la app y el sitio. */
-    public static function stamp(Site $site, ?int $at = null): string
+    /**
+     * La marca de tiempo del formulario: `t.nonce.firma`, con la clave de la app y el sitio. El nonce la hace única para
+     * gastarla una sola vez (0.67.0, B15).
+     */
+    public static function stamp(Site $site, ?int $at = null, ?string $nonce = null): string
     {
         $at ??= time();
+        $nonce ??= Str::random(12);
 
-        return $at.'.'.substr(hash_hmac('sha256', 'igr-review-open|'.$site->id.'|'.$at, (string) config('app.key')), 0, 24);
+        return $at.'.'.$nonce.'.'.substr(hash_hmac('sha256', 'igr-review-open|'.$site->id.'|'.$at.'|'.$nonce, (string) config('app.key')), 0, 24);
     }
 
     /** Segundos desde que se abrió el formulario, o null si la marca no es válida. */
     public static function stampAge(Site $site, mixed $stamp): ?int
     {
-        if (! is_string($stamp) || preg_match('/^(\d{9,11})\.([a-f0-9]{24})$/', $stamp, $m) !== 1) {
+        if (! is_string($stamp)) {
+            return null;
+        }
+        if (preg_match('/^(\d{9,11})\.([A-Za-z0-9]{12})\.([a-f0-9]{24})$/', $stamp, $m) === 1) {
+            $valid = hash_equals(self::stamp($site, (int) $m[1], $m[2]), $stamp);
+        } elseif (preg_match('/^(\d{9,11})\.([a-f0-9]{24})$/', $stamp, $m) === 1) {
+            // La marca de antes de 0.67.0 (sin nonce), para los formularios que quedaron abiertos al actualizar.
+            $valid = hash_equals(substr(hash_hmac('sha256', 'igr-review-open|'.$site->id.'|'.$m[1], (string) config('app.key')), 0, 24), $m[2]);
+        } else {
             return null;
         }
 
-        return hash_equals(self::stamp($site, (int) $m[1]), $stamp) ? max(-1, time() - (int) $m[1]) : null;
+        return $valid ? max(-1, time() - (int) $m[1]) : null;
     }
 
     /**

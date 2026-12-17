@@ -25,9 +25,13 @@ use App\Domain\Onsite\Support\PublicWidgetConfig;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Templates\Support\BusinessProfile;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Net\BotSignals;
+use App\Support\Net\ClientIp;
+use App\Support\Net\FormStamp;
 use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
@@ -140,6 +144,17 @@ final class BookingPageController
             if (! $site instanceof Site) {
                 return $this->page($request, $workspace, $key, $service, ['form' => __('Este negocio todavía no puede recibir reservas en línea. Escríbele directamente.')], $request->all(), 422);
             }
+            // Señales de persona (0.67.0, B7): el campo trampa lleno o un envío más rápido que una persona vuelve al
+            // calendario sin reservar ni avisar a nadie; sin sello (una página vieja o un robot que publica directo), se
+            // vuelven a pedir los datos.
+            $age = FormStamp::age(self::stampScope($workspace), $request->input('t'));
+            $now = now()->getTimestamp();
+            if (BotSignals::trapped($request->all()) || ($age !== null && BotSignals::tooFast($now - $age, $now))) {
+                return redirect()->to(self::base($key).'/reservar/'.$service->slug, 303)->withHeaders(['Cache-Control' => 'no-store, private']);
+            }
+            if ($age === null) {
+                return $this->page($request, $workspace, $key, $service, ['form' => __('La página estuvo abierta mucho tiempo. Revisa tus datos y vuelve a enviarlos.')], $request->except('t'), 422);
+            }
             $phoneRule = $settings['require_phone'] ? 'required' : ($settings['require_email'] ? 'nullable' : 'required_without:email');
             $validator = Validator::make($request->all(), [
                 'start' => ['required', 'date'],
@@ -171,12 +186,26 @@ final class BookingPageController
             } catch (InvalidArgumentException $e) {
                 return $this->page($request, $workspace, $key, $service, ['start' => $e->getMessage()], $request->except('start'), 422);
             }
+            // Citas nuevas de una misma red al día en este negocio (0.67.0, B7): un robot ya no llena la agenda.
+            $daily = 'igr-booking-day:'.$site->id.':'.ClientIp::key($request);
+            if (RateLimiter::tooManyAttempts($daily, max(1, (int) config('igr-public.forms.bookings_per_network_per_day', 10)))) {
+                $response = $this->page($request, $workspace, $key, $service, ['form' => __('Recibimos muchas reservas seguidas desde tu conexión. Escríbenos directamente para agendar.')], $request->all(), 429);
+                $response->headers->set('Retry-After', (string) RateLimiter::availableIn($daily));
+
+                return $response;
+            }
             try {
                 $result = $capture->handle($workspace, $site, new CaptureInput(
                     source: 'booking', email: self::clean($request->input('email')), phone: self::clean($request->input('phone')),
                     firstName: $first, lastName: $last, anonymousId: self::aid($request->input('aid')), consents: $consents,
                     pageUrl: $request->fullUrl(), ip: $request->ip(), userAgent: (string) $request->userAgent(),
                 ));
+                // Citas por venir de la misma persona (su WhatsApp o su correo): más que esto es alguien usando el dato
+                // de otro o llenando la agenda (0.67.0, B7).
+                $max = max(1, (int) config('igr-public.forms.bookings_per_destination', 3));
+                if (Appointment::query()->where('contact_id', $result->contact->id)->whereIn('status', Appointment::ACTIVE)->where('starts_at', '>', now())->count() >= $max) {
+                    return $this->page($request, $workspace, $key, $service, ['form' => trans_choice('{1} Ya tienes una cita por venir con nosotros. Para otra, cambia esa cita o escríbenos.|[2,*] Ya tienes :count citas por venir con nosotros. Para otra, cambia una de ellas o escríbenos.', $max, ['count' => $max])], $request->all(), 422);
+                }
                 $appointment = $book->handle(
                     $workspace, $service, $start, $staff?->id, $result->contact->id, 'page',
                     $settings['ask_notes'] ? self::clean($request->input('notes')) : null, self::source($request), $site->id, answers: $answers,
@@ -190,8 +219,16 @@ final class BookingPageController
                 return $this->page($request, $workspace, $key, $service, ['start' => $e->getMessage()], $request->except('start'), 409);
             }
 
+            RateLimiter::hit($daily, 86400);
+
             return redirect()->to(self::base($key).'/cita/'.$appointment->manage_token.'?ok=nueva', 303)->withHeaders(['Cache-Control' => 'no-store, private']);
         });
+    }
+
+    /** El alcance del sello de tiempo del formulario de reserva: el negocio. */
+    private static function stampScope(Workspace $workspace): string
+    {
+        return 'booking|'.$workspace->id;
     }
 
     /** GET /p/{key}/cita/{token}?ok=…&reprogramar=1&mes=&dia=&hora= */
@@ -369,6 +406,7 @@ final class BookingPageController
             'changeUrl' => $selfUrl.self::query($carry, ['mes' => substr($localDay, 0, 7), 'dia' => $localDay, 'persona' => $staff?->publicId()]),
             'questions' => $service->questionList(),
             'consents' => $consents,
+            'stamp' => FormStamp::issue(self::stampScope($workspace)),
         ], $status);
     }
 

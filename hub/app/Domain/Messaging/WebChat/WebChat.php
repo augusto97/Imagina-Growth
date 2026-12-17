@@ -63,10 +63,15 @@ final class WebChat
     /**
      * POST /p/{clave}/chat/messages (§4.2).
      *
+     * Los topes (0.67.0, B2, `WebChatGuard`): con `$network` (la red de la petición, `ClientIp::key`), una conversación
+     * nueva cuenta por red y sitio; un mensaje de una conversación que ya existe, por conversación. Si el sitio recibe más
+     * chats nuevos de lo normal, o se pasó el tope diario de respuestas de la IA del chat, el mensaje entra sin la IA
+     * (`no_ai`) y, en el primer caso, sin avisos push al equipo (`quiet`). Un 429 trae `retry_after`.
+     *
      * @param  array<string, mixed>  $body
      * @return array{0: int, 1: array<string, mixed>}
      */
-    public function send(Workspace $workspace, Site $site, array $body, ?string $country): array
+    public function send(Workspace $workspace, Site $site, array $body, ?string $country, ?string $network = null): array
     {
         $aid = VisitorResolver::cleanAnonymousId($body['aid'] ?? null);
         $clientId = is_string($body['client_id'] ?? null) && preg_match('/^[A-Za-z0-9_-]{8,64}$/', $body['client_id']) === 1 ? $body['client_id'] : null;
@@ -104,12 +109,18 @@ final class WebChat
             return [201, $this->sent($site, $conversation, $existing, $clientId, $aid)];
         }
 
-        $contact = $this->contact($workspace, $site, $body['user_token'] ?? null, $tokenConversation, $aid, $country);
+        $contact = $this->contact($workspace, $site, $account, $body['user_token'] ?? null, $tokenConversation, $aid, $country);
         $conversation = Conversation::query()->where('channel_account_id', $account->id)->where('contact_id', $contact->id)->first();
         if ($conversation !== null && Message::query()->where('conversation_id', $conversation->id)->where('direction', 'in')
             ->where('created_at', '>=', now()->subDay())->count() >= self::DAILY_MAX) {
-            return [429, ['error' => 'rate_limited']];
+            return [429, ['error' => 'rate_limited', 'retry_after' => 3600]];
         }
+        $wait = $conversation !== null ? WebChatGuard::conversation($conversation->id) : ($network !== null ? WebChatGuard::newConversation($network, $site) : null);
+        if ($wait !== null) {
+            return [429, ['error' => 'rate_limited', 'message' => __('Demasiados intentos. Espera un momento e inténtalo de nuevo.'), 'retry_after' => $wait]];
+        }
+        $quiet = $conversation === null && WebChatGuard::siteFlooded($site);
+        $flags = array_filter(['quiet' => $quiet, 'no_ai' => $quiet || ! WebChatGuard::aiTurn($site, $account->id, $contact->id)]);
         $page = self::page($body['page'] ?? null);
         $message = $this->inbound->handleWeb($account, $contact, new InboundMessage(
             from: $aid ?? $contact->id,
@@ -117,7 +128,7 @@ final class WebChat
             type: 'text',
             at: CarbonImmutable::now(),
             text: $text,
-        ), $aid, $page, $widget->publicId());
+        ), $aid, $page, $widget->publicId(), $flags);
         $conversation = Conversation::query()->findOrFail($message->conversation_id);
         WebChatPresence::seen($workspace->id, $conversation->id, $page['url'] ?? null, $page['title'] ?? null, $page['type'] ?? null, $page['product_id'] ?? null);
         if ($aid !== null && ! WebChatPresence::sourceKnown($workspace->id, $conversation->id)) {
@@ -370,23 +381,36 @@ final class WebChat
     /**
      * El contacto del mensaje (§3.2), en orden: la sesión del sitio (`user_token`), la conversación del `chat_token`, el
      * navegador conocido o un visitante nuevo con la identidad de su navegador.
+     *
+     * El navegador sin `chat_token` ni `user_token` es una pista débil (0.67.0, auditoría B1): cualquiera puede mandar el
+     * `aid` de otro o unir su navegador a una persona con su correo. Solo se retoma un visitante anónimo que todavía no
+     * tiene chat aquí (`resumable`); si el navegador es de una persona con correo, teléfono o cuenta, o ya tiene una
+     * conversación, el chat empieza con un visitante nuevo: nunca abre la conversación ni le da a la IA los datos de otro.
+     * El equipo los une desde el perfil si son la misma persona.
      */
-    private function contact(Workspace $workspace, Site $site, mixed $userToken, ?Conversation $tokenConversation, ?string $aid, ?string $country): Contact
+    private function contact(Workspace $workspace, Site $site, ChannelAccount $account, mixed $userToken, ?Conversation $tokenConversation, ?string $aid, ?string $country): Contact
     {
         $id = is_string($userToken) ? $this->visitors->fromToken($site, $userToken) : null;
         $id ??= $tokenConversation?->contact_id;
-        $id ??= $this->visitors->fromAnonymous($aid);
         $contact = is_string($id) ? Contact::query()->find($id) : null;
         if ($contact !== null) {
             return $contact;
         }
+        $known = $this->visitors->fromAnonymous($aid);
+        $known = is_string($known) ? Contact::query()->find($known) : null;
+        if ($known !== null && self::resumable($account, $known)) {
+            return $known;
+        }
+        // El navegador ya es de otra persona: un visitante nuevo, sin quitarle el navegador.
+        $claimAid = $known === null ? $aid : null;
 
-        return Cache::lock('igr-webchat:visitor:'.$site->id.':'.($aid ?? Str::ulid()), 10)->block(5, function () use ($workspace, $site, $aid, $country): Contact {
-            $again = $this->visitors->fromAnonymous($aid);
+        return Cache::lock('igr-webchat:visitor:'.$site->id.':'.($claimAid ?? Str::ulid()), 10)->block(5, function () use ($workspace, $site, $account, $claimAid, $country): Contact {
+            $again = $this->visitors->fromAnonymous($claimAid);
             $known = is_string($again) ? Contact::query()->find($again) : null;
-            if ($known !== null) {
+            if ($known !== null && self::resumable($account, $known)) {
                 return $known;
             }
+            $aid = $known === null ? $claimAid : null;
             $now = CarbonImmutable::now();
 
             return DB::transaction(function () use ($workspace, $site, $aid, $country, $now): Contact {
@@ -403,6 +427,22 @@ final class WebChat
                 return $contact;
             });
         });
+    }
+
+    /**
+     * ¿Se puede retomar por el navegador, sin `chat_token`? Solo un visitante anónimo (sin correo, teléfono ni cuenta)
+     * que no tiene una conversación en este chat.
+     */
+    private static function resumable(ChannelAccount $account, Contact $contact): bool
+    {
+        if ($contact->email_bidx !== null || $contact->phone_bidx !== null) {
+            return false;
+        }
+        if (ContactIdentity::query()->where('contact_id', $contact->id)->whereIn('type', ['email_hash', 'phone_hash', 'customer_ref'])->exists()) {
+            return false;
+        }
+
+        return ! Conversation::query()->where('channel_account_id', $account->id)->where('contact_id', $contact->id)->exists();
     }
 
     /**

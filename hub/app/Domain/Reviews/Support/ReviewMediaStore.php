@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace App\Domain\Reviews\Support;
 
 use App\Domain\Reviews\Models\Review;
+use Illuminate\Contracts\Cache\Lock;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
@@ -57,6 +60,7 @@ final class ReviewMediaStore
      */
     public function storeAll(array $files, string $workspaceId, string $reviewId): array
     {
+        self::checkPixels($files);
         $media = [];
         $videos = 0;
         try {
@@ -75,6 +79,38 @@ final class ReviewMediaStore
         }
 
         return $media;
+    }
+
+    /**
+     * Revisa las dimensiones de todas las fotos de un envío antes de decodificar la primera (0.67.0, B15): cada una hasta
+     * `max_pixels` y todas juntas hasta `max_total_pixels`. `getimagesize` solo lee el encabezado.
+     *
+     * @param  list<UploadedFile>  $files
+     *
+     * @throws InvalidReviewMedia
+     */
+    public static function checkPixels(array $files): void
+    {
+        $cfg = (array) config('igr-reviews.uploads');
+        $total = 0;
+        foreach ($files as $file) {
+            $path = $file->getRealPath();
+            if ($path === false || ! is_file($path) || ! in_array((string) (new \finfo(FILEINFO_MIME_TYPE))->file($path), (array) $cfg['image_mimes'], true)) {
+                continue;
+            }
+            $info = @getimagesize($path);
+            if ($info === false) {
+                continue; // `store` dice que está dañada
+            }
+            $pixels = $info[0] * $info[1];
+            if ($pixels > (int) $cfg['max_pixels']) {
+                throw new InvalidReviewMedia(__('La foto es demasiado grande.'));
+            }
+            $total += $pixels;
+        }
+        if ($total > (int) ($cfg['max_total_pixels'] ?? PHP_INT_MAX)) {
+            throw new InvalidReviewMedia(__('Las fotos son demasiado grandes. Sube menos fotos o fotos más pequeñas.'));
+        }
     }
 
     /**
@@ -174,17 +210,28 @@ final class ReviewMediaStore
         if ((int) $cfg['max_pixels'] < $info[0] * $info[1]) {
             throw new InvalidReviewMedia(__('La foto es demasiado grande.'));
         }
-        $raw = (string) file_get_contents($path);
-        $src = @imagecreatefromstring($raw);
-        if ($src === false) {
-            throw new InvalidReviewMedia(__('La foto está dañada o no es una imagen.'));
+        // Pocas fotos decodificadas a la vez por servidor (0.67.0, B15): varias fotos grandes en paralelo dejaban sin
+        // memoria al proceso de la app.
+        $slot = self::decodeSlot((int) ($cfg['decode_slots'] ?? 3), (int) ($cfg['decode_wait_seconds'] ?? 5));
+        if ($slot === null) {
+            throw new InvalidReviewMedia(__('Estamos recibiendo muchas fotos en este momento. Inténtalo de nuevo en un minuto.'));
         }
-        $src = $this->orient($src, $mime === 'image/jpeg' ? $path : null);
+        try {
+            $raw = (string) file_get_contents($path);
+            $src = @imagecreatefromstring($raw);
+            unset($raw);
+            if ($src === false) {
+                throw new InvalidReviewMedia(__('La foto está dañada o no es una imagen.'));
+            }
+            $src = $this->orient($src, $mime === 'image/jpeg' ? $path : null);
+            $full = $this->fit($src, (int) $cfg['image_max_side']);
+            $thumb = $this->square($src, (int) $cfg['thumb_side']);
+            imagedestroy($src);
+        } finally {
+            $slot->release();
+        }
 
         $name = self::name();
-        $full = $this->fit($src, (int) $cfg['image_max_side']);
-        $thumb = $this->square($src, (int) $cfg['thumb_side']);
-        imagedestroy($src);
         $bytes = $this->jpeg($full, (int) $cfg['jpeg_quality']);
         $width = imagesx($full);
         $height = imagesy($full);
@@ -224,6 +271,25 @@ final class ReviewMediaStore
             return ['key' => $name, 'type' => 'video', 'mime' => $mime, 'size' => (int) filesize($tmp)];
         } finally {
             @unlink($tmp);
+        }
+    }
+
+    /** Un turno para decodificar en este servidor, o null si todos siguieron ocupados unos segundos. */
+    private static function decodeSlot(int $slots, int $wait): ?Lock
+    {
+        $slots = max(1, $slots);
+        $prefix = 'igr-review-decode:'.substr(hash('sha256', (string) gethostname()), 0, 12).':';
+        for ($i = 0; $i < $slots; $i++) {
+            $lock = Cache::lock($prefix.$i, 60);
+            if ($lock->get()) {
+                return $lock;
+            }
+        }
+        $lock = Cache::lock($prefix.random_int(0, $slots - 1), 60);
+        try {
+            return $lock->block(max(0, $wait)) ? $lock : null;
+        } catch (LockTimeoutException) {
+            return null;
         }
     }
 

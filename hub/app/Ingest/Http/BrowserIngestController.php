@@ -5,14 +5,21 @@ declare(strict_types=1);
 namespace App\Ingest\Http;
 
 use App\Ingest\IngestStream;
+use App\Support\Net\BotSignals;
+use App\Support\Net\ClientIp;
+use App\Support\Net\PublicLimit;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
-use Illuminate\Support\Facades\RateLimiter;
 
 /**
  * POST /v1/b — eventos del tracker (api-connector.md §4.2). Clave pública del
  * sitio + Origin contra sites.domains. Cuerpo text/plain con JSON.
+ *
+ * 0.67.0 (auditoría B4, B5 y B19): el tope por red (`ClientIp`, IPv6 por /64) se cuenta antes de buscar el sitio, así
+ * que una clave inventada o un Origin falso también gastan intentos; después, el tope por sitio. Los eventos van al
+ * stream del navegador (`IngestStream::push(browser: true)`), que nunca recorta los firmados del servidor; si ese
+ * stream ya tiene demasiado pendiente, la respuesta es 429 con `Retry-After` y no se agrega nada (no se borra nada).
  */
 final class BrowserIngestController
 {
@@ -24,6 +31,12 @@ final class BrowserIngestController
 
     public function __invoke(Request $request): JsonResponse
     {
+        $origin = $request->header('Origin');
+        $network = ClientIp::key($request);
+        $wait = PublicLimit::attempt([['igr-b-net:'.$network, (int) config('igr-public.ingest.per_network_per_minute', 600), 60]]);
+        if ($wait !== null) {
+            return PublicLimit::response($wait, [], $this->cors($origin));
+        }
         $raw = $request->getContent();
         if (strlen($raw) > (int) config('igr.ingest.browser_batch_max_bytes')) {
             return response()->json(['error' => 'too_large'], 413);
@@ -40,7 +53,6 @@ final class BrowserIngestController
         if (! $site->isActive()) {
             return response()->json(['error' => 'site_disconnected'], 403);
         }
-        $origin = $request->header('Origin');
         if (! $this->originAllowed($origin, $site->domains ?? [])) {
             return response()->json(['error' => 'origin'], 403);
         }
@@ -48,17 +60,22 @@ final class BrowserIngestController
             return response()->json(['error' => 'too_many_events'], 413);
         }
 
-        $ip = (string) $request->ip();
-        if (RateLimiter::tooManyAttempts('igr-b-ip:'.$ip, 300) || RateLimiter::tooManyAttempts('igr-b-site:'.$site->id, 20000)) {
-            return response()->json(['error' => 'rate_limited'], 429);
+        $wait = PublicLimit::attempt([['igr-b-site:'.$site->id, (int) config('igr-public.ingest.per_site_per_minute', 20000), 60]]);
+        if ($wait !== null) {
+            return PublicLimit::response($wait, [], $this->cors($origin));
         }
-        RateLimiter::hit('igr-b-ip:'.$ip, 60);
-        RateLimiter::hit('igr-b-site:'.$site->id, 60);
+        if ($this->stream->backlogged($wsChId, true)) {
+            return PublicLimit::response(30, [], $this->cors($origin));
+        }
 
         $result = new IngestResult;
         $accepted = $this->checker->check(array_values($payload->events), $site, $result, 'browser');
-        // La IP y el user agent viajan al worker solo para derivar geo y dispositivo; nunca se guardan.
-        $this->stream->push($site, $wsChId, $accepted, ['ip' => $ip, 'ua' => (string) $request->userAgent()]);
+        // Un robot evidente (sin user agent, curl, un navegador sin pantalla, un rastreador) recibe la misma respuesta, pero
+        // sus eventos no entran: no inflan la analítica ni los eventos que se cobran (0.67.0, B16).
+        if (! BotSignals::automated($request)) {
+            // La IP y el user agent viajan al worker solo para derivar geo y dispositivo; nunca se guardan.
+            $this->stream->push($site, $wsChId, $accepted, ['ip' => (string) $request->ip(), 'ua' => (string) $request->userAgent()], true);
+        }
 
         return $result->toResponse()->withHeaders($this->cors($origin));
     }

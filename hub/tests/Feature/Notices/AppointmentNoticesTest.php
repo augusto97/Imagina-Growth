@@ -45,7 +45,7 @@ beforeEach(function () {
     bookingHours($this->ws);
     $this->book = function (array $data = []) {
         $pk = $this->site->public_key;
-        $res = $this->post("/p/{$pk}/reservar/valoracion", $data + ['start' => '2026-11-30T15:00:00Z', 'name' => 'Ana Ruiz', 'phone' => '300 123 4567']);
+        $res = $this->post("/p/{$pk}/reservar/valoracion", $data + ['start' => '2026-11-30T15:00:00Z', 'name' => 'Ana Ruiz', 'phone' => '300 123 4567', 't' => bookingStamp($this->ws)]);
         $res->assertStatus(303);
 
         return [(string) $res->headers->get('Location'), bookingIn($this->ws, fn () => Appointment::query()->latest('created_at')->firstOrFail())];

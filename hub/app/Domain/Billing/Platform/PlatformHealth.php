@@ -55,12 +55,18 @@ final class PlatformHealth
             $group = (string) config('igr.ingest.consumer_group');
             $out = [];
             for ($shard = 0; $shard < $this->stream->shards(); $shard++) {
-                $key = $this->stream->key($shard);
-                $pending = $redis->xPending($key, $group);
-                $oldest = is_array($pending) && isset($pending[1]) && is_string($pending[1]) ? (int) explode('-', $pending[1])[0] : null;
+                // Los dos streams del shard (eventos firmados y del navegador, 0.67.0) se suman.
+                $length = $count = 0;
+                $oldest = null;
+                foreach ($this->stream->keys($shard) as $key) {
+                    $pending = $redis->xPending($key, $group);
+                    $first = is_array($pending) && isset($pending[1]) && is_string($pending[1]) ? (int) explode('-', $pending[1])[0] : null;
+                    $oldest = $first === null ? $oldest : min($oldest ?? $first, $first);
+                    $length += (int) $redis->xLen($key);
+                    $count += is_array($pending) ? (int) ($pending[0] ?? 0) : 0;
+                }
                 $out[] = [
-                    'shard' => $shard, 'length' => (int) $redis->xLen($key),
-                    'pending' => is_array($pending) ? (int) ($pending[0] ?? 0) : 0,
+                    'shard' => $shard, 'length' => $length, 'pending' => $count,
                     'lag_seconds' => $oldest === null ? 0 : max(0, (int) round(microtime(true) - $oldest / 1000)),
                 ];
             }

@@ -13,6 +13,8 @@ use App\Domain\Onsite\Support\OptInToken;
 use App\Domain\Onsite\Support\PublicSite;
 use App\Domain\Onsite\Support\PublicWidgetConfig;
 use App\Support\Ids\PrefixedId;
+use App\Support\Net\BotSignals;
+use App\Support\Net\PublicLimit;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -54,11 +56,20 @@ final class OnsitePublicController
         $cors = PublicSite::cors($request, $site) + ['Cache-Control' => 'private, no-store'];
         $body = PublicSite::body($request);
         $aid = is_string($body['anonymous_id'] ?? null) ? $body['anonymous_id'] : null;
-        if (PublicSite::tooMany('submit', $request, $aid, 30, 8)) {
-            return response()->json(['ok' => false, 'error' => 'rate_limited', 'message' => __('Demasiados intentos. Espera un momento e inténtalo de nuevo.')], 429)->withHeaders($cors);
+        if (($wait = PublicSite::wait('submit', $request, $aid, 30, 8)) !== null) {
+            return PublicLimit::response($wait, ['ok' => false], $cors);
         }
         if ($body === null) {
             return response()->json(['ok' => false, 'message' => __('La solicitud no es válida.'), 'errors' => ['body' => [__('La solicitud no es válida.')]]], 422)->withHeaders($cors);
+        }
+        // Señales de persona (0.67.0, B6): un formulario que crea contactos, cupones y mensajes no se envía desde un
+        // script (sin user agent, curl, un navegador sin pantalla) ni desde otra página (un navegador no falsifica el
+        // Origin). El campo trampa, si el navegador lo manda, recibe las gracias sin guardar nada.
+        if (BotSignals::automated($request) || BotSignals::crossSite($request, $site->domains ?? [])) {
+            return response()->json(['ok' => false, 'error' => 'forbidden', 'message' => __('La solicitud no es válida.')], 403)->withHeaders($cors);
+        }
+        if (BotSignals::trapped($body)) {
+            return response()->json(['ok' => true, 'message' => __('¡Gracias!')])->withHeaders($cors);
         }
 
         [$status, $payload] = $this->current->run($workspace, function () use ($workspace, $site, $widgetId, $body, $request, $submit): array {
@@ -74,29 +85,45 @@ final class OnsitePublicController
                 'country' => PublicSite::country($request),
             ]);
         });
+        if ($status === 429) {
+            $cors['Retry-After'] = (string) max(1, (int) ($payload['retry_after'] ?? 60));
+            unset($payload['retry_after']);
+        }
 
         return response()->json($payload, $status)->withHeaders($cors);
     }
 
-    /** GET /p/{publicKey}/confirmar/{token}: doble opt-in por correo. */
+    /**
+     * GET y POST /p/{publicKey}/confirmar/{token}: doble opt-in por correo. El GET solo muestra el botón «Confirmar mi
+     * suscripción» (los escáneres de enlaces de los correos abren los enlaces solos); el consentimiento cambia con el POST
+     * del botón (0.67.0, B11). Los dos con tope por red (B22).
+     */
     public function confirm(Request $request, string $publicKey, string $token, ConfirmDoubleOptIn $confirm): Response
     {
         $headers = ['Cache-Control' => 'no-store, private', 'X-Robots-Tag' => 'noindex'];
+        $wait = PublicLimit::attempt([[PublicLimit::network('doi-confirm', $request), (int) config('igr-public.forms.confirm_per_network_per_minute', 30), 60]]);
+        if ($wait !== null) {
+            return response()->view('onsite.confirm', ['state' => 'busy', 'brand' => '', 'shop' => null], 429)
+                ->withHeaders($headers + ['Retry-After' => (string) $wait]);
+        }
         [$site, $workspace] = $this->sites->resolve($publicKey) ?? [null, null];
         $data = OptInToken::parse($token);
         if ($site === null || $workspace === null || $data === null || $data['w'] !== $workspace->id) {
             return response()->view('onsite.confirm', ['state' => ConfirmDoubleOptIn::INVALID, 'brand' => $workspace->name ?? '', 'shop' => null], 404)->withHeaders($headers);
         }
-        $state = $this->current->run($workspace, fn () => $confirm->handle($workspace, $data['c'], array_filter([
-            'widget_id' => OnsiteWidget::ID_PREFIX.'_'.$data['g'],
-            'ip_hash' => RecordConsent::evidenceHash($request->ip()),
-            'ua_hash' => RecordConsent::evidenceHash($request->userAgent()),
-        ])));
+        $state = $this->current->run($workspace, fn () => $request->isMethod('POST')
+            ? $confirm->handle($workspace, $data['c'], array_filter([
+                'widget_id' => OnsiteWidget::ID_PREFIX.'_'.$data['g'],
+                'ip_hash' => RecordConsent::evidenceHash($request->ip()),
+                'ua_hash' => RecordConsent::evidenceHash($request->userAgent()),
+            ]))
+            : $confirm->state($data['c']));
 
         return response()->view('onsite.confirm', [
             'state' => $state,
             'brand' => (string) ($workspace->getAttribute('legal_name') ?: $workspace->name),
             'shop' => $site->getAttribute('url'),
+            'action' => '/'.ltrim($request->path(), '/'),
         ], $state === ConfirmDoubleOptIn::INVALID ? 404 : 200)->withHeaders($headers);
     }
 }

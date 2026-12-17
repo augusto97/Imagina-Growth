@@ -15,6 +15,7 @@ use App\Domain\Quotes\Support\QuoteEngine;
 use App\Domain\Quotes\Support\QuotePage;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Net\ClientIp;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
@@ -186,7 +187,7 @@ final class QuotePageController
 
     private function limited(Request $request, string $bucket, int $perMinute): bool
     {
-        $key = 'igr-quote-page:'.$bucket.':'.hash_hmac('sha256', (string) $request->ip(), (string) config('app.key'));
+        $key = 'igr-quote-page:'.$bucket.':'.ClientIp::key($request);
         if (RateLimiter::tooManyAttempts($key, $perMinute)) {
             return true;
         }

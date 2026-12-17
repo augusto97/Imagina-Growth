@@ -126,12 +126,15 @@ it('un visitante anónimo crea la conversación web y su contacto; el chat_token
         ->and($message->payload['widget'])->toBe($this->widget)
         ->and(WebChatPresence::lastSeen($this->ws->id, $conversation->id)['page']['title'])->toBe('Producto X');
 
-    // Con el token y solo con el navegador: la misma conversación.
+    // Con el token: la misma conversación. Solo con el navegador, sin el token, no se retoma (0.67.0, B1: cualquiera puede
+    // mandar el `aid` de otro): empieza otra conversación, con otro visitante, que no ve los mensajes de la primera.
     webChatSend($this, 'Es para Cali', ['chat_token' => $res->json('chat_token')])->assertCreated();
-    webChatSend($this, 'Gracias')->assertCreated();
-    expect(($this->in)(fn () => Conversation::query()->count()))->toBe(1)
-        ->and(($this->in)(fn () => Message::query()->where('conversation_id', $conversation->id)->count()))->toBe(3)
-        ->and(($this->in)(fn () => Contact::query()->count()))->toBe(1);
+    $other = webChatSend($this, 'Gracias')->assertCreated();
+    expect(($this->in)(fn () => Conversation::query()->count()))->toBe(2)
+        ->and(($this->in)(fn () => Message::query()->where('conversation_id', $conversation->id)->count()))->toBe(2)
+        ->and(($this->in)(fn () => Contact::query()->count()))->toBe(2)
+        ->and(webChatConversation($this, $other->json('chat_token'))->id)->not->toBe($conversation->id)
+        ->and(collect(webChatPoll($this, $other->json('chat_token'))->assertOk()->json('messages'))->pluck('text')->all())->toBe(['Gracias']);
 
     // Sin widget del chat activo o con un texto vacío o muy largo, no entra.
     webChatSend($this, 'Hola', ['widget_id' => 'wg_01JD3QG7Y2V8K6N4M5P9R0S1T2'])->assertNotFound()->assertJsonPath('error', 'unknown_widget');

@@ -114,7 +114,8 @@ it('suscribe a «avísame» con consentimiento, una sola vez, y avisa si ya hay 
     $this->commerceProduct('88', 'Pintura Azul', ['12'], ['stock_status' => 'outofstock', 'price' => '150000']);
     $this->commerceProduct('91', 'Rodillo', ['12']);
 
-    commerceWatch($this, ['product_id' => '88', 'kind' => 'back_in_stock', 'email' => 'ana@ejemplo.com', 'consents' => ['email' => false]])
+    // Mismo navegador en todos los intentos: el que dejó el correo puede sumar su WhatsApp después (0.67.0).
+    commerceWatch($this, ['product_id' => '88', 'kind' => 'back_in_stock', 'email' => 'ana@ejemplo.com', 'consents' => ['email' => false], 'anonymous_id' => 'anon-ana-12345'])
         ->assertStatus(422)->assertJsonPath('errors.consents.0', 'Marca la casilla para que podamos avisarte por ese medio.');
     commerceWatch($this, ['product_id' => '88', 'kind' => 'back_in_stock'])->assertStatus(422);
     commerceWatch($this, ['product_id' => 'no-existe', 'kind' => 'back_in_stock', 'email' => 'ana@ejemplo.com', 'consents' => ['email' => true]])->assertStatus(422);

@@ -14,7 +14,9 @@ function streamLength(): int
     $stream = app(IngestStream::class);
     $total = 0;
     for ($i = 0; $i < $stream->shards(); $i++) {
-        $total += (int) $stream->connection()->command('xlen', [$stream->key($i)]);
+        foreach ($stream->keys($i) as $key) { // los firmados y los del navegador (0.67.0)
+            $total += (int) $stream->connection()->command('xlen', [$key]);
+        }
     }
 
     return $total;
@@ -126,7 +128,7 @@ it('corrige la fecha de un reloj adelantado y rechaza del navegador lo de hace m
     $stream = app(IngestStream::class);
     $entries = [];
     for ($i = 0; $i < $stream->shards(); $i++) {
-        foreach ((array) $stream->connection()->command('xrange', [$stream->key($i), '-', '+']) as $fields) {
+        foreach ((array) $stream->connection()->command('xrange', [$stream->browserKey($i), '-', '+']) as $fields) {
             $entries[] = $fields;
         }
     }

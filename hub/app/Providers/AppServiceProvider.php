@@ -10,6 +10,7 @@ use App\Ingest\Console\IngestWorkCommand;
 use App\Ingest\Schema\SchemaRegistry;
 use App\Rules\NotCommonPassword;
 use App\Support\Cache\RequestMemo;
+use App\Support\Net\ClientIp;
 use App\Support\Tenancy\CurrentWorkspace;
 use App\Support\Translation\RegionalFileLoader;
 use Illuminate\Auth\Events\Login;
@@ -81,7 +82,7 @@ class AppServiceProvider extends ServiceProvider
         ResetPassword::createUrlUsing(fn (User $user, string $token): string => rtrim((string) config('app.url'), '/')
             .'/restablecer/'.$token.'?email='.rawurlencode($user->getEmailForPasswordReset()));
 
-        RateLimiter::for('connect', fn (Request $request) => Limit::perMinute(10)->by($request->ip()));
+        RateLimiter::for('connect', fn (Request $request) => Limit::perMinute(10)->by('connect:'.ClientIp::key($request)));
 
         Event::listen(Login::class, function (Login $event): void {
             if ($event->user instanceof User) {

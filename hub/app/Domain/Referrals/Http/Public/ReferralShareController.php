@@ -12,6 +12,7 @@ use App\Domain\Referrals\Support\SiteCustomer;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Ingest\Http\SiteResolver;
+use App\Support\Net\ClientIp;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -38,7 +39,7 @@ final class ReferralShareController
             return response()->json(['error' => 'unknown_site'], 404);
         }
         $cors = self::cors($request, $site);
-        $limiter = 'igr-referral-share:'.hash('sha256', (string) $request->ip());
+        $limiter = 'igr-referral-share:'.ClientIp::key($request);
         if (RateLimiter::tooManyAttempts($limiter, 30)) {
             return response()->json(['error' => 'rate_limited'], 429)->withHeaders($cors);
         }

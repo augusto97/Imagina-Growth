@@ -7,6 +7,7 @@ namespace App\Domain\Loyalty\Http\Public;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Ingest\Http\SiteResolver;
+use App\Support\Net\ClientIp;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
@@ -49,7 +50,7 @@ final class PublicSite
     /** true si pasó el límite (y cuenta el intento). */
     public function limited(Request $request, string $bucket, int $perMinute): bool
     {
-        $key = 'igr-loyalty:'.$bucket.':'.hash_hmac('sha256', (string) $request->ip(), (string) config('app.key'));
+        $key = 'igr-loyalty:'.$bucket.':'.ClientIp::key($request);
         if (RateLimiter::tooManyAttempts($key, $perMinute)) {
             return true;
         }

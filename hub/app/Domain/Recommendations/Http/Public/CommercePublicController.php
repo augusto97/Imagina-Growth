@@ -16,6 +16,8 @@ use App\Domain\Recommendations\Watches\SubscribeToProduct;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Ingest\Http\SiteResolver;
+use App\Support\Net\BotSignals;
+use App\Support\Net\ClientIp;
 use App\Support\Tenancy\CurrentWorkspace;
 use App\Support\Tenancy\RedisKey;
 use Illuminate\Http\JsonResponse;
@@ -146,8 +148,13 @@ final class CommercePublicController
         $body = is_array($body) ? $body : [];
         $anonymousId = VisitorResolver::cleanAnonymousId($body['anonymous_id'] ?? null);
         if ($this->limited('watch', $request, (int) config('igr-commerce.watches.per_ip_per_minute', 10))
-            || ($anonymousId !== null && $this->limitedKey('watch:aid:'.$anonymousId, (int) config('igr-commerce.watches.per_visitor_per_minute', 5)))) {
+            || ($anonymousId !== null && $this->limitedKey('watch:aid:'.substr(hash('sha256', $anonymousId), 0, 32), (int) config('igr-commerce.watches.per_visitor_per_minute', 5)))) {
             return response()->json(['error' => 'rate_limited'], 429)->withHeaders($cors);
+        }
+        // Señales de persona (0.67.0, B6): «avísame» crea un contacto con su consentimiento; no desde un script ni desde
+        // otra página.
+        if (BotSignals::automated($request) || BotSignals::crossSite($request, $site->domains ?? [])) {
+            return response()->json(['error' => 'forbidden'], 403)->withHeaders($cors);
         }
 
         $productId = self::externalId($body['product_id'] ?? null);
@@ -273,10 +280,10 @@ final class CommercePublicController
         ];
     }
 
-    /** Límite por IP con hash (nunca se guarda la IP en claro). */
+    /** Límite por red (`ClientIp`: IPv6 por su /64, en HMAC; nunca la IP en claro). */
     private function limited(string $bucket, Request $request, int $perMinute): bool
     {
-        return $this->limitedKey('igr-'.$bucket.':'.hash('sha256', (string) $request->ip()), $perMinute);
+        return $this->limitedKey('igr-'.$bucket.':'.ClientIp::key($request), $perMinute);
     }
 
     private function limitedKey(string $key, int $perMinute): bool

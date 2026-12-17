@@ -107,7 +107,7 @@ it('la página pide las preguntas del servicio, las valida y las guarda cifradas
     $details = "{$this->base}/reservar/valoracion?hora=2026-11-30T15:00:00Z";
     $this->get($details)->assertOk()->assertSee('¿Es tu primera vez?')->assertSee('name="answers[qprimera]"', false)->assertSee('¿Tomas algún medicamento?');
 
-    $form = ['start' => '2026-11-30T15:00:00Z', 'name' => 'Ana María Ruiz', 'phone' => '300 123 4567'];
+    $form = ['start' => '2026-11-30T15:00:00Z', 'name' => 'Ana María Ruiz', 'phone' => '300 123 4567', 't' => bookingStamp($this->ws)];
     $this->post("{$this->base}/reservar/valoracion", $form)->assertStatus(422)->assertSee('Responde esta pregunta');
     $this->post("{$this->base}/reservar/valoracion", $form + ['answers' => ['qprimera' => 'Tal vez']])->assertStatus(422)->assertSee('Elige una de las opciones');
     $this->post("{$this->base}/reservar/valoracion", $form + ['answers' => ['qprimera' => 'Sí', 'qnota' => 'Ninguno', 'qotra' => 'x']])->assertStatus(303);
@@ -138,7 +138,7 @@ it('la página sigue lo que el negocio quiere mostrar y pedir', function () {
     $this->get("{$this->base}/reservar/valoracion")->assertOk()->assertDontSee('$80.000 COP')->assertDontSee('60 min')->assertSee('Calle 85 # 12-30, Bogotá');
     $this->get("{$this->base}/reservar/valoracion?hora=2026-11-30T15:00:00Z")->assertOk()
         ->assertSee('¿Qué te gustaría mejorar?')->assertSee('Cancela con 24 horas de anticipación.')->assertDontSee('name="email"', false);
-    $this->post("{$this->base}/reservar/valoracion", ['start' => '2026-11-30T15:00:00Z', 'name' => 'Ana Ruiz', 'email' => 'ana@example.com'])
+    $this->post("{$this->base}/reservar/valoracion", ['start' => '2026-11-30T15:00:00Z', 'name' => 'Ana Ruiz', 'email' => 'ana@example.com', 't' => bookingStamp($this->ws)])
         ->assertStatus(422)->assertSee('Revisa los campos marcados');
 
     $this->actingAs($this->owner)->putJson("{$this->api}/settings", ['ask_notes' => false])->assertOk();
@@ -153,7 +153,7 @@ it('la confirmación trae Outlook, el lugar completo, el mensaje propio y el «C
 
     // Antes de agendar, el enlace de la videollamada no se muestra.
     $this->get("{$this->base}/reservar/valoracion")->assertOk()->assertDontSee('meet.example.com');
-    $this->post("{$this->base}/reservar/valoracion", ['start' => '2026-11-30T15:00:00Z', 'name' => 'Ana Ruiz', 'phone' => '300 123 4567'])->assertStatus(303);
+    $this->post("{$this->base}/reservar/valoracion", ['start' => '2026-11-30T15:00:00Z', 'name' => 'Ana Ruiz', 'phone' => '300 123 4567', 't' => bookingStamp($this->ws)])->assertStatus(303);
     $a = bookingIn($this->ws, fn () => Appointment::query()->sole());
     $url = "{$this->base}/cita/{$a->manage_token}";
 

@@ -15,6 +15,7 @@ use App\Domain\Segments\Models\Segment;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Surveys\Http\PublicWidgetsController;
+use App\Support\Net\PublicLimit;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
@@ -402,7 +403,11 @@ it('el doble opt-in deja el correo pendiente, envía la confirmación y la pági
     expect($url)->toContain("/p/{$this->key}/confirmar/");
     $path = parse_url($url, PHP_URL_PATH);
 
-    $page = $this->get($path)->assertOk()->assertSee('Confirmaste tu suscripción');
+    // 0.67.0 (B11): abrir el enlace no cambia nada (los escáneres de los correos lo abren solos); el botón confirma.
+    $ask = $this->get($path)->assertOk()->assertSee('Confirmar mi suscripción')->assertSee('method="post"', false);
+    expect($ask->headers->get('Cache-Control'))->toContain('no-store')
+        ->and(DB::table('contact_consents')->where('contact_id', $contact->id)->value('status'))->toBe('pending_double_optin');
+    $page = $this->post($path)->assertOk()->assertSee('Confirmaste tu suscripción');
     expect($page->headers->get('Cache-Control'))->toContain('no-store');
     $consent = DB::table('contact_consents')->where('contact_id', $contact->id)->first();
     expect($consent->status)->toBe('granted')->and($consent->source)->toBe("widget:{$w}")->and($consent->legal_text_version)->toBe('v1');
@@ -410,6 +415,7 @@ it('el doble opt-in deja el correo pendiente, envía la confirmación y la pági
     expect(json_decode($event->evidence, true))->toMatchArray(['double_opt_in' => true, 'widget_id' => $w]);
 
     $this->get($path)->assertOk()->assertSee('ya estaba confirmada');
+    $this->post($path)->assertOk()->assertSee('ya estaba confirmada');
     $this->get("/p/{$this->key}/confirmar/abc.".str_repeat('0', 32))->assertNotFound()->assertSee('Este enlace ya no funciona');
 });
 
@@ -422,7 +428,7 @@ it('no abre CORS a otros dominios ni deja usar un widget con la clave de otro es
 
     $other = $this->workspaceFor($this->userWith2fa(), 'Otra tienda');
     [$otherSite] = $this->connectedSite($other, 'otra-tienda.co');
-    $this->call('POST', "/p/{$otherSite->public_key}/widgets/{$w}/submit", [], [], [], ['CONTENT_TYPE' => 'text/plain', 'REMOTE_ADDR' => '10.9.9.9'],
+    $this->call('POST', "/p/{$otherSite->public_key}/widgets/{$w}/submit", [], [], [], ['CONTENT_TYPE' => 'text/plain', 'REMOTE_ADDR' => '10.9.9.9', 'HTTP_ORIGIN' => 'https://otra-tienda.co', 'HTTP_USER_AGENT' => 'Mozilla/5.0'],
         json_encode(['anonymous_id' => 'x', 'fields' => ['phone' => '3001234567']]))->assertNotFound();
     expect($this->getJson("/p/{$otherSite->public_key}/widgets.json?page_type=home")->json('widgets'))->toBe([]);
     expect(DB::table('contacts')->count())->toBe(0);
@@ -453,8 +459,8 @@ it('widgets.json no se deja llenar la caché con rutas o tipos de página invent
         ->and(PublicWidgetsController::pageType('product'))->toBe('product')
         ->and(PublicWidgetsController::pageType(null))->toBeNull();
 
-    // Tope por IP, sin guardar la IP en claro.
-    $key = 'igr-onsite:widgets:ip:'.hash_hmac('sha256', '127.0.0.1', (string) config('app.key'));
+    // Tope por IP, sin guardar la IP en claro (0.67.0: por red, `ClientIp`).
+    $key = PublicLimit::network('onsite-widgets', '127.0.0.1');
     for ($i = 0; $i < 240; $i++) {
         RateLimiter::hit($key, 60);
     }

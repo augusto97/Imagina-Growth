@@ -103,8 +103,9 @@ it('cada 5 minutos no vuelve a contar los contactos activos (la consulta más ca
 
         return $n;
     };
+    // Con teléfono: sin correo ni teléfono, solo cuenta con un pedido o un mensaje que lo identifica (0.67.0, B16).
     $active = fn (string $name) => DB::table('contacts')->insert(['id' => strtoupper((string) Str::ulid()), 'workspace_id' => $this->a->id,
-        'first_name' => $name, 'last_seen_at' => now(), 'created_at' => now(), 'updated_at' => now()]);
+        'first_name' => $name, 'phone_bidx' => hash('sha256', $name), 'last_seen_at' => now(), 'created_at' => now(), 'updated_at' => now()]);
 
     // Sin cifra guardada del periodo, la vuelta de 5 minutos cuenta todo.
     $active('Ana');

@@ -64,6 +64,7 @@ final class ImportAdLead
         try {
             $result = $this->capture->handle($workspace, BookingSettings::site($workspace), new CaptureInput(
                 source: mb_substr($origin.':'.($formId ?? '-'), 0, 64), email: $email, phone: $phone, firstName: $first, lastName: $last,
+                verified: true, // llega firmado por la plataforma de anuncios
             ));
         } catch (InvalidArgumentException $e) {
             $row->forceFill(['status' => 'failed', 'error' => mb_substr($e->getMessage(), 0, 500), 'processed_at' => now()])->save();

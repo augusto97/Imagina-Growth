@@ -133,7 +133,7 @@ final class PublicQuoteController
 
     private function limitedAid(string $aid): bool
     {
-        $key = 'igr-quote:aid:'.hash('sha256', $aid);
+        $key = 'igr-quote:aid:'.substr(hash('sha256', $aid), 0, 32);
         if (RateLimiter::tooManyAttempts($key, 10)) {
             return true;
         }

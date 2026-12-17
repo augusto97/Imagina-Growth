@@ -6,6 +6,7 @@ use App\Providers\HorizonServiceProvider;
 use App\Providers\SecurityAuthServiceProvider;
 use App\Providers\SecurityHooksServiceProvider;
 use App\Providers\SecurityInfraServiceProvider;
+use App\Providers\SecurityPublicServiceProvider;
 
 return [
     AppServiceProvider::class,
@@ -14,4 +15,5 @@ return [
     SecurityAuthServiceProvider::class,
     SecurityHooksServiceProvider::class,
     SecurityInfraServiceProvider::class,
+    SecurityPublicServiceProvider::class,
 ];

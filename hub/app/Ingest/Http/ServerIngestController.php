@@ -12,6 +12,10 @@ use Illuminate\Http\Request;
 
 /**
  * POST /v1/s — lotes firmados del connector (api-connector.md §4.1).
+ *
+ * Contrapresión (0.67.0, auditoría B4): si el stream de los eventos firmados del shard tiene demasiado pendiente, la
+ * respuesta es 503 con `Retry-After` y no se agrega nada; el plugin conserva el lote en su outbox y reintenta, así que
+ * nada se pierde (antes un recorte por `MAXLEN` podía borrar pedidos ya confirmados con 202).
  */
 final class ServerIngestController
 {
@@ -42,6 +46,9 @@ final class ServerIngestController
         }
         if (! $site->isActive()) {
             return response()->json(['error' => 'site_disconnected'], 403);
+        }
+        if ($this->stream->backlogged($wsChId, false)) {
+            return response()->json(['error' => 'busy'], 503)->header('Retry-After', '60');
         }
 
         $body = $raw;

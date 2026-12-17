@@ -73,8 +73,10 @@ final class ClassifyInboundMessage implements ShouldQueue
             // Una nota de voz se clasifica por su transcripción (0.16.0); una baja que se leyó ahí nunca revoca sola.
             $heard = $text === '' && is_array($message?->payload) ? SharedContent::heard($message->payload) : null;
             $text = $heard ?? $text;
-            // La respuesta a «¿Cómo te atendimos?» (0.47.0) no dice nada del chat: no se clasifica ni gasta IA.
-            if ($message === null || $text === '' || ChatRating::score(((array) $message->payload)['button_payload'] ?? null) !== null) {
+            // La respuesta a «¿Cómo te atendimos?» (0.47.0) no dice nada del chat: no se clasifica ni gasta IA. Tampoco un
+            // mensaje del chat de la web por encima de sus topes (0.67.0, B2, `WebChatGuard`: `no_ai`).
+            if ($message === null || $text === '' || ChatRating::score(((array) $message->payload)['button_payload'] ?? null) !== null
+                || (((array) $message->payload)['no_ai'] ?? false) === true) {
                 return;
             }
             $conversation = $event->conversationId !== null ? Conversation::query()->find($event->conversationId) : null;

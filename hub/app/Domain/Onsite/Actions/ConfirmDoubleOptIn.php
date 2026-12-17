@@ -25,18 +25,30 @@ final class ConfirmDoubleOptIn
 
     public const INVALID = 'invalid';
 
+    /** El enlace es válido y el correo espera la confirmación: la página pide el clic en el botón (0.67.0, B11). */
+    public const PENDING = 'pending';
+
     public function __construct(private readonly RecordConsent $consents) {}
+
+    /**
+     * Lo que muestra el enlace sin cambiar nada (0.67.0, B11): los escáneres de enlaces de los correos corporativos abren
+     * el GET solos, así que el consentimiento solo cambia con el botón (`handle`, por POST).
+     */
+    public function state(string $contactId): string
+    {
+        $consent = self::consent($contactId);
+
+        return match ($consent?->getAttribute('status')) {
+            'granted' => self::ALREADY,
+            'pending_double_optin' => self::PENDING,
+            default => self::INVALID,
+        };
+    }
 
     /** @param  array<string, mixed>  $evidence */
     public function handle(Workspace $workspace, string $contactId, array $evidence = []): string
     {
-        // Si el perfil se fusionó después de la captura, el consentimiento vive en el perfil final.
-        $contact = self::canonical($contactId);
-        if ($contact === null) {
-            return self::INVALID;
-        }
-        $consent = ContactConsent::query()->whereIn('contact_id', [$contactId, $contact->id])
-            ->where('channel', 'email')->where('purpose', 'marketing')->orderByRaw('contact_id = ? DESC', [$contact->id])->first();
+        $consent = self::consent($contactId);
         if ($consent === null) {
             return self::INVALID;
         }
@@ -53,6 +65,18 @@ final class ConfirmDoubleOptIn
         );
 
         return self::CONFIRMED;
+    }
+
+    /** El consentimiento de correo del contacto; si el perfil se fusionó después de la captura, vive en el perfil final. */
+    private static function consent(string $contactId): ?ContactConsent
+    {
+        $contact = self::canonical($contactId);
+        if ($contact === null) {
+            return null;
+        }
+
+        return ContactConsent::query()->whereIn('contact_id', [$contactId, $contact->id])
+            ->where('channel', 'email')->where('purpose', 'marketing')->orderByRaw('contact_id = ? DESC', [$contact->id])->first();
     }
 
     /** El contacto, o el perfil en el que se fusionó. */

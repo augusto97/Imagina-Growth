@@ -7,6 +7,7 @@ use App\Domain\Contacts\Models\Contact;
 use App\Domain\Services\Contracts\LeadIntake;
 use App\Domain\Services\Data\LeadIntakeInput;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Net\FormStamp;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Support\Str;
 
@@ -78,4 +79,10 @@ function bookingFakeLeads(): object
 function bookingIn(Workspace $ws, Closure $fn): mixed
 {
     return app(CurrentWorkspace::class)->run($ws, $fn);
+}
+
+/** El sello de tiempo del formulario de reserva (0.67.0, B7), como si la persona lo hubiera abierto hace 10 segundos. */
+function bookingStamp(Workspace $ws): string
+{
+    return FormStamp::issue('booking|'.$ws->id, now()->getTimestamp() - 10);
 }

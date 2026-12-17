@@ -53,6 +53,7 @@ final class AddContactManually
                 phone: $phone,
                 firstName: $first,
                 lastName: $last,
+                verified: true, // lo carga el equipo
             ));
             $contact = $result->contact;
             $created = ! $result->wasKnown;

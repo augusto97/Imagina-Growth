@@ -44,6 +44,8 @@
                     @endforeach
                     <input type="hidden" name="start" value="{{ $start }}">
                     @if ($persona)<input type="hidden" name="persona" value="{{ $persona }}">@endif
+                    <input type="hidden" name="t" value="{{ $stamp }}">
+                    <div class="sr" aria-hidden="true"><label for="website">{{ __('No llenes este campo') }}</label><input type="text" id="website" name="website" tabindex="-1" autocomplete="off"></div>
 
                     <label class="field" for="name">{{ __('Nombre') }}</label>
                     <input type="text" id="name" name="name" autocomplete="name" required maxlength="80" value="{{ $text('name') }}" {!! $invalid('name') !!}>
