@@ -1,4 +1,4 @@
-import type { Destination } from './api';
+import type { Destination, LinkedInRule, LinkedInSlot } from './api';
 
 /*
  * Lógica pura de Anuncios y conversiones (probada con Vitest): el estado de cada destino en palabras y el interruptor de
@@ -69,4 +69,27 @@ export function visibleMeasurementTabs(
 export function measurementTab(raw: string | null, visible: readonly MeasurementTab[]): MeasurementTab {
     const asked = visible.find((tab) => tab === raw);
     return asked ?? visible[0] ?? 'destinos';
+}
+
+/**
+ * LinkedIn (0.66.0): los eventos de LinkedIn que importan en este destino (los que envía algún evento prendido, más
+ * compra y lead siempre), con la regla elegida y si falta. Sin regla, ese evento no se envía.
+ */
+export function linkedinRows(slots: readonly LinkedInSlot[], enabled: readonly string[]): (LinkedInSlot & { sends: string[]; missing: boolean })[] {
+    return slots
+        .map((slot) => ({ ...slot, sends: slot.events.filter((e) => enabled.includes(e)) }))
+        .filter((slot) => slot.sends.length > 0 || slot.key === 'purchase' || slot.key === 'lead')
+        .map((slot) => ({ ...slot, missing: slot.rule === null && slot.sends.length > 0 }));
+}
+
+/** Las reglas que sirven para un evento: primero las de su mismo tipo, las prendidas antes que las apagadas. */
+export function rulesFor(rules: readonly LinkedInRule[], type: string): LinkedInRule[] {
+    const rank = (r: LinkedInRule) => (r.type === type ? 0 : 2) + (r.enabled ? 0 : 1);
+    return [...rules].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
+}
+
+/** El nombre de una regla en la lista: solo el nombre, y su número si otra regla se llama igual. */
+export function ruleLabel(rule: LinkedInRule, rules: readonly LinkedInRule[]): string {
+    const twin = rules.some((r) => r.id !== rule.id && r.name.trim().toLowerCase() === rule.name.trim().toLowerCase());
+    return twin ? `${rule.name} (${rule.id})` : rule.name;
 }

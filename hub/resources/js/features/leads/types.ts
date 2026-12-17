@@ -16,7 +16,8 @@ export type Origin =
     | "api"
     | "landing"
     | "meta_lead_ads"
-    | "google_lead_form";
+    | "google_lead_form"
+    | "linkedin_lead_form";
 export type StageKind = "open" | "won" | "lost";
 
 export interface Stage {

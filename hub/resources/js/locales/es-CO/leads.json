@@ -32,7 +32,8 @@
             "api": "API",
             "landing": "Página de captura",
             "meta_lead_ads": "Formulario de Facebook o Instagram",
-            "google_lead_form": "Formulario de Google Ads"
+            "google_lead_form": "Formulario de Google Ads",
+            "linkedin_lead_form": "Formulario de LinkedIn"
         },
         "stages": {
             "new": "Nuevo",
@@ -46,6 +47,7 @@
             "paid_google": "Google Ads",
             "paid_meta": "Anuncios de Meta",
             "paid_tiktok": "Anuncios de TikTok",
+            "paid_linkedin": "Anuncios de LinkedIn",
             "paid_other": "Otros anuncios",
             "ctwa": "Anuncio de clic a WhatsApp",
             "organic_search": "Búsqueda orgánica",
@@ -499,7 +501,8 @@
             "manual": "Creado a mano",
             "api": "Integración",
             "meta_lead_ads": "Facebook o Instagram",
-            "google_lead_form": "Google Ads"
+            "google_lead_form": "Google Ads",
+            "linkedin_lead_form": "LinkedIn"
         },
         "card": {
             "score": "Puntaje {{score}} de 100",

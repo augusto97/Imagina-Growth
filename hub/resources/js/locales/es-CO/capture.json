@@ -618,7 +618,7 @@
         },
         "ads": {
             "title": "Leads de anuncios",
-            "description": "Los formularios de tus anuncios de Facebook, Instagram y Google llegan solos como leads, con su campaña y su permiso.",
+            "description": "Los formularios de tus anuncios de Facebook, Instagram, Google y LinkedIn llegan solos como leads, con su campaña y su permiso.",
             "sourceStatus": {
                 "active": "Recibiendo",
                 "error": "Con un problema",
@@ -689,7 +689,8 @@
                 "platforms": {
                     "all": "Todas",
                     "meta": "Meta",
-                    "google": "Google"
+                    "google": "Google",
+                    "linkedin": "LinkedIn"
                 },
                 "status": "Estado",
                 "anyStatus": "Cualquier estado",
@@ -737,7 +738,45 @@
                 "noService": "Ninguna",
                 "serviceHelp": "Su respuesta queda como el servicio que le interesa en el lead.",
                 "save": "Guardar este formulario",
-                "saved": "Formulario guardado"
+                "saved": "Formulario guardado",
+                "emptyLinkedIn": "Esta cuenta publicitaria todavía no tiene formularios de clientes potenciales en LinkedIn."
+            },
+            "linkedin": {
+                "name": "LinkedIn",
+                "help": "Formularios de clientes potenciales de LinkedIn (Lead Sync).",
+                "status": {
+                    "not_configured": "No disponible",
+                    "not_connected": "Sin conectar",
+                    "reconnect": "Volver a conectar",
+                    "missing_permissions": "Falta Lead Sync",
+                    "error": "Con un problema",
+                    "ready": "Elige la cuenta",
+                    "active": "Recibiendo"
+                },
+                "connect": "Conectar LinkedIn",
+                "reconnect": "Revisar en Conexiones",
+                "account": "Cuenta publicitaria",
+                "accountHelp": "Llegan los leads de todos los formularios de esa cuenta. Traemos también los de los últimos 7 días.",
+                "enable": "Recibir sus leads",
+                "enabled": "Listo: los leads de esa cuenta llegarán aquí",
+                "syncedAt": "Revisado {{when}}",
+                "notSynced": "Todavía sin revisar",
+                "webhookOn": "aviso al instante activo",
+                "webhookOff": "se revisa cada 10 minutos",
+                "syncNow": "Revisar ahora",
+                "syncing": "Revisando LinkedIn: los leads nuevos aparecen en unos segundos.",
+                "stop": "Dejar de recibir",
+                "stopTitle": "¿Dejar de recibir los leads de {{name}}?",
+                "stopBody": "Los nuevos leads de esa cuenta ya no llegarán aquí. Lo que llegó se conserva.",
+                "stopped": "Ya no se reciben los leads de esa cuenta"
+            },
+            "formStatus": {
+                "active": "Activo",
+                "published": "Publicado",
+                "draft": "Borrador",
+                "archived": "Archivado",
+                "deleted": "Borrado",
+                "paused": "En pausa"
             }
         },
         "miniature": {

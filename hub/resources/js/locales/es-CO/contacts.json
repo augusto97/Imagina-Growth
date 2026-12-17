@@ -110,6 +110,7 @@
             "paid_meta": "Meta Ads",
             "paid_google": "Google Ads",
             "paid_tiktok": "TikTok Ads",
+            "paid_linkedin": "LinkedIn Ads",
             "paid_other": "Otros anuncios",
             "email": "Correo",
             "whatsapp": "WhatsApp",
@@ -877,7 +878,8 @@
                 "api": "Integración",
                 "landing": "Página de captura",
                 "meta_lead_ads": "Formulario de Facebook o Instagram",
-                "google_lead_form": "Formulario de Google Ads"
+                "google_lead_form": "Formulario de Google Ads",
+                "linkedin_lead_form": "Formulario de LinkedIn"
             },
             "kpi": {
                 "won": "Valor ganado",

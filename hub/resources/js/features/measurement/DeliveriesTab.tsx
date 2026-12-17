@@ -28,7 +28,7 @@ export function DeliveriesTab() {
             <div className="igr:flex igr:flex-wrap igr:gap-2">
                 <Select aria-label={t('measurement.filters.platform')} className="igr:w-auto" value={filters.platform} onChange={(e) => set({ platform: e.target.value as Platform | '' })}>
                     <option value="">{t('measurement.filters.allPlatforms')}</option>
-                    {(['meta', 'google', 'tiktok'] as const).map((p) => (
+                    {(['meta', 'google', 'tiktok', 'linkedin'] as const).map((p) => (
                         <option key={p} value={p}>
                             {t(`measurement.platform.${p}`)}
                         </option>

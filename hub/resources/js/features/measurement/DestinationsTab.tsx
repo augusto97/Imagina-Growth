@@ -17,6 +17,7 @@ import { toast } from '@/stores/toast';
 import { type CatalogEvent, type Destination, useDeleteDestination, useDestinations, useSaveDestination, useTestDestination } from './api';
 import { ModeBadge, PlatformMark, PlatformName } from './bits';
 import { DestinationDialog } from './DestinationDialog';
+import { LinkedInRules } from './LinkedInRules';
 import { MeasurementEmpty } from './MeasurementEmpty';
 import { CTA_EVENT, destinationState, withCta, type DestinationState } from './logic';
 
@@ -117,8 +118,7 @@ function ModesExplainer() {
 /** Un evento del sitio con el nombre que recibe la plataforma («Compra → Purchase»). */
 function eventLabel(t: TFunction, event: string, catalog: CatalogEvent[], platform: Destination['platform']): string {
     const name = t(`measurement.events.${event.replace('.', '_')}`, { defaultValue: event });
-    const entry = catalog.find((e) => e.event === event) as (CatalogEvent & Record<string, unknown>) | undefined;
-    const target = entry ? (entry[platform] as string | undefined) : undefined;
+    const target = catalog.find((e) => e.event === event)?.[platform];
     return target ? `${name} → ${target}` : name;
 }
 
@@ -214,21 +214,26 @@ function DestinationCard({
                         </div>
                     ) : null}
                 </div>
-                <div>
-                    <p className="igr:text-caption igr:font-medium igr:text-muted-foreground">{t('measurement.destinations.whatWeSend')}</p>
-                    {sent.length > 0 ? (
-                        <ul className="igr:mt-1.5 igr:flex igr:flex-wrap igr:gap-1.5">
-                            {sent.map((e) => (
-                                <li key={e}>
-                                    <Badge variant="outline">{eventLabel(t, e, events, d.platform)}</Badge>
-                                </li>
-                            ))}
-                        </ul>
-                    ) : (
-                        <p className="igr:mt-1 igr:text-support igr:text-muted-foreground">{t('measurement.destinations.nothing')}</p>
-                    )}
-                    {d.spend_import ? <p className="igr:mt-1.5 igr:text-caption igr:text-muted-foreground">{t('measurement.destinations.spendOnLong')}</p> : null}
-                </div>
+                {/* LinkedIn dice lo que envía en sus reglas (cada evento con su regla), sin repetirlo aquí. */}
+                {d.platform === 'linkedin' ? (
+                    <LinkedInRules destination={d} canManage={canManage} />
+                ) : (
+                    <div>
+                        <p className="igr:text-caption igr:font-medium igr:text-muted-foreground">{t('measurement.destinations.whatWeSend')}</p>
+                        {sent.length > 0 ? (
+                            <ul className="igr:mt-1.5 igr:flex igr:flex-wrap igr:gap-1.5">
+                                {sent.map((e) => (
+                                    <li key={e}>
+                                        <Badge variant="outline">{eventLabel(t, e, events, d.platform)}</Badge>
+                                    </li>
+                                ))}
+                            </ul>
+                        ) : (
+                            <p className="igr:mt-1 igr:text-support igr:text-muted-foreground">{t('measurement.destinations.nothing')}</p>
+                        )}
+                        {d.spend_import ? <p className="igr:mt-1.5 igr:text-caption igr:text-muted-foreground">{t('measurement.destinations.spendOnLong')}</p> : null}
+                    </div>
+                )}
                 {ctaAvailable ? (
                     <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-3 igr:rounded-lg igr:border igr:bg-muted/30 igr:p-3">
                         <MousePointerClick className="igr:size-4 igr:shrink-0 igr:text-primary" aria-hidden />

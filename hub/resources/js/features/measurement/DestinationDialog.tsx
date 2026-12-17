@@ -147,7 +147,7 @@ export function DestinationDialog({ destination, events, onClose }: { destinatio
                                 <label key={e.event} className="igr:flex igr:items-center igr:gap-2 igr:text-[13px]">
                                     <input type="checkbox" checked={selected.includes(e.event)} onChange={() => toggleEvent(e.event)} />
                                     <span>{t(`measurement.events.${e.event.replace('.', '_')}`)}</span>
-                                    <span className="igr:text-xs igr:text-muted-foreground">→ {e[platform]}</span>
+                                    <span className="igr:text-xs igr:text-muted-foreground">→ {e[platform] ?? '—'}</span>
                                 </label>
                             ))}
                         </div>

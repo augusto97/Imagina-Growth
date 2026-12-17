@@ -1,4 +1,4 @@
-import type { SettingsSection } from '@/features/platform/settings-api';
+import type { SettingField, SettingsSection } from '@/features/platform/settings-api';
 
 /*
  * Guías paso a paso (docs/guias-conexiones.md). Lógica pura con pruebas: qué pasos tiene cada guía, qué valores del hub se
@@ -7,7 +7,7 @@ import type { SettingsSection } from '@/features/platform/settings-api';
  */
 
 /** Las secciones de Plataforma → Ajustes que piden credenciales de un tercero (las mismas que exige la prueba del hub). */
-export const GUIDE_SECTIONS = ['mail', 'ses', 'meta', 'google', 'tiktok', 'microsoft', 'ai', 'monitor'] as const;
+export const GUIDE_SECTIONS = ['mail', 'ses', 'meta', 'google', 'tiktok', 'linkedin', 'microsoft', 'ai', 'monitor'] as const;
 export type GuideSection = (typeof GUIDE_SECTIONS)[number];
 
 /** Enlaces a las consolas: el texto del botón va en `guides.links.<clave>`. */
@@ -29,6 +29,8 @@ export const GUIDE_LINKS = {
     googleAdsAccess: 'https://developers.google.com/google-ads/api/docs/access-levels',
     googleVerification: 'https://developers.google.com/identity/protocols/oauth2/production-readiness/sensitive-scope-verification',
     tiktokPortal: 'https://business-api.tiktok.com/portal',
+    linkedinApps: 'https://www.linkedin.com/developers/apps',
+    linkedinProducts: 'https://learn.microsoft.com/linkedin/marketing/increasing-access',
     entraApps: 'https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade',
     awsSes: 'https://console.aws.amazon.com/ses/home',
     awsSns: 'https://console.aws.amazon.com/sns/v3/home',
@@ -58,6 +60,7 @@ export type GuideValueKey =
     | 'login_permissions'
     | 'authorized_domain'
     | 'scopes'
+    | 'products'
     | 'legacy_callback_url'
     | 'configuration_set'
     | 'iam_policy'
@@ -152,6 +155,20 @@ export const PLATFORM_GUIDES: Record<GuideSection, PlatformGuide> = {
             { id: 'app', links: ['tiktokPortal'], values: ['callback_url'] },
             { id: 'review' },
             { id: 'keys', fields: ['app_id', 'app_secret'] },
+        ],
+    },
+    // LinkedIn (0.66.0): la app con sus productos, la dirección de vuelta, el webhook de Lead Sync y las llaves.
+    linkedin: {
+        section: 'linkedin',
+        minutes: 20,
+        steps: [
+            { id: 'app', links: ['linkedinApps'] },
+            { id: 'products', values: ['products'], links: ['linkedinProducts'] },
+            { id: 'auth', values: ['callback_url'] },
+            { id: 'keys', fields: ['client_id', 'client_secret'] },
+            // Después de las claves: LinkedIn comprueba la dirección del webhook con el Client Secret ya guardado aquí.
+            { id: 'webhook', values: ['webhook_url'] },
+            { id: 'review' },
         ],
     },
     microsoft: {
@@ -254,7 +271,7 @@ export function guideStartsOpen(section: SettingsSection, progress: GuideProgres
  * (`guides.connections.<tarjeta>`: need, steps, notes, problems). Sin importar el tipo, así Plataforma no arrastra los
  * textos de Conexiones.
  */
-export const CONNECTION_GUIDES = ['web', 'whatsapp', 'messenger', 'instagram', 'email', 'sms', 'meta', 'google', 'tiktok', 'calendar'] as const;
+export const CONNECTION_GUIDES = ['web', 'whatsapp', 'messenger', 'instagram', 'email', 'sms', 'meta', 'google', 'tiktok', 'linkedin', 'calendar'] as const;
 export type ConnectionGuideCard = (typeof CONNECTION_GUIDES)[number];
 
 export function hasConnectionGuide(card: string): card is ConnectionGuideCard {
@@ -277,4 +294,36 @@ export function problemList(raw: unknown): GuideProblem[] {
     return raw.filter(
         (v): v is GuideProblem => typeof v === 'object' && v !== null && typeof (v as GuideProblem).problem === 'string' && typeof (v as GuideProblem).fix === 'string',
     );
+}
+
+/**
+ * La guía de la app de LinkedIn también en su tarjeta de Conexiones (0.66.0), para quien administra la plataforma: arma
+ * la sección de ajustes con lo que dice la lista de conexiones (si faltan las llaves, la dirección de vuelta, el webhook
+ * y los productos), así los pasos se marcan listos igual que en Plataforma → Ajustes.
+ */
+export function linkedinGuideSection(info: { configured: boolean; missing: string[]; redirect_uri: string | null; guide?: { webhook_url: string; products: string[] } | null }): SettingsSection {
+    const field = (key: string, type: SettingField['type']): SettingField => ({
+        key,
+        type,
+        options: null,
+        min: null,
+        max: null,
+        generate: null,
+        value: null,
+        fallback: null,
+        source: null,
+        configured: !info.missing.includes(`linkedin.${key}`),
+        hint: null,
+    });
+    return {
+        key: 'linkedin',
+        fields: [field('client_id', 'text'), field('client_secret', 'secret')],
+        info: {
+            configured: info.configured,
+            guide: {
+                ...(info.redirect_uri ? { callback_url: info.redirect_uri } : {}),
+                ...(info.guide ? { webhook_url: info.guide.webhook_url, products: info.guide.products } : {}),
+            },
+        },
+    };
 }

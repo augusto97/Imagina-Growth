@@ -10,7 +10,7 @@ import { formatMoney } from '@/lib/format';
 import type { Platform } from './api';
 import { PlatformMark, PlatformName } from './bits';
 
-const PLATFORMS: readonly Platform[] = ['meta', 'google', 'tiktok'];
+const PLATFORMS: readonly Platform[] = ['meta', 'google', 'tiktok', 'linkedin'];
 
 /** Los envíos del ejemplo: qué pasó en la tienda o el negocio, a qué plataforma fue y con qué nombre llegó. */
 const SAMPLE: Record<'store' | 'services', { what: string; amount?: number; platform: Platform; event: string }[]> = {

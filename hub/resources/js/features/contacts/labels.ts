@@ -131,6 +131,7 @@ export const ACQUISITION_CHANNELS = [
     'paid_meta',
     'paid_google',
     'paid_tiktok',
+    'paid_linkedin',
     'paid_other',
     'email',
     'whatsapp',

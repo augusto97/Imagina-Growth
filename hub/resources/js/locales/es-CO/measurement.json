@@ -1,7 +1,7 @@
 {
     "measurement": {
         "title": "Anuncios y conversiones",
-        "description": "Le contamos a Meta, Google y TikTok cada venta y cada contacto que llega, para que tus anuncios aprendan a quién mostrarse, aunque el navegador bloquee su seguimiento.",
+        "description": "Le contamos a Meta, Google, TikTok y LinkedIn cada venta y cada contacto que llega, para que tus anuncios aprendan a quién mostrarse, aunque el navegador bloquee su seguimiento.",
         "tabs": {
             "ventas": "Chats y ventas",
             "destinos": "Plataformas",
@@ -12,7 +12,8 @@
         "platform": {
             "meta": "Meta (Facebook e Instagram)",
             "google": "Google (Analytics y Ads)",
-            "tiktok": "TikTok"
+            "tiktok": "TikTok",
+            "linkedin": "LinkedIn"
         },
         "mode": {
             "server_only": {
@@ -39,26 +40,28 @@
         },
         "empty": {
             "title": "Haz que tus anuncios aprendan de tus ventas reales",
-            "description": "Conecta Meta, Google o TikTok y les enviamos cada compra, contacto y negocio ganado desde el servidor: tus anuncios encuentran a gente parecida a tus mejores clientes.",
-            "connect": "Conectar Meta, Google o TikTok",
+            "description": "Conecta Meta, Google, TikTok o LinkedIn y les enviamos cada compra, contacto y negocio ganado desde el servidor: tus anuncios encuentran a gente parecida a tus mejores clientes.",
+            "connect": "Conectar tus cuentas de anuncios",
             "manual": "Agregar con mis claves",
             "step1": "Conectas tu cuenta de anuncios con un clic en Conexiones.",
             "step2": "Elegimos qué se envía: compras, contactos y, si quieres, los clics a WhatsApp o para llamar.",
             "step3": "Aquí ves cada envío, si llegó y, si falló, qué hacer.",
             "lead": {
-                "store": "Les contamos a Meta, Google y TikTok cada compra y cada contacto desde el servidor, aunque el navegador bloquee el píxel. Así tus anuncios aprenden a quién mostrarse: a gente parecida a quien sí te compra.",
-                "services": "Les contamos a Meta, Google y TikTok cada contacto, cada cita y cada negocio ganado desde el servidor, aunque el navegador bloquee el píxel. Así tus anuncios aprenden a quién mostrarse: a gente parecida a quien sí te contrata."
+                "store": "Les contamos a Meta, Google, TikTok y LinkedIn cada compra y cada contacto desde el servidor, aunque el navegador bloquee el píxel. Así tus anuncios aprenden a quién mostrarse: a gente parecida a quien sí te compra.",
+                "services": "Les contamos a Meta, Google, TikTok y LinkedIn cada contacto, cada cita y cada negocio ganado desde el servidor, aunque el navegador bloquee el píxel. Así tus anuncios aprenden a quién mostrarse: a gente parecida a quien sí te contrata."
             },
             "sends": {
                 "store": {
                     "meta": "Compras, contactos y chats que llegan de anuncios",
                     "google": "Compras y contactos, para Google Ads",
-                    "tiktok": "Compras, contactos y clics a WhatsApp"
+                    "tiktok": "Compras, contactos y clics a WhatsApp",
+                    "linkedin": "Compras y leads, para LinkedIn Ads"
                 },
                 "services": {
                     "meta": "Contactos, citas y negocios ganados",
                     "google": "Contactos y negocios ganados, para Google Ads",
-                    "tiktok": "Contactos y clics a WhatsApp"
+                    "tiktok": "Contactos y clics a WhatsApp",
+                    "linkedin": "Leads y negocios ganados, para LinkedIn Ads"
                 }
             },
             "notConnected": "Sin conectar",
@@ -113,7 +116,8 @@
             "meta_capi": "Meta (ventas y contactos)",
             "ga4": "Google Analytics",
             "google_data_manager": "Google Ads",
-            "tiktok_events": "TikTok (ventas y contactos)"
+            "tiktok_events": "TikTok (ventas y contactos)",
+            "linkedin_capi": "LinkedIn (ventas y leads)"
         },
         "events": {
             "page_viewed": "Vista de página",
@@ -211,7 +215,8 @@
             "browser_id": "su visita a tu web",
             "ip": "IP",
             "name": "nombre",
-            "city": "ciudad"
+            "city": "ciudad",
+            "lead": "respuesta del formulario"
         },
         "quality": {
             "help": "Qué parte de lo enviado llevó datos con los que la plataforma reconoce a la persona. Con más datos, tus anuncios aprenden mejor.",
@@ -275,7 +280,8 @@
             "help": {
                 "meta": "Cuando alguien toca WhatsApp, llamar o escribir en tu web, se envía a Meta como «Contact». Sirve si tus clientes te compran por chat o por teléfono.",
                 "google": "Cuando alguien toca WhatsApp, llamar o escribir en tu web, se envía como «contact» a GA4 y a la acción de conversión de contacto de Google Ads.",
-                "tiktok": "Cuando alguien toca WhatsApp, llamar o escribir en tu web, se envía a TikTok como «Contact». Sirve si tus clientes te compran por chat o por teléfono."
+                "tiktok": "Cuando alguien toca WhatsApp, llamar o escribir en tu web, se envía a TikTok como «Contact». Sirve si tus clientes te compran por chat o por teléfono.",
+                "linkedin": "Cuando alguien toca WhatsApp, llamar o escribir en tu web, se envía a la regla de «Contacto» de LinkedIn. Elígela o créala abajo."
             }
         },
         "adChats": {
@@ -319,6 +325,24 @@
                 "step2": "La persona escribe y la atiendes tú o el agente con IA.",
                 "step3": "Si compra, la venta cuenta para ese anuncio y ves el retorno de lo que gastaste."
             }
+        },
+        "linkedin": {
+            "title": "Reglas de conversión de LinkedIn",
+            "help": "Cada evento va a su regla de la Conversions API. Sin regla, ese evento no se envía.",
+            "chosen": "Listo: la regla quedó elegida.",
+            "created": "Listo: creamos la regla «{{name}}» y quedó elegida.",
+            "error": "No se pudo guardar la regla.",
+            "reconnect": "La conexión con LinkedIn no está activa: vuelve a conectarla en Conexiones para elegir o crear reglas.",
+            "missing": "Sin regla",
+            "off": "No se envía",
+            "sends": "Envía: {{events}}",
+            "notSent": "Ningún evento prendido usa esta regla.",
+            "ruleFor": "Regla para {{event}}",
+            "noRule": "Sin regla",
+            "unknown": "Regla {{id}} (no aparece en la cuenta)",
+            "disabled": "apagada",
+            "create": "Crear",
+            "ruleId": "Regla {{id}}"
         }
     }
 }

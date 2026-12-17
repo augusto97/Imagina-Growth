@@ -225,7 +225,7 @@ export interface WhatsAppLinkStats {
     daily: { day: string; scans: number }[];
 }
 
-export type LeadAdPlatform = 'meta' | 'google';
+export type LeadAdPlatform = 'meta' | 'google' | 'linkedin';
 
 export interface LeadAdSource {
     id: string;
@@ -239,6 +239,11 @@ export interface LeadAdSource {
     forms_mapped: number;
     leads_30d: number;
     with_consent_30d: number;
+    /** LinkedIn (0.66.0): la cuenta publicitaria, la última revisión, por qué falló y si el aviso al instante está activo. */
+    ad_account?: string | null;
+    last_sync_at?: string | null;
+    sync_error?: string | null;
+    webhook?: 'active' | 'off' | null;
 }
 
 export interface LeadAdsState {
@@ -256,6 +261,15 @@ export interface LeadAdsState {
         webhook_url: string | null;
         key_hint: string | null;
         source: LeadAdSource | null;
+    };
+    /** LinkedIn (0.66.0): Lead Sync con la conexión de LinkedIn; se revisa cada 10 minutos (y al instante con el webhook). */
+    linkedin: {
+        status: 'not_configured' | 'not_connected' | 'reconnect' | 'missing_permissions' | 'error' | 'ready' | 'active';
+        message: string;
+        connection: { id: string; status: string; account_name: string | null } | null;
+        ad_accounts: { urn: string; name: string }[];
+        ad_account: string | null;
+        accounts: LeadAdSource[];
     };
 }
 

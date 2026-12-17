@@ -17,6 +17,7 @@ import type {
     LeadAdFormMapping,
     LeadAdLeadRow,
     LeadAdPlatform,
+    LeadAdSource,
     LeadAdsState,
     MetaPageOption,
     WhatsAppLink,
@@ -228,6 +229,24 @@ export function useLeadAdsMutations(ws: string) {
         disableGoogle: useMutation({
             mutationFn: () => api.delete<LeadAdsState['google']>(`${base(ws)}/lead-ads/google`),
             onSuccess: done,
+        }),
+        /** LinkedIn: empieza a recibir los leads de una cuenta publicitaria (la elegida en la conexión si no se manda). */
+        enableLinkedIn: useMutation({
+            mutationFn: (adAccount: string | null) => api.post<LeadAdSource>(`${base(ws)}/lead-ads/linkedin`, adAccount ? { ad_account: adAccount } : {}),
+            onSuccess: done,
+        }),
+        disableLinkedIn: useMutation({
+            mutationFn: (sourceId: string) => api.delete<{ ok: true }>(`${base(ws)}/lead-ads/linkedin/${enc(sourceId)}`),
+            onSuccess: done,
+        }),
+        /** «Revisar ahora»: trae los leads nuevos sin esperar los 10 minutos. */
+        syncLinkedIn: useMutation({
+            mutationFn: (sourceId: string) => api.post<LeadAdSource>(`${base(ws)}/lead-ads/linkedin/${enc(sourceId)}/sync`),
+            onSuccess: () => {
+                done();
+                // La revisión corre en la cola: vuelve a mirar en unos segundos.
+                window.setTimeout(done, 5000);
+            },
         }),
         retryLead: useMutation({
             mutationFn: (id: string) => api.post<{ status: string }>(`${base(ws)}/lead-ads/leads/${enc(id)}/retry`),

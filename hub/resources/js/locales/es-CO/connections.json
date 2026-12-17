@@ -1,7 +1,7 @@
 {
     "connections": {
         "title": "Conexiones",
-        "description": "WhatsApp, Meta, Google y TikTok con un clic: autorizas en la página de cada empresa y puedes desconectar cuando quieras.",
+        "description": "WhatsApp, Meta, Google, TikTok y LinkedIn con un clic: autorizas en la página de cada empresa y puedes desconectar cuando quieras.",
         "account": "Cuenta:",
         "allows": "Sirve para:",
         "usedByLabel": "La usan:",
@@ -37,6 +37,10 @@
             "imagina_whats": {
                 "name": "Imagina Whats",
                 "description": "Tu número de WhatsApp vinculado en Imagina Whats (no oficial), para responder y enviar avisos."
+            },
+            "linkedin": {
+                "name": "LinkedIn",
+                "description": "Recibe los leads de tus formularios de LinkedIn, envía tus ventas y leads a LinkedIn Ads y deja lista tu página para los comentarios."
             }
         },
         "uses": {
@@ -48,7 +52,9 @@
             "spend": "gasto en anuncios",
             "messenger": "Messenger",
             "instagram": "Instagram",
-            "whatsapp": "WhatsApp"
+            "whatsapp": "WhatsApp",
+            "leads": "leads de formularios",
+            "comments": "comentarios de la página"
         },
         "usedBy": {
             "destination": "Medición ({{platform}})",
@@ -170,11 +176,24 @@
             "tiktok": {
                 "advertiser": "Cuenta de anuncios",
                 "pixel": "Píxel"
+            },
+            "linkedin": {
+                "account": "Cuenta publicitaria",
+                "accountHelp": "Sus leads llegan a Leads de anuncios y sus conversiones van a LinkedIn Ads.",
+                "noAccounts": "No encontramos cuentas publicitarias. Pide en Campaign Manager un rol en la cuenta (administrador de la cuenta, de campañas o de creatividades) y pulsa «Actualizar la lista».",
+                "page": "Página de empresa",
+                "pageHelp": "Para responder los comentarios de la página (llega pronto).",
+                "noPages": "No administras ninguna página de empresa en LinkedIn. No hace falta para los leads ni las conversiones.",
+                "refresh": "Actualizar la lista",
+                "test": "de prueba",
+                "missingTitle": "A la app de LinkedIn le faltan productos",
+                "missingBody": "Todavía no están aprobados: {{products}}. Lo demás funciona; cuando LinkedIn los apruebe, vuelve a conectar.",
+                "savedConversions": "Listo: la cuenta quedó guardada y las conversiones van a esa cuenta. Elige las reglas de conversión en Anuncios y conversiones."
             }
         },
         "shortcut": {
             "title": "Conéctalo con un clic",
-            "measurement": "Conecta Meta, Google o TikTok sin pegar claves y elige tus cuentas.",
+            "measurement": "Conecta Meta, Google, TikTok o LinkedIn sin pegar claves y elige tus cuentas.",
             "social": "Conecta tu página con un clic desde Conexiones: eliges la página y listo, sin copiar el token.",
             "go": "Ir a Conexiones"
         },
@@ -356,6 +375,15 @@
                         "Cada cita nueva aparece en su calendario de Google.",
                         "Cada persona conecta el suyo; nadie ve el calendario de otro."
                     ]
+                },
+                "linkedin": {
+                    "name": "LinkedIn",
+                    "allows": "Recibe los leads de tus formularios de LinkedIn y envía tus ventas y leads a LinkedIn Ads.",
+                    "bullets": [
+                        "Los leads de tus formularios de LinkedIn llegan solos, con su campaña y su permiso.",
+                        "Tus ventas y leads llegan a LinkedIn Ads desde el servidor.",
+                        "Deja elegida tu página de empresa para responder sus comentarios (llega pronto)."
+                    ]
                 }
             },
             "status": {
@@ -390,7 +418,10 @@
                 "paymentsOn": "Listo para cobrar",
                 "paymentsTest": "En modo de prueba",
                 "paymentsOff": "Sin conectar",
-                "paymentsError": "Revisa las llaves"
+                "paymentsError": "Revisa las llaves",
+                "linkedinOn": "Conectado",
+                "linkedinMissing_one": "Falta {{count}} producto en la app de LinkedIn",
+                "linkedinMissing_other": "Faltan {{count}} productos en la app de LinkedIn"
             },
             "actions": {
                 "connect": "Conectar",
@@ -508,6 +539,46 @@
                     "count_other": "{{count}} personas conectaron su calendario.",
                     "none": "Nadie ha conectado su calendario todavía.",
                     "go": "Conectar mi calendario"
+                },
+                "linkedin": {
+                    "connect": "Conectar con LinkedIn",
+                    "products": "Lo que LinkedIn aprobó",
+                    "granted": "Activo",
+                    "missing": "Falta",
+                    "missingHelp": "Lo demás funciona. Cuando LinkedIn apruebe lo que falta, pulsa «Volver a conectar» para pedirlo.",
+                    "reconnect": "Volver a conectar",
+                    "use": {
+                        "leads": {
+                            "title": "Leads de formularios",
+                            "product": "Lead Sync API",
+                            "on": "Los leads de tus formularios llegan solos a Leads de anuncios.",
+                            "off": "Todavía no está aprobado. Mientras tanto, descarga los leads en Campaign Manager."
+                        },
+                        "conversions": {
+                            "title": "Conversiones",
+                            "product": "Conversions API",
+                            "on": "Tus ventas y leads llegan a LinkedIn Ads.",
+                            "off": "Todavía no está aprobado: las conversiones no se envían."
+                        },
+                        "comments": {
+                            "title": "Comentarios de la página",
+                            "product": "Community Management API",
+                            "on": "Lista para responder los comentarios de tu página (llega pronto).",
+                            "off": "Todavía no está aprobado: los comentarios no se pueden leer."
+                        }
+                    },
+                    "chosen": "Cuenta y página",
+                    "change": "Cambiar",
+                    "account": "Cuenta publicitaria",
+                    "accountFor": "Para los leads y las conversiones",
+                    "page": "Página de empresa",
+                    "pageFor": "Para los comentarios (llega pronto)",
+                    "none": "Sin elegir",
+                    "reconnectBy": "LinkedIn pide volver a conectar una vez al año: antes del {{date}}. Te avisamos antes.",
+                    "where": "Dónde se usa",
+                    "goLeads": "Ver los leads de anuncios",
+                    "goRules": "Elegir las reglas de conversión",
+                    "appTitle": "Crear la app de LinkedIn"
                 }
             },
             "next": {
@@ -554,7 +625,8 @@
             "admin_policy_enforced": "Tu empresa (Google Workspace) no deja conectar esta app. Pide a quien administra tu Google Workspace que la permita.",
             "org_internal": "La app de Google está marcada como interna de otra organización: quien administra la plataforma debe cambiarla a «Externa».",
             "no_refresh_token": "Google no entregó el acceso permanente. Quita la app en myaccount.google.com/permissions y vuelve a conectar aceptando todos los permisos.",
-            "other": "Código del error: {{code}}."
+            "other": "Código del error: {{code}}.",
+            "unauthorized_scope_error": "A la app de LinkedIn le falta el producto Advertising API, que hace falta para elegir la cuenta publicitaria: quien administra la plataforma debe pedirlo en LinkedIn Developers (pestaña «Products»)."
         }
     },
     "shipping": {

@@ -33,8 +33,9 @@ describe('Anuncios y conversiones sin plataformas', () => {
         const onManual = show('store', true);
         const e = texts.measurement.empty;
         expect(screen.getByText(e.title)).toBeTruthy();
-        expect(screen.getAllByText(e.notConnected)).toHaveLength(3);
+        expect(screen.getAllByText(e.notConnected)).toHaveLength(4);
         expect(screen.getByText(e.sends.store.meta)).toBeTruthy();
+        expect(screen.getByText(e.sends.store.linkedin)).toBeTruthy();
         expect(screen.getByText(e.example)).toBeTruthy();
         expect(screen.getByRole('group', { name: e.exampleLabel })).toBeTruthy();
         expect(screen.getByRole('link', { name: e.connect }).getAttribute('href')).toBe('/w/ws_1/conexiones');

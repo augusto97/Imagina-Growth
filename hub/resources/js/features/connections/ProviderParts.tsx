@@ -50,7 +50,7 @@ export function ProviderUnavailable({ info, manual }: { info: ProviderInfo; manu
 }
 
 /**
- * Meta, Google o TikTok con un clic: conectar (o reconectar) en la página del proveedor, elegir las cuentas, revisar la
+ * Meta, Google, TikTok o LinkedIn con un clic: conectar (o reconectar) en la página del proveedor, elegir las cuentas, revisar la
  * conexión y desconectar. La vuelta del consentimiento la atiende ConnectionsPage (`?conexion=…&estado=…`).
  */
 export function ProviderConnection({ info, onPick, connectLabel }: { info: ProviderInfo & { key: RedirectProvider }; onPick: (c: Connection) => void; connectLabel?: string }) {
@@ -171,7 +171,7 @@ export function ConnectionSummary({ connection }: { connection: Connection }) {
                 {connection.connected_at ? <span className="igr:text-muted-foreground"> · {formatRelative(connection.connected_at, workspace.locale)}</span> : null}
                 {connection.whatsapp?.coexistence ? <span className="igr:text-muted-foreground"> · {t('connections.whatsapp.coexistence')}</span> : null}
             </p>
-            {connection.expires_at && connection.provider !== 'google' ? <p className="igr:text-warning">{t('connections.expiresAt', { date: formatDate(connection.expires_at, workspace.locale, workspace.timezone) })}</p> : null}
+            {connection.expires_at && connection.provider !== 'google' && connection.provider !== 'linkedin' ? <p className="igr:text-warning">{t('connections.expiresAt', { date: formatDate(connection.expires_at, workspace.locale, workspace.timezone) })}</p> : null}
             {connection.uses.length > 0 ? (
                 <p className="igr:text-muted-foreground">
                     {t('connections.allows')} {connection.uses.map((u) => t(`connections.uses.${u}`)).join(', ')}

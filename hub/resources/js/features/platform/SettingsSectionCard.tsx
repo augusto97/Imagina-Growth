@@ -483,6 +483,7 @@ function SectionExtras({ section }: { section: SettingsSection }) {
         case 'meta':
         case 'google':
         case 'tiktok':
+        case 'linkedin':
         case 'microsoft':
             return (
                 <div className={box}>
