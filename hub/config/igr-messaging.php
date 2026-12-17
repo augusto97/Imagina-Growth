@@ -15,6 +15,14 @@ return [
         'sns_topic_arn' => env('IGR_SES_SNS_TOPIC_ARN'),
         'rate_per_second' => (int) env('IGR_SES_RATE', 14),
     ],
+    // Registro de exclusión RNE (Colombia) y REPEP (México) en Ajustes → Supresión (0.67.0, seguridad E13): lo que pesa el
+    // archivo (lo que deja subir el servidor, infra/config/php), cuántos números se leen como mucho y por cuánto tiempo
+    // (por debajo del tiempo máximo de PHP; lo que no alcanza se importa en otro archivo).
+    'suppression' => [
+        'registry_max_mb' => (int) env('IGR_SUPPRESSION_REGISTRY_MAX_MB', 20),
+        'registry_max_rows' => (int) env('IGR_SUPPRESSION_REGISTRY_MAX_ROWS', 2000000),
+        'registry_max_seconds' => (int) env('IGR_SUPPRESSION_REGISTRY_MAX_SECONDS', 40),
+    ],
     'meta' => [
         'graph_url' => env('IGR_META_GRAPH_URL', 'https://graph.facebook.com'),
         'graph_version' => env('IGR_META_GRAPH_VERSION', 'v27.0'),          // https://developers.facebook.com/docs/graph-api/changelog

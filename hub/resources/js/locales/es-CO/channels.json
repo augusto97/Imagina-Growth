@@ -538,6 +538,7 @@
             "chooseFile": "Elegir archivo…",
             "import": "Importar",
             "imported": "{{rows}} números · {{added}} supresiones nuevas (WhatsApp y SMS)",
+            "importedPartial": "El archivo es más grande de lo que se lee de una vez. Lo leído ya quedó importado: parte el resto en archivos más pequeños e impórtalos.",
             "lastImports": "Últimas importaciones"
         },
         "messagesTab": {
