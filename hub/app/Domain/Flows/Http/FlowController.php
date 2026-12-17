@@ -9,6 +9,7 @@ use App\Domain\Flows\Actions\ChangeFlowStatus;
 use App\Domain\Flows\Actions\CreateFlowFromLibrary;
 use App\Domain\Flows\Actions\EnrollContacts;
 use App\Domain\Flows\Actions\PublishFlow;
+use App\Domain\Flows\Actions\RotateFlowWebhookToken;
 use App\Domain\Flows\Actions\SaveFlow;
 use App\Domain\Flows\Actions\StartTestRun;
 use App\Domain\Flows\Console\DateTriggersCommand;
@@ -214,6 +215,22 @@ final class FlowController
             default => Flow::ARCHIVED,
         };
         $this->run(fn () => $status->handle($model, $target));
+
+        return response()->json(FlowPresenter::detail($model->refresh(), $save->issues($model), true));
+    }
+
+    /**
+     * POST flows/{flow}/webhook-token (0.67.0, auditoría C15): «Regenerar la URL» del webhook de entrada. La de antes deja
+     * de valer en el momento.
+     */
+    public function rotateWebhookToken(Request $request, string $flow, RotateFlowWebhookToken $rotate, SaveFlow $save): JsonResponse
+    {
+        Gate::authorize('ws.manageMarketing');
+        $model = $this->find($flow);
+        if (($model->trigger['type'] ?? null) !== 'webhook') {
+            abort(404);
+        }
+        $rotate->handle($model, (string) $request->user()?->getAuthIdentifier());
 
         return response()->json(FlowPresenter::detail($model->refresh(), $save->issues($model), true));
     }

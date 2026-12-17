@@ -242,11 +242,40 @@ it('webhook de entrada: con el token del flujo hace entrar a un contacto existen
     $url = $this->actingAs($this->owner)->postJson($this->api("/{$id}/activate"))->json('webhook.url');
     $path = parse_url((string) $url, PHP_URL_PATH);
 
-    $this->postJson($path, ['email' => 'ANA@ejemplo.com', 'data' => ['plan' => 'pro', 'email' => 'x@y.co']])->assertStatus(202)->assertJsonPath('entered', true);
+    $this->postJson($path, ['email' => 'ANA@ejemplo.com', 'data' => ['plan' => 'pro', 'email' => 'x@y.co']])->assertStatus(202)->assertExactJson(['ok' => true]);
     expect($this->contact->refresh()->getAttribute('tags'))->toContain('crm');
-    $this->postJson($path, ['email' => 'nadie@ejemplo.com'])->assertNotFound();
+    // 0.67.0 (C15): un correo que no es cliente responde igual; no sirve para averiguar quién es cliente.
+    $this->postJson($path, ['email' => 'nadie@ejemplo.com'])->assertStatus(202)->assertExactJson(['ok' => true]);
     $this->postJson('/webhooks/flows/'.str_replace('.', '.x', (string) basename((string) $path)), ['email' => 'ana@ejemplo.com'])->assertNotFound();
     expect(FlowSecrets::verifyInbound('fl_nada.abc'))->toBeNull();
+
+    // «Regenerar la URL»: la de antes deja de valer, la nueva sirve; solo quien maneja el marketing la regenera.
+    $viewer = $this->addMember($this->ws, WorkspaceRole::Viewer, true);
+    $this->actingAs($viewer)->postJson($this->api("/{$id}/webhook-token"))->assertForbidden();
+    $this->actingAs($viewer)->getJson($this->api("/{$id}"))->assertOk()->assertJsonPath('webhook', null);
+    $new = (string) $this->actingAs($this->owner)->postJson($this->api("/{$id}/webhook-token"))->assertOk()->json('webhook.url');
+    expect($new)->not->toBe($url);
+    $this->postJson($path, ['email' => 'ana@ejemplo.com'])->assertNotFound();
+    $this->postJson((string) parse_url($new, PHP_URL_PATH), ['email' => 'ana@ejemplo.com'])->assertStatus(202);
+    expect(DB::table('audit_logs')->where('action', 'flow.webhook_token_rotated')->count())->toBe(1)
+        ->and((string) DB::table('flows')->value('inbound_secret'))->not->toContain(substr(basename($new), -32));
+});
+
+it('webhook de entrada: los tokens malos cuentan por red y los buenos tienen tope por flujo (0.67.0, C15)', function () {
+    config(['igr-hooks.per_minute.flows' => 2, 'igr-hooks.bad_per_minute' => 2]);
+    $id = $this->actingAs($this->owner)->postJson($this->api(), ['name' => 'Desde el CRM'])->json('id');
+    $graph = ['nodes' => [['id' => 'trigger', 'type' => 'trigger', 'config' => []], ['id' => 't', 'type' => 'tag', 'config' => ['add' => ['crm']]]], 'edges' => [['from' => 'trigger', 'to' => 't']]];
+    $this->actingAs($this->owner)->patchJson($this->api("/{$id}"), ['trigger' => ['type' => 'webhook'], 'graph' => $graph])->assertOk();
+    $this->actingAs($this->owner)->postJson($this->api("/{$id}/publish"))->assertOk();
+    $path = (string) parse_url((string) $this->actingAs($this->owner)->postJson($this->api("/{$id}/activate"))->json('webhook.url'), PHP_URL_PATH);
+
+    $bad = fn () => $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.60'])->postJson('/webhooks/flows/'.$id.'.'.str_repeat('a', 32), []);
+    $bad()->assertNotFound();
+    $bad()->assertNotFound();
+    $bad()->assertStatus(429)->assertHeader('Retry-After');
+    $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.60'])->postJson($path, ['email' => 'nadie@ejemplo.com'])->assertStatus(202);
+    $this->postJson($path, ['email' => 'nadie@ejemplo.com'])->assertStatus(202);
+    $this->postJson($path, ['email' => 'nadie@ejemplo.com'])->assertStatus(429);
 });
 
 it('aislamiento: los flujos de otro espacio de trabajo no existen para la API ni para sus eventos', function () {

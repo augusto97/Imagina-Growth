@@ -22,6 +22,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string|null $description
  * @property string $status draft | active | paused | archived
  * @property array<string, mixed> $trigger
+ * @property string|null $inbound_secret token aleatorio del webhook de entrada, cifrado (0.67.0; null: el derivado de antes)
  * @property string|null $current_version_id
  * @property string|null $template_key
  * @property array<string, mixed>|null $goal
@@ -51,6 +52,8 @@ class Flow extends Model
 
     public const ARCHIVED = 'archived';
 
+    protected $hidden = ['inbound_secret'];
+
     protected $fillable = [
         'workspace_id', 'name', 'description', 'status', 'trigger', 'current_version_id', 'template_key', 'goal',
         'reentry_policy', 'exclusions', 'holdout_pct', 'test_recipients', 'stats', 'created_by', 'activated_at',
@@ -61,6 +64,8 @@ class Flow extends Model
     {
         return [
             'trigger' => 'array',
+            // 0.67.0: el token aleatorio del webhook de entrada después de «Regenerar la URL» (FlowSecrets).
+            'inbound_secret' => 'encrypted',
             'goal' => 'array',
             'reentry_policy' => 'array',
             'exclusions' => 'array',

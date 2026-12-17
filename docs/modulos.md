@@ -697,7 +697,7 @@ cupo) la caja no aparece y el constructor funciona igual.
   - Entrada o salida de un segmento (`segment.entered`/`exited`, por ID o por `system_key`).
   - Fecha de un atributo (`birthday`, `first_order_anniversary`, `expected_next_order_at` y `second_purchase_due` = primer pedido + mediana de días hasta la segunda compra del espacio de trabajo, 45 por defecto) a una hora local, con `igr:flows:date-triggers` cada hora. El 29 de febrero se celebra el 28 en los años no bisiestos.
   - Umbral (pedidos, ingresos, ticket promedio, *engagement*, puntaje del lead, CLV o riesgo de abandono), una sola vez por contacto.
-  - Manual (inscribir un segmento o contactos) y webhook entrante `POST /webhooks/flows/{token}` con `email`, `phone` o `contact_id`. El token es secreto y va en la URL que muestra el constructor.
+  - Manual (inscribir un segmento o contactos) y webhook entrante `POST /webhooks/flows/{token}` con `email`, `phone` o `contact_id`. El token es secreto y va en la URL que muestra el constructor; «Regenerar la URL» lo cambia y el de antes deja de servir (0.67.0). Con el token bueno responde siempre `202 {"ok":true}`, exista o no el contacto, para que no sirva para averiguar quién es cliente; un token malo, 404.
   - Puntos, renovación y aniversarios de otras fases llegan con sus módulos.
 - **Nodos de leads y bandeja** (lote 3, ya no quedan nodos bloqueados):
   - **Asignar a una persona** (`assign_agent`): la conversación más reciente del contacto en la bandeja y su lead abierto quedan con la persona elegida o, en automático, con las reglas de la bandeja y de leads (solo si no tenían a nadie). Sin conversación ni lead, «Si no se pudo».
