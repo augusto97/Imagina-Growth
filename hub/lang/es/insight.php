@@ -17,6 +17,7 @@ return [
         'paid_google' => 'Google Ads',
         'paid_meta' => 'Meta Ads',
         'paid_tiktok' => 'TikTok Ads',
+        'paid_linkedin' => 'LinkedIn Ads',
         'paid_other' => 'otros anuncios',
         'organic_social' => 'redes sociales',
         'ai_assistants' => 'asistentes de IA',

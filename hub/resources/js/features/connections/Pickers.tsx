@@ -9,7 +9,21 @@ import { isApiError } from '@/lib/api';
 import { toast } from '@/stores/toast';
 import { Callout } from '@/components/ui/callout';
 import { Checkbox } from '@/components/ui/input';
-import { type Connection, errorReason, GA4_ACKNOWLEDGEMENT, type GoogleAssets, type MetaAssets, type Option, type TikTokAssets, useConnectionAssets, useStartConnection, useUseForMeasurement, useUseForSocial } from './api';
+import {
+    type Connection,
+    errorReason,
+    GA4_ACKNOWLEDGEMENT,
+    type GoogleAssets,
+    type LinkedInAssets,
+    type MetaAssets,
+    type Option,
+    type TikTokAssets,
+    useChooseLinkedIn,
+    useConnectionAssets,
+    useStartConnection,
+    useUseForMeasurement,
+    useUseForSocial,
+} from './api';
 import { metaHints } from './metaPicker';
 import { SelectField } from './bits';
 
@@ -26,6 +40,7 @@ export function AssetsDialog({ connection, onClose }: { connection: Connection |
                 {connection?.provider === 'google' ? <GooglePicker connection={connection} onDone={onClose} /> : null}
                 {connection?.provider === 'meta' ? <MetaPicker connection={connection} onDone={onClose} /> : null}
                 {connection?.provider === 'tiktok' ? <TikTokPicker connection={connection} onDone={onClose} /> : null}
+                {connection?.provider === 'linkedin' ? <LinkedInPicker connection={connection} onDone={onClose} /> : null}
             </DialogContent>
         </Dialog>
     );
@@ -383,6 +398,113 @@ function TikTokPicker({ connection, onDone }: { connection: Connection; onDone: 
                 <Button type="submit" loading={save.isPending} disabled={advertiser === '' || pixel === ''}>
                     {t('connections.pick.save')}
                 </Button>
+            </DialogFooter>
+        </form>
+    );
+}
+
+/**
+ * LinkedIn (0.66.0): la cuenta publicitaria (leads de sus formularios y conversiones) y la página de empresa (para los
+ * comentarios, más adelante). «Actualizar la lista» vuelve a preguntarle a LinkedIn. Si la conexión tiene la Conversions
+ * API, el destino de Medición queda con esa cuenta.
+ */
+function LinkedInPicker({ connection, onDone }: { connection: Connection; onDone: () => void }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const [refresh, setRefresh] = useState(false);
+    const assets = useConnectionAssets<LinkedInAssets>(workspace.id, connection.id, refresh ? { refresh: '1' } : {});
+    const [account, setAccount] = useState<string | null>(null);
+    const [page, setPage] = useState<string | null>(null);
+    const choose = useChooseLinkedIn(workspace.id);
+    const measure = useUseForMeasurement(workspace.id);
+
+    if (assets.isPending) return <Loading />;
+    if (assets.isError) return <ErrorState error={assets.error} onRetry={() => void assets.refetch()} />;
+
+    const data = assets.data;
+    const chosenAccount = account ?? data.ad_account ?? '';
+    const chosenPage = page ?? data.page ?? '';
+    const missing = connection.linkedin?.missing_products ?? [];
+    const conversions = connection.uses.includes('conversions');
+    const save = () =>
+        choose.mutate(
+            { id: connection.id, ad_account: chosenAccount === '' ? null : chosenAccount, page: chosenPage === '' ? null : chosenPage },
+            {
+                onSuccess: () => {
+                    const id = data.ad_accounts.find((a) => a.urn === chosenAccount)?.id;
+                    if (!conversions || id === undefined) {
+                        toast.success(t('connections.pick.saved'));
+                        onDone();
+                        return;
+                    }
+                    measure.mutate(
+                        { id: connection.id, ad_account_id: id },
+                        {
+                            onSuccess: () => {
+                                toast.success(t('connections.pick.linkedin.savedConversions'));
+                                onDone();
+                            },
+                            onError: (e) => toast.error(t('connections.pick.saveError'), isApiError(e) ? e.message : undefined),
+                        },
+                    );
+                },
+                onError: (e) => toast.error(t('connections.pick.saveError'), isApiError(e) ? e.message : undefined),
+            },
+        );
+
+    return (
+        <form
+            className="igr:space-y-4"
+            onSubmit={(e) => {
+                e.preventDefault();
+                save();
+            }}
+        >
+            {missing.length > 0 ? (
+                <Callout tone="warning" title={t('connections.pick.linkedin.missingTitle')}>
+                    {t('connections.pick.linkedin.missingBody', { products: missing.map((p) => p.product).join(', ') })}
+                </Callout>
+            ) : null}
+            <div className="igr:grid igr:gap-4">
+                <SelectField
+                    id="li-account"
+                    label={t('connections.pick.linkedin.account')}
+                    value={chosenAccount}
+                    onChange={setAccount}
+                    placeholder={t('connections.pick.none')}
+                    options={data.ad_accounts.map((a) => ({ value: a.urn, label: a.test ? `${a.name} (${a.id}) · ${t('connections.pick.linkedin.test')}` : `${a.name} (${a.id})` }))}
+                    help={data.ad_accounts.length === 0 ? t('connections.pick.linkedin.noAccounts') : t('connections.pick.linkedin.accountHelp')}
+                />
+                <SelectField
+                    id="li-page"
+                    label={t('connections.pick.linkedin.page')}
+                    value={chosenPage}
+                    onChange={setPage}
+                    placeholder={t('connections.pick.none')}
+                    options={data.pages.map((p) => ({ value: p.urn, label: p.name === p.id ? p.id : `${p.name} (${p.id})` }))}
+                    help={data.pages.length === 0 ? t('connections.pick.linkedin.noPages') : t('connections.pick.linkedin.pageHelp')}
+                />
+            </div>
+            <DialogFooter className="igr:flex-col-reverse igr:flex-nowrap igr:sm:flex-row igr:sm:items-center igr:sm:justify-between">
+                <Button
+                    variant="ghost"
+                    type="button"
+                    loading={refresh && assets.isFetching}
+                    onClick={() => {
+                        if (refresh) void assets.refetch();
+                        else setRefresh(true);
+                    }}
+                >
+                    {t('connections.pick.linkedin.refresh')}
+                </Button>
+                <div className="igr:flex igr:flex-col-reverse igr:gap-2 igr:sm:flex-row">
+                    <Button variant="outline" type="button" onClick={onDone}>
+                        {t('common.cancel')}
+                    </Button>
+                    <Button type="submit" loading={choose.isPending || measure.isPending} disabled={chosenAccount === '' && chosenPage === ''}>
+                        {t('connections.pick.save')}
+                    </Button>
+                </div>
             </DialogFooter>
         </form>
     );

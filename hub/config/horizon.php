@@ -211,7 +211,7 @@ return [
             'queue' => [
                 'messages:live', 'projections', 'triggers', 'flows',
                 'messages:whatsapp', 'messages:email', 'messages:sms', 'messages:messenger', 'messages:instagram', 'messages:web',
-                'conversions:meta', 'conversions:google', 'conversions:tiktok', 'ai', 'default',
+                'conversions:meta', 'conversions:google', 'conversions:tiktok', 'conversions:linkedin', 'ai', 'default',
             ],
             'balance' => false,
             'maxProcesses' => 2,
@@ -285,7 +285,7 @@ return [
         // Conversiones hacia anuncios (hub/CLAUDE.md §15: conversions:*, 2 workers).
         'supervisor-conversions' => [
             'connection' => 'redis',
-            'queue' => ['conversions:meta', 'conversions:google', 'conversions:tiktok'],
+            'queue' => ['conversions:meta', 'conversions:google', 'conversions:tiktok', 'conversions:linkedin'],
             'balance' => 'simple',
             'maxProcesses' => 2,
             'tries' => 1,

@@ -5,12 +5,16 @@ declare(strict_types=1);
 namespace App\Domain\Capture\Http;
 
 use App\Domain\Capture\LeadAds\AdLeadData;
+use App\Domain\Capture\LeadAds\LinkedInLeads;
 use App\Domain\Capture\LeadAds\MetaLeadAds;
 use App\Domain\Capture\LeadAds\ProcessAdLead;
+use App\Domain\Capture\LeadAds\SyncLinkedInLeads;
 use App\Domain\Capture\Models\LeadAdLead;
 use App\Domain\Capture\Models\LeadAdSource;
+use App\Domain\Connections\Assets\LinkedInAssets;
 use App\Domain\Connections\Assets\MetaAssets;
 use App\Domain\Connections\Models\OAuthConnection;
+use App\Domain\Connections\Providers\LinkedInProvider;
 use App\Domain\Connections\Providers\MetaProvider;
 use App\Domain\Connections\Support\ConnectionError;
 use App\Domain\Contacts\Models\Contact;
@@ -21,14 +25,16 @@ use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 /**
  * Leads de anuncios en el panel (modulos.md M18 «Leads de anuncios»): el estado de Meta Lead Ads (la conexión, los
- * permisos que faltan dichos en palabras y las páginas suscritas) y del webhook de los formularios de Google Ads (la URL
- * y la clave, que se ve una sola vez y se puede rotar), la asignación de las casillas de consentimiento por formulario
+ * permisos que faltan dichos en palabras y las páginas suscritas), del webhook de los formularios de Google Ads (la URL
+ * y la clave, que se ve una sola vez y se puede rotar) y de LinkedIn (0.66.0: la cuenta publicitaria, la última
+ * revisión y el motivo de una falla en palabras), la asignación de las casillas de consentimiento por formulario
  * y los últimos leads recibidos. Ver: `viewDashboards`; cambiar: `manageServices` (con auditoría). Conectar exige el
  * módulo `services` del plan. Nunca devuelve tokens ni la clave guardada.
  */
@@ -41,7 +47,69 @@ final class LeadAdsController
     {
         Gate::authorize('ws.viewDashboards');
 
-        return response()->json(['meta' => $this->metaState(), 'google' => $this->googleState()]);
+        return response()->json(['meta' => $this->metaState(), 'google' => $this->googleState(), 'linkedin' => $this->linkedinState()]);
+    }
+
+    /**
+     * POST capture/lead-ads/linkedin {ad_account?}: empieza a recibir los leads de la cuenta publicitaria de LinkedIn (la
+     * elegida en la conexión si no se manda otra). La primera revisión trae los últimos días.
+     */
+    public function enableLinkedIn(Request $request, LinkedInLeads $leads, LinkedInAssets $assets): JsonResponse
+    {
+        Gate::authorize('ws.manageServices');
+        $data = $request->validate(['ad_account' => ['sometimes', 'nullable', 'string', 'regex:/^urn:li:sponsoredAccount:\d{1,30}$/']]);
+        $connection = LinkedInLeads::connection();
+        if ($connection === null || ! $connection->isActive()) {
+            throw ValidationException::withMessages(['connection' => __('Conecta LinkedIn en Conexiones para recibir los leads de tus formularios de anuncios.')]);
+        }
+        if (! LinkedInLeads::canRead($connection)) {
+            throw ValidationException::withMessages(['connection' => self::linkedinMissingMessage()]);
+        }
+        $account = $data['ad_account'] ?? LinkedInAssets::adAccount($connection);
+        if (! is_string($account)) {
+            throw ValidationException::withMessages(['ad_account' => __('Elige la cuenta publicitaria de LinkedIn.')]);
+        }
+        try {
+            if (LinkedInAssets::adAccount($connection) !== $account) {
+                $assets->choose($connection, $account, null, (string) $request->user()?->getAuthIdentifier());
+            }
+            $source = $leads->enable($connection, $account);
+        } catch (ConnectionError $e) {
+            throw ValidationException::withMessages(['ad_account' => $e->getMessage()]);
+        }
+        $this->audit->handle('lead_ads.linkedin_enabled', $source, ['ad_account' => $source->external_id], $this->current->id());
+
+        return response()->json(self::source($source), 201);
+    }
+
+    /** DELETE capture/lead-ads/linkedin/{source}: deja de recibir los leads de esa cuenta publicitaria. */
+    public function disableLinkedIn(string $source, LinkedInLeads $leads): JsonResponse
+    {
+        Gate::authorize('ws.manageServices');
+        $model = $this->find($source, LeadAdSource::LINKEDIN);
+        $leads->disable($model);
+        $this->audit->handle('lead_ads.linkedin_disabled', $model, ['ad_account' => $model->external_id], $this->current->id());
+
+        return response()->json(self::source($model));
+    }
+
+    /** POST capture/lead-ads/linkedin/{source}/sync: revisa ahora (una vez por minuto por cuenta). */
+    public function syncLinkedIn(string $source): JsonResponse
+    {
+        Gate::authorize('ws.manageServices');
+        $model = $this->find($source, LeadAdSource::LINKEDIN);
+        abort_if($model->status === 'disabled', 409, __('Esa cuenta ya no recibe leads.'));
+        $key = 'igr-capture:linkedin-sync:'.$model->id;
+        if (RateLimiter::tooManyAttempts($key, 1)) {
+            return response()->json(['message' => __('Ya se está revisando. Espera un minuto.')], 429);
+        }
+        RateLimiter::hit($key, 60);
+        if ($model->status === 'error') {
+            $model->forceFill(['status' => 'active', 'last_error' => null])->save();
+        }
+        SyncLinkedInLeads::dispatch($model->workspace_id, $model->id);
+
+        return response()->json(self::source($model), 202);
     }
 
     /** GET capture/lead-ads/meta/pages: las páginas que autorizó la conexión de Meta, marcando las suscritas. */
@@ -122,13 +190,13 @@ final class LeadAdsController
      * GET capture/lead-ads/sources/{source}/forms: los formularios con sus preguntas y casillas (Meta, por la Graph API) o
      * los que ya mandaron leads (Google), con lo asignado a cada uno.
      */
-    public function forms(string $source, MetaLeadAds $leadAds): JsonResponse
+    public function forms(string $source, MetaLeadAds $leadAds, LinkedInLeads $linkedin): JsonResponse
     {
         Gate::authorize('ws.manageServices');
         $model = $this->find($source);
-        if ($model->platform === LeadAdSource::META) {
+        if ($model->platform === LeadAdSource::META || $model->platform === LeadAdSource::LINKEDIN) {
             try {
-                $forms = $leadAds->forms($model);
+                $forms = $model->platform === LeadAdSource::META ? $leadAds->forms($model) : $linkedin->forms($model);
             } catch (ConnectionError $e) {
                 return response()->json(['message' => $e->getMessage()], 422);
             }
@@ -140,7 +208,7 @@ final class LeadAdsController
     }
 
     /** PUT capture/lead-ads/sources/{source}/forms/{form} {consent: [{key, channel}], service_key?} */
-    public function saveForm(Request $request, string $source, string $form, MetaLeadAds $leadAds): JsonResponse
+    public function saveForm(Request $request, string $source, string $form, MetaLeadAds $leadAds, LinkedInLeads $linkedin): JsonResponse
     {
         Gate::authorize('ws.manageServices');
         abort_unless(preg_match('/^[A-Za-z0-9_-]{1,64}$/', $form) === 1, 404);
@@ -153,9 +221,9 @@ final class LeadAdsController
         ]);
         $known = null;
         $name = null;
-        if ($model->platform === LeadAdSource::META) {
+        if ($model->platform === LeadAdSource::META || $model->platform === LeadAdSource::LINKEDIN) {
             try {
-                $found = collect($leadAds->forms($model))->firstWhere('id', $form);
+                $found = collect($model->platform === LeadAdSource::META ? $leadAds->forms($model) : $linkedin->forms($model))->firstWhere('id', $form);
             } catch (ConnectionError $e) {
                 throw ValidationException::withMessages(['consent' => $e->getMessage()]);
             }
@@ -224,7 +292,7 @@ final class LeadAdsController
         return response()->json($this->googleState());
     }
 
-    /** GET capture/lead-ads/leads?platform=meta|google&status= : los últimos 50 (los de prueba, marcados). */
+    /** GET capture/lead-ads/leads?platform=meta|google|linkedin&status= : los últimos 50 (los de prueba, marcados). */
     public function leads(Request $request): JsonResponse
     {
         Gate::authorize('ws.viewDashboards');
@@ -232,7 +300,7 @@ final class LeadAdsController
         $platform = $request->query('platform');
         $status = $request->query('status');
         $rows = LeadAdLead::query()
-            ->when(in_array($platform, [LeadAdSource::META, LeadAdSource::GOOGLE], true), fn ($q) => $q->where('platform', $platform))
+            ->when(in_array($platform, [LeadAdSource::META, LeadAdSource::GOOGLE, LeadAdSource::LINKEDIN], true), fn ($q) => $q->where('platform', $platform))
             ->when(in_array($status, ['received', 'processed', 'failed', 'test'], true), fn ($q) => $q->where('status', $status))
             ->orderByDesc('received_at')->limit(50)->get();
         $contacts = Contact::query()->whereIn('id', $rows->pluck('contact_id')->filter()->all())->get()->keyBy('id');
@@ -345,10 +413,62 @@ final class LeadAdsController
         ];
     }
 
+    /**
+     * LinkedIn (0.66.0): la conexión, la cuenta publicitaria elegida, lo que le falta a la app dicho en palabras y las
+     * cuentas que reciben leads con su última revisión.
+     *
+     * @return array<string, mixed>
+     */
+    private function linkedinState(): array
+    {
+        $connection = LinkedInLeads::connection();
+        $sources = LeadAdSource::query()->where('platform', LeadAdSource::LINKEDIN)->where('status', '!=', 'disabled')->orderBy('created_at')->get();
+        $account = $connection !== null ? LinkedInAssets::adAccount($connection) : null;
+        [$status, $message] = match (true) {
+            (new LinkedInProvider)->missing() !== [] => ['not_configured', self::linkedinNotConfiguredMessage()],
+            $connection === null => ['not_connected', __('Conecta LinkedIn en Conexiones para recibir aquí los leads de tus formularios de anuncios de LinkedIn.')],
+            ! $connection->isActive() => ['reconnect', __('La conexión con LinkedIn se cerró o venció. Vuelve a conectarla en Conexiones.')],
+            ! LinkedInLeads::canRead($connection) => ['missing_permissions', self::linkedinMissingMessage()],
+            $sources->contains(fn (LeadAdSource $s) => $s->status === 'error') => ['error', (string) $sources->firstWhere('status', 'error')?->last_error],
+            $sources->isEmpty() => ['ready', $account !== null
+                ? __('Todo listo: prende la cuenta publicitaria para empezar a recibir sus leads.')
+                : __('Elige la cuenta publicitaria de LinkedIn de tus anuncios para empezar a recibir sus leads.')],
+            default => ['active', __('Recibiendo los leads de tus formularios de LinkedIn. Se revisan cada 10 minutos.')],
+        };
+        $accounts = $connection !== null ? array_values(array_map(fn ($a) => ['urn' => (string) $a['urn'], 'name' => (string) ($a['name'] ?? '')],
+            array_filter((array) ($connection->asset('linkedin')['ad_accounts'] ?? []), fn ($a) => is_array($a) && is_string($a['urn'] ?? null)))) : [];
+
+        return [
+            'status' => $status,
+            'message' => $message,
+            'connection' => $connection !== null ? ['id' => $connection->publicId(), 'status' => $connection->status, 'account_name' => $connection->account_name] : null,
+            'ad_accounts' => $accounts,
+            'ad_account' => $account,
+            'accounts' => $sources->map(fn (LeadAdSource $s) => self::source($s))->values()->all(),
+        ];
+    }
+
+    private static function linkedinMissingMessage(): string
+    {
+        return __('A la app de LinkedIn le falta el producto Lead Sync API. Mientras LinkedIn lo aprueba, los leads se descargan en Campaign Manager; cuando esté aprobado, vuelve a conectar LinkedIn en Conexiones.');
+    }
+
+    private static function linkedinNotConfiguredMessage(): string
+    {
+        $user = request()->user();
+        if ($user !== null && (bool) ($user->getAttributes()['is_platform_admin'] ?? false)) {
+            return __('Esta instalación todavía no tiene la app de LinkedIn configurada. Complétala en Plataforma → Ajustes → LinkedIn.');
+        }
+
+        return __('Recibir aquí los leads de LinkedIn todavía no está disponible en tu cuenta. Pídele a quien te dio acceso a la plataforma (tu agencia o el soporte) que lo active; mientras tanto, los descargas en Campaign Manager.');
+    }
+
     /** @return array<string, mixed> */
     private static function source(LeadAdSource $s): array
     {
         $since = now()->subDays(30);
+        $settings = (array) ($s->settings ?? []);
+        $linkedin = $s->platform === LeadAdSource::LINKEDIN;
 
         return [
             'id' => $s->publicId(),
@@ -363,6 +483,10 @@ final class LeadAdsController
             'leads_30d' => LeadAdLead::query()->where('source_id', $s->id)->where('is_test', false)->where('received_at', '>=', $since)->count(),
             'with_consent_30d' => LeadAdLead::query()->where('source_id', $s->id)->where('is_test', false)->where('received_at', '>=', $since)
                 ->whereNotNull('consents')->where('consents', '!=', '[]')->count(),
+            'ad_account' => $linkedin ? 'urn:li:sponsoredAccount:'.$s->external_id : null,
+            'last_sync_at' => $linkedin && is_string($settings['last_sync_at'] ?? null) ? $settings['last_sync_at'] : null,
+            'sync_error' => $linkedin && is_string($settings['sync_error'] ?? null) ? $settings['sync_error'] : null,
+            'webhook' => $linkedin ? (is_string($settings['webhook']['status'] ?? null) && $settings['webhook']['status'] === 'active' ? 'active' : 'off') : null,
         ];
     }
 

@@ -22,12 +22,13 @@ import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { formatDateTime, formatNumber, formatRelative } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { useAdLeads, useLeadAdForms, useLeadAds, useLeadAdsMutations, useMetaPages } from './api';
+import { linkedinAccountsToAdd, linkedinDefaultAccount, linkedinSyncLine } from './leadAds';
 import { ConsentBadges } from './shared';
 import type { ConsentChannel, GoogleWebhookCreated, LeadAdForm, LeadAdLeadRow, LeadAdSource, LeadAdsState } from './types';
 
 /**
- * Leads de anuncios (modulos.md M18 «Leads de anuncios»): los formularios de Facebook e Instagram (Meta Lead Ads) y de
- * Google Ads llegan como leads con su campaña. Aquí se ve el estado de cada plataforma en palabras, qué falta y el botón
+ * Leads de anuncios (modulos.md M18 «Leads de anuncios»): los formularios de Facebook e Instagram (Meta Lead Ads), de
+ * Google Ads y de LinkedIn (Lead Sync, 0.66.0) llegan como leads con su campaña. Aquí se ve el estado de cada plataforma en palabras, qué falta y el botón
  * para resolverlo, a qué canal da permiso cada casilla y los últimos leads, con el reintento de los que fallaron.
  */
 export function LeadAdsPage() {
@@ -51,6 +52,7 @@ export function LeadAdsPage() {
                 <div className="igr:grid igr:items-start igr:gap-4 igr:lg:grid-cols-2">
                     <MetaCard meta={state.data.meta} canManage={canManage} onForms={setForms} />
                     <GoogleCard google={state.data.google} canManage={canManage} onForms={setForms} />
+                    <LinkedInCard linkedin={state.data.linkedin} canManage={canManage} onForms={setForms} />
                 </div>
             )}
             <RecentLeads />
@@ -388,7 +390,148 @@ function GoogleCard({ google, canManage, onForms }: { google: LeadAdsState['goog
     );
 }
 
-const PLATFORM_FILTERS = ['all', 'meta', 'google'] as const;
+/**
+ * LinkedIn (0.66.0): los formularios de clientes potenciales de LinkedIn llegan con Lead Sync. Una cuenta publicitaria se
+ * prende aquí; se revisa cada 10 minutos (y al instante si LinkedIn aprobó el webhook). Cada cuenta dice cuántos leads
+ * llegaron, cuándo se revisó y, si falló, por qué en palabras.
+ */
+function LinkedInCard({ linkedin, canManage, onForms }: { linkedin: LeadAdsState['linkedin']; canManage: boolean; onForms: (s: LeadAdSource) => void }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const { enableLinkedIn } = useLeadAdsMutations(workspace.id);
+    const free = linkedinAccountsToAdd(linkedin);
+    const [account, setAccount] = useState<string | null>(null);
+    const chosen = account ?? linkedinDefaultAccount(linkedin);
+    const needsConnection = linkedin.status === 'not_connected' || linkedin.status === 'reconnect' || linkedin.status === 'missing_permissions';
+    const canAdd = (linkedin.status === 'ready' || linkedin.status === 'active' || linkedin.status === 'error') && free.length > 0;
+    const tone = linkedin.status === 'active' ? 'success' : linkedin.status === 'error' ? 'destructive' : linkedin.status === 'ready' ? 'info' : needsConnection ? 'warning' : 'secondary';
+    const enable = () =>
+        enableLinkedIn.mutate(chosen === '' ? null : chosen, {
+            onSuccess: () => {
+                setAccount(null);
+                toast.success(t('capture.ads.linkedin.enabled'));
+            },
+            onError: (e) => toast.error(errorMessage(e, t)),
+        });
+    return (
+        <Card className="igr:min-w-0">
+            <PlatformHeader name={t('capture.ads.linkedin.name')} help={t('capture.ads.linkedin.help')} status={t(`capture.ads.linkedin.status.${linkedin.status}`)} tone={tone} />
+            <CardContent className="igr:space-y-4">
+                <Callout tone={META_TONE[linkedin.status]}>{linkedin.message}</Callout>
+                {linkedin.accounts.length > 0 ? (
+                    <ul className="igr:divide-y igr:rounded-lg igr:border">
+                        {linkedin.accounts.map((source) => (
+                            <LinkedInSourceRow key={source.id} source={source} canManage={canManage} onForms={() => onForms(source)} />
+                        ))}
+                    </ul>
+                ) : null}
+                {canManage && canAdd ? (
+                    <div className="igr:space-y-1.5">
+                        <label htmlFor="li-lead-account" className="igr:text-[13px] igr:font-medium">
+                            {t('capture.ads.linkedin.account')}
+                        </label>
+                        <Select id="li-lead-account" value={chosen} onChange={(e) => setAccount(e.target.value)}>
+                            {free.map((a) => (
+                                <option key={a.urn} value={a.urn}>
+                                    {a.name || a.urn}
+                                </option>
+                            ))}
+                        </Select>
+                        <p className="igr:text-caption igr:text-muted-foreground">{t('capture.ads.linkedin.accountHelp')}</p>
+                    </div>
+                ) : null}
+            </CardContent>
+            {canManage && (needsConnection || canAdd) ? (
+                <CardFooter>
+                    {needsConnection ? (
+                        <Button asChild>
+                            <Link to={`/w/${workspace.id}/conexiones?tarjeta=linkedin`}>
+                                {linkedin.status === 'not_connected' ? t('capture.ads.linkedin.connect') : t('capture.ads.linkedin.reconnect')}
+                                <ArrowRight aria-hidden />
+                            </Link>
+                        </Button>
+                    ) : (
+                        <Button variant={linkedin.accounts.length === 0 ? 'default' : 'outline'} loading={enableLinkedIn.isPending} disabled={chosen === ''} onClick={enable}>
+                            <Plus aria-hidden />
+                            {t('capture.ads.linkedin.enable')}
+                        </Button>
+                    )}
+                </CardFooter>
+            ) : null}
+        </Card>
+    );
+}
+
+function LinkedInSourceRow({ source, canManage, onForms }: { source: LeadAdSource; canManage: boolean; onForms: () => void }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const { disableLinkedIn, syncLinkedIn } = useLeadAdsMutations(workspace.id);
+    const [confirm, setConfirm] = useState(false);
+    const sync = linkedinSyncLine(source);
+    return (
+        <li className="igr:space-y-2 igr:p-3">
+            <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2">
+                <p className="igr:min-w-0 igr:flex-1 igr:truncate igr:text-[13px] igr:font-medium">{source.name ?? source.ad_account}</p>
+                <Badge variant={source.status === 'active' ? 'success' : source.status === 'error' ? 'destructive' : 'secondary'}>{t(`capture.ads.sourceStatus.${source.status}`)}</Badge>
+            </div>
+            <p className="igr:text-caption igr:text-muted-foreground igr:tabular-nums">
+                {t('capture.ads.sourceStats', {
+                    leads: formatNumber(source.leads_30d, workspace.locale),
+                    consent: formatNumber(source.with_consent_30d, workspace.locale),
+                })}
+                {' · '}
+                {source.last_lead_at ? t('capture.ads.lastLead', { when: formatRelative(source.last_lead_at, workspace.locale) }) : t('capture.ads.noLeadsYet')}
+            </p>
+            <p className="igr:text-caption igr:text-muted-foreground">
+                {sync.key === 'syncedAt' ? t('capture.ads.linkedin.syncedAt', { when: formatRelative(sync.at, workspace.locale) }) : sync.key === 'notSynced' ? t('capture.ads.linkedin.notSynced') : null}
+                {sync.key !== 'syncError' ? ' · ' : null}
+                {sync.key !== 'syncError' ? (source.webhook === 'active' ? t('capture.ads.linkedin.webhookOn') : t('capture.ads.linkedin.webhookOff')) : null}
+            </p>
+            {sync.key === 'syncError' ? <p className="igr:text-caption igr:text-destructive">{sync.error}</p> : source.last_error ? <p className="igr:text-caption igr:text-destructive">{source.last_error}</p> : null}
+            {canManage ? (
+                <div className="igr:flex igr:flex-wrap igr:gap-2">
+                    <Button size="sm" variant="outline" onClick={onForms}>
+                        <ListChecks aria-hidden />
+                        {t('capture.ads.formsButton', { count: source.forms_mapped })}
+                    </Button>
+                    <Button
+                        size="sm"
+                        variant="outline"
+                        loading={syncLinkedIn.isPending}
+                        onClick={() => syncLinkedIn.mutate(source.id, { onSuccess: () => toast.info(t('capture.ads.linkedin.syncing')), onError: (e) => toast.error(errorMessage(e, t)) })}
+                    >
+                        <RefreshCw aria-hidden />
+                        {t('capture.ads.linkedin.syncNow')}
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={() => setConfirm(true)}>
+                        <Unplug aria-hidden />
+                        {t('capture.ads.linkedin.stop')}
+                    </Button>
+                </div>
+            ) : null}
+            <ConfirmDialog
+                open={confirm}
+                onOpenChange={setConfirm}
+                title={t('capture.ads.linkedin.stopTitle', { name: source.name ?? '' })}
+                description={t('capture.ads.linkedin.stopBody')}
+                confirmLabel={t('capture.ads.linkedin.stop')}
+                tone="danger"
+                loading={disableLinkedIn.isPending}
+                onConfirm={() =>
+                    disableLinkedIn.mutate(source.id, {
+                        onSuccess: () => {
+                            setConfirm(false);
+                            toast.info(t('capture.ads.linkedin.stopped'));
+                        },
+                        onError: (e) => toast.error(errorMessage(e, t)),
+                    })
+                }
+            />
+        </li>
+    );
+}
+
+const PLATFORM_FILTERS = ['all', 'meta', 'google', 'linkedin'] as const;
 type PlatformFilter = (typeof PLATFORM_FILTERS)[number];
 
 function RecentLeads() {
@@ -579,7 +722,7 @@ function FormsSheet({ source, canManage, onClose }: { source: LeadAdSource; canM
                         </>
                     ) : forms.data.data.length === 0 ? (
                         <p className="igr:text-support igr:text-muted-foreground">
-                            {source.platform === 'google' ? t('capture.ads.forms.emptyGoogle') : t('capture.ads.forms.empty')}
+                            {source.platform === 'google' ? t('capture.ads.forms.emptyGoogle') : source.platform === 'linkedin' ? t('capture.ads.forms.emptyLinkedIn') : t('capture.ads.forms.empty')}
                         </p>
                     ) : (
                         forms.data.data.map((form) => <FormMapping key={form.id} source={source} form={form} canManage={canManage} />)
@@ -621,7 +764,7 @@ function FormMapping({ source, form, canManage }: { source: LeadAdSource; form: 
             <CardHeader>
                 <CardTitle className="igr:flex igr:flex-wrap igr:items-center igr:gap-2">
                     {form.name}
-                    {form.status ? <Badge variant="outline">{form.status}</Badge> : null}
+                    {form.status ? <Badge variant="outline">{t(`capture.ads.formStatus.${form.status.toLowerCase()}`, { defaultValue: form.status })}</Badge> : null}
                 </CardTitle>
             </CardHeader>
             <CardContent className="igr:space-y-4">

@@ -4,7 +4,7 @@ import type { ChannelAccount } from '@/features/channels/api';
 import type { Destination } from '@/features/measurement/api';
 import texts from '@/locales/es-CO/connections.json';
 import type { Connection, ProviderInfo } from './api';
-import { adsStatus, authorizedImaginaWhats, calendarStatus, CARD_KEYS, cardFromParam, channelStatus, channelsTabTarget, emailStatus, essentialsFor, GROUPS, nextStep, sendsCtaClicks, summarize, toggleCtaClicks, webStatus } from './hub';
+import { adsStatus, authorizedImaginaWhats, calendarStatus, CARD_KEYS, cardFromParam, channelStatus, channelsTabTarget, emailStatus, essentialsFor, GROUPS, linkedinProducts, linkedinStatus, nextStep, sendsCtaClicks, summarize, toggleCtaClicks, webStatus } from './hub';
 
 const site = (over: Partial<Site> = {}): Site => ({
     id: 'sit_1',
@@ -87,6 +87,39 @@ describe('Conexiones: el estado de cada tarjeta en palabras', () => {
         expect(calendarStatus(0).tone).toBe('off');
     });
 
+    it('LinkedIn: sin conectar, vencida, sin cuenta elegida, con productos por aprobar, con errores o enviando', () => {
+        const info = (over: Partial<NonNullable<Connection['linkedin']>> = {}, conn: Partial<Connection> = {}): ProviderInfo => ({
+            ...provider([
+                connection({
+                    provider: 'linkedin',
+                    account_name: 'Ana Ruiz',
+                    uses: ['ads', 'pages', 'leads', 'conversions', 'comments'],
+                    linkedin: { ad_accounts: [{ urn: 'urn:li:sponsoredAccount:507404993', name: 'Tienda Ads' }], pages: [], ad_account: 'urn:li:sponsoredAccount:507404993', page: null, missing_products: [], assets_error: null, reconnect_by: null, ...over },
+                    ...conn,
+                }),
+            ]),
+            key: 'linkedin',
+        });
+        expect(linkedinStatus(undefined, undefined)).toMatchObject({ tone: 'off', label: 'notConnected' });
+        expect(linkedinStatus(info({}, { status: 'expired' }), undefined)).toMatchObject({ tone: 'attention', label: 'reconnect', detail: 'Ana Ruiz' });
+        expect(linkedinStatus(info({ ad_account: null }), undefined)).toMatchObject({ label: 'pickAccounts', detail: 'Ana Ruiz' });
+        expect(linkedinStatus(info({ missing_products: [{ use: 'leads', product: 'Lead Sync API' }] }), undefined)).toMatchObject({ label: 'linkedinMissing', params: { count: 1 }, detail: 'Tienda Ads' });
+        expect(linkedinStatus(info(), destination({ platform: 'linkedin', last_error: 'La regla no existe' })).label).toBe('deliveryError');
+        expect(linkedinStatus(info(), destination({ platform: 'linkedin' }))).toMatchObject({ tone: 'on', label: 'linkedinOn', detail: 'Tienda Ads' });
+    });
+
+    it('LinkedIn: qué producto quedó y cuál falta, en el orden leads, conversiones y comentarios', () => {
+        expect(linkedinProducts(null)).toEqual([
+            { use: 'leads', granted: false },
+            { use: 'conversions', granted: false },
+            { use: 'comments', granted: false },
+        ]);
+        const linkedin = { ad_accounts: [], pages: [], ad_account: null, page: null, missing_products: [{ use: 'comments', product: 'Community Management API' }], assets_error: null, reconnect_by: null };
+        expect(linkedinProducts({ uses: ['ads', 'leads', 'conversions'], linkedin }).map((p) => p.granted)).toEqual([true, true, false]);
+        // Un uso que LinkedIn no devolvió en el permiso también falta, aunque no venga en missing_products.
+        expect(linkedinProducts({ uses: ['ads', 'leads'], linkedin: null }).map((p) => p.granted)).toEqual([true, false, false]);
+    });
+
     it('los clics que valen se prenden y apagan sin tocar los demás eventos', () => {
         expect(sendsCtaClicks(destination())).toBe(false);
         expect(toggleCtaClicks(['order.paid'], true)).toEqual(['order.paid', 'cta.clicked']);
@@ -128,7 +161,7 @@ describe('Conexiones: el estado de cada tarjeta en palabras', () => {
             expect(hub.cards[key]?.allows, key).toBeTruthy();
         }
         for (const g of GROUPS) expect(hub.groups[g.key]?.title, g.key).toBeTruthy();
-        const labels = ['webNone', 'webPending', 'webDisconnected', 'webNoData', 'webLagging', 'notConnected', 'disconnected', 'connected_one', 'unofficial', 'error', 'paused', 'pending', 'emailDomain', 'emailSmtp', 'emailDns', 'reconnect', 'pickAccounts', 'deliveryError', 'sending', 'sendingManual', 'calendarOn_one', 'webOk_one'];
+        const labels = ['webNone', 'webPending', 'webDisconnected', 'webNoData', 'webLagging', 'notConnected', 'disconnected', 'connected_one', 'unofficial', 'error', 'paused', 'pending', 'emailDomain', 'emailSmtp', 'emailDns', 'reconnect', 'pickAccounts', 'deliveryError', 'sending', 'sendingManual', 'calendarOn_one', 'webOk_one', 'linkedinOn', 'linkedinMissing_one', 'linkedinMissing_other'];
         for (const label of labels) expect(hub.status[label], label).toBeTruthy();
     });
 });

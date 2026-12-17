@@ -14,21 +14,24 @@ return [
     // page.viewed solo se envía si el destino lo activa.
     'events' => [
         'page.viewed' => ['meta' => 'PageView', 'google' => 'page_view', 'tiktok' => 'Pageview', 'default' => false],
-        'product.viewed' => ['meta' => 'ViewContent', 'google' => 'view_item', 'tiktok' => 'ViewContent', 'default' => true],
-        'cart.item_added' => ['meta' => 'AddToCart', 'google' => 'add_to_cart', 'tiktok' => 'AddToCart', 'default' => true],
-        'checkout.started' => ['meta' => 'InitiateCheckout', 'google' => 'begin_checkout', 'tiktok' => 'InitiateCheckout', 'default' => true],
-        'order.paid' => ['meta' => 'Purchase', 'google' => 'purchase', 'tiktok' => 'CompletePayment', 'default' => true],
-        'form.submitted' => ['meta' => 'Lead', 'google' => 'generate_lead', 'tiktok' => 'SubmitForm', 'default' => true],
-        'customer.registered' => ['meta' => 'CompleteRegistration', 'google' => 'sign_up', 'tiktok' => 'CompleteRegistration', 'default' => true],
+        // LinkedIn (0.66.0): la clave de la regla de conversión del destino (`conversion_rule_{clave}`); sin regla elegida
+        // ese evento no va a LinkedIn. El tipo de cada regla está en LinkedInConversionRules::TYPES.
+        'product.viewed' => ['meta' => 'ViewContent', 'google' => 'view_item', 'tiktok' => 'ViewContent', 'linkedin' => 'view_content', 'default' => true],
+        'cart.item_added' => ['meta' => 'AddToCart', 'google' => 'add_to_cart', 'tiktok' => 'AddToCart', 'linkedin' => 'add_to_cart', 'default' => true],
+        'checkout.started' => ['meta' => 'InitiateCheckout', 'google' => 'begin_checkout', 'tiktok' => 'InitiateCheckout', 'linkedin' => 'start_checkout', 'default' => true],
+        'order.paid' => ['meta' => 'Purchase', 'google' => 'purchase', 'tiktok' => 'CompletePayment', 'linkedin' => 'purchase', 'default' => true],
+        'form.submitted' => ['meta' => 'Lead', 'google' => 'generate_lead', 'tiktok' => 'SubmitForm', 'linkedin' => 'lead', 'default' => true],
+        'customer.registered' => ['meta' => 'CompleteRegistration', 'google' => 'sign_up', 'tiktok' => 'CompleteRegistration', 'linkedin' => 'sign_up', 'default' => true],
         // Clics que valen (rediseño v2 §11.3): tocar WhatsApp, llamar o escribir un correo en el sitio. Apagado por
         // defecto: cada espacio de trabajo lo enciende en su destino. Solo esos tipos de clic (`kinds`), no descargas ni
         // `data-igr-cta`. Meta y TikTok tienen el evento estándar `Contact`; en GA4 es un evento propio y en Google Ads
         // va a la acción de conversión `conversion_action_contact` del destino (Data Manager). [verificar] nombres.
-        'cta.clicked' => ['meta' => 'Contact', 'google' => 'contact', 'tiktok' => 'Contact', 'default' => false, 'kinds' => ['whatsapp', 'phone', 'email']],
+        'cta.clicked' => ['meta' => 'Contact', 'google' => 'contact', 'tiktok' => 'Contact', 'linkedin' => 'contact', 'default' => false, 'kinds' => ['whatsapp', 'phone', 'email']],
         // Conversión offline de un lead ganado (M18): la envía SendLeadConversion, no el
         // ConversionRouter (es un evento del hub). Meta con action_source system_generated y
         // Google Ads por Data Manager (acción «lead ganado», eventSource OTHER). [verificar] nombres.
-        'lead.won' => ['meta' => 'Purchase', 'google' => 'close_convert_lead', 'default' => true, 'offline' => true, 'meta_action_source' => 'system_generated', 'google_event_source' => 'OTHER'],
+        // En LinkedIn, a la regla `lead_won` con el li_fat_id o la respuesta del formulario de LinkedIn.
+        'lead.won' => ['meta' => 'Purchase', 'google' => 'close_convert_lead', 'linkedin' => 'lead_won', 'default' => true, 'offline' => true, 'meta_action_source' => 'system_generated', 'google_event_source' => 'OTHER'],
         // Lead calificado (0.46.0): la envía SendQualifiedLead cuando el lead entra a la etapa calificada del embudo. Solo
         // Meta (`QualifiedLead`): por el chat del anuncio de clic a WhatsApp (business_messaging), por el formulario de un
         // anuncio (integración de leads de un CRM) o por el fbclid. [verificar] nombres y requisitos con Meta.

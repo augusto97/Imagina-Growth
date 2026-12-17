@@ -47,6 +47,9 @@ Route::delete('capture/lead-ads/meta/pages/{source}', [LeadAdsController::class,
 Route::get('capture/lead-ads/sources/{source}/forms', [LeadAdsController::class, 'forms'])->middleware('throttle:30,1');
 Route::put('capture/lead-ads/sources/{source}/forms/{form}', [LeadAdsController::class, 'saveForm'])->middleware('throttle:30,1');
 Route::post('capture/lead-ads/google', [LeadAdsController::class, 'google'])->middleware(['throttle:10,1', $services]);
+Route::post('capture/lead-ads/linkedin', [LeadAdsController::class, 'enableLinkedIn'])->middleware(['throttle:20,1', $services]);
+Route::delete('capture/lead-ads/linkedin/{source}', [LeadAdsController::class, 'disableLinkedIn']);
+Route::post('capture/lead-ads/linkedin/{source}/sync', [LeadAdsController::class, 'syncLinkedIn'])->middleware('throttle:20,1');
 Route::delete('capture/lead-ads/google', [LeadAdsController::class, 'disableGoogle']);
 Route::get('capture/lead-ads/leads', [LeadAdsController::class, 'leads']);
 Route::post('capture/lead-ads/leads/{lead}/retry', [LeadAdsController::class, 'retry'])->middleware('throttle:30,1');

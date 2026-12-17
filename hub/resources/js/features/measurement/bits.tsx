@@ -20,10 +20,10 @@ export function DeliveryBadge({ status }: { status: DeliveryStatus }) {
 
 /** Iniciales de la plataforma con su color, sin depender de logos de marca. */
 export function PlatformMark({ platform }: { platform: Platform }) {
-    const tone = platform === 'meta' ? 'igr:bg-blue-600' : platform === 'google' ? 'igr:bg-emerald-600' : 'igr:bg-zinc-900 igr:dark:bg-zinc-100 igr:dark:text-zinc-900';
+    const tone = { meta: 'igr:bg-blue-600', google: 'igr:bg-emerald-600', tiktok: 'igr:bg-zinc-900 igr:dark:bg-zinc-100 igr:dark:text-zinc-900', linkedin: 'igr:bg-sky-700' }[platform];
     return (
         <span aria-hidden className={`igr:inline-flex igr:size-8 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-md igr:text-xs igr:font-semibold igr:text-white ${tone}`}>
-            {platform === 'meta' ? 'M' : platform === 'google' ? 'G' : 'T'}
+            {{ meta: 'M', google: 'G', tiktok: 'T', linkedin: 'in' }[platform]}
         </span>
     );
 }

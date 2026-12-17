@@ -1,12 +1,13 @@
-# Guía para crear las apps de Meta, Google, TikTok y Microsoft
+# Guía para crear las apps de Meta, Google, TikTok, Microsoft y LinkedIn
 
 Esta guía es para quien administra la plataforma (el dueño de Imagina Growth). Con estas apps, los clientes
 conectan WhatsApp, sus anuncios, Messenger, Instagram, Google Ads, Analytics, la agenda de Google y TikTok **con un
 clic**, sin copiar ni pegar claves. Sin ellas, cada tarjeta de **Conexiones** dice qué falta y los campos manuales
 siguen funcionando. La app de Microsoft (§7) es solo para la agenda: el calendario de Outlook y las reuniones de
-Microsoft Teams.
+Microsoft Teams. La de LinkedIn (§8) trae los leads de sus formularios, envía las conversiones a LinkedIn Ads y deja
+lista la página para los comentarios.
 
-**Todo se pega en el panel:** **Plataforma → Ajustes**, secciones **Meta**, **Google**, **TikTok** y **Microsoft** (solo quien
+**Todo se pega en el panel:** **Plataforma → Ajustes**, secciones **Meta**, **Google**, **TikTok**, **Microsoft** y **LinkedIn** (solo quien
 administra la plataforma, con la verificación en dos pasos). Lo que guardes se usa enseguida, sin tocar el servidor
 ni reiniciar nada. Cada sección muestra también las direcciones que hay que registrar en la app, listas para copiar.
 
@@ -42,6 +43,8 @@ Ten a mano:
 | Google: «URI de redireccionamiento autorizados» | `https://growth.imagina.cloud/oauth/google/callback` |
 | TikTok: «Advertiser redirect URL» | `https://growth.imagina.cloud/oauth/tiktok/callback` |
 | Microsoft: «URI de redirección» (Web) | `https://growth.imagina.cloud/oauth/microsoft/callback` |
+| LinkedIn: «Authorized redirect URLs for your app» | `https://growth.imagina.cloud/oauth/linkedin/callback` |
+| LinkedIn: webhook de los leads | `https://growth.imagina.cloud/webhooks/linkedin/leads` |
 
 > Si ya tenías Google Calendar conectado con `IGR_GOOGLE_CALENDAR_CLIENT_ID`, deja también
 > `https://growth.imagina.cloud/p/_google/calendar/callback` en ese cliente: las personas que ya lo conectaron
@@ -334,6 +337,8 @@ y con la verificación en dos pasos). Se guarda con **Guardar** en cada sección
 | Secret de TikTok (3) | TikTok | Secret |
 | Id. de aplicación (cliente) de Microsoft (7) | Microsoft | ID de la aplicación (cliente) |
 | Valor del secreto de cliente de Microsoft (7) | Microsoft | Secreto de cliente |
+| Client ID de LinkedIn (8) | LinkedIn | Client ID |
+| Primary Client Secret de LinkedIn (8) | LinkedIn | Client Secret |
 
 Los secretos se guardan cifrados y no se vuelven a mostrar: el panel solo dice si están y sus últimos 4 caracteres.
 Si una instalación anterior los tenía en el `.env` del servidor (`IGR_META_*`, `IGR_GOOGLE_*`, `IGR_TIKTOK_*`), siguen
@@ -373,6 +378,10 @@ disponible». Prueba primero con tus propias cuentas.
 | Microsoft: «AADSTS50011» o «la dirección de respuesta no coincide» | Falta `https://growth.imagina.cloud/oauth/microsoft/callback` como URI de redirección **Web** en la app (7), exacto. |
 | Microsoft: «Necesita la aprobación del administrador» | La empresa de esa persona no deja aprobar apps de editores sin verificar. Su administrador de Microsoft 365 la aprueba una vez, o verificas la app como editor (7, paso 5). |
 | Microsoft: `invalid_client` o «AADSTS7000215» | El secreto de Plataforma → Ajustes → Microsoft no es el **Valor** del secreto (no el Id.) o ya venció: crea otro (7, paso 3). |
+| LinkedIn: «The redirect_uri does not match the registered value» | Falta `https://growth.imagina.cloud/oauth/linkedin/callback` en «Authorized redirect URLs» (8, paso 3), exacto. |
+| LinkedIn: «Scope "…" is not authorized for your application» | Ese producto todavía no está aprobado (8, paso 2). La conexión se repite sola sin ese permiso y la tarjeta del cliente dice qué falta; sin Advertising API no conecta. |
+| LinkedIn: la tarjeta del cliente dice «Falta» en un producto | LinkedIn lo aprobó después de que el cliente conectó: el cliente pulsa «Volver a conectar» en la tarjeta de LinkedIn. |
+| LinkedIn: el webhook no se guarda o no llegan avisos | El Client Secret de Plataforma → Ajustes → LinkedIn no es el de la app (LinkedIn comprueba la dirección con él). Sin webhook los leads llegan igual, cada 10 minutos. |
 | La persona dice «Sin Teams» en la agenda | Su cuenta de Microsoft no crea reuniones de Teams (cuenta personal o sin licencia de Teams). La cita va a su calendario igual, sin enlace. |
 
 ---
@@ -401,3 +410,51 @@ Fuentes: [registrar una app](https://learn.microsoft.com/entra/identity-platform
 
 **[verificar con la app real]** Los nombres de los menús de Entra cambian seguido y el comportamiento de Teams con
 cuentas personales se confirma con una cuenta real.
+
+---
+
+## 8. LinkedIn (leads de formularios, conversiones y comentarios de la página)
+
+Necesitas una **página de empresa** de LinkedIn de tu agencia y ser administrador de ella.
+
+1. **Crear la app.** Entra a [linkedin.com/developers/apps](https://www.linkedin.com/developers/apps) → **Create app**.
+   - **App name:** «Imagina Growth» (lo ve el cliente al conectar).
+   - **LinkedIn Page:** tu página de empresa.
+   - Logo, privacidad y **Create app**.
+   - En **Settings → Verify**, manda el enlace a un administrador de la página para que la verifique.
+2. **Pedir los productos.** Pestaña **Products** → **Request access** en cada uno:
+
+   | Producto | Para qué | Permisos que da |
+   |---|---|---|
+   | **Advertising API** | Listar las cuentas publicitarias y las páginas (sin este no conecta) | `r_ads`, `r_organization_admin` |
+   | **Lead Sync API** | Leads de los formularios | `r_marketing_leadgen_automation` |
+   | **Conversions API** | Conversiones a LinkedIn Ads | `rw_conversions` |
+   | **Community Management API** | Comentarios de la página (los usará el módulo de comentarios) | `r_organization_social_feed`, `w_organization_social_feed` |
+
+   No hay casillas de permisos que marcar: cada producto aprobado concede los suyos y la plataforma los pide al
+   conectar. **[verificar]** LinkedIn puede exigir que Community Management API se pida en una app sin otros productos.
+3. **Dirección de vuelta.** Pestaña **Auth** → **OAuth 2.0 settings** → **Authorized redirect URLs for your app** →
+   lápiz → **Add redirect URL** → pega `https://growth.imagina.cloud/oauth/linkedin/callback` → **Update**.
+4. **Client ID y secreto.** Pestaña **Auth** → **Application credentials**: copia **Client ID** y **Primary Client
+   Secret** a **Plataforma → Ajustes → LinkedIn** → **Guardar**.
+5. **Webhook de los leads** (cuando aprueben Lead Sync API). Pestaña **Webhooks** **[verificar el nombre]** → agrega
+   `https://growth.imagina.cloud/webhooks/linkedin/leads` → guarda.
+   - No pide otro permiso: usa el de Lead Sync API (`r_marketing_leadgen_automation`).
+   - LinkedIn comprueba la dirección con el Client Secret del paso 4 (por eso va después).
+   - Cada cuenta publicitaria se suscribe sola cuando el cliente pulsa «Recibir sus leads».
+   - Sin webhook los leads llegan igual: se revisan cada 10 minutos.
+
+**Mientras LinkedIn aprueba:**
+- Con solo **Advertising API** el cliente ya conecta y elige su cuenta y su página.
+- Cada producto sin aprobar sale como «Falta» en la tarjeta de LinkedIn del cliente; lo demás funciona.
+- Cuando LinkedIn lo apruebe, el cliente pulsa **Volver a conectar**.
+- LinkedIn no publica un plazo de aprobación **[verificar]**.
+
+La plataforma usa OAuth 2.0 de tres pasos (`/oauth/v2/authorization` y `/oauth/v2/accessToken`). El acceso dura 60
+días y se renueva solo con el refresh token, que dura un año: una vez al año el cliente vuelve a conectar (se le
+avisa antes). La versión de la API (`LinkedIn-Version`) está fijada en `LinkedInApi::VERSION`.
+Fuentes: [OAuth de tres pasos](https://learn.microsoft.com/linkedin/shared/authentication/authorization-code-flow),
+[pedir acceso a los productos](https://learn.microsoft.com/linkedin/marketing/increasing-access),
+[Lead Sync](https://learn.microsoft.com/linkedin/marketing/lead-sync/leadsync),
+[Conversions API](https://learn.microsoft.com/linkedin/marketing/integrations/ads-reporting/conversions-api),
+[validación del webhook](https://learn.microsoft.com/linkedin/shared/api-guide/webhook-validation).

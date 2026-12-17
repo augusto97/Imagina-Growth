@@ -5,7 +5,7 @@ import { api } from '@/lib/api';
 
 /* Tipos y consultas de Medición (M06). Rutas en hub/routes/api/measurement.php. */
 
-export type Platform = 'meta' | 'google' | 'tiktok';
+export type Platform = 'meta' | 'google' | 'tiktok' | 'linkedin';
 export type DestinationMode = 'server_only' | 'with_pixel' | 'full';
 export type DeliveryStatus = 'delivered' | 'retrying' | 'failed' | 'skipped';
 
@@ -25,14 +25,35 @@ export interface Destination {
     spend_import: boolean;
     /** Conexión con un clic que da los tokens (Conexiones), o null si los datos se pegaron a mano. */
     connection: { id: string; provider: string; status: string; account_name: string | null } | null;
+    /** LinkedIn (0.66.0): la regla de conversión elegida para cada evento (null si falta). */
+    linkedin?: { slots: LinkedInSlot[] } | null;
     created_at: string | null;
+}
+
+/** Un evento de LinkedIn: su tipo, los eventos de Imagina Growth que lo envían y el ID de la regla elegida. */
+export interface LinkedInSlot {
+    key: string;
+    type: string;
+    label: string;
+    events: string[];
+    rule: string | null;
+}
+
+/** Una regla de conversión de la Conversions API en la cuenta publicitaria de LinkedIn. */
+export interface LinkedInRule {
+    id: string;
+    urn: string;
+    name: string;
+    type: string;
+    enabled: boolean;
 }
 
 export interface CatalogEvent {
     event: string;
     meta: string;
     google: string;
-    tiktok: string;
+    tiktok?: string;
+    linkedin?: string;
     default: boolean;
 }
 
@@ -262,4 +283,25 @@ export const CREDENTIAL_FIELDS: Record<Platform, { key: string; secret: boolean;
         { key: 'advertiser_id', secret: false, group: 'spend' },
         { key: 'ads_access_token', secret: true, group: 'spend' },
     ],
+    // LinkedIn solo con la conexión: la cuenta sale de Conexiones y las reglas se eligen en la tarjeta del destino.
+    linkedin: [],
 };
+
+/** Las reglas de conversión de LinkedIn del destino (GET) y crear la de un evento (POST, queda elegida). */
+export function useLinkedInRules(ws: string, destination: string, enabled: boolean) {
+    return useQuery({
+        queryKey: [...measurementKeys.destinations(ws), destination, 'linkedin-rules'] as const,
+        queryFn: ({ signal }) => api.get<{ data: LinkedInRule[]; slots: LinkedInSlot[] }>(`${m(ws)}/destinations/${encodeURIComponent(destination)}/linkedin-rules`, signal),
+        enabled,
+        retry: false,
+        staleTime: 60_000,
+    });
+}
+
+export function useCreateLinkedInRule(ws: string, destination: string) {
+    const qc = useQueryClient();
+    return useMutation({
+        mutationFn: (slot: string) => api.post<{ rule: LinkedInRule; destination: Destination }>(`${m(ws)}/destinations/${encodeURIComponent(destination)}/linkedin-rules`, { slot }),
+        onSuccess: () => qc.invalidateQueries({ queryKey: measurementKeys.destinations(ws) }),
+    });
+}

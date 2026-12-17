@@ -8,8 +8,9 @@ use Carbon\CarbonImmutable;
 use Throwable;
 
 /**
- * Un lead de un formulario de anuncios, con la misma forma para Meta y Google: las respuestas por clave (el nombre del
- * campo en Meta, el `column_id` en minúsculas en Google), las casillas de Meta (`custom_disclaimer_responses`), el
+ * Un lead de un formulario de anuncios, con la misma forma para Meta, Google y LinkedIn: las respuestas por clave (el
+ * nombre del campo en Meta, el `column_id` en minúsculas en Google, el campo estándar de LinkedIn en minúsculas o el
+ * nombre de la pregunta propia), las casillas de Meta (`custom_disclaimer_responses`) y de LinkedIn (`consent_{id}`), el
  * formulario, la campaña, el conjunto o grupo, el anuncio y el gclid. Los datos sensibles que un formulario pueda pedir
  * (documento de identidad, fecha de nacimiento, género…) se descartan al leerlo: la plataforma no los guarda
  * (CLAUDE.md §3.9).
@@ -17,6 +18,19 @@ use Throwable;
 final class AdLeadData
 {
     /** Preguntas que no se guardan (minimización: sin documentos de identidad ni datos sensibles). */
+    /**
+     * Preguntas estándar de LinkedIn (`predefinedField`) → la clave de la plataforma, igual que las de Meta. `GENDER` no
+     * está: es sensible y no se guarda. https://learn.microsoft.com/linkedin/marketing/lead-sync/leadsync
+     */
+    public const LINKEDIN_FIELDS = [
+        'FIRST_NAME' => 'first_name', 'LAST_NAME' => 'last_name', 'EMAIL' => 'email', 'WORK_EMAIL' => 'work_email',
+        'PHONE_NUMBER' => 'phone_number', 'WORK_PHONE_NUMBER' => 'work_phone_number', 'COMPANY_NAME' => 'company_name',
+        'JOB_TITLE' => 'job_title', 'JOB_FUNCTION' => 'job_function', 'SENIORITY' => 'seniority', 'COMPANY_SIZE' => 'company_size',
+        'INDUSTRY' => 'industry', 'COUNTRY' => 'country', 'STATE' => 'state', 'CITY' => 'city', 'ZIP_CODE' => 'zip_code',
+        'LINKEDIN_PROFILE_LINK' => 'linkedin_profile', 'DEGREE' => 'degree', 'FIELD_OF_STUDY' => 'field_of_study', 'SCHOOL' => 'school',
+        'START_DATE' => 'start_date', 'GRADUATION_DATE' => 'graduation_date',
+    ];
+
     private const SENSITIVE = '/(c[eé]dula|\bnit\b|\bdni\b|\bcpf\b|\brfc\b|curp|\bssn\b|national_id|passport|pasaporte|date_of_birth|\bdob\b|birth|nacimiento|gender|g[eé]nero|marital|military|religion|religi[oó]n)/iu';
 
     /**
@@ -41,6 +55,7 @@ final class AdLeadData
         public readonly ?string $network = null,       // Meta: fb | ig (o el que mande)
         public readonly bool $organic = false,
         public readonly ?CarbonImmutable $createdAt = null,
+        public readonly ?string $leadUrn = null,       // LinkedIn: urn:li:leadGenFormResponse:… (para la conversión)
     ) {}
 
     /**
@@ -122,6 +137,69 @@ final class AdLeadData
         );
     }
 
+    /**
+     * Una respuesta de la Lead Sync API de LinkedIn (`leadFormResponses`) con su formulario ya leído
+     * (LinkedInLeads::normalizeForm): cada respuesta se busca por el ID de la pregunta; las de opción múltiple llevan el
+     * texto de las opciones elegidas.
+     *
+     * @param  array<string, mixed>  $response
+     * @param  array<string, mixed>  $form
+     */
+    public static function fromLinkedIn(array $response, array $form): self
+    {
+        $byId = [];
+        foreach ((array) ($form['questions'] ?? []) as $q) {
+            if (is_array($q) && is_scalar($q['question_id'] ?? null)) {
+                $byId[(string) $q['question_id']] = $q;
+            }
+        }
+        $answers = [];
+        $labels = [];
+        foreach ((array) ($response['formResponse']['answers'] ?? []) as $answer) {
+            if (! is_array($answer) || ! is_scalar($answer['questionId'] ?? null)) {
+                continue;
+            }
+            $q = $byId[(string) $answer['questionId']] ?? ['key' => 'q_'.$answer['questionId'], 'label' => null, 'options' => []];
+            $details = (array) ($answer['answerDetails'] ?? $answer['accepted'] ?? []);
+            $value = $details['textQuestionAnswer']['answer'] ?? null;
+            if (! is_string($value) && is_array($details['multipleChoiceAnswer']['options'] ?? null)) {
+                $options = (array) ($q['options'] ?? []);
+                $value = implode(', ', array_map(fn ($o) => (string) ($options[(string) $o] ?? $o), array_filter($details['multipleChoiceAnswer']['options'], 'is_scalar')));
+            }
+            $key = self::key((string) $q['key']);
+            $label = is_string($q['label'] ?? null) ? mb_substr($q['label'], 0, 200) : $key;
+            $value = is_scalar($value) ? trim((string) $value) : '';
+            if ($key === '' || $value === '' || self::sensitive($key.' '.$label)) {
+                continue;
+            }
+            $answers[$key] = mb_substr($value, 0, 1000);
+            $labels[$key] = $label;
+        }
+        $checkboxes = [];
+        foreach ((array) ($response['formResponse']['consentResponses'] ?? []) as $consent) {
+            if (is_array($consent) && is_scalar($consent['consentId'] ?? null)) {
+                $checkboxes['consent_'.$consent['consentId']] = in_array($consent['accepted'] ?? null, [true, 1, '1', 'true'], true);
+            }
+        }
+        $id = is_scalar($response['id'] ?? null) ? (string) $response['id'] : null;
+        $campaign = $response['leadMetadata']['sponsoredLeadMetadata']['campaign'] ?? null;
+        $at = $response['submittedAt'] ?? null;
+
+        return new self(
+            platform: 'linkedin',
+            answers: $answers,
+            labels: $labels,
+            checkboxes: $checkboxes,
+            formId: self::str($form['id'] ?? null) ?? (is_string($response['versionedLeadGenFormUrn'] ?? null) && preg_match('/leadGenForm:(\d+)/', $response['versionedLeadGenFormUrn'], $m) === 1 ? $m[1] : null),
+            formName: self::str($form['name'] ?? null),
+            campaignId: is_string($campaign) && preg_match('/(\d+)$/', $campaign, $c) === 1 ? $c[1] : null,
+            campaignName: self::str($response['leadMetadataInfo']['sponsoredLeadMetadataInfo']['campaign']['name'] ?? null),
+            adId: is_string($response['associatedEntity']['associatedCreative'] ?? null) && preg_match('/(\d+)$/', $response['associatedEntity']['associatedCreative'], $a) === 1 ? $a[1] : null,
+            createdAt: is_numeric($at) ? CarbonImmutable::createFromTimestampMs((int) $at) : null,
+            leadUrn: $id !== null ? 'urn:li:leadGenFormResponse:'.mb_substr($id, 0, 100) : null,
+        );
+    }
+
     public function email(): ?string
     {
         foreach (['email', 'work_email'] as $key) {
@@ -197,6 +275,7 @@ final class AdLeadData
             'network' => $this->network,
             'organic' => $this->organic ?: null,
             'gclid' => $this->gclid,
+            'lead_urn' => $this->leadUrn,
             'created_time' => $this->createdAt?->toIso8601String(),
         ], fn ($v) => $v !== null);
     }

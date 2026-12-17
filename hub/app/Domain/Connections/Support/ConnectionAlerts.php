@@ -54,10 +54,11 @@ class ConnectionAlerts
         if (in_array($c->status, [OAuthConnection::EXPIRED, OAuthConnection::ERROR], true)) {
             return self::EXPIRED;
         }
-        if ($c->status !== OAuthConnection::ACTIVE || ! self::expires($c) || $c->expires_at === null) {
+        $deadline = self::deadline($c);
+        if ($c->status !== OAuthConnection::ACTIVE || ! self::expires($c) || $deadline === null) {
             return null;
         }
-        $left = $c->expires_at->getTimestamp() - ($now ?? CarbonImmutable::now())->getTimestamp();
+        $left = $deadline->getTimestamp() - ($now ?? CarbonImmutable::now())->getTimestamp();
 
         return match (true) {
             $left <= 0 => self::EXPIRED,
@@ -67,10 +68,32 @@ class ConnectionAlerts
         };
     }
 
-    /** ¿El acceso vence de verdad? Google se renueva solo con el refresh token. */
+    /**
+     * ¿El acceso vence de verdad? Google se renueva solo con el refresh token. LinkedIn también, pero su refresh token
+     * vence al año de autorizar (0.66.0): ese día hay que volver a conectar.
+     */
     public static function expires(OAuthConnection $c): bool
     {
+        if ($c->provider === ConnectionProvider::LinkedIn && $c->secret('refresh_token') !== null) {
+            return self::deadline($c) !== null;
+        }
+
         return $c->expires_at !== null && $c->provider !== ConnectionProvider::Google && $c->secret('refresh_token') === null;
+    }
+
+    /** Hasta cuándo sirve el acceso sin volver a conectar: el refresh token de LinkedIn, o `expires_at`. */
+    public static function deadline(OAuthConnection $c): ?CarbonImmutable
+    {
+        if ($c->provider === ConnectionProvider::LinkedIn && $c->secret('refresh_token') !== null) {
+            $at = $c->asset('linkedin')['refresh_expires_at'] ?? null;
+            try {
+                return is_string($at) && $at !== '' ? CarbonImmutable::parse($at) : null;
+            } catch (Throwable) {
+                return null;
+            }
+        }
+
+        return $c->expires_at !== null ? CarbonImmutable::instance($c->expires_at) : null;
     }
 
     /** Revisa una conexión y avisa si cambió de estado. Devuelve el estado avisado ahora, o null. */
@@ -86,7 +109,7 @@ class ConnectionAlerts
         }
         $workspace = Workspace::query()->find($connection->workspace_id);
         if ($workspace !== null) {
-            $this->send($workspace, $state, $connection->provider->label(), $connection->account_name, $connection->expires_at !== null ? CarbonImmutable::instance($connection->expires_at) : null,
+            $this->send($workspace, $state, $connection->provider->label(), $connection->account_name, self::deadline($connection),
                 $state === self::EXPIRED ? $connection->last_error : null, str_starts_with($connection->subject, 'staff:') ? 'agenda' : 'conexiones', $connection->publicId());
         }
 
@@ -151,7 +174,7 @@ class ConnectionAlerts
                 },
                 'state' => $state,
                 'name' => $c->account_name,
-                'expires_at' => $c->expires_at?->toIso8601String(),
+                'expires_at' => self::deadline($c)?->toIso8601String(),
                 'message' => $state === self::EXPIRED ? $c->last_error : null,
             ];
         }

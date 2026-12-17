@@ -12,7 +12,9 @@ use Illuminate\Database\Eloquent\Model;
 /**
  * De dónde llegan los leads de anuncios (modulos.md M18 «Leads de anuncios»): una página de Facebook suscrita a
  * `leadgen` (Meta Lead Ads, con el token de la página) o el webhook de los formularios de clientes potenciales de
- * Google Ads (uno por espacio de trabajo, con el token de su URL y la clave que manda Google). `secret` va cifrado y
+ * Google Ads (uno por espacio de trabajo, con el token de su URL y la clave que manda Google) o una cuenta publicitaria de
+ * LinkedIn (0.66.0: `external_id` es el ID de la cuenta; usa la conexión de LinkedIn; `settings` guarda además el cursor
+ * de la revisión `cursor_ms`, `last_sync_at`, `sync_error` y la suscripción al webhook `webhook`). `secret` va cifrado y
  * nunca sale en la API. `settings.forms` dice, por formulario, qué casilla o pregunta es el consentimiento de cada
  * canal (sin eso el lead entra sin consentimiento de marketing) y cuál es el servicio.
  *
@@ -41,6 +43,8 @@ class LeadAdSource extends Model
     public const META = 'meta';
 
     public const GOOGLE = 'google';
+
+    public const LINKEDIN = 'linkedin';
 
     protected $guarded = [];
 

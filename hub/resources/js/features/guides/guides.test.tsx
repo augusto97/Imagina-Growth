@@ -14,6 +14,7 @@ import {
     type GuideValueKey,
     guideProgress,
     guideStartsOpen,
+    linkedinGuideSection,
     problemList,
     stepStatus,
     stepValues,
@@ -40,7 +41,7 @@ function section(key: string, configured: string[], info: SettingsSection['info'
 describe('guías de Plataforma → Ajustes', () => {
     it('cubre justo las secciones con credenciales de un tercero (las mismas que exige la prueba del hub)', () => {
         expect([...GUIDE_SECTIONS].sort()).toEqual(Object.keys(guidesJson.guides.platform).sort());
-        expect([...GUIDE_SECTIONS].sort()).toEqual(['ai', 'google', 'mail', 'meta', 'microsoft', 'monitor', 'ses', 'tiktok']);
+        expect([...GUIDE_SECTIONS].sort()).toEqual(['ai', 'google', 'linkedin', 'mail', 'meta', 'microsoft', 'monitor', 'ses', 'tiktok']);
     });
 
     it.each(GUIDE_SECTIONS)('la guía de %s tiene todos sus textos', (key) => {
@@ -190,5 +191,30 @@ describe('guías de Conexiones', () => {
     it('la tarjeta sin guía no muestra nada', () => {
         const { container } = render(<ConnectionGuide card="capture" />);
         expect(container).toBeEmptyDOMElement();
+    });
+});
+
+describe('guía de LinkedIn en la tarjeta de Conexiones (0.66.0)', () => {
+    const info = { configured: false, missing: ['linkedin.client_secret'], redirect_uri: 'https://growth.test/conexiones/linkedin/volver', guide: { webhook_url: 'https://growth.test/webhooks/linkedin/leads', products: ['Advertising API', 'Lead Sync API'] } };
+
+    it('arma la sección con la URL de redirección, la del webhook, los productos y qué clave falta', () => {
+        const section = linkedinGuideSection(info);
+        expect(section.key).toBe('linkedin');
+        expect(section.fields.map((f) => [f.key, f.configured])).toEqual([
+            ['client_id', true],
+            ['client_secret', false],
+        ]);
+        expect(section.info.guide).toEqual({ callback_url: info.redirect_uri, webhook_url: info.guide.webhook_url, products: info.guide.products });
+        expect(guideProgress(PLATFORM_GUIDES.linkedin, section).complete).toBe(false);
+    });
+
+    it('sin la URL del hub no inventa valores', () => {
+        expect(linkedinGuideSection({ ...info, redirect_uri: null, guide: null }).info.guide).toEqual({});
+    });
+
+    it('pinta los pasos con la URL que se pega en LinkedIn', () => {
+        render(<SettingsGuide section={linkedinGuideSection(info)} />);
+        expect(screen.getAllByText(info.redirect_uri).length).toBeGreaterThan(0);
+        expect(screen.getAllByText(info.guide.webhook_url).length).toBeGreaterThan(0);
     });
 });

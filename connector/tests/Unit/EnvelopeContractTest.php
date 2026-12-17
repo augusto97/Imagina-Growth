@@ -146,7 +146,8 @@ final class EnvelopeContractTest extends TestCase {
 	public function test_el_contrato_v9_del_hub_sigue_aceptando_la_version_del_plugin(): void {
 		// La v9 (0.30.0) suma cuatro eventos del navegador que envía el tracker (`recommendation.viewed`,
 		// `recommendation.clicked`, `banner.viewed` y `banner.clicked`). El plugin no los envía desde el servidor: sigue en
-		// la 6 y su sobre sigue siendo válido. El tracker compilado que lleva el plugin sale con la 9.
+		// la 6 y su sobre sigue siendo válido. El tracker compilado que lleva el plugin salió con la 9 y, desde el 0.1.22, sale
+		// con la 16 (`li_fat_id`).
 		$dir      = dirname( __DIR__, 3 ) . '/hub/resources/schemas/events';
 		$schema   = json_decode( (string) file_get_contents( $dir . '/_envelope.json' ), true ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- archivo local del contrato.
 		$versions = $schema['properties']['schema_version']['enum'];
@@ -156,7 +157,7 @@ final class EnvelopeContractTest extends TestCase {
 			$this->assertFileExists( $dir . '/' . $event . '.json' );
 		}
 		$tracker = (string) file_get_contents( dirname( __DIR__, 2 ) . '/assets/tracker.min.js' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- archivo local compilado.
-		$this->assertStringContainsString( 'schema_version:9', $tracker );
+		$this->assertStringContainsString( 'schema_version:' . EventFactory::SCHEMA_VERSION, $tracker );
 		$factory = new EventFactory( self::SITE, 'woocommerce', '0.1.0' );
 		$this->assertSame( array(), Schema::errors( $factory->make( 'custom.igr_test', array() ) ) );
 	}
@@ -292,7 +293,7 @@ final class EnvelopeContractTest extends TestCase {
 		$dir      = dirname( __DIR__, 3 ) . '/hub/resources/schemas/events';
 		$schema   = json_decode( (string) file_get_contents( $dir . '/_envelope.json' ), true ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- archivo local del contrato.
 		$versions = $schema['properties']['schema_version']['enum'];
-		$this->assertSame( 15, EventFactory::SCHEMA_VERSION );
+		$this->assertGreaterThanOrEqual( 15, EventFactory::SCHEMA_VERSION );
 		$this->assertContains( 15, $versions, 'el contrato del hub acepta la 15' );
 		$props = json_decode( (string) file_get_contents( $dir . '/catalog.product_upserted.json' ), true ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- archivo local del contrato.
 		$this->assertArrayHasKey( 'gtin', $props['properties'] );
@@ -313,7 +314,7 @@ final class EnvelopeContractTest extends TestCase {
 			'hash'         => '9f2c1a7b3d4e5f609f2c1a7b3d4e5f60',
 		);
 		$event   = $factory->make( 'catalog.product_upserted', $product, array( 'key' => 'product:88:9f2c1a7b' ) );
-		$this->assertSame( 15, $event['schema_version'] );
+		$this->assertSame( EventFactory::SCHEMA_VERSION, $event['schema_version'] );
 		$this->assertSame( array(), Schema::errors( $event ) );
 
 		// null y sin la clave también valen (un producto sin GTIN o un plugin anterior).
@@ -341,6 +342,64 @@ final class EnvelopeContractTest extends TestCase {
 			$ok['properties']['gtin'] = $gtin;
 			$this->assertSame( array(), Schema::errors( $ok ), $raw );
 		}
+	}
+
+	public function test_el_contrato_v16_trae_el_clic_de_linkedin(): void {
+		// La v16 (hub 0.66.0, plugin 0.1.22) suma `li_fat_id` (el clic de un anuncio de LinkedIn) a `context.click_ids`,
+		// para las conversiones a LinkedIn Ads. El plugin pasa a la 16 en todos sus eventos y lo copia del toque que guardó
+		// el tracker en `_igr_src`; un sobre v15 sin `li_fat_id` sigue valiendo.
+		$dir      = dirname( __DIR__, 3 ) . '/hub/resources/schemas/events';
+		$schema   = json_decode( (string) file_get_contents( $dir . '/_envelope.json' ), true ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- archivo local del contrato.
+		$versions = $schema['properties']['schema_version']['enum'];
+		$this->assertSame( 16, EventFactory::SCHEMA_VERSION );
+		$this->assertContains( 16, $versions, 'el contrato del hub acepta la 16' );
+		$defs = json_decode( (string) file_get_contents( $dir . '/_defs.json' ), true ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- archivo local del contrato.
+		$this->assertArrayHasKey( 'li_fat_id', $defs['$defs']['click_ids']['properties'] );
+
+		// Solo el clic y la hora (las UTM y las URL pasan por funciones de WordPress; las prueba tests/Wp).
+		$touch = array(
+			'click_ids' => array( 'li_fat_id' => '8c9e1a7f-2b4d-4e3a-9f10-1234567890ab' ),
+			'at'        => 1763420700000,
+		);
+		$src   = \ImaginaGrowth\Connector\Tracking\RequestContext::source(
+			\ImaginaGrowth\Connector\Support\Json::encode(
+				array(
+					'f' => $touch,
+					'l' => $touch,
+				)
+			)
+		);
+		$this->assertSame( array( 'li_fat_id' => '8c9e1a7f-2b4d-4e3a-9f10-1234567890ab' ), $src['last']['click_ids'] ?? null );
+
+		$factory = new EventFactory( self::SITE, 'woocommerce', '0.1.22' );
+		$event   = $factory->make(
+			'form.submitted',
+			array(
+				'form_id'     => 'cf7:12',
+				'form_plugin' => 'cf7',
+				'fields'      => array( 'email' => 'ana@ejemplo.com' ),
+			),
+			array(
+				'context' => array(
+					'click_ids'  => $src['last']['click_ids'],
+					'last_touch' => $src['last'],
+				),
+			)
+		);
+		$this->assertSame( 16, $event['schema_version'] );
+		$this->assertSame( array(), Schema::errors( $event ) );
+
+		// Un valor con caracteres raros no se copia; una clave que no está en el contrato no vale.
+		$bad = \ImaginaGrowth\Connector\Tracking\RequestContext::source( \ImaginaGrowth\Connector\Support\Json::encode( array( 'l' => array( 'click_ids' => array( 'li_fat_id' => 'x y<script>' ) ) ) ) );
+		$this->assertArrayNotHasKey( 'click_ids', $bad['last'] ?? array() );
+		$unknown                                   = $event;
+		$unknown['context']['click_ids']['li_xyz'] = 'abc';
+		$this->assertNotSame( array(), Schema::errors( $unknown ) );
+
+		$old                   = $event;
+		$old['schema_version'] = 15;
+		$old['context']        = array( 'currency' => 'COP' );
+		$this->assertSame( array(), Schema::errors( $old ) );
 	}
 
 	public function test_el_validador_detecta_un_objeto_vacio_mal_codificado(): void {

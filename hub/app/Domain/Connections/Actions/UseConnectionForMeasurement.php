@@ -5,12 +5,15 @@ declare(strict_types=1);
 namespace App\Domain\Connections\Actions;
 
 use App\Domain\Connections\Assets\GoogleAssets;
+use App\Domain\Connections\Assets\LinkedInAssets;
 use App\Domain\Connections\Assets\TikTokAssets;
 use App\Domain\Connections\Enums\ConnectionProvider;
+use App\Domain\Connections\LinkedIn\LinkedInApi;
 use App\Domain\Connections\Models\OAuthConnection;
 use App\Domain\Connections\Providers\MetaProvider;
 use App\Domain\Connections\Support\ConnectionError;
 use App\Domain\Connections\Support\ConnectionTokens;
+use App\Domain\Measurement\Conversions\LinkedInConversionRules;
 use App\Domain\Measurement\Enums\DestinationMode;
 use App\Domain\Measurement\Enums\Platform;
 use App\Domain\Measurement\Models\AdDestination;
@@ -44,6 +47,7 @@ final class UseConnectionForMeasurement
             ConnectionProvider::Meta => Platform::Meta,
             ConnectionProvider::Google => Platform::Google,
             ConnectionProvider::TikTok => Platform::TikTok,
+            ConnectionProvider::LinkedIn => Platform::LinkedIn,
             ConnectionProvider::MetaWhatsApp => throw new ConnectionError(__('Esta conexión es de WhatsApp.'), 'asset'),
             ConnectionProvider::Microsoft => throw new ConnectionError(__('Esta conexión es del calendario de Microsoft.'), 'asset'),
         };
@@ -54,6 +58,7 @@ final class UseConnectionForMeasurement
             Platform::Meta => $this->meta($connection, $input),
             Platform::Google => $this->google($connection, $input, $acknowledge),
             Platform::TikTok => $this->tiktok($connection, $input),
+            Platform::LinkedIn => $this->linkedin($connection, $input),
         };
 
         $destination = AdDestination::query()->where('platform', $platform->value)
@@ -149,6 +154,28 @@ final class UseConnectionForMeasurement
         $this->tiktok->assertAdvertiser($connection, $advertiser);
 
         return ['advertiser_id' => $advertiser, 'pixel_code' => $pixel];
+    }
+
+    /**
+     * LinkedIn (0.66.0): la cuenta publicitaria (de las autorizadas; si no llega, la elegida en la conexión) y la regla de
+     * conversión de cada evento que se haya elegido.
+     *
+     * @param  array<string, string|null>  $input
+     * @return array<string, string|null>
+     */
+    private function linkedin(OAuthConnection $connection, array $input): array
+    {
+        $account = self::digits($input['ad_account_id'] ?? null) ?? LinkedInApi::idOf(LinkedInAssets::adAccount($connection));
+        $allowed = array_map(fn ($a) => is_array($a) ? (string) ($a['id'] ?? '') : '', (array) ($connection->asset('linkedin')['ad_accounts'] ?? []));
+        if ($account === null || ! in_array($account, $allowed, true)) {
+            throw new ConnectionError(__('Elige una de las cuentas publicitarias que autorizaste en LinkedIn.'), 'asset');
+        }
+        $out = ['ad_account_id' => $account];
+        foreach (array_keys(LinkedInConversionRules::TYPES) as $slot) {
+            $out['conversion_rule_'.$slot] = self::digits($input['conversion_rule_'.$slot] ?? null);
+        }
+
+        return $out;
     }
 
     private static function digits(?string $value): ?string

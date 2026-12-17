@@ -13,6 +13,8 @@ export const KNOWN_DETAILS = [
     'admin_policy_enforced',
     'org_internal',
     'no_refresh_token',
+    // LinkedIn (0.66.0): la app no tiene el producto de un permiso que no se pudo quitar (la cuenta publicitaria).
+    'unauthorized_scope_error',
 ] as const;
 
 /** Lo mismo que valida el hub: solo minúsculas y guion bajo, así un parámetro de la URL no inyecta texto. */

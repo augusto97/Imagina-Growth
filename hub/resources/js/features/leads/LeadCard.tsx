@@ -1,4 +1,5 @@
 import {
+    BriefcaseBusiness,
     Calculator,
     CalendarCheck,
     CalendarClock,
@@ -43,6 +44,7 @@ export const ORIGIN_ICONS: Record<Origin, LucideIcon> = {
     landing: PanelTop,
     meta_lead_ads: Megaphone,
     google_lead_form: Search,
+    linkedin_lead_form: BriefcaseBusiness,
 };
 
 /**

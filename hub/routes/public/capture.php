@@ -3,6 +3,7 @@
 use App\Domain\Capture\Http\Public\LandingPageController;
 use App\Domain\Capture\Http\Public\WhatsAppLinkController;
 use App\Domain\Capture\Http\Webhooks\GoogleLeadFormController;
+use App\Domain\Capture\Http\Webhooks\LinkedInLeadController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -22,3 +23,7 @@ Route::get('p/{slug}/i/{name}', [LandingPageController::class, 'image'])->where(
 
 // Formularios de clientes potenciales de Google Ads: el token de la URL dice el espacio de trabajo; la clave va en el cuerpo.
 Route::post('webhooks/google/lead-forms/{token}', GoogleLeadFormController::class)->where('token', 'glf_[A-Za-z0-9]{32}');
+
+// Lead Sync de LinkedIn (0.66.0): la validación (GET con challengeCode) y los avisos firmados con el Client Secret de la app.
+Route::get('webhooks/linkedin/leads', [LinkedInLeadController::class, 'challenge'])->middleware('throttle:60,1');
+Route::post('webhooks/linkedin/leads', LinkedInLeadController::class);

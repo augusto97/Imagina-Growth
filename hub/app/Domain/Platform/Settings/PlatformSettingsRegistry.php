@@ -23,7 +23,7 @@ use Closure;
 final class PlatformSettingsRegistry
 {
     /** Orden de las secciones en el panel. */
-    public const SECTIONS = ['mail', 'ses', 'meta', 'google', 'tiktok', 'microsoft', 'ai', 'security', 'push', 'billing', 'legal', 'monitor', 'retention', 'fx'];
+    public const SECTIONS = ['mail', 'ses', 'meta', 'google', 'tiktok', 'linkedin', 'microsoft', 'ai', 'security', 'push', 'billing', 'legal', 'monitor', 'retention', 'fx'];
 
     private const HOST = '/^(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9-]{0,62}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,62}[A-Za-z0-9])?)*$/';
 
@@ -128,6 +128,9 @@ final class PlatformSettingsRegistry
             new SettingDefinition('tiktok.app_secret', 'secret', ['igr-connections.tiktok.app_secret'], 'IGR_TIKTOK_APP_SECRET', ['max:255']),
 
             // ── Microsoft (0.60.0): el calendario de Outlook y Microsoft 365 de la agenda, con las reuniones de Teams ──
+            // LinkedIn (0.66.0): la app de LinkedIn Developers (Auth → Client ID y Primary Client Secret).
+            new SettingDefinition('linkedin.client_id', 'text', ['igr-connections.linkedin.client_id'], 'IGR_LINKEDIN_CLIENT_ID', ['max:64', 'regex:/^[A-Za-z0-9]{6,64}$/']),
+            new SettingDefinition('linkedin.client_secret', 'secret', ['igr-connections.linkedin.client_secret'], 'IGR_LINKEDIN_CLIENT_SECRET', ['max:255']),
             new SettingDefinition('microsoft.client_id', 'text', ['igr-connections.microsoft.client_id'], 'IGR_MICROSOFT_CLIENT_ID', ['max:64', 'regex:/^[0-9a-fA-F-]{36}$/']),
             new SettingDefinition('microsoft.client_secret', 'secret', ['igr-connections.microsoft.client_secret'], 'IGR_MICROSOFT_CLIENT_SECRET', ['max:255']),
 

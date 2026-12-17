@@ -58,7 +58,9 @@
             "anthropicWorkspaces": "Espacios de trabajo y límites de gasto",
             "anthropicBilling": "Facturación de la consola de Claude",
             "betterStack": "Better Stack Uptime",
-            "betterStackDocs": "Cómo funcionan los heartbeats"
+            "betterStackDocs": "Cómo funcionan los heartbeats",
+            "linkedinApps": "LinkedIn Developers",
+            "linkedinProducts": "Cómo pedir acceso a los productos"
         },
         "values": {
             "site_url": "URL del sitio (página principal)",
@@ -79,7 +81,8 @@
             "privacy_url": "URL de la política de privacidad",
             "terms_url": "URL de las condiciones del servicio",
             "deletion_url": "URL de las instrucciones para eliminar datos",
-            "deletion_callback_url": "URL de devolución de llamada para eliminar datos"
+            "deletion_callback_url": "URL de devolución de llamada para eliminar datos",
+            "products": "Productos que se piden"
         },
         "valuesHelp": {
             "legacy_callback_url": "Déjala registrada en el cliente viejo de la agenda: quienes ya conectaron su calendario siguen con él.",
@@ -640,6 +643,74 @@
                     }
                 ],
                 "check": "Los tres heartbeats aparecen «Up» en Better Stack. Plataforma → Instalación también muestra el estado de los servicios."
+            },
+            "linkedin": {
+                "intro": "Con la app de LinkedIn los clientes reciben los leads de sus formularios de LinkedIn, envían sus ventas y leads a LinkedIn Ads y dejan lista su página para los comentarios.",
+                "before": [
+                    "Una página de empresa de LinkedIn de tu agencia: la app se asocia a ella y un administrador de la página la verifica.",
+                    "Una cuenta personal de LinkedIn para crear la app."
+                ],
+                "steps": {
+                    "app": {
+                        "title": "Crea la app y asóciala a la página",
+                        "body": [
+                            "En LinkedIn Developers pulsa «Create app». Escribe el nombre que verán tus clientes al conectar, elige tu página en «LinkedIn Page», sube el logo, acepta las condiciones y pulsa «Create app».",
+                            "En «Settings» pulsa «Verify» junto a la página y manda el enlace a un administrador de la página para que la verifique."
+                        ]
+                    },
+                    "products": {
+                        "title": "Pide los productos",
+                        "body": [
+                            "En la pestaña «Products» pulsa «Request access» en cada uno de estos y llena el formulario con los datos de la empresa.",
+                            "Community Management API se pide en una app sin otros productos: si LinkedIn no te deja pedirla, pídela primero y agrega las demás después [verificar]."
+                        ]
+                    },
+                    "auth": {
+                        "title": "Pega la dirección de vuelta",
+                        "body": [
+                            "En «Auth» → «OAuth 2.0 settings» → «Authorized redirect URLs for your app» pulsa el lápiz, «Add redirect URL», pega esta dirección y pulsa «Update»."
+                        ]
+                    },
+                    "keys": {
+                        "title": "Pega el Client ID y el secreto",
+                        "body": [
+                            "En «Auth» → «Application credentials» copia el «Client ID» y el «Primary Client Secret», pégalos en Plataforma → Ajustes → LinkedIn y pulsa «Guardar»."
+                        ]
+                    },
+                    "webhook": {
+                        "title": "Registra el webhook de los leads",
+                        "body": [
+                            "Cuando LinkedIn apruebe Lead Sync API y ya guardaste el Client ID y el secreto aquí: en la pestaña «Webhooks» agrega esta dirección y guarda. LinkedIn la comprueba con ese Client Secret [verificar el nombre exacto de la pestaña].",
+                            "No pide otro permiso: usa el de Lead Sync API. Sin el webhook los leads igual llegan: se revisan cada 10 minutos."
+                        ]
+                    },
+                    "review": {
+                        "title": "Mientras LinkedIn aprueba",
+                        "body": [
+                            "Con Advertising API aprobada ya se conecta: el cliente elige su cuenta publicitaria y su página.",
+                            "Cada producto que falte lo dice la tarjeta de LinkedIn del cliente y lo demás funciona. Cuando LinkedIn lo apruebe, el cliente pulsa «Volver a conectar»."
+                        ]
+                    }
+                },
+                "problems": [
+                    {
+                        "problem": "La tarjeta de LinkedIn dice «No disponible»",
+                        "fix": "Falta el Client ID o el secreto."
+                    },
+                    {
+                        "problem": "LinkedIn dice que la redirect_uri no coincide",
+                        "fix": "La dirección en «Authorized redirect URLs» debe ser exactamente la de esta guía."
+                    },
+                    {
+                        "problem": "Al conectar sale «Scope … is not authorized for your application»",
+                        "fix": "Ese producto no está aprobado. La conexión sigue sin él y la tarjeta dice cuál falta; sin Advertising API no se puede conectar."
+                    },
+                    {
+                        "problem": "LinkedIn no acepta la dirección del webhook",
+                        "fix": "El Client Secret pegado aquí debe ser el de la app: LinkedIn comprueba la dirección con él."
+                    }
+                ],
+                "check": "La tarjeta de LinkedIn en Configuración → Conexiones dice «Sin conectar». Conecta una cuenta y mira qué productos quedaron activos."
             }
         },
         "connections": {
@@ -903,6 +974,33 @@
                     {
                         "problem": "La cita no trae el enlace de la reunión",
                         "fix": "La persona necesita el calendario que corresponde (Google para Meet, Microsoft para Teams). Teams solo funciona con cuentas de Microsoft 365 de trabajo o escuela."
+                    }
+                ]
+            },
+            "linkedin": {
+                "need": [
+                    "Un rol en la cuenta publicitaria de LinkedIn: administrador de la cuenta, de campañas o de creatividades (Campaign Manager → la cuenta → Administrar acceso).",
+                    "Para los comentarios: ser administrador de la página de empresa. No hace falta para los leads ni las conversiones."
+                ],
+                "steps": [
+                    "Pulsa «Conectar con LinkedIn», entra con tu cuenta de LinkedIn y pulsa «Permitir».",
+                    "Elige la cuenta publicitaria y la página, y pulsa «Guardar».",
+                    "En Leads de anuncios pulsa «Recibir sus leads».",
+                    "En Anuncios y conversiones elige o crea la regla de conversión de la compra y del lead."
+                ],
+                "notes": [
+                    "Si a la app le falta un producto de LinkedIn, esta tarjeta dice cuál y lo demás funciona.",
+                    "LinkedIn pide volver a conectar una vez al año. Te avisamos antes.",
+                    "Los leads se revisan cada 10 minutos."
+                ],
+                "problems": [
+                    {
+                        "problem": "No aparece la cuenta publicitaria",
+                        "fix": "Tu usuario no tiene un rol en ella. Pídelo en Campaign Manager y pulsa «Actualizar la lista» al elegir."
+                    },
+                    {
+                        "problem": "Las conversiones fallan con «regla borrada o apagada»",
+                        "fix": "Crea otra con «Crear» en Anuncios y conversiones."
                     }
                 ]
             }

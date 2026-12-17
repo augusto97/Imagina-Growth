@@ -1,7 +1,7 @@
 import type { Site } from '@/api/types';
 import { type ChannelAccount, type ChannelKind, UNOFFICIAL_PROVIDERS } from '@/features/channels/api';
 import type { Destination, Platform } from '@/features/measurement/api';
-import type { ProviderInfo } from './api';
+import type { Connection, ProviderInfo } from './api';
 
 /*
  * Conexiones, el centro único (docs/diseno/rediseno-v2.md §3): todo lo que se conecta, agrupado y con su estado en
@@ -9,7 +9,7 @@ import type { ProviderInfo } from './api';
  * el estado de cada tarjeta. Los textos viven en `connections.hub.status.<clave>`.
  */
 
-export type CardKey = 'web' | 'capture' | 'shipping' | 'payments' | 'whatsapp' | 'messenger' | 'instagram' | 'email' | 'sms' | 'meta' | 'google' | 'tiktok' | 'calendar';
+export type CardKey = 'web' | 'capture' | 'shipping' | 'payments' | 'whatsapp' | 'messenger' | 'instagram' | 'email' | 'sms' | 'meta' | 'google' | 'tiktok' | 'linkedin' | 'calendar';
 
 export type GroupKey = 'web' | 'conversations' | 'payments' | 'email' | 'ads' | 'agenda';
 
@@ -32,7 +32,8 @@ export const GROUPS: { key: GroupKey; cards: CardKey[] }[] = [
     { key: 'payments', cards: ['payments'] },
     { key: 'web', cards: ['web', 'capture', 'shipping'] },
     { key: 'email', cards: ['email', 'sms'] },
-    { key: 'ads', cards: ['meta', 'google', 'tiktok'] },
+    // LinkedIn (0.66.0): leads de sus formularios y conversiones; deja lista la página para los comentarios.
+    { key: 'ads', cards: ['meta', 'google', 'tiktok', 'linkedin'] },
     { key: 'agenda', cards: ['calendar'] },
 ];
 
@@ -148,6 +149,34 @@ export function adsStatus(info: ProviderInfo | undefined, destination: Destinati
     if (sending) return { tone: 'on', label: connection ? 'sending' : 'sendingManual', detail: connection?.account_name ?? destination.pixel_id };
     if (destination) return { tone: 'attention', label: 'paused', detail: destination.pixel_id };
     return { tone: 'off', label: 'notConnected' };
+}
+
+/**
+ * LinkedIn (0.66.0): sin conectar; hay que reconectar (venció o se cayó); falta elegir la cuenta publicitaria; a la app le
+ * faltan productos (la conexión sirve para lo demás); hay errores al enviar conversiones; o conectada.
+ */
+export function linkedinStatus(info: ProviderInfo | undefined, destination: Destination | undefined): CardStatus {
+    const connection = info?.connections[0] ?? null;
+    if (connection === null) return { tone: 'off', label: 'notConnected' };
+    if (connection.status === 'expired' || connection.status === 'error' || connection.status === 'revoked') {
+        return { tone: 'attention', label: 'reconnect', detail: connection.account_name };
+    }
+    const data = connection.linkedin ?? null;
+    const account = data?.ad_accounts.find((a) => a.urn === data.ad_account)?.name ?? connection.account_name;
+    if (!data?.ad_account) return { tone: 'attention', label: 'pickAccounts', detail: connection.account_name };
+    const missing = data.missing_products.length;
+    if (missing > 0) return { tone: 'attention', label: 'linkedinMissing', params: { count: missing }, detail: account };
+    if (destination?.last_error) return { tone: 'attention', label: 'deliveryError', detail: account };
+    return { tone: 'on', label: 'linkedinOn', detail: account };
+}
+
+/** Lo que se pidió a LinkedIn y si quedó: Lead Sync (leads), Conversions API (conversiones) y Community Management (comentarios). */
+export const LINKEDIN_USES = ['leads', 'conversions', 'comments'] as const;
+export type LinkedInUse = (typeof LINKEDIN_USES)[number];
+
+export function linkedinProducts(connection: Pick<Connection, 'uses' | 'linkedin'> | null): { use: LinkedInUse; granted: boolean }[] {
+    const missing = new Set((connection?.linkedin?.missing_products ?? []).map((p) => p.use));
+    return LINKEDIN_USES.map((use) => ({ use, granted: connection !== null && connection.uses.includes(use) && !missing.has(use) }));
 }
 
 /** Agenda: cuántas personas conectaron su Google Calendar (las citas no se cruzan con su calendario). */

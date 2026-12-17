@@ -6,6 +6,7 @@ namespace App\Domain\Measurement\Conversions;
 
 use App\Domain\Measurement\Conversions\Platforms\DataManagerTarget;
 use App\Domain\Measurement\Conversions\Platforms\Ga4Target;
+use App\Domain\Measurement\Conversions\Platforms\LinkedInTarget;
 use App\Domain\Measurement\Conversions\Platforms\MetaCapiTarget;
 use App\Domain\Measurement\Conversions\Platforms\TikTokTarget;
 use InvalidArgumentException;
@@ -15,9 +16,9 @@ final class TargetRegistry
     /** @var array<string, ConversionTarget> */
     private array $targets;
 
-    public function __construct(MetaCapiTarget $meta, Ga4Target $ga4, DataManagerTarget $dataManager, TikTokTarget $tiktok)
+    public function __construct(MetaCapiTarget $meta, Ga4Target $ga4, DataManagerTarget $dataManager, TikTokTarget $tiktok, LinkedInTarget $linkedin)
     {
-        foreach ([$meta, $ga4, $dataManager, $tiktok] as $target) {
+        foreach ([$meta, $ga4, $dataManager, $tiktok, $linkedin] as $target) {
             $this->targets[$target->key()] = $target;
         }
     }

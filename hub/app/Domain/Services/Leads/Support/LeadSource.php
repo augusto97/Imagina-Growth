@@ -13,7 +13,7 @@ use App\Ingest\Enrichment\ChannelClassifier;
  */
 final class LeadSource
 {
-    private const CLICK_IDS = ['gclid', 'gbraid', 'wbraid', 'fbclid', 'ttclid', 'msclkid'];
+    private const CLICK_IDS = ['gclid', 'gbraid', 'wbraid', 'fbclid', 'ttclid', 'msclkid', 'li_fat_id'];
 
     /**
      * @param  array<string, mixed>  $envelope

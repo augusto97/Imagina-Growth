@@ -206,7 +206,7 @@ final class SubmitLandingPage
                 $utm[$k] = $touch['utm_'.$k];
             }
         }
-        $clicks = array_filter(array_intersect_key($touch, array_flip(['gclid', 'gbraid', 'wbraid', 'fbclid', 'ttclid', 'msclkid'])), fn ($v) => $v !== '');
+        $clicks = array_filter(array_intersect_key($touch, array_flip(['gclid', 'gbraid', 'wbraid', 'fbclid', 'ttclid', 'msclkid', 'li_fat_id'])), fn ($v) => $v !== '');
         $channel = $this->channels->classify([
             'utm' => $utm, 'click_ids' => $clicks, 'referrer' => isset($touch['rh']) ? 'https://'.$touch['rh'] : null,
             'site_host' => null, 'referral_code' => $touch['ref'] ?? null,
@@ -258,7 +258,7 @@ final class SubmitLandingPage
                         'referrer' => isset($touch['rh']) ? 'https://'.$touch['rh'].'/' : ''],
                     'page_type' => 'landing',
                     'utm' => $utm !== [] ? $utm : null,
-                    'click_ids' => array_filter(array_intersect_key($touch, array_flip(['gclid', 'gbraid', 'wbraid', 'fbclid', 'ttclid', 'msclkid']))) ?: null,
+                    'click_ids' => array_filter(array_intersect_key($touch, array_flip(['gclid', 'gbraid', 'wbraid', 'fbclid', 'ttclid', 'msclkid', 'li_fat_id']))) ?: null,
                     'referral_code' => $touch['ref'] ?? null,
                     'locale' => (string) ($workspace->getAttribute('locale') ?: 'es-CO'),
                 ]),

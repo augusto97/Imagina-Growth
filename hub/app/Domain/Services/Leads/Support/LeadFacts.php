@@ -20,6 +20,7 @@ final class LeadFacts
             'paid_google' => 'Google Ads',
             'paid_meta' => 'anuncios de Meta',
             'paid_tiktok' => 'anuncios de TikTok',
+            'paid_linkedin' => 'anuncios de LinkedIn',
             'paid_other' => 'anuncios',
             // Canales de datos anteriores a la agrupación por red (0.61.0: el tablero los mostraba en crudo).
             'paid_social' => 'anuncios en redes',

@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Domain\Connections\Actions;
 
 use App\Domain\Bookings\Models\BookingStaff;
+use App\Domain\Capture\LeadAds\LinkedInLeads;
+use App\Domain\Connections\Enums\ConnectionProvider;
 use App\Domain\Connections\Models\OAuthConnection;
 use App\Domain\Connections\Providers\ProviderRegistry;
 use App\Domain\Connections\Support\ConnectionError;
@@ -18,8 +20,8 @@ use Illuminate\Support\Facades\Log;
 /**
  * Desconecta: revoca el acceso en el proveedor (lo mejor posible), borra los tokens y suelta lo que dependía de la
  * conexión. Los destinos de anuncios vuelven a sus tokens pegados a mano si los tienen; si no, quedan en pausa con
- * el aviso. Las cuentas de WhatsApp, Messenger e Instagram conectadas así quedan desconectadas, y las personas de
- * la agenda sin calendario. Corre con el espacio de trabajo activo.
+ * el aviso. Las cuentas de WhatsApp, Messenger e Instagram conectadas así quedan desconectadas, las personas de
+ * la agenda sin calendario y las cuentas de leads de LinkedIn en espera de la reconexión. Corre con el espacio de trabajo activo.
  */
 final class DisconnectConnection
 {
@@ -27,6 +29,11 @@ final class DisconnectConnection
 
     public function handle(OAuthConnection $connection, bool $revokeRemote = true): void
     {
+        $notice = __('Se desconectó la cuenta de :provider. Vuelve a conectarla en Conexiones o pega los datos a mano.', ['provider' => $connection->provider->label()]);
+        if ($connection->provider === ConnectionProvider::LinkedIn) {
+            // Antes de borrar los tokens: las cuentas de leads sueltan su webhook y esperan la reconexión.
+            app(LinkedInLeads::class)->detach($connection, __('Se desconectó LinkedIn. Vuelve a conectarlo en Conexiones para seguir recibiendo los leads.'));
+        }
         if ($revokeRemote && $connection->secret('access_token') !== null && ! $this->sharedGrant($connection)) {
             try {
                 $this->providers->for($connection->provider)->revoke($connection);
@@ -36,9 +43,8 @@ final class DisconnectConnection
             }
         }
 
-        DB::transaction(function () use ($connection): void {
+        DB::transaction(function () use ($connection, $notice): void {
             $connection->forceFill(['status' => OAuthConnection::REVOKED, 'credentials' => null, 'revoked_at' => now(), 'expires_at' => null])->save();
-            $notice = __('Se desconectó la cuenta de :provider. Vuelve a conectarla en Conexiones o pega los datos a mano.', ['provider' => $connection->provider->label()]);
 
             foreach (AdDestination::query()->where('oauth_connection_id', $connection->id)->get() as $destination) {
                 $destination->oauth_connection_id = null;

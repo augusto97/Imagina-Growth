@@ -89,7 +89,7 @@ function context(): Record<string, unknown> {
     return ctx;
 }
 
-/** Construye el sobre (eventos.md §2, schema_version 9) y lo encola. */
+/** Construye el sobre (eventos.md §2, schema_version 16) y lo encola. */
 function track(name: string, props: Props = {}): Envelope | undefined {
     // Una instancia reemplazada (script cargado dos veces) no envía nada.
     // Modo estricto sin consentimiento de analítica: solo page.viewed agregado, sin identificadores.
@@ -102,7 +102,7 @@ function track(name: string, props: Props = {}): Envelope | undefined {
         touchSession(sid, cfg.cookieDomain);
     }
     const e: Envelope = {
-        schema_version: 9,
+        schema_version: 16,
         event_id: uuid7(),
         event: name,
         occurred_at: new Date().toISOString(),

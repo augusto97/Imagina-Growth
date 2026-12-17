@@ -24,6 +24,8 @@ final class ChannelClassifier
 
     public const PAID_TIKTOK = 'paid_tiktok';
 
+    public const PAID_LINKEDIN = 'paid_linkedin';
+
     public const PAID_OTHER = 'paid_other';
 
     public const EMAIL = 'email';
@@ -84,6 +86,10 @@ final class ChannelClassifier
         // 5. Pago TikTok.
         if (isset($clicks['ttclid']) || ($source === 'tiktok' && $isPaidMedium)) {
             return self::PAID_TIKTOK;
+        }
+        // 5b. Pago LinkedIn (0.66.0): el clic de un anuncio trae `li_fat_id`; sin él, la fuente y un medio pagado.
+        if (isset($clicks['li_fat_id']) || (in_array($source, $cfg['linkedin_sources'] ?? ['linkedin'], true) && $isPaidMedium)) {
+            return self::PAID_LINKEDIN;
         }
         // 6. Otros pagos.
         if (in_array($medium, $cfg['other_paid_mediums'], true) || isset($clicks['msclkid'])) {

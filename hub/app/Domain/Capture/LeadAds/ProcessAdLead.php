@@ -18,7 +18,8 @@ use Illuminate\Support\Facades\Log;
 
 /**
  * Procesa un lead de anuncios fuera del webhook (cola `default`): en Meta lo lee por la Graph API con el token de la
- * página (el aviso solo trae el ID); en Google ya viene en el aviso (guardado cifrado en la fila). Después
+ * página (el aviso solo trae el ID); en Google ya viene en el aviso (guardado cifrado en la fila); en LinkedIn viene de
+ * la revisión (o se lee por la API si llegó por el webhook) y se cruza con su formulario. Después
  * `ImportAdLead` crea el contacto y el lead. Una fila ya procesada no se vuelve a procesar (idempotente). Un error de
  * permisos o del token deja la fila y la fuente con el mensaje en palabras (no sirve reintentar hasta reconectar); una
  * falla pasajera de Meta se reintenta.
@@ -53,7 +54,7 @@ final class ProcessAdLead implements ShouldQueue, WorkspaceAware
         return [60, 300, 1800, 7200];
     }
 
-    public function handle(MetaLeadAds $meta, ImportAdLead $import): void
+    public function handle(MetaLeadAds $meta, ImportAdLead $import, LinkedInLeads $linkedin): void
     {
         $workspace = Workspace::query()->find($this->workspaceIdValue);
         $row = LeadAdLead::query()->find($this->leadRowId);
@@ -65,12 +66,14 @@ final class ProcessAdLead implements ShouldQueue, WorkspaceAware
             return;
         }
         $row->forceFill(['attempts' => $row->attempts + 1])->save();
-        if ($row->platform === LeadAdSource::META) {
+        if ($row->platform === LeadAdSource::META || $row->platform === LeadAdSource::LINKEDIN) {
             try {
-                $data = AdLeadData::fromMeta($meta->lead($source, $row->external_id));
+                $data = $row->platform === LeadAdSource::META
+                    ? AdLeadData::fromMeta($meta->lead($source, $row->external_id))
+                    : $this->linkedin($linkedin, $source, $row);
             } catch (ConnectionError $e) {
                 $row->forceFill(['status' => 'failed', 'error' => mb_substr($e->getMessage(), 0, 500)])->save();
-                Log::warning('igr.capture.meta_lead_failed', ['workspace' => $workspace->id, 'source' => $source->id, 'permanent' => $e->permanent]);
+                Log::warning('igr.capture.'.$row->platform.'_lead_failed', ['workspace' => $workspace->id, 'source' => $source->id, 'permanent' => $e->permanent]);
                 if ($e->permanent) {
                     $source->forceFill(['status' => 'error', 'last_error' => mb_substr($e->getMessage(), 0, 500)])->save();
 
@@ -82,5 +85,18 @@ final class ProcessAdLead implements ShouldQueue, WorkspaceAware
             $data = AdLeadData::fromGoogle((array) (($row->data ?? [])['payload'] ?? []));
         }
         $import->handle($workspace, $source, $row, $data);
+    }
+
+    /** La respuesta de LinkedIn (guardada por la revisión o leída ahora) con su formulario. @throws ConnectionError */
+    private function linkedin(LinkedInLeads $linkedin, LeadAdSource $source, LeadAdLead $row): AdLeadData
+    {
+        $response = (array) (($row->data ?? [])['response'] ?? []);
+        if ($response === []) {
+            $response = $linkedin->response($source, $row->external_id);
+        }
+        $formId = LinkedInLeads::formId($response['versionedLeadGenFormUrn'] ?? null) ?? $row->form_id;
+        $form = $formId !== null ? $linkedin->form($source, $formId) : [];
+
+        return AdLeadData::fromLinkedIn($response, $form);
     }
 }

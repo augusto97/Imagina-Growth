@@ -484,6 +484,11 @@
         "msclkid": {
           "type": "string",
           "maxLength": 500
+        },
+        "li_fat_id": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "v16: clic de un anuncio de LinkedIn (?li_fat_id=), para las conversiones a LinkedIn Ads."
         }
       },
       "additionalProperties": false

@@ -20,12 +20,14 @@ use InvalidArgumentException;
  * Convierte un lead de un formulario de anuncios en contacto + lead (rediseño v2 §11.3, modulos.md M18):
  *
  * - El contacto con `CaptureContact` (cifrado e índice ciego, misma identidad que el resto; origen
- *   `meta_lead_ads:{formulario}` o `google_lead_form:{formulario}`), sin consentimientos de por sí.
+ *   `meta_lead_ads:{formulario}`, `google_lead_form:{formulario}` o `linkedin_lead_form:{formulario}`), sin
+ *   consentimientos de por sí.
  * - **Consentimiento de marketing solo si el formulario trae una casilla o una pregunta asignada a un canal** (en el
  *   panel, por formulario) y la persona la marcó o dijo que sí; se registra con su prueba (plataforma, formulario,
  *   lead, pregunta, respuesta y el texto que vio). Sin eso, el lead entra sin consentimiento de marketing: solo se le
  *   puede responder 1:1 (cumplimiento.md §4.1, información pedida por el consumidor).
- * - El lead por `LeadIntake` con origen `meta_lead_ads` o `google_lead_form` (eventos.md v8), referencia `lal_…`, la
+ * - El lead por `LeadIntake` con origen `meta_lead_ads`, `google_lead_form` o `linkedin_lead_form` (eventos.md v8 y
+ *   v16), referencia `lal_…`, la
  *   campaña, el conjunto o grupo, el anuncio, el formulario y el gclid (para la conversión offline que ya existe), con
  *   el puntaje, el vendedor y el aviso de siempre.
  *
@@ -41,7 +43,7 @@ final class ImportAdLead
 
     public function handle(Workspace $workspace, LeadAdSource $source, LeadAdLead $row, AdLeadData $data): LeadAdLead
     {
-        $origin = $row->platform === LeadAdSource::META ? 'meta_lead_ads' : 'google_lead_form';
+        $origin = self::origin($row->platform);
         $formId = $data->formId ?? $row->form_id;
         $email = $data->email();
         $phone = $data->phone();
@@ -121,8 +123,22 @@ final class ImportAdLead
     }
 
     /**
+     * El origen del lead y del contacto según la plataforma del formulario.
+     *
+     * @return 'meta_lead_ads'|'linkedin_lead_form'|'google_lead_form'
+     */
+    public static function origin(string $platform): string
+    {
+        return match ($platform) {
+            LeadAdSource::META => 'meta_lead_ads',
+            LeadAdSource::LINKEDIN => 'linkedin_lead_form',
+            default => 'google_lead_form',
+        };
+    }
+
+    /**
      * De dónde vino el lead (sin datos personales): canal, UTM equivalentes, campaña, conjunto o grupo, anuncio,
-     * formulario y gclid.
+     * formulario, gclid y, en LinkedIn, la URN de la respuesta (la conversión del lead ganado la usa para cruzarlo).
      *
      * @return array<string, string>
      */
@@ -130,6 +146,19 @@ final class ImportAdLead
     {
         $meta = $row->platform === LeadAdSource::META;
         $network = strtolower((string) $data->network);
+        if ($row->platform === LeadAdSource::LINKEDIN) {
+            return array_filter([
+                'channel' => 'paid_linkedin',
+                'utm_source' => 'linkedin',
+                'utm_medium' => 'paid_social',
+                'utm_campaign' => $data->campaignName ?? $data->campaignId,
+                'campaign_id' => $data->campaignId,
+                'ad_id' => $data->adId,
+                'form_id' => 'linkedin:'.($data->formId ?? $row->form_id ?? '-'),
+                'form_name' => $formName !== null ? mb_substr($formName, 0, 200) : null,
+                'li_lead' => $data->leadUrn,
+            ], fn ($v) => $v !== null && $v !== '');
+        }
 
         return array_filter([
             'channel' => $meta ? ($data->organic ? 'organic_social' : 'paid_meta') : 'paid_google',

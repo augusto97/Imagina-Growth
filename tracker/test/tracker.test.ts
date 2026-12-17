@@ -17,13 +17,24 @@ describe('tracker', () => {
         expect(events.map((e) => e.event)).toEqual(['page.viewed', 'product.viewed']);
         for (const e of events) expect(contractErrors(e)).toEqual([]);
         const [pv] = events;
-        expect(pv?.schema_version).toBe(9);
+        expect(pv?.schema_version).toBe(16);
         expect(pv?.source).toMatchObject({ type: 'browser', site_id: 'st_01JD3QG7Y2V8K6N4M5P9R0S1T2', sdk: 'tracker/0.1.0' });
         expect(pv?.identity['anonymous_id']).toMatch(/^[0-9a-f-]{36}$/);
         expect(pv?.context['utm']).toEqual({ source: 'facebook', medium: 'paid_social' });
         expect(pv?.context['click_ids']).toEqual({ fbclid: 'Ab1' });
         expect((pv?.context['ad_cookies'] as Record<string, string>)['fbc']).toMatch(/^fb\.1\.\d+\.Ab1$/);
         expect(JSON.parse(b.bodies[0] ?? '{}').k).toBe('pk_' + 'a'.repeat(32));
+    });
+
+    it('v16: el clic de un anuncio de LinkedIn (li_fat_id) va en click_ids y cumple el contrato', async () => {
+        setUrl('https://tienda.co/servicios?utm_source=linkedin&utm_medium=paid_social&li_fat_id=8c9e1a7f-2b4d-4e3a-9f10-1234567890ab', 'https://www.linkedin.com/');
+        const b = beacons();
+        await boot({});
+        await settle();
+        const [pv] = b.events();
+        expect(pv?.schema_version).toBe(16);
+        expect(pv?.context['click_ids']).toEqual({ li_fat_id: '8c9e1a7f-2b4d-4e3a-9f10-1234567890ab' });
+        expect(contractErrors(pv)).toEqual([]);
     });
 
     it('modo estricto sin consentimiento: solo page.viewed, sin cookies ni identificadores', async () => {

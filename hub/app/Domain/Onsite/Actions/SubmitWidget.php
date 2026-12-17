@@ -452,7 +452,7 @@ final class SubmitWidget
         foreach ($query as $key => $value) {
             if (is_string($value) && $value !== '' && str_starts_with((string) $key, 'utm_')) {
                 $utm[substr((string) $key, 4)] = $value;
-            } elseif (is_string($value) && $value !== '' && in_array($key, ['gclid', 'gbraid', 'wbraid', 'fbclid', 'ttclid', 'msclkid'], true)) {
+            } elseif (is_string($value) && $value !== '' && in_array($key, ['gclid', 'gbraid', 'wbraid', 'fbclid', 'ttclid', 'msclkid', 'li_fat_id'], true)) {
                 $clicks[(string) $key] = $value;
             }
         }

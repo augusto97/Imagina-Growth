@@ -11,8 +11,8 @@ use Normalizer;
 /**
  * Normalización y SHA-256 de los datos coincidentes (eventos.md §7). Lo que
  * cambia según la plataforma está explícito:
- *  - Teléfono: Meta pide solo dígitos con el indicativo (sin «+»); Google y
- *    TikTok, E.164 con «+» [verificar TikTok].
+ *  - Teléfono: Meta y LinkedIn piden solo dígitos con el indicativo (sin «+»);
+ *    Google y TikTok, E.164 con «+» [verificar TikTok].
  *  - Nombres: Meta acepta UTF-8 (conserva tildes en minúsculas); Google y
  *    TikTok, sin tildes [verificar].
  */
@@ -40,7 +40,8 @@ final class UserDataHasher
             return null;
         }
 
-        return $platform === Platform::Meta ? ltrim($e164, '+') : $e164;
+        // Meta y LinkedIn (SHA256_PHONE, desde 202611): solo dígitos, sin el «+».
+        return in_array($platform, [Platform::Meta, Platform::LinkedIn], true) ? ltrim($e164, '+') : $e164;
     }
 
     public static function name(?string $name, Platform $platform): ?string

@@ -26,6 +26,14 @@ final class DestinationFields
             'pixel_code' => false, 'access_token' => true,
             'advertiser_id' => false, 'ads_access_token' => true,
         ],
+        // LinkedIn (0.66.0): solo con la conexión (el token sale de ella). La cuenta publicitaria y la regla de
+        // conversión de cada evento (`urn:lla:llaPartnerConversion:{id}`, se guarda el ID).
+        'linkedin' => [
+            'ad_account_id' => false,
+            'conversion_rule_purchase' => false, 'conversion_rule_lead' => false, 'conversion_rule_sign_up' => false,
+            'conversion_rule_add_to_cart' => false, 'conversion_rule_start_checkout' => false, 'conversion_rule_view_content' => false,
+            'conversion_rule_contact' => false, 'conversion_rule_lead_won' => false,
+        ],
     ];
 
     /** @return array<string, bool> */
@@ -67,7 +75,12 @@ final class DestinationFields
             Platform::Meta => 'dataset_id',
             Platform::Google => 'measurement_id',
             Platform::TikTok => 'pixel_code',
+            // El Insight Tag no lo pone el plugin: LinkedIn va solo desde el servidor.
+            Platform::LinkedIn => null,
         };
+        if ($key === null) {
+            return null;
+        }
         $value = $config[$key] ?? null;
 
         return is_string($value) && $value !== '' ? $value : null;

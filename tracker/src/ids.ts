@@ -6,7 +6,7 @@ const SID = '_igr_sid';
 const SRC = '_igr_src';
 const SE = '_igr_se';
 const DAY = 86400;
-const CLICKS = ['fbclid', 'gclid', 'gbraid', 'wbraid', 'ttclid', 'msclkid'];
+const CLICKS = ['fbclid', 'gclid', 'gbraid', 'wbraid', 'ttclid', 'msclkid', 'li_fat_id'];
 const UTMS = ['source', 'medium', 'campaign', 'content', 'term', 'id'];
 
 /** Código de referido o de afiliado de la URL (`?ref=ANA7K2`, eventos.md v4), o null. */

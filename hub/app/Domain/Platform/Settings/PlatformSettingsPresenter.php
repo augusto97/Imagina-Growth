@@ -128,6 +128,7 @@ final class PlatformSettingsPresenter
                 'calendar_legacy' => GoogleCalendar::legacyConfigured(),
             ],
             'tiktok' => ['configured' => $this->providers->configured(ConnectionProvider::TikTok), 'callback_url' => ConnectionProvider::TikTok->callbackUrl()],
+            'linkedin' => ['configured' => $this->providers->configured(ConnectionProvider::LinkedIn), 'callback_url' => ConnectionProvider::LinkedIn->callbackUrl(), 'webhook_url' => $panel.'/webhooks/linkedin/leads'],
             'microsoft' => ['configured' => $this->providers->configured(ConnectionProvider::Microsoft), 'callback_url' => ConnectionProvider::Microsoft->callbackUrl()],
             'ai' => ['configured' => (bool) config('igr-ai.enabled') && (string) config('igr-ai.api_key') !== ''] + self::aiInfo(),
             'security' => [

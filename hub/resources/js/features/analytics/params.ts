@@ -47,6 +47,7 @@ export const CHANNELS = [
     'paid_google',
     'paid_meta',
     'paid_tiktok',
+    'paid_linkedin',
     'paid_other',
     'organic_social',
     'ai_assistants',

@@ -56,7 +56,7 @@ it('el sobre rechaza campos desconocidos, versión distinta e IDs mal formados',
     data_set($example, $path, $value);
     expect(app(SchemaRegistry::class)->validateEnvelope(json_decode(json_encode($example))))->not->toBeNull();
 })->with([
-    ['schema_version', 16],
+    ['schema_version', 17],
     ['event_id', 'no-es-uuid'],
     ['source.site_id', 'st_123'],
     ['source.type', 'otro'],
@@ -85,7 +85,7 @@ it('v8: lead.created acepta los orígenes de la captación sin tienda y un sobre
         $example['schema_version'] = $version;
         expect($registry->validateEnvelope(json_decode(json_encode($example))))->toBeNull("el sobre v{$version} debe valer");
     }
-})->with(['landing', 'meta_lead_ads', 'google_lead_form']);
+})->with(['landing', 'meta_lead_ads', 'google_lead_form', 'linkedin_lead_form']);
 
 it('v9: el navegador puede contar lo que se ve y se toca de las recomendaciones y los banners', function () {
     $registry = app(SchemaRegistry::class);
@@ -210,5 +210,32 @@ it('v15: catalog.product_upserted lleva el GTIN (solo dígitos, 8 a 14) y un sob
         $example = json_decode((string) file_get_contents(resource_path('schemas/events/_envelope.example.json')), true);
         $example['schema_version'] = $version;
         expect($registry->validateEnvelope(json_decode((string) json_encode($example))))->toBeNull("el sobre v{$version} debe valer");
+    }
+});
+
+it('v16: click_ids lleva el clic de LinkedIn (li_fat_id) en el contexto y en los toques, y un sobre v15 sigue valiendo', function () {
+    $registry = app(SchemaRegistry::class);
+    $load = fn () => json_decode((string) file_get_contents(resource_path('schemas/events/_envelope.example.json')), true);
+    $click = '8c9e1a7f-2b4d-4e3a-9f10-1234567890ab';
+
+    $example = $load();
+    $example['schema_version'] = 16;
+    $example['context']['click_ids'] = ['li_fat_id' => $click];
+    $example['context']['utm'] = ['source' => 'linkedin', 'medium' => 'paid_social'];
+    $example['context']['last_touch'] = ['click_ids' => ['li_fat_id' => $click], 'landing' => 'https://tienda.co/servicios'];
+    expect($registry->validateEnvelope(json_decode((string) json_encode($example))))->toBeNull();
+
+    // Un clic de más de 500 caracteres o una clave que no está en el contrato no valen.
+    $long = $example;
+    $long['context']['click_ids']['li_fat_id'] = str_repeat('a', 501);
+    expect($registry->validateEnvelope(json_decode((string) json_encode($long))))->not->toBeNull();
+    $unknown = $example;
+    $unknown['context']['click_ids']['li_xyz'] = 'abc';
+    expect($registry->validateEnvelope(json_decode((string) json_encode($unknown))))->not->toBeNull();
+
+    foreach ([9, 15, 16] as $version) {
+        $old = $load();
+        $old['schema_version'] = $version;
+        expect($registry->validateEnvelope(json_decode((string) json_encode($old))))->toBeNull("el sobre v{$version} debe valer");
     }
 });

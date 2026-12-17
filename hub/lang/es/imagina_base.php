@@ -131,6 +131,7 @@ return [
         'landing' => 'Página de captura',
         'meta_lead_ads' => 'Formulario de Facebook o Instagram',
         'google_lead_form' => 'Formulario de Google Ads',
+        'linkedin_lead_form' => 'Formulario de LinkedIn',
     ],
     'order_status' => [
         'pending' => 'Pendiente de pago',

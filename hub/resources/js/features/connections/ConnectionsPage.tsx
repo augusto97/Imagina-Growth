@@ -41,10 +41,12 @@ import {
     essentialsFor,
     GROUPS,
     IW_AUTHORIZED,
+    linkedinStatus,
     nextStep,
     summarize,
     webStatus,
 } from './hub';
+import { LinkedInSheet } from './LinkedInSheet';
 import { AssetsDialog } from './Pickers';
 import { AdsSheet, CalendarSheet, CaptureSheet, EmailSheet, SmsSheet, SocialSheet, WebSheet, WhatsAppSheet } from './Sheets';
 
@@ -60,7 +62,7 @@ const ICONS: Partial<Record<CardKey, { icon: LucideIcon; tone: IconTone }>> = {
     sms: { icon: Smartphone, tone: 'slate' },
     calendar: { icon: CalendarDays, tone: 'teal' },
 };
-const ADS: RedirectProvider[] = ['meta', 'google', 'tiktok'];
+const ADS: Exclude<RedirectProvider, 'linkedin'>[] = ['meta', 'google', 'tiktok'];
 
 /**
  * Configuración → Conexiones, el centro único (docs/diseno/rediseno-v2.md §3; absorbe Sitios y Canales): todo lo que se
@@ -167,6 +169,7 @@ export function ConnectionsPage() {
     for (const key of ADS) {
         statuses[key] = providers && (destinations.data || !canSeeDestinations) ? adsStatus(provider(key), destinationFor(dest, key)) : undefined;
     }
+    statuses.linkedin = providers && (destinations.data || !canSeeDestinations) ? linkedinStatus(provider('linkedin'), destinationFor(dest, 'linkedin')) : undefined;
     const groups = GROUPS.filter((g) => g.key !== 'agenda' || services).map((g) => ({ ...g, cards: g.cards.filter((c) => (c !== 'web' || canSeeSites) && (c !== 'shipping' || showShipping) && (c !== 'payments' || showPayments)) }));
     // El resumen cuenta lo esencial según el tipo de negocio, WhatsApp primero (0.34.0, A12): un negocio de servicios
     // sin WordPress no necesita la web para llegar a completo. Lo demás es opcional.
@@ -257,6 +260,9 @@ export function ConnectionsPage() {
                                 {card === 'meta' || card === 'google' || card === 'tiktok' ? (
                                     <AdsSheet provider={card} info={provider(card)} destination={destinationFor(dest, card)} canSeeDestinations={canSeeDestinations} onPick={setChosen} />
                                 ) : null}
+                                {card === 'linkedin' ? (
+                                    <LinkedInSheet info={provider('linkedin')} destination={destinationFor(dest, 'linkedin')} canSeeDestinations={canSeeDestinations} onPick={setChosen} />
+                                ) : null}
                                 {card === 'calendar' ? <CalendarSheet count={list.data?.calendar_connections ?? 0} /> : null}
                             </SheetBody>
                         </>
@@ -270,7 +276,7 @@ export function ConnectionsPage() {
 
 /** El mosaico de la tarjeta: ícono por categoría, o la inicial de la plataforma de anuncios (sin logos de marca). */
 function CardMark({ cardKey }: { cardKey: CardKey }) {
-    if (cardKey === 'meta' || cardKey === 'google' || cardKey === 'tiktok') {
+    if (cardKey === 'meta' || cardKey === 'google' || cardKey === 'tiktok' || cardKey === 'linkedin') {
         return <ProviderMark provider={cardKey} />;
     }
     const icon = ICONS[cardKey];

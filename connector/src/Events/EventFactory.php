@@ -20,10 +20,10 @@ use ImaginaGrowth\Connector\Support\Uuid;
 final class EventFactory {
 
 	/**
-	 * Versión del contrato de todos los eventos del plugin (eventos.md §8). 0.1.19: la 15, por `gtin` en
-	 * `catalog.product_upserted` (la 14 fue solo del hub).
+	 * Versión del contrato de todos los eventos del plugin (eventos.md §8). 0.1.22: la 16, por `li_fat_id` en
+	 * `context.click_ids` (el clic de un anuncio de LinkedIn); la 15 fue por `gtin` en `catalog.product_upserted`.
 	 */
-	public const SCHEMA_VERSION = 15;
+	public const SCHEMA_VERSION = 16;
 
 	/**
 	 * Constructor.

@@ -7,10 +7,10 @@ import { type Destination, type DestinationsResponse, measurementKeys } from '@/
 
 /* Conexiones con un clic (docs/auditoria-2026-11.md §6). Rutas en hub/routes/api/connections.php. */
 
-export type ProviderKey = 'meta' | 'meta_whatsapp' | 'google' | 'tiktok';
+export type ProviderKey = 'meta' | 'meta_whatsapp' | 'google' | 'tiktok' | 'linkedin';
 export type RedirectProvider = Exclude<ProviderKey, 'meta_whatsapp'>;
 export type ConnectionStatus = 'active' | 'expired' | 'error' | 'revoked';
-export type ReturnTo = 'conexiones' | 'canales' | 'medicion' | 'agenda';
+export type ReturnTo = 'conexiones' | 'canales' | 'medicion' | 'agenda' | 'leads';
 
 export interface Connection {
     id: string;
@@ -21,6 +21,8 @@ export interface Connection {
     scopes: string[];
     uses: string[];
     whatsapp: { waba_id: string | null; coexistence: boolean } | null;
+    /** LinkedIn (0.66.0): lo autorizado, lo elegido y los productos de la app que faltan. */
+    linkedin?: LinkedInInfo | null;
     expires_at: string | null;
     connected_at: string | null;
     last_error: string | null;
@@ -45,7 +47,29 @@ export interface ProviderInfo {
     configured: boolean;
     missing: string[];
     redirect_uri: string | null;
+    /** LinkedIn: la dirección del webhook de Lead Sync y los productos que se piden, para la guía de la app. */
+    guide?: { webhook_url: string; products: string[] } | null;
     connections: Connection[];
+}
+
+/** Lo que LinkedIn autorizó (cuentas publicitarias y páginas de empresa) y lo que se eligió, por URN. */
+export interface LinkedInInfo {
+    ad_accounts: { urn: string; name: string }[];
+    pages: { urn: string; name: string }[];
+    ad_account: string | null;
+    page: string | null;
+    /** Lo que no se concedió porque la app no tiene el producto: `use` = leads | conversions | comments. */
+    missing_products: { use: string; product: string }[];
+    assets_error: string | null;
+    /** Hasta cuándo sirve el refresh token (un año desde la primera autorización). */
+    reconnect_by: string | null;
+}
+
+export interface LinkedInAssets {
+    ad_accounts: { id: string; urn: string; name: string; currency: string | null; status: string | null; test: boolean }[];
+    pages: { id: string; urn: string; name: string }[];
+    ad_account: string | null;
+    page: string | null;
 }
 
 export interface ConnectionsResponse {
@@ -216,6 +240,16 @@ export function useUseForSocial(ws: string) {
     return useMutation({
         mutationFn: ({ id, channel, page_id }: { id: string; channel: 'messenger' | 'instagram'; page_id: string }) =>
             api.post<{ data: ChannelAccount }>(`${base(ws)}/${id}/social`, { channel, page_id }),
+        onSuccess: invalidate,
+    });
+}
+
+/** LinkedIn: la cuenta publicitaria (leads y conversiones) y la página de empresa (comentarios) que usa la conexión. */
+export function useChooseLinkedIn(ws: string) {
+    const invalidate = useInvalidate(ws);
+    return useMutation({
+        mutationFn: ({ id, ad_account, page }: { id: string; ad_account: string | null; page: string | null }) =>
+            api.post<{ data: Connection }>(`${base(ws)}/${id}/linkedin`, { ad_account, page }),
         onSuccess: invalidate,
     });
 }

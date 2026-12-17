@@ -48,6 +48,7 @@ Se evalúa en orden y gana la primera regla que coincide, sobre la sesión de en
 | 3 | Pago Meta | `fbclid` con `utm_medium` en (cpc, paid, ads, paid_social) o `utm_source` en (facebook, instagram, meta) con medium pago |
 | 4 | Pago Google | `gclid`, `gbraid` o `wbraid`, o `utm_source=google` con medium pago |
 | 5 | Pago TikTok | `ttclid`, o `utm_source=tiktok` con medium pago |
+| 5b | Pago LinkedIn (0.66.0, `paid_linkedin`) | `li_fat_id`, o `utm_source` en (linkedin, linkedin.com, lnkd, li) con medium pago |
 | 6 | Otros pagos | `utm_medium` en (cpc, ppc, paid, display, cpm) |
 | 7 | Correo (otros) | `utm_medium=email` o referrer de webmail |
 | 8 | WhatsApp orgánico | referrer `l.wl.co`, `wa.me`, `whatsapp.com`, o `utm_source=whatsapp` |

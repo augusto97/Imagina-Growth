@@ -18,7 +18,7 @@ use ImaginaGrowth\Connector\Support\Dates;
 final class RequestContext {
 
 	private const UTM_KEYS   = array( 'source', 'medium', 'campaign', 'content', 'term', 'id' );
-	private const CLICK_KEYS = array( 'fbclid', 'gclid', 'gbraid', 'wbraid', 'ttclid', 'msclkid' );
+	private const CLICK_KEYS = array( 'fbclid', 'gclid', 'gbraid', 'wbraid', 'ttclid', 'msclkid', 'li_fat_id' );
 
 	/**
 	 * Contexto de la petición actual.

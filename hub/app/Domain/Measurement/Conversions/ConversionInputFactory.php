@@ -93,6 +93,7 @@ final class ConversionInputFactory
             items: $items,
             ctwaClid: self::str($props['ctwa_clid'] ?? null),
             consentGranted: (bool) ($ctx['consent']['marketing'] ?? false),
+            liFatId: $clicks['li_fat_id'] ?? null,
         );
     }
 

@@ -27,7 +27,7 @@ final class MeasurementReportController
         $data = $request->validate([
             'destination' => ['nullable', 'string', 'max:40'],
             'status' => ['nullable', 'in:delivered,retrying,failed,skipped'],
-            'platform' => ['nullable', 'in:meta,google,tiktok'],
+            'platform' => ['nullable', 'in:meta,google,tiktok,linkedin'],
             'days' => ['nullable', 'integer', 'min:1', 'max:90'],
             'page' => ['nullable', 'integer', 'min:1'],
         ]);

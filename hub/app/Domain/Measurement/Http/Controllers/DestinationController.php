@@ -170,6 +170,8 @@ final class DestinationController
                 : null,
             'endpoints' => $endpoints,
             'spend_import' => $spend->supports($d),
+            // LinkedIn (0.66.0): la regla de conversión elegida para cada evento.
+            'linkedin' => $d->platform === Platform::LinkedIn ? ['slots' => LinkedInRulesController::slots($d)] : null,
             'created_at' => $d->getAttribute('created_at')?->toIso8601String(),
         ];
     }
@@ -228,6 +230,8 @@ final class DestinationController
             Platform::Meta => array_diff(['dataset_id', 'access_token'], array_keys($config)),
             Platform::TikTok => array_diff(['pixel_code', 'access_token'], array_keys($config)),
             Platform::Google => (isset($config['measurement_id'], $config['api_secret']) || isset($config['ads_customer_id'], $config['oauth_refresh_token'])) ? [] : ['measurement_id', 'api_secret'],
+            // LinkedIn no tiene token para pegar: se conecta en Conexiones (0.66.0).
+            Platform::LinkedIn => throw ValidationException::withMessages(['platform' => __('LinkedIn se conecta con un clic en Conexiones; después eliges aquí la regla de conversión de cada evento.')]),
         };
         if ($missing !== []) {
             throw ValidationException::withMessages(array_fill_keys(array_map(fn ($f) => 'credentials.'.$f, $missing), __('Este dato es obligatorio para la plataforma.')));
@@ -241,6 +245,7 @@ final class DestinationController
             'ga4' => $destination->credential('measurement_id') !== null && $destination->credential('api_secret') !== null,
             'google_data_manager' => $destination->credential('ads_customer_id') !== null && $destination->hasGoogleAuth(),
             'tiktok_events' => $destination->credential('pixel_code') !== null && $destination->credential('access_token') !== null,
+            'linkedin_capi' => $destination->credential('ad_account_id') !== null && $destination->linkedConnection()?->isActive() === true,
             default => false,
         };
     }

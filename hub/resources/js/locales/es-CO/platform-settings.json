@@ -78,6 +78,10 @@
             "retention": {
                 "title": "Retención de datos",
                 "description": "Cuántos días se guardan los datos que se borran solos cada noche. Los mensajes viejos se resumen antes de borrarse."
+            },
+            "linkedin": {
+                "title": "LinkedIn",
+                "description": "La app de LinkedIn de la plataforma. Con ella los clientes reciben los leads de sus formularios, envían sus conversiones a LinkedIn Ads y dejan lista su página."
             }
         },
         "fields": {
@@ -728,6 +732,17 @@
                 "url": {
                     "label": "Dirección de la fuente",
                     "help": "Debe responder en el formato de ExchangeRate-API. Déjala vacía para usar la fuente libre de siempre."
+                }
+            },
+            "linkedin": {
+                "client_id": {
+                    "label": "Client ID",
+                    "help": "El identificador de tu app de LinkedIn.",
+                    "where": "En linkedin.com/developers/apps → tu app → Auth."
+                },
+                "client_secret": {
+                    "label": "Primary Client Secret",
+                    "help": "Está junto al Client ID. También firma los avisos del webhook de los leads."
                 }
             }
         },
