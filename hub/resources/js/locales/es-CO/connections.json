@@ -71,7 +71,8 @@
             "check": "Comprobar",
             "disconnect": "Desconectar",
             "disconnectWaba": "Desconectar la cuenta {{id}}",
-            "retryNumber": "Reintentar activar {{number}}"
+            "retryNumber": "Reintentar activar {{number}}",
+            "addNumber": "Agregar otro número"
         },
         "toast": {
             "connected": "Listo: {{provider}} quedó conectado.",
@@ -628,6 +629,32 @@
             "no_refresh_token": "Google no entregó el acceso permanente. Quita la app en myaccount.google.com/permissions y vuelve a conectar aceptando todos los permisos.",
             "other": "Código del error: {{code}}.",
             "unauthorized_scope_error": "A la app de LinkedIn le falta el producto Advertising API, que hace falta para elegir la cuenta publicitaria: quien administra la plataforma debe pedirlo en LinkedIn Developers (pestaña «Products»)."
+        },
+        "wabaPhones": {
+            "title": "Números de esta cuenta de WhatsApp",
+            "description": "Todos los números de la cuenta {{id}}, también los que la ventana de Meta no muestra.",
+            "add": "Conectar",
+            "addError": "No se pudo conectar el número.",
+            "loadError": "Meta no entregó los números de la cuenta. Vuelve a intentarlo en unos minutos.",
+            "empty": "Esta cuenta no tiene números. Agrégalo en el Administrador de WhatsApp de Meta y vuelve aquí.",
+            "state": {
+                "connected": "Conectado",
+                "elsewhere": "En otro negocio",
+                "in_app": "En la app",
+                "on_api": "Activo con otra app",
+                "new": "Sin activar"
+            },
+            "help": {
+                "connected": "Ya está en Imagina Growth.",
+                "connectedError": "Está en Imagina Growth, pero con un problema: revísalo en la lista de números.",
+                "elsewhere": "Ya está conectado en otro negocio de Imagina Growth.",
+                "in_app": "Sigue en la app de WhatsApp Business: la sigues usando y los mensajes también llegan aquí.",
+                "on_api": "Ya funciona en la API con otra app. Se conecta tal cual, sin cambiar su PIN.",
+                "new": "Se activa en la API de WhatsApp al conectarlo."
+            },
+            "otherAppsTitle": "Otra app también recibe los mensajes",
+            "otherApps": "Esta cuenta también avisa a: {{apps}}. Si esa app responde, tus clientes recibirán dos respuestas: apágala o quítala de la cuenta en Meta.",
+            "otherAccount": "¿Otra cuenta de WhatsApp? Usa «Conectar WhatsApp con un clic» y elígela en la ventana de Meta: cada cuenta se conecta por separado."
         }
     },
     "shipping": {

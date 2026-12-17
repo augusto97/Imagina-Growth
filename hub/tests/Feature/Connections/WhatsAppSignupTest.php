@@ -224,3 +224,62 @@ it('desconectar el canal revoca la conexión de WhatsApp y deja de recibir sus w
     $account = ChannelAccount::withoutWorkspaceScope()->firstOrFail();
     expect($account->status)->toBe('disconnected')->and($account->credential('access_token'))->toBeNull();
 });
+
+it('lista todos los números de la cuenta, también los que la ventana de Meta no muestra, y conecta uno activo con otra app sin registrarlo (0.69.0)', function () {
+    $onApi = ['platform_type' => 'CLOUD_API', 'status' => 'CONNECTED'] + waPhone('444445');
+    $inApp = waPhone('444446', true);
+    waSignupFakes($this, [waPhone('444444'), $onApi, $inApp]);
+    $state = $this->actingAs($this->owner)->postJson("{$this->api}/connections/meta_whatsapp/start")->json('state');
+    $id = $this->actingAs($this->owner)->postJson("{$this->api}/connections/meta_whatsapp/complete", ['state' => $state, 'code' => 'AQB', 'event' => 'FINISH', 'waba_id' => '333333', 'phone_number_id' => '444444'])
+        ->assertCreated()->json('connection.id');
+
+    // El mismo número en otro espacio de trabajo: se dice que está en otro negocio, sin decir cuál.
+    $wsB = $this->workspaceFor($this->userWith2fa(), 'Otra tienda');
+    app(CurrentWorkspace::class)->run($wsB, fn () => ChannelAccount::query()->create(['workspace_id' => $wsB->id, 'channel' => 'whatsapp', 'provider' => 'meta_cloud', 'display_name' => 'Otro', 'status' => 'active', 'external_id' => '444447']));
+
+    $this->refake([
+        'graph.test/v27.0/333333/phone_numbers*' => Http::response(['data' => [['platform_type' => 'CLOUD_API', 'status' => 'CONNECTED'] + waPhone('444444'), $onApi, $inApp, waPhone('444447')]]),
+        'graph.test/v27.0/333333/subscribed_apps' => fn (Request $r) => Http::response($r->method() === 'GET'
+            ? ['data' => [['whatsapp_business_api_data' => ['id' => '1234', 'name' => 'Imagina Growth']], ['whatsapp_business_api_data' => ['id' => '99', 'name' => 'Otro CRM']]]]
+            : ['success' => true]),
+        'graph.test/v27.0/333333/message_templates*' => Http::response(['data' => []]),
+        'graph.test/v27.0/444445/register' => Http::response(['success' => true]),
+        'graph.test/v27.0/444445*' => Http::response(['display_phone_number' => '+57 301 4444445', 'verified_name' => 'Pinturas Norte', 'quality_rating' => 'GREEN', 'messaging_limit_tier' => 'TIER_1K']),
+    ]);
+
+    $list = $this->actingAs($this->owner)->getJson("{$this->api}/connections/{$id}/whatsapp-phones")->assertOk();
+    $states = collect($list->json('data'))->pluck('state', 'id')->all();
+    expect($states)->toBe(['444445' => 'on_api', '444446' => 'in_app', '444444' => 'connected', '444447' => 'elsewhere'])
+        ->and(collect($list->json('data'))->firstWhere('id', '444444')['account_status'])->toBe('active')
+        ->and($list->json('other_apps'))->toBe([['id' => '99', 'name' => 'Otro CRM']])
+        ->and($list->json('waba_id'))->toBe('333333')
+        ->and($list->getContent())->not->toContain($wsB->publicId())->not->toContain('EAAbiz');
+
+    // El que ya funciona con otra app se conecta tal cual: sin volver a registrarlo (no se le cambia el PIN).
+    $this->actingAs($this->owner)->postJson("{$this->api}/connections/{$id}/whatsapp-number", ['phone_number_id' => '444445'])
+        ->assertCreated()->assertJsonPath('data.status', 'active')->assertJsonPath('data.identity', '+57 301 4444445');
+    Http::assertNotSent(fn (Request $r) => str_ends_with($r->url(), '444445/register'));
+    $account = app(CurrentWorkspace::class)->run($this->ws, fn () => ChannelAccount::query()->where('external_id', '444445')->firstOrFail());
+    expect($account->config['already_on_api'])->toBeTrue()->and($account->config)->not->toHaveKey('two_step_pin');
+
+    // El de otro negocio no se puede agregar.
+    $this->actingAs($this->owner)->postJson("{$this->api}/connections/{$id}/whatsapp-number", ['phone_number_id' => '444447'])->assertUnprocessable()->assertJsonValidationErrors('phone_number_id');
+    Http::assertNotSent(fn (Request $r) => str_contains($r->url(), '444447/register'));
+});
+
+it('la lista de números es solo para quien administra y solo de las conexiones de ese espacio de trabajo (0.69.0)', function () {
+    waSignupFakes($this, [waPhone('444444')]);
+    $state = $this->actingAs($this->owner)->postJson("{$this->api}/connections/meta_whatsapp/start")->json('state');
+    $id = $this->actingAs($this->owner)->postJson("{$this->api}/connections/meta_whatsapp/complete", ['state' => $state, 'code' => 'AQB', 'event' => 'FINISH', 'waba_id' => '333333'])->assertCreated()->json('connection.id');
+
+    $marketing = $this->addMember($this->ws, WorkspaceRole::Marketing, true);
+    $this->actingAs($marketing)->getJson("{$this->api}/connections/{$id}/whatsapp-phones")->assertForbidden();
+
+    $wsB = $this->workspaceFor($this->owner, 'Otra tienda');
+    $this->actingAs($this->owner)->getJson("/api/w/{$wsB->publicId()}/connections/{$id}/whatsapp-phones")->assertNotFound();
+
+    // Si Meta no responde, el motivo en palabras.
+    $this->refake(['graph.test/v27.0/333333/phone_numbers*' => Http::response(['error' => ['message' => 'Unsupported get request', 'code' => 100]], 400)]);
+    $res = $this->actingAs($this->owner)->getJson("{$this->api}/connections/{$id}/whatsapp-phones")->assertUnprocessable()->assertJsonPath('reason', 'provider');
+    expect($res->json('message'))->toContain('Meta no entregó los números');
+});

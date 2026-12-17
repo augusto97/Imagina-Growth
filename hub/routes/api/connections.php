@@ -21,6 +21,7 @@ Route::prefix('connections/{connection}')->where(['connection' => 'oac_[0-9A-Z]{
     Route::post('measurement', [ConnectionController::class, 'measurement'])->middleware('throttle:20,1');
     Route::post('social', [ConnectionController::class, 'social'])->middleware('throttle:20,1');
     Route::post('linkedin', [ConnectionController::class, 'linkedin'])->middleware('throttle:20,1');
+    Route::get('whatsapp-phones', [WhatsAppSignupController::class, 'phones'])->middleware('throttle:30,1');
     Route::post('whatsapp-number', [WhatsAppSignupController::class, 'number'])->middleware('throttle:20,1');
     Route::post('check', [ConnectionController::class, 'check'])->middleware('throttle:10,1');
     Route::delete('/', [ConnectionController::class, 'destroy']);

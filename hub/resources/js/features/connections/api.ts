@@ -118,6 +118,27 @@ export interface WhatsAppPhone {
     display_phone_number: string | null;
     verified_name: string | null;
     is_on_biz_app: boolean;
+    /** Ya funciona en la API de WhatsApp (con esta app o con otra): no se vuelve a registrar (0.69.0). */
+    on_api?: boolean;
+}
+
+/** Lo que se puede hacer con cada número de una cuenta conectada (0.69.0, `GET connections/{id}/whatsapp-phones`). */
+export type WhatsAppPhoneState = 'connected' | 'elsewhere' | 'in_app' | 'on_api' | 'new';
+
+export interface WabaPhone {
+    id: string;
+    display_phone_number: string | null;
+    verified_name: string | null;
+    quality_rating: string | null;
+    state: WhatsAppPhoneState;
+    account_status: string | null;
+}
+
+export interface WabaPhones {
+    data: WabaPhone[];
+    waba_id: string;
+    /** Las otras apps de Meta que reciben los avisos de la cuenta; null si Meta no respondió. */
+    other_apps: { id: string; name: string | null }[] | null;
 }
 
 export interface WhatsAppComplete {
@@ -164,6 +185,7 @@ const base = (ws: string) => `${wsPath(ws)}/connections`;
 export const connectionKeys = {
     all: (ws: string) => ['ws', ws, 'connections'] as const,
     assets: (ws: string, id: string, params: Record<string, string>) => ['ws', ws, 'connections', id, 'assets', params] as const,
+    wabaPhones: (ws: string, id: string) => ['ws', ws, 'connections', id, 'whatsapp-phones'] as const,
 };
 
 export function useConnections(ws: string) {
@@ -283,6 +305,16 @@ export function useWhatsAppSignupApi(ws: string) {
             onSuccess: invalidate,
         }),
     };
+}
+
+/** Los números de una cuenta de WhatsApp conectada, solo mientras el diálogo está abierto (0.69.0). */
+export function useWabaPhones(ws: string, connectionId: string | null) {
+    return useQuery({
+        queryKey: connectionKeys.wabaPhones(ws, connectionId ?? '-'),
+        queryFn: ({ signal }) => api.get<WabaPhones>(`${base(ws)}/${connectionId ?? ''}/whatsapp-phones`, signal),
+        enabled: connectionId !== null,
+        staleTime: 30_000,
+    });
 }
 
 /**

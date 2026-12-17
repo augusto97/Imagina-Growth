@@ -18,6 +18,7 @@ use Aws\MockHandler;
 use Aws\Result;
 use Aws\SesV2\SesV2Client;
 use Carbon\CarbonImmutable;
+use Illuminate\Http\Client\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -115,6 +116,37 @@ it('conecta WhatsApp oficial a mano, sincroniza plantillas y no repite el númer
 
     $this->actingAs($this->owner)->postJson("{$this->api}/channels/whatsapp/manual", ['waba_id' => '333333', 'phone_number_id' => '444444', 'access_token' => str_repeat('x', 30)])->assertUnprocessable()->assertJsonValidationErrors('phone_number_id');
     $this->actingAs($this->owner)->postJson("{$this->api}/channels/whatsapp/manual", ['waba_id' => '333333', 'phone_number_id' => '555555', 'access_token' => str_repeat('x', 30)])->assertUnprocessable()->assertJsonValidationErrors('access_token');
+});
+
+it('la conexión a mano suscribe la cuenta a los avisos de Meta y avisa si el token es de otra app (0.69.0)', function () {
+    config(['igr-connections.meta.app_id' => '1234']);
+    $apps = [['whatsapp_business_api_data' => ['id' => '1234', 'name' => 'Imagina Growth']]];
+    $subscribe = 200;
+    Http::fake([
+        'graph.test/v27.0/333333/subscribed_apps' => function (Request $r) use (&$apps, &$subscribe) {
+            return $r->method() === 'GET' ? Http::response(['data' => $apps]) : Http::response($subscribe === 200 ? ['success' => true] : ['error' => ['message' => 'Missing permission']], $subscribe);
+        },
+        'graph.test/v27.0/333333/message_templates*' => Http::response(['data' => []]),
+        'graph.test/v27.0/4444*' => Http::response(['display_phone_number' => '+57 301 4444444', 'verified_name' => 'Pinturas', 'quality_rating' => 'GREEN', 'messaging_limit_tier' => 'TIER_1K']),
+    ]);
+    $connect = fn (string $phone) => $this->actingAs($this->owner)->postJson("{$this->api}/channels/whatsapp/manual", ['waba_id' => '333333', 'phone_number_id' => $phone, 'access_token' => 'EAAB-negocio-'.str_repeat('x', 20)])->assertCreated();
+
+    // Con el token de la app de Imagina Growth: suscrita, sin aviso.
+    $res = $connect('444441');
+    expect($res->json('warning'))->toBeNull()->and($res->json('data.last_error'))->toBeNull();
+    Http::assertSent(fn (Request $r) => $r->method() === 'POST' && str_ends_with($r->url(), '333333/subscribed_apps') && $r->hasHeader('Authorization', 'Bearer EAAB-negocio-'.str_repeat('x', 20)));
+
+    // Con el token de otra app: envía, pero lo que escriben llega a esa app.
+    $apps = [['whatsapp_business_api_data' => ['id' => '99', 'name' => 'Otro CRM']]];
+    $res = $connect('444442');
+    expect($res->json('warning'))->toContain('otra app de Meta')->and($res->json('data.status'))->toBe('active')
+        ->and(ChannelAccount::withoutWorkspaceScope()->where('external_id', '444442')->value('last_error'))->toContain('otra app de Meta');
+
+    // Si Meta no deja suscribir: queda conectada para enviar, con el motivo.
+    $subscribe = 403;
+    $res = $connect('444443');
+    expect($res->json('warning'))->toContain('no pudimos suscribir')->toContain('Missing permission')
+        ->and($res->getContent())->not->toContain('EAAB-negocio');
 });
 
 it('Zender: solo el dueño, aceptando el riesgo, con topes fijos y nunca como canal de marketing por defecto', function () {

@@ -419,6 +419,7 @@ cupo) la caja no aparece y el constructor funciona igual.
   - Manejo de rebotes y quejas, `List-Unsubscribe` con un clic (RFC 8058) y supresión global.
 - **WhatsApp oficial:**
   - Cloud API de Meta con **Embedded Signup**: el cliente conecta su propio número y paga a Meta sus mensajes.
+  - **Varios números y cuentas (0.69.0):** la ventana de Meta muestra una cuenta de WhatsApp a la vez y esconde los números ya activos con otra app. Cada cuenta conectada tiene «Agregar otro número», que lista todos sus números con su estado (conectado, ya funciona con otra app, en la app de WhatsApp Business, nuevo, en otro negocio) y los conecta sin volver a registrar los que ya funcionan en la API; avisa si otra app sigue suscrita a la cuenta (doble respuesta). Otra cuenta se conecta repitiendo el botón. La conexión a mano suscribe la cuenta a los avisos y advierte si el token es de otra app (envía pero no recibe).
   - Envío de marketing por la **Marketing Messages API**, que optimiza la entrega y da métricas.
   - Sincronización, creación y edición de plantillas desde la app, con vista previa y categoría.
   - Calificación de calidad, nivel de límite de mensajes y webhooks de estado.

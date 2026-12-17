@@ -1,4 +1,4 @@
-import { CircleAlert, ListChecks, LogIn, RefreshCw, Settings2, Unplug } from 'lucide-react';
+import { CircleAlert, ListChecks, LogIn, Plus, RefreshCw, Settings2, Unplug } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -10,6 +10,7 @@ import { isApiError } from '@/lib/api';
 import { formatDate, formatRelative } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { type Connection, type ProviderInfo, type RedirectProvider, useCheckConnection, useDisconnectConnection, useStartConnection, useWhatsAppSignupApi } from './api';
+import { WabaPhonesDialog } from './WabaPhonesDialog';
 
 /** Plataforma → Ajustes, en la sección de la app que falta (`meta.app_id` → `meta`). Solo la ve quien administra la plataforma. */
 function settingsPath(info: ProviderInfo): string {
@@ -109,13 +110,17 @@ export function ProviderConnection({ info, onPick, connectLabel }: { info: Provi
     );
 }
 
-/** Las cuentas de WhatsApp Business conectadas con un clic: reintentar un número con error o desconectar la cuenta. */
+/**
+ * Las cuentas de WhatsApp Business conectadas con un clic: agregar otro número de la cuenta (0.69.0), reintentar un
+ * número con error o desconectar la cuenta.
+ */
 export function WhatsAppConnections({ info }: { info: ProviderInfo }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const canManage = useCan('manageWorkspace');
     const retry = useWhatsAppSignupApi(workspace.id).chooseNumber;
     const [disconnecting, setDisconnecting] = useState<Connection | null>(null);
+    const [adding, setAdding] = useState<Connection | null>(null);
     if (info.connections.length === 0) return null;
     const retryNumber = (connectionId: string, phoneId: string) =>
         retry.mutate(
@@ -135,6 +140,12 @@ export function WhatsAppConnections({ info }: { info: ProviderInfo }) {
                     <ConnectionSummary connection={c} />
                     {canManage ? (
                         <div className="igr:flex igr:flex-wrap igr:gap-2">
+                            {c.status !== 'revoked' ? (
+                                <Button variant="outline" size="sm" onClick={() => setAdding(c)}>
+                                    <Plus aria-hidden />
+                                    {t('connections.actions.addNumber')}
+                                </Button>
+                            ) : null}
                             {c.used_by.channels
                                 .filter((ch) => ch.status === 'error' && ch.external_id !== null)
                                 .map((ch) => (
@@ -152,6 +163,7 @@ export function WhatsAppConnections({ info }: { info: ProviderInfo }) {
                 </div>
             ))}
             <DisconnectDialog connection={disconnecting} onClose={() => setDisconnecting(null)} />
+            <WabaPhonesDialog connection={adding} onClose={() => setAdding(null)} />
         </div>
     );
 }

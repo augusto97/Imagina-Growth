@@ -34,7 +34,17 @@ export function WhatsAppDialog({ open, onClose, meta, onZender }: { open: boolea
 
     const submit = (e: SyntheticEvent<HTMLFormElement>) => {
         e.preventDefault();
-        manual.mutate({ ...form, display_name: form.display_name || undefined }, { onSuccess: done });
+        // 0.69.0: si Meta no suscribió la cuenta a los avisos (o el token es de otra app), se conecta pero se avisa.
+        manual.mutate(
+            { ...form, display_name: form.display_name || undefined },
+            {
+                onSuccess: (r) => {
+                    if (!r.warning) return done();
+                    toast.error(t('channels.wa.manualWarning'), r.warning);
+                    onClose();
+                },
+            },
+        );
     };
 
     return (

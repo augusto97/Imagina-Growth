@@ -9,6 +9,7 @@ use App\Domain\Connections\Actions\CompleteWhatsAppSignup;
 use App\Domain\Connections\Enums\ConnectionProvider;
 use App\Domain\Connections\Models\OAuthConnection;
 use App\Domain\Connections\Providers\ProviderRegistry;
+use App\Domain\Connections\Queries\WhatsAppPhoneList;
 use App\Domain\Connections\Support\ConnectionError;
 use App\Domain\Connections\Support\OAuthStates;
 use App\Domain\Messaging\Http\Api\ChannelAccountPresenter;
@@ -113,6 +114,24 @@ final class WhatsAppSignupController
         }
 
         return response()->json(['data' => ChannelAccountPresenter::present($account)], 201);
+    }
+
+    /**
+     * GET /api/w/{ws}/connections/{id}/whatsapp-phones — todos los números de la cuenta conectada, también los que la
+     * ventana de Meta no muestra, con lo que se puede hacer con cada uno (0.69.0).
+     */
+    public function phones(string $connection, WhatsAppPhoneList $list): JsonResponse
+    {
+        Gate::authorize('ws.manageWorkspace');
+        $model = OAuthConnection::findByPublicId($connection);
+        abort_if($model === null || $model->provider !== ConnectionProvider::MetaWhatsApp || $model->status === OAuthConnection::REVOKED, 404);
+        try {
+            $result = $list->handle($model);
+        } catch (ConnectionError $e) {
+            return response()->json(['message' => $e->getMessage(), 'reason' => $e->reason], 422);
+        }
+
+        return response()->json(['data' => $result['phones'], 'waba_id' => $result['waba_id'], 'other_apps' => $result['other_apps']]);
     }
 
     private function consume(Request $request, string $state): bool

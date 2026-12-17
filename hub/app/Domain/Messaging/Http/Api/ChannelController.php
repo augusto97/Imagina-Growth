@@ -31,6 +31,7 @@ use App\Domain\Messaging\Support\EmailDomain;
 use App\Domain\Messaging\Support\SesClientFactory;
 use App\Domain\Messaging\Support\SesEventSetup;
 use App\Domain\Messaging\Support\UnofficialWhatsApp;
+use App\Domain\Messaging\Support\WabaSubscription;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Support\Net\SafeUrl;
@@ -197,8 +198,18 @@ final class ChannelController
             ['waba_id' => $data['waba_id'], 'phone_number_id' => $data['phone_number_id'], 'access_token' => $data['access_token'], 'connected_via' => 'manual'],
             $data['display_name'] ?? null,
         );
+        // 0.69.0: sin suscribir la cuenta a los avisos, el número envía pero lo que te escriben no llega a la bandeja.
+        $webhook = WabaSubscription::ensure($data['waba_id'], $data['access_token']);
+        $warning = match (true) {
+            ! $webhook['subscribed'] => (string) __('El número quedó conectado para enviar, pero no pudimos suscribir la cuenta a los avisos de Meta (:msg): los mensajes que te escriban no llegarán a la bandeja. Revisa que el token tenga el permiso whatsapp_business_management y vuelve a conectar.', ['msg' => $webhook['error']]),
+            $webhook['ours'] === false => (string) __('Ese token es de otra app de Meta: puedes enviar, pero los mensajes que te escriban llegan a esa app y no a la bandeja. Conecta el número con «Conectar WhatsApp con un clic» o crea el token con la app de Imagina Growth.'),
+            default => null,
+        };
+        if ($warning !== null) {
+            $account->forceFill(['last_error' => mb_substr($warning, 0, 500)])->save();
+        }
 
-        return response()->json(['data' => ChannelAccountPresenter::present($account)], 201);
+        return response()->json(['data' => ChannelAccountPresenter::present($account->fresh() ?? $account), 'warning' => $warning], 201);
     }
 
     /** POST /api/w/{ws}/channels/whatsapp/zender — solo el owner, aceptando el riesgo (cumplimiento.md §5.2). */

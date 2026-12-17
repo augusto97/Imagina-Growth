@@ -267,7 +267,8 @@
                 "oneVoiceCall": "Solo un botón de «Llamar por WhatsApp» por plantilla.",
                 "permissionNoButtons": "Una plantilla que pide permiso para llamar no lleva otros botones: Meta pone el suyo.",
                 "permissionCategory": "El permiso para llamar va en una plantilla de marketing o de utilidad."
-            }
+            },
+            "manualWarning": "El número quedó conectado, con un aviso"
         },
         "zender": {
             "title": "Conexión no oficial de WhatsApp",

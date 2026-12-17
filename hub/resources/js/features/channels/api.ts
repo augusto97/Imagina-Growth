@@ -265,7 +265,7 @@ export const useCheckDns = (ws: string) => useChannelMutation(ws, (id: string) =
 
 export const useConnectWhatsApp = (ws: string) =>
     useChannelMutation(ws, (body: { waba_id: string; phone_number_id: string; access_token: string; display_name?: string }) =>
-        api.post<{ data: ChannelAccount }>(`${wsPath(ws)}/channels/whatsapp/manual`, body),
+        api.post<{ data: ChannelAccount; warning?: string | null }>(`${wsPath(ws)}/channels/whatsapp/manual`, body),
     );
 
 export const useConnectZender = (ws: string) =>

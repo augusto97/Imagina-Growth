@@ -1,5 +1,26 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-17 — Versión 0.69.0: los demás números de una cuenta de WhatsApp
+
+Nuevo y arreglos. La ventana de Meta al «Conectar WhatsApp con un clic» muestra **una sola cuenta de WhatsApp a la
+vez** y **esconde los números que ya funcionan con otra app** (otro CRM o un proveedor anterior). Por eso solo
+aparecía un número aunque la cuenta tuviera varios. Se instala con el botón de actualizar; no trae migraciones.
+
+- **«Agregar otro número»** en Conexiones → WhatsApp, en cada cuenta conectada: lista **todos** los números de esa
+  cuenta, también los que Meta no muestra en su ventana, con su estado («Conectado», «Activo con otra app», «En la
+  app» de WhatsApp Business, «Sin activar» o «En otro negocio»), y los conecta ahí mismo.
+- **Otra cuenta de WhatsApp:** vuelve a «Conectar WhatsApp con un clic» y elige esa cuenta en la ventana de Meta.
+  Cada cuenta queda como una conexión aparte.
+- **Un número que ya funciona con otra app** se conecta sin volver a registrarlo en Meta (antes se registraba con
+  un PIN nuevo, y la otra app dejaba de funcionar). Si esa otra app sigue suscrita a la cuenta, la lista avisa:
+  el cliente puede recibir dos respuestas hasta que la quites.
+- **Un número que ya usa otro negocio de Imagina Growth** se rechaza antes de llamar a Meta (antes se intentaba
+  registrar primero).
+- **Conexión a mano:** ahora suscribe la cuenta a los avisos de Meta, así **llegan a la bandeja** los mensajes que
+  te escriben (antes solo enviaba). Si el token es de otra app de Meta, o Meta no deja suscribir, el número queda
+  conectado para enviar y lo dice: con un token de otra app, lo que te escriben llega a esa app.
+- El número de prueba de Meta (+1 555…) nunca se puede conectar a un negocio real.
+
 ## 2026-12-17 — Versión 0.68.0: entrar como la persona
 
 Nuevo. «Entrar como soporte» abría el negocio con permisos de administrador, pero con el menú y la cuenta de quien
