@@ -55,8 +55,10 @@ it('pinta el borrador sin guardar con el paquete del plugin, en el momento y sin
     $html = $this->actingAs($this->owner)->postJson("{$this->base}/widgets/{$w['id']}/preview", ['variants' => $variants, 'targeting' => ['devices' => ['mobile']]])
         ->assertOk()->assertJsonPath('reason', null)->json('html');
 
-    // Una CSP que no deja conectar a ningún lado, solo el guion con su nonce y los paquetes del hub.
-    expect(html_entity_decode($html, ENT_QUOTES))->toContain("connect-src 'none'")->toContain("form-action 'none'")->toMatch("/script-src 'nonce-[A-Za-z0-9]{24}' http/")
+    // Una CSP que no deja conectar a ningún lado, solo los archivos del hub: el guion que la prepara y los paquetes
+    // (sin guiones en línea desde 0.67.0, F24).
+    expect(html_entity_decode($html, ENT_QUOTES))->toContain("connect-src 'none'")->toContain("form-action 'none'")->toMatch('#script-src http[^ ;]+;#')
+        ->toContain('<script src="'.WidgetBundles::bootUrl().'"></script>')
         ->toContain('<script src="'.WidgetBundles::runtimeUrl().'"></script>');
     $data = livePreviewData($html);
     $entry = $data['widgets']['widgets'][0];

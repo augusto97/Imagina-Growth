@@ -16,13 +16,14 @@
     @if ($brand->touchIconUrl() !== null)
     <link rel="apple-touch-icon" href="{{ $brand->touchIconUrl() }}">
     @endif
-    {{-- Configuración del servidor (Reverb, versión y marca): el build de la SPA es el mismo para todas las instalaciones. --}}
-    <script>window.igrRuntime = @json(\App\Support\SpaRuntime::config($brand));</script>
+    {{-- Configuración del servidor (Reverb, versión y marca): el build de la SPA es el mismo para todas las instalaciones.
+         Los guiones en línea llevan el nonce de la petición: la CSP del panel no corre otros (FrameGuard, 0.67.0). --}}
+    <script nonce="{{ \Illuminate\Support\Facades\Vite::cspNonce() }}">window.igrRuntime = @json(\App\Support\SpaRuntime::config($brand));</script>
     {{-- El manifiesto de la app instalada: uno solo y sin color (0.39.0), así la barra de gestos de Android sigue el modo
          del celular. Chrome guarda el color del manifiesto al instalar y no lo cambia con el tema (lib/systemBars.ts). --}}
     <link rel="manifest" href="/inbox.webmanifest">
     {{-- El tema antes del primer pintado: el que eligió la persona (stores/ui.ts) o, si nunca eligió, el de la plataforma. --}}
-    <script>(function(){try{var d=(window.igrRuntime.brand||{}).default_theme||'system',s=(JSON.parse(localStorage.getItem('igr-ui')||'{}')||{}).state||{},t=(s.themeChosen||(s.theme&&s.theme!=='system'))?s.theme:d;if(t==='dark'||(t!=='light'&&window.matchMedia('(prefers-color-scheme: dark)').matches)){document.documentElement.classList.add('dark');}}catch(e){}})();</script>
+    <script nonce="{{ \Illuminate\Support\Facades\Vite::cspNonce() }}">(function(){try{var d=(window.igrRuntime.brand||{}).default_theme||'system',s=(JSON.parse(localStorage.getItem('igr-ui')||'{}')||{}).state||{},t=(s.themeChosen||(s.theme&&s.theme!=='system'))?s.theme:d;if(t==='dark'||(t!=='light'&&window.matchMedia('(prefers-color-scheme: dark)').matches)){document.documentElement.classList.add('dark');}}catch(e){}})();</script>
     {{-- Rendimiento (docs/rendimiento.md §4): la fuente y /api/me se piden en paralelo con el código, no después de que corra. --}}
     @foreach (\App\Support\SpaRuntime::fontPreloads() as $font)
     <link rel="preload" as="font" type="font/woff2" href="{{ $font }}" crossorigin>

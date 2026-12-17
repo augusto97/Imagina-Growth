@@ -27,4 +27,17 @@ final class WidgetBundleController
             'X-Content-Type-Options' => 'nosniff',
         ]);
     }
+
+    /** GET /onsite-preview/igr-preview.js: el guion del hub que prepara la vista previa antes del runtime (0.67.0, F24). */
+    public function boot(Request $request): BinaryFileResponse
+    {
+        abort_unless(is_file(WidgetBundles::bootPath()), 404);
+
+        return response()->file(WidgetBundles::bootPath(), [
+            'Content-Type' => 'text/javascript; charset=utf-8',
+            'Cache-Control' => $request->query('v') === WidgetBundles::bootVersion() ? 'public, max-age=31536000, immutable' : 'public, max-age=300',
+            'Cross-Origin-Resource-Policy' => 'cross-origin',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
+    }
 }

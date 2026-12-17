@@ -164,6 +164,13 @@ return [
         'max_response_mb' => (int) env('IGR_OUTBOUND_MAX_RESPONSE_MB', 20),
     ],
 
+    // La Content-Security-Policy del panel (0.67.0, seguridad F24; App\Support\Html\PanelCsp): la SPA solo corre guiones
+    // del propio hub, los del HTML con el nonce de la petición y el SDK de Meta. Orígenes extra separados por comas, con
+    // https (por ejemplo `https://challenges.cloudflare.com` si se agrega un captcha); lo que no sea un origen https se ignora.
+    'csp' => [
+        'script_hosts' => array_values(array_filter(array_map('trim', explode(',', (string) env('IGR_CSP_SCRIPT_HOSTS', ''))))),
+    ],
+
     // Tasas de cambio diarias (F11, igr:fx:update): unidades de cada moneda por 1 USD para mostrar el costo estimado
     // de los mensajes en la moneda del espacio de trabajo. La fuente por defecto es el acceso libre de ExchangeRate-API
     // (https://www.exchangerate-api.com/docs/free): sin llave, se actualiza una vez al día, se puede guardar y pide
