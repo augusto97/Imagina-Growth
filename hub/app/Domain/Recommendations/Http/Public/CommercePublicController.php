@@ -16,6 +16,7 @@ use App\Domain\Recommendations\Watches\SubscribeToProduct;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Ingest\Http\SiteResolver;
+use App\Support\Net\BotSignals;
 use App\Support\Net\ClientIp;
 use App\Support\Tenancy\CurrentWorkspace;
 use App\Support\Tenancy\RedisKey;
@@ -149,6 +150,11 @@ final class CommercePublicController
         if ($this->limited('watch', $request, (int) config('igr-commerce.watches.per_ip_per_minute', 10))
             || ($anonymousId !== null && $this->limitedKey('watch:aid:'.substr(hash('sha256', $anonymousId), 0, 32), (int) config('igr-commerce.watches.per_visitor_per_minute', 5)))) {
             return response()->json(['error' => 'rate_limited'], 429)->withHeaders($cors);
+        }
+        // Señales de persona (0.67.0, B6): «avísame» crea un contacto con su consentimiento; no desde un script ni desde
+        // otra página.
+        if (BotSignals::automated($request) || BotSignals::crossSite($request, $site->domains ?? [])) {
+            return response()->json(['error' => 'forbidden'], 403)->withHeaders($cors);
         }
 
         $productId = self::externalId($body['product_id'] ?? null);

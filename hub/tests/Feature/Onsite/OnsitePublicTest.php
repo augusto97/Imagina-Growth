@@ -428,7 +428,7 @@ it('no abre CORS a otros dominios ni deja usar un widget con la clave de otro es
 
     $other = $this->workspaceFor($this->userWith2fa(), 'Otra tienda');
     [$otherSite] = $this->connectedSite($other, 'otra-tienda.co');
-    $this->call('POST', "/p/{$otherSite->public_key}/widgets/{$w}/submit", [], [], [], ['CONTENT_TYPE' => 'text/plain', 'REMOTE_ADDR' => '10.9.9.9'],
+    $this->call('POST', "/p/{$otherSite->public_key}/widgets/{$w}/submit", [], [], [], ['CONTENT_TYPE' => 'text/plain', 'REMOTE_ADDR' => '10.9.9.9', 'HTTP_ORIGIN' => 'https://otra-tienda.co', 'HTTP_USER_AGENT' => 'Mozilla/5.0'],
         json_encode(['anonymous_id' => 'x', 'fields' => ['phone' => '3001234567']]))->assertNotFound();
     expect($this->getJson("/p/{$otherSite->public_key}/widgets.json?page_type=home")->json('widgets'))->toBe([]);
     expect(DB::table('contacts')->count())->toBe(0);

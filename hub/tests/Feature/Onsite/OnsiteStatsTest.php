@@ -68,7 +68,7 @@ function onsiteCaptures($test, string $variant, int $count, bool $known = false)
 }
 
 it('atribuye el pedido al widget que capturó al contacto en los 7 días anteriores y lo suma a sus ingresos', function () {
-    $this->call('POST', "/p/{$this->site->public_key}/widgets/{$this->widgetId}/submit", [], [], [], ['CONTENT_TYPE' => 'text/plain', 'REMOTE_ADDR' => '181.1.1.1'],
+    $this->call('POST', "/p/{$this->site->public_key}/widgets/{$this->widgetId}/submit", [], [], [], ['CONTENT_TYPE' => 'text/plain', 'REMOTE_ADDR' => '181.1.1.1', 'HTTP_ORIGIN' => 'https://tienda.co', 'HTTP_USER_AGENT' => 'Mozilla/5.0'],
         json_encode(['anonymous_id' => 'anon-ana', 'variant' => 'b', 'fields' => ['email' => 'ana@ejemplo.com'], 'consents' => ['email' => true]]))->assertOk();
 
     $now = now()->toIso8601String();
@@ -96,7 +96,7 @@ it('atribuye el pedido al widget que capturó al contacto en los 7 días anterio
 });
 
 it('no atribuye capturas de hace más de 7 días ni pedidos sin contacto', function () {
-    $this->call('POST', "/p/{$this->site->public_key}/widgets/{$this->widgetId}/submit", [], [], [], ['CONTENT_TYPE' => 'text/plain', 'REMOTE_ADDR' => '181.1.1.1'],
+    $this->call('POST', "/p/{$this->site->public_key}/widgets/{$this->widgetId}/submit", [], [], [], ['CONTENT_TYPE' => 'text/plain', 'REMOTE_ADDR' => '181.1.1.1', 'HTTP_ORIGIN' => 'https://tienda.co', 'HTTP_USER_AGENT' => 'Mozilla/5.0'],
         json_encode(['anonymous_id' => 'anon-ana', 'fields' => ['email' => 'ana@ejemplo.com']]))->assertOk();
     DB::table('widget_captures')->update(['captured_at' => now()->subDays(8)]);
     $now = now()->toIso8601String();
