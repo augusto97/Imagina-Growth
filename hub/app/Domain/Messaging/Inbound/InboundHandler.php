@@ -33,6 +33,8 @@ use App\Domain\Workspaces\Models\Workspace;
 use App\Ingest\HubEvents;
 use App\Support\Phone\Phone;
 use App\Support\Tenancy\CurrentWorkspace;
+use App\Support\Tenancy\RedisKey;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Throwable;
@@ -65,15 +67,41 @@ final class InboundHandler
     public function handle(ChannelAccount $account, InboundMessage $in): ?Message
     {
         $workspace = Workspace::query()->findOrFail($account->workspace_id);
+        // Un mismo aviso que llega dos veces a la vez (el proveedor reintenta mientras el primero sigue en curso) entra
+        // una sola vez (0.67.0, auditoría C11): se reserva el ID del mensaje de esta cuenta antes de mirar la base.
+        $claim = $in->type !== 'reaction' && $in->providerMessageId !== ''
+            ? RedisKey::for($workspace->id, 'inbound:'.$account->id.':'.sha1($in->providerMessageId))
+            : null;
+        if ($claim !== null && ! Cache::add($claim, 1, now()->addMinutes(10))) {
+            return null;
+        }
+        try {
+            $message = $this->receive($workspace, $account, $in);
+        } catch (Throwable $e) {
+            if ($claim !== null) {
+                Cache::forget($claim);
+            }
+            throw $e;
+        }
+        if ($message === null && $claim !== null) {
+            Cache::forget($claim); // no se guardó nada: un reintento se vuelve a evaluar
+        }
 
+        return $message;
+    }
+
+    private function receive(Workspace $workspace, ChannelAccount $account, InboundMessage $in): ?Message
+    {
         return $this->current->run($workspace, function () use ($workspace, $account, $in): ?Message {
             if ($in->type === 'reaction') {
                 $this->react($account, $in);
 
                 return null; // una reacción no es un mensaje nuevo: no abre la ventana ni despierta al agente
             }
-            if (Message::query()->where('provider_message_id', $in->providerMessageId)->where('direction', 'in')->exists()) {
-                return null; // el proveedor reintentó el webhook
+            // El proveedor reintentó el webhook. Por cuenta: el ID de un proveedor (un número de Zender, por ejemplo) puede
+            // coincidir con el de otro canal del mismo negocio y no por eso es el mismo mensaje.
+            if (Message::query()->where('channel_account_id', $account->id)->where('provider_message_id', $in->providerMessageId)->where('direction', 'in')->exists()) {
+                return null;
             }
             if ($account->channel->isSocial()) {
                 $contact = $this->socialContact($workspace, $account, $in->from);

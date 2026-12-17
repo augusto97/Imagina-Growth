@@ -72,7 +72,7 @@ final class ZenderDriver implements ChannelDriver
         if (($request->input('type') === 'whatsapp' || isset($data['phone'])) && isset($data['phone'])) {
             $batch->inbound[] = ['account' => $account?->external_id, 'message' => new InboundMessage(
                 '+'.ltrim((string) $data['phone'], '+'),
-                (string) ($data['id'] ?? $data['wid'] ?? bin2hex(random_bytes(8))),
+                (string) ($data['id'] ?? $data['wid'] ?? self::fallbackId($data)),
                 'text',
                 isset($data['timestamp']) ? CarbonImmutable::createFromTimestamp((int) $data['timestamp']) : CarbonImmutable::now(),
                 isset($data['message']) ? (string) $data['message'] : null,
@@ -80,6 +80,21 @@ final class ZenderDriver implements ChannelDriver
         }
 
         return $batch;
+    }
+
+    /**
+     * Zender a veces no manda el ID del mensaje (0.67.0, auditoría C11): antes se inventaba uno al azar y cada reintento
+     * creaba otro mensaje. Ahora sale del teléfono, la hora y el texto, así que el reintento es el mismo mensaje. Sin
+     * hora, la del minuto en curso (un reintento inmediato se reconoce; el mismo texto otro minuto es un mensaje nuevo).
+     *
+     * @param  array<array-key, mixed>  $data
+     */
+    private static function fallbackId(array $data): string
+    {
+        $at = isset($data['timestamp']) && is_scalar($data['timestamp']) ? (string) $data['timestamp'] : now()->format('YmdHi');
+        $text = isset($data['message']) && is_scalar($data['message']) ? (string) $data['message'] : '';
+
+        return 'zd_'.substr(hash('sha256', (is_scalar($data['phone']) ? (string) $data['phone'] : '').'|'.$at.'|'.$text), 0, 40);
     }
 
     public function syncTemplates(ChannelAccount $account): int

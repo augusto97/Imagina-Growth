@@ -50,10 +50,17 @@ final class TwilioSmsDriver implements ChannelDriver
         return SendResult::failed(is_string($msg) ? $msg : __('Twilio respondió :status', ['status' => $response->status()]), is_scalar($code) ? (string) $code : (string) $response->status(), $response->serverError() || $response->status() === 429);
     }
 
-    /** Firma X-Twilio-Signature: HMAC-SHA1 en base64 de la URL más los parámetros ordenados. */
+    /**
+     * Firma X-Twilio-Signature: HMAC-SHA1 en base64 de la URL más los parámetros ordenados. Los parámetros salen del
+     * cuerpo tal como llegó (0.67.0, auditoría C12): Laravel recorta los espacios de los valores (`TrimStrings`) y un SMS
+     * con un espacio o un salto de línea al inicio o al final no coincidía con la firma de Twilio y se perdía.
+     */
     public static function validSignature(Request $request, string $authToken): bool
     {
         $params = $request->post();
+        if ($request->getContent() !== '' && str_contains(strtolower((string) $request->header('Content-Type')), 'application/x-www-form-urlencoded')) {
+            parse_str($request->getContent(), $params);
+        }
         ksort($params);
         $data = $request->fullUrl();
         foreach ($params as $key => $value) {

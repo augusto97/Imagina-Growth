@@ -13,8 +13,10 @@ use App\Domain\Messaging\Models\WaTemplate;
 use App\Domain\Messaging\Support\SnsMessageVerifier;
 use App\Support\Pii\BlindIndex;
 use App\Support\Tenancy\CurrentWorkspace;
+use App\Support\Tenancy\RedisKey;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Client\Factory;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
@@ -335,6 +337,48 @@ it('Zender con su secreto y Twilio con su firma; sin ellos, 403', function () {
     $this->post($url, $params, ['X-Twilio-Signature' => 'malo'])->assertForbidden();
     $this->post($url, $params, ['X-Twilio-Signature' => $sign($params)])->assertOk();
     app(CurrentWorkspace::class)->run($this->ws, fn () => expect(ContactConsent::query()->where('contact_id', $this->contact->id)->where('channel', 'sms')->value('status'))->toBe('revoked'));
+});
+
+it('el mismo ID de mensaje en dos canales del negocio son dos mensajes; Zender sin ID no duplica el reintento (C11)', function () {
+    $zender = fn (string $device, string $secret) => app(CurrentWorkspace::class)->run($this->ws, fn () => ChannelAccount::query()->create([
+        'workspace_id' => $this->ws->id, 'channel' => 'whatsapp', 'provider' => 'zender', 'display_name' => 'Z '.$device, 'status' => 'active', 'external_id' => $device,
+        'config' => ['base_url' => 'https://zender.test', 'api_secret' => 'a', 'account_id' => $device, 'webhook_secret' => $secret]]));
+    $a = $zender('dev1', 'secreto-uno');
+    $b = $zender('dev2', 'secreto-dos');
+    $this->post('/webhooks/zender/'.$a->publicId(), ['secret' => 'secreto-uno', 'type' => 'whatsapp', 'data' => ['id' => '1001', 'phone' => '573001234567', 'message' => 'Hola']])->assertOk();
+    $this->post('/webhooks/zender/'.$b->publicId(), ['secret' => 'secreto-dos', 'type' => 'whatsapp', 'data' => ['id' => '1001', 'phone' => '573001234567', 'message' => 'Hola desde el otro']])->assertOk();
+    expect(Message::withoutWorkspaceScope()->where('provider_message_id', '1001')->where('direction', 'in')->pluck('channel_account_id')->all())
+        ->toEqualCanonicalizing([$a->id, $b->id]);
+
+    // Sin ID: el reintento de Zender (mismo teléfono, hora y texto) es el mismo mensaje.
+    $sinId = ['secret' => 'secreto-uno', 'type' => 'whatsapp', 'data' => ['phone' => '573001234567', 'message' => '¿Tienen envío?', 'timestamp' => now()->timestamp]];
+    $this->post('/webhooks/zender/'.$a->publicId(), $sinId)->assertOk();
+    $this->post('/webhooks/zender/'.$a->publicId(), $sinId)->assertOk();
+    expect(Message::withoutWorkspaceScope()->where('channel_account_id', $a->id)->where('direction', 'in')->count())->toBe(2);
+
+    // Mientras un aviso sigue en curso, el reintento simultáneo del mismo mensaje no entra otra vez.
+    Cache::add(RedisKey::for($this->ws->id, 'inbound:'.$a->id.':'.sha1('1002')), 1, 60);
+    $this->post('/webhooks/zender/'.$a->publicId(), ['secret' => 'secreto-uno', 'type' => 'whatsapp', 'data' => ['id' => '1002', 'phone' => '573001234567', 'message' => 'Otra']])->assertOk();
+    expect(Message::withoutWorkspaceScope()->where('provider_message_id', '1002')->exists())->toBeFalse();
+});
+
+it('Twilio: un SMS con espacios o un salto de línea al final pasa la firma, que se calcula con el texto tal como llegó (C12)', function () {
+    $twilio = app(CurrentWorkspace::class)->run($this->ws, fn () => ChannelAccount::query()->create(['workspace_id' => $this->ws->id, 'channel' => 'sms', 'provider' => 'twilio',
+        'display_name' => 'SMS', 'status' => 'active', 'external_id' => '+15005550006',
+        'config' => ['account_sid' => 'AC'.str_repeat('a', 32), 'auth_token' => 'twilio-token-123456', 'from' => '+15005550006']]));
+    $url = 'http://localhost/webhooks/twilio/'.$twilio->publicId();
+    $params = ['MessageSid' => 'SM9', 'From' => '+573001234567', 'Body' => " Hola, ¿tienen envío?\n", 'SmsStatus' => 'received', 'MessageStatus' => 'received'];
+    ksort($params);
+    $data = $url;
+    foreach ($params as $k => $v) {
+        $data .= $k.$v;
+    }
+    $signature = base64_encode(hash_hmac('sha1', $data, 'twilio-token-123456', true));
+    $this->call('POST', $url, $params, [], [], ['CONTENT_TYPE' => 'application/x-www-form-urlencoded', 'HTTP_X_TWILIO_SIGNATURE' => $signature], http_build_query($params))->assertOk();
+    expect(Message::withoutWorkspaceScope()->where('provider_message_id', 'SM9')->where('direction', 'in')->exists())->toBeTrue();
+    // Con el texto cambiado, la firma ya no sirve.
+    $params['Body'] = 'Otro texto';
+    $this->call('POST', $url, $params, [], [], ['CONTENT_TYPE' => 'application/x-www-form-urlencoded', 'HTTP_X_TWILIO_SIGNATURE' => $signature], http_build_query($params))->assertForbidden();
 });
 
 it('guarda el texto entrante cifrado para la bandeja y avisa con InboundMessageReceived después del commit', function () {
