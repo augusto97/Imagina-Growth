@@ -12,6 +12,7 @@ use App\Domain\Reviews\Support\ReviewToken;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Ingest\Http\SiteResolver;
+use App\Support\Net\ClientIp;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
@@ -69,7 +70,7 @@ final class OpenReviewController
             if ($stamp > self::MAX_SECONDS) {
                 return $this->form($ctx, ['rating' => __('La página llevaba mucho tiempo abierta. Revisa tu reseña y envíala otra vez.')], $request->except('media'), 422);
             }
-            $limiter = 'igr-review-open:'.hash('sha256', (string) $request->ip());
+            $limiter = 'igr-review-open:'.ClientIp::key($request);
             if (RateLimiter::tooManyAttempts($limiter, self::PER_HOUR)) {
                 return $this->form($ctx, ['rating' => __('Ya recibimos varias reseñas desde aquí. Inténtalo más tarde.')], $request->except('media'), 429);
             }

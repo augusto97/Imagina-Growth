@@ -11,6 +11,7 @@ use App\Domain\Referrals\Support\ThanksInvite;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Ingest\Http\SiteResolver;
+use App\Support\Net\ClientIp;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -79,7 +80,7 @@ final class ReferralOrderController
             return response()->json(['error' => 'unknown_site'], 404);
         }
         $cors = self::cors($request, $site);
-        $limiter = 'igr-referral-order:'.hash('sha256', (string) $request->ip());
+        $limiter = 'igr-referral-order:'.ClientIp::key($request);
         if (RateLimiter::tooManyAttempts($limiter, 60)) {
             return self::json(['error' => 'rate_limited'], 429, $cors);
         }

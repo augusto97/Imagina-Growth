@@ -10,6 +10,7 @@ use App\Domain\Workspaces\Models\User;
 use App\Ingest\Console\IngestWorkCommand;
 use App\Ingest\Schema\SchemaRegistry;
 use App\Support\Cache\RequestMemo;
+use App\Support\Net\ClientIp;
 use App\Support\Tenancy\CurrentWorkspace;
 use App\Support\Translation\RegionalFileLoader;
 use Illuminate\Auth\Events\Login;
@@ -80,7 +81,7 @@ class AppServiceProvider extends ServiceProvider
         ResetPassword::createUrlUsing(fn (User $user, string $token): string => rtrim((string) config('app.url'), '/')
             .'/restablecer/'.$token.'?email='.rawurlencode($user->getEmailForPasswordReset()));
 
-        RateLimiter::for('connect', fn (Request $request) => Limit::perMinute(10)->by($request->ip()));
+        RateLimiter::for('connect', fn (Request $request) => Limit::perMinute(10)->by('connect:'.ClientIp::key($request)));
         // 0.58.0 SMS: los avisos de Infobip y BulkGate, por cuenta de la URL.
         RateLimiter::for(SmsWebhookController::LIMITER, fn (Request $request) => Limit::perMinute(SmsWebhookController::PER_MINUTE)
             ->by('sms-webhook:'.(is_string($request->route('account')) ? $request->route('account') : $request->ip())));

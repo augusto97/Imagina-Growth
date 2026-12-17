@@ -13,6 +13,7 @@ use App\Domain\Workspaces\Contracts\Branding;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Ingest\Http\SiteResolver;
 use App\Support\Ids\PrefixedId;
+use App\Support\Net\ClientIp;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
@@ -58,7 +59,7 @@ final class PublicBooking
     /** true si pasó el límite (y cuenta el intento). */
     public function limited(Request $request, string $bucket, int $perMinute): bool
     {
-        $key = 'igr-booking:'.$bucket.':'.hash_hmac('sha256', (string) $request->ip(), (string) config('app.key'));
+        $key = 'igr-booking:'.$bucket.':'.ClientIp::key($request);
         if (RateLimiter::tooManyAttempts($key, $perMinute)) {
             return true;
         }

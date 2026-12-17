@@ -9,6 +9,7 @@ use App\Domain\Capture\Models\LandingPage;
 use App\Domain\Templates\Support\BusinessProfile;
 use App\Domain\Workspaces\Contracts\Branding;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Net\ClientIp;
 use App\Support\Tenancy\WorkspaceLocale;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
@@ -43,7 +44,7 @@ final class PublicCapture
     /** true si pasó el límite (y cuenta el intento). */
     public function limited(Request $request, string $bucket, int $max, int $decay = 60, string $scope = ''): bool
     {
-        $key = 'igr-capture:'.$bucket.':'.($scope !== '' ? $scope : hash_hmac('sha256', (string) $request->ip(), (string) config('app.key')));
+        $key = 'igr-capture:'.$bucket.':'.($scope !== '' ? $scope : ClientIp::key($request));
         if (RateLimiter::tooManyAttempts($key, $max)) {
             return true;
         }

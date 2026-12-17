@@ -8,6 +8,7 @@ use App\Domain\Reviews\Models\ProductReviewSummary;
 use App\Domain\Reviews\Models\Review;
 use App\Domain\Reviews\Support\PublicReviewCache;
 use App\Domain\Reviews\Support\ReviewSettings;
+use App\Support\Net\ClientIp;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Storage;
@@ -196,7 +197,7 @@ it('«Escribir reseña» frena a los robots y el abuso sin decirles nada', funct
     // Sin nombre: el error en el formulario.
     $this->post("/r/escribir/{$this->key}?p=88", ['t' => $old(), 'rating' => 5])->assertStatus(422);
 
-    RateLimiter::clear('igr-review-open:'.hash('sha256', '127.0.0.1'));
+    RateLimiter::clear('igr-review-open:'.ClientIp::key('127.0.0.1'));
     for ($i = 0; $i < OpenReviewController::PER_HOUR; $i++) {
         $this->post("/r/escribir/{$this->key}?p=88", $base + ['t' => $old(), 'author_name' => 'Persona '.$i])->assertRedirect();
     }
