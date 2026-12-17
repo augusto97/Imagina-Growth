@@ -18,8 +18,8 @@ use RedisException;
 use Throwable;
 
 /**
- * IngestWorker (hub/CLAUDE.md §5): consume ingest:{shard} con un consumer
- * group, procesa los lotes y escribe en ClickHouse cada 1 s o 5.000 filas.
+ * IngestWorker (hub/CLAUDE.md §5): consume ingest:{shard} (eventos firmados) e ingest:b:{shard} (navegador, 0.67.0)
+ * con un consumer group, procesa los lotes y escribe en ClickHouse cada 1 s o 5.000 filas.
  * Confirma (XACK) solo después de escribir. En producción corre un proceso
  * por shard (--shard=N); en local, uno para todos.
  */
@@ -44,15 +44,18 @@ final class IngestWorkCommand extends Command
     /** @var list<array<string, mixed>> */
     private array $identityBuffer = [];
 
-    /** @var list<string> */
+    /** @var array<string, int> clave de dedupe => segundos (los del navegador viven menos, F1) */
     private array $dedupeBuffer = [];
 
-    /** @var array<int, list<string>> */
+    /** @var array<string, list<string>> stream => IDs por confirmar */
     private array $ackBuffer = [];
 
     private ?float $bufferSince = null;
 
     private int $chFailures = 0;
+
+    /** @var array<string, int> stream => shard de lo que está en `ackBuffer` */
+    private array $shardOf = [];
 
     /** @var array<int, float> último recorte por shard */
     private array $lastTrim = [];
@@ -73,7 +76,7 @@ final class IngestWorkCommand extends Command
         $readCount = (int) config('igr.ingest.worker_read_count');
         $flushRows = (int) config('igr.ingest.clickhouse_flush_rows');
         $flushMs = (int) config('igr.ingest.clickhouse_flush_ms');
-        $blockMs = $once ? 0 : max(50, intdiv((int) config('igr.ingest.worker_block_ms'), count($shards)));
+        $blockMs = $once ? 0 : max(50, intdiv((int) config('igr.ingest.worker_block_ms'), 2 * count($shards)));
 
         if (function_exists('pcntl_async_signals')) {
             pcntl_async_signals(true);
@@ -83,8 +86,13 @@ final class IngestWorkCommand extends Command
 
         /** @var \Redis $redis */
         $redis = $stream->connection()->client();
+        /** @var array<string, int> $keys stream => shard (primero el de los eventos firmados de cada shard) */
+        $keys = [];
         foreach ($shards as $shard) {
-            $this->ensureGroup($redis, $stream->key($shard), $group);
+            foreach ($stream->keys($shard) as $key) {
+                $keys[$key] = $shard;
+                $this->ensureGroup($redis, $key, $group);
+            }
         }
 
         $totals = ['processed' => 0, 'duplicates' => 0, 'rejected' => 0];
@@ -96,8 +104,7 @@ final class IngestWorkCommand extends Command
                 $settings->refreshIfStale();
             }
             $readAny = false;
-            foreach ($shards as $shard) {
-                $key = $stream->key($shard);
+            foreach ($keys as $key => $shard) {
                 $entries = $this->claimStale($redis, $key, $group, $consumer, $once ? 0 : 30_000, $readCount);
                 if ($entries === []) {
                     $entries = $this->readNew($redis, $key, $group, $consumer, $readCount, $blockMs);
@@ -119,11 +126,11 @@ final class IngestWorkCommand extends Command
                         try {
                             $outcomes[] = $processor->process([$one]);
                         } catch (Throwable $e1) {
-                            $discarded = $this->countFailure($redis, $stream, $shard, $group, $one, $processor, $e1) || $discarded;
+                            $discarded = $this->countFailure($redis, $key, $shard, $group, $one, $processor, $e1) || $discarded;
                         }
                     }
                     if (count($entries) === 1) {
-                        $discarded = $this->countFailure($redis, $stream, $shard, $group, $entries[0], $processor, $e);
+                        $discarded = $this->countFailure($redis, $key, $shard, $group, $entries[0], $processor, $e);
                     }
                     if ($outcomes === [] && ! $discarded) {
                         if ($once && ++$failures >= 5) {
@@ -135,7 +142,7 @@ final class IngestWorkCommand extends Command
                     }
                 }
                 foreach ($outcomes as $outcome) {
-                    $this->buffer($shard, $outcome);
+                    $this->buffer($key, $shard, $outcome);
                     foreach ($totals as $k => $v) {
                         $totals[$k] = $v + $outcome->{$k};
                     }
@@ -163,7 +170,7 @@ final class IngestWorkCommand extends Command
         return self::SUCCESS;
     }
 
-    private function buffer(int $shard, BatchOutcome $outcome): void
+    private function buffer(string $key, int $shard, BatchOutcome $outcome): void
     {
         if ($outcome->ackIds === [] && $outcome->eventRows === []) {
             return;
@@ -171,8 +178,13 @@ final class IngestWorkCommand extends Command
         $this->bufferSince ??= microtime(true);
         array_push($this->eventBuffer, ...$outcome->eventRows);
         array_push($this->identityBuffer, ...$outcome->identityRows);
-        array_push($this->dedupeBuffer, ...$outcome->dedupeKeys);
-        $this->ackBuffer[$shard] = array_merge($this->ackBuffer[$shard] ?? [], $outcome->ackIds);
+        $ttl = (int) config('igr.ingest.dedupe_ttl_seconds');
+        $short = min($ttl, max(60, (int) config('igr-public.ingest.browser_dedupe_ttl_seconds', 6 * 3600)));
+        foreach ($outcome->dedupeKeys as $dedupe) {
+            $this->dedupeBuffer[$dedupe] = isset($outcome->browserDedupeKeys[$dedupe]) ? $short : $ttl;
+        }
+        $this->ackBuffer[$key] = array_merge($this->ackBuffer[$key] ?? [], $outcome->ackIds);
+        $this->shardOf[$key] = $shard;
         foreach ($outcome->ackIds as $id) {
             $this->inFlight[$id] = true;
         }
@@ -201,18 +213,17 @@ final class IngestWorkCommand extends Command
         }
         $this->chFailures = 0;
 
-        $ttl = (int) config('igr.ingest.dedupe_ttl_seconds');
         $pipe = $redis->multi(\Redis::PIPELINE);
-        foreach ($this->dedupeBuffer as $key) {
+        foreach ($this->dedupeBuffer as $key => $ttl) {
             $pipe->set($key, '1', ['ex' => $ttl]);
         }
-        foreach ($this->ackBuffer as $shard => $ids) {
+        foreach ($this->ackBuffer as $key => $ids) {
             foreach (array_chunk($ids, 1000) as $chunk) {
-                $pipe->xAck($stream->key($shard), $group, $chunk);
+                $pipe->xAck($key, $group, $chunk);
             }
         }
         $pipe->exec();
-        $shards = array_keys($this->ackBuffer);
+        $shards = array_values(array_unique(array_map(fn (string $key): int => $this->shardOf[$key] ?? 0, array_keys($this->ackBuffer))));
         $this->resetBuffers();
         $this->trim($stream, $shards, $group);
     }
@@ -244,21 +255,21 @@ final class IngestWorkCommand extends Command
      *
      * @return bool true si se descartó
      */
-    private function countFailure(\Redis $redis, IngestStream $stream, int $shard, string $group, IngestEntry $entry, IngestProcessor $processor, Throwable $e): bool
+    private function countFailure(\Redis $redis, string $stream, int $shard, string $group, IngestEntry $entry, IngestProcessor $processor, Throwable $e): bool
     {
         try {
             DB::select('SELECT 1');
         } catch (Throwable) {
             return false;
         }
-        $key = $stream->key($shard).':failures';
+        $key = $stream.':failures';
         $count = (int) $redis->hIncrBy($key, $entry->streamId, 1);
         $redis->expire($key, 7 * 86400);
         if ($count < (int) config('igr.ingest.max_failures')) {
             return false;
         }
         $processor->deadLetter($entry, mb_substr($e->getMessage(), 0, 500));
-        $redis->xAck($stream->key($shard), $group, [$entry->streamId]);
+        $redis->xAck($stream, $group, [$entry->streamId]);
         $redis->hDel($key, $entry->streamId);
         Log::error('igr.ingest.dead_letter', ['shard' => $shard, 'stream_id' => $entry->streamId]);
 
@@ -271,6 +282,7 @@ final class IngestWorkCommand extends Command
         $this->identityBuffer = [];
         $this->dedupeBuffer = [];
         $this->ackBuffer = [];
+        $this->shardOf = [];
         $this->inFlight = [];
         $this->bufferSince = null;
     }
@@ -344,8 +356,10 @@ final class IngestWorkCommand extends Command
     {
         $total = 0;
         foreach ($shards as $shard) {
-            $summary = $redis->xPending($stream->key($shard), $group);
-            $total += is_array($summary) ? (int) ($summary[0] ?? 0) : 0;
+            foreach ($stream->keys($shard) as $key) {
+                $summary = $redis->xPending($key, $group);
+                $total += is_array($summary) ? (int) ($summary[0] ?? 0) : 0;
+            }
         }
 
         return $total;

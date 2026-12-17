@@ -1,6 +1,7 @@
 <?php
 
 use App\Ingest\IngestStream;
+use App\Support\Net\ClientIp;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
@@ -84,7 +85,7 @@ it('la ingesta del navegador usa la IP real para la geo y el límite por IP', fu
         $stream = app(IngestStream::class);
         $ips = [];
         for ($i = 0; $i < $stream->shards(); $i++) {
-            foreach ((array) $stream->connection()->command('xrange', [$stream->key($i), '-', '+']) as $fields) {
+            foreach ((array) $stream->connection()->command('xrange', [$stream->browserKey($i), '-', '+']) as $fields) {
                 $ips[] = $fields['ip'] ?? null;
             }
         }
@@ -96,9 +97,9 @@ it('la ingesta del navegador usa la IP real para la geo y el límite por IP', fu
     $post(['REMOTE_ADDR' => '198.51.100.7', 'HTTP_X_FORWARDED_FOR' => '181.50.1.3']);
 
     expect($transitIps())->toBe(['181.50.1.3', '198.51.100.7'])
-        ->and(RateLimiter::attempts('igr-b-ip:181.50.1.3'))->toBe(1)
-        ->and(RateLimiter::attempts('igr-b-ip:198.51.100.7'))->toBe(1)
-        ->and(RateLimiter::attempts('igr-b-ip:127.0.0.1'))->toBe(0);
+        ->and(RateLimiter::attempts('igr-b-net:'.ClientIp::key('181.50.1.3')))->toBe(1)
+        ->and(RateLimiter::attempts('igr-b-net:'.ClientIp::key('198.51.100.7')))->toBe(1)
+        ->and(RateLimiter::attempts('igr-b-net:'.ClientIp::key('127.0.0.1')))->toBe(0);
 });
 
 it('la auditoría guarda el hash de la IP real', function () {

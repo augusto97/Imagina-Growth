@@ -45,37 +45,15 @@ class SystemProbe
             $now = microtime(true) * 1000;
             $out = [];
             for ($shard = 0; $shard < $this->stream->shards(); $shard++) {
-                $key = $this->stream->key($shard);
-                $length = (int) $redis->xLen($key);
-                $pending = 0;
+                // Desde la 0.67.0 cada shard tiene el stream de los eventos firmados y el del navegador: se suman.
+                $length = $pending = $lag = 0;
                 $oldest = null;
-                $lag = 0;
-                $summary = $length > 0 || $redis->exists($key) ? $redis->xPending($key, $group) : false;
-                if (is_array($summary)) {
-                    $pending = (int) ($summary[0] ?? 0);
-                    if (isset($summary[1]) && is_string($summary[1])) {
-                        $oldest = (int) explode('-', $summary[1])[0];
-                    }
-                }
-                $groups = $redis->exists($key) ? $redis->xInfo('GROUPS', $key) : [];
-                $lastDelivered = null;
-                foreach (is_array($groups) ? $groups : [] as $g) {
-                    if (is_array($g) && ($g['name'] ?? null) === $group) {
-                        $lag = (int) ($g['lag'] ?? 0);
-                        $lastDelivered = is_string($g['last-delivered-id'] ?? null) ? $g['last-delivered-id'] : null;
-                    }
-                }
-                if ($groups === [] && $length > 0) {
-                    $lag = $length; // sin grupo todavía: nada se entregó
-                }
-                // El primer evento sin entregar también cuenta para la antigüedad.
-                if ($lag > 0) {
-                    $next = $redis->xRange($key, $lastDelivered !== null ? '('.$lastDelivered : '-', '+', 1);
-                    if (is_array($next) && $next !== []) {
-                        $id = (string) array_key_first($next);
-                        $ms = (int) explode('-', $id)[0];
-                        $oldest = $oldest === null ? $ms : min($oldest, $ms);
-                    }
+                foreach ($this->stream->keys($shard) as $key) {
+                    $state = $this->streamState($redis, $key, $group);
+                    $length += $state['length'];
+                    $pending += $state['pending'];
+                    $lag += $state['lag'];
+                    $oldest = $state['oldest'] === null ? $oldest : ($oldest === null ? $state['oldest'] : min($oldest, $state['oldest']));
                 }
                 $out[] = [
                     'shard' => $shard,
@@ -90,6 +68,43 @@ class SystemProbe
         } catch (Throwable) {
             return null;
         }
+    }
+
+    /** @return array{length: int, pending: int, lag: int, oldest: int|null} */
+    private function streamState(\Redis $redis, string $key, string $group): array
+    {
+        $length = (int) $redis->xLen($key);
+        $pending = 0;
+        $oldest = null;
+        $lag = 0;
+        $summary = $length > 0 || $redis->exists($key) ? $redis->xPending($key, $group) : false;
+        if (is_array($summary)) {
+            $pending = (int) ($summary[0] ?? 0);
+            if (isset($summary[1]) && is_string($summary[1])) {
+                $oldest = (int) explode('-', $summary[1])[0];
+            }
+        }
+        $groups = $redis->exists($key) ? $redis->xInfo('GROUPS', $key) : [];
+        $lastDelivered = null;
+        foreach (is_array($groups) ? $groups : [] as $g) {
+            if (is_array($g) && ($g['name'] ?? null) === $group) {
+                $lag = (int) ($g['lag'] ?? 0);
+                $lastDelivered = is_string($g['last-delivered-id'] ?? null) ? $g['last-delivered-id'] : null;
+            }
+        }
+        if ($groups === [] && $length > 0) {
+            $lag = $length; // sin grupo todavía: nada se entregó
+        }
+        // El primer evento sin entregar también cuenta para la antigüedad.
+        if ($lag > 0) {
+            $next = $redis->xRange($key, $lastDelivered !== null ? '('.$lastDelivered : '-', '+', 1);
+            if (is_array($next) && $next !== []) {
+                $ms = (int) explode('-', (string) array_key_first($next))[0];
+                $oldest = $oldest === null ? $ms : min($oldest, $ms);
+            }
+        }
+
+        return ['length' => $length, 'pending' => $pending, 'lag' => $lag, 'oldest' => $oldest];
     }
 
     /**

@@ -196,6 +196,9 @@ final class IngestProcessor
             $out->eventRows[] = $result['row'];
             array_push($out->identityRows, ...$result['identity_rows']);
             $out->dedupeKeys[] = $dedupeKey;
+            if (($envelope['source']['type'] ?? '') === 'browser') {
+                $out->browserDedupeKeys[$dedupeKey] = true;
+            }
             $out->ackIds[] = $entry->streamId;
             $out->processed++;
             $touchedSites[$site->id] = $entry->receivedMs;
