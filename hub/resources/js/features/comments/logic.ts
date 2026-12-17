@@ -5,11 +5,19 @@
 
 export type CommentNetwork = 'instagram' | 'facebook';
 
-export type CommentStatusFilter = 'open' | 'done' | 'hidden' | 'all';
+export type CommentStatusFilter = 'open' | 'review' | 'done' | 'hidden' | 'all';
 
 export const COMMENT_NETWORKS: readonly CommentNetwork[] = ['instagram', 'facebook'];
 
-export const STATUS_FILTERS: readonly CommentStatusFilter[] = ['open', 'done', 'hidden', 'all'];
+export const STATUS_FILTERS: readonly CommentStatusFilter[] = ['open', 'review', 'done', 'hidden', 'all'];
+
+/**
+ * Los estados que se ofrecen: «Para revisar» (0.65.0) solo si alguna cuenta tiene la IA encendida, hay algo para revisar
+ * o ya se eligió.
+ */
+export function statusFilters(review: number, aiOn: boolean, current: CommentStatusFilter): CommentStatusFilter[] {
+    return STATUS_FILTERS.filter((s) => s !== 'review' || review > 0 || aiOn || current === 'review');
+}
 
 export const REPLY_MAX = 1000;
 

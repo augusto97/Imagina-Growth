@@ -48,7 +48,7 @@ describe('la lógica de Comentarios', () => {
         expect(postExcerpt('   ')).toBeNull();
         expect(channelOf('facebook')).toBe('messenger');
         expect(channelOf('instagram')).toBe('instagram');
-        expect(pendingAccounts([{ active: true, comments_since: null }, { active: true, comments_since: '2026-12-01' }, { active: false, comments_since: null }])).toHaveLength(1);
+        expect(pendingAccounts([{ active: true, comments_since: null }, { active: true, comments_since: '2026-12-01' }, { active: false, comments_since: null, ai: false }])).toHaveLength(1);
     });
 });
 
@@ -89,17 +89,30 @@ const comment = (over: Partial<SocialComment> = {}): SocialComment => ({
     reply: null,
     private: null,
     can_private: true,
+    ai: null,
     ...over,
 });
 
-const page = (rows: SocialComment[], accounts: CommentsPageData['meta']['accounts'] = [{ id: 'cha_1', name: 'Pinturas La 14', network: 'facebook', active: true, comments_since: '2026-12-01T00:00:00Z' }]): CommentsPageData => ({
+const page = (rows: SocialComment[], accounts: CommentsPageData['meta']['accounts'] = [{ id: 'cha_1', name: 'Pinturas La 14', network: 'facebook', active: true, comments_since: '2026-12-01T00:00:00Z', ai: false }]): CommentsPageData => ({
     data: rows,
-    meta: { next: null, status: 'open', open: { facebook: rows.length }, accounts, private_days: 7 },
+    meta: { next: null, status: 'open', open: { facebook: rows.length }, review: 0, accounts, private_days: 7 },
 });
 
-/** El hub de mentira: los comentarios y, para el panel de la derecha, las respuestas automáticas de la cuenta. */
+/** La IA de la cuenta apagada (0.65.0), para el panel de la derecha. */
+const aiOff = {
+    data: {
+        network: 'facebook',
+        settings: { enabled: false, public: 'off', private: 'off', private_scope: 'interest', private_intents: [], private_keywords: [], hide_spam: false, instructions: '' },
+        ai_unavailable: null,
+        stats: { days: 30, public: 0, private: 0, review: 0, team: 0, hidden: 0 },
+        limits: { keywords: 10, keyword: 30, instructions: 500, per_hour: 60, reply_days: 7 },
+        intents: ['price', 'buy', 'info', 'availability'],
+    },
+};
+
+/** El hub de mentira: los comentarios y, para el panel de la derecha, las respuestas automáticas y la IA de la cuenta. */
 function mockGet(data: CommentsPageData, replies: unknown = { data: { network: 'facebook', enabled: false, rules: [], last_error: null, stats: { days: 30, sent: 0, replied: 0 }, limits: {} } }) {
-    return vi.spyOn(api, 'get').mockImplementation((path: string) => Promise.resolve(path.includes('/comment-replies') ? replies : data));
+    return vi.spyOn(api, 'get').mockImplementation((path: string) => Promise.resolve(path.includes('/comment-replies') ? replies : path.includes('/comment-ai') ? aiOff : data));
 }
 
 describe('la pantalla de Comentarios', () => {
@@ -114,7 +127,7 @@ describe('la pantalla de Comentarios', () => {
     it('muestra el comentario con su publicación y contesta en público', async () => {
         const user = userEvent.setup();
         const get = mockGet(page([comment()]));
-        const post = vi.spyOn(api, 'post').mockResolvedValue({ data: comment({ status: 'done', reply: { body: 'Sí', at: new Date().toISOString(), by: 'Camilo', from_network: false } }) });
+        const post = vi.spyOn(api, 'post').mockResolvedValue({ data: comment({ status: 'done', reply: { body: 'Sí', at: new Date().toISOString(), by: 'Camilo', by_ai: false, from_network: false } }) });
         render(wrap(<CommentsPage />));
 
         const card = await screen.findByTestId('comment-card');
@@ -134,7 +147,7 @@ describe('la pantalla de Comentarios', () => {
 
     it('escribe por privado y, ya enviado, enlaza al chat', async () => {
         const user = userEvent.setup();
-        mockGet(page([comment(), comment({ id: 'smc_2', private: { at: new Date().toISOString(), keyword: 'PRECIO', by: null, conversation_id: 'cnv_9' }, can_private: false })]));
+        mockGet(page([comment(), comment({ id: 'smc_2', private: { at: new Date().toISOString(), keyword: 'PRECIO', by: null, conversation_id: 'cnv_9', by_ai: false }, can_private: false })]));
         const post = vi.spyOn(api, 'post').mockResolvedValue({ data: comment() });
         render(wrap(<CommentsPage />));
 
@@ -154,7 +167,7 @@ describe('la pantalla de Comentarios', () => {
 
     it('oculta, marca listo y avisa de las cuentas que faltan por activar', async () => {
         const user = userEvent.setup();
-        mockGet(page([comment()], [{ id: 'cha_1', name: 'Pinturas La 14', network: 'facebook', active: true, comments_since: null }]));
+        mockGet(page([comment()], [{ id: 'cha_1', name: 'Pinturas La 14', network: 'facebook', active: true, comments_since: null, ai: false }]));
         const post = vi.spyOn(api, 'post').mockResolvedValue({ data: comment({ hidden: true }) });
         render(wrap(<CommentsPage />));
 

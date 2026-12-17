@@ -27,11 +27,23 @@ export interface SocialComment {
     is_reply: boolean;
     commented_at: string;
     post: CommentPost | null;
-    /** La respuesta pública: de alguien del equipo desde aquí o desde Instagram/Facebook (`from_network`). */
-    reply: { body: string | null; at: string; by: string | null; from_network: boolean } | null;
-    /** El mensaje privado a quien comentó (automático por palabra clave o de una persona). */
-    private: { at: string; keyword: string | null; by: string | null; conversation_id: string | null } | null;
+    /** La respuesta pública: de alguien del equipo desde aquí, de la IA (`by_ai`, 0.65.0) o desde Instagram/Facebook (`from_network`). */
+    reply: { body: string | null; at: string; by: string | null; by_ai: boolean; from_network: boolean } | null;
+    /** El mensaje privado a quien comentó (automático por palabra clave, de la IA o de una persona). */
+    private: { at: string; keyword: string | null; by: string | null; conversation_id: string | null; by_ai: boolean } | null;
     can_private: boolean;
+    /** Lo que hizo o propuso la IA (0.65.0); null si no lo atendió. */
+    ai: CommentAiState | null;
+}
+
+export interface CommentAiState {
+    status: 'answered' | 'review' | 'team' | 'hidden' | 'skipped' | 'dismissed';
+    /** Por qué quedó para el equipo o no respondió: `complaint`, `numbers`, `refused`, `meta`, `spam`, `limit`, `unavailable`, `nothing`. */
+    reason: string | null;
+    intent: string | null;
+    public_draft: string | null;
+    private_draft: string | null;
+    at: string | null;
 }
 
 export interface CommentAccount {
@@ -41,6 +53,8 @@ export interface CommentAccount {
     active: boolean;
     /** Desde cuándo llegan los comentarios de esa cuenta (null: falta activarlos). */
     comments_since: string | null;
+    /** La IA atiende sus comentarios nuevos (0.65.0). */
+    ai: boolean;
 }
 
 export interface CommentsPage {
@@ -49,6 +63,8 @@ export interface CommentsPage {
         next: string | null;
         status: CommentStatusFilter;
         open: Partial<Record<CommentNetwork, number>>;
+        /** Pendientes con algo de la IA para revisar (0.65.0). */
+        review: number;
         accounts: CommentAccount[];
         private_days: number;
     };

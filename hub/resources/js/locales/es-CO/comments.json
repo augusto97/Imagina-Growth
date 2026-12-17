@@ -11,7 +11,10 @@
             "openCount_other": "Por atender ({{count}})",
             "done": "Listos",
             "hidden": "Ocultos",
-            "all": "Todos"
+            "all": "Todos",
+            "review": "Para revisar",
+            "reviewCount_one": "Para revisar ({{count}})",
+            "reviewCount_other": "Para revisar ({{count}})"
         },
         "noAccountsTitle": "Conecta tu página o tu Instagram",
         "noAccounts": "Los comentarios llegan aquí cuando conectas una página de Facebook o una cuenta de Instagram en Conexiones.",
@@ -28,7 +31,8 @@
             "open": "No hay comentarios por atender",
             "done": "Todavía no marcas comentarios como listos",
             "hidden": "No hay comentarios ocultos",
-            "all": "Todavía no llegan comentarios"
+            "all": "Todavía no llegan comentarios",
+            "review": "No hay nada de la IA para revisar"
         },
         "emptyHint": "Los comentarios nuevos aparecen aquí en cuanto alguien comenta.",
         "more": "Cargar más",
@@ -114,6 +118,128 @@
             "public": "¡Hola, María! Te escribimos por privado.",
             "privateLabel": "Mensaje privado automático por «precio»",
             "private": "Hola, María. El kit cuesta $89.900 y el envío a Medellín llega en 2 días. ¿Te lo separo?"
+        },
+        "ai": {
+            "title": "La IA en los comentarios",
+            "description": "Lee cada comentario nuevo, entiende qué busca la persona y responde o te deja la respuesta lista para aprobar.",
+            "askAdmin": "La IA en los comentarios la configura el dueño o un administrador.",
+            "on": "Encendida",
+            "off": "Apagada",
+            "loadFailed": "No pudimos cargar los ajustes de la IA de esta cuenta.",
+            "configure": "Configurar la IA",
+            "offHint": "Apagada: los comentarios esperan a que alguien del equipo los responda.",
+            "summary": {
+                "public": {
+                    "auto": "Responde sola en público",
+                    "review": "Deja la respuesta pública para aprobar"
+                },
+                "private": {
+                    "auto": {
+                        "interest": "Escribe sola por privado a quien pregunta",
+                        "some": "Escribe sola por privado en los casos elegidos"
+                    },
+                    "review": {
+                        "interest": "Deja el mensaje privado para aprobar a quien pregunta",
+                        "some": "Deja el mensaje privado para aprobar en los casos elegidos"
+                    }
+                },
+                "spam": "Oculta el spam y los insultos"
+            },
+            "stats": "En {{days}} días: {{public}} en público · {{private}} por privado · {{hidden}} ocultos",
+            "waiting_one": "{{count}} para revisar",
+            "waiting_other": "{{count}} para revisar",
+            "unavailable": {
+                "disabled": "La IA de la plataforma está apagada: pídele al administrador que la encienda. Mientras tanto, los comentarios esperan al equipo.",
+                "plan": "Tu plan no incluye IA: los comentarios esperan al equipo.",
+                "budget": "Ya se usó el cupo de IA del mes: los comentarios esperan al equipo hasta el próximo mes."
+            },
+            "dialog": {
+                "title": "La IA en los comentarios · {{name}}",
+                "description": {
+                    "facebook": "Para los comentarios nuevos en las publicaciones de esta página de Facebook.",
+                    "instagram": "Para los comentarios nuevos en las publicaciones de esta cuenta de Instagram."
+                },
+                "enabled": "Que la IA atienda los comentarios nuevos",
+                "enabledHelp": "Solo los que lleguen desde ahora y no las respuestas entre personas. Si una palabra clave ya le escribió por privado, la IA no repite.",
+                "publicTitle": "Responder en público",
+                "publicHelp": "Una respuesta corta debajo del comentario.",
+                "privateTitle": "Escribir por privado",
+                "privateHelp": "Un mensaje a quien comentó; la conversación sigue en la bandeja con el agente. Meta deja uno solo y hasta {{days}} días después.",
+                "modes": {
+                    "off": "No",
+                    "auto": "Sola",
+                    "review": "Para aprobar"
+                },
+                "modeHelp": {
+                    "off": "",
+                    "auto": "Sale sin que nadie la revise.",
+                    "review": "Queda en «Para revisar» y sale cuando alguien la envía."
+                },
+                "scopeLabel": "¿A quién le escribe?",
+                "scope": {
+                    "interest": {
+                        "title": "A quien pregunta o muestra interés",
+                        "description": "Precio, comprar, información o si hay."
+                    },
+                    "some": {
+                        "title": "Solo en los casos que elijas",
+                        "description": "Marca los casos o escribe las palabras."
+                    }
+                },
+                "intents": {
+                    "price": "Pregunta el precio",
+                    "buy": "Quiere comprar, pedir o reservar",
+                    "info": "Pide información o detalles",
+                    "availability": "Pregunta si hay, por envíos u horario"
+                },
+                "intentsLabel": "Casos",
+                "keywords": "O si escribe alguna de estas palabras",
+                "keywordsHelp": "Separadas por comas, hasta {{max}}.",
+                "keywordsExample": "precio, info, catálogo",
+                "spam": "Ocultar el spam y los insultos",
+                "spamHelp": "Publicidad ajena, enlaces sospechosos u ofensas. Se ocultan en {{network}}, no se borran.",
+                "instructions": "Indicaciones para la IA (opcional)",
+                "instructionsHelp": "Cómo quieres que responda. Los datos que escribas aquí (precios, envíos, horarios) la IA los puede repetir; nada más.",
+                "instructionsExample": "Tutea. Invita a escribir por WhatsApp. El envío es gratis en Manizales.",
+                "always": "Siempre: las quejas pasan al equipo con la respuesta propuesta, la IA no inventa precios ni datos y atiende hasta {{perHour}} comentarios por hora en esta cuenta.",
+                "count": "{{count}}/{{max}}",
+                "save": "Guardar",
+                "saved": "Listo: la IA atiende los comentarios nuevos de esta cuenta.",
+                "savedOff": "La IA ya no atiende los comentarios de esta cuenta.",
+                "subscriptionFailed": "Guardado, pero Facebook no dejó activar los comentarios de la página",
+                "problem": {
+                    "nothing": "Elige qué hace la IA: responder en público, escribir por privado u ocultar el spam.",
+                    "noCases": "Marca al menos un caso o escribe una palabra.",
+                    "tooManyKeywords": "Hasta {{max}} palabras.",
+                    "keywordTooLong": "Cada palabra, de hasta {{chars}} letras.",
+                    "instructionsTooLong": "Las indicaciones, de hasta {{max}} letras."
+                }
+            },
+            "badge": {
+                "answered": "Respondió la IA",
+                "hidden": "La IA lo ocultó",
+                "team": "Para el equipo"
+            },
+            "repliedByAi": "La IA respondió {{when}}",
+            "privateByAi": "La IA le escribió por privado",
+            "proposal": {
+                "title": "La IA propone",
+                "titleTeam": "La IA te lo pasó",
+                "reason": {
+                    "review": "Revísala y envíala, o cámbiala antes.",
+                    "complaint": "Es una queja: revisa la respuesta antes de enviarla.",
+                    "numbers": "No respondió para no inventar datos que no tiene. Respóndelo tú.",
+                    "refused": "Prefirió no responder este comentario. Respóndelo tú.",
+                    "meta": "{{network}} no dejó enviar la respuesta. Revísala y envíala otra vez."
+                },
+                "public": "En público",
+                "private": "Por privado",
+                "send": "Enviar",
+                "edit": "Editar",
+                "dismiss": "Descartar",
+                "dismissed": "Descartamos lo que propuso la IA.",
+                "privateFirst": "Primero el mensaje privado: la respuesta pública dice que le escribiste."
+            }
         }
     }
 }

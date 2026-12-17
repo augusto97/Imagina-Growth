@@ -1,5 +1,31 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-17 — Versión 0.65.0: la IA responde los comentarios
+
+Se instala con el botón de actualizar. Trae una migración (columnas nuevas en los comentarios); el plugin y el contrato
+de eventos no cambian.
+
+La IA lee los comentarios nuevos de Instagram y Facebook y responde en público, escribe por privado u oculta el spam,
+con ajustes por cuenta: unos negocios la quieren sola, otros solo por privado y otros solo en algunos casos
+(`docs/modulos.md` M11).
+
+- **Ajustes por cuenta:** «Configurar la IA» al lado de los comentarios o «La IA en los comentarios» en el menú de la
+  página o la cuenta de Instagram en Canales. En público y por privado, cada uno «No», «Sola» o «Para aprobar»; por
+  privado, a quien pregunta o muestra interés, o solo en los casos que se marquen (precio, comprar, información, si
+  hay) o con palabras propias. Además, ocultar el spam y los insultos e indicaciones para la IA.
+- **«Para revisar»:** un filtro nuevo con lo que la IA dejó para aprobar y lo que le pasó al equipo. En cada
+  comentario, «La IA propone» con «Enviar», «Editar» y «Descartar». Con privado y público, primero va el privado.
+- **Lo que nunca hace sola:** responder una queja (pasa al equipo con la respuesta propuesta) ni inventar precios o
+  datos (si no los tiene, se lo pasa al equipo). Responde una vez por persona y publicación al día, manda un solo
+  privado por comentario dentro de los 7 días de Meta y atiende hasta 60 comentarios por hora en cada cuenta.
+- **A la vista:** «Respondió la IA», «La IA le escribió por privado», «La IA lo ocultó» y «Para el equipo» en cada
+  comentario, y por cuenta lo que hace y lo que hizo en 30 días. Sin IA disponible, los comentarios esperan al equipo
+  y la tarjeta dice por qué.
+- **Con las palabras clave:** las respuestas automáticas de «Comentarios al chat» van primero; la IA no repite un
+  privado que ya salió.
+- **Costo:** la función «La IA responde los comentarios» se puede elegir en Plataforma → Ajustes → IA (modelo y
+  esfuerzo) y cuenta en Consumo como las demás.
+
 ## 2026-12-16 — Versión 0.64.0: Imagina Base de ida y vuelta
 
 Se instala con el botón de actualizar. Trae una migración (tres tablas nuevas e índices en contactos, leads y

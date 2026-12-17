@@ -1,4 +1,4 @@
-import { Eye, EyeOff, Check, ExternalLink, Lock, MessageCircle, RotateCcw, Sparkles, Undo2 } from 'lucide-react';
+import { Bot, Check, ExternalLink, Eye, EyeOff, Lock, MessageCircle, Pencil, RotateCcw, Send, Sparkles, Undo2, X } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
@@ -19,6 +19,8 @@ import { formatRelative } from '@/lib/format';
 import { errorMessage } from '@/features/contacts/errors';
 import { ChannelIcon } from '@/features/inbox/ChannelIcon';
 import { toast } from '@/stores/toast';
+import { type AiProposal, aiBadge, aiProposal, useDismissAi } from './ai';
+import { AiCards } from './AiCards';
 import { AutoReplies } from './AutoReplies';
 import { type CommentAccount, type SocialComment, useCommentAction, useCommentDraft, useComments, useSubscribeComments } from './api';
 import {
@@ -36,7 +38,7 @@ import {
     privateDaysLeft,
     privateState,
     REPLY_MAX,
-    STATUS_FILTERS,
+    statusFilters,
     textProblem,
 } from './logic';
 
@@ -47,6 +49,9 @@ import {
  *
  * Desde la 0.61.0: a la derecha, las respuestas automáticas por palabra clave de cada cuenta (`AutoReplies`); sin cuentas,
  * un ejemplo de cómo funciona en lugar de los filtros vacíos; cada comentario con el avatar de quien comentó.
+ *
+ * Desde la 0.65.0: la IA en los comentarios (`AiCards` a la derecha), el filtro «Para revisar» (lo que la IA dejó para
+ * aprobar o le pasó al equipo) y, en cada comentario, lo que propone con «Enviar», «Editar» y «Descartar».
  */
 export function CommentsPage() {
     const { t } = useTranslation();
@@ -118,9 +123,14 @@ export function CommentsPage() {
                             label={t('comments.statusLabel')}
                             value={filters.status}
                             onChange={(status) => set({ status })}
-                            options={STATUS_FILTERS.map((s) => ({
+                            options={statusFilters(meta?.review ?? 0, accounts.some((a) => a.ai), filters.status).map((s) => ({
                                 value: s,
-                                label: s === 'open' && meta ? t('comments.status.openCount', { count: openTotal(meta.open) }) : t(`comments.status.${s}`),
+                                label:
+                                    s === 'open' && meta
+                                        ? t('comments.status.openCount', { count: openTotal(meta.open) })
+                                        : s === 'review' && meta && meta.review > 0
+                                          ? t('comments.status.reviewCount', { count: meta.review })
+                                          : t(`comments.status.${s}`),
                             }))}
                         />
                     ) : null
@@ -157,7 +167,8 @@ export function CommentsPage() {
                             </div>
                         ) : null}
                     </div>
-                    <aside className="igr:xl:sticky igr:xl:top-4">
+                    <aside className="igr:space-y-6 igr:xl:sticky igr:xl:top-4 igr:xl:max-h-[calc(100dvh-2rem)] igr:xl:overflow-y-auto igr:xl:pb-1">
+                        <AiCards accounts={accounts} />
                         <AutoReplies accounts={accounts} />
                     </aside>
                 </div>
@@ -280,9 +291,11 @@ function CommentCard({ comment, privateDays }: { comment: SocialComment; private
     const problem = textProblem(text, max);
     const excerpt = postExcerpt(comment.post?.text);
     const removed = comment.status === 'removed';
-    const open = (mode: Exclude<Composer, null>) => {
+    const badge = aiBadge(comment);
+    const proposal = aiProposal(comment);
+    const open = (mode: Exclude<Composer, null>, initial = '') => {
         setComposer(mode);
-        setText('');
+        setText(initial.slice(0, mode === 'private' ? PRIVATE_MAX : REPLY_MAX));
     };
     const run = (body: Parameters<typeof action.mutate>[0]['action'], done: string) =>
         action.mutate(
@@ -322,6 +335,12 @@ function CommentCard({ comment, privateDays }: { comment: SocialComment; private
                 {comment.hidden ? <Badge variant="secondary">{t('comments.badges.hidden')}</Badge> : null}
                 {comment.status === 'done' ? <Badge variant="success">{t('comments.badges.done')}</Badge> : null}
                 {removed ? <Badge variant="secondary">{t('comments.badges.removed')}</Badge> : null}
+                {badge ? (
+                    <Badge variant={badge === 'team' ? 'warning' : badge === 'answered' ? 'brand' : 'secondary'}>
+                        {badge === 'team' ? null : <Bot className="igr:size-3" aria-hidden />}
+                        {t(`comments.ai.badge.${badge}`)}
+                    </Badge>
+                ) : null}
             </div>
             <p className="igr:-mt-2 igr:text-[14px] igr:leading-relaxed igr:whitespace-pre-wrap">{comment.body ?? t('comments.noText')}</p>
             {comment.post && (excerpt || comment.post.url) ? (
@@ -339,7 +358,9 @@ function CommentCard({ comment, privateDays }: { comment: SocialComment; private
             {comment.reply ? (
                 <div className="igr:rounded-lg igr:bg-muted/60 igr:px-3 igr:py-2 igr:text-[13px]">
                     <p className="igr:text-muted-foreground">
-                        {comment.reply.from_network
+                        {comment.reply.by_ai
+                            ? t('comments.ai.repliedByAi', { when: formatRelative(comment.reply.at, workspace.locale) })
+                            : comment.reply.from_network
                             ? t('comments.repliedFromNetwork', { network: t(`comments.networks.${comment.network}`), when: formatRelative(comment.reply.at, workspace.locale) })
                             : t('comments.repliedBy', { name: comment.reply.by ?? t('comments.team'), when: formatRelative(comment.reply.at, workspace.locale) })}
                     </p>
@@ -347,6 +368,15 @@ function CommentCard({ comment, privateDays }: { comment: SocialComment; private
                 </div>
             ) : null}
             <PrivateLine comment={comment} privateDays={privateDays} />
+            {proposal && composer === null ? (
+                <AiProposalBox
+                    comment={comment}
+                    proposal={proposal}
+                    busy={action.isPending}
+                    onEdit={open}
+                    onSend={(mode, draftText) => run({ kind: mode === 'public' ? 'reply' : 'private', text: draftText }, t(mode === 'public' ? 'comments.sentPublic' : 'comments.sentPrivate'))}
+                />
+            ) : null}
 
             {composer !== null ? (
                 <div className="igr:space-y-2">
@@ -423,7 +453,11 @@ function PrivateLine({ comment, privateDays }: { comment: SocialComment; private
     const { workspace } = useWorkspace();
     const state = privateState(comment);
     if (comment.private !== null) {
-        const who = comment.private.keyword !== null ? t('comments.privateAuto', { keyword: comment.private.keyword }) : t('comments.privateBy', { name: comment.private.by ?? t('comments.team') });
+        const who = comment.private.by_ai
+            ? t('comments.ai.privateByAi')
+            : comment.private.keyword !== null
+              ? t('comments.privateAuto', { keyword: comment.private.keyword })
+              : t('comments.privateBy', { name: comment.private.by ?? t('comments.team') });
         return (
             <p className="igr:flex igr:flex-wrap igr:items-center igr:gap-1.5 igr:text-[12px] igr:text-muted-foreground">
                 <Lock className="igr:size-3" aria-hidden />
@@ -447,3 +481,87 @@ function PrivateLine({ comment, privateDays }: { comment: SocialComment; private
     return <p className="igr:text-[12px] igr:text-muted-foreground">{t('comments.privateLeft', { count: privateDaysLeft(comment.commented_at, privateDays) })}</p>;
 }
 
+
+type DraftMode = 'public' | 'private';
+
+/**
+ * Lo que propone la IA (0.65.0): para aprobar («Para revisar») o lo que le pasó al equipo con su motivo. Con las dos
+ * propuestas, primero va el mensaje privado: la respuesta pública dice que ya le escribimos.
+ */
+function AiProposalBox({
+    comment,
+    proposal,
+    busy,
+    onSend,
+    onEdit,
+}: {
+    comment: SocialComment;
+    proposal: AiProposal;
+    busy: boolean;
+    onSend: (mode: DraftMode, text: string) => void;
+    onEdit: (mode: DraftMode, text: string) => void;
+}) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const dismiss = useDismissAi(workspace.id);
+    const privateDraft = proposal.private !== null && privateState(comment) === 'available' ? proposal.private : null;
+    const waitPublic = privateDraft !== null && proposal.public !== null;
+    const reason = `comments.ai.proposal.reason.${proposal.reason ?? 'review'}`;
+    const drafts: { mode: DraftMode; text: string }[] = [
+        ...(privateDraft !== null ? [{ mode: 'private' as const, text: privateDraft }] : []),
+        ...(proposal.public !== null ? [{ mode: 'public' as const, text: proposal.public }] : []),
+    ];
+
+    return (
+        <section
+            aria-label={t(proposal.status === 'team' ? 'comments.ai.proposal.titleTeam' : 'comments.ai.proposal.title')}
+            className={cn('igr:space-y-3 igr:rounded-xl igr:border igr:p-3', proposal.status === 'team' ? 'igr:border-warning/30 igr:bg-warning/5' : 'igr:border-primary/20 igr:bg-brand-soft/40')}
+            data-testid="ai-proposal"
+        >
+            <div className="igr:flex igr:items-start igr:gap-2">
+                <Sparkles className={cn('igr:mt-0.5 igr:size-4 igr:shrink-0', proposal.status === 'team' ? 'igr:text-warning' : 'igr:text-primary')} aria-hidden />
+                <div className="igr:min-w-0 igr:flex-1">
+                    <p className="igr:text-[13px] igr:font-semibold">{t(proposal.status === 'team' ? 'comments.ai.proposal.titleTeam' : 'comments.ai.proposal.title')}</p>
+                    <p className="igr:text-[12px] igr:text-muted-foreground">{t(reason, { network: t(`comments.networks.${comment.network}`) })}</p>
+                </div>
+                <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={dismiss.isPending}
+                    onClick={() =>
+                        dismiss.mutate(
+                            { id: comment.id, which: 'all' },
+                            { onSuccess: () => toast.info(t('comments.ai.proposal.dismissed')), onError: (e) => toast.error(errorMessage(e, t)) },
+                        )
+                    }
+                >
+                    <X />
+                    {t('comments.ai.proposal.dismiss')}
+                </Button>
+            </div>
+            {drafts.map(({ mode, text }) => {
+                const waiting = mode === 'public' && waitPublic;
+                return (
+                    <div key={mode} className="igr:space-y-2">
+                        <p className="igr:flex igr:items-center igr:gap-1.5 igr:text-[12px] igr:font-medium igr:text-muted-foreground">
+                            {mode === 'private' ? <Lock className="igr:size-3" aria-hidden /> : <MessageCircle className="igr:size-3" aria-hidden />}
+                            {t(`comments.ai.proposal.${mode}`)}
+                        </p>
+                        <p className={cn('igr:rounded-lg igr:rounded-tl-sm igr:bg-card igr:px-3 igr:py-2 igr:text-[13px] igr:leading-relaxed igr:whitespace-pre-wrap igr:shadow-xs', waiting && 'igr:opacity-70')}>{text}</p>
+                        <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2">
+                            <Button size="sm" disabled={busy || waiting} onClick={() => onSend(mode, text)}>
+                                <Send />
+                                {t('comments.ai.proposal.send')}
+                            </Button>
+                            <Button size="sm" variant="outline" disabled={busy} onClick={() => onEdit(mode, text)}>
+                                <Pencil />
+                                {t('comments.ai.proposal.edit')}
+                            </Button>
+                            {waiting ? <span className="igr:text-[12px] igr:text-muted-foreground">{t('comments.ai.proposal.privateFirst')}</span> : null}
+                        </div>
+                    </div>
+                );
+            })}
+        </section>
+    );
+}
