@@ -22,7 +22,8 @@ use Illuminate\Support\Facades\Log;
  * la revisión (o se lee por la API si llegó por el webhook) y se cruza con su formulario. Después
  * `ImportAdLead` crea el contacto y el lead. Una fila ya procesada no se vuelve a procesar (idempotente). Un error de
  * permisos o del token deja la fila y la fuente con el mensaje en palabras (no sirve reintentar hasta reconectar); una
- * falla pasajera de Meta se reintenta.
+ * falla pasajera de Meta se reintenta. Un lead de LinkedIn que no existe (404) deja solo la fila fallida: un aviso falso
+ * no apaga la captura de la cuenta (0.67.0, auditoría C1).
  */
 final class ProcessAdLead implements ShouldQueue, WorkspaceAware
 {
@@ -74,6 +75,9 @@ final class ProcessAdLead implements ShouldQueue, WorkspaceAware
             } catch (ConnectionError $e) {
                 $row->forceFill(['status' => 'failed', 'error' => mb_substr($e->getMessage(), 0, 500)])->save();
                 Log::warning('igr.capture.'.$row->platform.'_lead_failed', ['workspace' => $workspace->id, 'source' => $source->id, 'permanent' => $e->permanent]);
+                if ($e->reason === 'not_found') {
+                    return; // esa respuesta no existe o no es de la cuenta: falla la fila, la fuente sigue (0.67.0, C1)
+                }
                 if ($e->permanent) {
                     $source->forceFill(['status' => 'error', 'last_error' => mb_substr($e->getMessage(), 0, 500)])->save();
 

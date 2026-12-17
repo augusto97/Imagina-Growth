@@ -111,3 +111,19 @@ it('no lista ni crea reglas de conversión de LinkedIn en el destino de otro neg
     expect(app(CurrentWorkspace::class)->run($this->b, fn () => $this->bDestination->fresh())->credential('conversion_rule_purchase'))->toBe('104012');
     Http::assertNothingSent();
 });
+
+it('no prende en un negocio la cuenta publicitaria que ya recibe sus leads en otro (0.67.0, auditoría D7.5)', function () {
+    // A también autorizó en LinkedIn la cuenta 222222 (la que B ya usa para sus leads).
+    $assets = $this->aConnection->assets;
+    $assets['linkedin']['ad_accounts'][] = ['id' => '222222', 'urn' => 'urn:li:sponsoredAccount:222222', 'name' => 'Cuenta 222222', 'currency' => 'COP', 'status' => 'ACTIVE', 'test' => false];
+    app(CurrentWorkspace::class)->run($this->a, fn () => $this->aConnection->forceFill(['assets' => $assets])->save());
+
+    $this->actingAs($this->owner)->postJson("{$this->apiA}/capture/lead-ads/linkedin", ['ad_account' => 'urn:li:sponsoredAccount:222222'])
+        ->assertUnprocessable()->assertJsonPath('errors.ad_account.0', 'Esa cuenta publicitaria ya recibe sus leads en otro espacio de trabajo.');
+    expect(LeadAdSource::withoutWorkspaceScope()->where('workspace_id', $this->a->id)->count())->toBe(0)
+        ->and($this->bSource->fresh()->status)->toBe('active');
+
+    // Si B la apaga, A sí la puede usar.
+    $this->bSource->forceFill(['status' => 'disabled'])->save();
+    $this->actingAs($this->owner)->postJson("{$this->apiA}/capture/lead-ads/linkedin", ['ad_account' => 'urn:li:sponsoredAccount:222222'])->assertCreated();
+});

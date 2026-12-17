@@ -12,6 +12,7 @@ use App\Domain\Connections\Providers\LinkedInProvider;
 use App\Domain\Connections\Support\ConnectionError;
 use App\Support\Tenancy\RedisKey;
 use Carbon\CarbonImmutable;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -72,6 +73,13 @@ class LinkedInLeads
         $account = collect((array) ($connection->asset('linkedin')['ad_accounts'] ?? []))->first(fn ($a) => is_array($a) && ($a['urn'] ?? null) === $adAccountUrn);
         if (! is_array($account)) {
             throw new ConnectionError(__('Esa cuenta publicitaria no está entre las que autorizaste en LinkedIn.'), 'asset');
+        }
+        // Como las páginas de Meta: una cuenta publicitaria recibe sus leads en un solo espacio de trabajo; si no, cada
+        // aviso del webhook se copiaba también en el negocio de otra persona (0.67.0, auditoría D7.5).
+        $taken = LeadAdSource::withoutWorkspaceScope()->where('platform', LeadAdSource::LINKEDIN)->where('external_id', $id)
+            ->where('status', '!=', 'disabled')->where('workspace_id', '!=', $connection->workspace_id)->exists();
+        if ($taken) {
+            throw new ConnectionError(__('Esa cuenta publicitaria ya recibe sus leads en otro espacio de trabajo.'), 'asset');
         }
         $source = LeadAdSource::query()->where('platform', LeadAdSource::LINKEDIN)->where('external_id', $id)->first() ?? new LeadAdSource([
             'workspace_id' => $connection->workspace_id, 'platform' => LeadAdSource::LINKEDIN, 'external_id' => $id,
@@ -238,7 +246,7 @@ class LinkedInLeads
     {
         $response = $this->api->get($this->connectionOf($source), 'leadFormResponses/'.rawurlencode($responseId));
         if (! $response->successful()) {
-            throw new ConnectionError(LinkedInApi::message($response), 'provider', $response->status() === 403 || $response->status() === 404);
+            throw self::error($response);
         }
 
         return (array) $response->json();
@@ -289,7 +297,7 @@ class LinkedInLeads
         }
         $response = $this->api->get($this->connectionOf($source), 'leadForms/'.rawurlencode($formId));
         if (! $response->successful()) {
-            throw new ConnectionError(LinkedInApi::message($response), 'provider', $response->status() === 403 || $response->status() === 404);
+            throw self::error($response);
         }
         $raw = (array) $response->json();
         Cache::put(self::formKey($source, $formId), $raw, now()->addDay());
@@ -340,6 +348,17 @@ class LinkedInLeads
             'questions' => $questions,
             'checkboxes' => $boxes,
         ];
+    }
+
+    /**
+     * El error de leer una respuesta o un formulario. Un 404 es `not_found`: no existe (o no es de la cuenta) y solo
+     * falla esa fila, nunca apaga la fuente (`ProcessAdLead`); un 403 sí es de permisos (0.67.0, auditoría C1).
+     */
+    private static function error(Response $response): ConnectionError
+    {
+        return $response->status() === 404
+            ? new ConnectionError(LinkedInApi::message($response), 'not_found', true)
+            : new ConnectionError(LinkedInApi::message($response), 'provider', $response->status() === 403);
     }
 
     /** El ID del formulario de `urn:li:versionedLeadGenForm:(urn:li:leadGenForm:3162,1)` o `urn:li:leadGenForm:3162`. */
