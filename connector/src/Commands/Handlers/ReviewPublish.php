@@ -126,9 +126,18 @@ final class ReviewPublish implements Command {
 	 * @param int $product_id Producto.
 	 */
 	public static function refresh( int $product_id ): void {
-		if ( class_exists( \WC_Comments::class ) ) {
-			\WC_Comments::clear_transients( $product_id );
+		if ( ! class_exists( \WC_Comments::class ) || ! function_exists( 'wc_get_product' ) ) {
+			return;
 		}
+		// Lo mismo que hacía WC_Comments::clear_transients, obsoleta desde WooCommerce 11.4.
+		$product = wc_get_product( $product_id );
+		if ( ! $product instanceof \WC_Product ) {
+			return;
+		}
+		$product->set_rating_counts( \WC_Comments::get_rating_counts_for_product( $product ) );
+		$product->set_average_rating( \WC_Comments::get_average_rating_for_product( $product ) );
+		$product->set_review_count( \WC_Comments::get_review_count_for_product( $product ) );
+		$product->save();
 	}
 
 	/**

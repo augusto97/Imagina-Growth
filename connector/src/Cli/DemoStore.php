@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace ImaginaGrowth\Connector\Cli;
 
+use ImaginaGrowth\Connector\Commands\Handlers\ReviewPublish;
 use ImaginaGrowth\Connector\Events\Recorder;
 
 /**
@@ -725,10 +726,7 @@ final class DemoStore {
 			}
 		}
 		foreach ( array_keys( $products ) as $product_id ) {
-			$product = wc_get_product( $product_id );
-			if ( $product instanceof \WC_Product ) {
-				\WC_Comments::clear_transients( $product_id );
-			}
+			ReviewPublish::refresh( (int) $product_id );
 		}
 		wp_defer_comment_counting( false );
 		wp_defer_term_counting( false );

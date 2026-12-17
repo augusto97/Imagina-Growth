@@ -19,6 +19,10 @@ trae migraciones.
 **Si ya creaste clientes:** abre Plataforma → Clientes → la ficha del cliente y cambia el perfil de la persona (o anula
 la invitación si todavía no entra).
 
+**Plugin:** WooCommerce 11.4 marcó como obsoleta `WC_Comments::clear_transients`; al publicar una reseña desde el hub
+(y en la tienda de prueba) el plugin recalcula el promedio y el conteo de reseñas del producto con los métodos que siguen
+vigentes (`ReviewPublish::refresh`), sin el aviso de función obsoleta.
+
 ## 2026-12-17 — Versión 0.67.0: seguridad
 
 Versión solo de seguridad. La auditoría revisó siete áreas: inicio de sesión, lo público y los bots, los avisos de
