@@ -61,6 +61,8 @@ return [
         'bookings_per_network_per_day' => 6,
         // Aviso al vendedor de un lead nuevo: por espacio de trabajo y hora.
         'seller_alerts_per_hour' => (int) env('IGR_FORMS_SELLER_ALERTS_PER_HOUR', 20),
+        // Página de captura: envíos válidos de una misma red por página y hora (el tope de la página es de igr-capture).
+        'landing_per_network_per_hour' => 60,
         // Un formulario de una página del hub enviado antes de esto (segundos) es de un robot.
         'min_seconds' => 2,
     ],
