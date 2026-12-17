@@ -80,7 +80,8 @@ final class SyncProductQaToSite implements ShouldBeUniqueUntilProcessing, Should
                 'items' => ProductQa::published($product->id),
             ], timeout: 15);
         } catch (SiteCommandRejected $e) {
-            if (in_array($e->httpStatus, [404, 409, 422], true)) {
+            // `command_disabled` (403): el dueño apagó el comando en su plugin (0.67.0, G5); reintentar no sirve.
+            if (in_array($e->httpStatus, [404, 409, 422], true) || $e->errorCode === 'command_disabled') {
                 Log::warning('product.qa.set rechazado por el sitio', ['site_id' => $site->id, 'product_id' => $product->id, 'code' => $e->errorCode, 'status' => $e->httpStatus]);
 
                 return;

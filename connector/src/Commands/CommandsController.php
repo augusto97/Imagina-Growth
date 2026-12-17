@@ -140,7 +140,19 @@ final class CommandsController {
 		$class = self::COMMANDS[ $data['command'] ] ?? null;
 		if ( null === $class ) {
 			$response = self::error( 'unknown_command', 'Comando desconocido: ' . sanitize_text_field( $data['command'] ), 404 );
+		} elseif ( CommandPolicy::is_disabled( $data['command'] ) ) {
+			// El dueño del sitio lo apagó (`IGR_DISABLED_COMMANDS`, G5): no se ejecuta aunque la firma sea buena.
+			Logger::warning(
+				'El hub pidió un comando apagado en este sitio',
+				array(
+					'command'    => $data['command'],
+					'request_id' => $data['request_id'],
+				)
+			);
+			$response = self::error( 'command_disabled', 'Este sitio apagó el comando ' . $data['command'], 403 );
 		} else {
+			// Cada nota de pedido que deja el comando guarda su `request_id` (G5): se puede cruzar con el hub.
+			add_action( 'woocommerce_order_note_added', array( self::class, 'tag_note' ), 10, 1 );
 			try {
 				CommandContext::set( $data['request_id'], $data['command'], $secret );
 				$args     = is_array( $data['args'] ?? null ) ? $data['args'] : array();
@@ -159,6 +171,7 @@ final class CommandsController {
 				$response = self::error( 'internal', 'Error interno al ejecutar el comando', 500 );
 			} finally {
 				CommandContext::clear();
+				remove_action( 'woocommerce_order_note_added', array( self::class, 'tag_note' ), 10 );
 			}
 		}
 		set_transient(
@@ -170,6 +183,18 @@ final class CommandsController {
 			DAY_IN_SECONDS
 		);
 		return $response;
+	}
+
+	/**
+	 * Marca la nota de pedido que acaba de dejar un comando con su `request_id` (meta del comentario `igr_request_id`).
+	 *
+	 * @param int|string $comment_id ID de la nota.
+	 */
+	public static function tag_note( $comment_id ): void {
+		$request_id = CommandContext::request_id();
+		if ( '' !== $request_id && (int) $comment_id > 0 ) {
+			add_comment_meta( (int) $comment_id, 'igr_request_id', sanitize_text_field( $request_id ), true );
+		}
 	}
 
 	/**

@@ -9,10 +9,12 @@ declare(strict_types=1);
 
 namespace ImaginaGrowth\Connector\Tests\Wp;
 
+use ImaginaGrowth\Connector\Commands\CommandPolicy;
 use ImaginaGrowth\Connector\Commands\CommandsController;
 use ImaginaGrowth\Connector\Commands\Handlers\CouponCreate;
 use ImaginaGrowth\Connector\Support\Dates;
 use ImaginaGrowth\Connector\Support\Hmac;
+use ImaginaGrowth\Connector\Support\Logger;
 use ImaginaGrowth\Connector\Tests\Support\WpTestCase;
 
 /**
@@ -29,16 +31,17 @@ final class CommandsPhase2Test extends WpTestCase {
 	/**
 	 * Ejecuta un comando firmado como el hub y devuelve [estado HTTP, cuerpo].
 	 *
-	 * @param string               $command Comando.
-	 * @param array<string, mixed> $args    Argumentos.
+	 * @param string               $command    Comando.
+	 * @param array<string, mixed> $args       Argumentos.
+	 * @param string|null          $request_id ID de la petición (uno nuevo si no viene).
 	 * @return array{0: int, 1: array<string, mixed>}
 	 */
-	private function run_command( string $command, array $args = array() ): array {
+	private function run_command( string $command, array $args = array(), ?string $request_id = null ): array {
 		$body    = (string) wp_json_encode(
 			array(
 				'command'    => $command,
 				'args'       => (object) $args,
-				'request_id' => '01JE' . wp_generate_password( 22, false ),
+				'request_id' => $request_id ?? '01JE' . wp_generate_password( 22, false ),
 				'nonce'      => bin2hex( random_bytes( 16 ) ),
 				'issued_at'  => gmdate( 'c' ),
 			)
@@ -212,6 +215,130 @@ final class CommandsPhase2Test extends WpTestCase {
 		$this->assertSame( 404, $missing );
 		[ $bad ] = $this->run_command( 'order.add_note', array( 'order_id' => (string) $order->get_id() ) );
 		$this->assertSame( 422, $bad );
+	}
+
+	public function test_un_comando_apagado_en_el_sitio_no_se_ejecuta(): void {
+		$order  = $this->order( array( 'status' => 'processing' ) );
+		$before = count( wc_get_order_notes( array( 'order_id' => $order->get_id() ) ) );
+		$off    = static fn(): array => array( 'coupon.create', ' ORDER.ADD_NOTE ', 'no es un comando' );
+		add_filter( 'igr_disabled_commands', $off );
+		$this->assertSame( array( 'coupon.create', 'order.add_note' ), CommandPolicy::disabled() );
+
+		[ $status, $body ] = $this->run_command(
+			'order.add_note',
+			array(
+				'order_id' => (string) $order->get_id(),
+				'note'     => 'Texto del hub',
+			)
+		);
+		$this->assertSame( 403, $status );
+		$this->assertSame( 'command_disabled', $body['error']['code'] );
+		[ $coupon, $body ] = $this->run_command( 'coupon.create', $this->coupon_args() );
+		$this->assertSame( 403, $coupon );
+		$this->assertSame( 0, wc_get_coupon_id_by_code( 'VUELVE-7K2Q9XAB' ) );
+		$this->assertCount( $before, wc_get_order_notes( array( 'order_id' => $order->get_id() ) ) );
+		$this->assertStringContainsString( 'comando apagado', (string) wp_json_encode( Logger::recent(), JSON_UNESCAPED_UNICODE ) );
+		// Los demás comandos siguen.
+		[ $lookup ] = $this->run_command( 'product.lookup', array( 'search' => 'x' ) );
+		$this->assertSame( 200, $lookup );
+
+		remove_filter( 'igr_disabled_commands', $off );
+		[ $again ] = $this->run_command(
+			'order.add_note',
+			array(
+				'order_id' => (string) $order->get_id(),
+				'note'     => 'Texto del hub',
+			)
+		);
+		$this->assertSame( 200, $again );
+	}
+
+	public function test_un_cupon_compartido_no_pasa_del_tope_del_sitio(): void {
+		// El de un afiliado: varios usos y sin correo. Más del 50 % se rechaza (G5)…
+		$shared            = array(
+			'code'               => 'AFI-LAURA',
+			'amount'             => '60',
+			'usage_limit'        => 1000,
+			'email_restrictions' => array(),
+			'expires_at'         => null,
+		);
+		[ $status, $body ] = $this->run_command( 'coupon.create', array_filter( $this->coupon_args( $shared ), static fn( $v ): bool => null !== $v ) );
+		$this->assertSame( 422, $status );
+		$this->assertStringContainsString( 'no puede pasar de 50', $body['error']['message'] );
+		$this->assertSame( 0, wc_get_coupon_id_by_code( 'AFI-LAURA' ) );
+		// …el 50 % sí pasa, y un cupón de un solo uso o con el correo del cliente no tiene ese tope.
+		[ $fifty ] = $this->run_command(
+			'coupon.create',
+			$this->coupon_args(
+				array(
+					'code'               => 'AFI-CINCUENTA',
+					'amount'             => '50',
+					'usage_limit'        => 1000,
+					'email_restrictions' => array(),
+				)
+			)
+		);
+		$this->assertSame( 200, $fifty );
+		[ $single ] = $this->run_command(
+			'coupon.create',
+			$this->coupon_args(
+				array(
+					'code'   => 'REGALO-UNO',
+					'amount' => '100',
+				)
+			)
+		);
+		$this->assertSame( 200, $single );
+		[ $mine ] = $this->run_command(
+			'coupon.create',
+			$this->coupon_args(
+				array(
+					'code'        => 'VIP-ANA',
+					'amount'      => '80',
+					'usage_limit' => 5,
+				)
+			)
+		);
+		$this->assertSame( 200, $mine );
+		// El dueño puede subir el tope.
+		$raise      = static fn(): float => 70.0;
+		add_filter( 'igr_max_shared_coupon_percent', $raise );
+		[ $raised ] = $this->run_command(
+			'coupon.create',
+			$this->coupon_args(
+				array(
+					'code'               => 'AFI-LAURA',
+					'amount'             => '60',
+					'usage_limit'        => 1000,
+					'email_restrictions' => array(),
+				)
+			)
+		);
+		remove_filter( 'igr_max_shared_coupon_percent', $raise );
+		$this->assertSame( 200, $raised );
+	}
+
+	public function test_las_notas_y_los_cupones_guardan_el_request_id_del_hub(): void {
+		$order             = $this->order( array( 'status' => 'processing' ) );
+		[ $status, $body ] = $this->run_command(
+			'order.add_note',
+			array(
+				'order_id' => (string) $order->get_id(),
+				'note'     => 'Venta atribuida a Imagina Growth',
+			),
+			'01JNOTA0000000000000000000'
+		);
+		$this->assertSame( 200, $status );
+		$this->assertSame( '01JNOTA0000000000000000000', get_comment_meta( (int) $body['data']['note_id'], 'igr_request_id', true ) );
+		$this->assertSame( 'Venta atribuida a Imagina Growth', wc_get_order_note( (int) $body['data']['note_id'] )->content, 'el texto de la nota no cambia' );
+
+		[ $status, $body ] = $this->run_command( 'coupon.create', $this->coupon_args(), '01JCUPON000000000000000000' );
+		$this->assertSame( 200, $status );
+		$this->assertSame( '01JCUPON000000000000000000', ( new \WC_Coupon( (int) $body['data']['coupon_id'] ) )->get_meta( 'igr_request_id' ) );
+
+		// Una nota que no viene de un comando no se marca.
+		$own = $order->add_order_note( 'Nota del dueño' );
+		$this->assertSame( '', get_comment_meta( $own, 'igr_request_id', true ) );
 	}
 
 	public function test_product_lookup_precio_y_stock_en_vivo(): void {

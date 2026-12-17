@@ -385,6 +385,13 @@ antes de firmar (en local y pruebas se permite http). La rotación del secreto v
   Mientras un `request_id` se ejecuta, otra copia con otro nonce recibe `409 {"ok":false,"error":{"code":"in_progress"}}`
   (plugin 0.1.23; el hub nunca repite un `request_id`, así que no lo ve en uso normal).
 - Respuesta: `200 {"ok": true, "data": {...}}` o `{"ok": false, "error": {"code": "...", "message": "..."}}` con 4xx.
+- **Topes del sitio (plugin 0.1.23, auditoría G5):** el dueño puede apagar comandos con la constante
+  `IGR_DISABLED_COMMANDS` en `wp-config.php` (lista separada por comas, p. ej. `'order.mark_paid,coupon.create'`) o el
+  filtro `igr_disabled_commands`; esos comandos responden `403 {"ok":false,"error":{"code":"command_disabled"}}` sin
+  ejecutarse (queda un aviso en el registro de Diagnóstico y la lista sale en `site.diagnostics` como
+  `disabled_cmds`). El hub no los reintenta y, en los pedidos desde el chat, el aviso al equipo dice que la tienda apagó
+  esa acción. Cada nota de pedido que deja un comando guarda su `request_id` en la meta `igr_request_id` del comentario
+  (el texto de la nota no cambia) y cada cupón de `coupon.create`, en la meta `igr_request_id` del cupón.
 
 | Comando (Fase 0) | `args` | `data` |
 |---|---|---|
@@ -395,7 +402,7 @@ antes de firmar (en local y pruebas se permite http). La rotación del secreto v
 
 | Comando (Fase 2) | `args` | `data` |
 |---|---|---|
-| `coupon.create` | `{"code": "VUELVE-7K2Q", "kind": "percent\|fixed_cart\|fixed_product\|free_shipping", "amount": "10.00", "expires_at": "YYYY-MM-DD"?, "usage_limit": 1, "email_restrictions": ["ana@…"]?, "individual_use": true, "minimum_amount": "100000.00"?, "product_ids": ["88"]?, "category_ids": ["12"]?, "free_shipping": false, "description": "Flujo «Carrito abandonado»"}` | `{"coupon_id": "991", "code": "VUELVE-7K2Q"}`. Si el código ya existe con los mismos datos, devuelve el mismo (idempotente); si existe distinto o es un cupón del dueño, `409 coupon_exists`. Vale hasta el final del día de `expires_at` en la hora de la tienda, con `usage_limit_per_user = 1`. `free_shipping` se guarda como `fixed_cart` de monto 0 con envío gratis |
+| `coupon.create` | `{"code": "VUELVE-7K2Q", "kind": "percent\|fixed_cart\|fixed_product\|free_shipping", "amount": "10.00", "expires_at": "YYYY-MM-DD"?, "usage_limit": 1, "email_restrictions": ["ana@…"]?, "individual_use": true, "minimum_amount": "100000.00"?, "product_ids": ["88"]?, "category_ids": ["12"]?, "free_shipping": false, "description": "Flujo «Carrito abandonado»"}` | `{"coupon_id": "991", "code": "VUELVE-7K2Q"}`. Si el código ya existe con los mismos datos, devuelve el mismo (idempotente); si existe distinto o es un cupón del dueño, `409 coupon_exists`. Vale hasta el final del día de `expires_at` en la hora de la tienda, con `usage_limit_per_user = 1`. `free_shipping` se guarda como `fixed_cart` de monto 0 con envío gratis. Desde el plugin 0.1.23 (G5), un cupón `percent` de varios usos (`usage_limit` > 1) sin `email_restrictions` (el de un afiliado) no pasa del 50 % (`IGR_MAX_SHARED_COUPON_PERCENT` o el filtro `igr_max_shared_coupon_percent` lo cambian): `422 invalid_args`. Los de un solo uso o con el correo del cliente no tienen ese tope |
 | `coupon.disable` | `{"code": "VUELVE-7K2Q"}` | `{"disabled": true}` (queda en borrador). Solo los que creó Imagina Growth: con uno del dueño, `409 coupon_not_managed` |
 | `order.add_note` | `{"order_id": "1234", "note": "Pedido recuperado por Imagina Growth", "customer_note": false}` | `{"note_id": "77"}` |
 | `product.lookup` | `{"ids": ["88"]?, "search": "pintura"?, "limit": 10}` | `{"products": [{"id", "name", "sku", "price", "regular_price", "sale_price", "stock_status", "stock_qty", "url", "image", "variations": []}]}` con stock y precio **en vivo** |

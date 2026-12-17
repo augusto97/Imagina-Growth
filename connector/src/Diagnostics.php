@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace ImaginaGrowth\Connector;
 
 use ImaginaGrowth\Connector\Backfill\Runner;
+use ImaginaGrowth\Connector\Commands\CommandPolicy;
 use ImaginaGrowth\Connector\Connection\Capabilities;
 use ImaginaGrowth\Connector\Connection\Connection;
 use ImaginaGrowth\Connector\Outbox\Flusher;
@@ -46,6 +47,7 @@ final class Diagnostics {
 			'capabilities'     => Capabilities::detect(),
 			'outbox'           => Outbox::stats(),
 			'outbox_guard'     => get_option( Outbox::GUARD_OPTION, null ),
+			'disabled_cmds'    => CommandPolicy::disabled(),
 			'flush'            => get_option( Flusher::STATUS_OPTION, null ),
 			'action_scheduler' => array(
 				'available'   => Scheduler::has_action_scheduler(),

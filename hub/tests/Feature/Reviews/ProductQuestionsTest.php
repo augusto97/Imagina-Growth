@@ -15,6 +15,7 @@ use App\Domain\Reviews\Models\ProductQuestion;
 use App\Domain\Reviews\Support\ProductQa;
 use App\Domain\Reviews\Support\ProductQaPolish;
 use App\Domain\Reviews\Support\ReviewSettings;
+use App\Domain\Sites\Actions\SendSiteCommand;
 use App\Domain\Sites\Support\PluginRelease;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use Illuminate\Http\Client\Request;
@@ -40,7 +41,9 @@ beforeEach(function () {
     Http::fake(['tienda.co/*' => function (Request $request) {
         $this->commands[] = ['command' => $request['command'], 'args' => $request['args']];
         if ($this->siteStatus !== 200) {
-            return Http::response(['ok' => false, 'error' => ['code' => 'not_found', 'message' => 'No existe']], $this->siteStatus);
+            $code = $this->siteStatus === 403 ? 'command_disabled' : 'not_found';
+
+            return Http::response(['ok' => false, 'error' => ['code' => $code, 'message' => 'No existe']], $this->siteStatus);
         }
 
         return Http::response(['ok' => true, 'data' => ['product_id' => $request['args']['product_id'] ?? null, 'count' => count($request['args']['items'] ?? [])]]);
@@ -150,6 +153,15 @@ it('un rechazo del sitio que no se arregla reintentando no se reintenta', functi
     expect(pqaSets($this))->toHaveCount(1);
     $job = new SyncProductQaToSite($this->ws->id, $this->p88->id);
     expect($job->uniqueId())->toBe($this->p88->id)->and($job->tries)->toBe(6);
+});
+
+it('un comando apagado en el plugin no se reintenta (0.67.0, G5)', function () {
+    $this->siteStatus = 403;
+    pqaCreate($this, ['question' => '¿Sirve para exteriores?', 'answer' => 'Sí.', 'status' => 'published'])->assertCreated();
+    expect(pqaSets($this))->toHaveCount(1);
+    // El trabajo terminó sin lanzar (en la cola síncrona, una excepción haría fallar la petición o el trabajo).
+    (new SyncProductQaToSite($this->ws->id, $this->p88->id))->handle(app(SendSiteCommand::class));
+    expect(pqaSets($this))->toHaveCount(2);
 });
 
 it('desde el chat: guarda de qué chat y mensaje salió; borrar el contacto deja la pregunta sin el chat', function () {

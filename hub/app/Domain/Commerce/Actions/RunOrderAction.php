@@ -279,6 +279,7 @@ final class RunOrderAction
             'paid' => __('el pedido ya está pagado'),
             'not_cod' => __('ya no es contraentrega'),
             'site_off', 'plugin_old' => __('la tienda no está conectada o su plugin está desactualizado'),
+            'command_disabled' => __('la tienda apagó esta acción en su plugin de Imagina Growth'),
             default => __('la tienda no lo aceptó'),
         };
 
