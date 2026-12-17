@@ -4,9 +4,13 @@ namespace App\Actions\Fortify;
 
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\User;
+use App\Domain\Workspaces\Notifications\SecurityNotice;
+use App\Domain\Workspaces\Support\AccountSecurity;
+use App\Rules\VisibleEmail;
 use App\Support\Pii\Pii;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -37,6 +41,7 @@ class UpdateUserProfileInformation implements UpdatesUserProfileInformation
                 'string',
                 'email',
                 'max:255',
+                new VisibleEmail,
                 Rule::unique('users', 'email')->ignore($user->id),
             ],
             'current_password' => ['nullable', 'string', 'max:255'],
@@ -61,6 +66,10 @@ class UpdateUserProfileInformation implements UpdatesUserProfileInformation
 
         if ($emailChanged) {
             app(RecordAuditLog::class)->handle('user.email_changed', $user, ['from' => Pii::maskEmail($previous), 'to' => Pii::maskEmail((string) $input['email'])], null, null, $user->id);
+            // A11: el aviso va al correo **anterior**: si fue alguien con una sesión robada, el dueño se entera.
+            Notification::route('mail', $previous)->notify(new SecurityNotice('email_changed', [
+                'email' => Pii::maskEmail((string) $input['email']),
+            ] + app(AccountSecurity::class)->where(request())));
         }
     }
 

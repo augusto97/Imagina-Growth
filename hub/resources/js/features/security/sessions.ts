@@ -37,7 +37,7 @@ export function useCloseSession() {
 export function useCloseOtherSessions() {
     const qc = useQueryClient();
     return useMutation({
-        mutationFn: () => api.post<{ closed: number }>('/api/me/sessions/close-others'),
+        mutationFn: () => api.post<{ closed: number; apps?: number }>('/api/me/sessions/close-others'),
         onSuccess: () => qc.invalidateQueries({ queryKey: sessionsKey }),
     });
 }

@@ -1,6 +1,9 @@
 <?php
 
+use App\Http\Middleware\AuthRouteLimits;
+use App\Http\Middleware\TrackUserSession;
 use Laravel\Fortify\Features;
+use Laravel\Sanctum\Http\Middleware\AuthenticateSession;
 
 return [
 
@@ -101,7 +104,15 @@ return [
     |
     */
 
-    'middleware' => ['web'],
+    // 0.67.0 (auditoría de seguridad A2, A3, A5, A6): las sesiones cerradas desde «Seguridad» o tras cambiar la contraseña
+    // también salen de /auth/* (TrackUserSession y el AuthenticateSession de Sanctum), y las rutas que revisan una
+    // contraseña, piden un enlace o crean una cuenta tienen su tope (AuthRouteLimits elige el limitador por la ruta).
+    'middleware' => [
+        'web',
+        TrackUserSession::class,
+        AuthenticateSession::class,
+        AuthRouteLimits::class,
+    ],
 
     /*
     |--------------------------------------------------------------------------

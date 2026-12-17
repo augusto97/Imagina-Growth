@@ -99,14 +99,18 @@ final class UserSessions
         $this->audit->handle('user.session_closed', $row, ['device' => $row->label()], null, null, $user->id);
     }
 
-    /** Cierra todas las demás sesiones abiertas de la persona; devuelve cuántas. */
+    /**
+     * Cierra todas las demás sesiones abiertas de la persona; devuelve cuántas. El token de «recordarme» cambia siempre,
+     * aunque no haya otra sesión activa (0.67.0, A2): un navegador cerrado hace días seguía entrando con su cookie. Quien
+     * llama vuelve a dejar la cookie de este equipo (`AccountSecurity::keepThisDevice`).
+     */
     public function closeOthers(User $user, ?string $currentId): int
     {
         $rows = $this->active($user)->reject(fn (UserSession $s) => $s->id === $currentId)->values();
+        $this->revoke($user, $rows);
         if ($rows->isEmpty()) {
             return 0;
         }
-        $this->revoke($user, $rows);
         $this->audit->handle('user.sessions_closed', $user, ['count' => $rows->count()], null, null, $user->id);
 
         return $rows->count();

@@ -8,6 +8,7 @@ use App\Domain\Api\Support\ApiContext;
 use App\Domain\Api\Support\ApiError;
 use App\Domain\Api\Support\ApiMeter;
 use App\Domain\Api\Support\ClientResolver;
+use App\Domain\Api\Support\KnownBearers;
 use App\Support\Tenancy\CurrentWorkspace;
 use App\Support\Tenancy\WorkspaceLocale;
 use Closure;
@@ -36,6 +37,8 @@ final class AuthenticateApiClient
             return ApiError::make($status, $code, $message, headers: $status === 401 ? ['WWW-Authenticate' => $challenge] : []);
         }
         $client = $result['client'];
+        // 0.67.0 (A14): un token que sirve pasa el tope de tokens malos de su red (KnownBearers).
+        KnownBearers::remember($request->bearerToken());
         $request->attributes->set(ApiContext::ATTRIBUTE, $client);
         $this->current->set($result['workspace']);
         ApiMeter::hit($result['workspace']);

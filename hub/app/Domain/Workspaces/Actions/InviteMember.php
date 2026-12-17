@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Workspaces\Actions;
 
+use App\Domain\Platform\Support\PlatformSupport;
 use App\Domain\Workspaces\Data\IssuedInvitation;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Domain\Workspaces\Mail\InvitationMail;
@@ -11,6 +12,7 @@ use App\Domain\Workspaces\Models\Invitation;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Domain\Workspaces\Support\TeamSeats;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -28,6 +30,14 @@ final class InviteMember
 
     public function handle(Workspace $workspace, User $inviter, string $email, WorkspaceRole $role, ?WorkspaceRole $inviterRole): IssuedInvitation
     {
+        PlatformSupport::denyNewAccess($inviter, $workspace);
+        // 0.67.0 (A16): un tope por día y por negocio, aunque se cancelen y se vuelvan a crear (cada una es un correo).
+        $perDay = (int) config('igr.invitations_per_day', 50);
+        $today = DB::table('audit_logs')->where('workspace_id', $workspace->id)->where('action', 'member.invited')
+            ->where('created_at', '>=', now()->subDay())->count();
+        if ($perDay > 0 && $today >= $perDay) {
+            throw ValidationException::withMessages(['email' => __('Este negocio ya envió :n invitaciones en las últimas 24 horas. Espera hasta mañana para invitar a más personas.', ['n' => $perDay])]);
+        }
         if ($role === WorkspaceRole::Owner && $inviterRole !== WorkspaceRole::Owner) {
             throw ValidationException::withMessages(['role' => __('Solo un dueño puede invitar a otro dueño.')]);
         }

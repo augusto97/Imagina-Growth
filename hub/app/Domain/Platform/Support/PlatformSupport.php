@@ -9,7 +9,9 @@ use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Http\Middleware\ResolveWorkspace;
 use App\Support\Tenancy\RedisKey;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
@@ -55,6 +57,22 @@ final class PlatformSupport
     public static function isPlatformAdmin(User $user): bool
     {
         return (bool) ($user->getAttributes()['is_platform_admin'] ?? false);
+    }
+
+    /**
+     * Desde una entrada de soporte no se crean accesos que duran más que la entrada (0.67.0, auditoría de seguridad D6):
+     * tokens de la API, conexiones del ecosistema o de Claude, invitaciones ni cambios de rol. Responde 403 si esta
+     * persona está en el negocio solo por el soporte de la plataforma; como miembro directo o de la agencia, no hace nada.
+     */
+    public static function denyNewAccess(User $user, Workspace $workspace): void
+    {
+        if (! self::isPlatformAdmin($user)) {
+            return;
+        }
+        [, , $via] = ResolveWorkspace::membership($user, $workspace);
+        if ($via === 'platform') {
+            throw new AuthorizationException(__('Desde el soporte de la plataforma no se crean accesos nuevos (tokens, conexiones, invitaciones ni roles). Pídele al dueño del negocio que lo haga.'));
+        }
     }
 
     /** La entrada abierta de esta persona en este negocio, o null. */

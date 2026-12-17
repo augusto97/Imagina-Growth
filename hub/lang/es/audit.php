@@ -19,6 +19,17 @@ return [
         'user.email_changed' => 'Cambió el correo de su cuenta',
         'user.session_closed' => 'Cerró una sesión suya abierta en otro equipo',
         'user.sessions_closed' => 'Cerró sus sesiones abiertas en otros equipos',
+        // Seguridad de la cuenta (0.67.0, auditoría de seguridad A11)
+        'user.password_changed' => 'Cambió la contraseña de su cuenta',
+        'user.password_reset' => 'Restableció la contraseña de su cuenta con el enlace del correo',
+        'user.two_factor_enabled' => 'Activó la verificación en dos pasos',
+        'user.two_factor_disabled' => 'Apagó la verificación en dos pasos',
+        'user.two_factor_reset_by_email' => 'Quitó la verificación en dos pasos al restablecer la contraseña de una cuenta sin correo verificado',
+        'user.recovery_codes_regenerated' => 'Generó códigos de recuperación nuevos',
+        'user.recovery_code_used' => 'Entró con un código de recuperación',
+        'user.login_failures' => 'Muchos intentos fallidos de entrar a su cuenta',
+        'user.two_factor_failures' => 'Muchos códigos de verificación fallidos al entrar a su cuenta',
+        'user.password_check_failures' => 'Muchas contraseñas fallidas desde una sesión abierta (la sesión se cerró)',
 
         // Soporte de la agencia y de la plataforma (0.44.0)
         'support.entered' => 'Entró a la cuenta como soporte de la agencia',

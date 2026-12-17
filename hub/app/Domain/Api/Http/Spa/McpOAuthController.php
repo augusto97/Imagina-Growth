@@ -8,6 +8,7 @@ use App\Domain\Api\Actions\ConnectMcpOAuth;
 use App\Domain\Api\Http\McpAuthorizationController;
 use App\Domain\Api\Support\McpOAuthScopes;
 use App\Domain\Billing\Contracts\Entitlements;
+use App\Domain\Platform\Support\PlatformSupport;
 use App\Domain\Workspaces\Models\User;
 use App\Support\Tenancy\CurrentWorkspace;
 use GuzzleHttp\Psr7\Response as PsrResponse;
@@ -56,6 +57,10 @@ final class McpOAuthController
         Gate::authorize('ws.viewDashboards');
         $request->validate(['auth_token' => ['required', 'string', 'max:100']]);
         $workspace = $current->get();
+        /** @var User $actor */
+        $actor = $request->user();
+        // 0.67.0 (D6): desde el soporte de la plataforma no se conecta Claude a un negocio ajeno.
+        PlatformSupport::denyNewAccess($actor, $workspace);
         $role = $current->role();
         if (! $entitlements->allows($workspace, 'mcp')) {
             return new JsonResponse(['error' => 'plan_required', 'message' => __('El plan de este negocio no incluye el servidor MCP.')], 402);

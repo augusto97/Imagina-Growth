@@ -16,6 +16,7 @@ use App\Domain\Api\Http\V1\SegmentsController;
 use App\Domain\Api\Http\V1\VitalsController;
 use App\Domain\Api\Support\ApiError;
 use App\Domain\Webhooks\Http\WebhookApiController;
+use App\Providers\SecurityAuthServiceProvider;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Support\Facades\Route;
 
@@ -29,7 +30,8 @@ use Illuminate\Support\Facades\Route;
 $scope = fn (string $s): string => RequireScope::class.':'.$s;
 
 Route::prefix('api/v1')
-    ->middleware([FormatApiErrors::class, AuthenticateApiClient::class, ThrottleApiClient::class, SubstituteBindings::class])
+    // 0.67.0 (A14): el tope de tokens malos por red va antes de autenticar (los tokens que sirven no cuentan).
+    ->middleware([FormatApiErrors::class, 'throttle:'.SecurityAuthServiceProvider::API_UNAUTHENTICATED, AuthenticateApiClient::class, ThrottleApiClient::class, SubstituteBindings::class])
     ->name('api.v1.')
     ->group(function () use ($scope): void {
         Route::get('me', MeController::class)->name('me');

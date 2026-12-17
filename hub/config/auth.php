@@ -41,6 +41,8 @@ return [
         'web' => [
             'driver' => 'session',
             'provider' => 'users',
+            // «Mantener la sesión iniciada» dura 30 días (0.67.0, A2); antes, los 400 días de Laravel.
+            'remember' => (int) env('AUTH_REMEMBER_MINUTES', 43200),
         ],
 
         // El guard de Sanctum de la SPA solo acepta personas (0.42.0): sin proveedor, un token de la API pública (un
@@ -119,6 +121,7 @@ return [
     |
     */
 
-    'password_timeout' => env('AUTH_PASSWORD_TIMEOUT', 10800),
+    // 15 minutos (0.67.0, A17): ver el secreto de la 2FA, sus códigos o apagarla vuelve a pedir la contraseña pronto.
+    'password_timeout' => (int) env('AUTH_PASSWORD_TIMEOUT', 900),
 
 ];

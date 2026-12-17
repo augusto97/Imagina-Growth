@@ -48,7 +48,7 @@ export interface BrandRuntime {
 }
 
 export interface IgrRuntime {
-    version?: string;
+    version?: string | null;
     reverb?: ReverbRuntime | null;
     registration?: boolean;
     brand?: BrandRuntime;

@@ -43,9 +43,9 @@ it('Horizon es solo para el superadmin con verificación en dos pasos', function
     $this->actingAs($owner)->get('/horizon/api/masters')->assertForbidden();
     $this->actingAs($admin2fa)->get('/horizon/api/masters')->assertOk();
 
-    // Si la instalación no exige 2FA, basta con ser superadmin.
+    // 0.67.0 (A12): aunque la instalación no exija 2FA, Horizon la sigue pidiendo.
     config(['igr.require_two_factor' => false]);
-    expect(Gate::forUser($adminNo2fa)->allows('viewHorizon'))->toBeTrue();
+    expect(Gate::forUser($adminNo2fa)->allows('viewHorizon'))->toBeFalse();
 });
 
 it('la conversión, la atribución y la invitación quedan cifradas en la cola', function () {

@@ -4,12 +4,14 @@ use App\Domain\Workspaces\Actions\InviteToWorkspace;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Domain\Workspaces\Mail\InvitationMail;
 use App\Domain\Workspaces\Models\User;
-use Illuminate\Auth\Notifications\ResetPassword;
+use App\Domain\Workspaces\Notifications\ResetPasswordNotification;
+use App\Support\Registration;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Notification;
 
 it('registra a una persona y le crea su primer espacio de trabajo como dueña', function () {
+    config(['igr.registration_open' => true]);
     $this->postJson('/auth/register', [
         'name' => 'Augusto', 'email' => 'Dueno@Tienda.co', 'password' => 'Clave-segura-2026', 'password_confirmation' => 'Clave-segura-2026',
     ])->assertCreated();
@@ -103,25 +105,52 @@ it('invita, acepta, cambia de rol y protege al último dueño', function () {
 });
 
 it('responde los errores de validación en español', function () {
+    config(['igr.registration_open' => true]);
     $this->postJson('/auth/register', ['name' => '', 'email' => 'no-es-correo', 'password' => 'x'])
         ->assertUnprocessable()
         ->assertJsonPath('errors.email.0', 'Escribe un correo válido.')
         ->assertJsonPath('errors.name.0', 'El nombre es obligatorio.');
 });
 
-it('el registro es solo por invitación salvo para la primera persona (S3)', function () {
-    $register = fn (string $email) => $this->postJson('/auth/register', [
+it('el registro es solo por invitación y pide el token de esa invitación (S3; 0.67.0, A1 y A18)', function () {
+    $register = fn (string $email, array $extra = []) => $this->postJson('/auth/register', [
         'name' => 'Persona', 'email' => $email, 'password' => 'Clave-segura-2026', 'password_confirmation' => 'Clave-segura-2026',
-    ]);
+    ] + $extra);
 
-    $register('primera@tienda.co')->assertCreated();          // instalación nueva: la primera persona administra
-    auth()->logout();
-    $register('curioso@otro.co')->assertUnprocessable()->assertJsonValidationErrors('email');
+    // Una instalación nueva ya no queda abierta: la primera cuenta la crea igr:admin:create.
+    $register('primera@tienda.co')->assertUnprocessable()->assertJsonValidationErrors('invitation_token');
+    expect(User::query()->count())->toBe(0);
 
     $owner = $this->userWith2fa();
     $ws = $this->workspaceFor($owner);
-    app(InviteToWorkspace::class)->handle($ws, $owner, 'Invitada@Tienda.co', WorkspaceRole::Marketing);
-    $register('invitada@tienda.co')->assertCreated();
+    $issued = app(InviteToWorkspace::class)->handle($ws, $owner, 'Invitada@Tienda.co', WorkspaceRole::Marketing);
+    $token = basename((string) parse_url($issued->url, PHP_URL_PATH));
+    app(InviteToWorkspace::class)->handle($ws, $owner, 'otra@tienda.co', WorkspaceRole::Marketing);
+
+    // Que exista una invitación para el correo ya no basta: hace falta su token, y el token es de ese correo.
+    $register('invitada@tienda.co')->assertUnprocessable()->assertJsonValidationErrors('invitation_token');
+    $register('otra@tienda.co', ['invitation_token' => $token])->assertUnprocessable()->assertJsonValidationErrors('invitation_token');
+    $register('curioso@otro.co', ['invitation_token' => $token])->assertUnprocessable()->assertJsonValidationErrors('invitation_token');
+    // El mismo error exista o no la cuenta (no se puede averiguar quién está registrado).
+    $register($owner->email)->assertUnprocessable()->assertJsonValidationErrors('invitation_token')->assertJsonMissingValidationErrors('email');
+
+    $this->travel(2)->minutes(); // el tope de registros por red (10 por minuto)
+
+    // Con el enlace copiado en «Equipo» la cuenta se crea, pero el correo queda sin verificar…
+    $register('invitada@tienda.co', ['invitation_token' => $token])->assertCreated();
+    expect(User::query()->where('email', 'invitada@tienda.co')->value('email_verified_at'))->toBeNull();
+    auth()->logout();
+
+    // …y con el enlace del correo (lleva la prueba del buzón), verificado.
+    $issued = app(InviteToWorkspace::class)->handle($ws, $owner, 'tercera@tienda.co', WorkspaceRole::Agent);
+    $token = basename((string) parse_url($issued->url, PHP_URL_PATH));
+    $register('tercera@tienda.co', ['invitation_token' => $token, 'invitation_proof' => 'falsa'])->assertCreated();
+    expect(User::query()->where('email', 'tercera@tienda.co')->value('email_verified_at'))->toBeNull();
+    auth()->logout();
+    $issued = app(InviteToWorkspace::class)->handle($ws, $owner, 'cuarta@tienda.co', WorkspaceRole::Agent);
+    $token = basename((string) parse_url($issued->url, PHP_URL_PATH));
+    $register('cuarta@tienda.co', ['invitation_token' => $token, 'invitation_proof' => Registration::mailboxProof($token)])->assertCreated();
+    expect(User::query()->where('email', 'cuarta@tienda.co')->value('email_verified_at'))->not->toBeNull();
     auth()->logout();
 
     config(['igr.registration_open' => true]);
@@ -135,7 +164,7 @@ it('el enlace de restablecer usa el dominio del panel y no el Host de la petici�
 
     $this->withHeader('Host', 'atacante.example')->postJson('/auth/forgot-password', ['email' => 'ana@tienda.co'])->assertOk();
 
-    Notification::assertSentTo($user, ResetPassword::class, function ($n) use ($user) {
+    Notification::assertSentTo($user, ResetPasswordNotification::class, function ($n) use ($user) {
         $url = $n->toMail($user)->actionUrl;
 
         return str_starts_with($url, 'https://growth.ejemplo.co/restablecer/') && ! str_contains($url, 'atacante');
@@ -151,9 +180,13 @@ it('el panel no se deja incrustar en otro sitio (S12)', function () {
 });
 
 it('pide contraseñas de al menos 10 caracteres', function () {
-    $this->postJson('/auth/register', ['name' => 'Ana', 'email' => 'ana@tienda.co', 'password' => 'Clave-123', 'password_confirmation' => 'Clave-123'])
+    config(['igr.registration_open' => true]);
+    $this->postJson('/auth/register', ['name' => 'Ana', 'email' => 'ana@tienda.co', 'password' => 'Lirio-7-mar', 'password_confirmation' => 'Lirio-7-ma'])
         ->assertUnprocessable()
         ->assertJsonValidationErrors('password');
-    $this->postJson('/auth/register', ['name' => 'Ana', 'email' => 'ana@tienda.co', 'password' => 'Clave-1234', 'password_confirmation' => 'Clave-1234'])
+    $this->postJson('/auth/register', ['name' => 'Ana', 'email' => 'ana@tienda.co', 'password' => 'Lirio-7-m', 'password_confirmation' => 'Lirio-7-m'])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('password');
+    $this->postJson('/auth/register', ['name' => 'Ana', 'email' => 'ana@tienda.co', 'password' => 'Lirio-7-mar', 'password_confirmation' => 'Lirio-7-mar'])
         ->assertCreated();
 });

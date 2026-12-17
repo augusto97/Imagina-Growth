@@ -35,7 +35,8 @@ class HorizonServiceProvider extends HorizonApplicationServiceProvider
                 return false;
             }
 
-            return ! config('igr.require_two_factor') || $user->hasTwoFactorEnabled();
+            // 0.67.0 (auditoría de seguridad A12): siempre, aunque la instalación no exija la 2FA en los negocios.
+            return $user->hasTwoFactorEnabled();
         });
     }
 }

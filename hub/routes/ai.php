@@ -4,6 +4,7 @@ use App\Domain\Api\Http\McpAuthorizationController;
 use App\Domain\Api\Http\Middleware\AuthenticateApiClient;
 use App\Domain\Api\Http\Middleware\ThrottleApiClient;
 use App\Domain\Mcp\GrowthServer;
+use App\Providers\SecurityAuthServiceProvider;
 use Illuminate\Support\Facades\Route;
 use Laravel\Mcp\Facades\Mcp;
 use Laravel\Passport\Http\Controllers\AccessTokenController;
@@ -25,8 +26,10 @@ Route::get('oauth/authorize', [McpAuthorizationController::class, 'authorize'])
 Route::post('oauth/token', [AccessTokenController::class, 'issueToken'])
     ->middleware('throttle:60,1')
     ->name('passport.token');
-Route::middleware('throttle:30,1')->group(fn () => Mcp::oauthRoutes());
+// 0.67.0 (B23): con nombre propio (un contador aparte del resto) y con tope diario para el registro dinámico de clientes.
+Route::middleware('throttle:'.SecurityAuthServiceProvider::OAUTH_PUBLIC)->group(fn () => Mcp::oauthRoutes());
 
+// 0.67.0 (A14): el tope de tokens malos por red va antes de autenticar (los tokens que sirven no cuentan).
 Mcp::web('/api/mcp', GrowthServer::class)
-    ->middleware([AuthenticateApiClient::class.':mcp', ThrottleApiClient::class])
+    ->middleware(['throttle:'.SecurityAuthServiceProvider::API_UNAUTHENTICATED, AuthenticateApiClient::class.':mcp', ThrottleApiClient::class])
     ->name('mcp.growth');

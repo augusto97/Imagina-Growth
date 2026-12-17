@@ -15,6 +15,7 @@ use App\Domain\Workspaces\Models\Workspace;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Crea un espacio de trabajo. Sin cuenta, crea una cuenta directa nueva; con
@@ -29,6 +30,11 @@ final class CreateWorkspace
     {
         if ($account !== null && ! $this->canCreateIn($user, $account)) {
             throw new AuthorizationException(__('No puedes crear espacios de trabajo en esta cuenta.'));
+        }
+        if ($account === null && ! $this->canOpenAccount($user)) {
+            throw ValidationException::withMessages(['name' => __('Ya tienes :n negocios propios. Para crear otro, pídeselo a quien administra Imagina Growth o créalo dentro de una de tus cuentas.', [
+                'n' => (int) config('igr.self_service_accounts'),
+            ])]);
         }
 
         return DB::transaction(function () use ($user, $data, $account): Workspace {
@@ -77,6 +83,34 @@ final class CreateWorkspace
 
             return $workspace->refresh();
         });
+    }
+
+    /**
+     * Sin cuenta, cada espacio abre una cuenta directa nueva con el plan por defecto (y su presupuesto de IA, que paga la
+     * plataforma): una persona tiene como mucho `igr.self_service_accounts` de esas cuentas sin un plan asignado
+     * (0.67.0, auditoría de seguridad A7/D4). Las que ya tienen un plan elegido por la plataforma no cuentan: un cliente
+     * que paga sigue abriendo negocios. Quien administra la plataforma no tiene tope; los clientes de una agencia los
+     * crea la agencia en su cuenta.
+     */
+    private function canOpenAccount(User $user): bool
+    {
+        $max = (int) config('igr.self_service_accounts', 2);
+        if ($max <= 0 || (bool) ($user->getAttributes()['is_platform_admin'] ?? false)) {
+            return true;
+        }
+        $default = PlanCatalog::defaultPlanId();
+        $owned = DB::table('workspace_user')
+            ->join('workspaces', 'workspaces.id', '=', 'workspace_user.workspace_id')
+            ->join('accounts', 'accounts.id', '=', 'workspaces.account_id')
+            ->where('workspace_user.user_id', $user->id)
+            ->where('workspace_user.role', WorkspaceRole::Owner->value)
+            ->where('accounts.type', AccountType::Direct->value)
+            ->where(fn ($q) => $q->whereNull('accounts.plan_id')->orWhere('accounts.plan_id', '')
+                ->when($default !== null, fn ($q) => $q->orWhere('accounts.plan_id', $default)))
+            ->distinct()
+            ->count('workspaces.account_id');
+
+        return $owned < $max;
     }
 
     private function canCreateIn(User $user, Account $account): bool

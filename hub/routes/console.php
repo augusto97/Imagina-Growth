@@ -16,6 +16,8 @@ Schedule::command('igr:retention:purge')->dailyAt('03:25')->withoutOverlapping()
 
 // «Cerrar este negocio» (0.34.0, A14; cumplimiento.md §10): a los 60 días del cierre se borra todo.
 Schedule::command('igr:workspaces:purge-closed')->dailyAt('03:53')->withoutOverlapping()->onOneServer();
+// Clientes de OAuth del MCP registrados y nunca usados (0.67.0, auditoría de seguridad B23): se borran a los 7 días.
+Schedule::command('igr:mcp:prune-clients')->dailyAt('04:13')->withoutOverlapping()->onOneServer();
 
 // Tasas de cambio del día (F11): la fuente se actualiza una vez al día cerca de las 00:00 UTC; la segunda corrida
 // recoge el día si la primera falló.

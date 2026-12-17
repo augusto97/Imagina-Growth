@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Workspaces\Actions;
 
+use App\Domain\Platform\Support\PlatformSupport;
 use App\Domain\Workspaces\Data\IssuedInvitation;
 use App\Domain\Workspaces\Mail\InvitationMail;
 use App\Domain\Workspaces\Models\Invitation;
@@ -37,6 +38,7 @@ final class ResendInvitation
         if ($invitation->workspace_id !== $workspace->id || $invitation->accepted_at !== null) {
             abort(404);
         }
+        PlatformSupport::denyNewAccess($by, $workspace);
         if (! $invitation->expires_at->isFuture() && ! $this->seats->hasRoom($workspace, $invitation->email)) {
             throw ValidationException::withMessages(['invitation' => __('Esta invitación venció y tu plan ya no tiene lugar para otra persona. Quita a alguien o cancela otra invitación.')]);
         }

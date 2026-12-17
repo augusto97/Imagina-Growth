@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Spa;
 
 use App\Domain\Inbox\Actions\InboxPresence;
 use App\Domain\Inbox\Models\InboxTeam;
+use App\Domain\Platform\Support\PlatformSupport;
 use App\Domain\Workspaces\Actions\ChangeMemberRole;
 use App\Domain\Workspaces\Actions\InviteMember;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
@@ -126,6 +127,10 @@ final class MemberController
         Gate::authorize('ws.manageMembers');
         $data = $request->validate(['role' => ['required', Rule::enum(WorkspaceRole::class)]]);
         $user = User::findByPublicId($member) ?? abort(404);
+        /** @var User $actor */
+        $actor = $request->user();
+        // 0.67.0 (D6): desde el soporte de la plataforma no se cambian roles (un acceso que dura más que la entrada).
+        PlatformSupport::denyNewAccess($actor, $this->current->get());
         $change->handle($this->current->get(), $user, WorkspaceRole::from($data['role']), $this->current->role());
 
         return response()->json(['ok' => true]);

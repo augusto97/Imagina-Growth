@@ -29,6 +29,10 @@ export function SessionsCard() {
             if (closing === 'others') {
                 const res = await closeOthers.mutateAsync();
                 toast.success(t('security.sessions.closedOthers', { count: res.closed }));
+                // 0.67.0 (A19): también se desconectan las aplicaciones conectadas a la cuenta (Claude y otras por OAuth).
+                if ((res.apps ?? 0) > 0) {
+                    toast.success(t('security.sessions.appsDisconnected', { count: res.apps }));
+                }
             } else if (closing !== null) {
                 await closeOne.mutateAsync(closing.id);
                 toast.success(t('security.sessions.closedOne'));

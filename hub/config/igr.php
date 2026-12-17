@@ -33,9 +33,14 @@ return [
         'accept_v1' => (bool) env('IGR_SIGNATURE_ACCEPT_V1', true),
     ],
 
-    // Registro abierto a cualquiera (true) o solo por invitación (false, por defecto; Plataforma → Ajustes, F17). La primera persona de una
-    // instalación nueva siempre puede registrarse (App\Support\Registration).
+    // Registro abierto a cualquiera (true) o solo por invitación (false, por defecto; Plataforma → Ajustes, F17). Desde la 0.67.0
+    // una instalación nueva no queda abierta: la primera persona la crea `igr:admin:create` (App\Support\Registration).
     'registration_open' => (bool) env('IGR_OPEN_REGISTRATION', false),
+
+    // 0.67.0 (auditoría de seguridad A7/D4 y A16): cuentas directas que una persona crea por su cuenta con «Crear espacio de
+    // trabajo» (sin contar las de la plataforma ni las de una agencia; 0 = sin tope) e invitaciones por día y por negocio.
+    'self_service_accounts' => (int) env('IGR_SELF_SERVICE_ACCOUNTS', 2),
+    'invitations_per_day' => (int) env('IGR_INVITATIONS_PER_DAY', 50),
 
     // Páginas legales de la plataforma (0.42.0, docs/guias-conexiones.md §5): /legal/privacidad, /legal/terminos y
     // /legal/borrado-de-datos, con estos datos de la empresa que opera la plataforma (Plataforma → Ajustes → Páginas
