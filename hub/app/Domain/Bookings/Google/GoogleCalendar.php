@@ -67,10 +67,15 @@ final class GoogleCalendar implements CalendarDriver
         return $this->authUrl($staff, $userId);
     }
 
-    /** El `state` es de un solo uso, vence en minutos y solo lo acepta la sesión de quien empezó (OAuthStates). */
+    /**
+     * El `state` es de un solo uso, vence en minutos y solo lo acepta la sesión de quien empezó (OAuthStates). Lleva
+     * PKCE S256 como el flujo común (0.67.0, auditoría C17): el verificador va cifrado en el `state` y sale en el canje,
+     * así que un código robado en la vuelta no sirve sin él.
+     */
     public function authUrl(BookingStaff $staff, string $userId): string
     {
-        $state = app(OAuthStates::class)->issue($staff->workspace_id, $userId, self::STATE_KEY, ['staff' => $staff->id]);
+        [$verifier, $challenge] = OAuthStates::pkce();
+        $state = app(OAuthStates::class)->issue($staff->workspace_id, $userId, self::STATE_KEY, ['staff' => $staff->id, 'code_verifier' => $verifier]);
 
         return (string) config('igr-bookings.google.auth_url').'?'.http_build_query([
             'client_id' => config('igr-bookings.google.client_id'),
@@ -80,15 +85,18 @@ final class GoogleCalendar implements CalendarDriver
             'access_type' => 'offline',
             'prompt' => 'consent',
             'state' => $state,
+            'code_challenge' => $challenge,
+            'code_challenge_method' => 'S256',
         ]);
     }
 
-    public function connect(BookingStaff $staff, string $code): void
+    /** Canjea el código; `$verifier` es el de PKCE que guardó el `state` (null en uno emitido antes de 0.67.0). */
+    public function connect(BookingStaff $staff, string $code, ?string $verifier = null): void
     {
-        $res = Http::asForm()->timeout(10)->post((string) config('igr-bookings.google.token_url'), [
+        $res = Http::asForm()->timeout(10)->post((string) config('igr-bookings.google.token_url'), array_filter([
             'code' => $code, 'client_id' => config('igr-bookings.google.client_id'), 'client_secret' => config('igr-bookings.google.client_secret'),
-            'redirect_uri' => self::redirect(), 'grant_type' => 'authorization_code',
-        ]);
+            'redirect_uri' => self::redirect(), 'grant_type' => 'authorization_code', 'code_verifier' => $verifier,
+        ], fn ($v) => $v !== null));
         if (! $res->successful() || ! is_string($res->json('access_token'))) {
             throw new ConnectionError(__('Google no aceptó la conexión del calendario.'), 'exchange', false, ConnectionError::code($res->json('error')));
         }
