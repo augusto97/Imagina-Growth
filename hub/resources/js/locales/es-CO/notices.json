@@ -105,6 +105,7 @@
                 "platform_mail_off": "El correo de la plataforma no está configurado.",
                 "platform_mail": "El servidor de correo no aceptó el mensaje.",
                 "no_channel": "No había por dónde enviarlo.",
+                "rate_limited": "Llegaron muchos seguidos en una hora: se envió un solo resumen.",
                 "suppressed": "Ese contacto está en la lista de supresión.",
                 "unsubscribed": "El cliente se dio de baja de este canal.",
                 "no_address": "No hay a dónde enviarlo.",
