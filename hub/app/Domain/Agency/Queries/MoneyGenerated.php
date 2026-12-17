@@ -71,11 +71,11 @@ final class MoneyGenerated
 
     /** Origen del lead (leads.origin) → módulo que lo captó. */
     private const LEAD_ORIGINS = ['form' => 'leads', 'whatsapp' => 'leads', 'messenger' => 'leads', 'instagram' => 'leads', 'landing' => 'leads',
-        'meta_lead_ads' => 'leads', 'google_lead_form' => 'leads', 'booking' => 'bookings', 'quote' => 'quotes'];
+        'meta_lead_ads' => 'leads', 'google_lead_form' => 'leads', 'linkedin_lead_form' => 'leads', 'booking' => 'bookings', 'quote' => 'quotes'];
 
     /** Origen del lead → canal por el que llegó (`byChannel`). */
     private const LEAD_CHANNELS = ['form' => 'web', 'landing' => 'web', 'booking' => 'web', 'quote' => 'web', 'whatsapp' => 'whatsapp',
-        'messenger' => 'social', 'instagram' => 'social', 'meta_lead_ads' => 'ads', 'google_lead_form' => 'ads'];
+        'messenger' => 'social', 'instagram' => 'social', 'meta_lead_ads' => 'ads', 'google_lead_form' => 'ads', 'linkedin_lead_form' => 'ads'];
 
     /** Leads que llegaron por un chat (cuentan en las ventas desde conversaciones). */
     private const CHAT_ORIGINS = ['whatsapp', 'messenger', 'instagram'];

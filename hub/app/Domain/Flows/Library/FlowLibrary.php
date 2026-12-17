@@ -68,7 +68,7 @@ final class FlowLibrary
     public const TEMPLATE_KEYS = [...self::WHATSAPP_KEYS, ...self::EMAIL_KEYS];
 
     /** Los orígenes de lead con los que arranca el flujo 18 «Lead de servicios» (0.45.0: también los anuncios de formulario). */
-    public const SERVICE_LEAD_ORIGINS = ['form', 'whatsapp', 'meta_lead_ads', 'google_lead_form'];
+    public const SERVICE_LEAD_ORIGINS = ['form', 'whatsapp', 'meta_lead_ads', 'google_lead_form', 'linkedin_lead_form'];
 
     /** @return list<array<string, mixed>> */
     public static function all(): array

@@ -59,7 +59,7 @@ class Lead extends Model
      * De dónde entró el lead (`lead.created.origin`, eventos.md §4.6; Messenger e Instagram desde la v7; la página de
      * captura del hub y los formularios de anuncios de Meta y de Google desde la v8).
      */
-    public const ORIGINS = ['form', 'whatsapp', 'messenger', 'instagram', 'quote', 'booking', 'manual', 'api', 'landing', 'meta_lead_ads', 'google_lead_form'];
+    public const ORIGINS = ['form', 'whatsapp', 'messenger', 'instagram', 'quote', 'booking', 'manual', 'api', 'landing', 'meta_lead_ads', 'google_lead_form', 'linkedin_lead_form'];
 
     protected $hidden = ['brief', 'qualification'];
 
