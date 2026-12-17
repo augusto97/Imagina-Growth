@@ -82,18 +82,25 @@ return [
                     'scheme' => env('REVERB_SCHEME', 'https'),
                     'useTLS' => env('REVERB_SCHEME', 'https') === 'https',
                 ],
-                'allowed_origins' => ['*'],
+                // Topes (0.67.0, F8): la clave de Reverb es pública (va en el panel), así que el número de conexiones,
+                // los canales por conexión y los mensajes por conexión tienen techo. Pasado el techo, el panel sigue
+                // consultando cada pocos segundos (lib/realtime.ts). El origen queda en «*» por los paneles de marca
+                // blanca (dominios propios); con un solo dominio se puede fijar en REVERB_ALLOWED_ORIGINS.
+                'allowed_origins' => array_values(array_filter(array_map('trim', explode(',', (string) (env('REVERB_ALLOWED_ORIGINS') ?: '*'))))),
                 'ping_interval' => env('REVERB_APP_PING_INTERVAL', 60),
                 'activity_timeout' => env('REVERB_APP_ACTIVITY_TIMEOUT', 30),
-                'max_connections' => env('REVERB_APP_MAX_CONNECTIONS'),
+                'max_connections' => max(1, (int) (env('REVERB_APP_MAX_CONNECTIONS') ?: 5000)),
                 'max_message_size' => env('REVERB_APP_MAX_MESSAGE_SIZE', 10_000),
-                'max_channels_per_connection' => env('REVERB_APP_MAX_CHANNELS_PER_CONNECTION', 1000),
+                // Una pestaña usa unos 5 canales (bandeja, presencia, avisos, llamadas, en vivo) y sale de los que deja.
+                'max_channels_per_connection' => max(1, (int) (env('REVERB_APP_MAX_CHANNELS_PER_CONNECTION') ?: 100)),
                 'accept_client_events_from' => env('REVERB_APP_ACCEPT_CLIENT_EVENTS_FROM', 'members'),
+                // Mensajes del navegador por conexión: «escribiendo…» sale como mucho cada 1,5 s (40 por minuto) y la
+                // presencia cada 20 s; 300 por minuto sobra para una persona y corta a quien inunda el canal.
                 'rate_limiting' => [
-                    'enabled' => env('REVERB_APP_RATE_LIMITING_ENABLED', false),
-                    'max_attempts' => env('REVERB_APP_RATE_LIMIT_MAX_ATTEMPTS', 60),
-                    'decay_seconds' => env('REVERB_APP_RATE_LIMIT_DECAY_SECONDS', 60),
-                    'terminate_on_limit' => env('REVERB_APP_RATE_LIMIT_TERMINATE', false),
+                    'enabled' => (bool) env('REVERB_APP_RATE_LIMITING_ENABLED', true),
+                    'max_attempts' => max(1, (int) (env('REVERB_APP_RATE_LIMIT_MAX_ATTEMPTS') ?: 300)),
+                    'decay_seconds' => max(1, (int) (env('REVERB_APP_RATE_LIMIT_DECAY_SECONDS') ?: 60)),
+                    'terminate_on_limit' => (bool) env('REVERB_APP_RATE_LIMIT_TERMINATE', true),
                 ],
             ],
         ],

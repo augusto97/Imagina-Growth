@@ -469,7 +469,11 @@ conservan en el bloque principal. Lo que trae la plantilla:
   (`read_header 10s`, `read_body 5m`, `idle 2m`: una conexión que manda la petición byte a byte se corta; los WebSocket
   no, porque al pasar a WebSocket la conexión deja de contar) y `max_header_size 32KB`; cuerpos de hasta 25 MB en el
   panel y 4 MB en la ingesta, con el primer MB recibido entero antes de pasarlo a PHP (`request_buffers 1MB`);
-  `/internal/*` y la API HTTP de Reverb (`/apps/*`) dan 404 desde afuera (en un `handle` antes de los demás);
+  `/internal/*` y la API HTTP de Reverb (`/apps/*`) dan 404 desde afuera (en un `handle` antes de los demás; el hub
+  publica por 127.0.0.1:8085). Reverb tiene techo (`config/reverb.php`): 5.000 conexiones
+  (`REVERB_APP_MAX_CONNECTIONS`), 100 canales por conexión y 300 mensajes por minuto por conexión, y corta a quien se
+  pasa; pasado el techo, el panel sigue consultando cada pocos segundos. El origen queda en `*` por los paneles de
+  marca blanca (`REVERB_ALLOWED_ORIGINS` para fijarlo);
   `request_header -X-Forwarded-Host` (y el hub ya no lo cree, `bootstrap/app.php`); `Permissions-Policy` con cámara,
   ubicación, pagos y USB apagados y el micrófono solo para la propia página. FrankenPHP: `max_wait_time 15s` si la
   versión instalada lo entiende (`bin/growth-web` lo prueba con `frankenphp adapt`) y solo ejecuta `public/index.php`.
