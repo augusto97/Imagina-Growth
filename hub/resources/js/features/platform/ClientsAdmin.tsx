@@ -31,12 +31,19 @@ import {
     useInviteToClient,
     useUpdateClient,
 } from "./api";
+import { AccessProfileField } from "./AccessProfileField";
+import {
+    type AccessProfile,
+    DEFAULT_PROFILE,
+    keepProfile,
+    profilesFor,
+} from "./accessProfiles";
+import { MemberProfileControl, RevokeInvitationButton } from "./MemberProfile";
 import { MemberRow } from "./ReviewAccess";
 import { EnterSupportForm } from "./SupportEntries";
 
 const COUNTRIES = Object.keys(COUNTRY_DEFAULTS);
 const CURRENCIES = ["COP", "MXN", "USD", "PEN", "CLP", "ARS", "EUR", "VES"];
-const ROLES = ["owner", "admin", "marketing", "agent", "viewer"] as const;
 
 function useApiErrors() {
     const { t } = useTranslation();
@@ -155,6 +162,7 @@ export function NewClientDialog({
         country: "CO",
         plan_id: null,
         owner_email: "",
+        role: DEFAULT_PROFILE,
         workspace: {
             name: "",
             country: "CO",
@@ -233,6 +241,11 @@ export function NewClientDialog({
                                         ...f,
                                         type: e.target
                                             .value as NewClientInput["type"],
+                                        role: keepProfile(
+                                            f.role,
+                                            e.target
+                                                .value as NewClientInput["type"],
+                                        ),
                                     }))
                                 }
                             >
@@ -287,11 +300,21 @@ export function NewClientDialog({
                                 }
                             />
                             <p className="igr:text-xs igr:text-muted-foreground">
-                                {form.type === "agency"
-                                    ? t("platform.clients.ownerHelpAgency")
-                                    : t("platform.clients.ownerHelp")}
+                                {t("platform.clients.personHelp")}
                             </p>
                             <FieldError message={errors.owner_email} />
+                        </div>
+                        <div className="igr:sm:col-span-2">
+                            <AccessProfileField
+                                id="client-role"
+                                value={form.role as AccessProfile}
+                                options={profilesFor(form.type)}
+                                agency={form.type === "agency"}
+                                error={errors.role}
+                                onChange={(role) =>
+                                    setForm((f) => ({ ...f, role }))
+                                }
+                            />
                         </div>
                         <WorkspaceFields
                             prefix="workspace."
@@ -498,18 +521,35 @@ function ClientSummary({
                                 </li>
                             )}
                         {ws.members.map((m) => (
-                            <MemberRow key={m.email} member={m} />
+                            <MemberRow
+                                key={m.email}
+                                member={m}
+                                actions={
+                                    <MemberProfileControl
+                                        account={client.id}
+                                        workspace={ws.id}
+                                        member={m}
+                                    />
+                                }
+                            />
                         ))}
                         {ws.invitations.map((i) => (
                             <li
                                 key={i.email}
-                                className="igr:text-muted-foreground"
+                                className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-2 igr:text-muted-foreground"
                             >
-                                {i.email} ·{" "}
-                                {t(`platform.clients.roles.${i.role}`)} ·{" "}
+                                <span>
+                                    {i.email} ·{" "}
+                                    {t(`platform.clients.roles.${i.role}`)}
+                                </span>
                                 <Badge variant="warning">
                                     {t("platform.clients.pending")}
                                 </Badge>
+                                <RevokeInvitationButton
+                                    account={client.id}
+                                    invitation={i.id}
+                                    email={i.email}
+                                />
                             </li>
                         ))}
                     </ul>
@@ -650,12 +690,13 @@ function AddWorkspaceForm({
         ...countryDefaults(client.country),
     });
     const [owner, setOwner] = useState("");
+    const [role, setRole] = useState<AccessProfile>(DEFAULT_PROFILE);
     const submit = (e: SyntheticEvent) => {
         e.preventDefault();
         add.mutate(
             {
                 id: client.id,
-                data: { ...ws, ...(owner ? { owner_email: owner } : {}) },
+                data: { ...ws, ...(owner ? { owner_email: owner, role } : {}) },
             },
             {
                 onSuccess: (r) => {
@@ -689,6 +730,16 @@ function AddWorkspaceForm({
                 />
                 <FieldError message={errors.owner_email} />
             </div>
+            {owner ? (
+                <div className="igr:sm:col-span-2">
+                    <AccessProfileField
+                        id="ws-role"
+                        value={role}
+                        error={errors.role}
+                        onChange={setRole}
+                    />
+                </div>
+            ) : null}
             <div className="igr:flex igr:justify-end igr:gap-2 igr:sm:col-span-2">
                 <Button
                     type="button"
@@ -718,7 +769,7 @@ function InviteForm({
     const [form, setForm] = useState({
         workspace_id: client.workspaces[0]?.id ?? "",
         email: "",
-        role: "admin",
+        role: DEFAULT_PROFILE,
         account_owner: false,
     });
     const submit = (e: SyntheticEvent) => {
@@ -772,19 +823,13 @@ function InviteForm({
                     ))}
                 </Select>
             </div>
-            <div className="igr:space-y-1.5">
-                <Label htmlFor="inv-role">{t("platform.clients.role")}</Label>
-                <Select
+            <div className="igr:sm:col-span-2">
+                <AccessProfileField
                     id="inv-role"
                     value={form.role}
-                    onChange={(e) => setForm({ ...form, role: e.target.value })}
-                >
-                    {ROLES.map((r) => (
-                        <option key={r} value={r}>
-                            {t(`platform.clients.roles.${r}`)}
-                        </option>
-                    ))}
-                </Select>
+                    error={errors.role}
+                    onChange={(role) => setForm({ ...form, role })}
+                />
             </div>
             {client.type === "agency" && (
                 <label className="igr:flex igr:items-center igr:gap-2 igr:text-sm igr:sm:col-span-2">

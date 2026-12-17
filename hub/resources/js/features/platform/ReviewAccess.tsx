@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -13,7 +13,14 @@ import { REVIEW_DAYS, type ClientMember, useReviewAccess } from "./api";
  * Una persona del espacio con «Cuenta para revisor» (0.44.1): la deja entrar sin la verificación en dos pasos unos
  * días, para que el revisor de Meta o Google pruebe la app. Nunca se ofrece a quien administra la plataforma.
  */
-export function MemberRow({ member }: { member: ClientMember }) {
+export function MemberRow({
+    member,
+    actions,
+}: {
+    member: ClientMember;
+    /** 0.67.1: cambiar el perfil o sacar a la persona; sin esto, se muestra el perfil como texto. */
+    actions?: ReactNode;
+}) {
     const { t } = useTranslation();
     const [open, setOpen] = useState(false);
     const [days, setDays] = useState<number>(REVIEW_DAYS[1]);
@@ -50,8 +57,11 @@ export function MemberRow({ member }: { member: ClientMember }) {
                     <span className="igr:text-muted-foreground">
                         {member.email}
                     </span>{" "}
-                    · {t(`platform.clients.roles.${member.role}`)}
+                    {actions ? null : (
+                        <> · {t(`platform.clients.roles.${member.role}`)}</>
+                    )}
                 </span>
+                {actions}
                 {member.review_until && (
                     <Badge variant="warning">
                         {t("platform.clients.review.badge", {

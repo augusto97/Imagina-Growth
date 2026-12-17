@@ -179,7 +179,7 @@
             "emptyHelp": "Da de alta tu primer cliente: creas su empresa y su espacio de trabajo, eliges el plan y le llega una invitación a su dueño.",
             "detail": "Ficha",
             "newTitle": "Nuevo cliente",
-            "newHelp": "Se crea la empresa con su primer espacio de trabajo y le enviamos una invitación al dueño para que entre con su correo.",
+            "newHelp": "Se crea la empresa con su primer espacio de trabajo y le enviamos una invitación a la persona para que entre con su correo, con el perfil que elijas.",
             "company": "Nombre de la empresa",
             "companyPlaceholder": "Ferretería El Tornillo",
             "type": "Tipo",
@@ -189,10 +189,9 @@
             },
             "plan": "Plan",
             "trial": "Sin plan (prueba)",
-            "ownerEmail": "Correo del dueño",
-            "ownerEmailOptional": "Correo del dueño (opcional)",
-            "ownerHelp": "Le llega una invitación para entrar como dueño del espacio de trabajo.",
-            "ownerHelpAgency": "Le llega una invitación y, al aceptarla, queda como dueño del espacio y de la agencia (puede crear sus propios clientes).",
+            "ownerEmail": "Correo de la persona",
+            "ownerEmailOptional": "Correo de la persona (opcional)",
+            "personHelp": "Le llega una invitación por correo; entra solo a este negocio con el perfil que elijas abajo.",
             "workspaceName": "Nombre del espacio de trabajo",
             "workspaceHelp": "Normalmente, el nombre de la tienda o del negocio. Después puede tener más de uno.",
             "workspace": "Espacio de trabajo",
@@ -258,7 +257,29 @@
                 "ES": "España"
             },
             "inviteLinkTitle": "Enlace de la invitación",
-            "inviteLinkHelp": "También le enviamos un correo. Si no le llega, cópiale este enlace por WhatsApp: vale 14 días y solo sirve con su correo."
+            "inviteLinkHelp": "También le enviamos un correo. Si no le llega, cópiale este enlace por WhatsApp: vale 14 días y solo sirve con su correo.",
+            "profile": {
+                "label": "Perfil de acceso",
+                "help": {
+                    "owner": "Dueño: todo el negocio, también el plan, las facturas, el equipo y borrar el negocio.",
+                    "admin": "Administrador: todo el negocio (conexiones, equipo, agente, clientes y campañas) menos el plan, las facturas y borrar el negocio.",
+                    "marketing": "Marketing: clientes, campañas, automatizaciones, la bandeja y la IA; no toca conexiones, equipo ni plan.",
+                    "agent": "Agente: atiende la bandeja con los chats que le asignan y sus leads; no ve informes ni toda la base de clientes.",
+                    "viewer": "Solo lectura: ve los tableros e informes; no escribe ni cambia nada."
+                },
+                "agency": {
+                    "owner": "En la agencia queda como dueño: crea clientes, ve todos sus negocios y maneja el plan de la agencia.",
+                    "admin": "En la agencia queda como equipo: atiende todos sus clientes, sin manejar el plan ni las facturas."
+                },
+                "never": "Ningún perfil entra a la Plataforma ni ve a otros clientes.",
+                "changeFor": "Perfil de {{name}}",
+                "changed": "Listo: {{name}} ahora es {{role}}.",
+                "remove": "Sacar a {{name}} de este negocio",
+                "confirmRemove": "Sacar del negocio",
+                "removed": "{{name}} ya no entra a este negocio.",
+                "revoke": "Anular",
+                "revoked": "Anulamos la invitación de {{email}}: el enlace ya no sirve."
+            }
         },
         "plans": {
             "help": "Los planes que ves aquí son los que asignas a tus clientes. Puedes crear los tuyos o ajustar los que vienen.",

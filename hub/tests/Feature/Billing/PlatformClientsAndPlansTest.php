@@ -43,6 +43,7 @@ it('solo el superadmin administra planes y clientes', function (string $method, 
 })->with([
     ['GET', 'plans'], ['POST', 'plans'], ['PATCH', 'plans/tienda_inicio'], ['POST', 'plans/tienda_inicio/archive'],
     ['POST', 'accounts'], ['GET', 'accounts/acc_x'], ['PATCH', 'accounts/acc_x'], ['POST', 'accounts/acc_x/workspaces'], ['POST', 'accounts/acc_x/invitations'],
+    ['DELETE', 'accounts/acc_x/invitations/inv_x'], ['PUT', 'accounts/acc_x/members/usr_x'], ['DELETE', 'accounts/acc_x/members/usr_x'],
 ]);
 
 it('crea, edita y archiva un plan; el archivado no se puede asignar', function () {
@@ -71,8 +72,8 @@ it('crea, edita y archiva un plan; el archivado no se puede asignar', function (
     expect(collect($list->json('plans'))->firstWhere('id', 'servicios_prueba')['accounts'])->toBe(1);
 });
 
-it('da de alta un cliente con su espacio, su plan y la invitación al dueño, sin meter al superadmin', function () {
-    $res = $this->actingAs($this->admin)->postJson('/api/platform/accounts', clientPayload())->assertCreated();
+it('da de alta un cliente con su espacio, su plan y la invitación con el perfil elegido, sin meter al superadmin', function () {
+    $res = $this->actingAs($this->admin)->postJson('/api/platform/accounts', clientPayload(['role' => 'owner']))->assertCreated();
     $account = Account::findByPublicId((string) $res->json('account.id'));
     $workspace = Workspace::query()->where('account_id', $account->id)->sole();
 
@@ -87,7 +88,7 @@ it('da de alta un cliente con su espacio, su plan y la invitación al dueño, si
 });
 
 it('el dueño de una agencia cliente entra al espacio y a la cuenta al aceptar la invitación', function () {
-    $this->actingAs($this->admin)->postJson('/api/platform/accounts', clientPayload(['type' => 'agency', 'name' => 'Agencia Norte', 'owner_email' => 'ana@norte.co']))->assertCreated();
+    $this->actingAs($this->admin)->postJson('/api/platform/accounts', clientPayload(['type' => 'agency', 'name' => 'Agencia Norte', 'owner_email' => 'ana@norte.co', 'role' => 'owner']))->assertCreated();
     $account = Account::query()->where('name', 'Agencia Norte')->sole();
     $invitation = Invitation::withoutWorkspaceScope()->where('email', 'ana@norte.co')->sole();
     expect($invitation->getAttribute('account_role'))->toBe('agency_owner');

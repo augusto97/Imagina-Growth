@@ -35,6 +35,9 @@ Route::get('accounts/{account}', [PlatformClientsController::class, 'show']);
 Route::patch('accounts/{account}', [PlatformClientsController::class, 'update']);
 Route::post('accounts/{account}/workspaces', [PlatformClientsController::class, 'addWorkspace']);
 Route::post('accounts/{account}/invitations', [PlatformClientsController::class, 'invite'])->middleware('throttle:30,1');
+Route::delete('accounts/{account}/invitations/{invitation}', [PlatformClientsController::class, 'revokeInvitation'])->middleware('throttle:30,1');
+Route::put('accounts/{account}/members/{user}', [PlatformClientsController::class, 'updateMember'])->middleware('throttle:30,1');
+Route::delete('accounts/{account}/members/{user}', [PlatformClientsController::class, 'removeMember'])->middleware('throttle:30,1');
 // Cuenta para el revisor de Meta o Google (0.44.1): una persona entra sin la verificación en dos pasos por unos días.
 Route::put('users/{user}/review-access', [PlatformReviewAccessController::class, 'update'])->middleware([RequirePlatformTwoFactor::class, 'throttle:20,1']);
 // Planes: crear, editar, archivar y restaurar (no se borran).

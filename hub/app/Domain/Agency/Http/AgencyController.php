@@ -63,7 +63,8 @@ final class AgencyController
             'timezone' => ['required', 'timezone'],
             'industry' => ['nullable', 'string', 'max:40'],
             'invite_email' => ['nullable', 'email', 'max:190'],
-            'invite_role' => ['nullable', Rule::in([WorkspaceRole::Owner->value, WorkspaceRole::Admin->value])],
+            // 0.67.1: cualquier perfil del negocio; sin elegir, administrador (nunca un dueño por omisión).
+            'invite_role' => ['nullable', Rule::enum(WorkspaceRole::class)],
             'kit_id' => ['nullable', 'string', 'max:40'],
         ]);
         $account = Account::findByPublicId($data['account_id']);
@@ -83,7 +84,7 @@ final class AgencyController
         ), null, $user);
         $url = null;
         if (! empty($data['invite_email'])) {
-            $url = $invite->handle($workspace, $user, (string) $data['invite_email'], WorkspaceRole::from((string) ($data['invite_role'] ?? WorkspaceRole::Owner->value)))->url;
+            $url = $invite->handle($workspace, $user, (string) $data['invite_email'], WorkspaceRole::tryFrom((string) ($data['invite_role'] ?? '')) ?? WorkspaceRole::Admin)->url;
         }
 
         $applied = $kit !== null ? $kits->apply($workspace, $kit, $user) : null;

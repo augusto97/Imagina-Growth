@@ -321,6 +321,7 @@ export interface ClientDetail {
         created_at: string | null;
         members: ClientMember[];
         invitations: {
+            id: string;
             email: string;
             role: string;
             expires_at: string | null;
@@ -341,6 +342,8 @@ export interface NewClientInput {
     country: string;
     plan_id: string | null;
     owner_email: string;
+    /** 0.67.1: perfil de la persona invitada (antes siempre «Dueño»). */
+    role: string;
     workspace: WorkspaceInput;
 }
 
@@ -388,7 +391,7 @@ export function useAddClientWorkspace() {
     return useMutation({
         mutationFn: (v: {
             id: string;
-            data: WorkspaceInput & { owner_email?: string };
+            data: WorkspaceInput & { owner_email?: string; role?: string };
         }) =>
             api.post<{ invite_url: string | null }>(
                 `${base}/accounts/${v.id}/workspaces`,
@@ -416,6 +419,40 @@ export function useInviteToClient() {
                     role: v.role,
                     account_owner: v.account_owner ?? false,
                 },
+            ),
+        onSuccess: done,
+    });
+}
+
+/** Cambia el perfil de una persona en un negocio del cliente (0.67.1); `role` null la saca de ese negocio. */
+export function useMemberProfile() {
+    const done = useInvalidate();
+    return useMutation({
+        mutationFn: (v: {
+            account: string;
+            workspace: string;
+            user: string;
+            role: string | null;
+        }) =>
+            v.role === null
+                ? api.delete<{ account: ClientDetail }>(
+                      `${base}/accounts/${v.account}/members/${v.user}?workspace_id=${encodeURIComponent(v.workspace)}`,
+                  )
+                : api.put<{ account: ClientDetail }>(
+                      `${base}/accounts/${v.account}/members/${v.user}`,
+                      { workspace_id: v.workspace, role: v.role },
+                  ),
+        onSuccess: done,
+    });
+}
+
+/** Anula una invitación pendiente de un negocio del cliente (0.67.1). */
+export function useRevokeClientInvitation() {
+    const done = useInvalidate();
+    return useMutation({
+        mutationFn: (v: { account: string; invitation: string }) =>
+            api.delete<{ account: ClientDetail }>(
+                `${base}/accounts/${v.account}/invitations/${v.invitation}`,
             ),
         onSuccess: done,
     });

@@ -1,5 +1,24 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-17 — Versión 0.67.1: perfil al crear un cliente
+
+Arreglo. Crear un cliente desde Plataforma (y «Agregar espacio») invitaba siempre a la persona como **Dueño** del
+negocio, sin dejar elegir. El Dueño solo ve **su** negocio (nunca la Plataforma ni a otros clientes), pero maneja
+todo, también el plan y borrar el negocio, y eso no era lo que se quería. Se instala con el botón de actualizar; no
+trae migraciones.
+
+- Al crear un cliente, al agregarle un negocio y al invitar a alguien se elige el **perfil de acceso**: Dueño,
+  Administrador, Marketing, Agente o Solo lectura, con lo que puede hacer cada uno a la vista. Sin elegir, entra como
+  **Administrador** (todo menos el plan, las facturas y borrar el negocio). Una agencia entra como dueña o
+  administradora; el administrador queda como equipo de la agencia, sin manejar su plan.
+- En la ficha del cliente se cambia el perfil de cada persona, se la saca del negocio y se anulan las invitaciones
+  pendientes. Así se corrige a quien ya quedó como dueño. En una agencia, el perfil de la cuenta sigue al del negocio.
+- La agencia también elige el perfil de la persona al crear un cliente (Administrador por defecto).
+- Todo queda en el registro de actividad del cliente.
+
+**Si ya creaste clientes:** abre Plataforma → Clientes → la ficha del cliente y cambia el perfil de la persona (o anula
+la invitación si todavía no entra).
+
 ## 2026-12-17 — Versión 0.67.0: seguridad
 
 Versión solo de seguridad. La auditoría revisó siete áreas: inicio de sesión, lo público y los bots, los avisos de

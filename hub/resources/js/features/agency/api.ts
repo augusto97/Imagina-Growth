@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { wsPath } from '@/api/queries';
 import { postMultipart } from '@/features/contacts/api';
+import type { AccessProfile } from '@/features/platform/accessProfiles';
 import { api } from '@/lib/api';
 
 /* Capa de agencia (modulos.md M22). Rutas en hub/routes/api/agency.php. */
@@ -259,7 +260,8 @@ export interface NewAgencyClient {
     currency: string;
     timezone: string;
     invite_email?: string;
-    invite_role?: 'owner' | 'admin';
+    /** 0.67.1: cualquier perfil del negocio; sin elegir, administrador. */
+    invite_role?: AccessProfile;
     /** Un kit de la misma agencia: el cliente nace con el agente y las estrategias en borrador. */
     kit_id?: string;
 }

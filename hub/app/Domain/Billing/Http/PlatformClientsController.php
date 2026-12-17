@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Billing\Http;
 
 use App\Domain\Billing\Plans\PlatformAccounts;
+use App\Domain\Workspaces\Actions\ChangeMemberRole;
 use App\Domain\Workspaces\Actions\CreateClientAccount;
 use App\Domain\Workspaces\Actions\CreateWorkspace;
 use App\Domain\Workspaces\Actions\InviteToWorkspace;
@@ -19,6 +20,7 @@ use App\Domain\Workspaces\Models\Invitation;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Domain\Workspaces\Notifications\SecurityNotice;
+use App\Support\Ids\PrefixedId;
 use App\Support\Pii\Pii;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
@@ -51,6 +53,8 @@ final class PlatformClientsController
             'billing_email' => ['nullable', 'email', 'max:190'],
             'plan_id' => ['nullable', 'string', Rule::exists('plans', 'id')->whereNull('archived_at')],
             'owner_email' => ['required', 'email', 'max:190'],
+            // 0.67.1: el perfil de la primera persona (antes siempre entraba como dueña).
+            'role' => ['sometimes', 'nullable', Rule::in(array_map(fn (WorkspaceRole $r) => $r->value, CreateClientAccount::rolesFor(AccountType::tryFrom((string) $request->input('type')) ?? AccountType::Direct)))],
         ] + self::workspaceRules('workspace.'));
 
         $result = $create->handle(self::actor($request), $data, self::workspaceData($data['workspace']));
@@ -85,15 +89,19 @@ final class PlatformClientsController
     public function addWorkspace(Request $request, string $account, CreateWorkspace $create, InviteToWorkspace $invite): JsonResponse
     {
         $model = $this->account($account);
-        $data = $request->validate(self::workspaceRules('') + ['owner_email' => ['nullable', 'email', 'max:190']]);
+        $data = $request->validate(self::workspaceRules('') + [
+            'owner_email' => ['nullable', 'email', 'max:190'],
+            'role' => ['sometimes', 'nullable', Rule::enum(WorkspaceRole::class)],
+        ]);
         if (! empty($data['owner_email'])) {
             self::denyPlatformTeam($model, (string) $data['owner_email']);
         }
         $workspace = $create->createInAccount($model, self::workspaceData($data), null, self::actor($request));
         $url = null;
         if (! empty($data['owner_email'])) {
-            $url = $invite->handle($workspace, self::actor($request), (string) $data['owner_email'], WorkspaceRole::Owner)->url;
-            self::noticeOwners($workspace, (string) $data['owner_email'], WorkspaceRole::Owner);
+            $role = WorkspaceRole::tryFrom((string) ($data['role'] ?? '')) ?? WorkspaceRole::Admin;
+            $url = $invite->handle($workspace, self::actor($request), (string) $data['owner_email'], $role)->url;
+            self::noticeOwners($workspace, (string) $data['owner_email'], $role);
         }
 
         return response()->json(['account' => $this->detail($model), 'invite_url' => $url], 201);
@@ -117,6 +125,58 @@ final class PlatformClientsController
         self::noticeOwners($workspace, (string) $data['email'], WorkspaceRole::from($data['role']));
 
         return response()->json(['account' => $this->detail($model), 'invite_url' => $issued->url], 201);
+    }
+
+    /**
+     * PUT /api/platform/accounts/{account}/members/{user} {workspace_id, role}: cambia el perfil de una persona en un
+     * negocio del cliente (0.67.1). La plataforma puede dejar un negocio sin dueño: lo crea sin dueño y lo cobra ella.
+     */
+    public function updateMember(Request $request, string $account, string $user, ChangeMemberRole $change): JsonResponse
+    {
+        $model = $this->account($account);
+        $data = $request->validate([
+            'workspace_id' => ['required', 'string'],
+            'role' => ['required', Rule::enum(WorkspaceRole::class)],
+        ]);
+        [$workspace, $member] = $this->member($model, (string) $data['workspace_id'], $user);
+        $change->byPlatform($workspace, $member, WorkspaceRole::from((string) $data['role']), self::actor($request));
+
+        return response()->json(['account' => $this->detail($model)]);
+    }
+
+    /** DELETE /api/platform/accounts/{account}/members/{user}?workspace_id= : saca a la persona de ese negocio (0.67.1). */
+    public function removeMember(Request $request, string $account, string $user, ChangeMemberRole $change): JsonResponse
+    {
+        $model = $this->account($account);
+        $data = $request->validate(['workspace_id' => ['required', 'string']]);
+        [$workspace, $member] = $this->member($model, (string) $data['workspace_id'], $user);
+        $change->byPlatform($workspace, $member, null, self::actor($request));
+
+        return response()->json(['account' => $this->detail($model)]);
+    }
+
+    /** DELETE /api/platform/accounts/{account}/invitations/{invitation}: anula una invitación pendiente (0.67.1). */
+    public function revokeInvitation(Request $request, string $account, string $invitation): JsonResponse
+    {
+        $model = $this->account($account);
+        $found = Invitation::withoutWorkspaceScope()->whereKey(PrefixedId::decode(Invitation::ID_PREFIX, $invitation) ?? '')->first();
+        $workspace = $found !== null ? Workspace::query()->find($found->workspace_id) : null;
+        abort_if($found === null || $workspace === null || $workspace->account_id !== $model->id || $found->accepted_at !== null, 404);
+        $found->delete();
+        $this->audit->handle('member.invitation_revoked', $found, ['email' => Pii::maskEmail($found->email), 'role' => $found->role->value, 'by' => 'platform'], $workspace->id, $model->id, self::actor($request)->id);
+
+        return response()->json(['account' => $this->detail($model)]);
+    }
+
+    /** @return array{0: Workspace, 1: User} */
+    private function member(Account $account, string $workspaceId, string $userId): array
+    {
+        $workspace = Workspace::findByPublicId($workspaceId);
+        $member = User::findByPublicId($userId);
+        abort_if($workspace === null || $member === null || $workspace->account_id !== $account->id, 404);
+        abort_unless($workspace->users()->whereKey($member->id)->exists(), 404);
+
+        return [$workspace, $member];
     }
 
     /**
@@ -190,6 +250,7 @@ final class PlatformClientsController
                     'can_review' => ! (bool) $m->is_platform_admin,
                 ])->values()->all(),
                 'invitations' => $invitations->get($ws->id, collect())->map(fn (Invitation $i) => [
+                    'id' => $i->publicId(),
                     'email' => $i->email, 'role' => $i->role->value, 'expires_at' => $i->expires_at?->toIso8601String(),
                 ])->values()->all(),
             ])->all(),

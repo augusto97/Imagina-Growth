@@ -17,8 +17,9 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * La plataforma da de alta un cliente: la empresa (cuenta directa o agencia), su primer espacio de trabajo, el plan
- * y la invitación al dueño. Quien la crea no queda dentro del espacio del cliente; el dueño entra al aceptar la
- * invitación (si es una agencia, también queda como dueño de la cuenta).
+ * y la invitación a la primera persona con el perfil que se eligió (0.67.1: antes siempre entraba como dueña). Quien
+ * la crea no queda dentro del espacio del cliente. En una agencia, el dueño también queda como dueño de la cuenta y
+ * el administrador como equipo de la agencia; nadie recibe acceso a la Plataforma.
  */
 final class CreateClientAccount
 {
@@ -30,7 +31,7 @@ final class CreateClientAccount
     ) {}
 
     /**
-     * @param  array{name: string, type: string, country: string, billing_email?: string|null, plan_id?: string|null, owner_email: string}  $account
+     * @param  array{name: string, type: string, country: string, billing_email?: string|null, plan_id?: string|null, owner_email: string, role?: string|null}  $account
      * @return array{account: Account, workspace: Workspace, invitation: Invitation, invite_url: string}
      */
     public function handle(User $actor, array $account, WorkspaceData $workspace): array
@@ -53,14 +54,37 @@ final class CreateClientAccount
         if (! empty($account['plan_id'])) {
             $this->assignPlan->handle($model, $account['plan_id'], $actor);
         }
-        $issued = $this->invite->handle(
-            $space,
-            $actor,
-            $account['owner_email'],
-            WorkspaceRole::Owner,
-            $type === AccountType::Agency ? AccountRole::AgencyOwner : null,
-        );
+        $role = self::role($account['role'] ?? null, $type);
+        $issued = $this->invite->handle($space, $actor, $account['owner_email'], $role, self::accountRole($role, $type));
 
         return ['account' => $model->refresh(), 'workspace' => $space, 'invitation' => $issued->invitation, 'invite_url' => $issued->url];
+    }
+
+    /** Sin perfil (una SPA anterior a la 0.67.1), Administrador: nunca se crea un dueño sin elegirlo. */
+    public static function role(?string $value, AccountType $type): WorkspaceRole
+    {
+        $role = WorkspaceRole::tryFrom((string) $value) ?? WorkspaceRole::Admin;
+
+        return in_array($role, self::rolesFor($type), true) ? $role : WorkspaceRole::Admin;
+    }
+
+    /**
+     * Los perfiles que se pueden dar al crear un cliente. Una agencia entra como dueña o administradora: con otro
+     * perfil no podría crear ni atender a sus clientes.
+     *
+     * @return list<WorkspaceRole>
+     */
+    public static function rolesFor(AccountType $type): array
+    {
+        return $type === AccountType::Agency ? [WorkspaceRole::Owner, WorkspaceRole::Admin] : WorkspaceRole::cases();
+    }
+
+    public static function accountRole(WorkspaceRole $role, AccountType $type): ?AccountRole
+    {
+        if ($type !== AccountType::Agency) {
+            return null;
+        }
+
+        return $role === WorkspaceRole::Owner ? AccountRole::AgencyOwner : AccountRole::AgencyMember;
     }
 }

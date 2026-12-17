@@ -5,6 +5,8 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input, Select } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { AccessProfileField } from '@/features/platform/AccessProfileField';
+import { DEFAULT_PROFILE } from '@/features/platform/accessProfiles';
 import { COUNTRY_DEFAULTS, countryDefaults } from '@/features/platform/api';
 import { InviteLink } from '@/features/platform/ClientsAdmin';
 import { isApiError } from '@/lib/api';
@@ -31,7 +33,7 @@ export function NewClientDialog({ ws, accounts, onClose }: { ws: string; account
         currency: 'COP',
         timezone: 'America/Bogota',
         invite_email: '',
-        invite_role: 'owner',
+        invite_role: DEFAULT_PROFILE,
         kit_id: '',
     });
     const accountKits = kitsForAccount(kits.data?.kits ?? [], form.account_id);
@@ -198,21 +200,13 @@ export function NewClientDialog({ ws, accounts, onClose }: { ws: string; account
                             {errors.invite_email && <p className="igr:text-xs igr:text-destructive">{errors.invite_email}</p>}
                         </div>
                         {form.invite_email ? (
-                            <div className="igr:space-y-1.5 igr:sm:col-span-2">
-                                <Label htmlFor="agency-client-role">{t('platform.clients.role')}</Label>
-                                <Select
+                            <div className="igr:sm:col-span-2">
+                                <AccessProfileField
                                     id="agency-client-role"
-                                    value={form.invite_role}
-                                    onChange={(e) =>
-                                        setForm({
-                                            ...form,
-                                            invite_role: e.target.value as 'owner' | 'admin',
-                                        })
-                                    }
-                                >
-                                    <option value="owner">{t('platform.clients.roles.owner')}</option>
-                                    <option value="admin">{t('platform.clients.roles.admin')}</option>
-                                </Select>
+                                    value={form.invite_role ?? DEFAULT_PROFILE}
+                                    error={errors.invite_role}
+                                    onChange={(invite_role) => setForm({ ...form, invite_role })}
+                                />
                             </div>
                         ) : null}
                     </div>
