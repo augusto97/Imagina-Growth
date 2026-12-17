@@ -133,7 +133,18 @@ return [
         // puede volver la autorización (el mismo o un subdominio, solo https; separados por comas) y cuánto vive el
         // código. Una URL de vuelta fuera de esta lista no se usa nunca.
         'ecosystem' => [
+            // Dominios de los productos (0.67.0, auditoría C6): vale el dominio mismo y `<producto>.<dominio>`, no
+            // cualquier subdominio. Con las URL exactas de un producto (abajo), solo esas.
             'redirect_hosts' => explode(',', (string) env('IGR_ECOSYSTEM_REDIRECT_HOSTS', 'imagina.cloud,imaginalaweb.com')),
+            // URL de vuelta exactas de cada producto, separadas por comas (opcional; con ellas no sirve ninguna otra).
+            'redirect_uris' => [
+                'crm' => env('IGR_ECOSYSTEM_CRM_REDIRECT_URIS'),
+                'base' => env('IGR_ECOSYSTEM_BASE_REDIRECT_URIS'),
+                'proposals' => env('IGR_ECOSYSTEM_PROPOSALS_REDIRECT_URIS'),
+                'reports' => env('IGR_ECOSYSTEM_REPORTS_REDIRECT_URIS'),
+                'search' => env('IGR_ECOSYSTEM_SEARCH_REDIRECT_URIS'),
+                'turbo' => env('IGR_ECOSYSTEM_TURBO_REDIRECT_URIS'),
+            ],
             'code_minutes' => 10,
             // Dónde empieza «Conectar» en cada producto (opcional, https): con ella, el botón del hub lleva al producto,
             // que pide la autorización; sin ella, el panel explica cómo hacerlo desde el producto o a mano.

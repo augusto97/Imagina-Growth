@@ -64,6 +64,7 @@ const INFO = {
     product: { key: 'crm', name: 'Imagina CRM', scopes: ['contacts:read', 'leads:write'], events: [], include_pii: false },
     redirect_host: 'crm.imagina.cloud',
     webhook: true,
+    webhook_host: 'crm.imagina.cloud',
     deny_url: 'https://crm.imagina.cloud/growth/callback?error=access_denied&state=xyz',
 };
 
@@ -133,7 +134,7 @@ describe('ConnectProductPage', () => {
         expect(screen.getByText('Su plan no incluye la API')).toBeInTheDocument();
         expect(screen.getByText('Ver y buscar contactos (datos enmascarados)')).toBeInTheDocument();
         expect(screen.getByText('Crear leads y cambiar su etapa')).toBeInTheDocument();
-        expect(screen.getByText(/Recibir avisos al instante/)).toBeInTheDocument();
+        expect(screen.getByText(/Recibir avisos al instante.*que llegarán a crm\.imagina\.cloud/)).toBeInTheDocument();
         expect(screen.getByRole('button', { name: /Aprobar y volver/ })).toBeDisabled();
         expect(screen.getByText('Elige el negocio para seguir')).toBeInTheDocument();
 

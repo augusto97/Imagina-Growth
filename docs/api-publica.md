@@ -140,15 +140,15 @@ El hub es el **servidor de autorización de OAuth 2.1** de sus productos (RFC 67
 | Parámetro | |
 |---|---|
 | `client_id` | La clave del producto |
-| `redirect_uri` | https, sin usuario ni fragmento, de un dominio de `IGR_ECOSYSTEM_REDIRECT_HOSTS` (por defecto `imagina.cloud,imaginalaweb.com`; el mismo dominio o un subdominio) |
+| `redirect_uri` | https, sin usuario ni fragmento y **del producto** (0.67.0): una de sus URL exactas (`IGR_ECOSYSTEM_{CRM\|BASE\|PROPOSALS\|REPORTS\|SEARCH\|TURBO}_REDIRECT_URIS`, separadas por comas) o, si no tiene, en uno de sus dominios: el de su URL de «Conectar», `<producto>.<dominio>` o el dominio mismo de `IGR_ECOSYSTEM_REDIRECT_HOSTS` (por defecto `imagina.cloud,imaginalaweb.com`). Otro subdominio no sirve |
 | `state` | Opcional, hasta 500 caracteres; vuelve tal cual |
 | `code_challenge` | `BASE64URL(SHA256(code_verifier))`, 43 caracteres |
 | `code_challenge_method` | `S256` |
-| `webhook_url` | Opcional, https: el hub crea el webhook con los eventos del producto (tabla de arriba) |
+| `webhook_url` | Opcional, https y en un dominio del producto (los mismos de la `redirect_uri`): el hub crea el webhook con los eventos del producto (tabla de arriba) |
 
    Con un `client_id` o una `redirect_uri` que no sirven, el hub **nunca** redirige a esa URL: muestra el error en su pantalla. Con lo demás mal, vuelve a la `redirect_uri` con `error=invalid_request` y el `state`.
 
-2. **La persona aprueba** en `/conectar-producto` (con su sesión del hub y la 2FA si el negocio la exige): ve el producto, lo que podrá hacer, a qué dominio vuelve y elige el negocio (solo los que administra con `manageApi`; con varios, ninguno por defecto; uno sin la API en el plan no se puede elegir). «Cancelar» vuelve con `error=access_denied`. Al aprobar (`POST /api/w/{ws}/integrations/ecosystem/{producto}/authorize`, auditoría `integration.ecosystem_authorized`) vuelve a la `redirect_uri` con `code` y `state`. El código es de **un solo uso** y vence a los 10 minutos (`igr.api.ecosystem.code_minutes`); en la base solo queda su hash y lo demás cifrado (`ecosystem_auth_codes`).
+2. **La persona aprueba** en `/conectar-producto` (con su sesión del hub y la 2FA si el negocio la exige): ve el producto, lo que podrá hacer, a qué dominio vuelve, a cuál irán los avisos del webhook y elige el negocio (solo los que administra con `manageApi`; con varios, ninguno por defecto; uno sin la API en el plan no se puede elegir). «Cancelar» vuelve con `error=access_denied`. Al aprobar (`POST /api/w/{ws}/integrations/ecosystem/{producto}/authorize`, auditoría `integration.ecosystem_authorized`) vuelve a la `redirect_uri` con `code` y `state`. El código es de **un solo uso** y vence a los 10 minutos (`igr.api.ecosystem.code_minutes`); en la base solo queda su hash y lo demás cifrado (`ecosystem_auth_codes`).
 
 3. **El producto canjea el código** desde su servidor:
 

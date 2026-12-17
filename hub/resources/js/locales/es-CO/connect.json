@@ -27,6 +27,7 @@
             "noWorkspace": "No administras ningún negocio donde se puedan conectar productos. Pídele al dueño que lo conecte o que te dé el rol de administrador.",
             "allows": "Lo que podrá hacer {{name}}",
             "webhook": "Recibir avisos al instante de lo que pasa en tu negocio (webhooks).",
+            "webhookTo": "Recibir avisos al instante de lo que pasa en tu negocio, que llegarán a {{host}} (webhooks).",
             "revoke": "Puedes desconectarlo cuando quieras en API e integraciones.",
             "cancel": "Cancelar",
             "submit": "Aprobar y volver"
