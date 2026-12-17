@@ -1,5 +1,11 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-17 — Versión 0.69.1: dónde están los números que Meta no muestra
+
+Mejora. La tarjeta de WhatsApp en Conexiones ahora dice, debajo de «Conectar WhatsApp con un clic», que la ventana de
+Meta esconde los números que ya funcionan con otra app: se conecta otro número de esa cuenta y después se usa
+«Agregar otro número». Se instala con el botón de actualizar; no trae migraciones.
+
 ## 2026-12-17 — Versión 0.69.0: los demás números de una cuenta de WhatsApp
 
 Nuevo y arreglos. La ventana de Meta al «Conectar WhatsApp con un clic» muestra **una sola cuenta de WhatsApp a la

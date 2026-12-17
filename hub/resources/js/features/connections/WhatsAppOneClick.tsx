@@ -77,6 +77,7 @@ export function WhatsAppOneClick({ configured, onConnected }: { configured: bool
                 {t('connections.whatsapp.button')}
             </Button>
             <p className="igr:text-xs igr:text-muted-foreground">{t('connections.whatsapp.coexistenceHelp')}</p>
+            <p className="igr:text-xs igr:text-muted-foreground">{t('connections.whatsapp.hiddenNumbers')}</p>
             {view.kind === 'cancelled' ? <p className="igr:text-xs igr:text-muted-foreground">{t('connections.whatsapp.cancelled')}</p> : null}
             {view.kind === 'error' ? (
                 <p role="alert" className="igr:flex igr:items-start igr:gap-1.5 igr:rounded-md igr:bg-destructive/10 igr:p-2 igr:text-xs igr:text-destructive">

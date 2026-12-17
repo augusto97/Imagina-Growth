@@ -102,6 +102,7 @@
         "whatsapp": {
             "button": "Conectar WhatsApp con un clic",
             "coexistenceHelp": "Se abre una ventana de Meta. Si tu número ya está en la app de WhatsApp Business, elige conectar esa app: la sigues usando en tu celular y los mensajes también llegan aquí.",
+            "hiddenNumbers": "¿No ves tu número en la ventana? Meta esconde los que ya funcionan con otra app: conecta otro número de esa cuenta y luego usa «Agregar otro número».",
             "notConfigured": "La conexión con un clic todavía no está disponible en esta instalación. Usa la conexión manual o pide a quien administra la plataforma que la active.",
             "cancelled": "Cerraste la ventana de Meta antes de terminar. Puedes intentarlo de nuevo cuando quieras.",
             "genericError": "Meta no terminó la conexión. Vuelve a intentarlo en unos minutos.",

@@ -7,6 +7,7 @@ import { api } from '@/lib/api';
 import i18n, { loadAllTexts } from '@/lib/i18n';
 import type { Connection, WabaPhone, WabaPhones } from './api';
 import { WabaPhonesDialog } from './WabaPhonesDialog';
+import { WhatsAppOneClick } from './WhatsAppOneClick';
 import { addableCount, canAdd, otherAppNames, phoneLabel, phoneTone, warnsDoubleReply } from './wabaPhones';
 
 /**
@@ -105,5 +106,19 @@ describe('diálogo «Agregar otro número» (0.69.0)', () => {
         expect(buttons).toHaveLength(1);
         fireEvent.click(buttons[0] as HTMLElement);
         await waitFor(() => expect(post).toHaveBeenCalledWith('/api/w/ws_1/connections/oac_01J0000000000000000000WABA/whatsapp-number', { phone_number_id: '4533574' }));
+    });
+});
+
+describe('tarjeta de WhatsApp con un clic (0.69.1)', () => {
+    it('dice que Meta esconde los números que ya funcionan con otra app y cómo agregarlos', () => {
+        render(
+            <QueryClientProvider client={new QueryClient()}>
+                <WorkspaceContext.Provider value={{ workspace, me }}>
+                    <WhatsAppOneClick configured onConnected={() => undefined} />
+                </WorkspaceContext.Provider>
+            </QueryClientProvider>,
+        );
+        expect(screen.getByText(t('connections.whatsapp.hiddenNumbers'))).toBeTruthy();
+        expect(t('connections.whatsapp.hiddenNumbers')).toContain(t('connections.actions.addNumber'));
     });
 });
