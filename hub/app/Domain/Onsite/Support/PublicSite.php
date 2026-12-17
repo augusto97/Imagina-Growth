@@ -7,8 +7,8 @@ namespace App\Domain\Onsite\Support;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Ingest\Http\SiteResolver;
+use App\Support\Net\PublicLimit;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\RateLimiter;
 
 /**
  * Lo común de los endpoints públicos de M12 (api-connector.md §8.3): el sitio por su
@@ -46,25 +46,24 @@ final class PublicSite
     }
 
     /**
-     * ¿Pasó algún límite? Cuenta el intento en cada clave (IP con hash y, si viene, el
-     * navegador). Las claves no guardan la IP en claro.
+     * ¿Pasó algún límite? Cuenta el intento en cada clave (la red y, si viene, el navegador). La red es la de
+     * `ClientIp` (IPv6 por su /64, en HMAC: nunca la IP en claro) y el navegador, que lo elige quien llama, va acotado y
+     * con hash (0.67.0, B5 y B21).
      */
     public static function tooMany(string $bucket, Request $request, ?string $anonymousId, int $perIp, int $perVisitor): bool
     {
-        $keys = ['igr-onsite:'.$bucket.':ip:'.hash_hmac('sha256', (string) $request->ip(), (string) config('app.key')) => $perIp];
+        return self::wait($bucket, $request, $anonymousId, $perIp, $perVisitor) !== null;
+    }
+
+    /** Lo mismo que `tooMany`, con los segundos que faltan (para `Retry-After`) o null si pasó. */
+    public static function wait(string $bucket, Request $request, ?string $anonymousId, int $perIp, int $perVisitor): ?int
+    {
+        $limits = [[PublicLimit::network('onsite-'.$bucket, $request), $perIp, 60]];
         if ($anonymousId !== null && $anonymousId !== '') {
-            $keys['igr-onsite:'.$bucket.':aid:'.sha1($anonymousId)] = $perVisitor;
-        }
-        foreach ($keys as $key => $max) {
-            if (RateLimiter::tooManyAttempts($key, $max)) {
-                return true;
-            }
-        }
-        foreach (array_keys($keys) as $key) {
-            RateLimiter::hit($key, 60);
+            $limits[] = [PublicLimit::hashed('onsite-'.$bucket, $anonymousId), $perVisitor, 60];
         }
 
-        return false;
+        return PublicLimit::attempt($limits);
     }
 
     /** País de la petición (encabezado de Cloudflare), sin guardar la IP. */

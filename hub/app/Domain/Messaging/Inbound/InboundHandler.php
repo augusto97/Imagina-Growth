@@ -174,12 +174,13 @@ final class InboundHandler
      * respondido un mensaje de otro canal. Despierta a la bandeja y al agente como cualquier entrante.
      *
      * @param  array{url: string, title: string|null, type: string|null, product_id: string|null}|null  $page
+     * @param  array{no_ai?: bool, quiet?: bool}  $flags
      */
-    public function handleWeb(ChannelAccount $account, Contact $contact, InboundMessage $in, ?string $anonymousId, ?array $page, ?string $widgetId = null): Message
+    public function handleWeb(ChannelAccount $account, Contact $contact, InboundMessage $in, ?string $anonymousId, ?array $page, ?string $widgetId = null, array $flags = []): Message
     {
         $workspace = Workspace::query()->findOrFail($account->workspace_id);
 
-        return $this->current->run($workspace, function () use ($workspace, $account, $contact, $in, $anonymousId, $page, $widgetId): Message {
+        return $this->current->run($workspace, function () use ($workspace, $account, $contact, $in, $anonymousId, $page, $widgetId, $flags): Message {
             // Respuesta escrita a opciones numeradas (agenda, calificación): vuelve como si hubiera tocado la opción.
             $chosen = $this->numberedChoice($account, $contact, $in);
             if ($chosen !== null) {
@@ -198,7 +199,9 @@ final class InboundHandler
                 'status' => 'received',
                 'payload' => array_filter(['type' => 'text', 'text' => $in->text, 'button_payload' => $in->buttonPayload,
                     'option_reply' => $chosen !== null ? true : null, 'aid' => $anonymousId, 'widget' => $widgetId,
-                    'page' => $page !== null ? array_filter($page, fn ($v) => $v !== null) : null], fn ($v) => $v !== null),
+                    'page' => $page !== null ? array_filter($page, fn ($v) => $v !== null) : null,
+                    // 0.67.0 (B2, `WebChatGuard`): sin IA (`no_ai`) y sin avisos push al equipo (`quiet`).
+                    'no_ai' => ($flags['no_ai'] ?? false) === true ? true : null, 'quiet' => ($flags['quiet'] ?? false) === true ? true : null], fn ($v) => $v !== null),
                 'queued_at' => $in->at,
             ]);
             $conversation = Conversation::query()->firstOrNew(['channel_account_id' => $account->id, 'contact_id' => $contact->id]);

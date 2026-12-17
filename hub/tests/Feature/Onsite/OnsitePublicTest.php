@@ -15,6 +15,7 @@ use App\Domain\Segments\Models\Segment;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Surveys\Http\PublicWidgetsController;
+use App\Support\Net\PublicLimit;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
@@ -453,8 +454,8 @@ it('widgets.json no se deja llenar la caché con rutas o tipos de página invent
         ->and(PublicWidgetsController::pageType('product'))->toBe('product')
         ->and(PublicWidgetsController::pageType(null))->toBeNull();
 
-    // Tope por IP, sin guardar la IP en claro.
-    $key = 'igr-onsite:widgets:ip:'.hash_hmac('sha256', '127.0.0.1', (string) config('app.key'));
+    // Tope por IP, sin guardar la IP en claro (0.67.0: por red, `ClientIp`).
+    $key = PublicLimit::network('onsite-widgets', '127.0.0.1');
     for ($i = 0; $i < 240; $i++) {
         RateLimiter::hit($key, 60);
     }

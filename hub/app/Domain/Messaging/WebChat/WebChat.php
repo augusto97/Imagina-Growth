@@ -63,10 +63,15 @@ final class WebChat
     /**
      * POST /p/{clave}/chat/messages (§4.2).
      *
+     * Los topes (0.67.0, B2, `WebChatGuard`): con `$network` (la red de la petición, `ClientIp::key`), una conversación
+     * nueva cuenta por red y sitio; un mensaje de una conversación que ya existe, por conversación. Si el sitio recibe más
+     * chats nuevos de lo normal, o se pasó el tope diario de respuestas de la IA del chat, el mensaje entra sin la IA
+     * (`no_ai`) y, en el primer caso, sin avisos push al equipo (`quiet`). Un 429 trae `retry_after`.
+     *
      * @param  array<string, mixed>  $body
      * @return array{0: int, 1: array<string, mixed>}
      */
-    public function send(Workspace $workspace, Site $site, array $body, ?string $country): array
+    public function send(Workspace $workspace, Site $site, array $body, ?string $country, ?string $network = null): array
     {
         $aid = VisitorResolver::cleanAnonymousId($body['aid'] ?? null);
         $clientId = is_string($body['client_id'] ?? null) && preg_match('/^[A-Za-z0-9_-]{8,64}$/', $body['client_id']) === 1 ? $body['client_id'] : null;
@@ -108,8 +113,14 @@ final class WebChat
         $conversation = Conversation::query()->where('channel_account_id', $account->id)->where('contact_id', $contact->id)->first();
         if ($conversation !== null && Message::query()->where('conversation_id', $conversation->id)->where('direction', 'in')
             ->where('created_at', '>=', now()->subDay())->count() >= self::DAILY_MAX) {
-            return [429, ['error' => 'rate_limited']];
+            return [429, ['error' => 'rate_limited', 'retry_after' => 3600]];
         }
+        $wait = $conversation !== null ? WebChatGuard::conversation($conversation->id) : ($network !== null ? WebChatGuard::newConversation($network, $site) : null);
+        if ($wait !== null) {
+            return [429, ['error' => 'rate_limited', 'message' => __('Demasiados intentos. Espera un momento e inténtalo de nuevo.'), 'retry_after' => $wait]];
+        }
+        $quiet = $conversation === null && WebChatGuard::siteFlooded($site);
+        $flags = array_filter(['quiet' => $quiet, 'no_ai' => $quiet || ! WebChatGuard::aiTurn($site, $account->id, $contact->id)]);
         $page = self::page($body['page'] ?? null);
         $message = $this->inbound->handleWeb($account, $contact, new InboundMessage(
             from: $aid ?? $contact->id,
@@ -117,7 +128,7 @@ final class WebChat
             type: 'text',
             at: CarbonImmutable::now(),
             text: $text,
-        ), $aid, $page, $widget->publicId());
+        ), $aid, $page, $widget->publicId(), $flags);
         $conversation = Conversation::query()->findOrFail($message->conversation_id);
         WebChatPresence::seen($workspace->id, $conversation->id, $page['url'] ?? null, $page['title'] ?? null, $page['type'] ?? null, $page['product_id'] ?? null);
         if ($aid !== null && ! WebChatPresence::sourceKnown($workspace->id, $conversation->id)) {
