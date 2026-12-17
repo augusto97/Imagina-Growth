@@ -14,7 +14,7 @@ use Carbon\CarbonImmutable;
  */
 final class EventRowMapper
 {
-    private const CLICK_ID_ORDER = ['gclid', 'gbraid', 'wbraid', 'fbclid', 'ttclid', 'msclkid'];
+    private const CLICK_ID_ORDER = ['gclid', 'gbraid', 'wbraid', 'fbclid', 'ttclid', 'msclkid', 'li_fat_id'];
 
     public function __construct(
         private readonly ChannelClassifier $channels,

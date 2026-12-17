@@ -26,7 +26,7 @@ use Symfony\Component\HttpFoundation\Response;
 final class LandingPageController
 {
     /** Campos de la URL que viajan con el envío (atribución). */
-    public const CARRY = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'gclid', 'gbraid', 'wbraid', 'fbclid', 'ttclid', 'msclkid', 'ref', 'aid', 'rh', 'via'];
+    public const CARRY = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'gclid', 'gbraid', 'wbraid', 'fbclid', 'ttclid', 'msclkid', 'li_fat_id', 'ref', 'aid', 'rh', 'via'];
 
     public function __construct(private readonly CurrentWorkspace $current, private readonly PublicCapture $public, private readonly LandingRenderer $renderer) {}
 
