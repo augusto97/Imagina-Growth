@@ -141,6 +141,26 @@ it('el rol agente empieza sus chats y no entra a los de otra persona', function 
     $this->actingAs($this->agentUser)->getJson("/api/w/{$this->ws->publicId()}/inbox/conversations/{$c->publicId()}")->assertOk();
 });
 
+it('el agente no abre un chat con el número de una persona que no ve (0.67.0)', function () {
+    // Ana existe y no tiene ningún chat: con su número, un agente no se queda con su perfil.
+    $this->actingAs($this->agentUser)->postJson($this->api, ['phone' => '+573001234567', 'name' => 'Otro nombre'])
+        ->assertForbidden()->assertJsonPath('message', 'Este chat lo atiende otra persona del equipo. Pídele que te lo asigne.');
+    expect(Conversation::withoutGlobalScopes()->where('contact_id', $this->contact->id)->count())->toBe(0)
+        ->and(Contact::withoutGlobalScopes()->findOrFail($this->contact->id)->first_name)->not->toBe('Otro');
+
+    // Si ya atiende un chat suyo (por otro canal), sí sigue.
+    app(CurrentWorkspace::class)->run($this->ws, function () {
+        $page = ChannelAccount::query()->create(['workspace_id' => $this->ws->id, 'channel' => 'messenger', 'provider' => 'meta_messenger',
+            'display_name' => 'Página', 'status' => 'active', 'external_id' => 'page-9']);
+        Conversation::query()->create(['workspace_id' => $this->ws->id, 'contact_id' => $this->contact->id, 'channel_account_id' => $page->id,
+            'status' => 'open', 'assignee_id' => $this->agentUser->id]);
+    });
+    $this->actingAs($this->agentUser)->postJson($this->api, ['phone' => '+573001234567'])->assertSuccessful();
+
+    // La dueña ve a todos: siempre puede.
+    $this->actingAs($this->owner)->postJson($this->api, ['phone' => '+573001234567'])->assertSuccessful();
+});
+
 it('si el último chat de la persona lo atiende otra persona, abre el más reciente que sí ve (C8)', function () {
     // Ana: el WhatsApp principal lo atiende la dueña (lo más reciente); el agente atiende su Messenger y otro WhatsApp.
     [$messenger, $wa2] = app(CurrentWorkspace::class)->run($this->ws, function () {

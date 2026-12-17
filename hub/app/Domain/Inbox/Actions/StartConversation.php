@@ -57,6 +57,11 @@ final class StartConversation
                 }
                 $contact = PhoneContact::findOrCreate($workspace, $e164);
                 $contactCreated = $contact->wasRecentlyCreated;
+                // 0.67.0: con el número de una persona que ya existe, un agente solo sigue si ya la ve (un chat suyo o de
+                // la cola de su equipo, o la agregó él). Si no, crearle un chat le abriría el perfil y la historia.
+                if (! $contactCreated && ! $seesAll && ! $this->mayReach($contact, $userId)) {
+                    throw new ChatTaken;
+                }
                 self::nameIfMissing($contact, $name);
             }
             $hasPhone = trim((string) $contact->phone) !== '';
@@ -110,6 +115,17 @@ final class StartConversation
 
             return ['conversation' => $conversation, 'created' => $created, 'contact_created' => $contactCreated];
         });
+    }
+
+    /** ¿La persona que no ve todos los contactos ya ve a esta? (un chat visible para ella o la agregó a mano). */
+    private function mayReach(Contact $contact, string $userId): bool
+    {
+        $source = $contact->first_source;
+        if (is_array($source) && ($source['by'] ?? null) === 'usr_'.$userId) {
+            return true;
+        }
+
+        return $this->query->visible(Conversation::query()->where('contact_id', $contact->id), $userId, false)->exists();
     }
 
     /** El chat más reciente de la persona en una cuenta activa, del canal pedido o de cualquiera. */
