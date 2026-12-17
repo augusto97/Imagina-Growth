@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Consent\Actions;
 
+use App\Domain\Consent\Models\ContactConsent;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Tenancy\RedisKey;
 use Carbon\CarbonImmutable;
@@ -59,9 +60,14 @@ final class ProjectConsents
     }
 
     /**
+     * Un formulario del sitio lo llena cualquiera (0.67.0, auditoría B1 y B11): su casilla no abre el canal de un dato que
+     * no es del contacto (`$foreign`, de IdentityResolver) ni revierte una baja; la baja vuelve con el canal verificado
+     * (doble opt-in del correo o un mensaje de la persona por WhatsApp).
+     *
      * @param  array<string, mixed>  $envelope
+     * @param  list<string>  $foreign  tipos de identificador del formulario que no son del contacto
      */
-    public function project(Workspace $workspace, string $contactId, array $envelope, ?string $ip, ?string $userAgent): void
+    public function project(Workspace $workspace, string $contactId, array $envelope, ?string $ip, ?string $userAgent, array $foreign = []): void
     {
         $event = (string) ($envelope['event'] ?? '');
         $props = is_array($envelope['properties'] ?? null) ? $envelope['properties'] : [];
@@ -92,7 +98,15 @@ final class ProjectConsents
         }
 
         $at = CarbonImmutable::parse((string) $envelope['occurred_at'])->utc();
+        $form = $event === 'form.submitted';
         foreach (self::KEYS as $key => $channel) {
+            if ($form && in_array($channel === 'email' ? 'email_hash' : 'phone_hash', $foreign, true)) {
+                continue;
+            }
+            if ($form && ($consents[$key] ?? null) === true && ContactConsent::query()->where('contact_id', $contactId)
+                ->where('channel', $channel)->where('purpose', 'marketing')->value('status') === 'revoked') {
+                continue;
+            }
             if (($consents[$key] ?? null) === true) {
                 $this->record->handle($workspace, $contactId, $channel, 'marketing', 'granted', $source, $version, $at, array_filter($evidence, fn ($v) => $v !== null));
             }

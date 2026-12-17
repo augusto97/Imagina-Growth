@@ -26,6 +26,9 @@ final class IdentityInput
         public bool $overwriteProfile = false,  // customer.updated reemplaza; el resto solo llena vacíos
         public bool $earlyCapture = false,      // checkout.contact_captured: un contacto nuevo queda «solo captura temprana»
         public bool $clearsEarlyCapture = true, // la persona compró, se registró o dejó un formulario (EarlyCapture::clears)
+        // 0.67.0 (B1, G2): false cuando el correo o el teléfono los escribió cualquiera sin que el sitio lo confirme (un
+        // formulario público o del sitio, el chat de la web, la captura temprana del checkout). Ver IdentityResolver::resolve.
+        public bool $verified = true,
     ) {}
 
     public function hasStrongIdentifier(): bool
@@ -51,6 +54,9 @@ final class IdentityInput
             linkToken: self::str($identity['link_token'] ?? null),
             earlyCapture: $event === EarlyCapture::EVENT,
             clearsEarlyCapture: EarlyCapture::clears($event),
+            // G2: el correo o el teléfono del checkout se escriben antes de comprar, y los de un formulario del sitio los
+            // escribe cualquiera: nadie los confirmó todavía (B1).
+            verified: $event !== EarlyCapture::EVENT && $event !== 'form.submitted',
         );
 
         $order = $props['order'] ?? null;

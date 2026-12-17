@@ -30,5 +30,9 @@ final class CaptureInput
         public readonly bool $doubleOptInEmail = false,
         public readonly ?string $country = null,
         public readonly array $evidence = [],
+        // 0.67.0 (B1, B11): false = lo escribió cualquiera en una página pública (widget, chat, reservas, cotizador,
+        // captura): no se apropia de un contacto que ya existe ni reactiva una baja (CaptureContact, IdentityResolver).
+        // true solo para lo que llega firmado o lo carga el equipo (leads de anuncios, Imagina Base, el panel).
+        public readonly bool $verified = false,
     ) {}
 }

@@ -224,6 +224,7 @@ final class IngestProcessor
         $contactId = null;
         $identityRows = [];
         $merged = false;
+        $foreign = [];
         if (! str_starts_with($event, 'catalog.') && ! str_starts_with($event, 'site.')) {
             $input = IdentityInput::fromEnvelope($envelope);
             if (($envelope['source']['type'] ?? '') === 'browser') {
@@ -238,6 +239,7 @@ final class IngestProcessor
             if ($input->hasStrongIdentifier() || $input->anonymousId !== null) {
                 $resolved = $this->identity->resolve($workspace, $site, $input, $occurredAt);
                 $contactId = $resolved['contact_id'];
+                $foreign = $resolved['foreign'];
                 foreach ($resolved['identity_map'] as $anonymousId) {
                     $identityRows[] = [
                         'workspace_id' => $entry->workspaceChId,
@@ -273,6 +275,7 @@ final class IngestProcessor
                 $envelope,
                 ($envelope['context']['ip'] ?? null) ?: ($entry->ip !== '' ? $entry->ip : null),
                 ($envelope['context']['user_agent'] ?? null) ?: ($entry->ua !== '' ? $entry->ua : null),
+                $foreign,
             );
         }
         // La decisión del banner de cookies sobre marketing, de un visitante ya identificado,

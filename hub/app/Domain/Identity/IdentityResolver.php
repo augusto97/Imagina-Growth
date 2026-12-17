@@ -33,6 +33,13 @@ use Illuminate\Support\Facades\Log;
  * Debe ejecutarse con el espacio de trabajo activo (CurrentWorkspace). Sin sitio (páginas de captura del hub, leads
  * de anuncios) no hay `customer_ref` (es por sitio): solo correo, teléfono y navegador, con las identidades sin
  * `site_id`.
+ *
+ * Identidad sin confirmar (0.67.0, auditoría B1 y G2; `IdentityInput::verified = false`): lo que cualquiera escribe en un
+ * formulario público, el chat de la web o el checkout antes de comprar es una pista débil. Si el dato es nuevo, nace un
+ * contacto con él y con el navegador. Si ya es de un contacto, la captura cuenta para ese contacto pero no lo cambia: no
+ * fusiona contactos, no le agrega otro correo, teléfono ni navegador y no toca su perfil, salvo que ese navegador ya
+ * fuera suyo (el segundo paso de un formulario, o un navegador que el sitio ya confirmó). Así nadie se apropia de un
+ * contacto escribiendo su correo con su propio teléfono o desde su navegador.
  */
 final class IdentityResolver
 {
@@ -41,12 +48,14 @@ final class IdentityResolver
     public function __construct(private readonly MergeContacts $merge) {}
 
     /**
-     * @return array{contact_id: string|null, created: bool, merged: bool, identity_map: list<string>}
-     *                                                                                                 identity_map: anonymous_id que quedaron apuntando a contact_id (para la tabla identity_map de ClickHouse)
+     * `identity_map`: anonymous_id que quedaron apuntando a contact_id (para la tabla identity_map de ClickHouse).
+     * `foreign`: tipos de identificador de un dato sin confirmar que no son del contacto y no se le agregaron.
+     *
+     * @return array{contact_id: string|null, created: bool, merged: bool, identity_map: list<string>, foreign: list<string>}
      */
     public function resolve(Workspace $workspace, ?Site $site, IdentityInput $in, CarbonInterface $seenAt): array
     {
-        $none = ['contact_id' => null, 'created' => false, 'merged' => false, 'identity_map' => []];
+        $none = ['contact_id' => null, 'created' => false, 'merged' => false, 'identity_map' => [], 'foreign' => []];
         $identifiers = $this->identifiers($workspace, $site, $in);
         $strong = array_values(array_filter($identifiers, fn ($i) => $i['type'] !== 'anonymous_id'));
         if ($strong === [] && $in->anonymousId === null) {
@@ -61,7 +70,7 @@ final class IdentityResolver
                 return $this->linkFromMessage($workspace, $site, $anonymous, $in->linkToken, $seenAt) ?? $none;
             }
 
-            return ['contact_id' => $contactId, 'created' => false, 'merged' => false, 'identity_map' => []];
+            return ['contact_id' => $contactId, 'created' => false, 'merged' => false, 'identity_map' => [], 'foreign' => []];
         }
 
         $existing = ContactIdentity::query()
@@ -106,8 +115,12 @@ final class IdentityResolver
             if ($contact === null) {
                 return $none;
             }
-            // Dos contactos con un identificador fuerte en común se fusionan (eventos.md §6.2).
-            foreach (array_slice($strongContacts, 1) as $otherId) {
+            // Dos contactos con un identificador fuerte en común se fusionan (eventos.md §6.2). Nunca por un dato sin
+            // confirmar: con el correo de una persona y el teléfono de otra se juntaban dos clientes (B1).
+            if (! $in->verified && count($strongContacts) > 1) {
+                Log::info('igr.identity.conflict', ['workspace' => $workspace->id, 'contact' => $contact->id, 'reason' => 'dato sin confirmar']);
+            }
+            foreach ($in->verified ? array_slice($strongContacts, 1) : [] as $otherId) {
                 $other = $this->live(Contact::query()->find($otherId));
                 if ($other === null || $other->id === $contact->id) {
                     continue;
@@ -130,12 +143,22 @@ final class IdentityResolver
             }
         }
 
+        // Sin confirmar, a un contacto que ya existía solo se le agrega algo desde un navegador que ya era suyo.
+        $browser = $in->anonymousId !== null ? $existing->get('anonymous_id|'.mb_substr($in->anonymousId, 0, 128)) : null;
+        $trusted = $in->verified || $created || ($browser !== null && $browser->contact_id === $contact->id);
+
         /** @var array<string, string> $owners tipo|valor => contacto dueño */
         $owners = [];
+        $foreign = [];
         foreach ($identifiers as $i) {
             $key = $i['type'].'|'.$i['value'];
             $found = $existing->get($key);
             $owners[$key] = $found !== null ? $found->contact_id : $contact->id;
+            if (! $trusted && ($found === null || $found->contact_id !== $contact->id)) {
+                $foreign[] = $i['type'];
+
+                continue;
+            }
             if ($found === null) {
                 ContactIdentity::query()->create([
                     'workspace_id' => $workspace->id,
@@ -161,12 +184,14 @@ final class IdentityResolver
             }
         }
 
-        $this->updateProfile($contact, $workspace, $in, $seenAt, $owners);
+        if ($trusted) {
+            $this->updateProfile($contact, $workspace, $in, $seenAt, $owners);
+        }
         foreach (array_unique($identityMap) as $anon) {
             Cache::put(RedisKey::for($workspace->id, 'anon:'.$anon), $contact->id, now()->addDay());
         }
 
-        return ['contact_id' => $contact->id, 'created' => $created, 'merged' => $merged, 'identity_map' => array_values(array_unique($identityMap))];
+        return ['contact_id' => $contact->id, 'created' => $created, 'merged' => $merged, 'identity_map' => array_values(array_unique($identityMap)), 'foreign' => array_values(array_unique($foreign))];
     }
 
     /**
@@ -175,7 +200,7 @@ final class IdentityResolver
      * ese navegador no tenía dueño: un enlace reenviado nunca une perfiles ni le
      * quita el navegador a otro contacto; sirve para analítica y atribución.
      *
-     * @return array{contact_id: string|null, created: bool, merged: bool, identity_map: list<string>}|null
+     * @return array{contact_id: string|null, created: bool, merged: bool, identity_map: list<string>, foreign: list<string>}|null
      */
     private function linkFromMessage(Workspace $workspace, ?Site $site, string $anonymousId, string $code, CarbonInterface $seenAt): ?array
     {
@@ -196,7 +221,7 @@ final class IdentityResolver
         }
         Cache::put(RedisKey::for($workspace->id, 'anon:'.$anonymousId), $owner, now()->addDay());
 
-        return ['contact_id' => $owner, 'created' => false, 'merged' => false, 'identity_map' => $created->wasRecentlyCreated ? [$anonymousId] : []];
+        return ['contact_id' => $owner, 'created' => false, 'merged' => false, 'identity_map' => $created->wasRecentlyCreated ? [$anonymousId] : [], 'foreign' => []];
     }
 
     /** Contacto de un anónimo, con caché de un día (5 minutos si no se conoce). */

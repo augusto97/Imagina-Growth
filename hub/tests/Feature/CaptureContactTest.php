@@ -26,8 +26,9 @@ it('crea el contacto con su navegador y registra solo los canales marcados, con 
 });
 
 it('reconoce al contacto que ya existía, no consiente un canal sin dirección y deja el correo pendiente con doble opt-in', function () {
-    $first = ($this->capture)(new CaptureInput('widget:wg_1', phone: '3001234567', consents: ['whatsapp' => true]));
-    $again = ($this->capture)(new CaptureInput('widget:wg_2', email: 'ana@ejemplo.com', phone: '+57 300 123 4567', consents: ['email' => true], doubleOptInEmail: true));
+    // El mismo navegador en los dos formularios (0.67.0: desde otro navegador el correo no se le agrega, ver Security).
+    $first = ($this->capture)(new CaptureInput('widget:wg_1', phone: '3001234567', anonymousId: 'anon-ana-1', consents: ['whatsapp' => true]));
+    $again = ($this->capture)(new CaptureInput('widget:wg_2', email: 'ana@ejemplo.com', phone: '+57 300 123 4567', anonymousId: 'anon-ana-1', consents: ['email' => true], doubleOptInEmail: true));
     expect($again->wasKnown)->toBeTrue()->and($again->contact->id)->toBe($first->contact->id)
         ->and($again->granted)->toBe([])->and($again->pendingDoubleOptIn)->toBe(['email']);
     expect(DB::table('contact_consents')->where('contact_id', $first->contact->id)->where('channel', 'email')->value('status'))->toBe('pending_double_optin');

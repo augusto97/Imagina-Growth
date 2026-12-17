@@ -202,6 +202,7 @@ final class ApplyBaseChange
                 firstName: is_string($first) ? mb_substr($first, 0, 120) : null,
                 lastName: is_string($last) ? mb_substr($last, 0, 120) : null,
                 country: $workspace->country,
+                verified: true, // aviso firmado de Imagina Base
             ));
         } catch (InvalidArgumentException) {
             return null;

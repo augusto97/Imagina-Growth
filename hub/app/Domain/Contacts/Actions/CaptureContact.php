@@ -34,6 +34,12 @@ use InvalidArgumentException;
  * confirmación. Sin sitio (páginas de captura del hub, leads de anuncios) el
  * contacto se resuelve solo por correo, teléfono y navegador. `evidence` suma a
  * la prueba lo que quien llama mostró (formulario, texto de la casilla, anuncio).
+ *
+ * Sin confirmar (`CaptureInput::verified = false`, 0.67.0, auditoría B1 y B11): el resolvedor no fusiona ni cambia un
+ * contacto que ya existía (IdentityResolver); una casilla solo da el canal cuyo dato es de ese contacto (el WhatsApp
+ * que alguien escribe junto al correo de otra persona no le abre ese canal); un correo ya `granted` no baja a pendiente
+ * por otro doble opt-in, y una baja (`revoked`) no se revierte sin verificar el canal: el correo vuelve con su doble
+ * opt-in y el WhatsApp, cuando la persona escribe.
  */
 final class CaptureContact
 {
@@ -61,8 +67,10 @@ final class CaptureContact
                 firstName: $input->firstName !== null ? mb_substr(trim($input->firstName), 0, 80) : null,
                 lastName: $input->lastName !== null ? mb_substr(trim($input->lastName), 0, 80) : null,
                 country: $input->country,
+                verified: $input->verified,
             ), $now);
             $contact = Contact::query()->findOrFail((string) $resolved['contact_id']);
+            $foreign = $resolved['foreign'];
 
             $granted = [];
             $pending = [];
@@ -78,7 +86,18 @@ final class CaptureContact
                 if (($channel === 'email' && $email === null) || ($channel !== 'email' && $phone === null)) {
                     continue; // no se consiente un canal sin su dirección
                 }
+                if (in_array($channel === 'email' ? 'email_hash' : 'phone_hash', $foreign, true)) {
+                    continue; // el dato no es de este contacto (B1)
+                }
+                $status = $input->verified ? null : DB::table('contact_consents')->where('contact_id', $contact->id)->where('channel', $channel)
+                    ->where('purpose', 'marketing')->value('status');
                 $version = $this->texts->latest($workspace, $channel)?->version;
+                if ($channel === 'email' && $status === 'granted' && $input->doubleOptInEmail) {
+                    continue; // ya confirmado: otro doble opt-in no lo deja pendiente (B11)
+                }
+                if ($status === 'revoked' && ! ($channel === 'email' && $input->doubleOptInEmail)) {
+                    continue; // una baja solo vuelve con el canal verificado (B11)
+                }
                 if ($channel === 'email' && $input->doubleOptInEmail) {
                     DB::table('contact_consents')->updateOrInsert(
                         ['workspace_id' => $workspace->id, 'contact_id' => $contact->id, 'channel' => 'email', 'purpose' => 'marketing'],
