@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Connections\Support;
 
 use App\Domain\Connections\Data\TokenSet;
+use App\Domain\Connections\Enums\ConnectionProvider;
 use App\Domain\Connections\Models\OAuthConnection;
 use App\Domain\Connections\Providers\ProviderRegistry;
 use Illuminate\Contracts\Cache\LockTimeoutException;
@@ -40,6 +41,20 @@ class ConnectionTokens
         } catch (LockTimeoutException) {
             throw new ConnectionError(__('La renovación del acceso tardó demasiado. Se reintenta solo.'), 'provider');
         }
+    }
+
+    /**
+     * ¿La revisión diaria renueva el token en vez de solo comprobarlo? Google siempre; LinkedIn cuando le quedan 7 días
+     * o menos al de acceso (dura 60 días y el refresh token, un año).
+     */
+    public function needsRenewal(OAuthConnection $connection): bool
+    {
+        return match ($connection->provider) {
+            ConnectionProvider::Google => true,
+            ConnectionProvider::LinkedIn => $connection->secret('refresh_token') !== null
+                && ($connection->expires_at === null || $connection->expires_at->getTimestamp() <= now()->addDays(7)->getTimestamp()),
+            default => false,
+        };
     }
 
     /** Renueva ya (lo usa la revisión diaria). @throws ConnectionError */

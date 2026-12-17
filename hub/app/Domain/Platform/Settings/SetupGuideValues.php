@@ -6,6 +6,7 @@ namespace App\Domain\Platform\Settings;
 
 use App\Domain\Bookings\Google\GoogleCalendar;
 use App\Domain\Connections\Enums\ConnectionProvider;
+use App\Domain\Connections\Providers\LinkedInProvider;
 use App\Domain\Connections\Providers\MicrosoftProvider;
 use App\Domain\Messaging\Support\SesEventSetup;
 use App\Domain\Platform\Legal\Support\LegalPages;
@@ -85,6 +86,13 @@ final class SetupGuideValues
             ], fn ($v) => $v !== null && $v !== ''),
             'tiktok' => ['callback_url' => ConnectionProvider::TikTok->callbackUrl()],
             'microsoft' => ['callback_url' => ConnectionProvider::Microsoft->callbackUrl(), 'scopes' => MicrosoftProvider::scopes()],
+            // LinkedIn (0.66.0): la URL de vuelta, los permisos que se piden y la URL del webhook de Lead Sync.
+            'linkedin' => [
+                'callback_url' => ConnectionProvider::LinkedIn->callbackUrl(),
+                'scopes' => LinkedInProvider::scopes(),
+                'products' => array_values(array_unique(LinkedInProvider::PRODUCTS)),
+                'webhook_url' => $panel.'/webhooks/linkedin/leads',
+            ],
             'ses' => $this->ses($panel),
             default => [],
         };

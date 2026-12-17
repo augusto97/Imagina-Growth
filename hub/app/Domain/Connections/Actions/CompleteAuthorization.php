@@ -6,6 +6,8 @@ namespace App\Domain\Connections\Actions;
 
 use App\Domain\Bookings\Microsoft\OutlookCalendar;
 use App\Domain\Bookings\Models\BookingStaff;
+use App\Domain\Capture\LeadAds\LinkedInLeads;
+use App\Domain\Connections\Assets\LinkedInAssets;
 use App\Domain\Connections\Data\TokenSet;
 use App\Domain\Connections\Enums\ConnectionProvider;
 use App\Domain\Connections\Models\OAuthConnection;
@@ -52,6 +54,9 @@ final class CompleteAuthorization
         if ($purpose === 'calendar' && in_array($provider, [ConnectionProvider::Google, ConnectionProvider::Microsoft], true)) {
             $this->linkCalendar($connection, $provider, $subject);
         }
+        if ($provider === ConnectionProvider::LinkedIn) {
+            app(LinkedInLeads::class)->reattach($connection);
+        }
         $this->audit->handle('connection.connected', $connection, ['provider' => $provider->value, 'purpose' => $purpose, 'scopes' => $tokens->scopes], $workspaceId, null, $userId);
 
         return $connection;
@@ -67,7 +72,7 @@ final class CompleteAuthorization
             'account_name' => $tokens->accountName !== null ? mb_substr($tokens->accountName, 0, 190) : $connection->account_name,
             'scopes' => $tokens->scopes,
             'credentials' => array_filter(['access_token' => $tokens->accessToken, 'refresh_token' => $tokens->refreshToken ?? $connection->secret('refresh_token')]),
-            'assets' => array_replace($connection->assets ?? [], $tokens->assets),
+            'assets' => $this->assets($connection, $provider, $tokens),
             'expires_at' => $tokens->expiresAt,
             'refreshed_at' => now(),
             'checked_at' => now(),
@@ -80,6 +85,22 @@ final class CompleteAuthorization
         ])->save();
 
         return $connection;
+    }
+
+    /**
+     * Lo autorizado ahora sobre lo de antes. En LinkedIn, al volver a conectar se mantienen la cuenta y la página elegidas
+     * si siguen entre las autorizadas.
+     *
+     * @return array<string, mixed>
+     */
+    private function assets(OAuthConnection $connection, ConnectionProvider $provider, TokenSet $tokens): array
+    {
+        $assets = array_replace($connection->assets ?? [], $tokens->assets);
+        if ($provider === ConnectionProvider::LinkedIn && is_array($tokens->assets['linkedin'] ?? null)) {
+            $assets['linkedin'] = LinkedInAssets::keepChoice($connection->asset('linkedin'), $tokens->assets['linkedin']);
+        }
+
+        return $assets;
     }
 
     /**

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Domain\Connections\Console;
 
-use App\Domain\Connections\Enums\ConnectionProvider;
 use App\Domain\Connections\Models\OAuthConnection;
 use App\Domain\Connections\Providers\ProviderRegistry;
 use App\Domain\Connections\Support\ConnectionAlerts;
@@ -16,7 +15,8 @@ use Illuminate\Console\Command;
 
 /**
  * Revisa cada noche las conexiones activas: Google renueva el token (así un acceso revocado se ve en el panel antes
- * de que falle una conversión), Meta pasa por `debug_token` y TikTok lista sus anunciantes. Un acceso que ya no
+ * de que falle una conversión), LinkedIn lo renueva cuando le quedan 7 días (y si no, pasa por `introspectToken`),
+ * Meta pasa por `debug_token` y TikTok lista sus anunciantes. Un acceso que ya no
  * sirve queda `expired` con el aviso; una falla pasajera solo deja `last_error`. Al final manda los avisos por correo
  * de lo que vence en 7 días o en 1 y de lo que ya venció (ConnectionAlerts, una vez por cambio de estado).
  */
@@ -24,7 +24,7 @@ final class CheckConnectionsCommand extends Command
 {
     protected $signature = 'igr:connections:check {--workspace= : ID público de un espacio de trabajo}';
 
-    protected $description = 'Comprueba que las conexiones con Meta, Google y TikTok sigan sirviendo';
+    protected $description = 'Comprueba que las conexiones con Meta, Google, TikTok y LinkedIn sigan sirviendo';
 
     public function handle(ProviderRegistry $providers, ConnectionTokens $tokens, CurrentWorkspace $current, ConnectionAlerts $alertsService): int
     {
@@ -40,7 +40,7 @@ final class CheckConnectionsCommand extends Command
             }
             $current->run($workspace, function () use ($connection, $providers, $tokens, &$ok, &$expired, &$failed): void {
                 try {
-                    $connection->provider === ConnectionProvider::Google ? $tokens->renew($connection) : $providers->for($connection->provider)->check($connection);
+                    $tokens->needsRenewal($connection) ? $tokens->renew($connection) : $providers->for($connection->provider)->check($connection);
                     $connection->forceFill(['last_error' => null])->save();
                     $ok++;
                 } catch (ConnectionError $e) {

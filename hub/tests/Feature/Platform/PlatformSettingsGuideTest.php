@@ -95,7 +95,7 @@ it('cada sección con credenciales de un tercero tiene su guía paso a paso en e
         ->map(fn (SettingDefinition $d) => $d->section())->unique()->sort()->values()->all();
     $guides = json_decode((string) file_get_contents(resource_path('js/locales/es-CO/guides.json')), true)['guides']['platform'];
 
-    expect($sections)->toBe(['ai', 'google', 'mail', 'meta', 'microsoft', 'monitor', 'ses', 'tiktok'])
+    expect($sections)->toBe(['ai', 'google', 'linkedin', 'mail', 'meta', 'microsoft', 'monitor', 'ses', 'tiktok'])
         ->and(array_keys($guides))->toEqualCanonicalizing($sections);
 });
 

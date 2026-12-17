@@ -2,7 +2,7 @@
 
 /*
  * Conexiones con un clic (docs/auditoria-2026-11.md §6, docs/guia-apps-oauth.md): las apps de
- * desarrollador de la plataforma (Meta, Google, TikTok y, para la agenda, Microsoft) van en Plataforma → Ajustes (F17; este archivo lee el .env de
+ * desarrollador de la plataforma (Meta, Google, TikTok, LinkedIn y, para la agenda, Microsoft) van en Plataforma → Ajustes (F17; este archivo lee el .env de
  * respaldo y el panel lo pisa al arrancar); los tokens de cada
  * cliente, cifrados en oauth_connections. Sin el client_id de un proveedor, su botón explica qué falta y
  * los campos manuales siguen disponibles.
@@ -20,6 +20,7 @@ return [
         'canales' => 'canales',
         'medicion' => 'medicion',
         'agenda' => 'agenda?pestana=personas',
+        'leads' => 'leads-de-anuncios',
     ],
 
     'meta' => [
@@ -79,5 +80,34 @@ return [
         'app_secret' => env('IGR_TIKTOK_APP_SECRET'),
         'auth_url' => env('IGR_TIKTOK_AUTH_URL', 'https://business-api.tiktok.com/portal/auth'),
         'api_url' => env('IGR_TIKTOK_API_URL', 'https://business-api.tiktok.com/open_api/v1.3'),
+    ],
+
+    // LinkedIn (0.66.0): leads de formularios (Lead Sync API), conversiones (Conversions API) y, para después, los
+    // comentarios de la página (Community Management API). OAuth 2.0 de tres pasos con refresh token:
+    // https://learn.microsoft.com/linkedin/shared/authentication/authorization-code-flow
+    // La versión de la API (`LinkedIn-Version`) está en una sola constante: LinkedInApi::VERSION.
+    'linkedin' => [
+        'client_id' => env('IGR_LINKEDIN_CLIENT_ID'),
+        'client_secret' => env('IGR_LINKEDIN_CLIENT_SECRET'),
+        'auth_url' => env('IGR_LINKEDIN_AUTH_URL', 'https://www.linkedin.com/oauth/v2/authorization'),
+        'token_url' => env('IGR_LINKEDIN_TOKEN_URL', 'https://www.linkedin.com/oauth/v2/accessToken'),
+        'introspect_url' => env('IGR_LINKEDIN_INTROSPECT_URL', 'https://www.linkedin.com/oauth/v2/introspectToken'),
+        'api_url' => env('IGR_LINKEDIN_API_URL', 'https://api.linkedin.com/rest'),
+        // Permisos por uso, en el orden en que se piden. Cada producto de la app de LinkedIn concede los suyos: si uno
+        // todavía no está aprobado, LinkedIn rechaza su permiso y la conexión se repite sin él (LinkedInProvider).
+        'scopes' => [
+            // Advertising API (o Lead Sync o Conversions API, que también lo traen): listar las cuentas publicitarias.
+            'ads' => ['r_ads'],
+            // Advertising API o Lead Sync API: listar las páginas de empresa que la persona administra.
+            'pages' => ['r_organization_admin'],
+            // Lead Sync API: leer las respuestas de los formularios de anuncios.
+            'leads' => ['r_marketing_leadgen_automation'],
+            // Conversions API: crear reglas de conversión y mandar eventos.
+            'conversions' => ['rw_conversions'],
+            // Community Management API: leer y responder los comentarios de la página (lo usa el módulo de comentarios).
+            'comments' => ['r_organization_social_feed', 'w_organization_social_feed'],
+        ],
+        // Cuántas veces se repite la autorización sin un permiso que LinkedIn rechazó (uno por vuelta).
+        'max_scope_retries' => 6,
     ],
 ];

@@ -17,6 +17,7 @@ class ProviderRegistry
             ConnectionProvider::Google => new GoogleProvider,
             ConnectionProvider::TikTok => new TikTokProvider,
             ConnectionProvider::Microsoft => new MicrosoftProvider,
+            ConnectionProvider::LinkedIn => new LinkedInProvider,
         };
     }
 

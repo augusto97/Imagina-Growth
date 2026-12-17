@@ -4,19 +4,23 @@ declare(strict_types=1);
 
 namespace App\Domain\Connections\Http;
 
+use App\Domain\Capture\LeadAds\LinkedInLeads;
 use App\Domain\Connections\Actions\DisconnectConnection;
 use App\Domain\Connections\Actions\StartAuthorization;
 use App\Domain\Connections\Actions\UseConnectionForMeasurement;
 use App\Domain\Connections\Assets\GoogleAssets;
+use App\Domain\Connections\Assets\LinkedInAssets;
 use App\Domain\Connections\Assets\MetaAssets;
 use App\Domain\Connections\Assets\TikTokAssets;
 use App\Domain\Connections\Enums\ConnectionProvider;
 use App\Domain\Connections\Models\OAuthConnection;
+use App\Domain\Connections\Providers\LinkedInProvider;
 use App\Domain\Connections\Providers\ProviderRegistry;
 use App\Domain\Connections\Support\ConnectionAlerts;
 use App\Domain\Connections\Support\ConnectionError;
 use App\Domain\Connections\Support\ConnectionTokens;
 use App\Domain\Measurement\AdSpend\ImportAdSpend;
+use App\Domain\Measurement\Conversions\LinkedInConversionRules;
 use App\Domain\Measurement\Conversions\TargetRegistry;
 use App\Domain\Measurement\Http\Controllers\DestinationController;
 use App\Domain\Messaging\Actions\ConnectSocialAccount;
@@ -57,6 +61,11 @@ final class ConnectionController
                 'configured' => $oauth->missing() === [],
                 'missing' => $oauth->missing(),
                 'redirect_uri' => $provider->usesRedirect() ? $provider->callbackUrl() : null,
+                // LinkedIn (0.66.0): lo que la guía de la tarjeta muestra para crear la app (la dirección del webhook de
+                // Lead Sync y los productos que se piden). Nada secreto.
+                'guide' => $provider === ConnectionProvider::LinkedIn
+                    ? ['webhook_url' => LinkedInLeads::webhookUrl(), 'products' => array_values(array_unique(LinkedInProvider::PRODUCTS))]
+                    : null,
                 'connections' => $mine->map(fn (OAuthConnection $c) => ConnectionPresenter::present($c))->values(),
             ];
         }
@@ -78,7 +87,7 @@ final class ConnectionController
         return response()->json(['data' => $alerts->problems()]);
     }
 
-    /** POST /api/w/{ws}/connections/{meta|google|tiktok}/start — URL de consentimiento (la SPA navega a ella). */
+    /** POST /api/w/{ws}/connections/{meta|google|tiktok|linkedin}/start — URL de consentimiento (la SPA navega a ella). */
     public function start(Request $request, string $provider, StartAuthorization $start): JsonResponse
     {
         Gate::authorize('ws.manageWorkspace');
@@ -91,8 +100,8 @@ final class ConnectionController
         ]));
     }
 
-    /** GET /api/w/{ws}/connections/{id}/assets — cuentas para elegir (?customer=&login= | ?property= | ?advertiser=). */
-    public function assets(Request $request, string $connection, MetaAssets $meta, GoogleAssets $google, TikTokAssets $tiktok): JsonResponse
+    /** GET /api/w/{ws}/connections/{id}/assets — cuentas para elegir (?customer=&login= | ?property= | ?advertiser= | LinkedIn ?refresh=1). */
+    public function assets(Request $request, string $connection, MetaAssets $meta, GoogleAssets $google, TikTokAssets $tiktok, LinkedInAssets $linkedin): JsonResponse
     {
         Gate::authorize('ws.manageWorkspace');
         $model = $this->find($connection);
@@ -101,6 +110,7 @@ final class ConnectionController
             'login' => ['sometimes', 'nullable', 'string', 'regex:/^[\d-]{6,20}$/'],
             'property' => ['sometimes', 'nullable', 'string', 'regex:/^(properties\/)?\d{3,20}$/'],
             'advertiser' => ['sometimes', 'nullable', 'string', 'regex:/^\d{3,30}$/'],
+            'refresh' => ['sometimes', 'boolean'],
         ]);
 
         return $this->guard(fn () => response()->json(match ($model->provider) {
@@ -112,8 +122,28 @@ final class ConnectionController
             },
             ConnectionProvider::TikTok => isset($data['advertiser']) ? ['pixels' => $tiktok->pixels($model, (string) $data['advertiser'])] : $tiktok->list($model),
             ConnectionProvider::MetaWhatsApp => ['whatsapp' => $model->asset('whatsapp')],
+            ConnectionProvider::LinkedIn => $linkedin->list($model, $request->boolean('refresh')),
             ConnectionProvider::Microsoft => abort(404),
         }));
+    }
+
+    /**
+     * POST /api/w/{ws}/connections/{id}/linkedin {ad_account?, page?} — la cuenta publicitaria (leads y conversiones) y
+     * la página de empresa (comentarios) que usa la conexión de LinkedIn. Solo de las que autorizó.
+     */
+    public function linkedin(Request $request, string $connection, LinkedInAssets $linkedin): JsonResponse
+    {
+        Gate::authorize('ws.manageWorkspace');
+        $model = $this->find($connection);
+        abort_unless($model->provider === ConnectionProvider::LinkedIn, 422, __('Esta conexión no es de LinkedIn.'));
+        $data = $request->validate([
+            'ad_account' => ['sometimes', 'nullable', 'string', 'regex:/^urn:li:sponsoredAccount:\d{1,30}$/'],
+            'page' => ['sometimes', 'nullable', 'string', 'regex:/^urn:li:organization:\d{1,30}$/'],
+        ]);
+
+        return $this->guard(fn () => response()->json(['data' => ConnectionPresenter::present($linkedin->choose(
+            $model, $data['ad_account'] ?? null, $data['page'] ?? null, (string) $request->user()?->getAuthIdentifier(),
+        ))]));
     }
 
     /** POST /api/w/{ws}/connections/{id}/measurement — el destino de Medición de esa plataforma usa la conexión. */
@@ -121,7 +151,8 @@ final class ConnectionController
     {
         Gate::authorize('ws.manageWorkspace');
         $model = $this->find($connection);
-        $fields = ['dataset_id', 'ad_account_id', 'ads_customer_id', 'ads_login_customer_id', 'conversion_action_purchase', 'conversion_action_lead', 'conversion_action_lead_won', 'conversion_action_contact', 'advertiser_id', 'pixel_code'];
+        $fields = ['dataset_id', 'ad_account_id', 'ads_customer_id', 'ads_login_customer_id', 'conversion_action_purchase', 'conversion_action_lead', 'conversion_action_lead_won', 'conversion_action_contact', 'advertiser_id', 'pixel_code',
+            ...array_map(fn (string $slot) => 'conversion_rule_'.$slot, array_keys(LinkedInConversionRules::TYPES))];
         $rules = array_fill_keys($fields, ['sometimes', 'nullable', 'string', 'max:64']);
         $rules['ga4_stream'] = ['sometimes', 'nullable', 'string', 'regex:#^properties/\d+/dataStreams/\d+$#'];
         // La persona confirma el aviso de recolección de datos de la propiedad (0.59.2, GoogleAssets::ACKNOWLEDGEMENT).
@@ -171,7 +202,7 @@ final class ConnectionController
 
         return $this->guard(function () use ($model, $tokens): JsonResponse {
             try {
-                $model->provider === ConnectionProvider::Google ? $tokens->renew($model) : $this->providers->for($model->provider)->check($model);
+                $tokens->needsRenewal($model) ? $tokens->renew($model) : $this->providers->for($model->provider)->check($model);
             } catch (ConnectionError $e) {
                 if ($e->permanent) {
                     $tokens->markExpired($model, $e->getMessage());
