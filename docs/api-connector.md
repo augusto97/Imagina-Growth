@@ -460,12 +460,15 @@ El hub manda `product.qa.set` con `Reviews\Jobs\SyncProductQaToSite` cada vez qu
 El hub arma `https://tienda.co/?igr_cart=<payload>.<firma>` con el formato de los tokens de §7.1: `payload` es base64url de un JSON y la firma es `hex(HMAC-SHA256(secreto_del_sitio, payload))`.
 
 ```json
-{ "site": "st_…", "cart": "crt_…", "items": [{"product_id": "88", "variation_id": null, "qty": 2}], "coupon": "VUELVE-7K2Q", "mode": "replace", "exp": 1795000000 }
+{ "typ": "cart", "site": "st_…", "cart": "crt_…", "items": [{"product_id": "88", "variation_id": null, "qty": 2}], "coupon": "VUELVE-7K2Q", "mode": "replace", "exp": 1795000000 }
 ```
 
+`typ: "cart"` llega desde el hub 0.67.0 (§7.1); el plugin anterior lo ignora y el plugin 0.1.23 acepta también el enlace sin `typ` de un hub anterior, siempre que traiga `items` y no traiga `ref` ni `order`.
+
 En `template_redirect`, el plugin:
-1. Verifica la firma con el secreto actual o el anterior, el sitio y el vencimiento. Si algo falla, o no queda ningún producto, redirige al inicio (`home_url('/')`, conservando `_igr` y `utm_*`) sin error visible y sin tocar el carrito.
+1. Si el navegador pide el enlace como imagen, script, marco o `fetch` (`Sec-Fetch-Dest` presente y distinto de `document`; plugin 0.1.23), redirige al inicio sin tocar el carrito. Verifica la firma con el secreto actual o el anterior, el sitio, el vencimiento y que sea un token de carrito. Si algo falla, o no queda ningún producto, redirige al inicio (`home_url('/')`, conservando `_igr` y `utm_*`) sin error visible y sin tocar el carrito.
 2. Vacía el carrito (`replace`) o le suma los ítems (`merge`). Omite los productos que ya no existen o no tienen stock, y limita la cantidad al stock disponible.
+   - **La sesión ya tiene otro carrito** (plugin 0.1.23, 0.67.0 G13): si el carrito no está vacío y no viene de este mismo enlace, el plugin **suma** aunque el modo sea `replace`, no cambia la cantidad de lo que ya estaba y **no guarda `restored_from`**. Así, abrir el enlace de otra persona no borra el carrito ni cambia la atribución. Si es la misma persona con su carrito de siempre, el pedido igual llega con su `order.cart_token` y el hub marca el carrito como recuperado.
    - **Producto variable sin `variation_id`** (plugin 0.1.7): usa la opción de los atributos por defecto del producto o, si solo una opción se puede comprar, esa. Si hay varias, no la adivina: lo omite y, si nada más entró al carrito, redirige a la **página del producto** (con `_igr` y `utm_*`) para que la persona elija, en lugar del inicio. Una variación con un atributo «cualquiera» toma el valor por defecto del producto o su primera opción.
 3. Aplica el cupón si lo hay.
 4. Redirige al checkout (302, sin caché) conservando `_igr` y los `utm_*` de la URL.
@@ -519,8 +522,10 @@ Nunca dependen del visitante en páginas cacheables (`connector/CLAUDE.md` §9).
 
 | Token | JSON del payload | Vence |
 |---|---|---|
-| `igrUser.token` | `{"ref":"wc:77","site":"st_…","exp":<unix>}` | 1 hora |
-| `igrOrder.token` | `{"order":"1234","site":"st_…","exp":<unix>}` | 24 horas |
+| `igrUser.token` | `{"typ":"user","ref":"wc:77","site":"st_…","exp":<unix>}` | 1 hora |
+| `igrOrder.token` | `{"typ":"order","order":"1234","site":"st_…","exp":<unix>}` | 24 horas |
+
+- **`typ`** (plugin 0.1.23 y hub 0.67.0, G12): dice para qué es el token (`user`, `order` o `cart`, el enlace de §6.1). Quien verifica con un tipo rechaza el token de otro propósito aunque la firma sea buena. Un token sin `typ` (de un plugin o un hub anteriores) se reconoce por su forma: el campo de su tipo (`ref`, `order` o `items`) y ninguno de los otros. El hub ya acepta campos de más, así que un hub anterior sigue leyendo estos tokens.
 
 - El tracker envía `igrUser.token` en un evento `identify` (`properties: {method: "login", token}`); el hub lo verifica (firma con el secreto actual o el anterior durante la rotación, `site` y `exp`) y entonces vincula el `anonymous_id` con el cliente.
 - `igrOrder.eventId` es el `event_id` de `order.paid` (o de `order.created` si el pedido aún no se paga): el píxel del navegador lo usa como `eventID` para la deduplicación con la conversión desde el servidor (`eventos.md` §7).

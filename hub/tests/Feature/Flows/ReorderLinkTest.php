@@ -75,7 +75,8 @@ it('«Repite tu pedido en un clic» de la reposición arma el último pedido pag
     expect($payload['items'])->toBe([
         ['product_id' => '88', 'variation_id' => '880', 'qty' => 2],
         ['product_id' => '91', 'variation_id' => null, 'qty' => 3],
-    ])->and($payload['mode'])->toBe('replace')->and($payload['site'])->toBe($this->site->publicId());
+    ])->and($payload['mode'])->toBe('replace')->and($payload['site'])->toBe($this->site->publicId())
+        ->and($payload['typ'])->toBe('cart'); // 0.67.0 (G12): el plugin solo acepta un token de carrito.
 });
 
 it('sin un pedido pagado no inventa carrito: la plantilla usa la tienda', function () {

@@ -152,6 +152,11 @@ final class PageDataTest extends WpTestCase {
 		$this->assertNull( PageToken::verify( $igr_user['token'], array( 'otro-secreto' ), self::SITE_ID ), 'firma' );
 		$this->assertNull( PageToken::verify( $igr_user['token'], array( self::SECRET ), 'st_otro' ), 'sitio' );
 		$this->assertNull( PageToken::verify( $igr_user['token'], array( self::SECRET ), self::SITE_ID, time() + 2 * HOUR_IN_SECONDS ), 'vencido' );
+		// 0.1.23 (G12): dice que es de usuario y no sirve como token de pedido ni de carrito.
+		$this->assertSame( 'user', $payload['typ'] );
+		$this->assertNotNull( PageToken::verify( $igr_user['token'], array( self::SECRET ), self::SITE_ID, null, PageToken::TYP_USER ) );
+		$this->assertNull( PageToken::verify( $igr_user['token'], array( self::SECRET ), self::SITE_ID, null, PageToken::TYP_ORDER ), 'como pedido' );
+		$this->assertNull( PageToken::verify( $igr_user['token'], array( self::SECRET ), self::SITE_ID, null, PageToken::TYP_CART ), 'como carrito' );
 
 		// Mismo usuario en una página cacheable: nunca igrUser.
 		$this->go_to( home_url( '/' ) );
@@ -212,6 +217,9 @@ final class PageDataTest extends WpTestCase {
 		$payload = PageToken::verify( $igr_order['token'], array( self::SECRET ), self::SITE_ID );
 		$this->assertSame( (string) $order->get_id(), $payload['order'] );
 		$this->assertEqualsWithDelta( time() + DAY_IN_SECONDS, $payload['exp'], 5 );
+		$this->assertSame( 'order', $payload['typ'] );
+		$this->assertNotNull( PageToken::verify( $igr_order['token'], array( self::SECRET ), self::SITE_ID, null, PageToken::TYP_ORDER ) );
+		$this->assertNull( PageToken::verify( $igr_order['token'], array( self::SECRET ), self::SITE_ID, null, PageToken::TYP_USER ), 'un token de pedido no sirve como igrUser' );
 		$this->assertSame( 'thankyou', $this->js_var( $js, 'igrPage' )['type'] );
 
 		// Contraentrega sin pagar: el event_id de order.created.
