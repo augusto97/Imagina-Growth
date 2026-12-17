@@ -36,8 +36,12 @@ final class GravityFormsAdapter implements FormAdapter {
 	 */
 	public static function handle( mixed $entry, mixed $form ): void {
 		$entry = (array) $entry;
-		$form  = (array) $form;
-		$out   = array();
+		// Gravity guarda la entrada que su antispam (Akismet, honeypot) marcó y dispara el hook igual (G8).
+		if ( 'spam' === (string) ( $entry['status'] ?? '' ) ) {
+			return;
+		}
+		$form = (array) $form;
+		$out  = array();
 		foreach ( (array) ( $form['fields'] ?? array() ) as $field ) {
 			$f     = is_object( $field ) ? get_object_vars( $field ) : (array) $field;
 			$id    = (string) ( $f['id'] ?? '' );
