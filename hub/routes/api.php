@@ -2,6 +2,7 @@
 
 use App\Domain\Api\Http\Spa\EcosystemConsentController;
 use App\Domain\Api\Http\Spa\McpOAuthController;
+use App\Domain\Platform\Http\ImpersonationController;
 use App\Http\Controllers\Connector\ExchangeController;
 use App\Http\Controllers\Spa\AuditLogController;
 use App\Http\Controllers\Spa\ContactController;
@@ -32,6 +33,8 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::get('me', MeController::class);
     // 0.20.0: la persona cerró el aviso de que el menú cambió (una sola vez, en todos sus espacios).
     Route::post('me/menu-notice', MenuNoticeController::class)->middleware('throttle:30,1');
+    // 0.68.0: «Volver a mi cuenta» desde la cuenta de otra persona (Impersonations).
+    Route::post('impersonation/leave', [ImpersonationController::class, 'leave'])->middleware('throttle:30,1');
     // 0.34.0 (A14): las sesiones abiertas de la persona, en Seguridad.
     Route::get('me/sessions', [SessionController::class, 'index']);
     Route::delete('me/sessions/{session}', [SessionController::class, 'destroy'])->middleware('throttle:30,1');

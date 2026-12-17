@@ -1,4 +1,4 @@
-import { ArrowRight, Cog, Download, LifeBuoy, Plug, Sparkles } from 'lucide-react';
+import { ArrowRight, Cog, Download, LifeBuoy, Plug, Sparkles, UserRoundCheck } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 import { Avatar } from '@/components/ui/avatar';
@@ -187,6 +187,7 @@ const ACTOR_ICONS: Partial<Record<AuditEntry['actor']['kind'], typeof Sparkles>>
     ai: Sparkles,
     agency_support: LifeBuoy,
     platform_support: LifeBuoy,
+    impersonation: UserRoundCheck,
     api: Plug,
     system: Cog,
 };

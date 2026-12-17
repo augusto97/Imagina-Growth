@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { SupportBanner } from '@/features/agency/SupportBanner';
+import { ImpersonationFrame, useImpersonationEndedNotice } from '@/features/platform/ImpersonationBar';
 import { BillingBanner } from '@/features/billing/BillingBanner';
 import { ClosedBusinessScreen } from '@/features/settings/ClosedBusinessScreen';
 import { isClosed, landingWorkspace } from '@/features/settings/closure';
@@ -71,6 +72,7 @@ export function FullPageSkeleton() {
 export function RequireAuth({ children }: { children?: React.ReactNode }) {
     const { data: me, isPending, error, refetch } = useMe();
     const location = useLocation();
+    useImpersonationEndedNotice();
     if (isPending) {
         return <FullPageSkeleton />;
     }
@@ -84,6 +86,10 @@ export function RequireAuth({ children }: { children?: React.ReactNode }) {
     if (me === null) {
         const next = `${location.pathname}${location.search}`;
         return <Navigate to={`/login?next=${encodeURIComponent(next)}`} replace />;
+    }
+    // 0.68.0: dentro de la cuenta de otra persona, la franja «Estás dentro como…» arriba de todo.
+    if (me.impersonation) {
+        return <ImpersonationFrame impersonation={me.impersonation}>{children ?? <Outlet />}</ImpersonationFrame>;
     }
     return children ?? <Outlet />;
 }
@@ -203,9 +209,10 @@ export function WorkspaceLayout() {
              * `main` se desplaza. Desde `lg` la barra lateral fija; por debajo, la barra superior del menú, que queda fuera
              * de `main` y siempre se ve. `main` es `relative` para que lo posicionado (los `sr-only` de las tablas) no
              * agrande la página. Con `viewport-fit=cover` la página llega detrás de las barras del celular (su fondo, no un
-             * color aparte); el relleno de las zonas seguras deja lo que se toca fuera de ellas.
+             * color aparte); el relleno de las zonas seguras deja lo que se toca fuera de ellas. Dentro de la cuenta de otra
+             * persona (0.68.0) se resta el alto de la franja de arriba (`--igr-top-bar`, `ImpersonationFrame`).
              */}
-            <div className="igr:flex igr:h-dvh igr:overflow-hidden igr:pt-[env(safe-area-inset-top)] igr:pr-[env(safe-area-inset-right)] igr:pb-[env(safe-area-inset-bottom)] igr:pl-[env(safe-area-inset-left)]">
+            <div className="igr:flex igr:h-[calc(100dvh_-_var(--igr-top-bar,0px))] igr:overflow-hidden igr:pt-[env(safe-area-inset-top)] igr:pr-[env(safe-area-inset-right)] igr:pb-[env(safe-area-inset-bottom)] igr:pl-[env(safe-area-inset-left)]">
                 <div className="igr:hidden igr:h-full igr:lg:block">
                     <Sidebar collapsed={sidebarCollapsed} onToggle={onToggleSidebar} subnavIcons={frame !== 'default'} />
                 </div>

@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Spa;
 
 use App\Domain\Messaging\Calls\Support\CallingAccount;
+use App\Domain\Platform\Support\CurrentImpersonation;
+use App\Domain\Platform\Support\Impersonations;
 use App\Domain\Platform\Support\PlatformSupport;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Domain\Workspaces\Models\User;
@@ -85,6 +87,29 @@ final class MeController
             'workspaces' => $workspaces,
             // 0.44.1: una cuenta para el revisor de Meta o Google no ve la pantalla que obliga a activar la 2FA.
             'require_two_factor' => TwoFactorRequirement::requiredFor($user),
+            // 0.68.0: quien administra la plataforma entró como esta persona (la franja «Estás dentro como…»).
+            'impersonation' => $this->impersonation($user),
         ]);
+    }
+
+    /** @return array{id: string, by: string, user: string, started_at: string, expires_at: string, needs_two_factor: bool}|null */
+    private function impersonation(User $user): ?array
+    {
+        $current = app(CurrentImpersonation::class);
+        $impersonation = $current->get();
+        $by = $current->impersonator();
+        if ($impersonation === null || $by === null) {
+            return null;
+        }
+
+        return [
+            'id' => (string) $impersonation->getKey(),
+            'by' => (string) $by->name,
+            'user' => (string) $user->name,
+            'started_at' => $impersonation->started_at->toIso8601String(),
+            'expires_at' => Impersonations::expiresAt($impersonation)->toIso8601String(),
+            // Si la persona entrara ella misma, la app le pediría activar la verificación en dos pasos.
+            'needs_two_factor' => TwoFactorRequirement::pendingFor($user),
+        ];
     }
 }

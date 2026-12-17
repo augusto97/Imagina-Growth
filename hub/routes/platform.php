@@ -6,6 +6,7 @@ use App\Domain\Billing\Http\PlatformDoctorController;
 use App\Domain\Billing\Http\PlatformExchangeRatesController;
 use App\Domain\Billing\Http\PlatformMailController;
 use App\Domain\Billing\Http\PlatformPlansController;
+use App\Domain\Platform\Http\ImpersonationController;
 use App\Domain\Platform\Http\PlatformReviewAccessController;
 use App\Domain\Platform\Http\PlatformSupportController;
 use App\Domain\Platform\Http\RequirePlatformTwoFactor;
@@ -51,6 +52,8 @@ Route::put('accounts/{account}/billing-status', [PlatformController::class, 'set
 Route::get('accounts/{account}/invoice-draft', [PlatformController::class, 'invoiceDraft']);
 Route::post('accounts/{account}/invoices', [PlatformController::class, 'createInvoice']);
 Route::put('workspaces/{workspace}/features/{feature}', [PlatformController::class, 'setFeature']);
+// Entrar como una persona de un cliente (0.68.0, Impersonations): ver y usar su cuenta tal cual, con motivo, 2FA y registro.
+Route::post('users/{user}/impersonate', [ImpersonationController::class, 'start'])->middleware([RequirePlatformTwoFactor::class, 'throttle:10,1']);
 // Entrar como soporte a un negocio de un cliente (0.44.0, PlatformSupport): con motivo, 2FA y registro en el negocio.
 Route::get('support', [PlatformSupportController::class, 'index']);
 Route::post('workspaces/{workspace}/support', [PlatformSupportController::class, 'enter'])->middleware([RequirePlatformTwoFactor::class, 'throttle:20,1']);

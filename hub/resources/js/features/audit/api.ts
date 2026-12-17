@@ -5,7 +5,7 @@ import { type AuditFilters, auditQuery } from './logic';
 
 /* Registro de actividad (0.31.0, A8). Formas de hub/app/Http/Controllers/Spa/AuditLogController.php. */
 
-export type AuditActorKind = 'user' | 'agency_support' | 'platform_support' | 'ai' | 'api' | 'system';
+export type AuditActorKind = 'user' | 'agency_support' | 'platform_support' | 'impersonation' | 'ai' | 'api' | 'system';
 
 export interface AuditActor {
     kind: AuditActorKind;

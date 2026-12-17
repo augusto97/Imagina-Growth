@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string|null $workspace_id
  * @property string $action
  * @property array<string, mixed>|null $changes
+ * @property string|null $impersonator_id
  */
 class AuditLog extends Model
 {

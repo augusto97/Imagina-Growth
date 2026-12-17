@@ -158,6 +158,16 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
     }
 
     if (!response.ok) {
+        // 0.68.0: la entrada como otra persona terminó (por tiempo): el hub ya devolvió la sesión a quien entró. Se
+        // recarga la página completa para no dejar nada de la otra cuenta en pantalla.
+        if (response.status === 401 && isRecord(parsed) && parsed.reason === 'impersonation_ended' && typeof window !== 'undefined') {
+            try {
+                window.sessionStorage.setItem('igr:impersonation-ended', '1');
+            } catch {
+                // Sin almacenamiento solo falta el aviso.
+            }
+            window.location.assign('/');
+        }
         throw toApiError(response.status, parsed);
     }
 

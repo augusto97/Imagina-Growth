@@ -296,6 +296,8 @@ export interface ClientMember extends ClientPerson {
     id: string;
     review_until: string | null;
     can_review: boolean;
+    /** 0.68.0: se puede entrar como esta persona (no administra la plataforma). */
+    can_impersonate?: boolean;
 }
 
 /** Días que se ofrecen para una cuenta para el revisor (el hub acepta de 1 a 30). */

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Middleware;
 
+use App\Domain\Platform\Support\Impersonations;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Support\UserSessions;
 use Closure;
@@ -28,6 +29,15 @@ final class TrackUserSession
         $user = Auth::guard('web')->user();
         if (! $user instanceof User) {
             return $next($request);
+        }
+        // 0.68.0: como otra persona («Entrar como esta persona»), la sesión sigue siendo de quien entró: se anota y se
+        // cierra con las suyas, y la persona no ve una sesión que no abrió.
+        $by = Impersonations::impersonatorIdFrom($request);
+        if ($by !== null) {
+            $impersonator = User::query()->find($by);
+            if ($impersonator instanceof User) {
+                $user = $impersonator;
+            }
         }
         if (! $this->sessions->track($request, $user)) {
             Auth::guard('web')->logout();

@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\DB;
 /**
  * Una entrada del registro de actividad en palabras (0.31.0, A8), igual para la pantalla y para el CSV: qué hizo
  * (`AuditActions::label`), de qué tipo, quién (`actor`: una persona del equipo, «Soporte de la agencia», «Soporte de la
- * plataforma» (0.44.0), «La IA» o «Automático») y qué cambió, antes → después, con los valores ya enmascarados al guardarse (`RecordAuditLog`, Pii::mask).
+ * plataforma» (0.44.0), «Soporte de la plataforma (nombre) como persona» (0.68.0), «La IA» o «Automático») y qué cambió, antes → después, con los valores ya enmascarados al guardarse (`RecordAuditLog`, Pii::mask).
  * Los IDs internos y los datos que no tienen nombre no se muestran. Quién lo hizo se resuelve en lote: tres consultas
  * por página, nunca una por fila.
  */
@@ -40,15 +40,17 @@ final class AuditEntryPresenter
     public static function rows(Collection $logs, string $workspaceId): array
     {
         $actors = self::actors($logs, $workspaceId);
+        $impersonators = self::impersonators($logs);
 
-        return array_values($logs->map(fn (AuditLog $log) => self::row($log, $actors))->all());
+        return array_values($logs->map(fn (AuditLog $log) => self::row($log, $actors, $impersonators))->all());
     }
 
     /**
      * @param  array<string, array{kind: string, id: string|null, name: string}>  $actors
+     * @param  array<string, string>  $impersonators
      * @return array<string, mixed>
      */
-    private static function row(AuditLog $log, array $actors): array
+    private static function row(AuditLog $log, array $actors, array $impersonators = []): array
     {
         $changes = is_array($log->changes) ? $log->changes : null;
         $userId = $log->getAttribute('user_id');
@@ -59,6 +61,18 @@ final class AuditEntryPresenter
             $actor = self::supportActor('agency', $actor['id'], $actor['name']);
         } elseif (str_starts_with($log->action, 'support.platform_') && $actor['kind'] === 'user') {
             $actor = self::supportActor('platform', $actor['id'], $actor['name']);
+        }
+        // 0.68.0: lo hizo quien administra la plataforma desde la cuenta de esta persona («Entrar como esta persona»).
+        $by = $log->getAttribute('impersonator_id');
+        if (is_string($by) && $by !== '') {
+            $actor = [
+                'kind' => 'impersonation',
+                'id' => $actor['id'],
+                'name' => self::text('audit.actors.impersonation_named', [
+                    'by' => $impersonators[$by] ?? self::text('audit.actors.deleted_user'),
+                    'name' => $actor['name'],
+                ]),
+            ];
         }
         $group = AuditActions::groupOf($log->action);
         ['changes' => $diff, 'more' => $more, 'details' => $details] = self::describe($log->action, $changes);
@@ -129,6 +143,24 @@ final class AuditEntryPresenter
         }
 
         return $out;
+    }
+
+    /**
+     * Los nombres de quienes entraron como otra persona (0.68.0), en una consulta.
+     *
+     * @param  Collection<int, AuditLog>  $logs
+     * @return array<string, string>
+     */
+    private static function impersonators(Collection $logs): array
+    {
+        $ids = array_values($logs->map(fn (AuditLog $log) => $log->getAttribute('impersonator_id'))
+            ->filter(fn ($id) => is_string($id) && $id !== '')->unique()->all());
+        if ($ids === []) {
+            return [];
+        }
+
+        return User::query()->whereIn('id', $ids)->pluck('name', 'id')
+            ->map(fn ($name) => trim((string) $name))->filter(fn (string $name) => $name !== '')->all();
     }
 
     /**

@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Platform\Http\ImpersonationGuard;
 use App\Http\Middleware\AuthRouteLimits;
 use App\Http\Middleware\TrackUserSession;
 use Laravel\Fortify\Features;
@@ -109,6 +110,8 @@ return [
     // contraseña, piden un enlace o crean una cuenta tienen su tope (AuthRouteLimits elige el limitador por la ruta).
     'middleware' => [
         'web',
+        // 0.68.0: como otra persona, /auth no cambia su contraseña ni su verificación, y cerrar sesión cierra la entrada.
+        ImpersonationGuard::class,
         TrackUserSession::class,
         AuthenticateSession::class,
         AuthRouteLimits::class,

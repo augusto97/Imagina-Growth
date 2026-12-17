@@ -23,6 +23,7 @@ const AGN_DYNAMIC_AUDIT_ACTIONS = [
     'Domain/Onsite/Actions/ChangeWidgetStatus.php' => ['onsite_widget.activated', 'onsite_widget.paused', 'onsite_widget.archived', 'onsite_widget.updated'],
     'Domain/Platform/Http/PlatformHolidaysController.php' => ['platform.holiday_set', 'platform.holiday_removed'],
     'Domain/Platform/Http/PlatformSettingsController.php' => ['platform.settings_updated', 'platform.settings_generated'],
+    'Domain/Platform/Support/Impersonations.php' => ['support.impersonation_started', 'support.impersonation_ended'],
     'Domain/Surveys/Http/NpsController.php' => ['surveys.nps_updated', 'surveys.csat_updated'],
 ];
 

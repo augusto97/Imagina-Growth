@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Platform\Http\ImpersonationGuard;
 use App\Domain\Platform\Http\RefreshPlatformSettings;
 use App\Http\Middleware\FrameGuard;
 use App\Http\Middleware\MemoizeSafeRequests;
@@ -35,7 +36,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->statefulApi();
         // Sesiones activas (0.34.0, A14): cada sesión de la SPA queda anotada y una cerrada desde otro equipo sale aquí.
         // Memoria de las peticiones de lectura (docs/rendimiento.md): lo que una pantalla pide varias veces se calcula una vez.
-        $middleware->api(append: [TrackUserSession::class, MemoizeSafeRequests::class]);
+        // «Entrar como esta persona» (0.68.0): antes de anotar la sesión, revisa la entrada y frena lo que no se hace adentro.
+        $middleware->api(append: [ImpersonationGuard::class, TrackUserSession::class, MemoizeSafeRequests::class]);
         $middleware->web(append: [FrameGuard::class]);
         $middleware->alias(['workspace' => ResolveWorkspace::class]);
         // Sin sesión (0.67.0): la API, la ingesta y /auth responden 401 en JSON aunque el pedido no diga Accept: application/json;

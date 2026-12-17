@@ -36,6 +36,8 @@ return [
         'support.entered' => 'Entró a la cuenta como soporte de la agencia',
         'support.platform_entered' => 'Entró al negocio como soporte de la plataforma',
         'support.platform_left' => 'Salió del soporte de la plataforma',
+        'support.impersonation_started' => 'Entró a la cuenta de esta persona desde la plataforma',
+        'support.impersonation_ended' => 'Salió de la cuenta de esta persona',
 
         // Negocio y configuración
         'workspace.created' => 'Creó el negocio',
@@ -433,6 +435,8 @@ return [
         'agency_support_named' => 'Soporte de la agencia (:name)',
         'platform_support' => 'Soporte de la plataforma',
         'platform_support_named' => 'Soporte de la plataforma (:name)',
+        'impersonation' => 'Soporte de la plataforma como la persona',
+        'impersonation_named' => 'Soporte de la plataforma (:by) como :name',
         'system' => 'Automático',
         'api' => 'La API',
         'deleted_user' => 'Alguien que ya no está',
@@ -513,6 +517,7 @@ return [
         'purpose' => 'Finalidad',
         'reason' => 'Motivo',
         'minutes_inside' => 'Minutos adentro',
+        'ended' => 'Cómo terminó',
         'count' => 'Cantidad',
         'failures' => 'Fallas seguidas',
         'device' => 'Equipo',
@@ -646,6 +651,12 @@ return [
                 'store' => 'Tienda online',
                 'services' => 'Servicios',
                 'both' => 'Tienda y servicios',
+            ],
+            'ended' => [
+                'left' => 'Volvió a su cuenta',
+                'logout' => 'Cerró la sesión',
+                'expired' => 'Se cerró por tiempo',
+                'invalid' => 'Se cerró por seguridad',
             ],
             'action' => [
                 'complete' => 'Terminó la configuración inicial',

@@ -86,6 +86,7 @@ export function actorTone(kind: string): ActorTone {
             return 'brand';
         case 'agency_support':
         case 'platform_support':
+        case 'impersonation':
             return 'warning';
         case 'api':
         case 'system':

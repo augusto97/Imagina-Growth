@@ -66,6 +66,11 @@ final class PlatformSupport
      */
     public static function denyNewAccess(User $user, Workspace $workspace): void
     {
+        // 0.68.0: dentro de la cuenta de otra persona tampoco: el token, la conexión o la invitación quedarían a su
+        // nombre sin que ella lo hiciera.
+        if (CurrentImpersonation::active()) {
+            throw new AuthorizationException(__('Mientras entras como otra persona no se crean accesos nuevos (tokens, conexiones, invitaciones ni roles). Vuelve a tu cuenta para hacerlo.'));
+        }
         if (! self::isPlatformAdmin($user)) {
             return;
         }

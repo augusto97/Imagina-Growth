@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Workspaces\Support;
 
+use App\Domain\Platform\Support\CurrentImpersonation;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Domain\Workspaces\Models\User;
 use Carbon\CarbonImmutable;
@@ -28,6 +29,12 @@ final class TwoFactorRequirement
     /** ¿A esta persona le falta la 2FA para trabajar con este rol? */
     public static function missing(User $user, WorkspaceRole $role): bool
     {
+        // 0.68.0: dentro de la cuenta de otra persona («Entrar como esta persona») quien entró ya pasó su 2FA de la
+        // plataforma; a la persona no se le pide la suya para ver lo que ella ve.
+        if (CurrentImpersonation::active()) {
+            return false;
+        }
+
         return self::enforcedFor($user)
             && $role->requiresTwoFactor()
             && ! $user->hasTwoFactorEnabled()
@@ -37,7 +44,20 @@ final class TwoFactorRequirement
     /** ¿La plataforma le pide la 2FA a esta persona? (para la SPA: falso con la plataforma sin exigirla o en revisión) */
     public static function requiredFor(User $user): bool
     {
+        if (CurrentImpersonation::active()) {
+            return false;
+        }
+
         return self::enforcedFor($user) && ! self::exempt($user);
+    }
+
+    /**
+     * ¿Le faltaría activar la 2FA al entrar ella misma? Sin mirar la entrada «como esta persona» (0.68.0): la franja
+     * se lo dice a quien entró, que no la ve porque entra con su propia 2FA.
+     */
+    public static function pendingFor(User $user): bool
+    {
+        return self::enforcedFor($user) && ! self::exempt($user) && ! $user->hasTwoFactorEnabled();
     }
 
     /**

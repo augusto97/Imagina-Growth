@@ -185,6 +185,17 @@
             "platformHint": "lo que hagas queda en su registro de actividad con tu nombre",
             "leave": "Salir del soporte",
             "left": "Saliste del soporte de {{name}}"
+        },
+        "impersonation": {
+            "title": "Estás dentro como {{name}}",
+            "hint": "ves y haces lo mismo que esta persona; queda en su registro con tu nombre",
+            "until": "se cierra sola a las {{time}} como máximo",
+            "leave": "Volver a mi cuenta",
+            "leaveShort": "Volver",
+            "noTwoFactor": "Sin verificación en dos pasos",
+            "twoFactor": "Cuando {{name}} entre, la app le pedirá activar la verificación en dos pasos.",
+            "ended": "Volviste a tu cuenta",
+            "endedHint": "La entrada como la otra persona se cerró por tiempo o por seguridad."
         }
     },
     "countries": {

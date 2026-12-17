@@ -1,5 +1,23 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-17 — Versión 0.68.0: entrar como la persona
+
+Nuevo. «Entrar como soporte» abría el negocio con permisos de administrador, pero con el menú y la cuenta de quien
+administra la plataforma (por eso se veía la Plataforma adentro). Ahora, en Plataforma → Clientes → ficha del
+cliente, cada persona tiene **«Entrar como {nombre}»**: la sesión pasa a ser la de esa persona y se ve exactamente
+su menú, sus permisos y sus pantallas, para revisar qué le falla y hacer los ajustes que ella puede hacer. Trae una
+migración (tabla `impersonations` y la columna `audit_logs.impersonator_id`); se instala con el botón de actualizar.
+
+- Pide la verificación en dos pasos de quien entra y un motivo, que el dueño del negocio lee en su registro de
+  actividad.
+- Arriba de cada pantalla, una franja dice como quién estás y hasta qué hora, con **«Volver a mi cuenta»**.
+- Se cierra sola a los 30 minutos sin actividad o a las 2 horas.
+- Adentro no se cambia la contraseña, el correo ni la verificación en dos pasos de la persona, no se cierran sus
+  sesiones, no se crean negocios, invitaciones, tokens ni conexiones, y no le llega el aviso de inicio de sesión.
+- Todo lo que se haga adentro queda en el registro de actividad como «Soporte de la plataforma (tu nombre) como
+  {persona}», con la entrada y la salida.
+- «Entrar como soporte» sigue disponible para revisar un negocio que todavía no tiene a nadie.
+
 ## 2026-12-17 — Versión 0.67.2: lo que puede cada perfil, en el mismo menú
 
 Mejora. El perfil de una persona se elegía en una lista sin explicación, y no quedaba claro cuál poner. Ahora el

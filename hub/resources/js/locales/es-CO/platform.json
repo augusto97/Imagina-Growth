@@ -173,6 +173,18 @@
             "leave": "Salir",
             "left": "Saliste del soporte de {{name}}"
         },
+        "impersonate": {
+            "button": "Entrar como {{name}}",
+            "buttonLabel": "Entrar a la cuenta de {{name}}",
+            "title": "Entrar como {{name}}",
+            "hint": "Ves la app exactamente como la ve esta persona en {{workspace}}: su menú, sus permisos y sus pantallas, y puedes hacer los ajustes que ella puede hacer. Todo queda en su registro de actividad con tu nombre.",
+            "limitsTitle": "Lo que no se puede hacer adentro",
+            "limits": "Cambiar su contraseña, su correo o su verificación en dos pasos, cerrar sus sesiones, crear negocios, invitar personas ni crear tokens o conexiones nuevas.",
+            "duration": "La entrada se cierra sola después de {{minutes}} minutos sin actividad o a las {{hours}} horas. Para salir antes, usa «Volver a mi cuenta» arriba de la pantalla.",
+            "reasonPlaceholder": "Ej.: dice que no le carga la bandeja; reviso qué ve",
+            "go": "Entrar como {{name}}",
+            "failed": "No se pudo entrar"
+        },
         "clients": {
             "new": "Nuevo cliente",
             "help": "Cada cliente es una empresa con uno o más espacios de trabajo. Aquí le asignas el plan, ves su uso y le emites facturas.",

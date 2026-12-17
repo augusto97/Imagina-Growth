@@ -43,7 +43,9 @@ final class AuditLogQuery
         if (is_string($type) && $type !== '') {
             $actions = AuditActions::inGroup($type);
             if ($type === 'agency_support') {
-                $query->where(fn (Builder $q) => $q->whereIn('action', $actions)->orWhereIn('user_id', self::supportUsers($workspace)));
+                // 0.68.0: también lo que hizo quien administra la plataforma desde la cuenta de una persona.
+                $query->where(fn (Builder $q) => $q->whereIn('action', $actions)->orWhereIn('user_id', self::supportUsers($workspace))
+                    ->orWhereNotNull('impersonator_id'));
             } else {
                 $query->whereIn('action', $actions === [] ? ['-'] : $actions);
             }

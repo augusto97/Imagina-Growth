@@ -14,6 +14,7 @@ use App\Domain\Platform\Http\PlatformWaRatesController;
 use App\Domain\Platform\Http\RequirePlatformTwoFactor;
 use App\Domain\Platform\Settings\PlatformSettings;
 use App\Domain\Platform\Settings\PlatformSettingsRuntime;
+use App\Domain\Platform\Support\CurrentImpersonation;
 use App\Support\Queue\QueueActivity;
 use Illuminate\Queue\Events\JobProcessed;
 use Illuminate\Queue\Events\JobProcessing;
@@ -35,6 +36,8 @@ final class ModuleServiceProvider extends ServiceProvider
         $this->app->singleton(PlatformSettingsRuntime::class);
         // La marca de la plataforma (Plataforma → Marca): una lectura por petición o trabajo.
         $this->app->scoped(PlatformBrandStore::class);
+        // «Entrar como esta persona» (0.68.0): la entrada de la petición en curso; se vacía en cada petición y trabajo.
+        $this->app->scoped(CurrentImpersonation::class);
         // Antes de que arranque cualquier proveedor: las tareas programadas y los listeners ya leen los ajustes del panel.
         $this->app->booting(fn () => $this->app->make(PlatformSettingsRuntime::class)->boot());
     }

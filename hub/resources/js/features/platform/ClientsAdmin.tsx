@@ -22,6 +22,7 @@ import {
     COUNTRY_DEFAULTS,
     countryDefaults,
     type ClientDetail,
+    type ClientMember,
     type NewClientInput,
     type PlatformPlan,
     type WorkspaceInput,
@@ -41,6 +42,8 @@ import {
 import { MemberProfileControl, RevokeInvitationButton } from "./MemberProfile";
 import { MemberRow } from "./ReviewAccess";
 import { EnterSupportForm } from "./SupportEntries";
+import { ImpersonateButton, ImpersonateForm } from "./ImpersonateForm";
+import { canImpersonate } from "./impersonation";
 
 const COUNTRIES = Object.keys(COUNTRY_DEFAULTS);
 const CURRENCIES = ["COP", "MXN", "USD", "PEN", "CLP", "ARS", "EUR", "VES"];
@@ -357,12 +360,17 @@ export function ClientDetailDialog({
     const { t } = useTranslation();
     const detail = useClientDetail(id);
     const [mode, setMode] = useState<
-        "view" | "edit" | "workspace" | "invite" | "support"
+        "view" | "edit" | "workspace" | "invite" | "support" | "impersonate"
     >("view");
     // 0.44.0: el negocio al que se va a entrar como soporte.
     const [supportWs, setSupportWs] = useState<{
         id: string;
         name: string;
+    } | null>(null);
+    // 0.68.0: la persona como quien se va a entrar y el negocio desde el que se entra.
+    const [target, setTarget] = useState<{
+        member: ClientMember;
+        workspace: { id: string; name: string };
     } | null>(null);
     const [link, setLink] = useState<string | null>(inviteUrl ?? null);
     const done = (url?: string | null) => {
@@ -418,6 +426,12 @@ export function ClientDetailDialog({
                                 workspace={supportWs}
                                 onCancel={() => setMode("view")}
                             />
+                        ) : mode === "impersonate" && target !== null ? (
+                            <ImpersonateForm
+                                member={target.member}
+                                workspace={target.workspace}
+                                onCancel={() => setMode("view")}
+                            />
                         ) : (
                             <>
                                 {link && <InviteLink url={link} />}
@@ -426,6 +440,10 @@ export function ClientDetailDialog({
                                     onSupport={(ws) => {
                                         setSupportWs(ws);
                                         setMode("support");
+                                    }}
+                                    onImpersonate={(member, workspace) => {
+                                        setTarget({ member, workspace });
+                                        setMode("impersonate");
                                     }}
                                 />
                             </>
@@ -461,9 +479,14 @@ export function ClientDetailDialog({
 function ClientSummary({
     client,
     onSupport,
+    onImpersonate,
 }: {
     client: ClientDetail;
     onSupport: (ws: { id: string; name: string }) => void;
+    onImpersonate: (
+        member: ClientMember,
+        workspace: { id: string; name: string },
+    ) => void;
 }) {
     const { t } = useTranslation();
     return (
@@ -525,11 +548,24 @@ function ClientSummary({
                                 key={m.email}
                                 member={m}
                                 actions={
-                                    <MemberProfileControl
-                                        account={client.id}
-                                        workspace={ws.id}
-                                        member={m}
-                                    />
+                                    <>
+                                        <MemberProfileControl
+                                            account={client.id}
+                                            workspace={ws.id}
+                                            member={m}
+                                        />
+                                        {canImpersonate(m) && (
+                                            <ImpersonateButton
+                                                member={m}
+                                                onClick={() =>
+                                                    onImpersonate(m, {
+                                                        id: ws.id,
+                                                        name: ws.name,
+                                                    })
+                                                }
+                                            />
+                                        )}
+                                    </>
                                 }
                             />
                         ))}

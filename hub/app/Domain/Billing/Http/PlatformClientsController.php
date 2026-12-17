@@ -248,6 +248,8 @@ final class PlatformClientsController
                     // 0.44.1: cuenta para el revisor (sin 2FA hasta esa fecha); nunca para quien administra la plataforma.
                     'review_until' => self::reviewUntil($m),
                     'can_review' => ! (bool) $m->is_platform_admin,
+                    // 0.68.0: «Entrar como esta persona» (nunca como otra persona que administra la plataforma).
+                    'can_impersonate' => ! (bool) $m->is_platform_admin,
                 ])->values()->all(),
                 'invitations' => $invitations->get($ws->id, collect())->map(fn (Invitation $i) => [
                     'id' => $i->publicId(),

@@ -153,6 +153,21 @@ export interface Me {
     };
     workspaces: Workspace[];
     require_two_factor: boolean;
+    /** 0.68.0: quien administra la plataforma entró como esta persona («Entrar como esta persona»). */
+    impersonation?: Impersonation | null;
+}
+
+/** La entrada «como esta persona» de `/api/me` (0.68.0). */
+export interface Impersonation {
+    id: string;
+    /** Quien entró (administra la plataforma). */
+    by: string;
+    /** La persona como la que se entró. */
+    user: string;
+    started_at: string;
+    expires_at: string;
+    /** Si la persona entrara ella misma, la app le pediría activar la verificación en dos pasos. */
+    needs_two_factor: boolean;
 }
 
 export type SiteStatus = 'pending' | 'connected' | 'degraded' | 'disconnected';
