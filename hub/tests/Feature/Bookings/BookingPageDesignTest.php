@@ -74,7 +74,7 @@ it('con la hora elegida pide los datos, con el horario a la vista y un enlace pa
 
 it('la confirmación trae Google Calendar, el .ics y el WhatsApp del negocio con la cita escrita', function () {
     $this->ws->forceFill(['settings' => ['business_profile' => ['name' => 'Clínica Sonrisa', 'whatsapp' => '300 765 4321']]])->save();
-    $this->post("{$this->base}/reservar/valoracion", ['start' => '2026-11-30T15:00:00Z', 'name' => 'Ana María Ruiz', 'phone' => '300 123 4567'])->assertStatus(303);
+    $this->post("{$this->base}/reservar/valoracion", ['start' => '2026-11-30T15:00:00Z', 'name' => 'Ana María Ruiz', 'phone' => '300 123 4567', 't' => bookingStamp($this->ws)])->assertStatus(303);
     $a = bookingIn($this->ws, fn () => Appointment::query()->firstOrFail());
     $html = $this->get("{$this->base}/cita/{$a->manage_token}?ok=nueva")->assertOk()
         ->assertSee('Tu cita quedó agendada')->assertSee('10:00 am – 11:00 am')
@@ -87,7 +87,7 @@ it('la confirmación trae Google Calendar, el .ics y el WhatsApp del negocio con
 });
 
 it('sin WhatsApp del negocio no ofrece el botón, y una cita cancelada ofrece agendar otra', function () {
-    $this->post("{$this->base}/reservar/valoracion", ['start' => '2026-11-30T15:00:00Z', 'name' => 'Ana María Ruiz', 'phone' => '300 123 4567'])->assertStatus(303);
+    $this->post("{$this->base}/reservar/valoracion", ['start' => '2026-11-30T15:00:00Z', 'name' => 'Ana María Ruiz', 'phone' => '300 123 4567', 't' => bookingStamp($this->ws)])->assertStatus(303);
     $a = bookingIn($this->ws, fn () => Appointment::query()->firstOrFail());
     $url = "{$this->base}/cita/{$a->manage_token}";
     expect($this->get($url)->assertOk()->getContent())->not->toContain('wa.me');

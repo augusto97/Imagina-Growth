@@ -56,9 +56,10 @@ return [
         // Cupones únicos de un widget por día y del sitio por minuto (cada uno escribe en la tienda).
         'coupons_per_widget_per_day' => (int) env('IGR_FORMS_COUPONS_PER_WIDGET_DAY', 300),
         'coupons_per_site_per_minute' => 30,
-        // Reservas: citas futuras activas por teléfono o correo y citas nuevas por red al día.
-        'bookings_per_destination' => 2,
-        'bookings_per_network_per_day' => 6,
+        // Reservas: citas por venir de una misma persona (su teléfono o su correo; una mamá puede reservar para sus hijos)
+        // y citas nuevas de una misma red al día en un negocio.
+        'bookings_per_destination' => (int) env('IGR_BOOKINGS_PER_DESTINATION', 3),
+        'bookings_per_network_per_day' => (int) env('IGR_BOOKINGS_PER_NETWORK_DAY', 10),
         // Aviso al vendedor de un lead nuevo: por espacio de trabajo y hora.
         'seller_alerts_per_hour' => (int) env('IGR_FORMS_SELLER_ALERTS_PER_HOUR', 20),
         // Página de captura: envíos válidos de una misma red por página y hora (el tope de la página es de igr-capture).

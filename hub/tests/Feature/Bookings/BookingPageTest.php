@@ -37,7 +37,7 @@ beforeEach(function () {
 function bookingForm(array $overrides = []): array
 {
     return $overrides + ['start' => '2026-11-30T15:00:00Z', 'name' => 'Ana María Ruiz', 'phone' => '300 123 4567', 'email' => 'ana@example.com',
-        'consent' => ['whatsapp' => '1'], 'utm_source' => 'google', 'gclid' => 'abc'];
+        'consent' => ['whatsapp' => '1'], 'utm_source' => 'google', 'gclid' => 'abc', 't' => bookingStamp(test()->ws)];
 }
 
 it('muestra los días y horarios libres en la hora del negocio', function () {

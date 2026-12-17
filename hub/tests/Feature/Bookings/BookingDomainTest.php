@@ -65,7 +65,7 @@ it('la página servida por el dominio propio mantiene ahí sus enlaces y Caddy l
 
     $this->get("http://reservas.clinica.co/p/{$pk}/reservar")->assertOk()
         ->assertSee("https://reservas.clinica.co/p/{$pk}/reservar/valoracion", false);
-    $res = $this->post("http://reservas.clinica.co/p/{$pk}/reservar/valoracion", ['start' => '2026-11-30T15:00:00Z', 'name' => 'Ana Ruiz', 'phone' => '300 123 4567']);
+    $res = $this->post("http://reservas.clinica.co/p/{$pk}/reservar/valoracion", ['start' => '2026-11-30T15:00:00Z', 'name' => 'Ana Ruiz', 'phone' => '300 123 4567', 't' => bookingStamp($this->ws)]);
     $res->assertStatus(303);
     expect((string) $res->headers->get('Location'))->toStartWith("https://reservas.clinica.co/p/{$pk}/cita/");
 
