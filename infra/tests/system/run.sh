@@ -38,13 +38,26 @@ case "${args[0]}" in
     unmask) sed -i "\#^${args[1]}\$#d" "$FAKE/masked" ;;
     show) u=${args[-1]}; cat "$FAKE/pid-$u" 2>/dev/null || echo 0 ;;
     reload) [[ ! -e $FAKE/reload-fail ]] || exit 1 ;;
-    restart) [[ ${args[1]} == caddy && -e $FAKE/reload-fail ]] && exit 1 ;;
+    restart)
+        [[ ${args[1]} == caddy && -e $FAKE/reload-fail ]] && exit 1
+        [[ ${args[1]} == growth-edge.service ]] && touch "$FAKE/nft-loaded" ;;
 esac
 exit 0
 EOF
     printf '#!/usr/bin/env bash\necho "mariadb $*" >>"$FAKE/calls.log"\n' >"$W/fake/mariadb"
     printf '#!/usr/bin/env bash\necho "redis-cli auth=${REDISCLI_AUTH:+si} $*" >>"$FAKE/calls.log"\n' >"$W/fake/redis-cli"
     printf '#!/usr/bin/env bash\necho "runuser $*" >>"$FAKE/calls.log"\n' >"$W/fake/runuser"
+    # nft falso (nunca el de verdad): -c revisa que no queden marcadores; la tabla «cargada» es $FAKE/nft-loaded.
+    cat >"$W/fake/nft" <<'EOF'
+#!/usr/bin/env bash
+echo "nft $*" >>"$FAKE/calls.log"
+case "$1" in
+    -c) [[ ! -e $FAKE/nft-reject ]] && grep -q 'table inet growth_edge' "$3" && ! grep -q '__CLOUDFLARE' "$3" ;;
+    -f) [[ ! -e $FAKE/nft-reject ]] && touch "$FAKE/nft-loaded" ;;
+    list) [[ -e $FAKE/nft-loaded ]] ;;
+    delete) rm -f "$FAKE/nft-loaded" ;;
+esac
+EOF
     chmod 0755 "$W/fake/"*
     printf 'mariadb\nmariadb.service\nclickhouse-server\nclickhouse-server.service\nredis-server@queue.service\nredis-server@cache.service\n' >"$W/fake/active"
     echo 101 >"$W/fake/pid-mariadb.service"
@@ -57,6 +70,7 @@ EOF
     GROWTH_REDIS_USER=$(id -un)
     export GROWTH_REDIS_DATA_ROOT="$W/var/lib" GROWTH_REDIS_USER
     export SYSTEMCTL="$W/fake/systemctl" MARIADB="$W/fake/mariadb" REDIS_CLI="$W/fake/redis-cli" RUNUSER="$W/fake/runuser"
+    export NFT="$W/fake/nft"
     # ClickHouse «responde» salvo que exista $FAKE/ch-down.
     printf '#!/usr/bin/env bash\n[[ ! -e "$FAKE/ch-down" ]]\n' >"$W/fake/ch-ping"
     chmod 0755 "$W/fake/ch-ping"
@@ -463,6 +477,66 @@ has "$FAKE/calls.log" "frankenphp run espera=[] hilos=2 puerto=8081" "con una vi
 has "$REPO/infra/config/frankenphp/Caddyfile" '{$GROWTH_PHP_MAX_WAIT}' "la plantilla la toma del entorno"
 has "$REPO/infra/config/frankenphp/Caddyfile" "respond @stray_php 404" "solo se ejecuta index.php"
 rm -rf "$W"
+
+# 9. Tope por IP en 80/443 con nftables (0.67.0, F2/F3): fuera de Cloudflare, idempotente y con opción de apagarlo.
+world "tope por IP en 80/443"
+eq "$(GROWTH_MEMORY_MB=4000 run apply --update)" 0 "código de salida"
+EDGE="$GROWTH_ETC/edge.nft"
+has "$EDGE" "elements = { 173.245.48.0/20, 103.21.244.0/22" "rangos IPv4 de Cloudflare (los del paquete)"
+has "$EDGE" "2400:cb00::/32" "rangos IPv6 de Cloudflare"
+hasnt "$EDGE" "__CLOUDFLARE" "sin marcadores"
+has "$EDGE" "ct count over 1024" "tope de conexiones abiertas por IPv4"
+has "$EDGE" "ip6 saddr & ffff:ffff:ffff:ffff:: limit rate over 50/second" "IPv6 por red /64"
+has "$SYSTEMD_UNIT_DIR/growth-edge.service" "ExecStart=/usr/sbin/nft -f /etc/growth/edge.nft" "unidad instalada"
+has "$FAKE/calls.log" "nft -c -f" "revisa la tabla antes de escribirla"
+has "$FAKE/calls.log" "systemctl enable growth-edge.service" "queda para cada arranque"
+has "$FAKE/calls.log" "systemctl restart growth-edge.service" "la carga ya"
+has "$W/out.log" "nftables: tope por IP en 80/443" "resumen"
+: >"$FAKE/calls.log"
+GROWTH_MEMORY_MB=4000 run apply --update >/dev/null
+hasnt "$FAKE/calls.log" "restart growth-edge" "sin cambios no recarga"
+hasnt "$W/out.log" "nftables" "nada que decir sin cambios"
+# Alguien vació las reglas (nft flush ruleset): la siguiente aplicación la vuelve a cargar.
+rm -f "$FAKE/nft-loaded"
+GROWTH_MEMORY_MB=4000 run apply --update >/dev/null
+has "$FAKE/calls.log" "systemctl restart growth-edge.service" "vuelve a cargar la tabla que falta"
+# Rangos nuevos de Cloudflare que nft rechaza: la tabla de antes sigue.
+mkdir -p "$GROWTH_SYSTEM_STATE"
+printf '198.51.100.0/24\n2001:db8::/32\n' >"$GROWTH_SYSTEM_STATE/cloudflare-ips"
+touch "$FAKE/nft-reject"
+eq "$(GROWTH_MEMORY_MB=4000 run apply --update)" 0 "nunca falla la actualización"
+has "$W/out.log" "nftables no aceptó la tabla" "lo dice"
+hasnt "$EDGE" "198.51.100.0/24" "la tabla de antes sigue"
+rm -f "$FAKE/nft-reject"
+GROWTH_MEMORY_MB=4000 run apply --update >/dev/null
+has "$EDGE" "elements = { 198.51.100.0/24 }" "con la lista guardada de Cloudflare"
+# Apagado desde updater.conf.
+echo GROWTH_EDGE_LIMITS=0 >>"$GROWTH_ETC/updater.conf"
+: >"$FAKE/calls.log"
+GROWTH_MEMORY_MB=4000 run apply --update >/dev/null
+has "$FAKE/calls.log" "systemctl disable --now growth-edge.service" "deshabilita la unidad"
+has "$FAKE/calls.log" "nft delete table inet growth_edge" "quita la tabla"
+[[ ! -e $EDGE ]] && ok || bad "borra edge.nft"
+has "$W/out.log" "tope por IP en 80/443 apagado" "lo dice"
+rm -rf "$W"
+world "tope por IP sin nftables"
+eq "$(NFT="$W/fake/no-hay-nft" GROWTH_MEMORY_MB=4000 run apply --update)" 0 "sin nft no falla"
+has "$W/out.log" "nftables no está instalado" "lo dice"
+[[ ! -e $GROWTH_ETC/edge.nft ]] && ok || bad "no escribe la tabla"
+rm -rf "$W"
+world "tope por IP con status"
+eq "$(GROWTH_MEMORY_MB=4000 run status)" 0 "status"
+[[ ! -e $GROWTH_ETC/edge.nft && ! -e $SYSTEMD_UNIT_DIR/growth-edge.service ]] && ok || bad "status no escribe nada"
+has "$W/out.log" "nftables: se aplicaría" "status dice lo que haría"
+rm -rf "$W"
+T="tope por IP: la tabla de verdad"
+if command -v nft >/dev/null 2>&1 && [[ $(id -u) == 0 ]]; then
+    tmpnft=$(mktemp)
+    sed -e 's|__CLOUDFLARE_V4__|173.245.48.0/20, 103.21.244.0/22|' -e 's|__CLOUDFLARE_V6__|2400:cb00::/32|' \
+        "$REPO/infra/config/nftables/growth-edge.nft" >"$tmpnft"
+    nft -c -f "$tmpnft" >/dev/null 2>&1 && ok || bad "nft -c rechaza la plantilla"
+    rm -f "$tmpnft"
+fi
 
 # Plantilla: los marcadores y las anteriores guardadas para reconocer los Caddyfile sin editar.
 T="plantilla"

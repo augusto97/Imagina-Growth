@@ -9,6 +9,7 @@
 #   growth-system apply --hook      desde growth-system.service antes de growth-app (así llega también con un
 #                                   actualizador anterior, que copia las unidades nuevas y reinicia growth-app)
 #   growth-system status            imprime el perfil y lo que aplicaría, sin cambiar nada
+#   El tope por IP en 80/443 (nftables, growth-edge.service) se apaga con GROWTH_EDGE_LIMITS=0 en updater.conf.
 #   growth-system cloudflare-only on|aop|off
 #                                   el bloque del panel solo atiende a Cloudflare (aop: además con Authenticated
 #                                   Origin Pulls). Antes revisa que el DNS del dominio pase por Cloudflare y, después,
@@ -48,6 +49,8 @@ CF_IPS_URL=${GROWTH_CF_IPS_URL:-https://www.cloudflare.com}
 CF_AOP_CA=${GROWTH_CF_AOP_CA:-/etc/caddy/cloudflare-origin-pull-ca.pem}
 CF_AOP_CA_URL=${GROWTH_CF_AOP_CA_URL:-https://developers.cloudflare.com/ssl/static/authenticated_origin_pull_ca.pem}
 PYTHON3=${PYTHON3:-python3}
+NFT=${NFT:-nft}
+EDGE_FILE=${GROWTH_EDGE_FILE:-$ETC_DIR/edge.nft}
 UPDATE_LOCK=${GROWTH_LOCK_FILE:-/run/lock/growth-update.lock}
 # shellcheck disable=SC2317  # se llama por $CH_PING
 ch_ping_default() { curl -fsS --max-time 3 http://127.0.0.1:8123/ping; }
@@ -690,6 +693,68 @@ caddy_reload() { # caddy_reload <1 = por la API de antes en localhost:2019>
     fi
 }
 caddy_apply
+
+# ── Tope por IP en 80/443 (nftables, F2/F3) ───────────────────────────────────────────
+
+# Una tabla propia (inet growth_edge) que limita conexiones nuevas por segundo y abiertas a la vez por IPv4 o red /64,
+# salvo lo que llega desde Cloudflare. No toca ufw. GROWTH_EDGE_LIMITS=0 en updater.conf la quita. Si nft no está o no
+# acepta la tabla, lo dice y sigue: nunca deja al servidor sin atender.
+edge_apply() {
+    local tpl=$ROOT/config/nftables/growth-edge.nft unit=$ROOT/systemd/growth-edge.service ranges v4 v6 tmp changed=0
+    [[ -f $tpl && -f $unit ]] || return 0
+    if [[ $(conf_get GROWTH_EDGE_LIMITS) == 0 ]]; then
+        [[ -f $EDGE_FILE ]] || return 0
+        if [[ $CMD == status ]]; then note "nftables: se quitaría el tope por IP en 80/443"; return 0; fi
+        "$SYSTEMCTL" disable --now growth-edge.service >/dev/null 2>&1 || true
+        "$NFT" delete table inet growth_edge >/dev/null 2>&1 || true
+        rm -f "$EDGE_FILE"
+        note "nftables: tope por IP en 80/443 apagado (GROWTH_EDGE_LIMITS=0)"
+        return 0
+    fi
+    if ! command -v "$NFT" >/dev/null 2>&1; then
+        warn "nftables no está instalado: sin tope por IP en 80/443 (sudo apt install nftables y otra vez growth-system apply --update)."
+        return 0
+    fi
+    # Los rangos de Cloudflare que acaba de guardar caddy_apply (o los del paquete).
+    if [[ -s $STATE/cloudflare-ips ]]; then ranges=$(cat "$STATE/cloudflare-ips"); else ranges=$(cat "$ROOT/caddy/cloudflare-ips.txt" 2>/dev/null || true); fi
+    v4=$(grep -E '^[0-9.]+/[0-9]{1,2}$' <<<"$ranges" | paste -sd, - | sed 's/,/, /g')
+    v6=$(grep -E '^[0-9a-fA-F:]+:[0-9a-fA-F:]*/[0-9]{1,3}$' <<<"$ranges" | paste -sd, - | sed 's/,/, /g')
+    if [[ -z $v4 || -z $v6 ]]; then
+        warn "nftables: sin la lista de rangos de Cloudflare; el tope por IP no se cambia."
+        return 0
+    fi
+    tmp=$(mktemp)
+    sed -e "s|__CLOUDFLARE_V4__|$v4|" -e "s|__CLOUDFLARE_V6__|$v6|" "$tpl" >"$tmp"
+    if ! "$NFT" -c -f "$tmp" >/dev/null 2>&1; then
+        warn "nftables no aceptó la tabla del tope por IP; se deja como estaba."
+        rm -f "$tmp"
+        return 0
+    fi
+    put "$EDGE_FILE" 0644 root:root <"$tmp" && changed=1
+    rm -f "$tmp"
+    if put "$UNIT_DIR/growth-edge.service" 0644 root:root <"$unit"; then
+        changed=1
+        [[ $CMD == status ]] || "$SYSTEMCTL" daemon-reload >/dev/null 2>&1 || true
+    fi
+    [[ $CMD == status ]] && { ((changed)) && note "nftables: se aplicaría el tope por IP en 80/443"; return 0; }
+    [[ $("$SYSTEMCTL" is-enabled growth-edge.service 2>/dev/null || true) == enabled ]] \
+        || "$SYSTEMCTL" enable growth-edge.service >/dev/null 2>&1 || warn "No se pudo habilitar growth-edge.service."
+    "$NFT" list table inet growth_edge >/dev/null 2>&1 || changed=1
+    ((changed)) || return 0
+    if [[ $MODE == --hook ]]; then
+        sctl restart growth-edge.service >/dev/null 2>&1 || true
+        note "nftables: tope por IP en 80/443 (fuera de Cloudflare)"
+        return 0
+    fi
+    # La tabla se carga ya: si nft la rechaza, se borra la nuestra y el servidor sigue atendiendo.
+    if "$SYSTEMCTL" restart growth-edge.service >/dev/null 2>&1 || "$NFT" -f "$EDGE_FILE" >/dev/null 2>&1; then
+        note "nftables: tope por IP en 80/443 (fuera de Cloudflare)"
+    else
+        "$NFT" delete table inet growth_edge >/dev/null 2>&1 || true
+        warn "nftables: no se pudo cargar el tope por IP en 80/443."
+    fi
+}
+edge_apply
 
 
 

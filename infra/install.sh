@@ -14,7 +14,7 @@
 #   --pubkey ARCHIVO    llave pública ed25519 (PEM) que valida las versiones. Por defecto, la que el CI
 #                       incrusta en este archivo si el repositorio tiene llave de firma (marcas GROWTH_PUBKEY).
 #                       La firma es opcional: sin llave, las versiones se validan solo con sha256.
-#   --skip-firewall     no tocar ufw.
+#   --skip-firewall     no tocar ufw ni el tope por IP en 80/443 (nftables; queda GROWTH_EDGE_LIMITS=0).
 #   --cloudflare-only   al terminar, el bloque del panel solo atiende a Cloudflare (growth-system cloudflare-only on):
 #                       solo se enciende si el DNS del dominio ya pasa por Cloudflare y el panel responde a través de
 #                       Cloudflare. Los dominios de los clientes siguen llegando directo.
@@ -246,7 +246,7 @@ fetch_release() {
 
 log "Paquetes base"
 "${APT[@]}" update >/dev/null
-"${APT[@]}" install ca-certificates curl gnupg openssl unzip jq zstd ufw rclone openssh-client python3 python3-venv procps >/dev/null
+"${APT[@]}" install ca-certificates curl gnupg openssl unzip jq zstd ufw nftables rclone openssh-client python3 python3-venv procps >/dev/null
 
 if [ -z "$TPL" ]; then
     fetch_release
@@ -554,6 +554,10 @@ install -d -m 0750 -o redis -g redis /var/lib/redis-queue /var/lib/redis-cache /
 if [ -n "${GROWTH_MEMORY_MB:-}" ] && ! grep -qx "GROWTH_MEMORY_MB=$GROWTH_MEMORY_MB" "$ETC_DIR/updater.conf" 2>/dev/null; then
     sed -i '/^GROWTH_MEMORY_MB=/d' "$ETC_DIR/updater.conf" 2>/dev/null || true
     printf 'GROWTH_MEMORY_MB=%s\n' "$GROWTH_MEMORY_MB" >>"$ETC_DIR/updater.conf"
+fi
+# Con --skip-firewall el administrador maneja su propio firewall: tampoco se pone el tope por IP (nftables).
+if [ "$SKIP_FIREWALL" = 1 ] && ! grep -q '^GROWTH_EDGE_LIMITS=' "$ETC_DIR/updater.conf" 2>/dev/null; then
+    printf 'GROWTH_EDGE_LIMITS=0\n' >>"$ETC_DIR/updater.conf"
 fi
 SYSTEM_OUT=$(GROWTH_SYSTEM_ROOT="$TPL" GROWTH_ROOT="$GROWTH_ROOT" GROWTH_ENV_FILE="$ENV_FILE" GROWTH_ETC="$ETC_DIR" \
     GROWTH_MEMORY_MB="$MEM_MB" PHP=/usr/local/bin/growth-php bash "$TPL/bin/growth-system" apply --install 2>&1) \

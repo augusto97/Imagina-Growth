@@ -17,6 +17,7 @@ Todo escucha en `127.0.0.1` salvo Caddy. El firewall (ufw) solo abre SSH, `80/tc
 | `growth-horizon` | `artisan horizon` | — |
 | `growth-reverb` | `artisan reverb:start` | 8085 |
 | `growth-scheduler` | `artisan schedule:work` | — |
+| `growth-edge` | `nft -f /etc/growth/edge.nft` (oneshot, 0.67.0): el tope por IP en 80/443 para lo que no llega de Cloudflare (§7) | — |
 | `growth-ml` | uvicorn (`hub/ml`, entorno de `uv`), un proceso (0.7.0: el modelo de vectores de la biblioteca, ~600 MB, vive una vez; se descarga la primera vez a `shared/models`, ~240 MB) y los ajustes de predicciones en procesos hijos (2, o 1 en el perfil pequeño) | 8095 |
 | `mariadb` | MariaDB LTS del repositorio oficial: 11.4 en Ubuntu 24.04 y 11.8 en 26.04 (el repositorio no publica 11.4 para 26.04) | 3306 |
 | `clickhouse-server` | ClickHouse 25.8 (repositorio oficial, fijado a 25.8.*) | 8123 HTTP, 9000 nativo |
@@ -494,6 +495,13 @@ conservan en el bloque principal. Lo que trae la plantilla:
   cada actualización se vuelve a revisar el DNS: si ya no pasa por Cloudflare, queda apagado solo (nadie queda fuera
   de su panel). Los dominios de los clientes (seguimiento, enlaces, marca blanca) no pasan por ese bloque y siguen
   llegando directo.
+- **Tope por IP en 80/443 (0.67.0, nftables):** `growth-system` escribe `/etc/growth/edge.nft` (plantilla
+  `config/nftables/growth-edge.nft`, revisada con `nft -c`) y la carga `growth-edge.service`: una tabla propia
+  (`inet growth_edge`, no toca ufw) que, para lo que **no** llega desde Cloudflare, corta más de 100 conexiones nuevas
+  por segundo (ráfaga 400) o más de 1.024 abiertas a la vez por IPv4, y 50/s o 256 por red /64 de IPv6. Altos a
+  propósito por el CGNAT de los operadores móviles. Se apaga con `GROWTH_EDGE_LIMITS=0` en `updater.conf` (o
+  `install.sh --skip-firewall`) y `growth-system apply --update`. Para ver a quién frenó:
+  `sudo nft list set inet growth_edge rate4`.
 
 **Memoria y perfil de procesos.** `growth-system` mide la RAM y elige el perfil. La RAM es, en este orden: la fijada a
 mano (`GROWTH_MEMORY_MB` en `/etc/growth/updater.conf`; el instalador la guarda si se la pasaron), o la de
