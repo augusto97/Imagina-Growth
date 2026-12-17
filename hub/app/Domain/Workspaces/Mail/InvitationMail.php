@@ -14,6 +14,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
+use Illuminate\Support\Str;
 
 /** Va por la cola: si el SMTP falla, la invitación igual queda creada y el correo se reintenta. */
 final class InvitationMail extends Mailable implements ShouldBeEncrypted, ShouldQueue
@@ -29,16 +30,32 @@ final class InvitationMail extends Mailable implements ShouldBeEncrypted, Should
 
     public function envelope(): Envelope
     {
+        // 0.67.0 (A16): el asunto lleva lo que escribió quien invita; sin enlaces ni direcciones y corto, para que no se
+        // pueda usar como un correo de engaño desde el dominio de la plataforma.
         return new Envelope(subject: __(':name te invitó a :workspace en Imagina Growth', [
-            'name' => $this->inviter->name,
-            'workspace' => $this->workspace->name,
+            'name' => self::plain($this->inviter->name, 40),
+            'workspace' => self::plain($this->workspace->name, 60),
         ]));
     }
 
     public function content(): Content
     {
         return new Content(markdown: 'mail.invitation', with: [
-            'url' => IssuedInvitation::urlFor($this->token),
+            'url' => IssuedInvitation::mailUrlFor($this->token),
+            'workspaceName' => self::plain($this->workspace->name, 80),
+            'inviterName' => self::plain($this->inviter->name, 60),
         ]);
+    }
+
+    /**
+     * Un nombre para el asunto y el cuerpo: sin enlaces (tampoco los de Markdown), dominios ni correos, en una línea y con
+     * un largo máximo.
+     */
+    public static function plain(string $value, int $max): string
+    {
+        $value = (string) preg_replace('~(?:[a-z][a-z0-9+.-]*://|www\.)\S+|\S+@\S+|\b[\w-]+(?:\.[\w-]+)*\.(?:com|co|net|org|io|app|me|info|xyz|site|online|link|ly|mx|ve|ar|pe|cl|ec|es|us|ai)\b\S*~iu', '', $value);
+        $value = trim((string) preg_replace(['/[\[\]()<>*_`#|]/u', '/\s+/u'], ['', ' '], $value));
+
+        return $value === '' ? '—' : Str::limit($value, $max, '…');
     }
 }

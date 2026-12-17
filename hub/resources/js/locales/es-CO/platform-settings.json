@@ -599,6 +599,14 @@
                     "label": "Verificación en dos pasos obligatoria",
                     "help": "Para dueños, administradores y agencias. Esta pantalla la pide siempre."
                 },
+                "self_service_accounts": {
+                    "label": "Negocios gratis que una persona crea sola",
+                    "help": "Cuántas cuentas sin plan puede abrir una persona con «Crear negocio». Las que tienen plan y las de una agencia no cuentan. 0: sin tope."
+                },
+                "invitations_per_day": {
+                    "label": "Invitaciones por día en cada negocio",
+                    "help": "Tope de invitaciones que un negocio envía en 24 horas, para que nadie use la plataforma para mandar correos en masa."
+                },
                 "default_plan": {
                     "label": "Plan de una cuenta nueva",
                     "help": "El que rige mientras no le asignes otro. Diagnóstico es el gratuito."

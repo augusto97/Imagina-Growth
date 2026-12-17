@@ -160,6 +160,9 @@ final class PlatformSettingsRegistry
             // ── Registro y seguridad ──
             new SettingDefinition('security.open_registration', 'bool', ['igr.registration_open'], 'IGR_OPEN_REGISTRATION'),
             new SettingDefinition('security.require_2fa', 'bool', ['igr.require_two_factor'], 'IGR_REQUIRE_2FA'),
+            // 0.67.0 (auditoría de seguridad A7/D4 y A16): topes de cuentas propias por persona y de invitaciones por día.
+            new SettingDefinition('security.self_service_accounts', 'number', ['igr.self_service_accounts'], 'IGR_SELF_SERVICE_ACCOUNTS', min: 0, max: 100),
+            new SettingDefinition('security.invitations_per_day', 'number', ['igr.invitations_per_day'], 'IGR_INVITATIONS_PER_DAY', min: 1, max: 1000),
             // Las opciones salen de la tabla de planes (PlatformSettingsPresenter); `none` (todo permitido) no se ofrece.
             new SettingDefinition('security.default_plan', 'enum', ['igr-plans.default_plan'], 'IGR_DEFAULT_PLAN', ['max:64', self::activePlan()]),
             new SettingDefinition('security.health_token', 'secret', ['igr.health.token'], 'IGR_HEALTH_TOKEN', ['min:16', 'max:255', 'regex:/^\S+$/'], generate: 'token'),

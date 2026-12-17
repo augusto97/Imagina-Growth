@@ -3,6 +3,7 @@
 namespace App\Actions\Fortify;
 
 use App\Domain\Workspaces\Models\User;
+use App\Rules\VisibleEmail;
 use App\Support\Registration;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Validator;
@@ -15,9 +16,12 @@ class CreateNewUser implements CreatesNewUsers
     use PasswordValidationRules;
 
     /**
-     * Validate and create a newly registered user.
+     * Validate and create a newly registered user. Con el registro cerrado (0.67.0, A1 y A6), lo primero es el token de la
+     * invitación (`invitation_token`) para ese mismo correo, con un solo error para todo: la respuesta no dice si el correo
+     * ya tiene cuenta ni si tiene una invitación. Con la prueba del buzón del correo (`invitation_proof`), la cuenta nace con
+     * el correo verificado.
      *
-     * @param  array<string, string>  $input
+     * @param  array<string, mixed>  $input
      *
      * @throws ValidationException
      */
@@ -28,6 +32,14 @@ class CreateNewUser implements CreatesNewUsers
         if (isset($input['email']) && is_string($input['email'])) {
             $input['email'] = mb_strtolower(trim($input['email']));
         }
+        $email = is_string($input['email'] ?? null) ? $input['email'] : '';
+        $token = $input['invitation_token'] ?? null;
+        if (! Registration::allows($email, $token)) {
+            throw ValidationException::withMessages([
+                'invitation_token' => __('El registro es solo por invitación. Abre el enlace de tu invitación para crear tu cuenta, o pide a quien administra Imagina Growth que te invite.'),
+            ]);
+        }
+
         Validator::make($input, [
             'name' => ['required', 'string', 'max:255'],
             'email' => [
@@ -35,21 +47,23 @@ class CreateNewUser implements CreatesNewUsers
                 'string',
                 'email',
                 'max:255',
+                new VisibleEmail,
                 Rule::unique(User::class),
             ],
-            'password' => $this->passwordRules(),
+            'password' => $this->passwordRules([$email, is_string($input['name'] ?? null) ? $input['name'] : null]),
+            'invitation_token' => ['nullable', 'string', 'max:64'],
+            'invitation_proof' => ['nullable', 'string', 'max:64'],
         ])->validate();
 
-        if (! Registration::allows($input['email'])) {
-            throw ValidationException::withMessages([
-                'email' => __('El registro es solo por invitación. Pide a quien administra Imagina Growth que te invite.'),
-            ]);
-        }
-
-        return User::create([
+        $user = new User;
+        $user->forceFill([
             'name' => $input['name'],
-            'email' => mb_strtolower(trim($input['email'])),
-            'password' => Hash::make($input['password']),
-        ]);
+            'email' => $email,
+            'password' => Hash::make((string) $input['password']),
+            // El enlace del correo de la invitación prueba que la persona tiene ese buzón.
+            'email_verified_at' => Registration::provesMailbox($email, $token, $input['invitation_proof'] ?? null) ? now() : null,
+        ])->save();
+
+        return $user;
     }
 }

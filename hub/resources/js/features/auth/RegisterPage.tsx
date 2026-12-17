@@ -14,6 +14,7 @@ import { api, ensureCsrf } from '@/lib/api';
 import { applyServerErrors, safeNext } from '@/lib/forms';
 import { registrationOpen } from '@/lib/runtime';
 import { AuthLayout } from './AuthLayout';
+import { invitationFrom } from './invitation';
 import { PASSWORD_MIN } from './password';
 
 export function RegisterPage() {
@@ -22,6 +23,7 @@ export function RegisterPage() {
     const qc = useQueryClient();
     const [params] = useSearchParams();
     const next = safeNext(params.get('next'), '/onboarding');
+    const invitation = invitationFrom(params, next);
     const [formError, setFormError] = useState<string | null>(null);
 
     const schema = z
@@ -43,7 +45,7 @@ export function RegisterPage() {
         setFormError(null);
         try {
             await ensureCsrf(true);
-            await api.post('/auth/register', values);
+            await api.post('/auth/register', { ...values, invitation_token: invitation?.token, invitation_proof: invitation?.proof ?? undefined });
             await qc.invalidateQueries({ queryKey: keys.me });
             await navigate(next, { replace: true });
         } catch (error) {
@@ -54,7 +56,7 @@ export function RegisterPage() {
     return (
         <AuthLayout
             title={t('auth.registerTitle')}
-            description={registrationOpen() || next.startsWith('/invitacion') ? t('auth.registerDescription') : t('auth.inviteOnly')}
+            description={registrationOpen() || invitation !== null ? t('auth.registerDescription') : t('auth.inviteOnly')}
             footer={
                 <>
                     {t('auth.haveAccount')}{' '}

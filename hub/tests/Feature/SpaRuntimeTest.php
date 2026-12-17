@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Workspaces\Models\User;
 use App\Support\SpaRuntime;
 
 /*
@@ -16,13 +17,24 @@ it('inyecta en el HTML la conexión pública a Reverb y la versión, sin el secr
         'broadcasting.connections.reverb.secret' => 'secreto-que-no-sale',
         'broadcasting.connections.reverb.public' => ['host' => 'growth.ejemplo.com', 'port' => 443, 'scheme' => 'https'],
     ]);
-    $html = $this->get('/login')->assertOk()->getContent();
+    $html = $this->actingAs($this->userWith2fa())->get('/onboarding')->assertOk()->getContent();
 
     expect($html)->toContain('window.igrRuntime = ')
         ->and($html)->toContain('"key":"clave-publica"')
         ->and($html)->toContain('"host":"growth.ejemplo.com"')
         ->and($html)->toContain('"version":"0.4.0"')
         ->and($html)->not->toContain('secreto-que-no-sale');
+});
+
+it('sin sesión el HTML no dice la versión instalada ni si hay dueño (A18)', function () {
+    $this->withoutVite();
+    config(['app.version' => '0.4.0', 'igr.registration_open' => false]);
+    User::query()->delete();
+
+    $html = $this->get('/login')->assertOk()->getContent();
+    expect($html)->toContain('"version":null')
+        ->and($html)->not->toContain('0.4.0')
+        ->and($html)->toContain('"registration":false');
 });
 
 it('sin Reverb el navegador no intenta conectarse', function () {

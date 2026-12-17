@@ -16,6 +16,7 @@ use App\Http\Controllers\Spa\SiteController;
 use App\Http\Controllers\Spa\WorkspaceClosureController;
 use App\Http\Controllers\Spa\WorkspaceController;
 use App\Http\Middleware\ResolveWorkspace;
+use App\Providers\SecurityAuthServiceProvider;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -35,7 +36,8 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::get('me/sessions', [SessionController::class, 'index']);
     Route::delete('me/sessions/{session}', [SessionController::class, 'destroy'])->middleware('throttle:30,1');
     Route::post('me/sessions/close-others', [SessionController::class, 'closeOthers'])->middleware('throttle:10,1');
-    Route::post('workspaces', [WorkspaceController::class, 'store']);
+    // 0.67.0 (A7/D4): con tope por persona (además del de cuentas propias de CreateWorkspace).
+    Route::post('workspaces', [WorkspaceController::class, 'store'])->middleware('throttle:'.SecurityAuthServiceProvider::WORKSPACE_CREATE);
     // 0.34.0 (A14): la pantalla «Conectar un producto de Imagina» (docs/api-publica.md §8.1).
     Route::get('ecosystem/authorize', EcosystemConsentController::class)->middleware('throttle:60,1');
     // Conectar Claude con OAuth (0.34.0, A14): la solicitud pendiente y cancelarla; aprobar va con el negocio elegido.
@@ -55,9 +57,10 @@ Route::middleware('auth:sanctum')->group(function (): void {
         Route::get('members', [MemberController::class, 'index']);
         Route::patch('members/{member}', [MemberController::class, 'update']);
         Route::delete('members/{member}', [MemberController::class, 'destroy']);
-        Route::post('invitations', [MemberController::class, 'invite']);
-        Route::post('invitations/{invitation}/resend', [MemberController::class, 'resendInvitation'])->middleware('throttle:30,1');
-        Route::delete('invitations/{invitation}', [MemberController::class, 'revokeInvitation']);
+        // 0.67.0 (A16): invitar, reenviar y cancelar con un tope por persona y negocio (cada invitación es un correo).
+        Route::post('invitations', [MemberController::class, 'invite'])->middleware('throttle:'.SecurityAuthServiceProvider::INVITATIONS);
+        Route::post('invitations/{invitation}/resend', [MemberController::class, 'resendInvitation'])->middleware(['throttle:30,1', 'throttle:'.SecurityAuthServiceProvider::INVITATIONS]);
+        Route::delete('invitations/{invitation}', [MemberController::class, 'revokeInvitation'])->middleware('throttle:'.SecurityAuthServiceProvider::INVITATIONS);
 
         Route::get('sites', [SiteController::class, 'index']);
         Route::post('sites/connect-codes', [SiteController::class, 'connectCode']);

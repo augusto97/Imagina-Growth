@@ -2,9 +2,10 @@ import { useQueryClient } from '@tanstack/react-query';
 import { MailCheck, MailX } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { keys, useInvitation, useMe } from '@/api/queries';
 import { AuthLayout } from '@/features/auth/AuthLayout';
+import { invitationPath } from '@/features/auth/invitation';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -16,11 +17,13 @@ export function InvitationPage() {
     const navigate = useNavigate();
     const qc = useQueryClient();
     const { token = '' } = useParams();
+    const [params] = useSearchParams();
     const invitation = useInvitation(token);
     const { data: me } = useMe();
     const [error, setError] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
-    const self = `/invitacion/${token}`;
+    // La prueba del buzón (`v`, solo en el enlace del correo) sigue hasta el registro: la cuenta nace con el correo verificado.
+    const self = invitationPath(token, params.get('v'));
 
     if (invitation.isPending) {
         return (

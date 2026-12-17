@@ -1,7 +1,7 @@
 <x-mail::message>
-# {{ __('Te invitaron a :workspace', ['workspace' => $workspace->name]) }}
+# {{ __('Te invitaron a :workspace', ['workspace' => $workspaceName]) }}
 
-{{ __(':name te invitó a trabajar en :workspace con el rol «:role».', ['name' => $inviter->name, 'workspace' => $workspace->name, 'role' => __('roles.'.$role->value)]) }}
+{{ __(':name te invitó a trabajar en :workspace con el rol «:role».', ['name' => $inviterName, 'workspace' => $workspaceName, 'role' => __('roles.'.$role->value)]) }}
 
 <x-mail::button :url="$url">
 {{ __('Aceptar la invitación') }}
