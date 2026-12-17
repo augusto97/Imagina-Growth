@@ -170,4 +170,27 @@ final class AdminWordingTest extends WpTestCase {
 		$this->assertSame( 'Eventos personalizados', Wording::event( 'custom.cotizacion' ) );
 		$this->assertSame( 'Guías y estados de los envíos', Wording::event( 'shipment.updated' ) );
 	}
+
+	public function test_el_texto_de_un_error_no_llega_por_la_url(): void {
+		// Un enlace enviado al administrador con un texto propio no aparece como aviso del plugin (G17).
+		$_GET['igr_error'] = 'Tu conexión venció, escribe a soporte@falso.com';
+		ob_start();
+		AdminPage::render();
+		$html = (string) ob_get_clean();
+		$this->assertStringNotContainsString( 'soporte@falso.com', $html );
+		$this->assertStringNotContainsString( 'notice-error', $html );
+
+		// El error de verdad lo guarda el plugin para ese usuario y se ve una sola vez.
+		$args = ( new \ReflectionMethod( AdminPage::class, 'error_args' ) )->invoke( null, new \WP_Error( 'exchange', 'El código venció. Genera uno nuevo en el panel.' ) );
+		$this->assertSame( array( 'igr_error' => '1' ), $args );
+		$_GET['igr_error'] = '1';
+		ob_start();
+		AdminPage::render();
+		$html = (string) ob_get_clean();
+		$this->assertStringContainsString( 'El código venció. Genera uno nuevo en el panel.', $html );
+		ob_start();
+		AdminPage::render();
+		$this->assertStringNotContainsString( 'El código venció', (string) ob_get_clean() );
+		unset( $_GET['igr_error'] );
+	}
 }

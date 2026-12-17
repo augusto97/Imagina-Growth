@@ -77,7 +77,7 @@ final class AdminPage {
 		$nonce = isset( $_GET['igr_nonce'] ) ? sanitize_text_field( wp_unslash( (string) $_GET['igr_nonce'] ) ) : '';
 		// phpcs:enable WordPress.Security.NonceVerification.Recommended
 		$result = ConnectionManager::handle_return( $code, $nonce );
-		self::redirect( is_wp_error( $result ) ? array( 'igr_error' => rawurlencode( $result->get_error_message() ) ) : array( 'igr_notice' => 'connected' ) );
+		self::redirect( is_wp_error( $result ) ? self::error_args( $result ) : array( 'igr_notice' => 'connected' ) );
 	}
 
 	/**
@@ -96,7 +96,7 @@ final class AdminPage {
 		self::guard( 'igr_manual_code' );
 		$code   = isset( $_POST['igr_code'] ) ? sanitize_text_field( wp_unslash( (string) $_POST['igr_code'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- guard() verifica el nonce.
 		$result = ConnectionManager::exchange( $code );
-		self::redirect( is_wp_error( $result ) ? array( 'igr_error' => rawurlencode( $result->get_error_message() ) ) : array( 'igr_notice' => 'connected' ) );
+		self::redirect( is_wp_error( $result ) ? self::error_args( $result ) : array( 'igr_notice' => 'connected' ) );
 	}
 
 	/**
@@ -208,7 +208,8 @@ final class AdminPage {
 		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- Solo lectura de la pestaña y avisos.
 		$tab    = isset( $_GET['tab'] ) ? sanitize_key( wp_unslash( (string) $_GET['tab'] ) ) : 'status';
 		$notice = isset( $_GET['igr_notice'] ) ? sanitize_key( wp_unslash( (string) $_GET['igr_notice'] ) ) : '';
-		$error  = isset( $_GET['igr_error'] ) ? sanitize_text_field( rawurldecode( wp_unslash( (string) $_GET['igr_error'] ) ) ) : '';
+		// El texto del error nunca viaja en la URL (G17): `igr_error=1` solo dice que hay uno guardado para este usuario.
+		$error = isset( $_GET['igr_error'] ) ? self::take_error() : '';
 		// phpcs:enable WordPress.Security.NonceVerification.Recommended
 		$tabs = array(
 			'status'      => __( 'Estado', 'imagina-growth' ),
@@ -693,6 +694,37 @@ JS;
 			wp_die( esc_html__( 'No tienes permiso para hacer esto.', 'imagina-growth' ), 403 );
 		}
 		check_admin_referer( $action );
+	}
+
+	/**
+	 * Guarda el mensaje de un error para el usuario actual (5 minutos) y devuelve el argumento de la URL, sin el texto:
+	 * un enlace con `?igr_error=…` no puede poner un aviso falso en el panel (G17).
+	 *
+	 * @param \WP_Error $error Error.
+	 * @return array<string, string>
+	 */
+	private static function error_args( \WP_Error $error ): array {
+		set_transient( self::error_key(), mb_substr( $error->get_error_message(), 0, 500 ), 5 * MINUTE_IN_SECONDS );
+		return array( 'igr_error' => '1' );
+	}
+
+	/**
+	 * El error guardado para el usuario actual (se muestra una vez).
+	 */
+	private static function take_error(): string {
+		$message = get_transient( self::error_key() );
+		if ( ! is_string( $message ) || '' === $message ) {
+			return '';
+		}
+		delete_transient( self::error_key() );
+		return sanitize_text_field( $message );
+	}
+
+	/**
+	 * Clave del error guardado del usuario actual.
+	 */
+	private static function error_key(): string {
+		return 'igr_admin_error_' . get_current_user_id();
 	}
 
 	/**
