@@ -51,6 +51,7 @@ export function SuppressionsTab() {
             {
                 onSuccess: (r) => {
                     toast.success(t('channels.suppressions.imported', { rows: formatNumber(r.rows), added: formatNumber(r.added) }));
+                    if (r.truncated) toast.info(t('channels.suppressions.registryTitle'), t('channels.suppressions.importedPartial'));
                     setRegistry({ ...registry, file: null });
                 },
                 onError: (err) => toast.error(t('channels.suppressions.registryTitle'), isApiError(err) ? err.message : undefined),

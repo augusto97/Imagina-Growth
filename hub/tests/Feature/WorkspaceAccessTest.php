@@ -146,7 +146,8 @@ it('el panel no se deja incrustar en otro sitio (S12)', function () {
     $this->withoutVite(); // en la CI no hay public/build
     $this->get('/login')->assertOk()
         ->assertHeader('X-Frame-Options', 'SAMEORIGIN')
-        ->assertHeader('Content-Security-Policy', "object-src 'none'; base-uri 'self'; frame-ancestors 'self'");
+        // Desde 0.67.0 sigue un `script-src` con nonce (tests/Feature/Security/InjectCspTest.php).
+        ->assertHeaderContains('Content-Security-Policy', "object-src 'none'; base-uri 'self'; frame-ancestors 'self'; script-src 'self' ");
 });
 
 it('pide contraseñas de al menos 10 caracteres', function () {

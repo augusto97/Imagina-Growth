@@ -68,6 +68,7 @@ it('en consola escribe en el momento y, si ClickHouse no responde, deja los even
 });
 
 it('un clic en un enlace rastreado redirige aunque ClickHouse esté caído, y el clic se guarda después', function () {
+    $this->connectedSite($this->ws, 'tienda.co');
     $result = app(CurrentWorkspace::class)->run($this->ws, fn () => app(MessageDispatcher::class)->dispatch(new OutboundMessage(
         $this->ws->id, $this->contact->id, Channel::WhatsApp, MessageKind::Marketing, 'flow', templateId: 'tpl_wa',
     )));

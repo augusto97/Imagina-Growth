@@ -9,4 +9,5 @@ use Illuminate\Support\Facades\Route;
  * previa misma la arma `POST /api/w/{ws}/onsite/widgets/{id}/preview` (routes/api/onsite-preview.php).
  */
 
+Route::get('onsite-preview/'.WidgetBundles::BOOT, [WidgetBundleController::class, 'boot']);
 Route::get('onsite-preview/{file}', WidgetBundleController::class)->where('file', WidgetBundles::FILE);

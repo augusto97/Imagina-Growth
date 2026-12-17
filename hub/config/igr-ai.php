@@ -235,6 +235,10 @@ $config['knowledge'] = [
     'web_import_pages' => 30,      // páginas por «Importar de mi web»
     'web_timeout' => 10,
     'web_max_bytes' => 3 * 1024 * 1024,
+    // Un PDF de muchas páginas u objetos tarda minutos en leerse y ocupa el worker de la IA (0.67.0, seguridad E7): más
+    // páginas que esto, o más segundos leyendo, y la fuente falla con «demasiado grande» (pártela en varias).
+    'pdf_max_pages' => (int) env('IGR_KNOWLEDGE_PDF_MAX_PAGES', 300),
+    'pdf_max_seconds' => (int) env('IGR_KNOWLEDGE_PDF_MAX_SECONDS', 60),
     // Búsqueda por significado (0.7.0): vectores del servicio de ML local (hub/ml, /v1/embed), sin costo por consulta.
     // Se apaga en Plataforma → Ajustes → IA («Búsqueda por significado»); apagada o sin el servicio, busca por palabras.
     'semantic' => (bool) env('IGR_AI_SEMANTIC_SEARCH', true),

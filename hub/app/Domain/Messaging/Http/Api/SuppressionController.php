@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Messaging\Http\Api;
 
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\Messaging\Actions\ImportExcludedRegistry;
 use App\Domain\Messaging\Models\ExcludedRegistryImport;
 use App\Domain\Messaging\Models\Suppression;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
@@ -96,54 +97,21 @@ final class SuppressionController
 
     /**
      * POST /api/w/{ws}/suppressions/registry {country: CO|MX, file} — importa el
-     * RNE de la CRC o el REPEP de PROFECO (números a excluir de la publicidad).
+     * RNE de la CRC o el REPEP de PROFECO (números a excluir de la publicidad). Con topes de tamaño, de memoria y de
+     * números (0.67.0, seguridad E13): `ImportExcludedRegistry`.
      */
-    public function registry(Request $request): JsonResponse
+    public function registry(Request $request, ImportExcludedRegistry $import): JsonResponse
     {
         Gate::authorize('ws.manageWorkspace');
-        $data = $request->validate(['country' => ['required', Rule::in(['CO', 'MX'])], 'file' => ['required', 'file', 'max:51200']]);
+        $maxKb = max(1, (int) config('igr-messaging.suppression.registry_max_mb', 20)) * 1024;
+        $data = $request->validate(['country' => ['required', Rule::in(['CO', 'MX'])], 'file' => ['required', 'file', 'max:'.$maxKb]]);
         $path = (string) $request->file('file')?->getRealPath();
-        $reason = $data['country'] === 'CO' ? 'rne' : 'repep';
-        $ws = $this->current->id();
-        $rows = 0;
-        $added = 0;
-        $batch = [];
-        $handle = fopen($path, 'r');
-        if ($handle === false) {
+        $result = $import->handle($this->current->id(), $data['country'], $path, (string) $request->user()?->getAuthIdentifier());
+        if ($result === null) {
             throw ValidationException::withMessages(['file' => __('No se pudo leer el archivo.')]);
         }
-        while (($line = fgets($handle)) !== false) {
-            foreach (preg_split('/[;,\t]/', $line) ?: [] as $cell) {
-                $digits = preg_replace('/[^\d+]/', '', $cell) ?? '';
-                if (strlen(ltrim($digits, '+')) < 7) {
-                    continue;
-                }
-                $e164 = Phone::toE164($digits, $data['country']);
-                if ($e164 === null) {
-                    continue;
-                }
-                $rows++;
-                $bidx = BlindIndex::phone($ws, $e164);
-                foreach (['whatsapp', 'sms'] as $channel) {
-                    $batch[] = ['workspace_id' => $ws, 'channel' => $channel, 'value_bidx' => $bidx, 'reason' => $reason, 'created_at' => now()];
-                }
-                if (count($batch) >= 1000) {
-                    $added += Suppression::query()->insertOrIgnore($batch);
-                    $batch = [];
-                }
-            }
-        }
-        fclose($handle);
-        if ($batch !== []) {
-            $added += Suppression::query()->insertOrIgnore($batch);
-        }
-        $import = ExcludedRegistryImport::query()->create([
-            'workspace_id' => $ws, 'country' => $data['country'], 'file_hash' => (string) hash_file('sha256', $path),
-            'rows' => $rows, 'added' => $added, 'imported_by' => (string) $request->user()?->getAuthIdentifier(), 'imported_at' => now(),
-        ]);
-        $this->audit->handle('suppression.registry_imported', $import, ['country' => $data['country'], 'rows' => $rows, 'added' => $added], $ws);
 
-        return response()->json(['rows' => $rows, 'added' => $added]);
+        return response()->json(['rows' => $result['rows'], 'added' => $result['added']] + ($result['truncated'] ? ['truncated' => true] : []));
     }
 
     /** @return list<string> índices ciegos del valor (correo o teléfono) */

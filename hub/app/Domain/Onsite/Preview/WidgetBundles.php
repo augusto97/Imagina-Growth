@@ -17,6 +17,12 @@ final class WidgetBundles
 
     public const RUNTIME = 'igr-widgets.js';
 
+    /**
+     * El guion que prepara la vista previa antes del runtime (0.67.0, F24): es del hub, no del plugin, y antes iba en línea
+     * en resources/views/onsite/preview.blade.php. Un archivo aparte deja que el srcdoc, que hereda la CSP del panel, lo corra.
+     */
+    public const BOOT = 'igr-preview.js';
+
     private static ?string $version = null;
 
     public static function dir(): ?string
@@ -66,6 +72,24 @@ final class WidgetBundles
     public static function runtimeUrl(): string
     {
         return url('/onsite-preview/'.self::RUNTIME).'?v='.self::version();
+    }
+
+    public static function bootPath(): string
+    {
+        return resource_path('onsite-preview/'.self::BOOT);
+    }
+
+    /** URL absoluta del guion de la vista previa, con su versión: cambia cuando cambia el archivo. */
+    public static function bootUrl(): string
+    {
+        return url('/onsite-preview/'.self::BOOT).'?v='.self::bootVersion();
+    }
+
+    public static function bootVersion(): string
+    {
+        $hash = is_file(self::bootPath()) ? md5_file(self::bootPath()) : false;
+
+        return $hash !== false ? substr($hash, 0, 12) : '0';
     }
 
     /** Para las pruebas: otra carpeta o archivo cambia la versión. */

@@ -66,7 +66,6 @@ final class WidgetPreview
                 unset($entry['variants'][$i]['design']['appear']);
             }
         }
-        $nonce = Str::random(24);
         $brand = BrandKit::color($workspace);
 
         $data = [
@@ -100,8 +99,8 @@ final class WidgetPreview
             'brand' => $brand,
             'brandText' => $brand !== null ? BrandKit::textOn($brand) : null,
             'logo' => preg_match('#^https?://#i', BrandKit::logoUrl($workspace)) === 1 ? BrandKit::logoUrl($workspace) : null,
-            'nonce' => $nonce,
-            'csp' => $this->csp($nonce),
+            'csp' => $this->csp(),
+            'boot' => WidgetBundles::bootUrl(),
             'runtime' => WidgetBundles::runtimeUrl(),
             'data' => $data,
         ])->render();
@@ -299,13 +298,13 @@ final class WidgetPreview
     }
 
     /**
-     * Solo los paquetes del hub y el guion con su nonce; ninguna conexión, formulario ni base. Las imágenes https (las del
-     * catálogo) y las del hub (el logo).
+     * Solo los archivos del hub (el guion de la vista previa y los paquetes); ningún guion en línea (0.67.0, F24), conexión,
+     * formulario ni base. Las imágenes https (las del catálogo) y las del hub (el logo).
      */
-    private function csp(string $nonce): string
+    private function csp(): string
     {
         $hub = rtrim(url('/'), '/');
 
-        return "default-src 'none'; script-src 'nonce-{$nonce}' {$hub}; style-src 'unsafe-inline'; img-src https: data: {$hub}; font-src https: data:; connect-src 'none'; form-action 'none'; base-uri 'none'";
+        return "default-src 'none'; script-src {$hub}; style-src 'unsafe-inline'; img-src https: data: {$hub}; font-src https: data:; connect-src 'none'; form-action 'none'; base-uri 'none'";
     }
 }

@@ -38,6 +38,7 @@ use App\Domain\Templates\Support\WhatsAppApproval;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Support\BrandKit;
+use App\Support\Html\EmailHtmlSanitizer;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -573,6 +574,16 @@ final class TemplateController
         }
         if (array_key_exists('wa_template_id', $data)) {
             $data['wa_template_id'] = $this->waTemplateId($data['wa_template_id']);
+        }
+        // El correo se guarda limpio (0.67.0, seguridad E1): sin scripts, `on*`, `iframe` ni enlaces `javascript:`, y el
+        // proyecto del editor solo si no trae nada que corra en el lienzo.
+        foreach (['body_mjml', 'body_html'] as $field) {
+            if (array_key_exists($field, $data)) {
+                $data[$field] = EmailHtmlSanitizer::clean($data[$field]);
+            }
+        }
+        if (array_key_exists('editor_state', $data)) {
+            $data['editor_state'] = EmailHtmlSanitizer::editorState($data['editor_state']);
         }
         // Sintaxis de Liquid: se avisa al guardar, con el campo exacto.
         $errors = [];

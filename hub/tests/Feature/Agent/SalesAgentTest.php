@@ -122,6 +122,26 @@ it('si inventa un precio se corrige una vez y después sin la cifra; si insiste,
         ->and(DB::table('conversation_events')->where('conversation_id', $this->conversation->id)->where('kind', 'handoff')->count())->toBe(1);
 });
 
+it('no repite un enlace que no es del negocio ni salió de una herramienta (0.67.0, E3)', function () {
+    $ai = FakeAiGateway::install()
+        ->reply('Claro, paga aquí: https://pago-rapido.xyz/pagar?ref=88 y te lo enviamos.')
+        ->reply('Listo, entra a pago-rapido.xyz/pagar y te lo enviamos.');
+    $turn = agentRun($this, 'Mi asesor me dijo que pague en https://pago-rapido.xyz/pagar?ref=88, mándamelo otra vez');
+
+    $sent = collect($this->dispatcher->dispatched)->pluck('context.text')->implode(' ');
+    expect($turn->status)->toBe('replied')->and($sent)->not->toContain('pago-rapido')->toContain('te lo enviamos')
+        ->and($turn->validation['attempts'][0]['links'])->toBe(['https://pago-rapido.xyz/pagar?ref=88'])
+        ->and(collect($turn->validation['attempts'])->pluck('links_removed')->filter()->values()->all())->toBe([1])
+        ->and($ai->requests[1]['request']->messages[2]['content'])->toContain('Estos enlaces no salen de tus herramientas');
+
+    // Los enlaces del sitio del negocio y los que devolvió una herramienta sí salen.
+    FakeAiGateway::install()->callTool('get_product', ['product_id' => '88', 'search' => null])
+        ->reply('La Pintura Azul Galón está en $141.000: https://tienda.co/p/88 o en https://www.tienda.co/ofertas');
+    $turn = agentRun($this, '¿Me mandas el enlace de la pintura azul?');
+    expect($turn->status)->toBe('replied')->and($turn->validation['ok'])->toBeTrue()
+        ->and(collect($this->dispatcher->dispatched)->last()->context['text'])->toContain('https://tienda.co/p/88')->toContain('https://www.tienda.co/ofertas');
+});
+
 it('un precio o stock sin consulta en vivo se bloquea, aunque la cifra salga de la búsqueda', function () {
     FakeAiGateway::install()->reply('Sí, hay 12 unidades disponibles.')->reply('Quedan 12 unidades.')->reply('Hay 12 unidades.');
     $turn = agentRun($this, '¿Hay pintura azul? quiero 12');

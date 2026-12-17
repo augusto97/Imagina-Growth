@@ -382,7 +382,8 @@ export function useSuppressionMutations(ws: string) {
                 const form = new FormData();
                 form.append('country', country);
                 form.append('file', file);
-                return postMultipart<{ rows: number; added: number }>(`${wsPath(ws)}/suppressions/registry`, form);
+                // `truncated` (0.67.0): el archivo tenía más de lo que se lee de una vez; lo leído quedó importado.
+                return postMultipart<{ rows: number; added: number; truncated?: boolean }>(`${wsPath(ws)}/suppressions/registry`, form);
             },
             onSuccess: done,
         }),

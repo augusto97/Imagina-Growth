@@ -168,6 +168,20 @@ return [
             : in_array(env('APP_ENV', 'production'), ['local', 'testing'], true),
     ],
 
+    // Lo más que se baja de una URL de salida (0.67.0, seguridad E4): `SafeHttp` corta la descarga al pasar este tope
+    // aunque el servidor no diga el tamaño (Transfer-Encoding: chunked) o mienta en Content-Length. Cada uso puede pedir
+    // uno menor (la base de conocimiento, el tono de marca, las acciones propias, los archivos de la bandeja).
+    'outbound' => [
+        'max_response_mb' => (int) env('IGR_OUTBOUND_MAX_RESPONSE_MB', 20),
+    ],
+
+    // La Content-Security-Policy del panel (0.67.0, seguridad F24; App\Support\Html\PanelCsp): la SPA solo corre guiones
+    // del propio hub, los del HTML con el nonce de la petición y el SDK de Meta. Orígenes extra separados por comas, con
+    // https (por ejemplo `https://challenges.cloudflare.com` si se agrega un captcha); lo que no sea un origen https se ignora.
+    'csp' => [
+        'script_hosts' => array_values(array_filter(array_map('trim', explode(',', (string) env('IGR_CSP_SCRIPT_HOSTS', ''))))),
+    ],
+
     // Tasas de cambio diarias (F11, igr:fx:update): unidades de cada moneda por 1 USD para mostrar el costo estimado
     // de los mensajes en la moneda del espacio de trabajo. La fuente por defecto es el acceso libre de ExchangeRate-API
     // (https://www.exchangerate-api.com/docs/free): sin llave, se actualiza una vez al día, se puede guardar y pide

@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace App\Domain\Intelligence\Ai\Agent\Support;
 
+use App\Support\Net\UnsafeUrl;
+
 /**
  * **La** sustitución de `{{…}}` de las acciones propias (0.22.0, docs/diseno/acciones-revisor.md §3.1), sin Liquid:
  *
- * - En la URL, cada valor va con `rawurlencode` (nunca rompe la ruta ni la consulta).
+ * - En la URL, cada valor va con `rawurlencode` (nunca rompe la ruta ni la consulta). Un valor que es solo `.` o `..`
+ *   (0.67.0, seguridad E10) cambiaría la ruta (`/pedidos/{{id}}` → `/pedidos/..`): no se arma la URL (`UnsafeUrl`).
  * - En el cuerpo (JSON), cada valor va como valor JSON del tipo del campo: `{{cantidad}}` o `"{{cantidad}}"` → `3`,
  *   `{{guia}}` → `"ABC-123"`; dentro de un texto (`"Hola {{contacto.nombre}}"`) va escapado como parte del texto. Nunca
  *   se concatena sin escapar.
@@ -33,10 +36,35 @@ final class ActionTemplate
         return array_values(array_unique(array_map('strval', $m[1])));
     }
 
-    /** @param  array<string, mixed>  $vars */
+    /**
+     * @param  array<string, mixed>  $vars
+     *
+     * @throws UnsafeUrl si un valor es un segmento de punto (`.` o `..`)
+     */
     public static function url(string $url, array $vars): string
     {
+        if (self::dotSegment($url, $vars) !== null) {
+            throw new UnsafeUrl('invalid_url');
+        }
+
         return (string) preg_replace_callback(self::PATTERN, fn (array $m) => rawurlencode(self::scalar($vars[$m[1]] ?? '')), $url);
+    }
+
+    /**
+     * La variable de la URL cuyo valor es solo `.` o `..` (un segmento de punto que sube o se queda en la ruta), o null.
+     * `rawurlencode` no cambia los puntos y el servidor (o curl) resuelve esos segmentos.
+     *
+     * @param  array<string, mixed>  $vars
+     */
+    public static function dotSegment(string $url, array $vars): ?string
+    {
+        foreach (self::placeholders($url) as $name) {
+            if (in_array(trim(self::scalar($vars[$name] ?? '')), ['.', '..'], true)) {
+                return $name;
+            }
+        }
+
+        return null;
     }
 
     /**

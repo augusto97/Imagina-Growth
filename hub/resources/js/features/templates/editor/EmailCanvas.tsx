@@ -21,7 +21,7 @@ import { AiEmailDialog } from './AiEmailDialog';
 import { type AiEmail, aiCategory, aiEmailBody, aiSubjectLine, withBodyContent } from './aiEmail';
 import { iconSvg } from './blockIcons';
 import { BLOCK_CATEGORIES, type BlockContext, INK, blocksFor, textOn } from './blocks';
-import { EDITOR_TABS, EMAIL_DEVICES, type EditorTab, type EmailDevice, deviceCommand, deviceFromName, droppedRecently, tabOnSelect, withBodyWidth, withHead } from './canvasUi';
+import { EDITOR_TABS, EMAIL_DEVICES, type EditorTab, type EmailDevice, canvasStart, deviceCommand, deviceFromName, droppedRecently, tabOnSelect, withBodyWidth, withHead } from './canvasUi';
 import { CAROUSEL_BLOCK_ID, type CarouselChoice, carouselContent } from './carousel';
 import { CarouselSourceDialog } from './CarouselSourceDialog';
 import { VIDEO_BLOCK_ID, videoContent } from './video';
@@ -124,7 +124,6 @@ export interface EmailCanvasHandle {
 
 interface Props {
     mjml: string | null;
-    state: string | null;
     readOnly?: boolean;
     /** Qué bloques se ofrecen: sin tienda no hay carrito, cupón ni puntos; sin servicios, ni citas ni cotizaciones. */
     business?: { store: boolean; services: boolean };
@@ -283,7 +282,7 @@ function PickHint({ children }: { children: ReactNode }) {
     );
 }
 
-export const EmailCanvas = forwardRef<EmailCanvasHandle, Props>(function EmailCanvas({ mjml, state, readOnly = false, business, brand, category = 'marketing', onSubjectLines, onChange }, ref) {
+export const EmailCanvas = forwardRef<EmailCanvasHandle, Props>(function EmailCanvas({ mjml, readOnly = false, business, brand, category = 'marketing', onSubjectLines, onChange }, ref) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     // «Crear con IA» solo con permiso de usar la IA y la IA disponible para este negocio.
@@ -331,15 +330,6 @@ export const EmailCanvas = forwardRef<EmailCanvasHandle, Props>(function EmailCa
         if (!container.current) return;
         const translate: Translate = (key, opts) => (opts ? t(key, opts) : t(key));
         const brandColor = brand && /^#[0-9a-f]{6}$/i.test(brand) ? brand : INK;
-        // El editor abre desde el MJML (la fuente de verdad que se envía); el proyecto guardado solo si no hay MJML.
-        let projectData: object | undefined;
-        if ((!mjml || mjml.trim() === '') && state) {
-            try {
-                projectData = JSON.parse(state) as object;
-            } catch {
-                projectData = undefined;
-            }
-        }
         const editor = grapesjs.init({
             container: container.current,
             height: '100%',
@@ -386,9 +376,9 @@ export const EmailCanvas = forwardRef<EmailCanvasHandle, Props>(function EmailCa
                     }),
                 liquidPlugin(translate),
             ],
-            ...(projectData ? { projectData } : {}),
         });
-        if (!projectData) editor.setComponents(mjml && mjml.trim() !== '' ? mjml : BLANK_EMAIL_MJML);
+        // Siempre desde el MJML (la fuente de verdad que se envía), nunca desde el proyecto guardado (0.67.0, E1).
+        editor.setComponents(canvasStart(mjml, BLANK_EMAIL_MJML));
 
         // El contexto de los bloques sigue el estilo del correo (`retheme`): uno nuevo no desentona con el resto.
         let ctx: BlockContext = { brand: brandColor, onBrand: textOn(brandColor), origin: window.location.origin, t: translate };

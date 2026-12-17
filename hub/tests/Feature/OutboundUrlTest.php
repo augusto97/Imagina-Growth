@@ -99,7 +99,7 @@ it('conecta a la IP revisada (sin volver a resolver), sin redirecciones y solo p
     $dns = fakeDns(['rebind.ejemplo.com' => [['93.184.216.34'], ['127.0.0.1']], 'v6.ejemplo.com' => ['2606:4700::6810:84e5']]);
     $options = SafeHttp::options('https://rebind.ejemplo.com:8443/hook');
     expect($options['allow_redirects'])->toBeFalse()
-        ->and($options['curl'][CURLOPT_RESOLVE])->toBe(['rebind.ejemplo.com:8443:93.184.216.34'])
+        ->and($options['curl'][CURLOPT_RESOLVE])->toBe(['rebind.ejemplo.com:8443:93.184.216.34', 'rebind.ejemplo.com.:8443:93.184.216.34'])
         ->and($options['protocols'])->toBe(['http', 'https'])
         ->and($options['curl'])->not->toHaveKey(CURLOPT_PROTOCOLS)
         ->and($dns->calls['rebind.ejemplo.com'])->toBe(1);
@@ -109,8 +109,8 @@ it('conecta a la IP revisada (sin volver a resolver), sin redirecciones y solo p
     // Una segunda conexión vuelve a resolver y esta vez ya no pasa.
     expect(fn () => SafeHttp::options('https://rebind.ejemplo.com:8443/hook'))->toThrow(UnsafeUrl::class);
 
-    expect(SafeHttp::options('https://v6.ejemplo.com/hook')['curl'][CURLOPT_RESOLVE])->toBe(['v6.ejemplo.com:443:[2606:4700::6810:84e5]'])
-        ->and(SafeHttp::options('http://v6.ejemplo.com/x', httpsOnly: false)['curl'][CURLOPT_RESOLVE])->toBe(['v6.ejemplo.com:80:[2606:4700::6810:84e5]'])
+    expect(SafeHttp::options('https://v6.ejemplo.com/hook')['curl'][CURLOPT_RESOLVE])->toBe(['v6.ejemplo.com:443:[2606:4700::6810:84e5]', 'v6.ejemplo.com.:443:[2606:4700::6810:84e5]'])
+        ->and(SafeHttp::options('http://v6.ejemplo.com/x', httpsOnly: false)['curl'][CURLOPT_RESOLVE])->toBe(['v6.ejemplo.com:80:[2606:4700::6810:84e5]', 'v6.ejemplo.com.:80:[2606:4700::6810:84e5]'])
         // Una IP literal pública no necesita fijarse.
         ->and(SafeHttp::options('https://93.184.216.34/x')['curl'])->not->toHaveKey(CURLOPT_RESOLVE);
     expect(fn () => SafeHttp::options('http://v6.ejemplo.com/x'))->toThrow(UnsafeUrl::class);

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Intelligence\Ai\Agent\Support;
 
+use App\Domain\Intelligence\Ai\Support\LinkGuard;
 use App\Domain\Intelligence\Ai\Support\NumberValidator;
 
 /**
@@ -28,6 +29,11 @@ use App\Domain\Intelligence\Ai\Support\NumberValidator;
  *    los montos (0.42.0): «¿me lo dejas en 200?» no vuelve 200 un precio. Un monto es una cifra con el signo o la moneda,
  *    un porcentaje o una cifra suelta al final de la frase; para esos valen solo las herramientas, la ficha y lo que el
  *    negocio ya le dijo en el chat. Una cantidad («40 m²», «7 camisetas») sigue valiendo con lo que escribió.
+ * 4. Los enlaces tampoco se inventan (0.67.0, seguridad E3, `LinkGuard`): solo valen los de los dominios del negocio
+ *    (sus sitios, sus dominios propios y los de la plataforma) y los que están tal cual en lo que devolvieron las
+ *    herramientas, la ficha, las instrucciones o lo que el negocio ya le escribió. Lo que escribió la persona y lo que se
+ *    lee en sus comprobantes (`shared_media`) no respaldan un enlace: «mándame el link de pago https://pago-rapido.xyz»
+ *    no vuelve esa dirección un enlace del negocio.
  */
 final class ReplyGuard
 {
@@ -57,9 +63,10 @@ final class ReplyGuard
      * @param  array<string, string>  $policies  la ficha del negocio (`AgentSettings::profileTexts`)
      * @param  list<string>  $customerTexts
      * @param  list<string>  $said  lo que el negocio ya le escribió en el chat (la IA y el equipo; 0.24.1)
-     * @return array{ok: bool, unknown: list<string>, needs_lookup: bool, checked: int}
+     * @param  list<string>|null  $ownHosts  los dominios del negocio (`LinkGuard::ownHosts`); null no revisa los enlaces
+     * @return array{ok: bool, unknown: list<string>, needs_lookup: bool, checked: int, links: list<string>}
      */
-    public function check(string $reply, array $toolCalls, array $policies, array $customerTexts, array $said = []): array
+    public function check(string $reply, array $toolCalls, array $policies, array $customerTexts, array $said = [], ?array $ownHosts = null): array
     {
         $trusted = array_values(array_filter(array_map(fn (array $c) => $c['output'], $toolCalls)));
         $trusted[] = ['policies' => $policies];
@@ -84,7 +91,15 @@ final class ReplyGuard
         $claimsStock = preg_match(self::STOCK_WORDS, $reply) === 1;
         $needsLookup = ($claimsPrice || $claimsStock) && ! $lookedUp;
 
-        return ['ok' => $unknown === [] && ! $needsLookup, 'unknown' => $unknown, 'needs_lookup' => $needsLookup, 'checked' => count($validation->checked)];
+        // Los enlaces (0.67.0, E3): lo que se lee en los comprobantes del cliente no respalda un enlace.
+        $links = $ownHosts === null ? [] : LinkGuard::unknown($reply, [
+            ...array_values(array_filter(array_map(fn (array $c) => $c['output'], $toolCalls))),
+            array_diff_key($policies, ['shared_media' => true]),
+            $said,
+        ], $ownHosts);
+
+        return ['ok' => $unknown === [] && ! $needsLookup && $links === [], 'unknown' => $unknown, 'needs_lookup' => $needsLookup,
+            'checked' => count($validation->checked), 'links' => $links];
     }
 
     /** Los montos de las frases (o líneas) de la respuesta que hablan de dinero, uno por línea; vacío si ninguno. */

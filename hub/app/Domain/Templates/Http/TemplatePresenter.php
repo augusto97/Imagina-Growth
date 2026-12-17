@@ -12,6 +12,7 @@ use App\Domain\Templates\Support\LiquidText;
 use App\Domain\Templates\Support\SmsEstimate;
 use App\Domain\Templates\Support\WhatsAppApproval;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Html\EmailHtmlSanitizer;
 use App\Support\Ids\PrefixedId;
 use Illuminate\Support\Facades\DB;
 
@@ -122,14 +123,15 @@ final class TemplatePresenter
 
         return self::summary($t) + [
             'preheader' => $t->preheader,
-            'body_mjml' => $t->body_mjml,
-            'body_html' => $t->body_html,
+            // Limpio también lo guardado antes de la 0.67.0 (seguridad E1).
+            'body_mjml' => EmailHtmlSanitizer::clean($t->body_mjml),
+            'body_html' => EmailHtmlSanitizer::clean($t->body_html),
             'body_text' => $t->body_text,
             'sms_allow_multipart' => $t->sms_allow_multipart,
             // Lo que el editor necesita para contar el peor caso igual que el hub (largo del enlace rastreado, de la
             // baja y del nombre del negocio).
             'sms_limits' => $workspace instanceof Workspace ? SmsEstimate::limits($workspace) : null,
-            'editor_state' => $t->editor_state,
+            'editor_state' => EmailHtmlSanitizer::editorState($t->editor_state),
             'wa_template_id' => $t->wa_template_id,
             'variables' => $t->variables ?? (object) [],
             // Pie y botones del WhatsApp escrito en el editor (0.28.0); de la biblioteca si no se han tocado.

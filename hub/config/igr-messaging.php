@@ -15,6 +15,14 @@ return [
         'sns_topic_arn' => env('IGR_SES_SNS_TOPIC_ARN'),
         'rate_per_second' => (int) env('IGR_SES_RATE', 14),
     ],
+    // Registro de exclusión RNE (Colombia) y REPEP (México) en Ajustes → Supresión (0.67.0, seguridad E13): lo que pesa el
+    // archivo (lo que deja subir el servidor, infra/config/php), cuántos números se leen como mucho y por cuánto tiempo
+    // (por debajo del tiempo máximo de PHP; lo que no alcanza se importa en otro archivo).
+    'suppression' => [
+        'registry_max_mb' => (int) env('IGR_SUPPRESSION_REGISTRY_MAX_MB', 20),
+        'registry_max_rows' => (int) env('IGR_SUPPRESSION_REGISTRY_MAX_ROWS', 2000000),
+        'registry_max_seconds' => (int) env('IGR_SUPPRESSION_REGISTRY_MAX_SECONDS', 40),
+    ],
     'meta' => [
         'graph_url' => env('IGR_META_GRAPH_URL', 'https://graph.facebook.com'),
         'graph_version' => env('IGR_META_GRAPH_VERSION', 'v27.0'),          // https://developers.facebook.com/docs/graph-api/changelog
@@ -130,6 +138,14 @@ return [
     'warmup' => [50, 100, 250, 500, 1000, 2500, 5000, 10000, 20000, 40000],
     // Dominio de los enlaces rastreados, la baja y las preferencias (go.growth.imagina.cloud o el del cliente).
     'links_url' => env('IGR_LINKS_URL', env('IGR_APP_URL', env('APP_URL', 'http://localhost'))),
+    // Un enlace rastreado (`/c/…`) salta directo solo a un destino registrado (0.67.0, seguridad E12): los sitios
+    // conectados del negocio, sus dominios propios, la plataforma y estos servicios conocidos (y sus subdominios).
+    // A cualquier otro destino, primero una página que dice a qué sitio lleva. Separados por coma en la variable.
+    'links_trusted_hosts' => array_values(array_filter(array_map('trim', explode(',', (string) env('IGR_LINKS_TRUSTED_HOSTS',
+        'wa.me,whatsapp.com,instagram.com,facebook.com,fb.me,m.me,messenger.com,tiktok.com,youtube.com,youtu.be,x.com,linkedin.com,'
+        .'maps.google.com,maps.app.goo.gl,g.page,mercadolibre.com.co,mercadolibre.com.mx,mercadolibre.com.ve,mercadopago.com.co,'
+        .'mercadopago.com.mx,link.mercadopago.com.co,link.mercadopago.com.mx,checkout.wompi.co,checkout.bold.co,payco.link,'
+        .'checkout.payulatam.com,paypal.com,buy.stripe.com,calendly.com'))))),
     // Palabras de baja en WhatsApp y SMS (hub/CLAUDE.md §8), ya normalizadas (minúsculas, sin tildes ni signos).
     'unsubscribe_keywords' => [
         'baja', 'de baja', 'darme de baja', 'quiero darme de baja', 'dame de baja', 'denme de baja',

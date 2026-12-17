@@ -15,6 +15,10 @@ use ZipArchive;
  * Word (.docx) sin librerías: un DOCX es un zip con `word/document.xml`. Se leen los párrafos en orden (los de estilo
  * «Título 1…», «Heading 1…» o «Title» son títulos de sección) y las tablas fila por fila («celda | celda»).
  * El XML se carga sin red ni entidades externas y con tope de tamaño (un zip pequeño no puede inflarse sin fin).
+ *
+ * 0.67.0 (seguridad, E5): un `document.xml` de Word nunca trae DOCTYPE ni entidades declaradas; si los trae, no se lee
+ * (`unreadable`). Así unas entidades anidadas («billion laughs») no se expanden a gigas al leer el texto, y sin
+ * `LIBXML_PARSEHUGE` libxml conserva sus topes de profundidad, de largo de texto y de amplificación de entidades.
  */
 final class DocxExtractor
 {
@@ -40,13 +44,13 @@ final class DocxExtractor
         } finally {
             $zip->close();
         }
-        if (! is_string($xml) || $xml === '') {
+        if (! is_string($xml) || $xml === '' || self::declaresEntities($xml)) {
             throw new KnowledgeFailure('unreadable');
         }
 
         $dom = new DOMDocument;
         $previous = libxml_use_internal_errors(true);
-        $loaded = $dom->loadXML($xml, LIBXML_NONET | LIBXML_COMPACT | LIBXML_PARSEHUGE);
+        $loaded = $dom->loadXML($xml, LIBXML_NONET | LIBXML_COMPACT);
         libxml_clear_errors();
         libxml_use_internal_errors($previous);
         if (! $loaded) {
@@ -90,6 +94,16 @@ final class DocxExtractor
         }
 
         return new ExtractedText($title, $blocks);
+    }
+
+    /**
+     * ¿Trae un DOCTYPE o declara entidades? (también en UTF-16, que libxml acepta: se buscan sin los bytes nulos).
+     */
+    public static function declaresEntities(string $xml): bool
+    {
+        $head = str_replace("\0", '', $xml);
+
+        return stripos($head, '<!DOCTYPE') !== false || stripos($head, '<!ENTITY') !== false;
     }
 
     private static function paragraphText(DOMXPath $xp, DOMElement $p): string

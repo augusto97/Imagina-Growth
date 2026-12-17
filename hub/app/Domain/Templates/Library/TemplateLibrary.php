@@ -7,6 +7,7 @@ namespace App\Domain\Templates\Library;
 use App\Domain\Templates\Models\Template;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Domain\Workspaces\Support\BrandKit;
+use App\Support\Html\EmailHtmlSanitizer;
 use App\Support\Tenancy\CurrentWorkspace;
 use InvalidArgumentException;
 
@@ -157,8 +158,9 @@ final class TemplateLibrary
         if ($entry['channel'] === 'email') {
             $attributes['subject'] = $copy['subject'] ?? '';
             $attributes['preheader'] = $copy['preheader'] ?? '';
-            $attributes['body_mjml'] = self::brand(self::fill((string) file_get_contents(__DIR__.'/email/'.$key.'.mjml'), $copy), $brandColor);
-            $attributes['body_html'] = self::brand(self::fill((string) file_get_contents(__DIR__.'/email/'.$key.'.html'), $copy), $brandColor);
+            // El texto y el color que se llenan pasan por el mismo limpiador que lo que se guarda (0.67.0, seguridad E1).
+            $attributes['body_mjml'] = EmailHtmlSanitizer::clean(self::brand(self::fill((string) file_get_contents(__DIR__.'/email/'.$key.'.mjml'), $copy), $brandColor));
+            $attributes['body_html'] = EmailHtmlSanitizer::clean(self::brand(self::fill((string) file_get_contents(__DIR__.'/email/'.$key.'.html'), $copy), $brandColor));
         } elseif ($entry['channel'] === 'whatsapp') {
             // Borrador hasta enlazarla con la aprobada en Meta: el texto es el propuesto y el mapeo llena sus parámetros.
             $attributes['body_text'] = $copy['text'] ?? '';

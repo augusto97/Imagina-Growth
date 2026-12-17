@@ -23,6 +23,8 @@ use Throwable;
  */
 final class BrandTone
 {
+    private const PAGE_MAX_BYTES = 1024 * 1024;
+
     public const TTL_DAYS = 7;
 
     private const ABOUT_PATHS = ['/nosotros/', '/quienes-somos/', '/sobre-nosotros/', '/about/', '/about-us/'];
@@ -104,7 +106,8 @@ final class BrandTone
     {
         try {
             // La URL sale del sitio del cliente: solo direcciones públicas, sin redirecciones (S5).
-            $response = SafeHttp::for($url, httpsOnly: false)->timeout(5)->connectTimeout(3)->withHeaders(['User-Agent' => 'ImaginaGrowth/1.0 (tono de marca)'])->get($url);
+            // Tope de 1 MB mientras baja (0.67.0, seguridad E4): de la página solo se leen 3.000 caracteres.
+            $response = SafeHttp::for($url, httpsOnly: false, maxBytes: self::PAGE_MAX_BYTES)->timeout(5)->connectTimeout(3)->withHeaders(['User-Agent' => 'ImaginaGrowth/1.0 (tono de marca)'])->get($url);
         } catch (Throwable) {
             return null;
         }

@@ -16,6 +16,7 @@ use App\Domain\Templates\Models\Template;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Html\EmailHtmlSanitizer;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -276,8 +277,9 @@ final class PortableImporter
             'category' => in_array($def['category'] ?? null, Template::CATEGORIES, true) ? $def['category'] : 'marketing',
             'subject' => $def['subject'] ?? null,
             'preheader' => $def['preheader'] ?? null,
-            'body_mjml' => $def['body_mjml'] ?? null,
-            'body_html' => $def['body_html'] ?? null,
+            // Un paquete viene de otro espacio de trabajo: el correo entra limpio (0.67.0, seguridad E1).
+            'body_mjml' => is_string($def['body_mjml'] ?? null) ? EmailHtmlSanitizer::clean($def['body_mjml']) : null,
+            'body_html' => is_string($def['body_html'] ?? null) ? EmailHtmlSanitizer::clean($def['body_html']) : null,
             'body_text' => $def['body_text'] ?? null,
         ];
         if ($reuse) {
@@ -294,7 +296,7 @@ final class PortableImporter
 
         return Template::query()->create($fields + [
             'workspace_id' => $this->current->id(),
-            'editor_state' => $def['editor_state'] ?? null,
+            'editor_state' => is_string($def['editor_state'] ?? null) ? EmailHtmlSanitizer::editorState($def['editor_state']) : null,
             'variables' => is_array($def['variables'] ?? null) ? $def['variables'] : null,
             'library_key' => $def['library_key'] ?? null,
             'wa_template_id' => null, // la aprobada en Meta es de la cuenta de origen
