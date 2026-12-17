@@ -194,6 +194,37 @@ return [
             'backoff_cap' => env('REDIS_BACKOFF_CAP', 1000),
         ],
 
+        // Sesiones en su propia instancia de Redis (redis-server@sessions, allkeys-lru y con tope: llena, borra las
+        // sesiones más viejas en vez de rechazar escrituras). Antes iban al Redis de colas (noeviction) y una lluvia de
+        // visitas anónimas lo llenaba y detenía colas e ingesta (0.67.0, auditoría F1/B3). Sin REDIS_SESSION_* usa la
+        // instancia de caché (desarrollo con un solo Redis).
+        'sessions' => [
+            'url' => env('REDIS_SESSION_URL'),
+            'host' => env('REDIS_SESSION_HOST', env('REDIS_CACHE_HOST', env('REDIS_HOST', '127.0.0.1'))),
+            'username' => env('REDIS_SESSION_USERNAME', env('REDIS_CACHE_USERNAME', env('REDIS_USERNAME'))),
+            'password' => env('REDIS_SESSION_PASSWORD', env('REDIS_CACHE_PASSWORD', env('REDIS_PASSWORD'))),
+            'port' => env('REDIS_SESSION_PORT', env('REDIS_CACHE_PORT', env('REDIS_PORT', '6379'))),
+            'database' => env('REDIS_SESSION_DB', '3'),
+            'max_retries' => env('REDIS_MAX_RETRIES', 3),
+            'backoff_algorithm' => env('REDIS_BACKOFF_ALGORITHM', 'decorrelated_jitter'),
+            'backoff_base' => env('REDIS_BACKOFF_BASE', 100),
+            'backoff_cap' => env('REDIS_BACKOFF_CAP', 1000),
+        ],
+
+        // Contadores de los límites de tasa (RateLimiter, `cache.limiter`): en el Redis de colas, que nunca desaloja, en
+        // una base aparte. En la caché (allkeys-lru) un atacante los borraba llenándola de claves (0.67.0, B13). Todos
+        // llevan vencimiento; si el Redis de colas se llena, el almacén `limiter` sigue en la caché (config/cache.php).
+        'limiter' => [
+            'url' => env('REDIS_URL'),
+            'host' => env('REDIS_HOST', '127.0.0.1'),
+            'username' => env('REDIS_USERNAME'),
+            'password' => env('REDIS_PASSWORD'),
+            'port' => env('REDIS_PORT', '6379'),
+            'database' => env('REDIS_LIMITER_DB', '4'),
+            'read_timeout' => 2,
+            'max_retries' => 1,
+        ],
+
     ],
 
 ];

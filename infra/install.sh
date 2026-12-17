@@ -388,7 +388,8 @@ fi
 [[ $DOMAIN =~ ^[A-Za-z0-9.-]+$ ]] || die "Dominio inválido: $DOMAIN"
 NEW_ENV=0
 if [ ! -f "$ENV_FILE" ]; then
-    install -m 0600 -o growth -g growth /dev/null "$ENV_FILE"
+    # De root y solo de lectura para la app (0.67.0, F5): root usa sus contraseñas y la app nunca lo escribe.
+    install -m 0640 -o root -g growth /dev/null "$ENV_FILE"
     printf '# Configuración de Imagina Growth. La creó infra/install.sh; no se versiona. docs/despliegue.md §2.\n' >"$ENV_FILE"
     NEW_ENV=1
 fi
@@ -468,6 +469,12 @@ env_add REDIS_PORT 6379
 env_has REDIS_PASSWORD || env_add REDIS_PASSWORD "$(rand_hex 24)"
 env_add REDIS_CACHE_HOST 127.0.0.1
 env_add REDIS_CACHE_PORT 6380
+# Sesiones en su propia instancia (6381) y límites de tasa en el Redis de colas, que no desaloja (0.67.0, F1/B13).
+env_add REDIS_SESSION_HOST 127.0.0.1
+env_add REDIS_SESSION_PORT 6381
+env_add REDIS_SESSION_DB 0
+env_add REDIS_LIMITER_DB 4
+env_add CACHE_LIMITER_STORE limiter
 env_add MAIL_MAILER log
 env_add MAIL_FROM_ADDRESS "hola@$DOMAIN"
 env_add MAIL_FROM_NAME "Imagina Growth"
@@ -481,8 +488,8 @@ fi
 env_add IGR_ANTHROPIC_API_KEY ""
 env_add GROWTH_UPDATE_REPO "$REPO"
 env_add GROWTH_UPDATE_API "$API"
-chown growth:growth "$ENV_FILE"
-chmod 0600 "$ENV_FILE"
+chown root:growth "$ENV_FILE"
+chmod 0640 "$ENV_FILE"
 if [ "$NEW_ENV" = 1 ]; then
     info "Creado con secretos nuevos."
 elif [ ${#ENV_ADDED[@]} -gt 0 ]; then
@@ -537,7 +544,7 @@ fi
 log "Configuración del sistema (memoria, Redis, MariaDB, ClickHouse)"
 # bin/growth-system es el único lugar donde vive esta configuración: el botón de actualizar del panel la aplica
 # en cada versión, así que nunca hace falta volver a correr el instalador para recibirla (docs/despliegue.md §7).
-install -d -m 0750 -o redis -g redis /var/lib/redis-queue /var/lib/redis-cache
+install -d -m 0750 -o redis -g redis /var/lib/redis-queue /var/lib/redis-cache /var/lib/redis-sessions
 # Una RAM fijada a mano (GROWTH_MEMORY_MB) queda en updater.conf: así cada actualización usa la misma.
 if [ -n "${GROWTH_MEMORY_MB:-}" ] && ! grep -qx "GROWTH_MEMORY_MB=$GROWTH_MEMORY_MB" "$ETC_DIR/updater.conf" 2>/dev/null; then
     sed -i '/^GROWTH_MEMORY_MB=/d' "$ETC_DIR/updater.conf" 2>/dev/null || true
@@ -556,6 +563,8 @@ log "MariaDB"
 systemctl enable --now mariadb >/dev/null 2>&1
 wait_for MariaDB mariadb-admin ping
 DB_PASS=$(env_get DB_PASSWORD)
+# Entra a un SQL de root: solo letras y números (los que genera el instalador son hex; 0.67.0, F5).
+[[ $DB_PASS =~ ^[A-Za-z0-9]{16,128}$ ]] || die "DB_PASSWORD del .env no es válida (solo letras y números, de 16 a 128)."
 mariadb <<SQL
 CREATE DATABASE IF NOT EXISTS igr CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 CREATE USER IF NOT EXISTS 'igr'@'localhost' IDENTIFIED BY '$DB_PASS';
@@ -586,15 +595,16 @@ info "Base igr y usuario igr listos."
 
 # ── 9. Redis: colas y caché ─────────────────────────────────────────────
 
-log "Redis (colas en 6379 y caché en 6380)"
+log "Redis (colas en 6379, caché en 6380 y sesiones en 6381)"
 REDIS_PASS=$(env_get REDIS_PASSWORD)
-for inst in queue cache; do
+[[ $REDIS_PASS =~ ^[A-Za-z0-9]{16,128}$ ]] || die "REDIS_PASSWORD del .env no es válida (solo letras y números, de 16 a 128)."
+for inst in queue cache sessions; do
     systemctl enable --now "redis-server@$inst" >/dev/null 2>&1
 done
-for port in 6379 6380; do
+for port in 6379 6380 6381; do
     wait_for "Redis $port" env REDISCLI_AUTH="$REDIS_PASS" redis-cli -p "$port" ping
 done
-info "Colas: $(REDISCLI_AUTH=$REDIS_PASS redis-cli -p 6379 config get maxmemory-policy | tail -1) + AOF (maxmemory $(REDISCLI_AUTH=$REDIS_PASS redis-cli -p 6379 config get maxmemory | tail -1)) · caché: $(REDISCLI_AUTH=$REDIS_PASS redis-cli -p 6380 config get maxmemory-policy | tail -1)"
+info "Colas: $(REDISCLI_AUTH=$REDIS_PASS redis-cli -p 6379 config get maxmemory-policy | tail -1) + AOF (maxmemory $(REDISCLI_AUTH=$REDIS_PASS redis-cli -p 6379 config get maxmemory | tail -1)) · caché: $(REDISCLI_AUTH=$REDIS_PASS redis-cli -p 6380 config get maxmemory-policy | tail -1) · sesiones: $(REDISCLI_AUTH=$REDIS_PASS redis-cli -p 6381 config get maxmemory-policy | tail -1)"
 
 # ── 10. Servicios de systemd ─────────────────────────────────────────────
 
@@ -668,7 +678,9 @@ elif [ -L "$GROWTH_ROOT/current" ]; then
     chown growth:growth "$CACHE_DIR"
     (cd "$GROWTH_ROOT/current/hub" && runuser -u growth -- env HOME=/tmp /usr/local/bin/growth-php artisan config:cache --no-interaction >/dev/null) \
         || warn "No se pudo rearmar la caché de configuración; corre el instalador otra vez."
-    find "$CACHE_DIR" -mindepth 1 ! -type f -exec rm -rf -- {} +
+    # Solo archivos comunes con un único enlace: un enlace duro que dejó «growth» hacia un archivo de root no se
+    # vuelve legible con el chmod de abajo (0.67.0, F22).
+    find "$CACHE_DIR" -mindepth 1 \( ! -type f -o -links +1 \) -exec rm -rf -- {} +
     chown -R -h root:root "$CACHE_DIR"
     chmod -R u+rwX,go+rX,go-w "$CACHE_DIR"
     if [ "$PROFILE_CHANGED" = 1 ] || [ "$URLS_CHANGED" = 1 ]; then
@@ -715,5 +727,5 @@ if [ ${#MISSING_DNS[@]} -gt 0 ]; then
     warn "Estos nombres no tienen registro DNS: ${MISSING_DNS[*]}. Crea un registro A hacia la IP de este servidor para cada uno."
 fi
 info "Panel, ingesta y enlaces: https://$DOMAIN"
-info "Configuración: $ENV_FILE (solo el usuario growth) · actualizador: $ETC_DIR/updater.conf"
+info "Configuración: $ENV_FILE (de root; la app solo la lee) · actualizador: $ETC_DIR/updater.conf"
 info "Copias a la Storage Box: se configuran en el panel, Plataforma → Copias de seguridad (infra/backup/README.md)."

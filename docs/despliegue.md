@@ -20,8 +20,9 @@ Todo escucha en `127.0.0.1` salvo Caddy. El firewall (ufw) solo abre SSH, `80/tc
 | `growth-ml` | uvicorn (`hub/ml`, entorno de `uv`), un proceso (0.7.0: el modelo de vectores de la biblioteca, ~600 MB, vive una vez; se descarga la primera vez a `shared/models`, ~240 MB) y los ajustes de predicciones en procesos hijos (2, o 1 en el perfil pequeño) | 8095 |
 | `mariadb` | MariaDB LTS del repositorio oficial: 11.4 en Ubuntu 24.04 y 11.8 en 26.04 (el repositorio no publica 11.4 para 26.04) | 3306 |
 | `clickhouse-server` | ClickHouse 25.8 (repositorio oficial, fijado a 25.8.*) | 8123 HTTP, 9000 nativo |
-| `redis-server@queue` | Redis del repositorio oficial, fijado por sistema: `7.4.*` en Ubuntu 24.04 (si no, instala Redis 8) y `8.*` en 26.04 (no hay Redis 7 para 26.04); la app usa lo mismo en ambas: colas, streams de ingesta, candados. `noeviction` + AOF (`everysec`), sin instantáneas RDB y con `maxmemory` del 20% de la RAM (mínimo 192 MB): lleno, rechaza escrituras y el plugin reintenta, en vez de que el kernel mate procesos; `growth:monitor` avisa al 85%. El worker de ingesta recorta del stream lo ya confirmado. La plantilla `redis-server@.service` es nuestra: el paquete oficial no la trae | 6379 |
+| `redis-server@queue` | Redis del repositorio oficial, fijado por sistema: `7.4.*` en Ubuntu 24.04 (si no, instala Redis 8) y `8.*` en 26.04 (no hay Redis 7 para 26.04); la app usa lo mismo en ambas: colas, streams de ingesta, candados y los contadores de los límites de tasa (base 4, todos con vencimiento; desde la 0.67.0, para que un atacante no los borre llenando la caché). `noeviction` + AOF (`everysec`), sin instantáneas RDB y con `maxmemory` del 20% de la RAM (mínimo 192 MB): lleno, rechaza escrituras y el plugin reintenta, en vez de que el kernel mate procesos; `growth:monitor` avisa al 85%. El worker de ingesta recorta del stream lo ya confirmado. La plantilla `redis-server@.service` es nuestra: el paquete oficial no la trae | 6379 |
 | `redis-server@cache` | La misma versión de Redis: caché. `allkeys-lru`, sin persistencia | 6380 |
+| `redis-server@sessions` | La misma versión de Redis: sesiones del panel y de los visitantes (desde la 0.67.0; antes iban al de colas y una lluvia de visitas anónimas lo llenaba). `allkeys-lru` + AOF, `maxmemory` del 5 % de la RAM (mínimo 64 MB): lleno, borra las sesiones más viejas en vez de rechazar escrituras. `growth-system` la crea y la arranca al actualizar. Las tres instancias usan un usuario de Redis sin `FLUSHALL`, `SHUTDOWN`, `REPLICAOF`, `MODULE`, `DEBUG`, `MONITOR` ni `ACL` | 6381 |
 | `caddy` | Caddy (repositorio oficial), TLS automático y bajo demanda | 80, 443 |
 
 Todos los servicios `growth-*` tienen `PartOf=growth.target` y `WantedBy=growth.target`; `growth.target` está en
@@ -47,7 +48,9 @@ Todos los servicios `growth-*` tienen `PartOf=growth.target` y `WantedBy=growth.
   current -> releases/<versión>       root     symlink a la versión activa
   shared/                             root:growth 0755  growth escribe solo en sus subcarpetas (desde la 0.42.0; antes era de growth): no
                                                puede cambiar `.env` ni `state/` por un symlink que root siga
-    .env                              0600     arranque y secretos de la instalación (nunca en el repo); lo demás, Plataforma → Ajustes (§9)
+    .env                              root:growth 0640  arranque y secretos de la instalación (nunca en el repo); lo demás, Plataforma → Ajustes (§9).
+                                               Desde la 0.67.0 es de root y la app solo lo lee (antes era de growth: quien tomara la app
+                                               podía poner en `REDIS_PASSWORD` algo que root ejecutara)
     storage/                          Laravel storage: app/, framework/{cache,sessions,views}, logs/
     state/                            root:growth 1775 (sticky): pedidos del panel y estado que escribe root
       update-request.json             growth 0600  pedido de actualización (§5)
@@ -169,7 +172,7 @@ install.sh                  el instalador
 ## 4. Salud y versión
 
 - `GET /health/ready` (sin dominio, cualquier host): `200 {"status":"ok","version":"X.Y.Z","checks":{...}}` si
-  MariaDB, ClickHouse y los dos Redis (`redis_queue` y `redis_cache`) responden; `503` si no. La versión sale del archivo `VERSION` de la raíz de la
+  MariaDB, ClickHouse y los Redis (`redis_queue`, `redis_cache` y, con sesiones en Redis, `redis_sessions`) responden; `503` si no. La versión sale del archivo `VERSION` de la raíz de la
   versión (`base_path('../VERSION')`; en desarrollo, el `VERSION` del repositorio).
 - `GET /health` (ya existe) sigue siendo la salud de la ingesta con el atraso de los streams.
 - **Detalle solo para la máquina o con token** (S16): lo que llega por Caddy (siempre con `X-Forwarded-For`) o desde
@@ -215,7 +218,7 @@ install.sh                  el instalador
    5. `config:cache`, `route:cache`, `view:cache` y `event:cache` con la versión nueva;
    6. **copia de MariaDB** (`mariadb-dump --single-transaction`, comprimida) en `/var/lib/growth-backups/pre-update`
       (solo de root). El actualizador entra a MariaDB como root por el socket, igual que la copia nocturna: nunca con
-      el usuario y la clave del `.env`, que escribe la app; del `.env` solo toma `DB_DATABASE`, y solo si tiene letras,
+      el usuario y la clave del `.env`, que la app pudo escribir hasta la 0.66.0; del `.env` solo toma `DB_DATABASE`, y solo si tiene letras,
       números y `_`;
    7. **migraciones** de MariaDB (`migrate --force`) y de ClickHouse (`igr:clickhouse:migrate`), con el código
       nuevo, antes del cambio; tienen que ser compatibles con la versión anterior. Antes espera a que MariaDB
@@ -399,7 +402,7 @@ falta la carpeta del Storage Box y la frase de cifrado (`infra/backup/RESTAURACI
 `curl -fsSL https://github.com/augusto97/Imagina-Growth/releases/latest/download/install.sh | sudo bash -s -- --domain growth.ejemplo.com`
 
 Instala los repositorios oficiales y los paquetes (§1), crea el usuario `growth`, la estructura (§2), el
-`.env` con secretos nuevos, las bases (MariaDB `igr` y usuario, ClickHouse `igr` y usuario), las dos
+`.env` con secretos nuevos (de root, 0640 con el grupo `growth`; las contraseñas solo con letras y números), las bases (MariaDB `igr` y usuario, ClickHouse `igr` y usuario), las tres
 instancias de Redis, la configuración de PHP, las unidades y el firewall; escribe `/etc/growth/*`, el
 Caddyfile (si no existe; después lo mantiene `growth-system`) y baja e instala la última versión con `growth-update --install`.
 **Idempotente:** correrlo otra vez no pisa el `.env`, ni las bases, ni el Caddyfile, ni los datos, y nunca reemplaza
@@ -472,6 +475,7 @@ la máquina anfitriona.
 | Hilos de PHP por proceso web (`bin/growth-web` lee `IGR_WORKERS_PROFILE`) | 2 | el doble de CPU |
 | Procesos del ML (`bin/growth-ml`) | 1 | 2 |
 | Redis de colas `maxmemory` | 20 % de la RAM (mínimo 192 MB) | 20 % |
+| Redis de sesiones `maxmemory` | 5 % de la RAM (mínimo 64 MB) | 5 % |
 
 En los dos perfiles ClickHouse va sin los logs de sistema que la app no usa (`trace_log`, `text_log`, `metric_log`,
 `asynchronous_metric_log`, `query_thread_log`, `processors_profile_log`, `opentelemetry_span_log`, `latency_log`,

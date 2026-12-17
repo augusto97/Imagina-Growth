@@ -1,7 +1,7 @@
 # Servicio de predicciones (hub/ml, uvicorn en 127.0.0.1:8095 con el entorno de uv de la versión).
 [Unit]
 Description=Imagina Growth · predicciones (ML)
-After=network-online.target mariadb.service clickhouse-server.service redis-server@queue.service redis-server@cache.service
+After=network-online.target mariadb.service clickhouse-server.service redis-server@queue.service redis-server@cache.service redis-server@sessions.service
 Wants=network-online.target
 PartOf=growth.target
 StartLimitIntervalSec=300

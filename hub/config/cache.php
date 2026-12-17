@@ -84,6 +84,19 @@ return [
             'lock_connection' => env('REDIS_CACHE_LOCK_CONNECTION', 'default'),
         ],
 
+        // Límites de tasa (0.67.0, B13): los contadores en el Redis de colas (sin desalojo, conexión `limiter`) para que
+        // nadie los borre llenando la caché; si ese Redis no responde o está lleno, siguen en la caché.
+        'limiter_redis' => [
+            'driver' => 'redis',
+            'connection' => 'limiter',
+            'lock_connection' => 'limiter',
+        ],
+
+        'limiter' => [
+            'driver' => 'failover',
+            'stores' => ['limiter_redis', 'redis'],
+        ],
+
         'dynamodb' => [
             'driver' => 'dynamodb',
             'key' => env('AWS_ACCESS_KEY_ID'),
@@ -119,6 +132,13 @@ return [
     */
 
     'prefix' => env('CACHE_PREFIX', Str::slug((string) env('APP_NAME', 'laravel')).'-cache-'),
+
+    /*
+    | Almacén de los contadores del RateLimiter (0.67.0, B13). En producción `limiter` (infra/release/env.json); sin la
+    | variable, el almacén por defecto (desarrollo y pruebas).
+    */
+
+    'limiter' => env('CACHE_LIMITER_STORE'),
 
     /*
     |--------------------------------------------------------------------------

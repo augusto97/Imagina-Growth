@@ -19,7 +19,7 @@ world() {
         "$W/etc/growth" "$W/etc/clickhouse-server/users.d" "$W/opt/growth/shared/state" "$W/proc/101" "$W/proc/102" "$W/proc/103"
     for p in 101 102 103; do echo 0 >"$W/proc/$p/oom_score_adj"; done
     printf 'GROWTH_UPDATE_REPO=acme/growth\nGROWTH_HEALTH_TIMEOUT=120\n' >"$W/etc/growth/updater.conf"
-    printf 'APP_KEY=base64:x\nREDIS_PASSWORD=secreto-redis\nCLICKHOUSE_PASSWORD=clave-ch\nIGR_WORKERS_PROFILE=standard\n' >"$W/opt/growth/shared/.env"
+    printf 'APP_KEY=base64:x\nREDIS_PASSWORD=secretoRedis0123456789\nCLICKHOUSE_PASSWORD=clave-ch\nIGR_WORKERS_PROFILE=standard\n' >"$W/opt/growth/shared/.env"
     # systemctl falso: anota todo; is-active según $W/fake/active; MainPID según $W/fake/pid-<unidad>.
     cat >"$W/fake/systemctl" <<'EOF'
 #!/usr/bin/env bash
@@ -31,7 +31,9 @@ case "${args[0]}" in
         if grep -qx "${args[1]}" "$FAKE/masked" 2>/dev/null; then echo masked
         elif grep -qx "${args[1]}" "$FAKE/enabled" 2>/dev/null; then echo enabled
         else echo disabled; fi ;;
-    enable) for u in "${args[@]:1}"; do [[ $u == --* ]] || echo "$u" >>"$FAKE/enabled"; done ;;
+    enable)
+        for u in "${args[@]:1}"; do [[ $u == --* ]] || echo "$u" >>"$FAKE/enabled"; done
+        if [[ " ${args[*]} " == *" --now "* ]]; then for u in "${args[@]:1}"; do [[ $u == --* ]] || echo "$u" >>"$FAKE/active"; done; fi ;;
     mask) echo "${args[1]}" >>"$FAKE/masked" ;;
     unmask) sed -i "\#^${args[1]}\$#d" "$FAKE/masked" ;;
     show) u=${args[-1]}; cat "$FAKE/pid-$u" 2>/dev/null || echo 0 ;;
@@ -51,6 +53,7 @@ EOF
     export FAKE="$W/fake" GROWTH_ROOT="$W/opt/growth" GROWTH_ETC="$W/etc/growth" SYSTEMD_UNIT_DIR="$W/etc/systemd/system"
     export GROWTH_MARIADB_CONF_DIR="$W/etc/mysql/mariadb.conf.d" GROWTH_CH_CONF_DIR="$W/etc/clickhouse-server/config.d"
     export GROWTH_REDIS_CONF_DIR="$W/etc/redis" GROWTH_SYSTEM_STATE="$W/var/lib/growth-system" GROWTH_PROC="$W/proc"
+    export GROWTH_REDIS_DATA_ROOT="$W/var/lib" GROWTH_REDIS_USER=$(id -un)
     export SYSTEMCTL="$W/fake/systemctl" MARIADB="$W/fake/mariadb" REDIS_CLI="$W/fake/redis-cli" RUNUSER="$W/fake/runuser"
     # ClickHouse «responde» salvo que exista $FAKE/ch-down.
     printf '#!/usr/bin/env bash\n[[ ! -e "$FAKE/ch-down" ]]\n' >"$W/fake/ch-ping"
@@ -91,7 +94,20 @@ has "$FAKE/calls.log" "systemctl restart clickhouse-server.service" "reinicia Cl
 has "$GROWTH_REDIS_CONF_DIR/redis-queue.conf" "maxmemory 327mb" "Redis de colas con tope"
 hasnt "$GROWTH_REDIS_CONF_DIR/redis-queue.conf" "__REDIS_PASSWORD__" "contraseña reemplazada"
 has "$FAKE/calls.log" "redis-cli auth=si -p 6379 CONFIG SET maxmemory 327mb" "tope en caliente, con la contraseña por entorno"
-hasnt "$FAKE/calls.log" "secreto-redis" "la contraseña nunca en la línea de comandos"
+hasnt "$FAKE/calls.log" "secretoRedis0123456789" "la contraseña nunca en la línea de comandos"
+# Sesiones en su propia instancia (0.67.0, F1/B3): configuración, carpeta y arranque en un servidor que ya existía.
+has "$GROWTH_REDIS_CONF_DIR/redis-sessions.conf" "maxmemory 81mb" "Redis de sesiones con tope (5 %)"
+has "$GROWTH_REDIS_CONF_DIR/redis-sessions.conf" "maxmemory-policy allkeys-lru" "sesiones: borra las viejas en vez de rechazar"
+has "$GROWTH_REDIS_CONF_DIR/redis-sessions.conf" "port 6381" "puerto de sesiones"
+[[ -d $GROWTH_REDIS_DATA_ROOT/redis-sessions ]] && ok || bad "carpeta de datos de sesiones"
+has "$FAKE/calls.log" "systemctl enable --now redis-server@sessions.service" "arranca la instancia de sesiones"
+hasnt "$FAKE/calls.log" "enable --now redis-server@queue.service" "no toca las que ya corren"
+# Sin los comandos que borran todo o conectan Redis a otro servidor (F18), también en caliente.
+for inst in queue cache sessions; do
+    has "$GROWTH_REDIS_CONF_DIR/redis-$inst.conf" "user default on >secretoRedis0123456789 ~* &* +@all -flushall -shutdown" "ACL de $inst"
+    hasnt "$GROWTH_REDIS_CONF_DIR/redis-$inst.conf" "requirepass" "sin requirepass en $inst"
+done
+has "$FAKE/calls.log" "redis-cli auth=si -p 6379 ACL SETUSER default on ~* &* +@all -flushall" "ACL en caliente"
 has "$SYSTEMD_UNIT_DIR/mariadb.service.d/growth-oom.conf" "OOMScoreAdjust=-300" "prioridad de MariaDB"
 eq "$(cat "$W/proc/101/oom_score_adj")" "-300" "prioridad de MariaDB en caliente"
 eq "$(cat "$W/proc/102/oom_score_adj")" "200" "prioridad de ClickHouse en caliente"

@@ -155,6 +155,12 @@ shared_lockdown() {
     for d in models venvs; do
         [[ -e $sh/$d || -L $sh/$d ]] || install -d -m 0750 -o "$GROWTH_USER" -g "$GROWTH_USER" "$sh/$d" 2>/dev/null || true
     done
+    # El .env es de root y la app solo lo lee (0.67.0, F5): root ejecuta lo que dice (contraseñas de Redis y MariaDB) y
+    # la app nunca lo escribe (los ajustes del panel van a la base). Un symlink no se sigue.
+    if [[ -f $sh/.env && ! -L $sh/.env ]]; then
+        chown -h root:"$GROWTH_USER" "$sh/.env" 2>/dev/null || true
+        chmod 0640 "$sh/.env" 2>/dev/null || true
+    fi
     # Un state/ que la app cambió por un symlink se borra (rm quita el enlace, no lo que apunta) y se crea de nuevo.
     [[ -L $sh/state ]] && rm -f -- "$sh/state"
     [[ -d $sh/state ]] || install -d -m 1775 -o root -g "$GROWTH_USER" "$sh/state" 2>/dev/null || true
@@ -209,8 +215,8 @@ if [[ -f $ENV_FILE && ! -L $ENV_FILE ]]; then
             else
                 printf 'IGR_WORKERS_PROFILE=%s\n' "$PROFILE" >>"$ENV_FILE"
             fi
-            chown -h "$GROWTH_USER:$GROWTH_USER" "$ENV_FILE" 2>/dev/null || true
-            chmod 0600 "$ENV_FILE"
+            chown -h "root:$GROWTH_USER" "$ENV_FILE" 2>/dev/null || true
+            chmod 0640 "$ENV_FILE"
         fi
         ENV_CHANGED=1
         note "perfil de procesos: $PROFILE"
@@ -353,34 +359,61 @@ EOF
     oom_live clickhouse-server.service 200
 fi
 
-# ── Redis: colas (sin desalojo, con tope) y caché ──────────────────────────────────
+# ── Redis: colas (sin desalojo, con tope), caché y sesiones ─────────────────────────
 
+# Tres instancias (0.67.0, F1/B3): colas, streams, candados y límites de tasa (6379, noeviction); caché (6380) y
+# sesiones (6381, allkeys-lru): una lluvia de visitas anónimas solo puede llenar la de sesiones, que borra las más
+# viejas en vez de rechazar escrituras. La de sesiones se crea y arranca aquí en los servidores que ya existían.
 REDIS_RESTART=()
+REDIS_START=()
+REDIS_LIVE_ACL='on ~* &* +@all -flushall -shutdown -debug -module -replicaof -slaveof -migrate -failover -sync -psync -monitor -bgsave -save -bgrewriteaof -acl'
 if [[ -f $ROOT/systemd/redis-server@.service ]] && put "$UNIT_DIR/redis-server@.service" 0644 root:root <"$ROOT/systemd/redis-server@.service"; then
     UNITS_CHANGED=1
     note "Redis: unidad"
 fi
 REDIS_PASS=$(env_get REDIS_PASSWORD)
+# La contraseña entra a un sed y a la configuración de Redis como root: solo letras y números (los que genera el
+# instalador son hex). Con otra cosa (la app escribió el .env, F5), Redis no se reconfigura.
+if [[ -n $REDIS_PASS && ! $REDIS_PASS =~ ^[A-Za-z0-9]{16,128}$ ]]; then
+    warn "REDIS_PASSWORD del .env tiene caracteres no permitidos (solo letras y números): Redis no se reconfigura."
+    REDIS_PASS=""
+fi
 CACHE_MB=$((MEM_MB / 10)); ((CACHE_MB < 64)) && CACHE_MB=64
 QUEUE_MB=$((MEM_MB / 5)); ((QUEUE_MB < 192)) && QUEUE_MB=192
+SESSIONS_MB=$((MEM_MB / 20)); ((SESSIONS_MB < 64)) && SESSIONS_MB=64
+REDIS_DATA=${GROWTH_REDIS_DATA_ROOT:-/var/lib}
+REDIS_USER=${GROWTH_REDIS_USER:-redis}
 if [[ -n $REDIS_PASS && -d $ROOT/config/redis ]]; then
-    for inst in queue cache; do
+    for inst in queue cache sessions; do
         [[ -f $ROOT/config/redis/redis-$inst.conf ]] || continue
+        case $inst in
+            queue) port=6379 mem=$QUEUE_MB ;;
+            cache) port=6380 mem=$CACHE_MB ;;
+            sessions) port=6381 mem=$SESSIONS_MB ;;
+        esac
+        # La carpeta de datos (la plantilla de la unidad solo deja escribir en /var/lib/redis-<instancia>).
+        if [[ $CMD != status && ! -d $REDIS_DATA/redis-$inst ]]; then
+            install -d -m 0750 -o "$REDIS_USER" -g "$REDIS_GROUP" "$REDIS_DATA/redis-$inst" 2>/dev/null \
+                || warn "Redis $inst: no se pudo crear $REDIS_DATA/redis-$inst."
+        fi
         # La contraseña va en el archivo (0640 "root:$REDIS_GROUP"), nunca en la línea de comandos.
         if sed -e "s/__REDIS_PASSWORD__/$REDIS_PASS/" -e "s/__MAXMEMORY__/${CACHE_MB}mb/" -e "s/__QUEUE_MAXMEMORY__/${QUEUE_MB}mb/" \
+            -e "s/__SESSIONS_MAXMEMORY__/${SESSIONS_MB}mb/" \
             "$ROOT/config/redis/redis-$inst.conf" | put "$REDIS_CONF_DIR/redis-$inst.conf" 0640 "root:$REDIS_GROUP"; then
             note "Redis ($inst): configuración"
             if [[ $MODE == --install ]]; then
                 REDIS_RESTART+=("redis-server@$inst.service")
             elif [[ $CMD != status ]] && active "redis-server@$inst.service"; then
-                # En caliente lo que cambia con el perfil; lo demás, en el próximo arranque de Redis.
-                port=6379
-                [[ $inst == cache ]] && port=6380
-                mem=$QUEUE_MB
-                [[ $inst == cache ]] && mem=$CACHE_MB
+                # En caliente lo que cambia con el perfil y los permisos; lo demás, en el próximo arranque de Redis.
                 REDISCLI_AUTH=$REDIS_PASS "$REDIS_CLI" -p "$port" CONFIG SET maxmemory "${mem}mb" >/dev/null 2>&1 || warn "Redis $inst: no se pudo aplicar maxmemory en caliente."
                 REDISCLI_AUTH=$REDIS_PASS "$REDIS_CLI" -p "$port" CONFIG SET save "" >/dev/null 2>&1 || true
+                # shellcheck disable=SC2086  # las reglas van como argumentos separados
+                REDISCLI_AUTH=$REDIS_PASS "$REDIS_CLI" -p "$port" ACL SETUSER default $REDIS_LIVE_ACL >/dev/null 2>&1 || true
             fi
+        fi
+        # Una instancia nueva (la de sesiones en un servidor de antes de la 0.67.0) se habilita y arranca.
+        if [[ $CMD != status && $MODE != --install ]] && ! active "redis-server@$inst.service"; then
+            REDIS_START+=("redis-server@$inst.service")
         fi
         oom_live "redis-server@$inst.service" -400
     done
@@ -426,6 +459,9 @@ if [[ $CMD != status ]]; then
     fi
     for u in "${REDIS_RESTART[@]}"; do
         active "$u" && { sctl restart "$u" || warn "No se pudo reiniciar $u."; }
+    done
+    for u in "${REDIS_START[@]}"; do
+        if sctl enable --now "$u" >/dev/null 2>&1; then note "Redis: $u en marcha"; else warn "No se pudo arrancar $u."; fi
     done
     # Workers de ingesta del perfil estándar: arrancan si la app ya corre.
     if ((INGEST_CHANGED)) && [[ $PROFILE == standard ]] && active growth.target; then
@@ -570,7 +606,8 @@ rebuild_config_cache() {
     chown "$GROWTH_USER:$GROWTH_USER" "$cache"
     (cd "$hub" && "$RUNUSER" -u "$GROWTH_USER" -- env HOME=/tmp "$PHP" artisan config:cache --no-interaction >/dev/null 2>&1) \
         || warn "No se pudo rearmar la caché de configuración."
-    find "$cache" -mindepth 1 ! -type f -exec rm -rf -- {} + 2>/dev/null || true
+    # Solo archivos comunes con un único enlace (un enlace duro de «growth» a un archivo de root, F22).
+    find "$cache" -mindepth 1 \( ! -type f -o -links +1 \) -exec rm -rf -- {} + 2>/dev/null || true
     chown -R -h root:root "$cache"
     chmod -R u+rwX,go+rX,go-w "$cache"
 }

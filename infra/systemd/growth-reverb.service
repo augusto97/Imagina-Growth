@@ -1,7 +1,7 @@
 # tiempo real (Reverb, 127.0.0.1:8085)
 [Unit]
 Description=Imagina Growth · tiempo real (Reverb, 127.0.0.1:8085)
-After=network-online.target mariadb.service clickhouse-server.service redis-server@queue.service redis-server@cache.service
+After=network-online.target mariadb.service clickhouse-server.service redis-server@queue.service redis-server@cache.service redis-server@sessions.service
 Wants=network-online.target
 PartOf=growth.target
 StartLimitIntervalSec=300
