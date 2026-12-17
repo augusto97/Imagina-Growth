@@ -35,6 +35,9 @@ import type { CommentNetwork } from './logic';
 /**
  * La IA en los comentarios (0.65.0): los ajustes de una página de Facebook o una cuenta de Instagram. Se abre desde el
  * panel de Comentarios y desde el menú de la cuenta en Conexiones; se monta al abrirse.
+ *
+ * Desde la 0.66.0 también la página de LinkedIn: sin «Escribir por privado» ni «Ocultar el spam», que LinkedIn no deja
+ * (`supports` de la respuesta).
  */
 export interface CommentAiAccount {
     id: string;
@@ -86,6 +89,8 @@ function AiForm({ account, data, onClose }: { account: CommentAiAccount; data: C
     const modeOptions = AI_MODES.map((m) => ({ value: m, label: t(`comments.ai.dialog.modes.${m}`) }));
     const hasStats = data.stats.public + data.stats.private + data.stats.hidden > 0;
     const show = (p: (typeof problems)[number]) => problems.includes(p) && (tried || p !== 'nothing');
+    const canPrivate = data.supports?.private !== false;
+    const canHide = data.supports?.hide !== false;
 
     const submit = (e: SyntheticEvent<HTMLFormElement>) => {
         e.preventDefault();
@@ -126,10 +131,12 @@ function AiForm({ account, data, onClose }: { account: CommentAiAccount; data: C
                     <SegmentedControl size="sm" label={t('comments.ai.dialog.publicTitle')} value={form.public} onChange={(v: AiMode) => set({ public: v })} options={modeOptions} />
                 </ModeRow>
 
-                <ModeRow icon={Lock} title={t('comments.ai.dialog.privateTitle')} help={t('comments.ai.dialog.privateHelp', { days: limits.reply_days })} mode={form.private}>
-                    <SegmentedControl size="sm" label={t('comments.ai.dialog.privateTitle')} value={form.private} onChange={(v: AiMode) => set({ private: v })} options={modeOptions} />
-                </ModeRow>
-                {form.private !== 'off' ? (
+                {canPrivate ? (
+                    <ModeRow icon={Lock} title={t('comments.ai.dialog.privateTitle')} help={t('comments.ai.dialog.privateHelp', { days: limits.reply_days })} mode={form.private}>
+                        <SegmentedControl size="sm" label={t('comments.ai.dialog.privateTitle')} value={form.private} onChange={(v: AiMode) => set({ private: v })} options={modeOptions} />
+                    </ModeRow>
+                ) : null}
+                {canPrivate && form.private !== 'off' ? (
                     <fieldset className="igr:space-y-3 igr:rounded-xl igr:bg-muted/50 igr:p-3.5">
                         <legend className="igr:sr-only">{t('comments.ai.dialog.scopeLabel')}</legend>
                         <p className="igr:text-[13px] igr:font-semibold" aria-hidden>
@@ -181,9 +188,17 @@ function AiForm({ account, data, onClose }: { account: CommentAiAccount; data: C
                     </fieldset>
                 ) : null}
 
-                <div className="igr:rounded-xl igr:border igr:p-3.5">
-                    <Switch size="sm" checked={form.hide_spam} onCheckedChange={(hide_spam) => set({ hide_spam })} label={t('comments.ai.dialog.spam')} description={t('comments.ai.dialog.spamHelp', { network })} />
-                </div>
+                {canHide ? (
+                    <div className="igr:rounded-xl igr:border igr:p-3.5">
+                        <Switch size="sm" checked={form.hide_spam} onCheckedChange={(hide_spam) => set({ hide_spam })} label={t('comments.ai.dialog.spam')} description={t('comments.ai.dialog.spamHelp', { network })} />
+                    </div>
+                ) : null}
+                {!canPrivate && !canHide ? (
+                    <p className="igr:flex igr:items-start igr:gap-2 igr:rounded-lg igr:bg-muted/60 igr:p-3 igr:text-caption igr:text-muted-foreground" data-testid="ai-public-only">
+                        <MessageCircle className="igr:mt-px igr:size-3.5 igr:shrink-0" aria-hidden />
+                        {t('comments.ai.dialog.publicOnly', { network })}
+                    </p>
+                ) : null}
 
                 <div className="igr:space-y-1.5">
                     <div className="igr:flex igr:items-baseline igr:justify-between igr:gap-2">
@@ -200,7 +215,7 @@ function AiForm({ account, data, onClose }: { account: CommentAiAccount; data: C
 
             {show('nothing') || (save.error && isApiError(save.error) && save.error.fieldErrors.public) ? (
                 <p className="igr:text-caption igr:text-destructive" role="alert">
-                    {show('nothing') ? t('comments.ai.dialog.problem.nothing') : isApiError(save.error) ? save.error.fieldErrors.public : null}
+                    {show('nothing') ? t(canPrivate ? 'comments.ai.dialog.problem.nothing' : 'comments.ai.dialog.problem.nothingPublic') : isApiError(save.error) ? save.error.fieldErrors.public : null}
                 </p>
             ) : null}
 

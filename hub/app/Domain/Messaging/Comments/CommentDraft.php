@@ -16,8 +16,9 @@ use App\Domain\Workspaces\Models\Workspace;
 
 /**
  * «Borrador con IA» en «Comentarios» (0.53.0, función `comment_reply`, económica): propone la respuesta a un comentario
- * de Instagram o Facebook, **en público** (corta, amable, sin datos del cliente; si pregunta precio o detalles, lo invita a
- * escribir por privado) o **por privado** (el primer mensaje del chat). Nada sale sin que una persona lo envíe.
+ * de Instagram, Facebook o LinkedIn (0.66.0, solo en público), **en público** (corta, amable, sin datos del cliente; si
+ * pregunta precio o detalles, lo invita a escribir por privado) o **por privado** (el primer mensaje del chat). Nada sale
+ * sin que una persona lo envíe.
  *
  * - La IA no inventa números (CLAUDE.md §3.6): toda cifra del borrador tiene que estar en el comentario o en el texto de
  *   la publicación, y solo puede llevar los enlaces de la publicación. Si no, se le pide una vez que lo arregle; si vuelve
@@ -89,10 +90,16 @@ final class CommentDraft
 
     public static function system(string $mode, string $network): string
     {
-        $where = $network === 'instagram' ? 'Instagram' : 'Facebook';
-        $task = $mode === 'private'
+        $where = match ($network) {
+            'instagram' => 'Instagram',
+            'linkedin' => 'LinkedIn',
+            default => 'Facebook',
+        };
+        $task = $network === 'linkedin'
+            ? 'Escribe la respuesta pública al comentario en LinkedIn: corta (1 o 2 frases), cordial y profesional. Si pregunta algo que la publicación no dice, invítalo a escribirnos por mensaje a la página. Si es un elogio, agradece. Si es una queja, discúlpate y ofrece resolverlo por mensaje.'
+            : ($mode === 'private'
             ? "Escribe el primer mensaje privado (por {$where} Direct o Messenger) a quien comentó: saluda, responde lo que preguntó si la publicación lo dice y ofrece ayudar por ahí. Hasta 3 frases."
-            : "Escribe la respuesta pública al comentario en {$where}: corta (1 o 2 frases), cálida y natural. Si pregunta precio, disponibilidad, envío o algo personal, agradece y dile que le escribiste por privado o que te escriba por mensaje. Si es un elogio, agradece. Si es una queja, discúlpate y ofrece resolverlo por privado.";
+            : "Escribe la respuesta pública al comentario en {$where}: corta (1 o 2 frases), cálida y natural. Si pregunta precio, disponibilidad, envío o algo personal, agradece y dile que le escribiste por privado o que te escriba por mensaje. Si es un elogio, agradece. Si es una queja, discúlpate y ofrece resolverlo por privado.");
 
         return 'Ayudas a un negocio de Latinoamérica a responder comentarios de sus publicaciones. '.$task.' '
             .'Reglas: escribe en el idioma del comentario, en español neutro si es español y con el trato que use la persona (tú o usted); '

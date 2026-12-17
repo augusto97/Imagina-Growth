@@ -3,11 +3,24 @@
  * `CommentActions::REPLY_MAX` (respuesta pública) y `CommentReplies::MESSAGE_MAX` (mensaje privado).
  */
 
-export type CommentNetwork = 'instagram' | 'facebook';
+export type CommentNetwork = 'instagram' | 'facebook' | 'linkedin';
 
 export type CommentStatusFilter = 'open' | 'review' | 'done' | 'hidden' | 'all';
 
-export const COMMENT_NETWORKS: readonly CommentNetwork[] = ['instagram', 'facebook'];
+export const COMMENT_NETWORKS: readonly CommentNetwork[] = ['instagram', 'facebook', 'linkedin'];
+
+/** Las redes de Meta: tienen mensaje privado a quien comentó, ocultar y respuestas automáticas por palabra clave. */
+export const META_NETWORKS: readonly CommentNetwork[] = ['instagram', 'facebook'];
+
+/** ¿La red deja escribirle por privado a quien comentó? LinkedIn no (`CommentApi::canReplyPrivately`). */
+export function canMessagePrivately(network: CommentNetwork): boolean {
+    return META_NETWORKS.includes(network);
+}
+
+/** Las redes del filtro: solo las que tienen una cuenta conectada (o la que ya se eligió). */
+export function visibleNetworks(accounts: readonly { network: CommentNetwork }[], current: CommentNetwork | null): CommentNetwork[] {
+    return COMMENT_NETWORKS.filter((n) => n === current || accounts.some((a) => a.network === n));
+}
 
 export const STATUS_FILTERS: readonly CommentStatusFilter[] = ['open', 'review', 'done', 'hidden', 'all'];
 
@@ -51,16 +64,21 @@ export function commentsQuery(filters: CommentFilters, before: string | null): s
     return q.toString();
 }
 
-/** El canal de la bandeja de cada red (el ícono): los comentarios de Facebook llegan por la página de Messenger. */
+/**
+ * El canal de la bandeja de cada red de Meta (el ícono y el diálogo de las respuestas automáticas): los comentarios de
+ * Facebook llegan por la página de Messenger. LinkedIn tiene su propio ícono (`NetworkIcon`).
+ */
 export function channelOf(network: CommentNetwork): 'instagram' | 'messenger' {
     return network === 'instagram' ? 'instagram' : 'messenger';
 }
 
-export type PrivateState = 'sent' | 'available' | 'expired';
+/** `none`: la red no deja escribir por privado (LinkedIn). */
+export type PrivateState = 'sent' | 'available' | 'expired' | 'none';
 
-/** Si ya se le escribió por privado, si todavía se puede (Meta deja uno solo y hasta N días) o si ya no. */
-export function privateState(comment: { private: unknown; can_private: boolean }): PrivateState {
+/** Si ya se le escribió por privado, si todavía se puede (Meta deja uno solo y hasta N días), si ya no o si la red no deja. */
+export function privateState(comment: { network?: CommentNetwork; private: unknown; can_private: boolean }): PrivateState {
     if (comment.private !== null) return 'sent';
+    if (comment.network !== undefined && !canMessagePrivately(comment.network)) return 'none';
     return comment.can_private ? 'available' : 'expired';
 }
 
@@ -82,6 +100,11 @@ export function textProblem(text: string, max: number): TextProblem {
 /** Las cuentas activas cuyos comentarios todavía no llegan (conectadas antes de la 0.53.0). */
 export function pendingAccounts<T extends { active: boolean; comments_since: string | null }>(accounts: T[]): T[] {
     return accounts.filter((a) => a.active && a.comments_since === null);
+}
+
+/** Las cuentas activas cuyos comentarios no se pudieron traer la última vez (LinkedIn, 0.66.0). */
+export function failingAccounts<T extends { active: boolean; error?: string | null }>(accounts: T[]): T[] {
+    return accounts.filter((a) => a.active && typeof a.error === 'string' && a.error !== '');
 }
 
 /** Los pendientes de todas las redes. */

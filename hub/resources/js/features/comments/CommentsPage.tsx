@@ -24,9 +24,8 @@ import { AiCards } from './AiCards';
 import { AutoReplies } from './AutoReplies';
 import { type CommentAccount, type SocialComment, useCommentAction, useCommentDraft, useComments, useSubscribeComments } from './api';
 import {
-    channelOf,
-    COMMENT_NETWORKS,
     type CommentFilters,
+    failingAccounts,
     initialOf,
     openTotal,
     parseAccount,
@@ -40,7 +39,9 @@ import {
     REPLY_MAX,
     statusFilters,
     textProblem,
+    visibleNetworks,
 } from './logic';
+import { NetworkIcon } from './NetworkIcon';
 
 /**
  * «Comentarios» (0.53.0, modulos.md M11): `comentarios?estado=&red=&cuenta=`. Los comentarios de las publicaciones de
@@ -52,6 +53,9 @@ import {
  *
  * Desde la 0.65.0: la IA en los comentarios (`AiCards` a la derecha), el filtro «Para revisar» (lo que la IA dejó para
  * aprobar o le pasó al equipo) y, en cada comentario, lo que propone con «Enviar», «Editar» y «Descartar».
+ *
+ * Desde la 0.66.0: la página de LinkedIn. LinkedIn no deja escribir por privado ni ocultar comentarios ajenos, así que sus
+ * tarjetas solo ofrecen responder en público y marcar listo; el filtro de redes muestra solo las conectadas.
  */
 export function CommentsPage() {
     const { t } = useTranslation();
@@ -84,20 +88,24 @@ export function CommentsPage() {
     const meta = first?.meta;
     const rows = list.data?.pages.flatMap((p) => p.data) ?? [];
     const accounts = meta?.accounts ?? [];
+    const networks = visibleNetworks(accounts, filters.network);
 
     const filtersBar =
-        accounts.length > 0 ? (
+        accounts.length > 0 && (networks.length > 1 || accounts.length > 1) ? (
             <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-3">
-                <ChipGroup label={t('comments.networkLabel')} scroll>
-                    <Chip pressed={filters.network === null} onClick={() => set({ network: null })}>
-                        {t('comments.allNetworks')}
-                    </Chip>
-                    {COMMENT_NETWORKS.map((n) => (
-                        <Chip key={n} pressed={filters.network === n} count={meta?.open[n] ?? undefined} onClick={() => set({ network: n })}>
-                            {t(`comments.networks.${n}`)}
+                {networks.length > 1 ? (
+                    <ChipGroup label={t('comments.networkLabel')} scroll>
+                        <Chip pressed={filters.network === null} onClick={() => set({ network: null })}>
+                            {t('comments.allNetworks')}
                         </Chip>
-                    ))}
-                </ChipGroup>
+                        {networks.map((n) => (
+                            <Chip key={n} pressed={filters.network === n} count={meta?.open[n] ?? undefined} onClick={() => set({ network: n })}>
+                                <NetworkIcon network={n} />
+                                {t(`comments.networks.${n}`)}
+                            </Chip>
+                        ))}
+                    </ChipGroup>
+                ) : null}
                 {accounts.length > 1 ? (
                     <Select aria-label={t('comments.accountLabel')} className="igr:h-8 igr:w-auto igr:min-w-48 igr:text-[13px]" value={filters.account ?? ''} onChange={(e) => set({ account: e.target.value || null })}>
                         <option value="">{t('comments.allAccounts')}</option>
@@ -148,6 +156,7 @@ export function CommentsPage() {
                 <div className="igr:grid igr:gap-6 igr:xl:grid-cols-[minmax(0,1fr)_360px] igr:xl:items-start">
                     <div className="igr:min-w-0 igr:space-y-4">
                         <SetupNotice accounts={accounts} />
+                        <SyncErrorNotice accounts={accounts} />
                         {filtersBar}
                         {meta && rows.length === 0 ? (
                             <EmptyState size="compact" icon={Check} title={t(`comments.empty.${filters.status}`)} description={t('comments.emptyHint')} />
@@ -201,9 +210,17 @@ function NoAccounts() {
                             </li>
                         ))}
                     </ul>
-                    <Button asChild>
-                        <Link to={`/w/${workspace.id}/conexiones?tarjeta=meta`}>{t('comments.connect')}</Link>
-                    </Button>
+                    <div className="igr:flex igr:flex-wrap igr:gap-2">
+                        <Button asChild>
+                            <Link to={`/w/${workspace.id}/conexiones?tarjeta=meta`}>{t('comments.connect')}</Link>
+                        </Button>
+                        <Button asChild variant="outline">
+                            <Link to={`/w/${workspace.id}/conexiones?tarjeta=linkedin`}>
+                                <NetworkIcon network="linkedin" />
+                                {t('comments.connectLinkedIn')}
+                            </Link>
+                        </Button>
+                    </div>
                 </div>
                 <figure aria-label={t('comments.example.label')} className="igr:space-y-3 igr:rounded-xl igr:bg-muted/60 igr:p-4 igr:md:p-5">
                     <figcaption className="igr:text-caption igr:font-medium igr:text-muted-foreground">{t('comments.example.label')}</figcaption>
@@ -250,7 +267,7 @@ function SetupNotice({ accounts }: { accounts: CommentAccount[] }) {
             <ul className="igr:mt-2 igr:space-y-1.5">
                 {pending.map((a) => (
                     <li key={a.id} className="igr:flex igr:flex-wrap igr:items-center igr:gap-2">
-                        <ChannelIcon channel={channelOf(a.network)} />
+                        <NetworkIcon network={a.network} />
                         <span className="igr:font-medium">{a.name}</span>
                         {canManage ? (
                             <Button
@@ -272,6 +289,40 @@ function SetupNotice({ accounts }: { accounts: CommentAccount[] }) {
                     </li>
                 ))}
             </ul>
+        </Callout>
+    );
+}
+
+/** LinkedIn se consulta cada 5 minutos: si la última vez falló, el motivo y a dónde ir a arreglarlo. */
+function SyncErrorNotice({ accounts }: { accounts: CommentAccount[] }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const canManage = useCan('manageWorkspace');
+    const failing = failingAccounts(accounts);
+    if (failing.length === 0) return null;
+    return (
+        <Callout
+            tone="warning"
+            title={t('comments.syncError.title')}
+            action={
+                canManage ? (
+                    <Button asChild size="sm" variant="outline">
+                        <Link to={`/w/${workspace.id}/conexiones?tarjeta=linkedin`}>{t('comments.syncError.go')}</Link>
+                    </Button>
+                ) : null
+            }
+        >
+            <ul className="igr:space-y-1.5">
+                {failing.map((a) => (
+                    <li key={a.id} className="igr:flex igr:items-start igr:gap-2">
+                        <NetworkIcon network={a.network} className="igr:mt-0.5 igr:shrink-0" />
+                        <span>
+                            <span className="igr:font-medium igr:text-foreground">{a.name}:</span> {a.error}
+                        </span>
+                    </li>
+                ))}
+            </ul>
+            <p className="igr:mt-1.5">{t('comments.syncError.body')}</p>
         </Callout>
     );
 }
@@ -322,12 +373,12 @@ function CommentCard({ comment, privateDays }: { comment: SocialComment; private
             <span className="igr:relative igr:grid igr:size-9 igr:shrink-0 igr:place-items-center igr:rounded-full igr:bg-brand-soft igr:text-[14px] igr:font-semibold igr:text-brand-soft-foreground" aria-hidden>
                 {initialOf(comment.author)}
                 <span className="igr:absolute igr:-right-1 igr:-bottom-1 igr:rounded-full igr:bg-card igr:p-0.5">
-                    <ChannelIcon channel={channelOf(comment.network)} />
+                    <NetworkIcon network={comment.network} />
                 </span>
             </span>
             <div className="igr:min-w-0 igr:flex-1 igr:space-y-3">
             <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-2 igr:gap-y-1 igr:text-[13px]">
-                <span className="igr:font-semibold">{comment.author ?? t('comments.someone')}</span>
+                <span className="igr:font-semibold">{comment.author ?? t(comment.network === 'linkedin' ? 'comments.someoneLinkedIn' : 'comments.someone')}</span>
                 <span className="igr:text-muted-foreground">
                     {comment.account ? t('comments.onAccount', { name: comment.account.name }) : null} · {formatRelative(comment.commented_at, workspace.locale)}
                 </span>
@@ -420,15 +471,17 @@ function CommentCard({ comment, privateDays }: { comment: SocialComment; private
                             {t('comments.actions.private')}
                         </Button>
                     ) : null}
-                    <Button
-                        size="sm"
-                        variant="ghost"
-                        disabled={action.isPending}
-                        onClick={() => run({ kind: 'hide', hidden: !comment.hidden }, t(comment.hidden ? 'comments.shown' : 'comments.hiddenDone'))}
-                    >
-                        {comment.hidden ? <Eye /> : <EyeOff />}
-                        {t(comment.hidden ? 'comments.actions.show' : 'comments.actions.hide')}
-                    </Button>
+                    {comment.can_hide !== false ? (
+                        <Button
+                            size="sm"
+                            variant="ghost"
+                            disabled={action.isPending}
+                            onClick={() => run({ kind: 'hide', hidden: !comment.hidden }, t(comment.hidden ? 'comments.shown' : 'comments.hiddenDone'))}
+                        >
+                            {comment.hidden ? <Eye /> : <EyeOff />}
+                            {t(comment.hidden ? 'comments.actions.show' : 'comments.actions.hide')}
+                        </Button>
+                    ) : null}
                     {comment.status === 'open' ? (
                         <Button size="sm" variant="ghost" disabled={action.isPending} onClick={() => run({ kind: 'status', status: 'done' }, t('comments.markedDone'))}>
                             <Check />
@@ -470,6 +523,7 @@ function PrivateLine({ comment, privateDays }: { comment: SocialComment; private
             </p>
         );
     }
+    if (state === 'none') return null;
     if (state === 'expired') {
         return (
             <p className="igr:flex igr:items-center igr:gap-1.5 igr:text-[12px] igr:text-muted-foreground">

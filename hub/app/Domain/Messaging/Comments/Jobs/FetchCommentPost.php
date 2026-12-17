@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Messaging\Comments\Jobs;
 
 use App\Domain\Messaging\Comments\Models\SocialComment;
-use App\Domain\Messaging\Comments\Support\MetaComments;
+use App\Domain\Messaging\Comments\Support\CommentApi;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Support\Tenancy\SetWorkspaceContext;
 use App\Support\Tenancy\WorkspaceAware;
@@ -15,8 +15,8 @@ use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 
 /**
- * Trae de Meta lo público de una publicación comentada (0.53.0: enlace, texto recortado y foto) y lo deja en sus
- * comentarios (`social_comments.post`), para que «Comentarios» muestre a qué publicación responde cada uno. Si Meta no la
+ * Trae de la red (Meta o LinkedIn) lo público de una publicación comentada (0.53.0: enlace, texto recortado y foto) y lo deja en sus
+ * comentarios (`social_comments.post`), para que «Comentarios» muestre a qué publicación responde cada uno. Si la red no la
  * deja leer, el comentario se muestra sin ella.
  */
 final class FetchCommentPost implements ShouldQueue, WorkspaceAware
@@ -43,13 +43,13 @@ final class FetchCommentPost implements ShouldQueue, WorkspaceAware
         return [new SetWorkspaceContext];
     }
 
-    public function handle(MetaComments $meta): void
+    public function handle(CommentApi $api): void
     {
         $account = ChannelAccount::query()->find($this->accountId);
         if ($account === null || ! $account->isActive()) {
             return;
         }
-        $post = $meta->post($account, $this->postId);
+        $post = $api->post($account, $this->postId);
         if ($post === null) {
             return;
         }

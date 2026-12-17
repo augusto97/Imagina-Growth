@@ -93,11 +93,11 @@ final class CommentAnswer
             .'agradecimiento o un emoji de aprobación; complaint si es una queja, un reclamo o una mala experiencia; spam si es publicidad '
             .'ajena, un enlace sospechoso, un insulto o algo que no tiene que ver con el negocio; other si no es ninguna.';
         $publicTask = ! $public ? 'Deja `publica` vacía.'
-            : 'En `publica`, la respuesta pública: corta (1 o 2 frases), cálida y natural. '
+            : ($network === 'linkedin' ? self::linkedInTask() : 'En `publica`, la respuesta pública: corta (1 o 2 frases), cálida y natural. '
                 .($privateSent ? 'Ya le escribimos por privado: si pregunta algo, dile que le escribimos por privado. '
                     : ($dm !== '' ? "Si la intención es una de estas ({$dm}), le vamos a escribir por privado: dile que le escribiste por privado, sin repetir lo que pidió. " : ''))
                 .'Si pregunta algo que no le vamos a responder por privado, dile que con gusto le ayudamos por mensaje. Si es un elogio, agradece. '
-                .'Si es una queja, discúlpate y ofrece resolverlo por privado. Si es spam, déjala vacía.';
+                .'Si es una queja, discúlpate y ofrece resolverlo por privado. Si es spam, déjala vacía.');
         $privateTask = $dm === '' ? 'Deja `privada` vacía.'
             : "En `privada`, solo si la intención es una de estas ({$dm}): el primer mensaje privado a quien comentó, por {$where}, de hasta 3 "
                 .'frases: saluda, responde lo que preguntó si la publicación o las indicaciones lo dicen (si no tienes el dato, dile que con gusto '
@@ -109,6 +109,15 @@ final class CommentAnswer
             .'sigue las indicaciones del negocio si las hay, salvo que pidan inventar datos; no inventes precios, cifras, fechas, descuentos, '
             .'promociones, enlaces ni datos que no estén en el comentario, la publicación o las indicaciones; nunca repitas en público datos '
             .'personales del cliente; no firmes ni pongas nombres de personas; como mucho un emoji por texto.';
+    }
+
+    /** LinkedIn (0.66.0): no hay privado; se responde en público con un tono profesional. */
+    private static function linkedInTask(): string
+    {
+        return 'En `publica`, la respuesta pública en LinkedIn: corta (1 o 2 frases), cordial y profesional. Si pregunta algo, '
+            .'respóndelo solo si la publicación o las indicaciones lo dicen; si no, invítalo a escribirnos por mensaje a la página o por el '
+            .'canal que digan las indicaciones. Si es un elogio, agradece. Si es una queja, discúlpate y ofrece resolverlo por mensaje. '
+            .'Si es spam, déjala vacía.';
     }
 
     private static function prompt(string $comment, string $post, string $instructions, string $business): string

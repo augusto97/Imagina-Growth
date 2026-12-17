@@ -1,5 +1,65 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-17 — Versión 0.66.0: LinkedIn
+
+Se instala con el botón de actualizar. Trae dos migraciones (`leads.origin` pasa de 16 a 24 caracteres y los IDs de
+los comentarios crecen para caber las URN de LinkedIn), el plugin 0.1.22 y el contrato de eventos v16 (`li_fat_id`).
+Hay que crear la app de LinkedIn y pegar su Client ID y su secreto en Plataforma → Ajustes → LinkedIn
+(`docs/guia-apps-oauth.md` §8).
+
+- **Conectar LinkedIn con un clic:** nueva tarjeta «LinkedIn» en Conexiones, en el grupo de anuncios. Funciona igual
+  que Meta, Google y TikTok: los tokens van cifrados, el acceso se renueva solo antes de que venza, se puede
+  desconectar y todo queda en la auditoría. Después se elige la cuenta publicitaria y la página de empresa.
+- **Si falta un producto, lo demás funciona:** si LinkedIn todavía no aprueba Lead Sync, Conversions o Community
+  Management, la conexión sigue sin ese permiso. La tarjeta muestra cada producto como «Activo» o «Falta» y ofrece
+  «Volver a conectar» para cuando lo aprueben. LinkedIn pide volver a conectar una vez al año, y la tarjeta dice hasta
+  cuándo.
+- **Leads de los formularios de LinkedIn:** en Leads de anuncios se elige la cuenta publicitaria y los leads llegan
+  por el mismo camino que los de Meta y Google:
+  - contacto nuevo o unido por correo o teléfono;
+  - consentimiento tal como la persona marcó las casillas;
+  - origen «Formulario de LinkedIn», con la campaña, el formulario y el anuncio;
+  - el lead entra al embudo, y un flujo «Lead de servicios» creado desde ahora también arranca con él.
+
+  Se revisan cada 10 minutos desde donde quedó la última revisión. Si LinkedIn aprueba los webhooks, también llegan al
+  momento con un aviso firmado. La tarjeta muestra la cuenta, cuándo se revisó, el error en palabras, «Revisar ahora» y
+  «Dejar de recibir».
+- **Conversiones a LinkedIn Ads:** compra, lead, registro, carrito, inicio del pago, vista de producto, clics que valen
+  y lead ganado. Cada evento va a su regla de conversión, que se elige o se **crea** con un clic en Anuncios y
+  conversiones. Se envían:
+  - el correo y el teléfono con SHA-256;
+  - el clic del anuncio (`li_fat_id`);
+  - el nombre y la empresa;
+  - el ID del evento, para no contar dos veces;
+  - el valor y la moneda.
+
+  «Probar conexión» revisa las reglas, y los errores salen en palabras.
+- **Clic de LinkedIn en el contrato (v16):** el tracker y el plugin 0.1.22 guardan `li_fat_id` como los demás clics.
+  La visita cuenta como «LinkedIn Ads» en los canales. El tracker queda en 6.071 de 6.144 B gzip.
+- **Comentarios de la página en «Comentarios»:** los comentarios de la página de empresa elegida llegan a
+  Conversaciones → Comentarios junto a los de Facebook e Instagram, con el ícono de LinkedIn (`docs/modulos.md` M11).
+  - Se revisan cada 5 minutos desde la última revisión, sin repetir; la primera vez llegan los de los últimos 7 días.
+  - Llegan los nuevos (con el texto de la publicación), los editados y los borrados. Lo que la página contesta desde
+    LinkedIn deja el comentario «Listo».
+  - Se contestan en público como la página, a mano, con un borrador de la IA o con la IA sola o para aprobar.
+  - LinkedIn no deja escribir por privado a quien comentó ni ocultar comentarios de otros: esos botones no aparecen y
+    la IA de una página de LinkedIn solo tiene «En público».
+  - Si LinkedIn falla o falta el permiso, «Comentarios» lo dice con el motivo y un botón a la conexión, y sigue desde
+    donde quedó cuando se arregla.
+  - Cambiar de página o desconectar guarda los ajustes de la IA; volver a conectar la misma página los recupera.
+- **Filtros solo con lo que hay:** en Comentarios, las redes del filtro son solo las conectadas, cada una con su
+  ícono, y sin cuentas se ofrece conectar Meta o LinkedIn.
+- **Pendiente [verificar] con una cuenta real:**
+  - la versión de la API (`LinkedInApi::VERSION` = 202611);
+  - el nombre de la pestaña de webhooks y si LinkedIn exige aprobarlos;
+  - si Community Management API exige una app aparte;
+  - cómo normaliza LinkedIn el nombre con hash;
+  - si el lead ganado debe ir como `PURCHASE` o como `SALES_QUALIFIED_LEAD`;
+  - cómo se revoca el token;
+  - qué espera LinkedIn ante un aviso `DELETED`;
+  - en los comentarios: que `ADMIN_COMMENT` sea lo que escribe la página, el formato de `x-restli-id`, el largo
+    máximo de la respuesta (1.250) y si hay webhook de comentarios para esta clase de app.
+
 ## 2026-12-17 — Versión 0.65.1: Imagina Base según su guía oficial
 
 Se instala con el botón de actualizar. No trae migraciones; el plugin y el contrato de eventos no cambian.

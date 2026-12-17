@@ -61,7 +61,7 @@ final class ChannelController
     {
         Gate::authorize('ws.viewWorkspace');
         // El chat de la web y los avisos del navegador (una cuenta por sitio) se manejan desde «En tu web», no desde Canales.
-        $accounts = ChannelAccount::query()->where('status', '!=', 'disconnected')->whereNotIn('channel', [Channel::Web->value, Channel::Push->value])->orderBy('channel')->orderByDesc('is_default')->orderBy('created_at')->get();
+        $accounts = ChannelAccount::query()->where('status', '!=', 'disconnected')->whereNotIn('channel', [Channel::Web->value, Channel::Push->value, Channel::LinkedIn->value])->orderBy('channel')->orderByDesc('is_default')->orderBy('created_at')->get();
         $platformEmail = PlatformSending::emailAllowed($this->current->get());
 
         return response()->json([

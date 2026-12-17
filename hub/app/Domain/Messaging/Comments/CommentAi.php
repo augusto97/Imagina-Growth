@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain\Messaging\Comments;
 
+use App\Domain\Messaging\Channels\Drivers\LinkedInPageDriver;
+use App\Domain\Messaging\Comments\Support\CommentApi;
 use App\Domain\Messaging\Models\ChannelAccount;
 
 /**
@@ -20,9 +22,15 @@ use App\Domain\Messaging\Models\ChannelAccount;
  *   hechos, así la IA puede repetirlas.
  *
  * Una queja nunca sale sola: queda para el equipo con la respuesta propuesta. Solo comentarios nuevos y de primer nivel.
+ *
+ * En la página de LinkedIn (0.66.0) solo se responde en público: LinkedIn no deja escribirle por privado a quien comentó
+ * ni ocultar un comentario ajeno, así `private` queda `off` y `hide_spam` apagado.
  */
 final class CommentAi
 {
+    /** Las cuentas donde la IA responde comentarios: la página de Facebook, Instagram y la página de LinkedIn. */
+    public const PROVIDERS = [...CommentReplies::PROVIDERS, LinkedInPageDriver::PROVIDER];
+
     public const MODES = ['off', 'auto', 'review'];
 
     public const SCOPES = ['interest', 'some'];
@@ -55,17 +63,18 @@ final class CommentAi
     {
         $raw = is_array($account->config['comment_ai'] ?? null) ? $account->config['comment_ai'] : [];
 
-        return self::normalize($raw);
+        return self::normalize($raw, CommentApi::network($account));
     }
 
     /**
      * Limpia lo que llega: modos conocidos, casos de `INTEREST` sin repetir, palabras sin repetir ni vacías (hasta
-     * `KEYWORDS_MAX`) e indicaciones recortadas. Encendida sin nada que hacer queda apagada.
+     * `KEYWORDS_MAX`) e indicaciones recortadas. Encendida sin nada que hacer queda apagada. En una red sin privado ni
+     * ocultar (LinkedIn) esas partes quedan apagadas.
      *
      * @param  array<mixed>  $input
      * @return array{enabled: bool, public: string, private: string, private_scope: string, private_intents: list<string>, private_keywords: list<string>, hide_spam: bool, instructions: string}
      */
-    public static function normalize(array $input): array
+    public static function normalize(array $input, string $network = 'facebook'): array
     {
         $mode = fn (mixed $v): string => is_string($v) && in_array($v, self::MODES, true) ? $v : 'off';
         $intents = array_values(array_unique(array_filter(is_array($input['private_intents'] ?? null) ? $input['private_intents'] : [],
@@ -90,6 +99,12 @@ final class CommentAi
             'hide_spam' => ($input['hide_spam'] ?? false) === true,
             'instructions' => mb_substr($instructions, 0, self::INSTRUCTIONS_MAX),
         ];
+        if (! CommentApi::canReplyPrivately($network)) {
+            $out['private'] = 'off';
+        }
+        if (! CommentApi::canHide($network)) {
+            $out['hide_spam'] = false;
+        }
         $out['enabled'] = $out['enabled'] && self::hasWork($out);
 
         return $out;

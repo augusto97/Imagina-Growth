@@ -10,6 +10,7 @@ use App\Domain\Messaging\Channels\Drivers\MetaSocialDriver;
 use App\Domain\Messaging\Comments\CommentAi;
 use App\Domain\Messaging\Comments\CommentReplies;
 use App\Domain\Messaging\Comments\Models\SocialComment;
+use App\Domain\Messaging\Comments\Support\CommentApi;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use Illuminate\Http\JsonResponse;
@@ -19,8 +20,8 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 /**
- * La IA responde los comentarios (0.65.0, modulos.md M11): los ajustes de una página de Facebook o una cuenta de
- * Instagram (`CommentAi`). Ver y cambiar con `ws.manageWorkspace`, como el resto del canal. Al encenderla en Messenger se
+ * La IA responde los comentarios (0.65.0, modulos.md M11): los ajustes de una página de Facebook, una cuenta de
+ * Instagram o una página de LinkedIn (0.66.0; solo en público) (`CommentAi`). Ver y cambiar con `ws.manageWorkspace`, como el resto del canal. Al encenderla en Messenger se
  * suscribe la página a `feed` (los comentarios); si Meta no deja, se guarda igual y se dice por qué. La auditoría lleva
  * los modos y cuántos casos y palabras, nunca las indicaciones ni las palabras.
  */
@@ -53,9 +54,12 @@ final class CommentAiController
             'hide_spam' => ['required', 'boolean'],
             'instructions' => ['nullable', 'string', 'max:'.CommentAi::INSTRUCTIONS_MAX],
         ]);
-        $settings = CommentAi::normalize($input);
+        $network = CommentApi::network($account);
+        $settings = CommentAi::normalize($input, $network);
         if ($input['enabled'] === true && ! $settings['enabled']) {
-            throw ValidationException::withMessages(['public' => __('Elige qué hace la IA: responder en público, escribir por privado (y a quién) u ocultar el spam.')]);
+            throw ValidationException::withMessages(['public' => $network === 'linkedin'
+                ? __('Elige cómo responde la IA en público: sola o para que una persona apruebe.')
+                : __('Elige qué hace la IA: responder en público, escribir por privado (y a quién) u ocultar el spam.')]);
         }
         $subscription = null;
         $driver = $this->drivers->for($account->provider);
@@ -82,12 +86,14 @@ final class CommentAiController
     private function present(ChannelAccount $account): array
     {
         $since = now()->subDays(30);
+        $network = CommentApi::network($account);
         $rows = SocialComment::query()->where('channel_account_id', $account->id)->where('ai_at', '>=', $since)->whereNotNull('ai_status');
         $byStatus = (clone $rows)->selectRaw('ai_status, COUNT(*) as n')->groupBy('ai_status')->pluck('n', 'ai_status')->map(fn ($n) => (int) $n);
 
         return [
-            'network' => $account->provider === 'meta_instagram' ? 'instagram' : 'facebook',
+            'network' => $network,
             'settings' => CommentAi::of($account),
+            'supports' => ['private' => CommentApi::canReplyPrivately($network), 'hide' => CommentApi::canHide($network)],
             'ai_unavailable' => $this->availability->reason($account->workspace_id),
             'stats' => [
                 'days' => 30,
@@ -109,8 +115,8 @@ final class CommentAiController
     private function find(string $publicId): ChannelAccount
     {
         $account = ChannelAccount::findByPublicId($publicId) ?? abort(404);
-        if (! in_array($account->provider, CommentReplies::PROVIDERS, true) || $account->status === 'disconnected') {
-            throw ValidationException::withMessages(['account' => __('Solo una página de Facebook o una cuenta de Instagram conectada responde comentarios.')]);
+        if (! in_array($account->provider, CommentAi::PROVIDERS, true) || $account->status === 'disconnected') {
+            throw ValidationException::withMessages(['account' => __('Solo una página de Facebook o de LinkedIn o una cuenta de Instagram conectada responde comentarios.')]);
         }
 
         return $account;

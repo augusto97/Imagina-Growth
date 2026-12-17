@@ -8,18 +8,19 @@ use App\Domain\Connections\LinkedIn\LinkedInApi;
 use App\Domain\Connections\Models\OAuthConnection;
 use App\Domain\Connections\Support\ConnectionError;
 use App\Domain\Connections\Support\ConnectionTokens;
+use App\Domain\Messaging\Comments\Support\LinkedInPageAccount;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 
 /**
  * Lo que autorizó una conexión de LinkedIn (0.66.0): las cuentas publicitarias (para los leads de formularios y las
- * conversiones) y las páginas de empresa que la persona administra (para los comentarios, más adelante). Se leen al
+ * conversiones) y las páginas de empresa que la persona administra (para los comentarios, `LinkedInPageAccount`). Se leen al
  * conectar y se guardan en `assets.linkedin`, con la cuenta y la página elegidas:
  *
  *     assets.linkedin = {
  *         ad_accounts: [{id, urn: "urn:li:sponsoredAccount:…", name, currency, status, test}],
  *         pages: [{id, urn: "urn:li:organization:…", name}],
  *         ad_account: "urn:li:sponsoredAccount:…" | null,   // la elegida
- *         page: "urn:li:organization:…" | null,             // la elegida (la usa el módulo de comentarios)
+ *         page: "urn:li:organization:…" | null,             // la elegida (la usa «Comentarios»)
  *         refresh_expires_at: ISO-8601,                     // el refresh token vence al año de autorizar
  *     }
  *
@@ -99,6 +100,8 @@ class LinkedInAssets
         $assets['linkedin'] = $data;
         $connection->forceFill(['assets' => $assets, 'account_name' => self::label($data) ?? $connection->account_name])->save();
         $this->audit->handle('connection.linkedin_assets_chosen', $connection, ['ad_account' => $data['ad_account'] ?? null, 'page' => $data['page'] ?? null], $connection->workspace_id, null, $userId);
+        // La página elegida trae sus comentarios a «Comentarios» (0.66.0).
+        LinkedInPageAccount::sync($connection);
 
         return $connection;
     }
@@ -111,7 +114,7 @@ class LinkedInAssets
         return is_string($urn) && str_starts_with($urn, 'urn:li:sponsoredAccount:') ? $urn : null;
     }
 
-    /** La página de empresa elegida (`urn:li:organization:…`), o null. La usará el módulo de comentarios. */
+    /** La página de empresa elegida (`urn:li:organization:…`), o null. La usa «Comentarios» (`LinkedInPageAccount`). */
     public static function page(OAuthConnection $connection): ?string
     {
         $urn = $connection->asset('linkedin')['page'] ?? null;

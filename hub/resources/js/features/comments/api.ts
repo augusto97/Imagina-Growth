@@ -5,9 +5,9 @@ import { api } from '@/lib/api';
 import { type CommentFilters, commentsQuery, type CommentNetwork, type CommentStatusFilter } from './logic';
 
 /*
- * «Comentarios» (0.53.0, modulos.md M11): los comentarios de Instagram y Facebook de `GET inbox/comments`
- * (`CommentInboxController`, `CommentInbox`). Contestar en público, ocultar, marcar listo, escribir por privado y el
- * borrador de la IA devuelven la fila actualizada. Las preguntas sugeridas de la cuenta están en `features/channels/iceBreakers.ts`.
+ * «Comentarios» (0.53.0, modulos.md M11): los comentarios de Instagram, Facebook y, desde la 0.66.0, la página de
+ * LinkedIn de `GET inbox/comments` (`CommentInboxController`, `CommentInbox`). Contestar en público, ocultar, marcar
+ * listo, escribir por privado y el borrador de la IA devuelven la fila actualizada. Las preguntas sugeridas de la cuenta están en `features/channels/iceBreakers.ts`.
  */
 
 export interface CommentPost {
@@ -32,6 +32,8 @@ export interface SocialComment {
     /** El mensaje privado a quien comentó (automático por palabra clave, de la IA o de una persona). */
     private: { at: string; keyword: string | null; by: string | null; conversation_id: string | null; by_ai: boolean } | null;
     can_private: boolean;
+    /** La red deja ocultarlo (LinkedIn no, 0.66.0). */
+    can_hide?: boolean;
     /** Lo que hizo o propuso la IA (0.65.0); null si no lo atendió. */
     ai: CommentAiState | null;
 }
@@ -55,6 +57,8 @@ export interface CommentAccount {
     comments_since: string | null;
     /** La IA atiende sus comentarios nuevos (0.65.0). */
     ai: boolean;
+    /** LinkedIn (0.66.0): la última falla al traer sus comentarios, en palabras; null si todo va bien. */
+    error?: string | null;
 }
 
 export interface CommentsPage {

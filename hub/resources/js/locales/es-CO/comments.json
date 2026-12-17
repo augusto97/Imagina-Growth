@@ -1,7 +1,7 @@
 {
     "comments": {
         "title": "Comentarios",
-        "description": "Los comentarios de tus publicaciones de Instagram y Facebook en un solo lugar. Respóndelos en público, mándale un mensaje privado a quien comentó, ocúltalos o márcalos como listos.",
+        "description": "Los comentarios de tus publicaciones de Instagram, Facebook y LinkedIn en un solo lugar. Respóndelos en público, escríbele por privado a quien comentó, ocúltalos o márcalos como listos.",
         "forbiddenTitle": "No tienes acceso a los comentarios",
         "forbidden": "Pídele al dueño o a un administrador que te dé acceso a las conversaciones.",
         "statusLabel": "Qué comentarios ver",
@@ -16,14 +16,16 @@
             "reviewCount_one": "Para revisar ({{count}})",
             "reviewCount_other": "Para revisar ({{count}})"
         },
-        "noAccountsTitle": "Conecta tu página o tu Instagram",
-        "noAccounts": "Los comentarios llegan aquí cuando conectas una página de Facebook o una cuenta de Instagram en Conexiones.",
+        "noAccountsTitle": "Conecta tus redes",
+        "noAccounts": "Los comentarios llegan aquí cuando conectas una página de Facebook, una cuenta de Instagram o una página de LinkedIn en Conexiones.",
         "connect": "Ir a Conexiones",
+        "connectLinkedIn": "Conectar LinkedIn",
         "networkLabel": "Red",
         "allNetworks": "Todas",
         "networks": {
             "instagram": "Instagram",
-            "facebook": "Facebook"
+            "facebook": "Facebook",
+            "linkedin": "LinkedIn"
         },
         "accountLabel": "Cuenta",
         "allAccounts": "Todas las cuentas",
@@ -43,7 +45,13 @@
             "activate": "Activar",
             "askAdmin": "Pídele al dueño o a un administrador que la active."
         },
+        "syncError": {
+            "title": "No pudimos traer los comentarios de LinkedIn",
+            "body": "Volvemos a intentar cada 5 minutos y seguimos desde donde quedamos: no se pierde ninguno.",
+            "go": "Revisar la conexión"
+        },
         "someone": "Alguien",
+        "someoneLinkedIn": "Miembro de LinkedIn",
         "onAccount": "en {{name}}",
         "badges": {
             "reply": "Respuesta a otro comentario",
@@ -106,7 +114,7 @@
             "edit": "Editar respuestas"
         },
         "benefits": {
-            "one": "Todos los comentarios de Instagram y Facebook en un solo lugar, sin abrir cada publicación.",
+            "one": "Todos los comentarios de Instagram, Facebook y LinkedIn en un solo lugar, sin abrir cada publicación.",
             "two": "Responde en público o por privado, con un borrador de la IA si quieres.",
             "three": "Las palabras clave («precio», «info») mandan un mensaje privado solas y la conversación sigue en la bandeja."
         },
@@ -157,7 +165,8 @@
                 "title": "La IA en los comentarios · {{name}}",
                 "description": {
                     "facebook": "Para los comentarios nuevos en las publicaciones de esta página de Facebook.",
-                    "instagram": "Para los comentarios nuevos en las publicaciones de esta cuenta de Instagram."
+                    "instagram": "Para los comentarios nuevos en las publicaciones de esta cuenta de Instagram.",
+                    "linkedin": "Para los comentarios nuevos en las publicaciones de esta página de LinkedIn. Llegan cada 5 minutos."
                 },
                 "enabled": "Que la IA atienda los comentarios nuevos",
                 "enabledHelp": "Solo los que lleguen desde ahora y no las respuestas entre personas. Si una palabra clave ya le escribió por privado, la IA no repite.",
@@ -198,6 +207,7 @@
                 "keywordsExample": "precio, info, catálogo",
                 "spam": "Ocultar el spam y los insultos",
                 "spamHelp": "Publicidad ajena, enlaces sospechosos u ofensas. Se ocultan en {{network}}, no se borran.",
+                "publicOnly": "{{network}} no deja escribirle por privado a quien comentó ni ocultar comentarios: la IA responde en público.",
                 "instructions": "Indicaciones para la IA (opcional)",
                 "instructionsHelp": "Cómo quieres que responda. Los datos que escribas aquí (precios, envíos, horarios) la IA los puede repetir; nada más.",
                 "instructionsExample": "Tutea. Invita a escribir por WhatsApp. El envío es gratis en Manizales.",
@@ -209,6 +219,7 @@
                 "subscriptionFailed": "Guardado, pero Facebook no dejó activar los comentarios de la página",
                 "problem": {
                     "nothing": "Elige qué hace la IA: responder en público, escribir por privado u ocultar el spam.",
+                    "nothingPublic": "Elige cómo responde la IA en público: sola o para que una persona apruebe.",
                     "noCases": "Marca al menos un caso o escribe una palabra.",
                     "tooManyKeywords": "Hasta {{max}} palabras.",
                     "keywordTooLong": "Cada palabra, de hasta {{chars}} letras.",

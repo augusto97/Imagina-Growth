@@ -7,6 +7,7 @@ namespace App\Domain\Messaging;
 use App\Domain\Inbox\Events\InboundMessageReceived;
 use App\Domain\Messaging\Calls\Console\SyncCallHoursCommand;
 use App\Domain\Messaging\Calls\Listeners\ResyncCallHours;
+use App\Domain\Messaging\Comments\Console\PollLinkedInCommentsCommand;
 use App\Domain\Messaging\Console\FillImaginaWhatsNamesCommand;
 use App\Domain\Messaging\Console\RequeueDeferredCommand;
 use App\Domain\Messaging\Console\ResolveStuckMessagesCommand;
@@ -39,11 +40,13 @@ final class ModuleServiceProvider extends ServiceProvider
         // Formularios de WhatsApp (0.52.0): la respuesta de cotizar o calificar se aplica en la cola.
         Event::listen(InboundMessageReceived::class, ApplyChatFormReply::class);
         if ($this->app->runningInConsole()) {
-            $this->commands([RequeueDeferredCommand::class, ResolveStuckMessagesCommand::class, SesSetupCommand::class, SyncImaginaWhatsRepliesCommand::class, SyncCallHoursCommand::class, FillImaginaWhatsNamesCommand::class]);
+            $this->commands([RequeueDeferredCommand::class, ResolveStuckMessagesCommand::class, SesSetupCommand::class, SyncImaginaWhatsRepliesCommand::class, SyncCallHoursCommand::class, FillImaginaWhatsNamesCommand::class, PollLinkedInCommentsCommand::class]);
         }
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
             $schedule->command('igr:messages:requeue')->everyMinute()->withoutOverlapping()->onOneServer();
             $schedule->command('igr:messages:stuck')->everyFiveMinutes()->withoutOverlapping()->onOneServer();
+            // Los comentarios de las páginas de LinkedIn (0.66.0): LinkedIn no avisa por webhook sin el ID de la app.
+            $schedule->command('igr:linkedin:comments')->everyFiveMinutes()->withoutOverlapping()->onOneServer();
             // Lo que el equipo respondió desde la app de WhatsApp con Imagina Whats y no llegó por webhook (0.8.1).
             $schedule->command('igr:imagina-whats:sync-replies')->everyTenMinutes()->withoutOverlapping()->onOneServer();
             // El nombre de WhatsApp de quienes ya escribieron por Imagina Whats (0.36.3): solo los números pendientes.

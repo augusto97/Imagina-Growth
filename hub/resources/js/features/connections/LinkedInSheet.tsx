@@ -20,7 +20,7 @@ import { Allows, SheetSection } from './Sheets';
 /**
  * La tarjeta de LinkedIn (0.66.0): conectar con un clic, qué productos de la app quedaron (Lead Sync, Conversions API y
  * Community Management) en palabras, la cuenta publicitaria y la página elegidas, a dónde llevan (leads de anuncios y
- * Medición) y, para quien administra la plataforma, la guía corta para crear la app de LinkedIn con la dirección de vuelta
+ * Medición; desde la 0.66.0 también Comentarios) y, para quien administra la plataforma, la guía corta para crear la app de LinkedIn con la dirección de vuelta
  * y la del webhook para copiar.
  */
 export function LinkedInSheet({
@@ -46,6 +46,8 @@ export function LinkedInSheet({
     const page = data?.pages.find((p) => p.urn === data.page) ?? null;
     const missing = products.filter((p) => !p.granted);
     const leads = products.find((p) => p.use === 'leads')?.granted === true;
+    const comments = products.find((p) => p.use === 'comments')?.granted === true && data?.page !== null && data?.page !== undefined;
+    const canSeeComments = useCan('useInbox');
 
     return (
         <>
@@ -140,7 +142,7 @@ export function LinkedInSheet({
                     ) : null}
                 </SheetSection>
             ) : null}
-            {connection && (leads || destination || canSeeDestinations) ? (
+            {connection && (leads || destination || canSeeDestinations || (comments && canSeeComments)) ? (
                 <SheetSection title={t('connections.hub.sheet.linkedin.where')}>
                     {destination ? (
                         <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2 igr:text-support">
@@ -160,6 +162,14 @@ export function LinkedInSheet({
                             <Button asChild size="sm" variant="outline">
                                 <Link to={`/w/${workspace.id}/leads-de-anuncios`}>
                                     {t('connections.hub.sheet.linkedin.goLeads')}
+                                    <ArrowRight aria-hidden />
+                                </Link>
+                            </Button>
+                        ) : null}
+                        {comments && canSeeComments ? (
+                            <Button asChild size="sm" variant="outline">
+                                <Link to={`/w/${workspace.id}/comentarios?red=linkedin`}>
+                                    {t('connections.hub.sheet.linkedin.goComments')}
                                     <ArrowRight aria-hidden />
                                 </Link>
                             </Button>

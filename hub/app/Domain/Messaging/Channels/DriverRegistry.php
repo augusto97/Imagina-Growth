@@ -9,6 +9,7 @@ use App\Domain\Messaging\Channels\Drivers\BulkGateSmsDriver;
 use App\Domain\Messaging\Channels\Drivers\DemoDriver;
 use App\Domain\Messaging\Channels\Drivers\ImaginaWhatsDriver;
 use App\Domain\Messaging\Channels\Drivers\InfobipSmsDriver;
+use App\Domain\Messaging\Channels\Drivers\LinkedInPageDriver;
 use App\Domain\Messaging\Channels\Drivers\MailgunDriver;
 use App\Domain\Messaging\Channels\Drivers\MetaCloudDriver;
 use App\Domain\Messaging\Channels\Drivers\MetaInstagramDriver;
@@ -55,6 +56,8 @@ final class DriverRegistry
         'postmark' => PostmarkDriver::class,
         'resend' => ResendDriver::class,
         'sendgrid' => SendGridDriver::class,
+        // 0.66.0: la página de LinkedIn, solo para sus comentarios (no manda mensajes).
+        'linkedin_page' => LinkedInPageDriver::class,
     ];
 
     /** @var array<string, string> proveedor → canal */
@@ -63,6 +66,8 @@ final class DriverRegistry
         'infobip' => 'sms', 'bulkgate' => 'sms',
         // 0.58.0 correo
         'brevo' => 'email', 'mailgun' => 'email', 'postmark' => 'email', 'resend' => 'email', 'sendgrid' => 'email',
+        // 0.66.0 comentarios de la página de LinkedIn
+        'linkedin_page' => 'linkedin',
     ];
 
     /** Qué puede enviar el hub por la cuenta (según su proveedor). */

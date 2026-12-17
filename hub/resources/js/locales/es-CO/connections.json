@@ -182,7 +182,7 @@
                 "accountHelp": "Sus leads llegan a Leads de anuncios y sus conversiones van a LinkedIn Ads.",
                 "noAccounts": "No encontramos cuentas publicitarias. Pide en Campaign Manager un rol en la cuenta (administrador de la cuenta, de campañas o de creatividades) y pulsa «Actualizar la lista».",
                 "page": "Página de empresa",
-                "pageHelp": "Para responder los comentarios de la página (llega pronto).",
+                "pageHelp": "Sus comentarios llegan a Comentarios y los respondes ahí.",
                 "noPages": "No administras ninguna página de empresa en LinkedIn. No hace falta para los leads ni las conversiones.",
                 "refresh": "Actualizar la lista",
                 "test": "de prueba",
@@ -378,11 +378,11 @@
                 },
                 "linkedin": {
                     "name": "LinkedIn",
-                    "allows": "Recibe los leads de tus formularios de LinkedIn y envía tus ventas y leads a LinkedIn Ads.",
+                    "allows": "Recibe los leads de tus formularios de LinkedIn, envía tus ventas y leads a LinkedIn Ads y responde los comentarios de tu página.",
                     "bullets": [
                         "Los leads de tus formularios de LinkedIn llegan solos, con su campaña y su permiso.",
                         "Tus ventas y leads llegan a LinkedIn Ads desde el servidor.",
-                        "Deja elegida tu página de empresa para responder sus comentarios (llega pronto)."
+                        "Los comentarios de tu página llegan a Comentarios y los respondes ahí, también con la IA."
                     ]
                 }
             },
@@ -563,7 +563,7 @@
                         "comments": {
                             "title": "Comentarios de la página",
                             "product": "Community Management API",
-                            "on": "Lista para responder los comentarios de tu página (llega pronto).",
+                            "on": "Los comentarios de tu página llegan a Comentarios cada 5 minutos y los respondes ahí, también con la IA.",
                             "off": "Todavía no está aprobado: los comentarios no se pueden leer."
                         }
                     },
@@ -572,12 +572,13 @@
                     "account": "Cuenta publicitaria",
                     "accountFor": "Para los leads y las conversiones",
                     "page": "Página de empresa",
-                    "pageFor": "Para los comentarios (llega pronto)",
+                    "pageFor": "Para los comentarios",
                     "none": "Sin elegir",
                     "reconnectBy": "LinkedIn pide volver a conectar una vez al año: antes del {{date}}. Te avisamos antes.",
                     "where": "Dónde se usa",
                     "goLeads": "Ver los leads de anuncios",
                     "goRules": "Elegir las reglas de conversión",
+                    "goComments": "Ver los comentarios",
                     "appTitle": "Crear la app de LinkedIn"
                 }
             },

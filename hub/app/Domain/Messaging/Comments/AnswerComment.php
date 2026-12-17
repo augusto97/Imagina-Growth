@@ -8,7 +8,7 @@ use App\Domain\Intelligence\Ai\Exceptions\AiUnavailable;
 use App\Domain\Intelligence\Ai\Support\AiAvailability;
 use App\Domain\Messaging\Comments\Models\SocialComment;
 use App\Domain\Messaging\Comments\Support\CommentActionFailed;
-use App\Domain\Messaging\Comments\Support\MetaComments;
+use App\Domain\Messaging\Comments\Support\CommentApi;
 use App\Domain\Messaging\Models\ChannelAccount;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
@@ -41,7 +41,7 @@ final class AnswerComment
 
     public function __construct(
         private readonly CommentAnswer $writer,
-        private readonly MetaComments $meta,
+        private readonly CommentApi $api,
         private readonly ReplyToComment $replies,
         private readonly AiAvailability $availability,
     ) {}
@@ -119,7 +119,7 @@ final class AnswerComment
                 return ['skipped', 'spam', $base];
             }
             try {
-                $this->meta->hide($account, $comment->external_id, true);
+                $this->api->hide($account, $comment, true);
             } catch (CommentActionFailed) {
                 return ['team', 'meta', $base];
             }
@@ -156,7 +156,7 @@ final class AnswerComment
             // El público que dice «te escribimos por privado» espera si el privado espera.
             if ($settings['public'] === 'auto' && $drafts['ai_private_draft'] === null) {
                 try {
-                    $replyId = $this->meta->reply($account, $comment->external_id, $publicText);
+                    $replyId = $this->api->reply($account, $comment, $publicText);
                     Cache::put($publicKey, 1, now()->addHours(CommentAi::PUBLIC_PER_PERSON_HOURS));
                     $changes += ['reply_body' => $publicText, 'reply_external_id' => $replyId, 'replied_by' => null, 'replied_at' => now(), 'reply_by_ai' => true];
                     $sent = true;

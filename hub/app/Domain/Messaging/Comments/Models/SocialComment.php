@@ -5,19 +5,21 @@ declare(strict_types=1);
 namespace App\Domain\Messaging\Comments\Models;
 
 use App\Domain\Messaging\Comments\CommentReplies;
+use App\Domain\Messaging\Comments\Support\CommentApi;
 use App\Support\Ids\HasPrefixedUlid;
 use App\Support\Tenancy\BelongsToWorkspace;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Model;
 
 /**
- * Un comentario de Instagram o Facebook en una cuenta conectada (0.53.0): lo guarda `MetaCommentWebhook` y se atiende en
- * «Comentarios» (`CommentInboxController`). El nombre de quien comenta, el texto y la respuesta pública van cifrados.
+ * Un comentario de Instagram o Facebook en una cuenta conectada (0.53.0) o de la página de LinkedIn (0.66.0): lo guardan
+ * `MetaCommentWebhook` y `PollLinkedInComments` y se atiende en «Comentarios» (`CommentInboxController`). El nombre de
+ * quien comenta, el texto y la respuesta pública van cifrados.
  *
  * @property string $id
  * @property string $workspace_id
  * @property string $channel_account_id
- * @property string $network facebook | instagram
+ * @property string $network facebook | instagram | linkedin
  * @property string $external_id
  * @property string|null $post_id
  * @property string|null $parent_external_id
@@ -61,7 +63,7 @@ class SocialComment extends Model
 
     public const STATUSES = [self::OPEN, self::DONE, self::REMOVED];
 
-    public const NETWORKS = ['facebook', 'instagram'];
+    public const NETWORKS = CommentApi::NETWORKS;
 
     /** Lo que hizo la IA con el comentario (0.65.0, `AnswerComment`). */
     public const AI_STATUSES = ['answered', 'review', 'team', 'hidden', 'skipped', 'dismissed'];
@@ -82,10 +84,13 @@ class SocialComment extends Model
         ];
     }
 
-    /** ¿Todavía se le puede escribir por privado? Meta deja una respuesta por comentario y solo hasta 7 días después. */
+    /**
+     * ¿Todavía se le puede escribir por privado? Meta deja una respuesta por comentario y solo hasta 7 días después;
+     * LinkedIn no deja escribirle por privado a quien comentó.
+     */
     public function canReplyPrivately(): bool
     {
-        return $this->private_replied_at === null && $this->status !== self::REMOVED
+        return CommentApi::canReplyPrivately($this->network) && $this->private_replied_at === null && $this->status !== self::REMOVED
             && $this->commented_at->gt(now()->subDays(CommentReplies::REPLY_DAYS));
     }
 

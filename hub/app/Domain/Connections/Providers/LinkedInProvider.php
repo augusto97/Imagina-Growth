@@ -16,7 +16,7 @@ use Illuminate\Support\Facades\Http;
 
 /**
  * LinkedIn con un solo OAuth de la plataforma (0.66.0): leads de formularios de anuncios (Lead Sync API), conversiones
- * (Conversions API) y, para el módulo de comentarios, la página de empresa (Community Management API).
+ * (Conversions API) y, para «Comentarios», la página de empresa (Community Management API).
  *
  * OAuth 2.0 de tres pasos (https://learn.microsoft.com/linkedin/shared/authentication/authorization-code-flow): la
  * persona autoriza en `/oauth/v2/authorization` con `state`, la vuelta trae `code` y se canjea en `/oauth/v2/accessToken`.

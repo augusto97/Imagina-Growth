@@ -7,6 +7,7 @@ namespace App\Domain\Messaging\Comments\Queries;
 use App\Domain\Messaging\Comments\CommentAi;
 use App\Domain\Messaging\Comments\CommentReplies;
 use App\Domain\Messaging\Comments\Models\SocialComment;
+use App\Domain\Messaging\Comments\Support\CommentApi;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Workspaces\Models\User;
@@ -16,10 +17,12 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
 /**
- * La lista de «Comentarios» (0.53.0): los comentarios de Instagram y Facebook de las cuentas conectadas, los más nuevos
+ * La lista de «Comentarios» (0.53.0): los comentarios de Instagram, Facebook y la página de LinkedIn (0.66.0) de las
+ * cuentas conectadas, los más nuevos
  * primero, por estado (`open` pendientes, `done` atendidos, `hidden` ocultos o `all`), red y cuenta, de a `PER_PAGE`
  * con el cursor del último (`commented_at` e ID). Cada fila trae lo público de la publicación, la respuesta pública y la
- * privada con quién las escribió, y si todavía se le puede escribir por privado. `meta` da las cuentas y los pendientes.
+ * privada con quién las escribió, si todavía se le puede escribir por privado (`can_private`) y si la red deja ocultarlo
+ * (`can_hide`; LinkedIn no). `meta` da las cuentas y los pendientes.
  *
  * La IA en los comentarios (0.65.0): cada fila trae `ai` (lo que hizo o propuso: `status`, `reason`, `intent` y los
  * borradores para aprobar) y `by_ai` en la respuesta pública y la privada. El filtro `review` («Para revisar») son los
@@ -40,7 +43,7 @@ final class CommentInbox
      */
     public function handle(string $workspaceId, array $filters): array
     {
-        $accounts = ChannelAccount::query()->whereIn('provider', CommentReplies::PROVIDERS)->orderBy('created_at')->get();
+        $accounts = ChannelAccount::query()->whereIn('provider', CommentAi::PROVIDERS)->orderBy('created_at')->get();
         $query = SocialComment::query()->where('workspace_id', $workspaceId);
         $status = in_array($filters['status'] ?? null, self::FILTERS, true) ? (string) $filters['status'] : 'open';
         match ($status) {
@@ -72,9 +75,11 @@ final class CommentInbox
                     ->selectRaw('network, COUNT(*) as n')->groupBy('network')->pluck('n', 'network')->map(fn ($n) => (int) $n)->all(),
                 'review' => SocialComment::query()->where('workspace_id', $workspaceId)->where('status', SocialComment::OPEN)->whereIn('ai_status', self::REVIEW)->count(),
                 'accounts' => $accounts->map(fn (ChannelAccount $a) => [
-                    'id' => $a->publicId(), 'name' => $a->display_name, 'network' => $a->provider === 'meta_instagram' ? 'instagram' : 'facebook',
+                    'id' => $a->publicId(), 'name' => $a->display_name, 'network' => CommentApi::network($a),
                     'active' => $a->isActive(), 'comments_since' => $a->config['comments']['subscribed_at'] ?? null,
                     'ai' => CommentAi::of($a)['enabled'],
+                    // LinkedIn se consulta cada 5 minutos: la última falla de esa consulta, en palabras (0.66.0).
+                    'error' => CommentApi::network($a) === 'linkedin' && $a->isActive() ? $a->last_error : null,
                 ])->values()->all(),
                 'private_days' => CommentReplies::REPLY_DAYS,
             ],
@@ -129,6 +134,7 @@ final class CommentInbox
                     'conversation_id' => $chat?->publicId(), 'by_ai' => $c->private_by_ai,
                 ] : null,
                 'can_private' => $c->canReplyPrivately(),
+                'can_hide' => CommentApi::canHide($c->network),
                 'ai' => $c->ai_status !== null && $c->ai_status !== 'working' ? [
                     'status' => $c->ai_status, 'reason' => $c->ai_reason, 'intent' => $c->ai_intent,
                     'public_draft' => $c->ai_public_draft, 'private_draft' => $c->ai_private_draft,

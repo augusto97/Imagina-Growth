@@ -4,8 +4,8 @@ Esta guía es para quien administra la plataforma (el dueño de Imagina Growth).
 conectan WhatsApp, sus anuncios, Messenger, Instagram, Google Ads, Analytics, la agenda de Google y TikTok **con un
 clic**, sin copiar ni pegar claves. Sin ellas, cada tarjeta de **Conexiones** dice qué falta y los campos manuales
 siguen funcionando. La app de Microsoft (§7) es solo para la agenda: el calendario de Outlook y las reuniones de
-Microsoft Teams. La de LinkedIn (§8) trae los leads de sus formularios, envía las conversiones a LinkedIn Ads y deja
-lista la página para los comentarios.
+Microsoft Teams. La de LinkedIn (§8) trae los leads de sus formularios, envía las conversiones a LinkedIn Ads y lleva los
+comentarios de la página a «Comentarios».
 
 **Todo se pega en el panel:** **Plataforma → Ajustes**, secciones **Meta**, **Google**, **TikTok**, **Microsoft** y **LinkedIn** (solo quien
 administra la plataforma, con la verificación en dos pasos). Lo que guardes se usa enseguida, sin tocar el servidor
@@ -429,7 +429,7 @@ Necesitas una **página de empresa** de LinkedIn de tu agencia y ser administrad
    | **Advertising API** | Listar las cuentas publicitarias y las páginas (sin este no conecta) | `r_ads`, `r_organization_admin` |
    | **Lead Sync API** | Leads de los formularios | `r_marketing_leadgen_automation` |
    | **Conversions API** | Conversiones a LinkedIn Ads | `rw_conversions` |
-   | **Community Management API** | Comentarios de la página (los usará el módulo de comentarios) | `r_organization_social_feed`, `w_organization_social_feed` |
+   | **Community Management API** | Leer y contestar los comentarios de la página desde «Comentarios» | `r_organization_social_feed`, `w_organization_social_feed` |
 
    No hay casillas de permisos que marcar: cada producto aprobado concede los suyos y la plataforma los pide al
    conectar. **[verificar]** LinkedIn puede exigir que Community Management API se pida en una app sin otros productos.
@@ -443,6 +443,9 @@ Necesitas una **página de empresa** de LinkedIn de tu agencia y ser administrad
    - LinkedIn comprueba la dirección con el Client Secret del paso 4 (por eso va después).
    - Cada cuenta publicitaria se suscribe sola cuando el cliente pulsa «Recibir sus leads».
    - Sin webhook los leads llegan igual: se revisan cada 10 minutos.
+6. **Comentarios de la página** (cuando aprueben Community Management API). No se configura nada más: la plataforma
+   revisa la página que eligió el cliente cada 5 minutos, sin webhook. El cliente pulsa **Volver a conectar** para
+   que la conexión tome los permisos nuevos.
 
 **Mientras LinkedIn aprueba:**
 - Con solo **Advertising API** el cliente ya conecta y elige su cuenta y su página.

@@ -15,6 +15,7 @@ use App\Domain\Connections\Providers\GoogleProvider;
 use App\Domain\Connections\Providers\MicrosoftProvider;
 use App\Domain\Connections\Providers\ProviderRegistry;
 use App\Domain\Connections\Support\ConnectionError;
+use App\Domain\Messaging\Comments\Support\LinkedInPageAccount;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Support\Ids\PrefixedId;
 
@@ -56,6 +57,8 @@ final class CompleteAuthorization
         }
         if ($provider === ConnectionProvider::LinkedIn) {
             app(LinkedInLeads::class)->reattach($connection);
+            // La página elegida vuelve a traer sus comentarios (0.66.0).
+            LinkedInPageAccount::sync($connection);
         }
         $this->audit->handle('connection.connected', $connection, ['provider' => $provider->value, 'purpose' => $purpose, 'scopes' => $tokens->scopes], $workspaceId, null, $userId);
 

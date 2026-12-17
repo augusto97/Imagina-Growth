@@ -9,9 +9,9 @@ import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { formatNumber } from '@/lib/format';
 import type { ChannelAccount } from '@/features/channels/api';
 import { useCommentReplies } from '@/features/channels/commentReplies';
-import { ChannelIcon } from '@/features/inbox/ChannelIcon';
 import type { CommentAccount } from './api';
-import { channelOf, postExcerpt, replyAccount, visibleRules } from './logic';
+import { META_NETWORKS, postExcerpt, replyAccount, visibleRules } from './logic';
+import { NetworkIcon } from './NetworkIcon';
 
 // El mismo diálogo de Conexiones: se carga solo al editar.
 const CommentRepliesDialog = lazy(() => import('@/features/channels/dialogs/CommentRepliesDialog'));
@@ -19,13 +19,15 @@ const CommentRepliesDialog = lazy(() => import('@/features/channels/dialogs/Comm
 /**
  * «Respuestas automáticas» al lado de los comentarios (0.61.0): por cada cuenta, si están encendidas, sus palabras clave
  * con el mensaje privado que mandan, cuántos mensajes salieron y respondieron en los últimos días y «Editar» con el
- * diálogo de Conexiones. Solo para quien puede cambiar las conexiones (el hub pide `manageWorkspace`).
+ * diálogo de Conexiones. Solo para quien puede cambiar las conexiones (el hub pide `manageWorkspace`). Son de Meta: una
+ * página de LinkedIn no tiene mensaje privado, así que sin cuentas de Facebook o Instagram no se muestra (0.66.0).
  */
 export function AutoReplies({ accounts }: { accounts: CommentAccount[] }) {
     const { t } = useTranslation();
     const canManage = useCan('manageWorkspace');
     const [editing, setEditing] = useState<CommentAccount | null>(null);
-    const active = accounts.filter((a) => a.active);
+    const active = accounts.filter((a) => a.active && META_NETWORKS.includes(a.network));
+    if (active.length === 0) return null;
 
     return (
         <section aria-labelledby="comments-auto" className="igr:space-y-3">
@@ -60,7 +62,7 @@ function AccountRules({ account, onEdit }: { account: CommentAccount; onEdit: ()
     return (
         <Card className="igr:space-y-3 igr:p-4" data-testid="auto-replies">
             <div className="igr:flex igr:items-center igr:gap-2">
-                <ChannelIcon channel={channelOf(account.network)} />
+                <NetworkIcon network={account.network} />
                 <span className="igr:min-w-0 igr:flex-1 igr:truncate igr:font-medium">{account.name}</span>
                 {data ? <Badge variant={data.enabled ? 'success' : 'secondary'}>{t(data.enabled ? 'comments.auto.on' : 'comments.auto.off')}</Badge> : null}
             </div>

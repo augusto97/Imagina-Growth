@@ -12,7 +12,8 @@ use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Cache;
 
 /**
- * **El** registro de los comentarios de «Comentarios» (0.53.0) a partir del webhook de Meta (`MetaCommentWebhook`), por
+ * **El** registro de los comentarios de «Comentarios» (0.53.0) a partir del webhook de Meta (`MetaCommentWebhook`) y de la
+ * consulta de la página de LinkedIn (`PollLinkedInComments`, 0.66.0), por
  * cuenta y comentario (`social_comments`, único por `channel_account_id` y `external_id`): repetir un webhook no duplica.
  * El nombre de quien comenta y el texto van cifrados. La primera vez que aparece una publicación se encola
  * `FetchCommentPost` (una vez al día por publicación) para mostrar su foto y su texto junto al comentario.
@@ -47,7 +48,7 @@ final class CommentStore
         }
         try {
             $created = SocialComment::withoutWorkspaceScope()->create([
-                'workspace_id' => $account->workspace_id, 'channel_account_id' => $account->id, 'network' => MetaComments::network($account),
+                'workspace_id' => $account->workspace_id, 'channel_account_id' => $account->id, 'network' => CommentApi::network($account),
                 'external_id' => $comment['id'], 'post_id' => $comment['post'] !== '' ? $comment['post'] : null,
                 'parent_external_id' => $comment['parent'], 'author_id' => $comment['from'], 'author_name' => $comment['name'],
                 'body' => $comment['text'], 'status' => SocialComment::OPEN, 'hidden' => false,

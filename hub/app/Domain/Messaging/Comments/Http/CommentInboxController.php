@@ -14,6 +14,7 @@ use App\Domain\Messaging\Comments\Models\SocialComment;
 use App\Domain\Messaging\Comments\Queries\CommentInbox;
 use App\Domain\Messaging\Comments\ReplyToComment;
 use App\Domain\Messaging\Comments\Support\CommentActionFailed;
+use App\Domain\Messaging\Comments\Support\CommentApi;
 use App\Domain\Messaging\Comments\Support\IceBreakers;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
@@ -24,9 +25,9 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 
 /**
- * «Comentarios» (0.53.0, modulos.md M11): los comentarios de Instagram y Facebook para verlos, contestarlos en público,
- * ocultarlos, escribirle por privado a quien comentó (una vez y hasta 7 días después, la regla de Meta) y pedir un
- * borrador a la IA. Todo con `ws.useInbox`. Activar los comentarios de una página y las preguntas sugeridas de una cuenta
+ * «Comentarios» (0.53.0, modulos.md M11): los comentarios de Instagram, Facebook y la página de LinkedIn (0.66.0) para
+ * verlos, contestarlos en público, ocultarlos, escribirle por privado a quien comentó (una vez y hasta 7 días después, la
+ * regla de Meta) y pedir un borrador a la IA. LinkedIn solo deja contestar en público: ocultar y el privado son 422. Todo con `ws.useInbox`. Activar los comentarios de una página y las preguntas sugeridas de una cuenta
  * son del canal: `ws.manageWorkspace`. Una falla de Meta es 422 con el motivo en palabras.
  */
 final class CommentInboxController
@@ -63,6 +64,9 @@ final class CommentInboxController
         Gate::authorize('ws.useInbox');
         $data = $request->validate(['text' => ['required', 'string', 'max:'.CommentReplies::MESSAGE_MAX]]);
         $found = $this->find($comment);
+        if (! CommentApi::canReplyPrivately($found->network)) {
+            return response()->json(['message' => self::noPrivate($found), 'reason' => 'not_supported'], 422);
+        }
         $result = $replies->manual($found, (string) $data['text'], (string) $request->user()?->getKey());
         if ($result['status'] !== 'sent') {
             return response()->json(['message' => match ($result['status']) {
@@ -102,8 +106,12 @@ final class CommentInboxController
         Gate::authorize('ws.useInbox');
         Gate::authorize('ws.useAi');
         $data = $request->validate(['mode' => ['required', Rule::in(CommentDraft::MODES)]]);
+        $found = $this->find($comment);
+        if ($data['mode'] === 'private' && ! CommentApi::canReplyPrivately($found->network)) {
+            return response()->json(['message' => self::noPrivate($found)], 422);
+        }
         try {
-            $text = $writer->write($this->find($comment), (string) $data['mode']);
+            $text = $writer->write($found, (string) $data['mode']);
         } catch (AiUnavailable $e) {
             return response()->json(['message' => $e->getMessage() !== '' ? $e->getMessage() : __('La IA no está disponible ahora.')], 503);
         }
@@ -205,6 +213,11 @@ final class CommentInboxController
         }
 
         return response()->json(['data' => $this->inbox->one($comment)]);
+    }
+
+    private static function noPrivate(SocialComment $comment): string
+    {
+        return __(':network no deja escribirle por privado a quien comentó. Contéstale en público.', ['network' => CommentApi::networkName($comment->network)]);
     }
 
     private function find(string $publicId): SocialComment

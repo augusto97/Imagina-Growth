@@ -7,11 +7,10 @@ import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { formatNumber } from '@/lib/format';
-import { ChannelIcon } from '@/features/inbox/ChannelIcon';
 import { aiSummary, useCommentAi } from './ai';
 import type { CommentAccount } from './api';
 import type { CommentAiAccount } from './CommentAiDialog';
-import { channelOf } from './logic';
+import { NetworkIcon } from './NetworkIcon';
 
 const CommentAiDialog = lazy(() => import('./CommentAiDialog'));
 
@@ -60,7 +59,7 @@ function AiCard({ account, onEdit }: { account: CommentAccount; onEdit: () => vo
     return (
         <Card className="igr:space-y-3 igr:p-4" data-testid="ai-card">
             <div className="igr:flex igr:items-center igr:gap-2">
-                <ChannelIcon channel={channelOf(account.network)} />
+                <NetworkIcon network={account.network} />
                 <span className="igr:min-w-0 igr:flex-1 igr:truncate igr:font-medium">{account.name}</span>
                 {data ? <Badge variant={data.settings.enabled ? 'success' : 'secondary'}>{t(data.settings.enabled ? 'comments.ai.on' : 'comments.ai.off')}</Badge> : null}
             </div>

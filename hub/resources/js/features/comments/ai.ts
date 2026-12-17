@@ -48,6 +48,8 @@ export interface CommentAiData {
     stats: { days: number; public: number; private: number; review: number; team: number; hidden: number };
     limits: CommentAiLimits;
     intents: AiIntent[];
+    /** Lo que deja la red (0.66.0): LinkedIn no tiene mensaje privado ni deja ocultar comentarios ajenos. */
+    supports?: { private: boolean; hide: boolean };
     subscription_error?: string | null;
 }
 

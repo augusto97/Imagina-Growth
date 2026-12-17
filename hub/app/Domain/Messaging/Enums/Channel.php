@@ -9,6 +9,8 @@ namespace App\Domain\Messaging\Enums;
  * El chat de la web (0.21.0, docs/diseno/chat-web.md) es el agente atendiendo en el sitio: solo servicio, sin ventana.
  * Los avisos del navegador (0.57.0, `Messaging\Push`) son marketing a una suscripción de push web: sin conversación,
  * sin plantillas y sin `message.*`.
+ * La página de LinkedIn (0.66.0, `LinkedInPageDriver`) solo trae los comentarios de la página a «Comentarios»: no manda
+ * mensajes ni tiene conversación.
  */
 enum Channel: string
 {
@@ -19,6 +21,7 @@ enum Channel: string
     case Instagram = 'instagram';
     case Web = 'web';
     case Push = 'push';
+    case LinkedIn = 'linkedin';
 
     /** Canales de Meta por mensaje directo: identidad por página (PSID/IGSID), ventana de 24 h y sin marketing (M11). */
     public function isSocial(): bool
@@ -37,6 +40,7 @@ enum Channel: string
             self::Instagram => 'Instagram',
             self::Web => __('chat de la web'),
             self::Push => __('avisos del navegador'),
+            self::LinkedIn => 'LinkedIn',
         };
     }
 
