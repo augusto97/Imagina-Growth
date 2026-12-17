@@ -23,6 +23,7 @@ use ImaginaGrowth\Connector\Diagnostics;
 use ImaginaGrowth\Connector\Onsite\BrowserPush;
 use ImaginaGrowth\Connector\Outbox\Flusher;
 use ImaginaGrowth\Connector\Outbox\Outbox;
+use ImaginaGrowth\Connector\Privacy\PrivacyTools;
 use ImaginaGrowth\Connector\Scheduler;
 use ImaginaGrowth\Connector\Settings;
 use ImaginaGrowth\Connector\Support\Woo;
@@ -465,6 +466,13 @@ JS;
 				/* translators: %s: hace cuánto (p. ej. «hace 2 horas»). */
 				sprintf( __( 'Hay demasiados datos de carritos por enviar (%s): los nuevos no se guardan hasta que la cola baje. Los pedidos, clientes y formularios siguen entrando completos.', 'imagina-growth' ), Wording::ago( gmdate( 'c', (int) $guard['since'] ) ) )
 			) . '</p></div>';
+		}
+		$privacy = count( PrivacyTools::failed() );
+		if ( $privacy > 0 ) {
+			echo '<div class="notice notice-warning inline"><p>' . esc_html(
+				/* translators: %d: número de solicitudes. */
+				sprintf( _n( '%d solicitud de privacidad no llegó a Imagina Growth después de varios intentos.', '%d solicitudes de privacidad no llegaron a Imagina Growth después de varios intentos.', $privacy, 'imagina-growth' ), $privacy )
+			) . ' ' . esc_html__( 'Por seguridad, el plugin ya no guarda esos correos: repítelas desde Herramientas → Exportar o Borrar datos personales cuando el sitio esté conectado.', 'imagina-growth' ) . '</p></div>';
 		}
 		echo '<p>';
 		self::form( 'igr_flush', '<button class="button">' . esc_html__( 'Enviar ahora', 'imagina-growth' ) . '</button>', true );

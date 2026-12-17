@@ -23,6 +23,7 @@ use ImaginaGrowth\Connector\Scheduler;
 use ImaginaGrowth\Connector\Support\Hmac;
 use ImaginaGrowth\Connector\Settings;
 use ImaginaGrowth\Connector\Tracking\TrackerConfig;
+use ImaginaGrowth\Connector\Support\Logger;
 use ImaginaGrowth\Connector\Tests\Support\WpTestCase;
 use ImaginaGrowth\Connector\Tracking\Ping;
 use ImaginaGrowth\Connector\Tracking\RequestContext;
@@ -335,7 +336,7 @@ final class ConsentPrivacyTest extends WpTestCase {
 		delete_option( 'igr_log' );
 		PrivacyTools::export( 'marta@example.com' );
 		$ref             = (string) array_key_first( PrivacyTools::pending() );
-		$this->responder = static fn( array $req ): array => array(
+		$this->responder = static fn(): array => array(
 			'status' => 500,
 			'body'   => '{"error":"marta@example.com"}',
 		);
@@ -346,5 +347,47 @@ final class ConsentPrivacyTest extends WpTestCase {
 
 		Connection::forget();
 		$this->assertFalse( PrivacyTools::queue( 'access', 'otra@example.com' ), 'desconectado no encola' );
+	}
+
+	public function test_una_solicitud_que_no_llega_al_hub_no_deja_el_correo_guardado(): void {
+		$this->connect();
+		PrivacyTools::export( 'marta@example.com' );
+		$ref             = (string) array_key_first( PrivacyTools::pending() );
+		$this->responder = static fn(): array => array(
+			'status' => 503,
+			'body'   => '{}',
+		);
+		// Los 6 intentos fallan (G16): la solicitud se borra y solo queda un hash del correo.
+		for ( $attempt = 1; $attempt <= 6; $attempt++ ) {
+			PrivacyTools::send( $ref, 'access', $attempt );
+		}
+		$this->assertSame( array(), PrivacyTools::pending() );
+		$this->assertStringNotContainsString( 'marta', (string) wp_json_encode( get_option( 'igr_privacy_pending' ) ) );
+		$failed = PrivacyTools::failed();
+		$this->assertCount( 1, $failed );
+		$this->assertSame( 'access', $failed[0]['kind'] );
+		$this->assertStringNotContainsString( 'marta', (string) wp_json_encode( $failed ) );
+		$this->assertStringContainsString( 'repítela desde Herramientas', (string) wp_json_encode( Logger::recent(), JSON_UNESCAPED_UNICODE ) );
+		$this->assertFalse( as_next_scheduled_action( PrivacyTools::ACTION, array( $ref, 'access', 7 ), Scheduler::GROUP ) );
+
+		// Un error que no se arregla reintentando (4xx) tampoco la deja guardada.
+		PrivacyTools::erase( 'pedro@example.com' );
+		$ref             = (string) array_key_first( PrivacyTools::pending() );
+		$this->responder = static fn( array $req ): array => array(
+			'status' => 422,
+			'body'   => '{}',
+		);
+		PrivacyTools::send( $ref, 'delete', 1 );
+		$this->assertSame( array(), PrivacyTools::pending() );
+		$this->assertCount( 2, PrivacyTools::failed() );
+
+		// Y sin conexión también cuenta como intento: no se queda esperando para siempre.
+		PrivacyTools::export( 'sofia@example.com' );
+		$ref = (string) array_key_first( PrivacyTools::pending() );
+		Connection::forget();
+		$this->assertFalse( Connection::is_connected() );
+		PrivacyTools::send( $ref, 'access', 6 );
+		$this->assertSame( array(), PrivacyTools::pending() );
+		delete_option( PrivacyTools::FAILED );
 	}
 }

@@ -27,6 +27,7 @@ final class PrivacyTools {
 
 	public const ACTION     = 'igr_privacy_request';
 	public const META       = '_igr_hub_request';
+	public const FAILED     = 'igr_privacy_failed';
 	private const MAX_TRIES = 6;
 	private const PENDING   = 'igr_privacy_pending';
 
@@ -155,7 +156,12 @@ final class PrivacyTools {
 	public static function send( mixed $ref, mixed $kind = '', mixed $attempt = 1 ): void {
 		$pending = self::pending();
 		$item    = $pending[ (string) $ref ] ?? null;
-		if ( null === $item || ! Connection::is_connected() ) {
+		if ( null === $item ) {
+			return;
+		}
+		if ( ! Connection::is_connected() ) {
+			// Sin conexión también cuenta como intento: el correo no se queda guardado para siempre (G16).
+			self::retry_or_give_up( (string) $ref, $item, (int) $attempt, true );
 			return;
 		}
 		$body = array(
@@ -175,9 +181,49 @@ final class PrivacyTools {
 			return;
 		}
 		Logger::warning( 'No se pudo crear la solicitud de privacidad en el hub: ' . $res->describe(), array( 'kind' => $item['kind'] ) );
-		if ( (int) $attempt < self::MAX_TRIES && ( $res->retryable() || 0 === $res->status ) ) {
-			Scheduler::single( self::ACTION, array( (string) $ref, (string) $item['kind'], (int) $attempt + 1 ), (int) min( DAY_IN_SECONDS, 60 * ( 5 ** (int) $attempt ) ) );
+		self::retry_or_give_up( (string) $ref, $item, (int) $attempt, $res->retryable() || 0 === $res->status );
+	}
+
+	/**
+	 * Reintenta con espera creciente o, agotados los intentos (o con un error que no se arregla reintentando), borra la
+	 * solicitud: el correo no se queda en el sitio (G16). Queda solo un hash del correo en `igr_privacy_failed` (las
+	 * últimas 50) y un error en Diagnóstico para que el dueño la repita a mano.
+	 *
+	 * @param string               $ref       Referencia interna.
+	 * @param array<string, mixed> $item      Solicitud.
+	 * @param int                  $attempt   Intento que falló.
+	 * @param bool                 $retryable ¿Vale la pena reintentar?
+	 */
+	private static function retry_or_give_up( string $ref, array $item, int $attempt, bool $retryable ): void {
+		if ( $attempt < self::MAX_TRIES && $retryable ) {
+			Scheduler::single( self::ACTION, array( $ref, (string) $item['kind'], $attempt + 1 ), (int) min( DAY_IN_SECONDS, 60 * ( 5 ** $attempt ) ) );
+			return;
 		}
+		$pending = self::pending();
+		unset( $pending[ $ref ] );
+		update_option( self::PENDING, $pending, false );
+		$failed   = self::failed();
+		$failed[] = array(
+			'kind'       => (string) $item['kind'],
+			'email_hash' => substr( hash_hmac( 'sha256', strtolower( (string) $item['email'] ), wp_salt( 'auth' ) ), 0, 24 ),
+			'wp_request' => isset( $item['wp_request'] ) ? (int) $item['wp_request'] : null,
+			'at'         => time(),
+		);
+		update_option( self::FAILED, array_slice( $failed, -50 ), false );
+		Logger::error(
+			'Una solicitud de privacidad no llegó a Imagina Growth: repítela desde Herramientas → ' . ( 'access' === $item['kind'] ? 'Exportar datos personales' : 'Borrar datos personales' ),
+			array( 'wp_request' => $item['wp_request'] ?? null )
+		);
+	}
+
+	/**
+	 * Solicitudes que no llegaron al hub (sin el correo, solo un hash).
+	 *
+	 * @return list<array{kind: string, email_hash: string, wp_request: int|null, at: int}>
+	 */
+	public static function failed(): array {
+		$failed = get_option( self::FAILED, array() );
+		return is_array( $failed ) ? array_values( $failed ) : array();
 	}
 
 	/**

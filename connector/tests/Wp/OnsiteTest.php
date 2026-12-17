@@ -404,7 +404,7 @@ final class OnsiteTest extends WpTestCase {
 		wp_set_current_user( $user );
 		WC()->cart->add_to_cart( $this->product( '90000' )->get_id(), 1 );
 		WC()->cart->calculate_totals();
-		$this->responder = static fn( array $req ): array => array(
+		$this->responder = static fn(): array => array(
 			'status' => 409,
 			'body'   => '{"ok":false,"error":{"code":"no_balance"}}',
 		);
