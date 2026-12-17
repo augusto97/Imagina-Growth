@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace ImaginaGrowth\Connector\Tests\Support;
 
+use ImaginaGrowth\Connector\Collectors\VisitorGuard;
 use ImaginaGrowth\Connector\Connection\Connection;
 use ImaginaGrowth\Connector\Connection\RemoteConfig;
 use ImaginaGrowth\Connector\Outbox\Outbox;
@@ -47,7 +48,20 @@ abstract class WpTestCase extends \WP_UnitTestCase {
 		global $wpdb;
 		$wpdb->query( 'DELETE FROM ' . Outbox::table() ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared
 		delete_option( RemoteConfig::OPTION );
+		update_option(
+			Outbox::GUARD_OPTION,
+			array(
+				'checked' => time(),
+				'pending' => 0,
+				'since'   => null,
+			),
+			true
+		);
 		RemoteConfig::reset();
+		// Una visita de un navegador (sin user-agent, el filtro de bots descarta los eventos del carrito).
+		$_SERVER['HTTP_USER_AGENT'] = 'Mozilla/5.0 (Linux; Android 14; SM-A146M) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36';
+		$_SERVER['REMOTE_ADDR']     = '190.25.10.' . wp_rand( 1, 254 );
+		VisitorGuard::reset();
 	}
 
 	public function tear_down(): void {

@@ -42,7 +42,9 @@ final class Installer {
 	 */
 	public static function maybe_upgrade(): void {
 		$state = Connection::state();
-		if ( ( $state['db'] ?? null ) !== IGR_DB_VERSION ) {
+		// Si la tabla no se pudo actualizar (permisos de la base), se reintenta como mucho una vez por hora: mientras
+		// tanto el outbox sigue con el esquema anterior (Outbox::has_lanes()).
+		if ( ( $state['db'] ?? null ) !== IGR_DB_VERSION && time() - (int) ( $state['dbt'] ?? 0 ) > HOUR_IN_SECONDS ) {
 			self::install();
 		}
 		if ( ( $state['pv'] ?? null ) !== IGR_VERSION ) {
@@ -67,9 +69,28 @@ final class Installer {
 	 * dbDelta de la tabla del outbox.
 	 */
 	public static function install(): void {
+		global $wpdb;
 		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
 		dbDelta( Outbox::schema() );
-		Connection::update_state( array( 'db' => IGR_DB_VERSION ) );
+		// Esquema 2 (0.1.23): carriles y grupo para que los pedidos salgan antes (G1). Solo se marca si quedaron.
+		$table = Outbox::table();
+		$ready = null !== $wpdb->get_var( $wpdb->prepare( 'SHOW COLUMNS FROM ' . $table . ' LIKE %s', 'grp' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared
+		if ( ! $ready ) {
+			Connection::update_state( array( 'dbt' => time() ) );
+			return;
+		}
+		// Los del navegador que ya esperaban cuentan para el tope; el resto sigue en orden de llegada (sin grupo, un
+		// pedido viejo no se adelanta a su carrito).
+		if ( (int) ( Connection::state()['db'] ?? 0 ) < 2 ) {
+			$wpdb->query( $wpdb->prepare( 'UPDATE ' . $table . ' SET lane = %d WHERE status IN (%s, %s) AND (event LIKE %s OR event LIKE %s OR event = %s)', Outbox::LANE_BROWSER, Outbox::STATUS_PENDING, Outbox::STATUS_SENDING, 'cart.%', 'checkout.%', 'coupon.applied' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared
+		}
+		Connection::update_state(
+			array(
+				'db'  => IGR_DB_VERSION,
+				'dbt' => null,
+			)
+		);
+		Outbox::refresh_guard(); // Deja la opción autocargada: el registro de eventos la lee sin consultas.
 	}
 
 	/**

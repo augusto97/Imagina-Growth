@@ -457,7 +457,15 @@ JS;
 			self::row( Wording::status( $key ), esc_html( number_format_i18n( (int) $report['outbox'][ $key ] ) ) );
 		}
 		self::row( __( 'El que más lleva esperando', 'imagina-growth' ), esc_html( Wording::ago( isset( $report['outbox']['oldest_pending_at'] ) ? (string) $report['outbox']['oldest_pending_at'] : null ) ) );
-		echo '</tbody></table><p>';
+		echo '</tbody></table>';
+		$guard = is_array( $report['outbox_guard'] ?? null ) ? $report['outbox_guard'] : array();
+		if ( ! empty( $guard['since'] ) ) {
+			echo '<div class="notice notice-warning inline"><p>' . esc_html(
+				/* translators: %s: hace cuánto (p. ej. «hace 2 horas»). */
+				sprintf( __( 'Hay demasiados datos de carritos por enviar (%s): los nuevos no se guardan hasta que la cola baje. Los pedidos, clientes y formularios siguen entrando completos.', 'imagina-growth' ), Wording::ago( gmdate( 'c', (int) $guard['since'] ) ) )
+			) . '</p></div>';
+		}
+		echo '<p>';
 		self::form( 'igr_flush', '<button class="button">' . esc_html__( 'Enviar ahora', 'imagina-growth' ) . '</button>', true );
 		if ( (int) $report['outbox']['dead'] > 0 ) {
 			self::form( 'igr_retry_dead', '<button class="button">' . esc_html__( 'Volver a intentar los que fallaron', 'imagina-growth' ) . '</button>', true );

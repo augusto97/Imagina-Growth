@@ -45,6 +45,7 @@ final class Diagnostics {
 			),
 			'capabilities'     => Capabilities::detect(),
 			'outbox'           => Outbox::stats(),
+			'outbox_guard'     => get_option( Outbox::GUARD_OPTION, null ),
 			'flush'            => get_option( Flusher::STATUS_OPTION, null ),
 			'action_scheduler' => array(
 				'available'   => Scheduler::has_action_scheduler(),

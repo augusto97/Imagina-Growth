@@ -249,8 +249,8 @@ final class CartCollector {
 	 */
 	private static function record( string $event, array $props, ?string $page_type = null ): void {
 		$factory = EventFactory::current();
-		if ( null === $factory ) {
-			return;
+		if ( null === $factory || ! VisitorGuard::allow_cart() ) {
+			return; // Bots y visitantes que pasan el límite no llenan el outbox (G1); el carrito sigue igual.
 		}
 		try {
 			$ctx      = RequestContext::capture();
