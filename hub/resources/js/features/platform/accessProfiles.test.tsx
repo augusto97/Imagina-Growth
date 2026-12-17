@@ -62,28 +62,44 @@ describe("Nuevo cliente en Plataforma", () => {
         );
 
         const profile = screen.getByLabelText("Perfil de acceso");
-        expect((profile as HTMLSelectElement).value).toBe("admin");
-        expect(screen.getByText(/menos el plan, las facturas/)).toBeTruthy();
+        expect(profile.textContent).toBe("Administrador");
+        expect(screen.getByText(/Todo menos el plan, los pagos/)).toBeTruthy();
         expect(
             screen.getByText(
                 "Ningún perfil entra a la Plataforma ni ve a otros clientes.",
             ),
         ).toBeTruthy();
 
-        await user.selectOptions(profile, "agent");
-        expect(screen.getByText(/atiende la bandeja/)).toBeTruthy();
+        // Cada opción del menú dice debajo qué puede hacer.
+        await user.click(profile);
+        const options = await screen.findAllByRole("menuitemradio");
+        expect(options.map((o) => o.textContent)).toEqual([
+            "DueñoTodo, también el plan, los pagos y borrar el negocio.",
+            "AdministradorTodo menos el plan, los pagos y borrar el negocio: conexiones, agente con IA, equipo, clientes y chats.",
+            "MarketingCampañas, automatizaciones, clientes, chats y resultados. No cambia los ajustes ni invita personas.",
+            "AgenteSolo responde los chats que le asignan y sus leads. No ve los resultados.",
+            "Solo lecturaSolo mira los resultados. No ve los chats ni los datos de los clientes.",
+        ]);
+        await user.click(screen.getByRole("menuitemradio", { name: /^Agente/ }));
+        expect(profile.textContent).toBe("Agente");
+        expect(screen.getByText(/Solo responde los chats/)).toBeTruthy();
 
         // Una agencia solo entra como dueña o administradora.
         await user.selectOptions(screen.getByLabelText("Tipo"), "agency");
-        expect((profile as HTMLSelectElement).value).toBe("admin");
+        expect(profile.textContent).toBe("Administrador");
+        await user.click(profile);
         expect(
-            Array.from((profile as HTMLSelectElement).options).map(
-                (o) => o.value,
+            (await screen.findAllByRole("menuitemradio")).map(
+                (o) => o.firstChild?.nextSibling?.firstChild?.textContent,
             ),
-        ).toEqual(["owner", "admin"]);
+        ).toEqual(["Dueño", "Administrador"]);
+        await user.keyboard("{Escape}");
         expect(screen.getByText(/queda como equipo/)).toBeTruthy();
         await user.selectOptions(screen.getByLabelText("Tipo"), "direct");
-        await user.selectOptions(profile, "viewer");
+        await user.click(profile);
+        await user.click(
+            await screen.findByRole("menuitemradio", { name: /^Solo lectura/ }),
+        );
 
         await user.type(
             screen.getByLabelText("Nombre de la empresa"),
@@ -119,9 +135,9 @@ describe("ficha del cliente", () => {
             ),
         );
 
-        await user.selectOptions(
-            screen.getByLabelText("Perfil de María"),
-            "admin",
+        await user.click(screen.getByLabelText("Perfil de María"));
+        await user.click(
+            await screen.findByRole("menuitemradio", { name: /^Administrador/ }),
         );
         await waitFor(() => expect(put).toHaveBeenCalledTimes(1));
         expect(put.mock.calls[0]?.[0]).toMatch(
@@ -195,8 +211,11 @@ describe("cliente nuevo desde la agencia", () => {
             "uno@cafe.co",
         );
         const profile = screen.getByLabelText("Perfil de acceso");
-        expect((profile as HTMLSelectElement).value).toBe("admin");
-        await user.selectOptions(profile, "marketing");
+        expect(profile.textContent).toBe("Administrador");
+        await user.click(profile);
+        await user.click(
+            await screen.findByRole("menuitemradio", { name: /^Marketing/ }),
+        );
         await user.click(screen.getByRole("button", { name: "Crear cliente" }));
 
         await waitFor(() => expect(post).toHaveBeenCalledTimes(1));

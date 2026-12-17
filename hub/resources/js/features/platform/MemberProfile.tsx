@@ -2,7 +2,7 @@ import { UserX } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
-import { Select } from "@/components/ui/input";
+import { RolePicker } from "@/components/RolePicker";
 import { isApiError } from "@/lib/api";
 import { toast } from "@/stores/toast";
 import { PROFILES, isProfile } from "./accessProfiles";
@@ -49,21 +49,16 @@ export function MemberProfileControl({
         );
     return (
         <span className="igr:inline-flex igr:items-center igr:gap-1">
-            <Select
+            <RolePicker
                 aria-label={t("platform.clients.profile.changeFor", {
                     name: member.name,
                 })}
-                className="igr:h-7 igr:w-auto igr:py-0 igr:text-xs"
+                size="sm"
                 value={isProfile(member.role) ? member.role : ""}
+                options={PROFILES}
                 disabled={change.isPending}
-                onChange={(e) => save(e.target.value)}
-            >
-                {PROFILES.map((p) => (
-                    <option key={p} value={p}>
-                        {t(`platform.clients.roles.${p}`)}
-                    </option>
-                ))}
-            </Select>
+                onChange={(role) => save(role)}
+            />
             {confirm ? (
                 <>
                     <Button

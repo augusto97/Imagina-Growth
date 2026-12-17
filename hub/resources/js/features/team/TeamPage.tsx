@@ -12,7 +12,7 @@ import { Callout } from '@/components/ui/callout';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { CopyField } from '@/components/ui/copy-field';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Select } from '@/components/ui/input';
+import { RolePicker } from '@/components/RolePicker';
 import { ErrorState, PageHeader } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tooltip } from '@/components/ui/tooltip';
@@ -390,18 +390,13 @@ export function TeamPage() {
                                             </div>
                                             <div className="igr:max-lg:justify-self-end">
                                                 {editable ? (
-                                                    <Select
+                                                    <RolePicker
                                                         aria-label={t('teamPage.roleOf', { name: m.name })}
                                                         className="igr:h-8 igr:w-32 igr:sm:w-40 igr:lg:w-full"
                                                         value={m.role}
-                                                        onChange={(e) => changeRole.mutate({ id: m.id, role: e.target.value as WorkspaceRole })}
-                                                    >
-                                                        {(workspace.role === 'owner' ? ROLES : ROLES.filter((r) => r !== 'owner')).map((r) => (
-                                                            <option key={r} value={r}>
-                                                                {t(`roles.${r}`)}
-                                                            </option>
-                                                        ))}
-                                                    </Select>
+                                                        options={workspace.role === 'owner' ? ROLES : ROLES.filter((r) => r !== 'owner')}
+                                                        onChange={(role) => changeRole.mutate({ id: m.id, role })}
+                                                    />
                                                 ) : (
                                                     <Badge variant={m.role === 'owner' ? 'brand' : 'secondary'}>{t(`roles.${m.role}`)}</Badge>
                                                 )}

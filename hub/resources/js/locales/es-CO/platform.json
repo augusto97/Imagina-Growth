@@ -260,13 +260,6 @@
             "inviteLinkHelp": "También le enviamos un correo. Si no le llega, cópiale este enlace por WhatsApp: vale 14 días y solo sirve con su correo.",
             "profile": {
                 "label": "Perfil de acceso",
-                "help": {
-                    "owner": "Dueño: todo el negocio, también el plan, las facturas, el equipo y borrar el negocio.",
-                    "admin": "Administrador: todo el negocio (conexiones, equipo, agente, clientes y campañas) menos el plan, las facturas y borrar el negocio.",
-                    "marketing": "Marketing: clientes, campañas, automatizaciones, la bandeja y la IA; no toca conexiones, equipo ni plan.",
-                    "agent": "Agente: atiende la bandeja con los chats que le asignan y sus leads; no ve informes ni toda la base de clientes.",
-                    "viewer": "Solo lectura: ve los tableros e informes; no escribe ni cambia nada."
-                },
                 "agency": {
                     "owner": "En la agencia queda como dueño: crea clientes, ve todos sus negocios y maneja el plan de la agencia.",
                     "admin": "En la agencia queda como equipo: atiende todos sus clientes, sin manejar el plan ni las facturas."

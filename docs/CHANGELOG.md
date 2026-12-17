@@ -1,5 +1,17 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-17 — Versión 0.67.2: lo que puede cada perfil, en el mismo menú
+
+Mejora. El perfil de una persona se elegía en una lista sin explicación, y no quedaba claro cuál poner. Ahora el
+menú muestra, debajo de cada opción, lo que puede hacer: **Dueño** (todo, también el plan, los pagos y borrar el
+negocio), **Administrador** (todo menos eso), **Marketing** (campañas, automatizaciones, clientes, chats y
+resultados, sin ajustes ni invitar), **Agente** (solo los chats que le asignan y sus leads) y **Solo lectura**
+(solo los resultados). Es el mismo menú en Plataforma (ficha del cliente, Nuevo cliente, Agregar espacio e
+Invitar), en el cliente nuevo de la agencia y en Equipo (invitar y cambiar el perfil de alguien). Los textos son
+uno solo para todas las pantallas. No hay más perfiles que estos cinco: «Agencia» no es una opción, es la forma en
+que entran a todos los negocios las personas de una cuenta de tipo Agencia (como Dueño o Administrador), y el
+administrador de la plataforma es solo quien la instaló. Se instala con el botón de actualizar; no trae migraciones.
+
 ## 2026-12-17 — Versión 0.67.1: perfil al crear un cliente
 
 Arreglo. Crear un cliente desde Plataforma (y «Agregar espacio») invitaba siempre a la persona como **Dueño** del

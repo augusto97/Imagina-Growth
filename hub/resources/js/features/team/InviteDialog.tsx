@@ -7,7 +7,8 @@ import type { IssuedInvitation, WorkspaceRole } from '@/api/types';
 import { Button } from '@/components/ui/button';
 import { CopyField } from '@/components/ui/copy-field';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Input, Select } from '@/components/ui/input';
+import { RolePicker } from '@/components/RolePicker';
+import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { FieldError } from '@/components/ui/misc';
 import { useWorkspace } from '@/hooks/useWorkspace';
@@ -97,13 +98,7 @@ export function InviteDialog({ open, onOpenChange, defaultRole = 'marketing' }: 
                         </div>
                         <div className="igr:space-y-1.5">
                             <Label htmlFor="invite-role">{t('team.role')}</Label>
-                            <Select id="invite-role" value={role} onChange={(e) => setRole(e.target.value as WorkspaceRole)}>
-                                {roles.map((r) => (
-                                    <option key={r} value={r}>
-                                        {t(`roles.${r}`)}
-                                    </option>
-                                ))}
-                            </Select>
+                            <RolePicker id="invite-role" value={role} options={roles} onChange={setRole} />
                             <p className="igr:text-xs igr:text-muted-foreground">{t(`roleHelp.${role}`)}</p>
                         </div>
                     </div>

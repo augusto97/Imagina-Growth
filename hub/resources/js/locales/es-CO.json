@@ -234,14 +234,15 @@
         "admin": "Administrador",
         "marketing": "Marketing",
         "agent": "Agente",
-        "viewer": "Solo lectura"
+        "viewer": "Solo lectura",
+        "choose": "Elige un perfil"
     },
     "roleHelp": {
-        "owner": "Todo, incluida la facturación y borrar el espacio de trabajo.",
-        "admin": "Todo menos la facturación.",
-        "marketing": "Grupos de clientes, automatizaciones, campañas, popups y resultados. No ve datos de pago ni exporta contactos.",
-        "agent": "La bandeja y los contactos que tiene asignados.",
-        "viewer": "Solo ve los tableros.",
+        "owner": "Todo, también el plan, los pagos y borrar el negocio.",
+        "admin": "Todo menos el plan, los pagos y borrar el negocio: conexiones, agente con IA, equipo, clientes y chats.",
+        "marketing": "Campañas, automatizaciones, clientes, chats y resultados. No cambia los ajustes ni invita personas.",
+        "agent": "Solo responde los chats que le asignan y sus leads. No ve los resultados.",
+        "viewer": "Solo mira los resultados. No ve los chats ni los datos de los clientes.",
         "answerCalls": "Contestar llamadas de WhatsApp: el dueño, los administradores, marketing y los agentes, desde la bandeja. Quien solo ve no recibe llamadas."
     },
     "stages": {

@@ -180,4 +180,14 @@ describe('pantalla de Equipo', () => {
         await userEvent.click(screen.getAllByRole('button', { name: /Reenviar/ })[0] as HTMLElement);
         expect(post).toHaveBeenCalledWith('/api/w/ws_1/invitations/inv_1/resend', { send_email: true });
     });
+    it('0.67.2: el perfil se elige en un menú que dice debajo de cada opción qué puede hacer', async () => {
+        const patch = vi.spyOn(api, 'patch').mockResolvedValue({});
+        renderPage(data({ used: 2, limit: 10 }));
+        await userEvent.click(screen.getByLabelText('Rol de Pedro Ruiz'));
+        const marketing = await screen.findByRole('menuitemradio', { name: /^Marketing/ });
+        expect(marketing.textContent).toContain('No cambia los ajustes ni invita personas.');
+        expect(screen.getByRole('menuitemradio', { name: /^Agente/ }).getAttribute('aria-checked')).toBe('true');
+        await userEvent.click(marketing);
+        expect(patch).toHaveBeenCalledWith(expect.stringMatching(/\/members\/usr_2$/), { role: 'marketing' });
+    });
 });
