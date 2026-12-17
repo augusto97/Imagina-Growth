@@ -75,6 +75,12 @@ final class ActionTools
             return ['ok' => false, 'note' => $limited];
         }
         $vars = $run->isTest ? ActionValues::sampleContext($values) : ActionValues::context($values, $run->contact, $run->conversation);
+        // Un valor `.` o `..` cambiaría la ruta de la llamada (0.67.0, seguridad E10): no se llama.
+        if (ActionTemplate::dotSegment($action->requestSpec()['url'], $vars) !== null) {
+            $this->record($run, $action, 'rejected', $values, ['error' => 'unsafe_url']);
+
+            return ['ok' => false, 'note' => 'Un dato no tiene un valor válido. Pídele el dato correcto al cliente.'];
+        }
 
         return $action->kind === 'write' ? $this->ask($run, $action, $values, $vars) : $this->read($run, $action, $values, $vars);
     }

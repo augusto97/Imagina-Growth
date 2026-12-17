@@ -468,8 +468,7 @@ final class WidgetValidator
         }
         if ($kind === 'bar') {
             // Barra sin campos: el botón lleva a este enlace (https o una ruta del sitio).
-            $url = is_string($c['url'] ?? null) ? trim($c['url']) : '';
-            $out['url'] = preg_match('#^(https://|/)#i', $url) === 1 ? mb_substr($url, 0, 500) : '';
+            $out['url'] = self::ctaUrl($c['url'] ?? null);
         }
         if ($kind === 'teaser') {
             $out['teaser'] = $this->text($c['teaser'] ?? '', 60);
@@ -587,7 +586,7 @@ final class WidgetValidator
                 'cutoff' => $cutoff,
                 'ship_days' => array_key_exists('ship_days', $c) ? $days : (array) $defaults['ship_days'],
                 'cta' => $this->text($c['cta'] ?? '', 40),
-                'url' => preg_match('#^(https://|/)#i', $url) === 1 ? mb_substr($url, 0, 500) : '',
+                'url' => self::ctaUrl($url),
             ];
         }
         if ($kind === 'sticky_buy') {
@@ -726,6 +725,17 @@ final class WidgetValidator
         }
 
         return ['prizes' => $out];
+    }
+
+    /**
+     * El enlace del botón: https con un host o una ruta del sitio; si no, vacío (0.67.0, seguridad E9). `//host` y `/\host`
+     * (que el navegador lee como `//host`) no son rutas del sitio, y nada con barras invertidas ni caracteres de control.
+     */
+    public static function ctaUrl(mixed $url): string
+    {
+        $url = is_string($url) ? trim($url) : '';
+
+        return preg_match('#^(?:https://[^/\\\\\s]|/(?![/\\\\]))[^\\\\\x00-\x1f\x7f]*$#i', $url) === 1 ? mb_substr($url, 0, 500) : '';
     }
 
     /** Una imagen https, o una subida al hub (0.34.0, W11, `WidgetImages`), que vale aunque el hub de pruebas no tenga https. */

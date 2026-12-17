@@ -316,6 +316,18 @@ it('rechaza un dato «lo dice el cliente» que el cliente no escribió, sin llam
         ->and(($this->in)(fn () => AgentAction::query()->sole()->uses_count))->toBe(0);
 });
 
+it('un dato «..» que cambiaría la ruta de la llamada se rechaza sin llamar (0.67.0, E10)', function () {
+    readAction($this, ['fields' => [['key' => 'guia', 'label' => 'Número de guía', 'type' => 'string', 'required' => true, 'from_customer' => false]]]);
+    FakeAiGateway::install()
+        ->callTool('action_consultar_envio', ['guia' => '..'])
+        ->reply('¿Me confirmas el número de guía?');
+    actionSays($this, 'Hola, ¿dónde va mi envío? La guía es ..');
+
+    $run = ($this->in)(fn () => AgentActionRun::query()->sole());
+    expect($run->status)->toBe('rejected')->and($run->error)->toBe('unsafe_url')->and($this->erp)->toBe([])
+        ->and(($this->in)(fn () => AgentAction::query()->sole()->uses_count))->toBe(0);
+});
+
 it('con la habilidad «acciones» apagada no ofrece las herramientas', function () {
     readAction($this);
     ($this->in)(fn () => AgentSettings::query()->whereKey($this->ws->id)->update(['skills' => json_encode(['actions' => false])]));
