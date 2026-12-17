@@ -7,14 +7,15 @@ import { hasConnectionGuide, problemList, textList } from './model';
  * «Antes de conectar» en la hoja de cada tarjeta de Conexiones: lo que el cliente necesita tener listo (ser administrador
  * del Business Manager, una cuenta publicitaria con pago, un número que no esté en la app normal de WhatsApp…), el paso
  * a paso corto y lo que suele fallar con su arreglo. Plegado; se abre de entrada si la tarjeta todavía no está conectada.
+ * `unofficial` (0.67.0): la nota del WhatsApp no oficial (`unofficialNote`) solo si la plataforma lo ofrece.
  */
-export function ConnectionGuide({ card, defaultOpen = false }: { card: string; defaultOpen?: boolean }) {
+export function ConnectionGuide({ card, defaultOpen = false, unofficial = false }: { card: string; defaultOpen?: boolean; unofficial?: boolean }) {
     const { t } = useTranslation();
     if (!hasConnectionGuide(card)) return null;
     const base = `guides.connections.${card}`;
     const need = textList(t(`${base}.need`, { returnObjects: true }));
     const steps = textList(t(`${base}.steps`, { returnObjects: true }));
-    const notes = textList(t(`${base}.notes`, { returnObjects: true }));
+    const notes = [...textList(t(`${base}.notes`, { returnObjects: true })), ...(unofficial ? textList([t(`${base}.unofficialNote`, { defaultValue: '' })]) : [])];
     const problems = problemList(t(`${base}.problems`, { returnObjects: true }));
     if (need.length === 0 && steps.length === 0 && problems.length === 0) return null;
 

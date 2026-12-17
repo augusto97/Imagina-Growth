@@ -70,6 +70,10 @@ return [
             ],
         ],
     ],
+    // Conexiones no oficiales de WhatsApp (Zender e Imagina Whats, cumplimiento.md §5.2). Apagado, no se ofrecen ni se
+    // pueden conectar números nuevos por esa vía; los que ya están conectados siguen funcionando. Plataforma → Ajustes →
+    // Meta («Ofrecer WhatsApp no oficial»); respaldo IGR_UNOFFICIAL_WHATSAPP.
+    'unofficial_whatsapp' => (bool) env('IGR_UNOFFICIAL_WHATSAPP', true),
     'zender' => [
         // Tope fijo de la plataforma (cumplimiento.md §5.2): el cliente no lo puede subir.
         'hourly_cap' => 30,

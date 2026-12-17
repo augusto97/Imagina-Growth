@@ -218,6 +218,7 @@ La ley aplica a los mensajes **comerciales o publicitarios** por SMS, mensajerí
 - La activación exige que el `owner` acepte un aviso de riesgo (auditoría).
 - Imagina Whats aplica además su propio calentamiento, ritmo humanizado y horas silenciosas, que no se apagan por API; el hub respeta su tope diario aplazando el envío, y una baja en Imagina Whats (`contact.unsubscribed`) revoca el marketing de WhatsApp en el hub.
 - No se implementan técnicas para evadir la detección de WhatsApp.
+- La plataforma puede dejar de ofrecerlo (0.67.0): «Ofrecer WhatsApp no oficial» en Plataforma → Ajustes → Meta (`IGR_UNOFFICIAL_WHATSAPP`). Apagado, no se muestra ni se conecta ningún número nuevo por esta vía; los conectados siguen. Para ser proveedor de tecnología de Meta conviene tenerlo apagado.
 
 ---
 

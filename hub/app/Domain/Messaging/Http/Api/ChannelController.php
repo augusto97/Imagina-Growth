@@ -30,6 +30,7 @@ use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Support\EmailDomain;
 use App\Domain\Messaging\Support\SesClientFactory;
 use App\Domain\Messaging\Support\SesEventSetup;
+use App\Domain\Messaging\Support\UnofficialWhatsApp;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Support\Net\SafeUrl;
@@ -70,6 +71,8 @@ final class ChannelController
                 // Con un clic (Conexiones): la SPA pide el state y los datos del SDK en connections/meta_whatsapp/start.
                 'embedded_signup' => ['configured' => $providers->configured(ConnectionProvider::MetaWhatsApp), 'missing' => $providers->for(ConnectionProvider::MetaWhatsApp)->missing()],
                 'meta_login' => ['configured' => $providers->configured(ConnectionProvider::Meta), 'missing' => $providers->for(ConnectionProvider::Meta)->missing()],
+                // 0.67.0: false = la plataforma solo ofrece WhatsApp oficial (sin Zender ni Imagina Whats en Conexiones).
+                'unofficial_whatsapp' => UnofficialWhatsApp::enabled(),
                 'zender_caps' => ['hourly' => (int) config('igr-messaging.zender.hourly_cap'), 'daily' => (int) config('igr-messaging.zender.daily_cap')],
                 'imagina_whats' => [
                     'url' => rtrim((string) config('igr-messaging.imagina_whats.url'), '/'),
@@ -202,6 +205,7 @@ final class ChannelController
     public function zender(Request $request): JsonResponse
     {
         Gate::authorize('ws.manageWorkspace');
+        UnofficialWhatsApp::ensureEnabled();
         abort_unless($this->current->role() === WorkspaceRole::Owner, 403, __('Solo el dueño del espacio de trabajo puede activar la conexión no oficial.'));
         $data = $request->validate([
             'base_url' => ['required', 'url:https', 'max:300'],
@@ -236,6 +240,7 @@ final class ChannelController
     public function imaginaWhatsAuthorize(Request $request, ImaginaWhatsAuthorization $authorization): JsonResponse
     {
         Gate::authorize('ws.manageWorkspace');
+        UnofficialWhatsApp::ensureEnabled();
         if (! ImaginaWhatsAuthorization::configured()) {
             return response()->json(['message' => __('Conectar Imagina Whats sin copiar la clave todavía no está disponible. Pega la clave de API.')], 422);
         }
@@ -250,6 +255,7 @@ final class ChannelController
     public function imaginaWhatsCheck(Request $request, ImaginaWhatsSetup $setup, ImaginaWhatsAuthorization $authorization): JsonResponse
     {
         Gate::authorize('ws.manageWorkspace');
+        UnofficialWhatsApp::ensureEnabled();
         $data = $request->validate([
             'api_key' => ['required_without:authorized', 'nullable', 'string', 'min:10', 'max:300'],
             'authorized' => ['sometimes', 'boolean'],
@@ -266,6 +272,7 @@ final class ChannelController
     public function imaginaWhats(Request $request, ImaginaWhatsSetup $setup, ImaginaWhatsAuthorization $authorization): JsonResponse
     {
         Gate::authorize('ws.manageWorkspace');
+        UnofficialWhatsApp::ensureEnabled();
         abort_unless($this->current->role() === WorkspaceRole::Owner, 403, __('Solo el dueño del espacio de trabajo puede activar la conexión no oficial.'));
         $data = $request->validate([
             'api_key' => ['required_without:authorized', 'nullable', 'string', 'min:10', 'max:300'],

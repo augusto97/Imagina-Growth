@@ -13,7 +13,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
 import { qrDownloadUrl, useLandingMutations, useLandingPages } from '@/features/capture/api';
 import { AccountCard } from '@/features/channels/AccountCard';
-import { type ChannelAccount, type ChannelsResponse } from '@/features/channels/api';
+import { type ChannelAccount, type ChannelsResponse, offersUnofficialWhatsApp } from '@/features/channels/api';
 import { EmailDialog } from '@/features/channels/dialogs/EmailDialog';
 import { ImaginaWhatsDialog } from '@/features/channels/dialogs/ImaginaWhatsDialog';
 import { SocialDialog } from '@/features/channels/dialogs/SocialDialog';
@@ -293,6 +293,8 @@ export function WhatsAppSheet({ accounts, meta, signup }: { accounts: ChannelAcc
         }
     };
     const isOwner = workspace.role === 'owner';
+    // 0.67.0: con el WhatsApp no oficial apagado en la plataforma, ni la tarjeta de Imagina Whats ni Zender.
+    const unofficial = offersUnofficialWhatsApp(meta);
     const configured = signup?.configured ?? meta?.embedded_signup.configured ?? false;
     return (
         <>
@@ -334,26 +336,32 @@ export function WhatsAppSheet({ accounts, meta, signup }: { accounts: ChannelAcc
                             </Button>
                         </div>
                         <p className="igr:text-xs igr:text-muted-foreground">{t('connections.hub.sheet.whatsapp.cost')}</p>
-                        <div className="igr:flex igr:items-start igr:gap-3 igr:rounded-lg igr:border igr:border-dashed igr:p-3">
-                            <ShieldAlert className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-warning" aria-hidden="true" />
-                            <div className="igr:min-w-0 igr:flex-1 igr:space-y-1">
-                                <h4 className="igr:text-[13px] igr:font-semibold">{t('connections.hub.sheet.whatsapp.imaginaWhatsTitle')}</h4>
-                                <p className="igr:text-xs igr:text-muted-foreground">
-                                    {isOwner ? t('connections.hub.sheet.whatsapp.imaginaWhats') : t('channels.wa.ownerOnly')}
-                                </p>
-                                <Button variant="outline" size="sm" disabled={!isOwner} onClick={() => setDialog('imagina_whats')}>
-                                    {t('connections.hub.sheet.whatsapp.imaginaWhatsAction')}
-                                </Button>
+                        {unofficial ? (
+                            <div className="igr:flex igr:items-start igr:gap-3 igr:rounded-lg igr:border igr:border-dashed igr:p-3">
+                                <ShieldAlert className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-warning" aria-hidden="true" />
+                                <div className="igr:min-w-0 igr:flex-1 igr:space-y-1">
+                                    <h4 className="igr:text-[13px] igr:font-semibold">{t('connections.hub.sheet.whatsapp.imaginaWhatsTitle')}</h4>
+                                    <p className="igr:text-xs igr:text-muted-foreground">
+                                        {isOwner ? t('connections.hub.sheet.whatsapp.imaginaWhats') : t('channels.wa.ownerOnly')}
+                                    </p>
+                                    <Button variant="outline" size="sm" disabled={!isOwner} onClick={() => setDialog('imagina_whats')}>
+                                        {t('connections.hub.sheet.whatsapp.imaginaWhatsAction')}
+                                    </Button>
+                                </div>
                             </div>
-                        </div>
+                        ) : null}
                     </div>
                 ) : (
                     <p className="igr:text-support igr:text-muted-foreground">{t('ui.locked.askAdmin.channel')}</p>
                 )}
             </SheetSection>
             <WhatsAppDialog open={dialog === 'manual'} meta={meta} onClose={() => setDialog(null)} onZender={() => setDialog('zender')} />
-            <ZenderDialog open={dialog === 'zender'} caps={meta?.zender_caps ?? { hourly: 30, daily: 200 }} onClose={() => setDialog(null)} />
-            <ImaginaWhatsDialog open={dialog === 'imagina_whats'} meta={meta} authorized={iwAuthorized} onClose={closeImaginaWhats} />
+            {unofficial ? (
+                <>
+                    <ZenderDialog open={dialog === 'zender'} caps={meta?.zender_caps ?? { hourly: 30, daily: 200 }} onClose={() => setDialog(null)} />
+                    <ImaginaWhatsDialog open={dialog === 'imagina_whats'} meta={meta} authorized={iwAuthorized} onClose={closeImaginaWhats} />
+                </>
+            ) : null}
             <TestSendDialog account={testFor} onClose={() => setTestFor(null)} />
         </>
     );

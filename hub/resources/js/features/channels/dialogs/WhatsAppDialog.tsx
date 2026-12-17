@@ -9,7 +9,7 @@ import { FieldError } from '@/components/ui/misc';
 import { WhatsAppOneClick } from '@/features/connections/WhatsAppOneClick';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { toast } from '@/stores/toast';
-import { type ChannelsResponse, useConnectWhatsApp } from '../api';
+import { type ChannelsResponse, offersUnofficialWhatsApp, useConnectWhatsApp } from '../api';
 import { fieldError } from '../shared';
 
 const WA_MANUAL_STEPS = ['ids', 'user', 'token'] as const;
@@ -99,16 +99,18 @@ export function WhatsAppDialog({ open, onClose, meta, onZender }: { open: boolea
                             </form>
                         )}
                     </section>
-                    <section className="igr:flex igr:items-start igr:gap-3 igr:rounded-lg igr:border igr:border-dashed igr:p-3">
-                        <ShieldAlert className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-warning" aria-hidden="true" />
-                        <div className="igr:flex-1 igr:space-y-1">
-                            <h3 className="igr:text-[13px] igr:font-semibold">{t('channels.wa.unofficial')}</h3>
-                            <p className="igr:text-xs igr:text-muted-foreground">{isOwner ? t('channels.wa.unofficialHelp') : t('channels.wa.ownerOnly')}</p>
-                            <Button variant="outline" size="sm" disabled={!isOwner} onClick={onZender}>
-                                {t('channels.actions.connect')}
-                            </Button>
-                        </div>
-                    </section>
+                    {offersUnofficialWhatsApp(meta) ? (
+                        <section className="igr:flex igr:items-start igr:gap-3 igr:rounded-lg igr:border igr:border-dashed igr:p-3">
+                            <ShieldAlert className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-warning" aria-hidden="true" />
+                            <div className="igr:flex-1 igr:space-y-1">
+                                <h3 className="igr:text-[13px] igr:font-semibold">{t('channels.wa.unofficial')}</h3>
+                                <p className="igr:text-xs igr:text-muted-foreground">{isOwner ? t('channels.wa.unofficialHelp') : t('channels.wa.ownerOnly')}</p>
+                                <Button variant="outline" size="sm" disabled={!isOwner} onClick={onZender}>
+                                    {t('channels.actions.connect')}
+                                </Button>
+                            </div>
+                        </section>
+                    ) : null}
                 </div>
                 <DialogFooter>
                     <Button variant="outline" onClick={onClose}>

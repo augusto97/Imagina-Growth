@@ -12,7 +12,7 @@ import { Progress } from '@/components/ui/progress';
 import { Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Skeleton } from '@/components/ui/skeleton';
 import { itemVisible, navContext } from '@/components/layout/nav';
-import { useChannels } from '@/features/channels/api';
+import { offersUnofficialWhatsApp, useChannels } from '@/features/channels/api';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { toast } from '@/stores/toast';
@@ -232,7 +232,7 @@ export function ConnectionsPage() {
                                 <SheetDescription className="igr:mt-2">{t(`connections.hub.cards.${card}.allows`)}</SheetDescription>
                             </SheetHeader>
                             <SheetBody>
-                                <ConnectionGuide card={card} />
+                                <ConnectionGuide card={card} unofficial={offersUnofficialWhatsApp(channels.data?.meta)} />
                                 {card === 'web' ? (
                                     <WebSheet
                                         sites={sites.data}

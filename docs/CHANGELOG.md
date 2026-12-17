@@ -86,6 +86,10 @@ pendiente de los sitios) y el plugin 0.1.23. Detalle técnico en `hub/CLAUDE.md`
 **También**
 - Una petición sin sesión a la API responde 401 y no un error 500. Pasaba desde antes, no por esta versión.
 - La prueba del clic con «ref:» dejó de depender de la fecha.
+- Interruptor «Ofrecer WhatsApp no oficial» (Plataforma → Ajustes → Meta; respaldo `IGR_UNOFFICIAL_WHATSAPP`, encendido
+  de fábrica). Apagado, Conexiones y su guía solo ofrecen la API oficial de Meta, y el hub rechaza con 403 conectar
+  números nuevos por Zender o Imagina Whats (también la vuelta de su autorización). Los números ya conectados siguen
+  funcionando.
 
 **Cambios que se notan**
 - Un cliente que vuelve desde un equipo nuevo se une a su perfil cuando compra o inicia sesión, no solo por escribir
@@ -130,6 +134,11 @@ En GitHub (cuando puedas):
 13. Solo si firmas las versiones (secreto `GROWTH_RELEASE_SIGNING_KEY`): Settings → Environments → New environment
     `release`, con las ramas `main` y `ccr-2bf1a9d4-0xdcjo`. Mueve ahí el secreto y bórralo de Secrets → Actions. Hasta
     que lo hagas, todo funciona igual; el paso solo guarda mejor la llave.
+
+Si vas a pedir ser proveedor de tecnología de Meta:
+14. Plataforma → Ajustes → Meta: apaga «Ofrecer WhatsApp no oficial» antes de grabar el video de la revisión y déjalo
+    apagado mientras lo seas. Los clientes que ya tienen un número por Imagina Whats siguen funcionando; pásalos al
+    oficial cuando puedas.
 
 **Pendiente**
 - Captcha (Turnstile) en los formularios públicos: el panel ya admite el origen en `IGR_CSP_SCRIPT_HOSTS`.

@@ -62,6 +62,14 @@ export interface ChannelAccount {
     created_at: string | null;
 }
 
+/**
+ * Si se ofrecen las conexiones no oficiales de WhatsApp (Zender e Imagina Whats; Plataforma → Ajustes → Meta, 0.67.0).
+ * Mientras no llega la respuesta, no: así nunca se asoman en una pantalla de una plataforma que las apagó.
+ */
+export function offersUnofficialWhatsApp(meta: { unofficial_whatsapp?: boolean } | undefined): boolean {
+    return meta?.unofficial_whatsapp === true;
+}
+
 export interface ChannelsResponse {
     data: ChannelAccount[];
     meta: {
@@ -69,6 +77,8 @@ export interface ChannelsResponse {
         embedded_signup: { configured: boolean; missing: string[] };
         meta_login?: { configured: boolean; missing: string[] };
         zender_caps: { hourly: number; daily: number };
+        /** 0.67.0: false = la plataforma solo ofrece WhatsApp oficial (sin Zender ni Imagina Whats). Ver `offersUnofficialWhatsApp`. */
+        unofficial_whatsapp?: boolean;
         /** Imagina Whats: la URL de la plataforma, los topes fijos y los permisos que pide la clave. */
         imagina_whats?: { url: string; caps: { hourly: number; daily: number }; abilities: string[]; optional_abilities?: string[]; oauth?: boolean };
         /** Si el plan incluye correo por la cuenta de SES de la plataforma. */

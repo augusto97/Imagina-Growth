@@ -186,6 +186,10 @@
                 "whatsapp_calls": {
                     "label": "Llamadas de WhatsApp (en prueba)",
                     "help": "Los clientes llaman al número oficial y una persona del equipo contesta desde la bandeja. Sin grabación, sin transcripción y sin IA por voz. Apagado, no se ofrece nada de llamadas."
+                },
+                "unofficial_whatsapp": {
+                    "label": "Ofrecer WhatsApp no oficial",
+                    "help": "Zender e Imagina Whats (WhatsApp Web). Apagado, Conexiones solo ofrece la API oficial de Meta y no se pueden conectar números nuevos por esa vía; los que ya están conectados siguen funcionando."
                 }
             },
             "google": {

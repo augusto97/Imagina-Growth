@@ -128,6 +128,27 @@ it('Zender: solo el dueño, aceptando el riesgo, con topes fijos y nunca como ca
         ->and(DB::table('audit_logs')->where('action', 'channel.zender_risk_accepted')->exists())->toBeTrue();
 });
 
+it('con el WhatsApp no oficial apagado en la plataforma no se ofrece ni se conecta, y lo ya conectado sigue (0.67.0)', function () {
+    $body = ['base_url' => 'https://zender.cliente.co', 'api_secret' => 's', 'account_id' => 'dev9', 'phone' => '3005551212', 'accept_risk' => true];
+    $this->actingAs($this->owner)->postJson("{$this->api}/channels/whatsapp/zender", $body)->assertCreated();
+    $this->actingAs($this->owner)->getJson("{$this->api}/channels")->assertOk()->assertJsonPath('meta.unofficial_whatsapp', true);
+
+    // Se apaga en Plataforma → Ajustes → Meta.
+    $admin = $this->userWith2fa(['is_platform_admin' => true]);
+    $this->actingAs($admin)->putJson('/api/platform/settings/meta', ['values' => ['unofficial_whatsapp' => false]])->assertOk();
+    expect(config('igr-messaging.unofficial_whatsapp'))->toBeFalse();
+
+    $list = $this->actingAs($this->owner)->getJson("{$this->api}/channels")->assertOk()->assertJsonPath('meta.unofficial_whatsapp', false);
+    expect(collect($list->json('data'))->firstWhere('provider', ChannelAccount::ZENDER)['status'] ?? null)->toBe('active');
+
+    $this->actingAs($this->owner)->postJson("{$this->api}/channels/whatsapp/zender", ['account_id' => 'dev10'] + $body)->assertForbidden();
+    $this->actingAs($this->owner)->postJson("{$this->api}/channels/whatsapp/imagina-whats/authorize")->assertForbidden();
+    $this->actingAs($this->owner)->postJson("{$this->api}/channels/whatsapp/imagina-whats/check", ['api_key' => 'clave-de-prueba-123'])->assertForbidden();
+    $this->actingAs($this->owner)->postJson("{$this->api}/channels/whatsapp/imagina-whats", ['api_key' => 'clave-de-prueba-123', 'wa_account_id' => 7, 'accept_risk' => true])->assertForbidden();
+    expect(ChannelAccount::query()->where('provider', ChannelAccount::ZENDER)->count())->toBe(1)
+        ->and(ChannelAccount::query()->where('provider', ChannelAccount::IMAGINA_WHATS)->exists())->toBeFalse();
+});
+
 it('SMS por Twilio, lista sin secretos, cambia la cuenta por defecto, desconecta y envía una prueba', function () {
     $this->actingAs($this->owner)->postJson("{$this->api}/channels/sms/twilio", ['account_sid' => 'AC'.str_repeat('b', 32), 'auth_token' => 'secreto-de-twilio-1', 'from' => '3001112222'])->assertCreated()
         ->assertJsonPath('data.identity', '+57 300 1112222');

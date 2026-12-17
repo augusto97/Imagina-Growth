@@ -7,6 +7,7 @@ namespace App\Domain\Messaging\Http;
 use App\Domain\Connections\Support\ReturnUrl;
 use App\Domain\Messaging\Channels\ImaginaWhats\ImaginaWhatsAuthorization;
 use App\Domain\Messaging\Channels\ImaginaWhats\ImaginaWhatsError;
+use App\Domain\Messaging\Support\UnofficialWhatsApp;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Domain\Workspaces\Support\TwoFactorRequirement;
@@ -45,7 +46,7 @@ final class ImaginaWhatsCallbackController
         $back = fn (string $status, array $extra = []): RedirectResponse => redirect()->to(ReturnUrl::to($workspace->publicId(), 'conexiones', 'imagina_whats', $status, $extra));
 
         $role = ResolveWorkspace::roleFor($user, $workspace);
-        if ($role === null || ! $role->can('manageWorkspace') || TwoFactorRequirement::missing($user, $role)) {
+        if ($role === null || ! $role->can('manageWorkspace') || TwoFactorRequirement::missing($user, $role) || ! UnofficialWhatsApp::enabled()) {
             return $back('error', ['motivo' => 'forbidden']);
         }
         $code = $request->query('code');
