@@ -73,6 +73,9 @@ export function SiteActions({ workspaceId, site, canManage }: { workspaceId: str
         );
     };
 
+    // 0.67.0: el diagnóstico trae versiones de WordPress, PHP y los errores del plugin; como lo demás del menú, es de quien administra los sitios.
+    if (!canManage) return null;
+
     return (
         <>
             <DropdownMenu>
@@ -87,27 +90,23 @@ export function SiteActions({ workspaceId, site, canManage }: { workspaceId: str
                         <Stethoscope />
                         {t('sites.actions.diagnostics')}
                     </DropdownMenuItem>
-                    {canManage ? (
-                        <>
-                            <DropdownMenuItem onSelect={() => setDialog('backfill')}>
-                                <History />
-                                {t('sites.actions.backfill')}
-                            </DropdownMenuItem>
-                            <DropdownMenuItem onSelect={resync}>
-                                <PackageSearch />
-                                {t('sites.actions.resync')}
-                            </DropdownMenuItem>
-                            <DropdownMenuSeparator />
-                            <DropdownMenuItem onSelect={() => setDialog('rotate')}>
-                                <RotateCcwKey />
-                                {t('sites.actions.rotate')}
-                            </DropdownMenuItem>
-                            <DropdownMenuItem onSelect={() => setDialog('disconnect')} className="igr:text-destructive igr:[&_svg]:text-destructive">
-                                <Unplug />
-                                {t('sites.actions.disconnect')}
-                            </DropdownMenuItem>
-                        </>
-                    ) : null}
+                    <DropdownMenuItem onSelect={() => setDialog('backfill')}>
+                        <History />
+                        {t('sites.actions.backfill')}
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onSelect={resync}>
+                        <PackageSearch />
+                        {t('sites.actions.resync')}
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem onSelect={() => setDialog('rotate')}>
+                        <RotateCcwKey />
+                        {t('sites.actions.rotate')}
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => setDialog('disconnect')} className="igr:text-destructive igr:[&_svg]:text-destructive">
+                        <Unplug />
+                        {t('sites.actions.disconnect')}
+                    </DropdownMenuItem>
                 </DropdownMenuContent>
             </DropdownMenu>
 

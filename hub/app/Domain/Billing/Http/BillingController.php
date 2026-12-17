@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Billing\Http;
 
+use App\Domain\Agency\Support\AgencyAccess;
 use App\Domain\Billing\Mail\PlanChangeRequestedMail;
 use App\Domain\Billing\Models\BillingInvoice;
 use App\Domain\Billing\Models\Plan;
@@ -15,6 +16,7 @@ use App\Domain\Billing\Usage\BillingStatus;
 use App\Domain\Billing\Usage\ComputeUsage;
 use App\Domain\Billing\Usage\UsageSummary;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
+use App\Domain\Workspaces\Enums\AccountType;
 use App\Domain\Workspaces\Models\Account;
 use App\Domain\Workspaces\Models\User;
 use App\Support\Tenancy\CurrentWorkspace;
@@ -48,7 +50,7 @@ final class BillingController
         $account = Account::query()->findOrFail($workspace->account_id);
         $row = DB::table('accounts')->where('id', $account->id)->first(['billing_status', 'grace_ends_at', 'trial_ends_at']);
         $plan = $this->plans->planFor($workspace);
-        $canBilling = Gate::allows('ws.manageBilling');
+        $canBilling = $this->managesAccountBilling($account);
 
         $modules = array_map(fn (string $m) => [
             'key' => $m,
@@ -96,7 +98,9 @@ final class BillingController
     /** POST /api/w/{workspace}/billing/plan-request — el dueño pide otro plan; avisa a la plataforma. */
     public function requestPlan(Request $request, RecordAuditLog $audit): JsonResponse
     {
-        Gate::authorize('ws.manageBilling');
+        $workspace = $this->current->get();
+        $account = Account::query()->findOrFail($workspace->account_id);
+        abort_unless($this->managesAccountBilling($account), 403);
         $data = $request->validate([
             'plan_id' => ['required', 'string', 'max:40'],
             'note' => ['nullable', 'string', 'max:500'],
@@ -105,8 +109,6 @@ final class BillingController
         if ($plan === null) {
             return response()->json(['message' => __('Ese plan no existe.')], 422);
         }
-        $workspace = $this->current->get();
-        $account = Account::query()->findOrFail($workspace->account_id);
         if ($account->plan_id === $plan->id) {
             return response()->json(['message' => __('Ya tienes ese plan.')], 422);
         }
@@ -139,7 +141,8 @@ final class BillingController
     /** GET /api/w/{workspace}/billing/invoices/{invoice}/pdf */
     public function pdf(string $invoice): StreamedResponse|JsonResponse
     {
-        Gate::authorize('ws.manageBilling');
+        $account = Account::query()->findOrFail($this->current->get()->account_id);
+        abort_unless($this->managesAccountBilling($account), 404);
         $model = BillingInvoice::findByPublicId($invoice);
         // La factura es de la cuenta del espacio activo: otra cuenta responde 404.
         if ($model === null || $model->account_id !== $this->current->get()->account_id || $model->status === 'draft') {
@@ -150,5 +153,23 @@ final class BillingController
         }
 
         return Storage::disk('local')->download($model->pdf_path, $model->number.'.pdf', ['Content-Type' => 'application/pdf']);
+    }
+
+    /**
+     * ¿Maneja la facturación de la cuenta? (0.67.0, auditoría D3). El dueño del negocio en una cuenta directa; en una
+     * cuenta de agencia, la cuenta, el plan y las facturas son de la agencia: solo su dueña (`agency_owner`). El dueño
+     * de un cliente de la agencia ve su plan y su uso, no las facturas de la agencia ni pide planes por ella.
+     */
+    private function managesAccountBilling(Account $account): bool
+    {
+        if (! Gate::allows('ws.manageBilling')) {
+            return false;
+        }
+        if ($account->type !== AccountType::Agency) {
+            return true;
+        }
+        $user = request()->user();
+
+        return $user instanceof User && AgencyAccess::isOwner($user, (string) $account->id);
     }
 }

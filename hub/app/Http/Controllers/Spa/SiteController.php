@@ -109,7 +109,8 @@ final class SiteController
     /** POST /api/w/{workspace}/sites/{site}/commands/{command} — comandos permitidos desde el panel en la Fase 0. */
     public function command(Request $request, string $site, string $command, SendSiteCommand $send, RecordAuditLog $audit): JsonResponse
     {
-        $allowed = ['site.diagnostics' => 'ws.viewSites', 'catalog.resync' => 'ws.manageSites', 'backfill.start' => 'ws.manageSites'];
+        // 0.67.0 (auditoría D7): el diagnóstico trae versiones de WordPress, PHP y los errores recientes del plugin.
+        $allowed = ['site.diagnostics' => 'ws.manageSites', 'catalog.resync' => 'ws.manageSites', 'backfill.start' => 'ws.manageSites'];
         if (! isset($allowed[$command])) {
             return response()->json(['message' => __('Comando no disponible.')], 404);
         }

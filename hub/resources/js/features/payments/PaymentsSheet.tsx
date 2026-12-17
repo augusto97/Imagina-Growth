@@ -16,7 +16,7 @@ import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { formatDateTime, formatMoney } from '@/lib/format';
 import { toast } from '@/stores/toast';
-import { type PaymentAccount, type PaymentProvider, useConnectPayments, useDefaultPayments, useDisconnectPayments, usePayments } from './api';
+import { type PaymentAccount, type PaymentProvider, type PaymentsData, useConnectPayments, useDefaultPayments, useDisconnectPayments, usePayments } from './api';
 
 const PROVIDERS: PaymentProvider[] = ['mercadopago', 'wompi'];
 
@@ -51,12 +51,7 @@ export function PaymentsSheet() {
                             <AccountRow key={a.id} account={a} many={data.accounts.length > 1} canManage={canManage} />
                         ))}
                     </ul>
-                    <p className="igr:text-caption igr:text-muted-foreground" data-testid="payments-stats">
-                        {data.stats.paid > 0
-                            ? t('payments.sheet.stats', { days: data.stats.days, count: data.stats.paid, total: formatMoney(data.stats.paid_total, data.currency, workspace.locale) })
-                            : t('payments.sheet.statsNone', { days: data.stats.days })}
-                        {data.stats.pending > 0 ? ` ${t('payments.sheet.pending', { count: data.stats.pending })}` : ''}
-                    </p>
+                    {data.stats !== null ? <PaymentStats stats={data.stats} currency={data.currency} locale={workspace.locale} /> : null}
                 </SheetSection>
             ) : null}
             {canManage && provider !== null ? (
@@ -206,5 +201,18 @@ function ConnectForm({ provider, currency, onDone }: { provider: PaymentProvider
                 {t('payments.sheet.connect', { provider: t(`payments.providers.${provider}`) })}
             </Button>
         </form>
+    );
+}
+
+function PaymentStats({ stats, currency, locale }: { stats: NonNullable<PaymentsData['stats']>; currency: string; locale: string }) {
+    const { t } = useTranslation();
+
+    return (
+        <p className="igr:text-caption igr:text-muted-foreground" data-testid="payments-stats">
+            {stats.paid > 0
+                ? t('payments.sheet.stats', { days: stats.days, count: stats.paid, total: formatMoney(stats.paid_total, currency, locale) })
+                : t('payments.sheet.statsNone', { days: stats.days })}
+            {stats.pending > 0 ? ` ${t('payments.sheet.pending', { count: stats.pending })}` : ''}
+        </p>
     );
 }

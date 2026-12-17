@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Flows\Http;
 
+use App\Domain\Contacts\Http\ContactAccess;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Flows\Actions\ChangeFlowStatus;
 use App\Domain\Flows\Actions\CreateFlowFromLibrary;
@@ -253,6 +254,8 @@ final class FlowController
     /** GET flows/{flow}/runs?status=&page= */
     public function runs(Request $request, string $flow): JsonResponse
     {
+        // 0.67.0 (auditoría D5): como el detalle del flujo, y solo con el nombre de las personas que quien pide ya ve.
+        Gate::authorize('ws.viewDashboards');
         Gate::authorize('ws.viewAssignedContacts');
         $model = $this->find($flow);
         $status = (string) $request->query('status', '');
@@ -260,7 +263,9 @@ final class FlowController
             ->where(fn ($q) => $q->whereNull('trigger_key')->orWhere('trigger_key', 'not like', 'test:%'))
             ->when(in_array($status, ['active', 'waiting', 'completed', 'exited', 'failed'], true), fn ($q) => $q->where('status', $status))
             ->orderByDesc('started_at')->paginate(25);
-        $contacts = Contact::query()->whereKey(collect($page->items())->pluck('contact_id')->unique()->all())->get()->keyBy('id');
+        $visible = Contact::query()->whereKey(collect($page->items())->pluck('contact_id')->unique()->all());
+        ContactAccess::scope($visible);
+        $contacts = $visible->get()->keyBy('id');
 
         return response()->json([
             'data' => collect($page->items())->map(function (FlowRun $run) use ($contacts) {

@@ -56,7 +56,8 @@ export interface PaymentAccount {
 export interface PaymentsData {
     accounts: PaymentAccount[];
     currency: string;
-    stats: { days: number; paid: number; paid_total: string; pending: number };
+    /** null sin `viewDashboards` (0.67.0). */
+    stats: { days: number; paid: number; paid_total: string; pending: number } | null;
 }
 
 export type ConnectInput = { provider: 'mercadopago'; access_token: string } | { provider: 'wompi'; public_key: string; private_key: string; events_secret: string };

@@ -135,12 +135,13 @@ final class PaymentAccountController
                 'webhook_url' => $a->provider === PaymentAccount::WOMPI ? PaymentUrls::webhook($a) : null,
             ])->values()->all(),
             'currency' => strtoupper((string) ($workspace->currency ?: 'COP')),
-            'stats' => [
+            // 0.67.0 (auditoría D7): lo cobrado solo para quien ve los tableros; un agente o un rol sin cifras ve las cuentas.
+            'stats' => Gate::allows('ws.viewDashboards') ? [
                 'days' => self::STATS_DAYS,
                 'paid' => (int) ($paid->n ?? 0),
                 'paid_total' => Decimal::of((string) ($paid->total ?? '0')),
                 'pending' => $pending,
-            ],
+            ] : null,
         ];
     }
 }
