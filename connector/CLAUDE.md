@@ -62,8 +62,25 @@ imagina-growth-connector/
 - **Versión del plugin hacia el hub:** va en el canje, en el latido y en `GET /v1/s/config?plugin_version=`; al cargar
   una versión nueva (`igr_state['pv']`), `Installer::maybe_upgrade` pide la configuración en una tarea para que el hub
   pase a firmarle en v2 sin esperar al día siguiente.
-- **Rotación:** el hub puede pedir una rotación con un comando; durante 24 h valen los dos secretos.
+- **Rotación:** el hub puede pedir una rotación con un comando; durante 24 h valen los dos secretos. Desde la 0.1.23
+  (hub 0.67.0, G3) el secreto nuevo viaja cifrado (`secret_box`: secretbox con una clave HKDF del secreto actual,
+  `Support\SecretBox`, vectores en `tests/Unit/SecretBoxVectorsTest.php`) y una segunda rotación antes de que el hub
+  confirme la primera responde `409 rotation_in_progress` (no se pierde el secreto bueno). Un hub anterior sigue
+  mandando `secret` en claro y se acepta.
 - **Desconectar:** borra las claves y opcionalmente las tablas locales.
+- **Solo se habla con el hub** (0.1.23, G11): `Connection::is_hub_url()` exige `https` (o `http` con un hub de
+  desarrollo, `Connection::is_local_hub()`: WordPress `local`/`development`, `localhost`, `*.test`, `*.local`,
+  `*.localhost`, `*.internal`, IP privada; filtro `igr_local_hub`), sin usuario ni contraseña en la URL, y el dominio
+  del hub, un subdominio suyo o uno hermano (`in.growth…` junto a `app.growth…`). Lo aplican el canje (las URL de
+  ingesta y de la API que manda el hub), `Support\Http::send` (antes de cualquier llamada), el enlace de descarga del
+  aviso de actualización y el origen del tracker. No se usa `wp_safe_remote_request` porque el respaldo de DNS del
+  `Flusher` depende del error `cURL error 6` de la llamada normal.
+- **Límites locales** (0.1.23, G1, G2, G4 y G10; `Support\RateLimit` y `Support\ClientIp`): contadores de ventana fija
+  (`RateLimit::hit`) en la caché de objetos o en transients, y bloqueos atómicos (`RateLimit::lock`: `INSERT IGNORE` de
+  una opción `igr_lk_…` sin autocarga y toma de un bloqueo vencido con un `UPDATE` condicional; `add_option()` no es
+  atómico). Las claves nunca llevan datos personales: un HMAC corto de la IP (IPv4 completa, IPv6 por su /64, cabeceras
+  de proxy solo si `REMOTE_ADDR` es de Cloudflare o de una red privada) o el ID de un usuario. Los límites por IP son
+  generosos (CGNAT en LATAM) y solo dejan de registrar analítica: nunca frenan el carrito ni el pedido.
 
 ## 5. Outbox y envío
 
@@ -73,6 +90,16 @@ imagina-growth-connector/
   - Toma hasta 500 eventos o 1 MB, los comprime con `gzencode` y hace `wp_remote_post` (timeout de 15 s).
   - Con un 202 marca `sent`. Los rechazos por esquema pasan a `dead` con el motivo. Los 5xx y los timeouts se reintentan con espera de 1 m, 5 m, 30 m, 2 h y 12 h; a los 10 intentos pasan a `dead`.
   - Los `sent` se purgan a los 7 días y los `dead` a los 30 (visibles en Diagnóstico).
+- **Carriles y tope** (0.1.23, G1; `IGR_DB_VERSION` 2 suma las columnas `lane` y `grp`): `Outbox::lane()` pone
+  primero los pedidos, suscripciones, envíos, clientes y formularios (`0`), después lo demás (`1`, también toda la
+  importación histórica) y al final lo que genera cualquiera desde el navegador: carrito, checkout y cupón aplicado
+  (`2`). Un pedido que sale lleva consigo los eventos pendientes de su carrito (`grp` = `cart_token`). Los eventos del
+  navegador pendientes tienen un tope (`MAX_PENDING_BROWSER` 100.000; constante `IGR_OUTBOX_MAX_PENDING` o filtro
+  `igr_outbox_max_pending`): al pasarlo se descartan los nuevos hasta bajar del 90 %, con aviso en Diagnóstico y en el
+  panel (`igr_outbox_guard`, lo cuenta el `Flusher` cada minuto). Los pedidos nunca se descartan.
+  `Collectors\VisitorGuard`: los bots conocidos y un user-agent vacío no registran carritos; 30 sesiones nuevas con
+  carrito por IP y minuto (`igr_cart_sessions_per_ip`), 200 eventos de carrito por sesión y 20 capturas tempranas del
+  checkout por IP y hora, con el carrito de al menos 5 s (G2).
 - **Si WP-Cron no corre a tiempo** (sitios con poco tráfico), Diagnóstico avisa cuando el retraso pasa de 10 min y explica cómo poner un cron real (`wp action-scheduler run` o `wp cron event run --due-now` cada minuto).
 
 ## 6. Recolectores de eventos (hooks)
@@ -166,6 +193,22 @@ imagina-growth-connector/
 | `product.qa.set` | **0.1.19** (hub 0.56.0, `PluginRelease::PRODUCT_QA`, api-connector.md §6, `Handlers\ProductQaSet`): `{product_id, items:[{id, q, a}]}` reemplaza la lista completa de preguntas publicadas del producto (idempotente; `items: []` la borra). Hasta 30, `q` ≤ 300 y `a` ≤ 1.000 caracteres, `id` ≤ 40 (`^[A-Za-z0-9_-]+$`); el plugin quita el HTML (también el contenido de `script` y `style`) y vuelve a cortar (`ProductQa::normalize`). Guarda la meta `_igr_qa` (JSON) y limpia la caché de la página del producto (`Support\PageCache::purge_post`: LiteSpeed Cache, WP Rocket y FlyingPress si están, y la acción `igr_purge_post` para otros; nunca todo el sitio). Responde `{product_id, count}`; sin WooCommerce `409 woocommerce_missing`, argumentos `422 invalid_args`, producto inexistente, en la papelera o una variación `404 not_found` |
 | `secret.rotate` | §4 |
 
+**Defensas de los comandos** (0.1.23, hub 0.67.0):
+- **Nonce y `request_id` atómicos** (G10): el nonce se reserva con `RateLimit::lock('cmd-nonce|…', 10 min)` (una copia
+  repetida responde `409 replay`) y la ejecución con `RateLimit::lock('cmd-run|<request_id>', 5 min)` (una copia que
+  llega mientras la primera corre responde `409 in_progress`); al terminar, la respuesta queda en la caché de
+  idempotencia como antes.
+- **Comandos apagados por el dueño del sitio** (G5, `Commands\CommandPolicy`): la constante `IGR_DISABLED_COMMANDS`
+  (`'order.cancel,coupon.create'` o un arreglo) o el filtro `igr_disabled_commands`. Un comando apagado responde
+  `403 command_disabled` y queda en el registro; el hub lo muestra como «la tienda apagó esta acción en su plugin» y no
+  lo reintenta. Diagnóstico lo lista (`disabled_cmds`).
+- **Tope de los cupones compartidos** (G5): un `coupon.create` de varios usos y sin correo no pasa del 50 % de
+  descuento (`IGR_MAX_SHARED_COUPON_PERCENT` o el filtro `igr_max_shared_coupon_percent`, 0 a 100); si se pasa,
+  `422 invalid_args`. Los cupones y las notas de pedido que crea un comando guardan la meta `igr_request_id`.
+- **Roles de los niveles** (G15): `customer.set_tier` usa un rol que ya existe solo si no da más permisos que `read`;
+  si no, crea `igr_<rol>` con `read`, anotado en `igr_roles` (sin autocarga), hasta 20 (el 21 responde
+  `422 role_not_allowed`).
+
 **Carrito restaurable** (sin comando): el hub genera enlaces `https://cliente.com/?igr_cart=<payload>.<firma>`, con el payload en base64url (ítems, cantidades, cupón opcional y vencimiento) firmado con HMAC del secreto del sitio. En `template_redirect` el plugin verifica la firma y el vencimiento, vacía o fusiona el carrito (configurable), agrega los ítems, aplica el cupón y redirige al checkout. **No hace llamadas al hub** en esa petición.
 
 Implementación (Fase 2, `Onsite\CartRestore`, api-connector.md §6.1):
@@ -175,6 +218,11 @@ Implementación (Fase 2, `Onsite\CartRestore`, api-connector.md §6.1):
 - Redirige con un 302 `no-store` (`DONOTCACHEPAGE` y `litespeed_control_set_nocache`) al checkout, conservando solo `_igr` y `utm_*`.
 - Un enlace adulterado, vencido o de otro sitio, o sin productos disponibles, lleva a la tienda sin errores y sin tocar el carrito (salvo un producto variable por elegir: a su página).
 - El ID del carrito del hub queda en la sesión (`igr_restored_from`) y sale ya en `cart.updated.restored_from`, sin esperar el límite de 30 s.
+- **0.1.23 (G12 y G13):** `PageToken::verify(…, PageToken::TYP_CART)` solo acepta un token de carrito (`typ: cart`, o
+  sin `typ` con `items` y sin `ref` ni `order`); `igrUser` e `igrOrder` llevan `typ: user`/`order`. Si la sesión ya
+  tiene otro carrito (no vacío y no de este mismo enlace), suma sin vaciarlo ni cambiar lo que ya tenía y no guarda
+  `igr_restored_from`. Con `Sec-Fetch-Dest` distinto de `document` (una imagen o un script con el enlace) redirige al
+  inicio sin tocar nada.
 - El pedido guarda el `cart_token` de la sesión en la meta `_igr_cart_token` al crearse (checkout clásico y de bloques) y lo envía en `order.cart_token` (v3) en todos los eventos del pedido, también en los que llegan después por el webhook de la pasarela.
 
 ## 9. Tracker, cookies y caché
@@ -225,6 +273,13 @@ Implementación (Fase 2, `Onsite\CartRestore`, api-connector.md §6.1):
     - Pruebas: `tests/Unit/Push0120Test.php`, `tests/Wp/Push0120Test.php`, `tracker/test/push.test.ts` y `push-sw.test.ts`.
   - **0.1.21, widgets a la medida (hub 0.59.0, `PluginRelease::WEB_CHAT_STYLE` y `WIDGET_LOOK`, docs/diseno/chat-web.md §8, modulos.md M12):** sin cambios en PHP ni en los ajustes: solo paquetes nuevos del navegador. `igr-w-chat.js` y `igr-w-wa.js` aplican el botón y la ventana a la medida (forma, ícono o imagen, tamaño, colores, sombra, animación, cuándo aparece, abrir solo, posición en el celular, tamaño y esquinas de la ventana, letra, cabecera, burbujas, nombre del agente, textos y estado según el horario) con `tracker/widgets/lib/launcher.ts`; `igr-w-capture.js`, `igr-w-wheel.js` e `igr-w-quiz.js`, los ajustes finos de los formularios (ancho, fondo detrás, letra y título centrado). Todo llega como variables CSS en `widgets.json` con el valor de siempre por defecto: con un plugin anterior los widgets se ven como antes. Pruebas: `tracker/test/launcher.test.ts` y `popup.test.ts`.
   - **0.1.22, clic de LinkedIn (hub 0.66.0, eventos v16):** `Tracking\RequestContext::CLICK_KEYS` suma `li_fat_id` (el parámetro del enlace de un anuncio de LinkedIn) y `Events\EventFactory::SCHEMA_VERSION` pasa a **16**; `assets/tracker.min.js` (compilado) lo guarda en `_igr_src` como los demás clics y también envía la 16. El hub lo usa para las conversiones a LinkedIn Ads y el canal «LinkedIn pagado». Sin ajustes nuevos. Prueba de contrato: `tests/Unit/EnvelopeContractTest.php` (v16).
+  - **0.1.23, seguridad (hub 0.67.0, `PluginRelease::SECRET_BOX`):** sin funciones nuevas. Lo de §4 (rotación cifrada,
+    solo el hub, límites locales), §5 (carriles y tope del outbox, bots), §8 (nonce atómico, comandos apagados, tope
+    de cupones compartidos, roles `igr_`, enlaces de carrito), §11 (privacidad, desinstalación, spam, errores del
+    admin), «Usar saldo» de a uno por cliente y 10 por hora (G4, `Onsite\Wallet`) y los paquetes del navegador de
+    `tracker/CLAUDE.md` §8 (G6, G7, G14 y G18). Trae `readme.txt` con la lista de cambios (lo revisa `bin/build-zip.sh`).
+    Compatible con el hub 0.66.0 (sin `secret_box` ni `typ`, todo sigue como antes) y el hub 0.67.0 con plugins
+    0.1.4 o más nuevos.
   - Cookie de sesión `_igr_ct` con el subtotal del carrito (con impuestos) cuando WooCommerce escribe sus cookies: la usa la regla `cart_value_min` de los widgets. No identifica a nadie.
 - **Mi cuenta → «Mis recompensas»** (`Onsite\Account`): endpoint `recompensas` por `woocommerce_get_query_vars` (WooCommerce registra la regla), entrada en `woocommerce_account_menu_items` antes de «Salir» y contenido con el slot `banner` (cuenta) y el slot `loyalty`. Mi cuenta no se cachea, así que ahí está `window.igrUser` (§9). Las reglas de reescritura se refrescan solo cuando el endpoint aparece o desaparece (`Account::sync_rewrite`, bandera `rw_flushed` en `igr_state`).
 - **El programa fuera de Mi cuenta** (0.1.10, hub 0.30.0, revisión de módulos W6, `PluginRelease::STORE_WIDGETS_V2`): el botón flotante de recompensas (lo enciende el comerciante en el hub: `rewards` de `widgets.json`), `[igr_loyalty]` y `[igr_program]` (bloque «Programa de recompensas» y widget de Elementor `ProgramWidget`) se ven en cualquier página, también en caché. El HTML sigue igual para todos:
@@ -285,6 +340,20 @@ Implementación (Fase 2, `Onsite\CartRestore`, api-connector.md §6.1):
   El estado se pasa al tracker y a cada evento (`context.consent`).
 - **Herramientas de privacidad de WordPress:** se registran `wp_privacy_personal_data_exporters` y `wp_privacy_personal_data_erasers`. Al exportar o borrar desde WordPress se crea la solicitud equivalente en el hub.
 - **Registros y logs:** con `Pii::mask()` y sin payloads completos salvo en modo depuración temporal (se apaga solo a las 24 h).
+- **Solicitudes de privacidad que no llegan** (0.1.23, G16, `Privacy\PrivacyTools`): sin conexión o con el hub caído se
+  reintentan con espera; al agotarse, se quita el correo de la cola y queda en `igr_privacy_failed` solo el tipo, un
+  hash corto del correo, la solicitud de WordPress y la hora (las últimas 50), con un error en el registro y un aviso en
+  Diagnóstico para repetirla desde Herramientas.
+- **Desinstalar** (0.1.23, G9, `Installer::uninstall`, también en cada sitio de un multisitio): quita las tareas
+  programadas, la tabla del outbox, los roles `igr_` de `igr_roles`, las opciones y transients `igr_%`, las metas de
+  usuario `igr_%`/`_igr_%` y las metas internas de pedidos y productos (`_igr_ctx`, `_igr_cart_token`, `_igr_paid_sent`,
+  `_igr_shipments_sent`, `_igr_hash`, `_igr_price`, `_igr_stock_status`, también en HPOS). Se quedan los pedidos, sus
+  notas, los consentimientos `_igr_consents` (prueba legal), las reseñas, los cupones y las preguntas `_igr_qa`.
+  `uninstall.php` registra un autoload PSR-4 mínimo.
+- **Formularios marcados como spam** (0.1.23, G8): Gravity Forms (`status = spam`) y Fluent Forms (estado de la
+  entrada) no mandan `form.submitted`; Contact Form 7 y WPForms ya no llamaban al hook con spam.
+- **El admin no muestra texto de la URL** (0.1.23, G17): el error de una acción va en un transient por usuario
+  (`igr_admin_error_<id>`, 5 min) y la URL solo lleva `igr_error=1`.
 
 ## 12. Interfaz de administración (React)
 
