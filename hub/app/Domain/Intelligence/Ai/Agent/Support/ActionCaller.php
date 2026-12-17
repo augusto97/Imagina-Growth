@@ -11,8 +11,6 @@ use App\Support\Net\UnsafeUrl;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
-use Psr\Http\Message\ResponseInterface;
-use RuntimeException;
 use Throwable;
 
 /**
@@ -44,22 +42,17 @@ final class ActionCaller
     {
         $spec = $action->requestSpec();
         $template = $useTestUrl && $spec['test_url'] !== null ? $spec['test_url'] : $spec['url'];
-        $url = ActionTemplate::url($template, $vars);
         $started = microtime(true);
         $ms = fn (): int => (int) round((microtime(true) - $started) * 1000);
         $timeout = max(1, (int) config('igr-ai.actions.timeout_seconds', 8));
         $max = max(1024, (int) config('igr-ai.actions.max_response_bytes', 256 * 1024));
         try {
-            $request = SafeHttp::for($url)
+            $url = ActionTemplate::url($template, $vars);
+            // El tope corta la descarga mientras llega, aunque no venga Content-Length (0.67.0, seguridad E4).
+            $request = SafeHttp::for($url, maxBytes: $max)
                 ->timeout($timeout)
                 ->connectTimeout(min($timeout, 5))
-                ->withHeaders($this->headers($action, $idempotencyKey))
-                ->withOptions(['on_headers' => function (ResponseInterface $r) use ($max): void {
-                    $length = $r->getHeaderLine('Content-Length');
-                    if ($length !== '' && (int) $length > $max) {
-                        throw new RuntimeException('too_large');
-                    }
-                }]);
+                ->withHeaders($this->headers($action, $idempotencyKey));
             $request = $this->authenticate($request, $action);
             if ($spec['method'] === 'GET') {
                 $response = $request->get($url);

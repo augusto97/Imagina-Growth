@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Domain\Messaging\Channels\ImaginaWhats;
 
+use App\Domain\Inbox\Media\InboxMedia;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Support\Net\IpAddress;
+use App\Support\Net\ResponseCap;
 use App\Support\Net\SafeHttp;
 use App\Support\Net\UnsafeUrl;
 use Illuminate\Http\Client\Response;
@@ -239,7 +241,8 @@ final class ImaginaWhatsMedia
                     return ImaginaWhatsDownload::failed(true, 'connection', null, $host);
                 }
                 $own = self::ownHost($url);
-                $request = ($own ? Http::withoutRedirecting() : SafeHttp::for($url, false))
+                // Tope real de bytes mientras baja (0.67.0, seguridad E4): Content-Length no basta.
+                $request = ($own ? ResponseCap::apply(Http::withoutRedirecting(), InboxMedia::MAX_BYTES) : SafeHttp::for($url, false, InboxMedia::MAX_BYTES))
                     ->withOptions(['on_headers' => $sizeGuard])->withHeaders(['Accept' => '*/*'])
                     ->connectTimeout((int) max(1, min(10, $remaining)))->timeout((int) max(1, min(30, $remaining)));
                 if ($own && $key !== null) {

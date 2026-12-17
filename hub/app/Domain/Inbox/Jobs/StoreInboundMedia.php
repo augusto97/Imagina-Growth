@@ -13,6 +13,7 @@ use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Net\ResponseCap;
 use App\Support\Net\SafeHttp;
 use App\Support\Tenancy\CurrentWorkspace;
 use App\Support\Tenancy\SetWorkspaceContext;
@@ -160,7 +161,10 @@ final class StoreInboundMedia implements ShouldQueue, WorkspaceAware
         }
     }
 
-    /** Corta la descarga si el proveedor anuncia un archivo de más del tope (Guzzle `on_headers`). */
+    /**
+     * Corta la descarga si el proveedor anuncia un archivo de más del tope (Guzzle `on_headers`). Lo que no anuncia su
+     * tamaño lo corta `ResponseCap` mientras llega (0.67.0).
+     */
     private static function sizeGuard(ResponseInterface $response): void
     {
         if ((int) $response->getHeaderLine('Content-Length') > InboxMedia::MAX_BYTES) {
@@ -185,7 +189,7 @@ final class StoreInboundMedia implements ShouldQueue, WorkspaceAware
                 return $download->response;
             }
             if (is_string($media['url'] ?? null) && $media['url'] !== '') {
-                $response = SafeHttp::for($media['url'])->withOptions(['on_headers' => self::sizeGuard(...)])->timeout(30)->get($media['url']);
+                $response = SafeHttp::for($media['url'], maxBytes: InboxMedia::MAX_BYTES)->withOptions(['on_headers' => self::sizeGuard(...)])->timeout(30)->get($media['url']);
                 $this->problem = $response->successful() ? null : ['code' => 'http', 'status' => $response->status()];
 
                 return $response->successful() ? $response : null;
@@ -200,7 +204,8 @@ final class StoreInboundMedia implements ShouldQueue, WorkspaceAware
             if (! $info->successful() || ! is_string($url) || ! str_starts_with($url, 'https://') || $this->tooLarge) {
                 return null;
             }
-            $response = Http::withToken($token)->withOptions(['on_headers' => self::sizeGuard(...)])->timeout(30)->get($url);
+            // Tope real de bytes mientras baja (0.67.0, seguridad E4): Content-Length no basta.
+            $response = ResponseCap::apply(Http::withToken($token), InboxMedia::MAX_BYTES)->withOptions(['on_headers' => self::sizeGuard(...)])->timeout(30)->get($url);
 
             return $response->successful() ? $response : null;
         } catch (Throwable $e) {

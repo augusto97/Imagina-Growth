@@ -157,6 +157,13 @@ return [
             : in_array(env('APP_ENV', 'production'), ['local', 'testing'], true),
     ],
 
+    // Lo más que se baja de una URL de salida (0.67.0, seguridad E4): `SafeHttp` corta la descarga al pasar este tope
+    // aunque el servidor no diga el tamaño (Transfer-Encoding: chunked) o mienta en Content-Length. Cada uso puede pedir
+    // uno menor (la base de conocimiento, el tono de marca, las acciones propias, los archivos de la bandeja).
+    'outbound' => [
+        'max_response_mb' => (int) env('IGR_OUTBOUND_MAX_RESPONSE_MB', 20),
+    ],
+
     // Tasas de cambio diarias (F11, igr:fx:update): unidades de cada moneda por 1 USD para mostrar el costo estimado
     // de los mensajes en la moneda del espacio de trabajo. La fuente por defecto es el acceso libre de ExchangeRate-API
     // (https://www.exchangerate-api.com/docs/free): sin llave, se actualiza una vez al día, se puede guardar y pide

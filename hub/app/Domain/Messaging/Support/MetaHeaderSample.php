@@ -107,11 +107,8 @@ final class MetaHeaderSample
         });
         $limit = self::MAX_BYTES[$format];
         try {
-            $response = SafeHttp::for($url)->timeout(20)->withOptions(['on_headers' => function ($headers) use ($limit): void {
-                if ((int) $headers->getHeaderLine('Content-Length') > $limit) {
-                    throw new \RuntimeException('too_large');
-                }
-            }])->get($url);
+            // Tope real de bytes mientras baja, con o sin Content-Length (0.67.0, seguridad E4).
+            $response = SafeHttp::for($url, maxBytes: $limit)->timeout(20)->get($url);
         } catch (UnsafeUrl) {
             throw new HeaderSampleFailed(__('La dirección del archivo de ejemplo debe ser pública y empezar por https.'));
         } catch (Throwable $e) {
