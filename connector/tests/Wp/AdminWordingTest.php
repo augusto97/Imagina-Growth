@@ -43,7 +43,7 @@ final class AdminWordingTest extends WpTestCase {
 	 * @param string $latest Última.
 	 * @param string $url    Descarga.
 	 */
-	private function versions( string $min, string $latest, string $url = 'https://growth.imagina.cloud/downloads/imagina-growth-connector.zip' ): void {
+	private function versions( string $min, string $latest, string $url = 'https://app.hub.test/downloads/imagina-growth-connector.zip' ): void {
 		update_option(
 			RemoteConfig::OPTION,
 			array(
@@ -87,7 +87,7 @@ final class AdminWordingTest extends WpTestCase {
 		$html = $this->notices();
 		$this->assertStringContainsString( 'notice-error', $html );
 		$this->assertStringContainsString( 'ya no es compatible', $html );
-		$this->assertStringContainsString( 'https://growth.imagina.cloud/downloads/imagina-growth-connector.zip', $html );
+		$this->assertStringContainsString( 'https://app.hub.test/downloads/imagina-growth-connector.zip', $html );
 		$this->assertStringContainsString( IGR_VERSION, $html );
 		$this->assertSame( array(), $this->http, 'el aviso usa la configuración guardada, sin pedir nada al hub' );
 	}
@@ -117,6 +117,9 @@ final class AdminWordingTest extends WpTestCase {
 		$this->versions( '9.0.0', '9.0.0', 'javascript:alert(1)' );
 		$this->assertSame( 'http://hub.test/downloads/imagina-growth-connector.zip', UpdateNotice::state()['url'] );
 		$this->assertStringNotContainsString( 'javascript:', $this->notices() );
+		// Un zip de otro dominio tampoco (G11).
+		$this->versions( '9.0.0', '9.0.0', 'https://descargas-falsas.co/imagina-growth-connector.zip' );
+		$this->assertSame( 'http://hub.test/downloads/imagina-growth-connector.zip', UpdateNotice::state()['url'] );
 
 		// Un editor sin permiso de actualizar plugins no ve el aviso.
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );

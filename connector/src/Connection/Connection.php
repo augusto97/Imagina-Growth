@@ -204,6 +204,57 @@ final class Connection {
 	}
 
 	/**
+	 * ¿Es una URL del hub? (auditoría G11). Por `https` (en `http` solo con un hub local o un WordPress de desarrollo)
+	 * y en el dominio de `hub_url()`, un subdominio suyo o uno hermano (`in.growth.imagina.cloud` junto a
+	 * `growth.imagina.cloud`). Así lo que manda el hub (endpoints del canje, enlace de descarga, origen del tracker) no
+	 * puede llevar los lotes firmados ni a los visitantes a otro servidor.
+	 *
+	 * @param string $url URL.
+	 */
+	public static function is_hub_url( string $url ): bool {
+		$parts = wp_parse_url( $url );
+		$hub   = wp_parse_url( self::hub_url() );
+		if ( ! is_array( $parts ) || ! is_array( $hub ) || empty( $parts['host'] ) || empty( $hub['host'] ) || isset( $parts['user'] ) || isset( $parts['pass'] ) ) {
+			return false;
+		}
+		$scheme = strtolower( (string) ( $parts['scheme'] ?? '' ) );
+		if ( 'https' !== $scheme && ! ( 'http' === $scheme && self::is_local_hub() ) ) {
+			return false;
+		}
+		$host     = strtolower( (string) $parts['host'] );
+		$hub_host = strtolower( (string) $hub['host'] );
+		$labels   = explode( '.', $hub_host );
+		$bases    = array( $hub_host );
+		if ( count( $labels ) >= 3 ) {
+			$bases[] = implode( '.', array_slice( $labels, 1 ) );
+		}
+		foreach ( $bases as $base ) {
+			if ( $host === $base || str_ends_with( $host, '.' . $base ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Hub de desarrollo: un WordPress `local`/`development` o un hub en `localhost`, `*.test`, `*.local` o una IP
+	 * privada (ahí se permite `http`).
+	 */
+	public static function is_local_hub(): bool {
+		$host  = strtolower( (string) wp_parse_url( self::hub_url(), PHP_URL_HOST ) );
+		$local = ( function_exists( 'wp_get_environment_type' ) && in_array( wp_get_environment_type(), array( 'local', 'development' ), true ) )
+			|| 'localhost' === $host
+			|| 1 === preg_match( '/\.(test|local|localhost|internal)$/', $host )
+			|| ( false !== filter_var( $host, FILTER_VALIDATE_IP ) && false === filter_var( $host, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE ) );
+		/**
+		 * ¿Es un hub de desarrollo, donde se acepta `http`?
+		 *
+		 * @param bool $local Lo que detectó el plugin.
+		 */
+		return (bool) apply_filters( 'igr_local_hub', $local );
+	}
+
+	/**
 	 * Guarda una conexión nueva (respuesta del canje).
 	 *
 	 * @param array<string, mixed> $response Respuesta de /api/connect/exchange.

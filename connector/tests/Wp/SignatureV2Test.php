@@ -16,6 +16,7 @@ use ImaginaGrowth\Connector\Installer;
 use ImaginaGrowth\Connector\Support\Hmac;
 use ImaginaGrowth\Connector\Support\Http;
 use ImaginaGrowth\Connector\Tests\Support\WpTestCase;
+use ImaginaGrowth\Connector\Tracking\TrackerConfig;
 
 /**
  * Comandos del hub en v1 y v2 (con y sin enlaces permanentes), negociación con el hub y respaldo a v1.
@@ -237,6 +238,52 @@ final class SignatureV2Test extends WpTestCase {
 		$this->assertSame( 2, Connection::signature_version() );
 		$sent = json_decode( $this->http[0]['body'], true );
 		$this->assertSame( IGR_VERSION, $sent['plugin_version'] );
+	}
+
+	public function test_el_canje_rechaza_direcciones_que_no_son_del_hub(): void {
+		foreach ( array( 'http://169.254.169.254/latest', 'https://otro.com/v1/s', 'https://hub.test.otro.com/v1/s', 'ftp://hub.test/v1/s' ) as $bad ) {
+			$this->responder = static fn(): array => array(
+				'status' => 200,
+				'body'   => (string) wp_json_encode(
+					array(
+						'site_id'    => self::SITE_ID,
+						'public_key' => 'pk_' . str_repeat( 'a', 32 ),
+						'secret'     => self::SECRET,
+						'workspace'  => array( 'id' => 'ws_01JD3QF0A1B2C3D4E5F6G7H8J9' ),
+						'endpoints'  => array(
+							'ingest_server'  => $bad,
+							'ingest_browser' => 'http://hub.test/v1/b',
+							'api'            => 'http://hub.test/',
+						),
+					)
+				),
+			);
+			$result          = \ImaginaGrowth\Connector\Connection\ConnectionManager::exchange( 'IGR-7K2Q-M9XD-4H8T' );
+			$this->assertInstanceOf( \WP_Error::class, $result, $bad );
+			$this->assertFalse( Connection::is_connected(), $bad );
+		}
+	}
+
+	public function test_solo_se_habla_con_el_hub_y_por_https_fuera_de_desarrollo(): void {
+		// En pruebas el hub es http://hub.test (desarrollo): se acepta http.
+		$this->assertTrue( Connection::is_hub_url( 'http://hub.test/v1/s' ) );
+		$this->assertTrue( Connection::is_hub_url( 'https://in.hub.test/v1/b' ), 'un subdominio del hub' );
+		foreach ( array( 'https://hub.test.otro.com/', 'https://otrohub.test/', 'https://user:pass@hub.test/', 'javascript:alert(1)', '//hub.test/x', 'https://otro.com/?hub.test' ) as $bad ) {
+			$this->assertFalse( Connection::is_hub_url( $bad ), $bad );
+		}
+		// Fuera de desarrollo, solo https (G11).
+		add_filter( 'igr_local_hub', '__return_false' );
+		$this->assertFalse( Connection::is_hub_url( 'http://hub.test/v1/s' ) );
+		$this->assertTrue( Connection::is_hub_url( 'https://hub.test/v1/s' ) );
+		$this->connect();
+		$before   = count( $this->http );
+		$response = Http::signed( 'POST', 'http://hub.test/v1/s', '{}', self::SITE_ID, self::SECRET );
+		remove_filter( 'igr_local_hub', '__return_false' );
+		$this->assertSame( 0, $response->status );
+		$this->assertCount( $before, $this->http, 'la petición no salió' );
+		// Un hub en un subdominio: el hermano de ingesta también vale.
+		$this->assertSame( 'https://in.hub.test', TrackerConfig::origin( 'https://in.hub.test/v1/b' ) );
+		$this->assertSame( '', TrackerConfig::origin( 'https://otro.com/v1/b' ) );
 	}
 
 	public function test_una_version_nueva_del_plugin_pide_la_configuracion_enseguida(): void {

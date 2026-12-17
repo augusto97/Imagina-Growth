@@ -109,6 +109,14 @@ final class ConnectionManager {
 		if ( 1 !== preg_match( '/^st_[0-9A-HJKMNP-TV-Z]{26}$/', (string) $data['site_id'] ) ) {
 			return new \WP_Error( 'igr_exchange', __( 'El hub devolvió un ID de sitio inválido.', 'imagina-growth' ) );
 		}
+		// Los lotes firmados (con datos de clientes) solo van al hub y por https (G11).
+		foreach ( array( 'ingest_server', 'ingest_browser', 'api' ) as $name ) {
+			$url = $data['endpoints'][ $name ] ?? null;
+			if ( ! is_string( $url ) || ! Connection::is_hub_url( $url ) ) {
+				Logger::warning( 'El canje devolvió una dirección que no es del hub', array( 'endpoint' => $name ) );
+				return new \WP_Error( 'igr_exchange', __( 'El hub respondió con direcciones que no son de Imagina Growth. Vuelve a intentarlo o escríbenos.', 'imagina-growth' ) );
+			}
+		}
 		$previous = Connection::site_id();
 		if ( '' !== $previous && $previous !== $data['site_id'] ) {
 			// Los pendientes llevan el site_id anterior.

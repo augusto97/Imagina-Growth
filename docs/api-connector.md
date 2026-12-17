@@ -192,6 +192,12 @@ Los endpoints salen de `IGR_INGEST_URL` y `IGR_APP_URL`; por defecto, todo en el
 ingesta no existe en el DNS (`cURL error 6`), el plugin pasa al host de `api`, que atiende las mismas rutas, y lo
 guarda (`Connection::use_hub_host_for_ingest()`).
 
+Desde el plugin 0.1.23 (auditoría G11) los tres endpoints deben ser del hub (`Connection::is_hub_url()`): por `https`
+(`http` solo con un hub de desarrollo: WordPress `local`/`development`, o `IGR_HUB_URL` en `localhost`, `*.test`,
+`*.local` o una IP privada) y en el dominio de `IGR_HUB_URL`, un subdominio suyo o uno hermano (`in.growth.imagina.cloud`
+junto a `growth.imagina.cloud`). Si no, el canje falla sin guardar nada. La misma regla vale para toda petición del
+plugin al hub (`Support\Http`), el enlace de descarga del aviso de versión y el origen del tracker y los widgets.
+
 Errores: `422 {"error":"invalid_code"}` (no existe, vencido o ya usado; mismo mensaje para no filtrar cuál), `422 {"error":"nonce_mismatch"}`, `422 {"error":"site_mismatch"}` (la URL no coincide con la del código). El código vence a los **10 minutos** y se borra al usarse. Se guarda con hash, nunca en claro.
 
 Si la URL ya pertenece a un sitio del mismo espacio de trabajo, el canje **reconecta** ese sitio (nuevo secreto) en lugar de crear otro.
