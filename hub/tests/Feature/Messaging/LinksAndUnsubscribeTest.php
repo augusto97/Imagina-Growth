@@ -40,6 +40,8 @@ function chEvents($test, string $event): array
 }
 
 it('el clic redirige con utm_* y _igr, cuenta una vez y no cuenta las vistas previas de WhatsApp', function () {
+    // El carrito es del sitio conectado: un destino registrado (0.67.0, E12).
+    $this->connectedSite($this->ws, 'tienda.co');
     $result = dispatchTo($this, flow: $this->flowId);
     $link = TrackedLink::withoutWorkspaceScope()->where('message_id', $result->messageId)->where('url', 'https://tienda.co/carrito')->firstOrFail();
 
