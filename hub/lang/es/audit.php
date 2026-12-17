@@ -16,6 +16,7 @@ return [
         'member.joined' => 'Entró al equipo con una invitación',
         'member.removed' => 'Quitó a alguien del equipo',
         'member.role_changed' => 'Cambió el rol de alguien del equipo',
+        'account.member_role_changed' => 'Cambió el perfil de alguien en la agencia',
         'user.email_changed' => 'Cambió el correo de su cuenta',
         'user.session_closed' => 'Cerró una sesión suya abierta en otro equipo',
         'user.sessions_closed' => 'Cerró sus sesiones abiertas en otros equipos',
