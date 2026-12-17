@@ -19,6 +19,8 @@ use Carbon\CarbonImmutable;
  *   contestado.
  * - Con un comentario nuevo se comparan las reglas de la palabra clave (`CommentReplies::match`) y se encola
  *   `ReplyToCommentJob`: nada de llamadas a Meta dentro del webhook. El texto nunca va al log.
+ * - Con la IA encendida en la cuenta (`CommentAi`, 0.65.0), un comentario nuevo de primer nivel encola `AnswerCommentJob`
+ *   unos segundos después, así la palabra clave va primero.
  */
 final class MetaCommentWebhook
 {
@@ -73,17 +75,20 @@ final class MetaCommentWebhook
 
                 continue;
             }
-            $this->store->apply($account, $comment);
+            $stored = $this->store->apply($account, $comment);
             if ($comment['verb'] !== 'add' || $comment['text'] === null) {
                 continue;
             }
             $settings = CommentReplies::of($account);
             $hit = $settings['enabled'] ? CommentReplies::match($comment['text'], $settings['rules']) : null;
-            if ($hit === null) {
-                continue;
+            if ($hit !== null) {
+                ReplyToCommentJob::dispatch($account->workspace_id, $account->id, $comment['id'], $comment['post'], $comment['from'], $hit['keyword'], $hit['message'], $comment['at']);
+                $queued++;
             }
-            ReplyToCommentJob::dispatch($account->workspace_id, $account->id, $comment['id'], $comment['post'], $comment['from'], $hit['keyword'], $hit['message'], $comment['at']);
-            $queued++;
+            if ($stored !== null && $stored->wasRecentlyCreated && $comment['parent'] === null && CommentAi::of($account)['enabled']) {
+                // La IA lo atiende después de la palabra clave (0.65.0).
+                AnswerCommentJob::dispatch($account->workspace_id, $stored->id)->delay(now()->addSeconds(CommentAi::DELAY_SECONDS));
+            }
         }
 
         return $queued;

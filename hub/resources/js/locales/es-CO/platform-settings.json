@@ -561,6 +561,14 @@
                     "label": "Esfuerzo: Respuestas a comentarios",
                     "help": "Solo para esta función. Vacío: el de su grupo."
                 },
+                "feature_comment_auto_model": {
+                    "label": "Modelo: La IA responde los comentarios",
+                    "help": "Solo para esta función: manda sobre su grupo. Vacío: el de su grupo."
+                },
+                "feature_comment_auto_effort": {
+                    "label": "Esfuerzo: La IA responde los comentarios",
+                    "help": "Solo para esta función. Vacío: el de su grupo."
+                },
                 "feature_review_reply_model": {
                     "label": "Modelo: Respuestas a reseñas",
                     "help": "Solo para esta función: manda sobre su grupo. Vacío: el de su grupo."
@@ -1131,6 +1139,10 @@
                 "comment_reply": {
                     "name": "Respuestas a comentarios",
                     "help": "En «Comentarios», propone la respuesta a un comentario de Instagram o Facebook, en público o por privado, sin precios ni enlaces que no estén en la publicación. Nada sale sin «Enviar»."
+                },
+                "comment_auto": {
+                    "name": "La IA responde los comentarios",
+                    "help": "Si la cuenta lo tiene encendido, la IA lee cada comentario nuevo de Instagram o Facebook, dice qué busca la persona y contesta en público, le escribe por privado o deja la respuesta para aprobar. Las quejas siempre van al equipo."
                 },
                 "review_reply": {
                     "name": "Respuestas a reseñas",

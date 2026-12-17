@@ -51,6 +51,7 @@ const FEATURES = [
     'inbox_recap',
     'contact_fields',
     'comment_reply',
+    'comment_auto',
     'review_reply',
     'qa_polish',
 ];

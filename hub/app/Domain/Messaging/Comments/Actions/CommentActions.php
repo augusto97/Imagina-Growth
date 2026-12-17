@@ -32,9 +32,10 @@ final class CommentActions
         $text = mb_substr(trim($text), 0, self::REPLY_MAX);
         $replyId = $this->meta->reply($account, $comment->external_id, $text);
         $comment->forceFill([
-            'reply_body' => $text, 'reply_external_id' => $replyId, 'replied_by' => $userId, 'replied_at' => now(),
-            'status' => SocialComment::DONE,
-        ])->save();
+            'reply_body' => $text, 'reply_external_id' => $replyId, 'replied_by' => $userId, 'replied_at' => now(), 'reply_by_ai' => false,
+            // Si la IA dejó un mensaje privado por aprobar, el comentario sigue pendiente hasta que se resuelva.
+            'status' => $comment->ai_private_draft !== null ? $comment->status : SocialComment::DONE,
+        ] + $comment->aiAfterTeamReply('public'))->save();
         $this->audit->handle('inbox.comment_replied', $comment, ['network' => $comment->network], $comment->workspace_id);
 
         return $comment;

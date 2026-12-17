@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Messaging\Comments\Queries;
 
+use App\Domain\Messaging\Comments\CommentAi;
 use App\Domain\Messaging\Comments\CommentReplies;
 use App\Domain\Messaging\Comments\Models\SocialComment;
 use App\Domain\Messaging\Models\ChannelAccount;
@@ -19,12 +20,19 @@ use Illuminate\Support\Collection;
  * primero, por estado (`open` pendientes, `done` atendidos, `hidden` ocultos o `all`), red y cuenta, de a `PER_PAGE`
  * con el cursor del último (`commented_at` e ID). Cada fila trae lo público de la publicación, la respuesta pública y la
  * privada con quién las escribió, y si todavía se le puede escribir por privado. `meta` da las cuentas y los pendientes.
+ *
+ * La IA en los comentarios (0.65.0): cada fila trae `ai` (lo que hizo o propuso: `status`, `reason`, `intent` y los
+ * borradores para aprobar) y `by_ai` en la respuesta pública y la privada. El filtro `review` («Para revisar») son los
+ * pendientes donde la IA dejó algo para aprobar o se lo pasó al equipo; `meta.review` los cuenta.
  */
 final class CommentInbox
 {
     public const PER_PAGE = 30;
 
-    public const FILTERS = ['open', 'done', 'hidden', 'all'];
+    public const FILTERS = ['open', 'review', 'done', 'hidden', 'all'];
+
+    /** Lo que la IA deja a una persona: propuestas para aprobar o un comentario que no quiso contestar. */
+    public const REVIEW = ['review', 'team'];
 
     /**
      * @param  array{status?: string|null, network?: string|null, account?: string|null, before?: string|null}  $filters
@@ -37,6 +45,7 @@ final class CommentInbox
         $status = in_array($filters['status'] ?? null, self::FILTERS, true) ? (string) $filters['status'] : 'open';
         match ($status) {
             'open' => $query->where('status', SocialComment::OPEN)->where('hidden', false),
+            'review' => $query->where('status', SocialComment::OPEN)->whereIn('ai_status', self::REVIEW),
             'done' => $query->where('status', SocialComment::DONE),
             'hidden' => $query->where('hidden', true)->where('status', '!=', SocialComment::REMOVED),
             default => null,
@@ -61,9 +70,11 @@ final class CommentInbox
                 'status' => $status,
                 'open' => SocialComment::query()->where('workspace_id', $workspaceId)->where('status', SocialComment::OPEN)->where('hidden', false)
                     ->selectRaw('network, COUNT(*) as n')->groupBy('network')->pluck('n', 'network')->map(fn ($n) => (int) $n)->all(),
+                'review' => SocialComment::query()->where('workspace_id', $workspaceId)->where('status', SocialComment::OPEN)->whereIn('ai_status', self::REVIEW)->count(),
                 'accounts' => $accounts->map(fn (ChannelAccount $a) => [
                     'id' => $a->publicId(), 'name' => $a->display_name, 'network' => $a->provider === 'meta_instagram' ? 'instagram' : 'facebook',
                     'active' => $a->isActive(), 'comments_since' => $a->config['comments']['subscribed_at'] ?? null,
+                    'ai' => CommentAi::of($a)['enabled'],
                 ])->values()->all(),
                 'private_days' => CommentReplies::REPLY_DAYS,
             ],
@@ -109,14 +120,20 @@ final class CommentInbox
                 'post' => is_array($c->post) ? ['url' => $c->post['url'] ?? null, 'text' => $c->post['text'] ?? null, 'image' => $c->post['image'] ?? null] : null,
                 'reply' => $c->replied_at !== null ? [
                     'body' => $c->reply_body, 'at' => $c->replied_at->toIso8601String(),
-                    'by' => $c->replied_by !== null ? ($users[$c->replied_by] ?? null) : null, 'from_network' => $c->replied_by === null,
+                    'by' => $c->replied_by !== null ? ($users[$c->replied_by] ?? null) : null,
+                    'by_ai' => $c->reply_by_ai, 'from_network' => $c->replied_by === null && ! $c->reply_by_ai,
                 ] : null,
                 'private' => $c->private_replied_at !== null ? [
                     'at' => $c->private_replied_at->toIso8601String(), 'keyword' => $c->keyword,
                     'by' => $c->private_replied_by !== null ? ($users[$c->private_replied_by] ?? null) : null,
-                    'conversation_id' => $chat?->publicId(),
+                    'conversation_id' => $chat?->publicId(), 'by_ai' => $c->private_by_ai,
                 ] : null,
                 'can_private' => $c->canReplyPrivately(),
+                'ai' => $c->ai_status !== null && $c->ai_status !== 'working' ? [
+                    'status' => $c->ai_status, 'reason' => $c->ai_reason, 'intent' => $c->ai_intent,
+                    'public_draft' => $c->ai_public_draft, 'private_draft' => $c->ai_private_draft,
+                    'at' => $c->ai_at?->toIso8601String(),
+                ] : null,
             ];
         })->all());
     }

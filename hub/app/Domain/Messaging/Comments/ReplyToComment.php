@@ -63,7 +63,7 @@ final class ReplyToComment
             return 'duplicate';
         }
         $once = self::onceKey($account, $commentId);
-        $person = "ws:{$account->workspace_id}:cmtperson:{$account->id}:{$fromId}:".sha1($postId);
+        $person = self::personKey($account, $fromId, $postId);
         if (! Cache::add($once, 1, now()->addDays(CommentReplies::REPLY_DAYS + 1))) {
             return 'duplicate';
         }
@@ -98,6 +98,44 @@ final class ReplyToComment
      */
     public function manual(SocialComment $comment, string $text, string $userId): array
     {
+        return $this->privately($comment, $text, $userId);
+    }
+
+    /**
+     * El mensaje privado que escribe la IA sola (0.65.0, `AnswerComment`): la misma regla de Meta y, como la palabra clave,
+     * uno por persona y publicación cada `CommentReplies::PER_PERSON_HOURS`. En el chat aparece como de la IA.
+     *
+     * @return array{status: 'sent'|'already'|'stale'|'inactive'|'failed'|'repeat', error?: string, conversation?: Conversation|null}
+     */
+    public function ai(SocialComment $comment, string $text): array
+    {
+        $account = ChannelAccount::query()->find($comment->channel_account_id);
+        if ($account === null) {
+            return ['status' => 'inactive'];
+        }
+        $person = self::personKey($account, $comment->author_id, (string) $comment->post_id);
+        if (! Cache::add($person, 1, now()->addHours(CommentReplies::PER_PERSON_HOURS))) {
+            return ['status' => 'repeat'];
+        }
+        $result = $this->privately($comment, $text, null);
+        if ($result['status'] !== 'sent') {
+            Cache::forget($person);
+        }
+
+        return $result;
+    }
+
+    /** La clave de «una vez por persona y publicación» (la palabra clave y la IA comparten la misma). */
+    public static function personKey(ChannelAccount $account, string $fromId, string $postId): string
+    {
+        return "ws:{$account->workspace_id}:cmtperson:{$account->id}:{$fromId}:".sha1($postId);
+    }
+
+    /**
+     * @return array{status: 'sent'|'already'|'stale'|'inactive'|'failed', error?: string, conversation?: Conversation|null}
+     */
+    private function privately(SocialComment $comment, string $text, ?string $userId): array
+    {
         $account = ChannelAccount::query()->find($comment->channel_account_id);
         $driver = $account !== null ? $this->driver($account) : null;
         if ($account === null || $driver === null) {
@@ -113,11 +151,11 @@ final class ReplyToComment
         ['result' => $result, 'recipient' => $recipient] = $driver->privateReply($account, $comment->external_id, $text);
         if (! $result->ok) {
             Cache::forget($once);
-            Log::warning('igr.messaging.comment_reply_failed', ['provider' => $account->provider, 'account' => $account->id, 'code' => $result->errorCode, 'manual' => true]);
+            Log::warning('igr.messaging.comment_reply_failed', ['provider' => $account->provider, 'account' => $account->id, 'code' => $result->errorCode, 'manual' => $userId !== null]);
 
             return ['status' => 'failed', 'error' => (string) $result->error];
         }
-        $conversation = $this->record($account, $result, $recipient ?? $comment->author_id, $comment->external_id, (string) $comment->post_id, null, $text, $userId);
+        $conversation = $this->record($account, $result, $recipient ?? $comment->author_id, $comment->external_id, (string) $comment->post_id, null, $text, $userId, $userId === null);
 
         return ['status' => 'sent', 'conversation' => $conversation];
     }
@@ -135,20 +173,28 @@ final class ReplyToComment
     }
 
     /** El contacto, el chat con el mensaje y los eventos, y el comentario atendido. */
-    private function record(ChannelAccount $account, SendResult $result, string $recipient, string $commentId, string $postId, ?string $keyword, string $text, ?string $userId): ?Conversation
+    private function record(ChannelAccount $account, SendResult $result, string $recipient, string $commentId, string $postId, ?string $keyword, string $text, ?string $userId, bool $ai = false): ?Conversation
     {
         $workspace = Workspace::query()->findOrFail($account->workspace_id);
         $contact = $this->inbound->socialContact($workspace, $account, $recipient);
         $comment = SocialComment::query()->where('channel_account_id', $account->id)->where('external_id', $commentId)->first();
         $done = ['status' => SocialComment::DONE, 'private_replied_at' => now(), 'private_replied_by' => $userId,
-            'keyword' => $keyword !== null ? mb_substr($keyword, 0, 40) : null];
+            'keyword' => $keyword !== null ? mb_substr($keyword, 0, 40) : null, 'private_by_ai' => $ai];
+        if ($comment !== null && $userId !== null) {
+            // Lo que la IA había dejado para aprobar ya salió (o una persona escribió otra cosa).
+            $done += $comment->aiAfterTeamReply('private');
+        }
+        if ($comment !== null && $comment->ai_public_draft !== null) {
+            // Queda la respuesta pública por aprobar: el comentario sigue pendiente.
+            $done['status'] = $comment->status;
+        }
         if ($contact === null) {
             $comment?->forceFill($done)->save();
 
             return null;
         }
         $network = $account->provider === 'meta_instagram' ? 'instagram' : 'facebook';
-        $conversation = DB::transaction(function () use ($account, $contact, $result, $commentId, $text, $postId, $keyword, $userId, $network, $comment, $done): Conversation {
+        $conversation = DB::transaction(function () use ($account, $contact, $result, $commentId, $text, $postId, $keyword, $userId, $ai, $network, $comment, $done): Conversation {
             $conversation = Conversation::query()->firstOrNew(['channel_account_id' => $account->id, 'contact_id' => $contact->id]);
             // `last_message_at` ordena la bandeja: sin él, el chat que nace del comentario queda al final de la lista (0.44.1).
             $conversation->fill(['workspace_id' => $account->workspace_id, 'status' => 'open', 'last_outbound_at' => now(), 'last_message_at' => now()])->save();
@@ -159,11 +205,11 @@ final class ReplyToComment
                 'status' => 'sent', 'queued_at' => now(), 'sent_at' => now(), 'conversation_id' => $conversation->id,
                 'payload' => ['type' => 'text', 'text' => $text, 'comment' => array_filter(['id' => $commentId, 'post_id' => $postId, 'keyword' => $keyword], fn ($v) => $v !== null)],
             ]);
-            if ($userId !== null) {
-                // Quien lo escribió aparece en la burbuja, como cualquier mensaje de la bandeja.
-                ConversationEvent::record($account->workspace_id, $conversation->id, 'message', $userId, ['message' => $message->publicId(), 'type' => 'text']);
+            if ($userId !== null || $ai) {
+                // Quien lo escribió (una persona o la IA) aparece en la burbuja, como cualquier mensaje de la bandeja.
+                ConversationEvent::record($account->workspace_id, $conversation->id, 'message', $userId ?? 'ai', ['message' => $message->publicId(), 'type' => 'text']);
             }
-            ConversationEvent::record($account->workspace_id, $conversation->id, 'comment_reply', $userId ?? 'contact', array_filter([
+            ConversationEvent::record($account->workspace_id, $conversation->id, 'comment_reply', $userId ?? ($ai ? 'ai' : 'contact'), array_filter([
                 'keyword' => $keyword !== null ? mb_substr($keyword, 0, CommentReplies::KEYWORD_MAX) : null, 'network' => $network,
             ], fn ($v) => $v !== null));
             $comment?->forceFill($done + ['contact_id' => $contact->id, 'conversation_id' => $conversation->id])->save();

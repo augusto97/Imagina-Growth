@@ -68,6 +68,7 @@
             "inbox_recap": "Resumen de chats largos",
             "contact_fields": "Datos del contacto desde el chat",
             "comment_reply": "Respuestas a comentarios",
+            "comment_auto": "La IA responde los comentarios",
             "review_reply": "Respuestas a reseñas",
             "qa_polish": "Preguntas de la ficha"
         },

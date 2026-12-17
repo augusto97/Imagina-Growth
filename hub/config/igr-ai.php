@@ -363,6 +363,15 @@ $config['features'] += [
 ];
 
 /*
+ * La IA responde los comentarios (0.65.0, modulos.md M11): con los ajustes de la cuenta, entiende qué quiere quien comentó
+ * y escribe la respuesta pública y el mensaje privado en una sola llamada (`comment_auto`, económica, salida estructurada;
+ * cifras y enlaces solo los del comentario, la publicación y las indicaciones del dueño).
+ */
+$config['features'] += [
+    'comment_auto' => ['tier' => 'fast', 'model' => $economy, 'effort' => 'low', 'max_tokens' => 700],
+];
+
+/*
  * Reseñas (0.56.0, modulos.md M15): «Sugerir respuesta» a una reseña (`review_reply`) y «Pulir con IA» una pregunta y su
  * respuesta para la ficha del producto (`qa_polish`). Económicas y solo cuando alguien lo pide; cifras solo las de los
  * hechos y nunca promesas de devoluciones, descuentos ni regalos.

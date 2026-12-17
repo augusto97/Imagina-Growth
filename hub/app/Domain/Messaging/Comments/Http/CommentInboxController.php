@@ -114,6 +114,32 @@ final class CommentInboxController
         return response()->json(['text' => $text, 'mode' => $data['mode']]);
     }
 
+    /**
+     * POST inbox/comments/{smc}/ai/dismiss {which: public|private|all}: descartar lo que la IA dejó para aprobar (0.65.0).
+     * Sin propuestas, el comentario queda `dismissed` y sigue pendiente para responderlo a mano o marcarlo listo.
+     */
+    public function dismissAi(Request $request, string $comment): JsonResponse
+    {
+        Gate::authorize('ws.useInbox');
+        $data = $request->validate(['which' => ['required', Rule::in(['public', 'private', 'all'])]]);
+        $found = $this->find($comment);
+        $changes = [];
+        if ($data['which'] !== 'private') {
+            $changes['ai_public_draft'] = null;
+        }
+        if ($data['which'] !== 'public') {
+            $changes['ai_private_draft'] = null;
+        }
+        $found->forceFill($changes);
+        if ($found->ai_public_draft === null && $found->ai_private_draft === null && in_array($found->ai_status, ['review', 'team'], true)) {
+            $found->ai_status = 'dismissed';
+        }
+        $found->save();
+        $this->audit->handle('inbox.comment_ai_dismissed', $found, ['network' => $found->network, 'which' => $data['which']], $found->workspace_id);
+
+        return response()->json(['data' => $this->inbox->one($found)]);
+    }
+
     /** POST inbox/comments/accounts/{cha}/subscribe: que la página mande sus comentarios (Facebook; Instagram es de la app) */
     public function subscribe(string $account, DriverRegistry $drivers): JsonResponse
     {
