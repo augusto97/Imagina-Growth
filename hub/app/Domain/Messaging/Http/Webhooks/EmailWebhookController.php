@@ -8,6 +8,7 @@ use App\Domain\Messaging\Channels\DriverRegistry;
 use App\Domain\Messaging\Channels\VerifiesWebhooks;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Sending\WebhookProcessor;
+use App\Support\Http\WebhookGuard;
 use App\Support\Ids\PrefixedId;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -33,7 +34,10 @@ final class EmailWebhookController
         }
         $driver = $drivers->for($provider);
         if (! $driver instanceof VerifiesWebhooks || ! $driver->verifyWebhook($request, $model)) {
-            return response('', 401);
+            return WebhookGuard::reject($request, 'email', 401);
+        }
+        if (($limited = WebhookGuard::overAccount($request, 'email', (string) $model->id)) !== null) {
+            return $limited;
         }
         $processor->apply($driver->handleWebhook($request, $model), [$provider], $model);
 

@@ -15,6 +15,7 @@ use App\Domain\Messaging\Support\SendCaps;
 use App\Domain\Messaging\Support\WebhookSeen;
 use App\Domain\Messaging\Support\WebhookUrlToken;
 use App\Domain\Platform\Settings\SetupGuideValues;
+use Illuminate\Support\Facades\Gate;
 use libphonenumber\NumberParseException;
 use libphonenumber\PhoneNumberFormat;
 use libphonenumber\PhoneNumberUtil;
@@ -31,8 +32,9 @@ final class ChannelAccountPresenter
             'twilio' => ContactLinkToken::base().'/webhooks/twilio/'.$account->publicId(),
             'meta_cloud', 'meta_messenger', 'meta_instagram' => ContactLinkToken::base().'/webhooks/meta',
             'ses' => ContactLinkToken::base().'/webhooks/ses',
-            // 0.58.0 SMS: la URL completa, con el token de la cuenta, que el cliente pega en el panel del proveedor.
-            'infobip', 'bulkgate' => WebhookUrlToken::url($account, $account->provider),
+            // 0.58.0 SMS: la URL completa, con el token de la cuenta, que el cliente pega en el panel del proveedor. Es la
+            // única llave de esos avisos: solo la ve quien administra el negocio (0.67.0, auditoría C4/D2).
+            'infobip', 'bulkgate' => Gate::allows('ws.manageWorkspace') ? WebhookUrlToken::url($account, $account->provider) : null,
             // 0.58.0 correo
             'brevo', 'mailgun', 'postmark', 'resend', 'sendgrid' => ApiEmailProviders::webhookUrl($account),
             default => null,

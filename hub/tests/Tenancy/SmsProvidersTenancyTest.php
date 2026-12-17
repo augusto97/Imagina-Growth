@@ -8,6 +8,7 @@ use App\Domain\Messaging\Support\WebhookUrlToken;
 use App\Support\Pii\BlindIndex;
 use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Tests\Feature\Messaging\Support\MessagingFixtures;
 
@@ -105,4 +106,15 @@ it('la cuenta de SMS de A no se ve, no se comprueba y no se borra desde B', func
     $this->actingAs($this->ownerB)->deleteJson("{$apiB}/channels/{$this->accountA->publicId()}")->assertNotFound();
     expect(ChannelAccount::withoutWorkspaceScope()->find($this->accountA->id)->status)->toBe('active');
     Http::assertNothingSent();
+});
+
+it('B no regenera la URL del aviso de la cuenta de SMS de A, y regenerar la de B no toca la de A (0.67.0, C4/D2)', function () {
+    $apiB = "/api/w/{$this->wsB->publicId()}";
+    $tokenA = WebhookUrlToken::for($this->accountA);
+    $this->actingAs($this->ownerB)->postJson("{$apiB}/channels/{$this->accountA->publicId()}/webhook-token")->assertNotFound();
+    expect(WebhookUrlToken::for(ChannelAccount::withoutWorkspaceScope()->findOrFail($this->accountA->id)))->toBe($tokenA);
+
+    $this->actingAs($this->ownerB)->postJson("{$apiB}/channels/{$this->accountB->publicId()}/webhook-token")->assertOk();
+    $this->postJson('/webhooks/infobip/'.$this->accountA->publicId().'/'.$tokenA, ['results' => []])->assertOk();
+    expect(DB::table('audit_logs')->where('action', 'channel.webhook_token_rotated')->where('workspace_id', $this->ws->id)->count())->toBe(0);
 });

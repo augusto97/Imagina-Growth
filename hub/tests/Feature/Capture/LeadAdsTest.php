@@ -375,3 +375,28 @@ it('los leads de anuncios de un espacio de trabajo no se ven ni se tocan desde o
     $this->actingAs($viewer)->postJson("{$this->api}/capture/lead-ads/google")->assertForbidden();
     $this->actingAs($viewer)->getJson("{$this->api}/capture/lead-ads")->assertOk();
 });
+
+it('Google: las claves malas no gastan el cupo del formulario; el tope cuenta solo los avisos con la clave buena (0.67.0, auditoría C2)', function () {
+    $res = $this->actingAs($this->owner)->postJson("{$this->api}/capture/lead-ads/google")->assertCreated();
+    $path = (string) parse_url((string) $res->json('webhook_url'), PHP_URL_PATH);
+    $key = (string) $res->json('key');
+    config(['igr-hooks.per_minute.google_leads' => 3, 'igr-hooks.bad_per_minute' => 10]);
+    $lead = fn (string $id, string $k) => ['lead_id' => $id, 'google_key' => $k, 'user_column_data' => [['column_id' => 'EMAIL', 'string_value' => $id.'@example.com']]];
+
+    // Quien sabe la URL manda claves malas desde muchas redes: cada una cuenta en la suya, no en el formulario.
+    for ($i = 1; $i <= 12; $i++) {
+        $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.'.$i])->postJson($path, $lead('x'.$i, 'mala'))->assertForbidden();
+    }
+    // Y desde una sola red, pasado el tope, 429 con Retry-After (también con un token que no existe).
+    for ($i = 1; $i <= 10; $i++) {
+        $this->withServerVariables(['REMOTE_ADDR' => '198.51.100.7'])->postJson('/webhooks/google/lead-forms/glf_'.str_repeat('z', 32), $lead('z'.$i, 'mala'))->assertNotFound();
+    }
+    $this->withServerVariables(['REMOTE_ADDR' => '198.51.100.7'])->postJson($path, $lead('z', 'mala'))->assertStatus(429)->assertHeader('Retry-After');
+
+    // Los leads reales pasan, aun desde esa red, hasta el tope del formulario.
+    foreach (['real-1', 'real-2', 'real-3'] as $id) {
+        $this->withServerVariables(['REMOTE_ADDR' => '198.51.100.7'])->postJson($path, $lead($id, $key))->assertOk();
+    }
+    $this->postJson($path, $lead('real-4', $key))->assertStatus(429);
+    expect(LeadAdLead::withoutWorkspaceScope()->count())->toBe(3);
+});

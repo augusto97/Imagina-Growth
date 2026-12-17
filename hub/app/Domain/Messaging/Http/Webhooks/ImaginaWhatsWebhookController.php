@@ -9,10 +9,12 @@ use App\Domain\Messaging\Channels\ImaginaWhats\ImaginaWhatsSetup;
 use App\Domain\Messaging\Channels\ImaginaWhats\ImaginaWhatsSignature;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Sending\WebhookProcessor;
+use App\Support\Http\WebhookGuard;
 use App\Support\Ids\PrefixedId;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Symfony\Component\HttpFoundation\Response;
+use Throwable;
 
 /**
  * Webhooks de Imagina Whats (`/webhooks/imagina-whats/{cuenta}`): firma `X-Webhook-Signature` sobre el cuerpo crudo
@@ -33,18 +35,28 @@ final class ImaginaWhatsWebhookController
         }
         $secret = $model->credential('webhook_secret');
         if ($secret === null || ! ImaginaWhatsSignature::valid($request->getContent(), (string) $request->header('X-Webhook-Signature'), $secret)) {
-            return response('', 401);
+            return WebhookGuard::reject($request, 'imagina_whats', 401);
+        }
+        if (($limited = WebhookGuard::overAccount($request, 'imagina_whats', (string) $model->id)) !== null) {
+            return $limited;
         }
         // 0.43.1: la tarjeta del número dice cuándo llegó el último aviso (también la prueba de Imagina Whats).
         ImaginaWhatsSetup::markSeen($model);
+        // Se aparta la entrega **antes** de aplicarla (0.67.0, auditoría C10): dos entregas iguales al mismo tiempo (un
+        // reintento mientras la primera sigue) ya no pasan las dos. Si algo falla, se suelta para que el reintento entre.
         $key = self::deliveryKey($model->id, $request->input('id'), $request->getContent());
-        if (Cache::has($key)) {
+        if (! Cache::add($key, 1, now()->addDays(4))) { // los reintentos de Imagina Whats llegan hasta 72 h después
             return response('', 200);
         }
-        if ($request->input('event') !== 'webhook.test') {
-            $processor->apply($drivers->for(ChannelAccount::IMAGINA_WHATS)->handleWebhook($request, $model), [ChannelAccount::IMAGINA_WHATS], $model);
+        try {
+            if ($request->input('event') !== 'webhook.test') {
+                $processor->apply($drivers->for(ChannelAccount::IMAGINA_WHATS)->handleWebhook($request, $model), [ChannelAccount::IMAGINA_WHATS], $model);
+            }
+        } catch (Throwable $e) {
+            Cache::forget($key);
+
+            throw $e;
         }
-        Cache::put($key, 1, now()->addDays(4)); // los reintentos de Imagina Whats llegan hasta 72 h después
 
         return response('', 200);
     }

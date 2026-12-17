@@ -8,8 +8,8 @@ use App\Domain\Capture\LeadAds\MetaLeadgenWebhook;
 use App\Domain\Messaging\Channels\DriverRegistry;
 use App\Domain\Messaging\Comments\MetaCommentWebhook;
 use App\Domain\Messaging\Sending\WebhookProcessor;
+use App\Support\Http\WebhookGuard;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Log;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -35,9 +35,7 @@ final class MetaWebhookController
     public function handle(Request $request, DriverRegistry $drivers, WebhookProcessor $processor, MetaLeadgenWebhook $leadgen, MetaCommentWebhook $comments): Response
     {
         if (! self::validSignature($request)) {
-            Log::warning('igr.messaging.meta_bad_signature');
-
-            return response('', 403);
+            return WebhookGuard::reject($request, 'meta', 403); // cuenta por red; los avisos firmados no pasan por aquí
         }
         // Meta Lead Ads: los cambios `leadgen` de una página llegan por aquí con el resto del objeto `page`.
         $leadgen->handle($request->all());

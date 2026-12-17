@@ -9,7 +9,6 @@ use App\Domain\Messaging\Data\DispatchResult;
 use App\Domain\Messaging\Data\OutboundMessage;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Enums\MessageKind;
-use App\Domain\Messaging\Http\Webhooks\SmsWebhookController;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\Support\SmsRates;
@@ -461,18 +460,51 @@ it('BulkGate: una respuesta STOP revoca el SMS y confirma por BulkGate; repetida
     Http::assertSent(fn (HttpRequest $r) => str_ends_with($r->url(), '/api/2.0/advanced/transactional') && $r['number'] === ['573001234567']);
 });
 
-it('las rutas de los avisos tienen límite de peticiones por cuenta, no por IP', function () {
-    $routes = collect(app('router')->getRoutes()->getRoutes())->filter(fn ($r) => str_starts_with($r->uri(), 'webhooks/infobip/') || str_starts_with($r->uri(), 'webhooks/bulkgate/'));
-    expect($routes)->toHaveCount(2);
-    foreach ($routes as $route) {
-        expect($route->gatherMiddleware())->toContain('throttle:'.SmsWebhookController::LIMITER);
-    }
+it('los avisos: el token malo cuenta por red y los buenos por cuenta, cada una con su cupo (0.67.0, auditoría C2/C3)', function () {
+    config(['igr-hooks.per_minute.sms' => 3, 'igr-hooks.bad_per_minute' => 5]);
     $account = smspBulkGate($this);
     $other = smspInfobip($this);
     $url = '/webhooks/bulkgate/'.$account->publicId().'/'.WebhookUrlToken::for($account);
-    $this->get($url)->assertOk()->assertHeader('X-RateLimit-Limit', (string) SmsWebhookController::PER_MINUTE);
-    $left = (int) $this->get($url)->headers->get('X-RateLimit-Remaining');
+    $from = fn (string $ip) => $this->withServerVariables(['REMOTE_ADDR' => $ip]);
+
+    // Tokens malos desde una red: 401 hasta el tope, luego 429; no gastan el cupo de la cuenta.
+    for ($i = 0; $i < 5; $i++) {
+        $from('203.0.113.5')->get('/webhooks/bulkgate/'.$account->publicId().'/'.str_repeat('x', 40))->assertUnauthorized();
+    }
+    $from('203.0.113.5')->get('/webhooks/bulkgate/'.$account->publicId().'/'.str_repeat('x', 40))->assertStatus(429)->assertHeader('Retry-After');
+    // Los buenos, aun desde esa red, pasan hasta el tope de su cuenta.
+    for ($i = 0; $i < 3; $i++) {
+        $from('203.0.113.5')->get($url)->assertOk();
+    }
+    $this->get($url)->assertStatus(429)->assertHeader('Retry-After');
     // Otra cuenta, desde la misma IP, tiene su propio cupo.
-    $otherLeft = (int) $this->postJson('/webhooks/infobip/'.$other->publicId().'/'.WebhookUrlToken::for($other), ['results' => []])->headers->get('X-RateLimit-Remaining');
-    expect($otherLeft)->toBe(SmsWebhookController::PER_MINUTE - 1)->and($left)->toBe(SmsWebhookController::PER_MINUTE - 2);
+    $from('203.0.113.5')->postJson('/webhooks/infobip/'.$other->publicId().'/'.WebhookUrlToken::for($other), ['results' => []])->assertOk();
+});
+
+it('regenerar la URL del aviso: la anterior deja de servir, queda en la auditoría y solo lo hace quien administra (0.67.0, C4/D2)', function () {
+    $account = smspBulkGate($this);
+    $old = WebhookUrlToken::for($account);
+    $this->get('/webhooks/bulkgate/'.$account->publicId().'/'.$old)->assertOk();
+
+    $agent = $this->addMember($this->ws, WorkspaceRole::Agent, true);
+    $this->actingAs($agent)->postJson("{$this->api}/channels/{$account->publicId()}/webhook-token")->assertForbidden();
+    $agentList = $this->actingAs($agent)->getJson("{$this->api}/channels")->assertOk();
+    expect(collect($agentList->json('data'))->firstWhere('provider', 'bulkgate')['webhook_url'])->toBeNull()
+        ->and($agentList->getContent())->not->toContain($old);
+
+    $res = $this->actingAs($this->owner)->postJson("{$this->api}/channels/{$account->publicId()}/webhook-token")->assertOk();
+    $new = basename((string) $res->json('webhook.url'));
+    expect($new)->not->toBe($old)->toHaveLength(WebhookUrlToken::LENGTH)
+        ->and($res->json('data.webhook_url'))->toBe($res->json('webhook.url'));
+    $this->get('/webhooks/bulkgate/'.$account->publicId().'/'.$old)->assertUnauthorized();
+    $this->get('/webhooks/bulkgate/'.$account->publicId().'/'.$new)->assertOk();
+    expect(DB::table('audit_logs')->where('action', 'channel.webhook_token_rotated')->count())->toBe(1)
+        ->and((string) DB::table('audit_logs')->where('action', 'channel.webhook_token_rotated')->value('changes'))->not->toContain($new)
+        ->and((string) DB::table('channel_accounts')->where('id', $account->id)->value('config'))->not->toContain($new);
+
+    // Una cuenta que no es de SMS con token: 404.
+    $meta = app(CurrentWorkspace::class)->run($this->ws, fn () => ChannelAccount::query()->create([
+        'workspace_id' => $this->ws->id, 'channel' => 'email', 'provider' => 'ses', 'display_name' => 'Correo', 'status' => 'active', 'config' => [],
+    ]));
+    $this->actingAs($this->owner)->postJson("{$this->api}/channels/{$meta->publicId()}/webhook-token")->assertNotFound();
 });

@@ -5,35 +5,56 @@ declare(strict_types=1);
 namespace App\Domain\Messaging\Support;
 
 use App\Domain\Messaging\Models\ChannelAccount;
+use Illuminate\Support\Str;
 
 /**
  * Token en la URL del webhook de un proveedor que no firma lo que manda (0.58.0: Infobip y BulkGate por SMS; lo puede
- * usar cualquier proveedor sin firma). Es un HMAC del ID de la cuenta con una clave derivada de `APP_KEY`: no se guarda
- * nada y no se puede adivinar el de otra cuenta. Se compara con `hash_equals`. También valen los tokens hechos con las
- * claves anteriores (`app.previous_keys`) para que rotar `APP_KEY` no deje mudos los webhooks ya pegados en los
- * paneles de los proveedores.
+ * usar cualquier proveedor sin firma). Es la **única** autenticación de esos avisos, así que:
+ *
+ * - **Por cuenta y rotable** (0.67.0, auditoría C4/D2): la cuenta guarda cifrado en su `config` un token aleatorio
+ *   (`webhook_token`, 40 caracteres). «Regenerar la URL» (`rotate`) lo cambia y el anterior deja de valer en el
+ *   momento, sin tocar `APP_KEY` ni a las demás cuentas.
+ * - **Las cuentas de antes** (sin `webhook_token`) siguen con el token derivado, para no dejar mudas las URL ya pegadas
+ *   en los paneles: un HMAC del ID con una clave derivada de `APP_KEY` (y de `app.previous_keys`, para que rotar
+ *   `APP_KEY` no las rompa), hasta que alguien la regenere.
+ *
+ * Se compara con `hash_equals`. La URL con el token solo la ve quien administra el negocio (`ChannelAccountPresenter`).
  */
 final class WebhookUrlToken
 {
-    /** Largo del token en caracteres hexadecimales (160 bits). */
+    /** Largo del token en caracteres (160 bits en hexadecimal el derivado; base62 el aleatorio). */
     public const LENGTH = 40;
+
+    /** Dónde va el token aleatorio en el `config` cifrado de la cuenta. */
+    public const CONFIG_KEY = 'webhook_token';
 
     private const CONTEXT = 'igr-webhook-url-token|v1';
 
     public static function for(ChannelAccount $account): string
     {
-        return self::make((string) $account->id, (string) config('app.key'));
+        return $account->credential(self::CONFIG_KEY) ?? self::make((string) $account->id, (string) config('app.key'));
     }
 
     public static function valid(ChannelAccount $account, string $token): bool
     {
+        if (strlen($token) !== self::LENGTH) {
+            return false;
+        }
+        $own = $account->credential(self::CONFIG_KEY);
+        if ($own !== null) {
+            return hash_equals($own, $token);
+        }
+
         return self::validId((string) $account->id, $token);
     }
 
-    /** Con el ID interno de la cuenta, antes de buscarla: un token malo no dice si la cuenta existe. */
+    /**
+     * Si es el token derivado de ese ID (las cuentas de antes). Sirve para responder 410 a la URL vieja de una cuenta ya
+     * borrada; con la cuenta a mano se usa `valid()`, que respeta el token propio y la rotación.
+     */
     public static function validId(string $accountId, string $token): bool
     {
-        if ($accountId === '' || strlen($token) !== self::LENGTH) {
+        if (strlen($token) !== self::LENGTH) {
             return false;
         }
         foreach (self::keys() as $key) {
@@ -43,6 +64,15 @@ final class WebhookUrlToken
         }
 
         return false;
+    }
+
+    /** Un token nuevo para la cuenta: el de antes (aleatorio o derivado) deja de valer. No guarda: lo hace quien llama. */
+    public static function rotate(ChannelAccount $account): string
+    {
+        $token = Str::random(self::LENGTH);
+        $account->mergeConfig([self::CONFIG_KEY => $token]);
+
+        return $token;
     }
 
     /** La URL completa que el cliente pega en el panel del proveedor: `/webhooks/{ruta}/{cuenta}/{token}`. */
