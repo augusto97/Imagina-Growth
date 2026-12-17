@@ -51,6 +51,8 @@ export interface PaymentAccount {
     last_event_at: string | null;
     /** Wompi: la URL de eventos que el negocio pega en su panel. Mercado Pago no la necesita. */
     webhook_url: string | null;
+    /** 0.67.0: si los avisos se revisan con una firma (Wompi siempre; Mercado Pago con la clave secreta de webhooks). */
+    signed_notices?: boolean;
 }
 
 export interface PaymentsData {
@@ -59,7 +61,7 @@ export interface PaymentsData {
     stats: { days: number; paid: number; paid_total: string; pending: number };
 }
 
-export type ConnectInput = { provider: 'mercadopago'; access_token: string } | { provider: 'wompi'; public_key: string; private_key: string; events_secret: string };
+export type ConnectInput = { provider: 'mercadopago'; access_token: string; webhook_secret?: string } | { provider: 'wompi'; public_key: string; private_key: string; events_secret: string };
 
 export interface ChargeInput {
     kind: PaymentLinkKind;

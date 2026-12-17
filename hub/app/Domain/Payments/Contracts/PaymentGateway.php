@@ -36,6 +36,13 @@ interface PaymentGateway
     public function createLink(PaymentAccount $account, PaymentLink $link, string $notifyUrl): array;
 
     /**
+     * Si el aviso trae la firma de la pasarela (0.67.0, auditoría C5): Wompi con el secreto de eventos; Mercado Pago con
+     * la clave secreta de webhooks (`x-signature`) si el negocio la pegó, y sin ella cualquiera pasa (el pago igual se
+     * consulta otra vez). Lo que no pasa cuenta por red y no gasta la llave del negocio.
+     */
+    public function authentic(PaymentAccount $account, Request $request): bool;
+
+    /**
      * El pago de un aviso, consultado otra vez con la llave del negocio (null si el aviso no es de un pago, la firma no
      * sirve o la pasarela no lo encuentra).
      *

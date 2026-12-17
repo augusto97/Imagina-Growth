@@ -10,11 +10,13 @@ use App\Domain\Payments\Data\VerifiedAccount;
 use App\Domain\Payments\Exceptions\PaymentGatewayException;
 use App\Domain\Payments\Models\PaymentAccount;
 use App\Domain\Payments\Models\PaymentLink;
+use App\Support\Tenancy\RedisKey;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 
 /**
@@ -22,8 +24,14 @@ use Illuminate\Support\Facades\Http;
  * (`POST /checkout/preferences`, su `init_point`) con el id público del enlace del hub en `external_reference` y la
  * dirección de avisos de la cuenta en `notification_url`. El aviso solo trae el id del pago: el pago se consulta otra vez
  * (`GET /v1/payments/{id}`) y solo cuenta si su `external_reference` es un enlace de esa cuenta: así el negocio no
- * configura nada en Mercado Pago más que copiar su Access Token (la documentación no dice que los avisos de un
- * `notification_url` lleven la firma `x-signature`, así que no se pide la clave secreta).
+ * configura nada en Mercado Pago más que copiar su Access Token.
+ *
+ * Firma de los avisos (0.67.0, auditoría C5/B17): si el negocio pega la clave secreta de webhooks de su aplicación
+ * (`webhook_secret`, opcional), solo entra el aviso con `x-signature` buena: `ts=…,v1=…`, HMAC-SHA256 de
+ * `id:{data.id};request-id:{x-request-id};ts:{ts};` (sin las partes que falten; el `data.id` alfanumérico en minúsculas).
+ * [verificar] que Mercado Pago firme también los avisos de un `notification_url`: si no, con la clave pegada el pago
+ * llega por la revisión de `igr:payments:check` (cada 10 minutos). Sin la clave, un ID de pago que Mercado Pago no
+ * encuentra se recuerda 10 minutos y no se vuelve a consultar con la llave del negocio.
  */
 final class MercadoPagoGateway implements PaymentGateway
 {
@@ -85,6 +93,32 @@ final class MercadoPagoGateway implements PaymentGateway
         return ['external_id' => (string) $data['id'], 'url' => $url];
     }
 
+    public function authentic(PaymentAccount $account, Request $request): bool
+    {
+        $secret = $account->credential('webhook_secret');
+        if ($secret === null) {
+            return true;
+        }
+        $parts = [];
+        foreach (explode(',', (string) $request->header('x-signature', '')) as $part) {
+            [$key, $value] = array_pad(explode('=', $part, 2), 2, '');
+            $parts[strtolower(trim($key))] = trim($value);
+        }
+        $ts = $parts['ts'] ?? '';
+        $v1 = strtolower($parts['v1'] ?? '');
+        if (! ctype_digit($ts) || preg_match('/^[0-9a-f]{64}$/', $v1) !== 1) {
+            return false;
+        }
+        $dataId = (string) ($request->query('data_id') ?? '');
+        if (ctype_alnum($dataId)) {
+            $dataId = strtolower($dataId);
+        }
+        $requestId = trim((string) $request->header('x-request-id', ''));
+        $manifest = ($dataId !== '' ? 'id:'.$dataId.';' : '').($requestId !== '' ? 'request-id:'.$requestId.';' : '').'ts:'.$ts.';';
+
+        return hash_equals(hash_hmac('sha256', $manifest, $secret), $v1);
+    }
+
     public function fromWebhook(PaymentAccount $account, Request $request): ?GatewayPayment
     {
         // El aviso: `?data.id=…&type=payment` (PHP lo lee como `data_id`) con `{"type":"payment","data":{"id":…}}`, o el
@@ -97,8 +131,16 @@ final class MercadoPagoGateway implements PaymentGateway
         if (! preg_match('/^[A-Za-z0-9-]{1,64}$/', $id)) {
             return null;
         }
+        $missing = RedisKey::for($account->workspace_id, 'pay:mp:missing:'.$account->id.':'.$id);
+        if (Cache::has($missing)) {
+            return null;
+        }
+        $payment = $this->payment($account, $id);
+        if ($payment === null) {
+            Cache::put($missing, 1, now()->addSeconds(max(60, (int) config('igr-hooks.mercadopago.negative_ttl', 600))));
+        }
 
-        return $this->payment($account, $id);
+        return $payment;
     }
 
     public function find(PaymentAccount $account, PaymentLink $link): ?GatewayPayment

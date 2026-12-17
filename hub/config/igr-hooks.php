@@ -32,13 +32,10 @@ return [
     // por red, porque no traen firma de un proveedor.
     'verify_per_minute' => (int) env('IGR_HOOKS_VERIFY_PER_MINUTE', 60),
 
-    // Mercado Pago sin la clave secreta de webhooks: cuántas consultas a su API por minuto puede causar un aviso en una
-    // cuenta, y cuánto se recuerda (segundos) un ID de pago que no existe o no es de un enlace de la cuenta.
+    // Mercado Pago: cuánto se recuerda (segundos) un ID de pago que no existe, para no volver a consultarlo con la llave
+    // del negocio en cada aviso falso (PaymentWebhookController).
     'mercadopago' => [
-        'lookups_per_minute' => (int) env('IGR_HOOKS_MERCADOPAGO_LOOKUPS_PER_MINUTE', 60),
-        'negative_ttl' => 600,
-        // Tolerancia de la hora de la firma `x-signature` (segundos).
-        'signature_tolerance' => 600,
+        'negative_ttl' => (int) env('IGR_HOOKS_MERCADOPAGO_NEGATIVE_TTL', 600),
     ],
 
     // SES por SNS: un aviso firmado con más de esta antigüedad (minutos) es una repetición y no se aplica.
