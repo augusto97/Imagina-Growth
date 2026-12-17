@@ -13,10 +13,12 @@ use ImaginaGrowth\Connector\Connection\Connection;
 use ImaginaGrowth\Connector\Support\Hmac;
 use ImaginaGrowth\Connector\Support\Json;
 use ImaginaGrowth\Connector\Support\Logger;
+use ImaginaGrowth\Connector\Support\RateLimit;
 
 /**
  * `POST /wp-json/imagina-growth/v1/commands`: firma (±300 s; v2 con método, ruta, consulta y nonce, o v1 mientras el
- * hub la use), nonce de 10 minutos e idempotencia por `request_id` durante 24 h.
+ * hub la use), nonce de 10 minutos reservado de forma atómica e idempotencia por `request_id` durante 24 h (con un
+ * «en curso» mientras se ejecuta).
  */
 final class CommandsController {
 
@@ -103,23 +105,44 @@ final class CommandsController {
 		}
 
 		// Repetición: un nonce ya visto en los últimos 10 minutos se rechaza (el del cuerpo y, en v2, el de la firma;
-		// el hub manda el mismo en los dos).
+		// el hub manda el mismo en los dos). Se reserva de forma atómica (G10): de dos copias que llegan a la vez,
+		// solo una pasa.
 		$nonces = array_unique( array_filter( array( $data['nonce'], (string) ( $verified['nonce'] ?? '' ) ) ) );
 		foreach ( $nonces as $nonce ) {
-			if ( false !== get_transient( self::nonce_key( $nonce ) ) ) {
+			if ( ! RateLimit::lock( 'cmd-nonce|' . $nonce, 10 * MINUTE_IN_SECONDS ) ) {
 				return self::error( 'replay', 'Nonce repetido', 409 );
 			}
 		}
-		foreach ( $nonces as $nonce ) {
-			set_transient( self::nonce_key( $nonce ), 1, 10 * MINUTE_IN_SECONDS );
-		}
 
+		// El mismo `request_id` con otro nonce mientras el primero todavía corre: espera a que termine (G10).
+		$running = 'cmd-run|' . $data['request_id'];
+		if ( ! RateLimit::lock( $running, 5 * MINUTE_IN_SECONDS ) ) {
+			return self::error( 'in_progress', 'Ese comando ya se está ejecutando', 409 );
+		}
+		try {
+			return self::run( $data, $secrets[ $verified['secret'] ] ?? '' );
+		} finally {
+			RateLimit::unlock( $running );
+		}
+	}
+
+	/**
+	 * Ejecuta el comando (con la firma, el nonce y el «en curso» ya revisados) y guarda la respuesta 24 h.
+	 *
+	 * @param array<string, mixed> $data   Cuerpo.
+	 * @param string               $secret Secreto que firmó.
+	 */
+	private static function run( array $data, string $secret ): \WP_REST_Response {
+		$cached = get_transient( self::request_key( $data['request_id'] ) );
+		if ( is_array( $cached ) && isset( $cached['status'], $cached['body'] ) ) {
+			return new \WP_REST_Response( $cached['body'], (int) $cached['status'] );
+		}
 		$class = self::COMMANDS[ $data['command'] ] ?? null;
 		if ( null === $class ) {
 			$response = self::error( 'unknown_command', 'Comando desconocido: ' . sanitize_text_field( $data['command'] ), 404 );
 		} else {
 			try {
-				CommandContext::set( $data['request_id'], $data['command'], $secrets[ $verified['secret'] ] ?? '' );
+				CommandContext::set( $data['request_id'], $data['command'], $secret );
 				$args     = is_array( $data['args'] ?? null ) ? $data['args'] : array();
 				$result   = ( new $class() )->handle( $args );
 				$response = new \WP_REST_Response(
@@ -183,15 +206,6 @@ final class CommandsController {
 		}
 		$targets[] = rest_url( self::NAMESPACE_V1 . '/commands' );
 		return array_values( array_unique( $targets ) );
-	}
-
-	/**
-	 * Clave del transient de un nonce ya visto.
-	 *
-	 * @param string $nonce Nonce.
-	 */
-	private static function nonce_key( string $nonce ): string {
-		return 'igr_cmd_n_' . substr( hash( 'sha256', $nonce ), 0, 32 );
 	}
 
 	/**

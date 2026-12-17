@@ -45,27 +45,32 @@ final class RateLimit {
 	}
 
 	/**
-	 * Toma un bloqueo atómico por unos segundos (también entre servidores: `add_option` es un INSERT único).
+	 * Toma un bloqueo atómico por unos segundos (también entre servidores).
+	 *
+	 * Sin caché de objetos va a `wp_options` con `INSERT IGNORE` y no con `add_option()`: `add_option()` consulta antes
+	 * y después hace `INSERT … ON DUPLICATE KEY UPDATE`, así que dos procesos a la vez pueden creer los dos que lo
+	 * tomaron (G10). Un bloqueo vencido se toma con un `UPDATE` condicionado, que también es atómico.
 	 *
 	 * @param string $key Clave (sin datos personales).
 	 * @param int    $ttl Segundos que dura si nadie lo suelta.
 	 * @return bool true si se tomó.
 	 */
 	public static function lock( string $key, int $ttl ): bool {
-		$name = self::lock_name( $key );
+		$name  = self::lock_name( $key );
+		$until = time() + max( 1, $ttl );
 		if ( function_exists( 'wp_using_ext_object_cache' ) && wp_using_ext_object_cache() ) {
-			return (bool) wp_cache_add( $name, time() + $ttl, self::GROUP, $ttl );
+			return (bool) wp_cache_add( $name, $until, self::GROUP, max( 1, $ttl ) );
 		}
-		if ( add_option( $name, (string) ( time() + $ttl ), '', false ) ) {
+		global $wpdb;
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery
+		$inserted = $wpdb->query( $wpdb->prepare( "INSERT IGNORE INTO {$wpdb->options} (option_name, option_value, autoload) VALUES (%s, %s, 'no')", $name, (string) $until ) );
+		if ( 1 === (int) $inserted ) {
 			return true;
 		}
-		// Un bloqueo vencido (un proceso que se cayó) se libera y se intenta una vez más.
-		$until = (int) get_option( $name, 0 );
-		if ( $until > 0 && $until < time() ) {
-			delete_option( $name );
-			return add_option( $name, (string) ( time() + $ttl ), '', false );
-		}
-		return false;
+		// Un bloqueo vencido (un proceso que se cayó) lo toma solo uno: el UPDATE que cambia la fila.
+		$taken = $wpdb->query( $wpdb->prepare( "UPDATE {$wpdb->options} SET option_value = %s WHERE option_name = %s AND CAST(option_value AS UNSIGNED) < %d", (string) $until, $name, time() ) );
+		// phpcs:enable WordPress.DB.DirectDatabaseQuery
+		return 1 === (int) $taken;
 	}
 
 	/**
@@ -79,7 +84,8 @@ final class RateLimit {
 			wp_cache_delete( $name, self::GROUP );
 			return;
 		}
-		delete_option( $name );
+		global $wpdb;
+		$wpdb->delete( $wpdb->options, array( 'option_name' => $name ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 	}
 
 	/**
@@ -87,15 +93,7 @@ final class RateLimit {
 	 */
 	public static function purge(): int {
 		global $wpdb;
-		$rows    = $wpdb->get_results( $wpdb->prepare( "SELECT option_name, option_value FROM {$wpdb->options} WHERE option_name LIKE %s LIMIT 5000", $wpdb->esc_like( 'igr_lk_' ) . '%' ), ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
-		$deleted = 0;
-		foreach ( (array) $rows as $row ) {
-			if ( (int) $row['option_value'] < time() ) {
-				delete_option( (string) $row['option_name'] );
-				++$deleted;
-			}
-		}
-		return $deleted;
+		return (int) $wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s AND CAST(option_value AS UNSIGNED) < %d LIMIT 5000", $wpdb->esc_like( 'igr_lk_' ) . '%', time() ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 	}
 
 	/**

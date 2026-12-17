@@ -378,8 +378,12 @@ antes de firmar (en local y pruebas se permite http). La rotación del secreto v
 ```
 
 - El plugin rechaza un `nonce` ya visto en los últimos 10 minutos, el del cuerpo o el de la firma v2
-  (`409 {"ok":false,"error":{"code":"replay"}}`).
+  (`409 {"ok":false,"error":{"code":"replay"}}`). Desde el plugin 0.1.23 (auditoría G10) el nonce se reserva de forma
+  atómica (`INSERT IGNORE` en `wp_options`, o `wp_cache_add` con caché de objetos): de dos copias que llegan a la vez,
+  solo una pasa.
 - Idempotencia: la respuesta se guarda 24 h por `request_id`; si se repite, devuelve la misma respuesta sin ejecutar otra vez.
+  Mientras un `request_id` se ejecuta, otra copia con otro nonce recibe `409 {"ok":false,"error":{"code":"in_progress"}}`
+  (plugin 0.1.23; el hub nunca repite un `request_id`, así que no lo ve en uso normal).
 - Respuesta: `200 {"ok": true, "data": {...}}` o `{"ok": false, "error": {"code": "...", "message": "..."}}` con 4xx.
 
 | Comando (Fase 0) | `args` | `data` |
