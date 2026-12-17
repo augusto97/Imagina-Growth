@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Billing\Http;
 
+use App\Domain\Billing\Plans\PlatformAccounts;
 use App\Domain\Workspaces\Actions\CreateClientAccount;
 use App\Domain\Workspaces\Actions\CreateWorkspace;
 use App\Domain\Workspaces\Actions\InviteToWorkspace;
@@ -12,15 +13,20 @@ use App\Domain\Workspaces\Data\WorkspaceData;
 use App\Domain\Workspaces\Enums\AccountRole;
 use App\Domain\Workspaces\Enums\AccountType;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
+use App\Domain\Workspaces\Mail\InvitationMail;
 use App\Domain\Workspaces\Models\Account;
 use App\Domain\Workspaces\Models\Invitation;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Domain\Workspaces\Notifications\SecurityNotice;
+use App\Support\Pii\Pii;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Clientes en el panel de la plataforma (solo superadmin): dar de alta una empresa con su espacio, su plan y la
@@ -80,10 +86,14 @@ final class PlatformClientsController
     {
         $model = $this->account($account);
         $data = $request->validate(self::workspaceRules('') + ['owner_email' => ['nullable', 'email', 'max:190']]);
+        if (! empty($data['owner_email'])) {
+            self::denyPlatformTeam($model, (string) $data['owner_email']);
+        }
         $workspace = $create->createInAccount($model, self::workspaceData($data), null, self::actor($request));
         $url = null;
         if (! empty($data['owner_email'])) {
             $url = $invite->handle($workspace, self::actor($request), (string) $data['owner_email'], WorkspaceRole::Owner)->url;
+            self::noticeOwners($workspace, (string) $data['owner_email'], WorkspaceRole::Owner);
         }
 
         return response()->json(['account' => $this->detail($model), 'invite_url' => $url], 201);
@@ -101,10 +111,39 @@ final class PlatformClientsController
         ]);
         $workspace = Workspace::findByPublicId($data['workspace_id']);
         abort_if($workspace === null || $workspace->account_id !== $model->id, 404);
+        self::denyPlatformTeam($model, (string) $data['email']);
         $accountRole = ($data['account_owner'] ?? false) && $model->type === AccountType::Agency ? AccountRole::AgencyOwner : null;
         $issued = $invite->handle($workspace, self::actor($request), $data['email'], WorkspaceRole::from($data['role']), $accountRole);
+        self::noticeOwners($workspace, (string) $data['email'], WorkspaceRole::from($data['role']));
 
         return response()->json(['account' => $this->detail($model), 'invite_url' => $issued->url], 201);
+    }
+
+    /**
+     * 0.67.0 (auditoría de seguridad A12): el equipo de la plataforma entra a los negocios de los clientes solo con
+     * «Soporte» (motivo, tiempo y franja visibles), nunca como miembro permanente por una invitación. Se permite en las
+     * cuentas propias de la plataforma.
+     */
+    private static function denyPlatformTeam(Account $account, string $email): void
+    {
+        $isTeam = User::query()->where('email', mb_strtolower(trim($email)))->where('is_platform_admin', true)->exists();
+        if ($isTeam && ! PlatformAccounts::isOwn((string) $account->id)) {
+            throw ValidationException::withMessages(['email' => __('Las personas del equipo de la plataforma entran a los negocios de los clientes solo con «Soporte». Invita al dueño o a alguien del equipo del cliente.')]);
+        }
+    }
+
+    /** 0.67.0 (A12): a los dueños del negocio les llega un correo con cada invitación que hace la plataforma. */
+    private static function noticeOwners(Workspace $workspace, string $email, WorkspaceRole $role): void
+    {
+        $owners = User::query()->whereIn('id', DB::table('workspace_user')->where('workspace_id', $workspace->id)->where('role', WorkspaceRole::Owner->value)->pluck('user_id'))->get();
+        if ($owners->isEmpty()) {
+            return;
+        }
+        Notification::send($owners, new SecurityNotice('platform_invitation', [
+            'email' => Pii::maskEmail(mb_strtolower(trim($email))),
+            'workspace' => InvitationMail::plain($workspace->name, 60),
+            'role' => __('roles.'.$role->value),
+        ]));
     }
 
     /** @return array<string, mixed> */

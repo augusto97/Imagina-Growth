@@ -17,7 +17,8 @@ use Carbon\CarbonImmutable;
  *
  * Nunca afloja lo de la plataforma: `EnsurePlatformAdmin`, `RequirePlatformTwoFactor`, `PlatformSupport` y Horizon
  * siguen pidiendo la 2FA con `User::hasTwoFactorEnabled()`, y quien administra la plataforma no puede ser cuenta de
- * revisión (`exempt` es falso aunque tenga la fecha).
+ * revisión (`exempt` es falso aunque tenga la fecha). Desde la 0.67.0 (A12), a quien administra la plataforma se le pide
+ * la 2FA como dueño o administrador de un negocio aunque la instalación no la exija.
  */
 final class TwoFactorRequirement
 {
@@ -27,7 +28,7 @@ final class TwoFactorRequirement
     /** ¿A esta persona le falta la 2FA para trabajar con este rol? */
     public static function missing(User $user, WorkspaceRole $role): bool
     {
-        return (bool) config('igr.require_two_factor')
+        return self::enforcedFor($user)
             && $role->requiresTwoFactor()
             && ! $user->hasTwoFactorEnabled()
             && ! self::exempt($user);
@@ -36,7 +37,16 @@ final class TwoFactorRequirement
     /** ¿La plataforma le pide la 2FA a esta persona? (para la SPA: falso con la plataforma sin exigirla o en revisión) */
     public static function requiredFor(User $user): bool
     {
-        return (bool) config('igr.require_two_factor') && ! self::exempt($user);
+        return self::enforcedFor($user) && ! self::exempt($user);
+    }
+
+    /**
+     * ¿Se le exige la 2FA? Con la exigencia de la instalación, a todos; sin ella, igual a quien administra la plataforma
+     * (0.67.0, auditoría de seguridad A12): su contraseña sola no debe abrir ningún negocio, ni los suyos.
+     */
+    private static function enforcedFor(User $user): bool
+    {
+        return (bool) config('igr.require_two_factor') || (bool) ($user->getAttributes()['is_platform_admin'] ?? false);
     }
 
     /** ¿Es una cuenta para el revisor vigente? */

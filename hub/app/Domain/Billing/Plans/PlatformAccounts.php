@@ -41,6 +41,22 @@ final class PlatformAccounts
     }
 
     /**
+     * ¿Es una cuenta propia de la plataforma? (0.67.0, auditoría de seguridad A12): alguien del equipo de la plataforma
+     * está en su `account_user` o es dueño de uno de sus espacios. Solo en esas cuentas la plataforma puede invitar a
+     * alguien de su equipo; en las de los clientes, el equipo entra con «Soporte».
+     */
+    public static function isOwn(string $accountId): bool
+    {
+        $viaAccount = DB::table('account_user')->join('users', 'users.id', '=', 'account_user.user_id')
+            ->where('account_user.account_id', $accountId)->where('users.is_platform_admin', true)->exists();
+
+        return $viaAccount || DB::table('workspace_user')->join('users', 'users.id', '=', 'workspace_user.user_id')
+            ->join('workspaces', 'workspaces.id', '=', 'workspace_user.workspace_id')
+            ->where('workspaces.account_id', $accountId)->where('users.is_platform_admin', true)
+            ->where('workspace_user.role', 'owner')->exists();
+    }
+
+    /**
      * Asigna el plan de la plataforma a esas cuentas. Devuelve las cuentas que cambiaron.
      *
      * @return list<string>

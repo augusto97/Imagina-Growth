@@ -13,6 +13,7 @@ use App\Domain\Api\Support\EcosystemAuthorization;
 use App\Domain\Api\Support\EcosystemPresets;
 use App\Domain\Api\Support\Scopes;
 use App\Domain\Billing\Contracts\Entitlements;
+use App\Domain\Platform\Support\PlatformSupport;
 use App\Domain\Webhooks\Http\WebhookPresenter;
 use App\Domain\Webhooks\Support\WebhookEvents;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
@@ -88,6 +89,7 @@ final class IntegrationsController
     public function createToken(Request $request, IssueApiToken $issue): JsonResponse
     {
         Gate::authorize('ws.manageApi');
+        $this->denyPlatformSupport($request);
         $data = $request->validate([
             'name' => ['required', 'string', 'min:2', 'max:120'],
             'kind' => ['sometimes', Rule::in(['token', 'mcp'])],
@@ -119,6 +121,7 @@ final class IntegrationsController
     public function connectPreset(Request $request, string $preset, ConnectEcosystemProduct $connect): JsonResponse
     {
         Gate::authorize('ws.manageApi');
+        $this->denyPlatformSupport($request);
         isset(EcosystemPresets::ALL[$preset]) || abort(404);
         $data = $request->validate(['webhook_url' => ['nullable', 'url', 'max:500']]);
         $userId = $request->user()?->getAuthIdentifier();
@@ -138,6 +141,7 @@ final class IntegrationsController
     public function authorizePreset(Request $request, string $preset, EcosystemAuthorization $codes, Entitlements $entitlements, RecordAuditLog $audit): JsonResponse
     {
         Gate::authorize('ws.manageApi');
+        $this->denyPlatformSupport($request);
         isset(EcosystemPresets::ALL[$preset]) || abort(404);
         $check = EcosystemAuthorization::request(['client_id' => $preset] + $request->only(['redirect_uri', 'state', 'code_challenge', 'code_challenge_method', 'webhook_url']));
         if (! $check['ok']) {
@@ -182,5 +186,14 @@ final class IntegrationsController
             'oauth' => $c->oauth_client_id !== null,
             'connected_by' => $connectedBy,
         ];
+    }
+
+    /** 0.67.0 (D6): desde el soporte de la plataforma no se crean tokens ni conexiones que duran más que la entrada. */
+    private function denyPlatformSupport(Request $request): void
+    {
+        $user = $request->user();
+        if ($user instanceof User) {
+            PlatformSupport::denyNewAccess($user, $this->current->get());
+        }
     }
 }
