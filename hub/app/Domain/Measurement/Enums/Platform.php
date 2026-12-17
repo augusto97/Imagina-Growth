@@ -9,6 +9,7 @@ enum Platform: string
     case Meta = 'meta';
     case Google = 'google';
     case TikTok = 'tiktok';
+    case LinkedIn = 'linkedin';
 
     public function queue(): string
     {
@@ -21,6 +22,7 @@ enum Platform: string
             self::Meta => 'Meta',
             self::Google => 'Google',
             self::TikTok => 'TikTok',
+            self::LinkedIn => 'LinkedIn',
         };
     }
 }

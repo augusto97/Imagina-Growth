@@ -66,6 +66,28 @@ final class ErrorTranslator
         return new DeliveryResult($retry ? DeliveryResult::RETRY : DeliveryResult::FAILED, $response->status(), 'tiktok:'.$code, $message);
     }
 
+    /**
+     * LinkedIn (Conversions API, 0.66.0): 400 con el motivo de la validación, 403 sin rol en la cuenta o sin el
+     * producto, 422 con un campo que falta, 429 por el límite (600 por minuto por token).
+     */
+    public static function linkedin(Response $response): DeliveryResult
+    {
+        $text = (string) ($response->json('message') ?? '');
+        $status = $response->status();
+        [$code, $message] = match (true) {
+            $status === 401 => ['401', __('LinkedIn no aceptó el acceso. Vuelve a conectar LinkedIn en Conexiones.')],
+            $status === 403 => ['403', __('LinkedIn no dio permiso: quien conectó LinkedIn necesita un rol de administración de la cuenta, de campañas o de creatividades en la cuenta publicitaria, y la app necesita el producto Conversions API.')],
+            str_contains($text, 'INVALID_CONVERSION_TIME') => ['old_event', __('LinkedIn rechazó el evento por viejo: solo acepta conversiones de los últimos 90 días.')],
+            str_contains($text, 'INVALID_USER_IDENTIFICATION') => ['no_match', __('El evento no tenía con qué reconocer a la persona en LinkedIn (correo, teléfono, clic del anuncio o nombre).')],
+            str_contains(mb_strtolower($text), 'deleted') || str_contains($text, 'enabled should be true') => ['rule_deleted', __('La regla de conversión de LinkedIn está borrada o apagada. Elige o crea otra en Medición.')],
+            $status === 400 || $status === 422 => [(string) $status, __('LinkedIn rechazó un dato del evento. Detalle: :msg', ['msg' => self::short($text)])],
+            default => [(string) $status, self::byStatus($response, 'LinkedIn')],
+        };
+        $retry = $response->serverError() || $status === 429;
+
+        return new DeliveryResult($retry ? DeliveryResult::RETRY : DeliveryResult::FAILED, $status, 'linkedin:'.$code, $message);
+    }
+
     public static function connection(string $platform, string $detail): DeliveryResult
     {
         return new DeliveryResult(DeliveryResult::RETRY, 0, 'connection', __('No se pudo conectar con :platform (:detail). Se reintentará.', ['platform' => $platform, 'detail' => self::short($detail)]));

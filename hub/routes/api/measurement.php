@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Measurement\Http\Controllers\DestinationController;
+use App\Domain\Measurement\Http\Controllers\LinkedInRulesController;
 use App\Domain\Measurement\Http\Controllers\MeasurementReportController;
 use Illuminate\Support\Facades\Route;
 
@@ -14,6 +15,9 @@ Route::prefix('measurement')->group(function (): void {
     Route::patch('destinations/{destination}', [DestinationController::class, 'update']);
     Route::delete('destinations/{destination}', [DestinationController::class, 'destroy']);
     Route::post('destinations/{destination}/test', [DestinationController::class, 'test']);
+    // LinkedIn (0.66.0): las reglas de conversión de la cuenta y «Crear» la de un evento.
+    Route::get('destinations/{destination}/linkedin-rules', [LinkedInRulesController::class, 'index'])->middleware('throttle:30,1');
+    Route::post('destinations/{destination}/linkedin-rules', [LinkedInRulesController::class, 'store'])->middleware('throttle:10,1');
     Route::get('deliveries', [MeasurementReportController::class, 'deliveries']);
     Route::get('quality', [MeasurementReportController::class, 'quality']);
     Route::get('spend', [MeasurementReportController::class, 'spend']);

@@ -13,6 +13,7 @@ final class AudiencePlatforms
         private readonly MetaAudiences $meta,
         private readonly GoogleAudiences $google,
         private readonly TikTokAudiences $tiktok,
+        private readonly LinkedInAudiences $linkedin,
     ) {}
 
     public function for(Platform $platform): AudiencePlatform
@@ -21,6 +22,7 @@ final class AudiencePlatforms
             Platform::Meta => $this->meta,
             Platform::Google => $this->google,
             Platform::TikTok => $this->tiktok,
+            Platform::LinkedIn => $this->linkedin,
         };
     }
 }

@@ -51,6 +51,10 @@ final class ConversionInput
         public readonly array $items = [],
         public readonly ?string $ctwaClid = null,
         public readonly bool $consentGranted = false,
+        public readonly ?string $liFatId = null,       // clic de un anuncio de LinkedIn (contrato v16)
+        public readonly ?string $linkedinLead = null,  // urn:li:leadGenFormResponse:… (lead de un formulario de LinkedIn)
+        public readonly ?string $companyName = null,
+        public readonly ?string $jobTitle = null,
     ) {}
 
     public function numItems(): int

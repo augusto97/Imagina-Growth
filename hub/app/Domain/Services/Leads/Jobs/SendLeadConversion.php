@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Services\Leads\Jobs;
 
+use App\Domain\Capture\Models\LeadAdLead;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Measurement\Audiences\AudienceEligibility;
 use App\Domain\Measurement\Conversions\ConversionInput;
@@ -38,7 +39,9 @@ use Illuminate\Support\Facades\DB;
  * - Correo y teléfono salen con hash (eventos.md §7); el ID del evento es
  *   determinista, así la plataforma deduplica un reenvío.
  * - Solo destinos que tienen `lead.won` activo (por defecto sí) y los objetivos
- *   que lo soportan (Meta CAPI y Data Manager; GA4 y TikTok no).
+ *   que lo soportan (Meta CAPI, Data Manager y, con su regla de conversión, la
+ *   Conversions API de LinkedIn con el li_fat_id o la respuesta del formulario;
+ *   GA4 y TikTok no).
  */
 final class SendLeadConversion implements ShouldQueue, WorkspaceAware
 {
@@ -46,7 +49,7 @@ final class SendLeadConversion implements ShouldQueue, WorkspaceAware
 
     public const EVENT = 'lead.won';
 
-    private const TARGETS = ['meta_capi', 'google_data_manager'];
+    private const TARGETS = ['meta_capi', 'google_data_manager', 'linkedin_capi'];
 
     public int $tries = 3;
 
@@ -116,6 +119,7 @@ final class SendLeadConversion implements ShouldQueue, WorkspaceAware
         $fbclid = $str('fbclid');
         $site = $lead->site_id !== null ? Site::query()->find($lead->site_id) : null;
         $wonAt = $lead->won_at ?? now();
+        $answers = $this->adFormAnswers($lead);
 
         return new ConversionInput(
             workspaceId: $workspace->id,
@@ -148,6 +152,23 @@ final class SendLeadConversion implements ShouldQueue, WorkspaceAware
             currency: $workspace->currency,
             orderId: $lead->publicId(),
             consentGranted: true,
+            liFatId: $str('li_fat_id'),
+            linkedinLead: is_string($str('li_lead')) && str_starts_with((string) $str('li_lead'), 'urn:li:leadGenFormResponse:') ? $str('li_lead') : null,
+            companyName: $answers['company_name'] ?? null,
+            jobTitle: $answers['job_title'] ?? null,
         );
+    }
+
+    /**
+     * Empresa y cargo de la persona si el lead llegó de un formulario de anuncios que los preguntó (LinkedIn los trae).
+     *
+     * @return array<string, string>
+     */
+    private function adFormAnswers(Lead $lead): array
+    {
+        $row = LeadAdLead::query()->where('workspace_id', $lead->workspace_id)->where('lead_id', $lead->id)->latest('id')->first();
+        $answers = (array) (($row->data ?? [])['answers'] ?? []);
+
+        return array_map(fn ($v) => mb_substr((string) $v, 0, 100), array_filter(array_intersect_key($answers, array_flip(['company_name', 'job_title'])), 'is_string'));
     }
 }

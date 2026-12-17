@@ -19,6 +19,8 @@ trait MeasurementFixtures
             Platform::Meta => ['dataset_id' => '123456789012345', 'access_token' => 'EAAB-secreto-meta', 'ad_account_id' => '998877'],
             Platform::Google => ['measurement_id' => 'G-ABC123', 'api_secret' => 'ga4-secreto', 'ads_customer_id' => '123-456-7890', 'conversion_action_purchase' => '555', 'oauth_client_id' => 'cid', 'oauth_client_secret' => 'csecret', 'oauth_refresh_token' => 'rtoken', 'ads_developer_token' => 'devtoken'],
             Platform::TikTok => ['pixel_code' => 'C9ABCDEF12345', 'access_token' => 'tt-secreto', 'advertiser_id' => '7001'],
+            // LinkedIn solo envía con una conexión (oauth_connection_id en $attributes).
+            Platform::LinkedIn => ['ad_account_id' => '507404993', 'conversion_rule_purchase' => '104012'],
         };
 
         return app(CurrentWorkspace::class)->run($ws, fn () => AdDestination::query()->create($attributes + [
