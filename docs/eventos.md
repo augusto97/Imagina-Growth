@@ -1,7 +1,7 @@
 # Contrato de eventos y datos que se recogen
 
 > Fuente de verdad del dato. El hub valida cada evento contra su JSON Schema en `hub/resources/schemas/events/<evento>.json`. El connector y el tracker tienen pruebas de contrato contra esos mismos esquemas.
-> `schema_version` actual: **15** (el hub acepta de la 1 a la 15; ver §8)
+> `schema_version` actual: **16** (el hub acepta de la 1 a la 16; ver §8)
 
 ---
 
@@ -62,7 +62,7 @@ Para orientar bien las estrategias, cada espacio de trabajo debe responder estas
     "page": { "url": "...", "path": "/producto/x", "title": "...", "referrer": "https://l.wl.co/..." },
     "page_type": "home | product | category | cart | checkout | thankyou | search | account | blog | landing | other",
     "utm": { "source": "", "medium": "", "campaign": "", "content": "", "term": "", "id": "" },
-    "click_ids": { "fbclid": "", "gclid": "", "gbraid": "", "wbraid": "", "ttclid": "", "msclkid": "" },
+    "click_ids": { "fbclid": "", "gclid": "", "gbraid": "", "wbraid": "", "ttclid": "", "msclkid": "", "li_fat_id": "" },
     "ad_cookies": { "fbp": "", "fbc": "", "ga_client_id": "", "ttp": "" },
     "first_touch": { /* mismo formato utm + click_ids + referrer + landing, persistido 90 días */ },
     "last_touch": { /* último contacto no directo, mismo formato (cookie _igr_src) */ },
@@ -213,7 +213,7 @@ Los de la Fase 3 (v4):
 - `product_watch.created` y `product_watch.notified`: `product_id` y `kind`.
 
 Los de la Fase 5 (v5), solo del hub (ningún sitio los puede enviar):
-- `lead.created`: `lead_id`, `origin` (form, whatsapp, messenger, instagram, quote, booking, manual, api, landing, meta_lead_ads o google_lead_form; `messenger` e `instagram` desde la v7; `landing`, `meta_lead_ads` y `google_lead_form` desde la v8), `service`, `score`, `temperature` (cold, warm o hot), `channel` y `form_id` (`landing:lp_…`, `meta:<id del formulario>` o `google:<id del formulario>` en los orígenes de la v8).
+- `lead.created`: `lead_id`, `origin` (form, whatsapp, messenger, instagram, quote, booking, manual, api, landing, meta_lead_ads, google_lead_form o linkedin_lead_form; `messenger` e `instagram` desde la v7; `landing`, `meta_lead_ads` y `google_lead_form` desde la v8; `linkedin_lead_form` desde la v16), `service`, `score`, `temperature` (cold, warm o hot), `channel` y `form_id` (`landing:lp_…`, `meta:<id del formulario>`, `google:<id del formulario>` o `linkedin:<id del formulario>` en los orígenes de los anuncios).
 - `lead.stage_changed`: `lead_id`, `from`, `to`, `by` (user, system, ai o api) y, desde la v11 (0.46.0), `pipeline_id` (el embudo, `lpl_…`; opcional), para que un flujo se dispare solo con la etapa de un embudo («Crear automatización al entrar»).
 - `lead.won`: `lead_id`, `value`, `currency`, `days_to_win` y `service`. Es la **conversión offline** que va a Meta y a Google (M18).
 - `lead.lost`: `lead_id` y `reason`.
@@ -318,14 +318,17 @@ Según la especificación de Meta y Google, se aplica SHA-256 en minúsculas y s
 
 **Diferencias por plataforma (implementadas en `App\Domain\Measurement`):**
 
-| Dato | Meta | Google (GA4 / Data Manager) | TikTok |
-|---|---|---|---|
-| Teléfono | E.164 **sin** `+` | E.164 **con** `+` | E.164 **con** `+` |
-| Nombres | minúsculas, **conserva** tildes (UTF-8) | minúsculas, sin tildes | minúsculas, sin tildes |
-| Departamento | sufijo ISO 3166-2 en minúsculas (`CO-CAL` → `cal`) | igual | igual |
-| `external_id` | SHA-256 del ID del contacto | igual | igual |
+| Dato | Meta | Google (GA4 / Data Manager) | TikTok | LinkedIn |
+|---|---|---|---|---|
+| Teléfono | E.164 **sin** `+` | E.164 **con** `+` | E.164 **con** `+` | E.164 **sin** `+` (`SHA256_PHONE`) |
+| Nombres | minúsculas, **conserva** tildes (UTF-8) | minúsculas, sin tildes | minúsculas, sin tildes | minúsculas con SHA-256 (`hashedFirstName` y `hashedLastName`, los dos o ninguno) **[verificar]** |
+| Departamento | sufijo ISO 3166-2 en minúsculas (`CO-CAL` → `cal`) | igual | igual | no se envía (solo `countryCode` ISO-2) |
+| `external_id` | SHA-256 del ID del contacto | igual | igual | no se envía |
+| Clic del anuncio | `fbc` | `gclid`, `gbraid`, `wbraid` | `ttclid` | `li_fat_id` → `LINKEDIN_FIRST_PARTY_ADS_TRACKING_UUID` |
 
 **[verificar]** con cuentas reales antes del lanzamiento: versiones de API, nombres de campos de Data Manager, nombres de evento de TikTok (`CompletePayment`, `SubmitForm`, `Pageview`) y los eventos que acepta Meta para mensajes de negocio.
+
+LinkedIn (0.66.0) recibe además la empresa (`companyName`) y el cargo cuando se conocen, y `eventId` es el `event_id` del evento: si el Insight Tag manda el mismo ID, LinkedIn no la cuenta dos veces.
 
 **Deduplicación con el píxel:** el `event_id` de la compra se comparte con el navegador mediante una variable inline en la página de gracias (no es dato personal), para que el píxel y la conversión desde el servidor usen el mismo ID.
 
@@ -350,6 +353,7 @@ Según la especificación de Meta y Google, se aplica SHA-256 en minúsculas y s
 | 13 | 2026-12-15 | Envíos (hub 0.49.0, plugin 0.1.17): el plugin envía `shipment.updated` (§4.2) cuando un pedido recibe una guía o cambia su estado en un plugin de seguimiento, y el hub genera `shipment.status_changed` (§4.6) la primera vez que un envío llega a un estado que se avisa, venga de la tienda o del estado del pedido. El connector del plugin 0.1.17 envía la 13 en todos sus eventos (los demás no cambian); el tracker sigue en la 9. Un evento v12 o anterior sigue siendo válido. |
 | 14 | 2026-12-15 | Comentarios e historias (hub 0.53.0): el hub genera `social.inbound` (§4.6) con cada mensaje que entra por Instagram Direct o Messenger (sin el texto), con el tipo `story_reply` o `story_mention` cuando responde o menciona una historia y `button` con `button_payload` cuando toca una pregunta sugerida, para los flujos que reaccionan a eso. Solo cambia un evento del hub: ningún sitio envía nada nuevo, el connector sigue en la 13 y el tracker en la 9, y un evento v13 o anterior sigue siendo válido. |
 | 15 | 2026-12-15 | GTIN del catálogo (hub 0.56.0, plugin 0.1.19): `catalog.product_upserted` suma `gtin` (opcional, `string\|null`, solo dígitos, de 8 a 14). El plugin lo toma del campo «GTIN, UPC, EAN o ISBN» de WooCommerce 9.2+ (`global_unique_id`) o de las metas de los plugins de feeds (filtro `igr_gtin_meta_keys`) y manda `null` si no es válido. El hub lo guarda en `products.gtin` y lo pone en el feed de reseñas para Google Shopping (modulos.md M15); un evento sin `gtin` no borra el que ya tenía el producto. Como el GTIN entra al `hash` del producto, la conciliación nocturna del catálogo reenvía una vez todos los productos después de actualizar el plugin. El connector del plugin 0.1.19 envía la 15 en todos sus eventos; el tracker sigue en la 9. Un evento v14 o anterior sigue siendo válido. |
+| 16 | 2026-12-17 | Clic de LinkedIn (hub 0.66.0, plugin 0.1.22): `context.click_ids` (y el primer y el último contacto) suma `li_fat_id`, el parámetro que LinkedIn agrega al enlace de un anuncio. El tracker lo lee de la URL y lo guarda en `_igr_src` como los demás clics; el connector lo toma de la petición. El hub clasifica la visita como «LinkedIn pagado» (`paid_linkedin`, inteligencia.md §2) y lo manda a la Conversions API de LinkedIn como `LINKEDIN_FIRST_PARTY_ADS_TRACKING_UUID` (§7). Además, `lead.created.origin` acepta `linkedin_lead_form` (formularios de clientes potenciales de LinkedIn por Lead Sync; `form_id` lleva `linkedin:<formulario>`). El tracker y el connector del plugin 0.1.22 envían la 16 en todos sus eventos (los demás no cambian). Un evento v15 o anterior sigue siendo válido. |
 
 **Regla de identidad para el navegador (v2):** en eventos con `source.type = browser`, el hub **ignora** `identity.customer_ref` salvo en un `identify` con `token` válido. Así nadie puede atribuirse la identidad de otro cliente desde el navegador.
 

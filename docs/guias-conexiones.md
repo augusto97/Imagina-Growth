@@ -3,13 +3,13 @@
 Quien configura la plataforma ya no tiene que salir del panel para saber qué hacer en la consola de cada proveedor. Cada
 sección de **Plataforma → Ajustes** que pide credenciales de un tercero trae una **«Guía paso a paso»**, y cada tarjeta
 de **Configuración → Conexiones** trae **«Antes de conectar»** para el cliente final. La guía completa para crear las apps
-de Meta, Google y TikTok sigue en [`guia-apps-oauth.md`](guia-apps-oauth.md): las guías del panel la resumen en pasos y
+de Meta, Google, TikTok, Microsoft y LinkedIn sigue en [`guia-apps-oauth.md`](guia-apps-oauth.md): las guías del panel la resumen en pasos y
 ponen a mano lo que hay que copiar.
 
 ## 1. Plataforma → Ajustes
 
 Secciones con guía (las que tienen un secreto que no genera la plataforma; una prueba del hub lo exige):
-**Correo de la plataforma, Amazon SES, Meta, Google, TikTok, Inteligencia artificial y Monitoreo**. Registro y seguridad
+**Correo de la plataforma, Amazon SES, Meta, Google, TikTok, Microsoft, LinkedIn, Inteligencia artificial y Monitoreo**. Registro y seguridad
 (el token de `/health`) y Avisos en el celular (las llaves VAPID) no la necesitan: la plataforma genera esos valores.
 
 Cada guía muestra, en un panel arriba de los campos:
@@ -34,6 +34,7 @@ Cada guía muestra, en un panel arriba de los campos:
 | Meta | URL del sitio, dominio, URI de redireccionamiento (`ConnectionProvider::Meta->callbackUrl()`), URL del webhook, campos del webhook de WhatsApp, del objeto Page (Messenger y `leadgen`) y del objeto Instagram, y los permisos de las dos configuraciones de Login for Business |
 | Google | URL del sitio, URI de redireccionamiento, dominio autorizado (el dominio principal del panel: Google no acepta subdominios ahí), los alcances que pide el hub (`igr-connections.google.scopes`) y, si existe, la URI del cliente anterior de la agenda |
 | TikTok | «Advertiser redirect URL» |
+| LinkedIn (0.66.0) | «Authorized redirect URLs» (`/oauth/linkedin/callback`), los cuatro productos que se piden (`LinkedInProvider::PRODUCTS`), los permisos y la URL del webhook de los leads (`/webhooks/linkedin/leads`) |
 | Amazon SES | URL del webhook de SNS, configuration set, la **política de IAM** del usuario y la **declaración de la política del tema de SNS**, con la región guardada y la cuenta sacada del ARN del tema (`policies_complete = false` y `<región>`, `<cuenta>` mientras falten) |
 
 Los campos de los webhooks de Messenger e Instagram de la guía son las mismas constantes que muestra el canal
@@ -41,12 +42,20 @@ Los campos de los webhooks de Messenger e Instagram de la guía son las mismas c
 
 ## 2. Configuración → Conexiones
 
-Cada tarjeta (tu web, WhatsApp, Messenger, Instagram, correo, SMS, Meta, Google, TikTok y Google Calendar) tiene arriba
+Cada tarjeta (tu web, WhatsApp, Messenger, Instagram, correo, SMS, Meta, Google, TikTok, LinkedIn y Google Calendar) tiene arriba
 de su hoja un bloque plegado **«Antes de conectar»**: lo que la persona necesita tener listo, el paso a paso corto, lo
 que conviene saber (WhatsApp no oficial) y **lo que suele fallar** con su arreglo: no ser administrador del Business
 Manager o de la página, la cuenta publicitaria sin pago, el número todavía en la app normal de WhatsApp, el PIN de dos
 pasos, la cuenta de Instagram que no es profesional o no permite el acceso a los mensajes, el dominio que no se verifica,
 la cuenta de Google Ads bajo un administrador (MCC), los términos de Customer Match, etc.
+
+**LinkedIn (0.66.0).** La guía de la app (seis pasos: crear la app y asociarla a la página, pedir los productos,
+pegar la dirección de vuelta, registrar el webhook, pegar el Client ID y el secreto, y qué pasa mientras LinkedIn
+aprueba) sale en Plataforma → Ajustes → LinkedIn y también en la hoja de la tarjeta de LinkedIn, solo para quien
+administra la plataforma (`linkedinGuideSection` arma la sección con lo que da `GET connections`). El cliente ve
+«Antes de conectar» (su rol en la cuenta publicitaria, ser administrador de la página para los comentarios, los
+pasos y lo que suele fallar) y la lista de productos con «Activo» o «Falta». Pasos completos en
+[`guia-apps-oauth.md`](guia-apps-oauth.md) §8.
 
 ## 3. Dónde vive
 
@@ -94,6 +103,7 @@ Revisado el 26 de noviembre de 2026 contra la documentación oficial (además de
   `/settings/billing` en la consola de Claude.
 - El texto exacto del menú de Instagram para permitir el acceso a los mensajes desde herramientas conectadas.
 - Los tiempos de revisión de TikTok (2 a 7 días hábiles) y los nombres de sus permisos (ver `guia-apps-oauth.md` §3).
+- LinkedIn (`guia-apps-oauth.md` §8): el nombre de la pestaña de webhooks, si Community Management API exige una app sin otros productos y el plazo de aprobación de cada producto.
 - Lo que ya estaba marcado en `guia-apps-oauth.md` (vencimiento del token de la configuración de WhatsApp, permisos de
   Lead Ads en la configuración, verificación de acceso de Meta).
 

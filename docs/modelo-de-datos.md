@@ -509,11 +509,16 @@ modulos.md M12 «Páginas de captura y QR») y `2026_11_28_500200_create_lead_ad
   de la página o la clave de Google; nunca sale en la API), status (`active`, `error`, `disabled`), last_error?, settings
   (JSON: `forms` → por formulario `{name, consent: [{key, channel, text}], service_key}`), oauth_connection_id?,
   last_lead_at?, test_received_at?, timestamps. Índices (workspace_id, platform) y (platform, external_id).
+  **LinkedIn (0.66.0):** platform `linkedin`, external_id = el ID de la cuenta publicitaria, token `lin_…` (interno),
+  oauth_connection_id = la conexión de LinkedIn (el token vive cifrado en la conexión, no en `secret`) y en settings
+  `cursor_ms` (hasta dónde se revisó, en milisegundos), `last_sync_at`, `last_sync_new`, `sync_error` (en palabras) y
+  `webhook` (`{id}` de la suscripción a `leadNotifications`, o el motivo por el que no se pudo).
 - `lead_ad_leads` (prefijo `lal`, `2026_11_28_500200`): id, workspace_id, source_id, platform, external_id (leadgen_id o
   lead_id), form_id?, campaign_id?, adset_id? (conjunto o grupo), ad_id? (anuncio o creatividad), is_test, status
   (`received`, `processed`, `failed`, `test`), error?, attempts, contact_id?, lead_id?, data (**cifrado**: respuestas sin
   los datos sensibles y los nombres de la campaña, el conjunto y el anuncio), consents (JSON), received_at, processed_at?,
   timestamps. Único por (workspace_id, platform, external_id). La supresión los borra y el acceso los exporta.
+- `leads.origin` pasa de 16 a 24 caracteres (`2027_07_20_660100_widen_leads_origin`, 0.66.0) por `linkedin_lead_form`.
 - Imágenes de las páginas: disco `igr-capture.disk` (`capture/{espacio}/{página}/{logo|image}-{al azar}.{jpg|png}`),
   vueltas a codificar con GD (sin metadatos).
 
