@@ -15,6 +15,7 @@ use App\Domain\ImaginaBase\Support\OptionResolver;
 use App\Domain\ImaginaBase\Support\RecordValues;
 use App\Domain\ImaginaBase\Support\ValueCodec;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Pii\Pii;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -152,56 +153,14 @@ final class PushToBase
         $options = new OptionResolver($sync, $client);
         $tz = (string) ($workspace->timezone ?: 'America/Bogota');
         $results = [];
-        if ($updates !== []) {
-            $items = [];
-            foreach ($updates as $id => $u) {
-                $data = $this->cells($sync, $u['fields'], $options, $tz, $u['first']);
-                if ($data === []) {
-                    $results[$id] = ['record' => $u['record'], 'error' => null]; // enlazado sin nada que llenar
-                    $stats[$u['first'] ? 'linked' : 'updated']++;
-                } else {
-                    $items[] = ['id' => $u['record'], 'data' => $data];
-                }
-            }
-            $byRecord = array_flip(array_map(fn ($u) => $u['record'], $updates));
-            foreach (array_chunk($items, BaseClient::BATCH_MAX) as $chunk) {
-                $reply = $client->updateMany($sync->list_id, $chunk);
-                foreach ($reply['updated'] as $record) {
-                    $id = $byRecord[(int) ($record['id'] ?? 0)] ?? null;
-                    if ($id !== null) {
-                        $results[$id] = ['record' => (int) $record['id'], 'error' => null];
-                        $stats[$updates[$id]['first'] ? 'linked' : 'updated']++;
-                    }
-                }
-                foreach ($reply['failed'] as $fail) {
-                    $id = $byRecord[(int) ($fail['id'] ?? 0)] ?? null;
-                    if ($id !== null) {
-                        $gone = ($fail['code'] ?? '') === 'not_found' || (int) ($fail['status'] ?? 0) === 404;
-                        $results[$id] = ['record' => $gone ? null : $updates[$id]['record'], 'error' => $gone ? BaseRecord::DELETED : self::reason($fail)];
-                        $stats['failed'] += $gone ? 0 : 1;
-                    }
-                }
-                foreach ($reply['cell_errors'] as $cell) {
-                    $id = $byRecord[(int) ($cell['id'] ?? 0)] ?? null;
-                    $fieldId = (int) preg_replace('/\D/', '', (string) ($cell['key'] ?? ''));
-                    if ($id !== null) {
-                        $results[$id] ??= ['record' => $updates[$id]['record'], 'error' => null];
-                        foreach (array_keys($hashes[$id] ?? []) as $key) {
-                            if (str_ends_with($key, '@'.$fieldId)) {
-                                unset($hashes[$id][$key]); // se vuelve a intentar ese campo la próxima vez
-                            }
-                        }
-                        $results[$id]['cell_error'] = self::reason($cell);
-                    }
-                }
-            }
-        }
+        $this->sendUpdates($sync, $client, $updates, $options, $tz, $results, $hashes, $stats);
         if ($creates !== []) {
             $ids = array_keys($creates);
             $items = [];
             foreach ($creates as $fields) {
                 $items[] = ['data' => $this->cells($sync, $fields, $options, $tz, true)];
             }
+            $repeated = [];
             foreach (array_chunk($items, BaseClient::BATCH_MAX, true) as $chunk) {
                 $offset = (int) array_key_first($chunk);
                 $reply = $client->createMany($sync->list_id, array_values($chunk));
@@ -217,13 +176,83 @@ final class PushToBase
                     $id = $ids[$offset + (int) ($fail['index'] ?? -1)] ?? null;
                     if ($id !== null) {
                         $results[$id] = ['record' => null, 'error' => self::reason($fail)];
-                        $stats['failed']++;
+                        if (self::isRepeated($fail)) {
+                            $repeated[$id] = $creates[$id];
+                        } else {
+                            $stats['failed']++;
+                        }
                     }
                 }
             }
+            // «… no admite valores repetidos»: el registro ya está en Base (lo creó otra vuelta o un alta que se cortó).
+            // Se busca otra vez y se enlaza y llena en esta misma vuelta; el que no aparece queda con su motivo.
+            $again = [];
+            foreach ($this->match($sync, $client, $repeated, $values, $mapping) as $id => $recordId) {
+                $again[$id] = ['record' => $recordId, 'fields' => $repeated[$id], 'first' => true];
+                unset($results[$id]);
+            }
+            $stats['failed'] += count($repeated) - count($again);
+            $this->sendUpdates($sync, $client, $again, $options, $tz, $results, $hashes, $stats);
         }
         $options->persist();
         $this->save($sync, $links->all(), $results, $hashes);
+    }
+
+    /**
+     * `PATCH …/records/batch` de los ya enlazados (o recién emparejados, `first`: sin borrar lo que Base ya tiene).
+     *
+     * @param  array<string, array{record: int, fields: array<int, array{0: string, 1: mixed}>, first: bool}>  $updates
+     * @param  array<string, array{record: int|null, error: string|null, cell_error?: string}>  $results
+     * @param  array<string, array<string, string>>  $hashes
+     * @param  array{created: int, updated: int, linked: int, failed: int, done: bool}  $stats
+     */
+    private function sendUpdates(BaseSync $sync, BaseClient $client, array $updates, OptionResolver $options, string $tz, array &$results, array &$hashes, array &$stats): void
+    {
+        if ($updates === []) {
+            return;
+        }
+        $items = [];
+        foreach ($updates as $id => $u) {
+            $data = $this->cells($sync, $u['fields'], $options, $tz, $u['first']);
+            if ($data === []) {
+                $results[$id] = ['record' => $u['record'], 'error' => null]; // enlazado sin nada que llenar
+                $stats[$u['first'] ? 'linked' : 'updated']++;
+            } else {
+                $items[] = ['id' => $u['record'], 'data' => $data];
+            }
+        }
+        $byRecord = array_flip(array_map(fn ($u) => $u['record'], $updates));
+        foreach (array_chunk($items, BaseClient::BATCH_MAX) as $chunk) {
+            $reply = $client->updateMany($sync->list_id, $chunk);
+            foreach ($reply['updated'] as $record) {
+                $id = $byRecord[(int) ($record['id'] ?? 0)] ?? null;
+                if ($id !== null) {
+                    $results[$id] = ['record' => (int) $record['id'], 'error' => null];
+                    $stats[$updates[$id]['first'] ? 'linked' : 'updated']++;
+                }
+            }
+            foreach ($reply['failed'] as $fail) {
+                $id = $byRecord[(int) ($fail['id'] ?? 0)] ?? null;
+                if ($id !== null) {
+                    $gone = ($fail['code'] ?? '') === 'not_found' || (int) ($fail['status'] ?? 0) === 404;
+                    $results[$id] = ['record' => $gone ? null : $updates[$id]['record'], 'error' => $gone ? BaseRecord::DELETED : self::reason($fail)];
+                    $stats['failed'] += $gone ? 0 : 1;
+                }
+            }
+            foreach ($reply['cell_errors'] as $cell) {
+                $id = $byRecord[(int) ($cell['id'] ?? 0)] ?? null;
+                $fieldId = (int) preg_replace('/\D/', '', (string) ($cell['key'] ?? ''));
+                if ($id !== null) {
+                    $results[$id] ??= ['record' => $updates[$id]['record'], 'error' => null];
+                    foreach (array_keys($hashes[$id] ?? []) as $key) {
+                        if (str_ends_with($key, '@'.$fieldId)) {
+                            unset($hashes[$id][$key]); // se vuelve a intentar ese campo la próxima vez
+                        }
+                    }
+                    $results[$id]['cell_error'] = self::reason($cell);
+                }
+            }
+        }
     }
 
     /**
@@ -385,9 +414,13 @@ final class PushToBase
         if ($e->isAuth() || $e->isReadOnly()) {
             $connection->forceFill(['status' => 'error', 'last_error' => mb_substr($words, 0, 255)])->save();
         }
+        // Un plan sin lugar o un rol sin permiso no se arreglan solos en un minuto: se espera antes de volver a pedir
+        // («Sincronizar ahora» y «Volver a intentar» quitan la espera).
         $pause = match (true) {
             $e->isRateLimited() => now()->addSeconds(max(30, $e->retryAfter ?? 60)),
             $e->isTemporary() => now()->addMinutes(2),
+            $e->isPlanLimit() => now()->addMinutes(30),
+            $e->isForbidden() || $e->status === 403 => now()->addMinutes(15),
             default => null,
         };
         $sync->forceFill([
@@ -425,17 +458,40 @@ final class PushToBase
         return $text;
     }
 
-    /** @param  array<string, mixed>  $fail */
+    /**
+     * El motivo de Base en palabras, sin correos ni teléfonos (Base cita el valor: «ana@… ya está en otro registro»).
+     *
+     * @param  array<string, mixed>  $fail
+     */
     private static function reason(array $fail): string
     {
         $message = trim((string) ($fail['message'] ?? ''));
         $errors = $fail['errors'] ?? null;
         if (is_array($errors) && $errors !== []) {
             $first = reset($errors);
-            $message .= ' '.(is_array($first) ? (string) reset($first) : (string) $first);
+            $detail = trim(is_array($first) ? (string) reset($first) : (string) $first);
+            if ($detail !== '' && ! str_contains($message, $detail)) {
+                $message .= ' '.$detail;
+            }
         }
 
-        return mb_substr(trim($message) !== '' ? trim($message) : (string) ($fail['code'] ?? 'error'), 0, 255);
+        return mb_substr(Pii::scrub(trim($message) !== '' ? trim($message) : (string) ($fail['code'] ?? 'error')), 0, 255);
+    }
+
+    /**
+     * ¿Base rechazó el alta porque un campo «Sin repetidos» ya tiene ese valor en otro registro? (400
+     * `validation_failed` con «… no admite valores repetidos» en `errors.<slug>`.)
+     *
+     * @param  array<string, mixed>  $fail
+     */
+    private static function isRepeated(array $fail): bool
+    {
+        $texts = [(string) ($fail['message'] ?? '')];
+        foreach ((array) ($fail['errors'] ?? []) as $error) {
+            $texts[] = is_array($error) ? implode(' ', array_map(fn ($e) => is_scalar($e) ? (string) $e : '', $error)) : (is_scalar($error) ? (string) $error : '');
+        }
+
+        return str_contains(mb_strtolower(implode(' ', $texts)), 'no admite valores repetidos');
     }
 
     /**

@@ -248,6 +248,7 @@ function ConnectPanel({ ws, defaultUrl }: { ws: string; defaultUrl: string }) {
                         </li>
                     ))}
                 </ol>
+                <p className="igr:mt-2 igr:text-caption igr:text-muted-foreground">{t('imaginaBase.connect.roleTip')}</p>
                 <KeyForm ws={ws} defaultUrl={defaultUrl} submitLabel={t('imaginaBase.connect.submit')} doneMessage={t('imaginaBase.connect.done')} className="igr:mt-5" />
             </Card>
             <Card className="igr:p-5">

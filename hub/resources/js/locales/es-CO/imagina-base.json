@@ -10,9 +10,10 @@
             "body": "Con una llave de tu Imagina Base, Growth crea o usa la lista que elijas y la mantiene al día sola.",
             "steps": {
                 "one": "En Imagina Base entra a «Ajustes → API».",
-                "two": "Crea una llave con permiso «Completo».",
+                "two": "Crea una llave con permiso «Leer y escribir».",
                 "three": "Cópiala y pégala aquí."
             },
+            "roleTip": "La llave actúa como quien la crea: su rol en Base (Ajustes → Roles) necesita «Usar la API» y, para que Growth cree la lista y sus campos, «Gestionar listas» y «Gestionar campos».",
             "token": "Llave de Imagina Base",
             "tokenHint": "Empieza por ib_pat_. Base la muestra una sola vez; aquí queda guardada cifrada.",
             "tokenProblem": {

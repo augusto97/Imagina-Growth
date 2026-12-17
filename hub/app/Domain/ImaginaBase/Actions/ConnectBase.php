@@ -40,7 +40,7 @@ final class ConnectBase
         $user = is_array($who['user'] ?? null) ? $who['user'] : [];
         $scope = (string) (($who['token'] ?? [])['scope'] ?? 'full');
         if ($scope === 'read') {
-            throw ValidationException::withMessages(['token' => __('Esa llave es solo de lectura. Crea una con permiso completo para poder escribir en tus listas.')]);
+            throw ValidationException::withMessages(['token' => __('Esa llave es solo de lectura. Crea una con permiso «Leer y escribir» para poder escribir en tus listas.')]);
         }
 
         $connection = BaseConnection::query()->first();

@@ -1,5 +1,25 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-17 — Versión 0.65.1: Imagina Base según su guía oficial
+
+Se instala con el botón de actualizar. No trae migraciones; el plugin y el contrato de eventos no cambian.
+
+La integración con Imagina Base de la 0.64.0 se revisó contra la guía de integraciones de Base y se corrigió lo que no
+coincidía (`docs/api-publica.md` §8.3, `hub/CLAUDE.md` §21).
+
+- **Registros leídos bien:** Base devuelve un registro, una lista o un campo sin envolver en `data`; Growth los leía
+  como si vinieran envueltos. Ahora los lee tal cual.
+- **El «Cliente» de un lead nuevo en Base:** Base manda las relaciones aparte (`relations`), no en `data`. Growth no
+  las veía, así que un lead creado en Base no encontraba a su cliente. Ahora sí.
+- **Firma de los avisos:** Growth verifica la firma de Base con su propia regla y con el ejemplo oficial de Base en
+  las pruebas. La prueba de Base («Enviar una prueba») responde bien y no cambia nada.
+- **Un registro que ya existe no falla:** si al crear un registro Base dice que ese dato ya está en otro registro,
+  Growth lo busca, lo enlaza y lo llena en la misma vuelta.
+- **Errores en palabras:** llave vencida o plan de Base sin API, llave de solo lectura, rol sin «Gestionar listas» o
+  «Gestionar campos», límite de registros del plan de Base (pausa 30 minutos y sigue sola) y los demás códigos de
+  Base, cada uno con qué hacer. Los mensajes se guardan sin datos personales.
+- **Conectar:** los pasos dicen el permiso correcto («Leer y escribir») y qué necesita el rol de quien crea la llave.
+
 ## 2026-12-17 — Versión 0.65.0: la IA responde los comentarios
 
 Se instala con el botón de actualizar. Trae una migración (columnas nuevas en los comentarios); el plugin y el contrato

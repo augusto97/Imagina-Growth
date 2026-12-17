@@ -8,6 +8,9 @@ use App\Domain\ImaginaBase\Jobs\ApplyBaseChangeJob;
 use App\Domain\ImaginaBase\Models\BaseConnection;
 use App\Domain\ImaginaBase\Models\BaseRecord;
 use App\Domain\ImaginaBase\Models\BaseSync;
+use App\Domain\ImaginaBase\Support\BaseApiException;
+use App\Domain\ImaginaBase\Support\BaseClient;
+use App\Domain\ImaginaBase\Support\BaseSignature;
 use App\Domain\Privacy\Actions\DeleteContactData;
 use App\Domain\Services\Contracts\LeadIntake;
 use App\Domain\Services\Data\LeadIntakeInput;
@@ -450,4 +453,158 @@ it('no deja llevar pedidos a la lista que ya lleva los clientes', function () {
         'fields' => [['growth' => 'growth_id', 'create' => true]],
     ])->assertUnprocessable()->assertJsonValidationErrors(['list' => 'Esa lista ya lleva tus clientes. Elige otra o crea una nueva.']);
     expect(($this->in)(fn () => BaseSync::query()->where('source', 'orders')->exists()))->toBeFalse();
+});
+
+/*
+ * 0.65.1: lo que pide la guía oficial de integraciones de Imagina Base (`imagina-base-integraciones`): la firma con su
+ * vector comprobable, los registros sin sobre con las relaciones en `relations`, la prueba («ping»), los cambios
+ * vacíos, los valores «Sin repetidos» y los errores del plan y de permisos en palabras.
+ */
+
+it('verifica la firma de Base con su ejemplo comprobable', function () {
+    $body = '{"id":"evt_1","event":"record.created"}';
+    $v1 = '115bde51fb2c7fc8277b572740cbb9251deb60731875941616f563f7bf6cb16d';
+    $at = 1767225600;
+
+    expect(BaseSignature::sign($body, 'whsec_ejemplo', $at))->toBe("t={$at},v1={$v1}")
+        ->and(BaseSignature::valid($body, "t={$at},v1={$v1}", 'whsec_ejemplo', $at))->toBeTrue()
+        // En otro orden, con espacios, en mayúsculas o con otra firma al lado (Base rotando el secreto).
+        ->and(BaseSignature::valid($body, "v1={$v1}, t={$at}", 'whsec_ejemplo', $at + 60))->toBeTrue()
+        ->and(BaseSignature::valid($body, 't='.$at.',v1='.strtoupper($v1), 'whsec_ejemplo', $at))->toBeTrue()
+        ->and(BaseSignature::valid($body, "t={$at},v1=".str_repeat('0', 64).",v1={$v1}", 'whsec_ejemplo', $at))->toBeTrue()
+        // Sin el prefijo `whsec_`, con otro cuerpo, vencida o sin `v1`: no.
+        ->and(BaseSignature::valid($body, "t={$at},v1={$v1}", 'ejemplo', $at))->toBeFalse()
+        ->and(BaseSignature::valid($body.' ', "t={$at},v1={$v1}", 'whsec_ejemplo', $at))->toBeFalse()
+        ->and(BaseSignature::valid($body, "t={$at},v1={$v1}", 'whsec_ejemplo', $at + BaseSignature::TOLERANCE + 1))->toBeFalse()
+        ->and(BaseSignature::valid($body, "t={$at}", 'whsec_ejemplo', $at))->toBeFalse()
+        ->and(BaseSignature::valid($body, "t={$at},v1={$v1}", '', $at))->toBeFalse();
+});
+
+it('lee un registro suelto tal cual, con sus valores en data y las relaciones aparte', function () {
+    ibContact($this, 'Ana', 'ana@correo.co');
+    ibConnect($this);
+    $sync = ibContactsSync($this);
+    $recordId = array_key_first($this->base->records[$sync->list_id]);
+    $record = ($this->in)(fn () => BaseClient::for(BaseConnection::query()->firstOrFail())->record($sync->list_id, $recordId));
+
+    expect($record['id'])->toBe($recordId)
+        ->and($record['data'])->toContain('ana@correo.co')
+        ->and($record)->toHaveKey('relations');
+    expect(($this->in)(fn () => BaseClient::for(BaseConnection::query()->firstOrFail())->record($sync->list_id, 999999)))->toBeNull();
+});
+
+it('responde la prueba de Base sin aplicar nada e ignora un cambio sin cambios', function () {
+    $ana = ibContact($this, 'Ana', 'ana@correo.co', null, ['city' => 'Manizales']);
+    ibConnect($this);
+    $sync = ibContactsSync($this);
+    $recordId = ibLink($this, $sync->id, $ana->id)->record_id;
+    $secret = ibSecret($this);
+    $webhookId = (int) array_key_first($this->base->webhooks);
+
+    Queue::fake();
+    ibDeliver($this, $this->base->ping($secret, $webhookId))->assertOk();
+    // Un PATCH que no cambió nada igual avisa `record.updated` con `changes: []`.
+    ibDeliver($this, $this->base->delivery($secret, 'record.updated', $sync->list_id, $recordId, [], []))->assertOk();
+    Queue::assertNothingPushed();
+    expect(($this->in)(fn () => BaseConnection::query()->firstOrFail()->last_event_at))->not->toBeNull();
+});
+
+it('crea en Growth el lead que se agrega en Base con su cliente, leído de las relaciones', function () {
+    $ana = ibContact($this, 'Ana', 'ana@correo.co');
+    ibConnect($this);
+    $contacts = ibContactsSync($this);
+    $anaRecord = ibLink($this, $contacts->id, $ana->id)->record_id;
+    ibSettle($this);
+    $this->actingAs($this->owner)->putJson("{$this->api}/syncs/leads", [
+        'list' => ['create' => ['name' => 'Oportunidades']],
+        'fields' => [
+            ['growth' => 'growth_id', 'create' => true],
+            ['growth' => 'contact', 'create' => true],
+            ['growth' => 'service', 'create' => true],
+        ],
+        'create_from_base' => true,
+    ])->assertOk();
+    $leads = ($this->in)(fn () => BaseSync::query()->where('source', 'leads')->firstOrFail());
+    $relation = collect($this->base->fields[$leads->list_id])->firstWhere('type', 'relation');
+    $service = collect($this->base->fields[$leads->list_id])->first(fn ($f) => $f['type'] === 'text' && $f['id'] !== $leads->fieldFor('growth_id'));
+
+    // En Base agregan un lead y le ponen a Ana como cliente: Base lo guarda en `relations`, no en `data`.
+    $recordId = $this->base->addRecord($leads->list_id, [$relation['slug'] => [$anaRecord], $service['slug'] => 'Pintura de fachada']);
+    expect($this->base->records[$leads->list_id][$recordId]['data'])->not->toHaveKey('f'.$relation['id']);
+    ibDeliver($this, $this->base->delivery(ibSecret($this), 'record.created', $leads->list_id, $recordId))->assertOk();
+
+    $lead = ($this->in)(fn () => Lead::query()->where('contact_id', $ana->id)->firstOrFail());
+    expect(ibLink($this, $leads->id, $lead->id)->record_id)->toBe($recordId)
+        ->and(($this->in)(fn () => Contact::query()->count()))->toBe(1);
+});
+
+it('si el alta choca con un registro que ya tiene ese ID, lo enlaza y lo llena en la misma vuelta', function () {
+    $ana = ibContact($this, 'Ana', 'ana@correo.co', null, ['city' => 'Manizales']);
+    ibConnect($this);
+    // Otra vuelta (o un alta que se cortó) dejó a Ana en Base justo antes de este lote.
+    $this->base->beforeCreate = function (FakeBase $base, int $listId) use ($ana) {
+        $base->addRecord($listId, ['id_en_imagina_growth' => 'ct_'.$ana->id]);
+    };
+    $sync = ibContactsSync($this);
+
+    expect($this->base->records[$sync->list_id])->toHaveCount(1);
+    $recordId = (int) array_key_first($this->base->records[$sync->list_id]);
+    $link = ibLink($this, $sync->id, $ana->id);
+    expect($link->record_id)->toBe($recordId)->and($link->error)->toBeNull()->and($link->failed_at)->toBeNull()
+        ->and($this->base->cells($sync->list_id, $recordId))->toMatchArray(['correo' => 'ana@correo.co', 'ciudad' => 'Manizales']);
+    $sync->refresh();
+    expect($sync->last_error)->toBeNull()
+        ->and($sync->stats['last_run'])->toMatchArray(['created' => 0, 'linked' => 1, 'failed' => 0]);
+});
+
+it('con el plan de Base sin lugar lo dice en palabras y espera antes de volver a pedir', function () {
+    ibContact($this, 'Ana', 'ana@correo.co');
+    ibConnect($this);
+    $this->base->recordLimit = 0;
+    $sync = ibContactsSync($this);
+
+    expect($this->base->records[$sync->list_id])->toHaveCount(0)
+        ->and($sync->last_error)->toContain('límite de registros')
+        ->and($sync->paused_until?->greaterThan(now()->addMinutes(25)))->toBeTrue();
+    // La conexión sigue bien: no es la llave.
+    expect(($this->in)(fn () => BaseConnection::query()->firstOrFail()->status))->toBe('active');
+});
+
+it('sin permiso para crear listas o campos en Base lo dice claro', function () {
+    ibConnect($this);
+    $this->base->capabilities = [];
+    ibSettle($this);
+    $this->actingAs($this->owner)->putJson("{$this->api}/syncs/contacts", [
+        'list' => ['create' => ['name' => 'Clientes de Growth']],
+        'fields' => [['growth' => 'email', 'create' => true]],
+    ])->assertUnprocessable()->assertJsonPath('errors.list.0', fn ($m) => str_contains($m, '«Gestionar listas»'));
+
+    $this->base->capabilities = ['manage_lists'];
+    $this->actingAs($this->owner)->putJson("{$this->api}/syncs/contacts", [
+        'list' => ['create' => ['name' => 'Clientes de Growth']],
+        'fields' => [['growth' => 'email', 'create' => true]],
+    ])->assertUnprocessable()->assertJsonPath('errors.list.0', fn ($m) => str_contains($m, '«Gestionar campos»'));
+});
+
+it('traduce los errores de Base a palabras y quita los datos de personas', function () {
+    $repeated = new BaseApiException('validation_failed', 'Datos del registro inválidos', 400, null, ['correo' => '«ana@… » ya está en otro registro']);
+    expect((new BaseApiException('api_token_invalid', 'x', 401))->words())->toContain('plan de Base no trae la API')
+        ->and((new BaseApiException('api_read_only', 'x', 403))->words())->toContain('«Leer y escribir»')
+        ->and((new BaseApiException('api_route_not_allowed', 'x', 403))->isReadOnly())->toBeFalse()
+        ->and((new BaseApiException('api_route_not_allowed', 'x', 403))->words())->toContain('no deja hacer esto por la API')
+        ->and((new BaseApiException('managed_field_locked', 'x', 403))->words())->toContain('lo maneja Imagina Base')
+        ->and((new BaseApiException('forbidden_create', 'Tu rol no puede crear registros en esta lista', 403))->words())->toBe('Tu rol no puede crear registros en esta lista')
+        ->and($repeated->words())->toContain('ya está en otro registro');
+
+    // Base cita el valor repetido en el mensaje: no queda en Growth.
+    $this->base->failWith = ['status' => 400, 'code' => 'validation_failed', 'message' => 'Datos del registro inválidos', 'errors' => ['correo' => '«ana@correo.co» ya está en otro registro: «Correo» no admite valores repetidos.']];
+    try {
+        ($this->in)(fn () => (new BaseClient(FakeBase::URL.'/api/v1', FakeBase::TOKEN))->lists());
+        $this->fail('Base debía responder con un error');
+    } catch (BaseApiException $e) {
+        expect($e->errorCode)->toBe('validation_failed')
+            ->and($e->errors)->toHaveKey('correo')
+            ->and($e->errors['correo'])->not->toContain('ana@correo.co')
+            ->and($e->words())->toContain('no admite valores repetidos');
+    }
 });

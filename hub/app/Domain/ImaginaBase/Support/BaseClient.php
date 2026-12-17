@@ -7,6 +7,7 @@ namespace App\Domain\ImaginaBase\Support;
 use App\Domain\ImaginaBase\Models\BaseConnection;
 use App\Support\Net\SafeHttp;
 use App\Support\Net\UnsafeUrl;
+use App\Support\Pii\Pii;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\RateLimiter;
@@ -14,6 +15,10 @@ use Illuminate\Support\Facades\RateLimiter;
 /**
  * La API REST de Imagina Base (0.64.0): `https://base.imagina.cloud/api/v1` con `Authorization: Bearer ib_pat_…`.
  * El token va solo en la cabecera, nunca en la URL ni en el log. Habla por `SafeHttp` (sin redirecciones, DNS fijado).
+ *
+ * Las colecciones vienen en `{data: [...]}`; un recurso suelto (lista, campo, registro, aviso) viene tal cual, sin sobre
+ * (0.65.1, `api-rest.md` §4 de la guía de integraciones de Base): en un registro, `data` son sus valores por `f{id}` y
+ * las relaciones van aparte en `relations`. Por eso aquí nunca se desenvuelve `data` de una respuesta suelta.
  *
  * Base deja 300 peticiones por minuto por token y 1.200 por empresa; aquí nos frenamos antes (`igr.imagina_base.
  * per_minute`, 240 por conexión) para que una sincronización grande no deje sin cupo al resto de la empresa.
@@ -54,7 +59,7 @@ final class BaseClient
     /** @return array<string, mixed> */
     public function createList(string $name): array
     {
-        return self::one($this->call('POST', '/lists', ['name' => $name]));
+        return $this->call('POST', '/lists', ['name' => $name]);
     }
 
     /**
@@ -63,13 +68,13 @@ final class BaseClient
      */
     public function createField(int $listId, array $body): array
     {
-        return self::one($this->call('POST', '/lists/'.$listId.'/fields', $body));
+        return $this->call('POST', '/lists/'.$listId.'/fields', $body);
     }
 
-    /** @return array<string, mixed> la opción creada `{value, label}` */
+    /** @return array<string, mixed> el campo entero con la opción nueva en `config.options` (Base no devuelve solo la opción) */
     public function addOption(int $listId, int $fieldId, string $value, string $label): array
     {
-        return self::one($this->call('POST', '/lists/'.$listId.'/fields/'.$fieldId.'/options', ['value' => $value, 'label' => $label]));
+        return $this->call('POST', '/lists/'.$listId.'/fields/'.$fieldId.'/options', ['value' => $value, 'label' => $label]);
     }
 
     /**
@@ -90,11 +95,11 @@ final class BaseClient
         return $out;
     }
 
-    /** @return array<string, mixed>|null */
+    /** @return array<string, mixed>|null el registro tal cual: `{id, list_id, data: {f…}, relations: {f…: [ids]}, …}` */
     public function record(int $listId, int $recordId): ?array
     {
         try {
-            return self::one($this->call('GET', '/lists/'.$listId.'/records/'.$recordId));
+            return $this->call('GET', '/lists/'.$listId.'/records/'.$recordId);
         } catch (BaseApiException $e) {
             if ($e->isNotFound()) {
                 return null;
@@ -131,7 +136,7 @@ final class BaseClient
      */
     public function createWebhook(array $body): array
     {
-        return self::one($this->call('POST', '/webhooks', $body));
+        return $this->call('POST', '/webhooks', $body);
     }
 
     /**
@@ -140,7 +145,7 @@ final class BaseClient
      */
     public function updateWebhook(string $id, array $body): array
     {
-        return self::one($this->call('PATCH', '/webhooks/'.rawurlencode($id), $body));
+        return $this->call('PATCH', '/webhooks/'.rawurlencode($id), $body);
     }
 
     public function deleteWebhook(string $id): void
@@ -185,12 +190,20 @@ final class BaseClient
         if (! $response->successful()) {
             $error = is_array($json) ? $json : [];
             $retry = $response->header('Retry-After');
+            $errors = [];
+            $data = is_array($error['data'] ?? null) ? $error['data'] : [];
+            foreach (is_array($data['errors'] ?? null) ? $data['errors'] : [] as $slug => $why) {
+                if (is_string($slug) && is_scalar($why)) {
+                    $errors[$slug] = mb_substr(Pii::scrub((string) $why), 0, 250);
+                }
+            }
 
             throw new BaseApiException(
                 (string) ($error['code'] ?? 'http_'.$response->status()),
-                mb_substr((string) ($error['message'] ?? ''), 0, 250),
+                mb_substr(Pii::scrub((string) ($error['message'] ?? '')), 0, 250),
                 $response->status(),
                 is_numeric($retry) ? max(1, (int) $retry) : null,
+                $errors,
             );
         }
         if (! is_array($json)) {
@@ -219,17 +232,6 @@ final class BaseClient
     private static function rows(array $reply): array
     {
         return self::listOf($reply['data'] ?? $reply);
-    }
-
-    /**
-     * @param  array<string, mixed>  $reply
-     * @return array<string, mixed>
-     */
-    private static function one(array $reply): array
-    {
-        $data = $reply['data'] ?? null;
-
-        return is_array($data) && ! array_is_list($data) ? $data : $reply;
     }
 
     /** @return list<array<string, mixed>> */

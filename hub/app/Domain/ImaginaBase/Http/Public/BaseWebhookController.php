@@ -8,9 +8,9 @@ use App\Domain\ImaginaBase\Jobs\ApplyBaseChangeJob;
 use App\Domain\ImaginaBase\Models\BaseConnection;
 use App\Domain\ImaginaBase\Models\BaseRecord;
 use App\Domain\ImaginaBase\Models\BaseSync;
+use App\Domain\ImaginaBase\Support\BaseSignature;
 use App\Domain\ImaginaBase\Support\GrowthFields;
 use App\Domain\ImaginaBase\Support\ValueCodec;
-use App\Domain\Messaging\Channels\ImaginaWhats\ImaginaWhatsSignature;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Ids\PrefixedId;
 use App\Support\Tenancy\CurrentWorkspace;
@@ -20,9 +20,14 @@ use Illuminate\Support\Facades\Cache;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Los avisos de Imagina Base (`POST /webhooks/imagina-base/{ibc_…}`, 0.64.0). Base firma el cuerpo crudo como Imagina
- * Whats (`X-Webhook-Signature: t=…,v1=HMAC-SHA256(secreto, "t.cuerpo")`, 5 minutos de tolerancia) con el secreto que
- * devolvió al crear el aviso. Una conexión que ya no existe (o sin secreto) responde 410: Base apaga el aviso solo.
+ * Los avisos de Imagina Base (`POST /webhooks/imagina-base/{ibc_…}`, 0.64.0). Base firma el cuerpo crudo
+ * (`X-Webhook-Signature: t=…,v1=HMAC-SHA256(secreto, "t.cuerpo")`, 5 minutos de tolerancia; `BaseSignature`) con el
+ * secreto que devolvió al crear el aviso; una firma mala responde 401 (Base no lo repite). Una conexión que ya no existe
+ * (o sin secreto) responde 410: Base apaga el aviso solo. La prueba de Base (`"event": "ping"`) responde 200 sin aplicar
+ * nada.
+ *
+ * Base arma el registro del aviso al entregarlo (el estado de ese momento): `data` por `f{id}` y las relaciones aparte,
+ * en `relations` (`{f{id}: [ids]}`, 0.65.1). Un `record.updated` sin cambios (`changes: []`) no hace nada.
  *
  * Responde rápido: aquí solo se decide si el aviso importa (la lista sincronizada, el tipo de cambio, campos de ida y
  * vuelta que cambiaron y que no son el eco de lo que Growth mandó) y lo demás va a la cola (`ApplyBaseChangeJob`). Cada
@@ -39,7 +44,7 @@ final class BaseWebhookController
             return response('', 410);
         }
         $raw = $request->getContent();
-        if (! ImaginaWhatsSignature::valid($raw, (string) $request->header('X-Webhook-Signature'), $secret)) {
+        if (! BaseSignature::valid($raw, (string) $request->header('X-Webhook-Signature'), $secret)) {
             return response('', 401);
         }
         $body = json_decode($raw, true);
@@ -97,13 +102,7 @@ final class BaseWebhookController
             return;
         }
         $link = BaseRecord::withoutWorkspaceScope()->where('sync_id', $sync->id)->where('record_id', $recordId)->first();
-        $data = is_array($record['data'] ?? null) ? $record['data'] : [];
-        $cells = [];
-        foreach ($sync->mapping() as $m) {
-            if (array_key_exists('f'.$m['field_id'], $data)) {
-                $cells['f'.$m['field_id']] = $data['f'.$m['field_id']];
-            }
-        }
+        $cells = self::cells($sync, $record);
         $changed = null;
         if ($event === 'record.deleted') {
             if ($link === null) {
@@ -119,6 +118,30 @@ final class BaseWebhookController
         }
         ApplyBaseChangeJob::dispatch($sync->id, $sync->workspace_id, $event, $recordId, $cells, $event === 'record.updated' ? $changed : null)
             ->delay(now()->addSeconds(ApplyBaseChangeJob::DELAY_SECONDS));
+    }
+
+    /**
+     * Las celdas emparejadas del registro: los valores de `data` y las relaciones de `relations` (Base no las pone en
+     * `data` al leer; un aviso viejo sí podía traerlas ahí).
+     *
+     * @param  array<string, mixed>  $record
+     * @return array<string, mixed>
+     */
+    public static function cells(BaseSync $sync, array $record): array
+    {
+        $data = is_array($record['data'] ?? null) ? $record['data'] : [];
+        $relations = is_array($record['relations'] ?? null) ? $record['relations'] : [];
+        $cells = [];
+        foreach ($sync->mapping() as $m) {
+            $key = 'f'.$m['field_id'];
+            if (array_key_exists($key, $relations) && is_array($relations[$key])) {
+                $cells[$key] = array_values($relations[$key]);
+            } elseif (array_key_exists($key, $data)) {
+                $cells[$key] = $data[$key];
+            }
+        }
+
+        return $cells;
     }
 
     /**
