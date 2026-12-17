@@ -15,6 +15,7 @@ use ImaginaGrowth\Connector\Support\Http;
 use ImaginaGrowth\Connector\Support\Json;
 use ImaginaGrowth\Connector\Support\Logger;
 use ImaginaGrowth\Connector\Support\Money;
+use ImaginaGrowth\Connector\Support\RateLimit;
 use ImaginaGrowth\Connector\Tracking\TrackerConfig;
 
 /**
@@ -34,6 +35,9 @@ final class Wallet {
 	private const NONCE   = 'igr-wallet';
 	public const TIMEOUT  = 3;
 	private const SESSION = 'igr_wallet_coupon';
+
+	/** Llamadas al hub por cliente y hora (G4). */
+	public const CALLS_PER_HOUR = 10;
 
 	/**
 	 * Registra los hooks.
@@ -175,7 +179,26 @@ final class Wallet {
 			'currency'     => get_woocommerce_currency(),
 			'cart_token'   => null !== WC()->session ? ( CartCollector::current_token() ?? CartCollector::token() ) : null,
 		);
-		$response = Http::signed( 'POST', Connection::api_url( 'v1/s/wallet/redeem' ), Json::encode( array_filter( $body, static fn( $v ): bool => null !== $v ) ), Connection::site_id(), Connection::secret(), false, self::TIMEOUT );
+		// 0.67.0 (auditoría G4): un canje a la vez por cliente y como mucho 10 llamadas al hub por hora. Cada llamada
+		// ocupa un proceso de PHP hasta 3 s: muchas a la vez de una misma cuenta tumbarían el sitio.
+		$lock = 'wallet|' . $user_id;
+		if ( ! RateLimit::lock( $lock, 30 ) ) {
+			return array(
+				'ok'      => false,
+				'message' => __( 'Estamos aplicando tu saldo. Inténtalo de nuevo en unos segundos.', 'imagina-growth' ),
+			);
+		}
+		try {
+			if ( ! RateLimit::hit( 'wallet-calls|' . $user_id, self::CALLS_PER_HOUR, HOUR_IN_SECONDS ) ) {
+				return array(
+					'ok'      => false,
+					'message' => __( 'Ya intentaste usar tu saldo varias veces. Inténtalo de nuevo en una hora.', 'imagina-growth' ),
+				);
+			}
+			$response = Http::signed( 'POST', Connection::api_url( 'v1/s/wallet/redeem' ), Json::encode( array_filter( $body, static fn( $v ): bool => null !== $v ) ), Connection::site_id(), Connection::secret(), false, self::TIMEOUT );
+		} finally {
+			RateLimit::unlock( $lock );
+		}
 		if ( 409 === $response->status ) {
 			// api-connector.md §5.5: sin saldo, otro canje en curso o el carrito en otra moneda.
 			$why = (string) ( $response->json['error']['code'] ?? 'no_balance' );

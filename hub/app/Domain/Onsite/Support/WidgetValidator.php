@@ -20,6 +20,12 @@ use Illuminate\Validation\ValidationException;
  */
 final class WidgetValidator
 {
+    /**
+     * El enlace de una barra: https o una ruta del sitio, nunca `//otro.com` ni `/\otro.com` (que el navegador abre como
+     * otro dominio). 0.67.0 (seguridad, G6); el navegador lo vuelve a revisar (`linkUrl` de tracker/widgets/lib/dom.ts).
+     */
+    public const LINK = '#^(https://|/(?![/\\\\]))#i';
+
     /** @var array<string, list<string>> */
     private array $errors = [];
 

@@ -91,6 +91,8 @@ final class CartRestoreTest extends WpTestCase {
 		$paint  = $this->product( '141000' );
 		$roller = $this->product( '25000', array( 'name' => 'Rodillo' ) );
 		$other  = $this->product( '9000', array( 'name' => 'Lija' ) );
+		// La misma persona vuelve a abrir su enlace (0.1.23: solo entonces se reemplaza un carrito con productos).
+		WC()->session->set( CartRestore::SESSION_RESTORE, 'crt_01JE4ZQ8K3M5N7P9R1S2T3V4W6' );
 		WC()->cart->add_to_cart( $other->get_id(), 1 );
 		$coupon = new \WC_Coupon();
 		$coupon->set_code( 'vuelve-7k2q9xab' );
@@ -221,6 +223,75 @@ final class CartRestoreTest extends WpTestCase {
 		);
 		WC()->cart->empty_cart();
 		$this->assertSame( $home, CartRestore::process( $gone ) );
+	}
+
+	public function test_el_enlace_de_otra_persona_no_borra_el_carrito_ni_cambia_la_atribucion(): void {
+		$paint  = $this->product( '141000' );
+		$roller = $this->product( '25000', array( 'name' => 'Rodillo' ) );
+		$mine   = $this->product( '9000', array( 'name' => 'Lija' ) );
+		WC()->cart->add_to_cart( $mine->get_id(), 2 );
+		WC()->cart->add_to_cart( $roller->get_id(), 1 );
+		CartCollector::record_now();
+		$token = $this->hub_token(
+			$this->payload(
+				array(
+					array(
+						'product_id' => (string) $paint->get_id(),
+						'qty'        => 1,
+					),
+					array(
+						'product_id' => (string) $roller->get_id(),
+						'qty'        => 4,
+					),
+				)
+			)
+		);
+
+		$this->assertStringStartsWith( wc_get_checkout_url(), CartRestore::process( $token ) );
+		$expected = array(
+			$mine->get_id()   => 2,
+			$roller->get_id() => 1, // Ya estaba: no cambia su cantidad.
+			$paint->get_id()  => 1,
+		);
+		ksort( $expected );
+		$this->assertSame( $expected, $this->cart_qty(), 'suma sin vaciar el carrito de la sesión' );
+		$this->assertNull( WC()->session->get( CartRestore::SESSION_RESTORE ), 'no guarda el carrito ajeno' );
+		foreach ( $this->outbox( 'cart.updated' ) as $event ) {
+			$this->assertArrayNotHasKey( 'restored_from', $event['properties'] );
+		}
+	}
+
+	public function test_solo_vale_un_token_de_carrito(): void {
+		$paint = $this->product( '141000' );
+		$items = array(
+			array(
+				'product_id' => (string) $paint->get_id(),
+				'qty'        => 1,
+			),
+		);
+		$home  = home_url( '/' );
+		$cases = array(
+			'de usuario'            => $this->hub_token( $this->payload( $items, array( 'typ' => 'user' ) ) ),
+			'de pedido'             => $this->hub_token( $this->payload( $items, array( 'typ' => 'order' ) ) ),
+			'con ref de un usuario' => $this->hub_token( $this->payload( $items, array( 'ref' => 'wc:77' ) ) ),
+			'con un pedido'         => $this->hub_token( $this->payload( $items, array( 'order' => '1234' ) ) ),
+		);
+		foreach ( $cases as $label => $token ) {
+			$this->assertSame( $home, CartRestore::process( $token ), $label );
+		}
+		$this->assertSame( array(), $this->cart_qty(), 'el carrito quedó igual' );
+
+		// El del hub 0.67.0 (con `typ: cart`) y el de antes (sin `typ`) sirven.
+		$this->assertStringStartsWith( wc_get_checkout_url(), CartRestore::process( $this->hub_token( $this->payload( $items, array( 'typ' => 'cart' ) ) ) ) );
+		$this->assertSame( array( $paint->get_id() => 1 ), $this->cart_qty() );
+	}
+
+	public function test_una_imagen_o_un_script_con_el_enlace_no_toca_el_carrito(): void {
+		$this->assertTrue( CartRestore::is_navigation( null ), 'navegador sin la cabecera' );
+		$this->assertTrue( CartRestore::is_navigation( 'document' ) );
+		foreach ( array( 'image', 'script', 'iframe', 'empty', 'style' ) as $dest ) {
+			$this->assertFalse( CartRestore::is_navigation( $dest ), $dest );
+		}
 	}
 
 	public function test_vale_el_secreto_anterior_durante_la_rotacion(): void {

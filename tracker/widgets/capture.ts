@@ -5,7 +5,7 @@
  * «Aplicar a mi carrito» (lib/popup.ts, 0.30.0).
  * La ruleta (igr-w-wheel.js) y el quiz (igr-w-quiz.js) van aparte.
  */
-import { h, overlayHost, register, shadow } from './lib/dom';
+import { h, linkUrl, overlayHost, register, shadow } from './lib/dom';
 import { FORM_CSS, capture, designVars, frame, sent, type Frame } from './lib/forms';
 import { pin } from './lib/pin';
 import { POPUP_CSS, extras } from './lib/popup';
@@ -65,7 +65,8 @@ register({
             box.querySelector('form')?.before(op);
         } else {
             const keep = Array.from(box.children);
-            const go = c.url ? h('a', { class: 'go', href: c.url }, c.cta || 'Ver más') : null;
+            const url = linkUrl(c.url);
+            const go = url ? h('a', { class: 'go', href: url }, c.cta || 'Ver más') : null;
             go?.addEventListener('click', () => {
                 sent(f, live, x);
             });

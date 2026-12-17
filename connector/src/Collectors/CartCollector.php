@@ -25,6 +25,7 @@ final class CartCollector {
 	private const SESSION_TOKEN    = 'igr_cart_token';
 	private const SESSION_HASH     = 'igr_cart_hash';
 	private const SESSION_CHECKOUT = 'igr_checkout_started';
+	private const SESSION_CREATED  = 'igr_cart_at';
 	private const THROTTLE_SECONDS = 30;
 
 	/**
@@ -196,8 +197,20 @@ final class CartCollector {
 		if ( ! is_string( $token ) || 1 !== preg_match( '/^[a-f0-9]{16,64}$/', $token ) ) {
 			$token = bin2hex( random_bytes( 16 ) );
 			WC()->session->set( self::SESSION_TOKEN, $token );
+			WC()->session->set( self::SESSION_CREATED, time() );
 		}
 		return $token;
+	}
+
+	/**
+	 * Segundos desde que nació el carrito de la sesión (null si no se sabe: un carrito de antes de 0.1.23).
+	 */
+	public static function age(): ?int {
+		if ( null === self::current_token() ) {
+			return null;
+		}
+		$at = WC()->session->get( self::SESSION_CREATED );
+		return is_int( $at ) ? max( 0, time() - $at ) : null;
 	}
 
 	/**
@@ -229,6 +242,7 @@ final class CartCollector {
 			WC()->session->set( self::SESSION_TOKEN, null );
 			WC()->session->set( self::SESSION_HASH, null );
 			WC()->session->set( self::SESSION_CHECKOUT, null );
+			WC()->session->set( self::SESSION_CREATED, null );
 			WC()->session->set( CartRestore::SESSION_RESTORE, null );
 		}
 	}
@@ -249,8 +263,8 @@ final class CartCollector {
 	 */
 	private static function record( string $event, array $props, ?string $page_type = null ): void {
 		$factory = EventFactory::current();
-		if ( null === $factory ) {
-			return;
+		if ( null === $factory || ! VisitorGuard::allow_cart() ) {
+			return; // Bots y visitantes que pasan el límite no llenan el outbox (G1); el carrito sigue igual.
 		}
 		try {
 			$ctx      = RequestContext::capture();

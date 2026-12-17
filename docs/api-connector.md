@@ -112,7 +112,8 @@ cadena = "IGR-HMAC-SHA256-V2" "\n"
 - `t` es la hora Unix del emisor. Se rechaza si `|ahora − t| > 300 s`.
 - El secreto completo (`sk_…`) es la clave del HMAC, tal cual, como texto.
 - Comparación en tiempo constante (`hash_equals`).
-- **Rotación:** durante 24 h después de rotar se aceptan el secreto nuevo y el anterior (§6, `secret.rotate`).
+- **Rotación:** durante 24 h después de rotar se aceptan el secreto nuevo y el anterior (§6, `secret.rotate`). En ese
+  tiempo no se encadena otra rotación (0.67.0).
 - **Qué versión se usa, sin cortar a nadie:**
   - El canje (§3.3) y `/v1/s/config` (§5.1) traen `"signature": {"versions": [1, 2]}` (o `[2]` con la v1 apagada).
     El plugin firma en v2 solo si el hub anunció la 2; un hub anterior no trae `signature` y recibe v1. Si el hub
@@ -190,6 +191,12 @@ Respuesta `200`:
 Los endpoints salen de `IGR_INGEST_URL` y `IGR_APP_URL`; por defecto, todo en el dominio del panel. Si el host de
 ingesta no existe en el DNS (`cURL error 6`), el plugin pasa al host de `api`, que atiende las mismas rutas, y lo
 guarda (`Connection::use_hub_host_for_ingest()`).
+
+Desde el plugin 0.1.23 (auditoría G11) los tres endpoints deben ser del hub (`Connection::is_hub_url()`): por `https`
+(`http` solo con un hub de desarrollo: WordPress `local`/`development`, o `IGR_HUB_URL` en `localhost`, `*.test`,
+`*.local` o una IP privada) y en el dominio de `IGR_HUB_URL`, un subdominio suyo o uno hermano (`in.growth.imagina.cloud`
+junto a `growth.imagina.cloud`). Si no, el canje falla sin guardar nada. La misma regla vale para toda petición del
+plugin al hub (`Support\Http`), el enlace de descarga del aviso de versión y el origen del tracker y los widgets.
 
 Errores: `422 {"error":"invalid_code"}` (no existe, vencido o ya usado; mismo mensaje para no filtrar cuál), `422 {"error":"nonce_mismatch"}`, `422 {"error":"site_mismatch"}` (la URL no coincide con la del código). El código vence a los **10 minutos** y se borra al usarse. Se guarda con hash, nunca en claro.
 
@@ -377,20 +384,31 @@ antes de firmar (en local y pruebas se permite http). La rotación del secreto v
 ```
 
 - El plugin rechaza un `nonce` ya visto en los últimos 10 minutos, el del cuerpo o el de la firma v2
-  (`409 {"ok":false,"error":{"code":"replay"}}`).
+  (`409 {"ok":false,"error":{"code":"replay"}}`). Desde el plugin 0.1.23 (auditoría G10) el nonce se reserva de forma
+  atómica (`INSERT IGNORE` en `wp_options`, o `wp_cache_add` con caché de objetos): de dos copias que llegan a la vez,
+  solo una pasa.
 - Idempotencia: la respuesta se guarda 24 h por `request_id`; si se repite, devuelve la misma respuesta sin ejecutar otra vez.
+  Mientras un `request_id` se ejecuta, otra copia con otro nonce recibe `409 {"ok":false,"error":{"code":"in_progress"}}`
+  (plugin 0.1.23; el hub nunca repite un `request_id`, así que no lo ve en uso normal).
 - Respuesta: `200 {"ok": true, "data": {...}}` o `{"ok": false, "error": {"code": "...", "message": "..."}}` con 4xx.
+- **Topes del sitio (plugin 0.1.23, auditoría G5):** el dueño puede apagar comandos con la constante
+  `IGR_DISABLED_COMMANDS` en `wp-config.php` (lista separada por comas, p. ej. `'order.mark_paid,coupon.create'`) o el
+  filtro `igr_disabled_commands`; esos comandos responden `403 {"ok":false,"error":{"code":"command_disabled"}}` sin
+  ejecutarse (queda un aviso en el registro de Diagnóstico y la lista sale en `site.diagnostics` como
+  `disabled_cmds`). El hub no los reintenta y, en los pedidos desde el chat, el aviso al equipo dice que la tienda apagó
+  esa acción. Cada nota de pedido que deja un comando guarda su `request_id` en la meta `igr_request_id` del comentario
+  (el texto de la nota no cambia) y cada cupón de `coupon.create`, en la meta `igr_request_id` del cupón.
 
 | Comando (Fase 0) | `args` | `data` |
 |---|---|---|
 | `site.diagnostics` | — | versiones, capacidades, outbox (`pending`, `sending`, `dead`, el más antiguo), Action Scheduler (atrasadas), últimos errores enmascarados, estado del backfill |
 | `catalog.resync` | — | `{"queued": true}` |
 | `backfill.start` | `{"from": "YYYY-MM-DD"?, "restart": bool}` | `{"queued": true}` |
-| `secret.rotate` | `{"secret": "sk_..."}` | `{"rotated": true}`. El plugin guarda el nuevo como actual y el anterior 24 h. El hub firma este comando con el secreto **anterior** |
+| `secret.rotate` | `{"secret_box": "…"}` (plugin 0.1.23+) o `{"secret": "sk_..."}` (anteriores) | `{"rotated": true}`. El plugin guarda el nuevo como actual y el anterior 24 h. El hub firma este comando con el secreto **anterior**. Desde la 0.67.0 (auditoría G3): el secreto nuevo va cifrado en `secret_box` = base64url sin relleno de `nonce (24 bytes) ‖ crypto_secretbox(secreto, nonce, HKDF-SHA256(secreto que firma, 32, info "igr-secret-rotate-v1"))` (vectores en `hub/tests/fixtures/signature/secret-box.json`); el plugin 0.1.23 sigue aceptando `secret` de un hub anterior. Mientras el anterior siga vigente, otra rotación devuelve `409 rotation_in_progress`, salvo que repita el mismo secreto (el hub reintenta con el mismo si no supo la respuesta: `200` sin cambios). El hub guarda el secreto nuevo antes de enviarlo (`pending_secret`) y, mientras no sabe si el sitio lo aplicó, acepta también ese en lo que firma el sitio |
 
 | Comando (Fase 2) | `args` | `data` |
 |---|---|---|
-| `coupon.create` | `{"code": "VUELVE-7K2Q", "kind": "percent\|fixed_cart\|fixed_product\|free_shipping", "amount": "10.00", "expires_at": "YYYY-MM-DD"?, "usage_limit": 1, "email_restrictions": ["ana@…"]?, "individual_use": true, "minimum_amount": "100000.00"?, "product_ids": ["88"]?, "category_ids": ["12"]?, "free_shipping": false, "description": "Flujo «Carrito abandonado»"}` | `{"coupon_id": "991", "code": "VUELVE-7K2Q"}`. Si el código ya existe con los mismos datos, devuelve el mismo (idempotente); si existe distinto o es un cupón del dueño, `409 coupon_exists`. Vale hasta el final del día de `expires_at` en la hora de la tienda, con `usage_limit_per_user = 1`. `free_shipping` se guarda como `fixed_cart` de monto 0 con envío gratis |
+| `coupon.create` | `{"code": "VUELVE-7K2Q", "kind": "percent\|fixed_cart\|fixed_product\|free_shipping", "amount": "10.00", "expires_at": "YYYY-MM-DD"?, "usage_limit": 1, "email_restrictions": ["ana@…"]?, "individual_use": true, "minimum_amount": "100000.00"?, "product_ids": ["88"]?, "category_ids": ["12"]?, "free_shipping": false, "description": "Flujo «Carrito abandonado»"}` | `{"coupon_id": "991", "code": "VUELVE-7K2Q"}`. Si el código ya existe con los mismos datos, devuelve el mismo (idempotente); si existe distinto o es un cupón del dueño, `409 coupon_exists`. Vale hasta el final del día de `expires_at` en la hora de la tienda, con `usage_limit_per_user = 1`. `free_shipping` se guarda como `fixed_cart` de monto 0 con envío gratis. Desde el plugin 0.1.23 (G5), un cupón `percent` de varios usos (`usage_limit` > 1) sin `email_restrictions` (el de un afiliado) no pasa del 50 % (`IGR_MAX_SHARED_COUPON_PERCENT` o el filtro `igr_max_shared_coupon_percent` lo cambian): `422 invalid_args`. Los de un solo uso o con el correo del cliente no tienen ese tope |
 | `coupon.disable` | `{"code": "VUELVE-7K2Q"}` | `{"disabled": true}` (queda en borrador). Solo los que creó Imagina Growth: con uno del dueño, `409 coupon_not_managed` |
 | `order.add_note` | `{"order_id": "1234", "note": "Pedido recuperado por Imagina Growth", "customer_note": false}` | `{"note_id": "77"}` |
 | `product.lookup` | `{"ids": ["88"]?, "search": "pintura"?, "limit": 10}` | `{"products": [{"id", "name", "sku", "price", "regular_price", "sale_price", "stock_status", "stock_qty", "url", "image", "variations": []}]}` con stock y precio **en vivo** |
@@ -403,7 +421,7 @@ El resto de comandos de `connector/CLAUDE.md` §8 se agregan en su fase.
 | `review.publish` | `{"review_id": "rv_…", "product_id": "88", "rating": 5, "title": "…"?, "body": "…", "author_name": "Ana R.", "author_email": "…"?, "verified": true, "media": [{"url": "https://…", "type": "image\|video", "thumb": "…"?}], "created_at": "…", "order_id": "1234"?}` | `{"comment_id": "551"}`. Crea la reseña nativa (comentario `review` aprobado, meta `rating`, `verified`, `igr_review_id` y `igr_media`). Idempotente por `review_id` |
 | `review.reply` | `{"comment_id": "551", "body": "…", "author_name": "Pinturas La 14"}` | `{"comment_id": "552"}` (respuesta del dueño como comentario hijo) |
 | `review.unpublish` | `{"comment_id": "551"}` | `{"ok": true}` (la deja pendiente; la moderación la rechazó después de publicada) |
-| `customer.set_tier` | `{"customer_ref": "wc:77", "tier_key": "tr_plata", "tier_name": "Plata", "role": "cliente_plata"?}` | `{"ok": true}`. Guarda la meta `igr_tier` y, si viene `role`, se lo agrega al usuario sin quitarle sus otros roles; el rol anterior de un nivel lo quita. Sin `tier_key` borra el nivel. Nunca asigna roles del sistema ni uno que dé más que `read`: `422 role_not_allowed` |
+| `customer.set_tier` | `{"customer_ref": "wc:77", "tier_key": "tr_plata", "tier_name": "Plata", "role": "cliente_plata"?}` | `{"ok": true}`. Guarda la meta `igr_tier` y, si viene `role`, se lo agrega al usuario sin quitarle sus otros roles; el rol anterior de un nivel lo quita. Sin `tier_key` borra el nivel. Nunca asigna roles del sistema ni uno que dé más que `read`: `422 role_not_allowed`. Desde el plugin 0.1.23 (auditoría G15): si `role` ya existe (de un plugin de precios o de una versión anterior) se usa tal cual; si no existe, se crea solo con `read`, con el nombre visible del nivel y con el prefijo `igr_` (`cliente_plata` → `igr_cliente_plata`; uno que ya empieza por `igr_` no cambia), para que otro plugin que se instale después no le agregue permisos a un rol con su nombre. Como mucho 20 roles creados por el plugin (anotados en `igr_roles` y borrados al desinstalar); el 21 responde `422 role_not_allowed` |
 
 | Comando (plugin 0.1.11, hub 0.32.0) | `args` | `data` |
 |---|---|---|
@@ -442,12 +460,15 @@ El hub manda `product.qa.set` con `Reviews\Jobs\SyncProductQaToSite` cada vez qu
 El hub arma `https://tienda.co/?igr_cart=<payload>.<firma>` con el formato de los tokens de §7.1: `payload` es base64url de un JSON y la firma es `hex(HMAC-SHA256(secreto_del_sitio, payload))`.
 
 ```json
-{ "site": "st_…", "cart": "crt_…", "items": [{"product_id": "88", "variation_id": null, "qty": 2}], "coupon": "VUELVE-7K2Q", "mode": "replace", "exp": 1795000000 }
+{ "typ": "cart", "site": "st_…", "cart": "crt_…", "items": [{"product_id": "88", "variation_id": null, "qty": 2}], "coupon": "VUELVE-7K2Q", "mode": "replace", "exp": 1795000000 }
 ```
 
+`typ: "cart"` llega desde el hub 0.67.0 (§7.1); el plugin anterior lo ignora y el plugin 0.1.23 acepta también el enlace sin `typ` de un hub anterior, siempre que traiga `items` y no traiga `ref` ni `order`.
+
 En `template_redirect`, el plugin:
-1. Verifica la firma con el secreto actual o el anterior, el sitio y el vencimiento. Si algo falla, o no queda ningún producto, redirige al inicio (`home_url('/')`, conservando `_igr` y `utm_*`) sin error visible y sin tocar el carrito.
+1. Si el navegador pide el enlace como imagen, script, marco o `fetch` (`Sec-Fetch-Dest` presente y distinto de `document`; plugin 0.1.23), redirige al inicio sin tocar el carrito. Verifica la firma con el secreto actual o el anterior, el sitio, el vencimiento y que sea un token de carrito. Si algo falla, o no queda ningún producto, redirige al inicio (`home_url('/')`, conservando `_igr` y `utm_*`) sin error visible y sin tocar el carrito.
 2. Vacía el carrito (`replace`) o le suma los ítems (`merge`). Omite los productos que ya no existen o no tienen stock, y limita la cantidad al stock disponible.
+   - **La sesión ya tiene otro carrito** (plugin 0.1.23, 0.67.0 G13): si el carrito no está vacío y no viene de este mismo enlace, el plugin **suma** aunque el modo sea `replace`, no cambia la cantidad de lo que ya estaba y **no guarda `restored_from`**. Así, abrir el enlace de otra persona no borra el carrito ni cambia la atribución. Si es la misma persona con su carrito de siempre, el pedido igual llega con su `order.cart_token` y el hub marca el carrito como recuperado.
    - **Producto variable sin `variation_id`** (plugin 0.1.7): usa la opción de los atributos por defecto del producto o, si solo una opción se puede comprar, esa. Si hay varias, no la adivina: lo omite y, si nada más entró al carrito, redirige a la **página del producto** (con `_igr` y `utm_*`) para que la persona elija, en lugar del inicio. Una variación con un atributo «cualquiera» toma el valor por defecto del producto o su primera opción.
 3. Aplica el cupón si lo hay.
 4. Redirige al checkout (302, sin caché) conservando `_igr` y los `utm_*` de la URL.
@@ -501,8 +522,10 @@ Nunca dependen del visitante en páginas cacheables (`connector/CLAUDE.md` §9).
 
 | Token | JSON del payload | Vence |
 |---|---|---|
-| `igrUser.token` | `{"ref":"wc:77","site":"st_…","exp":<unix>}` | 1 hora |
-| `igrOrder.token` | `{"order":"1234","site":"st_…","exp":<unix>}` | 24 horas |
+| `igrUser.token` | `{"typ":"user","ref":"wc:77","site":"st_…","exp":<unix>}` | 1 hora |
+| `igrOrder.token` | `{"typ":"order","order":"1234","site":"st_…","exp":<unix>}` | 24 horas |
+
+- **`typ`** (plugin 0.1.23 y hub 0.67.0, G12): dice para qué es el token (`user`, `order` o `cart`, el enlace de §6.1). Quien verifica con un tipo rechaza el token de otro propósito aunque la firma sea buena. Un token sin `typ` (de un plugin o un hub anteriores) se reconoce por su forma: el campo de su tipo (`ref`, `order` o `items`) y ninguno de los otros. El hub ya acepta campos de más, así que un hub anterior sigue leyendo estos tokens.
 
 - El tracker envía `igrUser.token` en un evento `identify` (`properties: {method: "login", token}`); el hub lo verifica (firma con el secreto actual o el anterior durante la rotación, `site` y `exp`) y entonces vincula el `anonymous_id` con el cliente.
 - `igrOrder.eventId` es el `event_id` de `order.paid` (o de `order.created` si el pedido aún no se paga): el píxel del navegador lo usa como `eventID` para la deduplicación con la conversión desde el servidor (`eventos.md` §7).
@@ -624,6 +647,7 @@ Privado (`Cache-Control: private, no-store`). Responde siempre `{"known": false,
   "fields": { "phone": "300 123 4567", "email": "…", "first_name": "Ana" },
   "consents": { "whatsapp": true, "email": false }, "answers": { "q1": "a" }, "referral_code": "ANA7K2" }
 ```
+- **`page_url`** (y el de los demás envíos de los widgets: popups, cotizador, chat): desde el plugin 0.1.23 (0.67.0, G7) pasa por la misma limpieza del tracker (`cleanUrl`): sin la clave del pedido, tokens, contraseñas, firmas ni correos en la consulta; sin consentimiento de analítica, sin la consulta.
 - **`200`:** `{"ok": true, "message": "…", "coupon": {"code", "description", "expires_at": "2026-12-01", "expires_in": 604800}?, "referral_coupon": {…}?, "prize": {"key", "label"}?, "products": [tarjetas como /reco]?, "double_opt_in": false, "next_step": 2?}`.
   - El hub crea o une el contacto (`CaptureContact`) y registra cada consentimiento marcado con su evidencia (`widget:<id>`).
   - Crea el cupón único (`coupon.create`, `source_type: widget`) si el widget lo da. El premio de la ruleta lo decide el hub. `expires_at` es la fecha (sin hora) en la zona de la tienda y `expires_in` (0.30.0) los segundos que le quedan (`null` sin vencimiento): con 48 horas o menos el popup muestra una cuenta regresiva.
@@ -763,7 +787,7 @@ Sin tracker ni CORS: página Blade del hub para compartir el cotizador por enlac
 - `GET /p/{key}/cotizar/{qc_…}/r/{qt_…}/{firma}`: el rango, lo que incluye, la nota y «Hablar por WhatsApp» con la referencia; la firma es un HMAC de la cotización con la llave de la app y el enlace vale 30 días.
 
 #### Agenda de citas (Fase 5, páginas del hub)
-Sin tracker ni CORS: páginas Blade del hub, enlazadas desde el sitio con `[igr_booking service=""]` (bloque `imagina-growth/booking`, widget de Elementor «Botón de reservas»), que pinta `<a class="igr-booking igr-booking-button" data-igr-cta="booking" href="{hub}/p/{public_key}/reservar/{servicio}">`. La clave también puede ser el ID del espacio de trabajo (`ws_…`).
+Sin tracker ni CORS: páginas Blade del hub, enlazadas desde el sitio con `[igr_booking service=""]` (bloque `imagina-growth/booking`, widget de Elementor «Botón de reservas»), que pinta `<a class="igr-booking igr-booking-button" data-igr-cta="booking" href="{hub}/p/{public_key}/reservar/{servicio}">`. La clave también puede ser el ID del espacio de trabajo (`ws_…`). Al hacer clic, el tracker agrega `aid`, las UTM y los click IDs del último contacto; desde el plugin 0.1.23 (0.67.0, G14) solo si el enlace va al origen de `widgetsUrl` (un enlace marcado hacia otro dominio queda igual).
 - `GET /p/{key}/reservar` (servicios), `GET /p/{key}/reservar/{servicio}?desde=&dia=&persona=` (días y horarios), `POST /p/{key}/reservar/{servicio}` (formulario: `start` ISO UTC, `persona`, `name`, `phone`, `email`, `notes`, `consent[canal]`, UTM y `aid`): `303` a la gestión de la cita, `422` con errores, `409` si el horario se ocupó. 10 envíos por minuto por IP.
 - `GET /p/{key}/cita/{token}` (40 caracteres), `POST /p/{key}/cita/{token}/confirmar|reprogramar|cancelar` y `GET /p/{key}/cita/{token}/calendario.ics`.
 - `GET /p/_google/calendar/callback`: vuelta del consentimiento de Google Calendar de una persona con el cliente propio de la agenda. Va con la sesión del panel (grupo `web`): el `state` es de un solo uso, vence en 10 minutos y solo lo acepta quien empezó la conexión, que debe seguir pudiendo manejar la agenda (0.42.0).

@@ -46,7 +46,9 @@ final class CartRestoreLink
         if ($clean === [] || $site->url === null) {
             return null;
         }
+        // `typ` (0.67.0, G12): el plugin 0.1.23 no acepta como carrito un token de usuario o de pedido; uno anterior lo ignora.
         $token = SiteToken::sign($site->secret, array_filter([
+            'typ' => 'cart',
             'site' => $site->publicId(),
             'cart' => $cartRef,
             'items' => $clean,

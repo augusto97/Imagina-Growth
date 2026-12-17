@@ -12,6 +12,7 @@ use App\Domain\Sites\Actions\SendSiteCommand;
 use App\Domain\Sites\Health\SiteHealth;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Sites\Queries\ReconciliationQuery;
+use App\Domain\Sites\Support\RotationInProgress;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\User;
 use App\Http\Controllers\Spa\Concerns\Presenters;
@@ -90,6 +91,8 @@ final class SiteController
         Gate::authorize('ws.manageSites');
         try {
             $rotate->handle($this->find($site));
+        } catch (RotationInProgress $e) {
+            return response()->json(['message' => $e->getMessage()], 409);
         } catch (RuntimeException $e) {
             return response()->json(['message' => $e->getMessage()], 502);
         }

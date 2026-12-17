@@ -38,6 +38,9 @@ final class FluentFormsAdapter implements FormAdapter {
 	 * @param mixed $form      Formulario.
 	 */
 	public static function handle( mixed $insert_id, mixed $data, mixed $form ): void {
+		if ( self::is_spam( (int) $insert_id ) ) {
+			return;
+		}
 		$out = array();
 		foreach ( (array) $data as $name => $value ) {
 			if ( ! is_string( $name ) || str_starts_with( $name, '_' ) || str_starts_with( $name, '__' ) ) {
@@ -65,5 +68,23 @@ final class FluentFormsAdapter implements FormAdapter {
 		}
 		$form = is_object( $form ) ? get_object_vars( $form ) : (array) $form;
 		FormCollector::record( new FormSubmission( 'fluentforms', (string) ( $form['id'] ?? '' ), (string) ( $form['title'] ?? '' ), $out, (string) $insert_id ) );
+	}
+
+	/**
+	 * ¿La entrada quedó marcada como spam? Fluent Forms puede guardar con `status = spam` lo que detectó su antispam
+	 * (G8); se revisa la fila por si el hook se dispara también en ese caso.
+	 *
+	 * @param int $insert_id Entrada.
+	 */
+	private static function is_spam( int $insert_id ): bool {
+		global $wpdb;
+		if ( $insert_id <= 0 ) {
+			return false;
+		}
+		$table  = $wpdb->prefix . 'fluentform_submissions';
+		$quiet  = $wpdb->suppress_errors( true );
+		$status = $wpdb->get_var( $wpdb->prepare( "SELECT status FROM {$table} WHERE id = %d", $insert_id ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$wpdb->suppress_errors( $quiet );
+		return 'spam' === $status;
 	}
 }

@@ -3,7 +3,7 @@
  * Plugin Name:       Imagina Growth Connector
  * Plugin URI:        https://growth.imagina.cloud
  * Description:       Conecta tu sitio WordPress o tu tienda WooCommerce con Imagina Growth: datos de clientes, analítica, mensajería y fidelización, sin poner lento tu sitio.
- * Version:           0.1.22
+ * Version:           0.1.23
  * Requires at least: 6.4
  * Requires PHP:      8.1
  * Author:            Imagina La Web
@@ -21,10 +21,10 @@ declare(strict_types=1);
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'IGR_VERSION', '0.1.22' );
+define( 'IGR_VERSION', '0.1.23' );
 define( 'IGR_PLUGIN_FILE', __FILE__ );
 define( 'IGR_PLUGIN_DIR', __DIR__ );
-define( 'IGR_DB_VERSION', '1' );
+define( 'IGR_DB_VERSION', '2' );
 
 if ( ! defined( 'IGR_HUB_URL' ) ) {
 	define( 'IGR_HUB_URL', 'https://growth.imagina.cloud' );

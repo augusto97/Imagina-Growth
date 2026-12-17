@@ -23,6 +23,7 @@ use ImaginaGrowth\Connector\Diagnostics;
 use ImaginaGrowth\Connector\Onsite\BrowserPush;
 use ImaginaGrowth\Connector\Outbox\Flusher;
 use ImaginaGrowth\Connector\Outbox\Outbox;
+use ImaginaGrowth\Connector\Privacy\PrivacyTools;
 use ImaginaGrowth\Connector\Scheduler;
 use ImaginaGrowth\Connector\Settings;
 use ImaginaGrowth\Connector\Support\Woo;
@@ -77,7 +78,7 @@ final class AdminPage {
 		$nonce = isset( $_GET['igr_nonce'] ) ? sanitize_text_field( wp_unslash( (string) $_GET['igr_nonce'] ) ) : '';
 		// phpcs:enable WordPress.Security.NonceVerification.Recommended
 		$result = ConnectionManager::handle_return( $code, $nonce );
-		self::redirect( is_wp_error( $result ) ? array( 'igr_error' => rawurlencode( $result->get_error_message() ) ) : array( 'igr_notice' => 'connected' ) );
+		self::redirect( is_wp_error( $result ) ? self::error_args( $result ) : array( 'igr_notice' => 'connected' ) );
 	}
 
 	/**
@@ -96,7 +97,7 @@ final class AdminPage {
 		self::guard( 'igr_manual_code' );
 		$code   = isset( $_POST['igr_code'] ) ? sanitize_text_field( wp_unslash( (string) $_POST['igr_code'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- guard() verifica el nonce.
 		$result = ConnectionManager::exchange( $code );
-		self::redirect( is_wp_error( $result ) ? array( 'igr_error' => rawurlencode( $result->get_error_message() ) ) : array( 'igr_notice' => 'connected' ) );
+		self::redirect( is_wp_error( $result ) ? self::error_args( $result ) : array( 'igr_notice' => 'connected' ) );
 	}
 
 	/**
@@ -208,7 +209,8 @@ final class AdminPage {
 		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- Solo lectura de la pestaña y avisos.
 		$tab    = isset( $_GET['tab'] ) ? sanitize_key( wp_unslash( (string) $_GET['tab'] ) ) : 'status';
 		$notice = isset( $_GET['igr_notice'] ) ? sanitize_key( wp_unslash( (string) $_GET['igr_notice'] ) ) : '';
-		$error  = isset( $_GET['igr_error'] ) ? sanitize_text_field( rawurldecode( wp_unslash( (string) $_GET['igr_error'] ) ) ) : '';
+		// El texto del error nunca viaja en la URL (G17): `igr_error=1` solo dice que hay uno guardado para este usuario.
+		$error = isset( $_GET['igr_error'] ) ? self::take_error() : '';
 		// phpcs:enable WordPress.Security.NonceVerification.Recommended
 		$tabs = array(
 			'status'      => __( 'Estado', 'imagina-growth' ),
@@ -457,7 +459,22 @@ JS;
 			self::row( Wording::status( $key ), esc_html( number_format_i18n( (int) $report['outbox'][ $key ] ) ) );
 		}
 		self::row( __( 'El que más lleva esperando', 'imagina-growth' ), esc_html( Wording::ago( isset( $report['outbox']['oldest_pending_at'] ) ? (string) $report['outbox']['oldest_pending_at'] : null ) ) );
-		echo '</tbody></table><p>';
+		echo '</tbody></table>';
+		$guard = is_array( $report['outbox_guard'] ?? null ) ? $report['outbox_guard'] : array();
+		if ( ! empty( $guard['since'] ) ) {
+			echo '<div class="notice notice-warning inline"><p>' . esc_html(
+				/* translators: %s: hace cuánto (p. ej. «hace 2 horas»). */
+				sprintf( __( 'Hay demasiados datos de carritos por enviar (%s): los nuevos no se guardan hasta que la cola baje. Los pedidos, clientes y formularios siguen entrando completos.', 'imagina-growth' ), Wording::ago( gmdate( 'c', (int) $guard['since'] ) ) )
+			) . '</p></div>';
+		}
+		$privacy = count( PrivacyTools::failed() );
+		if ( $privacy > 0 ) {
+			echo '<div class="notice notice-warning inline"><p>' . esc_html(
+				/* translators: %d: número de solicitudes. */
+				sprintf( _n( '%d solicitud de privacidad no llegó a Imagina Growth después de varios intentos.', '%d solicitudes de privacidad no llegaron a Imagina Growth después de varios intentos.', $privacy, 'imagina-growth' ), $privacy )
+			) . ' ' . esc_html__( 'Por seguridad, el plugin ya no guarda esos correos: repítelas desde Herramientas → Exportar o Borrar datos personales cuando el sitio esté conectado.', 'imagina-growth' ) . '</p></div>';
+		}
+		echo '<p>';
 		self::form( 'igr_flush', '<button class="button">' . esc_html__( 'Enviar ahora', 'imagina-growth' ) . '</button>', true );
 		if ( (int) $report['outbox']['dead'] > 0 ) {
 			self::form( 'igr_retry_dead', '<button class="button">' . esc_html__( 'Volver a intentar los que fallaron', 'imagina-growth' ) . '</button>', true );
@@ -685,6 +702,37 @@ JS;
 			wp_die( esc_html__( 'No tienes permiso para hacer esto.', 'imagina-growth' ), 403 );
 		}
 		check_admin_referer( $action );
+	}
+
+	/**
+	 * Guarda el mensaje de un error para el usuario actual (5 minutos) y devuelve el argumento de la URL, sin el texto:
+	 * un enlace con `?igr_error=…` no puede poner un aviso falso en el panel (G17).
+	 *
+	 * @param \WP_Error $error Error.
+	 * @return array<string, string>
+	 */
+	private static function error_args( \WP_Error $error ): array {
+		set_transient( self::error_key(), mb_substr( $error->get_error_message(), 0, 500 ), 5 * MINUTE_IN_SECONDS );
+		return array( 'igr_error' => '1' );
+	}
+
+	/**
+	 * El error guardado para el usuario actual (se muestra una vez).
+	 */
+	private static function take_error(): string {
+		$message = get_transient( self::error_key() );
+		if ( ! is_string( $message ) || '' === $message ) {
+			return '';
+		}
+		delete_transient( self::error_key() );
+		return sanitize_text_field( $message );
+	}
+
+	/**
+	 * Clave del error guardado del usuario actual.
+	 */
+	private static function error_key(): string {
+		return 'igr_admin_error_' . get_current_user_id();
 	}
 
 	/**

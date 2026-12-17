@@ -40,7 +40,10 @@ register({
         if (!live || !wa || number.length < 8 || number.length > 15) throw new Error('wa');
         const d = live.design;
         const host = overlayHost('wa');
-        host.setAttribute('style', cssVars(d) + '--b:' + (wa.bg || '#13803A') + ';--f:' + (wa.fg || '#fff'));
+        // Solo colores `#…` y la llamada a `https://wa.me/` (la que arma el hub, CallingAccount::callLink): lo demás que
+        // llegue no entra al estilo ni al enlace (0.67.0, G18).
+        const hex = (v: string | undefined, def: string): string => (/^#[0-9a-f]{3,8}$/i.test(v as string) ? (v as string) : def);
+        host.setAttribute('style', cssVars(d) + '--b:' + hex(wa.bg, '#13803A') + ';--f:' + hex(wa.fg, '#fff'));
         const root = shadow(host, CSS);
         // El lado (y desde la 0.59.0, otro lado en el celular).
         const mp = d.mobile_position;
@@ -51,7 +54,7 @@ register({
         const a = h('a', { href: 'https://wa.me/' + number + (text ? '?text=' + encodeURIComponent(text) : ''), target: '_blank', rel: 'noopener', class: ((side || '') + (d.launcher == 'icon' || d.launcher == 'rounded' ? ' i' : '')).trim() || null, 'aria-label': label });
         a.innerHTML = '<svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="' + ICON + '"/></svg>';
         a.append(h('span', null, label));
-        const call = wa.call;
+        const call = wa.call && /^https:\/\/wa\.me\//.test(wa.call.url) ? wa.call : null;
         const ca = call ? h('a', { href: call.url, target: '_blank', rel: 'noopener', class: side ? 'c ' + side : 'c', 'aria-label': call.label, title: call.label }, '📞') : null;
         nudge(a, d.animation);
         a.addEventListener('click', () => {

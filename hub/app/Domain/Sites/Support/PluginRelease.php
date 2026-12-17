@@ -163,6 +163,12 @@ final class PluginRelease
      */
     public const WEB_CHAT_STYLE = '0.1.21';
 
+    /**
+     * El plugin que recibe el secreto nuevo de `secret.rotate` cifrado (`secret_box`) y no encadena dos rotaciones
+     * (0.67.0, auditoría de seguridad G3). A uno anterior el hub le manda `secret` como siempre (solo por HTTPS).
+     */
+    public const SECRET_BOX = '0.1.23';
+
     /** ¿`$version` es más vieja que `$than`? Una versión desconocida (null) cuenta como vieja. */
     public static function older(?string $version, string $than): bool
     {

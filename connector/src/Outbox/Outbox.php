@@ -9,8 +9,11 @@ declare(strict_types=1);
 
 namespace ImaginaGrowth\Connector\Outbox;
 
+use ImaginaGrowth\Connector\Connection\Connection;
 use ImaginaGrowth\Connector\Support\Dates;
 use ImaginaGrowth\Connector\Support\Json;
+use ImaginaGrowth\Connector\Support\Logger;
+use ImaginaGrowth\Connector\Support\RateLimit;
 
 // phpcs:disable WordPress.DB.DirectDatabaseQuery -- Tabla propia del plugin; las consultas son preparadas.
 // phpcs:disable WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- Los valores de IN (...) se pasan como arreglo; el sniff no cuenta arreglos.
@@ -27,6 +30,33 @@ final class Outbox {
 
 	/** Segundos que una fila puede quedar en `sending` antes de recuperarse. */
 	public const LEASE_SECONDS = 300;
+
+	/** Carril de los pedidos, suscripciones, envíos, clientes y formularios en vivo: salen antes (0.67.0, G1). */
+	public const LANE_PRIORITY = 0;
+
+	/** Carril del resto (catálogo, sitio, reseñas, importación histórica). */
+	public const LANE_NORMAL = 1;
+
+	/** Carril de lo que genera cualquiera desde el navegador (carrito, checkout, cupón aplicado): se puede descartar. */
+	public const LANE_BROWSER = 2;
+
+	/** Tope de eventos del navegador pendientes (`IGR_OUTBOX_MAX_PENDING` o el filtro `igr_outbox_max_pending`). */
+	public const MAX_PENDING_BROWSER = 100000;
+
+	/** Opción autocargada con el estado del tope (aparte de `igr_state` para no pisar la conexión). */
+	public const GUARD_OPTION = 'igr_outbox_guard';
+
+	/** Eventos prioritarios que un lote adelanta cuando hay cola. */
+	private const PRIORITY_BATCH = 100;
+
+	/** Eventos del mismo carrito que viajan con un pedido adelantado (si son más, no se adelanta). */
+	private const RELATED_MAX = 1000;
+
+	/** Días que un evento del navegador puede esperar antes de que la purga lo borre (el hub ya no lo aprovecha). */
+	private const BROWSER_MAX_AGE_DAYS = 14;
+
+	private const PRIORITY_PREFIXES = array( 'order.', 'subscription.', 'shipment.', 'customer.', 'form.' );
+	private const BROWSER_PREFIXES  = array( 'cart.', 'checkout.', 'coupon.applied' );
 
 	/**
 	 * Nombre de la tabla.
@@ -54,10 +84,113 @@ final class Outbox {
   created_at datetime NOT NULL,
   sent_at datetime NULL DEFAULT NULL,
   last_error varchar(255) NULL DEFAULT NULL,
+  lane tinyint(3) unsigned NOT NULL DEFAULT 1,
+  grp varchar(64) NULL DEFAULT NULL,
   PRIMARY KEY  (id),
   UNIQUE KEY event_id (event_id),
-  KEY status_next (status,next_attempt_at)
+  KEY status_next (status,next_attempt_at),
+  KEY status_lane (status,lane,id),
+  KEY grp (grp)
 ) {$charset};";
+	}
+
+	/**
+	 * ¿Ya tiene la tabla los carriles (esquema 2)? Mientras no, todo sale en orden de llegada como antes.
+	 */
+	public static function has_lanes(): bool {
+		return (int) ( Connection::state()['db'] ?? 1 ) >= 2;
+	}
+
+	/**
+	 * Carril de un evento: los de pedidos en vivo primero; la importación histórica nunca adelanta.
+	 *
+	 * @param array<string, mixed> $envelope Sobre.
+	 */
+	public static function lane( array $envelope ): int {
+		$event = (string) ( $envelope['event'] ?? '' );
+		if ( 'import' === ( is_array( $envelope['source'] ?? null ) ? ( $envelope['source']['type'] ?? '' ) : '' ) ) {
+			return self::LANE_NORMAL;
+		}
+		foreach ( self::BROWSER_PREFIXES as $prefix ) {
+			if ( str_starts_with( $event, $prefix ) ) {
+				return self::LANE_BROWSER;
+			}
+		}
+		foreach ( self::PRIORITY_PREFIXES as $prefix ) {
+			if ( str_starts_with( $event, $prefix ) ) {
+				return self::LANE_PRIORITY;
+			}
+		}
+		return self::LANE_NORMAL;
+	}
+
+	/**
+	 * Grupo de un evento: el `cart_token` del carrito o el del pedido. Un pedido que se adelanta lleva consigo los
+	 * eventos pendientes de su carrito, para que el hub vea el carrito antes que el pedido que lo cierra.
+	 *
+	 * @param array<string, mixed> $envelope Sobre.
+	 */
+	public static function group( array $envelope ): ?string {
+		$props = is_array( $envelope['properties'] ?? null ) ? $envelope['properties'] : array();
+		$token = $props['cart_token'] ?? ( is_array( $props['order'] ?? null ) ? ( $props['order']['cart_token'] ?? null ) : null );
+		return is_string( $token ) && 1 === preg_match( '/^[a-f0-9]{16,64}$/', $token ) ? $token : null;
+	}
+
+	/**
+	 * Tope de eventos del navegador pendientes.
+	 */
+	public static function max_pending(): int {
+		$max = defined( 'IGR_OUTBOX_MAX_PENDING' ) ? (int) IGR_OUTBOX_MAX_PENDING : self::MAX_PENDING_BROWSER;
+		/**
+		 * Tope de eventos del navegador (carrito, checkout, cupón aplicado) pendientes de enviar. Al pasarlo, los nuevos
+		 * se descartan hasta que la cola baje del 90 %. Los pedidos, clientes y formularios nunca se descartan.
+		 *
+		 * @param int $max Tope.
+		 */
+		return max( 100, (int) apply_filters( 'igr_outbox_max_pending', $max ) );
+	}
+
+	/**
+	 * ¿Está la cola de eventos del navegador por encima del tope? Lo cuenta el envío de cada minuto (`Flusher`) y se lee
+	 * de una opción autocargada (sin consultas). Si las tareas programadas no corren, una petición lo cuenta como mucho
+	 * cada 10 minutos.
+	 */
+	public static function overflowing(): bool {
+		$guard = get_option( self::GUARD_OPTION, array() );
+		$guard = is_array( $guard ) ? $guard : array();
+		if ( time() - (int) ( $guard['checked'] ?? 0 ) >= 10 * MINUTE_IN_SECONDS && RateLimit::lock( 'outbox-guard', MINUTE_IN_SECONDS ) ) {
+			$guard = self::refresh_guard();
+		}
+		return ! empty( $guard['since'] );
+	}
+
+	/**
+	 * Cuenta los eventos del navegador pendientes y prende o apaga el tope (con 10 % de margen para no oscilar).
+	 *
+	 * @return array{checked:int, pending:int, since:int|null}
+	 */
+	public static function refresh_guard(): array {
+		global $wpdb;
+		$table   = self::table();
+		$pending = self::has_lanes()
+			? (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$table} WHERE status = %s AND lane = %d", self::STATUS_PENDING, self::LANE_BROWSER ) ) // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			: (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$table} WHERE status = %s AND (event LIKE %s OR event LIKE %s OR event = %s)", self::STATUS_PENDING, 'cart.%', 'checkout.%', 'coupon.applied' ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$old     = get_option( self::GUARD_OPTION, array() );
+		$since   = is_array( $old ) && ! empty( $old['since'] ) ? (int) $old['since'] : null;
+		$max     = self::max_pending();
+		if ( null === $since && $pending >= $max ) {
+			$since = time();
+			Logger::warning( 'Hay demasiados datos de carritos por enviar: los nuevos se descartan hasta que baje la cola (los pedidos siguen entrando).', array( 'pending' => $pending ) );
+		} elseif ( null !== $since && $pending < (int) floor( $max * 0.9 ) ) {
+			$since = null;
+		}
+		$guard = array(
+			'checked' => time(),
+			'pending' => $pending,
+			'since'   => $since,
+		);
+		update_option( self::GUARD_OPTION, $guard, true );
+		return $guard;
 	}
 
 	/**
@@ -69,16 +202,35 @@ final class Outbox {
 	 */
 	public static function insert( array $envelope, int $delay = 0 ): bool {
 		global $wpdb;
-		$now    = Dates::mysql_utc();
-		$sql    = $wpdb->prepare(
-			'INSERT IGNORE INTO ' . self::table() . ' (event_id, event, payload, status, attempts, next_attempt_at, created_at) VALUES (%s, %s, %s, %s, 0, %s, %s)', // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
-			(string) $envelope['event_id'],
-			(string) $envelope['event'],
-			Json::encode( $envelope ),
-			self::STATUS_PENDING,
-			$delay > 0 ? Dates::mysql_utc( time() + $delay ) : $now,
-			$now
-		);
+		$lane = self::lane( $envelope );
+		if ( self::LANE_BROWSER === $lane && self::overflowing() ) {
+			return false; // Tope de la cola (G1): un pedido nunca llega aquí.
+		}
+		$now  = Dates::mysql_utc();
+		$next = $delay > 0 ? Dates::mysql_utc( time() + $delay ) : $now;
+		if ( self::has_lanes() ) {
+			$sql = $wpdb->prepare(
+				'INSERT IGNORE INTO ' . self::table() . ' (event_id, event, payload, status, attempts, next_attempt_at, created_at, lane, grp) VALUES (%s, %s, %s, %s, 0, %s, %s, %d, %s)', // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+				(string) $envelope['event_id'],
+				(string) $envelope['event'],
+				Json::encode( $envelope ),
+				self::STATUS_PENDING,
+				$next,
+				$now,
+				$lane,
+				self::group( $envelope )
+			);
+		} else {
+			$sql = $wpdb->prepare(
+				'INSERT IGNORE INTO ' . self::table() . ' (event_id, event, payload, status, attempts, next_attempt_at, created_at) VALUES (%s, %s, %s, %s, 0, %s, %s)', // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+				(string) $envelope['event_id'],
+				(string) $envelope['event'],
+				Json::encode( $envelope ),
+				self::STATUS_PENDING,
+				$next,
+				$now
+			);
+		}
 		$result = $wpdb->query( $sql ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
 		return 1 === $result;
 	}
@@ -129,6 +281,9 @@ final class Outbox {
 		if ( empty( $rows ) ) {
 			return array();
 		}
+		if ( count( $rows ) >= $limit && self::has_lanes() ) {
+			$rows = self::with_priority( $rows, $limit, $now );
+		}
 		$picked = array();
 		$bytes  = 0;
 		foreach ( $rows as $row ) {
@@ -145,6 +300,8 @@ final class Outbox {
 				'attempts' => (int) $row['attempts'],
 			);
 		}
+		// El lote sale en orden de llegada: lo adelantado va después de lo más viejo que alcanzó a entrar.
+		usort( $picked, static fn ( array $a, array $b ): int => $a['id'] <=> $b['id'] );
 		$ids          = array_column( $picked, 'id' );
 		$placeholders = implode( ',', array_fill( 0, count( $ids ), '%d' ) );
 		$wpdb->query(
@@ -154,6 +311,76 @@ final class Outbox {
 			)
 		);
 		return $picked;
+	}
+
+	/**
+	 * Con cola: los pedidos en vivo (y los eventos pendientes de su carrito) pasan delante de lo que esperaba (G1).
+	 * Devuelve primero lo adelantado y después lo más viejo, sin pasar de `$limit`.
+	 *
+	 * @param list<array<string, mixed>> $fifo  Filas en orden de llegada (ya hay `$limit`).
+	 * @param int                        $limit Máximo de eventos.
+	 * @param string                     $now   Ahora (UTC, MySQL).
+	 * @return list<array<string, mixed>>
+	 */
+	private static function with_priority( array $fifo, int $limit, string $now ): array {
+		global $wpdb;
+		$table = self::table();
+		$last  = (int) $fifo[ count( $fifo ) - 1 ]['id'];
+		$prio  = (array) $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT id, event_id, event, payload, attempts, grp FROM {$table} WHERE status = %s AND lane = %d AND id > %d AND next_attempt_at <= %s ORDER BY id ASC LIMIT %d", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+				self::STATUS_PENDING,
+				self::LANE_PRIORITY,
+				$last,
+				$now,
+				min( self::PRIORITY_BATCH, max( 1, intdiv( $limit, 2 ) ) )
+			),
+			ARRAY_A
+		);
+		if ( array() === $prio ) {
+			return $fifo;
+		}
+		$front  = array();
+		$groups = array();
+		foreach ( $prio as $row ) {
+			$front[ (int) $row['id'] ] = $row;
+			if ( is_string( $row['grp'] ?? null ) && '' !== $row['grp'] ) {
+				$groups[ $row['grp'] ] = true;
+			}
+		}
+		if ( array() !== $groups ) {
+			$groups       = array_keys( $groups );
+			$placeholders = implode( ',', array_fill( 0, count( $groups ), '%s' ) );
+			$related      = (array) $wpdb->get_results(
+				$wpdb->prepare(
+					"SELECT id, event_id, event, payload, attempts, grp FROM {$table} WHERE grp IN ({$placeholders}) AND status = %s AND next_attempt_at <= %s AND id < %d ORDER BY id ASC LIMIT %d", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+					array_merge( $groups, array( self::STATUS_PENDING, $now, (int) max( array_keys( $front ) ), self::RELATED_MAX ) )
+				),
+				ARRAY_A
+			);
+			if ( count( $related ) >= self::RELATED_MAX ) {
+				return $fifo; // Un carrito enorme: mejor en orden que un pedido antes que su carrito.
+			}
+			foreach ( $related as $row ) {
+				$front[ (int) $row['id'] ] = $row;
+			}
+		}
+		ksort( $front );
+		// Cortar por el final deja cada pedido con todo su carrito (lo de su carrito siempre tiene un id menor).
+		$front = array_slice( $front, 0, $limit, true );
+		$room  = $limit - count( $front );
+		$kept  = array();
+		foreach ( $fifo as $row ) {
+			if ( isset( $front[ (int) $row['id'] ] ) ) {
+				continue;
+			}
+			if ( count( $kept ) >= $room ) {
+				break;
+			}
+			$kept[] = $row;
+		}
+		// Lo que quedó fuera del inicio de la cola y es de un carrito adelantado ya viene en `$front`.
+		return array_merge( array_values( $front ), $kept );
 	}
 
 	/**
@@ -289,7 +516,7 @@ final class Outbox {
 	}
 
 	/**
-	 * Purga: enviados de más de 7 días y muertos de más de 30.
+	 * Purga diaria: enviados de más de 7 días, muertos de más de 30 y eventos del navegador pendientes de más de 14.
 	 */
 	public static function purge(): int {
 		global $wpdb;
@@ -308,7 +535,23 @@ final class Outbox {
 				Dates::mysql_utc( time() - 30 * DAY_IN_SECONDS )
 			)
 		);
-		return $deleted;
+		// Eventos del navegador que esperan hace más de 14 días (G1): el hub ya no los aprovecha. Nunca un pedido.
+		$stale = (int) $wpdb->query(
+			$wpdb->prepare(
+				"DELETE FROM {$table} WHERE status = %s AND created_at < %s AND (event LIKE %s OR event LIKE %s OR event = %s) LIMIT 10000", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+				self::STATUS_PENDING,
+				Dates::mysql_utc( time() - self::BROWSER_MAX_AGE_DAYS * DAY_IN_SECONDS ),
+				'cart.%',
+				'checkout.%',
+				'coupon.applied'
+			)
+		);
+		if ( $stale > 0 ) {
+			Logger::warning( 'Se borraron datos de carritos que llevaban más de 14 días sin poder enviarse.', array( 'count' => $stale ) );
+		}
+		RateLimit::purge();
+		self::refresh_guard();
+		return $deleted + $stale;
 	}
 
 	/**

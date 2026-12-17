@@ -83,6 +83,8 @@ final class ExchangeConnectCode
                     'secret_rotated_at' => now(),
                     'previous_secret' => null,
                     'previous_secret_expires_at' => null,
+                    'pending_secret' => null,
+                    'pending_secret_at' => null,
                     'status' => Site::STATUS_CONNECTED,
                     'timezone' => $input['timezone'] ?? $workspace->timezone,
                     'currency' => $input['currency'] ?? $workspace->currency,

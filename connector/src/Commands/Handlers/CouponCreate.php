@@ -11,14 +11,17 @@ namespace ImaginaGrowth\Connector\Commands\Handlers;
 
 use ImaginaGrowth\Connector\Commands\Args;
 use ImaginaGrowth\Connector\Commands\Command;
+use ImaginaGrowth\Connector\Commands\CommandContext;
 use ImaginaGrowth\Connector\Commands\CommandError;
+use ImaginaGrowth\Connector\Commands\CommandPolicy;
 use ImaginaGrowth\Connector\Support\Dates;
 use ImaginaGrowth\Connector\Support\Json;
 
 /**
  * Cupón único en WooCommerce (`WC_Coupon`). Es idempotente por código: los mismos
  * datos devuelven el mismo cupón; un código existente con otros datos (o que no
- * creó Imagina Growth) responde `409 coupon_exists`.
+ * creó Imagina Growth) responde `409 coupon_exists`. Un cupón de varios usos sin correo no pasa del porcentaje máximo
+ * del sitio (`CommandPolicy::max_shared_percent()`, 50 por defecto) y cada cupón guarda el `request_id` que lo creó.
  */
 final class CouponCreate implements Command {
 
@@ -62,6 +65,12 @@ final class CouponCreate implements Command {
 		}
 		if ( 'free_shipping' !== $spec['kind'] && (float) $spec['amount'] <= 0 ) {
 			throw Args::invalid( 'amount', 'debe ser mayor que 0' );
+		}
+		// Un cupón de varios usos sin el correo del cliente (el de un afiliado) se puede publicar: tope local (G5).
+		$max = CommandPolicy::max_shared_percent();
+		if ( 'percent' === $spec['kind'] && $spec['usage_limit'] > 1 && array() === $spec['email_restrictions'] && (float) $spec['amount'] > $max ) {
+			// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Va en el JSON de respuesta al hub, no en HTML.
+			throw Args::invalid( 'amount', sprintf( 'no puede pasar de %s en un cupón de varios usos sin correo (tope de este sitio)', wc_format_decimal( $max, 0 ) ) );
 		}
 		if ( null !== $spec['expires_at'] ) {
 			$date = \DateTimeImmutable::createFromFormat( '!Y-m-d', $spec['expires_at'], Dates::tz() );
@@ -107,6 +116,9 @@ final class CouponCreate implements Command {
 		$coupon->update_meta_data( self::META_FLAG, '1' );
 		$coupon->update_meta_data( self::META_SOURCE, $spec['description'] );
 		$coupon->update_meta_data( self::META_HASH, $hash );
+		if ( '' !== CommandContext::request_id() ) {
+			$coupon->update_meta_data( 'igr_request_id', sanitize_text_field( CommandContext::request_id() ) );
+		}
 		$id = $coupon->save();
 		if ( $id <= 0 ) {
 			throw new CommandError( 'save_failed', 'WooCommerce no pudo guardar el cupón', 500 );

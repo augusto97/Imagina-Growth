@@ -150,7 +150,8 @@ final class TrackerConfig {
 	 */
 	public static function origin( string $url ): string {
 		$parts = wp_parse_url( $url );
-		if ( ! is_array( $parts ) || empty( $parts['host'] ) ) {
+		// Solo el origen del hub, por https (G11): de ahí se cargan los widgets y el service worker de los avisos.
+		if ( ! is_array( $parts ) || empty( $parts['host'] ) || ! Connection::is_hub_url( $url ) ) {
 			return '';
 		}
 		return ( $parts['scheme'] ?? 'https' ) . '://' . $parts['host'] . ( isset( $parts['port'] ) ? ':' . $parts['port'] : '' );

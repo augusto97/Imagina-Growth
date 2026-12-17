@@ -16,12 +16,15 @@ VERSION=$(sed -n 's/^ \* Version:[[:space:]]*\([0-9][0-9.]*\)[[:space:]]*$/\1/p'
 CONST=$(sed -n "s/^define( 'IGR_VERSION', '\([0-9.]*\)' );$/\1/p" "$HERE/imagina-growth-connector.php")
 [ "$CONST" = "$VERSION" ] || { echo "IGR_VERSION ($CONST) no coincide con la cabecera ($VERSION)" >&2; exit 1; }
 [ -s "$HERE/assets/tracker.min.js" ] || { echo "Falta assets/tracker.min.js (compila el tracker: cd tracker && npm run build)" >&2; exit 1; }
+# El `Stable tag` del readme.txt (lo que lee WordPress) va con la versión (0.1.23).
+STABLE=$(sed -n 's/^Stable tag:[[:space:]]*\([0-9.]*\)[[:space:]]*$/\1/p' "$HERE/readme.txt")
+[ "$STABLE" = "$VERSION" ] || { echo "El Stable tag de readme.txt ($STABLE) no coincide con la cabecera ($VERSION)" >&2; exit 1; }
 
 STAGE=$(mktemp -d)
 trap 'rm -rf "$STAGE"' EXIT
 DEST="$STAGE/imagina-growth-connector"
 mkdir -p "$DEST"
-cp "$HERE/imagina-growth-connector.php" "$HERE/uninstall.php" "$DEST/"
+cp "$HERE/imagina-growth-connector.php" "$HERE/uninstall.php" "$HERE/readme.txt" "$DEST/"
 cp -R "$HERE/src" "$HERE/assets" "$DEST/"
 [ -d "$HERE/languages" ] && cp -R "$HERE/languages" "$DEST/"
 # Nada de desarrollo dentro del zip.

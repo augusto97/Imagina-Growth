@@ -31,9 +31,18 @@ final class EarlyCaptureTest extends WpTestCase {
 		CartCollector::reset_token();
 		EarlyCapture::register();
 		WC()->cart->add_to_cart( $this->product()->get_id(), 1 );
+		$this->age_cart();
 		global $wpdb;
 		$wpdb->query( 'DELETE FROM ' . Outbox::table() ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared
 		$_COOKIE['_igr_aid'] = 'c3b0f4a2-1111-4b2b-9d3e-aaaaaaaaaaaa';
+	}
+
+	/**
+	 * El carrito nació hace un minuto (una persona real tarda en llegar al checkout; G2).
+	 */
+	private function age_cart(): void {
+		CartCollector::token();
+		WC()->session->set( 'igr_cart_at', time() - 60 );
 	}
 
 	public function tear_down(): void {
@@ -101,7 +110,7 @@ final class EarlyCaptureTest extends WpTestCase {
 		$start   = microtime( true );
 		$this->classic( 'Ana@Example.com ', '300 123 4567' );
 		$ms = ( microtime( true ) - $start ) * 1000;
-		$this->assertLessThanOrEqual( 2, $wpdb->num_queries - $queries, 'una inserción en el outbox (y como mucho la opción de configuración)' );
+		$this->assertLessThanOrEqual( 6, $wpdb->num_queries - $queries, 'una inserción en el outbox, el contador de la IP (G2) y como mucho la opción de configuración' );
 		$this->assertLessThan( 50, $ms, 'muy por debajo del presupuesto del checkout' );
 		$this->assertSame( array(), $this->http, 'nada de HTTP en la petición del visitante' );
 
@@ -147,6 +156,44 @@ final class EarlyCaptureTest extends WpTestCase {
 		$this->assertCount( 2, $rows );
 		$this->assertNotSame( $rows[0]['event_id'], $rows[1]['event_id'] );
 		$this->assertContract( array_column( $rows, 'payload' ) );
+	}
+
+	public function test_un_carrito_recien_armado_o_un_bot_no_se_capturan(): void {
+		$this->early_capture( true );
+		WC()->session->set( 'igr_cart_at', time() - 2 );
+		$this->classic( 'ana@example.com' );
+		$this->assertSame( array(), $this->rows(), 'un script arma un carrito nuevo por petición' );
+
+		$this->age_cart();
+		$_SERVER['HTTP_USER_AGENT'] = 'python-requests/2.32.3';
+		$this->classic( 'ana@example.com' );
+		$this->assertSame( array(), $this->rows() );
+
+		$_SERVER['HTTP_USER_AGENT'] = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1';
+		$this->classic( 'ana@example.com' );
+		$this->assertCount( 1, $this->rows(), 'una persona que tardó en llegar al checkout sí' );
+	}
+
+	public function test_una_ip_registra_un_numero_limitado_de_capturas_por_hora(): void {
+		$this->early_capture( true );
+		add_filter( 'igr_captures_per_ip', static fn(): int => 3 );
+		$_SERVER['REMOTE_ADDR'] = '181.49.10.20';
+		for ( $i = 0; $i < 5; $i++ ) {
+			// Un carrito nuevo por captura: lo que haría un script con teléfonos de otras personas.
+			WC()->session->set( EarlyCapture::SESSION, null );
+			CartCollector::reset_token();
+			$this->age_cart();
+			$this->classic( 'victima' . $i . '@example.com', '30012345' . str_pad( (string) $i, 2, '0' ) );
+		}
+		$this->assertCount( 3, $this->rows() );
+
+		$_SERVER['REMOTE_ADDR'] = '186.155.3.4';
+		WC()->session->set( EarlyCapture::SESSION, null );
+		CartCollector::reset_token();
+		$this->age_cart();
+		$this->classic( 'otra@example.com' );
+		$this->assertCount( 4, $this->rows(), 'otra IP (otra persona) sigue' );
+		remove_all_filters( 'igr_captures_per_ip' );
 	}
 
 	public function test_un_dato_a_medio_escribir_o_invalido_no_cuenta(): void {

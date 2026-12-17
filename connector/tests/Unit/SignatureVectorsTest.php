@@ -62,6 +62,7 @@ final class SignatureVectorsTest extends TestCase {
 				array(
 					'version' => 2,
 					'nonce'   => $vector['nonce'],
+					'secret'  => 0,
 				),
 				$verified,
 				$vector['name']

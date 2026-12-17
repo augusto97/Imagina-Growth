@@ -136,12 +136,12 @@ final class UpdateNotice {
 	}
 
 	/**
-	 * Enlace de descarga del hub: solo http(s); si no viene, el del hub conectado.
+	 * Enlace de descarga del hub: solo una URL del hub por https (G11); si no, el del hub conectado.
 	 *
 	 * @param mixed $url URL de la configuración.
 	 */
 	private static function download_url( mixed $url ): string {
-		if ( is_string( $url ) && 1 === preg_match( '#^https?://[^\s"<>]+$#i', $url ) ) {
+		if ( is_string( $url ) && 1 === preg_match( '#^https?://[^\s"<>]+$#i', $url ) && Connection::is_hub_url( $url ) ) {
 			return $url;
 		}
 		return Connection::api_url( 'downloads/imagina-growth-connector.zip' );

@@ -8,7 +8,9 @@ const limits = {
     'igr-pixels.js': 3072,
     'igr-banner.js': 2048,
     // Widgets (Fase 3): el runtime y un paquete por familia, cada uno bajo demanda.
-    'igr-widgets.js': 5120,
+    // 0.67.0 (seguridad, G7): +256 porque la dirección de la página que los widgets mandan al hub pasa por el mismo
+    // `cleanUrl` del tracker (sin la clave del pedido, tokens, contraseñas ni correos en la consulta).
+    'igr-widgets.js': 5376,
     // Popup al nivel de Privy (0.30.0, W2–W4): hoja inferior en el celular, imagen al lado, «No, gracias», cuenta
     // regresiva, aplicar el cupón al carrito y «Recíbelo por WhatsApp». Solo cargan cuando un widget de captación aplica
     // y después de la página; el quiz comparte el formulario y la hoja inferior, sin lo demás (lib/popup.ts).

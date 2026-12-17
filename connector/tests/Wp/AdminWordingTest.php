@@ -43,7 +43,7 @@ final class AdminWordingTest extends WpTestCase {
 	 * @param string $latest Última.
 	 * @param string $url    Descarga.
 	 */
-	private function versions( string $min, string $latest, string $url = 'https://growth.imagina.cloud/downloads/imagina-growth-connector.zip' ): void {
+	private function versions( string $min, string $latest, string $url = 'https://app.hub.test/downloads/imagina-growth-connector.zip' ): void {
 		update_option(
 			RemoteConfig::OPTION,
 			array(
@@ -87,7 +87,7 @@ final class AdminWordingTest extends WpTestCase {
 		$html = $this->notices();
 		$this->assertStringContainsString( 'notice-error', $html );
 		$this->assertStringContainsString( 'ya no es compatible', $html );
-		$this->assertStringContainsString( 'https://growth.imagina.cloud/downloads/imagina-growth-connector.zip', $html );
+		$this->assertStringContainsString( 'https://app.hub.test/downloads/imagina-growth-connector.zip', $html );
 		$this->assertStringContainsString( IGR_VERSION, $html );
 		$this->assertSame( array(), $this->http, 'el aviso usa la configuración guardada, sin pedir nada al hub' );
 	}
@@ -117,6 +117,9 @@ final class AdminWordingTest extends WpTestCase {
 		$this->versions( '9.0.0', '9.0.0', 'javascript:alert(1)' );
 		$this->assertSame( 'http://hub.test/downloads/imagina-growth-connector.zip', UpdateNotice::state()['url'] );
 		$this->assertStringNotContainsString( 'javascript:', $this->notices() );
+		// Un zip de otro dominio tampoco (G11).
+		$this->versions( '9.0.0', '9.0.0', 'https://descargas-falsas.co/imagina-growth-connector.zip' );
+		$this->assertSame( 'http://hub.test/downloads/imagina-growth-connector.zip', UpdateNotice::state()['url'] );
 
 		// Un editor sin permiso de actualizar plugins no ve el aviso.
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
@@ -169,5 +172,28 @@ final class AdminWordingTest extends WpTestCase {
 		$this->assertSame( '', Wording::error( '' ) );
 		$this->assertSame( 'Eventos personalizados', Wording::event( 'custom.cotizacion' ) );
 		$this->assertSame( 'Guías y estados de los envíos', Wording::event( 'shipment.updated' ) );
+	}
+
+	public function test_el_texto_de_un_error_no_llega_por_la_url(): void {
+		// Un enlace enviado al administrador con un texto propio no aparece como aviso del plugin (G17).
+		$_GET['igr_error'] = 'Tu conexión venció, escribe a soporte@falso.com';
+		ob_start();
+		AdminPage::render();
+		$html = (string) ob_get_clean();
+		$this->assertStringNotContainsString( 'soporte@falso.com', $html );
+		$this->assertStringNotContainsString( 'notice-error', $html );
+
+		// El error de verdad lo guarda el plugin para ese usuario y se ve una sola vez.
+		$args = ( new \ReflectionMethod( AdminPage::class, 'error_args' ) )->invoke( null, new \WP_Error( 'exchange', 'El código venció. Genera uno nuevo en el panel.' ) );
+		$this->assertSame( array( 'igr_error' => '1' ), $args );
+		$_GET['igr_error'] = '1';
+		ob_start();
+		AdminPage::render();
+		$html = (string) ob_get_clean();
+		$this->assertStringContainsString( 'El código venció. Genera uno nuevo en el panel.', $html );
+		ob_start();
+		AdminPage::render();
+		$this->assertStringNotContainsString( 'El código venció', (string) ob_get_clean() );
+		unset( $_GET['igr_error'] );
 	}
 }

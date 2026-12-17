@@ -1,0 +1,35 @@
+=== Imagina Growth Connector ===
+Contributors: imaginalaweb
+Requires at least: 6.4
+Tested up to: 7.1
+Requires PHP: 8.1
+Stable tag: 0.1.23
+License: Propietaria
+
+Conecta tu sitio WordPress o tu tienda WooCommerce con Imagina Growth: datos de clientes, analítica, mensajería y fidelización, sin poner lento tu sitio.
+
+== Description ==
+
+El plugin envía a Imagina Growth lo que pasa en tu sitio (pedidos, carritos, clientes, formularios y catálogo) en lotes firmados y por la cola de WordPress, sin hacer más lenta ninguna página. También pone en tu sitio el script de seguimiento, los widgets y las acciones que pides desde la plataforma (cupones, reseñas, carritos para recuperar).
+
+La conexión se hace desde Ajustes → Imagina Growth con el código que te da la plataforma.
+
+== Changelog ==
+
+= 0.1.23 =
+Versión de seguridad (Imagina Growth 0.67.0). No trae funciones nuevas.
+
+* Los bots y las visitas sin navegador ya no llenan la cola de envíos: los pedidos salen primero y la cola tiene un tope.
+* La captura del correo o el teléfono en el pago tiene un límite por conexión y espera a que el carrito tenga unos segundos.
+* El secreto de la conexión viaja cifrado cuando se cambia, y dos cambios seguidos ya no dejan el sitio sin conexión.
+* «Usar saldo» se aplica de a una vez por cliente y con un límite por hora.
+* Un mismo comando de la plataforma no se puede ejecutar dos veces aunque llegue repetido al mismo tiempo.
+* Puedes apagar comandos en tu sitio con la constante `IGR_DISABLED_COMMANDS`, y los cupones de varios usos sin correo tienen un tope de descuento (50 % de fábrica, `IGR_MAX_SHARED_COUPON_PERCENT`).
+* Los roles de los niveles VIP llevan el prefijo `igr_` y tienen un tope de 20.
+* Desinstalar el plugin borra sus secretos, correos guardados, roles y tareas programadas (también en multisitio). Los pedidos, las notas, las reseñas y los cupones se quedan.
+* Las entradas que el antispam marcó (Gravity Forms, Fluent Forms) no llegan como clientes potenciales.
+* El panel del plugin no muestra textos que llegan por la dirección.
+* Una solicitud de privacidad que no llega a la plataforma no deja el correo guardado: queda el aviso para repetirla.
+* El plugin solo habla con el dominio de Imagina Growth y por https.
+* Los enlaces para recuperar el carrito solo aceptan un enlace de carrito, y abrir el de otra persona ya no borra tu carrito.
+* Los widgets no abren enlaces peligrosos, no envían la clave del pedido a la plataforma y el botón de reservas solo agrega tus datos de campaña si va a Imagina Growth.

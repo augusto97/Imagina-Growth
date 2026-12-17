@@ -84,6 +84,12 @@ final class Http {
 	 * @param int                   $timeout Segundos.
 	 */
 	private static function send( string $method, string $url, ?string $body, array $headers, int $timeout ): HttpResponse {
+		// Todo lo que sale de aquí va al hub (G11): ni a otro dominio ni por http en producción. No se usa
+		// `wp_safe_remote_request()`: su revisión del DNS cambia el «cURL error 6» por otro mensaje y el plugin ya no
+		// sabría pasarse al dominio principal cuando falta `in.<dominio>` (Flusher), y en local rechaza el puerto del hub.
+		if ( ! Connection::is_hub_url( $url ) ) {
+			return new HttpResponse( 0, '', null, 'url: la dirección no es del hub' );
+		}
 		$headers['User-Agent'] = 'ImaginaGrowthConnector/' . IGR_VERSION . '; ' . ( function_exists( 'home_url' ) ? home_url() : '' );
 		$args                  = array(
 			'method'      => $method,

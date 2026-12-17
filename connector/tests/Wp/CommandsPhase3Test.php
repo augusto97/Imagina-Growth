@@ -229,8 +229,11 @@ final class CommandsPhase3Test extends WpTestCase {
 		$this->assertSame( 'Plata', get_user_meta( $user, CustomerSetTier::META_NAME, true ) );
 		$roles = get_userdata( $user )->roles;
 		$this->assertContains( 'customer', $roles );
-		$this->assertContains( 'cliente_plata', $roles );
-		$this->assertSame( array( 'read' => true ), get_role( 'cliente_plata' )->capabilities );
+		// Un rol que no existía se crea solo con `read` y con el prefijo del plugin (G15).
+		$this->assertContains( 'igr_cliente_plata', $roles );
+		$this->assertNull( get_role( 'cliente_plata' ) );
+		$this->assertSame( array( 'read' => true ), get_role( 'igr_cliente_plata' )->capabilities );
+		$this->assertSame( 'Plata', wp_roles()->role_names['igr_cliente_plata'] );
 
 		// Sube a Oro: quita el rol de Plata y conserva los demás.
 		$this->run_command(
@@ -243,9 +246,10 @@ final class CommandsPhase3Test extends WpTestCase {
 			)
 		);
 		$roles = get_userdata( $user )->roles;
-		$this->assertContains( 'cliente_oro', $roles );
-		$this->assertNotContains( 'cliente_plata', $roles );
+		$this->assertContains( 'igr_cliente_oro', $roles );
+		$this->assertNotContains( 'igr_cliente_plata', $roles );
 		$this->assertContains( 'customer', $roles );
+		$this->assertSame( array( 'igr_cliente_plata', 'igr_cliente_oro' ), CustomerSetTier::created_roles() );
 
 		// Un rol con permisos nunca se asigna.
 		foreach ( array( 'administrator', 'shop_manager', 'editor' ) as $role ) {
@@ -283,7 +287,7 @@ final class CommandsPhase3Test extends WpTestCase {
 		// Sin nivel: se borran la meta y el rol del nivel.
 		$this->run_command( 'customer.set_tier', array( 'customer_ref' => 'wc:' . $user ) );
 		$this->assertSame( '', get_user_meta( $user, CustomerSetTier::META, true ) );
-		$this->assertNotContains( 'cliente_oro', get_userdata( $user )->roles );
+		$this->assertNotContains( 'igr_cliente_oro', get_userdata( $user )->roles );
 
 		[ $missing ] = $this->run_command(
 			'customer.set_tier',
@@ -293,7 +297,76 @@ final class CommandsPhase3Test extends WpTestCase {
 			)
 		);
 		$this->assertSame( 404, $missing );
-		remove_role( 'cliente_plata' );
-		remove_role( 'cliente_oro' );
+		remove_role( 'igr_cliente_plata' );
+		remove_role( 'igr_cliente_oro' );
+	}
+
+	public function test_customer_set_tier_usa_el_rol_que_ya_existe_y_no_crea_roles_sin_tope(): void {
+		$user = self::factory()->user->create( array( 'role' => 'customer' ) );
+		// El rol de un plugin de precios (solo `read`) o uno que creó una versión anterior se usa tal cual.
+		add_role( 'mayorista', 'Mayorista', array( 'read' => true ) );
+		[ $status ] = $this->run_command(
+			'customer.set_tier',
+			array(
+				'customer_ref' => 'wc:' . $user,
+				'tier_key'     => 'tr_mayor',
+				'role'         => 'mayorista',
+			)
+		);
+		$this->assertSame( 200, $status );
+		$this->assertContains( 'mayorista', get_userdata( $user )->roles );
+		$this->assertSame( array(), CustomerSetTier::created_roles(), 'no es un rol del plugin' );
+		remove_role( 'mayorista' );
+
+		// Un nombre que otro plugin podría crear después con permisos queda con el prefijo.
+		[ $status ] = $this->run_command(
+			'customer.set_tier',
+			array(
+				'customer_ref' => 'wc:' . $user,
+				'tier_key'     => 'tr_x',
+				'role'         => 'wpseo_manager',
+			)
+		);
+		$this->assertSame( 200, $status );
+		$this->assertNull( get_role( 'wpseo_manager' ) );
+		$this->assertContains( 'igr_wpseo_manager', get_userdata( $user )->roles );
+
+		// Como mucho 20 roles del plugin.
+		for ( $i = 2; $i <= CustomerSetTier::MAX_ROLES; $i++ ) {
+			[ $status ] = $this->run_command(
+				'customer.set_tier',
+				array(
+					'customer_ref' => 'wc:' . $user,
+					'tier_key'     => 'tr_' . $i,
+					'role'         => 'nivel_' . $i,
+				)
+			);
+			$this->assertSame( 200, $status );
+		}
+		$this->assertCount( CustomerSetTier::MAX_ROLES, CustomerSetTier::created_roles() );
+		[ $status, $body ] = $this->run_command(
+			'customer.set_tier',
+			array(
+				'customer_ref' => 'wc:' . $user,
+				'tier_key'     => 'tr_21',
+				'role'         => 'nivel_21',
+			)
+		);
+		$this->assertSame( 422, $status );
+		$this->assertSame( 'role_not_allowed', $body['error']['code'] );
+		$this->assertNull( get_role( 'igr_nivel_21' ) );
+		// Los que ya existen se siguen usando.
+		[ $status ] = $this->run_command(
+			'customer.set_tier',
+			array(
+				'customer_ref' => 'wc:' . $user,
+				'tier_key'     => 'tr_2',
+				'role'         => 'nivel_2',
+			)
+		);
+		$this->assertSame( 200, $status );
+		foreach ( CustomerSetTier::created_roles() as $role ) {
+			remove_role( $role );
+		}
 	}
 }

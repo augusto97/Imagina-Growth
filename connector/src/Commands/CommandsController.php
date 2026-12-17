@@ -13,10 +13,12 @@ use ImaginaGrowth\Connector\Connection\Connection;
 use ImaginaGrowth\Connector\Support\Hmac;
 use ImaginaGrowth\Connector\Support\Json;
 use ImaginaGrowth\Connector\Support\Logger;
+use ImaginaGrowth\Connector\Support\RateLimit;
 
 /**
  * `POST /wp-json/imagina-growth/v1/commands`: firma (±300 s; v2 con método, ruta, consulta y nonce, o v1 mientras el
- * hub la use), nonce de 10 minutos e idempotencia por `request_id` durante 24 h.
+ * hub la use), nonce de 10 minutos reservado de forma atómica e idempotencia por `request_id` durante 24 h (con un
+ * «en curso» mientras se ejecuta).
  */
 final class CommandsController {
 
@@ -83,7 +85,8 @@ final class CommandsController {
 			return self::error( 'not_connected', 'El sitio no está conectado', 403 );
 		}
 		$signature = (string) $request->get_header( 'x-igr-signature' );
-		$verified  = '' === $signature ? null : Hmac::verify_request( $signature, $request->get_method(), self::targets(), $body, Connection::valid_secrets(), Connection::accepts_v1() );
+		$secrets   = Connection::valid_secrets();
+		$verified  = '' === $signature ? null : Hmac::verify_request( $signature, $request->get_method(), self::targets(), $body, $secrets, Connection::accepts_v1() );
 		if ( null === $verified ) {
 			return self::error( 'signature', 'Firma inválida o fuera de la ventana de tiempo', 401 );
 		}
@@ -102,22 +105,56 @@ final class CommandsController {
 		}
 
 		// Repetición: un nonce ya visto en los últimos 10 minutos se rechaza (el del cuerpo y, en v2, el de la firma;
-		// el hub manda el mismo en los dos).
+		// el hub manda el mismo en los dos). Se reserva de forma atómica (G10): de dos copias que llegan a la vez,
+		// solo una pasa.
 		$nonces = array_unique( array_filter( array( $data['nonce'], (string) ( $verified['nonce'] ?? '' ) ) ) );
 		foreach ( $nonces as $nonce ) {
-			if ( false !== get_transient( self::nonce_key( $nonce ) ) ) {
+			if ( ! RateLimit::lock( 'cmd-nonce|' . $nonce, 10 * MINUTE_IN_SECONDS ) ) {
 				return self::error( 'replay', 'Nonce repetido', 409 );
 			}
 		}
-		foreach ( $nonces as $nonce ) {
-			set_transient( self::nonce_key( $nonce ), 1, 10 * MINUTE_IN_SECONDS );
-		}
 
+		// El mismo `request_id` con otro nonce mientras el primero todavía corre: espera a que termine (G10).
+		$running = 'cmd-run|' . $data['request_id'];
+		if ( ! RateLimit::lock( $running, 5 * MINUTE_IN_SECONDS ) ) {
+			return self::error( 'in_progress', 'Ese comando ya se está ejecutando', 409 );
+		}
+		try {
+			return self::run( $data, $secrets[ $verified['secret'] ] ?? '' );
+		} finally {
+			RateLimit::unlock( $running );
+		}
+	}
+
+	/**
+	 * Ejecuta el comando (con la firma, el nonce y el «en curso» ya revisados) y guarda la respuesta 24 h.
+	 *
+	 * @param array<string, mixed> $data   Cuerpo.
+	 * @param string               $secret Secreto que firmó.
+	 */
+	private static function run( array $data, string $secret ): \WP_REST_Response {
+		$cached = get_transient( self::request_key( $data['request_id'] ) );
+		if ( is_array( $cached ) && isset( $cached['status'], $cached['body'] ) ) {
+			return new \WP_REST_Response( $cached['body'], (int) $cached['status'] );
+		}
 		$class = self::COMMANDS[ $data['command'] ] ?? null;
 		if ( null === $class ) {
 			$response = self::error( 'unknown_command', 'Comando desconocido: ' . sanitize_text_field( $data['command'] ), 404 );
+		} elseif ( CommandPolicy::is_disabled( $data['command'] ) ) {
+			// El dueño del sitio lo apagó (`IGR_DISABLED_COMMANDS`, G5): no se ejecuta aunque la firma sea buena.
+			Logger::warning(
+				'El hub pidió un comando apagado en este sitio',
+				array(
+					'command'    => $data['command'],
+					'request_id' => $data['request_id'],
+				)
+			);
+			$response = self::error( 'command_disabled', 'Este sitio apagó el comando ' . $data['command'], 403 );
 		} else {
+			// Cada nota de pedido que deja el comando guarda su `request_id` (G5): se puede cruzar con el hub.
+			add_action( 'woocommerce_order_note_added', array( self::class, 'tag_note' ), 10, 1 );
 			try {
+				CommandContext::set( $data['request_id'], $data['command'], $secret );
 				$args     = is_array( $data['args'] ?? null ) ? $data['args'] : array();
 				$result   = ( new $class() )->handle( $args );
 				$response = new \WP_REST_Response(
@@ -132,6 +169,9 @@ final class CommandsController {
 			} catch ( \Throwable $e ) {
 				Logger::error( 'Error al ejecutar el comando ' . $data['command'] . ': ' . $e->getMessage() );
 				$response = self::error( 'internal', 'Error interno al ejecutar el comando', 500 );
+			} finally {
+				CommandContext::clear();
+				remove_action( 'woocommerce_order_note_added', array( self::class, 'tag_note' ), 10 );
 			}
 		}
 		set_transient(
@@ -143,6 +183,18 @@ final class CommandsController {
 			DAY_IN_SECONDS
 		);
 		return $response;
+	}
+
+	/**
+	 * Marca la nota de pedido que acaba de dejar un comando con su `request_id` (meta del comentario `igr_request_id`).
+	 *
+	 * @param int|string $comment_id ID de la nota.
+	 */
+	public static function tag_note( $comment_id ): void {
+		$request_id = CommandContext::request_id();
+		if ( '' !== $request_id && (int) $comment_id > 0 ) {
+			add_comment_meta( (int) $comment_id, 'igr_request_id', sanitize_text_field( $request_id ), true );
+		}
 	}
 
 	/**
@@ -179,15 +231,6 @@ final class CommandsController {
 		}
 		$targets[] = rest_url( self::NAMESPACE_V1 . '/commands' );
 		return array_values( array_unique( $targets ) );
-	}
-
-	/**
-	 * Clave del transient de un nonce ya visto.
-	 *
-	 * @param string $nonce Nonce.
-	 */
-	private static function nonce_key( string $nonce ): string {
-		return 'igr_cmd_n_' . substr( hash( 'sha256', $nonce ), 0, 32 );
 	}
 
 	/**

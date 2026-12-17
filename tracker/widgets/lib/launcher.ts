@@ -6,10 +6,16 @@
  */
 import type { Ctx, Design, Live, Rule } from './types';
 
-/** Las variables CSS del hub (`vars`) como estilo en línea (solo nombres `--…`; el hub las arma de sus tablas). */
+/**
+ * Las variables CSS del hub (`vars`) como estilo en línea (solo nombres `--…`; el hub las arma de sus tablas). Un valor
+ * que cierra la declaración o carga algo (`;`, llaves, `url(`) no entra (0.67.0, G18).
+ */
 export function cssVars(d: Design): string {
     let s = '';
-    for (const k in d.vars) if (k[1] == '-') s += k + ':' + d.vars[k] + ';';
+    for (const k in d.vars) {
+        const v = String(d.vars[k]);
+        if (k[1] == '-' && !/[;{}<>]|url\(/i.test(v)) s += k + ':' + v + ';';
+    }
     return s;
 }
 

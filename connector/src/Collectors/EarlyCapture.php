@@ -31,6 +31,9 @@ use ImaginaGrowth\Connector\Tracking\RequestContext;
  *   persona siguió escribiendo o corrigió el dato). Una sola vez por carrito y dato, y como mucho 5 por carrito.
  * - El dato va firmado en `identity` (nunca en `properties`) y no crea consentimiento de marketing.
  * - Las personas con sesión no se capturan: ya se conocen por su cuenta.
+ * - 0.67.0 (auditoría G2): un carrito de menos de 5 s no se captura (un script arma uno nuevo por petición), y una IP
+ *   registra como mucho 20 capturas por hora (`igr_captures_per_ip`); los bots conocidos nunca. Solo se deja de
+ *   registrar la captura: el checkout sigue igual.
  */
 final class EarlyCapture {
 
@@ -38,6 +41,9 @@ final class EarlyCapture {
 	public const SESSION          = 'igr_early_capture';
 	public const DEBOUNCE_SECONDS = 20;
 	public const MAX_PER_CART     = 5;
+
+	/** Edad mínima del carrito para capturar (G2). */
+	public const MIN_CART_AGE = 5;
 
 	/**
 	 * Registra los hooks.
@@ -117,6 +123,10 @@ final class EarlyCapture {
 		if ( null === $email && null === $phone ) {
 			return false;
 		}
+		$age = CartCollector::age();
+		if ( null !== $age && $age < self::MIN_CART_AGE ) {
+			return false; // Un carrito recién armado (G2): una persona real tarda más en llegar al checkout y escribir.
+		}
 		$factory = EventFactory::current();
 		if ( null === $factory ) {
 			return false;
@@ -150,7 +160,7 @@ final class EarlyCapture {
 					$envelope['event_id'] = Uuid::v7(); // Ya salió: va como una captura nueva.
 				}
 			}
-			if ( ! $replaced && ( count( $sent ) >= self::MAX_PER_CART || ! Recorder::record( $envelope, self::DEBOUNCE_SECONDS ) ) ) {
+			if ( ! $replaced && ( count( $sent ) >= self::MAX_PER_CART || ! VisitorGuard::allow_capture() || ! Recorder::record( $envelope, self::DEBOUNCE_SECONDS ) ) ) {
 				return false;
 			}
 			$sent[]           = $fp;

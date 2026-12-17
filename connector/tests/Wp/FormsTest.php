@@ -11,7 +11,9 @@ namespace ImaginaGrowth\Connector\Tests\Wp;
 
 use ImaginaGrowth\Connector\Collectors\Forms\FieldMapper;
 use ImaginaGrowth\Connector\Collectors\Forms\FormCollector;
+use ImaginaGrowth\Connector\Collectors\Forms\FluentFormsAdapter;
 use ImaginaGrowth\Connector\Collectors\Forms\FormSubmission;
+use ImaginaGrowth\Connector\Collectors\Forms\GravityFormsAdapter;
 use ImaginaGrowth\Connector\Settings;
 use ImaginaGrowth\Connector\Tests\Support\WpTestCase;
 
@@ -161,6 +163,71 @@ final class FormsTest extends WpTestCase {
 		// Mismo envío (misma entrada): mismo event_id, el outbox no duplica.
 		FormCollector::record( new FormSubmission( 'fluentforms', '3', 'Cotización', array(), '91' ) );
 		$this->assertCount( 1, $this->outbox_raw( 'form.submitted' ) );
+	}
+
+	public function test_las_entradas_marcadas_como_spam_no_son_leads(): void {
+		$form  = array(
+			'id'     => 4,
+			'title'  => 'Contacto',
+			'fields' => array(
+				array(
+					'id'         => 1,
+					'type'       => 'email',
+					'label'      => 'Correo',
+					'adminLabel' => 'email',
+				),
+			),
+		);
+		$entry = array(
+			'id'     => '501',
+			'status' => 'spam',
+			'1'      => 'bot@example.com',
+		);
+		// Gravity Forms dispara gform_after_submission también con lo que su antispam marcó (G8).
+		GravityFormsAdapter::handle( $entry, $form );
+		$this->assertSame( array(), $this->outbox_raw( 'form.submitted' ) );
+		$entry['status'] = 'active';
+		GravityFormsAdapter::handle( $entry, $form );
+		$this->assertCount( 1, $this->outbox_raw( 'form.submitted' ) );
+
+		// Fluent Forms: la fila de la entrada dice si quedó como spam.
+		global $wpdb;
+		$table = $wpdb->prefix . 'fluentform_submissions';
+		$wpdb->query( "CREATE TABLE {$table} (id bigint unsigned NOT NULL, status varchar(45) NULL, PRIMARY KEY (id))" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.SchemaChange
+		$wpdb->insert(
+			$table,
+			array(
+				'id'     => 77,
+				'status' => 'spam',
+			)
+		); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		$wpdb->insert(
+			$table,
+			array(
+				'id'     => 78,
+				'status' => 'unread',
+			)
+		); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		$data = array( 'email' => 'otro-bot@example.com' );
+		FluentFormsAdapter::handle(
+			77,
+			$data,
+			(object) array(
+				'id'    => 2,
+				'title' => 'Cotización',
+			)
+		);
+		$this->assertCount( 1, $this->outbox_raw( 'form.submitted' ) );
+		FluentFormsAdapter::handle(
+			78,
+			$data,
+			(object) array(
+				'id'    => 2,
+				'title' => 'Cotización',
+			)
+		);
+		$this->assertCount( 2, $this->outbox_raw( 'form.submitted' ) );
+		$wpdb->query( "DROP TABLE IF EXISTS {$table}" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.SchemaChange
 	}
 
 	public function test_contact_form_7(): void {

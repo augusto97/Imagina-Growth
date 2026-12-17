@@ -268,6 +268,17 @@ it('si la tienda no puede (ya se despachó), el cliente lo sabe y el equipo reci
     expect($notice)->not->toBeNull()->and($notice->body)->toBe('El cliente pidió cancelarlo, pero el pedido ya va despachado. Hazlo desde WooCommerce y respóndele en el chat.');
 });
 
+it('si la tienda apagó el comando en su plugin, el equipo lo sabe con un aviso claro (0.67.0, G5)', function () {
+    oacAsk($this, 'cancel')->assertCreated();
+    $action = oacAction($this);
+    $this->replies['order.cancel'] = [403, ['ok' => false, 'error' => ['code' => 'command_disabled', 'message' => 'Este sitio apagó el comando order.cancel']]];
+    oacTap($this, 'oac:'.$action->publicId().':y', 'Sí, cancelar');
+    expect($action->fresh()->status)->toBe('failed')->and($action->fresh()->reason)->toBe('command_disabled')
+        ->and(($this->in)(fn () => $this->order->fresh()->status))->toBe('processing');
+    $notice = Notice::query()->withoutGlobalScopes()->where('kind', 'order.action_failed')->where('user_id', $this->owner->id)->first();
+    expect($notice?->body)->toBe('El cliente pidió cancelarlo, pero la tienda apagó esta acción en su plugin de Imagina Growth. Hazlo desde WooCommerce y respóndele en el chat.');
+});
+
 it('no deja pedir lo que no se puede y lo explica en el panel', function () {
     // Un plugin anterior a la 0.1.16.
     ($this->in)(fn () => $this->site->forceFill(['plugin_version' => '0.1.15'])->save());

@@ -24,6 +24,12 @@ use ImaginaGrowth\Connector\Tracking\PageToken;
  * se puede comprar (0.1.7, `Support\Variations`); si hay que elegir y nada más
  * entró al carrito, lleva a la página del producto para que la persona elija.
  * Si el enlace no sirve, lleva a la tienda sin mostrar errores.
+ *
+ * 0.1.23 (0.67.0, G12 y G13): solo acepta un token de carrito (no uno de usuario
+ * ni de pedido); si la sesión ya tiene otro carrito, suma sin vaciarlo ni cambiar
+ * lo que ya tenía y no guarda `restored_from` (abrir el enlace de otra persona no
+ * borra el carrito ni cambia la atribución); y no hace nada si el navegador lo
+ * pide como imagen, script o marco (`Sec-Fetch-Dest` distinto de `document`).
  */
 final class CartRestore {
 
@@ -56,6 +62,12 @@ final class CartRestore {
 			return;
 		}
 		self::no_cache();
+		if ( ! self::is_navigation( isset( $_SERVER['HTTP_SEC_FETCH_DEST'] ) ? sanitize_key( wp_unslash( (string) $_SERVER['HTTP_SEC_FETCH_DEST'] ) ) : null ) ) {
+			// Una imagen o un script con el enlace (en un comentario, en otro sitio) no toca el carrito.
+			Logger::debug( 'Enlace de carrito pedido sin abrir la página: no se toca el carrito' );
+			wp_safe_redirect( home_url( '/' ), 302, 'Imagina Growth' );
+			exit;
+		}
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Solo se copian los parámetros de seguimiento.
 		$url = self::process( $token, wp_unslash( $_GET ) );
 		wp_safe_redirect( $url, 302, 'Imagina Growth' );
@@ -74,7 +86,7 @@ final class CartRestore {
 		if ( ! Connection::is_connected() || ! function_exists( 'WC' ) || ! WC()->cart instanceof \WC_Cart ) {
 			return $home;
 		}
-		$data = PageToken::verify( $token, Connection::valid_secrets(), Connection::site_id() );
+		$data = PageToken::verify( $token, Connection::valid_secrets(), Connection::site_id(), null, PageToken::TYP_CART );
 		if ( null === $data || ! is_array( $data['items'] ?? null ) ) {
 			Logger::debug( 'Enlace de carrito inválido o vencido' );
 			return $home;
@@ -107,8 +119,11 @@ final class CartRestore {
 	 * @return int Ítems agregados.
 	 */
 	private static function fill( array $data ): int {
-		$cart = WC()->cart;
-		if ( 'merge' !== ( $data['mode'] ?? 'replace' ) ) {
+		$cart   = WC()->cart;
+		$ref    = isset( $data['cart'] ) && is_string( $data['cart'] ) && 1 === preg_match( '/^[A-Za-z0-9_]{4,40}$/', $data['cart'] ) ? $data['cart'] : null;
+		$own    = $cart->is_empty() || ( null !== $ref && WC()->session && WC()->session->get( self::SESSION_RESTORE ) === $ref );
+		$before = $own ? array() : self::ids_in_cart( $cart );
+		if ( $own && 'merge' !== ( $data['mode'] ?? 'replace' ) ) {
 			$cart->empty_cart();
 		}
 		$added = 0;
@@ -136,6 +151,10 @@ final class CartRestore {
 			}
 			$variation = $product instanceof \WC_Product_Variation ? $product : null;
 			$parent    = null !== $variation ? $variation->get_parent_id() : $product->get_id();
+			if ( isset( $before[ $product->get_id() ] ) ) {
+				// El carrito de la sesión ya lo tiene: no se cambia su cantidad.
+				continue;
+			}
 			if ( false !== $cart->add_to_cart( $parent, $qty, null !== $variation ? $variation->get_id() : 0, null !== $variation ? Variations::attributes( $variation ) : array() ) ) {
 				++$added;
 			}
@@ -146,13 +165,36 @@ final class CartRestore {
 		}
 		// Los avisos de «agregado al carrito» o de stock no tienen sentido para quien llega desde un mensaje.
 		wc_clear_notices();
-		if ( isset( $data['cart'] ) && is_string( $data['cart'] ) && 1 === preg_match( '/^[A-Za-z0-9_]{4,40}$/', $data['cart'] ) && WC()->session ) {
-			WC()->session->set( self::SESSION_RESTORE, $data['cart'] );
+		if ( $own && null !== $ref && WC()->session ) {
+			WC()->session->set( self::SESSION_RESTORE, $ref );
 		}
 		$cart->calculate_totals();
 		// El `cart.updated` con `restored_from` sale ya, sin esperar el límite de 30 s.
 		CartCollector::record_now();
 		return $added;
+	}
+
+	/**
+	 * Si la petición abre la página (o el navegador no lo dice).
+	 *
+	 * @param string|null $dest Cabecera `Sec-Fetch-Dest`.
+	 */
+	public static function is_navigation( ?string $dest ): bool {
+		return null === $dest || '' === $dest || 'document' === $dest;
+	}
+
+	/**
+	 * Los productos (o variaciones) que ya están en el carrito.
+	 *
+	 * @param \WC_Cart $cart Carrito.
+	 * @return array<int, true>
+	 */
+	private static function ids_in_cart( \WC_Cart $cart ): array {
+		$ids = array();
+		foreach ( $cart->get_cart() as $item ) {
+			$ids[ (int) ( empty( $item['variation_id'] ) ? $item['product_id'] : $item['variation_id'] ) ] = true;
+		}
+		return $ids;
 	}
 
 	/**

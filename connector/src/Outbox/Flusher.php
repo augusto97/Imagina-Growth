@@ -58,6 +58,7 @@ final class Flusher {
 		}
 		try {
 			Outbox::recover_stale();
+			Outbox::refresh_guard(); // Tope de la cola del navegador (G1): se cuenta aquí, no en la petición del visitante.
 			$deadline = microtime( true ) + $budget_seconds;
 			$limit    = self::batch_cap();
 			do {
