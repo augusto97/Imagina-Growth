@@ -22,10 +22,47 @@ concurrency:
 # servidores de GitHub («too many failed login attempts») y la publicación de la 0.63.1 se frenó por eso.
 # Son las mismas imágenes oficiales; para volver a Docker Hub basta con quitar el prefijo.
 
+# Tiempos (0.69.4): Pest corría en un solo proceso y tardaba ~15 de los ~19 minutos de una publicación. Ahora se reparte
+# en HUB_SHARDS partes en paralelo (`pest --shard`, cada una con sus servicios) y Pint/Larastan van aparte, igual que
+# TypeScript/ESLint y Vitest/build. Se corren las mismas revisiones; `hub-backend` y `hub-frontend` conservan su nombre
+# y solo quedan en verde si todas sus partes pasaron.
+
 jobs:
-  hub-backend:
-    name: Hub · Pest, Larastan, Pint
+  hub-static:
+    name: Hub · Pint y Larastan
     runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: hub
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
+        with:
+          php-version: "8.4"
+          extensions: pdo_mysql, redis, intl, zip, pcntl, sodium, gd, exif, gmp, bcmath
+          coverage: none
+          tools: composer:v2
+      - name: Caché de Composer
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.cache/composer
+          key: composer-${{ hashFiles('hub/composer.lock') }}
+      - run: composer install --no-interaction --prefer-dist --no-progress
+      - name: Pint
+        run: vendor/bin/pint --test
+      - name: Larastan (nivel 8)
+        run: vendor/bin/phpstan analyse --memory-limit=1G --no-progress
+
+  hub-pest:
+    name: Hub · Pest (parte ${{ matrix.shard }} de 4)
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        # Si cambias cuántas partes son, cambia también el «de 4» del nombre y el total de --shard.
+        shard: [1, 2, 3, 4]
     defaults:
       run:
         working-directory: hub
@@ -70,15 +107,26 @@ jobs:
           path: ~/.cache/composer
           key: composer-${{ hashFiles('hub/composer.lock') }}
       - run: composer install --no-interaction --prefer-dist --no-progress
-      - name: Pint
-        run: vendor/bin/pint --test
-      - name: Larastan (nivel 8)
-        run: vendor/bin/phpstan analyse --memory-limit=1G --no-progress
       - name: Pest (unidad, contrato, integración y tenancy)
-        run: vendor/bin/pest --ci
+        run: vendor/bin/pest --ci --shard=${{ matrix.shard }}/4
 
-  hub-frontend:
-    name: Hub · SPA (TypeScript, ESLint, Vitest, build)
+  hub-backend:
+    name: Hub · Pest, Larastan, Pint
+    runs-on: ubuntu-24.04
+    needs: [hub-static, hub-pest]
+    # Siempre corre, para que un fallo de una parte deje este paso en rojo y no «omitido».
+    if: always()
+    steps:
+      - name: Todas las partes en verde
+        env:
+          STATIC: ${{ needs.hub-static.result }}
+          PEST: ${{ needs.hub-pest.result }}
+        run: |
+          echo "Pint y Larastan: $STATIC · Pest: $PEST"
+          test "$STATIC" = success && test "$PEST" = success
+
+  hub-frontend-lint:
+    name: Hub · SPA (TypeScript y ESLint)
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -100,10 +148,41 @@ jobs:
         env:
           NODE_OPTIONS: --max-old-space-size=8192
         run: npm run lint
+
+  hub-frontend-test:
+    name: Hub · SPA (Vitest y build)
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: hub
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: hub/package-lock.json
+      - run: npm ci
       - name: Vitest
         run: npm run test
       - name: Build
         run: npm run build
+
+  hub-frontend:
+    name: Hub · SPA (TypeScript, ESLint, Vitest, build)
+    runs-on: ubuntu-24.04
+    needs: [hub-frontend-lint, hub-frontend-test]
+    if: always()
+    steps:
+      - name: Todas las partes en verde
+        env:
+          LINT: ${{ needs.hub-frontend-lint.result }}
+          TESTS: ${{ needs.hub-frontend-test.result }}
+        run: |
+          echo "TypeScript y ESLint: $LINT · Vitest y build: $TESTS"
+          test "$LINT" = success && test "$TESTS" = success
 
   connector:
     name: Connector · PHPUnit (PHP ${{ matrix.php }}), PHPCS y contrato
