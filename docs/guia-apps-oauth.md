@@ -87,7 +87,8 @@ cada cliente conecta **su propio** número y paga sus mensajes de WhatsApp a Met
    - `whatsapp_business_management` (leer y administrar las cuentas de WhatsApp de los clientes, sus números y
      plantillas);
    - `whatsapp_business_messaging` (enviar mensajes y registrar números).
-   Para cada permiso: una explicación escrita y **un video por permiso** (no capturas). Para el de mensajes, el
+   Para cada permiso: una explicación escrita y **un video por permiso** (no capturas); el guion de cada video y
+   los textos en inglés están en `docs/revision-meta-whatsapp.md`. Para el de mensajes, el
    video muestra un mensaje enviado desde Imagina Growth que llega al WhatsApp de un celular; para el de
    administración, cómo se crea una plantilla. Meta indica que la revisión de estos permisos tarda **en promedio
    unas 24 horas**.
