@@ -8,6 +8,7 @@ use App\Domain\Bookings\Google\GoogleCalendar;
 use App\Domain\Connections\Enums\ConnectionProvider;
 use App\Domain\Connections\Providers\LinkedInProvider;
 use App\Domain\Connections\Providers\MicrosoftProvider;
+use App\Domain\Messaging\Support\MetaPageSubscription;
 use App\Domain\Messaging\Support\SesEventSetup;
 use App\Domain\Platform\Legal\Support\LegalPages;
 
@@ -27,9 +28,10 @@ final class SetupGuideValues
 
     /**
      * Objeto `page`: Messenger (`MetaMessengerDriver`), los comentarios de la página (`feed`, 0.32.0, C12,
-     * `MetaCommentWebhook`) y los clientes potenciales de Meta Lead Ads (`leadgen`).
+     * `MetaCommentWebhook`) y los clientes potenciales de Meta Lead Ads (`leadgen`). Es la misma lista que se suscribe en
+     * cada página (`MetaPageSubscription::FIELDS`, 0.69.4).
      */
-    public const META_PAGE_FIELDS = ['messages', 'messaging_postbacks', 'message_deliveries', 'message_reads', 'messaging_referrals', 'message_reactions', 'feed', 'leadgen'];
+    public const META_PAGE_FIELDS = MetaPageSubscription::FIELDS;
 
     /** Objeto `instagram`: Instagram Direct (`MetaInstagramDriver`) y los comentarios (`comments`, 0.32.0, C12). */
     public const META_INSTAGRAM_FIELDS = ['messages', 'messaging_postbacks', 'messaging_seen', 'messaging_referral', 'message_reactions', 'comments'];

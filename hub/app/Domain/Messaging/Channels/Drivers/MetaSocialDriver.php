@@ -15,6 +15,7 @@ use App\Domain\Messaging\Channels\Data\WebhookBatch;
 use App\Domain\Messaging\Enums\MessageKind;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Message;
+use App\Domain\Messaging\Support\MetaPageSubscription;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Response;
@@ -357,44 +358,22 @@ abstract class MetaSocialDriver implements ChannelDriver
     private const REACTIONS = ['like' => '👍', 'love' => '❤️', 'smile' => '😆', 'wow' => '😮', 'sad' => '😢', 'angry' => '😠', 'dislike' => '👎'];
 
     /**
-     * Suscribe la app a los eventos de mensajes de la página [verificar] campos con la app real. `$extra`: campos que
-     * pide otra función, como `feed` para los comentarios de Facebook (0.32.0, C12, `CommentRepliesController`).
+     * Suscribe la app a la página con la lista completa de `MetaPageSubscription::FIELDS` (mensajes, `feed` y `leadgen`),
+     * unida a lo que la página ya tenía: Meta reemplaza la lista en cada POST y una reconexión no puede borrar `leadgen`
+     * de Meta Lead Ads (0.69.4). Devuelve null si quedaron los campos de `$needs` (los de Messenger por defecto; `feed`
+     * para los comentarios) o el motivo en palabras.
      *
-     * @param  list<string>  $extra
+     * @param  list<string>  $needs
      */
-    public function subscribePage(string $pageId, string $token, array $extra = []): ?string
+    public function subscribePage(string $pageId, string $token, array $needs = MetaPageSubscription::MESSAGING_FIELDS): ?string
     {
-        // La suscripción reemplaza la lista de campos: se conservan los que la app ya tenía en la página (p. ej. `leadgen`
-        // de Meta Lead Ads, app/Domain/Capture/LeadAds).
-        $fields = array_values(array_unique(array_merge($this->subscribedFields($pageId, $token),
-            ['messages', 'messaging_postbacks', 'message_deliveries', 'message_reads', 'messaging_referrals', 'message_reactions'], $extra)));
-        try {
-            $response = Http::withToken($token)->timeout(15)->acceptJson()->post($this->url($pageId.'/subscribed_apps'), [
-                'subscribed_fields' => implode(',', $fields),
-            ]);
-        } catch (ConnectionException $e) {
-            return $e->getMessage();
+        $result = MetaPageSubscription::ensure($pageId, $token);
+        $missing = array_values(array_diff($needs, $result['fields']));
+        if ($result['ok'] && $missing === []) {
+            return null;
         }
 
-        return $response->successful() ? null : $this->errorMessage($response);
-    }
-
-    /** @return list<string> los campos de la página a los que ya está suscrita esta app */
-    private function subscribedFields(string $pageId, string $token): array
-    {
-        try {
-            $response = Http::withToken($token)->timeout(15)->acceptJson()->get($this->url($pageId.'/subscribed_apps'));
-        } catch (ConnectionException) {
-            return [];
-        }
-        $appId = (string) config('igr-connections.meta.app_id');
-        foreach ((array) $response->json('data', []) as $app) {
-            if (is_array($app) && $appId !== '' && (string) ($app['id'] ?? '') === $appId) {
-                return array_values(array_filter(array_map(fn ($f) => is_array($f) ? (string) ($f['name'] ?? '') : (string) $f, (array) ($app['subscribed_fields'] ?? []))));
-            }
-        }
-
-        return [];
+        return $result['error'] ?? __('Meta no suscribió la página a: :fields.', ['fields' => implode(', ', $missing)]);
     }
 
     public function syncTemplates(ChannelAccount $account): int

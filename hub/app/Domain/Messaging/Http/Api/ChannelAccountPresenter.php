@@ -62,9 +62,10 @@ final class ChannelAccountPresenter
             'caps' => $account->unofficialCaps(),
             'capabilities' => app(DriverRegistry::class)->capabilitiesOf($account)->toArray(),
             'webhook_url' => $webhook,
-            // Messenger e Instagram (Fase 5): qué suscribir en la app de Meta [verificar] los campos vigentes.
+            // Messenger e Instagram (Fase 5): qué suscribir en la app de Meta. La página lleva la lista completa, con `leadgen`
+            // de Meta Lead Ads (0.69.4): es la misma que se manda al conectarla.
             'webhook_subscription' => match ($account->provider) {
-                'meta_messenger' => ['object' => 'page', 'fields' => array_values(array_diff(SetupGuideValues::META_PAGE_FIELDS, ['leadgen']))],
+                'meta_messenger' => ['object' => 'page', 'fields' => SetupGuideValues::META_PAGE_FIELDS],
                 'meta_instagram' => ['object' => 'instagram', 'fields' => SetupGuideValues::META_INSTAGRAM_FIELDS],
                 default => null,
             },
