@@ -101,7 +101,7 @@
         },
         "whatsapp": {
             "button": "Conectar WhatsApp con un clic",
-            "coexistenceHelp": "Se abre una ventana de Meta. Si tu número ya está en la app de WhatsApp Business, elige conectar esa app: la sigues usando en tu celular y los mensajes también llegan aquí.",
+            "coexistenceHelp": "Se abre una ventana de Meta. ¿Tu número está en la app de WhatsApp Business del celular? Elige «Ingresar un nuevo número», escríbelo y confirma en la app: la sigues usando y los mensajes también llegan aquí.",
             "hiddenNumbers": "¿Tu número no aparece en la ventana de Meta? Arriba, en «Portafolio comercial», elige el portafolio de ese número. Si sale en gris porque «posee la app», conéctalo en Ajustes → Canales → WhatsApp → «Conectar con los datos de mi cuenta».",
             "linkedNoNumber": "La cuenta de WhatsApp quedó conectada, pero sin números. Para elegir uno, usa «Agregar otro número» en Conexiones → WhatsApp.",
             "notConfigured": "La conexión con un clic todavía no está disponible en esta instalación. Usa la conexión manual o pide a quien administra la plataforma que la active.",
@@ -471,7 +471,7 @@
                 "whatsapp": {
                     "another": "Conectar otro número",
                     "coexistenceTitle": "¿Ya usas la app de WhatsApp Business?",
-                    "coexistence": "Puedes seguir usándola en tu celular: elige tu número en la ventana de Meta y lo que respondas desde el celular también aparece en la bandeja.",
+                    "coexistence": "Puedes seguir usándola en tu celular: en la ventana de Meta elige «Ingresar un nuevo número», escribe ese número y confirma en la app (versión 2.24.17 o más nueva). Lo que respondas desde el celular también aparece en la bandeja.",
                     "manual": "Conectar a mano u otras opciones",
                     "cost": "Meta le cobra los mensajes a tu cuenta según su tarifa. Los que respondes dentro de las 24 horas de un mensaje del cliente son gratis.",
                     "imaginaWhatsTitle": "¿Usas Imagina Whats?",

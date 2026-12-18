@@ -1,5 +1,14 @@
 # Historial de la especificación y de las fases
 
+## Sin publicar (va con la próxima versión)
+
+- **Número en la app de WhatsApp Business:** la tarjeta decía «elige conectar esa app», pero en la ventana de Meta ese
+  número no sale en la lista: se elige «Ingresar un nuevo número», se escribe y se confirma en la app (versión 2.24.17
+  o más nueva). En la v5 esa opción viene activada sin configurar nada
+  ([Meta](https://developers.facebook.com/documentation/business-messaging/whatsapp/embedded-signup/version-5)).
+- **Publicar más rápido:** la CI reparte Pest en cuatro partes en paralelo y separa Pint/Larastan, TypeScript/ESLint y
+  Vitest/build. Se corren las mismas revisiones (Pest solo tardaba ~15 de los ~19 minutos).
+
 ## 2026-12-18 — Versión 0.69.3: por qué un número no sale en la ventana de WhatsApp
 
 Arreglo de textos. Se instala con el botón de actualizar; no trae migraciones.
