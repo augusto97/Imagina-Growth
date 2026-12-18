@@ -1,5 +1,22 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-18 — Versión 0.69.5: el lead de Meta se guarda aunque traiga datos de prueba o un correo malo
+
+Arreglo. Se instala con el botón de actualizar; no trae migraciones.
+
+- **«Un lead de anuncios no se pudo guardar» sin decir por qué:** la entrada del registro de actividad ahora dice el
+  motivo, y el motivo dice lo que respondió Meta con su código («Unsupported get request…» (código 100, subcódigo
+  33)) por cada acceso que se probó (el de la página y el de la conexión de Meta). El código 100 explica qué revisar:
+  el permiso `leads_retrieval`, el acceso de la app a los leads de la página (Configuración del negocio →
+  Integraciones → Acceso a clientes potenciales) o que el lead se borró.
+- **Leads de la herramienta de pruebas de Meta:** traen «<test lead: dummy data for …>» en vez de correo, teléfono y
+  nombre, y se quedaban sin guardar. Ahora se guardan igual, marcados «Prueba», con el nombre «Lead de prueba», y se
+  ven en Clientes → Leads con el formulario.
+- **Un correo o un teléfono que no sirve no bloquea el lead:** se deja fuera ese dato, el lead se guarda y el aviso
+  queda en «Últimos leads de anuncios». Sin correo ni teléfono, la persona queda solo con su nombre.
+- **Reprocesar sin buscar el ID:** `php artisan igr:lead-ads:meta --page=… --form=…` toma el último lead de ese
+  formulario.
+
 ## 2026-12-18 — Versión 0.69.4: los leads de Meta llegan aunque la página esté conectada en Messenger
 
 Arreglo. Se instala con el botón de actualizar; no trae migraciones.
