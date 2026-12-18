@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import texts from '@/locales/es-CO/connections.json';
-import type { WhatsAppComplete, WhatsAppStart } from './api';
-import { type FbSdk, parseSignupMessage, runEmbeddedSignup, type SignupCalls } from './embeddedSignup';
+import type { WhatsAppComplete, WhatsAppCompleteBody, WhatsAppStart } from './api';
+import { completeBody, type FbSdk, parseSignupMessage, runEmbeddedSignup, type SignupCalls, wabaIdsOf } from './embeddedSignup';
 
 type Tree = { [key: string]: string | string[] | Tree };
 
@@ -29,7 +29,7 @@ function fakeSdk(messages: unknown[], code: string | null, order: 'messages-firs
 
 function calls(
     sdk: FbSdk,
-    complete?: (b: Record<string, unknown>) => Promise<WhatsAppComplete>,
+    complete?: (b: WhatsAppCompleteBody) => Promise<WhatsAppComplete>,
 ): SignupCalls & { completeSpy: ReturnType<typeof vi.fn>; abandonSpy: ReturnType<typeof vi.fn> } {
     const completeSpy = vi.fn(
         complete ?? (() => Promise.resolve({ connection: { id: 'oac_1' }, data: { id: 'cha_1', identity: '+57 301' }, phones: [] } as unknown as WhatsAppComplete)),
@@ -69,16 +69,55 @@ describe('Embedded Signup: mensajes de la ventana de Meta', () => {
 
 describe('Embedded Signup: resultado de la ventana', () => {
     it('FINISH: abre la ventana de la v5 con el config_id y manda el código con la cuenta', async () => {
-        const { sdk, login } = fakeSdk([{ type: 'WA_EMBEDDED_SIGNUP', event: 'FINISH', data: { waba_id: '333', phone_number_id: '444', business_id: '999' } }], 'AQB');
+        const { sdk, login } = fakeSdk([{ type: 'WA_EMBEDDED_SIGNUP', event: 'FINISH', data: { waba_id: '33333', phone_number_id: '44444', business_id: '99999' } }], 'AQB');
         const c = calls(sdk);
         const out = await runEmbeddedSignup(c);
         expect(out.kind).toBe('connected');
         expect(login.mock.calls[0]?.[1]).toEqual({ config_id: 'cfg-wa', response_type: 'code', override_default_response_type: true, extras: { version: 'v5' } });
-        expect(c.completeSpy).toHaveBeenCalledWith({ state: 'st.firma', code: 'AQB', event: 'FINISH', waba_id: '333', phone_number_id: '444', business_id: '999' });
+        expect(c.completeSpy).toHaveBeenCalledWith({
+            state: 'st.firma',
+            code: 'AQB',
+            event: 'FINISH',
+            waba_id: '33333',
+            waba_ids: undefined,
+            phone_number_id: '44444',
+            business_id: '99999',
+            is_on_biz_app: undefined,
+            window_event: 'FINISH',
+            window_keys: ['waba_id', 'phone_number_id', 'business_id'],
+        });
+    });
+
+    it('v5: la cuenta llega en messaging_account_ids (ya no en waba_id) y se conecta igual (0.69.2)', async () => {
+        const v5 = {
+            type: 'WA_EMBEDDED_SIGNUP',
+            event: 'FINISH',
+            data: { phone_number_id: '44444', is_on_biz_app: false, messaging_account_ids: ['33333'], primary_waac_ids: [], page_ids: [], business_id: '99999' },
+        };
+        const c = calls(fakeSdk([v5], 'AQB').sdk);
+        expect((await runEmbeddedSignup(c)).kind).toBe('connected');
+        expect(c.completeSpy.mock.calls[0]?.[0]).toMatchObject({ event: 'FINISH', waba_id: '33333', phone_number_id: '44444', business_id: '99999' });
+    });
+
+    it('con el código y sin mensaje de la ventana (o sin la cuenta), termina en el hub en lugar de fallar (0.69.2)', async () => {
+        const silent = calls(fakeSdk([], 'AQB').sdk);
+        expect((await runEmbeddedSignup(silent)).kind).toBe('connected');
+        expect(silent.completeSpy).toHaveBeenCalledWith(expect.objectContaining({ code: 'AQB', event: null, waba_id: undefined, window_event: null, window_keys: [] }));
+
+        const unknown = calls(fakeSdk([{ type: 'WA_EMBEDDED_SIGNUP', event: 'FINISH', data: { otra_cosa: ['1'] } }], 'AQB').sdk);
+        expect((await runEmbeddedSignup(unknown)).kind).toBe('connected');
+        expect(unknown.completeSpy.mock.calls[0]?.[0]).toMatchObject({ event: 'FINISH', waba_id: undefined, window_keys: ['otra_cosa'] });
+    });
+
+    it('lee las cuentas de la v4 y la v5 sin repetir y solo con IDs de Meta', () => {
+        expect(wabaIdsOf({ waba_id: '33333', messaging_account_ids: ['33333', 55555, 'x'], waba_ids: ['66666'] })).toEqual(['33333', '55555', '66666']);
+        expect(wabaIdsOf({ messaging_account_ids: 'no es lista' })).toEqual([]);
+        const body = completeBody('st', 'AQB', { event: 'FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING', data: { messaging_account_ids: ['33333', '55555'], is_on_biz_app: true, 'mal campo!': 1 } });
+        expect(body).toMatchObject({ event: 'FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING', waba_id: '33333', waba_ids: ['33333', '55555'], is_on_biz_app: true, window_keys: ['messaging_account_ids', 'is_on_biz_app'] });
     });
 
     it('coexistencia: manda el evento de la app de WhatsApp Business aunque el mensaje llegue después', async () => {
-        const { sdk } = fakeSdk([{ type: 'WA_EMBEDDED_SIGNUP', event: 'FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING', data: { waba_id: '333' } }], 'AQB', 'login-first');
+        const { sdk } = fakeSdk([{ type: 'WA_EMBEDDED_SIGNUP', event: 'FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING', data: { waba_id: '33333' } }], 'AQB', 'login-first');
         const c = calls(sdk, () =>
             Promise.resolve({
                 connection: { id: 'oac_1' },
@@ -87,8 +126,8 @@ describe('Embedded Signup: resultado de la ventana', () => {
             } as unknown as WhatsAppComplete),
         );
         const out = await runEmbeddedSignup(c);
-        expect(out).toEqual({ kind: 'choose', connectionId: 'oac_1', phones: [{ id: '444', display_phone_number: '+57', verified_name: null, is_on_biz_app: true }] });
-        expect(c.completeSpy.mock.calls[0]?.[0]).toMatchObject({ event: 'FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING', waba_id: '333' });
+        expect(out).toEqual({ kind: 'choose', connection: { id: 'oac_1' }, phones: [{ id: '444', display_phone_number: '+57', verified_name: null, is_on_biz_app: true }] });
+        expect(c.completeSpy.mock.calls[0]?.[0]).toMatchObject({ event: 'FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING', waba_id: '33333' });
     });
 
     it('CANCEL: avisa al hub con el paso y no canjea nada; cerrar la ventana sin mensaje también es cancelar', async () => {
@@ -110,15 +149,15 @@ describe('Embedded Signup: resultado de la ventana', () => {
         expect(c.abandonSpy).toHaveBeenCalledWith({ state: 'st.firma', event: 'ERROR', error_code: '524126', session_id: 'f34b51' });
     });
 
-    it('ignora mensajes de otros orígenes', async () => {
+    it('ignora mensajes de otros orígenes: la cuenta la decide el hub con el token, no lo que diga otro sitio', async () => {
         const login = vi.fn((cb: (r: { authResponse?: { code?: string } | null }) => void) => {
             window.dispatchEvent(
-                new MessageEvent('message', { origin: 'https://evil.co', data: JSON.stringify({ type: 'WA_EMBEDDED_SIGNUP', event: 'FINISH', data: { waba_id: '666' } }) }),
+                new MessageEvent('message', { origin: 'https://evil.co', data: JSON.stringify({ type: 'WA_EMBEDDED_SIGNUP', event: 'FINISH', data: { waba_id: '66666' } }) }),
             );
             cb({ authResponse: { code: 'AQB' } });
         });
         const c = calls({ init: vi.fn(), login });
-        expect(await runEmbeddedSignup(c)).toEqual({ kind: 'error', message: null, sessionId: null });
-        expect(c.completeSpy).not.toHaveBeenCalled();
+        expect((await runEmbeddedSignup(c)).kind).toBe('connected');
+        expect(c.completeSpy.mock.calls[0]?.[0]).toMatchObject({ waba_id: undefined, window_event: null });
     });
 });

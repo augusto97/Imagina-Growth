@@ -25,8 +25,11 @@ use Illuminate\Validation\Rule;
  * 1. pide `start` (state de un solo uso y los datos públicos del SDK: app_id, config_id, versiones);
  * 2. abre la ventana de Meta con `FB.login({config_id, response_type: 'code', override_default_response_type: true,
  *    extras: {version: 'v5'}})` y escucha los mensajes `WA_EMBEDDED_SIGNUP` de facebook.com;
- * 3. con `FINISH` o `FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING` manda `complete` con el código y los IDs; con `CANCEL`
- *    o `ERROR`, `abandon` (queda en la auditoría el paso o el código de error, sin datos personales).
+ * 3. con el código de FB.login manda `complete` con lo que dijo la ventana (`FINISH` o
+ *    `FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING` y los IDs; la cuenta en `waba_id`/`waba_ids`) o sin nada si su mensaje no
+ *    llegó (el hub saca la cuenta del token); con `CANCEL` o `ERROR`, `abandon` (queda en la auditoría el paso o el
+ *    código de error, sin datos personales). Una falla de `complete` también queda (`connection.whatsapp_failed` con
+ *    `step = complete`, el motivo y los nombres de los campos del mensaje), así se ve qué pasó sin adivinar (0.69.2).
  * https://developers.facebook.com/documentation/business-messaging/whatsapp/embedded-signup/versions/
  */
 final class WhatsAppSignupController
@@ -52,16 +55,22 @@ final class WhatsAppSignupController
     }
 
     /** POST /api/w/{ws}/connections/meta_whatsapp/complete */
-    public function complete(Request $request, CompleteWhatsAppSignup $signup): JsonResponse
+    public function complete(Request $request, CompleteWhatsAppSignup $signup, RecordAuditLog $audit): JsonResponse
     {
         Gate::authorize('ws.manageWorkspace');
         $data = $request->validate([
             'state' => ['required', 'string', 'max:200'],
             'code' => ['required', 'string', 'max:2000'],
-            'event' => ['required', Rule::in(['FINISH', CompleteWhatsAppSignup::COEXISTENCE_EVENT])],
-            'waba_id' => ['required', 'string', 'regex:/^\d{5,30}$/'],
+            'event' => ['sometimes', 'nullable', Rule::in(['FINISH', CompleteWhatsAppSignup::COEXISTENCE_EVENT])],
+            'waba_id' => ['sometimes', 'nullable', 'string', 'regex:/^\d{5,30}$/'],
+            'waba_ids' => ['sometimes', 'nullable', 'array', 'max:10'],
+            'waba_ids.*' => ['string', 'regex:/^\d{5,30}$/'],
             'phone_number_id' => ['sometimes', 'nullable', 'string', 'regex:/^\d{5,30}$/'],
             'business_id' => ['sometimes', 'nullable', 'string', 'regex:/^\d{5,30}$/'],
+            'is_on_biz_app' => ['sometimes', 'nullable', 'boolean'],
+            'window_event' => ['sometimes', 'nullable', 'string', 'max:60', 'regex:/^[A-Za-z0-9_]+$/'],
+            'window_keys' => ['sometimes', 'nullable', 'array', 'max:20'],
+            'window_keys.*' => ['string', 'regex:/^[A-Za-z0-9_]{1,40}$/'],
         ]);
         if (! $this->consume($request, (string) $data['state'])) {
             return self::invalidState();
@@ -69,6 +78,13 @@ final class WhatsAppSignupController
         try {
             $result = $signup->handle($this->current->id(), (string) $request->user()?->getAuthIdentifier(), $data);
         } catch (ConnectionError $e) {
+            $audit->handle('connection.whatsapp_failed', null, array_filter([
+                'step' => 'complete',
+                'reason' => $e->reason,
+                'window_event' => $data['window_event'] ?? null,
+                'window_keys' => ($data['window_keys'] ?? []) !== [] ? implode(',', (array) $data['window_keys']) : null,
+            ], fn ($v) => $v !== null), $this->current->id());
+
             return response()->json(['message' => $e->getMessage(), 'reason' => $e->reason], 422);
         }
 

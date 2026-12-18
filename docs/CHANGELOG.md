@@ -1,5 +1,28 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-18 — Versión 0.69.2: «Conectar WhatsApp con un clic» funciona con la ventana nueva de Meta
+
+Arreglo. Toda conexión de WhatsApp con un clic terminaba en «Meta no terminó la conexión», aunque en la ventana de
+Meta todo saliera bien. Se instala con el botón de actualizar; no trae migraciones.
+
+- **La causa:** la ventana de Meta (Embedded Signup **v5**, la que usa la plataforma) ya no manda la
+  cuenta de WhatsApp en `waba_id`: la manda en `messaging_account_ids`
+  ([documentación de la v5](https://developers.facebook.com/documentation/business-messaging/whatsapp/embedded-signup/version-5)).
+  La plataforma solo leía `waba_id` y, al no encontrarlo, cortaba sin guardar nada ni llamar al hub. El arreglo de
+  números de la 0.69.0 nunca se pudo usar por esto.
+- **Ahora lee la cuenta de las dos formas** y, si la ventana no la dice o su mensaje no llega, el hub la toma de los
+  permisos que Meta le dio al token (las cuentas que la persona compartió). Con varias, usa la que tiene el número
+  elegido. Ya no depende del mensaje de la ventana.
+- **Un número que ya funciona con otra app** (otro CRM o proveedor que sigue suscrito a la cuenta) **no se conecta
+  solo** al elegirlo en la ventana: al volver se abre la lista con todos los números de la cuenta y la persona elige
+  cuáles conectar. Así se puede terminar la ventana con ese número sin que empiece a recibir respuestas de aquí. Sin
+  otra app suscrita (o si ya estaba conectado en este negocio) se conecta como antes, sin volver a registrarlo.
+- **Queda registro de cada intento:** si el hub no puede terminar, la auditoría guarda el motivo y los nombres de los
+  campos que mandó la ventana (nunca sus valores); al conectar, de dónde salió la cuenta (`window` o `token`).
+- **Texto corregido:** la 0.69.0 y la 0.69.1 decían que la ventana de Meta esconde los números que ya funcionan con
+  otra app. No es exacto: Meta decide qué números muestra (un número activo con otra app también puede aparecer). La
+  tarjeta ahora dice qué hacer: terminar con otro número de la misma cuenta y elegir el tuyo en la lista al volver.
+
 ## 2026-12-17 — Versión 0.69.1: dónde están los números que Meta no muestra
 
 Mejora. La tarjeta de WhatsApp en Conexiones ahora dice, debajo de «Conectar WhatsApp con un clic», que la ventana de

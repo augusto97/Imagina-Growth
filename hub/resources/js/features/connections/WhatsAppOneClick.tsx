@@ -5,18 +5,22 @@ import { Button } from '@/components/ui/button';
 import type { ChannelAccount } from '@/features/channels/api';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
-import { connectionReason, useWhatsAppSignupApi, type WhatsAppPhone } from './api';
+import { type Connection, connectionReason, useWhatsAppSignupApi } from './api';
 import { runEmbeddedSignup } from './embeddedSignup';
+import { WabaPhonesDialog } from './WabaPhonesDialog';
 
 type View =
     | { kind: 'idle' }
     | { kind: 'cancelled' }
     | { kind: 'error'; message: string; sessionId: string | null }
-    | { kind: 'choose'; connectionId: string; phones: WhatsAppPhone[] };
+    | { kind: 'choose'; connection: Connection }
+    | { kind: 'linked' };
 
 /**
  * «Conectar WhatsApp con un clic» (Embedded Signup de Meta). Sirve también para un número que ya se usa en la app
  * de WhatsApp Business (coexistencia): la persona lo elige dentro de la ventana de Meta y la app sigue funcionando.
+ * Si el hub no conectó un número solo (la cuenta tiene varios, o el elegido ya funciona con otra app; 0.69.2), se
+ * abre la lista de todos los números de la cuenta para elegir.
  */
 export function WhatsAppOneClick({ configured, onConnected }: { configured: boolean; onConnected: (account: ChannelAccount) => void }) {
     const { t } = useTranslation();
@@ -24,7 +28,6 @@ export function WhatsAppOneClick({ configured, onConnected }: { configured: bool
     const calls = useWhatsAppSignupApi(workspace.id);
     const [view, setView] = useState<View>({ kind: 'idle' });
     const [busy, setBusy] = useState(false);
-    const [phone, setPhone] = useState('');
 
     const fail = (error: unknown) => {
         const reason = connectionReason(error);
@@ -49,21 +52,14 @@ export function WhatsAppOneClick({ configured, onConnected }: { configured: bool
                 abandon: (b) => calls.abandon.mutateAsync(b),
             });
             if (outcome.kind === 'connected') onConnected(outcome.account);
-            else if (outcome.kind === 'choose') {
-                setPhone(outcome.phones[0]?.id ?? '');
-                setView(outcome);
-            } else if (outcome.kind === 'cancelled') setView(outcome);
+            else if (outcome.kind === 'choose') setView({ kind: 'choose', connection: outcome.connection });
+            else if (outcome.kind === 'cancelled') setView(outcome);
             else setView({ kind: 'error', message: outcome.message ?? t('connections.whatsapp.genericError'), sessionId: outcome.sessionId });
         } catch (error) {
             fail(error);
         } finally {
             setBusy(false);
         }
-    };
-
-    const choose = () => {
-        if (view.kind !== 'choose' || phone === '') return;
-        calls.chooseNumber.mutate({ id: view.connectionId, phone_number_id: phone }, { onSuccess: (r) => onConnected(r.data), onError: fail });
     };
 
     if (!configured) {
@@ -88,23 +84,15 @@ export function WhatsAppOneClick({ configured, onConnected }: { configured: bool
                     </span>
                 </p>
             ) : null}
-            {view.kind === 'choose' ? (
-                <fieldset className="igr:space-y-2 igr:rounded-md igr:border igr:p-2.5">
-                    <legend className="igr:px-1 igr:text-xs igr:font-medium">{t('connections.whatsapp.choosePhone')}</legend>
-                    {view.phones.map((p) => (
-                        <label key={p.id} className="igr:flex igr:items-center igr:gap-2 igr:text-[13px]">
-                            <input type="radio" name="igr-wa-phone" value={p.id} checked={phone === p.id} onChange={() => setPhone(p.id)} />
-                            <span>
-                                {p.display_phone_number ?? p.id} {p.verified_name ? `· ${p.verified_name}` : ''}
-                                {p.is_on_biz_app ? ` · ${t('connections.whatsapp.inBusinessApp')}` : ''}
-                            </span>
-                        </label>
-                    ))}
-                    <Button size="sm" onClick={choose} loading={calls.chooseNumber.isPending} disabled={phone === ''}>
-                        {t('connections.whatsapp.useNumber')}
-                    </Button>
-                </fieldset>
-            ) : null}
+            {view.kind === 'linked' ? <p className="igr:text-xs igr:text-muted-foreground">{t('connections.whatsapp.linkedNoNumber')}</p> : null}
+            <WabaPhonesDialog
+                connection={view.kind === 'choose' ? view.connection : null}
+                onClose={() => setView({ kind: 'linked' })}
+                onAdded={(account) => {
+                    setView({ kind: 'idle' });
+                    onConnected(account);
+                }}
+            />
         </div>
     );
 }

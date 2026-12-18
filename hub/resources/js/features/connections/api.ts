@@ -141,6 +141,24 @@ export interface WabaPhones {
     other_apps: { id: string; name: string | null }[] | null;
 }
 
+/**
+ * Lo que la SPA manda al hub al volver de la ventana de Meta (0.69.2): el código siempre; la cuenta, el número y el
+ * negocio solo si la ventana los dijo (si no, el hub saca la cuenta de los permisos del token). `window_event` y
+ * `window_keys` (los nombres de los campos del mensaje, nunca sus valores) quedan en la auditoría.
+ */
+export interface WhatsAppCompleteBody {
+    state: string;
+    code: string;
+    event: string | null;
+    waba_id?: string;
+    waba_ids?: string[];
+    phone_number_id?: string;
+    business_id?: string;
+    is_on_biz_app?: boolean;
+    window_event: string | null;
+    window_keys: string[];
+}
+
 export interface WhatsAppComplete {
     connection: Connection;
     data: ChannelAccount | null;
@@ -291,7 +309,7 @@ export function useWhatsAppSignupApi(ws: string) {
     return {
         start: useMutation({ mutationFn: () => api.post<WhatsAppStart>(`${base(ws)}/meta_whatsapp/start`) }),
         complete: useMutation({
-            mutationFn: (body: { state: string; code: string; event: string; waba_id: string; phone_number_id?: string; business_id?: string }) =>
+            mutationFn: (body: WhatsAppCompleteBody) =>
                 api.post<WhatsAppComplete>(`${base(ws)}/meta_whatsapp/complete`, body),
             onSuccess: invalidate,
         }),

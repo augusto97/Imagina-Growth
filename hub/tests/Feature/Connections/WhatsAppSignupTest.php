@@ -25,9 +25,9 @@ beforeEach(function () {
 });
 
 /** @param list<array<string, mixed>> $phones */
-function waSignupFakes(object $test, array $phones, array $granular = ['whatsapp_business_management' => ['333333'], 'whatsapp_business_messaging' => ['333333']], string $appId = '1234'): void
+function waSignupFakes(object $test, array $phones, array $granular = ['whatsapp_business_management' => ['333333'], 'whatsapp_business_messaging' => ['333333']], string $appId = '1234', array $extra = []): void
 {
-    Http::fake([
+    Http::fake($extra + [
         'graph.test/v27.0/oauth/access_token*' => Http::response(['access_token' => 'EAAbiz-negocio', 'token_type' => 'bearer']),
         'graph.test/v27.0/debug_token*' => Http::response($test->debugToken(['whatsapp_business_management', 'whatsapp_business_messaging', 'business_management'], $granular, $appId)),
         'graph.test/v27.0/me?*' => Http::response(['id' => '777', 'name' => 'Pinturas La 14 SAS']),
@@ -282,4 +282,85 @@ it('la lista de números es solo para quien administra y solo de las conexiones 
     $this->refake(['graph.test/v27.0/333333/phone_numbers*' => Http::response(['error' => ['message' => 'Unsupported get request', 'code' => 100]], 400)]);
     $res = $this->actingAs($this->owner)->getJson("{$this->api}/connections/{$id}/whatsapp-phones")->assertUnprocessable()->assertJsonPath('reason', 'provider');
     expect($res->json('message'))->toContain('Meta no entregó los números');
+});
+
+it('v5: sin la cuenta en el mensaje de la ventana, la toma de los permisos del token y conecta el número elegido (0.69.2)', function () {
+    waSignupFakes($this, [waPhone('444444'), waPhone('444445')]);
+    $state = $this->actingAs($this->owner)->postJson("{$this->api}/connections/meta_whatsapp/start")->json('state');
+    // Lo que manda la SPA cuando el mensaje de la v5 no trae `waba_id` (o no llegó): el código, el número y los
+    // nombres de los campos del mensaje para la auditoría.
+    $this->actingAs($this->owner)->postJson("{$this->api}/connections/meta_whatsapp/complete", [
+        'state' => $state, 'code' => 'AQB', 'event' => 'FINISH', 'phone_number_id' => '444444',
+        'window_event' => 'FINISH', 'window_keys' => ['phone_number_id', 'primary_waac_ids', 'business_id'],
+    ])->assertCreated()->assertJsonPath('data.identity', '+57 301 4444444');
+
+    $connection = OAuthConnection::withoutWorkspaceScope()->where('workspace_id', $this->ws->id)->firstOrFail();
+    expect($connection->asset('whatsapp')['waba_id'])->toBe('333333');
+    $audit = json_decode((string) DB::table('audit_logs')->where('action', 'connection.connected')->value('changes'), true);
+    expect($audit)->toMatchArray(['waba_from' => 'token', 'window_event' => 'FINISH', 'window_keys' => 'phone_number_id,primary_waac_ids,business_id']);
+    Http::assertSent(fn (Request $r) => str_ends_with($r->url(), '444444/register'));
+});
+
+it('v5: con la cuenta en messaging_account_ids y sin mensaje de la ventana también conecta (0.69.2)', function () {
+    waSignupFakes($this, [waPhone('444444')]);
+    $state = $this->actingAs($this->owner)->postJson("{$this->api}/connections/meta_whatsapp/start")->json('state');
+    $this->actingAs($this->owner)->postJson("{$this->api}/connections/meta_whatsapp/complete", [
+        'state' => $state, 'code' => 'AQB', 'event' => 'FINISH', 'waba_id' => '333333', 'waba_ids' => ['333333'], 'phone_number_id' => '444444', 'is_on_biz_app' => false,
+    ])->assertCreated();
+    expect(json_decode((string) DB::table('audit_logs')->where('action', 'connection.connected')->value('changes'), true)['waba_from'])->toBe('window');
+
+    // Sin mensaje de la ventana (llegó solo el código): un solo número en la cuenta del token, se conecta.
+    $this->refake([]);
+    waSignupFakes($this, [waPhone('444445')]);
+    $state = $this->actingAs($this->owner)->postJson("{$this->api}/connections/meta_whatsapp/start")->json('state');
+    $this->actingAs($this->owner)->postJson("{$this->api}/connections/meta_whatsapp/complete", ['state' => $state, 'code' => 'AQB', 'event' => null, 'window_event' => null, 'window_keys' => []])
+        ->assertCreated()->assertJsonPath('data.identity', '+57 301 4444445');
+});
+
+it('varias cuentas en el token: usa la que tiene el número elegido; una cuenta no autorizada o sin saber cuál, 422 en la auditoría (0.69.2)', function () {
+    $granular = ['whatsapp_business_management' => ['222222', '333333'], 'whatsapp_business_messaging' => ['222222', '333333']];
+    waSignupFakes($this, [waPhone('444444')], $granular, '1234', ['graph.test/v27.0/222222/phone_numbers*' => Http::response(['data' => [waPhone('555555')]])]);
+    $state = $this->actingAs($this->owner)->postJson("{$this->api}/connections/meta_whatsapp/start")->json('state');
+    $this->actingAs($this->owner)->postJson("{$this->api}/connections/meta_whatsapp/complete", ['state' => $state, 'code' => 'AQB', 'phone_number_id' => '444444'])->assertCreated();
+    expect(OAuthConnection::withoutWorkspaceScope()->where('workspace_id', $this->ws->id)->firstOrFail()->asset('whatsapp')['waba_id'])->toBe('333333');
+    Http::assertNotSent(fn (Request $r) => str_contains($r->url(), '222222/subscribed_apps'));
+
+    // La ventana dijo una cuenta que el token no autorizó: no se conecta y queda en la auditoría con el motivo.
+    $state = $this->actingAs($this->owner)->postJson("{$this->api}/connections/meta_whatsapp/start")->json('state');
+    $this->actingAs($this->owner)->postJson("{$this->api}/connections/meta_whatsapp/complete", ['state' => $state, 'code' => 'AQB', 'waba_id' => '999999', 'window_event' => 'FINISH', 'window_keys' => ['waba_id']])
+        ->assertUnprocessable()->assertJsonPath('reason', 'asset');
+    expect(json_decode((string) DB::table('audit_logs')->where('action', 'connection.whatsapp_failed')->value('changes'), true))
+        ->toBe(['step' => 'complete', 'reason' => 'asset', 'window_event' => 'FINISH', 'window_keys' => 'waba_id']);
+
+    // El token no limita las cuentas y la ventana no dijo ninguna: se pide volver a intentar.
+    $this->refake([]);
+    waSignupFakes($this, [waPhone('444444')], ['whatsapp_business_management' => null, 'whatsapp_business_messaging' => null]);
+    $state = $this->actingAs($this->owner)->postJson("{$this->api}/connections/meta_whatsapp/start")->json('state');
+    $res = $this->actingAs($this->owner)->postJson("{$this->api}/connections/meta_whatsapp/complete", ['state' => $state, 'code' => 'AQB'])->assertUnprocessable()->assertJsonPath('reason', 'asset');
+    expect($res->json('message'))->toContain('Finalizar');
+});
+
+it('un número que ya funciona con otra app no se conecta solo: vuelve la lista para elegir; sin otra app sí se conecta (0.69.2)', function () {
+    $live = ['platform_type' => 'CLOUD_API', 'status' => 'CONNECTED'];
+    $withOtherApp = ['graph.test/v27.0/333333/subscribed_apps' => fn (Request $r) => Http::response($r->method() === 'GET'
+        ? ['data' => [['whatsapp_business_api_data' => ['id' => '1234', 'name' => 'Imagina Growth']], ['whatsapp_business_api_data' => ['id' => '99', 'name' => 'Otro CRM']]]]
+        : ['success' => true])];
+    waSignupFakes($this, [$live + waPhone('444445'), waPhone('444444')], extra: $withOtherApp);
+    $state = $this->actingAs($this->owner)->postJson("{$this->api}/connections/meta_whatsapp/start")->json('state');
+    $res = $this->actingAs($this->owner)->postJson("{$this->api}/connections/meta_whatsapp/complete", ['state' => $state, 'code' => 'AQB', 'event' => 'FINISH', 'waba_id' => '333333', 'phone_number_id' => '444445'])
+        ->assertOk()->assertJsonPath('data', null);
+    expect(collect($res->json('phones'))->pluck('id')->all())->toBe(['444445', '444444'])
+        ->and($res->json('connection.id'))->toBeString()
+        ->and(app(CurrentWorkspace::class)->run($this->ws, fn () => ChannelAccount::query()->where('provider', 'meta_cloud')->count()))->toBe(0)
+        ->and(json_decode((string) DB::table('audit_logs')->where('action', 'connection.connected')->value('changes'), true)['held'])->toBeTrue();
+    Http::assertNotSent(fn (Request $r) => str_contains($r->url(), '/register'));
+
+    // La misma cuenta sin otra app (solo la nuestra): el número elegido se conecta tal cual, sin registrarlo.
+    $this->refake([]);
+    waSignupFakes($this, [$live + waPhone('444445'), waPhone('444444')], extra: ['graph.test/v27.0/333333/subscribed_apps' => fn (Request $r) => Http::response($r->method() === 'GET'
+        ? ['data' => [['whatsapp_business_api_data' => ['id' => '1234', 'name' => 'Imagina Growth']]]] : ['success' => true])]);
+    $state = $this->actingAs($this->owner)->postJson("{$this->api}/connections/meta_whatsapp/start")->json('state');
+    $this->actingAs($this->owner)->postJson("{$this->api}/connections/meta_whatsapp/complete", ['state' => $state, 'code' => 'AQB', 'event' => 'FINISH', 'waba_id' => '333333', 'phone_number_id' => '444445'])
+        ->assertCreated()->assertJsonPath('data.identity', '+57 301 4444445');
+    Http::assertNotSent(fn (Request $r) => str_contains($r->url(), '/register'));
 });

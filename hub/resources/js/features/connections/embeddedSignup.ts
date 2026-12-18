@@ -1,14 +1,20 @@
 import type { ChannelAccount } from '@/features/channels/api';
-import type { WhatsAppComplete, WhatsAppPhone, WhatsAppStart } from './api';
+import type { Connection, WhatsAppComplete, WhatsAppCompleteBody, WhatsAppPhone, WhatsAppStart } from './api';
 
 /*
  * Ventana de Embedded Signup de WhatsApp (v5, con coexistencia encendida por defecto):
  * https://developers.facebook.com/docs/whatsapp/embedded-signup/implementation
- * https://developers.facebook.com/documentation/business-messaging/whatsapp/embedded-signup/versions/
+ * https://developers.facebook.com/documentation/business-messaging/whatsapp/embedded-signup/version-5
  *
  * El SDK de JavaScript de Facebook se carga solo cuando la persona pulsa el botón. FB.login devuelve el código (vive
  * 5 minutos) y la ventana manda, por postMessage desde facebook.com, el evento WA_EMBEDDED_SIGNUP: FINISH (número
  * nuevo en la API), FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING (coexistencia), CANCEL (con el paso) o ERROR.
+ *
+ * La cuenta de WhatsApp: la v4 la manda en `data.waba_id` y la v5 en `data.messaging_account_ids` (una lista; «reemplaza
+ * a waba_id» y trae los mismos IDs). Hasta la 0.69.1 solo se leía `waba_id` y toda conexión con la v5 terminaba en
+ * «Meta no terminó la conexión» (0.69.2). Ahora, con el código de FB.login, siempre se termina en el hub: si la ventana
+ * no dijo la cuenta (o su mensaje no llegó), el hub la toma de los permisos del token. Con `window_event` y
+ * `window_keys` (los nombres de los campos, nunca sus valores) queda en la auditoría lo que mandó la ventana.
  */
 
 interface FbLoginResponse {
@@ -27,7 +33,7 @@ export interface SignupMessage {
 
 export type SignupOutcome =
     | { kind: 'connected'; account: ChannelAccount }
-    | { kind: 'choose'; connectionId: string; phones: WhatsAppPhone[] }
+    | { kind: 'choose'; connection: Connection; phones: WhatsAppPhone[] }
     | { kind: 'cancelled' }
     | { kind: 'error'; message: string | null; sessionId: string | null };
 
@@ -85,9 +91,50 @@ export function parseSignupMessage(event: Pick<MessageEvent, 'origin' | 'data'>)
 
 const str = (v: unknown): string | undefined => (typeof v === 'string' && v !== '' ? v : typeof v === 'number' ? String(v) : undefined);
 
+const META_ID = /^\d{5,30}$/;
+const MAX_WABAS = 10;
+const MAX_KEYS = 20;
+
+/**
+ * Las cuentas de WhatsApp que dice el mensaje de la ventana, sin repetir: `waba_id` (v4), `messaging_account_ids`
+ * (v5) y `waba_ids` (varias cuentas en la v4). Solo IDs numéricos de Meta.
+ */
+export function wabaIdsOf(data: Record<string, unknown>): string[] {
+    const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+    const ids = [data.waba_id, ...list(data.messaging_account_ids), ...list(data.waba_ids)]
+        .map(str)
+        .filter((id): id is string => id !== undefined && META_ID.test(id));
+    return [...new Set(ids)].slice(0, MAX_WABAS);
+}
+
+/** Lo que se manda al hub para terminar: el código y lo que la ventana haya dicho (cuenta, número, negocio). */
+export function completeBody(state: string, code: string, message: SignupMessage | null): WhatsAppCompleteBody {
+    const data = message?.data ?? {};
+    const wabas = wabaIdsOf(data);
+    const id = (v: unknown) => {
+        const s = str(v);
+        return s !== undefined && META_ID.test(s) ? s : undefined;
+    };
+    const event = message !== null && FINISH_EVENTS.includes(message.event) ? message.event : null;
+    return {
+        state,
+        code,
+        event,
+        waba_id: wabas[0],
+        waba_ids: wabas.length > 1 ? wabas : undefined,
+        phone_number_id: id(data.phone_number_id),
+        business_id: id(data.business_id),
+        is_on_biz_app: data.is_on_biz_app === true ? true : undefined,
+        window_event: message !== null ? message.event.slice(0, 60) : null,
+        window_keys: Object.keys(data)
+            .filter((k) => /^[A-Za-z0-9_]{1,40}$/.test(k))
+            .slice(0, MAX_KEYS),
+    };
+}
+
 export interface SignupCalls {
     start: () => Promise<WhatsAppStart>;
-    complete: (body: { state: string; code: string; event: string; waba_id: string; phone_number_id?: string; business_id?: string }) => Promise<WhatsAppComplete>;
+    complete: (body: WhatsAppCompleteBody) => Promise<WhatsAppComplete>;
     abandon: (body: { state: string; event: 'CANCEL' | 'ERROR'; current_step?: string; error_code?: string; session_id?: string }) => Promise<unknown>;
     loadSdk?: (appId: string, version: string) => Promise<FbSdk>;
     /** Cuánto esperar el mensaje de la ventana después de que FB.login respondió (ms). */
@@ -119,27 +166,6 @@ export async function runEmbeddedSignup(calls: SignupCalls): Promise<SignupOutco
         const decide = (final: boolean) => {
             if (login === null) return;
             const event = message?.event;
-            if (event !== undefined && FINISH_EVENTS.includes(event) && login.code !== null) {
-                const waba = str(message?.data.waba_id);
-                if (waba === undefined) {
-                    done(Promise.resolve({ kind: 'error', message: null, sessionId: null }));
-                    return;
-                }
-                const body = {
-                    state: start.state,
-                    code: login.code,
-                    event,
-                    waba_id: waba,
-                    phone_number_id: str(message?.data.phone_number_id),
-                    business_id: str(message?.data.business_id),
-                };
-                done(
-                    calls
-                        .complete(body)
-                        .then((r) => (r.data !== null ? { kind: 'connected', account: r.data } : { kind: 'choose', connectionId: r.connection.id, phones: r.phones })),
-                );
-                return;
-            }
             if (event === 'ERROR') {
                 const errorCode = str(message?.data.error_code);
                 const sessionId = str(message?.data.session_id) ?? null;
@@ -147,14 +173,22 @@ export async function runEmbeddedSignup(calls: SignupCalls): Promise<SignupOutco
                 done(Promise.resolve({ kind: 'error', message: str(message?.data.error_message) ?? null, sessionId }));
                 return;
             }
-            if (event === 'CANCEL' || (login.code === null && final)) {
-                void calls.abandon({ state: start.state, event: 'CANCEL', current_step: str(message?.data.current_step) }).catch(() => undefined);
-                done(Promise.resolve({ kind: 'cancelled' }));
+            const code = login.code;
+            if (code !== null) {
+                // Con el código, Meta ya compartió la cuenta: se termina en el hub en cuanto la ventana dice que terminó
+                // o, si su mensaje no llega (o llega sin la cuenta), al vencer la espera; el hub saca la cuenta del token.
+                if ((event !== undefined && FINISH_EVENTS.includes(event)) || final) {
+                    done(
+                        calls
+                            .complete(completeBody(start.state, code, message))
+                            .then((r) => (r.data !== null ? { kind: 'connected', account: r.data } : { kind: 'choose', connection: r.connection, phones: r.phones })),
+                    );
+                }
                 return;
             }
-            if (final) {
-                // Hubo código pero la ventana nunca mandó la cuenta: no se puede saber qué conectar.
-                done(Promise.resolve({ kind: 'error', message: null, sessionId: null }));
+            if (event === 'CANCEL' || final) {
+                void calls.abandon({ state: start.state, event: 'CANCEL', current_step: str(message?.data.current_step) }).catch(() => undefined);
+                done(Promise.resolve({ kind: 'cancelled' }));
             }
         };
 

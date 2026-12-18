@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Skeleton } from '@/components/ui/skeleton';
+import type { ChannelAccount } from '@/features/channels/api';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { toast } from '@/stores/toast';
@@ -16,9 +17,19 @@ const BADGE = { success: 'success', warning: 'warning', neutral: 'secondary', da
 
 /**
  * «Agregar otro número» (0.69.0): todos los números de la cuenta de WhatsApp conectada, también los que la ventana de
- * Meta no muestra, con lo que se puede hacer con cada uno y «Conectar» para los que se pueden agregar.
+ * Meta no muestra, con lo que se puede hacer con cada uno y «Conectar» para los que se pueden agregar. También se abre
+ * al volver de la ventana de Meta cuando el hub no conectó un número solo (0.69.2); ahí `onAdded` recibe el número
+ * conectado.
  */
-export function WabaPhonesDialog({ connection, onClose }: { connection: Connection | null; onClose: () => void }) {
+export function WabaPhonesDialog({
+    connection,
+    onClose,
+    onAdded,
+}: {
+    connection: Connection | null;
+    onClose: () => void;
+    onAdded?: (account: ChannelAccount) => void;
+}) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const phones = useWabaPhones(workspace.id, connection?.id ?? null);
@@ -34,8 +45,9 @@ export function WabaPhonesDialog({ connection, onClose }: { connection: Connecti
             {
                 onSuccess: (r) => {
                     void phones.refetch();
-                    if (r.data.status === 'active') toast.success(t('connections.toast.whatsapp', { number: r.data.identity ?? r.data.display_name }));
-                    else toast.error(t('connections.toast.retryError'), r.data.last_error ?? undefined);
+                    if (r.data.status !== 'active') toast.error(t('connections.toast.retryError'), r.data.last_error ?? undefined);
+                    else if (onAdded) onAdded(r.data);
+                    else toast.success(t('connections.toast.whatsapp', { number: r.data.identity ?? r.data.display_name }));
                 },
                 onError: (e) => toast.error(t('connections.wabaPhones.addError'), isApiError(e) ? e.message : undefined),
                 onSettled: () => setBusy(null),

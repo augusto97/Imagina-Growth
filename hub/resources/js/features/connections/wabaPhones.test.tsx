@@ -11,8 +11,8 @@ import { WhatsAppOneClick } from './WhatsAppOneClick';
 import { addableCount, canAdd, otherAppNames, phoneLabel, phoneTone, warnsDoubleReply } from './wabaPhones';
 
 /**
- * «Agregar otro número» (0.69.0): la ventana de Meta esconde los números que ya funcionan con otra app; el diálogo
- * muestra todos los de la cuenta con lo que se puede hacer con cada uno.
+ * «Agregar otro número» (0.69.0): la ventana de Meta no muestra todos los números; el diálogo muestra todos los de la
+ * cuenta con lo que se puede hacer con cada uno. Desde la 0.69.2 también se abre al volver de la ventana de Meta.
  */
 const t = i18n.t.bind(i18n);
 const workspace = { id: 'ws_1', name: 'Imagina La Web', locale: 'es-CO', role: 'owner', abilities: ['manageWorkspace'], settings: {}, modules: [] } as unknown as Workspace;
@@ -78,14 +78,14 @@ describe('lógica de los números de una cuenta (0.69.0)', () => {
 });
 
 describe('diálogo «Agregar otro número» (0.69.0)', () => {
-    function renderDialog() {
+    function renderDialog(onAdded?: (account: unknown) => void) {
         const get = vi.spyOn(api, 'get').mockResolvedValue(result);
         const post = vi.spyOn(api, 'post').mockResolvedValue({ data: { id: 'cha_1', status: 'active', identity: '+57 310 4533574', display_name: 'Imagina La Web' } });
         const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
         render(
             <QueryClientProvider client={client}>
                 <WorkspaceContext.Provider value={{ workspace, me }}>
-                    <WabaPhonesDialog connection={connection} onClose={() => {}} />
+                    <WabaPhonesDialog connection={connection} onClose={() => {}} onAdded={onAdded} />
                 </WorkspaceContext.Provider>
             </QueryClientProvider>,
         );
@@ -107,10 +107,17 @@ describe('diálogo «Agregar otro número» (0.69.0)', () => {
         fireEvent.click(buttons[0] as HTMLElement);
         await waitFor(() => expect(post).toHaveBeenCalledWith('/api/w/ws_1/connections/oac_01J0000000000000000000WABA/whatsapp-number', { phone_number_id: '4533574' }));
     });
+
+    it('al volver de la ventana de Meta, entrega el número conectado a la tarjeta (0.69.2)', async () => {
+        const onAdded = vi.fn();
+        renderDialog(onAdded);
+        fireEvent.click(await screen.findByRole('button', { name: t('connections.wabaPhones.add') }));
+        await waitFor(() => expect(onAdded).toHaveBeenCalledWith(expect.objectContaining({ id: 'cha_1', status: 'active' })));
+    });
 });
 
-describe('tarjeta de WhatsApp con un clic (0.69.1)', () => {
-    it('dice que Meta esconde los números que ya funcionan con otra app y cómo agregarlos', () => {
+describe('tarjeta de WhatsApp con un clic (0.69.2)', () => {
+    it('dice qué hacer si el número no aparece en la ventana de Meta', () => {
         render(
             <QueryClientProvider client={new QueryClient()}>
                 <WorkspaceContext.Provider value={{ workspace, me }}>
@@ -119,6 +126,7 @@ describe('tarjeta de WhatsApp con un clic (0.69.1)', () => {
             </QueryClientProvider>,
         );
         expect(screen.getByText(t('connections.whatsapp.hiddenNumbers'))).toBeTruthy();
-        expect(t('connections.whatsapp.hiddenNumbers')).toContain(t('connections.actions.addNumber'));
+        expect(t('connections.whatsapp.hiddenNumbers')).toContain('misma cuenta');
+        expect(t('connections.whatsapp.linkedNoNumber')).toContain(t('connections.actions.addNumber'));
     });
 });
