@@ -113,7 +113,7 @@ final class ProcessAdLead implements ShouldQueue, WorkspaceAware
     private static function recordFailure(LeadAdLead $row, string $message): void
     {
         app(RecordAuditLog::class)->handle('lead_ads.lead_failed', $row, ['platform' => $row->platform, 'lead' => $row->external_id,
-            'error' => mb_substr($message, 0, 300)], $row->workspace_id);
+            'error' => mb_substr($message, 0, 500)], $row->workspace_id);
     }
 
     /** La respuesta de LinkedIn (guardada por la revisión o leída ahora) con su formulario. @throws ConnectionError */

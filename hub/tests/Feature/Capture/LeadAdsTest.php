@@ -257,7 +257,9 @@ it('un error de permisos de Meta deja el lead y la página con el mensaje en pal
     Http::fake(['graph.test/v27.0/990003?*' => Http::response(['error' => ['code' => 200, 'message' => '(#200) Requires leads_retrieval permission', 'type' => 'OAuthException']], 403)]);
     captureLeadgen($this, '990003')->assertOk();
     $row = LeadAdLead::withoutWorkspaceScope()->sole();
-    expect($row->status)->toBe('failed')->and($row->error)->toContain('Meta no deja leer los clientes potenciales')->not->toContain('#200');
+    // 0.69.5: en palabras y con lo que respondió Meta (mensaje y código), para saber el motivo exacto.
+    expect($row->status)->toBe('failed')->and($row->error)->toContain('Meta no deja leer los clientes potenciales')
+        ->toContain('Requires leads_retrieval permission')->toContain('código 200')->not->toContain('EAA');
     $state = $this->actingAs($this->owner)->getJson("{$this->api}/capture/lead-ads")->assertOk();
     expect($state->json('meta.status'))->toBe('error')->and($state->json('meta.message'))->toContain('Vuelve a conectar Meta');
     $list = $this->actingAs($this->owner)->getJson("{$this->api}/capture/lead-ads/leads?status=failed")->assertOk();
@@ -600,4 +602,109 @@ it('0.69.4: los valores de ejemplo de la herramienta de pruebas de Meta no queda
     ]]);
 
     expect($data->answers)->toBe(['email' => 'test@fb.com'])->and($data->phone())->toBeNull()->and($data->names())->toBe([null, null]);
+});
+
+/** Lo que manda la herramienta de pruebas de Meta Lead Ads: todos los campos con datos de ejemplo. */
+function captureMetaToolLead(): array
+{
+    return ['id' => '1490640885762170', 'created_time' => '2026-12-18T21:41:00+0000', 'form_id' => '1170572682384700', 'platform' => 'fb', 'is_organic' => false,
+        'field_data' => [['name' => 'email', 'values' => ['<test lead: dummy data for email>']],
+            ['name' => 'phone_number', 'values' => ['<test lead: dummy data for phone_number>']],
+            ['name' => 'full_name', 'values' => ['<test lead: dummy data for full_name>']]]];
+}
+
+it('0.69.5: un lead de la herramienta de pruebas de Meta se guarda igual, marcado de prueba y con el nombre del formulario', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-12-18 21:45', 'UTC'));
+    captureMessengerPage($this, '991609680865259', 'EAApagina-messenger');
+    Http::fake([
+        'graph.test/v27.0/1490640885762170?*' => Http::response(captureMetaToolLead()),
+        'graph.test/v27.0/1170572682384700?*' => Http::response(['id' => '1170572682384700', 'name' => 'Imagina Growth - Prueba revisión']),
+    ]);
+
+    captureSignedMeta($this, captureReportedLeadgen())->assertOk();
+
+    $row = LeadAdLead::withoutWorkspaceScope()->sole();
+    $lead = captureIn($this->ws, fn () => Lead::query()->sole());
+    $contact = captureIn($this->ws, fn () => Contact::query()->findOrFail($lead->contact_id));
+    expect($row->status)->toBe('processed')->and($row->is_test)->toBeTrue()->and($row->error)->toBeNull()
+        ->and($lead->origin)->toBe('meta_lead_ads')
+        ->and($lead->source)->toMatchArray(['form_name' => 'Imagina Growth - Prueba revisión', 'test' => '1'])
+        ->and($contact->first_name)->toBe('Lead de prueba')->and($contact->email)->toBeNull()->and($contact->phone)->toBeNull();
+
+    $list = $this->actingAs($this->owner)->getJson("{$this->api}/capture/lead-ads/leads")->assertOk();
+    expect($list->json('data.0.status'))->toBe('processed')->and($list->json('data.0.is_test'))->toBeTrue()
+        ->and($list->json('data.0.form_name'))->toBe('Imagina Growth - Prueba revisión')
+        ->and($list->json('data.0.warnings.0'))->toContain('Lead de prueba de Meta')
+        ->and($list->json('data.0.lead_id'))->toBe('ld_'.$lead->id);
+    $detail = $this->actingAs($this->owner)->getJson("{$this->api}/leads/{$lead->publicId()}")->assertOk();
+    expect($detail->json('source.is_test'))->toBeTrue()->and($detail->json('source.form_name'))->toBe('Imagina Growth - Prueba revisión');
+
+    // Reprocesarlo no crea otra persona ni otro lead.
+    $this->artisan('igr:lead-ads:meta', ['leadgen' => '1490640885762170', '--page' => '991609680865259'])->expectsOutputToContain('ya estaba guardado')->assertSuccessful();
+    expect(captureIn($this->ws, fn () => Contact::query()->count()))->toBe(1);
+});
+
+it('0.69.5: un correo o un teléfono que no sirven no impiden guardar el lead; quedan fuera con el aviso', function () {
+    captureMetaConnection($this);
+    captureMetaPage($this);
+    Http::fake(['graph.test/v27.0/990090?*' => Http::response(['id' => '990090', 'form_id' => '880001', 'field_data' => [
+        ['name' => 'full_name', 'values' => ['Carlos Pérez']], ['name' => 'email', 'values' => ['carlos-arroba-correo']], ['name' => 'phone_number', 'values' => ['12']],
+    ]])]);
+    captureLeadgen($this, '990090')->assertOk();
+
+    $row = LeadAdLead::withoutWorkspaceScope()->sole();
+    $lead = captureIn($this->ws, fn () => Lead::query()->sole());
+    $contact = captureIn($this->ws, fn () => Contact::query()->findOrFail($lead->contact_id));
+    expect($row->status)->toBe('processed')->and($row->is_test)->toBeFalse()
+        ->and($contact->first_name)->toBe('Carlos')->and($contact->last_name)->toBe('Pérez')->and($contact->email)->toBeNull()->and($contact->phone)->toBeNull();
+    $warnings = $this->actingAs($this->owner)->getJson("{$this->api}/capture/lead-ads/leads")->assertOk()->json('data.0.warnings');
+    expect($warnings)->toHaveCount(2)->and($warnings[0])->toContain('correo')->and($warnings[1])->toContain('teléfono');
+
+    // Con un teléfono que sí sirve, el lead se guarda con él aunque el correo no sirva.
+    Http::fake(['graph.test/v27.0/990091?*' => Http::response(['id' => '990091', 'form_id' => '880001', 'field_data' => [
+        ['name' => 'email', 'values' => ['no es correo']], ['name' => 'phone_number', 'values' => ['3104445599']],
+    ]])]);
+    captureLeadgen($this, '990091')->assertOk();
+    $second = captureIn($this->ws, fn () => Contact::query()->findOrFail(LeadAdLead::query()->where('external_id', '990091')->sole()->contact_id));
+    expect($second->phone)->toBe('+573104445599')->and(captureIn($this->ws, fn () => Lead::query()->count()))->toBe(2);
+});
+
+it('0.69.5: si Meta no deja leer el lead, el registro de actividad dice el motivo con el código de Meta y el comando lo reprocesa por el formulario', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-12-18 21:41', 'UTC'));
+    $connection = captureMetaConnection($this);
+    captureMessengerPage($this, '991609680865259', 'EAApagina-messenger', $connection->id);
+    $refused = ['error' => ['code' => 100, 'error_subcode' => 33, 'type' => 'GraphMethodException',
+        'message' => "Unsupported get request. Object with ID '1490640885762170' does not exist, cannot be loaded due to missing permissions, or does not support this operation."]];
+    Http::fake(['graph.test/v27.0/1490640885762170?*' => Http::response($refused, 400)]);
+
+    captureSignedMeta($this, captureReportedLeadgen())->assertOk();
+
+    $row = LeadAdLead::withoutWorkspaceScope()->sole();
+    expect($row->status)->toBe('failed')->and($row->form_id)->toBe('1170572682384700')
+        ->and($row->error)->toContain('Meta no encuentra el lead')->toContain('Unsupported get request')->toContain('código 100, subcódigo 33')
+        ->toContain('con los dos accesos')->not->toContain('EAA')
+        ->and(mb_strlen((string) $row->error))->toBeLessThanOrEqual(500);
+    $log = collect($this->actingAs($this->owner)->getJson("{$this->api}/audit-logs")->assertOk()->json('data'))->firstWhere('action', 'lead_ads.lead_failed');
+    expect($log['label'])->toStartWith('Un lead de anuncios no se pudo guardar: Meta no encuentra el lead')->toContain('código 100, subcódigo 33');
+
+    // Reprocesar el último lead del formulario sin saber su ID, cuando Meta ya deja leerlo.
+    $this->refake([
+        'graph.test/v27.0/1490640885762170?*' => Http::response(captureMetaToolLead()),
+        'graph.test/v27.0/1170572682384700?*' => Http::response(['id' => '1170572682384700', 'name' => 'Imagina Growth - Prueba revisión']),
+    ]);
+    $this->artisan('igr:lead-ads:meta', ['--page' => '991609680865259', '--form' => '1170572682384700'])
+        ->expectsOutputToContain('Último lead del formulario 1170572682384700: 1490640885762170')->expectsOutputToContain('Listo')->assertSuccessful();
+    expect($row->refresh()->status)->toBe('processed')->and(LeadAdSource::withoutWorkspaceScope()->sole()->status)->toBe('active')
+        ->and(captureIn($this->ws, fn () => Lead::query()->sole()->source['form_name'] ?? null))->toBe('Imagina Growth - Prueba revisión');
+
+    // Un formulario del que no llegó ningún aviso: toma el último lead que tiene Meta.
+    $this->refake([
+        'graph.test/v27.0/1170572682384799/leads?*' => Http::response(['data' => [['id' => '1490640885762199', 'created_time' => '2026-12-18T21:50:00+0000']]]),
+        'graph.test/v27.0/1490640885762199?*' => Http::response(['id' => '1490640885762199', 'form_id' => '1170572682384799',
+            'field_data' => [['name' => 'email', 'values' => ['marta@example.com']]]]),
+        'graph.test/v27.0/1170572682384799?*' => Http::response(['id' => '1170572682384799', 'name' => 'Otro formulario']),
+    ]);
+    $this->artisan('igr:lead-ads:meta', ['--page' => '991609680865259', '--form' => '1170572682384799'])
+        ->expectsOutputToContain('en Meta: 1490640885762199')->expectsOutputToContain('Listo')->assertSuccessful();
+    expect(captureIn($this->ws, fn () => Lead::query()->count()))->toBe(2);
 });

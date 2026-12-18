@@ -303,6 +303,7 @@ export interface LeadAdLeadRow {
     platform: LeadAdPlatform;
     status: 'received' | 'processed' | 'failed' | 'test';
     is_test: boolean;
+    warnings?: string[];
     error: string | null;
     form_id: string | null;
     form_name: string | null;

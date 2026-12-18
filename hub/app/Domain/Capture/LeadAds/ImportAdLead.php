@@ -10,10 +10,16 @@ use App\Domain\Capture\Models\LeadAdSource;
 use App\Domain\Consent\Actions\RecordConsent;
 use App\Domain\Contacts\Actions\CaptureContact;
 use App\Domain\Contacts\Data\CaptureInput;
+use App\Domain\Contacts\Models\Contact;
+use App\Domain\Contacts\Models\ContactIdentity;
+use App\Domain\Identity\IdentityResolver;
 use App\Domain\Services\Contracts\LeadIntake;
 use App\Domain\Services\Data\LeadIntakeInput;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Phone\Phone;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use InvalidArgumentException;
 
 /**
@@ -30,6 +36,10 @@ use InvalidArgumentException;
  *   v16), referencia `lal_…`, la
  *   campaña, el conjunto o grupo, el anuncio, el formulario y el gclid (para la conversión offline que ya existe), con
  *   el puntaje, el vendedor y el aviso de siempre.
+ * - **Nunca se pierde por un dato malo (0.69.5):** un correo o un teléfono que no sirven se dejan fuera y el lead se
+ *   guarda igual; sin ninguno de los dos, la persona se crea solo con su nombre (`contactWithoutData`). Lo que faltó
+ *   queda en `data.warnings` (se ve en «Últimos leads de anuncios»). Un lead de la herramienta de pruebas de Meta se
+ *   guarda igual, con `is_test`, el nombre «Lead de prueba» si no trajo uno y `source.test` en el lead.
  *
  * Debe correr dentro del contexto del espacio de trabajo.
  */
@@ -56,22 +66,30 @@ final class ImportAdLead
             'ad_id' => $data->adId !== null ? mb_substr($data->adId, 0, 64) : $row->ad_id,
             'data' => $data->toArray(),
         ]);
-        if ($email === null && $phone === null) {
-            $row->forceFill(['status' => 'failed', 'error' => __('El formulario no trajo correo ni teléfono.'), 'processed_at' => now()])->save();
-
-            return $row;
+        // Un correo o un teléfono que no sirve no impide guardar el lead (0.69.5): se guarda sin ese dato y con el aviso.
+        $country = $workspace->setting('default_phone_country', $workspace->country);
+        $validPhone = Phone::toE164($phone, is_string($country) && $country !== '' ? $country : 'CO');
+        $warnings = array_values(array_filter([
+            $data->test ? __('Lead de prueba de Meta: los datos de ejemplo de la herramienta de pruebas no se guardaron.') : null,
+            $email === null && $data->givenEmail() ? __('El correo del formulario no es válido: el lead se guardó sin correo.') : null,
+            $phone !== null && $validPhone === null ? __('El teléfono del formulario no es válido: el lead se guardó sin teléfono.') : null,
+            ! $data->test && ! $data->givenEmail() && $phone === null ? __('El formulario no trajo correo ni teléfono: el lead se guardó sin ellos.') : null,
+        ]));
+        if ($data->test && $first === null) {
+            $first = __('Lead de prueba');
         }
-        try {
-            $result = $this->capture->handle($workspace, BookingSettings::site($workspace), new CaptureInput(
-                source: mb_substr($origin.':'.($formId ?? '-'), 0, 64), email: $email, phone: $phone, firstName: $first, lastName: $last,
-                verified: true, // llega firmado por la plataforma de anuncios
-            ));
-        } catch (InvalidArgumentException $e) {
-            $row->forceFill(['status' => 'failed', 'error' => mb_substr($e->getMessage(), 0, 500), 'processed_at' => now()])->save();
-
-            return $row;
+        $contact = null;
+        if ($email !== null || $validPhone !== null) {
+            try {
+                $contact = $this->capture->handle($workspace, BookingSettings::site($workspace), new CaptureInput(
+                    source: mb_substr($origin.':'.($formId ?? '-'), 0, 64), email: $email, phone: $validPhone, firstName: $first, lastName: $last,
+                    verified: true, // llega firmado por la plataforma de anuncios
+                ))->contact;
+            } catch (InvalidArgumentException) {
+                $contact = null; // un dato que la captura no acepta: sigue sin él
+            }
         }
-        $contact = $result->contact;
+        $contact ??= $this->contactWithoutData($workspace, $row, $first, $last, $at);
 
         // Consentimiento: solo la casilla o la pregunta asignada al canal, marcada o respondida con un sí.
         $form = $source->form($formId);
@@ -96,7 +114,7 @@ final class ImportAdLead
             $granted[] = $channel;
         }
 
-        $sourceData = $this->source($row, $data, $form['name'] ?? $data->formName);
+        $sourceData = $this->source($row, $data, $form['name'] ?? $data->formName) + ($data->test ? ['test' => '1'] : []);
         if ($contact->getAttribute('first_source') === null) {
             $contact->forceFill(['first_source' => array_filter([
                 'channel' => $sourceData['channel'], 'utm_source' => $sourceData['utm_source'] ?? null, 'utm_medium' => $sourceData['utm_medium'] ?? null,
@@ -115,12 +133,50 @@ final class ImportAdLead
             message: $data->message(),
         ));
         $row->forceFill([
-            'status' => 'processed', 'error' => null, 'contact_id' => $contact->id, 'lead_id' => $leadId,
+            'status' => 'processed', 'error' => null, 'contact_id' => $contact->id, 'lead_id' => $leadId, 'is_test' => $row->is_test || $data->test,
             'consents' => array_values(array_unique($granted)), 'processed_at' => now(),
+            'data' => $data->toArray() + ($warnings !== [] ? ['warnings' => $warnings] : []),
         ])->save();
         $source->forceFill(['last_lead_at' => now()])->save();
 
         return $row;
+    }
+
+    /**
+     * La persona de un lead sin correo ni teléfono que sirvan (0.69.5): se crea con el nombre que trajo y queda unida al
+     * lead por una identidad `external` (`lead_ad:{plataforma}:{id}`), así reprocesarlo no crea otra.
+     */
+    private function contactWithoutData(Workspace $workspace, LeadAdLead $row, ?string $first, ?string $last, CarbonImmutable $at): Contact
+    {
+        $value = mb_substr('lead_ad:'.$row->platform.':'.$row->external_id, 0, 128);
+        $owner = ContactIdentity::query()->where('type', 'external')->where('value', $value)->value('contact_id');
+        $contact = is_string($owner) ? Contact::query()->find($owner) : null;
+        for ($hops = 0; $contact !== null && is_string($contact->getAttribute('merged_into_id')) && $hops < 5; $hops++) {
+            $contact = Contact::query()->find($contact->getAttribute('merged_into_id'));
+        }
+        if ($contact !== null) {
+            return $contact;
+        }
+
+        return DB::transaction(function () use ($workspace, $value, $first, $last, $at): Contact {
+            $first = $first !== null ? mb_substr(trim($first), 0, 80) : null;
+            $last = $last !== null ? mb_substr(trim($last), 0, 80) : null;
+            $contact = Contact::query()->create([
+                'workspace_id' => $workspace->id,
+                'first_name' => $first,
+                'last_name' => $last,
+                'name_prefix_bidx' => $first !== null ? IdentityResolver::namePrefixes($workspace->id, trim($first.' '.($last ?? ''))) : null,
+                'lifecycle_stage' => 'lead',
+                'first_seen_at' => $at,
+                'last_seen_at' => $at,
+            ]);
+            ContactIdentity::query()->insertOrIgnore([
+                'id' => strtoupper((string) Str::ulid()), 'workspace_id' => $workspace->id, 'contact_id' => $contact->id,
+                'type' => 'external', 'value' => $value, 'first_seen_at' => $at, 'last_seen_at' => $at,
+            ]);
+
+            return $contact;
+        });
     }
 
     /**

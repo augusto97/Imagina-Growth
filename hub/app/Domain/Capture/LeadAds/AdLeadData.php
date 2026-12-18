@@ -59,6 +59,7 @@ final class AdLeadData
         public readonly bool $organic = false,
         public readonly ?CarbonImmutable $createdAt = null,
         public readonly ?string $leadUrn = null,       // LinkedIn: urn:li:leadGenFormResponse:… (para la conversión)
+        public readonly bool $test = false,            // Meta: lo mandó la herramienta de pruebas (0.69.5)
     ) {}
 
     /**
@@ -69,14 +70,17 @@ final class AdLeadData
     public static function fromMeta(array $lead): self
     {
         $answers = [];
+        $test = false;
         foreach ((array) ($lead['field_data'] ?? []) as $field) {
             if (! is_array($field) || ! is_string($field['name'] ?? null)) {
                 continue;
             }
-            // La herramienta de pruebas de Meta llena lo que no inventa con «<test lead: dummy data for …>» (0.69.4)
-            // [verificar]: esos valores no se guardan como nombre ni teléfono.
-            $values = array_values(array_filter(array_map(fn ($v) => is_scalar($v) ? trim((string) $v) : '', (array) ($field['values'] ?? [])),
-                fn ($v) => $v !== '' && preg_match(self::META_TEST_VALUE, $v) !== 1));
+            // La herramienta de pruebas de Meta llena los campos con «<test lead: dummy data for …>» (0.69.4): esos
+            // valores no se guardan como nombre, correo ni teléfono, y el lead queda marcado de prueba (0.69.5).
+            $values = array_values(array_filter(array_map(fn ($v) => is_scalar($v) ? trim((string) $v) : '', (array) ($field['values'] ?? [])), fn ($v) => $v !== ''));
+            $kept = array_values(array_filter($values, fn ($v) => preg_match(self::META_TEST_VALUE, $v) !== 1));
+            $test = $test || count($kept) < count($values);
+            $values = $kept;
             $key = self::key($field['name']);
             if ($key !== '' && $values !== [] && ! self::sensitive($key)) {
                 $answers[$key] = mb_substr(implode(', ', $values), 0, 1000);
@@ -104,6 +108,7 @@ final class AdLeadData
             network: self::str($lead['platform'] ?? null),
             organic: in_array($lead['is_organic'] ?? false, [true, 1, '1', 'true'], true),
             createdAt: self::time($lead['created_time'] ?? null),
+            test: $test,
         );
     }
 
@@ -217,6 +222,12 @@ final class AdLeadData
         return null;
     }
 
+    /** ¿El formulario trajo algo en el correo, aunque no sea un correo válido? */
+    public function givenEmail(): bool
+    {
+        return isset($this->answers['email']) || isset($this->answers['work_email']);
+    }
+
     public function phone(): ?string
     {
         return $this->answers['phone_number'] ?? $this->answers['phone'] ?? $this->answers['work_phone_number'] ?? $this->answers['work_phone'] ?? null;
@@ -283,6 +294,7 @@ final class AdLeadData
             'gclid' => $this->gclid,
             'lead_urn' => $this->leadUrn,
             'created_time' => $this->createdAt?->toIso8601String(),
+            'test' => $this->test ?: null,
         ], fn ($v) => $v !== null);
     }
 

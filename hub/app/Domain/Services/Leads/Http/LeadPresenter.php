@@ -121,6 +121,7 @@ final class LeadPresenter
             'source' => array_intersect_key($source, array_flip(['channel', 'utm_source', 'utm_medium', 'utm_campaign', 'page', 'form_name', 'referrer_host'])) + [
                 'has_gclid' => isset($source['gclid']) || isset($source['gbraid']) || isset($source['wbraid']),
                 'has_fbclid' => isset($source['fbclid']),
+                'is_test' => ($source['test'] ?? null) === '1', // 0.69.5: de la herramienta de pruebas de Meta
             ],
             'score_reasons' => array_map(fn (array $r) => [
                 'signal' => (string) ($r['signal'] ?? ''),

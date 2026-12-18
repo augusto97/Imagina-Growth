@@ -256,7 +256,10 @@ function Detail({ lead, onClose }: { lead: LeadDetail; onClose: () => void }) {
                             { label: t('leads.drawer.channel'), value: lead.channel ? t(`leads.channels.${lead.channel}`, { defaultValue: lead.channel_label ?? lead.channel }) : '—' },
                             { label: t('leads.drawer.campaign'), value: lead.source.utm_campaign ?? '—' },
                             { label: t('leads.drawer.page'), value: lead.source.page ?? '—' },
-                            { label: t('leads.drawer.form'), value: lead.source.form_name ?? '—' },
+                            {
+                                label: t('leads.drawer.form'),
+                                value: lead.source.is_test ? t('leads.drawer.formTest', { form: lead.source.form_name ?? '—' }) : (lead.source.form_name ?? '—'),
+                            },
                             {
                                 label: t('leads.drawer.adClick'),
                                 value: lead.source.has_gclid || lead.source.has_fbclid ? [lead.source.has_gclid ? 'Google' : null, lead.source.has_fbclid ? 'Meta' : null].filter(Boolean).join(', ') : t('leads.drawer.none'),

@@ -139,6 +139,7 @@ export interface LeadDetail extends LeadRow {
         referrer_host?: string;
         has_gclid: boolean;
         has_fbclid: boolean;
+        is_test?: boolean;
     };
     score_reasons: ScoreReason[];
     brief: Brief;

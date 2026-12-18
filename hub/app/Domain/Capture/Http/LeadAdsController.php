@@ -317,6 +317,8 @@ final class LeadAdsController
                 'status' => $r->status,
                 'is_test' => $r->is_test,
                 'error' => $r->error,
+                // 0.69.5: lo que no se pudo guardar del lead (correo o teléfono que no sirven, datos de prueba de Meta).
+                'warnings' => array_values(array_filter((array) ($data['warnings'] ?? []), 'is_string')),
                 'form_id' => $r->form_id,
                 'form_name' => $formName,
                 'campaign' => ['id' => $r->campaign_id, 'name' => $data['campaign_name'] ?? null],

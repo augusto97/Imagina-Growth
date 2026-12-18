@@ -183,6 +183,7 @@
             "campaign": "Campaña",
             "page": "Página",
             "form": "Formulario",
+            "formTest": "{{form}} (lead de prueba de Meta)",
             "adClick": "Clic de anuncio",
             "none": "Ninguno",
             "offline": "Conversión offline",

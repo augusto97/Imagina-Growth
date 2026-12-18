@@ -156,27 +156,74 @@ final class MetaLeadAds
      */
     public function lead(LeadAdSource $source, string $leadgenId): array
     {
-        $last = null;
+        $failures = [];
         foreach ($this->leadTokens($source) as $kind => $token) {
             foreach ([self::LEAD_FIELDS, self::LEAD_FIELDS_MIN] as $fields) {
                 $response = $this->meta->get($leadgenId, ['fields' => $fields], $token);
                 if ($response->successful()) {
                     return $this->withFormName($source, (array) $response->json());
                 }
-                $last = $response;
+                $failures[] = ['token' => $kind, 'response' => $response];
                 Log::warning('igr.capture.meta_lead_read_failed', ['source' => $source->id, 'token' => $kind, 'fields' => $fields === self::LEAD_FIELDS ? 'full' : 'min',
                     'status' => $response->status(), 'code' => $response->json('error.code'), 'subcode' => $response->json('error.error_subcode'),
                     'message' => Pii::scrub(mb_substr((string) $response->json('error.message'), 0, 300))]);
                 if (! self::permanent($response)) {
-                    throw new ConnectionError(self::explain($response), 'provider'); // pasajero: la cola reintenta
+                    throw new ConnectionError(self::explainLead([['token' => $kind, 'response' => $response]]), 'provider'); // pasajero: la cola reintenta
                 }
             }
         }
-        if ($last === null) {
+        if ($failures === []) {
             throw new ConnectionError(__('La página no tiene un acceso guardado. Vuelve a conectarla en Leads de anuncios.'), 'scopes', true);
         }
 
-        throw new ConnectionError(self::explain($last), 'scopes', true);
+        throw new ConnectionError(self::explainLead($failures), 'scopes', true);
+    }
+
+    /**
+     * Por qué no se pudo leer el lead, en palabras y con lo que respondió Meta (0.69.5): el mensaje, el código y el
+     * subcódigo de cada acceso que se probó (sin repetir), para el lead, la página y el registro de actividad. Cabe en
+     * las 500 letras de `lead_ad_leads.error`.
+     *
+     * @param  non-empty-list<array{token: string, response: Response}>  $failures
+     */
+    public static function explainLead(array $failures): string
+    {
+        $first = $failures[0]['response'];
+        $code = (int) $first->json('error.code');
+        $reason = match (true) {
+            in_array($code, [190, 10, 200, 3], true) || $first->status() === 403 => self::explain($first),
+            $code === 100 => __('Meta no encuentra el lead o no deja leerlo con este acceso: falta el permiso leads_retrieval, la app no tiene acceso a los leads de la página (Configuración del negocio → Integraciones → Acceso a clientes potenciales) o el lead se borró.'),
+            default => __('Meta no dejó leer el lead.'),
+        };
+        $groups = [];
+        foreach ($failures as $failure) {
+            $key = self::metaDetail($failure['response'], 160);
+            $groups[$key] ??= ['response' => $failure['response'], 'tokens' => []];
+            $groups[$key]['tokens'][$failure['token']] = true;
+        }
+        $said = [];
+        foreach ($groups as $group) {
+            $tokens = $group['tokens'];
+            $who = count($tokens) > 1 ? __('con los dos accesos') : (isset($tokens['page']) ? __('con el acceso de la página') : __('con el acceso de la conexión de Meta'));
+            $said[] = $who.': '.self::metaDetail($group['response'], count($groups) > 1 ? 70 : 160); // dos respuestas distintas también caben
+        }
+
+        return mb_substr($reason.' '.__('Meta respondió (:said).', ['said' => implode('; ', $said)]), 0, 500);
+    }
+
+    /** Lo que respondió Meta, sin datos personales y hasta `$max` letras: «Unsupported get request…» (código 100, subcódigo 33). */
+    private static function metaDetail(Response $response, int $max): string
+    {
+        $message = Pii::scrub(MetaProvider::errorMessage($response));
+        $message = mb_strlen($message) > $max ? mb_substr($message, 0, $max - 1).'…' : $message;
+        $code = $response->json('error.code');
+        $sub = $response->json('error.error_subcode');
+        $codes = array_filter([
+            is_scalar($code) ? __('código :code', ['code' => $code]) : __('HTTP :status', ['status' => $response->status()]),
+            is_scalar($sub) ? __('subcódigo :code', ['code' => $sub]) : null,
+        ]);
+
+        return '«'.$message.'» ('.implode(', ', $codes).')';
     }
 
     /**

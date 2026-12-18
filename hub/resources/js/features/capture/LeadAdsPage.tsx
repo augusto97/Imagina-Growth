@@ -680,8 +680,16 @@ function LeadRow({ row, example = false }: { row: LeadAdLeadRow; example?: boole
                 <ConsentBadges channels={row.consents} empty={t('capture.ads.leads.noConsent')} />
             </TD>
             <TD className="igr:min-w-40">
-                <Badge variant={tone}>{t(`capture.ads.leads.statuses.${row.status}`)}</Badge>
+                <span className="igr:flex igr:flex-wrap igr:items-center igr:gap-1.5">
+                    <Badge variant={tone}>{t(`capture.ads.leads.statuses.${row.status}`)}</Badge>
+                    {row.is_test && row.status !== 'test' ? <Badge variant="info">{t('capture.ads.leads.statuses.test')}</Badge> : null}
+                </span>
                 {row.error ? <p className="igr:mt-1 igr:max-w-xs igr:text-caption igr:text-destructive">{row.error}</p> : null}
+                {(row.warnings ?? []).map((w) => (
+                    <p key={w} className="igr:mt-1 igr:max-w-xs igr:text-caption igr:text-muted-foreground">
+                        {w}
+                    </p>
+                ))}
                 {row.status === 'failed' && canManage ? (
                     <Button
                         size="sm"

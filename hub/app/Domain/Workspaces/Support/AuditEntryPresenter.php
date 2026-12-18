@@ -26,6 +26,12 @@ final class AuditEntryPresenter
 
     private const MAX_LIST = 5;
 
+    /**
+     * Las acciones cuyo texto dice además el motivo guardado en ese campo (0.69.5): «Un lead de anuncios no se pudo
+     * guardar: Meta no deja leer…».
+     */
+    private const REASON_IN_LABEL = ['lead_ads.lead_failed' => 'error'];
+
     /** Llaves que solo agrupan (`settings`, `config`): sus datos se muestran con su propio nombre. */
     private const CONTAINERS = ['settings', 'config'];
 
@@ -80,7 +86,7 @@ final class AuditEntryPresenter
         return [
             'id' => (int) $log->id,
             'action' => $log->action,
-            'label' => AuditActions::label($log->action),
+            'label' => self::label($log->action, $changes),
             'group' => $group,
             'group_label' => AuditActions::groupLabel($group),
             'actor' => $actor,
@@ -89,6 +95,20 @@ final class AuditEntryPresenter
             'details' => $details,
             'created_at' => $log->getAttribute('created_at')?->toIso8601String(),
         ];
+    }
+
+    /**
+     * El texto de la acción y, en las de `REASON_IN_LABEL`, el motivo.
+     *
+     * @param  array<string, mixed>|null  $changes
+     */
+    public static function label(string $action, ?array $changes): string
+    {
+        $label = AuditActions::label($action);
+        $field = self::REASON_IN_LABEL[$action] ?? null;
+        $reason = $field !== null && is_string($changes[$field] ?? null) ? trim($changes[$field]) : '';
+
+        return $reason !== '' ? $label.': '.$reason : $label;
     }
 
     /**
