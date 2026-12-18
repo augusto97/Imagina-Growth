@@ -108,7 +108,7 @@ final class MetaLeadCommand extends Command
         foreach ($accounts as $a) {
             $this->line("Canal: ws_{$a->workspace_id} · {$a->provider} · {$a->status}");
         }
-        $token = $sources->first(fn (LeadAdSource $s) => is_string($s->secret) && $s->secret !== '')?->secret
+        $token = $sources->first(fn (LeadAdSource $s) => is_string($s->secret) && $s->secret !== '')->secret
             ?? $accounts->map(fn (ChannelAccount $a) => $a->credential('page_access_token'))->filter()->first();
         if (! is_string($token) || $token === '') {
             $this->warn('No hay un token de la página guardado: no se puede preguntar a Meta.');

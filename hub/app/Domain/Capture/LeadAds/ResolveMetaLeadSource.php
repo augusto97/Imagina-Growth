@@ -55,7 +55,7 @@ final class ResolveMetaLeadSource
         if ($live !== null) {
             return ['source' => $live, 'via' => 'source'];
         }
-        $off = $existing->pluck('workspace_id')->map(fn ($id) => (string) $id)->all(); // la apagaron ahí: se respeta
+        $off = array_values($existing->pluck('workspace_id')->map(fn ($id) => (string) $id)->all()); // la apagaron ahí: se respeta
 
         $found = $this->fromChannels($pageId, $workspaceId, $off) ?? $this->fromConnections($pageId, $workspaceId, $off);
         if ($found === null) {
@@ -109,6 +109,9 @@ final class ResolveMetaLeadSource
             return null;
         }
         $connection = $connections->first();
+        if ($connection === null) {
+            return null;
+        }
         try {
             $page = $this->assets->pageToken($connection, $pageId);
         } catch (ConnectionError) {
