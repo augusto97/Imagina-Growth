@@ -1,20 +1,27 @@
 <?php
 
+use App\Domain\Capture\LeadAds\AdLeadData;
+use App\Domain\Capture\LeadAds\MetaLeadAds;
+use App\Domain\Capture\LeadAds\ProcessAdLead;
 use App\Domain\Capture\Models\LeadAdLead;
 use App\Domain\Capture\Models\LeadAdSource;
 use App\Domain\Connections\Models\OAuthConnection;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Messaging\Channels\Drivers\MetaMessengerDriver;
+use App\Domain\Messaging\Models\ChannelAccount;
+use App\Domain\Messaging\Support\MetaPageSubscription;
 use App\Domain\Messaging\Testing\FakeMessageDispatcher;
 use App\Domain\Services\Leads\Jobs\QualifyLeadWithAi;
 use App\Domain\Services\Leads\Jobs\RescoreLeadHistory;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
+use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Pii\BlindIndex;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Tests\Feature\Connections\Support\ConnectionFixtures;
 
@@ -130,8 +137,10 @@ it('sin conexión o sin permisos el estado lo dice en palabras y no deja conecta
 it('suscribe la página a leadgen sin quitarle los campos de Messenger y mapea la casilla de cada canal', function () {
     captureMetaConnection($this);
     $source = captureMetaPage($this);
+    // La lista completa de la página (0.69.4), unida a lo que ya tenía: Meta reemplaza la lista en cada POST.
     Http::assertSent(fn (Request $r) => $r->method() === 'POST' && str_ends_with($r->url(), '5555555/subscribed_apps')
-        && $r['subscribed_fields'] === 'messages,messaging_postbacks,leadgen' && $r->hasHeader('Authorization', 'Bearer EAApagina-secreta'));
+        && $r['subscribed_fields'] === 'messages,messaging_postbacks,message_deliveries,message_reads,messaging_referrals,message_reactions,feed,leadgen'
+        && $r->hasHeader('Authorization', 'Bearer EAApagina-secreta'));
     $model = LeadAdSource::withoutWorkspaceScope()->sole();
     expect($model->status)->toBe('active')->and($model->secret)->toBe('EAApagina-secreta')
         ->and((string) DB::table('lead_ad_sources')->value('secret'))->not->toContain('EAApagina');
@@ -259,21 +268,25 @@ it('un error de permisos de Meta deja el lead y la página con el mensaje en pal
     expect(LeadAdSource::withoutWorkspaceScope()->sole()->status)->toBe('active');
 });
 
-it('al desconectar la página quita solo leadgen y los avisos siguientes se ignoran; Messenger conserva leadgen al suscribirse', function () {
+it('0.69.4: desconectar la página no le quita leadgen en Meta y sus avisos se ignoran con el motivo, aunque esté en Messenger', function () {
     captureMetaConnection($this);
     $source = captureMetaPage($this);
-    $this->refake(['graph.test/v27.0/5555555/subscribed_apps' => fn (Request $r) => $r->method() === 'GET'
-        ? Http::response(['data' => [['id' => '1234', 'subscribed_fields' => ['messages', 'leadgen']]]]) : Http::response(['success' => true])]);
+    $posts = fn () => collect(Http::recorded())->filter(fn ($pair) => $pair[0]->method() === 'POST' && str_ends_with($pair[0]->url(), '5555555/subscribed_apps'))->count();
+    $before = $posts();
     $this->actingAs($this->owner)->deleteJson("{$this->api}/capture/lead-ads/meta/pages/{$source}")->assertOk()->assertJsonPath('status', 'disabled');
-    Http::assertSent(fn (Request $r) => $r->method() === 'POST' && $r['subscribed_fields'] === 'messages');
-    captureLeadgen($this, '990009')->assertOk();
-    expect(LeadAdLead::withoutWorkspaceScope()->count())->toBe(0);
+    expect($posts())->toBe($before);
 
-    // Conectar Messenger después no borra la suscripción a leadgen de la página.
-    $this->refake(['graph.test/v27.0/5555555/subscribed_apps' => fn (Request $r) => $r->method() === 'GET'
-        ? Http::response(['data' => [['id' => '1234', 'subscribed_fields' => ['leadgen']]]]) : Http::response(['success' => true])]);
-    expect(app(MetaMessengerDriver::class)->subscribePage('5555555', 'EAApagina'))->toBeNull();
-    Http::assertSent(fn (Request $r) => $r->method() === 'POST' && str_starts_with((string) $r['subscribed_fields'], 'leadgen,messages'));
+    // La misma página en Messenger de este espacio de trabajo no la vuelve a prender: la apagaron a propósito.
+    captureMessengerPage($this, '5555555');
+    Log::spy();
+    captureLeadgen($this, '990009')->assertOk();
+    expect(LeadAdLead::withoutWorkspaceScope()->count())->toBe(0)->and(LeadAdSource::withoutWorkspaceScope()->sole()->status)->toBe('disabled');
+    Log::shouldHaveReceived('warning')->withArgs(fn (string $m, array $ctx = []) => $m === 'igr.capture.leadgen_unmatched'
+        && $ctx === ['page' => '5555555', 'leadgen' => '990009', 'reason' => 'disabled'])->once();
+
+    // Volver a conectarla en Leads de anuncios la prende otra vez.
+    captureMetaPage($this);
+    expect(LeadAdSource::withoutWorkspaceScope()->sole()->status)->toBe('active');
 });
 
 it('Google: genera la URL y la clave, valida la clave, crea el lead con el gclid y es idempotente por lead_id', function () {
@@ -399,4 +412,192 @@ it('Google: las claves malas no gastan el cupo del formulario; el tope cuenta so
     }
     $this->postJson($path, $lead('real-4', $key))->assertStatus(429);
     expect(LeadAdLead::withoutWorkspaceScope()->count())->toBe(3);
+});
+
+/** Una página conectada solo como canal de Messenger (0.69.4). */
+function captureMessengerPage(object $test, string $page, string $token = 'EAApagina-messenger', ?string $connectionId = null, ?Workspace $ws = null): ChannelAccount
+{
+    $ws ??= $test->ws;
+
+    return captureIn($ws, fn () => ChannelAccount::query()->create(['workspace_id' => $ws->id, 'channel' => 'messenger', 'provider' => 'meta_messenger',
+        'display_name' => 'Imagina La WEB', 'status' => 'active', 'is_default' => true, 'external_id' => $page, 'identity' => 'Imagina La WEB',
+        'oauth_connection_id' => $connectionId, 'config' => ['page_id' => $page, 'page_access_token' => $token]]));
+}
+
+/** Un aviso de la app de Meta firmado con la clave secreta de la app. */
+function captureSignedMeta(object $test, array $payload)
+{
+    $body = (string) json_encode($payload);
+
+    return $test->call('POST', '/webhooks/meta', [], [], [], [
+        'CONTENT_TYPE' => 'application/json', 'HTTP_X_HUB_SIGNATURE_256' => 'sha256='.hash_hmac('sha256', $body, 'meta-app-secret'),
+    ], $body);
+}
+
+/** El aviso `leadgen` del reporte de producción del 18 de diciembre de 2026 (página Imagina La WEB). */
+function captureReportedLeadgen(): array
+{
+    $at = CarbonImmutable::parse('2026-12-18 20:46:44', 'UTC')->getTimestamp();
+
+    return ['object' => 'page', 'entry' => [['id' => '991609680865259', 'time' => $at, 'changes' => [['field' => 'leadgen', 'value' => [
+        'leadgen_id' => '1490640885762170', 'page_id' => '991609680865259', 'form_id' => '1170572682384700', 'created_time' => $at,
+    ]]]]]];
+}
+
+/** El lead del reporte, leído por la Graph API. */
+function captureReportedLead(): array
+{
+    return ['id' => '1490640885762170', 'created_time' => '2026-12-18T20:46:44+0000', 'form_id' => '1170572682384700', 'platform' => 'fb', 'is_organic' => true,
+        'field_data' => [['name' => 'full_name', 'values' => ['Andrea Ríos']], ['name' => 'email', 'values' => ['andrea@example.com']],
+            ['name' => 'phone_number', 'values' => ['+573001112233']]]];
+}
+
+it('0.69.4: el aviso leadgen de una página conectada solo en Messenger crea el lead, y lo lee con el token del usuario del sistema si la página no puede', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-12-18 21:00', 'UTC'));
+    $connection = captureMetaConnection($this);
+    captureMessengerPage($this, '991609680865259', 'EAApagina-messenger', $connection->id);
+    // Otro negocio con otra página no recibe nada.
+    $other = $this->workspaceFor($this->userWith2fa(), 'Otro negocio');
+    captureMessengerPage($this, '7777777', 'EAAotra-pagina', null, $other);
+    Http::fake([
+        'graph.test/v27.0/1490640885762170?*' => fn (Request $r) => $r->hasHeader('Authorization', 'Bearer EAAsys-usuario-sistema')
+            ? Http::response(captureReportedLead())
+            : Http::response(['error' => ['code' => 200, 'message' => '(#200) Requires leads_retrieval permission', 'type' => 'OAuthException']], 403),
+        'graph.test/v27.0/1170572682384700?*' => Http::response(['id' => '1170572682384700', 'name' => 'Imagina Growth - Prueba revisión']),
+    ]);
+    Log::spy();
+
+    captureSignedMeta($this, captureReportedLeadgen())->assertOk();
+
+    $source = LeadAdSource::withoutWorkspaceScope()->sole();
+    expect($source->workspace_id)->toBe($this->ws->id)->and($source->external_id)->toBe('991609680865259')->and($source->status)->toBe('active')
+        ->and($source->secret)->toBe('EAApagina-messenger')->and($source->settings['auto']['via'])->toBe('messenger')
+        ->and(DB::table('audit_logs')->where('workspace_id', $this->ws->id)->where('action', 'lead_ads.meta_page_auto_connected')->count())->toBe(1);
+    $lead = captureIn($this->ws, fn () => Lead::query()->sole());
+    $contact = captureIn($this->ws, fn () => Contact::query()->findOrFail($lead->contact_id));
+    expect($lead->origin)->toBe('meta_lead_ads')
+        ->and($lead->source)->toMatchArray(['form_id' => 'meta:1170572682384700', 'form_name' => 'Imagina Growth - Prueba revisión'])
+        ->and($contact->first_name)->toBe('Andrea')->and($contact->last_name)->toBe('Ríos')
+        ->and($contact->email)->toBe('andrea@example.com')->and($contact->phone)->toBe('+573001112233')
+        ->and(captureIn($other, fn () => Lead::query()->count()))->toBe(0);
+    // Primero con el token de la página (sin permiso: con y sin los nombres de los anuncios), después con el del usuario
+    // del sistema. Cada rechazo queda en el log con el código de Meta y sin tokens.
+    Http::assertSent(fn (Request $r) => str_contains($r->url(), '/1490640885762170?') && $r->hasHeader('Authorization', 'Bearer EAAsys-usuario-sistema'));
+    Log::shouldHaveReceived('warning')->withArgs(fn (string $m, array $ctx = []) => $m === 'igr.capture.meta_lead_read_failed' && ($ctx['token'] ?? null) === 'page'
+        && ($ctx['code'] ?? null) === 200 && ! str_contains((string) json_encode($ctx), 'EAA'))->twice();
+
+    // Idempotente por leadgen_id: el mismo aviso otra vez no crea nada.
+    captureSignedMeta($this, captureReportedLeadgen())->assertOk();
+    expect(LeadAdLead::withoutWorkspaceScope()->count())->toBe(1)->and(captureIn($this->ws, fn () => Lead::query()->count()))->toBe(1);
+});
+
+it('0.69.4: sin canal ni página en Leads de anuncios, la recibe el espacio de trabajo cuya conexión de Meta autorizó la página', function () {
+    $connection = captureMetaConnection($this);
+    captureIn($this->ws, fn () => $connection->forceFill(['assets' => ['granted' => ['pages_show_list' => ['991609680865259']]]])->save());
+    Http::fake([
+        'graph.test/v27.0/991609680865259?*' => Http::response(['id' => '991609680865259', 'name' => 'Imagina La WEB', 'access_token' => 'EAApagina-de-la-conexion']),
+        'graph.test/v27.0/1490640885762170?*' => Http::response(captureReportedLead()),
+        'graph.test/v27.0/1170572682384700?*' => Http::response(['id' => '1170572682384700', 'name' => 'Imagina Growth - Prueba revisión']),
+    ]);
+
+    captureSignedMeta($this, captureReportedLeadgen())->assertOk();
+
+    $source = LeadAdSource::withoutWorkspaceScope()->sole();
+    expect($source->workspace_id)->toBe($this->ws->id)->and($source->settings['auto']['via'])->toBe('connection')
+        ->and($source->secret)->toBe('EAApagina-de-la-conexion')->and($source->name)->toBe('Imagina La WEB')
+        ->and(captureIn($this->ws, fn () => Lead::query()->count()))->toBe(1);
+});
+
+it('0.69.4: un aviso de una página que no está en ningún espacio de trabajo responde 200 y deja el motivo en el log', function () {
+    Log::spy();
+    captureSignedMeta($this, captureReportedLeadgen())->assertOk();
+    expect(LeadAdLead::withoutWorkspaceScope()->count())->toBe(0)->and(LeadAdSource::withoutWorkspaceScope()->count())->toBe(0);
+    Log::shouldHaveReceived('warning')->withArgs(fn (string $m, array $ctx = []) => $m === 'igr.capture.leadgen_unmatched'
+        && $ctx === ['page' => '991609680865259', 'leadgen' => '1490640885762170', 'reason' => 'unknown_page'])->once();
+
+    // Un aviso sin IDs válidos tampoco se descarta en silencio.
+    captureSignedMeta($this, ['object' => 'page', 'entry' => [['id' => 'x', 'changes' => [['field' => 'leadgen', 'value' => ['leadgen_id' => 'abc']]]]]])->assertOk();
+    Log::shouldHaveReceived('warning')->withArgs(fn (string $m, array $ctx = []) => $m === 'igr.capture.leadgen_unmatched' && $ctx === ['reason' => 'invalid_payload'])->once();
+});
+
+it('0.69.4: cada suscripción de la página manda la lista completa con leadgen; sin pages_messaging deja feed y leadgen sin borrar nada', function () {
+    $current = ['messages', 'leadgen', 'ratings'];
+    $this->refake(['graph.test/v27.0/5555555/subscribed_apps' => function (Request $r) use (&$current) {
+        if ($r->method() === 'GET') {
+            return Http::response(['data' => [['id' => '1234', 'subscribed_fields' => $current]]]);
+        }
+
+        return in_array('message_reads', explode(',', (string) $r['subscribed_fields']), true)
+            ? Http::response(['error' => ['code' => 200, 'message' => '(#200) To subscribe to the message_reads field, one of these permissions is needed: pages_messaging']], 403)
+            : Http::response(['success' => true]);
+    }]);
+    // Messenger sin pages_messaging: el motivo de Meta, y la página queda con lo de antes más feed y leadgen.
+    expect(app(MetaMessengerDriver::class)->subscribePage('5555555', 'EAApagina'))->toContain('pages_messaging');
+    Http::assertSent(fn (Request $r) => $r->method() === 'POST' && $r['subscribed_fields'] === 'messages,leadgen,ratings,feed');
+    // Para Leads de anuncios basta: leadgen quedó.
+    expect(app(MetaLeadAds::class)->subscribe('5555555', 'EAApagina'))->toBeNull();
+
+    // Volver a conectar Messenger aunque Meta no diga qué tenía la página: la lista completa, con leadgen.
+    $this->refake(['graph.test/v27.0/5555555/subscribed_apps' => fn (Request $r) => $r->method() === 'GET'
+        ? Http::response(['error' => ['code' => 2, 'message' => 'Service temporarily unavailable']], 503) : Http::response(['success' => true])]);
+    expect(app(MetaMessengerDriver::class)->subscribePage('5555555', 'EAApagina'))->toBeNull();
+    Http::assertSent(fn (Request $r) => $r->method() === 'POST' && $r['subscribed_fields'] === implode(',', MetaPageSubscription::FIELDS));
+
+    // La nota de la tarjeta de Messenger dice los mismos campos, con leadgen.
+    captureMessengerPage($this, '5555555');
+    $list = $this->actingAs($this->owner)->getJson("{$this->api}/channels")->assertOk();
+    expect(collect($list->json('data'))->firstWhere('provider', 'meta_messenger')['webhook_subscription']['fields'])->toBe(MetaPageSubscription::FIELDS)
+        ->and(MetaPageSubscription::FIELDS)->toContain('leadgen')->toContain('feed');
+});
+
+it('0.69.4: el comando reprocesa un lead que llegó antes del arreglo y revisa la suscripción de la página', function () {
+    captureMessengerPage($this, '5555555', 'EAApagina-secreta');
+    captureFakeLead('990070');
+    Http::fake(['graph.test/v27.0/880001?*' => Http::response(['id' => '880001', 'name' => 'Valoración gratis'])]);
+    $this->artisan('igr:lead-ads:meta', ['leadgen' => '990070', '--page' => '5555555', '--workspace' => $this->ws->publicId()])
+        ->expectsOutputToContain('Listo')->assertSuccessful();
+    expect(captureIn($this->ws, fn () => Lead::query()->count()))->toBe(1);
+    $this->artisan('igr:lead-ads:meta', ['leadgen' => '990070', '--page' => '5555555'])->expectsOutputToContain('ya estaba guardado')->assertSuccessful();
+
+    // Uno que falló (Meta no dejó leerlo) se vuelve a intentar.
+    $this->refake(['graph.test/v27.0/990071?*' => Http::response(['error' => ['code' => 200, 'message' => '(#200) Requires leads_retrieval permission']], 403)]);
+    $this->artisan('igr:lead-ads:meta', ['leadgen' => '990071', '--page' => '5555555'])->expectsOutputToContain('No se pudo guardar')->assertFailed();
+    expect(DB::table('audit_logs')->where('action', 'lead_ads.lead_failed')->count())->toBe(1);
+    $this->refake(['graph.test/v27.0/990071?*' => Http::response(['id' => '990071', 'form_id' => '880001', 'field_data' => [['name' => 'email', 'values' => ['ana@example.com']]]]),
+        'graph.test/v27.0/880001?*' => Http::response(['id' => '880001', 'name' => 'Valoración gratis'])]);
+    $this->artisan('igr:lead-ads:meta', ['leadgen' => '990071', '--page' => '5555555'])->expectsOutputToContain('Listo')->assertSuccessful();
+    expect(captureIn($this->ws, fn () => Lead::query()->count()))->toBe(2);
+
+    // Revisar a qué está suscrita la página.
+    $this->refake(['graph.test/v27.0/5555555/subscribed_apps' => Http::response(['data' => [['id' => '1234', 'subscribed_fields' => ['messages', 'feed', 'leadgen']]]])]);
+    $this->artisan('igr:lead-ads:meta', ['--page' => '5555555', '--check' => true])->expectsOutputToContain('suscrita a leadgen')->assertSuccessful();
+    $this->refake(['graph.test/v27.0/5555555/subscribed_apps' => Http::response(['data' => [['id' => '1234', 'subscribed_fields' => ['messages']]]])]);
+    $this->artisan('igr:lead-ads:meta', ['--page' => '5555555', '--check' => true])->expectsOutputToContain('NO está suscrita')->assertFailed();
+
+    // Una página que nadie tiene.
+    $this->artisan('igr:lead-ads:meta', ['leadgen' => '990072', '--page' => '123456'])->expectsOutputToContain('Ningún espacio de trabajo')->assertFailed();
+});
+
+it('0.69.4: si se acaban los reintentos el lead queda fallido con el motivo y en el registro de actividad', function () {
+    captureMetaConnection($this);
+    captureMetaPage($this);
+    $source = LeadAdSource::withoutWorkspaceScope()->sole();
+    $row = captureIn($this->ws, fn () => LeadAdLead::query()->create(['workspace_id' => $this->ws->id, 'source_id' => $source->id, 'platform' => 'meta',
+        'external_id' => '990080', 'status' => 'received', 'received_at' => now()]));
+
+    (new ProcessAdLead($this->ws->id, $row->id))->failed(new RuntimeException('Redis se cayó'));
+
+    expect($row->refresh()->status)->toBe('failed')->and($row->error)->toContain('varios intentos')->not->toContain('Redis')
+        ->and(DB::table('audit_logs')->where('workspace_id', $this->ws->id)->where('action', 'lead_ads.lead_failed')->count())->toBe(1);
+    $list = $this->actingAs($this->owner)->getJson("{$this->api}/capture/lead-ads/leads?status=failed")->assertOk();
+    expect($list->json('data.0.error'))->toContain('varios intentos');
+});
+
+it('0.69.4: los valores de ejemplo de la herramienta de pruebas de Meta no quedan como nombre ni teléfono', function () {
+    $data = AdLeadData::fromMeta(['field_data' => [
+        ['name' => 'full_name', 'values' => ['<test lead: dummy data for full_name>']], ['name' => 'email', 'values' => ['test@fb.com']],
+        ['name' => 'phone_number', 'values' => ['<test lead: dummy data for phone_number>']],
+    ]]);
+
+    expect($data->answers)->toBe(['email' => 'test@fb.com'])->and($data->phone())->toBeNull()->and($data->names())->toBe([null, null]);
 });

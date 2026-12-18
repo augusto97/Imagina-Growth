@@ -7,6 +7,7 @@ namespace App\Domain\Capture\LeadAds;
 use App\Domain\Capture\Models\LeadAdLead;
 use App\Domain\Capture\Models\LeadAdSource;
 use App\Domain\Connections\Support\ConnectionError;
+use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Tenancy\SetWorkspaceContext;
 use App\Support\Tenancy\WorkspaceAware;
@@ -15,6 +16,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Support\Facades\Log;
+use Throwable;
 
 /**
  * Procesa un lead de anuncios fuera del webhook (cola `default`): en Meta lo lee por la Graph API con el token de la
@@ -80,6 +82,7 @@ final class ProcessAdLead implements ShouldQueue, WorkspaceAware
                 }
                 if ($e->permanent) {
                     $source->forceFill(['status' => 'error', 'last_error' => mb_substr($e->getMessage(), 0, 500)])->save();
+                    self::recordFailure($row, $e->getMessage());
 
                     return;
                 }
@@ -89,6 +92,28 @@ final class ProcessAdLead implements ShouldQueue, WorkspaceAware
             $data = AdLeadData::fromGoogle((array) (($row->data ?? [])['payload'] ?? []));
         }
         $import->handle($workspace, $source, $row, $data);
+    }
+
+    /**
+     * Se acabaron los reintentos (0.69.4): la fila queda fallida con el motivo, para verla en «Últimos leads de anuncios»
+     * y reintentarla, y no se queda en «recibido» para siempre.
+     */
+    public function failed(?Throwable $e): void
+    {
+        $row = LeadAdLead::withoutWorkspaceScope()->where('workspace_id', $this->workspaceIdValue)->find($this->leadRowId);
+        if ($row === null || in_array($row->status, ['processed', 'test'], true)) {
+            return;
+        }
+        $message = $e instanceof ConnectionError ? $e->getMessage() : __('No se pudo guardar el lead después de varios intentos. Reintenta en unos minutos.');
+        $row->forceFill(['status' => 'failed', 'error' => mb_substr($message, 0, 500)])->save();
+        self::recordFailure($row, $message);
+    }
+
+    /** El fallo en el registro de actividad del espacio de trabajo (sin datos del lead). */
+    private static function recordFailure(LeadAdLead $row, string $message): void
+    {
+        app(RecordAuditLog::class)->handle('lead_ads.lead_failed', $row, ['platform' => $row->platform, 'lead' => $row->external_id,
+            'error' => mb_substr($message, 0, 300)], $row->workspace_id);
     }
 
     /** La respuesta de LinkedIn (guardada por la revisión o leída ahora) con su formulario. @throws ConnectionError */

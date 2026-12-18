@@ -256,6 +256,8 @@ return [
         'whatsapp_link.archived' => 'Archivó un chat de WhatsApp con QR',
         'lead_ads.meta_page_connected' => 'Conectó una página de Facebook para los leads de anuncios',
         'lead_ads.meta_page_disconnected' => 'Desconectó una página de Facebook de los leads de anuncios',
+        'lead_ads.meta_page_auto_connected' => 'Empezó a recibir los leads de anuncios de una página conectada en Messenger, Instagram o Meta',
+        'lead_ads.lead_failed' => 'Un lead de anuncios no se pudo guardar',
         'lead_ads.form_mapped' => 'Ajustó un formulario de leads de anuncios',
         'lead_ads.google_enabled' => 'Prendió los leads de formularios de Google',
         'lead_ads.google_disabled' => 'Apagó los leads de formularios de Google',

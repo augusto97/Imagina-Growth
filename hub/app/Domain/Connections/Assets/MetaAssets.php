@@ -203,7 +203,7 @@ final class MetaAssets
     }
 
     /** @return list<string> los IDs de página de `granular_scopes` (solo los que Meta lista; sin lista = todas, no se sabe cuáles) */
-    private static function grantedPageIds(OAuthConnection $connection): array
+    public static function grantedPageIds(OAuthConnection $connection): array
     {
         $granted = $connection->asset('granted');
         $ids = [];

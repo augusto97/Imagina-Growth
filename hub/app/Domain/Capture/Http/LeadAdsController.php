@@ -168,18 +168,15 @@ final class LeadAdsController
         return response()->json(self::source($source), $error === null ? 201 : 422);
     }
 
-    /** DELETE capture/lead-ads/meta/pages/{source}: deja de recibir los clientes potenciales de la página. */
-    public function unsubscribeMeta(string $source, MetaLeadAds $leadAds): JsonResponse
+    /**
+     * DELETE capture/lead-ads/meta/pages/{source}: deja de recibir los clientes potenciales de la página. En Meta la página
+     * sigue suscrita a `leadgen` (0.69.4: la lista de la página es una sola y Messenger la volvería a pedir); los avisos
+     * que lleguen se ignoran con el motivo `disabled` en el log, también si la página está conectada en Messenger.
+     */
+    public function unsubscribeMeta(string $source): JsonResponse
     {
         Gate::authorize('ws.manageServices');
         $model = $this->find($source, LeadAdSource::META);
-        try {
-            if ($model->secret !== null && $model->external_id !== null) {
-                $leadAds->unsubscribe($model->external_id, $model->secret);
-            }
-        } catch (ConnectionError) {
-            // Si Meta no responde, se apaga igual en la plataforma: los avisos que lleguen se ignoran.
-        }
         $model->forceFill(['status' => 'disabled', 'secret' => null])->save();
         $this->audit->handle('lead_ads.meta_page_disconnected', $model, ['page' => $model->external_id], $this->current->id());
 

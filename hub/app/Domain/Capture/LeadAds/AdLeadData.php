@@ -31,6 +31,9 @@ final class AdLeadData
         'START_DATE' => 'start_date', 'GRADUATION_DATE' => 'graduation_date',
     ];
 
+    /** Un valor de ejemplo de la herramienta de pruebas de Meta Lead Ads. */
+    private const META_TEST_VALUE = '/^<test lead:/i';
+
     private const SENSITIVE = '/(c[eé]dula|\bnit\b|\bdni\b|\bcpf\b|\brfc\b|curp|\bssn\b|national_id|passport|pasaporte|date_of_birth|\bdob\b|birth|nacimiento|gender|g[eé]nero|marital|military|religion|religi[oó]n)/iu';
 
     /**
@@ -70,7 +73,10 @@ final class AdLeadData
             if (! is_array($field) || ! is_string($field['name'] ?? null)) {
                 continue;
             }
-            $values = array_values(array_filter(array_map(fn ($v) => is_scalar($v) ? trim((string) $v) : '', (array) ($field['values'] ?? [])), fn ($v) => $v !== ''));
+            // La herramienta de pruebas de Meta llena lo que no inventa con «<test lead: dummy data for …>» (0.69.4)
+            // [verificar]: esos valores no se guardan como nombre ni teléfono.
+            $values = array_values(array_filter(array_map(fn ($v) => is_scalar($v) ? trim((string) $v) : '', (array) ($field['values'] ?? [])),
+                fn ($v) => $v !== '' && preg_match(self::META_TEST_VALUE, $v) !== 1));
             $key = self::key($field['name']);
             if ($key !== '' && $values !== [] && ! self::sensitive($key)) {
                 $answers[$key] = mb_substr(implode(', ', $values), 0, 1000);

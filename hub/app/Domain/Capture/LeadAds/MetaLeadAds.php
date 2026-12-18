@@ -9,16 +9,21 @@ use App\Domain\Connections\Enums\ConnectionProvider;
 use App\Domain\Connections\Models\OAuthConnection;
 use App\Domain\Connections\Providers\MetaProvider;
 use App\Domain\Connections\Support\ConnectionError;
+use App\Domain\Connections\Support\ConnectionTokens;
+use App\Domain\Messaging\Support\MetaPageSubscription;
+use App\Support\Pii\Pii;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /**
  * Meta Lead Ads con la conexión de Meta del espacio de trabajo (Login for Business, hub/CLAUDE.md §19) y el mismo
  * cliente HTTP y versión de la Graph API que las conexiones (`MetaProvider`):
  *
- * - Suscribir la página al campo `leadgen` (`POST /{página}/subscribed_apps`) sin perder los campos que ya tenía la app
- *   en esa página (Messenger): se leen los vigentes y se manda la unión.
+ * - Suscribir la página (`POST /{página}/subscribed_apps`) con la lista completa de `MetaPageSubscription` (`leadgen`,
+ *   `feed` y los de Messenger) unida a lo que ya tenía. Desconectar la página en la plataforma no le quita `leadgen` en
+ *   Meta (0.69.4): Messenger la volvería a pedir; los avisos de una página apagada se ignoran con su motivo en el log.
  * - Los formularios de la página (`GET /{página}/leadgen_forms`) con sus preguntas y casillas, para elegir cuál es el
  *   consentimiento de cada canal.
  * - Leer un lead (`GET /{leadgen_id}`) con el token de la página. El lead no trae el nombre del formulario, solo su ID:
@@ -31,6 +36,9 @@ use Throwable;
 final class MetaLeadAds
 {
     public const LEAD_FIELDS = 'id,created_time,field_data,custom_disclaimer_responses,form_id,ad_id,ad_name,adset_id,adset_name,campaign_id,campaign_name,is_organic,platform';
+
+    /** Sin los nombres de la campaña, el conjunto y el anuncio (0.69.4): si el token no puede leer los anuncios. */
+    public const LEAD_FIELDS_MIN = 'id,created_time,field_data,custom_disclaimer_responses,form_id,ad_id,adset_id,campaign_id,is_organic,platform';
 
     /** Días que se guarda el nombre de un formulario de Meta (cambia poco; se renueva al listar los formularios). */
     public const FORM_NAME_DAYS = 7;
@@ -74,28 +82,17 @@ final class MetaLeadAds
     }
 
     /**
-     * Suscribe la app al campo `leadgen` de la página, conservando los campos que ya tenía. Devuelve el error en
-     * palabras o null si quedó suscrita.
+     * Suscribe la página con la lista completa de `MetaPageSubscription` (también los campos de Messenger y `feed`, unida
+     * a lo que ya tenía: Meta reemplaza la lista en cada POST). Devuelve el error en palabras o null si `leadgen` quedó.
      */
     public function subscribe(string $pageId, string $pageToken): ?string
     {
-        $fields = $this->currentFields($pageId, $pageToken);
-        $fields[] = 'leadgen';
-        $response = $this->meta->send('post', $pageId.'/subscribed_apps', $pageToken, ['subscribed_fields' => implode(',', array_values(array_unique($fields)))]);
-
-        return $response->successful() ? null : self::explain($response);
-    }
-
-    /** Quita `leadgen` de la suscripción de la página y deja los demás campos (Messenger) como estaban. */
-    public function unsubscribe(string $pageId, string $pageToken): void
-    {
-        $fields = array_values(array_diff($this->currentFields($pageId, $pageToken), ['leadgen']));
-        if ($fields === []) {
-            $this->meta->send('delete', $pageId.'/subscribed_apps', $pageToken);
-
-            return;
+        $result = MetaPageSubscription::ensure($pageId, $pageToken);
+        if (in_array('leadgen', $result['fields'], true) && $result['ok']) {
+            return null;
         }
-        $this->meta->send('post', $pageId.'/subscribed_apps', $pageToken, ['subscribed_fields' => implode(',', $fields)]);
+
+        return $result['error'] ?? __('Meta no suscribió la página a los clientes potenciales.');
     }
 
     /**
@@ -147,19 +144,81 @@ final class MetaLeadAds
      * El lead completo. Devuelve los datos o lanza el error en palabras (`permanent` si es de permisos o del token: no
      * sirve reintentar hasta que se vuelva a conectar).
      *
+     * Desde la 0.69.4 prueba primero con el token de la página y, si Meta no deja (permisos o token vencido), con el de
+     * la conexión de Meta del espacio de trabajo (el usuario del sistema que tiene `leads_retrieval`). Con cada token pide
+     * los nombres de la campaña, el conjunto y el anuncio y, si Meta no deja leerlos, solo los IDs (`LEAD_FIELDS_MIN`).
+     * Cada rechazo queda en el log `igr.capture.meta_lead_read_failed` con el código de Meta (sin datos del lead).
+     * Debe correr dentro del contexto del espacio de trabajo.
+     *
      * @return array<string, mixed>
      *
      * @throws ConnectionError
      */
     public function lead(LeadAdSource $source, string $leadgenId): array
     {
-        $response = $this->meta->get($leadgenId, ['fields' => self::LEAD_FIELDS], (string) $source->secret);
-        if (! $response->successful()) {
-            $code = (int) $response->json('error.code');
-            $permanent = in_array($code, [10, 100, 190, 200, 3, 803], true) || $response->status() === 403;
-            throw new ConnectionError(self::explain($response), $permanent ? 'scopes' : 'provider', $permanent);
+        $last = null;
+        foreach ($this->leadTokens($source) as $kind => $token) {
+            foreach ([self::LEAD_FIELDS, self::LEAD_FIELDS_MIN] as $fields) {
+                $response = $this->meta->get($leadgenId, ['fields' => $fields], $token);
+                if ($response->successful()) {
+                    return $this->withFormName($source, (array) $response->json());
+                }
+                $last = $response;
+                Log::warning('igr.capture.meta_lead_read_failed', ['source' => $source->id, 'token' => $kind, 'fields' => $fields === self::LEAD_FIELDS ? 'full' : 'min',
+                    'status' => $response->status(), 'code' => $response->json('error.code'), 'subcode' => $response->json('error.error_subcode'),
+                    'message' => Pii::scrub(mb_substr((string) $response->json('error.message'), 0, 300))]);
+                if (! self::permanent($response)) {
+                    throw new ConnectionError(self::explain($response), 'provider'); // pasajero: la cola reintenta
+                }
+            }
         }
-        $lead = (array) $response->json();
+        if ($last === null) {
+            throw new ConnectionError(__('La página no tiene un acceso guardado. Vuelve a conectarla en Leads de anuncios.'), 'scopes', true);
+        }
+
+        throw new ConnectionError(self::explain($last), 'scopes', true);
+    }
+
+    /**
+     * Los tokens con los que se puede leer un lead: el de la página y el de la conexión de Meta (si es otro).
+     *
+     * @return array<string, string>
+     */
+    private function leadTokens(LeadAdSource $source): array
+    {
+        $tokens = [];
+        if (is_string($source->secret) && $source->secret !== '') {
+            $tokens['page'] = $source->secret;
+        }
+        $connection = ($source->oauth_connection_id !== null ? OAuthConnection::query()->find($source->oauth_connection_id) : null) ?? self::connection();
+        if ($connection !== null && $connection->provider === ConnectionProvider::Meta && $connection->isActive()) {
+            try {
+                $token = app(ConnectionTokens::class)->accessToken($connection);
+                if ($token !== '' && ! in_array($token, $tokens, true)) {
+                    $tokens['connection'] = $token;
+                }
+            } catch (ConnectionError) {
+                // sin token de la conexión se queda con el de la página
+            }
+        }
+
+        return $tokens;
+    }
+
+    /** Un error de permisos o del token: con otro token o con menos campos puede salir; reintentar igual no sirve. */
+    private static function permanent(Response $response): bool
+    {
+        return in_array((int) $response->json('error.code'), [10, 100, 190, 200, 3, 803], true) || in_array($response->status(), [400, 401, 403, 404], true);
+    }
+
+    /**
+     * El lead no trae el nombre del formulario, solo su ID: se suma `form_name`.
+     *
+     * @param  array<string, mixed>  $lead
+     * @return array<string, mixed>
+     */
+    private function withFormName(LeadAdSource $source, array $lead): array
+    {
         $formId = is_scalar($lead['form_id'] ?? null) ? (string) $lead['form_id'] : '';
         if ($formId !== '') {
             $name = $source->form($formId)['name'] ?? $this->formName($source, $formId);
@@ -211,24 +270,6 @@ final class MetaLeadAds
     private static function formNameKey(LeadAdSource $source, string $formId): string
     {
         return 'ws:'.$source->workspace_id.':leadform:'.$source->id.':'.sha1($formId);
-    }
-
-    /** @return list<string> los campos de la página a los que la app ya está suscrita */
-    private function currentFields(string $pageId, string $pageToken): array
-    {
-        try {
-            $response = $this->meta->get($pageId.'/subscribed_apps', [], $pageToken);
-        } catch (ConnectionError) {
-            return [];
-        }
-        $appId = (string) config('igr-connections.meta.app_id');
-        foreach ((array) $response->json('data', []) as $app) {
-            if (is_array($app) && (string) ($app['id'] ?? '') === $appId) {
-                return array_values(array_filter(array_map(fn ($f) => is_array($f) ? (string) ($f['name'] ?? '') : (string) $f, (array) ($app['subscribed_fields'] ?? []))));
-            }
-        }
-
-        return [];
     }
 
     /** El error de Meta en palabras para la persona (sin códigos ni pasos de consola). */
