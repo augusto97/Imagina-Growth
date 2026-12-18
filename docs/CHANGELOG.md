@@ -1,7 +1,21 @@
 # Historial de la especificación y de las fases
 
-## Sin publicar (va con la próxima versión)
+## 2026-12-18 — Versión 0.69.4: los leads de Meta llegan aunque la página esté conectada en Messenger
 
+Arreglo. Se instala con el botón de actualizar; no trae migraciones.
+
+- **Leads de Meta que no llegaban (página conectada en Messenger):** el aviso `leadgen` llegaba («Success» en Meta)
+  pero solo se buscaba la página en Leads de anuncios; si estaba conectada en Messenger, Instagram o solo en la
+  conexión de Meta, el lead se ignoraba sin aviso. Ahora se busca también ahí, se crea la página en Leads de anuncios
+  de ese negocio y el lead entra con el formulario y el anuncio. El aviso se responde de una vez y se procesa en la
+  cola con reintentos; si no se encuentra el negocio queda en el log con el motivo, y un lead que no se pudo guardar
+  queda fallido con el motivo y en el registro de actividad. El lead se lee con el token de la página y, si Meta no
+  deja, con el de la conexión de Meta. Comando para reprocesar: `php artisan igr:lead-ads:meta {leadgen_id} --page=…`.
+- **La página perdía `leadgen` al conectar Messenger:** cada suscripción de una página reemplaza la lista de campos en
+  Meta. Ahora todo flujo manda la lista completa (`leadgen`, `feed` y los de Messenger) unida a lo que ya tenía, y si
+  el token no tiene `pages_messaging` suscribe al menos `feed` y `leadgen`. Desconectar la página en Leads de anuncios
+  ya no le quita `leadgen` en Meta. La nota de Messenger en Canales ya lista `leadgen`. Revisar una página:
+  `php artisan igr:lead-ads:meta --page=… --check`.
 - **Número en la app de WhatsApp Business:** la tarjeta decía «elige conectar esa app», pero en la ventana de Meta ese
   número no sale en la lista: se elige «Ingresar un nuevo número», se escribe y se confirma en la app (versión 2.24.17
   o más nueva). En la v5 esa opción viene activada sin configurar nada
