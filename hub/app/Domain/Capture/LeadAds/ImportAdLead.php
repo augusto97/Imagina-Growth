@@ -76,7 +76,7 @@ final class ImportAdLead
             ! $data->test && ! $data->givenEmail() && $phone === null ? __('El formulario no trajo correo ni teléfono: el lead se guardó sin ellos.') : null,
         ]));
         if ($data->test && $first === null) {
-            $first = __('Lead de prueba');
+            $first = (string) __('Lead de prueba');
         }
         $contact = null;
         if ($email !== null || $validPhone !== null) {
