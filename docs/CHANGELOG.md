@@ -1,5 +1,19 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-18 — Versión 0.69.3: por qué un número no sale en la ventana de WhatsApp
+
+Arreglo de textos. Se instala con el botón de actualizar; no trae migraciones.
+
+- **La causa real:** la ventana de Meta muestra solo los números del **«Portafolio comercial»** que se elige arriba.
+  El portafolio **dueño de la app de Meta** sale en gris («Esta cuenta comercial de Meta posee la app»): Meta no deja
+  conectarlo con un clic, porque ese botón es para los clientes. Sus números se conectan a mano en Ajustes → Canales →
+  WhatsApp → «Conectar con los datos de mi cuenta», con el token de un usuario del sistema de ese portafolio.
+- **Texto corregido:** la 0.69.2 decía «termina con otro número de la misma cuenta y al volver ves todos los números».
+  No es así: la lista de «Agregar otro número» trae los números que Meta deja ver de la cuenta conectada. Ahora la
+  tarjeta dice que se elija el portafolio del número y, si sale en gris, que se conecte a mano; el diálogo ya no
+  promete «todos los números».
+- `docs/guia-apps-oauth.md` §6 lo explica, y aclara que «Use a display name with a virtual number» crea un número nuevo.
+
 ## 2026-12-18 — Versión 0.69.2: «Conectar WhatsApp con un clic» funciona con la ventana nueva de Meta
 
 Arreglo. Toda conexión de WhatsApp con un clic terminaba en «Meta no terminó la conexión», aunque en la ventana de

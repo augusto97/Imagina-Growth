@@ -11,8 +11,8 @@ import { WhatsAppOneClick } from './WhatsAppOneClick';
 import { addableCount, canAdd, otherAppNames, phoneLabel, phoneTone, warnsDoubleReply } from './wabaPhones';
 
 /**
- * «Agregar otro número» (0.69.0): la ventana de Meta no muestra todos los números; el diálogo muestra todos los de la
- * cuenta con lo que se puede hacer con cada uno. Desde la 0.69.2 también se abre al volver de la ventana de Meta.
+ * «Agregar otro número» (0.69.0): los números que Imagina Growth ve en la cuenta conectada, con lo que se puede hacer con
+ * cada uno. Desde la 0.69.2 también se abre al volver de la ventana de Meta.
  */
 const t = i18n.t.bind(i18n);
 const workspace = { id: 'ws_1', name: 'Imagina La Web', locale: 'es-CO', role: 'owner', abilities: ['manageWorkspace'], settings: {}, modules: [] } as unknown as Workspace;
@@ -116,7 +116,7 @@ describe('diálogo «Agregar otro número» (0.69.0)', () => {
     });
 });
 
-describe('tarjeta de WhatsApp con un clic (0.69.2)', () => {
+describe('tarjeta de WhatsApp con un clic (0.69.3)', () => {
     it('dice qué hacer si el número no aparece en la ventana de Meta', () => {
         render(
             <QueryClientProvider client={new QueryClient()}>
@@ -126,7 +126,9 @@ describe('tarjeta de WhatsApp con un clic (0.69.2)', () => {
             </QueryClientProvider>,
         );
         expect(screen.getByText(t('connections.whatsapp.hiddenNumbers'))).toBeTruthy();
-        expect(t('connections.whatsapp.hiddenNumbers')).toContain('misma cuenta');
+        // 0.69.3: la ventana muestra un portafolio a la vez y el dueño de la app sale en gris (se conecta a mano).
+        expect(t('connections.whatsapp.hiddenNumbers')).toContain('Portafolio comercial');
+        expect(t('connections.whatsapp.hiddenNumbers')).toContain(t('channels.wa.manual'));
         expect(t('connections.whatsapp.linkedNoNumber')).toContain(t('connections.actions.addNumber'));
     });
 });

@@ -102,7 +102,7 @@
         "whatsapp": {
             "button": "Conectar WhatsApp con un clic",
             "coexistenceHelp": "Se abre una ventana de Meta. Si tu número ya está en la app de WhatsApp Business, elige conectar esa app: la sigues usando en tu celular y los mensajes también llegan aquí.",
-            "hiddenNumbers": "¿Tu número no aparece en la ventana de Meta? Termina con otro número de la misma cuenta: si ese ya funciona con otra app, no se conecta, y al volver ves todos los números de la cuenta para elegir.",
+            "hiddenNumbers": "¿Tu número no aparece en la ventana de Meta? Arriba, en «Portafolio comercial», elige el portafolio de ese número. Si sale en gris porque «posee la app», conéctalo en Ajustes → Canales → WhatsApp → «Conectar con los datos de mi cuenta».",
             "linkedNoNumber": "La cuenta de WhatsApp quedó conectada, pero sin números. Para elegir uno, usa «Agregar otro número» en Conexiones → WhatsApp.",
             "notConfigured": "La conexión con un clic todavía no está disponible en esta instalación. Usa la conexión manual o pide a quien administra la plataforma que la active.",
             "cancelled": "Cerraste la ventana de Meta antes de terminar. Puedes intentarlo de nuevo cuando quieras.",
@@ -631,7 +631,7 @@
         },
         "wabaPhones": {
             "title": "Números de esta cuenta de WhatsApp",
-            "description": "Todos los números de la cuenta {{id}}, también los que la ventana de Meta no muestra.",
+            "description": "Los números de la cuenta {{id}} que Imagina Growth puede ver.",
             "add": "Conectar",
             "addError": "No se pudo conectar el número.",
             "loadError": "Meta no entregó los números de la cuenta. Vuelve a intentarlo en unos minutos.",
@@ -653,7 +653,7 @@
             },
             "otherAppsTitle": "Otra app también recibe los mensajes",
             "otherApps": "Esta cuenta también avisa a: {{apps}}. Si esa app responde, tus clientes recibirán dos respuestas: apágala o quítala de la cuenta en Meta.",
-            "otherAccount": "¿Otra cuenta de WhatsApp? Usa «Conectar WhatsApp con un clic» y elígela en la ventana de Meta: cada cuenta se conecta por separado."
+            "otherAccount": "¿Otro número? Usa «Conectar WhatsApp con un clic» y, en la ventana de Meta, elige su portafolio y el número."
         }
     },
     "shipping": {
