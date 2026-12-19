@@ -1,4 +1,4 @@
-# Revisión de Meta: los dos videos de WhatsApp
+# Revisión de Meta: los videos de WhatsApp
 
 Para pedir **acceso avanzado** a `whatsapp_business_management` y `whatsapp_business_messaging`
 (`docs/guia-apps-oauth.md` §1.3). Sin ese acceso, Meta no deja conectar números de la app de WhatsApp Business
@@ -54,6 +54,17 @@ Muestra que la app recibe y envía mensajes, y que el mensaje llega al celular.
 | 4 | En WhatsApp Web se ve la respuesta llegando. | The customer receives and sees the reply in WhatsApp. |
 | 5 | (Opcional) En el chat, «Plantilla» → elige una aprobada → enviar. Se ve en WhatsApp Web. | Outside the 24-hour window, the business sends an approved template message. |
 
+## Video 3 — `whatsapp_business_manage_events` (0.69.9)
+
+Muestra que una venta de un chat que llegó por un anuncio de clic a WhatsApp se le avisa a Meta. Antes de grabar, en
+Medición → Plataformas → Meta pon un **Código de prueba** (el de Administrador de eventos → «Probar eventos»).
+
+| # | Qué haces | Subtítulo (inglés) |
+|---|---|---|
+| 1 | Medición → Chats y ventas: se ve un chat que llegó de un anuncio y su venta. | A customer started this chat from a Click-to-WhatsApp ad and then bought. |
+| 2 | Medición → Envíos: la fila «Purchase» de ese chat, enviada a Meta. | Imagina Growth sends the purchase to the WhatsApp Business Account dataset (whatsapp_business_manage_events). |
+| 3 | En otra pestaña, Administrador de eventos → «Probar eventos»: aparece el Purchase. | Meta receives the business messaging event, so the business can measure its ads. |
+
 ## Textos para pegar en la revisión (inglés)
 
 **whatsapp_business_management — How will your app use this permission?**
@@ -71,6 +82,14 @@ Muestra que la app recibe y envía mensajes, y que el mensaje llega al celular.
 > through webhooks, and to send the business's replies and approved template messages (order updates, appointment
 > reminders and marketing messages only to customers who opted in). Every message is sent from the business's own
 > number and on its behalf.
+
+**whatsapp_business_manage_events — How will your app use this permission?**
+
+> Businesses run Click-to-WhatsApp ads and close sales in the chat. We use whatsapp_business_manage_events to create
+> or read the dataset of the business's own WhatsApp Business Account and to send Conversions API events
+> (action_source = business_messaging, with the ctwa_clid of the ad) when a chat that started from an ad becomes a
+> lead or a purchase. This lets the business measure and optimize its own ads. We only send events for the
+> business's own chats and numbers.
 
 **Instrucciones para el revisor (Notes for the reviewer)**
 

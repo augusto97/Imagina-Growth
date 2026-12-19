@@ -86,7 +86,10 @@ cada cliente conecta **su propio** número y paga sus mensajes de WhatsApp a Met
 3. Paso 2: **revisión de la app**. Pide **acceso avanzado** a:
    - `whatsapp_business_management` (leer y administrar las cuentas de WhatsApp de los clientes, sus números y
      plantillas);
-   - `whatsapp_business_messaging` (enviar mensajes y registrar números).
+   - `whatsapp_business_messaging` (enviar mensajes y registrar números);
+   - `whatsapp_business_manage_events` (0.69.9: avisarle a Meta las ventas y los leads de los chats que llegan por
+     anuncios de clic a WhatsApp, por el conjunto de datos de la cuenta de WhatsApp del cliente; sin él, Medición →
+     Destinos muestra el error del permiso y no se pierde nada más).
    Para cada permiso: una explicación escrita y **un video por permiso** (no capturas); el guion de cada video y
    los textos en inglés están en `docs/revision-meta-whatsapp.md`. Para el de mensajes, el
    video muestra un mensaje enviado desde Imagina Growth que llega al WhatsApp de un celular; para el de
@@ -125,7 +128,8 @@ En **Facebook Login for Business → Configuraciones** crea dos:
    administradores 7 días y 1 día antes, y en el Inicio con «Reconectar»). **[verificar en el panel]**
 3. Productos: **WhatsApp Cloud API** (y, si se va a usar, Marketing Messages). Elige solo lo necesario: pedir
    activos que no se usan (por ejemplo catálogos) hace que la gente abandone.
-4. Permisos: `whatsapp_business_management` y `whatsapp_business_messaging`.
+4. Permisos: `whatsapp_business_management`, `whatsapp_business_messaging` y `whatsapp_business_manage_events`
+   (0.69.9; los clientes que conectaron antes vuelven a conectar su número para darlo).
 5. Guarda y copia el **ID de la configuración**.
 
 La plataforma usa **Embedded Signup v5** (la recomendada desde el 20 de octubre de 2026; v2 y v3 se retiraron el
@@ -162,6 +166,9 @@ de tecnología; hay reportes de octubre de 2026 de que dejó de pedirse **[verif
 Para `leads_retrieval`, `pages_read_engagement` y `pages_manage_ads` (Meta Lead Ads) el video muestra elegir la
 página en el panel y un lead de prueba de la [herramienta de prueba de anuncios para clientes potenciales](https://developers.facebook.com/tools/lead-ads-testing)
 llegando como lead con su campaña; la llamada exitosa es leer ese lead.
+Pide también la función **Human Agent** (Messenger e Instagram): deja que una persona del equipo responda hasta 7 días
+después del último mensaje del cliente. Desde la 0.69.9 Instagram la usa igual que Messenger; sin ella aprobada, en
+Instagram solo se puede responder dentro de las 24 horas.
 
 **Usuario y contraseña para el revisor (0.44.1).** Meta (y Google, §2) piden en la revisión un usuario para entrar
 a la app y probar lo que muestran los videos. El revisor no puede recibir el código de la verificación en dos pasos,
@@ -203,7 +210,10 @@ abre otros negocios ni la plataforma, nunca vale para quien administra la plataf
    `messaging_referral` en lugar de `message_deliveries`/`message_reads`/`messaging_referrals`). En el objeto
    `page` suscribe además el campo **`leadgen`** (Meta Lead Ads): al elegir la página en el panel, la plataforma la
    suscribe a ese campo (`POST /{página}/subscribed_apps`, conservando los de Messenger), pero los avisos solo llegan si
-   la app también lo tiene suscrito aquí.
+   la app también lo tiene suscrito aquí. Desde la 0.69.9 suscribe además, en `page`, **`standby`** y
+   **`messaging_handovers`**, y en `instagram`, **`comments`**, **`standby`** y **`messaging_handover`** (en singular).
+   Con `standby`, los mensajes que llegan mientras otra app de la página tiene el control del chat (por ejemplo la
+   bandeja de Meta Business Suite) se guardan sin que responda la IA.
 4. La firma de cada aviso se comprueba con la clave secreta de la app (Ajustes → Meta): sin ella el hub responde 403.
 
 ### 1.8 Publicar
