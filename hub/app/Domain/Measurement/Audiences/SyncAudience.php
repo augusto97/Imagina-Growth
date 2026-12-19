@@ -30,6 +30,12 @@ use Illuminate\Support\Facades\Log;
  *
  * Cada lote que la plataforma acepta queda registrado al momento: si un lote
  * falla, lo anterior ya cuenta y la próxima corrida retoma desde ahí.
+ *
+ * 0.69.9: una baja que falla (Meta no deja sacar personas de una audiencia muy
+ * pequeña, 1870047) ya no frena las altas: se dejan de intentar las bajas en esa
+ * vuelta, quien iba a salir sigue guardado y el error queda en la audiencia. Si
+ * la plataforma dice que la audiencia ya no existe (`AudiencePlatform::GONE`),
+ * se olvida lo enviado y se crea otra vez en la misma vuelta (una sola vez).
  */
 final class SyncAudience
 {
@@ -41,7 +47,12 @@ final class SyncAudience
     /** @return array{added: int, removed: int, members: int, skipped_no_consent: int, error: string|null} */
     public function handle(AudienceSync $sync, ?CarbonImmutable $now = null): array
     {
-        $now ??= CarbonImmutable::now();
+        return $this->run($sync, $now ?? CarbonImmutable::now(), true);
+    }
+
+    /** @return array{added: int, removed: int, members: int, skipped_no_consent: int, error: string|null} */
+    private function run(AudienceSync $sync, CarbonImmutable $now, bool $mayRecreate): array
+    {
         $workspace = $this->current->get();
         $sync->forceFill(['last_attempt_at' => $now])->save();
         $destination = AdDestination::query()->find($sync->destination_id);
@@ -83,6 +94,7 @@ final class SyncAudience
         $refreshBefore = $platform instanceof RefreshesMembers && $audienceId !== null ? $now->subDays($platform->refreshDays()) : null;
         $refresh = [];
         $after = '';
+        $removeError = null;
         do {
             $page = AudienceMember::query()->where('audience_sync_id', $sync->id)->where('contact_id', '>', $after)
                 ->orderBy('contact_id')->limit($pageSize)->get(['contact_id', 'identifiers', 'synced_at']);
@@ -106,10 +118,19 @@ final class SyncAudience
             while ($remove !== [] && (count($remove) >= $batchSize || $last)) {
                 $batch = array_slice($remove, 0, $batchSize, true);
                 $remove = array_slice($remove, $batchSize, null, true);
-                // Sin audiencia en la plataforma no hay a quién quitar: solo se olvida lo guardado.
-                $result = $audienceId === null ? DeliveryResult::delivered() : $platform->remove($destination, $audienceId, array_values(array_filter($batch)));
+                // Sin audiencia en la plataforma no hay a quién quitar: solo se olvida lo guardado. Después de una baja
+                // que falló no se intentan más en esta vuelta.
+                $result = $removeError !== null ? $removeError
+                    : ($audienceId === null ? DeliveryResult::delivered() : $platform->remove($destination, $audienceId, array_values(array_filter($batch))));
+                if ($result->errorCode === AudiencePlatform::GONE && $mayRecreate) {
+                    return $this->recreate($sync, $now);
+                }
                 if (! $result->isDelivered()) {
-                    return $this->fail($sync, $result->message, $result, $current - $removed, 0, $removed, $skipped);
+                    // Quien no pudo salir sigue guardado con sus datos de antes: no se vuelve a subir en esta vuelta.
+                    $removeError = $result;
+                    $desired = array_diff_key($desired, $batch);
+
+                    continue;
                 }
                 AudienceMember::query()->where('audience_sync_id', $sync->id)->whereIn('contact_id', array_map('strval', array_keys($batch)))->delete();
                 $removed += count($batch);
@@ -118,6 +139,7 @@ final class SyncAudience
         $members = $current - $removed;
         $added = 0;
         $refreshed = 0;
+        $notice = null;
         $batch = [];
         $keys = array_keys($desired);
         foreach ($keys as $i => $contactId) {
@@ -135,6 +157,12 @@ final class SyncAudience
                 }
             } else {
                 $result = $platform->add($destination, (string) $audienceId, array_values($batch));
+            }
+            if ($result->errorCode === AudiencePlatform::GONE && $mayRecreate) {
+                return $this->recreate($sync, $now);
+            }
+            if ($result->isDelivered() && $result->message !== '') {
+                $notice = $result->message;
             }
             if (! $result->isDelivered() || $audienceId === null) {
                 return $this->fail($sync, $result->message !== '' ? $result->message : __('La plataforma no creó la audiencia.'), $result, $members, $added, $removed, $skipped);
@@ -160,14 +188,39 @@ final class SyncAudience
             $batch = [];
         }
 
+        if ($removeError !== null) {
+            // Las altas sí salieron: la audiencia queda al día salvo las bajas, y el error de las bajas a la vista.
+            $sync->forceFill(['last_synced_at' => $now])->save();
+
+            return $this->fail($sync, $removeError->message, $removeError, $members, $added, $removed, $skipped);
+        }
+
         $sync->forceFill([
             'status' => $sync->status === 'paused' ? 'paused' : 'active',
             'members_count' => $members, 'last_added' => $added, 'last_removed' => $removed, 'skipped_no_consent' => $skipped,
-            'last_synced_at' => $now, 'last_error' => null,
+            // Un aviso de un lote aceptado (personas que la plataforma no pudo leer) queda a la vista sin marcar error.
+            'last_synced_at' => $now, 'last_error' => $notice !== null ? mb_substr($notice, 0, 500) : null,
         ])->save();
         Log::info('igr.audiences.synced', ['audience' => $sync->id, 'added' => $added, 'removed' => $removed, 'refreshed' => $refreshed, 'members' => $members]);
 
         return ['added' => $added, 'removed' => $removed, 'members' => $members, 'skipped_no_consent' => $skipped, 'error' => null];
+    }
+
+    /**
+     * La audiencia ya no existe en la plataforma (la borraron allá): se olvida su ID y lo que se le había enviado, y
+     * se vuelve a sincronizar en esta misma vuelta, que la crea de nuevo con todo el grupo.
+     *
+     * @return array{added: int, removed: int, members: int, skipped_no_consent: int, error: string|null}
+     */
+    private function recreate(AudienceSync $sync, CarbonImmutable $now): array
+    {
+        Log::warning('igr.audiences.recreated', ['audience' => $sync->id]);
+        DB::transaction(function () use ($sync): void {
+            AudienceMember::query()->where('audience_sync_id', $sync->id)->delete();
+            $sync->forceFill(['platform_audience_id' => null, 'members_count' => 0, 'matched_count' => null])->save();
+        });
+
+        return $this->run($sync, $now, false);
     }
 
     /**

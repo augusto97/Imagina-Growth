@@ -82,7 +82,9 @@
             "pause": "Pausar",
             "resume": "Reanudar",
             "delete": "Dejar de sincronizar",
-            "deleteConfirm": "¿Dejar de sincronizar «{{name}}»? La audiencia sigue en la plataforma con sus miembros actuales."
+            "deleteConfirm": "¿Dejar de sincronizar «{{name}}»? La audiencia sigue en la plataforma con sus miembros actuales.",
+            "deleteConfirmMeta": "¿Borrar «{{name}}»? También se borra en Meta y los anuncios que la usan dejan de tenerla.",
+            "deletePlatformFailed": "La audiencia se borró aquí, pero Meta no la borró. Bórrala en el Administrador de anuncios → Públicos."
         }
     }
 }

@@ -5,6 +5,7 @@ use App\Domain\Contacts\Models\Contact;
 use App\Domain\Measurement\Audiences\Jobs\SyncAudienceJob;
 use App\Domain\Measurement\Audiences\Models\AudienceMember;
 use App\Domain\Measurement\Audiences\Models\AudienceSync;
+use App\Domain\Measurement\Conversions\ErrorTranslator;
 use App\Domain\Measurement\Enums\DestinationMode;
 use App\Domain\Measurement\Enums\Platform;
 use App\Domain\Measurement\Models\AdDestination;
@@ -405,4 +406,125 @@ it('TikTok: con menos de 1.000 personas no llama a TikTok, lo dice y vuelve a in
     $this->artisan('igr:audiences:sync', ['--sync' => true])->assertSuccessful();
     Http::assertSentCount(2);
     expect($sync->refresh()->status)->toBe('active')->and($sync->last_error)->toContain('todavía procesa la audiencia');
+});
+
+/** Un error de la Graph API de Meta, para los simuladores de las audiencias. */
+function audiencesMetaError(int $code, ?int $sub = null, int $status = 400)
+{
+    return Http::response(['error' => array_filter(['message' => 'Error de Meta', 'type' => 'OAuthException', 'code' => $code, 'error_subcode' => $sub], fn ($v) => $v !== null)], $status);
+}
+
+it('Meta (0.69.9): sin los términos de audiencias personalizadas aceptados dice dónde aceptarlos en esa cuenta publicitaria', function () {
+    audiencesMember($this, ['email' => 'ana@ejemplo.com']);
+    $sync = audiencesSync($this, audiencesDestination($this, Platform::Meta, audiencesMeta()));
+    Http::fake(['graph.facebook.com/*' => audiencesMetaError(200, 1870090)]);
+
+    $this->artisan('igr:audiences:sync', ['--sync' => true])->assertSuccessful();
+    expect($sync->refresh()->status)->toBe('error')
+        ->and($sync->last_error)->toContain('términos de las audiencias personalizadas')
+        ->and($sync->last_error)->toContain('https://business.facebook.com/ads/manage/customaudiences/tos/?act=1234567')
+        ->and($sync->last_error)->not->toContain('píxel');
+});
+
+it('Meta (0.69.9): si Meta no deja sacar personas porque la audiencia quedaría muy pequeña, las altas siguen', function () {
+    audiencesMember($this, ['email' => 'ana@ejemplo.com']);
+    $leo = audiencesMember($this, ['email' => 'leo@ejemplo.com']);
+    $sync = audiencesSync($this, audiencesDestination($this, Platform::Meta, audiencesMeta()));
+    Http::fake(function (HttpRequest $r) {
+        if (str_ends_with($r->url(), '/customaudiences')) {
+            return Http::response(['id' => '777']);
+        }
+        if (str_ends_with($r->url(), '/777/users') && $r->method() === 'DELETE') {
+            return audiencesMetaError(100, ErrorTranslator::META_AUDIENCE_TOO_SMALL);
+        }
+
+        return Http::response(['num_received' => 1]);
+    });
+    $this->artisan('igr:audiences:sync', ['--sync' => true])->assertSuccessful();
+    expect($sync->refresh()->members_count)->toBe(2);
+
+    // Leo sale del grupo y Eva entra: Meta no deja sacar a Leo, pero Eva sí entra.
+    DB::table('segment_memberships')->where('contact_id', $leo->id)->delete();
+    audiencesMember($this, ['email' => 'eva@ejemplo.com']);
+    $this->artisan('igr:audiences:sync', ['--sync' => true])->assertSuccessful();
+
+    $posts = Http::recorded(fn (HttpRequest $r) => str_ends_with($r->url(), '/users') && $r->method() === 'POST')->values();
+    expect(Http::recorded(fn (HttpRequest $r) => str_ends_with($r->url(), '/users') && $r->method() === 'DELETE'))->toHaveCount(1)
+        ->and($posts)->toHaveCount(2)
+        ->and($posts[1][0]->data()['payload']['data'])->toBe([[hash('sha256', 'eva@ejemplo.com'), '']]);
+    $sync->refresh();
+    expect($sync->members_count)->toBe(3)->and($sync->last_added)->toBe(1)->and($sync->last_removed)->toBe(0)
+        ->and($sync->last_error)->toContain('quedaría muy pequeña')
+        ->and($sync->last_synced_at)->not->toBeNull()
+        ->and(AudienceMember::query()->where('audience_sync_id', $sync->id)->count())->toBe(3);
+});
+
+it('Meta (0.69.9): una audiencia borrada en Meta se crea otra vez con todo el grupo', function () {
+    audiencesMember($this, ['email' => 'ana@ejemplo.com']);
+    $sync = audiencesSync($this, audiencesDestination($this, Platform::Meta, audiencesMeta()));
+    $created = 0;
+    $deletedInMeta = false;
+    Http::fake(function (HttpRequest $r) use (&$created, &$deletedInMeta) {
+        if (str_ends_with($r->url(), '/act_1234567/customaudiences')) {
+            $created++;
+
+            return Http::response(['id' => (string) (899 + $created)]);
+        }
+        if ($deletedInMeta && str_contains($r->url(), '/900')) {
+            return audiencesMetaError(100, 33);
+        }
+        if (str_contains($r->url(), '/act_1234567')) {
+            return Http::response(['id' => 'act_1234567']);
+        }
+
+        return Http::response(['num_received' => 1]);
+    });
+    $this->artisan('igr:audiences:sync', ['--sync' => true])->assertSuccessful();
+    expect($sync->refresh()->platform_audience_id)->toBe('900')->and($sync->members_count)->toBe(1);
+
+    // Alguien la borró en el Administrador de anuncios y llega una persona nueva.
+    $deletedInMeta = true;
+    audiencesMember($this, ['email' => 'eva@ejemplo.com']);
+    $this->artisan('igr:audiences:sync', ['--sync' => true])->assertSuccessful();
+
+    $sync->refresh();
+    $last = Http::recorded(fn (HttpRequest $r) => str_ends_with($r->url(), '/901/users') && $r->method() === 'POST')->values();
+    expect($created)->toBe(2)
+        ->and($sync->platform_audience_id)->toBe('901')->and($sync->status)->toBe('active')->and($sync->last_error)->toBeNull()
+        ->and($sync->members_count)->toBe(2)
+        ->and($last)->toHaveCount(1)
+        ->and($last[0][0]->data()['payload']['data'])->toEqualCanonicalizing([[hash('sha256', 'ana@ejemplo.com'), ''], [hash('sha256', 'eva@ejemplo.com'), '']]);
+});
+
+it('Meta (0.69.9): avisa cuántas personas del lote no pudo leer Meta sin marcar la audiencia con error', function () {
+    audiencesMember($this, ['email' => 'ana@ejemplo.com']);
+    audiencesMember($this, ['email' => 'leo@ejemplo.com']);
+    $sync = audiencesSync($this, audiencesDestination($this, Platform::Meta, audiencesMeta()));
+    Http::fake(['*customaudiences' => Http::response(['id' => '777']), '*/users' => Http::response(['num_received' => 2, 'num_invalid_entries' => 1])]);
+
+    $this->artisan('igr:audiences:sync', ['--sync' => true])->assertSuccessful();
+    expect($sync->refresh()->status)->toBe('active')->and($sync->members_count)->toBe(2)
+        ->and($sync->last_error)->toContain('no pudo leer el correo o el teléfono de 1 de 2 personas');
+});
+
+it('Meta (0.69.9): borrar la audiencia en el hub la borra en Meta y, si Meta no la borra, lo dice', function () {
+    $refuse = false;
+    Http::fake(function (HttpRequest $r) use (&$refuse) {
+        return $refuse ? audiencesMetaError(200, null, 403) : Http::response(['success' => true]);
+    });
+    $sync = audiencesSync($this, audiencesDestination($this, Platform::Meta, audiencesMeta()));
+    ($this->in)(fn () => $sync->forceFill(['platform_audience_id' => '900', 'status' => 'active'])->save());
+
+    $this->actingAs($this->owner)->deleteJson("{$this->api}/{$sync->publicId()}")->assertOk()
+        ->assertJsonPath('deleted', true)->assertJsonPath('platform_deleted', true);
+    Http::assertSent(fn (HttpRequest $r) => $r->method() === 'DELETE' && str_ends_with($r->url(), '/900') && $r->header('Authorization') === ['Bearer EAAB-token']);
+
+    // Meta no la borra (sin permiso): la del hub se borra igual y la respuesta dice qué pasó.
+    $refuse = true;
+    $other = audiencesSync($this, audiencesDestination($this, Platform::Meta, audiencesMeta()));
+    ($this->in)(fn () => $other->forceFill(['platform_audience_id' => '901', 'status' => 'active'])->save());
+    $res = $this->actingAs($this->owner)->deleteJson("{$this->api}/{$other->publicId()}")->assertOk()
+        ->assertJsonPath('deleted', true)->assertJsonPath('platform_deleted', false);
+    expect($res->json('message'))->toContain('cuenta publicitaria')
+        ->and(($this->in)(fn () => AudienceSync::query()->count()))->toBe(0);
 });

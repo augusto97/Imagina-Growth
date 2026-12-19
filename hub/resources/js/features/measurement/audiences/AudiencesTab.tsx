@@ -14,7 +14,7 @@ import { isApiError } from '@/lib/api';
 import { formatNumber, formatRelative } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { PlatformMark } from '../bits';
-import { type Audience, type AudiencePreset, type AudiencePurpose, type AudiencesResponse, useAudiences, useCreateAudience, useDeleteAudience, useSyncAudience, useUpdateAudience } from './api';
+import { type Audience, type AudiencePreset, type AudiencePurpose, type AudiencesResponse, deleteConfirmKey, useAudiences, useCreateAudience, useDeleteAudience, useSyncAudience, useUpdateAudience } from './api';
 
 const PURPOSES: AudiencePurpose[] = ['target', 'exclusion', 'lookalike_seed'];
 
@@ -245,8 +245,15 @@ function AudienceTable({ data }: { data: AudiencesResponse }) {
                                                 size="icon"
                                                 aria-label={t('audiences.table.delete')}
                                                 onClick={() => {
-                                                    if (window.confirm(t('audiences.table.deleteConfirm', { name: a.name }))) {
-                                                        remove.mutate(a.id, { onError });
+                                                    if (window.confirm(t(deleteConfirmKey(a.platform), { name: a.name }))) {
+                                                        remove.mutate(a.id, {
+                                                            onError,
+                                                            onSuccess: (res) => {
+                                                                if (res.platform_deleted === false) {
+                                                                    toast.error(t('audiences.table.deletePlatformFailed'), res.message ?? undefined);
+                                                                }
+                                                            },
+                                                        });
                                                     }
                                                 }}
                                             >

@@ -71,7 +71,22 @@ export function useSyncAudience(ws: string) {
     return useMutation({ mutationFn: (id: string) => api.post<{ queued: boolean }>(`${base(ws)}/${encodeURIComponent(id)}/sync`, {}), onSuccess: () => qc.invalidateQueries({ queryKey: audienceKeys.list(ws) }) });
 }
 
+/** Respuesta de borrar: `platform_deleted` es null donde la audiencia sigue en la plataforma (todas menos Meta). */
+export interface DeleteAudienceResponse {
+    deleted: boolean;
+    platform_deleted: boolean | null;
+    message: string | null;
+}
+
+/** En Meta, borrar en el hub también la borra allá (0.69.9); en las demás, la audiencia sigue en la plataforma. */
+export function deleteConfirmKey(platform: Platform | null): string {
+    return platform === 'meta' ? 'audiences.table.deleteConfirmMeta' : 'audiences.table.deleteConfirm';
+}
+
 export function useDeleteAudience(ws: string) {
     const qc = useQueryClient();
-    return useMutation({ mutationFn: (id: string) => api.delete(`${base(ws)}/${encodeURIComponent(id)}`), onSuccess: () => qc.invalidateQueries({ queryKey: audienceKeys.list(ws) }) });
+    return useMutation({
+        mutationFn: (id: string) => api.delete<DeleteAudienceResponse>(`${base(ws)}/${encodeURIComponent(id)}`),
+        onSuccess: () => qc.invalidateQueries({ queryKey: audienceKeys.list(ws) }),
+    });
 }

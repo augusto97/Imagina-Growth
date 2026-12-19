@@ -16,6 +16,12 @@ use App\Domain\Measurement\Models\AdDestination;
  */
 interface AudiencePlatform
 {
+    /**
+     * `errorCode` de un `add` o un `remove` cuando la audiencia ya no existe en la plataforma (la borraron allá):
+     * `SyncAudience` la vuelve a crear (0.69.9).
+     */
+    public const GONE = 'audience_gone';
+
     public function platform(): Platform;
 
     /** null si el destino tiene lo necesario; si no, qué falta, en un mensaje humano. */

@@ -10,6 +10,7 @@ use App\Domain\Measurement\Audiences\Jobs\SyncAudienceJob;
 use App\Domain\Measurement\Audiences\Models\AudienceMember;
 use App\Domain\Measurement\Audiences\Models\AudienceSync;
 use App\Domain\Measurement\Audiences\Platforms\AudiencePlatforms;
+use App\Domain\Measurement\Audiences\Platforms\DeletesAudiences;
 use App\Domain\Measurement\Models\AdDestination;
 use App\Domain\Segments\Models\Segment;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
@@ -20,6 +21,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -124,18 +126,40 @@ final class AudienceController
         return response()->json(['queued' => true], 202);
     }
 
-    /** DELETE /api/w/{ws}/measurement/audiences/{audience}: deja de sincronizar; la audiencia sigue en la plataforma. */
-    public function destroy(string $audience): JsonResponse
+    /**
+     * DELETE /api/w/{ws}/measurement/audiences/{audience}: deja de sincronizar y, en Meta (0.69.9), borra también la
+     * audiencia allá, para que no siga con las personas que ya no deben estar. Si Meta no la borra, en el hub se borra
+     * igual, queda en el log y en la auditoría con su ID, y la respuesta lo dice (`platform_deleted: false`). En las
+     * demás plataformas la audiencia sigue allá (`platform_deleted: null`).
+     */
+    public function destroy(AudiencePlatforms $platforms, string $audience): JsonResponse
     {
         Gate::authorize('ws.manageMarketing');
         $sync = AudienceSync::findByPublicId($audience) ?? abort(404);
+        $platformDeleted = null;
+        $message = null;
+        $destination = AdDestination::query()->find($sync->destination_id);
+        $platform = $destination !== null ? $platforms->for($destination->platform) : null;
+        if ($destination !== null && $platform instanceof DeletesAudiences && $sync->platform_audience_id !== null) {
+            $result = $platform->delete($destination, (string) $sync->platform_audience_id);
+            $platformDeleted = $result->isDelivered();
+            if (! $platformDeleted) {
+                $message = $result->message;
+                Log::warning('igr.audiences.platform_delete_failed', ['audience' => $sync->id, 'code' => $result->errorCode]);
+            }
+        }
         DB::transaction(function () use ($sync): void {
             AudienceMember::query()->where('audience_sync_id', $sync->id)->delete();
             $sync->delete();
         });
-        $this->audit->handle('measurement.audience_deleted', $sync, ['name' => $sync->name], $this->current->id());
+        $this->audit->handle('measurement.audience_deleted', $sync, array_filter([
+            'name' => $sync->name,
+            'platform_deleted' => $platformDeleted,
+            // Con el ID, quien administra la cuenta puede borrarla a mano si Meta no la borró.
+            'platform_audience_id' => $platformDeleted === false ? $sync->platform_audience_id : null,
+        ], fn ($v) => $v !== null), $this->current->id());
 
-        return response()->json(['deleted' => true]);
+        return response()->json(['deleted' => true, 'platform_deleted' => $platformDeleted, 'message' => $message]);
     }
 
     /** @return array<string, mixed> */
