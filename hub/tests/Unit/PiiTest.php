@@ -52,3 +52,14 @@ it('el mensaje de una excepción para un log va sin correos ni teléfonos y cort
         ->and(mb_strlen($logged))->toBe(300)
         ->and(Pii::error($e, 40))->toBe('SQLSTATE[23000]: insert into contacts va');
 });
+
+it('quita los tokens de un texto: de una URL, después de Bearer y los de Meta sueltos (0.69.9)', function () {
+    $url = 'cURL error 28: Operation timed out for https://graph.facebook.com/v27.0/act_1/insights?after=QVFI&access_token=EAABsecreto123&appsecret_proof=abc&limit=500';
+
+    expect(Pii::scrub($url))->toBe('cURL error 28: Operation timed out for https://graph.facebook.com/v27.0/act_1/insights?after=QVFI&access_token=[oculto]&appsecret_proof=[oculto]&limit=500')
+        ->and(Pii::redactSecrets('Authorization: Bearer EAABwzLixnjYBAKlargo123'))->toBe('Authorization: Bearer [oculto]')
+        ->and(Pii::redactSecrets('Authorization: OAuth abcdefghij123'))->toBe('Authorization: OAuth [oculto]')
+        ->and(Pii::redactSecrets('token suelto EAABwzLixnjYBAOabcdefghijklmnopqrst fin'))->toBe('token suelto [oculto] fin')
+        ->and(Pii::redactSecrets('refresh_token=1//abc&client_secret=GOCSPX-xyz&fb_exchange_token=zz'))->toBe('refresh_token=[oculto]&client_secret=[oculto]&fb_exchange_token=[oculto]')
+        ->and(Pii::redactSecrets('Sin secretos: la campaña 12 de noviembre'))->toBe('Sin secretos: la campaña 12 de noviembre');
+});

@@ -21,11 +21,13 @@ use Illuminate\Http\Client\Response;
  * y al revés. Lo que falló va en `problems` con el mensaje de Meta. Con el token de un usuario del sistema,
  * `/me/accounts` puede volver vacío aunque la persona haya elegido páginas: entonces se usan las páginas que dice
  * `debug_token` (`granular_scopes[].target_ids`, guardadas al conectar en `assets.granted`).
+ *
+ * 0.69.9: los conjuntos de datos se piden para todas las cuentas publicitarias (antes solo las primeras 25), de a 50
+ * cuentas por petición con la Batch API, y un token vencido (190 o 102, que Meta manda con HTTP 400) se reconoce como
+ * vencido y pide volver a conectar.
  */
 final class MetaAssets
 {
-    private const MAX_AD_ACCOUNTS = 25;
-
     private const MAX_GRANTED_PAGES = 25;
 
     /** Cualquiera de los dos deja leer las cuentas publicitarias (`/me/adaccounts`). */
@@ -71,14 +73,7 @@ final class MetaAssets
             foreach ($blocked !== null ? [] : $this->pages('me/adaccounts', ['fields' => 'id,account_id,name,currency', 'limit' => 100], $token) as $row) {
                 $accounts[] = ['id' => (string) ($row['account_id'] ?? preg_replace('/^act_/', '', (string) ($row['id'] ?? ''))), 'name' => (string) ($row['name'] ?? ''), 'currency' => isset($row['currency']) ? (string) $row['currency'] : null];
             }
-            foreach (array_slice($accounts, 0, self::MAX_AD_ACCOUNTS) as $account) {
-                foreach ($this->pages('act_'.$account['id'].'/adspixels', ['fields' => 'id,name', 'limit' => 100], $token, false) as $row) {
-                    $id = (string) ($row['id'] ?? '');
-                    if ($id !== '' && ! isset($datasets[$id])) {
-                        $datasets[$id] = ['id' => $id, 'name' => (string) ($row['name'] ?? $id), 'ad_account_id' => $account['id']];
-                    }
-                }
-            }
+            $datasets = $this->datasets($accounts, $token);
         } catch (ConnectionError $e) {
             if ($e->permanent) {
                 throw $e; // el token ya no sirve: hay que volver a conectar (lo dice la pantalla)
@@ -259,6 +254,46 @@ final class MetaAssets
     }
 
     /**
+     * Los conjuntos de datos (píxeles) de todas las cuentas publicitarias, de a `MetaProvider::BATCH_MAX` cuentas por
+     * petición. Una cuenta que Meta no deja leer se salta, como antes; un token vencido corta todo.
+     *
+     * @param  list<array{id: string, name: string, currency: string|null}>  $accounts
+     * @return array<string, array{id: string, name: string, ad_account_id: string}>
+     */
+    private function datasets(array $accounts, string $token): array
+    {
+        $datasets = [];
+        foreach (array_chunk($accounts, MetaProvider::BATCH_MAX) as $chunk) {
+            $response = $this->meta->batch(array_map(fn (array $account) => [
+                'method' => 'GET',
+                'relative_url' => 'act_'.$account['id'].'/adspixels?'.http_build_query(['fields' => 'id,name', 'limit' => 100]),
+            ], $chunk), $token);
+            if (! $response->successful()) {
+                if (MetaProvider::tokenExpired($response)) {
+                    throw new ConnectionError(__('Meta no entregó la lista: :msg', ['msg' => MetaProvider::errorMessage($response)]), 'expired', true);
+                }
+
+                continue;
+            }
+            foreach ((array) $response->json() as $i => $item) {
+                $account = $chunk[$i] ?? null;
+                if ($account === null || ! is_array($item) || (int) ($item['code'] ?? 0) !== 200 || ! is_string($item['body'] ?? null)) {
+                    continue;
+                }
+                $body = json_decode($item['body'], true);
+                foreach ((array) (is_array($body) ? ($body['data'] ?? []) : []) as $row) {
+                    $id = is_array($row) && is_scalar($row['id'] ?? null) ? (string) $row['id'] : '';
+                    if ($id !== '' && ! isset($datasets[$id])) {
+                        $datasets[$id] = ['id' => $id, 'name' => (string) ($row['name'] ?? $id), 'ad_account_id' => $account['id']];
+                    }
+                }
+            }
+        }
+
+        return $datasets;
+    }
+
+    /**
      * @param  array<string, mixed>  $query
      * @return list<array<string, mixed>>
      */
@@ -268,8 +303,10 @@ final class MetaAssets
         $response = $this->meta->get($path, $query, $token);
         for ($page = 0; $page < 5; $page++) {
             if (! $response->successful()) {
-                if ($strict) {
-                    throw new ConnectionError(__('Meta no entregó la lista: :msg', ['msg' => MetaProvider::errorMessage($response)]), $response->status() === 401 ? 'expired' : 'provider', $response->status() === 401);
+                // Un token vencido no es un problema de esta lista: hay que volver a conectar (190 llega con HTTP 400).
+                $expired = MetaProvider::tokenExpired($response);
+                if ($strict || $expired) {
+                    throw new ConnectionError(__('Meta no entregó la lista: :msg', ['msg' => MetaProvider::errorMessage($response)]), $expired ? 'expired' : 'provider', $expired);
                 }
 
                 return $out;

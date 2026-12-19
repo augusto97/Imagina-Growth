@@ -84,13 +84,29 @@ final class Pii
 
     /**
      * Quita correos y secuencias largas de dígitos (teléfonos, documentos) de un
-     * texto libre, como un mensaje de error, sin destruir el resto.
+     * texto libre, como un mensaje de error, sin destruir el resto. Desde la
+     * 0.69.9 también los tokens (`redactSecrets`).
      */
     public static function scrub(string $text): string
     {
+        $text = self::redactSecrets($text);
         $text = (string) preg_replace_callback('/[^\s@"\'<>]+@[^\s@"\'<>]+\.[A-Za-z]{2,}/', fn ($m) => self::maskEmail($m[0]), $text);
 
         return (string) preg_replace_callback('/\+?\d[\d ()-]{6,}\d/', fn ($m) => self::maskPhone($m[0]), $text);
+    }
+
+    /**
+     * Quita los tokens de un texto (0.69.9): un error de red trae la URL pedida y la paginación de Meta trae el
+     * `access_token` en `paging.next`. Tapa los valores de `access_token`, `client_secret`, `refresh_token`,
+     * `appsecret_proof` y cualquier clave que termine en `token` de una URL, lo que sigue a `Bearer` y los tokens de
+     * Meta sueltos (`EAA…`).
+     */
+    public static function redactSecrets(string $text): string
+    {
+        $text = (string) preg_replace('/\b([A-Za-z_]*token|client_secret|appsecret_proof)=[^&\s"\'<>]+/i', '$1=[oculto]', $text);
+        $text = (string) preg_replace('/\b(Bearer|OAuth)\s+[A-Za-z0-9._~+\/=-]{8,}/', '$1 [oculto]', $text);
+
+        return (string) preg_replace('/\bEAA[A-Za-z0-9]{20,}/', '[oculto]', $text);
     }
 
     /**

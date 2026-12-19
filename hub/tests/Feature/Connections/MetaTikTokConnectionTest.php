@@ -56,7 +56,8 @@ it('Meta: Login for Business, elige el conjunto de datos y la cuenta, y la Conve
     $manual = $this->destination($this->ws, Platform::Meta, ['config' => ['dataset_id' => '123', 'access_token' => 'EAA-pegado-a-mano']]);
     Http::fake([
         'graph.test/v27.0/me/adaccounts*' => Http::response(['data' => [['id' => 'act_998877', 'account_id' => '998877', 'name' => 'Pinturas Ads', 'currency' => 'COP']]]),
-        'graph.test/v27.0/act_998877/adspixels*' => Http::response(['data' => [['id' => '11112222', 'name' => 'Píxel de la tienda']]]),
+        // Los conjuntos de datos van por la Batch API (0.69.9): una respuesta por cuenta, con el cuerpo en texto.
+        'graph.test/v27.0' => Http::response([['code' => 200, 'body' => json_encode(['data' => [['id' => '11112222', 'name' => 'Píxel de la tienda']]])]]),
         'graph.test/v27.0/me/accounts*' => Http::response(['data' => [['id' => '5555555', 'name' => 'Pinturas La 14', 'instagram_business_account' => ['id' => '17840001', 'username' => 'pinturasla14']]]]),
         'graph.test/v27.0/11112222*' => Http::response(['id' => '11112222', 'name' => 'Píxel de la tienda']),
     ]);
@@ -85,6 +86,35 @@ it('Meta: Login for Business, elige el conjunto de datos y la cuenta, y la Conve
     Http::assertSent(fn (Request $r) => $r->method() === 'DELETE' && str_ends_with($r->url(), 'me/permissions'));
     $destination = $destination->fresh();
     expect($destination->oauth_connection_id)->toBeNull()->and($destination->status)->toBe('active')->and($destination->credential('access_token'))->toBe('EAA-pegado-a-mano');
+});
+
+it('Meta (0.69.9): pide los conjuntos de datos de todas las cuentas publicitarias de a 50 y reconoce el token vencido con HTTP 400', function () {
+    $connection = connectMetaLogin($this);
+    $accounts = array_map(fn (int $i) => ['id' => 'act_'.(100000 + $i), 'account_id' => (string) (100000 + $i), 'name' => "Cuenta {$i}", 'currency' => 'COP'], range(1, 60));
+    $this->refake([
+        'graph.test/v27.0/me/adaccounts*' => Http::response(['data' => $accounts]),
+        'graph.test/v27.0/me/accounts*' => Http::response(['data' => []]),
+        'graph.test/v27.0' => function (Request $r) {
+            $batch = (array) json_decode((string) $r['batch'], true);
+
+            return Http::response(array_map(fn (array $q) => ['code' => 200, 'body' => json_encode(['data' => [['id' => '9'.substr(explode('/', $q['relative_url'])[0], 4), 'name' => 'Píxel']]])], $batch));
+        },
+    ]);
+    $assets = $this->actingAs($this->owner)->getJson("{$this->api}/connections/{$connection->publicId()}/assets")->assertOk();
+    // Antes solo se pedían los de las primeras 25 cuentas.
+    expect($assets->json('ad_accounts'))->toHaveCount(60)
+        ->and($assets->json('datasets'))->toHaveCount(60)
+        ->and(collect($assets->json('datasets'))->firstWhere('ad_account_id', '100060'))->toMatchArray(['id' => '9100060'])
+        ->and(Http::recorded(fn (Request $r) => $r->method() === 'POST' && str_ends_with($r->url(), 'graph.test/v27.0')))->toHaveCount(2);
+    // El token va en el cuerpo de la Batch API, nunca en la URL.
+    Http::assertSent(fn (Request $r) => str_ends_with($r->url(), 'graph.test/v27.0') && $r['access_token'] === 'EAAsys-usuario-sistema'
+        && count((array) json_decode((string) $r['batch'], true)) === 50);
+    Http::assertNotSent(fn (Request $r) => str_contains($r->url(), 'access_token'));
+
+    // Un token vencido: Meta responde 190 con HTTP 400 y la pantalla pide volver a conectar (antes salía como un aviso).
+    $this->refake(['graph.test/v27.0/me/adaccounts*' => Http::response(['error' => ['message' => 'Error validating access token: Session has expired', 'code' => 190, 'error_subcode' => 463]], 400)]);
+    $this->actingAs($this->owner)->getJson("{$this->api}/connections/{$connection->publicId()}/assets")
+        ->assertUnprocessable()->assertJsonPath('reason', 'expired');
 });
 
 it('Meta: conecta Messenger e Instagram de una página autorizada con su token de página', function () {

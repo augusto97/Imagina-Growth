@@ -38,7 +38,7 @@ final class ImportAdSpendCommand extends Command
                         $this->line(sprintf('%s · %s: %d filas.', $workspace->name, $destination->platform->label(), $rows));
                     } catch (Throwable $e) {
                         $failed++;
-                        $destination->forceFill(['last_error' => Pii::scrub(mb_substr($e->getMessage(), 0, 500))])->save();
+                        $destination->forceFill(['last_error' => mb_substr(Pii::scrub($e->getMessage()), 0, 500)])->save();
                         $this->error(sprintf('%s · %s: %s', $workspace->name, $destination->platform->label(), Pii::scrub($e->getMessage())));
                     }
                 }

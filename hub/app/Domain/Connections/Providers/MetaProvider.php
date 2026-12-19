@@ -31,6 +31,9 @@ use Illuminate\Support\Facades\Http;
  */
 final class MetaProvider implements OAuthProvider
 {
+    /** Peticiones por llamada a la Batch API (el tope de Meta). */
+    public const BATCH_MAX = 50;
+
     public function __construct(private readonly ConnectionProvider $provider = ConnectionProvider::Meta) {}
 
     public function provider(): ConnectionProvider
@@ -210,6 +213,32 @@ final class MetaProvider implements OAuthProvider
         } catch (ConnectionException) {
             throw new ConnectionError(__('No pudimos comunicarnos con Meta. Vuelve a intentarlo en unos minutos.'), 'provider');
         }
+    }
+
+    /**
+     * Varias lecturas en una petición (Batch API, hasta `BATCH_MAX`, 0.69.9). El token va en el cuerpo (`access_token`,
+     * lo exige la Batch API), nunca en la URL. La respuesta es una lista con `{code, body}` por petición, en orden, o
+     * null en una que no terminó.
+     *
+     * @param  list<array{method: string, relative_url: string}>  $requests
+     */
+    public function batch(array $requests, string $token): Response
+    {
+        try {
+            return Http::acceptJson()->timeout(30)->asForm()->post(rtrim(self::url(''), '/'), [
+                'access_token' => $token,
+                'batch' => (string) json_encode(array_slice($requests, 0, self::BATCH_MAX)),
+                'include_headers' => 'false',
+            ]);
+        } catch (ConnectionException) {
+            throw new ConnectionError(__('No pudimos comunicarnos con Meta. Vuelve a intentarlo en unos minutos.'), 'provider');
+        }
+    }
+
+    /** ¿Meta dice que el token venció o no sirve? 401, o 190 o 102 (que llegan con 400). */
+    public static function tokenExpired(Response $response): bool
+    {
+        return $response->status() === 401 || in_array((int) $response->json('error.code'), [102, 190], true);
     }
 
     public static function errorMessage(Response $response): string

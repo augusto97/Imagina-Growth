@@ -5,6 +5,8 @@ use App\Domain\Measurement\Enums\Platform;
 use App\Domain\Measurement\Models\AdSpendDaily;
 use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Tests\Support\MeasurementFixtures;
 
@@ -37,6 +39,33 @@ it('importa el gasto de Meta con paginación y es idempotente', function () {
         ['meta', '2026-11-16', 'c1', '120000.50', 'COP', 40],
         ['meta', '2026-11-17', 'c1', '80000.00', 'COP', 21],
     ]);
+});
+
+it('Meta (0.69.9): el token va en el encabezado, nunca en la URL de la página siguiente ni en el error', function () {
+    $meta = $this->destination($this->ws, Platform::Meta);
+    // Un stub que lanza no queda en Http::recorded(): las URL se guardan aquí.
+    $urls = new ArrayObject;
+    Http::fake(function (Request $r) use ($urls) {
+        $urls->append(['url' => $r->url(), 'auth' => $r->header('Authorization')]);
+        if (str_contains($r->url(), 'after=Y')) {
+            throw new ConnectionException('cURL error 28: Operation timed out for '.$r->url().'&access_token=EAAB-secreto-meta');
+        }
+
+        return Http::response([
+            'data' => [['date_start' => '2026-11-16', 'campaign_id' => 'c1', 'campaign_name' => 'Noviembre', 'adset_id' => 'as1', 'ad_id' => 'ad1', 'spend' => '1000', 'impressions' => '10', 'clicks' => '1', 'account_currency' => 'COP']],
+            // Meta devuelve la página siguiente con el token en la URL.
+            'paging' => ['next' => 'https://graph.facebook.com/v27.0/act_998877/insights?access_token=EAAB-secreto-meta&appsecret_proof=abc&level=ad&limit=500&after=Y'],
+        ]);
+    });
+
+    $this->artisan('igr:ad-spend:import', ['--days' => 1])->assertFailed();
+
+    expect($urls)->toHaveCount(2)
+        ->and(collect($urls)->pluck('url')->filter(fn ($u) => str_contains($u, 'access_token') || str_contains($u, 'appsecret_proof'))->all())->toBe([])
+        ->and(collect($urls)->pluck('auth')->unique()->values()->all())->toBe([['Bearer EAAB-secreto-meta']])
+        ->and($urls[1]['url'])->toContain('/act_998877/insights?')->toContain('after=Y')->toContain('level=ad');
+    $error = app(CurrentWorkspace::class)->run($this->ws, fn () => $meta->fresh())->last_error;
+    expect($error)->toContain('No se pudo conectar con Meta')->not->toContain('EAAB-secreto-meta');
 });
 
 it('importa el gasto de Google Ads (searchStream) y de TikTok', function () {

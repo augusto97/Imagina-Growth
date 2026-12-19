@@ -7,12 +7,17 @@ namespace App\Domain\Measurement\AdSpend;
 use App\Domain\Measurement\Enums\Platform;
 use App\Domain\Measurement\Models\AdDestination;
 use Carbon\CarbonImmutable;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
 
 /**
  * Meta Marketing API: GET /act_{id}/insights por anuncio y día, con paginación.
  * Usa ads_access_token (o el token de CAPI si tiene ads_read) [verificar permisos].
+ *
+ * 0.69.9: `paging.next` de Meta trae el `access_token` en la URL. Nunca se pide esa URL tal cual: se toma su consulta
+ * sin el token y se pide a la URL de insights con el token en el encabezado, así un error de red (que trae la URL) no
+ * lo deja en `last_error` ni en el log.
  */
 final class MetaSpendImporter implements SpendImporter
 {
@@ -37,11 +42,14 @@ final class MetaSpendImporter implements SpendImporter
         ];
         $token = (string) ($destination->credential('ads_access_token') ?? $destination->credential('access_token'));
         $rows = [];
-        $next = $url;
+        $next = $query;
         $pages = 0;
         while ($next !== null && $pages++ < 200) {
-            // Las páginas siguientes traen su query en la URL: no se pasa otra (Laravel la reemplazaría).
-            $response = Http::timeout(30)->withToken($token)->get($next, $pages === 1 ? $query : null);
+            try {
+                $response = Http::timeout(30)->withToken($token)->get($url, $next);
+            } catch (ConnectionException) {
+                throw new RuntimeException(__('No se pudo conectar con Meta para traer el gasto. Se intentará en la próxima importación.'));
+            }
             if (! $response->successful()) {
                 throw new RuntimeException(__('Meta no entregó el gasto (HTTP :status): :msg', ['status' => $response->status(), 'msg' => (string) $response->json('error.message', '')]));
             }
@@ -59,10 +67,25 @@ final class MetaSpendImporter implements SpendImporter
                     isset($r['ad_name']) ? (string) $r['ad_name'] : null,
                 );
             }
-            $next = $response->json('paging.next');
-            $next = is_string($next) ? $next : null;
+            $next = self::nextQuery($response->json('paging.next'));
         }
 
         return $rows;
+    }
+
+    /**
+     * La consulta de la página siguiente sin el token (que va en el encabezado), o null si no hay más.
+     *
+     * @return array<string, mixed>|null
+     */
+    public static function nextQuery(mixed $next): ?array
+    {
+        if (! is_string($next) || $next === '') {
+            return null;
+        }
+        parse_str((string) parse_url($next, PHP_URL_QUERY), $query);
+        unset($query['access_token'], $query['appsecret_proof']);
+
+        return $query !== [] ? $query : null;
     }
 }
