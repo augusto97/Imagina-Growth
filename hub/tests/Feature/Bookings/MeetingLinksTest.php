@@ -294,7 +294,8 @@ it('Google (0.69.8): un reintento no duplica el evento y la reunión que tarda s
     $id = GoogleCalendar::eventId($a, $laura);
     expect($id)->toMatch('/^[0-9a-v]{5,1024}$/')
         ->and($a->external_calendar_event_id)->toBe($id)->and($a->meeting_url)->toBe(MEETING_MEET_URL);
-    Http::assertSent(fn (Request $r) => $r->method() === 'POST' && $r['id'] === $id && $r['status'] === 'confirmed');
+    Http::assertSent(fn (Request $r) => $r->method() === 'POST' && str_contains($r->url(), '/events')
+        && ($r->data()['id'] ?? null) === $id && ($r->data()['status'] ?? null) === 'confirmed');
     Http::assertSent(fn (Request $r) => $r->method() === 'PATCH' && str_contains($r->url(), '/events/'.$id.'?conferenceDataVersion=1'));
 
     // Google responde que la reunión está «pending»: se lee el evento una vez más y la cita sale con el enlace.

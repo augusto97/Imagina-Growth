@@ -57,13 +57,13 @@ final class GoogleProvider implements OAuthProvider
         return true;
     }
 
-    /** @return list<string> */
     /**
      * Errores del token que son de la app de la plataforma, no de la persona
      * (https://developers.google.com/identity/protocols/oauth2/web-server#exchange-errors).
      */
     private const APP_ERRORS = ['invalid_client', 'unauthorized_client', 'deleted_client'];
 
+    /** @return list<string> */
     public static function scopesFor(string $purpose): array
     {
         $scopes = (array) config('igr-connections.google.scopes');
