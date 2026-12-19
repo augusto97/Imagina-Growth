@@ -19,7 +19,7 @@ use Symfony\Component\HttpFoundation\Response;
  *
  * El tope por formulario (`igr-hooks.per_minute.google_leads`) se cuenta **después** de la clave: antes, quien supiera
  * la URL gastaba el cupo con claves malas y los leads reales recibían 429. Token o clave malos cuentan por red
- * (`WebhookGuard`) (0.67.0, auditoría C2).
+ * (`WebhookGuard`) (0.67.0, auditoría C2). Pasado el tope del formulario se responde 503 (Google reintenta los 5xx).
  */
 final class GoogleLeadFormController
 {
@@ -39,7 +39,9 @@ final class GoogleLeadFormController
             return WebhookGuard::reject($request, 'google_leads', response()->json(['error' => 'invalid_key'], 403));
         }
         if (($limited = WebhookGuard::overAccount($request, 'google_leads', (string) $source->id)) !== null) {
-            return $limited;
+            // Google no vuelve a mandar un lead que recibió un 4xx, y sí uno con 5xx: con el tope del formulario se
+            // responde 503, así el lead real llega después en vez de perderse (0.69.8).
+            return $limited->setStatusCode(503);
         }
         $leadId = is_scalar($payload['lead_id'] ?? null) ? trim((string) $payload['lead_id']) : '';
         if ($leadId === '' || ! is_array($payload['user_column_data'] ?? null)) {

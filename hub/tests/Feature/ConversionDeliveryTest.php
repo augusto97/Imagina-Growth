@@ -104,7 +104,7 @@ it('entiende los errores de TikTok (200 con code distinto de 0) y de Google', fu
         'oauth2.googleapis.com/*' => Http::response(['access_token' => 'ya29.x', 'expires_in' => 3600]),
         'datamanager.googleapis.com/*' => Http::response(['error' => ['code' => 403, 'status' => 'PERMISSION_DENIED', 'message' => 'denied']], 403),
     ]);
-    measurementHandle($this, new DeliverConversion($this->ws->id, $google->id, 'google_data_manager', ['events' => [[]]], [
+    measurementHandle($this, new DeliverConversion($this->ws->id, $google->id, 'google_data_manager', ['events' => [['userData' => ['userIdentifiers' => [['emailAddress' => hash('sha256', 'ana@ejemplo.com')]]]]]], [
         'source_event_id' => 'y', 'source_event' => 'order.paid', 'conversion' => 'purchase', 'contact_id' => null, 'match_keys' => [], 'first_attempt_at' => time(), 'attempt' => 1,
     ]));
     Http::assertSent(fn ($r) => str_contains($r->url(), 'datamanager.googleapis.com') && $r->hasHeader('Authorization', 'Bearer ya29.x'));

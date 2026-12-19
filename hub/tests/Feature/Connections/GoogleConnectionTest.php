@@ -138,11 +138,14 @@ it('elige la cuenta de Ads y el flujo de Analytics, crea el secreto del Measurem
         'googleads.googleapis.com/v26/customers:listAccessibleCustomers' => Http::response(['resourceNames' => ['customers/1234567890', 'customers/5550001111']]),
         'googleads.googleapis.com/v26/customers/1234567890/googleAds:search' => Http::sequence()
             ->push(['results' => [['customer' => ['id' => '1234567890', 'descriptiveName' => 'Pinturas', 'manager' => false, 'currencyCode' => 'COP']]]])
-            ->push(['results' => [['conversionAction' => ['id' => '555', 'name' => 'Compra', 'category' => 'PURCHASE']]]]),
+            ->push(['results' => [['conversionAction' => ['id' => '555', 'name' => 'Compra', 'category' => 'PURCHASE', 'type' => 'WEBPAGE']]]]),
         'googleads.googleapis.com/v26/customers/5550001111/googleAds:search' => Http::sequence()
             ->push(['results' => [['customer' => ['id' => '5550001111', 'descriptiveName' => 'Agencia MCC', 'manager' => true]]]])
             ->push(['results' => [['customerClient' => ['id' => '7778889999', 'descriptiveName' => 'Cliente de la agencia', 'manager' => false]]]]),
-        'analyticsadmin.googleapis.com/v1beta/accountSummaries*' => Http::response(['accountSummaries' => [['displayName' => 'Pinturas', 'propertySummaries' => [['property' => 'properties/321', 'displayName' => 'Tienda']]]]]),
+        // 0.69.8: las propiedades vienen por páginas.
+        'analyticsadmin.googleapis.com/v1beta/accountSummaries*' => fn (Request $r) => str_contains($r->url(), 'pageToken=p2')
+            ? Http::response(['accountSummaries' => [['displayName' => 'Blog', 'propertySummaries' => [['property' => 'properties/654', 'displayName' => 'Blog']]]]])
+            : Http::response(['accountSummaries' => [['displayName' => 'Pinturas', 'propertySummaries' => [['property' => 'properties/321', 'displayName' => 'Tienda']]]], 'nextPageToken' => 'p2']),
         'analyticsadmin.googleapis.com/v1beta/properties/321/dataStreams/9/measurementProtocolSecrets' => Http::response(['name' => 'x', 'displayName' => 'Imagina Growth', 'secretValue' => 'mp-secreto']),
         'analyticsadmin.googleapis.com/v1beta/properties/321/dataStreams/9' => Http::response(['name' => 'properties/321/dataStreams/9', 'type' => 'WEB_DATA_STREAM', 'webStreamData' => ['measurementId' => 'G-TIENDA1']]),
         'analyticsadmin.googleapis.com/v1beta/properties/321/dataStreams*' => Http::response(['dataStreams' => [['name' => 'properties/321/dataStreams/9', 'type' => 'WEB_DATA_STREAM', 'displayName' => 'Sitio', 'webStreamData' => ['measurementId' => 'G-TIENDA1']]]]),
@@ -151,12 +154,15 @@ it('elige la cuenta de Ads y el flujo de Analytics, crea el secreto del Measurem
     $assets = $this->actingAs($this->owner)->getJson("{$this->api}/connections/{$c->publicId()}/assets")->assertOk();
     expect($assets->json('ads_customers'))->toHaveCount(3)
         ->and(collect($assets->json('ads_customers'))->firstWhere('id', '7778889999'))->toMatchArray(['login_customer_id' => '5550001111', 'manager' => false])
-        ->and($assets->json('properties.0'))->toMatchArray(['id' => 'properties/321', 'name' => 'Tienda']);
+        ->and($assets->json('properties.0'))->toMatchArray(['id' => 'properties/321', 'name' => 'Tienda'])
+        ->and($assets->json('properties.1'))->toMatchArray(['id' => 'properties/654', 'name' => 'Blog']);
+    // Los clientes de la MCC en todos sus niveles, solo los activos.
+    Http::assertSent(fn (Request $r) => str_contains($r->url(), '5550001111/googleAds:search') && str_contains((string) $r['query'], 'customer_client.level <= 3') && str_contains((string) $r['query'], "customer_client.status = 'ENABLED'"));
     // Sin developer token: desde el 9 de septiembre de 2026 Google ya no lo pide.
     Http::assertSent(fn (Request $r) => str_contains($r->url(), 'listAccessibleCustomers') && $r->hasHeader('Authorization', 'Bearer ya29.primero') && ! $r->hasHeader('developer-token'));
     Http::assertSent(fn (Request $r) => str_contains($r->url(), '5550001111/googleAds:search') && $r->hasHeader('login-customer-id', '5550001111'));
 
-    expect($this->actingAs($this->owner)->getJson("{$this->api}/connections/{$c->publicId()}/assets?customer=1234567890")->assertOk()->json('conversion_actions.0'))->toMatchArray(['id' => '555', 'name' => 'Compra'])
+    expect($this->actingAs($this->owner)->getJson("{$this->api}/connections/{$c->publicId()}/assets?customer=1234567890")->assertOk()->json('conversion_actions.0'))->toMatchArray(['id' => '555', 'name' => 'Compra', 'type' => 'WEBPAGE'])
         ->and($this->actingAs($this->owner)->getJson("{$this->api}/connections/{$c->publicId()}/assets?property=properties/321")->assertOk()->json('streams.0'))->toMatchArray(['measurement_id' => 'G-TIENDA1']);
 
     $res = $this->actingAs($this->owner)->postJson("{$this->api}/connections/{$c->publicId()}/measurement", [

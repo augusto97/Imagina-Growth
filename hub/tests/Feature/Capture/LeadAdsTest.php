@@ -412,7 +412,8 @@ it('Google: las claves malas no gastan el cupo del formulario; el tope cuenta so
     foreach (['real-1', 'real-2', 'real-3'] as $id) {
         $this->withServerVariables(['REMOTE_ADDR' => '198.51.100.7'])->postJson($path, $lead($id, $key))->assertOk();
     }
-    $this->postJson($path, $lead('real-4', $key))->assertStatus(429);
+    // Pasado el tope del formulario, 503: Google no reintenta un 4xx y el lead real se perdería (0.69.8).
+    $this->postJson($path, $lead('real-4', $key))->assertStatus(503)->assertHeader('Retry-After');
     expect(LeadAdLead::withoutWorkspaceScope()->count())->toBe(3);
 });
 

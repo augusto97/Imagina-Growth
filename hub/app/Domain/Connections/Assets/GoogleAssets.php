@@ -27,6 +27,12 @@ final class GoogleAssets
 {
     private const MAX_CUSTOMERS = 20;
 
+    /** Clientes de una cuenta de administrador (MCC) que se listan, en todos sus niveles. */
+    private const MAX_CLIENTS = 200;
+
+    /** Páginas de propiedades de Analytics (de 200) que se leen. */
+    private const MAX_PAGES = 5;
+
     private const ADS = 'https://www.googleapis.com/auth/adwords';
 
     private const ANALYTICS = 'https://www.googleapis.com/auth/analytics.edit';
@@ -46,12 +52,20 @@ final class GoogleAssets
         $customers = $connection->hasScope(self::ADS) ? $this->customers($token) : [];
         $properties = [];
         if ($connection->hasScope(self::ANALYTICS)) {
-            $response = $this->get($this->admin('accountSummaries'), ['pageSize' => 200], $token);
-            foreach ((array) $response->json('accountSummaries', []) as $account) {
-                foreach ((array) ($account['propertySummaries'] ?? []) as $p) {
-                    if (is_string($p['property'] ?? null)) {
-                        $properties[] = ['id' => $p['property'], 'name' => (string) ($p['displayName'] ?? $p['property']), 'account' => (string) ($account['displayName'] ?? '')];
+            // accountSummaries viene por páginas (0.69.8): con muchas cuentas, las propiedades de las siguientes faltaban.
+            $page = null;
+            for ($i = 0; $i < self::MAX_PAGES; $i++) {
+                $response = $this->get($this->admin('accountSummaries'), array_filter(['pageSize' => 200, 'pageToken' => $page]), $token);
+                foreach ((array) $response->json('accountSummaries', []) as $account) {
+                    foreach ((array) ($account['propertySummaries'] ?? []) as $p) {
+                        if (is_string($p['property'] ?? null)) {
+                            $properties[] = ['id' => $p['property'], 'name' => (string) ($p['displayName'] ?? $p['property']), 'account' => (string) ($account['displayName'] ?? '')];
+                        }
                     }
+                }
+                $page = $response->json('nextPageToken');
+                if (! is_string($page) || $page === '') {
+                    break;
                 }
             }
         }
@@ -67,16 +81,22 @@ final class GoogleAssets
         ];
     }
 
-    /** @return list<array{id: string, name: string, category: string|null}> */
+    /**
+     * Las acciones de conversión con su tipo (0.69.8): Data Manager solo acepta `WEBPAGE` («Sitio web») para lo que pasa
+     * en el sitio y `UPLOAD_CLICKS` («Importar» → clics) para el lead ganado; la pantalla ofrece en cada evento las que sirven.
+     *
+     * @return list<array{id: string, name: string, category: string|null, type: string|null}>
+     */
     public function conversionActions(OAuthConnection $connection, string $customerId, ?string $loginCustomerId): array
     {
         $rows = $this->search($this->tokens->accessToken($connection), $customerId, $loginCustomerId,
-            "SELECT conversion_action.id, conversion_action.name, conversion_action.category FROM conversion_action WHERE conversion_action.status = 'ENABLED'");
+            "SELECT conversion_action.id, conversion_action.name, conversion_action.category, conversion_action.type FROM conversion_action WHERE conversion_action.status = 'ENABLED'");
         $out = [];
         foreach ($rows as $row) {
             $action = (array) ($row['conversionAction'] ?? []);
             if (isset($action['id'])) {
-                $out[] = ['id' => (string) $action['id'], 'name' => (string) ($action['name'] ?? $action['id']), 'category' => isset($action['category']) ? (string) $action['category'] : null];
+                $out[] = ['id' => (string) $action['id'], 'name' => (string) ($action['name'] ?? $action['id']), 'category' => isset($action['category']) ? (string) $action['category'] : null,
+                    'type' => isset($action['type']) ? (string) $action['type'] : null];
             }
         }
 
@@ -175,8 +195,9 @@ final class GoogleAssets
             $manager = (bool) ($customer['manager'] ?? false);
             $out[$id] = ['id' => $id, 'name' => (string) ($customer['descriptiveName'] ?? $id), 'manager' => $manager, 'currency' => $customer['currencyCode'] ?? null, 'login_customer_id' => null];
             if ($manager) {
-                $clients = $this->search($token, $id, $id, 'SELECT customer_client.id, customer_client.descriptive_name, customer_client.manager, customer_client.currency_code FROM customer_client WHERE customer_client.level = 1', false);
-                foreach (array_slice($clients, 0, 50) as $client) {
+                // También los de una MCC dentro de otra (nivel 2 y 3), y solo las cuentas activas (0.69.8). El nivel 0 es la MCC.
+                $clients = $this->search($token, $id, $id, "SELECT customer_client.id, customer_client.descriptive_name, customer_client.manager, customer_client.currency_code FROM customer_client WHERE customer_client.level <= 3 AND customer_client.status = 'ENABLED'", false);
+                foreach (array_slice($clients, 0, self::MAX_CLIENTS) as $client) {
                     $c = (array) ($client['customerClient'] ?? []);
                     $cid = (string) ($c['id'] ?? '');
                     if ($cid !== '' && ! isset($out[$cid]) && ! ($c['manager'] ?? false)) {

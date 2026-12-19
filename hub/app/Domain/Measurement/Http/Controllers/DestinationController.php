@@ -117,7 +117,7 @@ final class DestinationController
                 continue;
             }
             $result = $target->test($model);
-            $results[] = ['target' => $target->key(), 'ok' => $result->isDelivered(), 'message' => $result->isDelivered() ? __('Conexión correcta.') : $result->message];
+            $results[] = ['target' => $target->key(), 'ok' => $result->isDelivered(), 'message' => $result->isDelivered() ? ($result->message !== '' ? $result->message : __('Conexión correcta.')) : $result->message];
         }
         if ($results === []) {
             $results[] = ['target' => null, 'ok' => false, 'message' => __('Faltan credenciales para probar este destino.')];

@@ -23,7 +23,6 @@
             "name": "purchase",
             "params": {
                 "engagement_time_msec": 1,
-                "session_id": "s_1",
                 "page_location": "https://tienda.co/finalizar-compra/order-received/1234/",
                 "page_referrer": "https://l.facebook.com/",
                 "transaction_id": "1234",

@@ -22,6 +22,9 @@ use Illuminate\Support\Facades\Http;
  */
 final class Ga4Target implements ConversionTarget
 {
+    /** Lo más viejo que acepta el Measurement Protocol en `timestamp_micros`. */
+    public const MAX_AGE_HOURS = 72;
+
     public function key(): string
     {
         return 'ga4';
@@ -44,7 +47,8 @@ final class Ga4Target implements ConversionTarget
     {
         $params = array_filter([
             'engagement_time_msec' => 1,
-            'session_id' => $input->sessionId,
+            // GA4 solo acepta un session_id de cifras (el de su cookie); otro se descarta (0.69.8).
+            'session_id' => $input->sessionId !== null && preg_match('/^\d{1,20}$/', $input->sessionId) === 1 ? $input->sessionId : null,
             'page_location' => $input->sourceUrl,
             'page_referrer' => $input->referrer,
             'transaction_id' => $input->event === 'order.paid' ? ($input->orderId ?? $input->eventId) : null,
@@ -64,13 +68,13 @@ final class Ga4Target implements ConversionTarget
         $address = array_filter([
             'sha256_first_name' => H::hash(H::name($input->firstName, Platform::Google)),
             'sha256_last_name' => H::hash(H::name($input->lastName, Platform::Google)),
-            'city' => H::city($input->city),
-            'region' => H::state($input->state),
+            'city' => H::ga4Place($input->city),
+            'region' => H::ga4Place(H::state($input->state)),
             'postal_code' => H::zip($input->zip),
             'country' => H::country($input->country) !== null ? strtoupper((string) H::country($input->country)) : null,
         ], fn ($v) => $v !== null);
         $userData = array_filter([
-            'sha256_email_address' => self::list(H::hash(H::email($input->email))),
+            'sha256_email_address' => self::list(H::hash(H::googleEmail($input->email, false))),
             'sha256_phone_number' => self::list(H::hash(H::phone($input->phone, $input->defaultCountry, Platform::Google))),
             'address' => $address === [] ? null : [$address],
         ], fn ($v) => $v !== null);
@@ -102,6 +106,11 @@ final class Ga4Target implements ConversionTarget
 
     public function send(AdDestination $destination, array $payload): DeliveryResult
     {
+        // GA4 descarta en silencio un evento de hace más de 72 horas (0.69.8): se dice en vez de darlo por enviado.
+        $micros = (int) ($payload['timestamp_micros'] ?? 0);
+        if ($micros > 0 && $micros < (now()->getTimestamp() - self::MAX_AGE_HOURS * 3600 + 60) * 1_000_000) {
+            return new DeliveryResult(DeliveryResult::FAILED, 0, 'google:ga4_too_old', __('GA4 no recibe eventos de hace más de :hours horas; este ya no se puede enviar.', ['hours' => self::MAX_AGE_HOURS]));
+        }
         try {
             $response = Http::timeout(10)->asJson()->post($this->url($destination, false), $payload);
         } catch (ConnectionException $e) {
@@ -122,7 +131,11 @@ final class Ga4Target implements ConversionTarget
         }
         $messages = (array) ($response->json('validationMessages') ?? []);
         if ($response->successful() && $messages === []) {
-            return DeliveryResult::delivered($response->status());
+            // El servidor de validación de GA4 no revisa el secreto de la API (0.69.8): solo el que crea la plataforma
+            // al conectar Google se sabe bueno; uno pegado a mano se confirma en Tiempo real.
+            return $destination->linkedConnection() !== null
+                ? DeliveryResult::delivered($response->status())
+                : new DeliveryResult(DeliveryResult::DELIVERED, $response->status(), '', __('El ID de medición está bien. GA4 no revisa el secreto de la API en la prueba: confirma en GA4 → Informes → Tiempo real que lleguen los eventos.'));
         }
         $first = is_array($messages[0] ?? null) ? $messages[0] : [];
 

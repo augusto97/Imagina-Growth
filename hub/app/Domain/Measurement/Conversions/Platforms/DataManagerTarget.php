@@ -15,6 +15,7 @@ use App\Domain\Measurement\Support\UserDataHasher as H;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use RuntimeException;
 
 /**
@@ -53,7 +54,7 @@ final class DataManagerTarget implements ConversionTarget
     public function build(ConversionInput $input, AdDestination $destination): array
     {
         $identifiers = [];
-        if (($email = H::hash(H::email($input->email))) !== null) {
+        if (($email = H::hash(H::googleEmail($input->email))) !== null) {
             $identifiers[] = ['emailAddress' => $email];
         }
         if (($phone = H::hash(H::phone($input->phone, $input->defaultCountry, Platform::Google))) !== null) {
@@ -65,7 +66,8 @@ final class DataManagerTarget implements ConversionTarget
             'regionCode' => H::country($input->country) !== null ? strtoupper((string) H::country($input->country)) : null,
             'postalCode' => H::zip($input->zip),
         ], fn ($v) => $v !== null);
-        if (isset($address['givenName'], $address['familyName'], $address['regionCode'])) {
+        // Google exige los cuatro datos de la dirección; sin el código postal la rechaza (0.69.8).
+        if (isset($address['givenName'], $address['familyName'], $address['regionCode'], $address['postalCode'])) {
             $identifiers[] = ['address' => $address];
         }
 
@@ -117,16 +119,29 @@ final class DataManagerTarget implements ConversionTarget
 
     public function send(AdDestination $destination, array $payload): DeliveryResult
     {
+        // Google pide al menos un dato para reconocer a la persona (NO_IDENTIFIERS_PROVIDED): sin él ni se llama.
+        if ($this->matchKeys($payload) === []) {
+            return new DeliveryResult(DeliveryResult::FAILED, 0, 'google:NO_IDENTIFIERS_PROVIDED', __('El evento no tenía con qué reconocer a la persona en Google (correo, teléfono o clic del anuncio).'));
+        }
         try {
             $token = $this->tokens->for($destination);
             $response = Http::timeout(15)->withToken($token)->asJson()->post((string) config('igr-measurement.google.data_manager_url'), $payload);
         } catch (ConnectionException $e) {
             return ErrorTranslator::connection('Google', $e->getMessage());
         } catch (RuntimeException $e) {
-            return new DeliveryResult(DeliveryResult::FAILED, 0, 'google:oauth', $e->getMessage());
+            return ErrorTranslator::tokenFailure($e, 'google:oauth');
+        }
+        if ($response->successful()) {
+            // Lo que Google aceptó pero avisa (un campo que ignoró): solo los nombres de los campos, nunca valores.
+            $warnings = array_values(array_filter(array_map(fn ($w) => is_array($w) ? (string) ($w['field'] ?? '') : '', (array) ($response->json('fieldWarnings') ?? []))));
+            if ($warnings !== []) {
+                Log::warning('igr.measurement.google_field_warnings', ['destination' => $destination->id, 'fields' => array_slice($warnings, 0, 10)]);
+            }
+
+            return DeliveryResult::delivered($response->status());
         }
 
-        return $response->successful() ? DeliveryResult::delivered($response->status()) : ErrorTranslator::google($response, 'Data Manager');
+        return ErrorTranslator::google($response, 'Data Manager');
     }
 
     public function test(AdDestination $destination): DeliveryResult
@@ -134,7 +149,8 @@ final class DataManagerTarget implements ConversionTarget
         $payload = $this->build(new ConversionInput(
             workspaceId: $destination->workspace_id, siteId: '', event: 'order.paid', eventId: 'igr-test', occurredAt: time(),
             sourceUrl: null, referrer: null, ip: null, userAgent: null, contactId: null, anonymousId: null, sessionId: null,
-            defaultCountry: 'CO', value: '1.00', currency: 'COP', orderId: 'igr-test-'.time(),
+            // Un correo de ejemplo: sin ningún dato para reconocer a la persona, Google rechaza hasta la prueba.
+            defaultCountry: 'CO', email: 'prueba@imagina.cloud', value: '1.00', currency: 'COP', orderId: 'igr-test-'.time(),
         ), $destination);
         $payload['validateOnly'] = true;
 

@@ -26,13 +26,22 @@ use RuntimeException;
  * [verificar] con una cuenta real: nombres de campos, límites por petición y
  * la aceptación de los términos de Customer Match.
  */
-final class GoogleAudiences implements AudiencePlatform
+final class GoogleAudiences implements AudiencePlatform, RefreshesMembers
 {
+    /** El máximo que acepta Google Ads para una lista de Customer Match. */
+    public const LIFESPAN_DAYS = 540;
+
     public function __construct(private readonly GoogleAccessToken $tokens) {}
 
     public function platform(): Platform
     {
         return Platform::Google;
+    }
+
+    /** Se vuelve a subir mucho antes de los 540 días, para que nadie se caiga de la lista mientras siga en el grupo. */
+    public function refreshDays(): int
+    {
+        return max(1, min(self::LIFESPAN_DAYS - 30, (int) config('igr-audiences.refresh_days.google', 180)));
     }
 
     public function missing(AdDestination $destination): ?string
@@ -53,14 +62,16 @@ final class GoogleAudiences implements AudiencePlatform
                 'operations' => [['create' => [
                     'name' => mb_substr($sync->name, 0, 200),
                     'description' => __('Segmento sincronizado por Imagina Growth'),
-                    'membershipLifeSpan' => 10000,
+                    // 540 días es el máximo de Customer Match (más es RangeError.TOO_HIGH); por eso los miembros se vuelven
+                    // a subir cada tanto (SyncAudience, `igr-audiences.refresh_days`), 0.69.8.
+                    'membershipLifeSpan' => self::LIFESPAN_DAYS,
                     'crmBasedUserList' => ['uploadKeyType' => 'CONTACT_INFO'],
                 ]]],
             ]);
         } catch (ConnectionException $e) {
             return [ErrorTranslator::connection('Google', $e->getMessage()), null];
         } catch (RuntimeException $e) {
-            return [new DeliveryResult(DeliveryResult::FAILED, 0, 'google:auth', $e->getMessage()), null];
+            return [ErrorTranslator::tokenFailure($e, 'google:auth'), null];
         }
         $resource = $response->json('results.0.resourceName');
         if (! $response->successful() || ! is_string($resource)) {
@@ -83,7 +94,7 @@ final class GoogleAudiences implements AudiencePlatform
     public function identifiers(?string $email, ?string $phone, string $defaultCountry): array
     {
         return array_filter([
-            'email' => H::hash(H::email($email)),
+            'email' => H::hash(H::googleEmail($email)),
             'phone' => H::hash(H::phone($phone, $defaultCountry, Platform::Google)),
         ], fn ($v) => $v !== null);
     }
@@ -101,10 +112,12 @@ final class GoogleAudiences implements AudiencePlatform
             return DeliveryResult::delivered();
         }
         $body = array_filter([
-            'destinations' => [[
+            // Con una cuenta de administrador (MCC), la que da el acceso va en loginAccount, como en las conversiones.
+            'destinations' => [array_filter([
                 'operatingAccount' => ['accountType' => 'GOOGLE_ADS', 'accountId' => $this->customer($destination)],
+                'loginAccount' => $this->loginCustomer($destination) !== '' ? ['accountType' => 'GOOGLE_ADS', 'accountId' => $this->loginCustomer($destination)] : null,
                 'productDestinationId' => $audienceId,
-            ]],
+            ])],
             'audienceMembers' => array_map(fn (array $m) => ['userData' => ['userIdentifiers' => array_values(array_filter([
                 isset($m['email']) ? ['emailAddress' => $m['email']] : null,
                 isset($m['phone']) ? ['phoneNumber' => $m['phone']] : null,
@@ -119,7 +132,7 @@ final class GoogleAudiences implements AudiencePlatform
         } catch (ConnectionException $e) {
             return ErrorTranslator::connection('Google', $e->getMessage());
         } catch (RuntimeException $e) {
-            return new DeliveryResult(DeliveryResult::FAILED, 0, 'google:auth', $e->getMessage());
+            return ErrorTranslator::tokenFailure($e, 'google:auth');
         }
 
         return $response->successful() ? DeliveryResult::delivered($response->status()) : ErrorTranslator::google($response, 'Data Manager');
@@ -128,6 +141,11 @@ final class GoogleAudiences implements AudiencePlatform
     private function customer(AdDestination $destination): string
     {
         return (string) preg_replace('/\D/', '', (string) $destination->credential('ads_customer_id'));
+    }
+
+    private function loginCustomer(AdDestination $destination): string
+    {
+        return (string) preg_replace('/\D/', '', (string) $destination->credential('ads_login_customer_id'));
     }
 
     /** @return array<string, string> */

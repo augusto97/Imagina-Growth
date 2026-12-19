@@ -33,6 +33,29 @@ final class UserDataHasher
         return filter_var($email, FILTER_VALIDATE_EMAIL) ? $email : null;
     }
 
+    /**
+     * El correo como lo pide Google (0.69.8): en gmail.com y googlemail.com sin los puntos antes de la arroba y, en
+     * Data Manager (conversiones y Customer Match), sin lo que va desde un «+». GA4 solo quita los puntos.
+     * https://developers.google.com/data-manager/api/devguides/concepts/formatting
+     */
+    public static function googleEmail(?string $email, bool $dropPlus = true): ?string
+    {
+        $email = self::email($email);
+        if ($email === null) {
+            return null;
+        }
+        [$local, $domain] = explode('@', $email, 2);
+        if (! in_array($domain, ['gmail.com', 'googlemail.com'], true)) {
+            return $email;
+        }
+        if ($dropPlus && str_contains($local, '+')) {
+            $local = substr($local, 0, (int) strpos($local, '+'));
+        }
+        $local = str_replace('.', '', $local);
+
+        return $local === '' ? null : $local.'@'.$domain;
+    }
+
     public static function phone(?string $phone, string $defaultCountry, Platform $platform): ?string
     {
         $e164 = Phone::toE164($phone, $defaultCountry);
@@ -64,6 +87,17 @@ final class UserDataHasher
         }
 
         return (string) preg_replace('/[^a-z0-9]/', '', self::stripAccents(mb_strtolower($city))) ?: null;
+    }
+
+    /** Ciudad o departamento para GA4 (0.69.8): sin cifras ni signos, en minúsculas y con los espacios de adentro. */
+    public static function ga4Place(?string $place): ?string
+    {
+        if ($place === null || trim($place) === '') {
+            return null;
+        }
+        $place = (string) preg_replace('/[^\p{L}\s]+/u', '', mb_strtolower($place));
+
+        return trim((string) preg_replace('/\s+/u', ' ', $place)) ?: null;
     }
 
     /** Departamento o estado: la parte del código ISO 3166-2 después del guion, en minúsculas («CO-CAL» → «cal»). */

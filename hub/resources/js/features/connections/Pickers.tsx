@@ -24,6 +24,7 @@ import {
     useUseForMeasurement,
     useUseForSocial,
 } from './api';
+import { actionsFor, type GoogleAction } from './googleActions';
 import { metaHints } from './metaPicker';
 import { SelectField } from './bits';
 
@@ -86,7 +87,7 @@ function GooglePicker({ connection, onDone }: { connection: Connection; onDone: 
     const [property, setProperty] = useState('');
     const [stream, setStream] = useState('');
     const chosen = assets.data?.ads_customers.find((c) => c.id === customer);
-    const conversions = useConnectionAssets<{ conversion_actions: (Option & { category: string | null })[] }>(
+    const conversions = useConnectionAssets<{ conversion_actions: GoogleAction[] }>(
         workspace.id,
         connection.id,
         chosen ? { customer: chosen.id, ...(chosen.login_customer_id ? { login: chosen.login_customer_id } : {}) } : {},
@@ -104,7 +105,7 @@ function GooglePicker({ connection, onDone }: { connection: Connection; onDone: 
     if (assets.isPending) return <Loading />;
     if (assets.isError) return <ErrorState error={assets.error} onRetry={() => void assets.refetch()} />;
     const data = assets.data;
-    const actionOptions = opt(conversions.data?.conversion_actions ?? []);
+    const allActions = conversions.data?.conversion_actions ?? [];
 
     return (
         <form
@@ -138,19 +139,23 @@ function GooglePicker({ connection, onDone }: { connection: Connection; onDone: 
                 />
                 {chosen ? (
                     <div className="igr:grid igr:gap-3 igr:sm:grid-cols-2">
-                        {(['purchase', 'lead', 'lead_won', 'contact'] as const).map((k) => (
-                            <SelectField
-                                key={k}
-                                id={`g-action-${k}`}
-                                label={t(`connections.pick.google.action.${k}`)}
-                                value={actions[k]}
-                                onChange={(v) => setActions({ ...actions, [k]: v })}
-                                placeholder={conversions.isPending ? t('common.loading') : t('connections.pick.none')}
-                                options={actionOptions}
-                                disabled={conversions.isPending}
-                                help={k === 'contact' ? t('connections.pick.google.contactHelp') : undefined}
-                            />
-                        ))}
+                        {(['purchase', 'lead', 'lead_won', 'contact'] as const).map((k) => {
+                            const fit = actionsFor(k, allActions);
+                            const missing = fit.missing ? t(k === 'lead_won' ? 'connections.pick.google.noImportAction' : 'connections.pick.google.noWebAction') : null;
+                            return (
+                                <SelectField
+                                    key={k}
+                                    id={`g-action-${k}`}
+                                    label={t(`connections.pick.google.action.${k}`)}
+                                    value={actions[k]}
+                                    onChange={(v) => setActions({ ...actions, [k]: v })}
+                                    placeholder={conversions.isPending ? t('common.loading') : t('connections.pick.none')}
+                                    options={opt(fit.options)}
+                                    disabled={conversions.isPending}
+                                    help={missing ?? (k === 'contact' ? t('connections.pick.google.contactHelp') : undefined)}
+                                />
+                            );
+                        })}
                     </div>
                 ) : null}
             </section>

@@ -10,6 +10,7 @@ use App\Domain\Measurement\Audiences\Models\AudienceSync;
 use App\Domain\Measurement\Audiences\Platforms\AudiencePlatform;
 use App\Domain\Measurement\Audiences\Platforms\AudiencePlatforms;
 use App\Domain\Measurement\Audiences\Platforms\CreatesWithMembers;
+use App\Domain\Measurement\Audiences\Platforms\RefreshesMembers;
 use App\Domain\Measurement\Conversions\DeliveryResult;
 use App\Domain\Measurement\Models\AdDestination;
 use App\Domain\Workspaces\Models\Workspace;
@@ -78,17 +79,24 @@ final class SyncAudience
         $pageSize = max(1, (int) config('igr-audiences.compare_page', self::PAGE));
         $removed = 0;
         $remove = [];
+        // Quien sigue igual pero se subió hace mucho vuelve a subirse (Google, RefreshesMembers): queda en $desired.
+        $refreshBefore = $platform instanceof RefreshesMembers && $audienceId !== null ? $now->subDays($platform->refreshDays()) : null;
+        $refresh = [];
         $after = '';
         do {
             $page = AudienceMember::query()->where('audience_sync_id', $sync->id)->where('contact_id', '>', $after)
-                ->orderBy('contact_id')->limit($pageSize)->get(['contact_id', 'identifiers']);
+                ->orderBy('contact_id')->limit($pageSize)->get(['contact_id', 'identifiers', 'synced_at']);
             foreach ($page as $member) {
                 /** @var AudienceMember $member */
                 $contactId = $member->contact_id;
                 $after = $contactId;
                 $identifiers = (array) $member->identifiers;
                 if (isset($desired[$contactId]) && $desired[$contactId] == $identifiers) {
-                    unset($desired[$contactId]);
+                    if ($refreshBefore !== null && $member->synced_at->lt($refreshBefore)) {
+                        $refresh[$contactId] = true;
+                    } else {
+                        unset($desired[$contactId]);
+                    }
 
                     continue;
                 }
@@ -109,6 +117,7 @@ final class SyncAudience
         } while (! $last);
         $members = $current - $removed;
         $added = 0;
+        $refreshed = 0;
         $batch = [];
         $keys = array_keys($desired);
         foreach ($keys as $i => $contactId) {
@@ -130,8 +139,10 @@ final class SyncAudience
             if (! $result->isDelivered() || $audienceId === null) {
                 return $this->fail($sync, $result->message !== '' ? $result->message : __('La plataforma no creó la audiencia.'), $result, $members, $added, $removed, $skipped);
             }
-            DB::transaction(function () use ($sync, $batch, $now): void {
-                foreach (array_chunk($batch, 500, true) as $rows) {
+            $again = array_map('strval', array_keys(array_intersect_key($batch, $refresh)));
+            $new = array_diff_key($batch, $refresh);
+            DB::transaction(function () use ($sync, $new, $again, $now): void {
+                foreach (array_chunk($new, 500, true) as $rows) {
                     $insert = [];
                     foreach ($rows as $id => $identifiers) {
                         // Igual que el cast encrypted:array de AudienceMember, en una sola inserción por lote.
@@ -139,9 +150,13 @@ final class SyncAudience
                     }
                     AudienceMember::query()->insert($insert);
                 }
+                foreach (array_chunk($again, 500) as $ids) {
+                    AudienceMember::query()->where('audience_sync_id', $sync->id)->whereIn('contact_id', $ids)->update(['synced_at' => $now]);
+                }
             });
-            $added += count($batch);
-            $members += count($batch);
+            $added += count($new);
+            $members += count($new);
+            $refreshed += count($again);
             $batch = [];
         }
 
@@ -150,7 +165,7 @@ final class SyncAudience
             'members_count' => $members, 'last_added' => $added, 'last_removed' => $removed, 'skipped_no_consent' => $skipped,
             'last_synced_at' => $now, 'last_error' => null,
         ])->save();
-        Log::info('igr.audiences.synced', ['audience' => $sync->id, 'added' => $added, 'removed' => $removed, 'members' => $members]);
+        Log::info('igr.audiences.synced', ['audience' => $sync->id, 'added' => $added, 'removed' => $removed, 'refreshed' => $refreshed, 'members' => $members]);
 
         return ['added' => $added, 'removed' => $removed, 'members' => $members, 'skipped_no_consent' => $skipped, 'error' => null];
     }

@@ -141,6 +141,8 @@
                 "stream": "Sitio web",
                 "streamHelp": "Creamos la clave del Measurement Protocol por ti.",
                 "contactHelp": "Para los toques a WhatsApp, llamar o escribir un correo en tu web (si prendes «Clics que valen»).",
+                "noWebAction": "No hay acciones de tipo «Sitio web». Crea una en Google Ads → Objetivos → Conversiones → «+ Nueva acción de conversión» → «Sitio web».",
+                "noImportAction": "No hay acciones de tipo «Importar clics». Crea una en Google Ads → Objetivos → Conversiones → «+ Nueva acción de conversión» → «Importar» → «Clics».",
                 "ackTitle": "Google pide una confirmación",
                 "ackWhy": "Antes de crear la clave, Google Analytics pide confirmar una vez el aviso de recolección de datos de esta propiedad. Marca la casilla y guarda otra vez.",
                 "ackText": "Confirmo que tengo los avisos de privacidad y el permiso de mis clientes para recolectar y tratar sus datos, y unirlos a las visitas que Google Analytics registra en mi sitio (aviso de Google, en inglés: «User Data Collection Acknowledgement»)."

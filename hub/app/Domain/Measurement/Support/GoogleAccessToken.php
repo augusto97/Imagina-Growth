@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Measurement\Support;
 
+use App\Domain\Connections\Support\ConnectionError;
 use App\Domain\Connections\Support\ConnectionTokens;
 use App\Domain\Measurement\Models\AdDestination;
 use App\Support\Tenancy\RedisKey;
@@ -47,7 +48,13 @@ final class GoogleAccessToken
         ]);
         $token = $response->json('access_token');
         if (! $response->successful() || ! is_string($token)) {
-            throw new RuntimeException(__('Google no renovó el acceso (:status). Vuelve a autorizar la cuenta.', ['status' => $response->status()]));
+            // 0.69.8: una caída de Google (5xx) o el límite (429) se reintenta; solo lo demás pide volver a autorizar.
+            if ($response->serverError() || $response->status() === 429) {
+                throw new ConnectionError(__('Google no respondió al renovar el acceso (:status). Se reintenta solo.', ['status' => $response->status()]), 'provider');
+            }
+            $error = ConnectionError::code($response->json('error'));
+
+            throw new ConnectionError(__('Google no renovó el acceso (:error). Vuelve a autorizar la cuenta en el destino.', ['error' => $error ?? $response->status()]), 'expired', true, $error);
         }
         Cache::put($key, $token, max(60, (int) $response->json('expires_in', 3600) - 120));
 

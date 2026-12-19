@@ -44,9 +44,14 @@ it('importa el gasto de Google Ads (searchStream) y de TikTok', function () {
     $this->destination($this->ws, Platform::TikTok);
     Http::fake([
         'oauth2.googleapis.com/*' => Http::response(['access_token' => 'ya29.x', 'expires_in' => 3600]),
-        'googleads.googleapis.com/*' => Http::response([['results' => [
-            ['campaign' => ['id' => '11', 'name' => 'Búsqueda'], 'adGroup' => ['id' => '22'], 'segments' => ['date' => '2026-11-17'], 'metrics' => ['costMicros' => '35500000', 'impressions' => '900', 'clicks' => '30'], 'customer' => ['currencyCode' => 'COP']],
-        ]]]),
+        // Performance Max (0.69.8) no tiene grupos de anuncios: se pide aparte, por campaña.
+        'googleads.googleapis.com/*' => fn ($r) => str_contains((string) $r['query'], 'FROM campaign')
+            ? Http::response([['results' => [
+                ['campaign' => ['id' => '33', 'name' => 'Performance Max'], 'segments' => ['date' => '2026-11-17'], 'metrics' => ['costMicros' => '12000000', 'impressions' => '400', 'clicks' => '5'], 'customer' => ['currencyCode' => 'COP']],
+            ]]])
+            : Http::response([['results' => [
+                ['campaign' => ['id' => '11', 'name' => 'Búsqueda'], 'adGroup' => ['id' => '22'], 'segments' => ['date' => '2026-11-17'], 'metrics' => ['costMicros' => '35500000', 'impressions' => '900', 'clicks' => '30'], 'customer' => ['currencyCode' => 'COP']],
+            ]]]),
         'business-api.tiktok.com/*' => Http::response(['code' => 0, 'data' => ['list' => [
             ['dimensions' => ['ad_id' => 'a9', 'stat_time_day' => '2026-11-17 00:00:00'], 'metrics' => ['spend' => '15.30', 'impressions' => '500', 'clicks' => '9', 'campaign_id' => 't1', 'campaign_name' => 'TikTok nov', 'adgroup_id' => 'g1', 'currency' => 'USD']],
         ], 'page_info' => ['total_page' => 1]]]),
@@ -54,8 +59,10 @@ it('importa el gasto de Google Ads (searchStream) y de TikTok', function () {
     $this->artisan('igr:ad-spend:import', ['--days' => 1])->assertSuccessful();
 
     Http::assertSent(fn ($r) => str_contains($r->url(), 'googleads.googleapis.com') && $r->hasHeader('developer-token', 'devtoken') && str_contains($r['query'], 'metrics.cost_micros'));
-    expect(measurementSpendRows($this))->toBe([
+    Http::assertSent(fn ($r) => str_contains($r->url(), 'googleads.googleapis.com') && str_contains($r['query'], "campaign.advertising_channel_type = 'PERFORMANCE_MAX'"));
+    expect(measurementSpendRows($this))->toEqualCanonicalizing([
         ['google', '2026-11-17', '11', '35.50', 'COP', 30],
+        ['google', '2026-11-17', '33', '12.00', 'COP', 5],
         ['tiktok', '2026-11-17', 't1', '15.30', 'USD', 9],
     ]);
 });

@@ -175,11 +175,83 @@ it('crea la lista de Customer Match y sube los miembros por la Data Manager API'
     expect($sync->refresh()->platform_audience_id)->toBe('555')->and($sync->members_count)->toBe(1);
     $create = Http::recorded(fn (HttpRequest $r) => str_contains($r->url(), 'userLists:mutate'))->values()[0][0];
     expect($create->header('login-customer-id'))->toBe(['9990001111'])
-        ->and($create->data()['operations'][0]['create']['crmBasedUserList'])->toBe(['uploadKeyType' => 'CONTACT_INFO']);
+        ->and($create->data()['operations'][0]['create']['crmBasedUserList'])->toBe(['uploadKeyType' => 'CONTACT_INFO'])
+        // 540 días es el máximo de Customer Match; más es RangeError.TOO_HIGH y la lista no se crea (0.69.8).
+        ->and($create->data()['operations'][0]['create']['membershipLifeSpan'])->toBe(540);
     $ingest = Http::recorded(fn (HttpRequest $r) => str_contains($r->url(), 'audienceMembers:ingest'))->values()[0][0]->data();
-    expect($ingest['destinations'][0])->toBe(['operatingAccount' => ['accountType' => 'GOOGLE_ADS', 'accountId' => '1234567890'], 'productDestinationId' => '555'])
+    // Con una cuenta de administrador (MCC), la que da el acceso va en loginAccount (0.69.8).
+    expect($ingest['destinations'][0])->toBe([
+        'operatingAccount' => ['accountType' => 'GOOGLE_ADS', 'accountId' => '1234567890'],
+        'loginAccount' => ['accountType' => 'GOOGLE_ADS', 'accountId' => '9990001111'],
+        'productDestinationId' => '555',
+    ])
         ->and($ingest['audienceMembers'][0]['userData']['userIdentifiers'])->toBe([['emailAddress' => hash('sha256', 'ana@ejemplo.com')], ['phoneNumber' => hash('sha256', '+573001234567')]])
         ->and($ingest['encoding'])->toBe('HEX')->and($ingest['consent'])->toBe(['adUserData' => 'CONSENT_GRANTED', 'adPersonalization' => 'CONSENT_GRANTED']);
+});
+
+it('Google (0.69.8): vuelve a subir a quien lleva 180 días en la lista, un Gmail va sin puntos ni «+» y los términos de Customer Match se dicen en palabras', function () {
+    audiencesMember($this, ['email' => 'Ana.Maria+tienda@Gmail.com']);
+    $sync = audiencesSync($this, audiencesDestination($this, Platform::Google, [
+        'ads_customer_id' => '123-456-7890', 'oauth_client_id' => 'cid', 'oauth_client_secret' => 'sec', 'oauth_refresh_token' => 'ref',
+    ]));
+    ($this->in)(fn () => $sync->forceFill(['platform_audience_id' => '555'])->save());
+    $terms = false;
+    Http::fake([
+        'oauth2.googleapis.com/token' => Http::response(['access_token' => 'ya29', 'expires_in' => 3600]),
+        'datamanager.googleapis.com/v1/audienceMembers:ingest' => function () use (&$terms) {
+            return $terms
+                ? Http::response(['error' => ['code' => 400, 'status' => 'INVALID_ARGUMENT', 'message' => 'There was a problem with the request.', 'details' => [
+                    ['@type' => 'type.googleapis.com/google.rpc.ErrorInfo', 'reason' => 'INVALID_ARGUMENT', 'domain' => 'datamanager.googleapis.com'],
+                    ['@type' => 'type.googleapis.com/google.rpc.BadRequest', 'fieldViolations' => [['field' => 'terms_of_service', 'description' => 'Terms not accepted.', 'reason' => 'TERMS_AND_CONDITIONS_NOT_SIGNED']]],
+                ]]], 400)
+                : Http::response(['requestId' => 'r1']);
+        },
+    ]);
+    $ingests = fn () => Http::recorded(fn (HttpRequest $r) => str_contains($r->url(), 'audienceMembers:ingest'))->values();
+
+    $this->artisan('igr:audiences:sync', ['--sync' => true])->assertSuccessful();
+    expect($ingests())->toHaveCount(1)
+        ->and($ingests()[0][0]->data()['audienceMembers'][0]['userData']['userIdentifiers'])->toBe([['emailAddress' => hash('sha256', 'anamaria@gmail.com')]]);
+
+    // A los 100 días sigue en la lista: no se vuelve a subir.
+    $this->travel(100)->days();
+    $this->artisan('igr:audiences:sync', ['--sync' => true])->assertSuccessful();
+    expect($ingests())->toHaveCount(1);
+
+    // A los 181 días se vuelve a subir, sin contarla dos veces, y su fecha queda al día.
+    $this->travel(81)->days();
+    $this->artisan('igr:audiences:sync', ['--sync' => true])->assertSuccessful();
+    $member = ($this->in)(fn () => AudienceMember::query()->where('audience_sync_id', $sync->id)->sole());
+    expect($ingests())->toHaveCount(2)
+        ->and($sync->refresh()->members_count)->toBe(1)->and($sync->last_added)->toBe(0)
+        ->and($member->synced_at->isToday())->toBeTrue();
+
+    // Sin los términos de Customer Match aceptados, la audiencia dice qué hacer.
+    $this->travel(181)->days();
+    $terms = true;
+    $this->artisan('igr:audiences:sync', ['--sync' => true])->assertSuccessful();
+    expect($sync->refresh()->status)->toBe('error')->and($sync->last_error)->toContain('Customer Match')->and($sync->last_error)->toContain('Google Ads');
+});
+
+it('Google (0.69.8): si Google no responde al renovar el acceso, la audiencia no queda rota y se reintenta', function () {
+    audiencesMember($this, ['email' => 'ana@ejemplo.com']);
+    $sync = audiencesSync($this, audiencesDestination($this, Platform::Google, [
+        'ads_customer_id' => '123-456-7890', 'oauth_client_id' => 'cid', 'oauth_client_secret' => 'sec', 'oauth_refresh_token' => 'ref',
+    ]));
+    ($this->in)(fn () => $sync->forceFill(['platform_audience_id' => '555', 'status' => 'active'])->save());
+    Http::fake([
+        'oauth2.googleapis.com/token' => Http::sequence()
+            ->push(['error' => 'backend_error'], 503)
+            ->push(['error' => 'invalid_grant', 'error_description' => 'Token has been expired or revoked.'], 400),
+    ]);
+
+    $this->artisan('igr:audiences:sync', ['--sync' => true])->assertSuccessful();
+    expect($sync->refresh()->status)->toBe('active')->and($sync->last_error)->toContain('Se reintenta solo');
+
+    // Un acceso revocado sí pide volver a autorizar.
+    $this->artisan('igr:audiences:sync', ['--sync' => true])->assertSuccessful();
+    expect($sync->refresh()->status)->toBe('error')->and($sync->last_error)->toContain('invalid_grant')->and($sync->last_error)->toContain('Vuelve a autorizar');
+    Http::assertNotSent(fn (HttpRequest $r) => str_contains($r->url(), 'datamanager.googleapis.com'));
 });
 
 it('explica en español los errores de la plataforma y lo que falta en el destino', function () {
