@@ -10,7 +10,7 @@ import { WorkspaceContext } from '@/hooks/useWorkspace';
 import { api } from '@/lib/api';
 import i18n from '@/lib/i18n';
 import { PrivacyPolicyGuide } from './PrivacyPolicyGuide';
-import { contactProblem, defaultPurposes, policyChannels, policyLaw, policyProcessors, policySections, policyText, policyTitle, type PolicyInput } from './privacyPolicy';
+import { contactProblem, defaultPurposes, hostingLine, policyChannels, policyLaw, policyProcessors, policySections, policyText, policyTitle, type PolicyInput } from './privacyPolicy';
 
 /*
  * La política de privacidad guiada (0.34.0, revisión de módulos M13): un texto base con lo que hace la plataforma, por
@@ -28,6 +28,7 @@ const input = (over: Partial<PolicyInput> = {}): PolicyInput => ({
     purposes: { whatsapp: true, email: true, sms: false, analytics: true, ads: false, ai: true },
     date: '2026-12-11',
     locale: 'es-CO',
+    hosting: { provider: 'netcup', country: 'Alemania' },
     ...over,
 });
 
@@ -80,7 +81,7 @@ describe('el texto de la política', () => {
         expect(base).toContain('Anthropic');
         expect(base).toContain('Amazon Web Services');
         const minimal = policySections(t, input({ purposes: { whatsapp: false, email: false, sms: false, analytics: false, ads: false, ai: false } }));
-        expect(minimal.find((s) => s.key === 'processors')?.items).toEqual([t('consent.policyGuide.processor.hetzner')]);
+        expect(minimal.find((s) => s.key === 'processors')?.items).toEqual(['netcup: alojamiento y copias de seguridad (Alemania).']);
         expect(minimal.find((s) => s.key === 'purposes')?.paragraphs).toHaveLength(1);
         expect(all(minimal)).not.toContain('las páginas que ves');
     });
@@ -91,14 +92,14 @@ describe('el texto de la política', () => {
         expect(withCalls).toContain('No grabamos ni transcribimos las llamadas.');
         expect(withCalls).toContain(t('consent.policyGuide.processor.meta'));
         expect(all(policySections(t, input()))).not.toContain('No grabamos');
-        expect(policyProcessors(none, true)).toEqual(['hetzner', 'meta']);
+        expect(policyProcessors(none, true)).toEqual(['hosting', 'meta']);
     });
 
     it('los proveedores según el uso: Meta con WhatsApp o anuncios; Google y TikTok solo con anuncios', () => {
         const none = { whatsapp: false, email: false, sms: false, analytics: false, ads: false, ai: false };
-        expect(policyProcessors(none)).toEqual(['hetzner']);
-        expect(policyProcessors({ ...none, ads: true })).toEqual(['hetzner', 'meta', 'google', 'tiktok']);
-        expect(policyProcessors({ ...none, whatsapp: true, sms: true })).toEqual(['hetzner', 'meta', 'twilio']);
+        expect(policyProcessors(none)).toEqual(['hosting']);
+        expect(policyProcessors({ ...none, ads: true })).toEqual(['hosting', 'meta', 'google', 'tiktok']);
+        expect(policyProcessors({ ...none, whatsapp: true, sms: true })).toEqual(['hosting', 'meta', 'twilio']);
     });
 
     it('el correo y los SMS con los proveedores de sus cuentas, cada uno con su país (0.58.0)', () => {
@@ -106,7 +107,7 @@ describe('el texto de la política', () => {
         const on = { ...none, email: true, sms: true };
         // Sin cuentas: los de la plataforma.
         expect(policyChannels(undefined)).toEqual({ email: null, sms: null });
-        expect(policyProcessors(on, false, policyChannels([]))).toEqual(['hetzner', 'amazon_ses', 'twilio']);
+        expect(policyProcessors(on, false, policyChannels([]))).toEqual(['hosting', 'amazon_ses', 'twilio']);
         // Con sus cuentas: esos, en el orden de la lista; Mailgun según la región; las desconectadas no cuentan.
         const channels = policyChannels([
             acc('email', 'brevo'),
@@ -117,10 +118,10 @@ describe('el texto de la política', () => {
             acc('whatsapp', 'meta_cloud'),
         ]);
         expect(channels).toEqual({ email: ['brevo', 'mailgun_eu'], sms: ['bulkgate', 'infobip'] });
-        expect(policyProcessors(on, false, channels)).toEqual(['hetzner', 'brevo', 'mailgun_eu', 'infobip', 'bulkgate']);
-        expect(policyProcessors(none, false, channels)).toEqual(['hetzner']);
+        expect(policyProcessors(on, false, channels)).toEqual(['hosting', 'brevo', 'mailgun_eu', 'infobip', 'bulkgate']);
+        expect(policyProcessors(none, false, channels)).toEqual(['hosting']);
         expect(policyProcessors(on, false, policyChannels([acc('email', 'mailgun'), acc('email', 'postmark'), acc('email', 'resend'), acc('email', 'sendgrid')]))).toEqual([
-            'hetzner',
+            'hosting',
             'mailgun',
             'postmark',
             'resend',
@@ -128,7 +129,7 @@ describe('el texto de la política', () => {
             'twilio',
         ]);
         // Solo su servidor SMTP: no se nombra a Amazon SES.
-        expect(policyProcessors(on, false, policyChannels([acc('email', 'smtp')]))).toEqual(['hetzner', 'twilio']);
+        expect(policyProcessors(on, false, policyChannels([acc('email', 'smtp')]))).toEqual(['hosting', 'twilio']);
         const text = all(policySections(t, input({ purposes: on, channels })));
         expect(text).toContain('Brevo: envío de correos (Francia).');
         expect(text).toContain('Mailgun: envío de correos (Unión Europea).');
@@ -178,7 +179,17 @@ describe('el texto de la política', () => {
         const sections = policySections(t, input());
         const text = policyText('Política', sections);
         expect(text.startsWith('Política\n\nQuién es el responsable\n')).toBe(true);
-        expect(text).toContain('\n- Hetzner');
+        expect(text).toContain('\n- netcup: alojamiento y copias de seguridad (Alemania).');
+    });
+
+    it('el alojamiento nombra el proveedor y el país que da el servidor, sin un nombre fijo en la SPA', () => {
+        expect(hostingLine(t, { provider: 'OVHcloud', country: 'Francia' })).toBe('OVHcloud: alojamiento y copias de seguridad (Francia).');
+        expect(hostingLine(t, { provider: 'OVHcloud', country: null })).toBe('OVHcloud: alojamiento y copias de seguridad.');
+        expect(hostingLine(t, { provider: ' ', country: 'Francia' })).toBe('El proveedor de los servidores de la plataforma: alojamiento y copias de seguridad.');
+        expect(hostingLine(t, undefined)).toBe(t('consent.policyGuide.processor.hostingUnknown'));
+        const text = all(policySections(t, input({ hosting: { provider: 'OVHcloud', country: 'Francia' } })));
+        expect(text).toContain('OVHcloud: alojamiento y copias de seguridad (Francia).');
+        expect(text).not.toMatch(/netcup|hetzner/i);
     });
 });
 
@@ -198,6 +209,7 @@ const workspace = {
     abilities: ['viewWorkspace', 'manageWorkspace'],
     modules: ['inbox'],
     requires_two_factor: false,
+    hosting: { provider: 'netcup', country: 'Alemania', where: 'la Unión Europea (Alemania)' },
 } as unknown as Workspace;
 const me = {
     user: { id: 'usr_1', name: 'Dueña', email: 'd@x.co', locale: 'es-CO', two_factor_enabled: true, two_factor_pending: false, is_platform_admin: false },
@@ -239,6 +251,8 @@ describe('PrivacyPolicyGuide', () => {
         expect(preview.textContent).not.toContain('Anthropic');
         await user.click(within(dialog).getByRole('switch', { name: 'Atender con un asistente de IA' }));
         expect(within(dialog).getByTestId('policy-preview').textContent).toContain('Anthropic');
+        // El alojamiento con el proveedor y el país que manda el servidor (`workspace.hosting`).
+        expect(preview.textContent).toContain('netcup: alojamiento y copias de seguridad (Alemania).');
         expect(within(dialog).getByRole('button', { name: 'Copiar el texto' })).toBeTruthy();
     });
 

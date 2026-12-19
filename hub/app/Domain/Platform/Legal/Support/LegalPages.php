@@ -31,6 +31,19 @@ final class LegalPages
 
     public const META_CALLBACK_PATH = '/legal/meta/borrado';
 
+    /**
+     * La «Última actualización» de la política de privacidad (Y-m-d): el día en que cambió su texto. Quien cambie
+     * `views/legal/privacy.blade.php` la actualiza. No es la de «Vigente desde» (`igr.legal.effective_date`).
+     */
+    public const PRIVACY_UPDATED = '2026-12-19';
+
+    /** Los países de la Unión Europea en español, en minúsculas y sin tildes, para decir «la Unión Europea (Alemania)». */
+    private const EU_COUNTRIES = [
+        'alemania', 'austria', 'belgica', 'bulgaria', 'chequia', 'chipre', 'croacia', 'dinamarca', 'eslovaquia', 'eslovenia',
+        'espana', 'estonia', 'finlandia', 'francia', 'grecia', 'hungria', 'irlanda', 'italia', 'letonia', 'lituania',
+        'luxemburgo', 'malta', 'paises bajos', 'polonia', 'portugal', 'republica checa', 'rumania', 'suecia',
+    ];
+
     public static function panel(): string
     {
         return rtrim((string) config('app.url'), '/');
@@ -155,6 +168,32 @@ final class LegalPages
         };
     }
 
+    /**
+     * Dónde están los servidores y las copias de seguridad: **el** proveedor y su país (`igr.legal.hosting_provider` y
+     * `hosting_country`, config/igr.php; Plataforma → Ajustes → Páginas legales). Lo usan la política de privacidad (§8 y
+     * §9) y la guía de la política de los negocios (`hosting` del espacio de trabajo). `where` es lo que dice la
+     * transferencia internacional: «la Unión Europea (Alemania)» o solo el país si no es de la Unión Europea.
+     *
+     * @return array{provider: string|null, country: string|null, where: string|null}
+     */
+    public static function hosting(): array
+    {
+        $country = self::text('igr.legal.hosting_country');
+        $where = null;
+        if ($country !== null) {
+            $where = in_array(self::plain($country), self::EU_COUNTRIES, true)
+                ? (string) __('la Unión Europea (:country)', ['country' => $country])
+                : $country;
+        }
+
+        return ['provider' => self::text('igr.legal.hosting_provider'), 'country' => $country, 'where' => $where];
+    }
+
+    public static function privacyUpdated(): CarbonImmutable
+    {
+        return CarbonImmutable::createFromFormat('!Y-m-d', self::PRIVACY_UPDATED) ?: CarbonImmutable::today();
+    }
+
     /** Los días para cumplir un pedido de borrado. */
     public static function deletionDays(): int
     {
@@ -179,6 +218,14 @@ final class LegalPages
         $url = self::text("igr.legal.{$key}");
 
         return $url !== null && str_starts_with($url, 'https://') ? $url : null;
+    }
+
+    /** «República Checa» → «republica checa». */
+    private static function plain(string $value): string
+    {
+        $value = mb_strtolower(trim($value));
+
+        return (string) preg_replace('/\s+/', ' ', strtr($value, ['á' => 'a', 'é' => 'e', 'í' => 'i', 'ó' => 'o', 'ú' => 'u', 'ü' => 'u', 'ñ' => 'n']));
     }
 
     private static function text(string $key): ?string

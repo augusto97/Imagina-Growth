@@ -187,6 +187,9 @@ final class PlatformSettingsRegistry
             new SettingDefinition('legal.address', 'text', ['igr.legal.address'], 'IGR_LEGAL_ADDRESS', ['max:255']),
             new SettingDefinition('legal.country', 'enum', ['igr.legal.country'], 'IGR_LEGAL_COUNTRY', options: LegalPages::COUNTRIES),
             new SettingDefinition('legal.effective_date', 'text', ['igr.legal.effective_date'], 'IGR_LEGAL_EFFECTIVE_DATE', ['date_format:Y-m-d']),
+            // Dónde están los servidores y las copias de seguridad (LegalPages::hosting): la política §8 y §9 y la guía de los negocios.
+            new SettingDefinition('legal.hosting_provider', 'text', ['igr.legal.hosting_provider'], 'IGR_LEGAL_HOSTING_PROVIDER', ['max:80']),
+            new SettingDefinition('legal.hosting_country', 'text', ['igr.legal.hosting_country'], 'IGR_LEGAL_HOSTING_COUNTRY', ['max:60']),
             // Si la empresa ya publicó las suyas: las guías de Meta y Google muestran estas en lugar de las del hub.
             new SettingDefinition('legal.privacy_url', 'url', ['igr.legal.privacy_url'], 'IGR_LEGAL_PRIVACY_URL', ['max:500', 'url:https']),
             new SettingDefinition('legal.terms_url', 'url', ['igr.legal.terms_url'], 'IGR_LEGAL_TERMS_URL', ['max:500', 'url:https']),

@@ -91,6 +91,11 @@ export interface Workspace {
      * apagado o sin un número oficial); si no, si algún número ya las tiene activadas.
      */
     calls?: { enabled: boolean } | null;
+    /**
+     * Dónde están los servidores de la plataforma (`LegalPages::hosting`, config `igr.legal.hosting_*`): el proveedor, su
+     * país y, para la transferencia internacional, «la Unión Europea (Alemania)» o solo el país.
+     */
+    hosting?: { provider: string | null; country: string | null; where: string | null };
 }
 
 /**

@@ -54,6 +54,11 @@ return [
         'effective_date' => env('IGR_LEGAL_EFFECTIVE_DATE'),
         'privacy_url' => env('IGR_LEGAL_PRIVACY_URL'),
         'terms_url' => env('IGR_LEGAL_TERMS_URL'),
+        // Dónde están los servidores y las copias de seguridad (LegalPages::hosting): **el** lugar del nombre del proveedor y
+        // de su país. Lo dicen la política de privacidad (§8 y §9) y la guía de la política de los negocios. Si migras a otro
+        // proveedor, cámbialo aquí, con IGR_LEGAL_HOSTING_PROVIDER/COUNTRY o en Plataforma → Ajustes → Páginas legales.
+        'hosting_provider' => env('IGR_LEGAL_HOSTING_PROVIDER', 'netcup'),
+        'hosting_country' => env('IGR_LEGAL_HOSTING_COUNTRY', 'Alemania'),
         // Días para cumplir un pedido de borrado (lo que dice la página de borrado y la respuesta a Meta).
         'deletion_days' => 30,
     ],

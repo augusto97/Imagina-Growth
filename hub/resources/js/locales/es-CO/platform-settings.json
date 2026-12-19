@@ -680,6 +680,14 @@
                     "help": "La fecha desde la que rigen los textos (AAAA-MM-DD). Cámbiala cuando tu abogado los actualice.",
                     "placeholder": "2027-01-15"
                 },
+                "hosting_provider": {
+                    "label": "Proveedor de los servidores",
+                    "help": "Quién aloja la plataforma y sus copias de seguridad. La política de privacidad lo nombra en «Con quién compartimos datos», y también la guía de la política de los negocios. Si migras de proveedor, cámbialo aquí."
+                },
+                "hosting_country": {
+                    "label": "País de los servidores",
+                    "help": "Dónde están los servidores. Si es un país de la Unión Europea, la política dice «en la Unión Europea (país)»."
+                },
                 "privacy_url": {
                     "label": "Tu propia política de privacidad (opcional)",
                     "help": "Si ya tienes una política en el sitio de tu empresa, pon su dirección y las guías de Meta y Google usan esa en lugar de la de la plataforma.",

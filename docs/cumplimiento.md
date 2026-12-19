@@ -9,10 +9,10 @@
 
 - **El cliente (la tienda o empresa) es el Responsable del tratamiento.** Decide para qué usa los datos de sus clientes.
 - **Imagina La Web S.A.S. es Encargada del tratamiento:** trata los datos por cuenta del cliente. Se necesita un **contrato de transmisión y encargo** firmado en el alta de cada espacio de trabajo (aceptación electrónica con registro).
-- Los servidores del hub están en Hetzner (UE o EE. UU.), así que hay **transferencia o transmisión internacional**. Hay que revisar que el país de alojamiento tenga nivel adecuado según la SIC o cubrirlo en el contrato **[validar]**.
+- Los servidores del hub y sus copias de seguridad están en netcup, en la Unión Europea (Alemania), y algunos proveedores (Amazon Web Services, Anthropic, Cloudflare, Meta, Google) están en los Estados Unidos, así que hay **transferencia o transmisión internacional**. Hay que revisar que el país de alojamiento tenga nivel adecuado según la SIC o cubrirlo en el contrato **[validar]**. El proveedor y su país salen de **un** lugar, `igr.legal.hosting_provider` y `hosting_country` (`LegalPages::hosting`, también en Plataforma → Ajustes → Páginas legales): lo dicen la política de la plataforma (`/legal/privacidad`, §8 y §9) y la guía de la política de los negocios (§11.4). Si se migra de proveedor, se cambia ahí y en esta línea.
 - **Subencargados** (terceros que tratan datos de los contactos por cuenta de Imagina La Web, a declarar en el contrato
-  de transmisión y en la política de privacidad del cliente **[validar con el abogado]**): Hetzner (alojamiento y
-  copias), Anthropic (la IA: el agente, la clasificación, los resúmenes y, desde la 0.16.0, lo que se ve en las fotos y
+  de transmisión y en la política de privacidad del cliente **[validar con el abogado]**): netcup (alojamiento y
+  copias, Alemania), Anthropic (la IA: el agente, la clasificación, los resúmenes y, desde la 0.16.0, lo que se ve en las fotos y
   los PDF que manda el cliente; sin entrenamiento con los datos según sus términos comerciales **[validar]**), Meta
   (WhatsApp, Messenger e Instagram), Amazon SES (correo), Twilio, Infobip y BulkGate (SMS), Imagina Whats y Zender si
   el cliente los usa, y el servicio de transcripción por API que elija el administrador de la plataforma, si no se

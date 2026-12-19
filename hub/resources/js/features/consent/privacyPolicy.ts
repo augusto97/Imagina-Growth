@@ -19,7 +19,7 @@ export type PolicyPurposes = Record<PolicyPurpose, boolean>;
  * la 0.58.0 también los de correo y SMS con la cuenta propia del negocio (Mailgun según la región de su cuenta).
  */
 export const POLICY_PROCESSORS = [
-    'hetzner',
+    'hosting',
     'meta',
     'amazon_ses',
     'brevo',
@@ -88,6 +88,13 @@ export interface PolicyInput {
     calls?: boolean;
     /** Los proveedores de correo y SMS de sus cuentas (0.58.0); sin esto, Amazon SES y Twilio. */
     channels?: PolicyChannels;
+    /** El proveedor de los servidores de la plataforma y su país (`workspace.hosting`); sin él, un texto sin nombre. */
+    hosting?: PolicyHosting | null;
+}
+
+export interface PolicyHosting {
+    provider: string | null;
+    country: string | null;
 }
 
 export interface PolicySection {
@@ -109,7 +116,8 @@ export function defaultPurposes(modules: readonly PlanModule[] | null | undefine
 }
 
 /**
- * Los proveedores que hay que nombrar según lo que el negocio usa (el alojamiento, siempre; Meta también con las llamadas
+ * Los proveedores que hay que nombrar según lo que el negocio usa (el alojamiento, siempre, con el proveedor de
+ * `workspace.hosting`; Meta también con las llamadas
  * de WhatsApp). El correo y los SMS, con los proveedores de sus cuentas (`channels`, 0.58.0) o, si no tiene, los de la
  * plataforma.
  */
@@ -118,7 +126,7 @@ export function policyProcessors(p: PolicyPurposes, calls = false, channels?: Po
     const sms = new Set<PolicyProcessor>(p.sms ? (channels?.sms ?? ['twilio']) : []);
     const on = (k: PolicyProcessor): boolean => {
         switch (k) {
-            case 'hetzner':
+            case 'hosting':
                 return true;
             case 'meta':
                 return p.whatsapp || p.ads || calls;
@@ -132,6 +140,14 @@ export function policyProcessors(p: PolicyPurposes, calls = false, channels?: Po
         }
     };
     return POLICY_PROCESSORS.filter(on);
+}
+
+/** La línea del alojamiento con el proveedor y el país que da el servidor (config `igr.legal.hosting_*`). */
+export function hostingLine(t: TFunction, hosting: PolicyHosting | null | undefined): string {
+    const provider = hosting?.provider?.trim() ?? '';
+    const country = hosting?.country?.trim() ?? '';
+    if (provider === '') return t('consent.policyGuide.processor.hostingUnknown');
+    return country === '' ? t('consent.policyGuide.processor.hostingNoCountry', { provider }) : t('consent.policyGuide.processor.hosting', { provider, country });
 }
 
 /** El contacto para temas de datos: un correo o un número (con o sin +, espacios y guiones). */
@@ -188,7 +204,7 @@ export function policySections(t: TFunction, input: PolicyInput): PolicySection[
             key: 'processors',
             title: k('processors.title'),
             paragraphs: [k('processors.body', { platform: input.platform })],
-            items: policyProcessors(p, input.calls === true, input.channels).map((x) => t(`consent.policyGuide.processor.${x}`)),
+            items: policyProcessors(p, input.calls === true, input.channels).map((x) => (x === 'hosting' ? hostingLine(t, input.hosting) : t(`consent.policyGuide.processor.${x}`))),
         },
         { key: 'transfer', title: k('transfer.title'), paragraphs: [k('transfer.body', { where: t(`consent.policyGuide.outside.${law}`) })] },
         { key: 'rights', title: k('rights.title'), paragraphs: [k(`rights.${law}`)] },

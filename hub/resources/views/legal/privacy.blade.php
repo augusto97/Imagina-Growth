@@ -3,6 +3,9 @@
 
 @php
     $law = \App\Domain\Platform\Legal\Support\LegalPages::law($company['country']);
+    // El proveedor de los servidores y su país: config/igr.php (`igr.legal.hosting_*`) o Plataforma → Ajustes → Páginas legales.
+    $hosting = \App\Domain\Platform\Legal\Support\LegalPages::hosting();
+    $updated = \App\Domain\Platform\Legal\Support\LegalPages::privacyUpdated();
     $email = $company['email'];
     $domain = parse_url($pages['privacy'], PHP_URL_HOST);
 @endphp
@@ -63,7 +66,11 @@
     <h2>{{ __('8. Con quién compartimos datos') }}</h2>
     <p>{{ __('Solo con proveedores que los tratan por nuestra cuenta, con contratos que les exigen confidencialidad y seguridad:') }}</p>
     <ul>
-        <li>{{ __('Hetzner: los servidores y las copias de seguridad.') }}</li>
+        @if ($hosting['provider'])
+            <li>{{ $hosting['country']
+                ? __(':provider: los servidores y las copias de seguridad (:country).', ['provider' => $hosting['provider'], 'country' => $hosting['country']])
+                : __(':provider: los servidores y las copias de seguridad.', ['provider' => $hosting['provider']]) }}</li>
+        @endif
         <li>{{ __('Amazon Web Services: el envío de correos (Amazon SES).') }}</li>
         <li>{{ __('Anthropic: la inteligencia artificial.') }}</li>
         <li>{{ __('Cloudflare: la seguridad y la entrega del panel.') }}</li>
@@ -73,7 +80,11 @@
     <p>{{ __('También los entregamos a una autoridad cuando la ley lo exige.') }}</p>
 
     <h2>{{ __('9. Transferencia internacional') }}</h2>
-    <p>{{ __('Nuestros servidores y algunos proveedores están fuera de tu país (por ejemplo, en la Unión Europea o en los Estados Unidos). Solo trabajamos con proveedores que ofrecen protecciones adecuadas para tus datos.') }}</p>
+    <p>
+        @if ($hosting['where']) {{ __('Nuestros servidores y las copias de seguridad están en :where.', ['where' => $hosting['where']]) }} @endif
+        {{ __('Algunos de nuestros proveedores están en los Estados Unidos (por ejemplo, Amazon Web Services, Anthropic, Cloudflare, Meta y Google).') }}
+        {{ __('Por eso tus datos pueden tratarse fuera de tu país. Solo trabajamos con proveedores que ofrecen protecciones adecuadas para tus datos.') }}
+    </p>
 
     <h2>{{ __('10. Cuánto tiempo los guardamos') }}</h2>
     <ul>
@@ -101,4 +112,6 @@
 
     <h2>{{ __('15. Cambios') }}</h2>
     <p>{{ __('Si cambiamos esta política, publicaremos aquí la versión nueva y, si el cambio es importante, te avisaremos por correo o en el panel.') }}</p>
+
+    <p class="muted">{{ __('Última actualización: :date.', ['date' => $updated->locale('es')->translatedFormat('j \d\e F \d\e Y')]) }}</p>
 @endsection

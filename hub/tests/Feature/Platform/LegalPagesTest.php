@@ -47,6 +47,37 @@ it('publica la política de privacidad con la empresa, la ley del país y el uso
         ->and($html)->toContain('href="https://growth.test/legal/terminos"', 'href="https://growth.test/legal/borrado-de-datos"');
 });
 
+it('nombra al proveedor de los servidores de la configuración, dice dónde están y cuándo se actualizó la política', function () {
+    $html = $this->get('/legal/privacidad')->assertOk()->getContent();
+
+    expect($html)->toContain(
+        'netcup: los servidores y las copias de seguridad (Alemania).',
+        'Amazon Web Services: el envío de correos (Amazon SES).',
+        'Cloudflare: la seguridad y la entrega del panel.',
+        'Nuestros servidores y las copias de seguridad están en la Unión Europea (Alemania).',
+        'Algunos de nuestros proveedores están en los Estados Unidos',
+        'Vigente desde el 15 de enero de 2027.',
+        'Última actualización: 19 de diciembre de 2026.',
+    )->and(LegalPages::hosting())->toBe(['provider' => 'netcup', 'country' => 'Alemania', 'where' => 'la Unión Europea (Alemania)']);
+    foreach (['/legal/privacidad', '/legal/terminos', '/legal/borrado-de-datos'] as $page) {
+        expect($this->get($page)->assertOk()->getContent())->not->toContain('Hetzner');
+    }
+
+    // Migrar de proveedor es cambiar un solo valor (config/igr.php, el .env o Plataforma → Ajustes → Páginas legales).
+    config(['igr.legal.hosting_provider' => 'OVHcloud', 'igr.legal.hosting_country' => 'Canadá']);
+    expect($this->get('/legal/privacidad')->assertOk()->getContent())
+        ->toContain('OVHcloud: los servidores y las copias de seguridad (Canadá).', 'Nuestros servidores y las copias de seguridad están en Canadá.')
+        ->not->toContain('netcup')
+        ->not->toContain('Unión Europea (');
+
+    config(['igr.legal.hosting_country' => 'República  Checa']);
+    expect(LegalPages::hosting()['where'])->toBe('la Unión Europea (República  Checa)');
+
+    // La guía de la política de los negocios recibe el mismo proveedor en el espacio de trabajo de /api/me.
+    expect($this->actingAs($this->owner)->getJson('/api/me')->assertOk()->json('workspaces.0.hosting'))
+        ->toBe(['provider' => 'OVHcloud', 'country' => 'República  Checa', 'where' => 'la Unión Europea (República  Checa)']);
+});
+
 it('cambia la ley, los plazos y la autoridad según el país de la empresa', function () {
     config(['igr.legal.country' => 'MX']);
     expect($this->get('/legal/privacidad')->assertOk()->getContent())->toContain('ARCO')->not->toContain('Ley 1581');
@@ -203,13 +234,18 @@ it('la sección «Páginas legales» guarda los datos de la empresa y valida la 
         ->assertUnprocessable();
     $this->actingAs($admin)->putJson('/api/platform/settings/legal', ['values' => ['country' => 'AR']])->assertUnprocessable();
 
+    $this->actingAs($admin)->putJson('/api/platform/settings/legal', ['values' => ['hosting_provider' => str_repeat('a', 81)]])
+        ->assertUnprocessable();
+
     $this->actingAs($admin)->putJson('/api/platform/settings/legal', ['values' => [
         'company_name' => 'Growth Labs S.A.S.', 'contact_email' => 'datos@growthlabs.test', 'country' => 'MX', 'effective_date' => '2027-02-01',
+        'hosting_provider' => 'OVHcloud', 'hosting_country' => 'Francia',
     ]])->assertOk();
 
     expect(config('igr.legal.company_name'))->toBe('Growth Labs S.A.S.')
         ->and(LegalPages::contactEmail())->toBe('datos@growthlabs.test');
-    expect($this->get('/legal/privacidad')->assertOk()->getContent())->toContain('Growth Labs S.A.S.', 'datos@growthlabs.test', 'ARCO');
+    expect($this->get('/legal/privacidad')->assertOk()->getContent())->toContain('Growth Labs S.A.S.', 'datos@growthlabs.test', 'ARCO',
+        'OVHcloud: los servidores y las copias de seguridad (Francia).', 'están en la Unión Europea (Francia).');
 });
 
 it('nadie más que un administrador de la plataforma cambia la sección legal', function () {

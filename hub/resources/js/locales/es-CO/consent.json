@@ -262,7 +262,9 @@
                 "other": "fuera del país"
             },
             "processor": {
-                "hetzner": "Hetzner: alojamiento y copias de seguridad (Unión Europea o Estados Unidos).",
+                "hosting": "{{provider}}: alojamiento y copias de seguridad ({{country}}).",
+                "hostingNoCountry": "{{provider}}: alojamiento y copias de seguridad.",
+                "hostingUnknown": "El proveedor de los servidores de la plataforma: alojamiento y copias de seguridad.",
                 "meta": "Meta Platforms: WhatsApp y, si autorizas anuncios, Facebook e Instagram (Estados Unidos).",
                 "amazon_ses": "Amazon Web Services: envío de correos (Estados Unidos).",
                 "brevo": "Brevo: envío de correos (Francia).",

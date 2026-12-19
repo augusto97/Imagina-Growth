@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Spa\Concerns;
 
 use App\Domain\Agency\Support\AgencyAccess;
 use App\Domain\Messaging\Calls\Support\CallingAccount;
+use App\Domain\Platform\Legal\Support\LegalPages;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Workspaces\Contracts\Branding;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
@@ -77,6 +78,8 @@ final class Presenters
             'nav_pins' => $pins,
             // 0.35.0: llamadas de WhatsApp (null si no se ofrecen; `enabled` si algún número ya las tiene activadas).
             'calls' => $calls === false ? CallingAccount::forWorkspace($ws->id) : $calls,
+            // Dónde están los servidores (LegalPages::hosting), para la guía de la política de privacidad del negocio.
+            'hosting' => LegalPages::hosting(),
         ];
     }
 
