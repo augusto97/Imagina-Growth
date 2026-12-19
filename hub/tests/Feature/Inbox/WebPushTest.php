@@ -6,6 +6,9 @@ use App\Domain\Inbox\Push\PushNotifier;
 use App\Domain\Inbox\Push\WebPushNotifier;
 use App\Support\Tenancy\CurrentWorkspace;
 use GuzzleHttp\Psr7\Response;
+use Illuminate\Http\Client\Request as HttpRequest;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Minishlink\WebPush\VAPID;
 use Minishlink\WebPush\WebPush;
 use Psr\Http\Client\ClientInterface;
@@ -31,8 +34,8 @@ function pushTestSubscription($test, string $endpoint): PushSubscription
 it('envía el push con VAPID, sin el texto del mensaje, y borra las suscripciones vencidas', function () {
     $keys = VAPID::createVapidKeys();
     config(['services.webpush.public_key' => $keys['publicKey'], 'services.webpush.private_key' => $keys['privateKey']]);
-    $ok = pushTestSubscription($this, 'https://push.example.com/ok');
-    pushTestSubscription($this, 'https://push.example.com/gone');
+    $ok = pushTestSubscription($this, 'https://fcm.googleapis.com/fcm/send/ok');
+    pushTestSubscription($this, 'https://updates.push.services.mozilla.com/wpush/v2/gone');
     $http = new class implements ClientInterface
     {
         /** @var list<RequestInterface> */
@@ -54,6 +57,27 @@ it('envía el push con VAPID, sin el texto del mensaje, y borra las suscripcione
         ->and($http->requests[0]->getHeaderLine('Content-Encoding'))->toBe('aes128gcm')
         ->and(PushSubscription::withoutWorkspaceScope()->count())->toBe(1)
         ->and($ok->fresh()->last_used_at)->not->toBeNull();
+});
+
+it('nunca llama a un host que no es un servicio de push ni con llaves malas: borra esas suscripciones (revisión 2026-12)', function () {
+    $keys = VAPID::createVapidKeys();
+    config(['services.webpush.public_key' => $keys['publicKey'], 'services.webpush.private_key' => $keys['privateKey']]);
+    Log::spy();
+    $ok = pushTestSubscription($this, 'https://fcm.googleapis.com/fcm/send/ok');
+    pushTestSubscription($this, 'https://169.254.169.254/latest/meta-data');
+    pushTestSubscription($this, 'https://push.example.com/abc');
+    $badKeys = pushTestSubscription($this, 'https://web.push.apple.com/QGuQ');
+    $badKeys->forceFill(['keys' => ['p256dh' => 'BKey', 'auth' => 'auth1']])->save();
+    Http::fake(['fcm.googleapis.com/*' => Http::response('', 201)]);
+
+    // Sin cliente propio: el de siempre, por `PushHttpClient` (SafeHttp).
+    $sent = (new WebPushNotifier)->notify($this->ws->id, $this->owner->id, 'Nuevo mensaje', '/w/x/bandeja/cnv_1');
+    expect($sent)->toBe(1)
+        ->and(Http::recorded())->toHaveCount(1)
+        ->and(Http::recorded()[0][0]->url())->toBe('https://fcm.googleapis.com/fcm/send/ok')
+        ->and(PushSubscription::withoutWorkspaceScope()->pluck('id')->all())->toBe([$ok->id]);
+    Log::shouldHaveReceived('warning')->with('igr.push.endpoint_refused', Mockery::on(fn (array $ctx) => ! str_contains((string) json_encode($ctx), '169.254')))->times(3);
+    Http::assertNotSent(fn (HttpRequest $r) => ! str_contains($r->url(), 'fcm.googleapis.com'));
 });
 
 it('sin llaves VAPID la bandeja solo registra el aviso en el log', function () {

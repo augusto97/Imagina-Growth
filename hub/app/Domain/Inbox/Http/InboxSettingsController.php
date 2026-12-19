@@ -12,6 +12,7 @@ use App\Domain\Inbox\Support\InboxRouting;
 use App\Domain\Inbox\Support\ServiceLevel;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Messaging\Models\ChannelAccount;
+use App\Domain\Messaging\Push\PushEndpoint;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\User;
 use App\Support\Ids\PrefixedId;
@@ -225,7 +226,13 @@ final class InboxSettingsController
         return $this->show();
     }
 
-    /** POST inbox/push/subscriptions {endpoint, keys: {p256dh, auth}} */
+    /**
+     * POST inbox/push/subscriptions {endpoint, keys: {p256dh, auth}}
+     *
+     * El endpoint solo puede ser de un servicio de push de los navegadores (`PushEndpoint::HOSTS`, revisión 2026-12): el
+     * hub lo llama después, así que otro host sería una puerta para llamar a la red interna (SSRF). Las llaves se
+     * revisan igual que en la tienda (`ShopperPush`).
+     */
     public function subscribe(Request $request): JsonResponse
     {
         Gate::authorize('ws.useInbox');
@@ -234,6 +241,12 @@ final class InboxSettingsController
             'keys.p256dh' => ['required', 'string', 'max:200'],
             'keys.auth' => ['required', 'string', 'max:100'],
         ]);
+        if (! PushEndpoint::allowed($data['endpoint'])) {
+            throw ValidationException::withMessages(['endpoint' => (string) __('Este navegador usa un servicio de notificaciones que no admitimos. Prueba con Chrome, Edge, Firefox o Safari.')]);
+        }
+        if (! PushEndpoint::validKey($data['keys']['p256dh'], PushEndpoint::P256DH_BYTES) || ! PushEndpoint::validKey($data['keys']['auth'], PushEndpoint::AUTH_BYTES)) {
+            throw ValidationException::withMessages(['keys' => (string) __('Las llaves de la suscripción del navegador no son válidas. Vuelve a activar las notificaciones.')]);
+        }
         $userId = (string) $request->user()?->getAuthIdentifier();
         $hash = hash('sha256', (string) $data['endpoint']);
         $sub = PushSubscription::query()->firstOrNew(['user_id' => $userId, 'endpoint_hash' => $hash]);

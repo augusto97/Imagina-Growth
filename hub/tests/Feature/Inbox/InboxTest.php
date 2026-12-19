@@ -21,6 +21,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
+use Minishlink\WebPush\VAPID;
 use Tests\Feature\Messaging\Support\MessagingFixtures;
 
 uses(MessagingFixtures::class);
@@ -321,8 +322,22 @@ it('ajustes: reglas de asignación por intención y suscripción push del navega
     inboxInbound($this, 'Pésimo servicio, mi pedido nunca llegó')->assertOk();
     expect(inboxConversation($this)->assignee_id)->toBe($this->agent->id);
 
-    $this->actingAs($this->agent)->postJson("{$this->api}/push/subscriptions", ['endpoint' => 'https://push.example.com/abc', 'keys' => ['p256dh' => 'BKey', 'auth' => 'auth1']])->assertCreated();
-    expect((string) DB::table('push_subscriptions')->value('endpoint'))->not->toContain('push.example.com');
-    $this->actingAs($this->agent)->deleteJson("{$this->api}/push/subscriptions", ['endpoint' => 'https://push.example.com/abc'])->assertOk();
+    // Llaves de un navegador: P-256 sin comprimir (la de VAPID sirve) y 16 bytes de auth, en base64url.
+    $keys = ['p256dh' => VAPID::createVapidKeys()['publicKey'], 'auth' => rtrim(strtr(base64_encode(random_bytes(16)), '+/', '-_'), '=')];
+    $endpoint = 'https://fcm.googleapis.com/fcm/send/abc';
+    $this->actingAs($this->agent)->postJson("{$this->api}/push/subscriptions", ['endpoint' => $endpoint, 'keys' => $keys])->assertCreated();
+    expect((string) DB::table('push_subscriptions')->value('endpoint'))->not->toContain('fcm.googleapis.com');
+
+    // Solo los servicios de push de los navegadores (SSRF, revisión 2026-12) y llaves de verdad.
+    foreach (['https://push.example.com/abc', 'https://169.254.169.254/latest/meta-data', 'https://fcm.googleapis.com:8443/fcm/send/abc', 'https://localhost/push'] as $bad) {
+        $this->actingAs($this->agent)->postJson("{$this->api}/push/subscriptions", ['endpoint' => $bad, 'keys' => $keys])->assertUnprocessable()->assertJsonValidationErrors('endpoint');
+    }
+    $this->actingAs($this->agent)->postJson("{$this->api}/push/subscriptions", ['endpoint' => $endpoint.'2', 'keys' => ['p256dh' => 'BKey', 'auth' => 'auth1']])
+        ->assertUnprocessable()->assertJsonValidationErrors('keys');
+    $this->actingAs($this->agent)->postJson("{$this->api}/push/subscriptions", ['endpoint' => $endpoint.'3', 'keys' => ['p256dh' => $keys['p256dh'], 'auth' => $keys['p256dh']]])
+        ->assertUnprocessable()->assertJsonValidationErrors('keys');
+    expect(DB::table('push_subscriptions')->count())->toBe(1);
+
+    $this->actingAs($this->agent)->deleteJson("{$this->api}/push/subscriptions", ['endpoint' => $endpoint])->assertOk();
     expect(DB::table('push_subscriptions')->count())->toBe(0);
 });

@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Domain\Inbox\Push;
 
 use App\Domain\Inbox\Models\PushSubscription;
+use App\Domain\Messaging\Push\PushEndpoint;
+use App\Domain\Messaging\Push\PushHttpClient;
 use Illuminate\Support\Facades\Log;
 use Minishlink\WebPush\Subscription;
 use Minishlink\WebPush\WebPush;
@@ -15,6 +17,10 @@ use Throwable;
  * (`config/services.php` → `webpush`: `IGR_PUSH_VAPID_PUBLIC_KEY`,
  * `IGR_PUSH_VAPID_PRIVATE_KEY`, generadas con `igr:push:vapid`). El cuerpo solo lleva el título y el enlace (sin texto del
  * mensaje ni datos del contacto). Las suscripciones vencidas (404/410) se borran.
+ *
+ * Como en la tienda (`WebPushDriver`, revisión 2026-12): solo se llama a los servicios de push de los navegadores
+ * (`PushEndpoint::allowed`) y con llaves válidas; una suscripción guardada antes con otro host o llaves malas se borra
+ * sin llamar. El HTTP va por `PushHttpClient` (`SafeHttp`: DNS revisado, sin redirecciones, tiempos cortos).
  */
 final class WebPushNotifier implements PushNotifier
 {
@@ -37,6 +43,14 @@ final class WebPushNotifier implements PushNotifier
         $byEndpoint = [];
         foreach ($subs as $sub) {
             $keys = (array) $sub->keys;
+            if (! PushEndpoint::allowed($sub->endpoint) || ! PushEndpoint::validKey($keys['p256dh'] ?? null, PushEndpoint::P256DH_BYTES)
+                || ! PushEndpoint::validKey($keys['auth'] ?? null, PushEndpoint::AUTH_BYTES)) {
+                // Nunca se llama a otro host (SSRF): se borra y la persona vuelve a activar los avisos. Sin el endpoint en el log.
+                Log::warning('igr.push.endpoint_refused', ['subscription' => $sub->publicId()]);
+                $sub->delete();
+
+                continue;
+            }
             $byEndpoint[$sub->endpoint] = $sub;
             $push->queueNotification(Subscription::create([
                 'endpoint' => $sub->endpoint,
@@ -44,6 +58,9 @@ final class WebPushNotifier implements PushNotifier
                 'authToken' => (string) ($keys['auth'] ?? ''),
                 'contentEncoding' => 'aes128gcm', // RFC 8291: la que usan los navegadores actuales
             ]), $payload, ['TTL' => 3600, 'urgency' => 'high']);
+        }
+        if ($byEndpoint === []) {
+            return 0;
         }
         $sent = 0;
         foreach ($push->flush() as $report) {
@@ -70,7 +87,7 @@ final class WebPushNotifier implements PushNotifier
             'subject' => (string) config('services.webpush.subject', 'mailto:soporte@imagina.cloud'),
             'publicKey' => (string) config('services.webpush.public_key'),
             'privateKey' => (string) config('services.webpush.private_key'),
-        ]], ['TTL' => 3600], logger: app('log')->channel());
+        ]], ['TTL' => 3600], new PushHttpClient, logger: app('log')->channel());
     }
 
     /**
