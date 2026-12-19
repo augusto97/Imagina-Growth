@@ -1,5 +1,18 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-19 — Versión 0.69.6: entrar después de que la sesión venció
+
+Arreglo. Se instala con el botón de actualizar; no trae migraciones.
+
+- **El ingreso no avanzaba en la app instalada:** con la app abierta y la sesión vencida (2 horas sin usarla), después
+  de poner la contraseña y el código volvía a aparecer el ingreso hasta cerrar la app y abrirla otra vez. La app
+  guardaba en memoria «sin sesión» y lo leía antes de pedir la sesión nueva. Ahora, al entrar, borra lo de antes y pide
+  la sesión antes de cambiar de pantalla. Si el servidor no guardó la sesión, el ingreso lo dice.
+- **Ya con sesión, el ingreso no se muestra:** abrir el ingreso o la verificación con la sesión abierta lleva a donde
+  ibas.
+- **«Mantener la sesión iniciada» viene marcada en la app instalada:** así no pide la contraseña y el código cada 2
+  horas; dura 30 días y se puede desmarcar. En el navegador sigue sin marcar, porque puede ser un equipo compartido.
+
 ## 2026-12-18 — Versión 0.69.5: el lead de Meta se guarda aunque traiga datos de prueba o un correo malo
 
 Arreglo. Se instala con el botón de actualizar; no trae migraciones.

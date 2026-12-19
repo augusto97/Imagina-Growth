@@ -63,6 +63,7 @@
         "invalidCredentials": "El correo o la contraseña no coinciden.",
         "tooManyAttempts": "Demasiados intentos. Espera un minuto y vuelve a probar.",
         "sessionExpiredLogin": "Tu sesión venció. Vuelve a iniciar sesión.",
+        "sessionNotSaved": "Los datos están bien, pero no se guardó la sesión. Cierra y vuelve a abrir la página o la app, y entra otra vez.",
         "challengeTitle": "Verificación en dos pasos",
         "challengeDescription": "Escribe el código de 6 dígitos de tu app de autenticación.",
         "challengeRecoveryDescription": "Escribe uno de tus códigos de recuperación. Cada código sirve una sola vez.",

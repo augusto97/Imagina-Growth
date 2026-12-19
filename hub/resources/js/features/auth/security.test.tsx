@@ -5,7 +5,12 @@ import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const post = vi.hoisted(() => vi.fn(() => Promise.resolve({})));
-vi.mock('@/lib/api', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/lib/api')>()), api: { post }, ensureCsrf: () => Promise.resolve() }));
+vi.mock('@/lib/api', async (importOriginal) => {
+    const real = await importOriginal<typeof import('@/lib/api')>();
+    // Sin sesión: el ingreso pregunta si ya hay una (0.69.6).
+    const get = () => Promise.reject(new real.ApiError(401, 'unauthenticated', 'Unauthenticated.'));
+    return { ...real, api: { get, post }, ensureCsrf: () => Promise.resolve() };
+});
 
 const { LoginPage } = await import('./LoginPage');
 const { RegisterPage } = await import('./RegisterPage');

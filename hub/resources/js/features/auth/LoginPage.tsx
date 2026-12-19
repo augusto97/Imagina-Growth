@@ -3,9 +3,9 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
-import { Link, useNavigate, useSearchParams } from 'react-router';
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router';
 import { z } from 'zod';
-import { keys } from '@/api/queries';
+import { startSession, useMe } from '@/api/queries';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -13,6 +13,7 @@ import { FieldError } from '@/components/ui/misc';
 import { api, ensureCsrf, isApiError } from '@/lib/api';
 import { safeNext } from '@/lib/forms';
 import { registrationOpen } from '@/lib/runtime';
+import { runningInstalled } from '@/lib/systemBars';
 import { AuthLayout } from './AuthLayout';
 
 export function LoginPage() {
@@ -22,6 +23,7 @@ export function LoginPage() {
     const [params] = useSearchParams();
     const next = safeNext(params.get('next'));
     const [formError, setFormError] = useState<string | null>(null);
+    const { data: me } = useMe();
 
     const schema = z.object({
         email: z.string().trim().pipe(z.email(t('validation.email'))),
@@ -29,7 +31,7 @@ export function LoginPage() {
         remember: z.boolean(),
     });
     type Values = z.infer<typeof schema>;
-    const form = useForm<Values>({ resolver: zodResolver(schema), defaultValues: { email: params.get('email') ?? '', password: '', remember: false } });
+    const form = useForm<Values>({ resolver: zodResolver(schema), defaultValues: { email: params.get('email') ?? '', password: '', remember: rememberByDefault() } });
 
     const onSubmit = form.handleSubmit(async (values) => {
         setFormError(null);
@@ -40,7 +42,10 @@ export function LoginPage() {
                 await navigate(`/verificacion?next=${encodeURIComponent(next)}`);
                 return;
             }
-            await qc.invalidateQueries({ queryKey: keys.me });
+            if ((await startSession(qc)) === null) {
+                setFormError(t('auth.sessionNotSaved'));
+                return;
+            }
             await navigate(next, { replace: true });
         } catch (error) {
             if (isApiError(error, 'validation')) {
@@ -52,6 +57,11 @@ export function LoginPage() {
             }
         }
     });
+
+    // Ya hay sesión (otra pestaña, «Mantener la sesión iniciada» o la app que volvió): sin formulario.
+    if (me) {
+        return <Navigate to={next} replace />;
+    }
 
     return (
         <AuthLayout
@@ -105,4 +115,13 @@ export function LoginPage() {
             </form>
         </AuthLayout>
     );
+}
+
+/*
+ * «Mantener la sesión iniciada» viene marcada en la app instalada (0.69.6): es el celular o el computador de la persona,
+ * y sin ella la sesión vence a las 2 horas sin usarla y pide otra vez la contraseña y el código. En el navegador sigue
+ * sin marcar (0.67.0): puede ser un equipo compartido. En los dos casos se puede cambiar.
+ */
+export function rememberByDefault(): boolean {
+    return runningInstalled();
 }

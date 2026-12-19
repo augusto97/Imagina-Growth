@@ -5,7 +5,7 @@ import { useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { z } from 'zod';
-import { keys } from '@/api/queries';
+import { startSession } from '@/api/queries';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -46,7 +46,7 @@ export function RegisterPage() {
         try {
             await ensureCsrf(true);
             await api.post('/auth/register', { ...values, invitation_token: invitation?.token, invitation_proof: invitation?.proof ?? undefined });
-            await qc.invalidateQueries({ queryKey: keys.me });
+            await startSession(qc);
             await navigate(next, { replace: true });
         } catch (error) {
             setFormError(applyServerErrors(error, form.setError, ['name', 'email', 'password'], t('errors.generic')));

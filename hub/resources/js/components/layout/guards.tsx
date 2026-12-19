@@ -70,10 +70,12 @@ export function FullPageSkeleton() {
 
 /** Exige sesión. Sin sesión, va a /login conservando el destino (incluida la query de /connect). */
 export function RequireAuth({ children }: { children?: React.ReactNode }) {
-    const { data: me, isPending, error, refetch } = useMe();
+    const { data: me, isPending, isFetching, error, refetch } = useMe();
     const location = useLocation();
     useImpersonationEndedNotice();
-    if (isPending) {
+    // 0.69.6: un «sin sesión» guardado que se está pidiendo otra vez no manda al ingreso (después de entrar, el viejo
+    // devolvía al login hasta cerrar la app); se espera la respuesta.
+    if (isPending || (me === null && isFetching)) {
         return <FullPageSkeleton />;
     }
     if (error) {

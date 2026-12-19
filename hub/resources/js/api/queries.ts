@@ -1,4 +1,4 @@
-import { keepPreviousData, queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, queryOptions, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { api, isApiError } from '@/lib/api';
 import type { ContactRow, InvitationPreview, Me, MembersResponse, Overview, Paginated, Site, SiteShowResponse, Workspace } from './types';
 
@@ -16,21 +16,38 @@ export const keys = {
 const w = (ws: string) => `/api/w/${encodeURIComponent(ws)}`;
 
 /** La persona con sesión. null si no hay sesión (401). */
-export function useMe() {
-    return useQuery({
-        queryKey: keys.me,
-        queryFn: async ({ signal }) => {
-            try {
-                return await api.get<Me>('/api/me', signal);
-            } catch (error) {
-                if (isApiError(error, 'unauthenticated')) {
-                    return null;
-                }
-                throw error;
+export const meQuery = queryOptions({
+    queryKey: keys.me,
+    queryFn: async ({ signal }): Promise<Me | null> => {
+        try {
+            return await api.get<Me>('/api/me', signal);
+        } catch (error) {
+            if (isApiError(error, 'unauthenticated')) {
+                return null;
             }
-        },
-        staleTime: 30_000,
-    });
+            throw error;
+        }
+    },
+    staleTime: 30_000,
+});
+
+export function useMe() {
+    return useQuery(meQuery);
+}
+
+/*
+ * Después de entrar (contraseña, verificación en dos pasos o registro), antes de cambiar de pantalla. Con la sesión
+ * vencida, la memoria guarda «sin sesión» y lo de antes: se borra lo de antes y la persona se pide ya, así la pantalla
+ * a la que se va no ve el «sin sesión» viejo y devuelve al ingreso (0.69.6: el login no avanzaba en la app instalada
+ * hasta cerrarla). null si el servidor sigue sin sesión; un error se queda en la consulta y `RequireAuth` lo muestra.
+ */
+export async function startSession(qc: QueryClient): Promise<Me | null | undefined> {
+    qc.removeQueries({ predicate: (query) => query.queryKey[0] !== keys.me[0] });
+    try {
+        return await qc.query({ ...meQuery, staleTime: 0 });
+    } catch {
+        return undefined;
+    }
 }
 
 /** El resumen del espacio de trabajo (Inicio y Clientes); también para precargar al pasar el puntero por el menú. */

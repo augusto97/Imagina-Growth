@@ -1,8 +1,8 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useState, type SyntheticEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useNavigate, useSearchParams } from 'react-router';
-import { keys } from '@/api/queries';
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router';
+import { startSession, useMe } from '@/api/queries';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -21,6 +21,7 @@ export function TwoFactorChallengePage() {
     const [value, setValue] = useState('');
     const [error, setError] = useState<string | undefined>();
     const [busy, setBusy] = useState(false);
+    const { data: me } = useMe();
 
     const submit = async (event: SyntheticEvent) => {
         event.preventDefault();
@@ -28,7 +29,10 @@ export function TwoFactorChallengePage() {
         setError(undefined);
         try {
             await api.post('/auth/two-factor-challenge', recovery ? { recovery_code: value.trim() } : { code: value.replace(/\s/g, '') });
-            await qc.invalidateQueries({ queryKey: keys.me });
+            if ((await startSession(qc)) === null) {
+                setError(t('auth.sessionNotSaved'));
+                return;
+            }
             await navigate(next, { replace: true });
         } catch (e) {
             if (isApiError(e, 'validation')) {
@@ -42,6 +46,10 @@ export function TwoFactorChallengePage() {
             setBusy(false);
         }
     };
+
+    if (me) {
+        return <Navigate to={next} replace />;
+    }
 
     return (
         <AuthLayout
