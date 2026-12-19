@@ -384,9 +384,12 @@ disponible». Prueba primero con tus propias cuentas.
 | Microsoft: «Necesita la aprobación del administrador» | La empresa de esa persona no deja aprobar apps de editores sin verificar. Su administrador de Microsoft 365 la aprueba una vez, o verificas la app como editor (7, paso 5). |
 | Microsoft: `invalid_client` o «AADSTS7000215» | El secreto de Plataforma → Ajustes → Microsoft no es el **Valor** del secreto (no el Id.) o ya venció: crea otro (7, paso 3). |
 | LinkedIn: «The redirect_uri does not match the registered value» | Falta `https://growth.imagina.cloud/oauth/linkedin/callback` en «Authorized redirect URLs» (8, paso 3), exacto. |
-| LinkedIn: «Scope "…" is not authorized for your application» | Ese producto todavía no está aprobado (8, paso 2). La conexión se repite sola sin ese permiso y la tarjeta del cliente dice qué falta; sin Advertising API no conecta. |
-| LinkedIn: la tarjeta del cliente dice «Falta» en un producto | LinkedIn lo aprobó después de que el cliente conectó: el cliente pulsa «Volver a conectar» en la tarjeta de LinkedIn. |
-| LinkedIn: el webhook no se guarda o no llegan avisos | El Client Secret de Plataforma → Ajustes → LinkedIn no es el de la app (LinkedIn comprueba la dirección con él). Sin webhook los leads llegan igual, cada 10 minutos. |
+| LinkedIn: «Scope "…" is not authorized for your application» | Ese producto todavía no está aprobado en la app (8, paso 2; Community Management API se aprueba primero en otra app). La conexión se repite sola sin ese permiso y la tarjeta del cliente dice qué falta; sin Advertising API no conecta. |
+| LinkedIn: la tarjeta del cliente dice «Falta» en un producto | LinkedIn lo aprobó después de que el cliente conectó, o la plataforma pide permisos nuevos: el cliente pulsa «Volver a conectar» en la tarjeta de LinkedIn. |
+| LinkedIn: los leads no llegan al momento | El Client Secret de Plataforma → Ajustes → LinkedIn no es el de la app, o Cloudflare bloquea el GET con el que LinkedIn comprueba la dirección cada 2 horas (8, paso 5). Sin webhook los leads llegan igual, cada 10 minutos. |
+| LinkedIn: «Tu usuario de LinkedIn no tiene acceso a esto» | A quien conectó le falta el rol en la página vinculada a la cuenta publicitaria (8, «Lo que necesita el cliente»). Volver a conectar no lo arregla. |
+| LinkedIn: «LinkedIn no deja más consultas hoy» en Comentarios | La app tiene el nivel Development de Community Management API (500 consultas al día). Pide el Standard (8, paso 2); mientras tanto sube `IGR_LINKEDIN_COMMENTS_MINUTES`. |
+| LinkedIn: «ya no acepta la versión … de su API» | Sube `IGR_LINKEDIN_VERSION` en el `.env` del servidor a la versión vigente (AAAAMM). |
 | La persona dice «Sin Teams» en la agenda | Su cuenta de Microsoft no crea reuniones de Teams (cuenta personal o sin licencia de Teams). La cita va a su calendario igual, sin enlace. |
 
 ---
@@ -427,40 +430,58 @@ Necesitas una **página de empresa** de LinkedIn de tu agencia y ser administrad
    - **LinkedIn Page:** tu página de empresa.
    - Logo, privacidad y **Create app**.
    - En **Settings → Verify**, manda el enlace a un administrador de la página para que la verifique.
-2. **Pedir los productos.** Pestaña **Products** → **Request access** en cada uno:
+2. **Pedir los productos.** Pestaña **Products** → **Request access**:
 
    | Producto | Para qué | Permisos que da |
    |---|---|---|
-   | **Advertising API** | Listar las cuentas publicitarias y las páginas (sin este no conecta) | `r_ads`, `r_organization_admin` |
-   | **Lead Sync API** | Leads de los formularios | `r_marketing_leadgen_automation` |
-   | **Conversions API** | Conversiones a LinkedIn Ads | `rw_conversions` |
-   | **Community Management API** | Leer y contestar los comentarios de la página desde «Comentarios» | `r_organization_social_feed`, `w_organization_social_feed` |
+   | **Advertising API** | Listar las cuentas publicitarias y las páginas (sin este no conecta) | `r_ads`, `r_organization_admin`, `rw_organization_admin`, `r_organization_social` |
+   | **Lead Sync API** | Leads de los formularios | `r_marketing_leadgen_automation`, `r_ads` |
+   | **Conversions API** | Conversiones a LinkedIn Ads | `rw_conversions`, `r_ads` |
+   | **Community Management API** | Leer y contestar los comentarios de la página desde «Comentarios» | `r_organization_social_feed`, `w_organization_social_feed`, `rw_organization_admin`, `r_organization_social` |
 
    No hay casillas de permisos que marcar: cada producto aprobado concede los suyos y la plataforma los pide al
-   conectar. **[verificar]** LinkedIn puede exigir que Community Management API se pida en una app sin otros productos.
+   conectar. **Community Management API no se pide en esta app al principio**
+   ([FAQ de LinkedIn](https://learn.microsoft.com/linkedin/marketing/community-management/community-management-overview)):
+   - LinkedIn solo da el nivel Development a una **app nueva sin otros productos**. Crea una segunda app con la misma
+     página y pídela ahí (500 consultas al día para toda la app).
+   - Cuando la aprueben, en esa segunda app pide el nivel **Standard** con un video de la integración.
+   - Con el Standard aprobado, pide Community Management API en la app del paso 1 y escribe el Client ID de la
+     segunda en el formulario. En Plataforma → Ajustes solo va la app del paso 1.
 3. **Dirección de vuelta.** Pestaña **Auth** → **OAuth 2.0 settings** → **Authorized redirect URLs for your app** →
    lápiz → **Add redirect URL** → pega `https://growth.imagina.cloud/oauth/linkedin/callback` → **Update**.
 4. **Client ID y secreto.** Pestaña **Auth** → **Application credentials**: copia **Client ID** y **Primary Client
    Secret** a **Plataforma → Ajustes → LinkedIn** → **Guardar**.
-5. **Webhook de los leads** (cuando aprueben Lead Sync API). Pestaña **Webhooks** **[verificar el nombre]** → agrega
-   `https://growth.imagina.cloud/webhooks/linkedin/leads` → guarda.
-   - No pide otro permiso: usa el de Lead Sync API (`r_marketing_leadgen_automation`).
-   - LinkedIn comprueba la dirección con el Client Secret del paso 4 (por eso va después).
-   - Cada cuenta publicitaria se suscribe sola cuando el cliente pulsa «Recibir sus leads».
+5. **Webhook de los leads: no se crea en el portal.** Lead Sync no usa la pestaña «Webhooks».
+   - Cuando el cliente pulsa «Recibir sus leads», la plataforma suscribe su cuenta publicitaria a
+     `https://growth.imagina.cloud/webhooks/linkedin/leads` por la API (`leadNotifications`).
+   - LinkedIn la comprueba con un GET firmado con el Client Secret del paso 4 y la vuelve a comprobar cada 2 horas:
+     no la bloquees en Cloudflare ni en el firewall. Desde el 16 de marzo de 2026 solo avisa a direcciones comprobadas.
    - Sin webhook los leads llegan igual: se revisan cada 10 minutos.
-6. **Comentarios de la página** (cuando aprueben Community Management API). No se configura nada más: la plataforma
-   revisa la página que eligió el cliente cada 5 minutos, sin webhook. El cliente pulsa **Volver a conectar** para
-   que la conexión tome los permisos nuevos.
+6. **Comentarios de la página** (cuando la app del paso 1 tenga Community Management API). La plataforma revisa la
+   página que eligió el cliente cada 5 minutos, sin webhook (`IGR_LINKEDIN_COMMENTS_MINUTES` en el `.env` para
+   cambiarlo). Si LinkedIn agota el cupo del día, la revisión se pausa sola hasta la medianoche UTC.
+
+**Lo que necesita el cliente en LinkedIn:**
+- **Leads:** un rol en la cuenta publicitaria (cualquiera) y en la página vinculada a ella: Administrador, Gestor de
+  formularios de leads, Curador, Administrador de contenido o Analista. Sin el rol de la página, LinkedIn responde 401
+  y la plataforma lo dice así (no pide volver a conectar).
+- **Conversiones:** administrador de facturación, gestor de la cuenta, de campañas o de creatividades (Visor no
+  alcanza). Y en Campaign Manager, el **seguimiento mejorado de conversiones** encendido: sin él los clics no traen
+  `li_fat_id` y LinkedIn cruza menos ventas **[verificar el menú]**.
+- **Comentarios:** administrador de la página de empresa.
 
 **Mientras LinkedIn aprueba:**
 - Con solo **Advertising API** el cliente ya conecta y elige su cuenta y su página.
 - Cada producto sin aprobar sale como «Falta» en la tarjeta de LinkedIn del cliente; lo demás funciona.
-- Cuando LinkedIn lo apruebe, el cliente pulsa **Volver a conectar**.
+- Cuando LinkedIn lo apruebe, el cliente pulsa **Volver a conectar**. Las conexiones hechas antes de la 0.69.7 también
+  necesitan volver a conectar para los comentarios (faltaban `rw_organization_admin` y `r_organization_social`).
 - LinkedIn no publica un plazo de aprobación **[verificar]**.
 
 La plataforma usa OAuth 2.0 de tres pasos (`/oauth/v2/authorization` y `/oauth/v2/accessToken`). El acceso dura 60
 días y se renueva solo con el refresh token, que dura un año: una vez al año el cliente vuelve a conectar (se le
-avisa antes). La versión de la API (`LinkedIn-Version`) está fijada en `LinkedInApi::VERSION`.
+avisa antes). La versión de la API (`LinkedIn-Version`) es `IGR_LINKEDIN_VERSION` (202611 por defecto). LinkedIn
+apaga cada versión al año y responde 426: entonces se sube esa variable en el `.env` del servidor, sin esperar una
+versión de la plataforma.
 Fuentes: [OAuth de tres pasos](https://learn.microsoft.com/linkedin/shared/authentication/authorization-code-flow),
 [pedir acceso a los productos](https://learn.microsoft.com/linkedin/marketing/increasing-access),
 [Lead Sync](https://learn.microsoft.com/linkedin/marketing/lead-sync/leadsync),

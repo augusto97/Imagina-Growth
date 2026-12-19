@@ -11,6 +11,7 @@ use App\Domain\Messaging\Comments\Support\CommentActionFailed;
 use App\Domain\Messaging\Comments\Support\CommentStore;
 use App\Domain\Messaging\Comments\Support\LinkedInComments;
 use App\Domain\Messaging\Models\ChannelAccount;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -26,7 +27,9 @@ use Illuminate\Support\Facades\Log;
  * - Editado: se vuelve a leer el texto. Borrado: queda `removed`.
  *
  * La primera vez mira `FIRST_DAYS` atrás. Una falla de LinkedIn deja el punto donde estaba y la guarda en
- * `last_error` (lo ve «Comentarios»); una pasajera se reintenta en la cola. Nada del comentario va al log.
+ * `last_error` (lo ve «Comentarios»); una pasajera se reintenta en la cola. Un 429 (cupo de llamadas agotado; LinkedIn
+ * lo reinicia a la medianoche UTC) pausa la página hasta `pausedUntil()` en `config.comments.linkedin_paused_until`
+ * sin reintentar, para no gastar más llamadas. Nada del comentario va al log.
  */
 final class PollLinkedInComments
 {
@@ -49,6 +52,9 @@ final class PollLinkedInComments
      */
     public function handle(ChannelAccount $account): array
     {
+        if (self::paused($account)) {
+            return ['notices' => 0, 'stored' => 0, 'answered' => 0];
+        }
         $startedAt = now()->getTimestampMs();
         $since = $this->since($account, $startedAt);
         try {
@@ -163,16 +169,40 @@ final class PollLinkedInComments
         $comments = (array) ($account->config['comments'] ?? []);
         $comments['linkedin_cursor'] = $cursor;
         $comments['checked_at'] = now()->toIso8601String();
+        unset($comments['linkedin_paused_until']);
         $account->mergeConfig(['comments' => $comments]);
         $account->forceFill(['last_error' => null])->save();
+    }
+
+    /** La página está en pausa porque LinkedIn agotó el cupo de llamadas. */
+    public static function paused(ChannelAccount $account): bool
+    {
+        $until = $account->config['comments']['linkedin_paused_until'] ?? null;
+
+        return is_string($until) && strtotime($until) !== false && strtotime($until) > now()->getTimestamp();
+    }
+
+    /** Hasta cuándo se pausa tras un 429: 5 minutos después de la próxima medianoche UTC, cuando LinkedIn reinicia el cupo. */
+    public static function pausedUntil(): CarbonImmutable
+    {
+        return now()->toImmutable()->utc()->addDay()->startOfDay()->addMinutes(5);
     }
 
     /** @throws CommentActionFailed si es pasajera */
     private function failed(ChannelAccount $account, CommentActionFailed $e, ?int $cursor = null): void
     {
-        Log::info('igr.messaging.linkedin_comments_failed', ['account' => $account->id, 'temporary' => $e->temporary]);
+        Log::info('igr.messaging.linkedin_comments_failed', ['account' => $account->id, 'temporary' => $e->temporary, 'rate_limited' => $e->rateLimited]);
         if ($cursor !== null) {
             $this->advance($account, $cursor);
+        }
+        if ($e->rateLimited) {
+            $account->refresh();
+            $comments = (array) ($account->config['comments'] ?? []);
+            $comments['linkedin_paused_until'] = self::pausedUntil()->toIso8601String();
+            $account->mergeConfig(['comments' => $comments]);
+            $account->forceFill(['last_error' => (string) __('LinkedIn no deja más consultas hoy: la app llegó a su límite diario. Los comentarios se vuelven a revisar solos después de la medianoche UTC. Si pasa seguido, pide el nivel Standard de la Community Management API (el de desarrollo da 500 consultas al día).')])->save();
+
+            return;
         }
         if ($e->temporary) {
             throw $e;

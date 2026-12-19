@@ -160,6 +160,10 @@ class LinkedInComments
             return null;
         }
         $text = null;
+        // La API de publicaciones solo lee `share` y `ugcPost`; con una `activity` queda el enlace, sin gastar la llamada.
+        if (! self::readablePost($postUrn)) {
+            return ['url' => self::postUrl($postUrn), 'text' => null, 'image' => null];
+        }
         try {
             $response = $this->sendOrMissing(fn () => $this->api->get($this->connection($account), 'posts/'.LinkedInApi::urn($postUrn)));
             $commentary = $response?->json('commentary');
@@ -196,6 +200,12 @@ class LinkedInComments
     public static function isPost(string $urn): bool
     {
         return preg_match('/^urn:li:(share|ugcPost|activity):\d{1,30}$/', $urn) === 1;
+    }
+
+    /** La publicación se puede leer con `GET /rest/posts/{urn}` (solo `share` y `ugcPost`). */
+    public static function readablePost(string $urn): bool
+    {
+        return preg_match('/^urn:li:(share|ugcPost):\d{1,30}$/', $urn) === 1;
     }
 
     /** Una persona o una página (`urn:li:person:…`, `urn:li:organization:…`). */
@@ -265,7 +275,8 @@ class LinkedInComments
             return null;
         }
         if (! $response->successful()) {
-            throw new CommentActionFailed(LinkedInApi::message($response), $response->status() === 429 || $response->serverError());
+            $limited = $response->status() === 429;
+            throw new CommentActionFailed(LinkedInApi::message($response), $limited || $response->serverError(), $limited);
         }
 
         return $response;

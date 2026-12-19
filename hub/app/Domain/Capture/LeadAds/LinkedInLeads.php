@@ -25,8 +25,10 @@ use Illuminate\Support\Str;
  * - **Revisión cada 10 minutos** (lo principal): `GET /rest/leadFormResponses?q=owner` con los enviados desde el
  *   cursor (`settings.cursor_ms`, con 10 minutos de margen para lo que LinkedIn publique tarde) hasta ahora. La primera
  *   vez trae los últimos `BACKFILL_DAYS` días. https://learn.microsoft.com/linkedin/marketing/lead-sync/leadsync
- * - **Aviso al momento** (además, si LinkedIn lo permite): la suscripción `POST /rest/leadNotifications` con la URL del
- *   webhook de la plataforma. LinkedIn pide aprobar el caso de uso de webhooks y validar la URL [verificar]: si no se
+ * - **Aviso al momento** (además): la suscripción `POST /rest/leadNotifications` con la URL del webhook de la
+ *   plataforma. En Lead Sync se crea solo por la API, no en la pestaña «Webhooks» del portal; LinkedIn valida la URL con
+ *   un GET `challengeCode` (responder en menos de 3 s) y lo repite cada 2 horas, y desde el 16 de marzo de 2026 solo
+ *   avisa a las URL validadas (https://learn.microsoft.com/linkedin/shared/api-guide/webhook-validation). Si no se
  *   puede, queda solo la revisión y se dice en palabras.
  *
  * Las respuestas solo traen el ID de cada pregunta: el formulario (`GET /rest/leadForms/{id}`, guardado un día en
@@ -186,7 +188,7 @@ class LinkedInLeads
                     'start' => $page * self::PAGE_SIZE,
                 ]);
                 if (! $response->successful()) {
-                    throw new ConnectionError(LinkedInApi::message($response), 'provider', $response->status() === 403);
+                    throw new ConnectionError(LinkedInApi::message($response), 'provider', LinkedInApi::isPermissionError($response));
                 }
                 $elements = array_values(array_filter((array) $response->json('elements', []), 'is_array'));
                 foreach ($elements as $element) {
@@ -352,13 +354,14 @@ class LinkedInLeads
 
     /**
      * El error de leer una respuesta o un formulario. Un 404 es `not_found`: no existe (o no es de la cuenta) y solo
-     * falla esa fila, nunca apaga la fuente (`ProcessAdLead`); un 403 sí es de permisos (0.67.0, auditoría C1).
+     * falla esa fila, nunca apaga la fuente (`ProcessAdLead`); un 403, o un 401 que no es del token, sí es de permisos
+     * o de rol (0.67.0, auditoría C1; 0.69.7).
      */
     private static function error(Response $response): ConnectionError
     {
         return $response->status() === 404
             ? new ConnectionError(LinkedInApi::message($response), 'not_found', true)
-            : new ConnectionError(LinkedInApi::message($response), 'provider', $response->status() === 403);
+            : new ConnectionError(LinkedInApi::message($response), 'provider', LinkedInApi::isPermissionError($response));
     }
 
     /** El ID del formulario de `urn:li:versionedLeadGenForm:(urn:li:leadGenForm:3162,1)` o `urn:li:leadGenForm:3162`. */

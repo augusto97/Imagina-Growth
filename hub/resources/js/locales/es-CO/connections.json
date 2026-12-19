@@ -187,7 +187,7 @@
                 "refresh": "Actualizar la lista",
                 "test": "de prueba",
                 "missingTitle": "A la app de LinkedIn le faltan productos",
-                "missingBody": "Todavía no están aprobados: {{products}}. Lo demás funciona; cuando LinkedIn los apruebe, vuelve a conectar.",
+                "missingBody": "Faltan los permisos de: {{products}}. Si LinkedIn ya los aprobó en la app, vuelve a conectar para darlos; lo demás funciona.",
                 "savedConversions": "Listo: la cuenta quedó guardada y las conversiones van a esa cuenta. Elige las reglas de conversión en Anuncios y conversiones."
             }
         },

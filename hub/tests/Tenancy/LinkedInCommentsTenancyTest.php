@@ -48,7 +48,7 @@ beforeEach(function () {
         $ws = $this->workspaceFor($owner, "Negocio {$k}");
         $connection = app(CurrentWorkspace::class)->run($ws, fn () => OAuthConnection::query()->create([
             'workspace_id' => $ws->id, 'provider' => 'linkedin', 'subject' => "li-{$k}", 'status' => 'active', 'account_name' => "Cuenta {$k}",
-            'scopes' => ['r_organization_admin', 'r_organization_social_feed', 'w_organization_social_feed'],
+            'scopes' => ['r_organization_admin', 'r_organization_social_feed', 'w_organization_social_feed', 'rw_organization_admin', 'r_organization_social'],
             'credentials' => ['access_token' => "AQV-{$k}", 'refresh_token' => "AQX-{$k}"], 'expires_at' => now()->addDays(50),
             'assets' => ['linkedin' => ['ad_accounts' => [], 'pages' => [['id' => '2414183', 'urn' => LCT_ORG, 'name' => 'Consultores Andinos']], 'page' => LCT_ORG]],
         ]));

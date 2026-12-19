@@ -22,7 +22,7 @@ use Tests\Feature\Connections\Support\ConnectionFixtures;
 
 uses(ConnectionFixtures::class);
 
-const LI_ALL_SCOPES = 'r_ads,r_organization_admin,r_marketing_leadgen_automation,rw_conversions,r_organization_social_feed,w_organization_social_feed';
+const LI_ALL_SCOPES = 'r_ads,r_organization_admin,r_marketing_leadgen_automation,rw_conversions,r_organization_social_feed,w_organization_social_feed,rw_organization_admin,r_organization_social';
 
 beforeEach(function () {
     $this->setUpConnections();
@@ -82,7 +82,7 @@ it('conecta con un clic: pide los permisos de los cuatro productos, guarda los t
     $q = $this->urlQuery($url);
     expect($url)->toStartWith('https://www.linkedin.test/oauth/v2/authorization?')
         ->and($q)->toMatchArray(['response_type' => 'code', 'client_id' => '86abc123xyz', 'redirect_uri' => 'https://growth.test/oauth/linkedin/callback'])
-        ->and(explode(' ', $q['scope']))->toBe(['r_ads', 'r_organization_admin', 'r_marketing_leadgen_automation', 'rw_conversions', 'r_organization_social_feed', 'w_organization_social_feed'])
+        ->and(explode(' ', $q['scope']))->toBe(['r_ads', 'r_organization_admin', 'r_marketing_leadgen_automation', 'rw_conversions', 'r_organization_social_feed', 'w_organization_social_feed', 'rw_organization_admin', 'r_organization_social'])
         ->and($q)->not->toHaveKey('code_challenge');
 
     // Otra persona con sesión no puede usar ese `state` (y ya no sirve: es de un solo uso).
@@ -250,4 +250,27 @@ it('al desconectar borra los tokens (LinkedIn no tiene cómo revocar desde la ap
     expect(LinkedInProvider::deniedScope('Scope "rw_conversions" is not authorized for your application'))->toBe('rw_conversions')
         ->and(LinkedInProvider::deniedScope('algo raro'))->toBeNull()
         ->and(LinkedInProvider::parseScopes('r_ads, rw_conversions r_ads'))->toBe(['r_ads', 'rw_conversions']);
+});
+
+it('distingue el 401 del token del 401 de rol, avisa la versión vencida (426) y la versión sale de la configuración (0.69.7)', function () {
+    $response = fn (int $status, array $body = []) => new Illuminate\Http\Client\Response(new GuzzleHttp\Psr7\Response($status, ['Content-Type' => 'application/json'], json_encode($body)));
+
+    // Token vencido, revocado o vacío: volver a conectar.
+    foreach (['Invalid access token', 'The token used in the request has been revoked by the user', 'Empty oauth2 access token', 'Expired access token'] as $message) {
+        expect(LinkedInApi::needsReconnect($response(401, ['message' => $message, 'status' => 401])))->toBeTrue();
+    }
+    expect(LinkedInApi::needsReconnect($response(401)))->toBeTrue();
+
+    // Un 401 de rol (Lead Sync) no se arregla reconectando: se dice qué rol falta y no se reintenta.
+    $role = $response(401, ['message' => "The member doesn't have lead access permission", 'status' => 401]);
+    expect(LinkedInApi::needsReconnect($role))->toBeFalse()->and(LinkedInApi::isPermissionError($role))->toBeTrue()
+        ->and(LinkedInApi::message($role))->toContain('Gestor de formularios de leads')->not->toContain('Vuelve a conectar');
+    expect(LinkedInApi::isPermissionError($response(403, ['message' => 'Not enough permissions'])))->toBeTrue()
+        ->and(LinkedInApi::isPermissionError($response(429)))->toBeFalse();
+
+    config(['igr-connections.linkedin.version' => '202612']);
+    expect(LinkedInApi::version())->toBe('202612')
+        ->and(LinkedInApi::message($response(426, ['message' => 'Requested version 20261200 is not active'])))->toContain('202612')->toContain('IGR_LINKEDIN_VERSION');
+    config(['igr-connections.linkedin.version' => 'nov-2026']);
+    expect(LinkedInApi::version())->toBe(LinkedInApi::VERSION);
 });

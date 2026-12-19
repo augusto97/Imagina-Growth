@@ -5,6 +5,7 @@ use App\Domain\Messaging\Channels\Drivers\LinkedInPageDriver;
 use App\Domain\Messaging\Comments\Actions\PollLinkedInComments;
 use App\Domain\Messaging\Comments\AnswerCommentJob;
 use App\Domain\Messaging\Comments\CommentAi;
+use App\Domain\Messaging\Comments\Console\PollLinkedInCommentsCommand;
 use App\Domain\Messaging\Comments\Jobs\PollLinkedInCommentsJob;
 use App\Domain\Messaging\Comments\Models\SocialComment;
 use App\Domain\Messaging\Comments\Support\CommentActionFailed;
@@ -28,7 +29,7 @@ use Tests\Feature\Connections\Support\ConnectionFixtures;
 
 uses(ConnectionFixtures::class);
 
-const LIC_SCOPES = ['r_ads', 'r_organization_admin', 'r_marketing_leadgen_automation', 'rw_conversions', 'r_organization_social_feed', 'w_organization_social_feed'];
+const LIC_SCOPES = ['r_ads', 'r_organization_admin', 'r_marketing_leadgen_automation', 'rw_conversions', 'r_organization_social_feed', 'w_organization_social_feed', 'rw_organization_admin', 'r_organization_social'];
 const LIC_ORG = 'urn:li:organization:2414183';
 const LIC_POST = 'urn:li:share:7100';
 
@@ -309,4 +310,53 @@ it('LinkedInComments reconoce las URN de comentarios y publicaciones', function 
         ->and(LinkedInComments::isPost('urn:li:comment:1'))->toBeFalse()
         ->and(LinkedInComments::isActor('urn:li:person:abc_123'))->toBeTrue()
         ->and(LinkedInComments::isActor('javascript:alert(1)'))->toBeFalse();
+});
+
+it('con el cupo de LinkedIn agotado (429) pausa la página hasta la medianoche UTC sin reintentar, y el comando la salta (0.69.7)', function () {
+    $account = licAccount($this);
+    $this->liStatus = 429;
+    expect(licPoll($this, $account))->toBe(['notices' => 0, 'stored' => 0, 'answered' => 0]);
+    $account->refresh();
+    expect($account->config['comments']['linkedin_paused_until'])->toBe(PollLinkedInComments::pausedUntil()->toIso8601String())
+        ->and(PollLinkedInComments::pausedUntil()->format('H:i'))->toBe('00:05')
+        ->and($account->last_error)->toContain('límite diario')->toContain('Standard');
+
+    // Mientras dura la pausa no se llama a LinkedIn.
+    $this->li = [];
+    $this->liStatus = null;
+    expect(licPoll($this, $account))->toBe(['notices' => 0, 'stored' => 0, 'answered' => 0])->and($this->li)->toBe([]);
+    Queue::fake([PollLinkedInCommentsJob::class]);
+    $this->artisan('igr:linkedin:comments')->assertSuccessful();
+    Queue::assertNotPushed(PollLinkedInCommentsJob::class);
+
+    // Pasada la medianoche UTC vuelve a revisar y la pausa se borra.
+    $this->travelTo(PollLinkedInComments::pausedUntil()->addMinute());
+    licPoll($this, $account);
+    $account->refresh();
+    expect($account->last_error)->toBeNull()->and($account->config['comments'])->not->toHaveKey('linkedin_paused_until');
+});
+
+it('el comando respeta el intervalo de la configuración (0.69.7)', function () {
+    Queue::fake([PollLinkedInCommentsJob::class]);
+    config(['igr-connections.linkedin.comments_every_minutes' => 30]);
+    $account = licAccount($this);
+    $this->artisan('igr:linkedin:comments')->assertSuccessful();
+    Queue::assertPushed(PollLinkedInCommentsJob::class, 1);
+
+    $account->mergeConfig(['comments' => ['checked_at' => now()->subMinutes(10)->toIso8601String()]]);
+    $account->save();
+    expect(PollLinkedInCommentsCommand::due($account->refresh()))->toBeFalse();
+    $account->mergeConfig(['comments' => ['checked_at' => now()->subMinutes(30)->toIso8601String()]]);
+    $account->save();
+    expect(PollLinkedInCommentsCommand::due($account->refresh()))->toBeTrue();
+});
+
+it('una publicación «activity» no se pide a la API de publicaciones: queda el enlace (0.69.7)', function () {
+    $account = licAccount($this);
+    expect(LinkedInComments::readablePost('urn:li:share:7100'))->toBeTrue()
+        ->and(LinkedInComments::readablePost('urn:li:ugcPost:7100'))->toBeTrue()
+        ->and(LinkedInComments::readablePost('urn:li:activity:7100'))->toBeFalse();
+    $post = ($this->in)(fn () => app(LinkedInComments::class)->post($account, 'urn:li:activity:7100'));
+    expect($post)->toBe(['url' => 'https://www.linkedin.com/feed/update/urn:li:activity:7100/', 'text' => null, 'image' => null])
+        ->and(collect($this->li)->filter(fn ($c) => str_contains($c['path'], '/posts/'))->count())->toBe(0);
 });

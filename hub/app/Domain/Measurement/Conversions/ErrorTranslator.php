@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Measurement\Conversions;
 
+use App\Domain\Connections\LinkedIn\LinkedInApi;
 use Illuminate\Http\Client\Response;
 
 /**
@@ -75,8 +76,10 @@ final class ErrorTranslator
         $text = (string) ($response->json('message') ?? '');
         $status = $response->status();
         [$code, $message] = match (true) {
-            $status === 401 => ['401', __('LinkedIn no aceptó el acceso. Vuelve a conectar LinkedIn en Conexiones.')],
-            $status === 403 => ['403', __('LinkedIn no dio permiso: quien conectó LinkedIn necesita un rol de administración de la cuenta, de campañas o de creatividades en la cuenta publicitaria, y la app necesita el producto Conversions API.')],
+            LinkedInApi::needsReconnect($response) => ['401', __('LinkedIn no aceptó el acceso. Vuelve a conectar LinkedIn en Conexiones.')],
+            // Un 401 que no es del token es de rol, como un 403 (0.69.7).
+            $status === 401 || $status === 403 => [(string) $status, __('LinkedIn no dio permiso: quien conectó LinkedIn necesita un rol de administración de la cuenta, de campañas o de creatividades en la cuenta publicitaria, y la app necesita el producto Conversions API.')],
+            $status === 426 => ['426', LinkedInApi::message($response)],
             str_contains($text, 'INVALID_CONVERSION_TIME') => ['old_event', __('LinkedIn rechazó el evento por viejo: solo acepta conversiones de los últimos 90 días.')],
             str_contains($text, 'INVALID_USER_IDENTIFICATION') => ['no_match', __('El evento no tenía con qué reconocer a la persona en LinkedIn (correo, teléfono, clic del anuncio o nombre).')],
             str_contains(mb_strtolower($text), 'deleted') || str_contains($text, 'enabled should be true') => ['rule_deleted', __('La regla de conversión de LinkedIn está borrada o apagada. Elige o crea otra en Medición.')],

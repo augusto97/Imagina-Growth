@@ -661,8 +661,9 @@
                     "products": {
                         "title": "Pide los productos",
                         "body": [
-                            "En la pestaña «Products» pulsa «Request access» en cada uno de estos y llena el formulario con los datos de la empresa.",
-                            "Community Management API se pide en una app sin otros productos: si LinkedIn no te deja pedirla, pídela primero y agrega las demás después [verificar]."
+                            "En «Products» pulsa «Request access» en Advertising API, Lead Sync API y Conversions API, y llena el formulario con los datos de la empresa.",
+                            "Community Management API (comentarios) no se pide aquí: LinkedIn solo la da primero a una app nueva sin otros productos. Crea una segunda app con la misma página y pídela ahí (nivel Development, 500 consultas al día).",
+                            "Cuando la aprueben, en esa segunda app pide el nivel Standard con un video de la integración. Con el Standard aprobado, pide Community Management API en esta app y escribe el Client ID de la segunda en el formulario."
                         ]
                     },
                     "auth": {
@@ -678,10 +679,10 @@
                         ]
                     },
                     "webhook": {
-                        "title": "Registra el webhook de los leads",
+                        "title": "El webhook de los leads se crea solo",
                         "body": [
-                            "Cuando LinkedIn apruebe Lead Sync API y ya guardaste el Client ID y el secreto aquí: en la pestaña «Webhooks» agrega esta dirección y guarda. LinkedIn la comprueba con ese Client Secret [verificar el nombre exacto de la pestaña].",
-                            "No pide otro permiso: usa el de Lead Sync API. Sin el webhook los leads igual llegan: se revisan cada 10 minutos."
+                            "No lo agregues en la pestaña «Webhooks» del portal: cuando el cliente pulsa «Recibir sus leads», la plataforma suscribe su cuenta publicitaria a esta dirección por la API.",
+                            "LinkedIn la comprueba con el Client Secret guardado aquí y la vuelve a comprobar cada 2 horas con una visita GET: no la bloquees en Cloudflare ni en el firewall. Sin el webhook los leads llegan igual cada 10 minutos."
                         ]
                     },
                     "review": {
@@ -703,11 +704,19 @@
                     },
                     {
                         "problem": "Al conectar sale «Scope … is not authorized for your application»",
-                        "fix": "Ese producto no está aprobado. La conexión sigue sin él y la tarjeta dice cuál falta; sin Advertising API no se puede conectar."
+                        "fix": "Ese producto no está aprobado en esta app. La conexión sigue sin él y la tarjeta dice cuál falta; sin Advertising API no se puede conectar. Community Management API se aprueba primero en otra app (paso 2)."
                     },
                     {
-                        "problem": "LinkedIn no acepta la dirección del webhook",
-                        "fix": "El Client Secret pegado aquí debe ser el de la app: LinkedIn comprueba la dirección con él."
+                        "problem": "Los leads no llegan al momento",
+                        "fix": "El Client Secret pegado aquí debe ser el de la app, y la dirección del webhook debe responder la visita GET de LinkedIn (revisa Cloudflare). Mientras tanto llegan cada 10 minutos."
+                    },
+                    {
+                        "problem": "«Comentarios» dice «LinkedIn no deja más consultas hoy»",
+                        "fix": "La app está en el nivel Development de Community Management API (500 consultas al día para todas las páginas). Pide el nivel Standard; mientras tanto sube IGR_LINKEDIN_COMMENTS_MINUTES en el .env del servidor (por ejemplo, 30)."
+                    },
+                    {
+                        "problem": "Una conexión dice «LinkedIn ya no acepta la versión … de su API»",
+                        "fix": "LinkedIn apaga cada versión al año. Sube IGR_LINKEDIN_VERSION en el .env del servidor a la versión vigente (AAAAMM)."
                     }
                 ],
                 "check": "La tarjeta de LinkedIn en Configuración → Conexiones dice «Sin conectar». Conecta una cuenta y mira qué productos quedaron activos."
@@ -977,17 +986,20 @@
             },
             "linkedin": {
                 "need": [
-                    "Un rol en la cuenta publicitaria de LinkedIn: administrador de la cuenta, de campañas o de creatividades (Campaign Manager → la cuenta → Administrar acceso).",
-                    "Para los comentarios: ser administrador de la página de empresa. No hace falta para los leads ni las conversiones."
+                    "Para los leads: un rol en la cuenta publicitaria (cualquiera) y en la página vinculada a ella: Administrador, Gestor de formularios de leads, Curador, Administrador de contenido o Analista.",
+                    "Para las conversiones: administrador de facturación, gestor de la cuenta, de campañas o de creatividades en la cuenta publicitaria (Visor no alcanza).",
+                    "Para los comentarios: administrador de la página de empresa."
                 ],
                 "steps": [
                     "Pulsa «Conectar con LinkedIn», entra con tu cuenta de LinkedIn y pulsa «Permitir».",
                     "Elige la cuenta publicitaria y la página, y pulsa «Guardar».",
                     "En Leads de anuncios pulsa «Recibir sus leads».",
-                    "En Anuncios y conversiones elige o crea la regla de conversión de la compra y del lead."
+                    "En Anuncios y conversiones elige o crea la regla de conversión de la compra y del lead.",
+                    "En Campaign Manager activa el seguimiento mejorado de conversiones (enhanced conversion tracking): así cada clic de tus anuncios trae li_fat_id y LinkedIn cruza la venta con el anuncio."
                 ],
                 "notes": [
                     "Si a la app le falta un producto de LinkedIn, esta tarjeta dice cuál y lo demás funciona.",
+                    "Si la tarjeta dice «Falta» en un producto que LinkedIn ya aprobó, pulsa «Volver a conectar» para darle los permisos nuevos.",
                     "LinkedIn pide volver a conectar una vez al año. Te avisamos antes.",
                     "Los leads se revisan cada 10 minutos."
                 ],
@@ -999,6 +1011,10 @@
                     {
                         "problem": "Las conversiones fallan con «regla borrada o apagada»",
                         "fix": "Crea otra con «Crear» en Anuncios y conversiones."
+                    },
+                    {
+                        "problem": "Los leads fallan con «Tu usuario de LinkedIn no tiene acceso a esto»",
+                        "fix": "A quien conectó le falta un rol en la página vinculada a la cuenta publicitaria. Dale uno de los de arriba en la página de empresa."
                     }
                 ]
             }

@@ -84,14 +84,16 @@ final class LinkedInTarget implements ConversionTarget
         }
         $first = self::hashedName($input->firstName);
         $last = self::hashedName($input->lastName);
-        $info = array_filter([
-            // El par de nombres solo va completo (LinkedIn exige los dos).
-            'hashedFirstName' => $first !== null && $last !== null ? $first : null,
-            'hashedLastName' => $first !== null && $last !== null ? $last : null,
+        // `userInfo` solo con los dos nombres: desde la 202609, si va, LinkedIn exige el nombre y el apellido y rechaza
+        // el evento entero sin ellos. Sin el par, no va nada (ni empresa, ni cargo, ni país).
+        // https://learn.microsoft.com/linkedin/marketing/integrations/ads-reporting/conversions-api-schema
+        $info = $first !== null && $last !== null ? array_filter([
+            'hashedFirstName' => $first,
+            'hashedLastName' => $last,
             'companyName' => $input->companyName !== null && trim($input->companyName) !== '' ? mb_substr(trim($input->companyName), 0, 100) : null,
             'title' => $input->jobTitle !== null && trim($input->jobTitle) !== '' ? mb_substr(trim($input->jobTitle), 0, 100) : null,
             'countryCode' => $input->country !== null && preg_match('/^[A-Za-z]{2}$/', $input->country) === 1 ? strtoupper($input->country) : null,
-        ], fn ($v) => $v !== null);
+        ], fn ($v) => $v !== null) : [];
         $value = $input->value !== null && is_numeric($input->value) && $input->currency !== null && $input->currency !== ''
             ? ['currencyCode' => strtoupper($input->currency), 'amount' => number_format((float) $input->value, 2, '.', '')]
             : null;
@@ -177,10 +179,18 @@ final class LinkedInTarget implements ConversionTarget
         return DeliveryResult::delivered();
     }
 
-    /** Nombre en minúsculas, sin espacios a los lados, con SHA-256 [verificar la normalización exacta de LinkedIn]. */
+    /**
+     * Nombre como lo pide LinkedIn antes del SHA-256: minúsculas, sin espacios ni signos de puntuación, en UTF-8 (las
+     * tildes se quedan): «María José» → «maríajosé», «De la Torre» → «delatorre».
+     */
+    public static function normalizedName(?string $name): string
+    {
+        return $name !== null ? (string) preg_replace('/[\p{P}\p{S}\s]+/u', '', mb_strtolower(trim($name))) : '';
+    }
+
     private static function hashedName(?string $name): ?string
     {
-        $name = $name !== null ? mb_strtolower(trim($name)) : '';
+        $name = self::normalizedName($name);
 
         return $name !== '' ? hash('sha256', $name) : null;
     }

@@ -85,7 +85,7 @@ return [
     // LinkedIn (0.66.0): leads de formularios (Lead Sync API), conversiones (Conversions API) y, para después, los
     // comentarios de la página (Community Management API). OAuth 2.0 de tres pasos con refresh token:
     // https://learn.microsoft.com/linkedin/shared/authentication/authorization-code-flow
-    // La versión de la API (`LinkedIn-Version`) está en una sola constante: LinkedInApi::VERSION.
+    // La versión de la API (`LinkedIn-Version`) sale de `version` (LinkedInApi::version()).
     'linkedin' => [
         'client_id' => env('IGR_LINKEDIN_CLIENT_ID'),
         'client_secret' => env('IGR_LINKEDIN_CLIENT_SECRET'),
@@ -93,6 +93,9 @@ return [
         'token_url' => env('IGR_LINKEDIN_TOKEN_URL', 'https://www.linkedin.com/oauth/v2/accessToken'),
         'introspect_url' => env('IGR_LINKEDIN_INTROSPECT_URL', 'https://www.linkedin.com/oauth/v2/introspectToken'),
         'api_url' => env('IGR_LINKEDIN_API_URL', 'https://api.linkedin.com/rest'),
+        // Versión de la API (AAAAMM, `LinkedIn-Version`). Cada una dura un año: cuando LinkedIn la apaga responde 426 y
+        // se sube aquí (o en el .env) sin esperar una versión de la plataforma.
+        'version' => env('IGR_LINKEDIN_VERSION', '202611'),
         // Permisos por uso, en el orden en que se piden. Cada producto de la app de LinkedIn concede los suyos: si uno
         // todavía no está aprobado, LinkedIn rechaza su permiso y la conexión se repite sin él (LinkedInProvider).
         'scopes' => [
@@ -105,9 +108,15 @@ return [
             // Conversions API: crear reglas de conversión y mandar eventos.
             'conversions' => ['rw_conversions'],
             // Community Management API: leer y responder los comentarios de la página (lo usa el módulo de comentarios).
-            'comments' => ['r_organization_social_feed', 'w_organization_social_feed'],
+            // Los avisos de la página y su nombre piden `rw_organization_admin`; el texto de la publicación,
+            // `r_organization_social` (los dos también vienen con Advertising API).
+            'comments' => ['r_organization_social_feed', 'w_organization_social_feed', 'rw_organization_admin', 'r_organization_social'],
         ],
-        // Cuántas veces se repite la autorización sin un permiso que LinkedIn rechazó (uno por vuelta).
-        'max_scope_retries' => 6,
+        // Cuántas veces se repite la autorización sin un permiso que LinkedIn rechazó (uno por vuelta): alcanza para
+        // quitar todos menos `r_ads`.
+        'max_scope_retries' => 8,
+        // Cada cuántos minutos se revisan los comentarios de cada página (mínimo 5). En el nivel de desarrollo de la
+        // Community Management API la app tiene 500 llamadas al día para todas las páginas: súbelo si hay varias.
+        'comments_every_minutes' => (int) env('IGR_LINKEDIN_COMMENTS_MINUTES', 5),
     ],
 ];

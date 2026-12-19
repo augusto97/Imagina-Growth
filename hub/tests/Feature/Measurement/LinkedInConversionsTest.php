@@ -190,6 +190,9 @@ it('envía a conversionEvents con el token de la conexión y traduce los errores
         [Http::response(['message' => 'Too many requests'], 429), DeliveryResult::RETRY, 'linkedin:429', 'limitó'],
         [Http::response(['message' => 'Internal'], 503), DeliveryResult::RETRY, 'linkedin:503', 'error temporal'],
         [Http::response(['status' => 401, 'message' => 'Invalid access token'], 401), DeliveryResult::FAILED, 'linkedin:401', 'Vuelve a conectarla'],
+        // Un 401 de rol no pide reconectar (0.69.7).
+        [Http::response(['status' => 401, 'message' => "The member doesn't have permission to access this ad account"], 401), DeliveryResult::FAILED, 'linkedin:401', 'necesita un rol'],
+        [Http::response(['status' => 426, 'message' => 'Requested version 20250100 is not active'], 426), DeliveryResult::FAILED, 'linkedin:426', 'IGR_LINKEDIN_VERSION'],
     ];
     foreach ($cases as [$response, $status, $code, $text]) {
         $this->refake(['api.linkedin.test/rest/conversionEvents' => $response]);
@@ -202,4 +205,21 @@ it('envía a conversionEvents con el token de la conexión y traduce los errores
     $empty = $target->send($destination, ['conversion' => 'urn:lla:llaPartnerConversion:104012', 'user' => ['userIds' => []], 'eventId' => 'x']);
     expect($empty->errorCode)->toBe('linkedin:no_match');
     Http::assertNothingSent();
+});
+
+it('userInfo solo va con el nombre y el apellido, normalizados como pide LinkedIn (0.69.7)', function () {
+    $destination = liConvDestination($this);
+    $input = liConvInput($this, $this->paidEvent($this->ws, $this->site->id));
+    $target = app(LinkedInTarget::class);
+    $with = fn (array $changes) => new ConversionInput(...array_merge(get_object_vars($input), $changes));
+
+    // Desde la 202609 LinkedIn rechaza el evento si userInfo va sin el par: sin apellido no va nada (ni el país).
+    $payload = $target->build($with(['firstName' => 'Ana', 'lastName' => null, 'companyName' => 'Clínica Sonrisa']), $destination);
+    expect($payload['user'])->not->toHaveKey('userInfo')->and($target->matchKeys($payload))->not->toContain('name');
+
+    // Minúsculas, sin espacios ni signos y con las tildes en UTF-8.
+    $payload = $target->build($with(['firstName' => ' María José ', 'lastName' => "De la Torre-O'Neil"]), $destination);
+    expect($payload['user']['userInfo'])->toMatchArray(['hashedFirstName' => hash('sha256', 'maríajosé'), 'hashedLastName' => hash('sha256', 'delatorreoneil')]);
+    expect(LinkedInTarget::normalizedName('  Ángela  Pérez. '))->toBe('ángelapérez')
+        ->and(LinkedInTarget::normalizedName(null))->toBe('');
 });
