@@ -1,5 +1,71 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-19 — Versión 0.69.9: WhatsApp, Messenger, Instagram, anuncios de Meta, correo, SMS, pagos y las integraciones pequeñas revisados con su documentación vigente
+
+Arreglos. Se instala con el botón de actualizar; no trae migraciones. Lo que hay que activar en las apps de Meta está en
+`docs/guia-apps-oauth.md` §1.3, §1.5, §1.6 y §1.7, y el video del permiso nuevo en `docs/revision-meta-whatsapp.md`.
+
+- **WhatsApp oficial:**
+  - Quien escribe con nombre de usuario de WhatsApp (sin número a la vista) entra a la bandeja y se le puede responder.
+  - Las plantillas siguen lo que hace Meta: si las reactiva, las marca, las bloquea, las archiva o les cambia la
+    categoría o la calidad, el estado se actualiza solo. Una archivada dice que se restaure en Meta.
+  - Cada plantilla sale por la ruta de su categoría actual (marketing o utilidad). Si Meta la rechaza por esa ruta,
+    sale por la otra. Los errores temporales nuevos de Meta se reintentan y los definitivos ya no.
+  - La calidad del número y su tope diario se actualizan cada hora y con cada aviso de Meta.
+  - Un estado que llega antes de guardar el envío ya no se pierde. Las conversaciones que Meta no cobra quedan con
+    costo cero. Un mensaje editado o borrado desde la app de WhatsApp Business se ve igual en la bandeja. Si el
+    cliente cambia de número, su chat sigue con la misma persona.
+- **Messenger e Instagram:**
+  - En Instagram, una persona del equipo puede responder hasta 7 días después del último mensaje del cliente, como en
+    Messenger. La IA y las promociones siguen limitadas a 24 horas.
+  - Si otra app tiene el control del chat (por ejemplo, la bandeja de Meta Business Suite), los mensajes entran a la
+    bandeja pero la IA no contesta. Si alguien intenta responder, el aviso dice dónde tomar el control.
+  - Llegan todos los adjuntos de un mensaje, quien vuelve desde un anuncio o un enlace m.me queda atribuido y los avisos
+    de traspaso ya no salen como mensajes vacíos.
+  - Las respuestas automáticas a comentarios de Instagram funcionan con el formato nuevo de Meta, y guardar las
+    preguntas sugeridas ya no borra las que hay en Meta.
+  - El texto de Instagram se mide como lo mide Instagram (menos de 1.000 bytes).
+  - **Leads de anuncios:** cuando Meta limita las consultas, el lead espera y se vuelve a pedir solo. La página ya no
+    queda en error.
+- **Anuncios y medición de Meta:**
+  - Las ventas y los leads de los chats que llegan por anuncios de clic a WhatsApp se le avisan a Meta como lo pide
+    ahora: al conjunto de datos de la cuenta de WhatsApp del número, una sola vez. Imagina Whats y Zender no se intentan.
+  - Un lead ganado de un formulario de Meta se cuenta como lead del CRM («Converted»). Uno ganado sin valor ya no va
+    como compra en cero.
+  - Las audiencias explican sus errores en palabras (términos sin aceptar, con el enlace; muy pequeña; sin permisos).
+    Una baja que falla no frena las altas, una audiencia borrada en Meta se crea otra vez y borrarla aquí la borra en
+    Meta.
+  - Los límites temporales de Meta se reintentan solos, los errores guardados ya no muestran el token y la lista de
+    píxeles trae los de todas las cuentas publicitarias.
+- **Correo:** SES envía con tildes en el nombre del remitente y ya no pierde los rebotes si el aviso de Amazon no se
+  pudo revisar. La baja desde el enlace de Postmark quita el permiso de marketing por correo. Mailgun acepta avisos con
+  retraso y un aviso que falló se puede repetir. Resend espera a la medianoche UTC con el tope del día. Un rechazo
+  definitivo de SMTP no se reintenta y la dirección que no existe queda suprimida.
+- **SMS:** Infobip acepta las direcciones de otras regiones y una clave sin `sms:manage`. Ningún SMS sale dos veces
+  por un corte (BulkGate con clave de idempotencia; Infobip pregunta antes de repetir). Lo que BulkGate retiene por su
+  límite queda fallido con el motivo, para que no salga en domingo, festivo o fuera de horario. Twilio muestra la URL
+  para pegar en el número, acepta códigos cortos y da de baja el marketing a quien respondió STOP.
+- **Pagos:** los pagos de Wompi no se pierden si el aviso llega antes de poder consultarlos, y la revisión de cada 10
+  minutos también los busca. Una llave mala o de otro comercio se rechaza al conectar. Anular, desconectar o borrar a
+  la persona desactiva los enlaces en la pasarela. Devoluciones, contracargos y anulaciones dejan el enlace «Devuelto»
+  y el lead vuelve a su etapa. Mercado Pago suma los pagos con dos medios y acepta la copia «IPN» de cada aviso.
+- **Integraciones pequeñas:**
+  - **Zender:** el número dice en palabras si la instalación es de la API nueva, que no se admite. El aviso de
+    entrantes se verifica con el secreto que genera Zender: se pega en la tarjeta del número.
+  - **Imagina Base:** cada sincronización lleva el dato «ID en Imagina Growth», así un envío cortado no deja registros
+    repetidos. Un borrado en Base se entiende aunque el aviso no traiga la lista.
+  - **Imagina Whats:** cada acción sobre el webhook usa su propia clave de no repetición.
+  - **Avisos del navegador de la bandeja:** solo salen hacia los servicios de push de los navegadores.
+  - **Tasas de cambio:** el gasto de anuncios en «Chats y ventas», el costo de las llamadas y el costo estimado de una
+    campaña dicen con qué tasa y de qué fecha se convirtieron.
+- **Qué hacer:** en la app de Meta, suscribir los campos nuevos del webhook, pedir `whatsapp_business_manage_events` y
+  la función Human Agent, y agregar el permiso a la configuración de WhatsApp con un clic. Los clientes con Instagram,
+  Leads de anuncios o anuncios de clic a WhatsApp vuelven a conectar Meta o su número. Los clientes con Zender pegan el
+  secreto de Zender; los de Twilio, la URL del aviso en su número; los de Imagina Base agregan el dato «ID en Imagina
+  Growth» a cada sincronización.
+- **Pendiente:** las tarifas de WhatsApp de 2027 (Meta no las ha publicado). Las devoluciones parciales de Mercado
+  Pago todavía no se descuentan. Un lead ganado que se deshace no se retira de los anuncios.
+
 ## 2026-12-19 — Versión 0.69.8: Google (conexión, agenda con Meet y medición) revisado con su documentación vigente
 
 Arreglos. Se instala con el botón de actualizar; no trae migraciones. Detalle en `docs/guia-apps-oauth.md` §2 y §6.
