@@ -9,7 +9,9 @@ use App\Domain\Connections\Support\ConnectionTokens;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
+use GuzzleHttp\Psr7\Response as Psr7Response;
 use Illuminate\Http\Client\Request;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Tests\Feature\Connections\Support\ConnectionFixtures;
@@ -253,7 +255,7 @@ it('al desconectar borra los tokens (LinkedIn no tiene cómo revocar desde la ap
 });
 
 it('distingue el 401 del token del 401 de rol, avisa la versión vencida (426) y la versión sale de la configuración (0.69.7)', function () {
-    $response = fn (int $status, array $body = []) => new Illuminate\Http\Client\Response(new GuzzleHttp\Psr7\Response($status, ['Content-Type' => 'application/json'], json_encode($body)));
+    $response = fn (int $status, array $body = []) => new Response(new Psr7Response($status, ['Content-Type' => 'application/json'], json_encode($body)));
 
     // Token vencido, revocado o vacío: volver a conectar.
     foreach (['Invalid access token', 'The token used in the request has been revoked by the user', 'Empty oauth2 access token', 'Expired access token'] as $message) {

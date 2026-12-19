@@ -311,7 +311,11 @@ it('TikTok: crea la audiencia con un archivo de clientes y después agrega y qui
 it('TikTok: con menos de 1.000 personas no llama a TikTok, lo dice y vuelve a intentar; un cambio en proceso se reintenta (0.69.7)', function () {
     audiencesMember($this, ['email' => 'ana@ejemplo.com']);
     $sync = audiencesSync($this, audiencesDestination($this, Platform::TikTok, ['advertiser_id' => '700', 'ads_access_token' => 'tt']));
-    Http::fake();
+    // Un solo simulador: Laravel usa el primero que coincide, y uno sin reglas contestaría vacío a todo.
+    Http::fake([
+        '*/file/upload/' => Http::response(['code' => 0, 'data' => ['file_path' => 'fp-2']]),
+        '*/custom_audience/update/' => Http::response(['code' => 40002, 'message' => 'Audience is not editable, please check audience status.']),
+    ]);
     $this->artisan('igr:audiences:sync', ['--sync' => true])->assertSuccessful();
     Http::assertNothingSent();
     expect($sync->refresh()->status)->toBe('pending')->and($sync->platform_audience_id)->toBeNull()
@@ -326,10 +330,7 @@ it('TikTok: con menos de 1.000 personas no llama a TikTok, lo dice y vuelve a in
     // TikTok todavía procesa el cambio anterior: «not editable» no rompe la audiencia.
     $ok = audiencesDestination($this, Platform::TikTok, ['advertiser_id' => '700', 'ads_access_token' => 'tt']);
     ($this->in)(fn () => $sync->forceFill(['destination_id' => $ok->id, 'status' => 'active', 'platform_audience_id' => '9001'])->save());
-    Http::fake([
-        '*/file/upload/' => Http::response(['code' => 0, 'data' => ['file_path' => 'fp-2']]),
-        '*/custom_audience/update/' => Http::response(['code' => 40002, 'message' => 'Audience is not editable, please check audience status.']),
-    ]);
     $this->artisan('igr:audiences:sync', ['--sync' => true])->assertSuccessful();
+    Http::assertSentCount(2);
     expect($sync->refresh()->status)->toBe('active')->and($sync->last_error)->toContain('todavía procesa la audiencia');
 });
