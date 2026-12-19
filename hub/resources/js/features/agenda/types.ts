@@ -119,6 +119,8 @@ export interface BookingOverview {
     google_configured: boolean;
     /** Los calendarios que la plataforma tiene configurados. */
     calendars: Record<CalendarProvider, boolean>;
+    /** Enlace para que el administrador de la empresa apruebe la app de Microsoft (0.69.7); null sin permiso o sin la app. */
+    microsoft_admin_consent_url?: string | null;
     can_manage: boolean;
     timezone: string;
     services: Service[];

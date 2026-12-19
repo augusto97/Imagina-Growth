@@ -44,13 +44,14 @@ class ConnectionTokens
     }
 
     /**
-     * ¿La revisión diaria renueva el token en vez de solo comprobarlo? Google siempre; LinkedIn cuando le quedan 7 días
-     * o menos al de acceso (dura 60 días y el refresh token, un año).
+     * ¿La revisión diaria renueva el token en vez de solo comprobarlo? Google siempre; Microsoft siempre (0.69.7: rota
+     * el refresh token en cada renovación y lo vence a los 90 días sin usarse, así que hay que guardar el nuevo);
+     * LinkedIn cuando le quedan 7 días o menos al de acceso (dura 60 días y el refresh token, un año).
      */
     public function needsRenewal(OAuthConnection $connection): bool
     {
         return match ($connection->provider) {
-            ConnectionProvider::Google => true,
+            ConnectionProvider::Google, ConnectionProvider::Microsoft => true,
             ConnectionProvider::LinkedIn => $connection->secret('refresh_token') !== null
                 && ($connection->expires_at === null || $connection->expires_at->getTimestamp() <= now()->addDays(7)->getTimestamp()),
             default => false,

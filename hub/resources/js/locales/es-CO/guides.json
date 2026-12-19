@@ -485,28 +485,29 @@
             "microsoft": {
                 "intro": "Con la app de Microsoft cada persona de la agenda conecta su calendario de Outlook y las citas en línea llevan su enlace de Microsoft Teams.",
                 "before": [
-                    "Una cuenta de Microsoft con acceso a entra.microsoft.com (sirve la de la empresa o una personal)."
+                    "Una cuenta de trabajo de tu empresa con acceso a entra.microsoft.com. Con una cuenta personal la app no se puede verificar después."
                 ],
                 "steps": {
                     "register": {
                         "title": "Registra la app",
                         "body": [
-                            "En Registros de aplicaciones (App registrations) → «Nuevo registro», escribe el nombre que verán tus clientes.",
-                            "En «Tipos de cuenta compatibles» elige «Cuentas en cualquier directorio organizativo y cuentas de Microsoft personales». En «URI de redirección» elige «Web» y pega la dirección de abajo. Pulsa «Registrar».",
+                            "En Entra ID → Registros de aplicaciones (App registrations) → «Nuevo registro», escribe el nombre que verán tus clientes. En «Tipos de cuenta compatibles» elige «Cualquier inquilino de Entra ID + cuentas personales de Microsoft» y pulsa «Registrar».",
+                            "En «Autenticación» → «Agregar URI de redirección» → «Web», pega la dirección de abajo.",
                             "Copia el «Id. de aplicación (cliente)» de «Información general» y pégalo abajo."
                         ]
                     },
                     "secret": {
                         "title": "Crea el secreto",
                         "body": [
-                            "En «Certificados y secretos» → «Nuevo secreto de cliente», elige la duración más larga y pulsa «Agregar».",
-                            "Copia la columna «Valor» (no el «Id. de secreto») y pégala abajo. Pulsa «Guardar». Anota la fecha en que vence: ese día hay que crear otro."
+                            "En «Certificados y secretos» → «Nuevo secreto de cliente», elige 12 meses (Microsoft no deja más de 24) y pulsa «Agregar».",
+                            "Copia la columna «Valor» (no el «Id. de secreto»), pégala abajo y guarda. Anota cuándo vence: ese día crea otro, pégalo y borra el viejo (la app solo deja dos)."
                         ]
                     },
                     "permissions": {
                         "title": "Agrega los permisos",
                         "body": [
-                            "En «Permisos de API» → «Agregar un permiso» → «Microsoft Graph» → «Permisos delegados», marca los alcances de abajo y pulsa «Agregar permisos». No hace falta el consentimiento del administrador."
+                            "En «Permisos de API» → «Agregar un permiso» → «Microsoft Graph» → «Permisos delegados», marca los alcances de abajo y pulsa «Agregar permisos».",
+                            "Recomendado: verifica la app como editor en «Personalización de marca y propiedades». Pide un dominio propio verificado y la cuenta de tu empresa en el Microsoft AI Cloud Partner Program; sin eso, muchas empresas piden la aprobación de su administrador."
                         ]
                     }
                 },
@@ -516,20 +517,28 @@
                         "fix": "Falta el ID de la aplicación o el secreto."
                     },
                     {
-                        "problem": "Microsoft dice que la dirección de respuesta no coincide",
+                        "problem": "Microsoft dice que la dirección de respuesta no coincide (AADSTS50011)",
                         "fix": "La URI de redirección de la app debe ser exactamente la de esta guía y de tipo «Web»."
                     },
                     {
+                        "problem": "Microsoft dice que la app no es multiinquilino (AADSTS50194)",
+                        "fix": "En «Tipos de cuenta compatibles» elige «Cualquier inquilino de Entra ID + cuentas personales de Microsoft»."
+                    },
+                    {
                         "problem": "Al conectar pide la aprobación de un administrador",
-                        "fix": "La empresa de esa persona no deja aprobar apps por su cuenta. Un administrador de su Microsoft 365 la aprueba una vez, o verifica tu app como editor en «Personalización de marca y propiedades»."
+                        "fix": "Al volver, la agenda muestra un enlace: la persona se lo manda al administrador de Microsoft 365 de su empresa, que lo abre y pulsa «Aceptar». O verifica tu app como editor."
+                    },
+                    {
+                        "problem": "La agenda dice que la cuenta no tiene buzón de Outlook en la nube",
+                        "fix": "Esa cuenta no tiene Exchange Online. Se conecta una cuenta de Microsoft 365 con licencia o una de Outlook.com."
                     },
                     {
                         "problem": "Las citas no llevan enlace de Teams",
                         "fix": "Teams solo crea reuniones con cuentas de Microsoft 365 de trabajo o escuela que tienen Teams. Con una cuenta personal la cita va al calendario sin enlace."
                     },
                     {
-                        "problem": "Dejó de funcionar después de meses",
-                        "fix": "Venció el secreto. Crea uno nuevo y pégalo abajo."
+                        "problem": "Dejó de copiar citas después de meses (invalid_client o AADSTS7000222)",
+                        "fix": "Venció el secreto. Crea uno nuevo y pégalo abajo; las conexiones no se pierden."
                     }
                 ],
                 "check": "En Agenda → Personas aparece «Conectar Microsoft». Conecta un calendario y agenda una cita de prueba de un servicio en línea con Teams."

@@ -337,6 +337,12 @@
             "calendarDisconnected": "{{name}} desconectado.",
             "calendarCancelled": "No se conectó {{name}}.",
             "calendarError": "{{name}} no aceptó la conexión. Inténtalo de nuevo.",
+            "adminConsent": {
+                "required": "Tu empresa pide que un administrador apruebe la app de Microsoft",
+                "maybe": "¿Microsoft te pidió la aprobación de un administrador?",
+                "body": "Manda este enlace a quien administra Microsoft 365 en tu empresa. Lo abre con su cuenta de trabajo y elige «Aceptar»; después vuelve a conectar el calendario.",
+                "link": "Enlace para el administrador"
+            },
             "noTeams": "Sin Teams",
             "noTeamsHelp": "Su cuenta de Microsoft no crea reuniones de Teams (las cuentas personales no tienen). Sus citas en línea con Teams van sin enlace."
         },

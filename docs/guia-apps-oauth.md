@@ -380,9 +380,11 @@ disponible». Prueba primero con tus propias cuentas.
 | … `invalid_scope` | Falta habilitar la Google Calendar API (2.1) o los alcances de calendario en 2.2. |
 | … `admin_policy_enforced` | El Google Workspace del cliente bloquea apps externas: su administrador la permite en Consola de administración → Seguridad → Controles de API. |
 | … `no_refresh_token` | Google ya había dado acceso antes: el cliente quita Imagina Growth en myaccount.google.com/permissions y vuelve a conectar. |
-| Microsoft: «AADSTS50011» o «la dirección de respuesta no coincide» | Falta `https://growth.imagina.cloud/oauth/microsoft/callback` como URI de redirección **Web** en la app (7), exacto. |
-| Microsoft: «Necesita la aprobación del administrador» | La empresa de esa persona no deja aprobar apps de editores sin verificar. Su administrador de Microsoft 365 la aprueba una vez, o verificas la app como editor (7, paso 5). |
-| Microsoft: `invalid_client` o «AADSTS7000215» | El secreto de Plataforma → Ajustes → Microsoft no es el **Valor** del secreto (no el Id.) o ya venció: crea otro (7, paso 3). |
+| Microsoft: «AADSTS50011» o «la dirección de respuesta no coincide» | Falta `https://growth.imagina.cloud/oauth/microsoft/callback` como URI de redirección **Web** en la app (7, paso 2), exacto. |
+| Microsoft: «AADSTS50194» o «no está configurada como multiinquilino» | La app quedó para un solo inquilino: en Tipos de cuenta compatibles elige «Cualquier inquilino de Entra ID + cuentas personales» (7, paso 1) o pon `AzureADandPersonalMicrosoftAccount` en el Manifiesto. |
+| Microsoft: «Se necesita la aprobación del administrador» (AADSTS90094 o 65001) | La empresa de esa persona no deja aprobar apps de editores sin verificar. La agenda muestra el enlace para su administrador (7, «La aprobación del administrador»), o verificas la app (7, paso 6). |
+| Microsoft: `invalid_client`, «AADSTS7000215» o «AADSTS7000222» | El secreto de Plataforma → Ajustes → Microsoft no es el **Valor** (no el Id.) o ya venció: crea otro (7, paso 4). Las conexiones siguen; la agenda vuelve a copiar citas sola. |
+| Microsoft: «no tiene un buzón de Outlook en la nube» | La cuenta no tiene Exchange Online (sin licencia o con el buzón en un servidor propio). Conecta otra cuenta (7, «Lo que necesita la persona»). |
 | LinkedIn: «The redirect_uri does not match the registered value» | Falta `https://growth.imagina.cloud/oauth/linkedin/callback` en «Authorized redirect URLs» (8, paso 3), exacto. |
 | LinkedIn: «Scope "…" is not authorized for your application» | Ese producto todavía no está aprobado en la app (8, paso 2; Community Management API se aprueba primero en otra app). La conexión se repite sola sin ese permiso y la tarjeta del cliente dice qué falta; sin Advertising API no conecta. |
 | LinkedIn: la tarjeta del cliente dice «Falta» en un producto | LinkedIn lo aprobó después de que el cliente conectó, o la plataforma pide permisos nuevos: el cliente pulsa «Volver a conectar» en la tarjeta de LinkedIn. |
@@ -396,28 +398,63 @@ disponible». Prueba primero con tus propias cuentas.
 
 ## 7. Microsoft (calendario de Outlook y Microsoft Teams para la agenda)
 
-1. Entra a [entra.microsoft.com](https://entra.microsoft.com) → **Aplicaciones → Registros de aplicaciones →
-   Nuevo registro.** Nombre: «Imagina Growth». En **Tipos de cuenta compatibles** elige «Cuentas en cualquier
-   directorio organizativo y cuentas de Microsoft personales». En **URI de redirección** elige **Web** y pega
-   `https://growth.imagina.cloud/oauth/microsoft/callback`. Pulsa **Registrar**.
-2. En **Información general** copia el **Id. de aplicación (cliente)** a Plataforma → Ajustes → Microsoft.
-3. **Certificados y secretos → Nuevo secreto de cliente** (24 meses). Copia el **Valor** (no el Id. del secreto) a
-   Plataforma → Ajustes → Microsoft → Secreto de cliente. Anota cuándo vence: ese día hay que crear otro.
-4. **Permisos de API → Agregar un permiso → Microsoft Graph → Permisos delegados:** `openid`, `email`,
-   `offline_access`, `User.Read` y `Calendars.ReadWrite`. No hace falta el consentimiento del administrador.
-5. Recomendado: en **Personalización de marca y propiedades** pon el logo y las URL de privacidad y términos, y
-   haz la **verificación del editor** (pide una cuenta del Microsoft AI Cloud Partner Program). Sin ella, muchas
-   empresas exigen que su administrador apruebe la app.
+Revisado en diciembre de 2026 contra la documentación de Microsoft (0.69.7). Entra cambió de nombre varios menús: si
+no ves uno, busca el nombre en inglés que va entre paréntesis.
+
+1. Entra a [entra.microsoft.com](https://entra.microsoft.com) con una **cuenta de trabajo** de tu empresa (no una
+   personal: con una personal no se puede verificar la app después) → **Entra ID → Registros de aplicaciones
+   (App registrations) → Nuevo registro.** Nombre: «Imagina Growth». En **Tipos de cuenta compatibles** elige
+   «Cualquier inquilino de Entra ID + cuentas personales de Microsoft» (*Any Entra ID Tenant + Personal Microsoft
+   accounts*). Pulsa **Registrar**.
+2. **Autenticación (Authentication) → Agregar URI de redirección → Web** y pega
+   `https://growth.imagina.cloud/oauth/microsoft/callback`, exacto. Sirve para conectar y para la aprobación del
+   administrador. Revisa en **Manifiesto** que `signInAudience` diga `AzureADandPersonalMicrosoftAccount`.
+3. En **Información general** copia el **Id. de aplicación (cliente)** a Plataforma → Ajustes → Microsoft.
+4. **Certificados y secretos → Nuevo secreto de cliente.** Microsoft recomienda menos de 12 meses y no deja más de
+   24. Copia el **Valor** (no el Id. del secreto) a Plataforma → Ajustes → Microsoft → Secreto de cliente y anota
+   cuándo vence. Una app que acepta cuentas personales tiene **como máximo dos secretos**: para cambiarlo, borra el
+   viejo después de pegar el nuevo. Si vence, la agenda deja de copiar citas y el registro dice
+   `igr.connections.microsoft_app_invalid`; las conexiones no se pierden.
+5. **Permisos de API → Agregar un permiso → Microsoft Graph → Permisos delegados:** `openid`, `email`,
+   `offline_access`, `User.Read` y `Calendars.ReadWrite`. Ninguno pide la aprobación de un administrador, pero
+   muchas empresas solo dejan que sus empleados aprueben apps de **editores verificados** (paso 6) y las demás
+   exigen la aprobación de su administrador (abajo).
+6. **Personalización de marca y propiedades (Branding & properties):** logo, URL de la página de inicio, de
+   privacidad y de términos, y el **dominio del editor** (el de tu empresa, verificado por DNS en Entra ID →
+   Nombres de dominio personalizados; no sirve `*.onmicrosoft.com`). Luego **verificación del editor**: pide el
+   **Partner One ID** de la cuenta global (PGA) de tu empresa en el Microsoft AI Cloud Partner Program, ya
+   verificada; quien la hace necesita el rol Administrador de aplicaciones (o de aplicaciones en la nube) en Entra
+   y Administrador de CPP (o de la cuenta) en el Partner Center, e iniciar sesión con MFA. Con eso la ventana de
+   Microsoft muestra el sello azul.
+
+**La aprobación del administrador.** Si una empresa no deja aprobar la app a sus empleados, la persona ve «Se
+necesita la aprobación del administrador» y, al volver, la agenda le muestra el enlace para su administrador. Su
+administrador (global, de aplicaciones en la nube o de aplicaciones) lo abre con su cuenta de trabajo y pulsa **Aceptar**; o lo aprueba en Entra ID → Aplicaciones
+empresariales → Imagina Growth → Permisos → **Conceder consentimiento de administrador**. El enlace es
+`https://login.microsoftonline.com/organizations/v2.0/adminconsent?client_id=…&scope=https://graph.microsoft.com/User.Read https://graph.microsoft.com/Calendars.ReadWrite&redirect_uri=…/oauth/microsoft/callback&state=igr_admin_consent`
+y vuelve a una página de la plataforma que dice si quedó aprobada.
+
+**Lo que necesita la persona de la agenda.** Un buzón de Outlook en la nube: Microsoft 365 de trabajo o escuela con
+licencia de Exchange Online, o una cuenta de Outlook.com. Un buzón en un servidor propio de la empresa no sirve
+(Graph dejó de atenderlos en julio de 2023): la agenda lo dice al conectar. Teams solo sale de cuentas de trabajo
+con Teams; si la empresa tiene la sala de espera, el cliente entra después de que la persona lo admita.
 
 La plataforma usa OAuth 2.0 con PKCE en `login.microsoftonline.com/common` y Microsoft Graph v1.0: crea, mueve y
 borra el evento de cada cita (`/me/events`, con `isOnlineMeeting` y `teamsForBusiness` cuando el servicio pide
-Teams) y lee lo ocupado (`/me/calendarView`). Teams solo sale de cuentas de Microsoft 365 de trabajo o escuela.
+Teams), lee lo ocupado (`/me/calendarView`) y al conectar revisa el calendario (`/me/calendar`). Microsoft cambia el
+refresh token en cada renovación y lo vence a los 90 días sin usarse (AADSTS700082): la revisión diaria lo renueva y
+guarda el nuevo. Al cambiar de calendario (de Google a Outlook o a otra cuenta), las citas futuras se copian al nuevo.
 Fuentes: [registrar una app](https://learn.microsoft.com/entra/identity-platform/quickstart-register-app),
-[crear un evento](https://learn.microsoft.com/graph/api/user-post-events),
-[verificación del editor](https://learn.microsoft.com/entra/identity-platform/publisher-verification-overview).
+[URI de redirección](https://learn.microsoft.com/entra/identity-platform/how-to-add-redirect-uri),
+[secretos](https://learn.microsoft.com/entra/identity-platform/how-to-add-credentials),
+[aprobación del administrador](https://learn.microsoft.com/entra/identity-platform/v2-admin-consent),
+[conceder la aprobación](https://learn.microsoft.com/entra/identity/enterprise-apps/grant-admin-consent),
+[verificación del editor](https://learn.microsoft.com/entra/identity-platform/publisher-verification-overview),
+[códigos AADSTS](https://learn.microsoft.com/entra/identity-platform/reference-error-codes),
+[crear un evento](https://learn.microsoft.com/graph/api/user-post-events).
 
-**[verificar con la app real]** Los nombres de los menús de Entra cambian seguido y el comportamiento de Teams con
-cuentas personales se confirma con una cuenta real.
+**[verificar con la app real]** El comportamiento de Teams con cuentas personales y la sala de espera se confirman con
+una cuenta real.
 
 ---
 

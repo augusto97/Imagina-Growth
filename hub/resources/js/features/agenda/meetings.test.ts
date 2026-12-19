@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { calendarChoices, calendarReturn, meetingChoices, meetingFor, meetingWarnings, safeMeetingUrl, staffBlocker } from './meetings';
+import { adminConsentNotice, calendarChoices, calendarReturn, meetingChoices, meetingFor, meetingWarnings, safeMeetingUrl, staffBlocker } from './meetings';
 import type { Staff } from './types';
 
 const person = (over: Partial<Staff> = {}): Staff => ({
@@ -66,5 +66,15 @@ describe('reuniones de la agenda (espejo de MeetingLinks::blocker)', () => {
         expect(calendarReturn(new URLSearchParams('google=cancelado'))).toEqual({ provider: 'google', status: 'cancelled' });
         expect(calendarReturn(new URLSearchParams('microsoft=error&motivo=x'))).toEqual({ provider: 'microsoft', status: 'error' });
         expect(calendarReturn(new URLSearchParams('pestana=personas'))).toBeNull();
+    });
+
+    it('ofrece el enlace para el administrador solo con Microsoft (0.69.7)', () => {
+        const back = (q: string) => calendarReturn(new URLSearchParams(q));
+        expect(adminConsentNotice(back('microsoft=error&motivo=provider&detalle=admin_consent_required'), 'admin_consent_required')).toBe('required');
+        expect(adminConsentNotice(back('microsoft=cancelado'), null)).toBe('maybe');
+        expect(adminConsentNotice(back('microsoft=error&motivo=asset&detalle=no_mailbox'), 'no_mailbox')).toBeNull();
+        expect(adminConsentNotice(back('microsoft=ok'), null)).toBeNull();
+        expect(adminConsentNotice(back('google=cancelado'), null)).toBeNull();
+        expect(adminConsentNotice(null, null)).toBeNull();
     });
 });

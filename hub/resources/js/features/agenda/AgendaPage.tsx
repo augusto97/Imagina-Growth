@@ -1,9 +1,10 @@
-import { CalendarDays, ExternalLink } from 'lucide-react';
-import { useEffect } from 'react';
+import { CalendarDays, ExternalLink, ShieldCheck } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
+import { CopyField } from '@/components/ui/copy-field';
 import { ErrorState, PageHeader } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -16,7 +17,7 @@ import { ServicesTab } from './ServicesTab';
 import { StaffTab } from './StaffTab';
 import { StrategyPendingSteps } from '@/features/strategies/PendingSteps';
 import { returnReason } from '@/features/connections/returnReason';
-import { calendarReturn } from './meetings';
+import { adminConsentNotice, calendarReturn } from './meetings';
 
 const TABS = ['calendario', 'servicios', 'personas', 'pagina'] as const;
 type Tab = (typeof TABS)[number];
@@ -30,6 +31,8 @@ export function AgendaPage() {
     const { workspace } = useWorkspace();
     const bookings = useBookings(workspace.id);
     const [params, setParams] = useSearchParams();
+    // El enlace para el administrador de la empresa se queda aunque el aviso se vaya (0.69.7): sale de la vuelta al abrir.
+    const [adminConsent, setAdminConsent] = useState(() => adminConsentNotice(calendarReturn(params), params.get('detalle')));
     const raw = params.get('pestana');
     const tab: Tab = (TABS as readonly string[]).includes(raw ?? '') ? (raw as Tab) : 'calendario';
     const setTab = (next: string) => {
@@ -48,7 +51,7 @@ export function AgendaPage() {
         const name = t(`agenda.staff.provider.${back.provider}`);
         if (back.status === 'ok') toast.success(t('agenda.staff.calendarConnected', { name }));
         else if (back.status === 'cancelled') toast.error(t('agenda.staff.calendarCancelled', { name }));
-        else toast.error(t('agenda.staff.calendarError', { name }), returnReason(t, params.get('motivo'), params.get('detalle')));
+        else toast.error(t('agenda.staff.calendarError', { name }), returnReason(t, params.get('motivo'), params.get('detalle'), back.provider));
         const p = new URLSearchParams(params);
         ['google', 'microsoft', 'motivo', 'detalle'].forEach((k) => p.delete(k));
         setParams(p, { replace: true });
@@ -71,6 +74,18 @@ export function AgendaPage() {
                 }
             />
             <StrategyPendingSteps screen="agenda" />
+            {adminConsent !== null && bookings.data?.microsoft_admin_consent_url ? (
+                <Callout
+                    tone={adminConsent === 'required' ? 'warning' : 'info'}
+                    icon={ShieldCheck}
+                    title={t(`agenda.staff.adminConsent.${adminConsent}`)}
+                    onDismiss={() => setAdminConsent(null)}
+                    className="igr:mb-4"
+                >
+                    <p>{t('agenda.staff.adminConsent.body')}</p>
+                    <CopyField label={t('agenda.staff.adminConsent.link')} value={bookings.data.microsoft_admin_consent_url} mono className="igr:mt-2" />
+                </Callout>
+            ) : null}
         </>
     );
     if (bookings.isError) {

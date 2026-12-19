@@ -18,6 +18,7 @@ use App\Domain\Bookings\Support\BookingPagePreview;
 use App\Domain\Bookings\Support\BookingSettings;
 use App\Domain\Bookings\Support\SlotFinder;
 use App\Domain\Bookings\Support\SlotTaken;
+use App\Domain\Connections\Providers\MicrosoftProvider;
 use App\Domain\Connections\Support\ConnectionError;
 use App\Domain\Contacts\Http\ContactAccess;
 use App\Domain\Contacts\Models\Contact;
@@ -64,6 +65,8 @@ final class BookingController
             'google_configured' => GoogleCalendar::configured(),
             // Qué calendarios se pueden conectar (0.60.0): Google para Meet y Microsoft para Teams.
             'calendars' => StaffCalendar::available(),
+            // Para la empresa que exige que un administrador apruebe la app de Microsoft (0.69.7).
+            'microsoft_admin_consent_url' => Gate::allows('ws.manageServices') ? MicrosoftProvider::adminConsentUrl() : null,
             'can_manage' => Gate::allows('ws.manageServices'),
             'timezone' => $ws->timezone,
             'services' => BookingService::query()->orderBy('name')->get()->map(fn (BookingService $s) => self::service($s))->values(),

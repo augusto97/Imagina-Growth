@@ -105,3 +105,17 @@ export function calendarReturn(params: URLSearchParams): { provider: CalendarPro
     }
     return null;
 }
+
+/**
+ * ¿Mostrar el enlace para que el administrador de la empresa apruebe la app de Microsoft? (0.69.7). `required` si
+ * Microsoft dijo que hace falta; `maybe` si la persona canceló (pudo ser la pantalla «Se necesita la aprobación del
+ * administrador»). Solo con Microsoft; la pantalla lo muestra si tiene el enlace (`microsoft_admin_consent_url`).
+ */
+export function adminConsentNotice(
+    back: { provider: CalendarProvider; status: 'ok' | 'cancelled' | 'error' } | null,
+    detalle: string | null,
+): 'required' | 'maybe' | null {
+    if (back === null || back.provider !== 'microsoft') return null;
+    if (back.status === 'error' && detalle === 'admin_consent_required') return 'required';
+    return back.status === 'cancelled' ? 'maybe' : null;
+}

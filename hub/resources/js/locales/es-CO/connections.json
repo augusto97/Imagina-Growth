@@ -627,7 +627,16 @@
             "org_internal": "La app de Google está marcada como interna de otra organización: quien administra la plataforma debe cambiarla a «Externa».",
             "no_refresh_token": "Google no entregó el acceso permanente. Quita la app en myaccount.google.com/permissions y vuelve a conectar aceptando todos los permisos.",
             "other": "Código del error: {{code}}.",
-            "unauthorized_scope_error": "A la app de LinkedIn le falta el producto Advertising API, que hace falta para elegir la cuenta publicitaria: quien administra la plataforma debe pedirlo en LinkedIn Developers (pestaña «Products»)."
+            "unauthorized_scope_error": "A la app de LinkedIn le falta el producto Advertising API, que hace falta para elegir la cuenta publicitaria: quien administra la plataforma debe pedirlo en LinkedIn Developers (pestaña «Products»).",
+            "admin_consent_required": "Tu empresa exige que un administrador de Microsoft apruebe la app antes de conectar el calendario. Abajo está el enlace para mandárselo; cuando lo apruebe, vuelve a conectar.",
+            "no_mailbox": "Esa cuenta de Microsoft no tiene un buzón de Outlook en la nube (Exchange Online), así que no tiene un calendario que se pueda usar. Conecta la cuenta de trabajo con licencia de Microsoft 365 o una cuenta de Outlook.com."
+        },
+        "detailBy": {
+            "microsoft": {
+                "invalid_client": "El ID o el secreto de la app de Microsoft no son correctos, o el secreto venció: quien administra la plataforma crea uno nuevo en Entra ID (Registros de aplicaciones → Certificados y secretos) y lo pega en Plataforma → Ajustes → Microsoft.",
+                "unauthorized_client": "La app de Microsoft no acepta este tipo de cuenta: en Entra ID (Registros de aplicaciones → Autenticación) debe aceptar cuentas de cualquier organización y cuentas personales de Microsoft.",
+                "no_refresh_token": "Microsoft no entregó el acceso permanente. Quita la app en myapps.microsoft.com (cuenta de trabajo) o en account.live.com/consent/Manage (cuenta personal) y vuelve a conectar."
+            }
         },
         "wabaPhones": {
             "title": "Números de esta cuenta de WhatsApp",

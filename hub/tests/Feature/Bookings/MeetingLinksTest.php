@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Bookings\Actions\AppointmentCalendar;
 use App\Domain\Bookings\Actions\BookAppointment;
 use App\Domain\Bookings\Actions\ChangeAppointment;
 use App\Domain\Bookings\Calendars\MeetingLinks;
@@ -331,4 +332,113 @@ it('sin la app de Microsoft configurada no se ofrece ni se deja conectar', funct
     $service = bookingService($this->ws, ['location' => 'online', 'meeting_provider' => 'teams']);
     meetingBook($this, $service, '2026-11-30T15:00:00Z', $outlook->id);
     Http::assertNotSent(fn (Request $r) => str_contains($r->url(), 'graph.ms.test'));
+});
+
+/*
+ * 0.69.7: lo que dice la documentación vigente de Microsoft y no hacíamos.
+ */
+
+it('una cuenta de Microsoft sin buzón de Exchange Online no se enlaza y no toca el calendario de antes', function () {
+    $laura = bookingStaff($this->ws, ['calendar' => ['provider' => 'google', 'connection_id' => 'con_x', 'email' => 'laura@gmail.com']]);
+    $back = meetingConnectMicrosoft($this, $laura, 404);
+
+    expect($back)->toContain('microsoft=error')->toContain('motivo=asset')->toContain('detalle=no_mailbox')
+        ->and(OAuthConnection::withoutWorkspaceScope()->where('provider', 'microsoft')->count())->toBe(0)
+        ->and(meetingStaff($this, $laura->id)->calendar)->toMatchArray(['provider' => 'google', 'connection_id' => 'con_x']);
+
+    // Con Outlook ya conectado, intentar con otra cuenta sin buzón no daña la conexión que funciona.
+    meetingConnectMicrosoft($this, $laura);
+    $connection = OAuthConnection::withoutWorkspaceScope()->where('provider', 'microsoft')->where('subject', 'staff:'.$laura->id)->firstOrFail();
+    expect(meetingConnectMicrosoft($this, $laura, 404))->toContain('detalle=no_mailbox');
+    expect($connection->refresh()->status)->toBe('active')->and($connection->secret('refresh_token'))->toBe('rt-ms')
+        ->and(meetingStaff($this, $laura->id)->calendar)->toMatchArray(['provider' => 'microsoft', 'connection_id' => $connection->id]);
+});
+
+it('al cambiar de Google a Outlook, las citas futuras dejan el evento de Google y se copian al calendario nuevo', function () {
+    $service = bookingService($this->ws);
+    $laura = bookingStaff($this->ws, ['calendar' => ['provider' => 'google', 'connection_id' => 'con_x', 'email' => 'laura@gmail.com']]);
+    $make = fn (string $start, string $status, ?string $event) => bookingIn($this->ws, fn () => Appointment::query()->create([
+        'workspace_id' => $this->ws->id, 'contact_id' => $this->contact->id, 'service_id' => $service->id, 'staff_id' => $laura->id,
+        'starts_at' => CarbonImmutable::parse($start), 'ends_at' => CarbonImmutable::parse($start)->addMinutes(30), 'status' => $status,
+        'channel' => 'page', 'manage_token' => str_repeat('a', 40), 'external_calendar_event_id' => $event,
+    ]));
+    $future = $make('2026-12-02T15:00:00Z', 'booked', 'google-evt-1');
+    $past = $make('2026-11-20T15:00:00Z', 'completed', 'google-evt-0');
+
+    meetingConnectMicrosoft($this, $laura, graph: [
+        'graph.ms.test/v1.0/me/events' => Http::response(['id' => 'AAMkNEW'], 201),
+    ]);
+
+    expect($future->refresh()->external_calendar_event_id)->toBe('AAMkNEW')
+        ->and($past->refresh()->external_calendar_event_id)->toBe('google-evt-0');
+    Http::assertNotSent(fn (Request $r) => str_contains($r->url(), 'google-evt'));
+    Http::assertSent(fn (Request $r) => $r->method() === 'POST' && str_ends_with($r->url(), '/me/events') && $r['subject'] === $service->name);
+});
+
+it('un ID de otro calendario no deja trabada la cita: Outlook lo da por inexistente y crea el evento', function () {
+    $service = bookingService($this->ws);
+    $laura = bookingStaff($this->ws);
+    meetingConnectMicrosoft($this, $laura, graph: [
+        'graph.ms.test/v1.0/me/events/google-evt-9' => Http::response(['error' => ['code' => 'ErrorInvalidIdMalformed', 'message' => 'Id is malformed.']], 400),
+        'graph.ms.test/v1.0/me/events' => Http::response(['id' => 'AAMk5'], 201),
+    ]);
+    $a = bookingIn($this->ws, fn () => Appointment::query()->create([
+        'workspace_id' => $this->ws->id, 'contact_id' => $this->contact->id, 'service_id' => $service->id, 'staff_id' => $laura->id,
+        'starts_at' => CarbonImmutable::parse('2026-12-02T15:00:00Z'), 'ends_at' => CarbonImmutable::parse('2026-12-02T15:30:00Z'),
+        'status' => 'booked', 'channel' => 'page', 'manage_token' => str_repeat('b', 40), 'external_calendar_event_id' => 'google-evt-9',
+    ]));
+
+    bookingIn($this->ws, fn () => app(AppointmentCalendar::class)->sync($a));
+    expect($a->refresh()->external_calendar_event_id)->toBe('AAMk5');
+});
+
+it('si la empresa exige la aprobación de un administrador, la agenda lo dice y da el enlace para aprobar', function () {
+    $laura = bookingStaff($this->ws);
+    $url = (string) $this->actingAs($this->owner)->postJson("{$this->api}/bookings/staff/{$laura->publicId()}/calendar/microsoft")->assertOk()->json('url');
+    $back = (string) $this->actingAs($this->owner)->get('/oauth/microsoft/callback?'.http_build_query([
+        'state' => $this->urlQuery($url)['state'], 'error' => 'access_denied',
+        'error_description' => 'AADSTS90094: The grant requires admin permission. Trace ID: x Correlation ID: y',
+    ]))->headers->get('Location');
+    expect($back)->toContain('microsoft=error')->toContain('detalle=admin_consent_required');
+
+    $consent = (string) $this->actingAs($this->owner)->getJson("{$this->api}/bookings")->assertOk()->json('microsoft_admin_consent_url');
+    expect($consent)->toStartWith('https://login.ms.test/organizations/v2.0/adminconsent?');
+    $q = $this->urlQuery($consent);
+    expect($q)->toMatchArray(['client_id' => '0f8fad5b-d9cb-469f-a165-70867728950e', 'redirect_uri' => 'https://growth.test/oauth/microsoft/callback', 'state' => 'igr_admin_consent'])
+        ->and(explode(' ', $q['scope']))->toBe(['https://graph.microsoft.com/User.Read', 'https://graph.microsoft.com/Calendars.ReadWrite']);
+
+    // La vuelta del administrador: una página que no usa la sesión ni guarda nada.
+    $ok = $this->get('/oauth/microsoft/callback?admin_consent=True&tenant=11111111-2222-3333-4444-555555555555&scope=x&state=igr_admin_consent')
+        ->assertOk()->assertSee('tu empresa aprobó', false);
+    expect((string) $ok->headers->get('Cache-Control'))->toContain('no-store');
+    $this->get('/oauth/microsoft/callback?admin_consent=True&error=consent_required&error_description=AADSTS65004%3A+User+declined&state=igr_admin_consent')
+        ->assertStatus(400)->assertSee('No se aprobó la app');
+    $this->get('/oauth/microsoft/callback?error=invalid_request&error_description=AADSTS90008%3A+x&state=igr_admin_consent')
+        ->assertStatus(400)->assertSee('AADSTS90008');
+    expect(OAuthConnection::withoutWorkspaceScope()->where('provider', 'microsoft')->count())->toBe(0);
+});
+
+it('la revisión diaria renueva el token de Microsoft y guarda el refresh token nuevo; un secreto vencido no la vence', function () {
+    $laura = bookingStaff($this->ws);
+    meetingConnectMicrosoft($this, $laura);
+    $connection = OAuthConnection::withoutWorkspaceScope()->where('subject', 'staff:'.$laura->id)->firstOrFail();
+
+    $this->refake(['login.ms.test/common/oauth2/v2.0/token' => Http::response(['access_token' => 'eyJ.ms2', 'refresh_token' => 'rt-ms-2', 'expires_in' => 3599,
+        'scope' => 'https://graph.microsoft.com/Calendars.ReadWrite https://graph.microsoft.com/User.Read offline_access'])]);
+    $this->artisan('igr:connections:check')->assertSuccessful();
+    $connection->refresh();
+    expect($connection->secret('refresh_token'))->toBe('rt-ms-2')->and($connection->status)->toBe('active');
+    Http::assertSent(fn (Request $r) => $r['grant_type'] === 'refresh_token' && $r['refresh_token'] === 'rt-ms');
+
+    $this->refake(['login.ms.test/common/oauth2/v2.0/token' => Http::response(['error' => 'invalid_client',
+        'error_description' => 'AADSTS7000222: The provided client secret keys for app x are expired.'], 401)]);
+    $this->artisan('igr:connections:check')->assertSuccessful();
+    $connection->refresh();
+    expect($connection->status)->toBe('active')->and($connection->secret('refresh_token'))->toBe('rt-ms-2')
+        ->and($connection->last_error)->toContain('Certificados y secretos');
+
+    $this->refake(['login.ms.test/common/oauth2/v2.0/token' => Http::response(['error' => 'invalid_grant',
+        'error_description' => 'AADSTS700082: The refresh token has expired due to inactivity.'], 400)]);
+    $this->artisan('igr:connections:check')->assertSuccessful();
+    expect($connection->refresh()->status)->toBe('expired');
 });

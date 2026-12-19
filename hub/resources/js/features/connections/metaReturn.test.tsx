@@ -9,7 +9,7 @@ import texts from '@/locales/es-CO/connections.json';
 import type { Connection, MetaAssets } from './api';
 import { metaHints } from './metaPicker';
 import { AssetsDialog } from './Pickers';
-import { KNOWN_DETAILS, returnReason, safeDetail } from './returnReason';
+import { KNOWN_DETAILS, PROVIDER_DETAILS, returnReason, safeDetail } from './returnReason';
 
 const t = i18n.t.bind(i18n);
 const workspace = { id: 'ws_1', name: 'Pinturas Andinas', locale: 'es-CO', role: 'owner', abilities: ['manageWorkspace'], settings: {} } as unknown as Workspace;
@@ -38,6 +38,17 @@ describe('El motivo de la vuelta (0.52.1)', () => {
         expect(returnReason(t, 'provider', 'temporarily_unavailable')).toContain('temporarily_unavailable');
         // Un motivo desconocido usa el genérico.
         expect(returnReason(t, 'otra_cosa', null)).toBe(texts.connections.reason.provider);
+    });
+
+    it('usa el texto de Microsoft cuando lo hay y los que ya dicen todo van solos (0.69.7)', () => {
+        const by = texts.connections.detailBy as Record<string, Record<string, string>>;
+        for (const [provider, codes] of Object.entries(PROVIDER_DETAILS)) for (const code of codes) expect(by[provider]?.[code]).toBeTruthy();
+        expect(returnReason(t, 'not_configured', 'invalid_client', 'microsoft')).toBe(by.microsoft?.invalid_client);
+        expect(returnReason(t, 'exchange', 'no_refresh_token', 'microsoft')).toContain('myapps.microsoft.com');
+        // Google sigue con el suyo.
+        expect(returnReason(t, 'exchange', 'no_refresh_token', 'google')).toContain('Google');
+        expect(returnReason(t, 'provider', 'admin_consent_required', 'microsoft')).toBe(texts.connections.detail.admin_consent_required);
+        expect(returnReason(t, 'asset', 'no_mailbox', 'microsoft')).toBe(texts.connections.detail.no_mailbox);
     });
 
     it('no deja que la URL meta texto', () => {

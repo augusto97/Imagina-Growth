@@ -30,8 +30,8 @@ use RuntimeException;
  * `meeting_provider = teams`, crea la reunión de Microsoft Teams con el evento
  * (https://learn.microsoft.com/graph/api/user-post-events, `isOnlineMeeting` y `onlineMeetingProvider = teamsForBusiness`).
  *
- * Teams solo sale de un calendario de Microsoft 365 de trabajo o escuela: `teamsAvailable` lo revisa al conectar con
- * `allowedOnlineMeetingProviders` del calendario. Sin datos del cliente en el evento: el servicio y el ID de la cita.
+ * Teams solo sale de un calendario de Microsoft 365 de trabajo o escuela: `inspect` lo revisa al conectar con
+ * `allowedOnlineMeetingProviders` del calendario, y también que la cuenta tenga un buzón de Exchange Online. Sin datos del cliente en el evento: el servicio y el ID de la cita.
  */
 final class OutlookCalendar implements CalendarDriver
 {
@@ -135,27 +135,37 @@ final class OutlookCalendar implements CalendarDriver
     public function delete(BookingStaff $staff, string $eventId): void
     {
         $res = $this->http($staff)->delete(self::api('/me/events/'.rawurlencode($eventId)));
-        if (! $res->successful() && $res->status() !== 404 && $res->status() !== 410) {
+        if (! $res->successful() && $res->status() !== 404 && $res->status() !== 410 && ! ($res->status() === 400 && self::graphCode($res) === 'ErrorInvalidIdMalformed')) {
             throw new RuntimeException('delete '.$res->status());
         }
     }
 
     /**
-     * Si el calendario de la conexión puede crear reuniones de Teams. Null si no se pudo saber (se intenta igual).
+     * Lo que se revisa al conectar, antes de guardar la conexión (0.69.7), con una sola llamada a `GET /me/calendar`:
+     * - `mailbox`: false si la cuenta no tiene un buzón de Exchange Online (Graph responde 401, 403 o 404: una cuenta
+     *   sin licencia de Exchange o con el buzón en un servidor propio de la empresa, que Graph ya no atiende desde julio
+     *   de 2023). Null si no se pudo saber (se conecta igual).
+     * - `teams`: si el calendario puede crear reuniones de Teams (`allowedOnlineMeetingProviders`). Null si no se supo.
+     *
+     * @return array{mailbox: bool|null, teams: bool|null}
      */
-    public function teamsAvailable(OAuthConnection $connection): ?bool
+    public function inspect(string $accessToken): array
     {
         try {
-            $res = Http::withToken(app(ConnectionTokens::class)->accessToken($connection))->acceptJson()->timeout(8)
-                ->get(self::api('/me/calendar').'?$select=allowedOnlineMeetingProviders');
-        } catch (ConnectionError|ConnectionException) {
-            return null;
+            $res = Http::withToken($accessToken)->acceptJson()->timeout(8)->get(self::api('/me/calendar').'?$select=id,allowedOnlineMeetingProviders');
+        } catch (ConnectionException) {
+            return ['mailbox' => null, 'teams' => null];
+        }
+        if (in_array($res->status(), [401, 403, 404], true)) {
+            Log::notice('igr.bookings.outlook_no_mailbox', ['status' => $res->status(), 'code' => self::graphCode($res)]);
+
+            return ['mailbox' => false, 'teams' => null];
         }
         if (! $res->successful()) {
-            return null;
+            return ['mailbox' => null, 'teams' => null];
         }
 
-        return in_array('teamsForBusiness', array_map('strval', (array) $res->json('allowedOnlineMeetingProviders', [])), true);
+        return ['mailbox' => true, 'teams' => in_array('teamsForBusiness', array_map('strval', (array) $res->json('allowedOnlineMeetingProviders', [])), true)];
     }
 
     /**
@@ -169,7 +179,8 @@ final class OutlookCalendar implements CalendarDriver
         $id = $appointment->external_calendar_event_id;
         if ($id !== null) {
             $res = $this->http($staff)->patch(self::api('/me/events/'.rawurlencode($id)), $body);
-            if ($res->status() !== 404 && $res->status() !== 410) {
+            // 400 ErrorInvalidIdMalformed: el ID es de otro calendario (p. ej. de Google, antes de cambiar a Outlook).
+            if ($res->status() !== 404 && $res->status() !== 410 && ! ($res->status() === 400 && self::graphCode($res) === 'ErrorInvalidIdMalformed')) {
                 return $res;
             }
         }
@@ -207,6 +218,14 @@ final class OutlookCalendar implements CalendarDriver
         } catch (\Throwable) {
             return null;
         }
+    }
+
+    /** El código de error de Graph (`error.code`), solo letras y números. */
+    private static function graphCode(Response $res): ?string
+    {
+        $code = $res->json('error.code');
+
+        return is_string($code) && preg_match('/^[A-Za-z0-9_]{1,80}$/', $code) === 1 ? $code : null;
     }
 
     private static function aboutOnlineMeeting(Response $res): bool
