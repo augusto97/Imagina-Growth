@@ -53,7 +53,7 @@ import {
     useRunBaseSync,
     useToggleBaseSync,
 } from './api';
-import { baseUrlProblem, syncProgress, type SyncState, syncState, tokenProblem, twoWayCount, visibleSources, webhookState } from './logic';
+import { baseUrlProblem, missingGrowthId, syncProgress, type SyncState, syncState, tokenProblem, twoWayCount, visibleSources, webhookState } from './logic';
 import { SOURCE_LOOK } from './look';
 import { SyncEditor } from './SyncEditor';
 
@@ -673,6 +673,12 @@ function SyncBody({
             </ul>
 
             {state === 'error' && sync.last_error && <Callout tone="danger" className="igr:mt-3" title={sync.last_error} />}
+            {missingGrowthId(sync.fields) && (
+                <p className="igr:mt-3 igr:flex igr:items-start igr:gap-1.5 igr:rounded-md igr:bg-warning/10 igr:px-2.5 igr:py-2 igr:text-caption igr:text-warning">
+                    <AlertTriangle aria-hidden className="igr:mt-px igr:size-3.5 igr:shrink-0" />
+                    {t('imaginaBase.card.noGrowthId')}
+                </p>
+            )}
             {state === 'waiting' && sync.paused_until && (
                 <p className="igr:mt-3 igr:rounded-md igr:bg-warning/10 igr:px-2.5 igr:py-2 igr:text-caption igr:text-warning">
                     {t('imaginaBase.waitingHelp', { when: formatRelative(sync.paused_until, locale) })}

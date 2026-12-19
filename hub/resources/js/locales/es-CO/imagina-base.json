@@ -112,6 +112,7 @@
             "deleted_one": "{{count}} se borró en Base",
             "deleted_other": "{{count}} se borraron en Base",
             "deletedHelp": "Un registro que se borra en Base no se vuelve a crear hasta que pidas «Volver a enviar».",
+            "noGrowthId": "Falta el «ID en Imagina Growth»: si un envío se corta, Base podría quedar con registros repetidos. Toca «Editar», agrega ese dato y guarda.",
             "lastSynced": "Al día {{when}}",
             "never": "Todavía no se ha enviado nada.",
             "segment": "Solo el grupo «{{name}}»",
@@ -186,7 +187,7 @@
                 "problem": {
                     "empty": "Elige al menos un dato.",
                     "unpicked": "Elige el campo de Base de cada dato o quítalo.",
-                    "noKey": "Lleva el ID de Growth, el correo o el WhatsApp: así no se duplican los clientes."
+                    "noKey": "Lleva el «ID en Imagina Growth»: si un envío se corta, con ese dato no se duplican registros en Base."
                 }
             },
             "options": {

@@ -98,8 +98,9 @@ final class BaseWebhookController
     /** @param  array<string, mixed>  $body */
     private function route(BaseConnection $connection, Workspace $workspace, string $event, array $body): void
     {
-        $listId = (int) (($body['list'] ?? [])['id'] ?? 0);
         $record = is_array($body['record'] ?? null) ? $body['record'] : [];
+        // `record.deleted` puede llegar sin el sobre `list`: solo `record {id, list_id, deleted}` (revisión 2026-12).
+        $listId = (int) (($body['list'] ?? [])['id'] ?? $record['list_id'] ?? 0);
         $recordId = (int) ($record['id'] ?? 0);
         if ($listId === 0 || $recordId === 0) {
             return;

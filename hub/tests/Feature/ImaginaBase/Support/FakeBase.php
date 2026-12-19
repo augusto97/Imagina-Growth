@@ -65,6 +65,9 @@ final class FakeBase
     /** @var list<string> lo que puede el rol de quien creó la llave */
     public array $capabilities = ['manage_lists', 'manage_fields'];
 
+    /** La próxima alta en lote se crea en Base, pero la respuesta no llega (se corta la conexión). */
+    public bool $cutNextCreate = false;
+
     private int $seq = 1000;
 
     public static function install(): self
@@ -314,6 +317,12 @@ final class FakeBase
             $this->records[$listId][$id] = ['id' => $id, 'list_id' => $listId, 'data' => [], 'relations' => (object) [], 'parent_id' => null];
             $this->write($listId, $id, $data);
             $created[] = ['index' => $index, 'record' => $this->records[$listId][$id]];
+        }
+
+        if ($this->cutNextCreate) {
+            $this->cutNextCreate = false;
+
+            return Http::failedConnection();
         }
 
         return Http::response(['created' => $created, 'failed' => $failed]);

@@ -38,6 +38,12 @@ final class PushToBase
 {
     public const CHUNK = 200;
 
+    /**
+     * Altas por petición (revisión 2026-12): Base acepta hasta `BaseClient::BATCH_MAX`, pero un lote que se corta pudo
+     * quedar creado sin que lo sepamos; con lotes chicos se corta menos y lo que quedó se encuentra por el ID de Growth.
+     */
+    public const CREATE_BATCH = 100;
+
     public const MAX_FAILURES = 8;
 
     /** Se lee hasta 5 s antes de ahora: lo del último segundo puede seguir escribiéndose. */
@@ -161,7 +167,7 @@ final class PushToBase
                 $items[] = ['data' => $this->cells($sync, $fields, $options, $tz, true)];
             }
             $repeated = [];
-            foreach (array_chunk($items, BaseClient::BATCH_MAX, true) as $chunk) {
+            foreach (array_chunk($items, self::CREATE_BATCH, true) as $chunk) {
                 $offset = (int) array_key_first($chunk);
                 $reply = $client->createMany($sync->list_id, array_values($chunk));
                 foreach ($reply['created'] as $row) {

@@ -136,13 +136,20 @@ export function draftProblem(draft: SyncDraft): DraftProblem | null {
     return rowsProblem(draft) ?? optionsProblem(draft);
 }
 
-/** Lo que falta en los campos (paso 2). */
+/**
+ * Lo que falta en los campos (paso 2). Toda sincronización lleva el «ID en Imagina Growth» (revisión 2026-12): Base no
+ * tiene clave de idempotencia y, si un alta se corta, el hub encuentra por ese dato lo que ya quedó creado en lugar de
+ * duplicarlo (igual que `SaveBaseSync::requireGrowthId`).
+ */
 export function rowsProblem(draft: Pick<SyncDraft, 'rows' | 'source'>): RowsProblem | null {
     if (draft.rows.length === 0) return 'empty';
     if (draft.rows.some((r) => r.target === null)) return 'unpicked';
-    if (draft.source === 'contacts' && !draft.rows.some((r) => ['growth_id', 'email', 'phone'].includes(r.growth))) return 'noKey';
+    if (!draft.rows.some((r) => r.growth === 'growth_id')) return 'noKey';
     return null;
 }
+
+/** ¿Una sincronización guardada antes de la revisión 2026-12 sigue sin el ID de Growth? La tarjeta pide editarla. */
+export const missingGrowthId = (fields: readonly { growth: string }[]): boolean => !fields.some((f) => f.growth === 'growth_id');
 
 /** Lo que falta en las opciones (paso 3): crear desde Base pide el ID de Growth y con quién crear. */
 export function optionsProblem(draft: Pick<SyncDraft, 'rows' | 'source' | 'createFromBase'>): OptionsProblem | null {

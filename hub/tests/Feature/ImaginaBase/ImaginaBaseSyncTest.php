@@ -316,6 +316,59 @@ it('no crea desde Base sin el ID de Growth emparejado', function () {
     ])->assertUnprocessable()->assertJsonValidationErrors('create_from_base');
 });
 
+it('toda sincronización lleva el ID de Growth, y sin él no se toca Base (revisión 2026-12)', function () {
+    ibConnect($this);
+    ibSettle($this);
+    $before = count($this->base->calls);
+    $this->actingAs($this->owner)->putJson("{$this->api}/syncs/orders", [
+        'list' => ['create' => ['name' => 'Pedidos']],
+        'fields' => [['growth' => 'number', 'create' => true], ['growth' => 'total', 'create' => true]],
+    ])->assertUnprocessable()->assertJsonPath('errors.fields.0', fn ($m) => str_contains($m, 'ID en Imagina Growth') && str_contains($m, 'no duplica'));
+    $this->actingAs($this->owner)->putJson("{$this->api}/syncs/contacts", [
+        'list' => ['create' => ['name' => 'Clientes']],
+        'fields' => [['growth' => 'email', 'create' => true], ['growth' => 'phone', 'create' => true]],
+    ])->assertUnprocessable()->assertJsonValidationErrors('fields');
+    // Ni la lista ni los campos se crearon a medias.
+    expect(array_slice($this->base->calls, $before))->toBe([])->and($this->base->lists)->toBe([])
+        ->and(($this->in)(fn () => BaseSync::query()->count()))->toBe(0);
+});
+
+it('un alta en lote que se corta no duplica: la siguiente vuelta encuentra los registros por el ID de Growth (revisión 2026-12)', function () {
+    foreach (range(1, PushToBase::CREATE_BATCH + 1) as $i) {
+        ibContact($this, 'Cliente '.$i, "cliente{$i}@correo.co");
+    }
+    ibConnect($this);
+    // Base crea el primer lote, pero la respuesta no llega.
+    $this->base->cutNextCreate = true;
+    $sync = ibContactsSync($this);
+    expect($this->base->records[$sync->list_id])->toHaveCount(PushToBase::CREATE_BATCH)
+        ->and(($this->in)(fn () => BaseRecord::query()->where('sync_id', $sync->id)->whereNotNull('record_id')->count()))->toBe(0);
+
+    // Después de la pausa por la conexión, la vuelta siguiente los encuentra y crea solo el que faltaba.
+    $this->travel(3)->minutes();
+    Artisan::call('igr:base:sync', ['--sync' => true]);
+    expect($this->base->records[$sync->list_id])->toHaveCount(PushToBase::CREATE_BATCH + 1)
+        ->and(($this->in)(fn () => BaseRecord::query()->where('sync_id', $sync->id)->whereNotNull('record_id')->count()))->toBe(PushToBase::CREATE_BATCH + 1)
+        ->and(($this->in)(fn () => BaseRecord::query()->where('sync_id', $sync->id)->distinct()->count('record_id')))->toBe(PushToBase::CREATE_BATCH + 1);
+    // Ningún lote de altas pasa de `CREATE_BATCH`.
+    $sizes = array_map(fn ($c) => count((array) ($c['body']['items'] ?? [])), $this->base->callsTo('POST', '#^/lists/\d+/records/batch$#'));
+    expect(max($sizes))->toBeLessThanOrEqual(PushToBase::CREATE_BATCH)->and($sizes)->toBe([PushToBase::CREATE_BATCH, 1]);
+});
+
+it('«record.deleted» sin el sobre de la lista también suelta el enlace (revisión 2026-12)', function () {
+    $ana = ibContact($this, 'Ana', 'ana@correo.co');
+    ibConnect($this);
+    $sync = ibContactsSync($this);
+    $recordId = ibLink($this, $sync->id, $ana->id)->record_id;
+    unset($this->base->records[$sync->list_id][$recordId]);
+    [$raw] = $this->base->delivery(ibSecret($this), 'record.deleted', $sync->list_id, $recordId);
+    $body = json_decode($raw, true);
+    unset($body['list']);
+    $raw = (string) json_encode($body);
+    ibDeliver($this, [$raw, BaseSignature::sign($raw, ibSecret($this))])->assertOk();
+    expect(ibLink($this, $sync->id, $ana->id))->record_id->toBeNull()->error->toBe(BaseRecord::DELETED);
+});
+
 it('un registro borrado en Base no se vuelve a crear hasta «Volver a enviar»', function () {
     $ana = ibContact($this, 'Ana', 'ana@correo.co');
     ibConnect($this);
@@ -578,13 +631,13 @@ it('sin permiso para crear listas o campos en Base lo dice claro', function () {
     ibSettle($this);
     $this->actingAs($this->owner)->putJson("{$this->api}/syncs/contacts", [
         'list' => ['create' => ['name' => 'Clientes de Growth']],
-        'fields' => [['growth' => 'email', 'create' => true]],
+        'fields' => [['growth' => 'growth_id', 'create' => true], ['growth' => 'email', 'create' => true]],
     ])->assertUnprocessable()->assertJsonPath('errors.list.0', fn ($m) => str_contains($m, '«Gestionar listas»'));
 
     $this->base->capabilities = ['manage_lists'];
     $this->actingAs($this->owner)->putJson("{$this->api}/syncs/contacts", [
         'list' => ['create' => ['name' => 'Clientes de Growth']],
-        'fields' => [['growth' => 'email', 'create' => true]],
+        'fields' => [['growth' => 'growth_id', 'create' => true], ['growth' => 'email', 'create' => true]],
     ])->assertUnprocessable()->assertJsonPath('errors.list.0', fn ($m) => str_contains($m, '«Gestionar campos»'));
 });
 

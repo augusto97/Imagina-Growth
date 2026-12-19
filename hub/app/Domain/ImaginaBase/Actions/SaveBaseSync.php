@@ -47,6 +47,7 @@ final class SaveBaseSync
     {
         $connection = $this->connection();
         $this->allowed($workspace, $source);
+        $this->requireGrowthId($source, $input);
         $options = $this->options($source, (array) ($input['options'] ?? []));
         $client = BaseClient::for($connection);
         $existing = BaseSync::query()->where('source', $source)->first();
@@ -68,9 +69,6 @@ final class SaveBaseSync
         if ($createFromBase) {
             $keys = array_column($mapping, 'growth');
             $needs = $source === BaseSync::CONTACTS ? ['email', 'phone'] : ['contact', 'email', 'phone'];
-            if (! in_array('growth_id', $keys, true)) {
-                throw ValidationException::withMessages(['create_from_base' => __('Para crear desde Base, empareja también «:field»: así se sabe qué registros vienen de Growth.', ['field' => __('imagina_base.fields.'.$source.'.growth_id')])]);
-            }
             if (array_intersect($keys, $needs) === []) {
                 throw ValidationException::withMessages(['create_from_base' => $source === BaseSync::CONTACTS
                     ? __('Para crear clientes desde Base, empareja el correo o el WhatsApp.')
@@ -299,11 +297,29 @@ final class SaveBaseSync
         if ($out === []) {
             throw ValidationException::withMessages(['fields' => __('Empareja al menos un dato.')]);
         }
-        if ($source === BaseSync::CONTACTS && array_intersect(array_column($out, 'growth'), ['growth_id', 'email', 'phone']) === []) {
-            throw ValidationException::withMessages(['fields' => __('Empareja el correo, el WhatsApp o el ID de Growth: así no se duplican tus clientes.')]);
-        }
 
         return $out;
+    }
+
+    /**
+     * Toda sincronización lleva el «ID en Imagina Growth» (revisión 2026-12). Base no tiene clave de idempotencia: un
+     * alta que se corta (tiempo de espera) pudo quedar creada sin que lo sepamos, y la guía de su API pide buscar por la
+     * clave externa antes de reintentar y tener ese campo «Sin repetidos» como red. `PushToBase::match` busca por él y el
+     * campo que crea el hub nace único. Se revisa antes de tocar Base: así no queda una lista a medias.
+     *
+     * @param  array{fields: list<array{growth: string}>, create_from_base?: bool|null}  $input
+     */
+    private function requireGrowthId(string $source, array $input): void
+    {
+        if (in_array('growth_id', array_column($input['fields'], 'growth'), true)) {
+            return;
+        }
+        $field = __('imagina_base.fields.'.$source.'.growth_id');
+        if ($source !== BaseSync::ORDERS && (bool) ($input['create_from_base'] ?? false)) {
+            throw ValidationException::withMessages(['create_from_base' => __('Para crear desde Base, empareja también «:field»: así se sabe qué registros vienen de Growth.', ['field' => $field])]);
+        }
+
+        throw ValidationException::withMessages(['fields' => __('Empareja «:field»: con ese dato, un envío que se corta no duplica registros en Base.', ['field' => $field])]);
     }
 
     /**

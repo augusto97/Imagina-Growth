@@ -18,6 +18,7 @@ import {
     draftFrom,
     draftProblem,
     fieldChoices,
+    missingGrowthId,
     newDraft,
     optionsProblem,
     rowError,
@@ -131,6 +132,13 @@ describe('el asistente', () => {
         expect(rowsProblem({ ...d, rows: [] })).toBe('empty');
         expect(rowsProblem({ ...d, rows: [{ growth: 'email', target: null, direction: 'out' }] })).toBe('unpicked');
         expect(rowsProblem({ ...d, rows: [{ growth: 'city', target: 'create', direction: 'out' }] })).toBe('noKey');
+        // Toda fuente lleva el ID de Growth: el correo o el número de pedido no bastan (un alta cortada duplicaría).
+        expect(rowsProblem({ ...d, rows: [{ growth: 'email', target: 'create', direction: 'out' }] })).toBe('noKey');
+        expect(rowsProblem({ source: 'orders', rows: [{ growth: 'number', target: 'create', direction: 'out' }] })).toBe('noKey');
+        expect(rowsProblem({ source: 'leads', rows: [{ growth: 'growth_id', target: 4, direction: 'out' }] })).toBeNull();
+        // Una sincronización guardada antes sin el ID de Growth: la tarjeta pide editarla.
+        expect(missingGrowthId([{ growth: 'email' }, { growth: 'name' }])).toBe(true);
+        expect(missingGrowthId([{ growth: 'growth_id' }, { growth: 'email' }])).toBe(false);
         const onlyName = { ...d, createFromBase: true, rows: [{ growth: 'growth_id', target: 'create' as const, direction: 'out' as const }, { growth: 'name', target: 'create' as const, direction: 'both' as const }] };
         expect(optionsProblem(onlyName)).toBe('fromBaseWho');
         expect(optionsProblem({ ...onlyName, rows: [{ growth: 'email', target: 'create', direction: 'out' }] })).toBe('fromBaseId');
