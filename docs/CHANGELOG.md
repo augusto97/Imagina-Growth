@@ -1,5 +1,27 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-19 — Versión 0.69.7: LinkedIn, Microsoft y TikTok revisados con su documentación vigente
+
+Arreglos. Se instala con el botón de actualizar; no trae migraciones. Detalle de cada app en `docs/guia-apps-oauth.md`
+§3, §7 y §8.
+
+- **LinkedIn:** los comentarios piden los permisos que exige LinkedIn (`rw_organization_admin` y
+  `r_organization_social`): las conexiones de antes tienen que volver a conectar para los comentarios. Un error de rol
+  dice qué rol falta en vez de pedir volver a conectar. Al llegar al cupo del día (429) los comentarios se pausan hasta
+  la medianoche UTC. La versión de la API se cambia con `IGR_LINKEDIN_VERSION`. Las conversiones mandan solo nombre y
+  apellido, como pide la versión 202609.
+- **Microsoft (Outlook y Teams):** la revisión diaria renueva el acceso y guarda el token nuevo (Microsoft lo vence a
+  los 90 días sin uso). Un secreto vencido de la app ya no tumba las conexiones de los clientes. Si la empresa exige la
+  aprobación de un administrador, la agenda da el enlace para pedirla. Una cuenta sin buzón de Outlook en la nube no se
+  conecta. Al cambiar de calendario, las citas futuras se copian al nuevo.
+- **TikTok:** cada código de error de TikTok tiene su texto y solo los de token piden volver a conectar. Las audiencias
+  usan la API de archivos de clientes (la anterior es solo para socios aprobados) y necesitan al menos 1.000 personas:
+  si el grupo es más pequeño, queda pendiente con el motivo y se intenta otra vez solo. El gasto se pide de a 30 días
+  con los anuncios borrados, y la lista de píxeles trae todas las páginas. `CompletePayment` y `SubmitForm` se mantienen
+  a propósito para no romper la deduplicación con el píxel.
+- **Guías:** requisitos vigentes y nombres exactos de los permisos de las tres apps. TikTok ya no tiene cuentas sandbox
+  desde el 1 de diciembre de 2026.
+
 ## 2026-12-19 — Versión 0.69.6: entrar después de que la sesión venció
 
 Arreglo. Se instala con el botón de actualizar; no trae migraciones.
