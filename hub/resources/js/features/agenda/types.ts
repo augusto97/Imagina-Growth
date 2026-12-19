@@ -85,6 +85,8 @@ export interface Staff {
     calendar_email: string | null;
     /** Solo Microsoft: si su cuenta puede crear reuniones de Teams; null = no se sabe. */
     teams: boolean | null;
+    /** 0.69.8: su calendario no deja leer lo ocupado (falta el permiso); null = sin problema conocido. */
+    busy_problem?: 'permission' | null;
 }
 
 export interface AvailabilityException {

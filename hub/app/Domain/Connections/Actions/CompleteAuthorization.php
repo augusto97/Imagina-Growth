@@ -38,6 +38,14 @@ final class CompleteAuthorization
         'microsoft:calendar' => ['Calendars.ReadWrite'],
     ];
 
+    /**
+     * Alcances que hacen falta **todos** (0.69.8): Google deja desmarcar cada casilla y, sin el de disponibilidad, la
+     * agenda ofrecería horarios encima de las reuniones de la persona (freeBusy no acepta `calendar.events`).
+     */
+    private const REQUIRED_ALL = [
+        'google:calendar' => ['https://www.googleapis.com/auth/calendar.events', 'https://www.googleapis.com/auth/calendar.freebusy'],
+    ];
+
     public function __construct(private readonly ProviderRegistry $providers, private readonly RecordAuditLog $audit) {}
 
     /**
@@ -54,6 +62,10 @@ final class CompleteAuthorization
         $required = self::REQUIRED[$provider->value.':'.$purpose] ?? [];
         if ($required !== [] && array_intersect($required, $tokens->scopes) === []) {
             throw new ConnectionError(__('No aceptaste los permisos que hacen falta. Vuelve a conectar y deja marcadas las casillas.'), 'scopes');
+        }
+        $all = self::REQUIRED_ALL[$provider->value.':'.$purpose] ?? [];
+        if (array_diff($all, $tokens->scopes) !== []) {
+            throw new ConnectionError(__('Google necesita los dos permisos del calendario: ver tu disponibilidad y crear los eventos de las citas. Vuelve a conectar y deja marcadas las dos casillas.'), 'scopes', false, 'calendar_scopes');
         }
 
         // Una cuenta de Microsoft sin buzón en la nube no tiene calendario: se dice antes de guardar nada (0.69.7).

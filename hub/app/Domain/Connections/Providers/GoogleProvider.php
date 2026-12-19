@@ -12,6 +12,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 
 /**
  * Google con un solo OAuth de la plataforma (OAuth 2.0 para apps web de servidor, con `access_type=offline`,
@@ -57,6 +58,12 @@ final class GoogleProvider implements OAuthProvider
     }
 
     /** @return list<string> */
+    /**
+     * Errores del token que son de la app de la plataforma, no de la persona
+     * (https://developers.google.com/identity/protocols/oauth2/web-server#exchange-errors).
+     */
+    private const APP_ERRORS = ['invalid_client', 'unauthorized_client', 'deleted_client'];
+
     public static function scopesFor(string $purpose): array
     {
         $scopes = (array) config('igr-connections.google.scopes');
@@ -132,8 +139,20 @@ final class GoogleProvider implements OAuthProvider
         ]);
         $access = $response->json('access_token');
         if (! $response->successful() || ! is_string($access) || $access === '') {
-            // invalid_grant: la persona revocó el acceso, cambió la contraseña o el token venció (app en «Prueba»).
-            if (in_array(self::errorCode($response), ['invalid_grant', 'unauthorized_client', 'invalid_client'], true)) {
+            $error = self::errorCode($response);
+            // El cliente OAuth de la plataforma (no la persona): secreto equivocado, cliente borrado o de otro tipo.
+            // No vence las conexiones de los clientes: al corregirlo en Ajustes todo sigue (0.69.8).
+            if (in_array($error, self::APP_ERRORS, true)) {
+                Log::error('igr.connections.google_app_invalid', ['error' => $error]);
+                throw new ConnectionError(__('La app de Google de la plataforma no es válida (:error): el secreto no coincide o el cliente OAuth se borró. Quien administra la plataforma lo revisa en Google Cloud → Google Auth Platform → Clientes y lo pega en Plataforma → Ajustes → Google. La conexión sigue y se reintenta sola.', ['error' => $error]), 'not_configured', false, $error);
+            }
+            // El administrador de su Google Workspace restringió estos permisos: el acceso ya no sirve hasta que lo permita.
+            if ($error === 'admin_policy_enforced') {
+                throw new ConnectionError(__('Tu empresa (Google Workspace) ya no deja usar esta app. Pide a quien administra tu Google Workspace que la permita y vuelve a conectar Google.'), 'expired', true, 'admin_policy_enforced');
+            }
+            // invalid_grant: la persona revocó el acceso, cambió la contraseña, el token venció (app en «Prueba») o
+            // la misma cuenta pasó de 100 accesos con esta app (Google invalida el más viejo).
+            if ($error === 'invalid_grant') {
                 throw ConnectionError::reconnect('Google');
             }
             throw new ConnectionError(__('Google no renovó el acceso (:status). Se reintenta solo.', ['status' => $response->status()]), 'provider');

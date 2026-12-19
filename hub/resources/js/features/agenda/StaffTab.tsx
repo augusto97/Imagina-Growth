@@ -270,6 +270,11 @@ function HoursEditor({ data, staff, onEdit, onRemoved }: { data: BookingOverview
                                 </DropdownMenuContent>
                             </DropdownMenu>
                         ) : null}
+                        {staff.busy_problem === 'permission' ? (
+                            <Badge variant="warning" className="igr:max-sm:hidden" title={t('agenda.staff.noBusyHelp')}>
+                                {t('agenda.staff.noBusy')}
+                            </Badge>
+                        ) : null}
                         {provider === 'microsoft' && staff.teams === false ? (
                             <Badge variant="warning" className="igr:max-sm:hidden" title={t('agenda.staff.noTeamsHelp')}>
                                 {t('agenda.staff.noTeams')}

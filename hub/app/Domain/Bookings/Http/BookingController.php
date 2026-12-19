@@ -8,6 +8,7 @@ use App\Domain\Bookings\Actions\BookAppointment;
 use App\Domain\Bookings\Actions\ChangeAppointment;
 use App\Domain\Bookings\Calendars\MeetingLinks;
 use App\Domain\Bookings\Calendars\StaffCalendar;
+use App\Domain\Bookings\Google\BusyTimes;
 use App\Domain\Bookings\Google\GoogleCalendar;
 use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Bookings\Models\BookingAvailability;
@@ -545,6 +546,8 @@ final class BookingController
             'calendar_provider' => $s->calendarProvider(),
             'calendar_email' => $s->calendarConnected() && is_string($s->calendar['email'] ?? null) ? ContactAccess::email((string) $s->calendar['email']) : null,
             'teams' => $s->calendarProvider() === 'microsoft' && is_bool($s->calendar['teams'] ?? null) ? $s->calendar['teams'] : null,
+            // 0.69.8: el calendario no deja leer su disponibilidad (la agenda no puede evitar sus reuniones).
+            'busy_problem' => BusyTimes::problem($s),
         ];
     }
 

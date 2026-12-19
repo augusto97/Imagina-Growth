@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Bookings\Calendars\BusyLookupFailed;
 use App\Domain\Bookings\Google\BusyTimes;
 use App\Domain\Bookings\Google\GoogleCalendar;
 use App\Domain\Bookings\Models\BookingStaff;
@@ -139,4 +140,51 @@ it('el calendario con el cliente propio de antes también dice el motivo (0.52.1
     Http::fake(['oauth2.googleapis.com/token' => Http::response(['error' => 'invalid_grant'], 400)]);
     $this->actingAs($this->owner)->get('/p/_google/calendar/callback?'.http_build_query(['state' => $q['state'], 'code' => '4/viejo']))
         ->assertRedirect("https://growth.test/w/{$this->ws->publicId()}/agenda?pestana=personas&google=error&motivo=exchange&detalle=invalid_grant");
+});
+
+it('Google (0.69.8): sin la casilla de disponibilidad no conecta, y si freeBusy no deja leer, la agenda lo dice', function () {
+    $laura = bookingStaff($this->ws);
+    $q = $this->urlQuery((string) $this->actingAs($this->owner)->postJson("{$this->api}/bookings/staff/{$laura->publicId()}/google")->assertOk()->json('url'));
+    Http::fake(['oauth2.googleapis.com/token' => Http::response(['access_token' => 'ya29.cal', 'refresh_token' => 'rt', 'expires_in' => 3599,
+        'scope' => 'openid https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/calendar.events', 'id_token' => $this->idToken('laura@pinturas.co')])]);
+    $this->actingAs($this->owner)->get('/oauth/google/callback?'.http_build_query(['state' => $q['state'], 'code' => '4/cal']))
+        ->assertRedirect("https://growth.test/w/{$this->ws->publicId()}/agenda?pestana=personas&google=error&motivo=scopes&detalle=calendar_scopes");
+    expect(OAuthConnection::withoutWorkspaceScope()->count())->toBe(0);
+
+    // Una conexión de antes sin ese permiso: freeBusy responde 403, no se bloquea nada y la persona queda avisada.
+    config(['igr-bookings.google.client_id' => 'cliente-viejo', 'igr-bookings.google.client_secret' => 'secreto-viejo']);
+    $ana = bookingStaff($this->ws, ['name' => 'Ana', 'calendar' => ['access_token' => 'tok', 'refresh_token' => 'rt', 'expires_at' => now()->getTimestamp() + 3600, 'calendar_id' => 'primary']]);
+    $this->refake(['www.googleapis.com/calendar/v3/freeBusy' => Http::response(['error' => ['code' => 403, 'message' => 'Request had insufficient authentication scopes.']], 403)]);
+    $busy = bookingIn($this->ws, fn () => app(BusyTimes::class)->forStaff($ana, CarbonImmutable::parse('2026-12-03T00:00:00Z'), CarbonImmutable::parse('2026-12-04T00:00:00Z')));
+    expect($busy)->toBe([])->and(BusyTimes::problem($ana))->toBe('permission');
+    $staff = collect($this->actingAs($this->owner)->getJson("{$this->api}/bookings")->assertOk()->json('staff'))->firstWhere('id', $ana->publicId());
+    expect($staff['busy_problem'])->toBe('permission');
+
+    // Google responde 200 pero con un error en ese calendario: tampoco es «libre».
+    $this->refake(['www.googleapis.com/calendar/v3/freeBusy' => Http::response(['calendars' => ['primary' => ['errors' => [['domain' => 'global', 'reason' => 'internalError']]]]])]);
+    expect(fn () => app(GoogleCalendar::class)->busy($ana, CarbonImmutable::parse('2026-12-05T00:00:00Z'), CarbonImmutable::parse('2026-12-06T00:00:00Z')))
+        ->toThrow(BusyLookupFailed::class);
+
+    // Cuando vuelve a leer bien, el aviso se quita.
+    $this->refake(['www.googleapis.com/calendar/v3/freeBusy' => Http::response(['calendars' => ['primary' => ['busy' => []]]])]);
+    bookingIn($this->ws, fn () => app(BusyTimes::class)->forStaff($ana, CarbonImmutable::parse('2026-12-07T00:00:00Z'), CarbonImmutable::parse('2026-12-08T00:00:00Z')));
+    expect(BusyTimes::problem($ana))->toBeNull();
+});
+
+it('Google (0.69.8): un secreto equivocado de la app no vence las conexiones; la política del administrador sí', function () {
+    $laura = bookingStaff($this->ws);
+    $q = $this->urlQuery((string) $this->actingAs($this->owner)->postJson("{$this->api}/bookings/staff/{$laura->publicId()}/google")->assertOk()->json('url'));
+    Http::fake(['oauth2.googleapis.com/token' => Http::response(['access_token' => 'ya29.cal', 'refresh_token' => 'rt-cal', 'expires_in' => 3599, 'scope' => GoogleScopes::CALENDAR, 'id_token' => $this->idToken('laura@pinturas.co')])]);
+    $this->actingAs($this->owner)->get('/oauth/google/callback?'.http_build_query(['state' => $q['state'], 'code' => '4/cal']))->assertRedirect();
+    $connection = OAuthConnection::withoutWorkspaceScope()->where('subject', 'staff:'.$laura->id)->firstOrFail();
+
+    foreach (['invalid_client', 'deleted_client', 'unauthorized_client'] as $error) {
+        $this->refake(['oauth2.googleapis.com/token' => Http::response(['error' => $error], 401)]);
+        $this->artisan('igr:connections:check')->assertSuccessful();
+        expect($connection->fresh()?->status)->toBe('active')->and($connection->fresh()?->last_error)->toContain('Plataforma → Ajustes → Google');
+    }
+
+    $this->refake(['oauth2.googleapis.com/token' => Http::response(['error' => 'admin_policy_enforced', 'error_description' => 'Restricted by the admin.'], 400)]);
+    $this->artisan('igr:connections:check')->assertSuccessful();
+    expect($connection->fresh()?->status)->toBe('expired')->and($connection->fresh()?->last_error)->toContain('Google Workspace');
 });

@@ -344,7 +344,9 @@
                 "link": "Enlace para el administrador"
             },
             "noTeams": "Sin Teams",
-            "noTeamsHelp": "Su cuenta de Microsoft no crea reuniones de Teams (las cuentas personales no tienen). Sus citas en línea con Teams van sin enlace."
+            "noTeamsHelp": "Su cuenta de Microsoft no crea reuniones de Teams (las cuentas personales no tienen). Sus citas en línea con Teams van sin enlace.",
+            "noBusy": "No ve su disponibilidad",
+            "noBusyHelp": "Su calendario no deja leer los horarios ocupados, así que la agenda puede ofrecer horas encima de sus reuniones. Vuelve a conectar el calendario y deja marcadas todas las casillas."
         },
         "hours": {
             "title": "Horario · {{name}}",

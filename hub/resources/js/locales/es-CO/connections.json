@@ -629,7 +629,8 @@
             "other": "Código del error: {{code}}.",
             "unauthorized_scope_error": "A la app de LinkedIn le falta el producto Advertising API, que hace falta para elegir la cuenta publicitaria: quien administra la plataforma debe pedirlo en LinkedIn Developers (pestaña «Products»).",
             "admin_consent_required": "Tu empresa exige que un administrador de Microsoft apruebe la app antes de conectar el calendario. Abajo está el enlace para mandárselo; cuando lo apruebe, vuelve a conectar.",
-            "no_mailbox": "Esa cuenta de Microsoft no tiene un buzón de Outlook en la nube (Exchange Online), así que no tiene un calendario que se pueda usar. Conecta la cuenta de trabajo con licencia de Microsoft 365 o una cuenta de Outlook.com."
+            "no_mailbox": "Esa cuenta de Microsoft no tiene un buzón de Outlook en la nube (Exchange Online), así que no tiene un calendario que se pueda usar. Conecta la cuenta de trabajo con licencia de Microsoft 365 o una cuenta de Outlook.com.",
+            "calendar_scopes": "Google necesita los dos permisos del calendario: ver tu disponibilidad y crear los eventos de las citas. Vuelve a conectar y deja marcadas las dos casillas."
         },
         "detailBy": {
             "microsoft": {

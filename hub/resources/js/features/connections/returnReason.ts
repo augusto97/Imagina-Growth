@@ -18,10 +18,12 @@ export const KNOWN_DETAILS = [
     // Microsoft (0.69.7): la empresa exige que un administrador apruebe la app, o la cuenta no tiene buzón en la nube.
     'admin_consent_required',
     'no_mailbox',
+    // Google (0.69.8): desmarcó uno de los dos permisos del calendario.
+    'calendar_scopes',
 ] as const;
 
 /** Textos que ya dicen todo: van solos, sin el motivo genérico delante (0.69.7). */
-const STANDALONE: readonly string[] = ['admin_consent_required', 'no_mailbox'];
+const STANDALONE: readonly string[] = ['admin_consent_required', 'no_mailbox', 'calendar_scopes'];
 
 /** Códigos con un texto propio de esa empresa (`connections.detailBy.<empresa>.<código>`, 0.69.7); los demás, el común. */
 export const PROVIDER_DETAILS: Record<string, readonly string[]> = {

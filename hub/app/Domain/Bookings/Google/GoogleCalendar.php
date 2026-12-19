@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Bookings\Google;
 
+use App\Domain\Bookings\Calendars\BusyLookupFailed;
 use App\Domain\Bookings\Calendars\CalendarDriver;
 use App\Domain\Bookings\Calendars\CalendarEvent;
 use App\Domain\Bookings\Models\Appointment;
@@ -126,7 +127,14 @@ final class GoogleCalendar implements CalendarDriver
             'timeMin' => $from->utc()->toIso8601ZuluString(), 'timeMax' => $to->utc()->toIso8601ZuluString(), 'items' => [['id' => $calendar]],
         ]);
         if (! $res->successful()) {
-            throw new RuntimeException('freeBusy '.$res->status());
+            // 403: el acceso no trae el permiso de disponibilidad (freeBusy no acepta `calendar.events`).
+            throw new BusyLookupFailed('freeBusy '.$res->status(), $res->status() === 403);
+        }
+        // Google responde 200 con `errors` por calendario (no existe, sin acceso): no es «libre».
+        $errors = $res->json("calendars.{$calendar}.errors");
+        if (is_array($errors) && $errors !== []) {
+            $reason = (string) ($errors[0]['reason'] ?? 'error');
+            throw new BusyLookupFailed('freeBusy '.$reason, in_array($reason, ['notFound', 'forbidden'], true));
         }
         $out = [];
         foreach ((array) $res->json("calendars.{$calendar}.busy", []) as $b) {
@@ -155,12 +163,13 @@ final class GoogleCalendar implements CalendarDriver
             'conferenceSolutionKey' => ['type' => 'hangoutsMeet'],
         ]]] : $body;
 
-        $res = $this->write($staff, $calendar, $appointment->external_calendar_event_id, $withMeet, $wantsMeet);
+        $eventId = self::eventId($appointment, $staff);
+        $res = $this->write($staff, $calendar, $appointment->external_calendar_event_id, $eventId, $withMeet, $wantsMeet);
         $error = null;
         if ($wantsMeet && $res->status() === 400 && self::aboutConference($res)) {
             // La cuenta no deja crear reuniones de Meet (o no las tiene): el evento va sin ella.
             Log::notice('igr.bookings.meet_not_allowed', ['staff' => $staff->id, 'appointment' => $appointment->publicId()]);
-            $res = $this->write($staff, $calendar, $appointment->external_calendar_event_id, $body, false);
+            $res = $this->write($staff, $calendar, $appointment->external_calendar_event_id, $eventId, $body, false);
             $error = CalendarEvent::NOT_ALLOWED;
         }
         if (! $res->successful() || ! is_string($res->json('id'))) {
@@ -172,7 +181,9 @@ final class GoogleCalendar implements CalendarDriver
             if ($url === null && $res->json('conferenceData.createRequest.status.statusCode') === 'failure') {
                 $error = CalendarEvent::NOT_ALLOWED;
             } elseif ($url === null) {
-                $error = CalendarEvent::PENDING;
+                // Google crea la reunión aparte (`status.statusCode = pending`): se lee el evento una vez más.
+                $url = $this->readMeetUrl($staff, $calendar, (string) $res->json('id'));
+                $error = $url === null ? CalendarEvent::PENDING : null;
             }
         }
 
@@ -184,17 +195,45 @@ final class GoogleCalendar implements CalendarDriver
      *
      * @param  array<string, mixed>  $body
      */
-    private function write(BookingStaff $staff, string $calendar, ?string $id, array $body, bool $conference): Response
+    private function write(BookingStaff $staff, string $calendar, ?string $id, string $newId, array $body, bool $conference): Response
     {
         $query = $conference ? '?conferenceDataVersion=1' : '';
+        // Un evento que la persona borró en Google queda «cancelled» y un PATCH no lo devuelve: se confirma (0.69.8).
+        $body += ['status' => 'confirmed'];
         if ($id !== null) {
             $res = Http::withToken($this->token($staff))->timeout(8)->patch(self::api("/calendars/{$calendar}/events/".rawurlencode($id).$query), $body);
             if ($res->status() !== 404 && $res->status() !== 410) {
                 return $res;
             }
         }
+        // Con un ID fijo por cita y persona: si un reintento repite el alta, Google responde 409 y se actualiza ese
+        // mismo evento en vez de crear otro (y otra reunión de Meet).
+        $res = Http::withToken($this->token($staff))->timeout(8)->post(self::api("/calendars/{$calendar}/events".$query), ['id' => $newId] + $body);
+        if ($res->status() === 409 && $newId !== $id) {
+            return Http::withToken($this->token($staff))->timeout(8)->patch(self::api("/calendars/{$calendar}/events/".rawurlencode($newId).$query), $body);
+        }
 
-        return Http::withToken($this->token($staff))->timeout(8)->post(self::api("/calendars/{$calendar}/events".$query), $body);
+        return $res;
+    }
+
+    /**
+     * El ID del evento de una cita en el calendario de una persona: base32hex (0-9 y a-v) de 5 a 1024 caracteres, único
+     * por calendario (https://developers.google.com/workspace/calendar/api/v3/reference/events#id). El hexadecimal cabe.
+     */
+    public static function eventId(Appointment $appointment, BookingStaff $staff): string
+    {
+        return 'igr'.substr(hash('sha256', 'event:'.$appointment->id.':'.$staff->id), 0, 40);
+    }
+
+    /** El enlace de Meet de un evento ya creado (la reunión puede tardar unos segundos), o null. */
+    private function readMeetUrl(BookingStaff $staff, string $calendar, string $eventId): ?string
+    {
+        if ($eventId === '') {
+            return null;
+        }
+        $res = Http::withToken($this->token($staff))->timeout(8)->get(self::api("/calendars/{$calendar}/events/".rawurlencode($eventId)), ['conferenceDataVersion' => 1]);
+
+        return $res->successful() ? self::meetUrl($res) : null;
     }
 
     /** El mismo para la misma cita y persona: si Google ya creó la reunión, devuelve esa y no otra. */

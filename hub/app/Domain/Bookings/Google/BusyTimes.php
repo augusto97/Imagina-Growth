@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Bookings\Google;
 
+use App\Domain\Bookings\Calendars\BusyLookupFailed;
 use App\Domain\Bookings\Calendars\StaffCalendar;
 use App\Domain\Bookings\Models\BookingStaff;
 use App\Support\Tenancy\RedisKey;
@@ -18,7 +19,26 @@ use Throwable;
  */
 final class BusyTimes
 {
+    /** Cuánto dura el aviso de «no ve tu disponibilidad» sin otra consulta que lo confirme. */
+    private const PROBLEM_SECONDS = 86400;
+
     public function __construct(private readonly StaffCalendar $calendars) {}
+
+    /** `permission` si el calendario de la persona no deja leer su disponibilidad; null si no se sabe de un problema. */
+    public static function problem(BookingStaff $staff): ?string
+    {
+        if (! $staff->calendarConnected()) {
+            return null;
+        }
+        $value = Cache::get(self::problemKey($staff));
+
+        return $value === 'permission' ? 'permission' : null;
+    }
+
+    private static function problemKey(BookingStaff $staff): string
+    {
+        return RedisKey::for($staff->workspace_id, 'busyproblem:'.$staff->id);
+    }
 
     /** @return list<array{0: CarbonImmutable, 1: CarbonImmutable}> */
     public function forStaff(BookingStaff $staff, CarbonImmutable $from, CarbonImmutable $to): array
@@ -33,9 +53,14 @@ final class BusyTimes
                 $driver->busy($staff, $from, $to)));
         } catch (Throwable $e) {
             Log::warning('igr.bookings.busy_failed', ['staff' => $staff->id, 'error' => class_basename($e)]);
+            if ($e instanceof BusyLookupFailed && $e->permission) {
+                // La agenda lo dice en la persona: sin esto, ofrecería horarios encima de sus reuniones (0.69.8).
+                Cache::put(self::problemKey($staff), 'permission', self::PROBLEM_SECONDS);
+            }
 
             return [];
         }
+        Cache::forget(self::problemKey($staff));
 
         return array_map(fn (array $b) => [CarbonImmutable::parse($b[0]), CarbonImmutable::parse($b[1])], (array) $rows);
     }

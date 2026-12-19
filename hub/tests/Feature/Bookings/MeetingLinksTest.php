@@ -279,6 +279,38 @@ it('la cita de un servicio con Google Meet lleva su reunión, y sin Meet se agen
     expect($this->actingAs($this->owner)->getJson("{$this->api}/bookings/appointments/{$b->publicId()}")->json('location_detail'))->toBe('https://meet.example.com/sala');
 });
 
+it('Google (0.69.8): un reintento no duplica el evento y la reunión que tarda se lee otra vez', function () {
+    config(['igr-bookings.google.client_id' => 'cid', 'igr-bookings.google.client_secret' => 'secret']);
+    $meet = bookingService($this->ws, ['location' => 'online', 'meeting_provider' => 'google_meet']);
+    $laura = bookingStaff($this->ws, ['calendar' => ['access_token' => 'tok', 'refresh_token' => 'ref', 'expires_at' => now()->getTimestamp() + 3600, 'calendar_id' => 'primary']]);
+    // El alta ya existía (la respuesta anterior se perdió): Google responde 409 y se actualiza ese mismo evento.
+    Http::fake([
+        'www.googleapis.com/calendar/v3/freeBusy' => Http::response(['calendars' => ['primary' => ['busy' => []]]]),
+        'www.googleapis.com/calendar/v3/calendars/primary/events*' => fn (Request $r) => $r->method() === 'POST'
+            ? Http::response(['error' => ['code' => 409, 'message' => 'The requested identifier already exists.']], 409)
+            : Http::response(['id' => basename((string) parse_url($r->url(), PHP_URL_PATH)), 'hangoutLink' => MEETING_MEET_URL]),
+    ]);
+    $a = meetingBook($this, $meet, '2026-11-30T15:00:00Z', $laura->id)->refresh();
+    $id = GoogleCalendar::eventId($a, $laura);
+    expect($id)->toMatch('/^[0-9a-v]{5,1024}$/')
+        ->and($a->external_calendar_event_id)->toBe($id)->and($a->meeting_url)->toBe(MEETING_MEET_URL);
+    Http::assertSent(fn (Request $r) => $r->method() === 'POST' && $r['id'] === $id && $r['status'] === 'confirmed');
+    Http::assertSent(fn (Request $r) => $r->method() === 'PATCH' && str_contains($r->url(), '/events/'.$id.'?conferenceDataVersion=1'));
+
+    // Google responde que la reunión está «pending»: se lee el evento una vez más y la cita sale con el enlace.
+    $this->refake([
+        'www.googleapis.com/calendar/v3/freeBusy' => Http::response(['calendars' => ['primary' => ['busy' => []]]]),
+        'www.googleapis.com/calendar/v3/calendars/primary/events*' => fn (Request $r) => $r->method() === 'GET'
+            ? Http::response(['id' => 'evtTarde', 'hangoutLink' => MEETING_MEET_URL])
+            : Http::response(['id' => 'evtTarde', 'conferenceData' => ['createRequest' => ['status' => ['statusCode' => 'pending']]]]),
+    ]);
+    $this->fake->dispatched = [];
+    $b = meetingBook($this, $meet, '2026-12-01T15:00:00Z', $laura->id)->refresh();
+    expect($b->external_calendar_event_id)->toBe('evtTarde')->and($b->meeting_url)->toBe(MEETING_MEET_URL);
+    Http::assertSent(fn (Request $r) => $r->method() === 'GET' && str_contains($r->url(), '/events/evtTarde?') && str_contains($r->url(), 'conferenceDataVersion=1'));
+    expect(meetingNotices($this)[0]->context['cita'])->toMatchArray(['reunion' => MEETING_MEET_URL]);
+});
+
 it('dice por qué una cita no tendría su reunión', function () {
     $meet = bookingService($this->ws, ['location' => 'online', 'meeting_provider' => 'google_meet']);
     $teams = bookingService($this->ws, ['name' => 'Teams', 'slug' => 'teams', 'location' => 'online', 'meeting_provider' => 'teams']);

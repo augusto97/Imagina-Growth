@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Bookings\Microsoft;
 
+use App\Domain\Bookings\Calendars\BusyLookupFailed;
 use App\Domain\Bookings\Calendars\CalendarDriver;
 use App\Domain\Bookings\Calendars\CalendarEvent;
 use App\Domain\Bookings\Models\Appointment;
@@ -73,7 +74,7 @@ final class OutlookCalendar implements CalendarDriver
         for ($page = 0; $page < self::BUSY_PAGES && $url !== null; $page++) {
             $res = $this->http($staff)->withHeaders(['Prefer' => 'outlook.timezone="UTC"'])->get($url);
             if (! $res->successful()) {
-                throw new RuntimeException('calendarView '.$res->status());
+                throw new BusyLookupFailed('calendarView '.$res->status(), $res->status() === 403);
             }
             foreach ((array) $res->json('value', []) as $event) {
                 if (! is_array($event) || ($event['isCancelled'] ?? false) === true || ! in_array($event['showAs'] ?? 'busy', self::BUSY, true)) {
