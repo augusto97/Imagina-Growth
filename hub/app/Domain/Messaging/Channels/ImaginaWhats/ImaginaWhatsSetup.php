@@ -103,8 +103,8 @@ final class ImaginaWhatsSetup
             if ($same !== []) {
                 $existing = array_shift($same);
                 $id = (int) $existing['id'];
-                $client->updateWebhook($id, $name, $url, $events);
-                $reply = $client->rotateWebhookSecret($id, 'igr-rotate-'.$account->publicId().'-'.$stamp);
+                $client->updateWebhook($id, $name, $url, $events, self::idempotencyKey('update', $account, $id, $stamp));
+                $reply = $client->rotateWebhookSecret($id, self::idempotencyKey('rotate', $account, $id, $stamp));
                 if ($reply['secret'] !== null) {
                     $hook = ['id' => $id, 'secret' => $reply['secret'], 'active' => ($existing['is_active'] ?? true) !== false];
                 } else {
@@ -155,7 +155,7 @@ final class ImaginaWhatsSetup
         $secret = $reply['secret'];
         if ($secret === null) {
             self::unread($account, 'create', $reply);
-            $rotated = $client->rotateWebhookSecret($reply['id'], 'igr-rotate-'.$account->publicId().'-'.$stamp);
+            $rotated = $client->rotateWebhookSecret($reply['id'], self::idempotencyKey('rotate', $account, $reply['id'], $stamp));
             $secret = $rotated['secret'];
             if ($secret === null) {
                 self::unread($account, 'rotate', $rotated);
@@ -166,6 +166,16 @@ final class ImaginaWhatsSetup
         }
 
         return ['id' => $reply['id'], 'secret' => $secret, 'active' => $reply['active'] !== false];
+    }
+
+    /**
+     * Una clave por acción (revisión 2026-12): la acción, la cuenta, el webhook y la vuelta (`$stamp`, una por cada
+     * «Comprobar conexión»). Rotar el webhook que ya estaba y, si no dio el secreto, el que se acaba de crear son dos
+     * peticiones distintas: con la misma clave Imagina Whats responde 409 `idempotency_conflict`.
+     */
+    public static function idempotencyKey(string $action, ChannelAccount $account, int $webhookId, string $stamp): string
+    {
+        return 'igr-'.$action.'-'.$account->publicId().'-'.$webhookId.'-'.$stamp;
     }
 
     private function drop(ImaginaWhatsClient $client, int $id): void

@@ -148,16 +148,21 @@ final class ImaginaWhatsClient
     }
 
     /**
+     * PATCH /webhooks/{id}. La clave es de quien llama, una por cada «Comprobar conexión» (revisión 2026-12): una clave
+     * fija por URL y eventos devolvía la respuesta guardada durante 24 h sin volver a aplicar los eventos, y con otro
+     * nombre era 409 `idempotency_conflict`.
+     *
      * @param  list<string>  $events
      * @return array<string, mixed>
      */
-    public function updateWebhook(int $id, string $name, string $url, array $events): array
+    public function updateWebhook(int $id, string $name, string $url, array $events, string $idempotencyKey): array
     {
-        return $this->data('PATCH', '/webhooks/'.$id, ['name' => $name, 'url' => $url, 'events' => $events], 'igr-webhook-'.$id.'-'.sha1($url.implode(',', $events)));
+        return $this->data('PATCH', '/webhooks/'.$id, ['name' => $name, 'url' => $url, 'events' => $events], $idempotencyKey);
     }
 
     /**
-     * POST /webhooks/{id}/rotate-secret: el `secret` nuevo (el anterior deja de valer al instante).
+     * POST /webhooks/{id}/rotate-secret: el `secret` nuevo (el anterior deja de valer al instante). La clave lleva el
+     * webhook: la misma clave en otra ruta es 409 `idempotency_conflict` (o, peor, la respuesta guardada de otro).
      *
      * @return WebhookReply
      */

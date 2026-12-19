@@ -370,6 +370,34 @@ it('si rotar no devuelve el secreto, borra ese webhook y los repetidos y crea un
         && $ctx['step'] === 'rotate' && $ctx['status'] === 200 && $ctx['keys'] === ['data', 'data.id', 'data.name'] && ! str_contains(json_encode($ctx), 'Imagina Growth'))->once();
 });
 
+it('cada acción sobre el webhook lleva su propia Idempotency-Key: rotar dos webhooks o revisar dos veces no repite la clave (revisión 2026-12)', function () {
+    $account = iwAccount($this);
+    $url = 'https://go.test/webhooks/imagina-whats/'.$account->publicId();
+    // Rotar el que ya estaba no da el secreto, y el nuevo nace sin secreto: se rota también.
+    $this->iw['webhooks'] = [['id' => 31, 'url' => $url, 'is_active' => true]];
+    $this->iw['rotate'] = [31 => Http::response(['data' => ['id' => 31]])];
+    $this->iw['create'] = Http::response(['data' => ['id' => 33, 'url' => $url]], 201);
+
+    $this->actingAs($this->owner)->postJson("{$this->api}/channels/{$account->publicId()}/sync")->assertOk()->assertJsonPath('data.last_error', null);
+    expect($account->refresh()->credential('webhook_id'))->toBe('33')->and($account->credential('webhook_secret'))->toBe('sec-rotado');
+    $old = iwRequests('/webhooks/31/rotate-secret', 'POST')[0]->header('Idempotency-Key')[0];
+    $new = iwRequests('/webhooks/33/rotate-secret', 'POST')[0]->header('Idempotency-Key')[0];
+    expect($old)->not->toBe($new)->and($old)->toContain('-31-')->and($new)->toContain('-33-');
+
+    // Dos «Comprobar conexión» seguidas: el PATCH de cada una lleva su clave (si no, Imagina Whats devolvería la
+    // respuesta guardada sin volver a aplicar los eventos).
+    $this->iw['webhooks'] = [['id' => 33, 'url' => $url, 'is_active' => true]];
+    $this->iw['rotate'] = [];
+    foreach ([1, 2] as $_) {
+        $this->actingAs($this->owner)->postJson("{$this->api}/channels/{$account->publicId()}/sync")->assertOk()->assertJsonPath('data.last_error', null);
+    }
+    $patches = array_map(fn ($r) => $r->header('Idempotency-Key')[0], iwRequests('/webhooks/33', 'PATCH'));
+    $rotations = array_map(fn ($r) => $r->header('Idempotency-Key')[0], iwRequests('/webhooks/33/rotate-secret', 'POST'));
+    expect($patches)->toHaveCount(2)->and(array_unique($patches))->toHaveCount(2)
+        ->and($rotations)->toHaveCount(3)->and(array_unique($rotations))->toHaveCount(3)
+        ->and(array_intersect($patches, $rotations))->toBe([]);
+});
+
 it('crear sin secreto pide uno nuevo; si tampoco llega, borra lo creado y dice qué llegó (0.43.1)', function () {
     $account = iwAccountWithoutWebhook($this);
     $this->iw['create'] = Http::response(['data' => ['id' => 34, 'url' => 'x']], 201);
