@@ -1,5 +1,7 @@
 <?php
 
+use App\Domain\Messaging\Channels\Data\OutgoingMessage;
+use App\Domain\Messaging\Channels\Drivers\ZenderDriver;
 use App\Domain\Messaging\Contracts\MessageDispatcher;
 use App\Domain\Messaging\Data\DispatchResult;
 use App\Domain\Messaging\Data\OutboundMessage;
@@ -205,6 +207,34 @@ it('el modo prueba manda al destino explícito aunque sea domingo; Zender compon
         ->and((string) $zenderSent[0]['message'])->toMatch('#^Hola Ana, tu carrito: https://go\.test/c/[A-Za-z0-9]{8}$#');
     // Marketing por Zender: nunca.
     expect(send($this, extra: ['account' => $zender->id])->reason)->toBe('unofficial_marketing');
+});
+
+it('Zender con la API nueva (sin «/api/send/whatsapp») falla con un motivo en palabras y lo deja en la tarjeta (revisión 2026-12)', function () {
+    Http::fake(['zender.test/*' => Http::sequence()
+        ->push(['message' => ''], 404)
+        ->push(['error' => ['code' => 'unauthorized', 'message' => 'Missing bearer token']], 401)
+        ->push(['status' => 500, 'message' => 'Invalid account'], 200)
+        ->push(['status' => 200, 'data' => ['messageId' => 91]], 200)]);
+    $zender = app(CurrentWorkspace::class)->run($this->ws, fn () => ChannelAccount::query()->create(['workspace_id' => $this->ws->id, 'channel' => 'whatsapp', 'provider' => 'zender', 'display_name' => 'Zender', 'status' => 'active',
+        'config' => ['base_url' => 'https://zender.test', 'api_secret' => 'sec', 'account_id' => 'dev1']]));
+    $driver = app(ZenderDriver::class);
+    $out = fn () => app(CurrentWorkspace::class)->run($this->ws, fn () => $driver->send($zender, new OutgoingMessage('msg_1', '+573001234567', false, text: 'Hola')));
+
+    // 404: la instalación ya no tiene la API anterior.
+    $first = $out();
+    expect($first->ok)->toBeFalse()->and($first->errorCode)->toBe(ZenderDriver::NEW_API)->and($first->retryable)->toBeFalse()
+        ->and($first->error)->toBe(ZenderDriver::newApiProblem())->and($first->error)->toContain('versión nueva')->toContain('Imagina Whats')
+        ->and($zender->fresh()->last_error)->toBe(ZenderDriver::newApiProblem());
+
+    // El sobre de error de la API nueva también lo dice.
+    expect($out()->errorCode)->toBe(ZenderDriver::NEW_API);
+
+    // Un error de la API anterior sigue con su propio mensaje.
+    $old = $out();
+    expect($old->errorCode)->toBe('200')->and($old->error)->toBe('Invalid account');
+
+    // Cuando vuelve a salir, el aviso de la tarjeta se quita.
+    expect($out()->providerMessageId)->toBe('91')->and($zender->fresh()->last_error)->toBeNull();
 });
 
 it('los topes de la cuenta (Zender por hora, calentamiento del dominio) aplazan sin perder el mensaje', function () {

@@ -44,7 +44,6 @@ use Aws\Exception\CredentialsException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
@@ -214,7 +213,11 @@ final class ChannelController
         return response()->json(['data' => ChannelAccountPresenter::present($account->fresh() ?? $account), 'warning' => $warning], 201);
     }
 
-    /** POST /api/w/{ws}/channels/whatsapp/zender — solo el owner, aceptando el riesgo (cumplimiento.md §5.2). */
+    /**
+     * POST /api/w/{ws}/channels/whatsapp/zender — solo el owner, aceptando el riesgo (cumplimiento.md §5.2). El secreto
+     * del aviso lo genera Zender (Herramientas → Webhooks → «Copiar el secreto del webhook»): se pega después, con la URL
+     * de la cuenta ya creada (`zenderWebhook`). Antes el hub inventaba uno que Zender no tenía dónde recibir.
+     */
     public function zender(Request $request): JsonResponse
     {
         Gate::authorize('ws.manageWorkspace');
@@ -237,12 +240,31 @@ final class ChannelController
         }
         $account = $this->create(Channel::WhatsApp, ChannelAccount::ZENDER, $data['display_name'] ?? __('WhatsApp (no oficial)'), [
             'base_url' => $data['base_url'], 'api_secret' => $data['api_secret'], 'account_id' => $data['account_id'],
-            'webhook_secret' => Str::random(40),
         ], $data['account_id'], $phone, 'active');
         $account->forceFill(['risk_accepted_at' => now(), 'risk_accepted_by' => (string) $request->user()?->getAuthIdentifier()])->save();
         $this->audit->handle('channel.zender_risk_accepted', $account, ['caps' => ['hourly' => config('igr-messaging.zender.hourly_cap'), 'daily' => config('igr-messaging.zender.daily_cap')]], $account->workspace_id);
 
-        return response()->json(['data' => ChannelAccountPresenter::present($account), 'webhook_secret' => $account->credential('webhook_secret')], 201);
+        return response()->json(['data' => ChannelAccountPresenter::present($account)], 201);
+    }
+
+    /**
+     * POST /api/w/{ws}/channels/{id}/zender-webhook {secret} — el secreto del webhook que el dueño creó en Zender con la
+     * URL de la cuenta. Zender lo genera y lo manda en cada aviso (campo `secret`); se guarda cifrado y desde ahí se
+     * aceptan solo los avisos que lo traen.
+     */
+    public function zenderWebhook(Request $request, string $channel): JsonResponse
+    {
+        Gate::authorize('ws.manageWorkspace');
+        $account = $this->find($channel);
+        abort_unless($account->provider === ChannelAccount::ZENDER, 404);
+        $data = $request->validate([
+            'secret' => ['required', 'string', 'min:8', 'max:255', 'regex:/^\S+$/'],
+        ], [], ['secret' => __('secreto')]);
+        $account->mergeConfig(['webhook_secret' => trim((string) $data['secret']), 'webhook_secret_at' => now()->toIso8601String()]);
+        $account->save();
+        $this->audit->handle('channel.zender_webhook_secret', $account, [], $account->workspace_id);
+
+        return response()->json(['data' => ChannelAccountPresenter::present($account)]);
     }
 
     /**

@@ -49,7 +49,7 @@ export interface ChannelAccount {
     calling?: { enabled: boolean } | null;
     /** Imagina Whats (0.36.4): si se leen los nombres de los contactos del negocio; null en los demás proveedores. */
     contact_names?: 'ok' | 'permission' | 'plan' | 'unknown' | null;
-    /** Imagina Whats (0.43.1): si el aviso de mensajes entrantes quedó registrado; null en los demás proveedores. */
+    /** Imagina Whats (0.43.1): si el aviso de mensajes entrantes quedó registrado; Zender (revisión 2026-12): si ya se pegó el secreto que genera Zender. */
     webhook_ready?: boolean | null;
     /** Imagina Whats (0.43.1): el webhook se creó a mano en Imagina Whats (con la URL y el secreto pegado aquí). */
     webhook_manual?: boolean | null;
@@ -270,8 +270,12 @@ export const useConnectWhatsApp = (ws: string) =>
 
 export const useConnectZender = (ws: string) =>
     useChannelMutation(ws, (body: { base_url: string; api_secret: string; account_id: string; phone: string; display_name?: string; accept_risk: boolean }) =>
-        api.post<{ data: ChannelAccount; webhook_secret: string }>(`${wsPath(ws)}/channels/whatsapp/zender`, body),
+        api.post<{ data: ChannelAccount }>(`${wsPath(ws)}/channels/whatsapp/zender`, body),
     );
+
+/** Zender: el secreto que genera Zender para el webhook que el dueño creó allá con la URL de la cuenta. */
+export const useZenderWebhook = (ws: string) =>
+    useChannelMutation(ws, ({ id, secret }: { id: string; secret: string }) => api.post<{ data: ChannelAccount }>(`${wsPath(ws)}/channels/${id}/zender-webhook`, { secret }));
 
 /** La clave pegada o, después de autorizar en Imagina Whats, `authorized` (la clave nunca pasa por el navegador). */
 export type ImaginaWhatsCredential = { api_key: string } | { authorized: true };

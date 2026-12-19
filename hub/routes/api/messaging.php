@@ -28,6 +28,8 @@ Route::post('channels/instagram', [SocialChannelController::class, 'instagram'])
 Route::get('channels/{channel}/dns', [ChannelController::class, 'dns']);
 Route::post('channels/{channel}/sync', [ChannelController::class, 'sync']);
 Route::post('channels/{channel}/imagina-whats-webhook', [ChannelController::class, 'imaginaWhatsWebhook'])->middleware('throttle:20,1');
+// Zender: el secreto del aviso que genera Zender y el dueño pega aquí (revisión 2026-12).
+Route::post('channels/{channel}/zender-webhook', [ChannelController::class, 'zenderWebhook'])->middleware('throttle:20,1');
 Route::post('channels/{channel}/test', [ChannelController::class, 'test']);
 Route::patch('channels/{channel}', [ChannelController::class, 'update']);
 Route::delete('channels/{channel}', [ChannelController::class, 'destroy']);

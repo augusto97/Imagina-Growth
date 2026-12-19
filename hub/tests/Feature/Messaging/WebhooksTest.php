@@ -372,6 +372,22 @@ it('Zender con su secreto y Twilio con su firma; sin ellos, 403', function () {
     app(CurrentWorkspace::class)->run($this->ws, fn () => expect(ContactConsent::query()->where('contact_id', $this->contact->id)->where('channel', 'sms')->value('status'))->toBe('revoked'));
 });
 
+it('Zender: solo los avisos de tipo whatsapp entran como mensajes; un SMS, un USSD o una notificación se ignoran (revisión 2026-12)', function () {
+    $zender = app(CurrentWorkspace::class)->run($this->ws, fn () => ChannelAccount::query()->create(['workspace_id' => $this->ws->id, 'channel' => 'whatsapp', 'provider' => 'zender', 'display_name' => 'Z', 'status' => 'active', 'external_id' => 'dev7',
+        'config' => ['base_url' => 'https://zender.test', 'api_secret' => 'a', 'account_id' => 'dev7', 'webhook_secret' => 'zz-secret']]));
+    $hook = '/webhooks/zender/'.$zender->publicId();
+
+    // Zender manda el mismo webhook para SMS, USSD y notificaciones del celular, con un `phone` en `data`.
+    foreach (['sms', 'ussd', 'notification'] as $i => $type) {
+        $this->post($hook, ['secret' => 'zz-secret', 'type' => $type, 'data' => ['id' => 'x'.$i, 'phone' => '573001234567', 'message' => 'Tu código es 1234']])->assertOk();
+    }
+    $this->post($hook, ['secret' => 'zz-secret', 'data' => ['id' => 'x9', 'phone' => '573001234567', 'message' => 'Sin tipo']])->assertOk();
+    expect(Message::withoutWorkspaceScope()->where('channel_account_id', $zender->id)->count())->toBe(0);
+
+    $this->post($hook, ['secret' => 'zz-secret', 'type' => 'whatsapp', 'data' => ['id' => 'w1', 'phone' => '573001234567', 'message' => 'Hola']])->assertOk();
+    expect(Message::withoutWorkspaceScope()->where('channel_account_id', $zender->id)->where('direction', 'in')->count())->toBe(1);
+});
+
 it('el mismo ID de mensaje en dos canales del negocio son dos mensajes; Zender sin ID no duplica el reintento (C11)', function () {
     $zender = fn (string $device, string $secret) => app(CurrentWorkspace::class)->run($this->ws, fn () => ChannelAccount::query()->create([
         'workspace_id' => $this->ws->id, 'channel' => 'whatsapp', 'provider' => 'zender', 'display_name' => 'Z '.$device, 'status' => 'active', 'external_id' => $device,

@@ -311,6 +311,7 @@ return [
         'channel.disconnected' => 'Desconectó un canal de mensajes',
         'channel.disconnected_by_provider' => 'Meta desconectó un número de WhatsApp',
         'channel.zender_risk_accepted' => 'Aceptó los riesgos de un WhatsApp no oficial (Zender)',
+        'channel.zender_webhook_secret' => 'Pegó el secreto del aviso de mensajes entrantes de Zender',
         'channel.imagina_whats_risk_accepted' => 'Aceptó los riesgos de un WhatsApp no oficial (Imagina Whats)',
         'channel.imagina_whats_webhook_manual' => 'Conectó a mano el aviso de mensajes entrantes de Imagina Whats',
         'channel.whatsapp_profile_saved' => 'Cambió el perfil de WhatsApp Business o sus preguntas sugeridas',

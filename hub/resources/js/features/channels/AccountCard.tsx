@@ -19,6 +19,8 @@ import { webhookRetry, webhookSeen } from './iwWebhook';
 import { cardWebhook, isEmailApiProvider, smsCardInfo, TOKEN_WEBHOOK_PROVIDERS } from './providers';
 import { ProviderWebhook } from './ProviderWebhook';
 import { QualityBadge, StatusBadge } from './shared';
+import { ZenderWebhook } from './ZenderWebhook';
+import { zenderWebhookMissing } from './zenderSecret';
 
 const ICONS = { email: Mail, whatsapp: MessageCircle, sms: Phone, messenger: MessagesSquare, instagram: Camera } as const;
 
@@ -57,6 +59,9 @@ export function AccountCard({ account, onTest, onDns }: { account: ChannelAccoun
     const retry = canMarketing ? webhookRetry(account) : null;
     const seen = webhookSeen(account);
     const [manual, setManual] = useState(false);
+    // Zender (revisión 2026-12): sin el secreto que genera Zender no entran los mensajes; quien administra lo pega aquí.
+    const zenderMissing = canManage && zenderWebhookMissing(account);
+    const [zenderForm, setZenderForm] = useState(false);
     const [comments, setComments] = useState(false);
     const [commentAi, setCommentAi] = useState(false);
     const [breakers, setBreakers] = useState(false);
@@ -264,6 +269,15 @@ export function AccountCard({ account, onTest, onDns }: { account: ChannelAccoun
                 </div>
             ) : null}
             {retry && manual ? <IwManualWebhook account={account} onSaved={() => setManual(false)} /> : null}
+            {zenderMissing ? (
+                <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2">
+                    <p className="igr:flex-1 igr:text-xs igr:text-muted-foreground">{t('channels.zender.webhook.missing')}</p>
+                    <Button size="sm" variant="outline" aria-expanded={zenderForm} onClick={() => setZenderForm((v) => !v)}>
+                        {t('channels.zender.webhook.open')}
+                    </Button>
+                </div>
+            ) : null}
+            {zenderMissing && zenderForm ? <ZenderWebhook account={account} onSaved={() => setZenderForm(false)} /> : null}
             {seen === 'seen' ? (
                 <p className="igr:text-xs igr:text-muted-foreground">{t('channels.imaginaWhats.seen', { when: formatRelative(account.webhook_seen_at, workspace.locale) })}</p>
             ) : seen === 'waiting' ? (

@@ -8,23 +8,27 @@ import { Label } from '@/components/ui/label';
 import { FieldError } from '@/components/ui/misc';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { toast } from '@/stores/toast';
-import { useConnectZender } from '../api';
-import { CopyButton, fieldError } from '../shared';
+import { type ChannelAccount, useConnectZender } from '../api';
+import { fieldError } from '../shared';
+import { ZenderWebhook } from '../ZenderWebhook';
 
-/** Conexión no oficial (cumplimiento.md §5.2): solo el owner, aceptando el riesgo. */
+/**
+ * Conexión no oficial (cumplimiento.md §5.2): solo el owner, aceptando el riesgo. Solo funciona con la API anterior de
+ * Zender (revisión 2026-12); después de conectar, el dueño crea el webhook en Zender y pega aquí el secreto que Zender genera.
+ */
 export function ZenderDialog({ open, onClose, caps }: { open: boolean; onClose: () => void; caps: { hourly: number; daily: number } }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const connect = useConnectZender(workspace.id);
     const [form, setForm] = useState({ base_url: '', api_secret: '', account_id: '', phone: '', accept_risk: false });
-    const [result, setResult] = useState<{ url: string | null; secret: string } | null>(null);
+    const [result, setResult] = useState<ChannelAccount | null>(null);
 
     const submit = (e: SyntheticEvent<HTMLFormElement>) => {
         e.preventDefault();
         connect.mutate(form, {
             onSuccess: (r) => {
                 toast.success(t('channels.toast.connected'));
-                setResult({ url: r.data.webhook_url, secret: r.webhook_secret });
+                setResult(r.data);
             },
         });
     };
@@ -48,17 +52,12 @@ export function ZenderDialog({ open, onClose, caps }: { open: boolean; onClose: 
                 </DialogDescription>
                 {result ? (
                     <div className="igr:space-y-2">
-                        <h3 className="igr:text-[13px] igr:font-semibold">{t('channels.zender.webhookTitle')}</h3>
                         <p className="igr:text-xs igr:text-muted-foreground">{t('channels.zender.webhookHelp')}</p>
-                        {[result.url ?? '', result.secret].map((v) => (
-                            <div key={v} className="igr:flex igr:items-center igr:gap-1 igr:rounded-md igr:border igr:p-2">
-                                <code className="igr:flex-1 igr:break-all igr:text-xs">{v}</code>
-                                <CopyButton value={v} />
-                            </div>
-                        ))}
+                        <ZenderWebhook account={result} onSaved={close} />
                     </div>
                 ) : (
                     <form id="igr-zender-form" onSubmit={submit} className="igr:grid igr:gap-3 igr:sm:grid-cols-2">
+                        <p className="igr:text-xs igr:text-muted-foreground igr:sm:col-span-2">{t('channels.zender.legacyOnly')}</p>
                         <div className="igr:space-y-1 igr:sm:col-span-2">
                             <Label htmlFor="z-url">{t('channels.zender.baseUrl')}</Label>
                             <Input id="z-url" type="url" required placeholder={t('channels.zender.baseUrlPlaceholder')} value={form.base_url} onChange={(e) => setForm({ ...form, base_url: e.target.value })} />
@@ -86,7 +85,9 @@ export function ZenderDialog({ open, onClose, caps }: { open: boolean; onClose: 
                 )}
                 <DialogFooter>
                     {result ? (
-                        <Button onClick={close}>{t('common.close')}</Button>
+                        <Button variant="outline" onClick={close}>
+                            {t('channels.zender.webhook.later')}
+                        </Button>
                     ) : (
                         <>
                             <Button variant="outline" onClick={close}>

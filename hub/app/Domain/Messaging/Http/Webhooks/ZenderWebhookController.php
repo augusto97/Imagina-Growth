@@ -12,7 +12,11 @@ use App\Support\Ids\PrefixedId;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
-/** Mensajes entrantes de Zender, verificados con el secreto propio de la cuenta. */
+/**
+ * Mensajes entrantes de Zender (API anterior), verificados con el secreto del webhook que genera Zender y el dueño pega
+ * en la tarjeta del canal (`ChannelController::zenderWebhook`): Zender lo manda en el campo `secret` de cada aviso. Sin
+ * secreto pegado, todo aviso se rechaza.
+ */
 final class ZenderWebhookController
 {
     public function __invoke(Request $request, string $account, DriverRegistry $drivers, WebhookProcessor $processor): Response

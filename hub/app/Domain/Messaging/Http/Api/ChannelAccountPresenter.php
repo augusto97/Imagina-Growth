@@ -82,6 +82,9 @@ final class ChannelAccountPresenter
             // 0.43.1: Imagina Whats, si el aviso de mensajes entrantes (webhook) quedó registrado; null en los demás.
             'webhook_ready' => match (true) {
                 $account->provider === ChannelAccount::IMAGINA_WHATS => $account->credential('webhook_id') !== null && $account->credential('webhook_secret') !== null,
+                // Zender (revisión 2026-12): listo cuando el dueño pegó el secreto que genera Zender (el que inventaba el
+                // hub antes no servía: Zender no tiene dónde recibirlo).
+                $account->provider === ChannelAccount::ZENDER => $account->credential('webhook_secret_at') !== null,
                 // 0.58.0 SMS: el aviso se pega a mano; queda listo cuando llega el primero (`WebhookSeen`). En Twilio
                 // (0.69.9), el primer entrante: los estados llegan sin pegar nada.
                 in_array($account->provider, self::SMS_PASTED_WEBHOOK, true) => WebhookSeen::last($account) !== null,

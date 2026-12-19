@@ -280,8 +280,22 @@
             "accountId": "ID de la cuenta en Zender",
             "phone": "Número de WhatsApp",
             "accept": "Entiendo el riesgo de bloqueo y que esta conexión no sirve para marketing.",
-            "webhookTitle": "Configura este webhook en Zender",
-            "webhookHelp": "Pega la URL y la clave en Zender para recibir los mensajes. La clave solo se muestra ahora."
+            "legacyOnly": "Solo funciona con la versión anterior de la API de Zender (la de «/api/send/whatsapp»). Si tu instalación de Zender es nueva, los mensajes no saldrán: conecta tu número con Imagina Whats o con WhatsApp oficial.",
+            "webhookHelp": "Tu número quedó conectado. Para recibir los mensajes que te escriben, falta el aviso de Zender: puedes hacerlo ahora o después desde la tarjeta del número.",
+            "webhook": {
+                "title": "Recibir los mensajes de Zender",
+                "step1": "En Zender, ve a «Tools → Webhooks» (Herramientas → Webhooks) y toca «Add Webhook». Ponle un nombre y pega esta URL:",
+                "url": "URL del webhook",
+                "step3": "En «Receive Events» marca solo WhatsApp y guarda.",
+                "step4": "En la lista de webhooks, toca «Copy webhook secret to clipboard» (copiar el secreto) y pégalo aquí:",
+                "secret": "Secreto del webhook",
+                "secretHelp": "Lo genera Zender. Lo guardamos cifrado y solo sirve para comprobar que el aviso viene de tu Zender.",
+                "save": "Guardar secreto",
+                "saved": "Listo: ya recibimos los mensajes de Zender.",
+                "later": "Lo hago después",
+                "missing": "Todavía no recibes los mensajes de este número: falta pegar el secreto del webhook de Zender.",
+                "open": "Configurar el aviso"
+            }
         },
         "imaginaWhats": {
             "title": "Conectar Imagina Whats",

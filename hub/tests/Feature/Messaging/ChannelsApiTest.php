@@ -11,6 +11,7 @@ use App\Domain\Messaging\Models\WaTemplate;
 use App\Domain\Messaging\Support\DnsResolver;
 use App\Domain\Messaging\Support\SesClientFactory;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
+use App\Support\Ids\PrefixedId;
 use App\Support\Pii\BlindIndex;
 use App\Support\Tenancy\CurrentWorkspace;
 use Aws\CommandInterface;
@@ -156,8 +157,51 @@ it('Zender: solo el dueño, aceptando el riesgo, con topes fijos y nunca como ca
     $this->actingAs($this->owner)->postJson("{$this->api}/channels/whatsapp/zender", $body)->assertUnprocessable()->assertJsonValidationErrors('accept_risk');
     $res = $this->actingAs($this->owner)->postJson("{$this->api}/channels/whatsapp/zender", $body + ['accept_risk' => true])->assertCreated();
     expect($res->json('data.caps'))->toBe(['hourly' => 30, 'daily' => 200])->and($res->json('data.is_default'))->toBeFalse()
-        ->and($res->json('data.risk_accepted_at'))->not->toBeNull()->and(strlen((string) $res->json('webhook_secret')))->toBe(40)
+        ->and($res->json('data.risk_accepted_at'))->not->toBeNull()
         ->and(DB::table('audit_logs')->where('action', 'channel.zender_risk_accepted')->exists())->toBeTrue();
+    // El secreto del webhook lo genera Zender (revisión 2026-12): el hub ya no inventa uno, y hasta pegarlo no hay aviso.
+    expect($res->json())->not->toHaveKey('webhook_secret')->and($res->json('data.webhook_ready'))->toBeFalse()
+        ->and($res->json('data.webhook_url'))->toContain('/webhooks/zender/');
+});
+
+it('Zender: el dueño pega el secreto que genera Zender, queda cifrado y con él se aceptan los avisos (revisión 2026-12)', function () {
+    $body = ['base_url' => 'https://zender.cliente.co', 'api_secret' => 's', 'account_id' => 'dev9', 'phone' => '3005551212', 'accept_risk' => true];
+    $id = $this->actingAs($this->owner)->postJson("{$this->api}/channels/whatsapp/zender", $body)->assertCreated()->json('data.id');
+    $url = "{$this->api}/channels/{$id}/zender-webhook";
+    $secret = 'b3f1c9e0a7d24f6b8c1e5a9d0f2b4c6e';
+
+    // Solo quien administra el negocio.
+    $marketing = $this->addMember($this->ws, WorkspaceRole::Marketing, true);
+    $this->actingAs($marketing)->postJson($url, ['secret' => $secret])->assertForbidden();
+
+    // Corto o con espacios: no.
+    $this->actingAs($this->owner)->postJson($url, ['secret' => 'corto'])->assertUnprocessable()->assertJsonValidationErrors('secret');
+    $this->actingAs($this->owner)->postJson($url, ['secret' => 'con espacios en medio'])->assertUnprocessable()->assertJsonValidationErrors('secret');
+
+    // Un número que no es de Zender no tiene este secreto.
+    $meta = app(CurrentWorkspace::class)->run($this->ws, fn () => ChannelAccount::query()->create([
+        'workspace_id' => $this->ws->id, 'channel' => 'whatsapp', 'provider' => 'meta_cloud', 'display_name' => 'Oficial', 'status' => 'active', 'external_id' => '777001',
+        'config' => ['access_token' => 'EAAB-negocio', 'waba_id' => '1'],
+    ]));
+    $this->actingAs($this->owner)->postJson("{$this->api}/channels/{$meta->publicId()}/zender-webhook", ['secret' => $secret])->assertNotFound();
+
+    // Antes de pegarlo, ningún aviso entra.
+    $hook = '/webhooks/zender/'.$id;
+    $this->post($hook, ['secret' => $secret, 'type' => 'whatsapp', 'data' => ['id' => 'z1', 'phone' => '573001234567', 'message' => 'Hola']])->assertForbidden();
+
+    $res = $this->actingAs($this->owner)->postJson($url, ['secret' => "  {$secret} "])->assertOk();
+    expect($res->json('data.webhook_ready'))->toBeTrue()->and($res->getContent())->not->toContain($secret)
+        ->and(DB::table('audit_logs')->where('action', 'channel.zender_webhook_secret')->exists())->toBeTrue()
+        ->and((string) DB::table('audit_logs')->where('action', 'channel.zender_webhook_secret')->value('changes'))->not->toContain($secret);
+    // Cifrado en reposo.
+    $account = ChannelAccount::withoutWorkspaceScope()->whereKey(PrefixedId::decode('cha', $id))->firstOrFail();
+    expect((string) DB::table('channel_accounts')->where('id', $account->id)->value('config'))->not->toContain($secret)
+        ->and($account->credential('webhook_secret'))->toBe($secret);
+
+    // Con el secreto de Zender, el aviso entra; con otro, 403.
+    $this->post($hook, ['secret' => 'otro-secreto', 'type' => 'whatsapp', 'data' => ['id' => 'z2', 'phone' => '573001234567', 'message' => 'Hola']])->assertForbidden();
+    $this->post($hook, ['secret' => $secret, 'type' => 'whatsapp', 'data' => ['id' => 'z3', 'phone' => '573001234567', 'message' => 'Hola']])->assertOk();
+    expect(Message::withoutWorkspaceScope()->where('channel_account_id', $account->id)->where('direction', 'in')->count())->toBe(1);
 });
 
 it('con el WhatsApp no oficial apagado en la plataforma no se ofrece ni se conecta, y lo ya conectado sigue (0.67.0)', function () {
