@@ -49,6 +49,10 @@ describe('El motivo de la vuelta (0.52.1)', () => {
         expect(returnReason(t, 'exchange', 'no_refresh_token', 'google')).toContain('Google');
         expect(returnReason(t, 'provider', 'admin_consent_required', 'microsoft')).toBe(texts.connections.detail.admin_consent_required);
         expect(returnReason(t, 'asset', 'no_mailbox', 'microsoft')).toBe(texts.connections.detail.no_mailbox);
+        // TikTok (0.69.7): código vencido, llaves de la app y perfil de desarrollador.
+        expect(returnReason(t, 'exchange', 'invalid_grant', 'tiktok')).toBe(by.tiktok?.invalid_grant);
+        expect(returnReason(t, 'exchange', 'invalid_client', 'tiktok')).toContain('Plataforma → Ajustes → TikTok');
+        expect(returnReason(t, 'exchange', 'developer_not_approved', 'tiktok')).toContain('TikTok for Developers');
     });
 
     it('no deja que la URL meta texto', () => {

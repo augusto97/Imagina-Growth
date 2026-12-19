@@ -212,7 +212,7 @@ function AudienceTable({ data }: { data: AudiencesResponse }) {
                                 <TD className="igr:whitespace-nowrap">{t(`audiences.purpose.${a.purpose}`)}</TD>
                                 <TD className="igr:min-w-64 igr:max-w-96">
                                     <StatusBadge audience={a} />
-                                    {a.last_error ? <p className="igr:mt-1 igr:text-xs igr:text-destructive">{a.last_error}</p> : null}
+                                    {a.last_error ? <p className={`igr:mt-1 igr:text-xs ${a.status === 'error' ? 'igr:text-destructive' : 'igr:text-muted-foreground'}`}>{a.last_error}</p> : null}
                                 </TD>
                                 <TD className="igr:text-right igr:whitespace-nowrap igr:tabular-nums">
                                     {formatNumber(a.members_count, workspace.locale)}

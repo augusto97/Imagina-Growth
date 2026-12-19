@@ -436,33 +436,34 @@
             "tiktok": {
                 "intro": "Con la app de TikTok for Business los clientes envían sus ventas a TikTok (Events API), sincronizan audiencias y traen el gasto de sus campañas.",
                 "before": [
-                    "Una cuenta de TikTok for Business de la empresa.",
-                    "Los datos de la empresa para registrarte como desarrollador."
+                    "Un correo del dominio de la empresa (TikTok no acepta Gmail ni correos personales).",
+                    "El sitio web público de la empresa, en el mismo dominio del correo."
                 ],
                 "steps": {
                     "developer": {
                         "title": "Regístrate como desarrollador",
                         "body": [
-                            "Entra al portal de TikTok API for Business con tu cuenta de TikTok for Business y completa el registro de desarrollador con los datos de la empresa."
+                            "En el portal de TikTok API for Business pulsa «Become a Developer», confirma el correo de la empresa con el código y elige «Technology Company».",
+                            "Escribe el sitio de la empresa y para qué usarás la API (eventos, audiencias y gasto de los clientes). TikTok responde en unos 3 días hábiles."
                         ]
                     },
                     "app": {
                         "title": "Crea la app",
                         "body": [
-                            "En «My Apps» → «Create New App» escribe el nombre y la descripción, y en «Advertiser redirect URL» la dirección de abajo.",
-                            "Pide los permisos de la cuenta de anuncios (administración e información), reportes (gasto), administración de audiencias y medición o píxeles (Events API)."
+                            "Pulsa «Create an App», escribe el nombre y la descripción, y en «Advertiser redirect URL» pega la dirección de abajo.",
+                            "En «Scope of permission» marca: Ad Account Information, Pixel Management, Report Conversion Event, Create and Update Custom Audiences y Consolidated Report. Pulsa «Confirm»."
                         ]
                     },
                     "review": {
                         "title": "Espera la revisión",
                         "body": [
-                            "TikTok revisa la app; quienes ya pasaron por ahí reportan de 2 a 7 días hábiles. Mientras tanto puedes probar con una cuenta de anuncios de prueba."
+                            "TikTok revisa la app en 2 a 3 días hábiles; el estado sale en «My Apps». Ya no hay cuentas sandbox: prueba con una cuenta de anuncios real y el código de prueba del Administrador de eventos."
                         ]
                     },
                     "keys": {
                         "title": "Pega el App ID y el Secret",
                         "body": [
-                            "Copia el «App ID» y el «Secret» de la app y pégalos abajo. Pulsa «Guardar»."
+                            "Copia el «App ID» y el «Secret» de My Apps → la app → Basic Information, pégalos abajo y pulsa «Guardar»."
                         ]
                     }
                 },
@@ -476,8 +477,12 @@
                         "fix": "La «Advertiser redirect URL» debe ser exactamente la de esta guía."
                     },
                     {
+                        "problem": "«El App ID o el Secret de TikTok no coinciden»",
+                        "fix": "Cópialos otra vez de Basic Information, sin espacios."
+                    },
+                    {
                         "problem": "No aparecen los píxeles o las cuentas",
-                        "fix": "La app no tiene aprobados los permisos de medición o de la cuenta de anuncios, o quien conectó no administra esa cuenta."
+                        "fix": "Falta un permiso en «Scope of permission», o quien conectó no es administrador u operador de esa cuenta de anuncios."
                     }
                 ],
                 "check": "La tarjeta de TikTok en Configuración → Conexiones dice «Sin conectar». Conecta tu cuenta y elige el anunciante y el píxel."
@@ -959,17 +964,25 @@
             },
             "tiktok": {
                 "need": [
-                    "Ser administrador de tu cuenta de anuncios de TikTok y de su píxel."
+                    "Ser administrador u operador de tu cuenta de anuncios de TikTok y tener acceso a su píxel."
                 ],
                 "steps": [
                     "Pulsa «Conectar con TikTok» y entra con tu cuenta de TikTok for Business.",
-                    "Autoriza al anunciante.",
+                    "Marca tus cuentas de anuncios, pulsa «Send Code», escribe el código que llega al correo de la cuenta y pulsa «Confirm».",
                     "Pulsa «Elegir cuentas» y elige el anunciante y el píxel."
                 ],
                 "problems": [
                     {
                         "problem": "No aparece el píxel",
                         "fix": "Créalo primero en el Administrador de eventos de TikTok o pide acceso a quien lo administra."
+                    },
+                    {
+                        "problem": "«El código de TikTok venció o ya se usó»",
+                        "fix": "Vuelve a conectar y termina en menos de una hora."
+                    },
+                    {
+                        "problem": "Una audiencia dice que necesita 1.000 personas",
+                        "fix": "TikTok no crea audiencias más pequeñas. Se intenta otra vez sola cuando el grupo crece."
                     }
                 ]
             },

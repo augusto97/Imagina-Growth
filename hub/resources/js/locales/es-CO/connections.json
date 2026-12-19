@@ -636,6 +636,11 @@
                 "invalid_client": "El ID o el secreto de la app de Microsoft no son correctos, o el secreto venció: quien administra la plataforma crea uno nuevo en Entra ID (Registros de aplicaciones → Certificados y secretos) y lo pega en Plataforma → Ajustes → Microsoft.",
                 "unauthorized_client": "La app de Microsoft no acepta este tipo de cuenta: en Entra ID (Registros de aplicaciones → Autenticación) debe aceptar cuentas de cualquier organización y cuentas personales de Microsoft.",
                 "no_refresh_token": "Microsoft no entregó el acceso permanente. Quita la app en myapps.microsoft.com (cuenta de trabajo) o en account.live.com/consent/Manage (cuenta personal) y vuelve a conectar."
+            },
+            "tiktok": {
+                "invalid_grant": "El código de TikTok venció o ya se usó (dura 1 hora y sirve una vez). Vuelve a conectar.",
+                "invalid_client": "El App ID o el Secret de TikTok no coinciden: quien administra la plataforma los copia otra vez de TikTok for Developers (My Apps → la app → Basic Information) a Plataforma → Ajustes → TikTok.",
+                "developer_not_approved": "TikTok todavía no aprueba el perfil de desarrollador de la plataforma. Quien la administra lo completa en TikTok for Developers y espera la aprobación."
             }
         },
         "wabaPhones": {

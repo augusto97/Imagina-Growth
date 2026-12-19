@@ -11,17 +11,37 @@ use App\Domain\Measurement\Enums\Platform;
 use App\Domain\Measurement\Models\AdDestination;
 use App\Domain\Measurement\Support\UserDataHasher as H;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 
 /**
- * Audiencias de TikTok con la Segment API de TikTok for Business:
- * `segment/audience/` crea la audiencia y `segment/mapping/` agrega o quita
- * identificadores (EMAIL_SHA256 y PHONE_SHA256, E.164 con «+»), por lotes.
- * TikTok responde 200 con un `code` distinto de 0 cuando falla.
- * [verificar] con una cuenta real: rutas, nombres de campos y límites por lote.
+ * Audiencias de TikTok con la API de archivos de clientes (Customer File API, v1.3, 0.69.7). Antes se usaba la
+ * Streaming API (`segment/*`), que TikTok reserva a socios de audiencias y a anunciantes de mucho volumen (lista
+ * de permitidos); para un anunciante directo TikTok indica esta:
+ *
+ *  1. `dmp/custom_audience/file/upload/` (multipart): un CSV con los encabezados `email_SHA256,phone_SHA256`, una fila
+ *     por persona (vacío lo que no tiene), `file_signature` = MD5 del archivo y `calculate_type` = `MULTIPLE_TYPES`.
+ *     Devuelve `file_path`.
+ *  2. `dmp/custom_audience/create/` con `file_paths` crea la audiencia (`custom_audience_id`). No hay audiencias
+ *     vacías: por eso implementa `CreatesWithMembers`.
+ *  3. `dmp/custom_audience/update/` con `action` = `APPEND` o `REMOVE` agrega o quita.
+ *
+ * Límites de TikTok: 24 cambios por audiencia en 24 horas, de a uno (mientras procesa, responde 40002 «not
+ * editable» y se reintenta en la próxima vuelta), hasta 48 horas para procesar, al menos 1.000 personas reconocidas y
+ * 400 audiencias por anunciante. Los lotes son grandes (`batch_size.tiktok`) para gastar pocos cambios.
+ * El token es el de la API de marketing (conexión de TikTok o `ads_access_token`): el del Administrador de eventos
+ * solo sirve para los eventos del píxel.
  */
-final class TikTokAudiences implements AudiencePlatform
+final class TikTokAudiences implements AudiencePlatform, CreatesWithMembers
 {
+    /** Mínimo de TikTok para que una audiencia de archivo se pueda usar y cambiar. */
+    public const MIN_MEMBERS = 1000;
+
+    public const CALCULATE_TYPE = 'MULTIPLE_TYPES';
+
+    /** Columnas del archivo en orden (TikTok no distingue mayúsculas en los encabezados). */
+    public const COLUMNS = ['email' => 'email_SHA256', 'phone' => 'phone_SHA256'];
+
     public function platform(): Platform
     {
         return Platform::TikTok;
@@ -30,26 +50,40 @@ final class TikTokAudiences implements AudiencePlatform
     public function missing(AdDestination $destination): ?string
     {
         if ($destination->credential('advertiser_id') === null || $this->token($destination) === null) {
-            return __('Para audiencias de TikTok falta el ID del anunciante y el token de la API de marketing en el destino.');
+            return __('Para audiencias de TikTok falta el ID del anunciante y el acceso a la API de marketing: conecta TikTok en Conexiones (el token del Administrador de eventos solo sirve para los eventos).');
         }
 
         return null;
     }
 
+    public function minimumMembers(): int
+    {
+        return max(1, (int) config('igr-audiences.tiktok.min_members', self::MIN_MEMBERS));
+    }
+
+    /** No se usa: la audiencia nace con su primer lote (`createWith`). */
     public function create(AdDestination $destination, AudienceSync $sync): array
     {
-        try {
-            $response = Http::timeout(20)->withHeaders(['Access-Token' => (string) $this->token($destination)])->asJson()
-                ->post($this->url('segment/audience/'), [
-                    'advertiser_id' => (string) $destination->credential('advertiser_id'),
-                    'custom_audience_name' => mb_substr($sync->name, 0, 128),
-                    'action' => 'create',
-                ]);
-        } catch (ConnectionException $e) {
-            return [ErrorTranslator::connection('TikTok', $e->getMessage()), null];
+        return [new DeliveryResult(DeliveryResult::FAILED, 0, 'tiktok:needs_members', __('TikTok crea la audiencia junto con sus primeras personas.')), null];
+    }
+
+    public function createWith(AdDestination $destination, AudienceSync $sync, array $members): array
+    {
+        [$failed, $path] = $this->upload($destination, $members);
+        if ($failed !== null || $path === null) {
+            return [$failed ?? ErrorTranslator::connection('TikTok', 'file_path'), null];
         }
-        $id = $response->json('data.audience_id');
-        if ($response->successful() && (int) $response->json('code', -1) === 0 && (is_string($id) || is_int($id))) {
+        $response = $this->post($destination, 'dmp/custom_audience/create/', [
+            'advertiser_id' => (string) $destination->credential('advertiser_id'),
+            'custom_audience_name' => mb_substr($sync->name, 0, 128),
+            'file_paths' => [$path],
+            'calculate_type' => self::CALCULATE_TYPE,
+        ]);
+        if ($response instanceof DeliveryResult) {
+            return [$response, null];
+        }
+        $id = $response->json('data.custom_audience_id');
+        if (self::ok($response) && (is_string($id) || is_int($id)) && (string) $id !== '') {
             return [DeliveryResult::delivered($response->status()), (string) $id];
         }
 
@@ -58,12 +92,12 @@ final class TikTokAudiences implements AudiencePlatform
 
     public function add(AdDestination $destination, string $audienceId, array $members): DeliveryResult
     {
-        return $this->mapping('add', $destination, $audienceId, $members);
+        return $this->update('APPEND', $destination, $audienceId, $members);
     }
 
     public function remove(AdDestination $destination, string $audienceId, array $members): DeliveryResult
     {
-        return $this->mapping('delete', $destination, $audienceId, $members);
+        return $this->update('REMOVE', $destination, $audienceId, $members);
     }
 
     public function identifiers(?string $email, ?string $phone, string $defaultCountry): array
@@ -77,38 +111,102 @@ final class TikTokAudiences implements AudiencePlatform
     /** @return positive-int */
     public function batchSize(): int
     {
-        return max(1, (int) config('igr-audiences.batch_size.tiktok', 5000));
+        return max(1, (int) config('igr-audiences.batch_size.tiktok', 50000));
+    }
+
+    /**
+     * El archivo que se sube: encabezados y una fila por persona, solo con hashes SHA-256 en hexadecimal.
+     *
+     * @param  list<array<string, string>>  $members
+     */
+    public static function csv(array $members): string
+    {
+        $lines = [implode(',', self::COLUMNS)];
+        foreach ($members as $member) {
+            $row = [];
+            foreach (array_keys(self::COLUMNS) as $key) {
+                $value = (string) ($member[$key] ?? '');
+                // Solo un hash hexadecimal: nada más puede colarse en el archivo.
+                $row[] = preg_match('/^[a-f0-9]{64}$/i', $value) === 1 ? strtolower($value) : '';
+            }
+            if (implode('', $row) !== '') {
+                $lines[] = implode(',', $row);
+            }
+        }
+
+        return implode("\n", $lines)."\n";
     }
 
     /** @param list<array<string, string>> $members */
-    private function mapping(string $action, AdDestination $destination, string $audienceId, array $members): DeliveryResult
+    private function update(string $action, AdDestination $destination, string $audienceId, array $members): DeliveryResult
     {
         if ($members === []) {
             return DeliveryResult::delivered();
         }
-        // Cada fila sigue el orden de id_schema; una clave que la persona no tiene va vacía.
-        $batch = array_map(fn (array $m) => [
-            ['id' => $m['email'] ?? '', 'audience_ids' => [$audienceId]],
-            ['id' => $m['phone'] ?? '', 'audience_ids' => [$audienceId]],
-        ], $members);
+        [$failed, $path] = $this->upload($destination, $members);
+        if ($failed !== null || $path === null) {
+            return $failed ?? ErrorTranslator::connection('TikTok', 'file_path');
+        }
+        $response = $this->post($destination, 'dmp/custom_audience/update/', [
+            'advertiser_id' => (string) $destination->credential('advertiser_id'),
+            'custom_audience_id' => $audienceId,
+            'file_paths' => [$path],
+            'action' => $action,
+        ]);
+        if ($response instanceof DeliveryResult) {
+            return $response;
+        }
+
+        return self::ok($response) ? DeliveryResult::delivered($response->status()) : ErrorTranslator::tiktok($response);
+    }
+
+    /**
+     * Sube el archivo y devuelve su `file_path`.
+     *
+     * @param  list<array<string, string>>  $members
+     * @return array{0: DeliveryResult|null, 1: string|null}
+     */
+    private function upload(AdDestination $destination, array $members): array
+    {
+        $csv = self::csv($members);
         try {
-            $response = Http::timeout(60)->withHeaders(['Access-Token' => (string) $this->token($destination)])->asJson()
-                ->post($this->url('segment/mapping/'), [
-                    'advertiser_ids' => [(string) $destination->credential('advertiser_id')],
-                    'action' => $action,
-                    'id_schema' => ['EMAIL_SHA256', 'PHONE_SHA256'],
-                    'batch_data' => $batch,
+            $response = Http::timeout(120)->withHeaders(['Access-Token' => (string) $this->token($destination)])
+                ->attach('file', $csv, 'igr-audiencia.csv', ['Content-Type' => 'text/csv'])
+                ->post($this->url('dmp/custom_audience/file/upload/'), [
+                    'advertiser_id' => (string) $destination->credential('advertiser_id'),
+                    'file_signature' => md5($csv),
+                    'calculate_type' => self::CALCULATE_TYPE,
                 ]);
+        } catch (ConnectionException $e) {
+            return [ErrorTranslator::connection('TikTok', $e->getMessage()), null];
+        }
+        $path = $response->json('data.file_path');
+        if (self::ok($response) && is_string($path) && $path !== '') {
+            return [null, $path];
+        }
+
+        return [ErrorTranslator::tiktok($response), null];
+    }
+
+    /** @param array<string, mixed> $body */
+    private function post(AdDestination $destination, string $path, array $body): Response|DeliveryResult
+    {
+        try {
+            return Http::timeout(30)->withHeaders(['Access-Token' => (string) $this->token($destination)])->asJson()->post($this->url($path), $body);
         } catch (ConnectionException $e) {
             return ErrorTranslator::connection('TikTok', $e->getMessage());
         }
-
-        return $response->successful() && (int) $response->json('code', -1) === 0 ? DeliveryResult::delivered($response->status()) : ErrorTranslator::tiktok($response);
     }
 
+    private static function ok(Response $response): bool
+    {
+        return $response->successful() && (int) $response->json('code', -1) === 0;
+    }
+
+    /** Solo el token de la API de marketing (con la conexión, el de la conexión). */
     private function token(AdDestination $destination): ?string
     {
-        return $destination->credential('ads_access_token') ?? $destination->credential('access_token');
+        return $destination->credential('ads_access_token');
     }
 
     private function url(string $path): string

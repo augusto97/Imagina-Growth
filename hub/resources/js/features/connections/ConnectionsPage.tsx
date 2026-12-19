@@ -119,7 +119,7 @@ export function ConnectionsPage() {
         } else if (status === 'cancelado') {
             toast.info(t('connections.toast.cancelled', { provider: name }));
         } else if (status !== 'ok') {
-            toast.error(t('connections.toast.error', { provider: name }), returnReason(t, params.get('motivo'), params.get('detalle')));
+            toast.error(t('connections.toast.error', { provider: name }), returnReason(t, params.get('motivo'), params.get('detalle'), provider));
         }
         setParams(
             (p) => {

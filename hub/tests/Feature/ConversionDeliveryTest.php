@@ -92,12 +92,12 @@ it('no envía si el destino se pausó mientras la conversión esperaba', functio
 
 it('entiende los errores de TikTok (200 con code distinto de 0) y de Google', function () {
     $tiktok = $this->destination($this->ws, Platform::TikTok);
-    Http::fake(['business-api.tiktok.com/*' => Http::response(['code' => 40001, 'message' => 'Access token is invalid'])]);
+    Http::fake(['business-api.tiktok.com/*' => Http::response(['code' => 40105, 'message' => 'Access token is invalid'])]);
     Queue::fake();
     measurementHandle($this, new DeliverConversion($this->ws->id, $tiktok->id, 'tiktok_events', ['event' => 'CompletePayment', 'event_id' => 'x'], [
         'source_event_id' => 'x', 'source_event' => 'order.paid', 'conversion' => 'CompletePayment', 'contact_id' => null, 'match_keys' => [], 'first_attempt_at' => time(), 'attempt' => 1,
     ]));
-    expect(measurementFresh($this, $tiktok)->last_error)->toContain('token de acceso de TikTok');
+    expect(measurementFresh($this, $tiktok)->last_error)->toContain('no aceptó el token de acceso');
 
     $google = $this->destination($this->ws, Platform::Google);
     Http::fake([

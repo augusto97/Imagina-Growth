@@ -184,10 +184,11 @@ it('crea la lista de Customer Match y sube los miembros por la Data Manager API'
 
 it('explica en español los errores de la plataforma y lo que falta en el destino', function () {
     audiencesMember($this, ['email' => 'ana@ejemplo.com']);
+    config(['igr-audiences.tiktok.min_members' => 1]);
     $tiktok = audiencesSync($this, audiencesDestination($this, Platform::TikTok, ['advertiser_id' => '700', 'ads_access_token' => 'tt']));
-    Http::fake(['business-api.tiktok.com/*' => Http::response(['code' => 40001, 'message' => 'Access token is invalid'])]);
+    Http::fake(['business-api.tiktok.com/*' => Http::response(['code' => 40105, 'message' => 'Access token is invalid'])]);
     $this->artisan('igr:audiences:sync', ['--sync' => true])->assertSuccessful();
-    expect($tiktok->refresh()->status)->toBe('error')->and($tiktok->last_error)->toContain('token de acceso de TikTok');
+    expect($tiktok->refresh()->status)->toBe('error')->and($tiktok->last_error)->toContain('no aceptó el token de acceso');
 
     ($this->in)(fn () => $tiktok->delete());
     $meta = audiencesSync($this, audiencesDestination($this, Platform::Meta, ['dataset_id' => '1', 'access_token' => 'x']));
@@ -253,4 +254,82 @@ it('crea audiencias desde el panel con atajos, con permisos y sin ver las de otr
 
     $this->actingAs($this->owner)->deleteJson("{$this->api}/{$id}")->assertOk();
     expect(($this->in)(fn () => AudienceSync::query()->count()))->toBe(2);
+});
+
+/** Las partes de un envío multipart a TikTok, por nombre. */
+function audiencesParts(HttpRequest $request): array
+{
+    $out = [];
+    foreach ((array) $request->data() as $part) {
+        if (is_array($part) && isset($part['name'])) {
+            $out[$part['name']] = (string) $part['contents'];
+        }
+    }
+
+    return $out;
+}
+
+it('TikTok: crea la audiencia con un archivo de clientes y después agrega y quita con APPEND y REMOVE (0.69.7)', function () {
+    config(['igr-audiences.tiktok.min_members' => 2]);
+    $sha = fn (string $v) => hash('sha256', $v);
+    audiencesMember($this, ['email' => ' Ana@Ejemplo.com ', 'phone' => '+573001234567', 'country' => 'CO']);
+    $leo = audiencesMember($this, ['phone' => '+573109998877']);
+    $sync = audiencesSync($this, audiencesDestination($this, Platform::TikTok, ['advertiser_id' => '700', 'ads_access_token' => 'tt-marketing', 'access_token' => 'tt-pixel']));
+    Http::fake([
+        'business-api.tiktok.com/open_api/v1.3/dmp/custom_audience/file/upload/' => Http::response(['code' => 0, 'message' => 'OK', 'data' => ['file_path' => 'fp-1']]),
+        'business-api.tiktok.com/open_api/v1.3/dmp/custom_audience/create/' => Http::response(['code' => 0, 'message' => 'OK', 'data' => ['custom_audience_id' => '9001']]),
+        'business-api.tiktok.com/open_api/v1.3/dmp/custom_audience/update/' => Http::response(['code' => 0, 'message' => 'OK', 'data' => []]),
+    ]);
+
+    $this->artisan('igr:audiences:sync', ['--sync' => true])->assertSuccessful();
+    expect($sync->refresh()->status)->toBe('active')->and($sync->platform_audience_id)->toBe('9001')->and($sync->members_count)->toBe(2)->and($sync->last_error)->toBeNull();
+    $upload = Http::recorded(fn (HttpRequest $r) => str_ends_with($r->url(), 'file/upload/'))->values()[0][0];
+    $parts = audiencesParts($upload);
+    $csv = $parts['file'];
+    expect($upload->isMultipart())->toBeTrue()->and($upload->header('Access-Token'))->toBe(['tt-marketing'])
+        ->and($parts['advertiser_id'])->toBe('700')->and($parts['calculate_type'])->toBe('MULTIPLE_TYPES')->and($parts['file_signature'])->toBe(md5($csv))
+        ->and(explode("\n", trim($csv))[0])->toBe('email_SHA256,phone_SHA256')
+        ->and(array_slice(explode("\n", trim($csv)), 1))->toEqualCanonicalizing([$sha('ana@ejemplo.com').','.$sha('+573001234567'), ','.$sha('+573109998877')]);
+    $create = Http::recorded(fn (HttpRequest $r) => str_ends_with($r->url(), 'custom_audience/create/'))->values()[0][0]->data();
+    expect($create)->toBe(['advertiser_id' => '700', 'custom_audience_name' => 'IG · Clientes VIP', 'file_paths' => ['fp-1'], 'calculate_type' => 'MULTIPLE_TYPES']);
+    Http::assertNotSent(fn (HttpRequest $r) => str_contains($r->url(), '/segment/') || str_contains($r->body(), 'ejemplo.com') || str_contains($r->body(), '3001234567'));
+
+    // Leo sale del grupo y Eva entra: un REMOVE y un APPEND, cada uno con su archivo.
+    DB::table('segment_memberships')->where('contact_id', $leo->id)->delete();
+    audiencesMember($this, ['email' => 'eva@ejemplo.com']);
+    $this->artisan('igr:audiences:sync', ['--sync' => true])->assertSuccessful();
+    $updates = Http::recorded(fn (HttpRequest $r) => str_ends_with($r->url(), 'custom_audience/update/'))->values();
+    expect($updates)->toHaveCount(2)
+        ->and($updates[0][0]->data())->toBe(['advertiser_id' => '700', 'custom_audience_id' => '9001', 'file_paths' => ['fp-1'], 'action' => 'REMOVE'])
+        ->and($updates[1][0]->data()['action'])->toBe('APPEND')
+        ->and($sync->refresh()->members_count)->toBe(2)->and($sync->last_added)->toBe(1)->and($sync->last_removed)->toBe(1);
+    $files = Http::recorded(fn (HttpRequest $r) => str_ends_with($r->url(), 'file/upload/'))->values();
+    expect(audiencesParts($files[1][0])['file'])->toBe("email_SHA256,phone_SHA256\n,".$sha('+573109998877')."\n")
+        ->and(audiencesParts($files[2][0])['file'])->toBe("email_SHA256,phone_SHA256\n".$sha('eva@ejemplo.com').",\n");
+});
+
+it('TikTok: con menos de 1.000 personas no llama a TikTok, lo dice y vuelve a intentar; un cambio en proceso se reintenta (0.69.7)', function () {
+    audiencesMember($this, ['email' => 'ana@ejemplo.com']);
+    $sync = audiencesSync($this, audiencesDestination($this, Platform::TikTok, ['advertiser_id' => '700', 'ads_access_token' => 'tt']));
+    Http::fake();
+    $this->artisan('igr:audiences:sync', ['--sync' => true])->assertSuccessful();
+    Http::assertNothingSent();
+    expect($sync->refresh()->status)->toBe('pending')->and($sync->platform_audience_id)->toBeNull()
+        ->and($sync->last_error)->toContain('al menos 1.000 personas')->and($sync->last_error)->toContain('tiene 1');
+
+    // El token del Administrador de eventos no sirve para audiencias: hace falta la API de marketing.
+    $pixelOnly = audiencesDestination($this, Platform::TikTok, ['advertiser_id' => '700', 'access_token' => 'tt-pixel']);
+    ($this->in)(fn () => $sync->forceFill(['destination_id' => $pixelOnly->id])->save());
+    $this->artisan('igr:audiences:sync', ['--sync' => true])->assertSuccessful();
+    expect($sync->refresh()->last_error)->toContain('API de marketing');
+
+    // TikTok todavía procesa el cambio anterior: «not editable» no rompe la audiencia.
+    $ok = audiencesDestination($this, Platform::TikTok, ['advertiser_id' => '700', 'ads_access_token' => 'tt']);
+    ($this->in)(fn () => $sync->forceFill(['destination_id' => $ok->id, 'status' => 'active', 'platform_audience_id' => '9001'])->save());
+    Http::fake([
+        '*/file/upload/' => Http::response(['code' => 0, 'data' => ['file_path' => 'fp-2']]),
+        '*/custom_audience/update/' => Http::response(['code' => 40002, 'message' => 'Audience is not editable, please check audience status.']),
+    ]);
+    $this->artisan('igr:audiences:sync', ['--sync' => true])->assertSuccessful();
+    expect($sync->refresh()->status)->toBe('active')->and($sync->last_error)->toContain('todavía procesa la audiencia');
 });

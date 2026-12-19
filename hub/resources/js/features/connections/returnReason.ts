@@ -26,6 +26,8 @@ const STANDALONE: readonly string[] = ['admin_consent_required', 'no_mailbox'];
 /** Códigos con un texto propio de esa empresa (`connections.detailBy.<empresa>.<código>`, 0.69.7); los demás, el común. */
 export const PROVIDER_DETAILS: Record<string, readonly string[]> = {
     microsoft: ['invalid_client', 'unauthorized_client', 'no_refresh_token'],
+    // TikTok: código vencido o usado (40110), llaves de la app (40101, 40113) y perfil de desarrollador (40124).
+    tiktok: ['invalid_grant', 'invalid_client', 'developer_not_approved'],
 };
 
 /** Lo mismo que valida el hub: solo minúsculas y guion bajo, así un parámetro de la URL no inyecta texto. */

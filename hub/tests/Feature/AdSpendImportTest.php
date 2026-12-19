@@ -1,8 +1,10 @@
 <?php
 
+use App\Domain\Measurement\AdSpend\TikTokSpendImporter;
 use App\Domain\Measurement\Enums\Platform;
 use App\Domain\Measurement\Models\AdSpendDaily;
 use App\Support\Tenancy\CurrentWorkspace;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Http;
 use Tests\Support\MeasurementFixtures;
 
@@ -63,4 +65,22 @@ it('deja el error en el destino si la plataforma falla', function () {
     Http::fake(['graph.facebook.com/*' => Http::response(['error' => ['message' => 'Unsupported get request']], 400)]);
     $this->artisan('igr:ad-spend:import')->assertFailed();
     expect(app(CurrentWorkspace::class)->run($this->ws, fn () => $meta->fresh())->last_error)->toContain('Meta no entregó el gasto');
+});
+
+it('TikTok (0.69.7): pide el gasto de a 30 días, con los anuncios borrados y con el token de la API de marketing', function () {
+    $destination = $this->destination($this->ws, Platform::TikTok);
+    Http::fake(['business-api.tiktok.com/*' => Http::response(['code' => 0, 'data' => ['list' => [], 'page_info' => ['total_page' => 1]]])]);
+    $rows = app(CurrentWorkspace::class)->run($this->ws, fn () => app(TikTokSpendImporter::class)->fetch($destination, CarbonImmutable::parse('2026-10-01'), CarbonImmutable::parse('2026-11-14')));
+
+    expect($rows)->toBe([]);
+    $requests = Http::recorded()->map(fn ($pair) => $pair[0])->values();
+    expect($requests)->toHaveCount(2)
+        ->and([$requests[0]->data()['start_date'], $requests[0]->data()['end_date']])->toBe(['2026-10-01', '2026-10-30'])
+        ->and([$requests[1]->data()['start_date'], $requests[1]->data()['end_date']])->toBe(['2026-10-31', '2026-11-14'])
+        ->and(json_decode((string) $requests[0]->data()['filtering'], true))->toBe([['field_name' => 'ad_status', 'filter_type' => 'IN', 'filter_value' => '["STATUS_ALL"]']])
+        ->and($requests[0]->header('Access-Token'))->toBe(['tt-marketing']);
+
+    // Solo con el token del Administrador de eventos no se intenta: ese token no sirve para informes.
+    $pixelOnly = $this->destination($this->ws, Platform::TikTok, ['config' => ['pixel_code' => 'C9ABCDEF12345', 'access_token' => 'tt-secreto', 'advertiser_id' => '7001']]);
+    expect(app(TikTokSpendImporter::class)->supports($pixelOnly))->toBeFalse();
 });

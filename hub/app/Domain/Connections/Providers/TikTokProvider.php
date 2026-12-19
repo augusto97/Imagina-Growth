@@ -8,6 +8,7 @@ use App\Domain\Connections\Data\TokenSet;
 use App\Domain\Connections\Enums\ConnectionProvider;
 use App\Domain\Connections\Models\OAuthConnection;
 use App\Domain\Connections\Support\ConnectionError;
+use App\Domain\Measurement\Conversions\ErrorTranslator;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
@@ -68,7 +69,14 @@ final class TikTokProvider implements OAuthProvider
         ]);
         $token = $response->json('data.access_token');
         if (! self::ok($response) || ! is_string($token) || $token === '') {
-            throw new ConnectionError(__('TikTok no aceptó la autorización: :msg', ['msg' => self::errorMessage($response)]), 'exchange');
+            // 0.69.7: el código de TikTok dice qué revisar (`connections.detailBy.tiktok.*` en la SPA).
+            $detail = match ((int) $response->json('code', 0)) {
+                40110, 40115 => 'invalid_grant',
+                40101, 40113 => 'invalid_client',
+                40124 => 'developer_not_approved',
+                default => null,
+            };
+            throw new ConnectionError(__('TikTok no aceptó la autorización: :msg', ['msg' => self::errorMessage($response)]), 'exchange', false, $detail);
         }
 
         return new TokenSet(
@@ -100,10 +108,14 @@ final class TikTokProvider implements OAuthProvider
         $token = $connection->secret('access_token') ?? throw ConnectionError::reconnect('TikTok');
         $response = $this->advertisers($token);
         if (! self::ok($response)) {
-            // 40001/40100–40105: token inválido o revocado [verificar la lista de códigos con la app real].
+            // Solo el token vencido, vacío, inválido o de otro usuario pide volver a conectar (apéndice «Return codes»,
+            // 0.69.7). Antes cualquier 40001–40199 cerraba la conexión, también un límite de peticiones (40100).
             $code = (int) $response->json('code', 0);
-            if ($response->status() === 401 || ($code >= 40001 && $code <= 40199)) {
+            if ($response->status() === 401 || in_array($code, ErrorTranslator::TIKTOK_TOKEN_CODES, true)) {
                 throw ConnectionError::reconnect('TikTok');
+            }
+            if (in_array($code, [40101, 40113], true)) {
+                throw new ConnectionError(__('TikTok no reconoce el App ID o el Secret de la plataforma. Quien la administra los revisa en Plataforma → Ajustes → TikTok. La conexión sigue.'), 'not_configured', false, 'invalid_client');
             }
             throw new ConnectionError(self::errorMessage($response), 'provider');
         }
@@ -142,7 +154,10 @@ final class TikTokProvider implements OAuthProvider
     public static function errorMessage(Response $response): string
     {
         $message = $response->json('message');
+        $code = (int) $response->json('code', 0);
+        $text = is_string($message) && $message !== '' ? mb_substr($message, 0, 200) : __('TikTok respondió :status', ['status' => $response->status()]);
 
-        return is_string($message) && $message !== '' ? $message : __('TikTok respondió :status', ['status' => $response->status()]);
+        // El código va con el texto para que soporte lo busque en el apéndice de TikTok (0.69.7).
+        return $code > 0 ? $text.' ('.$code.')' : $text;
     }
 }

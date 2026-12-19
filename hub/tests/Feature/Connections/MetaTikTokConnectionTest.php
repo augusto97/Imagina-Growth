@@ -236,6 +236,51 @@ it('TikTok: autoriza con auth_code, elige anunciante y píxel, la Events API usa
     expect($destination->fresh()?->status)->toBe('paused');
 });
 
+it('TikTok (0.69.7): cada código de su apéndice hace lo que corresponde al conectar, al revisar y al elegir píxel', function () {
+    // Código vencido o usado (40110): vuelve con el detalle para decir qué revisar.
+    Http::fake(['business-api.tiktok.com/open_api/v1.3/oauth2/access_token/' => Http::response(['code' => 40110, 'message' => 'The auth_code is canceled.'])]);
+    $q = $this->urlQuery((string) $this->actingAs($this->owner)->postJson("{$this->api}/connections/tiktok/start")->assertOk()->json('url'));
+    $location = (string) $this->actingAs($this->owner)->get('/oauth/tiktok/callback?'.http_build_query(['auth_code' => 'viejo', 'state' => $q['state']]))->headers->get('Location');
+    expect($location)->toContain('estado=error')->and($location)->toContain('motivo=exchange')->and($location)->toContain('detalle=invalid_grant');
+    $this->refake(['business-api.tiktok.com/open_api/v1.3/oauth2/access_token/' => Http::response(['code' => 40101, 'message' => 'Secret and app ID do not match.'])]);
+    $q = $this->urlQuery((string) $this->actingAs($this->owner)->postJson("{$this->api}/connections/tiktok/start")->assertOk()->json('url'));
+    $location = (string) $this->actingAs($this->owner)->get('/oauth/tiktok/callback?'.http_build_query(['auth_code' => 'c', 'state' => $q['state']]))->headers->get('Location');
+    expect($location)->toContain('detalle=invalid_client');
+
+    $connection = app(CurrentWorkspace::class)->run($this->ws, fn () => OAuthConnection::query()->create([
+        'workspace_id' => $this->ws->id, 'provider' => 'tiktok', 'subject' => '', 'status' => 'active', 'account_name' => 'Pinturas TikTok',
+        'credentials' => ['access_token' => 'tt-largo-plazo'], 'scopes' => ['4', '5'], 'assets' => ['advertiser_ids' => ['7001']], 'expires_at' => null,
+    ]));
+    $check = fn () => $this->actingAs($this->owner)->postJson("{$this->api}/connections/{$connection->publicId()}/check");
+    // Un límite de peticiones (40100) no cierra la conexión: antes cualquier 401xx pedía volver a conectar.
+    $this->refake(['business-api.tiktok.com/*' => Http::response(['code' => 40100, 'message' => 'Requests made too frequently.'])]);
+    $check()->assertUnprocessable()->assertJsonPath('reason', 'provider')->assertJsonPath('message', 'Requests made too frequently. (40100)');
+    expect($connection->fresh()?->status)->toBe('active');
+    // Sin permiso (40001) tampoco: lo que falta es un rol, no el token.
+    $this->refake(['business-api.tiktok.com/*' => Http::response(['code' => 40001, 'message' => 'No permission to operate.'])]);
+    $check()->assertUnprocessable()->assertJsonPath('reason', 'provider');
+    expect($connection->fresh()?->status)->toBe('active');
+
+    // Más de 20 píxeles: se piden todas las páginas. Un anunciante autorizado después se confirma con TikTok.
+    $this->refake([
+        'business-api.tiktok.com/open_api/v1.3/oauth2/advertiser/get/*' => Http::response(['code' => 0, 'data' => ['list' => [['advertiser_id' => '7001', 'advertiser_name' => 'A'], ['advertiser_id' => '7002', 'advertiser_name' => 'B']]]]),
+        'business-api.tiktok.com/open_api/v1.3/pixel/list/*' => function (Request $r) {
+            $page = (int) ($r->data()['page'] ?? 1);
+
+            return Http::response(['code' => 0, 'data' => ['pixels' => [['pixel_code' => 'CPIXEL0000'.$page, 'pixel_name' => 'Píxel '.$page]], 'page_info' => ['page' => $page, 'page_size' => 20, 'total_page' => 2]]]);
+        },
+    ]);
+    $pixels = $this->actingAs($this->owner)->getJson("{$this->api}/connections/{$connection->publicId()}/assets?advertiser=7002")->assertOk()->json('pixels.*.id');
+    expect($pixels)->toBe(['CPIXEL00001', 'CPIXEL00002'])->and($connection->fresh()?->asset('advertiser_ids'))->toBe(['7001', '7002']);
+    Http::assertSent(fn (Request $r) => str_contains($r->url(), 'pixel/list') && (int) $r->data()['page_size'] === 20);
+    $this->actingAs($this->owner)->getJson("{$this->api}/connections/{$connection->publicId()}/assets?advertiser=7999")->assertUnprocessable()->assertJsonPath('reason', 'asset');
+
+    // El token vencido (40105) sí pide volver a conectar.
+    $this->refake(['business-api.tiktok.com/*' => Http::response(['code' => 40105, 'message' => 'Access token is incorrect or has been revoked.'])]);
+    $check()->assertUnprocessable()->assertJsonPath('reason', 'expired');
+    expect($connection->fresh()?->status)->toBe('expired');
+});
+
 it('Meta: la cuenta para el revisor (sin 2FA, 0.44.1) conecta con Login for Business; vencida, ya no', function () {
     $reviewer = User::factory()->create(['email' => 'revisor@pinturas.co']);
     $this->ws->users()->attach($reviewer->id, ['role' => WorkspaceRole::Owner->value]);

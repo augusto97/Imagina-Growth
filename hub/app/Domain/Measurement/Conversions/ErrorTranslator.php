@@ -51,18 +51,34 @@ final class ErrorTranslator
         return new DeliveryResult($retry ? DeliveryResult::RETRY : DeliveryResult::FAILED, $response->status(), 'google:'.($status !== '' ? $status : $response->status()), $message);
     }
 
-    /** TikTok responde 200 con un `code` distinto de 0 cuando falla. */
+    /** Token vencido, vacío, inválido o de otro usuario (códigos de retorno de TikTok, 0.69.7). */
+    public const TIKTOK_TOKEN_CODES = [40102, 40104, 40105, 40106];
+
+    /** Límites de peticiones, conflicto de escritura, errores de TikTok y mantenimiento: se reintenta. */
+    public const TIKTOK_RETRY_CODES = [40016, 40100, 40132, 40133, 40202, 50000, 50002, 51305, 60001];
+
+    /**
+     * TikTok responde 200 con un `code` distinto de 0 cuando falla. Códigos según el apéndice «Return codes» de la
+     * API v1.3 (0.69.7): antes 40100 (límite) y 40001 (sin permiso) se leían como token vencido y 40016 (límite) como
+     * píxel inexistente.
+     */
     public static function tiktok(Response $response): DeliveryResult
     {
         $code = (int) ($response->json('code') ?? ($response->successful() ? 0 : -1));
+        $detail = self::short((string) ($response->json('message') ?? ''));
         $message = match (true) {
-            in_array($code, [40001, 40100, 40105], true) => __('El token de acceso de TikTok no es válido o venció. Genera uno nuevo en el Administrador de eventos de TikTok.'),
-            in_array($code, [40002, 40006], true) => __('TikTok rechazó un dato del evento. Detalle: :msg', ['msg' => self::short((string) ($response->json('message') ?? ''))]),
-            $code === 40016 => __('El código del píxel de TikTok no existe o no pertenece a la cuenta.'),
-            in_array($code, [40100, 50002], true) || $response->status() === 429 => __('TikTok limitó temporalmente las peticiones. Se reintentará solo.'),
+            in_array($code, self::TIKTOK_TOKEN_CODES, true) => __('TikTok no aceptó el token de acceso (venció o se revocó). Vuelve a conectar TikTok en Conexiones o, si pegaste el token a mano, genera uno nuevo.'),
+            in_array($code, [40001, 40125], true) => __('TikTok no dio permiso para esto: quien conectó TikTok necesita ser administrador u operador del anunciante, y la app, el permiso que corresponde. Detalle: :msg', ['msg' => $detail]),
+            $code === 40118 => __('TikTok tiene esta función solo para cuentas o apps aprobadas. Detalle: :msg', ['msg' => $detail]),
+            in_array($code, [40300, 40301, 40119], true) => __('TikTok no reconoce ese anunciante para esta conexión. Revisa el ID del anunciante en el destino.'),
+            $code === 40002 && str_contains(mb_strtolower($detail), 'not editable') => __('TikTok todavía procesa la audiencia (puede tardar hasta 48 horas) o reconoció menos de 1.000 personas. Se reintentará en la próxima sincronización.'),
+            in_array($code, [40000, 40002, 40006], true) => __('TikTok rechazó un dato. Detalle: :msg', ['msg' => $detail]),
+            in_array($code, self::TIKTOK_RETRY_CODES, true) || $response->status() === 429 => __('TikTok limitó temporalmente las peticiones o tuvo un error de su lado. Se reintentará solo.'),
+            $code > 0 => __('TikTok respondió con el código :code. Detalle: :msg', ['code' => $code, 'msg' => $detail]),
             default => self::byStatus($response, 'TikTok'),
         };
-        $retry = $response->serverError() || $response->status() === 429 || in_array($code, [50000, 50002, 51000], true);
+        $retry = $response->serverError() || $response->status() === 429 || in_array($code, self::TIKTOK_RETRY_CODES, true) || ($code >= 51000 && $code < 52000)
+            || ($code === 40002 && str_contains(mb_strtolower($detail), 'not editable'));
 
         return new DeliveryResult($retry ? DeliveryResult::RETRY : DeliveryResult::FAILED, $response->status(), 'tiktok:'.$code, $message);
     }

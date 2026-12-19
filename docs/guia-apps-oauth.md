@@ -286,22 +286,63 @@ Fuentes: [developer token](https://developers.google.com/google-ads/api/docs/api
 
 ## 3. TikTok for Business
 
-1. Entra a [business-api.tiktok.com/portal](https://business-api.tiktok.com/portal) con una cuenta de TikTok for
-   Business y regístrate como desarrollador (datos de la empresa).
-2. **My Apps → Create New App:** nombre, descripción, **Advertiser redirect URL**
-   `https://growth.imagina.cloud/oauth/tiktok/callback` y los permisos: administración e información de la cuenta
-   de anuncios, reportes (gasto), administración de audiencias y medición / administración de píxeles (Events API).
-3. Envía la app a revisión. TikTok no publica un tiempo oficial en las páginas que se pudieron leer; integradores
-   reportan de **2 a 7 días hábiles**. Mientras tanto se puede probar con una cuenta de anuncios de prueba (sandbox).
+**Antes:** TikTok solo acepta empresas. El perfil de desarrollador pide un **correo del dominio de la empresa** (no
+Gmail ni temporales) y un **sitio web público de la empresa en ese mismo dominio**, con el producto y la empresa
+visibles sin iniciar sesión. No aprueba personas ni desarrolladores individuales.
+
+1. Entra a [business-api.tiktok.com/portal](https://business-api.tiktok.com/portal) y haz clic en **Become a
+   Developer**. Correo de la empresa → **Send Code** → pega el código. Tipo: **Technology Company**. Nombre de la
+   empresa, sitio web (el del correo), ubicación del equipo de desarrollo y, en «cómo usarás la API», una descripción
+   concreta (por ejemplo: «Plataforma de marketing para tiendas en LATAM: envía conversiones del sitio con la Events
+   API, sincroniza audiencias de clientes y lee el gasto de las campañas»). TikTok responde en **3 días hábiles**.
+2. Con el perfil aprobado: **Create an App**. Nombre, descripción (usos y que la usan los clientes de la plataforma,
+   cada uno con su cuenta), **Advertiser redirect URL** `https://growth.imagina.cloud/oauth/tiktok/callback` y en
+   **Scope of permission** marca:
+   - **Ad Account Management → Ad Account Information** (leer los anunciantes autorizados).
+   - **Pixel Management → Pixel Management** (leer los píxeles).
+   - **Measurement → Report Conversion Event** (Events API).
+   - **Audience Management → Create and Update Custom Audiences** (audiencias).
+   - **Reporting → Consolidated Report** (gasto).
+3. **Confirm** envía la app a revisión: **2 a 3 días hábiles** según TikTok. Ve el estado en **My Apps → Verification
+   Status**; si la rechazan, se edita y se envía otra vez.
 4. Copia el **App ID** y el **Secret** a Plataforma → Ajustes → TikTok.
 
-La plataforma usa la API v1.3: el anunciante autoriza en `/portal/auth`, la vuelta trae `auth_code`, se canjea en
-`/oauth2/access_token/` por un token de largo plazo que no vence hasta que se revoca (`/oauth2/revoke_token/`).
-Fuentes: [obtener el token](https://business-api.tiktok.com/portal/docs/obtain-a-long-term-access-token/v1.3),
-[revocarlo](https://business-api.tiktok.com/portal/docs/revoke-a-long-term-access-token/v1.3).
+**Pruebas:** desde el **1 de diciembre de 2026** TikTok ya no tiene cuentas sandbox. Se prueba con una cuenta de
+anuncios real de prueba y el **código de prueba** del Administrador de eventos (Probar eventos), que se pega en el
+destino de Medición.
 
-**[verificar con la app real]** La documentación de TikTok se carga con JavaScript y no se pudo leer completa: los
-nombres exactos de los permisos y los campos de `pixel/list` y `advertiser/get` se confirman al crear la app.
+**Lo que hace el cliente:** **Conectar con un clic** → elige sus cuentas de anuncios → **Confirm** → **Send Code**
+(TikTok manda un código al correo de la cuenta de anuncios) → lo pega. Debe ser **administrador u operador** del
+anunciante; con otro rol TikTok responde «sin permiso» (40001). Después elige el anunciante y el píxel.
+
+**Cómo funciona por dentro (API v1.3, revisado en diciembre de 2026):**
+- El canje es en `/oauth2/access_token/` con el `auth_code`, que dura **1 hora y sirve una vez**. El token no vence
+  hasta que se revoca (`/oauth2/revoke_token/`). La revisión diaria solo pide volver a conectar con los códigos de
+  token vencido o inválido (40102, 40104, 40105, 40106); un límite de peticiones (40100, 40016, 40133) se reintenta.
+- **Eventos:** Events API (`/event/track/`) con el mismo nombre de evento que el píxel, para que TikTok deduplique
+  (`event_source_id` + `event` + `event_id`). Se siguen mandando `CompletePayment` y `SubmitForm`: TikTok los renombró
+  a `Purchase` y `Lead`, pero acepta los nombres de antes sin fecha de fin.
+- **Audiencias:** con la API de archivos de clientes (`dmp/custom_audience/file/upload/`, `create/` y `update/` con
+  `APPEND` o `REMOVE`), que es la que TikTok indica para anunciantes directos. La Streaming API (`segment/*`) es solo
+  para socios aprobados. TikTok necesita **al menos 1.000 personas reconocidas**, permite **24 cambios por audiencia
+  en 24 horas**, de a uno, y tarda **hasta 48 horas** en procesar.
+- **Gasto:** `/report/integrated/get/` por anuncio y día, de a **30 días** por consulta (el máximo por día) y con los
+  anuncios borrados (`ad_status` = `STATUS_ALL`).
+- Un destino pegado a mano necesita el token de la **API de marketing** para audiencias y gasto; el token del
+  Administrador de eventos solo sirve para los eventos.
+
+Fuentes: [registrarse como desarrollador](https://business-api.tiktok.com/portal/docs?id=1738855176671234),
+[crear la app](https://business-api.tiktok.com/portal/docs?id=1738855242728450),
+[autorización](https://business-api.tiktok.com/portal/docs?id=1738373141733378),
+[token](https://business-api.tiktok.com/portal/docs?id=1738373164380162),
+[permisos](https://business-api.tiktok.com/portal/docs?id=1753986142651394),
+[códigos de retorno](https://business-api.tiktok.com/portal/docs?id=1737172488964097),
+[archivos de clientes frente a Streaming](https://business-api.tiktok.com/portal/docs?id=1739566528222210),
+[informe sincrónico](https://business-api.tiktok.com/portal/docs?id=1740302848100353),
+[eventos estándar](https://business-api.tiktok.com/portal/docs?id=1771101186666498),
+[deduplicación](https://business-api.tiktok.com/portal/docs?id=1771100965992450),
+[cambios que rompen](https://business-api.tiktok.com/portal/docs?id=1883396880376834) y
+[eventos renombrados](https://ads.tiktok.com/help/article/how-to-adopt-tiktoks-updated-standard-events).
 
 ---
 
@@ -380,6 +421,12 @@ disponible». Prueba primero con tus propias cuentas.
 | … `invalid_scope` | Falta habilitar la Google Calendar API (2.1) o los alcances de calendario en 2.2. |
 | … `admin_policy_enforced` | El Google Workspace del cliente bloquea apps externas: su administrador la permite en Consola de administración → Seguridad → Controles de API. |
 | … `no_refresh_token` | Google ya había dado acceso antes: el cliente quita Imagina Growth en myaccount.google.com/permissions y vuelve a conectar. |
+| TikTok: «El código de TikTok venció o ya se usó» (40110) | El código dura 1 hora y sirve una vez: el cliente vuelve a conectar sin demorarse en la ventana de TikTok. |
+| TikTok: «El App ID o el Secret de TikTok no coinciden» (40101 o 40113) | Cópialos otra vez de My Apps → la app → Basic Information a Plataforma → Ajustes → TikTok. |
+| TikTok: «todavía no aprueba el perfil de desarrollador» (40124) | El perfil de 3, paso 1 sigue en revisión (3 días hábiles). |
+| TikTok: «sin permiso» (40001) | Quien conectó no es administrador u operador del anunciante, o falta ese permiso en «Scope of permission» (3, paso 2). |
+| TikTok: «no aceptó el token de acceso» (40102, 40105…) | El acceso se revocó: el cliente vuelve a conectar. Si el destino se pegó a mano, genera otro token. |
+| TikTok: la audiencia dice «necesita al menos 1.000 personas» | TikTok no crea audiencias más pequeñas. Se reintenta sola en cada sincronización, cuando el grupo crezca. |
 | Microsoft: «AADSTS50011» o «la dirección de respuesta no coincide» | Falta `https://growth.imagina.cloud/oauth/microsoft/callback` como URI de redirección **Web** en la app (7, paso 2), exacto. |
 | Microsoft: «AADSTS50194» o «no está configurada como multiinquilino» | La app quedó para un solo inquilino: en Tipos de cuenta compatibles elige «Cualquier inquilino de Entra ID + cuentas personales» (7, paso 1) o pon `AzureADandPersonalMicrosoftAccount` en el Manifiesto. |
 | Microsoft: «Se necesita la aprobación del administrador» (AADSTS90094 o 65001) | La empresa de esa persona no deja aprobar apps de editores sin verificar. La agenda muestra el enlace para su administrador (7, «La aprobación del administrador»), o verificas la app (7, paso 6). |

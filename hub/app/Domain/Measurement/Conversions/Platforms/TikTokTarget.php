@@ -15,8 +15,12 @@ use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 
 /**
- * TikTok Events API 2.0 (POST /open_api/v1.3/event/track/). Nombres de evento
- * estándar y normalización del teléfono [verificar].
+ * TikTok Events API 2.0 (POST /open_api/v1.3/event/track/): teléfono en E.164 con «+» y correo en minúsculas, los
+ * dos con SHA-256 (docs «Parameters», 0.69.7). Los nombres de evento son los del píxel del tracker: TikTok deduplica
+ * por `event_source_id` + `event` + `event_id`, así que el servidor manda el mismo nombre que el navegador.
+ * `CompletePayment` y `SubmitForm` son los nombres de siempre de `Purchase` y `Lead`; TikTok los sigue aceptando sin
+ * fecha de fin y los cuenta como esos eventos, por eso no se cambian (cambiarlos solo aquí rompería la deduplicación
+ * con los sitios que todavía tienen el plugin anterior).
  */
 final class TikTokTarget implements ConversionTarget
 {
@@ -115,7 +119,8 @@ final class TikTokTarget implements ConversionTarget
         }
 
         return $this->send($destination, [
-            'event' => 'Pageview', 'event_time' => time(), 'event_id' => 'igr-test-'.time(),
+            // `ViewContent` es un evento estándar de la lista vigente; `Pageview` no lo es en la Events API.
+            'event' => 'ViewContent', 'event_time' => time(), 'event_id' => 'igr-test-'.time(),
             'user' => ['ip' => '127.0.0.1', 'user_agent' => 'ImaginaGrowth/1.0 (prueba)'], 'properties' => new \stdClass, 'page' => ['url' => 'https://growth.imagina.cloud/prueba'],
         ]);
     }

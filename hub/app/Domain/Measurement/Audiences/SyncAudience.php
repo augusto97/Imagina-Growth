@@ -9,6 +9,7 @@ use App\Domain\Measurement\Audiences\Models\AudienceMember;
 use App\Domain\Measurement\Audiences\Models\AudienceSync;
 use App\Domain\Measurement\Audiences\Platforms\AudiencePlatform;
 use App\Domain\Measurement\Audiences\Platforms\AudiencePlatforms;
+use App\Domain\Measurement\Audiences\Platforms\CreatesWithMembers;
 use App\Domain\Measurement\Conversions\DeliveryResult;
 use App\Domain\Measurement\Models\AdDestination;
 use App\Domain\Workspaces\Models\Workspace;
@@ -50,17 +51,25 @@ final class SyncAudience
         if (($missing = $platform->missing($destination)) !== null) {
             return $this->fail($sync, $missing);
         }
-        if ($sync->platform_audience_id === null) {
+        // TikTok (0.69.7) no crea audiencias vacías: la crea el primer lote de altas, más abajo.
+        $withMembers = $platform instanceof CreatesWithMembers ? $platform : null;
+        if ($sync->platform_audience_id === null && $withMembers === null) {
             [$result, $audienceId] = $platform->create($destination, $sync);
             if (! $result->isDelivered() || $audienceId === null) {
                 return $this->fail($sync, $result->message !== '' ? $result->message : __('La plataforma no creó la audiencia.'), $result);
             }
             $sync->forceFill(['platform_audience_id' => $audienceId])->save();
         }
-        $audienceId = (string) $sync->platform_audience_id;
+        $audienceId = $sync->platform_audience_id !== null ? (string) $sync->platform_audience_id : null;
 
         [$desired, $skipped] = $this->desired($workspace, $sync, $platform);
         $current = AudienceMember::query()->where('audience_sync_id', $sync->id)->count();
+        if ($audienceId === null && $withMembers !== null && count($desired) < $withMembers->minimumMembers()) {
+            // No es un error de la audiencia: el grupo todavía es chico. Se reintenta en cada vuelta sin llamar a nadie.
+            return $this->fail($sync, __(':platform necesita al menos :min personas con correo o teléfono y permiso para crear la audiencia; este grupo tiene :count. Se intentará otra vez en la próxima sincronización.', [
+                'platform' => $destination->platform->label(), 'min' => number_format($withMembers->minimumMembers(), 0, ',', '.'), 'count' => number_format(count($desired), 0, ',', '.'),
+            ]), new DeliveryResult(DeliveryResult::RETRY, 0, 'min_members', ''), $current, 0, 0, $skipped);
+        }
 
         // Bajas: lo ya enviado se recorre por páginas, sin guardar toda la audiencia en memoria. Quien sigue igual sale
         // de $desired (ni baja ni alta); quien salió o cambió de correo o teléfono va a bajas. Lo que queda en $desired
@@ -89,7 +98,8 @@ final class SyncAudience
             while ($remove !== [] && (count($remove) >= $batchSize || $last)) {
                 $batch = array_slice($remove, 0, $batchSize, true);
                 $remove = array_slice($remove, $batchSize, null, true);
-                $result = $platform->remove($destination, $audienceId, array_values(array_filter($batch)));
+                // Sin audiencia en la plataforma no hay a quién quitar: solo se olvida lo guardado.
+                $result = $audienceId === null ? DeliveryResult::delivered() : $platform->remove($destination, $audienceId, array_values(array_filter($batch)));
                 if (! $result->isDelivered()) {
                     return $this->fail($sync, $result->message, $result, $current - $removed, 0, $removed, $skipped);
                 }
@@ -108,9 +118,17 @@ final class SyncAudience
             if (count($batch) < $batchSize && $i < count($keys) - 1) {
                 continue;
             }
-            $result = $platform->add($destination, $audienceId, array_values($batch));
-            if (! $result->isDelivered()) {
-                return $this->fail($sync, $result->message, $result, $members, $added, $removed, $skipped);
+            if ($audienceId === null && $withMembers !== null) {
+                [$result, $created] = $withMembers->createWith($destination, $sync, array_values($batch));
+                if ($result->isDelivered() && $created !== null) {
+                    $sync->forceFill(['platform_audience_id' => $created])->save();
+                    $audienceId = $created;
+                }
+            } else {
+                $result = $platform->add($destination, (string) $audienceId, array_values($batch));
+            }
+            if (! $result->isDelivered() || $audienceId === null) {
+                return $this->fail($sync, $result->message !== '' ? $result->message : __('La plataforma no creó la audiencia.'), $result, $members, $added, $removed, $skipped);
             }
             DB::transaction(function () use ($sync, $batch, $now): void {
                 foreach (array_chunk($batch, 500, true) as $rows) {
