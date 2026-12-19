@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Consent\Models\ContactConsent;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Messaging\Email\MailgunSignature;
 use App\Domain\Messaging\Models\ChannelAccount;
@@ -63,6 +64,20 @@ it('la firma de una cuenta de B no vale en la URL de A, y el mismo token de Mail
     // El mismo token en la cuenta de A (firmado con la llave de A) no choca con el de B: la caché va por espacio y cuenta.
     $this->apiHook($a, $event, ['token' => str_repeat('t', 50)])->assertOk();
     expect(Message::withoutWorkspaceScope()->where('provider_message_id', 'mg-1')->pluck('status')->unique()->values()->all())->toBe(['delivered']);
+});
+
+it('la baja de Postmark que avisa la cuenta de A solo revoca a la persona de A, aunque traiga el mensaje de B', function () {
+    $a = $this->apiAccount('postmark');
+    $b = $this->apiAccount('postmark', ['webhook_user' => 'igr-b', 'webhook_password' => 'clave-aviso-de-b'], ws: $this->wsB);
+    $this->grant($this->anaB, 'email');
+    $this->apiSent($b, 'pm-de-b', contactId: $this->anaB->id);
+    $consent = fn ($ws, $contact) => app(CurrentWorkspace::class)->run($ws, fn () => ContactConsent::query()->where('contact_id', $contact->id)->where('channel', 'email')->value('status'));
+
+    $this->apiHook($a, ['RecordType' => 'SubscriptionChange', 'MessageID' => 'pm-de-b', 'Recipient' => 'ana@ejemplo.com', 'Origin' => 'Recipient',
+        'SuppressSending' => true, 'SuppressionReason' => 'ManualSuppression', 'ChangedAt' => now()->toIso8601String()])->assertOk();
+    expect($consent($this->ws, $this->contact))->toBe('revoked')
+        ->and($consent($this->wsB, $this->anaB))->toBe('granted')
+        ->and($this->chRows($this->wsB, 'SELECT event FROM events WHERE workspace_id = {workspace_id:UInt32} AND event = {e:String}', ['e' => 'message.unsubscribed']))->toBe([]);
 });
 
 it('desde B no se ve, comprueba, verifica ni cambia la cuenta de correo por API de A', function () {

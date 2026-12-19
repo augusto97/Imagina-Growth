@@ -20,6 +20,7 @@ use App\Domain\Messaging\Channels\Data\WebhookBatch;
 use App\Domain\Messaging\Coexistence\BusinessAppMessages;
 use App\Domain\Messaging\Coexistence\ImportBusinessAppHistory;
 use App\Domain\Messaging\Coexistence\RecordBusinessAppEcho;
+use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Inbound\InboundHandler;
 use App\Domain\Messaging\Jobs\ImportBusinessAppHistoryJob;
 use App\Domain\Messaging\Jobs\RefreshWaTemplateJob;
@@ -46,7 +47,8 @@ use Illuminate\Support\Facades\Log;
  * los mensajes (cada evento message.* una sola vez), rebotes y quejas a la
  * supresión, mensajes entrantes, estado de las plantillas y calidad del número y, en coexistencia de WhatsApp, lo
  * que el negocio escribe desde el celular, el historial, la libreta y la salida del número (lote 4, hub/CLAUDE.md §8),
- * y las bajas que avisa el proveedor (Imagina Whats), y las llamadas de WhatsApp de un número oficial (0.35.0).
+ * y las bajas que avisa el proveedor (Imagina Whats; Postmark en el correo), y las llamadas de WhatsApp de un número
+ * oficial (0.35.0).
  * Los webhooks llegan sin espacio de trabajo: se busca por el ID del proveedor
  * y se trabaja dentro del contexto del mensaje o la cuenta.
  */
@@ -161,6 +163,12 @@ final class WebhookProcessor
                 $this->optOut($target, $item['phone']);
             }
         }
+        // Bajas de correo que avisa el proveedor (Postmark `SubscriptionChange`): solo con la cuenta de la ruta del aviso.
+        foreach ($batch->emailOptOuts as $item) {
+            if ($account !== null && $account->channel === Channel::Email) {
+                $this->emailOptOut($account, $item['email'], $item['provider_message_id'], $providers);
+            }
+        }
         foreach ($batch->templates as $item) {
             $query = WaTemplate::withoutWorkspaceScope()->when($account !== null, fn ($q) => $q->where('channel_account_id', $account?->id));
             if ($item['meta_template_id'] !== null) {
@@ -217,6 +225,53 @@ final class WebhookProcessor
             }
             if ($contact !== null) {
                 $this->unsubscribe->unsubscribe($workspace, $contact->id, $account->channel->value, 'channel', 'provider', null, ['provider' => $account->provider]);
+            }
+        });
+    }
+
+    /**
+     * Baja del correo en el proveedor (Postmark `SubscriptionChange` de la persona): se revoca el marketing por correo,
+     * como la baja de un clic del hub (evidencia `via: provider`). Si el aviso trae el mensaje de esta cuenta, la baja es
+     * de su contacto (y sale `message.unsubscribed` de ese mensaje, `via: link`); si no (o el contacto del mensaje ya tiene
+     * otro correo), del contacto con esa dirección en el espacio de trabajo de la cuenta. Nada se suprime ni se concede: es
+     * solo revocar, y una baja repetida no cambia nada ni repite el evento.
+     *
+     * @param  list<string>  $providers
+     */
+    private function emailOptOut(ChannelAccount $account, string $email, ?string $providerMessageId, array $providers): void
+    {
+        $email = trim($email);
+        if (filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
+            return;
+        }
+        $workspace = Workspace::query()->find($account->workspace_id);
+        if ($workspace === null) {
+            return;
+        }
+        $this->current->run($workspace, function () use ($workspace, $account, $email, $providerMessageId, $providers): void {
+            $bidx = BlindIndex::email($workspace->id, $email);
+            $message = $providerMessageId !== null ? Message::query()->whereIn('provider', $providers)->where('channel_account_id', $account->id)
+                ->where('provider_message_id', $providerMessageId)->where('direction', 'out')->first() : null;
+            $contact = $message !== null && $message->contact_id !== null ? Contact::query()->find($message->contact_id) : null;
+            if ($contact === null || $contact->email_bidx === null || ! hash_equals((string) $contact->email_bidx, $bidx)) {
+                $contact = null;
+                $message = null;
+            }
+            $contact ??= Contact::query()->where('email_bidx', $bidx)->whereNull('merged_into_id')->first();
+            if ($contact === null) {
+                $owner = ContactIdentity::query()->where('type', 'email_hash')->where('value', $bidx)->value('contact_id');
+                $contact = is_string($owner) ? Contact::query()->find($owner) : null;
+            }
+            if ($contact === null) {
+                Log::info('igr.messaging.provider_unsubscribe_unknown', ['provider' => $account->provider, 'recipient' => Pii::mask($email)]);
+
+                return;
+            }
+            $revoked = $this->unsubscribe->unsubscribe($workspace, $contact->id, 'email', 'channel', 'provider', null,
+                ['provider' => $account->provider, 'message_id' => $message?->publicId()]);
+            if ($revoked !== [] && $message !== null) {
+                // Postmark no dice si fue su enlace del pie o el botón del buzón: las dos son el enlace de baja del mensaje.
+                $this->events->emit($workspace, $message, 'message.unsubscribed', ['scope' => 'channel', 'via' => 'link']);
             }
         });
     }

@@ -205,7 +205,10 @@ it('Postmark: toma el stream de Broadcast, registra un aviso con usuario y clave
         ->and($outbound['Triggers']['Click'])->toBe(['Enabled' => false])
         ->and($outbound['Triggers']['Open'])->toBe(['Enabled' => true, 'PostFirstOpenOnly' => false])
         ->and($outbound['Triggers']['Bounce']['Enabled'])->toBeTrue()
-        ->and($outbound['Triggers']['SpamComplaint']['Enabled'])->toBeTrue();
+        ->and($outbound['Triggers']['SpamComplaint']['Enabled'])->toBeTrue()
+        // La baja desde el enlace de Postmark (Broadcast) solo llega por este aviso.
+        ->and($outbound['Triggers']['SubscriptionChange'])->toBe(['Enabled' => true])
+        ->and($broadcast['Triggers']['SubscriptionChange'])->toBe(['Enabled' => true]);
 });
 
 it('Resend con acceso completo: crea el aviso y guarda su secreto de firma; avisa si el rastreo de clics del dominio está encendido', function () {

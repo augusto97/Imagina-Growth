@@ -25,9 +25,20 @@ use Throwable;
  *
  * El certificado se guarda en caché un día, solo si la descarga salió bien y es un PEM. Una URL que AWS no tiene (4xx)
  * se recuerda 10 minutos y no se vuelve a descargar; una falla pasajera (5xx, sin red) no se recuerda.
+ *
+ * `check()` distingue lo inválido (`INVALID`, el controlador responde 403) de lo que no se pudo revisar ahora
+ * (`UNAVAILABLE`: el certificado no bajó por la red, un 5xx o una respuesta que no es un PEM): ahí se responde 503 para
+ * que SNS reintente, porque SNS solo reintenta los 5xx y el 429 y un 403 haría perder el rebote o la queja.
  */
 final class SnsMessageVerifier
 {
+    public const VALID = 'valid';
+
+    public const INVALID = 'invalid';
+
+    /** No se pudo revisar ahora (el certificado de AWS no bajó): se responde 503 y SNS reintenta. */
+    public const UNAVAILABLE = 'unavailable';
+
     private const NOTIFICATION = ['Message', 'MessageId', 'Subject', 'Timestamp', 'TopicArn', 'Type'];
 
     private const SUBSCRIPTION = ['Message', 'MessageId', 'SubscribeURL', 'Timestamp', 'Token', 'TopicArn', 'Type'];
@@ -37,32 +48,49 @@ final class SnsMessageVerifier
     /** @param array<string, mixed> $message */
     public function verify(array $message): bool
     {
+        return $this->check($message) === self::VALID;
+    }
+
+    /**
+     * `VALID`, `INVALID` (firma, tema, región, versión u hora que no sirven) o `UNAVAILABLE` (el certificado de AWS no
+     * se pudo descargar ahora: hay que pedirle a SNS que reintente).
+     *
+     * @param  array<string, mixed>  $message
+     */
+    public function check(array $message): string
+    {
         $certUrl = (string) ($message['SigningCertURL'] ?? '');
         if (preg_match('#^https://sns\.([a-z0-9-]+)\.amazonaws\.com(\.cn)?/SimpleNotificationService-[A-Fa-f0-9]{32}\.pem$#', $certUrl, $cert) !== 1) {
-            return false;
+            return self::INVALID;
         }
         $topic = (string) ($message['TopicArn'] ?? '');
         if (! self::topicAllowed($topic)) {
             Log::warning(self::allowedTopics() === [] ? 'igr.messaging.sns_topic_not_configured' : 'igr.messaging.sns_unknown_topic');
 
-            return false;
+            return self::INVALID;
         }
         if (preg_match('/^arn:aws(?:-cn|-us-gov)?:sns:([a-z0-9-]+):\d{1,12}:[A-Za-z0-9_.-]{1,256}$/', $topic, $arn) !== 1 || $arn[1] !== $cert[1]) {
-            return false;
+            return self::INVALID;
         }
         $version = (string) ($message['SignatureVersion'] ?? '');
         $type = (string) ($message['Type'] ?? '');
         if (! in_array($version, ['1', '2'], true) || ! in_array($type, self::TYPES, true)) {
-            return false;
+            return self::INVALID;
         }
         if ($type === 'Notification' && ! self::fresh($message['Timestamp'] ?? null)) {
-            return false;
+            return self::INVALID;
+        }
+        $signature = base64_decode((string) ($message['Signature'] ?? ''), true);
+        if ($signature === false) {
+            return self::INVALID;
         }
         $pem = $this->certificate($certUrl);
-        $signature = base64_decode((string) ($message['Signature'] ?? ''), true);
+        if ($pem === self::UNAVAILABLE) {
+            return self::UNAVAILABLE;
+        }
         $key = $pem !== null ? openssl_pkey_get_public($pem) : false;
-        if ($signature === false || $key === false) {
-            return false;
+        if ($key === false) {
+            return self::INVALID;
         }
         $data = '';
         foreach ($type === 'Notification' ? self::NOTIFICATION : self::SUBSCRIPTION as $field) {
@@ -71,7 +99,7 @@ final class SnsMessageVerifier
             }
         }
 
-        return openssl_verify($data, $signature, $key, $version === '2' ? OPENSSL_ALGO_SHA256 : OPENSSL_ALGO_SHA1) === 1;
+        return openssl_verify($data, $signature, $key, $version === '2' ? OPENSSL_ALGO_SHA256 : OPENSSL_ALGO_SHA1) === 1 ? self::VALID : self::INVALID;
     }
 
     /** @return list<string> los ARN de `igr-messaging.ses.sns_topic_arn` */
@@ -103,6 +131,7 @@ final class SnsMessageVerifier
         return $at->greaterThanOrEqualTo(now()->subMinutes($maxAge)) && $at->lessThanOrEqualTo(now()->addMinutes(5));
     }
 
+    /** El PEM; null si AWS dice que no existe (4xx); `UNAVAILABLE` si no se pudo descargar ahora (red, 5xx, no es un PEM). */
     private function certificate(string $url): ?string
     {
         $cacheKey = 'sns:cert:'.sha1($url);
@@ -117,14 +146,20 @@ final class SnsMessageVerifier
         try {
             $response = Http::timeout(5)->withoutRedirecting()->get($url);
         } catch (Throwable) {
-            return null;
+            Log::warning('igr.messaging.sns_cert_unavailable', ['reason' => 'connection']);
+
+            return self::UNAVAILABLE;
         }
         $pem = $response->body();
         if ($response->clientError()) {
             Cache::put($missing, 1, 600);
+
+            return null;
         }
         if (! $response->successful() || ! str_contains($pem, 'BEGIN CERTIFICATE')) {
-            return null;
+            Log::warning('igr.messaging.sns_cert_unavailable', ['reason' => 'status', 'status' => $response->status()]);
+
+            return self::UNAVAILABLE;
         }
         Cache::put($cacheKey, $pem, 86400);
 

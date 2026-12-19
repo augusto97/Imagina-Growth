@@ -15,6 +15,10 @@ namespace App\Domain\Messaging\Channels\Data;
  * `optOuts`: personas que se dieron de baja en el proveedor (Imagina Whats `contact.unsubscribed`): se revoca su
  * marketing de WhatsApp en el hub.
  *
+ * `emailOptOuts`: personas que se dieron de baja del correo en el proveedor (Postmark `SubscriptionChange`: su enlace de
+ * baja o el botón del buzón en un stream de Broadcast): se revoca su marketing por correo en el hub. Solo bajas, nunca
+ * una reactivación.
+ *
  * `preferences`: la persona detuvo (`stop`) o reanudó (`resume`) el marketing de la empresa desde WhatsApp (Meta
  * `user_preferences`, 0.45.0; `Messaging\Support\MetaMarketingPreference`).
  *
@@ -41,6 +45,7 @@ final class WebhookBatch
      * @param  list<array{account: string|null, reply: CallPermissionReply}>  $callPermissions
      * @param  list<array{account: string|null, phone: string|null, user_id: string|null, value: 'stop'|'resume', at: int|null}>  $preferences
      * @param  list<array{account: string|null, old_phone: string|null, new_phone: string|null, old_user_id: string|null, user_id: string|null}>  $userChanges
+     * @param  list<array{email: string, provider_message_id: string|null}>  $emailOptOuts
      */
     public function __construct(
         public array $statuses = [],
@@ -58,5 +63,6 @@ final class WebhookBatch
         public array $callPermissions = [],
         public array $preferences = [],
         public array $userChanges = [],
+        public array $emailOptOuts = [],
     ) {}
 }

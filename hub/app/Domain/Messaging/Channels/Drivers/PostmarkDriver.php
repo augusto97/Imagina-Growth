@@ -43,6 +43,14 @@ use Illuminate\Support\Str;
  *   `SpamComplaint` y `Open` (`ReceivedAt`, `UserAgent`, `Geo.IP`), con `MessageID`
  *   (https://postmarkapp.com/developer/webhooks/bounce-webhook, /open-tracking-webhook; tipos en
  *   https://postmarkapp.com/developer/api/bounce-api).
+ * - Bajas: en un stream de Broadcast Postmark pone su propio enlace de baja y sus cabeceras `List-Unsubscribe` en lugar
+ *   de las del hub (https://postmarkapp.com/support/article/1299-how-to-include-a-list-unsubscribe-header), así que la
+ *   baja solo se sabe por el aviso `SubscriptionChange` (`SuppressSending`, `SuppressionReason`, `Origin`, `Recipient`,
+ *   `MessageID`; https://postmarkapp.com/developer/webhooks/subscription-change-webhook). Una baja de la persona llega
+ *   con `SuppressSending` true, `ManualSuppression` y `Origin` `Recipient` y revoca su marketing por correo
+ *   (`WebhookBatch::$emailOptOuts`). Los rebotes y las quejas ya llegan por `Bounce` y `SpamComplaint`; la supresión
+ *   manual del negocio (`Customer`, `Admin`) no es una baja de la persona, y una reactivación (`SuppressSending` false)
+ *   nunca da consentimiento: esas se ignoran.
  * - Dominio: la API de dominios pide el token de la cuenta, no el del servidor: con este token no se puede revisar
  *   (https://postmarkapp.com/developer/api/domains-api); la cuenta se activa con el DMARC y la prueba de envío.
  */
@@ -65,6 +73,12 @@ final class PostmarkDriver extends ApiEmailDriverBase
     private const SENDER_CODES = [400, 401, 501];
 
     private const PASSWORD_LENGTH = 40;
+
+    /** `SubscriptionChange` de una baja: «If a recipient unsubscribes, they will be suppressed with the SuppressionReason of ManualSuppression». */
+    private const UNSUBSCRIBE_REASON = 'ManualSuppression';
+
+    /** Quien la hizo: la persona (`Recipient`), no el negocio (`Customer`) ni Postmark (`Admin`). */
+    private const UNSUBSCRIBE_ORIGIN = 'Recipient';
 
     protected function provider(): string
     {
@@ -144,7 +158,7 @@ final class PostmarkDriver extends ApiEmailDriverBase
                     'Delivery' => ['Enabled' => true],
                     'Bounce' => ['Enabled' => true, 'IncludeContent' => false],
                     'SpamComplaint' => ['Enabled' => true, 'IncludeContent' => false],
-                    'SubscriptionChange' => ['Enabled' => false],
+                    'SubscriptionChange' => ['Enabled' => true],
                 ],
             ];
             try {
@@ -191,6 +205,14 @@ final class PostmarkDriver extends ApiEmailDriverBase
     {
         $batch = new WebhookBatch;
         foreach (self::events($request->json()->all()) as $event) {
+            if (($event['RecordType'] ?? null) === 'SubscriptionChange') {
+                $optOut = self::optOut($event);
+                if ($optOut !== null) {
+                    $batch->emailOptOuts[] = $optOut;
+                }
+
+                continue;
+            }
             $update = self::update($event);
             if ($update !== null) {
                 $batch->statuses[] = ['account' => null, 'update' => $update];
@@ -198,6 +220,24 @@ final class PostmarkDriver extends ApiEmailDriverBase
         }
 
         return $batch;
+    }
+
+    /**
+     * La baja que hizo la persona (su enlace de baja o el botón del buzón): `SuppressSending` true con
+     * `ManualSuppression` y `Origin` `Recipient`. Lo demás (rebote, queja, supresión del negocio, reactivación) no.
+     *
+     * @param  array<string, mixed>  $event
+     * @return array{email: string, provider_message_id: string|null}|null
+     */
+    private static function optOut(array $event): ?array
+    {
+        $email = self::str($event['Recipient'] ?? null);
+        if ($email === null || ($event['SuppressSending'] ?? null) !== true
+            || ($event['SuppressionReason'] ?? null) !== self::UNSUBSCRIBE_REASON || ($event['Origin'] ?? null) !== self::UNSUBSCRIBE_ORIGIN) {
+            return null;
+        }
+
+        return ['email' => $email, 'provider_message_id' => self::str($event['MessageID'] ?? null)];
     }
 
     /** @param array<string, mixed> $event */

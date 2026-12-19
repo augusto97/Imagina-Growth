@@ -160,7 +160,7 @@ final class MailgunDriver extends ApiEmailDriverBase
             return false;
         }
 
-        return WebhookReplay::firstTime($account, 'mailgun:'.(string) $signature['token'], 2 * MailgunSignature::TOLERANCE);
+        return WebhookReplay::firstTime($account, 'mailgun:'.(string) $signature['token'], MailgunSignature::replayTtl(), $request);
     }
 
     public function handleWebhook(Request $request, ?ChannelAccount $account): WebhookBatch

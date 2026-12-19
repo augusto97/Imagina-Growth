@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Consent\Models\ContactConsent;
+use App\Domain\Messaging\Email\MailgunSignature;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\Models\Suppression;
 use App\Support\Pii\BlindIndex;
@@ -170,7 +171,9 @@ it('sin la firma o la credencial correcta responde 401 y no toca nada', function
 it('una firma vencida o una entrega repetida se rechazan donde el proveedor da hora y token', function (string $provider) {
     $account = $this->apiAccount($provider);
     $this->apiSent($account, apiMailId($provider));
-    $this->apiHook($account, apiMailEvent($provider, 'delivered'), ['at' => now()->subMinutes(6)->getTimestamp()])->assertStatus(401);
+    // Mailgun avisa con retraso y no hay que ser estricto con su hora: vence a las 24 h; Resend y SendGrid, a los 5 min.
+    $expired = $provider === 'mailgun' ? now()->subHours(25) : now()->subMinutes(6);
+    $this->apiHook($account, apiMailEvent($provider, 'delivered'), ['at' => $expired->getTimestamp()])->assertStatus(401);
     $this->apiHook($account, apiMailEvent($provider, 'delivered'), ['at' => now()->addMinutes(6)->getTimestamp()])->assertStatus(401);
 
     $same = ['at' => now()->getTimestamp(), 'token' => str_repeat('a', 50), 'id' => 'msg_repetido'];
@@ -179,6 +182,136 @@ it('una firma vencida o una entrega repetida se rechazan donde el proveedor da h
     // Otra entrega (otro token, otro id o un reintento con otra hora) sí pasa.
     $this->apiHook($account, apiMailEvent($provider, 'delivered'), ['at' => now()->getTimestamp() - 1, 'token' => str_repeat('b', 50), 'id' => 'msg_otro'])->assertOk();
 })->with(['mailgun', 'resend', 'sendgrid']);
+
+it('Mailgun: un aviso que llega horas tarde se acepta una vez; su token no se puede repetir', function () {
+    $account = $this->apiAccount('mailgun');
+    $message = $this->apiSent($account, apiMailId('mailgun'));
+    $late = ['at' => now()->subHours(3)->getTimestamp(), 'token' => str_repeat('t', 50)];
+
+    $this->apiHook($account, apiMailEvent('mailgun', 'delivered'), $late)->assertOk();
+    expect(Message::withoutWorkspaceScope()->findOrFail($message->id)->status)->toBe('delivered');
+    $this->apiHook($account, apiMailEvent('mailgun', 'delivered'), $late)->assertStatus(401);
+
+    $sign = fn (int $at) => MailgunSignature::sign('k', 'token', $at);
+    $now = now()->getTimestamp();
+    expect(MailgunSignature::valid('k', $sign($now - 23 * 3600)['timestamp'], 'token', $sign($now - 23 * 3600)['signature']))->toBeTrue()
+        ->and(MailgunSignature::valid('k', $sign($now - 25 * 3600)['timestamp'], 'token', $sign($now - 25 * 3600)['signature']))->toBeFalse()
+        ->and(MailgunSignature::valid('k', $sign($now + 600)['timestamp'], 'token', $sign($now + 600)['signature']))->toBeFalse()
+        ->and(MailgunSignature::replayTtl())->toBeGreaterThanOrEqual(MailgunSignature::TOLERANCE);
+});
+
+it('un aviso que no se procesó por el tope de la cuenta se suelta: el reintento del proveedor pasa', function (string $provider) {
+    config(['igr-hooks.per_minute.email' => 1]);
+    $account = $this->apiAccount($provider);
+    $message = $this->apiSent($account, apiMailId($provider));
+    $this->apiHook($account, apiMailEvent($provider, 'delivered'), ['at' => now()->getTimestamp(), 'token' => str_repeat('a', 50), 'id' => 'msg_primero'])->assertOk();
+
+    // El mismo cuerpo, la misma hora y el mismo token o id: lo que reintenta el proveedor después de un 429.
+    $open = apiMailEvent($provider, 'open');
+    $retry = ['at' => now()->getTimestamp(), 'token' => str_repeat('b', 50), 'id' => 'msg_segundo'];
+    $this->apiHook($account, $open, $retry)->assertStatus(429);
+    $this->travel(61)->seconds();
+    $this->apiHook($account, $open, $retry)->assertOk();
+    expect(Message::withoutWorkspaceScope()->findOrFail($message->id)->opened_at)->not->toBeNull();
+    // Ya procesado, la misma entrega sí es una repetición.
+    $this->travel(61)->seconds();
+    $this->apiHook($account, $open, $retry)->assertStatus(401);
+})->with(['mailgun', 'resend', 'sendgrid']);
+
+it('un aviso que falló al aplicarse (500) se suelta: el reintento del proveedor pasa', function (string $provider) {
+    $account = $this->apiAccount($provider);
+    $message = $this->apiSent($account, apiMailId($provider));
+    $fail = true;
+    Message::saving(function () use (&$fail) {
+        if ($fail) {
+            $fail = false;
+            throw new RuntimeException('La base no respondió');
+        }
+    });
+    $delivered = apiMailEvent($provider, 'delivered');
+    $same = ['at' => now()->getTimestamp(), 'token' => str_repeat('c', 50), 'id' => 'msg_caido'];
+
+    $this->apiHook($account, $delivered, $same)->assertStatus(500);
+    expect(Message::withoutWorkspaceScope()->findOrFail($message->id)->status)->toBe('sent');
+    $this->apiHook($account, $delivered, $same)->assertOk();
+    expect(Message::withoutWorkspaceScope()->findOrFail($message->id)->status)->toBe('delivered');
+})->with(['mailgun', 'resend', 'sendgrid']);
+
+/**
+ * El aviso `SubscriptionChange` de Postmark (https://postmarkapp.com/developer/webhooks/subscription-change-webhook): por
+ * defecto, la baja que hizo la persona desde el enlace del correo.
+ *
+ * @param  array<string, mixed>  $over
+ * @return array<string, mixed>
+ */
+function postmarkSubscription(array $over = []): array
+{
+    return $over + ['RecordType' => 'SubscriptionChange', 'MessageID' => apiMailId('postmark'), 'ServerID' => 23, 'MessageStream' => 'broadcast',
+        'ChangedAt' => now()->toIso8601String(), 'Recipient' => 'ana@ejemplo.com', 'Origin' => 'Recipient', 'SuppressSending' => true,
+        'SuppressionReason' => 'ManualSuppression', 'Tag' => 'carrito', 'Metadata' => []];
+}
+
+function apiMailConsent($test, string $channel = 'email'): ?string
+{
+    return app(CurrentWorkspace::class)->run($test->ws, fn () => ContactConsent::query()->where('contact_id', $test->contact->id)->where('channel', $channel)->value('status'));
+}
+
+/** @return list<array<string, mixed>> */
+function apiMailUnsubscribed($test): array
+{
+    return $test->chRows($test->ws, 'SELECT toJSONString(properties) AS p, contact_id FROM events WHERE workspace_id = {workspace_id:UInt32} AND event = {e:String}', ['e' => 'message.unsubscribed']);
+}
+
+it('Postmark: la baja de la persona (SubscriptionChange) revoca su marketing por correo una sola vez', function () {
+    $account = $this->apiAccount('postmark');
+    $message = $this->apiSent($account, apiMailId('postmark'));
+
+    $this->apiHook($account, postmarkSubscription())->assertOk();
+    expect(apiMailConsent($this))->toBe('revoked')->and(apiMailConsent($this, 'whatsapp'))->toBe('granted');
+    $events = apiMailUnsubscribed($this);
+    expect($events)->toHaveCount(1)->and($events[0]['p'])->toContain('"via":"link"')->and($events[0]['p'])->toContain('"scope":"channel"');
+
+    // Postmark reintenta o repite el aviso: nada cambia ni se cuenta otra vez.
+    $this->apiHook($account, postmarkSubscription())->assertOk();
+    expect(apiMailUnsubscribed($this))->toHaveCount(1)
+        ->and(Message::withoutWorkspaceScope()->findOrFail($message->id)->status)->toBe('sent')
+        ->and(Suppression::withoutWorkspaceScope()->where('workspace_id', $this->ws->id)->count())->toBe(0);
+});
+
+it('Postmark: una reactivación nunca da consentimiento, y la supresión del negocio, un rebote o una queja no son una baja', function () {
+    $account = $this->apiAccount('postmark');
+    $this->apiSent($account, apiMailId('postmark'));
+
+    foreach ([
+        ['Origin' => 'Customer'],
+        ['Origin' => 'Admin'],
+        ['SuppressionReason' => 'HardBounce'],
+        ['SuppressionReason' => 'SpamComplaint'],
+        ['SuppressSending' => 'true'],
+    ] as $over) {
+        $this->apiHook($account, postmarkSubscription($over))->assertOk();
+    }
+    expect(apiMailConsent($this))->toBe('granted')->and(apiMailUnsubscribed($this))->toHaveCount(0);
+
+    $this->apiHook($account, postmarkSubscription())->assertOk();
+    expect(apiMailConsent($this))->toBe('revoked');
+    // La persona (o el negocio) la reactiva en Postmark: Postmark vuelve a enviar, pero el hub no da el permiso por eso.
+    $this->apiHook($account, postmarkSubscription(['SuppressSending' => false, 'SuppressionReason' => null]))->assertOk();
+    $this->apiHook($account, postmarkSubscription(['SuppressSending' => false, 'SuppressionReason' => null, 'Origin' => 'Customer']))->assertOk();
+    expect(apiMailConsent($this))->toBe('revoked');
+});
+
+it('Postmark: sin el mensaje, la baja se busca por la dirección en el espacio de trabajo de la cuenta', function () {
+    $account = $this->apiAccount('postmark');
+
+    // Una dirección que nadie tiene no hace nada.
+    $this->apiHook($account, postmarkSubscription(['MessageID' => null, 'Recipient' => 'nadie@ejemplo.com']))->assertOk();
+    expect(apiMailConsent($this))->toBe('granted');
+
+    // El ID de un mensaje que no es de esta cuenta tampoco cuenta: vale la dirección (sin importar mayúsculas).
+    $this->apiHook($account, postmarkSubscription(['MessageID' => 'de-otra-cuenta', 'Recipient' => 'Ana@Ejemplo.com']))->assertOk();
+    expect(apiMailConsent($this))->toBe('revoked')->and(apiMailUnsubscribed($this))->toHaveCount(0);
+});
 
 it('Brevo acepta el token como bearer o en su cabecera; Postmark con su usuario y clave', function () {
     $brevo = $this->apiAccount('brevo');

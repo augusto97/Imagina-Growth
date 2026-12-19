@@ -10,6 +10,7 @@ use App\Domain\Messaging\Channels\Data\OutgoingMessage;
 use App\Domain\Messaging\Channels\Data\SendResult;
 use App\Domain\Messaging\Channels\Data\StatusUpdate;
 use App\Domain\Messaging\Channels\Data\WebhookBatch;
+use App\Domain\Messaging\Email\ProviderText;
 use App\Domain\Messaging\Enums\MessageKind;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Support\EmailBuilder;
@@ -35,7 +36,9 @@ final class SesDriver implements ChannelDriver
         $email = EmailBuilder::build($account, $message);
         try {
             $result = $this->factory->make()->sendEmail([
-                'FromEmailAddress' => $email->getFrom()[0]->toString(),
+                // Solo la dirección: SES pide ASCII de 7 bits en el sobre y el nombre con tildes («Panadería Ñandú») haría
+                // fallar cada envío. El nombre ya va codificado (RFC 2047) en la cabecera From del MIME crudo.
+                'FromEmailAddress' => $email->getFrom()[0]->getEncodedAddress(),
                 'Destination' => ['ToAddresses' => [$message->to]],
                 'Content' => ['Raw' => ['Data' => $email->toString()]],
                 'ConfigurationSetName' => (string) config('igr-messaging.ses.configuration_set'),
@@ -125,8 +128,12 @@ final class SesDriver implements ChannelDriver
                 )];
                 break;
             case 'Reject':
-            case 'RenderingFailure':
                 $batch->statuses[] = ['account' => null, 'update' => new StatusUpdate($id, 'failed', CarbonImmutable::now(), (string) ($event['reject']['reason'] ?? $type), $type)];
+                break;
+            case 'Rendering Failure': // así lo escribe SES (con espacio), con el detalle en `failure.errorMessage`
+            case 'RenderingFailure':
+                $batch->statuses[] = ['account' => null, 'update' => new StatusUpdate($id, 'failed', CarbonImmutable::now(),
+                    ProviderText::clean($event['failure']['errorMessage'] ?? null) ?? (string) __('SES no pudo armar el correo.'), 'RenderingFailure')];
                 break;
         }
 

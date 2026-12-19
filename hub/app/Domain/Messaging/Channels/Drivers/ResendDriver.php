@@ -20,6 +20,7 @@ use App\Domain\Messaging\Email\SvixSignature;
 use App\Domain\Messaging\Email\WebhookRegistration;
 use App\Domain\Messaging\Email\WebhookReplay;
 use App\Domain\Messaging\Models\ChannelAccount;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
@@ -33,7 +34,9 @@ use Illuminate\Http\Request;
  *   cabecera `Idempotency-Key` (24 h: un reintento no duplica); responde `{id}`
  *   (https://resend.com/docs/api-reference/emails/send-email). `reply_to` y `content_type` del adjunto **[verificar]**
  *   (la página no muestra el nombre exacto). Errores: https://resend.com/docs/api-reference/errors (403
- *   `validation_error` con el dominio sin verificar; 401 `restricted_api_key` = la clave solo envía; 429 límites).
+ *   `validation_error` con el dominio sin verificar; 401 `restricted_api_key` = la clave solo envía; 429
+ *   `rate_limit_exceeded` se reintenta, `daily_quota_exceeded` espera a la medianoche UTC y `monthly_quota_exceeded` no se
+ *   reintenta; 409 `concurrent_idempotent_requests` se reintenta e `invalid_idempotent_request` no).
  * - El rastreo de aperturas y clics es del dominio (`open_tracking`, `click_tracking` en `GET /domains`), no de cada
  *   correo: si el de clics está encendido se avisa para apagarlo (https://resend.com/docs/api-reference/domains/list-domains).
  * - Webhooks por API: `POST /webhooks {endpoint, events}` devuelve `id` y `signing_secret`; `GET /webhooks/{id}` lo
@@ -81,8 +84,20 @@ final class ResendDriver extends ApiEmailDriverBase
         }
         $detail = self::str($response->json('message'));
         $name = self::str($response->json('name'));
-        if ($response->status() === 409) { // otra petición con la misma clave de idempotencia sigue en curso
+        if ($response->status() === 409 && $name === 'concurrent_idempotent_requests') { // otra petición con la misma clave sigue en curso
             return SendResult::failed(__('Resend todavía está procesando este correo. Se reintenta.'), 'concurrent_idempotent_requests', true);
+        }
+        if ($response->status() === 409 && $name === 'invalid_idempotent_request') {
+            // La misma clave (el ID del mensaje) con otro contenido en las últimas 24 h: Resend nunca lo va a aceptar.
+            return SendResult::failed((string) __('Resend ya recibió este correo con otro contenido en las últimas 24 horas y no lo envía otra vez. Mándalo como un mensaje nuevo.'), 'invalid_idempotent_request', false);
+        }
+        if ($response->status() === 429 && $name === 'daily_quota_exceeded') {
+            // El tope diario del plan vuelve a cero a la medianoche UTC: el correo espera hasta esa hora sin gastar intentos.
+            return SendResult::later(CarbonImmutable::now('UTC')->addDay()->startOfDay(),
+                (string) __('Tu plan de Resend llegó a su tope de correos del día. Se envía después de la medianoche (hora UTC).'), 'daily_quota_exceeded');
+        }
+        if ($response->status() === 429 && $name === 'monthly_quota_exceeded') {
+            return SendResult::failed((string) __('Tu plan de Resend llegó a su tope de correos del mes. Para seguir enviando, sube de plan o activa el pago por uso en Resend → Settings → Billing.'), 'monthly_quota_exceeded', false);
         }
 
         return ApiEmailFailure::from($this->provider(), $response, $name,
@@ -188,7 +203,7 @@ final class ResendDriver extends ApiEmailDriverBase
 
         // El mismo `svix-id` vuelve en cada reintento con otra hora y otra firma: se rechaza la misma entrega repetida
         // tal cual (id y hora), no el reintento de un aviso que no se procesó.
-        return WebhookReplay::firstTime($account, 'svix:'.$id.':'.$timestamp, 2 * SvixSignature::TOLERANCE);
+        return WebhookReplay::firstTime($account, 'svix:'.$id.':'.$timestamp, 2 * SvixSignature::TOLERANCE, $request);
     }
 
     public function handleWebhook(Request $request, ?ChannelAccount $account): WebhookBatch

@@ -261,6 +261,32 @@ it('un dato que el proveedor rechaza no se reintenta y deja su motivo y su códi
     expect(app(ResendDriver::class)->send($this->apiAccount('resend'), $this->apiOutgoing())->retryable)->toBeTrue();
 });
 
+it('Resend: la misma clave con otro contenido (409 invalid_idempotent_request) no se reintenta', function () {
+    Http::fake(['api.resend.com/*' => Http::response(['statusCode' => 409, 'name' => 'invalid_idempotent_request', 'message' => 'Same idempotency key used with a different request payload'], 409)]);
+    $result = app(ResendDriver::class)->send($this->apiAccount('resend'), $this->apiOutgoing());
+    expect($result->ok)->toBeFalse()->and($result->retryable)->toBeFalse()->and($result->retryAt)->toBeNull()
+        ->and($result->errorCode)->toBe('invalid_idempotent_request')
+        ->and($result->error)->toContain('otro contenido');
+});
+
+it('Resend: el tope del día espera a la medianoche UTC, el del mes no se reintenta y el de velocidad sí', function () {
+    Http::fake(['api.resend.com/*' => Http::sequence()
+        ->push(['statusCode' => 429, 'name' => 'daily_quota_exceeded', 'message' => 'You have reached your daily email sending quota.'], 429)
+        ->push(['statusCode' => 429, 'name' => 'monthly_quota_exceeded', 'message' => 'You have reached your monthly email sending quota.'], 429)
+        ->push(['statusCode' => 429, 'name' => 'rate_limit_exceeded', 'message' => 'Too many requests.'], 429)]);
+    $driver = app(ResendDriver::class);
+    $account = $this->apiAccount('resend');
+    [$daily, $monthly, $rate] = [$driver->send($account, $this->apiOutgoing()), $driver->send($account, $this->apiOutgoing()), $driver->send($account, $this->apiOutgoing())];
+
+    // 10:00 en Bogotá son las 15:00 UTC: el tope se renueva a las 00:00 UTC del día siguiente (19:00 en Bogotá).
+    expect($daily->ok)->toBeFalse()->and($daily->retryable)->toBeTrue()->and($daily->errorCode)->toBe('daily_quota_exceeded')
+        ->and($daily->retryAt?->toIso8601String())->toBe('2026-11-18T00:00:00+00:00')
+        ->and($daily->error)->toContain('tope de correos del día');
+    expect($monthly->retryable)->toBeFalse()->and($monthly->retryAt)->toBeNull()->and($monthly->errorCode)->toBe('monthly_quota_exceeded')
+        ->and($monthly->error)->toContain('sube de plan');
+    expect($rate->retryable)->toBeTrue()->and($rate->retryAt)->toBeNull();
+});
+
 it('sin la clave guardada no llama al proveedor', function () {
     Http::fake();
     $result = app(BrevoDriver::class)->send($this->apiAccount('brevo', ['api_key' => null]), $this->apiOutgoing());

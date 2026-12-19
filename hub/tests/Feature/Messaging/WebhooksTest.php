@@ -248,8 +248,38 @@ it('SES por SNS: una descarga fallida del certificado no queda en caché', funct
     $pem = (string) Http::get($msg['SigningCertURL'])->body();
     Http::swap(new Factory);
     Http::fake(['sns.us-east-1.amazonaws.com/*' => Http::sequence()->push('error', 500)->push($pem)]);
-    $this->call('POST', '/webhooks/ses', [], [], [], ['CONTENT_TYPE' => 'text/plain'], json_encode($msg))->assertForbidden();
+    // 503 y no 403: SNS solo reintenta los 5xx.
+    $this->call('POST', '/webhooks/ses', [], [], [], ['CONTENT_TYPE' => 'text/plain'], json_encode($msg))->assertStatus(503);
     $this->call('POST', '/webhooks/ses', [], [], [], ['CONTENT_TYPE' => 'text/plain'], json_encode($msg))->assertOk();
+});
+
+it('SES por SNS: sin el certificado de AWS (sin red o un 5xx) responde 503 para que SNS reintente; una firma mala sigue siendo 403', function () {
+    $m = outbound($this, 'ses', 'ses-008', 'email');
+    $msg = snsMessage(['Type' => 'Notification', 'Message' => json_encode(['eventType' => 'Bounce', 'mail' => ['messageId' => 'ses-008'],
+        'bounce' => ['bounceType' => 'Permanent', 'bouncedRecipients' => [['emailAddress' => 'ana@ejemplo.com']]]])]);
+    $pem = (string) Http::get($msg['SigningCertURL'])->body();
+    Http::swap(new Factory);
+    Http::fake(['sns.us-east-1.amazonaws.com/*' => Http::sequence()->pushFailedConnection()->push('Service Unavailable', 503)->push($pem)]);
+    $post = fn (array $body) => $this->call('POST', '/webhooks/ses', [], [], [], ['CONTENT_TYPE' => 'text/plain'], json_encode($body));
+
+    $post($msg)->assertStatus(503)->assertHeader('Retry-After', '60');
+    $post($msg)->assertStatus(503)->assertHeader('Retry-After', '60');
+    expect(Message::withoutWorkspaceScope()->find($m->id)->status)->toBe('sent');
+
+    // Con el certificado ya bajado, una firma que no cuadra es 403 (SNS no la reintenta) y la buena pasa.
+    $post(['Signature' => base64_encode('otra firma')] + $msg)->assertForbidden();
+    $post($msg)->assertOk();
+    expect(Message::withoutWorkspaceScope()->find($m->id)->status)->toBe('bounced');
+});
+
+it('SES por SNS: «Rendering Failure» (con espacio) marca el correo como fallido con el motivo de SES', function () {
+    $m = outbound($this, 'ses', 'ses-009', 'email');
+    sesEvent($this, ['eventType' => 'Rendering Failure', 'mail' => ['messageId' => 'ses-009'],
+        'failure' => ['templateName' => 'pedido', 'errorMessage' => 'Attribute \'nombre\' is not present in the rendering data.']])->assertOk();
+    $fresh = Message::withoutWorkspaceScope()->find($m->id);
+    expect($fresh->status)->toBe('failed')->and($fresh->error_code)->toBe('RenderingFailure')
+        ->and($fresh->failed_reason)->toContain('is not present in the rendering data')
+        ->and(hubEvents($this, 'message.failed'))->toHaveCount(1);
 });
 
 it('SES por SNS: un aviso firmado de hace días o con un certificado fuera de la ruta de AWS se rechaza (C16)', function () {

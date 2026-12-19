@@ -195,7 +195,7 @@ final class SendGridDriver extends ApiEmailDriverBase
 
         // Lo firmado (hora y cuerpo), no la firma: una firma ECDSA cambia en cada intento y también se puede reescribir
         // sin la llave privada, así que no sirve para reconocer una entrega repetida.
-        return WebhookReplay::firstTime($account, 'sendgrid:'.$timestamp.':'.hash('sha256', $request->getContent()), 2 * SendGridSignature::TOLERANCE);
+        return WebhookReplay::firstTime($account, 'sendgrid:'.$timestamp.':'.hash('sha256', $request->getContent()), 2 * SendGridSignature::TOLERANCE, $request);
     }
 
     public function handleWebhook(Request $request, ?ChannelAccount $account): WebhookBatch
