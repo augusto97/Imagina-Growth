@@ -1,5 +1,31 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-19 — Versión 0.69.8: Google (conexión, agenda con Meet y medición) revisado con su documentación vigente
+
+Arreglos. Se instala con el botón de actualizar; no trae migraciones. Detalle en `docs/guia-apps-oauth.md` §2 y §6.
+
+- **Conexión:** un secreto mal pegado o un cliente OAuth que Google borró ya no vence las conexiones de los clientes:
+  el panel dice que lo arregle quien administra la plataforma y todo sigue cuando quede bien. Si el Google Workspace
+  del cliente bloquea apps externas, lo dice con el camino para su administrador.
+- **Agenda y Meet:** el calendario pide los dos permisos (ver la disponibilidad y crear eventos); quien desmarcó uno
+  ve el aviso y en Personas sale «No ve su disponibilidad», en lugar de ofrecer horas ocupadas sin decir nada. Un
+  reintento ya no duplica el evento de la cita y el enlace de Meet se espera si Google tarda en crearlo.
+- **Conversiones (Data Manager):** los errores de Google llegan en español con lo que hay que hacer (API sin activar,
+  términos sin aceptar, acción de conversión muy nueva o de otro tipo) y los temporales se reintentan solos. No se
+  envía un evento sin correo, teléfono ni clic del anuncio; la dirección va solo con código postal y los correos de
+  Gmail van sin puntos, como pide Google. Al elegir la cuenta, cada evento solo ofrece las acciones del tipo que Google
+  acepta (Sitio web, o Importar clics para el lead ganado).
+- **Customer Match:** cada persona queda 540 días en la lista y se vuelve a subir a los 180, así nadie se sale solo.
+  Con una cuenta administradora (MCC), la subida la nombra.
+- **GA4:** el ID de sesión, la ciudad y la región van como los pide Google, un evento de más de 72 horas ya no se
+  intenta y la prueba avisa que el secreto se confirma en Informes → Tiempo real.
+- **Gasto y cuentas:** el gasto de Google incluye Performance Max; Analytics lista todas las propiedades (antes, las
+  primeras 200) y bajo un MCC solo salen las cuentas activas.
+- **Formularios de anuncios:** al pasar el tope de la cuenta, Google recibe un 503 y vuelve a intentar (con un 4xx lo
+  descartaba).
+- **Pendiente:** Data Manager admite 300 envíos por minuto por proyecto para todos los clientes juntos; hoy va uno por
+  evento y se reintenta al pasarlo. Agruparlos queda para cuando el volumen lo pida.
+
 ## 2026-12-19 — Versión 0.69.7: LinkedIn, Microsoft y TikTok revisados con su documentación vigente
 
 Arreglos. Se instala con el botón de actualizar; no trae migraciones. Detalle de cada app en `docs/guia-apps-oauth.md`
