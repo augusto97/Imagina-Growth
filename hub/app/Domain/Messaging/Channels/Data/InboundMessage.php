@@ -44,6 +44,12 @@ final class InboundMessage
         public readonly ?array $formReply = null,
         /** El BSUID de WhatsApp (0.69.9, `from_user_id`): viene siempre; `from` falta si la persona solo usa nombre de usuario. */
         public readonly ?string $userId = null,
+        /**
+         * Messenger e Instagram (0.69.9, `entry[].standby`): el chat lo controla otra app (la bandeja de Meta Business
+         * Suite o su agente de IA). Llega a la bandeja para que el equipo lo vea, pero ni la IA ni la respuesta
+         * automática contestan: Meta no deja enviar mientras no se tenga el control.
+         */
+        public readonly bool $standby = false,
     ) {}
 
     /** El mismo mensaje con la opción elegida (una respuesta escrita a opciones numeradas, NumberedOptions). */
@@ -51,7 +57,20 @@ final class InboundMessage
     {
         return new self($this->from, $this->providerMessageId, $this->type, $this->at, $this->text, $payload, $this->contextMessageId,
             $this->ctwaClid, $this->referralSourceType, $this->referralSourceId, $this->profileName, $this->recipientId,
-            $this->mediaId, $this->mediaMime, $this->caption, $this->mediaUrl, $this->location, $this->contacts, $this->transcript, $this->formReply, $this->userId);
+            $this->mediaId, $this->mediaMime, $this->caption, $this->mediaUrl, $this->location, $this->contacts, $this->transcript, $this->formReply, $this->userId,
+            $this->standby);
+    }
+
+    /**
+     * El mismo mensaje con el origen de un `referral` que llegó solo (0.69.9): un anuncio, un enlace m.me o ig.me o
+     * un botón del sitio en un chat que ya existía. Se atribuye al primer mensaje que escribe después.
+     */
+    public function withReferral(string $sourceType, ?string $sourceId): self
+    {
+        return new self($this->from, $this->providerMessageId, $this->type, $this->at, $this->text, $this->buttonPayload, $this->contextMessageId,
+            $this->ctwaClid, $sourceType, $sourceId, $this->profileName, $this->recipientId,
+            $this->mediaId, $this->mediaMime, $this->caption, $this->mediaUrl, $this->location, $this->contacts, $this->transcript, $this->formReply, $this->userId,
+            $this->standby);
     }
 
     /** El mismo mensaje con otro texto y otra opción (la respuesta de un formulario ya traducida, 0.52.0). */
@@ -59,6 +78,7 @@ final class InboundMessage
     {
         return new self($this->from, $this->providerMessageId, $this->type, $this->at, $text, $payload, $this->contextMessageId,
             $this->ctwaClid, $this->referralSourceType, $this->referralSourceId, $this->profileName, $this->recipientId,
-            $this->mediaId, $this->mediaMime, $this->caption, $this->mediaUrl, $this->location, $this->contacts, $this->transcript, $this->formReply, $this->userId);
+            $this->mediaId, $this->mediaMime, $this->caption, $this->mediaUrl, $this->location, $this->contacts, $this->transcript, $this->formReply, $this->userId,
+            $this->standby);
     }
 }

@@ -41,7 +41,9 @@ return [
 
     // Meta Lead Ads: permisos que necesita la conexión de Meta para suscribir la página y leer los clientes potenciales.
     // https://developers.facebook.com/docs/marketing-api/guides/lead-ads/retrieving [verificar con la app real]
-    'meta_lead_scopes' => ['leads_retrieval', 'pages_manage_metadata', 'pages_show_list', 'pages_read_engagement', 'pages_manage_ads'],
+    // 0.69.9: también `ads_management` («To retrieve all lead data … ads_management, leads_retrieval, pages_show_list,
+    // pages_read_engagement, pages_manage_ads», guía de Lead Ads); la conexión de Meta ya lo pide.
+    'meta_lead_scopes' => ['leads_retrieval', 'pages_manage_metadata', 'pages_show_list', 'pages_read_engagement', 'pages_manage_ads', 'ads_management'],
 
     // LinkedIn Lead Sync (0.66.0): la revisión cada 10 minutos es la base; el webhook (avisos al momento) se suscribe por
     // API para cada cuenta publicitaria (no se crea en el portal) y LinkedIn lo valida cada 2 horas con un GET

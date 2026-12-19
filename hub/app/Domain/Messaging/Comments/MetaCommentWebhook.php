@@ -122,7 +122,9 @@ final class MetaCommentWebhook
                 return null;
             }
             $verb = 'add';
-            $id = $value['id'] ?? null;
+            // Con inicio de sesión de Facebook el ID llega en `comment_id` (Instagram Webhooks, ejemplos «comments»); el
+            // `id` de antes queda por si Meta lo sigue mandando (0.69.9).
+            $id = $value['comment_id'] ?? $value['id'] ?? null;
             $post = $value['media']['id'] ?? null;
             $text = $value['text'] ?? null;
             $time = $entry['time'] ?? null;

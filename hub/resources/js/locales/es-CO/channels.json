@@ -594,7 +594,7 @@
             "instagram": {
                 "title": "Conectar Instagram",
                 "description": "La cuenta profesional de Instagram debe estar vinculada a la página. Usa el token de esa página y el ID de la cuenta de Instagram.",
-                "rules": "Solo conversaciones: respondes dentro de las 24 horas desde el último mensaje del cliente. Después, la ventana se cierra hasta que vuelva a escribir. Nunca se envía marketing por Instagram."
+                "rules": "Solo conversaciones: respondes dentro de las 24 horas desde el último mensaje del cliente. Pasado ese plazo, solo una persona del equipo puede responder, hasta 7 días después. Nunca se envía marketing por Instagram."
             },
             "webhook": "En la app de Meta, suscribe el objeto «{{object}}» al webhook {{url}} con estos campos:"
         },

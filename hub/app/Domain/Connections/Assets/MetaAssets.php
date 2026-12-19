@@ -34,10 +34,18 @@ final class MetaAssets
     /** Permisos cuyos `target_ids` son páginas. */
     private const PAGE_SCOPES = ['pages_show_list', 'pages_messaging', 'pages_manage_metadata', 'pages_read_engagement', 'pages_manage_ads'];
 
-    /** Lo que necesita cada canal de la bandeja (la SPA dice cuál falta y pide volver a conectar). */
+    /** Sin estos no se lee la cuenta de Instagram de la página ni sus mensajes (los de los comentarios no hacen falta para eso). */
+    public const INSTAGRAM_MESSAGING_SCOPES = ['pages_show_list', 'pages_manage_metadata', 'instagram_basic', 'instagram_manage_messages'];
+
+    /**
+     * Lo que necesita cada canal de la bandeja (la SPA dice cuál falta y pide volver a conectar). Instagram también los
+     * de sus comentarios y las respuestas por privado (0.69.9): `instagram_manage_comments` y `pages_read_engagement`
+     * («comments … instagram_basic, instagram_manage_comments, pages_manage_metadata, pages_read_engagement,
+     * pages_show_list», Instagram Webhooks).
+     */
     public const CHANNEL_SCOPES = [
         'messenger' => ['pages_show_list', 'pages_manage_metadata', 'pages_messaging'],
-        'instagram' => ['pages_show_list', 'pages_manage_metadata', 'instagram_basic', 'instagram_manage_messages'],
+        'instagram' => [...self::INSTAGRAM_MESSAGING_SCOPES, 'instagram_manage_comments', 'pages_read_engagement'],
     ];
 
     public function __construct(private readonly ConnectionTokens $tokens, private readonly MetaProvider $meta = new MetaProvider) {}

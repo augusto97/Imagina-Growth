@@ -39,8 +39,9 @@ final class ConnectSocialAccount
             throw ValidationException::withMessages(['page_id' => __('Esa cuenta ya está conectada en Imagina Growth.')]);
         }
         // La lista completa de la página (0.69.4): mensajes, comentarios (`feed`, 0.53.0) y `leadgen` de Meta Lead Ads, unida a
-        // lo que ya tenía. Los comentarios de Instagram son de la app.
-        $subscribeError = $driver->subscribePage($config['page_id'], $config['page_access_token']);
+        // lo que ya tenía. Los comentarios y los mensajes de Instagram son de la app: Instagram solo necesita la página
+        // suscrita, no los campos de Messenger (0.69.9, `pageFieldsNeeded`).
+        $subscribeError = $driver->subscribePage($config['page_id'], $config['page_access_token'], $driver->pageFieldsNeeded());
         $attributes = [
             'workspace_id' => $this->current->id(),
             'channel' => $channel,

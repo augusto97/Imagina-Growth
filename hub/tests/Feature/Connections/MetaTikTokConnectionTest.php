@@ -30,7 +30,8 @@ function connectMetaLogin(object $test): OAuthConnection
     Http::fake([
         'graph.test/v27.0/oauth/access_token*' => Http::response(['access_token' => 'EAAsys-usuario-sistema', 'token_type' => 'bearer']),
         'graph.test/v27.0/debug_token*' => Http::response($test->debugToken(
-            ['ads_management', 'ads_read', 'business_management', 'pages_show_list', 'pages_messaging', 'pages_manage_metadata', 'instagram_basic', 'instagram_manage_messages'],
+            ['ads_management', 'ads_read', 'business_management', 'pages_show_list', 'pages_messaging', 'pages_manage_metadata', 'instagram_basic', 'instagram_manage_messages',
+                'instagram_manage_comments', 'pages_read_engagement'],
             ['ads_management' => ['998877'], 'pages_messaging' => ['5555555']],
         )),
         'graph.test/v27.0/me?*' => Http::response(['id' => '777', 'name' => 'Pinturas La 14 SAS']),
@@ -164,7 +165,7 @@ it('Meta (0.52.1): las páginas salen aunque Meta niegue los anuncios, sin el ca
     expect($res->json('pages'))->toBe([])->and($res->json('problems.0.part'))->toBe('pages')
         ->and($res->json('problems.0.message'))->toContain('Missing permissions')
         ->and($res->json('missing.messenger'))->toBe(['pages_manage_metadata', 'pages_messaging'])
-        ->and($res->json('missing.instagram'))->toBe(['pages_manage_metadata', 'instagram_basic', 'instagram_manage_messages']);
+        ->and($res->json('missing.instagram'))->toBe(['pages_manage_metadata', 'instagram_basic', 'instagram_manage_messages', 'instagram_manage_comments', 'pages_read_engagement']);
 
     // Lead Ads usa la misma lista de páginas.
     $this->refake([

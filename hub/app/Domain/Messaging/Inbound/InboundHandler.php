@@ -55,6 +55,11 @@ use Throwable;
  *   con el visitante anónimo del clic.
  * - Palabras de baja: revoca el marketing del canal y responde con una confirmación.
  * - Emite whatsapp.inbound (o social.inbound en Instagram y Messenger, 0.53.0) **sin el texto** (nunca se guarda en ClickHouse).
+ *
+ * Messenger e Instagram (0.69.9): un `referral` que llega solo (volvió a un chat que ya tenía desde un anuncio o un
+ * enlace m.me o ig.me) se guarda para su próximo mensaje (`pendingReferral`); un mensaje en `standby` (el chat lo
+ * controla otra app, como la bandeja de Meta) entra a la bandeja sin IA, sin respuesta automática y sin flujos; y a
+ * quien sigue sin nombre (llegó por un comentario) se le vuelve a pedir el perfil cuando escribe.
  */
 final class InboundHandler
 {
@@ -99,6 +104,13 @@ final class InboundHandler
 
                 return null; // una reacción no es un mensaje nuevo: no abre la ventana ni despierta al agente
             }
+            if ($in->type === 'referral') {
+                if ($account->channel->isSocial()) {
+                    $this->pendingReferral($workspace, $account, $in);
+                }
+
+                return null; // todavía no escribió nada: no es un mensaje
+            }
             // El proveedor reintentó el webhook. Por cuenta: el ID de un proveedor (un número de Zender, por ejemplo) puede
             // coincidir con el de otro canal del mismo negocio y no por eso es el mismo mensaje.
             if (Message::query()->where('channel_account_id', $account->id)->where('provider_message_id', $in->providerMessageId)->where('direction', 'in')->exists()) {
@@ -106,6 +118,10 @@ final class InboundHandler
             }
             if ($account->channel->isSocial()) {
                 $contact = $this->socialContact($workspace, $account, $in->from);
+                if ($contact !== null) {
+                    $in = $this->withPendingReferral($workspace, $account, $in);
+                    $this->refreshSocialName($workspace, $account, $contact, $in->from);
+                }
             } else {
                 $e164 = $in->from !== '' ? Phone::toE164($in->from, strtoupper((string) ($workspace->country ?: 'CO'))) : null;
                 $userId = $account->provider === 'meta_cloud' && WhatsAppUserId::valid($in->userId) ? (string) $in->userId : null;
@@ -127,8 +143,9 @@ final class InboundHandler
             if ($contact === null) {
                 return null;
             }
-            // Respuesta escrita a opciones numeradas (canales sin botones): vuelve como si hubiera tocado la opción.
-            $chosen = $this->numberedChoice($account, $contact, $in);
+            // Respuesta escrita a opciones numeradas (canales sin botones): vuelve como si hubiera tocado la opción. En
+            // `standby` no: las opciones las puso otra app y lo que responde no es para Imagina Growth.
+            $chosen = $in->standby ? null : $this->numberedChoice($account, $contact, $in);
             if ($chosen !== null) {
                 $in = $in->withButtonPayload($chosen);
             }
@@ -157,7 +174,10 @@ final class InboundHandler
                         ? ['status' => 'done', 'text' => mb_substr(trim($in->transcript), 0, 4000), 'provider' => $account->provider, 'at' => now()->toIso8601String()] : null,
                     'ctwa_clid' => $in->ctwaClid, 'referral_source' => $in->referralSourceType,
                     // El anuncio (0.29.0, R4): en WhatsApp el `source_id` del clic; en Messenger e Instagram el del `referral`.
-                    'referral_id' => $in->referralSourceId], fn ($v) => $v !== null),
+                    'referral_id' => $in->referralSourceId,
+                    // Otra app controla el chat en Meta (0.69.9): el equipo lo ve, pero ni la IA ni la respuesta automática
+                    // contestan (`OnInboundMessage`), porque Meta no deja enviar.
+                    'standby' => $in->standby ? true : null, 'no_ai' => $in->standby ? true : null], fn ($v) => $v !== null),
                 'queued_at' => $in->at,
             ]);
             if ($account->channel->isConversational()) {
@@ -170,7 +190,8 @@ final class InboundHandler
             // Del anuncio al chat y a la venta (0.29.0, R4): el chat que llegó de un anuncio queda contado.
             AdChatOrigin::record($message);
 
-            $keyword = self::unsubscribeKeyword($in->text);
+            // En `standby` no se toman palabras de baja (la confirmación no saldría) ni se despiertan flujos.
+            $keyword = $in->standby ? null : self::unsubscribeKeyword($in->text);
             $this->markReplied($workspace, $contact, $in, $keyword);
             $waRef = self::waRef($in->text);
             if ($waRef !== null) {
@@ -187,7 +208,7 @@ final class InboundHandler
             }
             if ($account->channel === Channel::WhatsApp) {
                 $this->emitInbound($workspace, $account, $contact, $message, $in, $keyword, $waRef);
-            } elseif (in_array($account->channel, [Channel::Messenger, Channel::Instagram], true)) {
+            } elseif (in_array($account->channel, [Channel::Messenger, Channel::Instagram], true) && ! $in->standby) {
                 $this->emitSocial($workspace, $account, $contact, $message, $in);
             }
             // Bandeja, clasificador y agente de IA (Fase 4); se despacha después del commit.
@@ -281,9 +302,9 @@ final class InboundHandler
     /**
      * Contacto de Messenger o Instagram por su PSID/IGSID en la página (M11). Si es
      * nuevo, se crea como lead y su nombre se pide después a la API de perfil. También lo usa `ReplyToComment` (0.32.0,
-     * C12) con quien comentó; va dentro del contexto del espacio de trabajo.
+     * C12) con quien comentó; va dentro del contexto del espacio de trabajo. Con `$create = false` solo lo busca.
      */
-    public function socialContact(Workspace $workspace, ChannelAccount $account, string $senderId): ?Contact
+    public function socialContact(Workspace $workspace, ChannelAccount $account, string $senderId, bool $create = true): ?Contact
     {
         $type = SocialIdentity::type($account->channel);
         if ($type === null || $senderId === '' || $account->external_id === null || strlen($senderId) > 64) {
@@ -300,6 +321,9 @@ final class InboundHandler
 
             return $contact;
         }
+        if (! $create) {
+            return null;
+        }
         $contact = Contact::query()->create([
             'workspace_id' => $workspace->id,
             'lifecycle_stage' => 'lead',
@@ -313,6 +337,71 @@ final class InboundHandler
         FetchSocialProfile::dispatch($workspace->id, $account->id, $contact->id, $senderId)->afterCommit();
 
         return $contact;
+    }
+
+    /**
+     * Un `referral` sin mensaje (0.69.9, `messaging_referrals`): alguien que ya tenía un chat con la página o la cuenta
+     * volvió desde un anuncio, un enlace m.me o ig.me con `ref` u otro origen, y todavía no escribe. El origen se guarda
+     * un día para su próximo mensaje (`withPendingReferral`), que así cuenta como llegado de ese anuncio igual que un
+     * primer mensaje (`AdChatOrigin`, `social.inbound`). Un enlace (`shortlink`) además abre la ventana de 24 h («A
+     * person clicks on an m.me link that takes them to an existing conversation»); con un anuncio la abre el mensaje.
+     * No crea contactos, mensajes ni avisos, ni despierta a la IA.
+     */
+    private function pendingReferral(Workspace $workspace, ChannelAccount $account, InboundMessage $in): void
+    {
+        if ($in->from === '' || $in->referralSourceType === null || $in->referralSourceType === '') {
+            return;
+        }
+        Cache::put(self::referralKey($workspace, $account, $in->from), ['type' => $in->referralSourceType, 'id' => $in->referralSourceId], now()->addDay());
+        if ($in->referralSourceType !== 'shortlink') {
+            return;
+        }
+        $contact = $this->socialContact($workspace, $account, $in->from, create: false);
+        $conversation = $contact !== null
+            ? Conversation::query()->where('channel_account_id', $account->id)->where('contact_id', $contact->id)->first()
+            : null;
+        if ($conversation === null) {
+            return;
+        }
+        $expires = $in->at->addDay();
+        if ($conversation->window_expires_at === null || $conversation->window_expires_at->lessThan($expires)) {
+            $conversation->forceFill(['window_expires_at' => $expires])->save();
+            event(new InboxUpdated($workspace->id, $conversation->publicId(), 'window', $conversation->assignee_id));
+        }
+    }
+
+    /** El mensaje con el origen del `referral` que llegó antes, si no trae uno propio (se usa una sola vez). */
+    private function withPendingReferral(Workspace $workspace, ChannelAccount $account, InboundMessage $in): InboundMessage
+    {
+        if ($in->referralSourceType !== null || $in->from === '') {
+            return $in;
+        }
+        $pending = Cache::pull(self::referralKey($workspace, $account, $in->from));
+        if (! is_array($pending) || ! is_string($pending['type'] ?? null) || $pending['type'] === '') {
+            return $in;
+        }
+
+        return $in->withReferral($pending['type'], is_string($pending['id'] ?? null) ? $pending['id'] : null);
+    }
+
+    private static function referralKey(Workspace $workspace, ChannelAccount $account, string $senderId): string
+    {
+        return RedisKey::for($workspace->id, 'social_referral:'.$account->id.':'.sha1($senderId));
+    }
+
+    /**
+     * Quien llegó por un comentario (`ReplyToComment`) o cuando Meta no dio su perfil se queda sin nombre: al escribirle
+     * a la página ya hay permiso para leerlo («User consent is required to access the user profile» hasta que escribe),
+     * así que se pide otra vez (0.69.9). Como mucho una vez cada 12 horas por contacto.
+     */
+    private function refreshSocialName(Workspace $workspace, ChannelAccount $account, Contact $contact, string $senderId): void
+    {
+        if ($contact->wasRecentlyCreated || ContactName::hasRealName($contact)) {
+            return; // el contacto nuevo ya pidió su perfil (`socialContact`)
+        }
+        if (Cache::add(RedisKey::for($workspace->id, 'social_profile:'.$account->id.':'.$contact->id), 1, now()->addHours(12))) {
+            FetchSocialProfile::dispatch($workspace->id, $account->id, $contact->id, $senderId)->afterCommit();
+        }
     }
 
     /**

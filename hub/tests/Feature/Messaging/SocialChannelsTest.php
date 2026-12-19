@@ -21,7 +21,7 @@ use Tests\Feature\Messaging\Support\MessagingFixtures;
 /*
  * Messenger e Instagram Direct en el hub (M11, Fase 5): webhooks firmados de la
  * app de Meta, contactos por PSID/IGSID de la página, ventana de 24 h, la etiqueta
- * HUMAN_AGENT de Messenger solo para personas y nunca marketing.
+ * HUMAN_AGENT de Messenger e Instagram (0.69.9) solo para personas y nunca marketing.
  */
 
 uses(MessagingFixtures::class);
@@ -187,13 +187,21 @@ it('Messenger fuera de 24 h: la IA no responde; una persona sí, con HUMAN_AGENT
     expect($late->status)->toBe('denied')->and($late->reason)->toBe('outside_human_agent_window');
 });
 
-it('Instagram fuera de 24 h: ventana cerrada para todos (sin etiquetas)', function () {
+it('Instagram fuera de 24 h (0.69.9): como en Messenger, la IA no responde; una persona sí, con HUMAN_AGENT, hasta 7 días', function () {
     socialPost($this, socialText('7001', 'Hola', 'ig_1', '1784', 'instagram'))->assertOk();
     $contactId = ($this->in)(fn () => ContactIdentity::query()->where('type', 'instagram_igsid')->value('contact_id'));
     expect(socialDispatch($this, $this->instagram, $contactId, key: 'in')->status)->toBe('queued');
     $this->travel(25)->hours();
-    $human = socialDispatch($this, $this->instagram, $contactId, human: true, key: 'out');
-    expect($human->status)->toBe('denied')->and($human->reason)->toBe('outside_24h_window');
+
+    $ai = socialDispatch($this, $this->instagram, $contactId, human: false, key: 'ai');
+    expect($ai->status)->toBe('denied')->and($ai->reason)->toBe('outside_24h_window');
+    expect(socialDispatch($this, $this->instagram, $contactId, human: true, key: 'out')->status)->toBe('queued');
+    $send = collect($this->graph)->last(fn ($c) => str_ends_with((string) parse_url($c['url'], PHP_URL_PATH), '/messages'));
+    expect($send['body']['messaging_type'])->toBe('MESSAGE_TAG')->and($send['body']['tag'])->toBe('HUMAN_AGENT')->and($send['body']['recipient'])->toBe(['id' => '7001']);
+
+    $this->travel(7)->days();
+    $late = socialDispatch($this, $this->instagram, $contactId, human: true, key: 'late');
+    expect($late->status)->toBe('denied')->and($late->reason)->toBe('outside_human_agent_window');
     // Un contacto que nunca le escribió a la cuenta no tiene dirección en el canal.
     $none = socialDispatch($this, $this->instagram, $this->contact->id, key: 'none');
     expect($none->status)->toBe('denied')->and($none->reason)->toBe('no_address');

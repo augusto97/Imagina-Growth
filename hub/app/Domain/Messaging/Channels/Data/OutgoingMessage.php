@@ -40,7 +40,7 @@ final class OutgoingMessage
         public readonly ?string $waTemplateName = null,
         public readonly ?string $waLanguage = null,
         public readonly array $waComponents = [],
-        public readonly ?string $messagingTag = null, // Fase 5: Messenger fuera de la ventana de 24 h (`HUMAN_AGENT`, solo personas)
+        public readonly ?string $messagingTag = null, // Fase 5: Messenger e Instagram fuera de la ventana de 24 h (`HUMAN_AGENT`, solo personas)
         public readonly ?array $interactive = null,
         public readonly ?array $media = null,
         public readonly ?string $replyTo = null,

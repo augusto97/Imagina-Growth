@@ -15,9 +15,12 @@ use Illuminate\Support\Facades\Http;
  * (`MetaSocialDriver` lee el `postback`), así el agente con IA la responde como cualquier mensaje. Con el token de la
  * página guardado en la cuenta (`Authorization: Bearer`, nunca en la URL ni en el log) **[verificar]** con la app real:
  *
- * - Leer: `GET /{page-id}/messenger_profile?fields=ice_breakers` (Instagram con `platform=instagram`).
+ * - Leer: `GET /{page-id}/messenger_profile?fields=ice_breakers` (Instagram con `platform=instagram`). Meta responde en
+ *   el formato nuevo (`data[] = {call_to_actions, locale}`) si se guardaron así, como las guarda Imagina Growth, o en el
+ *   de antes (`data[0].ice_breakers`): se leen los dos (0.69.9, `questionsFrom`). Con varios idiomas, el `default`.
  * - Guardar: `POST /{page-id}/messenger_profile {ice_breakers: [{call_to_actions: [{question, payload}], locale: default}]}`.
- * - Quitar todas: `DELETE /{page-id}/messenger_profile {fields: [ice_breakers]}`.
+ * - Quitar todas: `DELETE /{page-id}/messenger_profile {fields: [ice_breakers]}`, solo si Meta tiene alguna y se pudo
+ *   leer: una lista que se vio vacía por un formato que no se entendió no borra las preguntas en vivo (0.69.9).
  */
 final class IceBreakers
 {
@@ -27,21 +30,25 @@ final class IceBreakers
 
     public const PAYLOAD_PREFIX = 'igr_ib_';
 
-    /** @return list<string> las preguntas guardadas en Meta */
+    /**
+     * Las preguntas guardadas en Meta. Si Meta responde algo que no es ninguno de sus dos formatos, falla en vez de
+     * decir que no hay ninguna.
+     *
+     * @return list<string>
+     */
     public function read(ChannelAccount $account): array
     {
         $response = $this->call($account, 'get', ['fields' => 'ice_breakers']);
-        $out = [];
-        foreach ((array) $response->json('data.0.ice_breakers', []) as $group) {
-            $actions = is_array($group) && isset($group['call_to_actions']) ? (array) $group['call_to_actions'] : (is_array($group) ? [$group] : []);
-            foreach ($actions as $action) {
-                if (is_array($action) && is_string($action['question'] ?? null)) {
-                    $out[] = $action['question'];
-                }
-            }
+        $data = array_values(array_filter((array) $response->json('data', []), 'is_array'));
+        if ($data === []) {
+            return [];
+        }
+        $questions = self::questionsFrom($data);
+        if ($questions === null) {
+            throw new CommentActionFailed(__('Meta respondió las preguntas sugeridas en un formato que no conocemos, así que no cambiamos nada. Revísalas en Meta Business Suite.'));
         }
 
-        return array_slice(self::normalize($out), 0, self::MAX);
+        return array_slice(self::normalize($questions), 0, self::MAX);
     }
 
     /**
@@ -50,7 +57,10 @@ final class IceBreakers
     public function save(ChannelAccount $account, array $questions): void
     {
         if ($questions === []) {
-            $this->call($account, 'delete', ['fields' => ['ice_breakers']]);
+            // Solo si hay algo que quitar; si no se entiende lo que hay, `read` falla y no se borra nada.
+            if ($this->read($account) !== []) {
+                $this->call($account, 'delete', ['fields' => ['ice_breakers']]);
+            }
 
             return;
         }
@@ -81,6 +91,57 @@ final class IceBreakers
             $out[] = mb_substr($text, 0, self::QUESTION_MAX);
             if (count($out) === self::MAX) {
                 break;
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * Las preguntas de la respuesta de Meta en sus dos formatos: el nuevo, `data[] = {call_to_actions, locale}`, y el de
+     * antes, `data[0].ice_breakers` (preguntas sueltas o grupos con `call_to_actions`). De varios idiomas, el `default`
+     * (o el primero). Null si `data` no trae ninguno de los dos.
+     *
+     * @param  list<array<mixed>>  $data
+     * @return list<string>|null
+     */
+    private static function questionsFrom(array $data): ?array
+    {
+        $groups = [];
+        $known = false;
+        foreach ($data as $entry) {
+            if (is_array($entry['call_to_actions'] ?? null)) {
+                $known = true;
+                $groups[] = ['locale' => $entry['locale'] ?? null, 'actions' => $entry['call_to_actions']];
+            } elseif (is_array($entry['ice_breakers'] ?? null)) {
+                $known = true;
+                $loose = [];
+                foreach ($entry['ice_breakers'] as $item) {
+                    if (is_array($item) && is_array($item['call_to_actions'] ?? null)) {
+                        $groups[] = ['locale' => $item['locale'] ?? null, 'actions' => $item['call_to_actions']];
+                    } elseif (is_array($item)) {
+                        $loose[] = $item;
+                    }
+                }
+                if ($loose !== []) {
+                    $groups[] = ['locale' => null, 'actions' => $loose];
+                }
+            }
+        }
+        if (! $known) {
+            return null;
+        }
+        $chosen = $groups[0] ?? null;
+        foreach ($groups as $group) {
+            if ($group['locale'] === 'default') {
+                $chosen = $group;
+                break;
+            }
+        }
+        $out = [];
+        foreach ($chosen !== null ? $chosen['actions'] : [] as $action) {
+            if (is_array($action) && is_string($action['question'] ?? null)) {
+                $out[] = $action['question'];
             }
         }
 

@@ -27,7 +27,10 @@ use Illuminate\Support\Facades\Log;
  * ventana de 24 h para esto (deja una respuesta por comentario y hasta 7 días después) y nunca es marketing: responde lo
  * que la persona pidió en público. Al salir:
  *
- * - el contacto se busca o se crea con el PSID o IGSID que devuelve Meta (`InboundHandler::socialContact`);
+ * - el contacto se busca o se crea con el PSID o IGSID que devuelve Meta (`InboundHandler::socialContact`). Si Meta
+ *   no lo devuelve, no se crea ninguno (0.69.9): el ID de quien comentó es otro (en Instagram, el de la cuenta; en
+ *   Facebook, uno de la app) y crearía una segunda persona que nunca recibe sus mensajes. El comentario queda atendido
+ *   y el chat nace cuando la persona responda por privado;
  * - la conversación queda abierta en la bandeja con el mensaje (`source_type = comment_reply`, servicio, clave
  *   `comment:{id}`) y el evento `comment_reply` (la palabra, si la hubo, y la red), así cuando la persona responda por
  *   privado la atiende el agente con ese contexto; si lo mandó una persona, el mensaje lleva su nombre (evento `message`);
@@ -85,7 +88,7 @@ final class ReplyToComment
             return 'failed';
         }
         $this->remember($account, null);
-        $this->record($account, $result, $recipient ?? $fromId, $commentId, $postId, $keyword, $text, null);
+        $this->record($account, $result, $recipient, $commentId, $postId, $keyword, $text, null);
 
         return 'sent';
     }
@@ -155,7 +158,7 @@ final class ReplyToComment
 
             return ['status' => 'failed', 'error' => (string) $result->error];
         }
-        $conversation = $this->record($account, $result, $recipient ?? $comment->author_id, $comment->external_id, (string) $comment->post_id, null, $text, $userId, $userId === null);
+        $conversation = $this->record($account, $result, $recipient, $comment->external_id, (string) $comment->post_id, null, $text, $userId, $userId === null);
 
         return ['status' => 'sent', 'conversation' => $conversation];
     }
@@ -172,11 +175,17 @@ final class ReplyToComment
         return "ws:{$account->workspace_id}:cmtreply:{$commentId}";
     }
 
-    /** El contacto, el chat con el mensaje y los eventos, y el comentario atendido. */
-    private function record(ChannelAccount $account, SendResult $result, string $recipient, string $commentId, string $postId, ?string $keyword, string $text, ?string $userId, bool $ai = false): ?Conversation
+    /**
+     * El contacto, el chat con el mensaje y los eventos, y el comentario atendido. `$recipient` es el PSID o IGSID que
+     * devolvió Meta; sin él, solo el comentario queda atendido.
+     */
+    private function record(ChannelAccount $account, SendResult $result, ?string $recipient, string $commentId, string $postId, ?string $keyword, string $text, ?string $userId, bool $ai = false): ?Conversation
     {
         $workspace = Workspace::query()->findOrFail($account->workspace_id);
-        $contact = $this->inbound->socialContact($workspace, $account, $recipient);
+        $contact = $recipient !== null && $recipient !== '' ? $this->inbound->socialContact($workspace, $account, $recipient) : null;
+        if ($recipient === null || $recipient === '') {
+            Log::info('igr.messaging.comment_reply_no_recipient', ['provider' => $account->provider, 'account' => $account->id]);
+        }
         $comment = SocialComment::query()->where('channel_account_id', $account->id)->where('external_id', $commentId)->first();
         $done = ['status' => SocialComment::DONE, 'private_replied_at' => now(), 'private_replied_by' => $userId,
             'keyword' => $keyword !== null ? mb_substr($keyword, 0, 40) : null, 'private_by_ai' => $ai];

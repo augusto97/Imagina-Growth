@@ -27,14 +27,18 @@ final class SetupGuideValues
     public const META_WHATSAPP_FIELDS = ['messages', 'message_template_status_update', 'template_category_update', 'message_template_quality_update', 'phone_number_quality_update', 'account_update', 'user_preferences', 'history', 'smb_app_state_sync', 'smb_message_echoes'];
 
     /**
-     * Objeto `page`: Messenger (`MetaMessengerDriver`), los comentarios de la página (`feed`, 0.32.0, C12,
-     * `MetaCommentWebhook`) y los clientes potenciales de Meta Lead Ads (`leadgen`). Es la misma lista que se suscribe en
-     * cada página (`MetaPageSubscription::FIELDS`, 0.69.4).
+     * Objeto `page`: Messenger (`MetaMessengerDriver`, con `standby` y `messaging_handovers` desde la 0.69.9), los
+     * comentarios de la página (`feed`, 0.32.0, C12, `MetaCommentWebhook`) y los clientes potenciales de Meta Lead Ads
+     * (`leadgen`). Es la misma lista que se suscribe en cada página (`MetaPageSubscription::FIELDS`, 0.69.4).
      */
     public const META_PAGE_FIELDS = MetaPageSubscription::FIELDS;
 
-    /** Objeto `instagram`: Instagram Direct (`MetaInstagramDriver`) y los comentarios (`comments`, 0.32.0, C12). */
-    public const META_INSTAGRAM_FIELDS = ['messages', 'messaging_postbacks', 'messaging_seen', 'messaging_referral', 'message_reactions', 'comments'];
+    /**
+     * Objeto `instagram`: Instagram Direct (`MetaInstagramDriver`) y los comentarios (`comments`, 0.32.0, C12). Desde la
+     * 0.69.9 también `standby` y `messaging_handover` (en Instagram va en singular): los mensajes de un chat que controla la
+     * bandeja de Instagram o el agente de IA de Meta, y sus traspasos.
+     */
+    public const META_INSTAGRAM_FIELDS = ['messages', 'messaging_postbacks', 'messaging_seen', 'messaging_referral', 'message_reactions', 'comments', 'standby', 'messaging_handover'];
 
     /** Permisos de la configuración «WhatsApp con un clic» (Embedded Signup). */
     public const META_WHATSAPP_PERMISSIONS = ['whatsapp_business_management', 'whatsapp_business_messaging'];

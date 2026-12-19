@@ -116,7 +116,7 @@ it('Messenger: responde en la ventana; fuera de ella una persona responde con HU
     expect(($this->in)(fn () => Message::query()->where('direction', 'out')->where('channel', 'messenger')->count()))->toBe(2);
 });
 
-it('Instagram: fuera de la ventana no sale nada; la tarjeta de producto va como texto con enlace', function () {
+it('Instagram: fuera de la ventana una persona responde con HUMAN_AGENT hasta 7 días; la tarjeta de producto va como texto con enlace', function () {
     socialInboxIn($this, '7001', '¿Precio de la pintura azul?', 'ig_1', '1784', 'instagram')->assertOk();
     $c = socialConversation($this, $this->instagram);
     socialSend($this, $c, ['type' => 'product', 'product_id' => '88'])->assertCreated();
@@ -124,9 +124,14 @@ it('Instagram: fuera de la ventana no sale nada; la tarjeta de producto va como 
         ->and(end($this->sends))->not->toHaveKey('tag');
 
     $this->travel(25)->hours();
+    $this->actingAs($this->owner)->getJson("{$this->api}/conversations/{$c->publicId()}")->assertOk()->assertJsonPath('window_state', 'human_agent');
+    socialSend($this, $c, ['type' => 'text', 'text' => '¿Te ayudo con algo más?'])->assertCreated();
+    expect(end($this->sends))->toMatchArray(['recipient' => ['id' => '7001'], 'messaging_type' => 'MESSAGE_TAG', 'tag' => 'HUMAN_AGENT']);
+
+    $this->travel(7)->days();
     $this->actingAs($this->owner)->getJson("{$this->api}/conversations/{$c->publicId()}")->assertOk()->assertJsonPath('window_state', 'closed');
-    socialSend($this, $c, ['type' => 'text', 'text' => '¿Te ayudo con algo más?'])->assertUnprocessable()
-        ->assertJsonPath('reason', 'outside_24h_window')->assertJsonFragment(['message' => 'Ventana cerrada: pasaron más de 24 horas desde el último mensaje del cliente. En Instagram solo puedes responder cuando vuelva a escribir.']);
+    socialSend($this, $c, ['type' => 'text', 'text' => '¿Sigues interesada?'])->assertUnprocessable()
+        ->assertJsonPath('reason', 'outside_human_agent_window')->assertJsonFragment(['message' => 'Pasaron más de 7 días desde el último mensaje del cliente: en Instagram ya no se le puede escribir hasta que vuelva a hacerlo.']);
 });
 
 it('el agente de ventas atiende Messenger con las mismas reglas y nunca usa HUMAN_AGENT', function () {

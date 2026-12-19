@@ -242,8 +242,9 @@ final class DefaultMessageDispatcher implements MessageDispatcher
                         $payload['context_id'] = mb_substr($quote['provider_id'], 0, 191);
                     }
                 }
-                // Messenger fuera de las 24 h: SendPolicy ya comprobó que lo escribe una persona y que no pasaron 7 días.
-                if ($message->channel === Channel::Messenger && $message->humanAgent && $contact !== null
+                // Messenger e Instagram (0.69.9) fuera de las 24 h: SendPolicy ya comprobó que lo escribe una persona y que no
+                // pasaron 7 días.
+                if (ConversationWindow::allowsHumanAgent($message->channel) && $message->humanAgent && $contact !== null
                     && ConversationWindow::forContact($workspace->id, $contact->id, $account, $now) === ConversationWindow::HUMAN_AGENT) {
                     $payload['messaging_tag'] = ConversationWindow::HUMAN_AGENT_TAG;
                 }

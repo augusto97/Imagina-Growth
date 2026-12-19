@@ -935,7 +935,7 @@ final class SalesAgent implements ConversationAgent
             $interactive = WhatsAppInteractive::withBody($run->interactive, $text);
             $context = ['text' => WhatsAppInteractive::asText($interactive), 'interactive' => $interactive];
         }
-        // Sin humanAgent: la IA nunca usa la etiqueta HUMAN_AGENT de Messenger (solo responde dentro de las 24 h).
+        // Sin humanAgent: la IA nunca usa la etiqueta HUMAN_AGENT de Messenger e Instagram (solo responde dentro de las 24 h).
         $result = $this->dispatcher->dispatch(new OutboundMessage(
             $run->workspace->id, $conversation->contact_id, $channel instanceof Channel ? $channel : Channel::from((string) $channel), MessageKind::Service, 'inbox',
             sourceId: $conversation->id, context: $context, idempotencyKey: 'agent:'.$turn->id.$keySuffix,

@@ -68,8 +68,8 @@ const TOOL = 'igr:size-8 igr:shrink-0 igr:px-0';
  * libre dentro de la ventana (en WhatsApp no oficial, siempre), archivos (imagen, PDF, video o audio: botón, pegar o
  * arrastrar), emojis, respuestas rápidas (botón o `/atajo`), plantilla aprobada (WhatsApp oficial: fuera de la ventana
  * es lo único que se puede enviar, y se ofrecen a la vista), sugerencia de la IA y, si vende en línea, producto, carrito
- * o enlace de pago y cupón. En Messenger, pasadas 24 h, solo una persona escribe (HUMAN_AGENT). Enter envía o hace una
- * línea nueva según «Avisos y apariencia».
+ * o enlace de pago y cupón. En Messenger e Instagram, pasadas 24 h, solo una persona escribe (HUMAN_AGENT). Enter
+ * envía o hace una línea nueva según «Avisos y apariencia».
  *
  * 0.37.0: el micrófono junto a «Enviar» graba una nota de voz con la voz de quien atiende (sin IA, `VoiceRecorder`):
  * «Enviar» la manda enseguida y «Escuchar antes» la deja lista para revisarla. Un audio no lleva pie: lo escrito sale

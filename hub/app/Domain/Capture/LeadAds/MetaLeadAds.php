@@ -43,6 +43,14 @@ final class MetaLeadAds
     /** Días que se guarda el nombre de un formulario de Meta (cambia poco; se renueva al listar los formularios). */
     public const FORM_NAME_DAYS = 7;
 
+    /**
+     * Códigos de Meta que pasan solos y se reintentan con espera (0.69.9): 1 y 2 (falla pasajera), 4 (límite de la app),
+     * 17 (del usuario), 32 (de la página), 341 (de la app), 613 (de llamadas), 80001 (de la página) y 80005 (de LeadGen).
+     * Meta los responde con 4xx; antes contaban como un problema de permisos: la página quedaba en error con «vuelve a
+     * conectar» y el lead no se volvía a pedir. https://developers.facebook.com/docs/graph-api/overview/rate-limiting
+     */
+    public const TRANSIENT_CODES = [1, 2, 4, 17, 32, 341, 613, 80001, 80005];
+
     public function __construct(private readonly MetaProvider $meta = new MetaProvider) {}
 
     /** La conexión de Meta (Login for Business) del espacio de trabajo activo, si existe. */
@@ -77,6 +85,7 @@ final class MetaLeadAds
             'pages_show_list' => __('ver tus páginas'),
             'pages_read_engagement' => __('leer la información de tu página'),
             'pages_manage_ads' => __('administrar los anuncios de tu página'),
+            'ads_management' => __('leer los anuncios de los que llegan tus clientes potenciales'),
             default => $scope,
         };
     }
@@ -168,7 +177,8 @@ final class MetaLeadAds
                     'status' => $response->status(), 'code' => $response->json('error.code'), 'subcode' => $response->json('error.error_subcode'),
                     'message' => Pii::scrub(mb_substr((string) $response->json('error.message'), 0, 300))]);
                 if (! self::permanent($response)) {
-                    throw new ConnectionError(self::explainLead([['token' => $kind, 'response' => $response]]), 'provider'); // pasajero: la cola reintenta
+                    // Pasajero (un límite de Meta o una falla suya): otro token no cambia nada; la cola reintenta con espera.
+                    throw new ConnectionError(self::explainLead([['token' => $kind, 'response' => $response]]), self::transient($response) ? 'throttled' : 'provider');
                 }
             }
         }
@@ -191,6 +201,7 @@ final class MetaLeadAds
         $first = $failures[0]['response'];
         $code = (int) $first->json('error.code');
         $reason = match (true) {
+            self::transient($first) => __('Meta limitó por un rato las consultas de clientes potenciales de esta página (o tuvo una falla pasajera). El lead se vuelve a pedir solo en unos minutos; no hace falta reconectar nada.'),
             in_array($code, [190, 10, 200, 3], true) || $first->status() === 403 => self::explain($first),
             $code === 100 => __('Meta no encuentra el lead o no deja leerlo con este acceso: falta el permiso leads_retrieval, la app no tiene acceso a los leads de la página (Configuración del negocio → Integraciones → Acceso a clientes potenciales) o el lead se borró.'),
             default => __('Meta no dejó leer el lead.'),
@@ -252,10 +263,24 @@ final class MetaLeadAds
         return $tokens;
     }
 
-    /** Un error de permisos o del token: con otro token o con menos campos puede salir; reintentar igual no sirve. */
+    /**
+     * Un error de permisos o del token: con otro token o con menos campos puede salir; reintentar igual no sirve. Un límite
+     * de Meta (`transient`) nunca lo es, aunque llegue con 400 o 403.
+     */
     private static function permanent(Response $response): bool
     {
+        if (self::transient($response)) {
+            return false;
+        }
+
         return in_array((int) $response->json('error.code'), [10, 100, 190, 200, 3, 803], true) || in_array($response->status(), [400, 401, 403, 404], true);
+    }
+
+    /** Un límite de Meta o una falla suya que pasa sola (0.69.9): `is_transient`, `TRANSIENT_CODES`, 429 o 5xx. */
+    private static function transient(Response $response): bool
+    {
+        return $response->json('error.is_transient') === true || in_array((int) $response->json('error.code'), self::TRANSIENT_CODES, true)
+            || $response->status() === 429 || $response->serverError();
     }
 
     /**

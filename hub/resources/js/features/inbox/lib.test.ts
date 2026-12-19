@@ -81,16 +81,17 @@ describe('composerMode (Messenger e Instagram, Fase 5)', () => {
         }
     });
 
-    it('fuera de la ventana: plantilla en WhatsApp, solo una persona en Messenger y nada en Instagram', () => {
+    it('fuera de la ventana: plantilla en WhatsApp y solo una persona en Messenger e Instagram hasta 7 días', () => {
         expect(composerMode({ channel: 'whatsapp', window_state: 'closed', window_expires_at: past }, now)).toBe('template');
         expect(composerMode({ channel: 'messenger', window_state: 'human_agent', window_expires_at: past }, now)).toBe('human');
         expect(composerMode({ channel: 'messenger', window_state: 'closed', window_expires_at: past }, now)).toBe('none');
+        expect(composerMode({ channel: 'instagram', window_state: 'human_agent', window_expires_at: past }, now)).toBe('human');
         expect(composerMode({ channel: 'instagram', window_state: 'closed', window_expires_at: past }, now)).toBe('none');
     });
 
     it('si la ventana vence con la pantalla abierta, cambia sin esperar al servidor', () => {
         expect(composerMode({ channel: 'messenger', window_state: 'open', window_expires_at: past }, now)).toBe('human');
-        expect(composerMode({ channel: 'instagram', window_state: 'open', window_expires_at: past }, now)).toBe('none');
+        expect(composerMode({ channel: 'instagram', window_state: 'open', window_expires_at: past }, now)).toBe('human');
     });
 });
 

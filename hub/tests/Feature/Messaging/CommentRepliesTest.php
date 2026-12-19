@@ -73,11 +73,11 @@ function fbComment(string $text, string $comment = '111_222', string $from = '40
     ]]]]]];
 }
 
-/** Un comentario de Instagram (`comments`). */
-function igComment(string $text, string $comment = '17890001', string $from = '6060'): array
+/** Un comentario de Instagram (`comments`): con inicio de sesión de Facebook el ID va en `comment_id` (0.69.9); `id` es el de antes. */
+function igComment(string $text, string $comment = '17890001', string $from = '6060', string $idKey = 'comment_id'): array
 {
     return ['object' => 'instagram', 'entry' => [['id' => '1784', 'time' => now()->getTimestamp(), 'changes' => [['field' => 'comments', 'value' => [
-        'id' => $comment, 'text' => $text, 'from' => ['id' => $from, 'username' => 'luisa.g'], 'media' => ['id' => '17950001', 'media_product_type' => 'FEED'],
+        $idKey => $comment, 'text' => $text, 'from' => ['id' => $from, 'username' => 'luisa.g'], 'media' => ['id' => '17950001', 'media_product_type' => 'FEED'],
     ]]]]]];
 }
 
@@ -152,6 +152,27 @@ it('responde los comentarios de Instagram por la página vinculada', function ()
         ->and($sent[0]['body']['recipient'])->toBe(['comment_id' => '17890001']);
     [$identity, $event] = ($this->in)(fn () => [ContactIdentity::query()->where('type', 'instagram_igsid')->sole(), ConversationEvent::query()->where('kind', 'comment_reply')->sole()]);
     expect($identity->value)->toBe('1784:7001')->and($event->data)->toBe(['keyword' => 'cuánto vale', 'network' => 'instagram']);
+
+    // El formato de antes (`id`) también se entiende.
+    commentPost($this, igComment('PRECIO', '17890002', '6061', 'id'))->assertOk();
+    expect(privateReplies($this))->toHaveCount(2)->and(privateReplies($this)[1]['body']['recipient'])->toBe(['comment_id' => '17890002']);
+});
+
+it('0.69.9: si Meta no devuelve a quién le escribió, no crea un contacto con el ID de quien comentó', function () {
+    Log::spy();
+    $this->replyResponse = fn () => Http::response(['message_id' => 'm_PRIV_SIN']);
+    commentPost($this, igComment('PRECIO'))->assertOk();
+
+    expect(privateReplies($this))->toHaveCount(1)
+        ->and(($this->in)(fn () => ContactIdentity::query()->whereIn('type', ['instagram_igsid', 'messenger_psid'])->count()))->toBe(0)
+        ->and(($this->in)(fn () => Conversation::query()->count()))->toBe(0);
+    Log::shouldHaveReceived('info')->withArgs(fn (string $m, array $ctx = []) => $m === 'igr.messaging.comment_reply_no_recipient' && $ctx['provider'] === 'meta_instagram')->once();
+
+    // Cuando la persona responde por privado, entra con su IGSID y queda una sola persona.
+    commentPost($this, ['object' => 'instagram', 'entry' => [['id' => '1784', 'time' => now()->getTimestampMs(), 'messaging' => [
+        ['sender' => ['id' => '7001'], 'recipient' => ['id' => '1784'], 'timestamp' => now()->getTimestampMs(), 'message' => ['mid' => 'ig_IN1', 'text' => 'Azul']],
+    ]]]])->assertOk();
+    expect(($this->in)(fn () => ContactIdentity::query()->where('type', 'instagram_igsid')->pluck('value')->all()))->toBe(['1784:7001']);
 });
 
 it('no responde sin la palabra, apagado, a la propia página ni a comentarios viejos', function () {

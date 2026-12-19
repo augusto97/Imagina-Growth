@@ -115,7 +115,7 @@ it('cada proveedor dice qué puede enviar y la API de canales lo expone', functi
         ->and($iw->marketing)->toBeFalse()->and($iw->media)->toBe(['image', 'video', 'document', 'audio'])->and($iw->optionsAs())->toBe('numbered')
         ->and($zender->media)->toBe([])->and($zender->buttons)->toBeFalse()
         ->and($registry->for('meta_messenger')->capabilities()->maxText)->toBe(2000)
-        ->and($registry->for('meta_instagram')->capabilities()->maxText)->toBe(1000);
+        ->and($registry->for('meta_instagram')->capabilities()->maxText)->toBe(999); // menos de 1.000 bytes (0.69.9)
 
     $res = $this->actingAs($this->owner)->getJson("/api/w/{$this->ws->publicId()}/channels")->assertOk();
     $byProvider = collect($res->json('data'))->keyBy('provider');

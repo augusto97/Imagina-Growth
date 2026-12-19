@@ -24,8 +24,10 @@ use Throwable;
  * la revisión (o se lee por la API si llegó por el webhook) y se cruza con su formulario. Después
  * `ImportAdLead` crea el contacto y el lead. Una fila ya procesada no se vuelve a procesar (idempotente). Un error de
  * permisos o del token deja la fila y la fuente con el mensaje en palabras (no sirve reintentar hasta reconectar); una
- * falla pasajera de Meta se reintenta. Un lead de LinkedIn que no existe (404) deja solo la fila fallida: un aviso falso
- * no apaga la captura de la cuenta (0.67.0, auditoría C1).
+ * falla pasajera o un límite de Meta (0.69.9, `MetaLeadAds::TRANSIENT_CODES`) deja la fila recibida con el motivo, no
+ * toca la página y se reintenta con espera (`backoff`); si se acaban los intentos, `failed()` la deja fallida. Un lead
+ * de LinkedIn que no existe (404) deja solo la fila fallida: un aviso falso no apaga la captura de la cuenta (0.67.0,
+ * auditoría C1).
  */
 final class ProcessAdLead implements ShouldQueue, WorkspaceAware
 {
@@ -75,18 +77,21 @@ final class ProcessAdLead implements ShouldQueue, WorkspaceAware
                     ? AdLeadData::fromMeta($meta->lead($source, $row->external_id))
                     : $this->linkedin($linkedin, $source, $row);
             } catch (ConnectionError $e) {
+                Log::warning('igr.capture.'.$row->platform.'_lead_failed', ['workspace' => $workspace->id, 'source' => $source->id, 'permanent' => $e->permanent, 'reason' => $e->reason]);
+                if (! $e->permanent && $e->reason !== 'not_found') {
+                    // Pasajera (0.69.9): la fila sigue como estaba, con el motivo, y la página no se toca; la cola reintenta.
+                    $row->forceFill(['error' => mb_substr($e->getMessage(), 0, 500)])->save();
+
+                    throw $e;
+                }
                 $row->forceFill(['status' => 'failed', 'error' => mb_substr($e->getMessage(), 0, 500)])->save();
-                Log::warning('igr.capture.'.$row->platform.'_lead_failed', ['workspace' => $workspace->id, 'source' => $source->id, 'permanent' => $e->permanent]);
                 if ($e->reason === 'not_found') {
                     return; // esa respuesta no existe o no es de la cuenta: falla la fila, la fuente sigue (0.67.0, C1)
                 }
-                if ($e->permanent) {
-                    $source->forceFill(['status' => 'error', 'last_error' => mb_substr($e->getMessage(), 0, 500)])->save();
-                    self::recordFailure($row, $e->getMessage());
+                $source->forceFill(['status' => 'error', 'last_error' => mb_substr($e->getMessage(), 0, 500)])->save();
+                self::recordFailure($row, $e->getMessage());
 
-                    return;
-                }
-                throw $e; // pasajera: la cola reintenta
+                return;
             }
         } else {
             $data = AdLeadData::fromGoogle((array) (($row->data ?? [])['payload'] ?? []));

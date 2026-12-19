@@ -597,10 +597,9 @@ final class InboxController
             $name = $channel === Channel::Instagram ? 'Instagram' : 'Messenger';
 
             return match ($reason) {
-                'outside_24h_window' => $channel === Channel::Messenger
-                    ? __('Pasaron más de 24 horas desde el último mensaje del cliente: en Messenger solo una persona del equipo puede responder, hasta 7 días después.')
-                    : __('Ventana cerrada: pasaron más de 24 horas desde el último mensaje del cliente. En Instagram solo puedes responder cuando vuelva a escribir.'),
-                'outside_human_agent_window' => __('Pasaron más de 7 días desde el último mensaje del cliente: en Messenger ya no se le puede escribir hasta que vuelva a hacerlo.'),
+                // Messenger e Instagram (0.69.9): una persona del equipo responde hasta 7 días con HUMAN_AGENT.
+                'outside_24h_window' => __('Pasaron más de 24 horas desde el último mensaje del cliente: en :channel solo una persona del equipo puede responder, hasta 7 días después.', ['channel' => $name]),
+                'outside_human_agent_window' => __('Pasaron más de 7 días desde el último mensaje del cliente: en :channel ya no se le puede escribir hasta que vuelva a hacerlo.', ['channel' => $name]),
                 'channel_unavailable' => __('La cuenta de :channel no está activa.', ['channel' => $name]),
                 'no_address' => __('Este contacto no le ha escrito a esta cuenta de :channel.', ['channel' => $name]),
                 'unsubscribed', 'suppressed', 'excluded_registry' => __('Este contacto pidió no recibir más mensajes.'),

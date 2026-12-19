@@ -31,19 +31,34 @@ use RuntimeException;
  *
  * - Entrantes: mensajes de texto, adjuntos (con la URL, que caduca), botones
  *   (postback) y respuestas rápidas. Los ecos (`is_echo`: lo que mandó la propia
- *   página) se ignoran.
+ *   página) se ignoran. Desde la 0.69.9: un mensaje con varios adjuntos entra como un mensaje por adjunto (el primero
+ *   con el `mid` y el texto; los demás con `{mid}#2`, `#3`…); el aviso de traspaso de Meta sin mensaje (`admin_text`
+ *   sin `mid`) no es un mensaje del cliente y se ignora; un `referral` sin mensaje (la persona volvió a un chat que ya
+ *   existía desde un anuncio o un enlace m.me o ig.me) entra como `type = referral` y `InboundHandler` lo guarda para su
+ *   próximo mensaje; y lo que llega por `entry[].standby` (otra app, la bandeja de Meta o su agente de IA, controla la
+ *   conversación) entra con `standby` para que el equipo lo vea sin que nadie responda solo.
  * - Recibos: `delivery` con los `mids` y `read` (Messenger manda una marca de
  *   tiempo: se marcan leídos los salientes enviados hasta ese momento).
  * - Salientes: texto y, desde la 0.32.0 (C9), un archivo por URL (`attachment {type, payload {url, is_reusable}}`): la
  *   Send API no lleva texto y archivo en el mismo mensaje, así que el archivo sale primero y el pie después, como otro
  *   mensaje (el ID que queda es el del archivo). Qué tipos manda cada canal: `mediaTypes()`. Dentro de la ventana de 24 h
- *   van como `RESPONSE`; en Messenger, fuera de ella, solo una persona puede responder con la etiqueta `HUMAN_AGENT`
- *   (hasta 7 días). Nunca marketing.
+ *   van como `RESPONSE`; fuera de ella, solo una persona puede responder con la etiqueta `HUMAN_AGENT` (hasta 7 días; en
+ *   Instagram también desde la 0.69.9). Nunca marketing.
+ * - Errores (0.69.9): se reintentan los límites de velocidad, incluidos los de uso del negocio (80001 de la página,
+ *   80002 de Instagram, 80006 de Messenger), el 341 y todo lo que Meta marca `is_transient`. El 10 con subcódigo 2018300
+ *   (otra app controla la conversación) no se reintenta y dice qué hacer.
  */
 abstract class MetaSocialDriver implements ChannelDriver
 {
-    /** Errores de la Send API que se reintentan: límites de velocidad y fallas temporales [verificar]. */
-    private const RETRYABLE = ['1', '2', '4', '17', '32', '613', '1200'];
+    /**
+     * Errores de la Send API que se reintentan: fallas temporales (1, 2, 1200), límites de velocidad (4, 17, 32, 613), el
+     * límite de la app (341) y los de uso del negocio (80001 de la página, 80002 de Instagram, 80006 de Messenger).
+     * https://developers.facebook.com/docs/graph-api/overview/rate-limiting y …/guides/error-handling
+     */
+    public const RETRYABLE = ['1', '2', '4', '17', '32', '341', '613', '1200', '80001', '80002', '80006'];
+
+    /** Subcódigo del error 10: otra app (la bandeja de Meta, su agente de IA u otra integración) controla la conversación. */
+    public const THREAD_CONTROLLED_SUBCODE = '2018300';
 
     /** Proveedor en channel_accounts (`meta_messenger` | `meta_instagram`). */
     abstract public function provider(): string;
@@ -56,6 +71,24 @@ abstract class MetaSocialDriver implements ChannelDriver
 
     /** Largo máximo del texto de un mensaje en el canal [verificar]. */
     abstract protected function maxTextLength(): int;
+
+    /** Si el texto no cabe en un mensaje del canal (Messenger cuenta caracteres; Instagram, bytes). */
+    protected function textTooLong(string $text): bool
+    {
+        return mb_strlen($text) > $this->maxTextLength();
+    }
+
+    /** El texto recortado para que quepa (la respuesta privada a un comentario). */
+    protected function fitText(string $text): string
+    {
+        return mb_substr($text, 0, $this->maxTextLength());
+    }
+
+    /** El motivo en palabras cuando el texto no cabe. */
+    protected function tooLongMessage(): string
+    {
+        return (string) __('El mensaje supera los :max caracteres que permite el canal.', ['max' => $this->maxTextLength()]);
+    }
 
     /** Si el canal acepta la etiqueta `HUMAN_AGENT` fuera de la ventana. */
     abstract public function supportsHumanAgentTag(): bool;
@@ -93,8 +126,8 @@ abstract class MetaSocialDriver implements ChannelDriver
         if ($text === '' && $media === null) {
             return SendResult::failed(__('El mensaje está vacío.'), 'empty');
         }
-        if (mb_strlen($text) > $this->maxTextLength()) {
-            return SendResult::failed(__('El mensaje supera los :max caracteres que permite el canal.', ['max' => $this->maxTextLength()]), 'too_long');
+        if ($this->textTooLong($text)) {
+            return SendResult::failed($this->tooLongMessage(), 'too_long');
         }
         if ($media !== null && (! in_array($media['type'], $this->mediaTypes(), true) || ! str_starts_with(strtolower($media['url']), 'https://'))) {
             return SendResult::failed(__('Este canal no permite enviar ese tipo de archivo.'), 'media_not_supported');
@@ -156,7 +189,8 @@ abstract class MetaSocialDriver implements ChannelDriver
     /**
      * La respuesta privada a un comentario (0.32.0, C12): `recipient {comment_id}` por la Send API de la página, sin
      * ventana abierta. Meta deja una por comentario y hasta 7 días después, y devuelve en `recipient_id` el PSID o IGSID de
-     * quien comentó **[verificar]** con la app real; sin él, quien llama usa el ID del comentario.
+     * quien comentó. Sin él no hay a quién ligar el chat (0.69.9): el ID de quien comentó no es el de los mensajes y
+     * partiría a la persona en dos contactos.
      *
      * @return array{result: SendResult, recipient: string|null}
      */
@@ -167,7 +201,7 @@ abstract class MetaSocialDriver implements ChannelDriver
         if ($pageId === null || $token === null) {
             return ['result' => SendResult::failed(__('Falta la página o el token en la cuenta.'), 'not_configured'), 'recipient' => null];
         }
-        $text = mb_substr(trim($text), 0, $this->maxTextLength());
+        $text = $this->fitText(trim($text));
         try {
             $response = Http::withToken($token)->timeout(20)->acceptJson()->post($this->url($pageId.'/messages'), [
                 'recipient' => ['comment_id' => $commentId], 'message' => ['text' => $text],
@@ -192,10 +226,14 @@ abstract class MetaSocialDriver implements ChannelDriver
             return $batch;
         }
         foreach ((array) $request->input('entry', []) as $entry) {
-            $owner = isset($entry['id']) ? (string) $entry['id'] : null;
-            foreach ((array) ($entry['messaging'] ?? []) as $event) {
-                if (is_array($event) && $owner !== null) {
-                    $this->parseEvent($batch, $owner, $event);
+            $owner = is_array($entry) && isset($entry['id']) ? (string) $entry['id'] : null;
+            // `standby` (0.69.9): otra app controla la conversación (la bandeja de Meta, su agente de IA u otra
+            // integración). Meta pide no responder esos mensajes hasta que pase el control (`messaging_handovers`).
+            foreach (['messaging' => false, 'standby' => true] as $field => $standby) {
+                foreach ((array) (is_array($entry) ? ($entry[$field] ?? []) : []) as $event) {
+                    if (is_array($event) && $owner !== null) {
+                        $this->parseEvent($batch, $owner, $event, $standby);
+                    }
                 }
             }
         }
@@ -204,7 +242,7 @@ abstract class MetaSocialDriver implements ChannelDriver
     }
 
     /** @param array<string, mixed> $event */
-    private function parseEvent(WebhookBatch $batch, string $owner, array $event): void
+    private function parseEvent(WebhookBatch $batch, string $owner, array $event, bool $standby = false): void
     {
         $sender = (string) ($event['sender']['id'] ?? '');
         $at = CarbonImmutable::createFromTimestampMs((int) ($event['timestamp'] ?? (int) (microtime(true) * 1000)));
@@ -250,31 +288,58 @@ abstract class MetaSocialDriver implements ChannelDriver
                 referralSourceType: self::referralType($referral),
                 referralSourceId: self::referralId($referral),
                 recipientId: $owner,
+                standby: $standby,
             )];
 
             return;
         }
         $message = is_array($event['message'] ?? null) ? $event['message'] : null;
-        if ($message === null || ($message['is_echo'] ?? false) === true || ($message['is_deleted'] ?? false) === true) {
-            return; // ecos de la propia página, borrados, reacciones y otros eventos que no son mensajes
+        if ($message === null) {
+            // La persona volvió a un chat que ya existía desde un anuncio o un enlace m.me / ig.me (`messaging_referrals`):
+            // no escribió nada todavía. `InboundHandler` guarda el anuncio para su próximo mensaje (0.69.9).
+            if ($referral !== [] && self::referralType($referral) !== null) {
+                $batch->inbound[] = ['account' => $owner, 'message' => new InboundMessage(
+                    $sender, 'ref:'.$sender.':'.($event['timestamp'] ?? ''), 'referral', $at,
+                    referralSourceType: self::referralType($referral), referralSourceId: self::referralId($referral),
+                    recipientId: $owner, standby: $standby,
+                )];
+            }
+
+            return; // traspasos (`pass_thread_control`), lecturas de otra app y otros eventos que no son mensajes
         }
-        $attachment = is_array($message['attachments'][0] ?? null) ? $message['attachments'][0] : null;
-        $type = $this->typeOf($message, $attachment);
-        $url = $attachment !== null && is_string($attachment['payload']['url'] ?? null) ? $attachment['payload']['url'] : null;
+        if (($message['is_echo'] ?? false) === true || ($message['is_deleted'] ?? false) === true) {
+            return; // ecos de la propia página y borrados
+        }
+        $mid = is_scalar($message['mid'] ?? null) ? trim((string) $message['mid']) : '';
+        if ($mid === '') {
+            // El aviso de traspaso de Meta (`admin_text`, con `handoff_reason`) puede llegar sin mensaje: no lo escribió el
+            // cliente, no abre la ventana ni despierta a la IA (0.69.9).
+            Log::info('igr.messaging.meta_social_notice_skipped', ['provider' => $this->provider(), 'admin_text' => isset($message['admin_text']),
+                'handoff_reason' => is_string($message['handoff_reason'] ?? null) ? mb_substr($message['handoff_reason'], 0, 40) : null]);
+
+            return;
+        }
         $story = is_array($message['reply_to']['story'] ?? null) ? $message['reply_to']['story'] : null;
-        $batch->inbound[] = ['account' => $owner, 'message' => new InboundMessage(
-            $sender,
-            (string) ($message['mid'] ?? ''),
-            $type,
-            $at,
-            isset($message['text']) ? (string) $message['text'] : null,
-            isset($message['quick_reply']['payload']) ? mb_substr((string) $message['quick_reply']['payload'], 0, 500) : null,
-            isset($message['reply_to']['mid']) ? (string) $message['reply_to']['mid'] : null,
-            referralSourceType: $story !== null ? 'story' : self::referralType($referral),
-            referralSourceId: $story !== null && isset($story['id']) ? (string) $story['id'] : self::referralId($referral),
-            recipientId: $owner,
-            mediaUrl: $url,
-        )];
+        // Todos los adjuntos (0.69.9): uno por mensaje, como llegan por WhatsApp. El primero lleva el texto y el resto.
+        $attachments = array_values(array_filter((array) ($message['attachments'] ?? []), 'is_array'));
+        foreach ($attachments === [] ? [null] : $attachments as $i => $attachment) {
+            $url = $attachment !== null && is_string($attachment['payload']['url'] ?? null) ? $attachment['payload']['url'] : null;
+            $first = $i === 0;
+            $batch->inbound[] = ['account' => $owner, 'message' => new InboundMessage(
+                $sender,
+                $first ? $mid : $mid.'#'.($i + 1),
+                $this->typeOf($first ? $message : [], $attachment),
+                $at,
+                $first && isset($message['text']) ? (string) $message['text'] : null,
+                $first && isset($message['quick_reply']['payload']) ? mb_substr((string) $message['quick_reply']['payload'], 0, 500) : null,
+                $first && isset($message['reply_to']['mid']) ? (string) $message['reply_to']['mid'] : null,
+                referralSourceType: ! $first ? null : ($story !== null ? 'story' : self::referralType($referral)),
+                referralSourceId: ! $first ? null : ($story !== null && isset($story['id']) ? (string) $story['id'] : self::referralId($referral)),
+                recipientId: $owner,
+                mediaUrl: $url,
+                standby: $standby,
+            )];
+        }
     }
 
     /**
@@ -376,6 +441,19 @@ abstract class MetaSocialDriver implements ChannelDriver
         return $result['error'] ?? __('Meta no suscribió la página a: :fields.', ['fields' => implode(', ', $missing)]);
     }
 
+    /**
+     * Los campos de la página sin los que el canal no recibe sus mensajes (al conectar, `ConnectSocialAccount`). Messenger
+     * los de `MetaPageSubscription::MESSAGING_FIELDS`; Instagram ninguno: sus campos se eligen en la app de Meta (objeto
+     * `instagram`) y basta con que la app quede suscrita a la página (0.69.9: sin `pages_messaging` ya no queda el aviso
+     * de que faltan los de Messenger).
+     *
+     * @return list<string>
+     */
+    public function pageFieldsNeeded(): array
+    {
+        return MetaPageSubscription::MESSAGING_FIELDS;
+    }
+
     public function syncTemplates(ChannelAccount $account): int
     {
         return 0; // sin plantillas: fuera de la ventana no hay mensaje que se pueda aprobar
@@ -472,7 +550,13 @@ abstract class MetaSocialDriver implements ChannelDriver
     {
         $code = $response->json('error.code');
         $code = is_scalar($code) ? (string) $code : (string) $response->status();
-        $retryable = $response->serverError() || $response->status() === 429 || in_array($code, self::RETRYABLE, true);
+        $subcode = $response->json('error.error_subcode');
+        if ($code === '10' && is_scalar($subcode) && (string) $subcode === self::THREAD_CONTROLLED_SUBCODE) {
+            // Otra app controla la conversación (0.69.9): reintentar no sirve hasta que Meta pase el control.
+            return SendResult::failed((string) __('Otra app controla esta conversación en Meta (la bandeja de Meta Business Suite, el agente de IA de Meta u otra integración), así que no salió. Respóndele desde allí o pásale el chat a Imagina Growth. Para que Imagina Growth pueda tomarlo, activa «Tomar el control de las conversaciones» en Meta Business Suite → Configuración → Enrutamiento de conversaciones (o en la página: Mensajería avanzada → Apps conectadas).'), self::THREAD_CONTROLLED_SUBCODE);
+        }
+        $retryable = $response->serverError() || $response->status() === 429 || in_array($code, self::RETRYABLE, true)
+            || $response->json('error.is_transient') === true;
 
         return SendResult::failed($this->errorMessage($response), $code, $retryable);
     }

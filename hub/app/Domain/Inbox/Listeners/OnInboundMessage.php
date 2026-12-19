@@ -83,6 +83,9 @@ final class OnInboundMessage
             // nuevos de lo normal, sin avisos push al equipo. El chat entra igual y lo atiende una persona.
             $noAi = ($payload['no_ai'] ?? false) === true;
             $quiet = ($payload['quiet'] ?? false) === true;
+            // Messenger e Instagram en `standby` (0.69.9): otra app controla el chat en Meta y no deja enviar. El equipo lo
+            // ve y recibe el aviso, pero no sale la bienvenida ni la ausencia, y no corre el reloj de respuesta.
+            $standby = ($payload['standby'] ?? false) === true;
             // El ciclo sigue abierto si empezó y no se cerró. El estado no sirve para saberlo: quien guarda el mensaje
             // (InboundHandler) ya dejó la conversación en `open`; el cierre deja `resolved_at`.
             $wasOpen = $conversation->getAttribute('opened_at') !== null && $conversation->resolved_at === null;
@@ -142,7 +145,7 @@ final class OnInboundMessage
             if ($relation['alerts'] && ! $quiet) {
                 $this->alerts->inbound($workspace, $conversation, $assignee);
                 // Tiempo de respuesta (0.47.0, `ServiceLevel`): desde el primer mensaje sin respuesta.
-                if (! $wasAwaiting) {
+                if (! $wasAwaiting && ! $standby) {
                     WatchResponseTime::schedule($workspace, $conversation, $settings);
                 }
             }
@@ -155,7 +158,7 @@ final class OnInboundMessage
                 }
             }
             // Bienvenida y ausencia sin IA (0.32.0, C10): si la IA no va a responder, el cliente sabe cuándo le responden.
-            if ($relation['alerts'] && ! $wasAwaiting && ! in_array($intent, ['optout', 'personal'], true)) {
+            if ($relation['alerts'] && ! $wasAwaiting && ! $standby && ! in_array($intent, ['optout', 'personal'], true)) {
                 $kind = AutoReply::due($workspace, $conversation, $settings, $delay);
                 if ($kind !== null) {
                     SendAutoReply::dispatch($workspace->id, $conversation->id, $message->id, $kind);

@@ -58,7 +58,7 @@ final class PolicyDecision
     /** Messenger e Instagram (Fase 5): Meta no permite marketing por mensaje directo. */
     public const CHANNEL_NO_MARKETING = 'channel_no_marketing';
 
-    /** Messenger: pasaron más de 7 días desde el último mensaje del cliente (ni `HUMAN_AGENT` alcanza). */
+    /** Messenger e Instagram: pasaron más de 7 días desde el último mensaje del cliente (ni `HUMAN_AGENT` alcanza). */
     public const OUTSIDE_HUMAN_AGENT_WINDOW = 'outside_human_agent_window';
 
     /** Chat de la web (0.21.0): solo responde la bandeja o el agente a quien escribió en la página; nada más sale por ahí. */

@@ -41,6 +41,10 @@ beforeEach(function () {
     $this->api = "/api/w/{$this->ws->publicId()}";
     $this->graph = [];
     $this->graphError = null;
+    // El formato nuevo, que es el que responde Meta cuando las preguntas se guardaron así (0.69.9).
+    $this->iceBreakers = ['data' => [['call_to_actions' => [
+        ['question' => '¿Hacen envíos?', 'payload' => 'igr_ib_1'], ['question' => '¿Qué horario tienen?', 'payload' => 'igr_ib_2'],
+    ], 'locale' => 'default']]];
     Http::fake(['graph.test/*' => function (HttpRequest $r) {
         $path = (string) parse_url($r->url(), PHP_URL_PATH);
         parse_str((string) parse_url($r->url(), PHP_URL_QUERY), $query);
@@ -54,9 +58,7 @@ beforeEach(function () {
             str_ends_with($path, '/messages') => Http::response(['recipient_id' => '7001', 'message_id' => 'm_PRIV'.count($this->graph)]),
             str_ends_with($path, '/subscribed_apps') && $r->method() === 'GET' => Http::response(['data' => []]),
             str_ends_with($path, '/subscribed_apps') => Http::response(['success' => true]),
-            str_ends_with($path, '/messenger_profile') && $r->method() === 'GET' => Http::response(['data' => [['ice_breakers' => [['call_to_actions' => [
-                ['question' => '¿Hacen envíos?', 'payload' => 'igr_ib_1'], ['question' => '¿Qué horario tienen?', 'payload' => 'igr_ib_2'],
-            ], 'locale' => 'default']]]]]),
+            str_ends_with($path, '/messenger_profile') && $r->method() === 'GET' => Http::response($this->iceBreakers),
             str_ends_with($path, '/messenger_profile') => Http::response(['result' => 'success']),
             str_ends_with($path, '/comments') || str_ends_with($path, '/replies') => Http::response(['id' => 'R'.count($this->graph)]),
             str_ends_with($path, '/5551_900') => Http::response(['permalink_url' => 'https://facebook.com/p/900', 'message' => 'Nuevo color terracota', 'full_picture' => 'https://cdn.test/900.jpg']),
@@ -330,6 +332,32 @@ it('lee y guarda las preguntas sugeridas de Messenger e Instagram en Meta', func
     $agent = $this->addMember($this->ws, WorkspaceRole::Agent, true);
     $this->actingAs($agent)->getJson("{$this->api}/channels/{$this->messenger->publicId()}/ice-breakers")->assertForbidden();
     $this->actingAs($this->owner)->getJson("{$this->api}/channels/{$this->wa->publicId()}/ice-breakers")->assertNotFound();
+});
+
+it('0.69.9: lee las preguntas sugeridas en los dos formatos de Meta y una lista vacía no borra lo que no entendió', function () {
+    $read = fn () => $this->actingAs($this->owner)->getJson("{$this->api}/channels/{$this->messenger->publicId()}/ice-breakers");
+
+    // Formato nuevo con varios idiomas: el `default`.
+    $this->iceBreakers = ['data' => [
+        ['call_to_actions' => [['question' => 'Do you ship?', 'payload' => 'x']], 'locale' => 'en_US'],
+        ['call_to_actions' => [['question' => '¿Hacen envíos?', 'payload' => 'igr_ib_1']], 'locale' => 'default'],
+    ]];
+    $read()->assertOk()->assertJsonPath('data.questions', ['¿Hacen envíos?']);
+    // Formato de antes: preguntas sueltas en `ice_breakers`.
+    $this->iceBreakers = ['data' => [['ice_breakers' => [['question' => '¿Tienen tienda física?', 'payload' => 'a'], ['question' => '¿Precio del galón?', 'payload' => 'b']]]]];
+    $read()->assertOk()->assertJsonPath('data.questions', ['¿Tienen tienda física?', '¿Precio del galón?']);
+
+    // Sin preguntas en Meta, guardar la lista vacía no llama a DELETE.
+    $this->iceBreakers = ['data' => []];
+    $read()->assertOk()->assertJsonPath('data.questions', []);
+    $this->actingAs($this->owner)->putJson("{$this->api}/channels/{$this->messenger->publicId()}/ice-breakers", ['questions' => []])->assertOk();
+    expect(cmtCalls($this, 'DELETE', '/5551/messenger_profile'))->toBe([]);
+
+    // Un formato que no se entiende: se dice, y la lista vacía tampoco borra lo que hay en Meta.
+    $this->iceBreakers = ['data' => [['algo_nuevo' => [['pregunta' => '¿Hacen envíos?']]]]];
+    $read()->assertUnprocessable()->assertJsonPath('message', fn (string $m) => str_contains($m, 'formato que no conocemos'));
+    $this->actingAs($this->owner)->putJson("{$this->api}/channels/{$this->messenger->publicId()}/ice-breakers", ['questions' => []])->assertUnprocessable();
+    expect(cmtCalls($this, 'DELETE', '/5551/messenger_profile'))->toBe([]);
 });
 
 it('emite social.inbound sin el texto para las automatizaciones: preguntas sugeridas y menciones', function () {

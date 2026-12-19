@@ -38,7 +38,7 @@ export interface WebVisitor {
     source: string | null;
     whatsapp_conversation_id?: string | null;
 }
-/** open: < 24 h; human_agent: Messenger, solo una persona hasta 7 días; closed: nada (o plantilla en WhatsApp). */
+/** open: < 24 h; human_agent: Messenger e Instagram, solo una persona hasta 7 días; closed: nada (o plantilla en WhatsApp). */
 export type WindowState = 'open' | 'human_agent' | 'closed';
 
 export interface ConversationSummary {

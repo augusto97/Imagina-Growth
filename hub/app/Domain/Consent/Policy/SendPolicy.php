@@ -38,7 +38,7 @@ use Illuminate\Support\Facades\Redis;
  * 3. Marketing: consentimiento `granted` del canal.
  * 4. WhatsApp de servicio: solo dentro de la ventana de 24 h de la conversación (la API oficial; el no oficial no la tiene).
  *    Messenger e Instagram (Fase 5): nunca marketing; todo mensaje dentro de la
- *    ventana de 24 h, y en Messenger una persona hasta 7 días con HUMAN_AGENT.
+ *    ventana de 24 h, y una persona hasta 7 días con HUMAN_AGENT (Instagram desde la 0.69.9).
  * 5. Marketing: ventana legal del país del contacto (LegalWindow) → se aplaza.
  * 5b. Marketing por WhatsApp: si Meta no le entregó uno hace poco por su tope por persona (131049,
  *    `MetaMarketingLimit`), se aplaza hasta que pase la espera.
@@ -296,15 +296,15 @@ final class SendPolicy
             }
         }
 
-        // 4b. Messenger e Instagram: todo mensaje va dentro de la ventana; en Messenger,
-        // una persona de la bandeja puede responder hasta 7 días con HUMAN_AGENT.
+        // 4b. Messenger e Instagram: todo mensaje va dentro de la ventana; una persona de la bandeja puede responder hasta
+        // 7 días con HUMAN_AGENT (Instagram desde la 0.69.9).
         if ($request->channel->isSocial()) {
             $state = ConversationWindow::forContact($request->workspace->id, $contact->id, $account, $request->at());
             if ($state === ConversationWindow::HUMAN_AGENT && ! ($request->humanAgent && $request->kind->value === 'service')) {
                 return PolicyDecision::deny(PolicyDecision::OUTSIDE_24H_WINDOW);
             }
             if ($state === ConversationWindow::CLOSED) {
-                return PolicyDecision::deny($request->channel === Channel::Messenger && $request->humanAgent
+                return PolicyDecision::deny(ConversationWindow::allowsHumanAgent($request->channel) && $request->humanAgent
                     ? PolicyDecision::OUTSIDE_HUMAN_AGENT_WINDOW : PolicyDecision::OUTSIDE_24H_WINDOW);
             }
         }

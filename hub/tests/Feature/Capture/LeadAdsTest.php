@@ -6,6 +6,7 @@ use App\Domain\Capture\LeadAds\ProcessAdLead;
 use App\Domain\Capture\Models\LeadAdLead;
 use App\Domain\Capture\Models\LeadAdSource;
 use App\Domain\Connections\Models\OAuthConnection;
+use App\Domain\Connections\Support\ConnectionError;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Messaging\Channels\Drivers\MetaMessengerDriver;
 use App\Domain\Messaging\Models\ChannelAccount;
@@ -139,7 +140,7 @@ it('suscribe la página a leadgen sin quitarle los campos de Messenger y mapea l
     $source = captureMetaPage($this);
     // La lista completa de la página (0.69.4), unida a lo que ya tenía: Meta reemplaza la lista en cada POST.
     Http::assertSent(fn (Request $r) => $r->method() === 'POST' && str_ends_with($r->url(), '5555555/subscribed_apps')
-        && $r['subscribed_fields'] === 'messages,messaging_postbacks,message_deliveries,message_reads,messaging_referrals,message_reactions,feed,leadgen'
+        && $r['subscribed_fields'] === 'messages,messaging_postbacks,message_deliveries,message_reads,messaging_referrals,message_reactions,standby,messaging_handovers,feed,leadgen'
         && $r->hasHeader('Authorization', 'Bearer EAApagina-secreta'));
     $model = LeadAdSource::withoutWorkspaceScope()->sole();
     expect($model->status)->toBe('active')->and($model->secret)->toBe('EAApagina-secreta')
@@ -594,6 +595,27 @@ it('0.69.4: si se acaban los reintentos el lead queda fallido con el motivo y en
         ->and(DB::table('audit_logs')->where('workspace_id', $this->ws->id)->where('action', 'lead_ads.lead_failed')->count())->toBe(1);
     $list = $this->actingAs($this->owner)->getJson("{$this->api}/capture/lead-ads/leads?status=failed")->assertOk();
     expect($list->json('data.0.error'))->toContain('varios intentos');
+});
+
+it('0.69.9: un límite de Meta (80005, is_transient) no deja la página en error: el lead sigue recibido con el motivo y se vuelve a pedir', function () {
+    captureMetaConnection($this);
+    captureMetaPage($this);
+    $source = LeadAdSource::withoutWorkspaceScope()->sole();
+    $row = captureIn($this->ws, fn () => LeadAdLead::query()->create(['workspace_id' => $this->ws->id, 'source_id' => $source->id, 'platform' => 'meta',
+        'external_id' => '990095', 'status' => 'received', 'received_at' => now()]));
+    // Meta responde el límite con 400: antes contaba como un problema de permisos («vuelve a conectar»).
+    Http::fake(['graph.test/v27.0/990095?*' => Http::response(['error' => ['code' => 80005, 'is_transient' => true, 'type' => 'OAuthException',
+        'message' => '(#80005) There have been too many leadgen api calls to this Page.']], 400)]);
+    $process = fn () => captureIn($this->ws, fn () => app()->call([new ProcessAdLead($this->ws->id, $row->id), 'handle']));
+
+    expect($process)->toThrow(ConnectionError::class); // la cola lo reintenta con espera
+    expect($row->refresh()->status)->toBe('received')->and($row->error)->toContain('Meta limitó por un rato')->toContain('80005')
+        ->and($source->refresh()->status)->toBe('active')
+        ->and(DB::table('audit_logs')->where('workspace_id', $this->ws->id)->where('action', 'lead_ads.lead_failed')->count())->toBe(0);
+
+    $this->refake(['graph.test/v27.0/990095?*' => Http::response(['id' => '990095', 'form_id' => '880001', 'field_data' => [['name' => 'email', 'values' => ['ana@example.com']]]])]);
+    $process();
+    expect($row->refresh()->status)->toBe('processed')->and(captureIn($this->ws, fn () => Lead::query()->count()))->toBe(1);
 });
 
 it('0.69.4: los valores de ejemplo de la herramienta de pruebas de Meta no quedan como nombre ni teléfono', function () {

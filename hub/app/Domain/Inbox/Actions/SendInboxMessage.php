@@ -44,8 +44,8 @@ use RuntimeException;
  * duplica):
  *
  * - `text`: mensaje libre (de servicio), solo con la ventana de 24 h abierta. En
- *   Messenger, una persona del equipo puede responder hasta 7 días después con la
- *   etiqueta `HUMAN_AGENT`; en Instagram no hay nada fuera de la ventana (Fase 5).
+ *   Messenger e Instagram (0.69.9), una persona del equipo puede responder hasta 7 días después con la
+ *   etiqueta `HUMAN_AGENT` (Fase 5).
  * - `template`: solo WhatsApp. Plantilla aprobada (utilidad o marketing según su
  *   categoría); funciona también fuera de la ventana. Las variables que escribe el
  *   agente llegan a la plantilla como `bandeja.<clave>`.
@@ -158,7 +158,7 @@ final class SendInboxMessage
             context: $context,
             idempotencyKey: $key,
             channelAccountId: $conversation->channel_account_id,
-            // Una persona del equipo (no la IA ni el sistema): habilita HUMAN_AGENT en Messenger hasta 7 días.
+            // Una persona del equipo (no la IA ni el sistema): habilita HUMAN_AGENT en Messenger e Instagram hasta 7 días.
             humanAgent: ! in_array($actor, ['ai', 'system'], true),
         ));
 
