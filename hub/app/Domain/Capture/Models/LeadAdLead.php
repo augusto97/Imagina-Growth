@@ -46,6 +46,18 @@ class LeadAdLead extends Model
 
     protected $attributes = ['status' => 'received', 'attempts' => 0, 'is_test' => false];
 
+    /**
+     * El ID del lead de Meta Lead Ads de este lead del CRM, si llegó de un formulario de Meta (sin los de prueba). Solo
+     * dígitos y hasta 18, para que quepa como entero en `user_data.lead_id` (0.69.9).
+     */
+    public static function metaLeadId(string $workspaceId, string $leadId): ?string
+    {
+        $external = self::query()->where('workspace_id', $workspaceId)->where('lead_id', $leadId)->where('platform', 'meta')
+            ->where('is_test', false)->orderByDesc('received_at')->value('external_id');
+
+        return is_string($external) && preg_match('/^\d{6,18}$/', $external) === 1 ? $external : null;
+    }
+
     protected function casts(): array
     {
         return [

@@ -40,8 +40,12 @@ final class SetupGuideValues
      */
     public const META_INSTAGRAM_FIELDS = ['messages', 'messaging_postbacks', 'messaging_seen', 'messaging_referral', 'message_reactions', 'comments', 'standby', 'messaging_handover'];
 
-    /** Permisos de la configuración «WhatsApp con un clic» (Embedded Signup). */
-    public const META_WHATSAPP_PERMISSIONS = ['whatsapp_business_management', 'whatsapp_business_messaging'];
+    /**
+     * Permisos de la configuración «WhatsApp con un clic» (Embedded Signup). `whatsapp_business_manage_events` es para
+     * avisar a Meta las ventas y los leads de los chats de anuncios de clic a WhatsApp (`MetaMessagingTarget`, 0.69.9);
+     * al conectar no se exige.
+     */
+    public const META_WHATSAPP_PERMISSIONS = ['whatsapp_business_management', 'whatsapp_business_messaging', 'whatsapp_business_manage_events'];
 
     /**
      * Permisos de la configuración «Anuncios y mensajes» (los que revisan `ConnectionPresenter` y `MetaLeadAds`).

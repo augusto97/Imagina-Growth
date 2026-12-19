@@ -3,7 +3,10 @@
 require_once __DIR__.'/LeadsHelpers.php';
 
 use App\Domain\Capture\Models\LeadAdLead;
+use App\Domain\Connections\Models\OAuthConnection;
 use App\Domain\Intelligence\Ai\Testing\FakeAiGateway;
+use App\Domain\Measurement\Conversions\ErrorTranslator;
+use App\Domain\Measurement\Conversions\Platforms\MetaMessagingTarget;
 use App\Domain\Measurement\Enums\DestinationMode;
 use App\Domain\Measurement\Enums\Platform;
 use App\Domain\Measurement\Models\AdChatArrival;
@@ -17,6 +20,9 @@ use App\Domain\Services\Leads\Models\LeadPipeline;
 use App\Domain\Services\Leads\Support\Pipelines;
 use App\Domain\Services\Leads\Support\StageRules;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Factory;
+use Illuminate\Http\Client\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -50,6 +56,35 @@ function stageQualifiedSent(): Collection
 {
     return collect(Http::recorded())->map(fn ($pair) => $pair[0])->filter(fn ($r) => str_contains($r->url(), 'graph.facebook.com'))
         ->flatMap(fn ($r) => (array) ($r['data'] ?? []))->filter(fn ($e) => ($e['event_name'] ?? null) === 'QualifiedLead')->values();
+}
+
+/** Http::fake suma los stubs y gana el primero: para cambiar la respuesta de Meta se empieza con una fábrica nueva. */
+function stageRefake(array $stubs): void
+{
+    Http::swap(new Factory(app('events')));
+    Http::fake($stubs);
+}
+
+/** Un chat que llegó por un anuncio de clic a WhatsApp a un número del proveedor dado, y su lead. */
+function stageCtwaLead($test, string $provider = 'meta_cloud', array $account = []): array
+{
+    $contact = leadsContact($test, ['phone' => '+573001234567']);
+    $channel = leadsRun($test, function () use ($test, $contact, $provider, $account) {
+        $config = $provider === 'meta_cloud' ? ['waba_id' => '987654321', 'phone_number_id' => '1111', 'access_token' => 'EAAB-x'] : ['api_key' => 'iw-clave'];
+        $channel = ChannelAccount::query()->create($account + ['workspace_id' => $test->ws->id, 'channel' => 'whatsapp', 'provider' => $provider, 'display_name' => 'WA',
+            'status' => 'active', 'external_id' => '1111', 'config' => $config]);
+        $message = Message::query()->create(['workspace_id' => $test->ws->id, 'contact_id' => $contact->id, 'channel_account_id' => $channel->id,
+            'channel' => 'whatsapp', 'provider' => $provider, 'direction' => 'in', 'kind' => 'service', 'source_type' => 'inbox', 'status' => 'received',
+            'payload' => ['type' => 'text', 'text' => 'Hola, vi el anuncio', 'ctwa_clid' => 'ARAkLk-clid']]);
+        AdChatArrival::query()->create(['workspace_id' => $test->ws->id, 'contact_id' => $contact->id, 'message_id' => $message->id, 'channel' => 'whatsapp',
+            'platform' => 'meta', 'source_type' => 'ad', 'ad_id' => '120200000000', 'has_click_id' => true, 'arrived_at' => now()->subDay()]);
+
+        return $channel;
+    });
+    $lead = leadsRun($test, fn () => Lead::query()->create(['workspace_id' => $test->ws->id, 'contact_id' => $contact->id, 'stage' => 'new', 'origin' => 'whatsapp',
+        'score' => 30, 'temperature' => 'warm', 'score_reasons' => [], 'source' => ['channel' => 'paid_meta'], 'last_activity_at' => now()]));
+
+    return [$lead, $channel];
 }
 
 function stageMove($test, Lead $lead, string $to): Lead
@@ -185,20 +220,14 @@ it('pasar directo a una etapa después de la calificada también cuenta', functi
     expect(stageQualifiedSent())->toHaveCount(1);
 });
 
-it('un lead que llegó por un anuncio de clic a WhatsApp va por la API de mensajería con el ctwa_clid y la cuenta de WhatsApp', function () {
+it('un lead que llegó por un anuncio de clic a WhatsApp va al conjunto de datos de la cuenta de WhatsApp Business con el token del número (0.69.9)', function () {
     stageMeta($this);
-    $contact = leadsContact($this, ['phone' => '+573001234567']);
-    leadsRun($this, function () use ($contact) {
-        $account = ChannelAccount::query()->create(['workspace_id' => $this->ws->id, 'channel' => 'whatsapp', 'provider' => 'meta_cloud', 'display_name' => 'WA',
-            'status' => 'active', 'external_id' => '1111', 'config' => ['waba_id' => '987654321', 'phone_number_id' => '1111', 'access_token' => 'EAAB-x']]);
-        $message = Message::query()->create(['workspace_id' => $this->ws->id, 'contact_id' => $contact->id, 'channel_account_id' => $account->id,
-            'channel' => 'whatsapp', 'provider' => 'meta_cloud', 'direction' => 'in', 'kind' => 'service', 'source_type' => 'inbox', 'status' => 'received',
-            'payload' => ['type' => 'text', 'text' => 'Hola, vi el anuncio', 'ctwa_clid' => 'ARAkLk-clid']]);
-        AdChatArrival::query()->create(['workspace_id' => $this->ws->id, 'contact_id' => $contact->id, 'message_id' => $message->id, 'channel' => 'whatsapp',
-            'platform' => 'meta', 'source_type' => 'ad', 'ad_id' => '120200000000', 'has_click_id' => true, 'arrived_at' => now()->subDay()]);
-    });
-    $lead = leadsRun($this, fn () => Lead::query()->create(['workspace_id' => $this->ws->id, 'contact_id' => $contact->id, 'stage' => 'new', 'origin' => 'whatsapp',
-        'score' => 30, 'temperature' => 'warm', 'score_reasons' => [], 'source' => ['channel' => 'paid_meta'], 'last_activity_at' => now()]));
+    [$lead, $channel] = stageCtwaLead($this);
+    stageRefake([
+        // Crear el conjunto de datos de la cuenta de WhatsApp Business devuelve el que ya tiene.
+        'graph.facebook.com/v27.0/987654321/dataset' => Http::response(['id' => '555000111222']),
+        'graph.facebook.com/*' => Http::response(['events_received' => 1]),
+    ]);
 
     stageMove($this, $lead, 'qualified');
 
@@ -206,7 +235,103 @@ it('un lead que llegó por un anuncio de clic a WhatsApp va por la API de mensaj
     expect($event)->toMatchArray(['event_name' => 'QualifiedLead', 'action_source' => 'business_messaging', 'messaging_channel' => 'whatsapp'])
         ->and($event['user_data'])->toMatchArray(['ctwa_clid' => 'ARAkLk-clid', 'whatsapp_business_account_id' => '987654321'])
         ->and($event['user_data']['ph'][0])->toBe(hash('sha256', '573001234567'));
-    expect(leadsActivities($this, $lead)->firstWhere('kind', 'conversion')->data)->toMatchArray(['route' => 'whatsapp', 'status' => 'queued']);
+    Http::assertSent(fn (Request $r) => $r->method() === 'POST' && str_ends_with($r->url(), '/987654321/dataset') && $r->hasHeader('Authorization', 'Bearer EAAB-x'));
+    Http::assertSent(fn (Request $r) => str_ends_with($r->url(), '/555000111222/events') && $r->hasHeader('Authorization', 'Bearer EAAB-x'));
+    // Ni el conjunto de datos ni el token del sitio web.
+    Http::assertNotSent(fn (Request $r) => str_contains($r->url(), '123456789012345') || $r->hasHeader('Authorization', 'Bearer EAAB-secreto'));
+    expect(leadsRun($this, fn () => ChannelAccount::query()->findOrFail($channel->id)->credential(MetaMessagingTarget::DATASET_KEY)))->toBe('555000111222')
+        ->and(leadsActivities($this, $lead)->firstWhere('kind', 'conversion')->data)->toMatchArray(['route' => 'whatsapp', 'status' => 'queued']);
+});
+
+it('con dos destinos de Meta el evento del chat sale una sola vez (Meta no quita los repetidos de mensajería)', function () {
+    stageMeta($this);
+    leadsRun($this, fn () => AdDestination::query()->create([
+        'workspace_id' => $this->ws->id, 'platform' => Platform::Meta, 'name' => 'Meta 2', 'config' => ['dataset_id' => '999888777666555', 'access_token' => 'EAAB-otro'],
+        'mode' => DestinationMode::Full, 'status' => 'active',
+    ]));
+    [$lead, $channel] = stageCtwaLead($this, account: ['config' => ['waba_id' => '987654321', 'phone_number_id' => '1111', 'access_token' => 'EAAB-x', MetaMessagingTarget::DATASET_KEY => '555000111222']]);
+    stageRefake(['graph.facebook.com/*' => Http::response(['events_received' => 1])]);
+
+    stageMove($this, $lead, 'qualified');
+
+    expect(stageQualifiedSent())->toHaveCount(1);
+    // Con el conjunto de datos ya guardado no se le vuelve a pedir a Meta.
+    Http::assertNotSent(fn (Request $r) => str_ends_with($r->url(), '/dataset'));
+});
+
+it('un chat de anuncio que llegó por un WhatsApp no oficial no va por la API de mensajería y lo anota', function () {
+    stageMeta($this);
+    [$lead] = stageCtwaLead($this, 'imagina_whats');
+
+    stageMove($this, $lead, 'qualified');
+
+    expect(stageQualifiedSent())->toHaveCount(0)
+        ->and(leadsActivities($this, $lead)->firstWhere('kind', 'conversion')->data)->toMatchArray(['kind' => 'qualified', 'status' => 'skipped', 'reason' => 'whatsapp_unofficial']);
+    Http::assertNotSent(fn (Request $r) => str_contains($r->url(), 'graph.facebook.com'));
+});
+
+it('sin el permiso whatsapp_business_manage_events no llama a Meta y deja un error claro en el destino', function () {
+    $destination = stageMeta($this);
+    $connection = leadsRun($this, fn () => OAuthConnection::query()->create([
+        'workspace_id' => $this->ws->id, 'provider' => 'meta_whatsapp', 'subject' => 'waba:987654321', 'status' => 'active', 'account_name' => 'Asesorías Ruiz',
+        'credentials' => ['access_token' => 'EAA-conexion'], 'scopes' => ['whatsapp_business_management', 'whatsapp_business_messaging'],
+        'assets' => ['whatsapp' => ['waba_id' => '987654321']],
+    ]));
+    [$lead] = stageCtwaLead($this, account: ['oauth_connection_id' => $connection->id]);
+
+    stageMove($this, $lead, 'qualified');
+
+    Http::assertNotSent(fn (Request $r) => str_contains($r->url(), 'graph.facebook.com'));
+    $error = (string) leadsRun($this, fn () => AdDestination::query()->findOrFail($destination->id)->last_error);
+    expect($error)->toBe(ErrorTranslator::messagingPermission())->toContain('whatsapp_business_manage_events')->toContain('Ajustes → Canales → WhatsApp');
+});
+
+it('si Meta niega el permiso al enviar, el error dice cómo arreglarlo y no se reintenta', function () {
+    $destination = stageMeta($this);
+    [$lead] = stageCtwaLead($this, account: ['config' => ['waba_id' => '987654321', 'phone_number_id' => '1111', 'access_token' => 'EAAB-x', MetaMessagingTarget::DATASET_KEY => '555000111222']]);
+    stageRefake(['graph.facebook.com/*' => Http::response(['error' => ['message' => '(#200) Requires whatsapp_business_manage_events permission', 'code' => 200]], 403)]);
+
+    stageMove($this, $lead, 'qualified');
+
+    expect(collect(Http::recorded())->filter(fn ($pair) => str_ends_with($pair[0]->url(), '/events')))->toHaveCount(1)
+        ->and((string) leadsRun($this, fn () => AdDestination::query()->findOrFail($destination->id)->last_error))->toBe(ErrorTranslator::messagingPermission());
+});
+
+it('un corte esperando la respuesta de Meta no se reintenta: un repetido contaría dos veces', function () {
+    $destination = stageMeta($this);
+    [$lead] = stageCtwaLead($this, account: ['config' => ['waba_id' => '987654321', 'phone_number_id' => '1111', 'access_token' => 'EAAB-x', MetaMessagingTarget::DATASET_KEY => '555000111222']]);
+    // Un stub que lanza no queda en Http::recorded(): se cuentan las llamadas aparte.
+    $calls = new ArrayObject;
+    stageRefake(['graph.facebook.com/*' => function () use ($calls) {
+        $calls->append(1);
+        throw new ConnectionException('cURL error 28: Operation timed out after 15001 milliseconds with 0 bytes received');
+    }]);
+
+    stageMove($this, $lead, 'qualified');
+
+    expect($calls)->toHaveCount(1)
+        ->and((string) leadsRun($this, fn () => AdDestination::query()->findOrFail($destination->id)->last_error))->toContain('no sabemos si recibió');
+    // Un corte antes de conectar sí se reintenta.
+    expect(MetaMessagingTarget::connectionFailure(new ConnectionException('cURL error 7: Failed to connect to graph.facebook.com port 443'))->status)->toBe('retry')
+        ->and(MetaMessagingTarget::connectionFailure(new ConnectionException('cURL error 28: Operation timed out after 15001 milliseconds'))->status)->toBe('failed');
+});
+
+it('si el conjunto de datos guardado ya no existe en Meta, lo olvida y el reintento pide el vigente', function () {
+    $destination = stageMeta($this);
+    [, $channel] = stageCtwaLead($this, account: ['config' => ['waba_id' => '987654321', 'phone_number_id' => '1111', 'access_token' => 'EAAB-x', MetaMessagingTarget::DATASET_KEY => '111']]);
+    stageRefake([
+        'graph.facebook.com/v27.0/111/events' => Http::response(['error' => ['message' => 'Unsupported post request.', 'code' => 100, 'error_subcode' => 33]], 400),
+        'graph.facebook.com/v27.0/987654321/dataset' => Http::response(['id' => '555000111222']),
+        'graph.facebook.com/v27.0/555000111222/events' => Http::response(['events_received' => 1]),
+    ]);
+    $target = app(MetaMessagingTarget::class);
+    $payload = ['channel_account_id' => $channel->id, 'event' => ['event_name' => 'QualifiedLead', 'event_time' => time(), 'action_source' => 'business_messaging', 'messaging_channel' => 'whatsapp', 'user_data' => ['ctwa_clid' => 'ARAkLk-clid', 'whatsapp_business_account_id' => '987654321']]];
+
+    $first = leadsRun($this, fn () => $target->send($destination, $payload));
+    $second = leadsRun($this, fn () => $target->send($destination, $payload));
+
+    expect($first->status)->toBe('retry')->and($second->isDelivered())->toBeTrue()
+        ->and(leadsRun($this, fn () => ChannelAccount::query()->findOrFail($channel->id)->credential(MetaMessagingTarget::DATASET_KEY)))->toBe('555000111222');
 });
 
 it('un lead de un formulario de Meta va como lead de CRM con su lead_id', function () {

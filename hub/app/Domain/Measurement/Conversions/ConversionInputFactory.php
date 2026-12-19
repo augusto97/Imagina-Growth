@@ -9,6 +9,7 @@ use App\Domain\Sites\Models\Site;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Ingest\Events\EventIngested;
 use Carbon\CarbonImmutable;
+use Carbon\Exceptions\InvalidFormatException;
 
 /**
  * Arma el ConversionInput desde el sobre del evento (eventos.md §2 y §5) y,
@@ -23,10 +24,8 @@ final class ConversionInputFactory
         $identity = is_array($env['identity'] ?? null) ? $env['identity'] : [];
         $props = is_array($env['properties'] ?? null) ? $env['properties'] : [];
         $touch = is_array($ctx['last_touch'] ?? null) ? $ctx['last_touch'] : [];
-        $clicks = array_filter(array_merge(
-            is_array($touch['click_ids'] ?? null) ? $touch['click_ids'] : [],
-            is_array($ctx['click_ids'] ?? null) ? $ctx['click_ids'] : [],
-        ), fn ($v) => is_string($v) && $v !== '');
+        // Cada lado se limpia antes de unirlos: un click ID vacío en la página no tapa el del último contacto.
+        $clicks = array_merge(self::clickIds($touch['click_ids'] ?? null), self::clickIds($ctx['click_ids'] ?? null));
         $cookies = is_array($ctx['ad_cookies'] ?? null) ? $ctx['ad_cookies'] : [];
 
         $user = $this->userFromEvent($e->event, $identity, $props);
@@ -49,8 +48,9 @@ final class ConversionInputFactory
         $fbc = self::str($cookies['fbc'] ?? null);
         $occurred = CarbonImmutable::parse((string) ($env['occurred_at'] ?? 'now'));
         if ($fbc === null && $fbclid !== null) {
-            // Formato de Meta para el clic cuando la cookie todavía no existe.
-            $fbc = 'fb.1.'.$occurred->getTimestampMs().'.'.$fbclid;
+            // Formato de Meta para el clic cuando la cookie todavía no existe, con la hora en que se vio el fbclid: la
+            // del último contacto si el clic vino de ahí (0.69.9), si no la del evento.
+            $fbc = 'fb.1.'.$this->clickSeenAt($ctx, $touch, $fbclid, $occurred)->getTimestampMs().'.'.$fbclid;
         }
 
         $page = is_array($ctx['page'] ?? null) ? $ctx['page'] : [];
@@ -169,6 +169,52 @@ final class ConversionInputFactory
             'checkout.started' => [self::str($props['subtotal'] ?? null), $currency, null, []],
             default => [null, $currency, null, []],
         };
+    }
+
+    /**
+     * Cuándo se vio el fbclid: si llegó en esta página, la hora del evento; si viene del último contacto, la hora de ese
+     * contacto (`last_touch.at`: ISO 8601 desde el plugin, milisegundos o segundos desde el navegador), siempre que sea
+     * válida y no posterior al evento. Meta pide la hora del primer clic.
+     *
+     * @param  array<mixed>  $ctx
+     * @param  array<mixed>  $touch
+     */
+    private function clickSeenAt(array $ctx, array $touch, string $fbclid, CarbonImmutable $occurred): CarbonImmutable
+    {
+        $here = is_array($ctx['click_ids'] ?? null) ? ($ctx['click_ids']['fbclid'] ?? null) : null;
+        $fromTouch = is_array($touch['click_ids'] ?? null) ? ($touch['click_ids']['fbclid'] ?? null) : null;
+        if ($here === $fbclid || $fromTouch !== $fbclid) {
+            return $occurred;
+        }
+        $at = $touch['at'] ?? null;
+        try {
+            $seen = match (true) {
+                is_int($at) && $at > 0 => CarbonImmutable::createFromTimestamp($at > 9_999_999_999 ? intdiv($at, 1000) : $at),
+                is_string($at) && trim($at) !== '' => CarbonImmutable::parse(trim($at)),
+                default => null,
+            };
+        } catch (InvalidFormatException) {
+            return $occurred;
+        }
+
+        return $seen !== null && $seen->lessThanOrEqualTo($occurred) ? $seen : $occurred;
+    }
+
+    /**
+     * Los click IDs con valor de un `click_ids` del sobre.
+     *
+     * @return array<string, string>
+     */
+    private static function clickIds(mixed $ids): array
+    {
+        $out = [];
+        foreach (is_array($ids) ? $ids : [] as $key => $value) {
+            if (is_string($key) && is_string($value) && $value !== '') {
+                $out[$key] = $value;
+            }
+        }
+
+        return $out;
     }
 
     private static function str(mixed $v): ?string

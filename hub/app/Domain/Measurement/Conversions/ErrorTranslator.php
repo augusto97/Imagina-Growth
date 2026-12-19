@@ -20,25 +20,112 @@ final class ErrorTranslator
     private const GOOGLE_REASONS = ['DESTINATION_ACCOUNT_ENHANCED_CONVERSIONS_TERMS_NOT_SIGNED', 'TERMS_AND_CONDITIONS_NOT_SIGNED',
         'CONVERSION_ACTION_TOO_RECENTLY_CREATED', 'INVALID_CONVERSION_ACTION_TYPE', 'NO_IDENTIFIERS_PROVIDED'];
 
+    /**
+     * Límites de peticiones de Meta: de la app (4, 341), del usuario (17), de la página (32), de la API (613) y por caso
+     * de uso del negocio (80000 Ads Insights, 80001 páginas, 80002 Instagram, 80003 audiencias, 80004 anuncios, 80005
+     * LeadGen, 80006 Messenger, 80008 WhatsApp, 80009 y 80014 catálogo): «Wait a bit and try again» (0.69.9,
+     * https://developers.facebook.com/docs/graph-api/overview/rate-limiting).
+     */
+    public const META_RATE_LIMIT_CODES = [4, 17, 32, 341, 613, 80000, 80001, 80002, 80003, 80004, 80005, 80006, 80008, 80009, 80014];
+
+    /**
+     * Lo que Meta dice que se reintente: errores pasajeros (1, 2), los límites y 368, el bloqueo temporal por sus
+     * políticas («Wait and retry the operation», https://developers.facebook.com/docs/graph-api/guides/error-handling/).
+     */
+    public const META_RETRY_CODES = [1, 2, 368, ...self::META_RATE_LIMIT_CODES];
+
+    /** Términos de las audiencias personalizadas sin aceptar (código o subcódigo de 200, Marketing API). */
+    public const META_AUDIENCE_TERMS = [1870034, 1870090];
+
+    /** Términos de las herramientas para negocios de Meta sin aceptar. */
+    public const META_BUSINESS_TOOLS_TERMS = 1870092;
+
+    /** Meta no deja sacar personas porque la audiencia quedaría muy pequeña. */
+    public const META_AUDIENCE_TOO_SMALL = 1870047;
+
     public static function meta(Response $response): DeliveryResult
     {
-        $error = (array) ($response->json('error') ?? []);
-        $code = (int) ($error['code'] ?? 0);
-        $sub = (int) ($error['error_subcode'] ?? 0);
-        $codeLabel = $code.($sub !== 0 ? '/'.$sub : '');
+        [$code, $sub, $codeLabel, $error] = self::metaError($response);
 
         $message = match (true) {
             $code === 190 => __('El token de acceso de Meta no es válido o venció. Genera uno nuevo en el Administrador de eventos y actualiza el destino.'),
             in_array($code, [10, 200, 294], true) => __('El token no tiene permiso sobre ese conjunto de datos o píxel. Revisa que el usuario del sistema esté asignado al conjunto de datos.'),
-            in_array($code, [4, 17, 32, 613, 80004], true) => __('Meta limitó temporalmente las peticiones. Se reintentará solo.'),
+            $code === 368 => __('Meta bloqueó esta acción por un tiempo por sus políticas. Se reintentará solo; si sigue pasando, revisa la calidad de la cuenta en Meta.'),
+            in_array($code, self::META_RATE_LIMIT_CODES, true) => __('Meta limitó temporalmente las peticiones. Se reintentará solo.'),
             $code === 100 && $sub === 2804003 => __('Meta rechazó el evento por ser demasiado viejo.'),
             $code === 100 && in_array($sub, [33, 2804019], true) => __('El ID del conjunto de datos (píxel) no existe o no es accesible.'),
             $code === 100 => __('Meta rechazó un dato del evento (parámetro inválido). Detalle: :msg', ['msg' => self::short((string) ($error['message'] ?? ''))]),
             default => self::byStatus($response, 'Meta'),
         };
-        $retry = $response->serverError() || in_array($code, [1, 2, 4, 17, 32, 613, 80004], true) || $response->status() === 429;
+        $retry = $response->serverError() || in_array($code, self::META_RETRY_CODES, true) || $response->status() === 429;
 
         return new DeliveryResult($retry ? DeliveryResult::RETRY : DeliveryResult::FAILED, $response->status(), 'meta:'.$codeLabel, $message);
+    }
+
+    /**
+     * Los errores de las audiencias personalizadas de Meta (0.69.9): los términos sin aceptar (con el enlace para
+     * aceptarlos en esa cuenta publicitaria), la audiencia que quedaría muy pequeña al sacar personas y los permisos de
+     * la cuenta publicitaria, en lugar del texto del píxel. Lo demás, como `meta()`.
+     */
+    public static function metaAudience(Response $response, ?string $adAccountId = null): DeliveryResult
+    {
+        [$code, $sub, $codeLabel] = self::metaError($response);
+        $has = fn (int ...$codes): bool => in_array($code, $codes, true) || in_array($sub, $codes, true);
+        $account = $adAccountId !== null ? preg_replace('/^act_/', '', $adAccountId) : null;
+        $message = match (true) {
+            $has(...self::META_AUDIENCE_TERMS) => $account !== null && $account !== ''
+                ? __('La cuenta publicitaria no ha aceptado los términos de las audiencias personalizadas de Meta. Una persona administradora de la cuenta los acepta en :url y después vuelves a sincronizar.', ['url' => 'https://business.facebook.com/ads/manage/customaudiences/tos/?act='.$account])
+                : __('La cuenta publicitaria no ha aceptado los términos de las audiencias personalizadas de Meta. Una persona administradora los acepta en el Administrador de anuncios → Públicos y después vuelves a sincronizar.'),
+            $has(self::META_BUSINESS_TOOLS_TERMS) => __('El negocio no ha aceptado los términos de las herramientas para negocios de Meta. Una persona administradora los acepta al crear un público en el Administrador de anuncios → Públicos y después vuelves a sincronizar.'),
+            $has(self::META_AUDIENCE_TOO_SMALL) => __('Meta no deja sacar personas de esta audiencia porque quedaría muy pequeña. Las altas siguen; para que nadie que pidió salir siga en ella, pausa los anuncios que la usan o borra la audiencia.'),
+            in_array($code, [10, 200, 294], true) => __('El token no tiene permiso sobre la cuenta publicitaria o la audiencia. Revisa que el usuario del sistema sea administrador de la cuenta publicitaria en la Configuración del negocio de Meta.'),
+            $code === 100 && $sub === 33 => __('La audiencia ya no existe en Meta o este token ya no tiene acceso a ella.'),
+            default => null,
+        };
+        if ($message === null) {
+            return self::meta($response);
+        }
+
+        return new DeliveryResult(DeliveryResult::FAILED, $response->status(), 'meta:'.$codeLabel, $message);
+    }
+
+    /**
+     * Conversions API for Business Messaging (0.69.9): sin el permiso `whatsapp_business_manage_events` Meta responde
+     * con un error de permisos (3, 10 o 200-299); el dueño lo arregla volviendo a conectar WhatsApp con el permiso.
+     */
+    public static function metaMessaging(Response $response): DeliveryResult
+    {
+        [$code, , $codeLabel, $error] = self::metaError($response);
+        $permission = in_array($code, [3, 10], true) || ($code >= 200 && $code <= 299)
+            || str_contains((string) ($error['message'] ?? ''), 'whatsapp_business_manage_events');
+        if ($permission) {
+            return new DeliveryResult(DeliveryResult::FAILED, $response->status(), 'meta:'.$codeLabel, self::messagingPermission());
+        }
+        if ($code === 190) {
+            return new DeliveryResult(DeliveryResult::FAILED, $response->status(), 'meta:'.$codeLabel, __('El acceso del número de WhatsApp a Meta venció. Vuelve a conectarlo en Ajustes → Canales → WhatsApp → «Conectar WhatsApp con un clic».'));
+        }
+
+        return self::meta($response);
+    }
+
+    /** El texto cuando la conexión de WhatsApp no tiene el permiso para avisar las ventas del chat a Meta. */
+    public static function messagingPermission(): string
+    {
+        return (string) __('Meta no dejó avisar las ventas de los chats de WhatsApp: la conexión del número no tiene el permiso whatsapp_business_manage_events. Vuelve a conectar el número en Ajustes → Canales → WhatsApp → «Conectar WhatsApp con un clic» y acepta todos los permisos. Si la ventana de Meta no lo pide, quien administra la plataforma tiene que agregarlo a la app de Meta.');
+    }
+
+    /**
+     * Código, subcódigo, la etiqueta `código/subcódigo` y el error de una respuesta de Meta.
+     *
+     * @return array{0: int, 1: int, 2: string, 3: array<mixed>}
+     */
+    private static function metaError(Response $response): array
+    {
+        $error = (array) ($response->json('error') ?? []);
+        $code = (int) ($error['code'] ?? 0);
+        $sub = (int) ($error['error_subcode'] ?? 0);
+
+        return [$code, $sub, $code.($sub !== 0 ? '/'.$sub : ''), $error];
     }
 
     /**

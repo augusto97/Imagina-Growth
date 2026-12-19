@@ -67,9 +67,57 @@ it('arma el evento de mensajería de Meta solo con nombres aceptados y ctwa_clid
         ip: null, userAgent: null, contactId: 'C1', anonymousId: null, sessionId: null, defaultCountry: 'CO',
         phone: '3001234567', value: '1000.00', currency: 'COP', ctwaClid: 'ARAkLk', consentGranted: true,
     );
-    $payload = $target->buildBusinessMessaging($input, 'Purchase');
+    $payload = $target->buildBusinessMessaging($input, 'Purchase', '987654321');
     expect($payload['action_source'])->toBe('business_messaging')
         ->and($payload['messaging_channel'])->toBe('whatsapp')
         ->and($payload['user_data']['ctwa_clid'])->toBe('ARAkLk')
-        ->and(fn () => $target->buildBusinessMessaging($input, 'PageView'))->toThrow(InvalidArgumentException::class);
+        ->and($payload['user_data']['whatsapp_business_account_id'])->toBe('987654321')
+        ->and(fn () => $target->buildBusinessMessaging($input, 'PageView', '987654321'))->toThrow(InvalidArgumentException::class);
+});
+
+it('Meta (0.69.9): un evento del sitio sin navegador detrás sale como system_generated', function () {
+    $input = new ConversionInput(
+        workspaceId: $this->ws->id, siteId: $this->site->id, event: 'order.paid', eventId: 'e2', occurredAt: 1763420700,
+        sourceUrl: 'https://tienda.co/gracias/', referrer: null, ip: null, userAgent: null, contactId: 'C1', anonymousId: null,
+        sessionId: null, defaultCountry: 'CO', email: 'ana@ejemplo.com', value: '1000.00', currency: 'COP', consentGranted: true,
+    );
+    $dest = $this->destination($this->ws, Platform::Meta);
+    $payload = app(MetaCapiTarget::class)->build($input, $dest);
+
+    expect($payload['action_source'])->toBe('system_generated')
+        ->and($this->input->userAgent)->not->toBeNull()
+        ->and(app(MetaCapiTarget::class)->build($this->input, $dest)['action_source'])->toBe('website');
+});
+
+it('Meta (0.69.9): num_items solo va en InitiateCheckout', function () {
+    $item = ['id' => '91', 'name' => 'Camisa', 'price' => '150000', 'quantity' => 2.0, 'category' => null];
+    $make = fn (string $event) => new ConversionInput(
+        workspaceId: $this->ws->id, siteId: $this->site->id, event: $event, eventId: 'e-'.$event, occurredAt: 1763420700,
+        sourceUrl: 'https://tienda.co/', referrer: null, ip: '190.24.1.10', userAgent: 'Mozilla/5.0', contactId: 'C1',
+        anonymousId: null, sessionId: null, defaultCountry: 'CO', value: '300000.00', currency: 'COP', items: [$item],
+        consentGranted: true,
+    );
+    $dest = $this->destination($this->ws, Platform::Meta);
+
+    expect(app(MetaCapiTarget::class)->build($make('checkout.started'), $dest)['custom_data']['num_items'])->toBe(2)
+        ->and(app(MetaCapiTarget::class)->build($make('order.paid'), $dest)['custom_data'])->not->toHaveKey('num_items');
+});
+
+it('Meta (0.69.9): el fbc que arma el hub lleva la hora del último contacto si el fbclid vino de ahí', function () {
+    $context = [
+        'click_ids' => ['fbclid' => null],
+        'last_touch' => ['click_ids' => ['fbclid' => 'IwARtoque'], 'at' => '2026-11-15T10:00:00-05:00'],
+    ];
+    $input = app(CurrentWorkspace::class)->run($this->ws, fn () => app(ConversionInputFactory::class)->make($this->paidEvent($this->ws, $this->site->id, $context), $this->ws, $this->site));
+    expect($input->fbc)->toBe('fb.1.'.(strtotime('2026-11-15T10:00:00-05:00') * 1000).'.IwARtoque');
+
+    // Del navegador llega en milisegundos.
+    $context['last_touch']['at'] = strtotime('2026-11-16T08:00:00-05:00') * 1000;
+    $input = app(CurrentWorkspace::class)->run($this->ws, fn () => app(ConversionInputFactory::class)->make($this->paidEvent($this->ws, $this->site->id, $context), $this->ws, $this->site));
+    expect($input->fbc)->toBe('fb.1.'.(strtotime('2026-11-16T08:00:00-05:00') * 1000).'.IwARtoque');
+
+    // Una hora del contacto posterior al evento no sirve: va la del evento.
+    $context['last_touch']['at'] = '2026-12-01T10:00:00-05:00';
+    $input = app(CurrentWorkspace::class)->run($this->ws, fn () => app(ConversionInputFactory::class)->make($this->paidEvent($this->ws, $this->site->id, $context), $this->ws, $this->site));
+    expect($input->fbc)->toBe('fb.1.'.(strtotime('2026-11-17T18:05:00-05:00') * 1000).'.IwARtoque');
 });

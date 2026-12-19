@@ -250,6 +250,7 @@
             "conversion_queued": "Conversión offline enviada a los anuncios",
             "conversion_no_destination": "Sin destinos de anuncios para la conversión offline",
             "conversion_skipped": "Conversión offline no enviada: falta el consentimiento de anuncios",
+            "conversion_no_value": "Conversión offline no enviada a Meta: el lead ganado no tiene valor",
             "someone": "Alguien del equipo",
             "actors": {
                 "system": "Imagina Growth",
@@ -268,7 +269,8 @@
             "qualified_queued": "Lead calificado: se avisó a Meta",
             "qualified_already": "Lead calificado: Meta ya lo tenía",
             "qualified_skipped_consent": "Lead calificado, pero no se avisó a Meta: falta el permiso de anuncios",
-            "qualified_skipped_no_ad": "Lead calificado, pero no se avisó a Meta: no llegó de un anuncio de Meta"
+            "qualified_skipped_no_ad": "Lead calificado, pero no se avisó a Meta: no llegó de un anuncio de Meta",
+            "qualified_skipped_whatsapp_unofficial": "Lead calificado, pero no se avisó a Meta: el chat llegó por un WhatsApp no oficial (Imagina Whats o Zender)"
         },
         "kpis": {
             "period": "Periodo",

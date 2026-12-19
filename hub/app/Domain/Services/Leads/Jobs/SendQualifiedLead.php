@@ -9,6 +9,8 @@ use App\Domain\Contacts\Models\Contact;
 use App\Domain\Measurement\Audiences\AudienceEligibility;
 use App\Domain\Measurement\Conversions\ConversionInput;
 use App\Domain\Measurement\Conversions\Platforms\MetaCapiTarget;
+use App\Domain\Measurement\Conversions\Platforms\MetaMessagingTarget;
+use App\Domain\Measurement\Enums\Platform;
 use App\Domain\Measurement\Jobs\DeliverConversion;
 use App\Domain\Measurement\Models\AdChatArrival;
 use App\Domain\Measurement\Models\AdDestination;
@@ -38,12 +40,13 @@ use Illuminate\Support\Facades\DB;
  * con pocas ventas al mes. Una vez por lead (`leads.qualified_conversion_at` y un candado por destino) y con el mismo
  * consentimiento de las audiencias (`AudienceEligibility`). Sale por el primer camino que aplica:
  *
- * 1. **Anuncio de clic a WhatsApp:** el lead llegó por un anuncio con `ctwa_clid` hace `CTWA_DAYS` días o menos →
- *    Conversions API for Business Messaging (`action_source = business_messaging`, `messaging_channel = whatsapp`, con
- *    el `ctwa_clid` y el ID de la cuenta de WhatsApp Business del número). **[verificar]** el dataset del destino debe
- *    estar enlazado a esa cuenta de WhatsApp Business.
+ * 1. **Anuncio de clic a WhatsApp:** el lead llegó por un anuncio con `ctwa_clid` hace `CTWA_DAYS` días o menos a un
+ *    número oficial → Conversions API for Business Messaging por `MetaMessagingTarget` (0.69.9): el conjunto de datos de
+ *    la cuenta de WhatsApp Business del número y su token con `whatsapp_business_manage_events`, una sola vez por
+ *    número (Meta no quita los repetidos). Imagina Whats y Zender no tienen anuncios de clic a WhatsApp: siguen al
+ *    camino 2 o 3 y, sin ninguno, queda `whatsapp_unofficial`.
  * 2. **Formulario de un anuncio de Meta:** el lead vino de un `lead_ad_leads` de Meta → integración de leads de un CRM
- *    (`action_source = system_generated`, `user_data.lead_id` = el ID del lead de Meta, `custom_data.event_source = crm`).
+ *    (`MetaCapiTarget::crmLead`: `system_generated`, `user_data.lead_id`, `custom_data.event_source = crm`).
  * 3. **Clic de un anuncio en el sitio:** el lead tiene `fbclid` → `system_generated` con el `fbc`.
  *
  * Si no hay ninguno, no se manda nada (Meta no lo podría unir con un anuncio) y queda en la actividad del lead. Sin un
@@ -61,9 +64,6 @@ final class SendQualifiedLead implements ShouldQueue, WorkspaceAware
     /** Hasta cuántos días después de llegar del anuncio vale el `ctwa_clid` **[verificar]**. */
     public const CTWA_DAYS = 7;
 
-    /** El nombre del CRM que ve Meta en la integración de leads. */
-    public const CRM_NAME = 'Imagina Growth';
-
     public int $tries = 3;
 
     public function __construct(public string $workspaceIdValue, public string $leadId) {}
@@ -79,8 +79,9 @@ final class SendQualifiedLead implements ShouldQueue, WorkspaceAware
         return [new SetWorkspaceContext];
     }
 
-    public function handle(MetaCapiTarget $meta): void
+    public function handle(MetaCapiTarget $meta, ?MetaMessagingTarget $messaging = null): void
     {
+        $messaging ??= app(MetaMessagingTarget::class);
         $workspace = Workspace::query()->find($this->workspaceIdValue);
         $lead = Lead::query()->find($this->leadId);
         if ($workspace === null || $lead === null || $lead->getAttribute('qualified_conversion_at') !== null) {
@@ -94,7 +95,8 @@ final class SendQualifiedLead implements ShouldQueue, WorkspaceAware
         // Sin un destino de Meta que mande este evento no hay a quién avisar: nada queda marcado, así cuenta si se
         // conecta Meta después y el lead vuelve a entrar.
         $destinations = AdDestination::query()->where('status', 'active')->get()
-            ->filter(fn (AdDestination $d) => $d->sends(self::EVENT) && $meta->supports($d, self::EVENT));
+            ->filter(fn (AdDestination $d) => $d->platform === Platform::Meta && $d->sends(self::EVENT))->values();
+        $web = $destinations->filter(fn (AdDestination $d) => $meta->supports($d, self::EVENT))->values();
         if ($contact === null || $destinations->isEmpty()) {
             return;
         }
@@ -105,92 +107,120 @@ final class SendQualifiedLead implements ShouldQueue, WorkspaceAware
             return;
         }
         $route = $this->route($workspace, $lead);
-        if ($route === null) {
-            $this->finish($lead, ['status' => 'skipped', 'reason' => 'no_ad']);
+        if ($route['kind'] === 'none') {
+            $this->finish($lead, ['status' => 'skipped', 'reason' => $route['reason'] ?? 'no_ad']);
 
             return;
         }
+        if ($route['kind'] !== 'whatsapp' && $web->isEmpty()) {
+            return;
+        }
         $input = $this->input($workspace, $lead, $contact, $route);
+        $queued = $route['kind'] === 'whatsapp'
+            ? $this->queueMessaging($messaging, $workspace, $destinations->first(), $input, (string) ($route['account_id'] ?? ''))
+            : $this->queueWeb($meta, $workspace, $web->all(), $input, $route);
+        $this->finish($lead, ['status' => $queued === 0 ? 'already' : 'queued', 'platforms' => $queued === 0 ? [] : ['meta'], 'route' => $route['kind'], 'event' => self::META_EVENT]);
+    }
+
+    /**
+     * El evento de mensajería sale una sola vez por número (no por destino): va al conjunto de datos de su cuenta de
+     * WhatsApp Business y Meta no quita los repetidos. El primer destino de Meta es el ancla del registro y del error.
+     */
+    private function queueMessaging(MetaMessagingTarget $messaging, Workspace $workspace, ?AdDestination $anchor, ConversionInput $input, string $accountId): int
+    {
+        $account = ChannelAccount::query()->where('workspace_id', $workspace->id)->whereKey($accountId)->first();
+        if ($anchor === null || $account === null || ! Cache::add(RedisKey::for($workspace->id, "conv:{$account->id}:".MetaMessagingTarget::KEY.":{$input->eventId}"), 1, now()->addDays(30))) {
+            return 0;
+        }
+        $payload = $messaging->envelope($account, $input, self::META_EVENT);
+        $this->dispatchTo($workspace, $anchor, $messaging->key(), $payload, $messaging->matchKeys($payload), $input);
+
+        return 1;
+    }
+
+    /**
+     * @param  array<int, AdDestination>  $destinations
+     * @param  array{kind: string, lead_ad_id?: string, fbclid?: string}  $route
+     */
+    private function queueWeb(MetaCapiTarget $meta, Workspace $workspace, array $destinations, ConversionInput $input, array $route): int
+    {
         $queued = 0;
         foreach ($destinations as $destination) {
             if (! Cache::add(RedisKey::for($workspace->id, "conv:{$destination->id}:meta_capi:{$input->eventId}"), 1, now()->addDays(30))) {
                 continue;
             }
-            $payload = $this->payload($meta, $input, $destination, $route);
-            DeliverConversion::dispatch($workspace->id, $destination->id, $meta->key(), $payload, [
-                'source_event_id' => $input->eventId,
-                'source_event' => self::EVENT,
-                'conversion' => self::META_EVENT,
-                'contact_id' => $contact->id,
-                'match_keys' => $meta->matchKeys($payload),
-                'first_attempt_at' => time(),
-                'attempt' => 1,
-            ])->onQueue($meta->platform()->queue());
+            $payload = $meta->build($input, $destination);
+            $payload['event_name'] = self::META_EVENT;
+            unset($payload['event_source_url']);
+            if ($route['kind'] === 'lead_ad' && isset($route['lead_ad_id'])) {
+                $payload = MetaCapiTarget::crmLead($payload, $route['lead_ad_id'], self::META_EVENT);
+            }
+            $this->dispatchTo($workspace, $destination, $meta->key(), $payload, $meta->matchKeys($payload), $input);
             $queued++;
         }
-        $this->finish($lead, ['status' => $queued === 0 ? 'already' : 'queued', 'platforms' => $queued === 0 ? [] : ['meta'], 'route' => $route['kind'], 'event' => self::META_EVENT]);
+
+        return $queued;
     }
 
     /**
-     * Por dónde se le puede decir a Meta: el clic del anuncio de WhatsApp, el lead del formulario de Meta o el fbclid.
-     *
-     * @return array{kind: 'whatsapp'|'lead_ad'|'click', ctwa_clid?: string, waba_id?: string|null, lead_ad_id?: string, fbclid?: string}|null
+     * @param  array<string, mixed>  $payload
+     * @param  list<string>  $matchKeys
      */
-    private function route(Workspace $workspace, Lead $lead): ?array
+    private function dispatchTo(Workspace $workspace, AdDestination $destination, string $target, array $payload, array $matchKeys, ConversionInput $input): void
     {
+        DeliverConversion::dispatch($workspace->id, $destination->id, $target, $payload, [
+            'source_event_id' => $input->eventId,
+            'source_event' => self::EVENT,
+            'conversion' => self::META_EVENT,
+            'contact_id' => $input->contactId,
+            'match_keys' => $matchKeys,
+            'first_attempt_at' => time(),
+            'attempt' => 1,
+        ])->onQueue(Platform::Meta->queue());
+    }
+
+    /**
+     * Por dónde se le puede decir a Meta: el clic del anuncio de WhatsApp (solo un número oficial), el lead del
+     * formulario de Meta o el fbclid. `none` con el motivo si no hay ninguno.
+     *
+     * @return array{kind: 'whatsapp'|'lead_ad'|'click'|'none', ctwa_clid?: string, account_id?: string, lead_ad_id?: string, fbclid?: string, reason?: string}
+     */
+    private function route(Workspace $workspace, Lead $lead): array
+    {
+        $unofficial = false;
         $arrival = AdChatArrival::query()->where('workspace_id', $workspace->id)->where('contact_id', $lead->contact_id)
             ->where('channel', 'whatsapp')->where('has_click_id', true)->where('arrived_at', '>=', now()->subDays(self::CTWA_DAYS))
             ->orderByDesc('arrived_at')->first();
         if ($arrival !== null) {
             $message = Message::query()->where('workspace_id', $workspace->id)->find($arrival->message_id);
             $clid = $message !== null ? (((array) $message->payload)['ctwa_clid'] ?? null) : null;
-            if (is_string($clid) && $clid !== '') {
-                return ['kind' => 'whatsapp', 'ctwa_clid' => $clid, 'waba_id' => $this->wabaId($workspace, $arrival, $message)];
+            $account = $this->account($workspace, $arrival, $message);
+            if (is_string($clid) && $clid !== '' && $account !== null && MetaMessagingTarget::eligible($account)) {
+                return ['kind' => 'whatsapp', 'ctwa_clid' => $clid, 'account_id' => $account->id];
             }
+            $unofficial = $account !== null && $account->isUnofficial();
         }
-        $adLead = LeadAdLead::query()->where('workspace_id', $workspace->id)->where('lead_id', $lead->id)->where('platform', 'meta')
-            ->where('is_test', false)->orderByDesc('received_at')->first();
-        if ($adLead !== null && preg_match('/^\d{6,20}$/', $adLead->external_id) === 1) {
-            return ['kind' => 'lead_ad', 'lead_ad_id' => $adLead->external_id];
+        $leadAdId = LeadAdLead::metaLeadId($workspace->id, $lead->id);
+        if ($leadAdId !== null) {
+            return ['kind' => 'lead_ad', 'lead_ad_id' => $leadAdId];
         }
         $fbclid = $lead->source['fbclid'] ?? null;
         if (is_string($fbclid) && $fbclid !== '') {
             return ['kind' => 'click', 'fbclid' => $fbclid];
         }
 
-        return null;
+        return ['kind' => 'none', 'reason' => $unofficial ? 'whatsapp_unofficial' : 'no_ad'];
     }
 
-    private function wabaId(Workspace $workspace, AdChatArrival $arrival, ?Message $message): ?string
+    /** El número que recibió el chat del anuncio. */
+    private function account(Workspace $workspace, AdChatArrival $arrival, ?Message $message): ?ChannelAccount
     {
         $accountId = $message?->channel_account_id;
         if ($accountId === null && $arrival->conversation_id !== null) {
             $accountId = Conversation::query()->where('workspace_id', $workspace->id)->whereKey($arrival->conversation_id)->value('channel_account_id');
         }
-        $account = is_string($accountId) ? ChannelAccount::query()->where('workspace_id', $workspace->id)->whereKey($accountId)->first() : null;
-        $waba = $account?->credential('waba_id');
 
-        return is_string($waba) && $waba !== '' ? $waba : null;
-    }
-
-    /**
-     * @param  array{kind: string, ctwa_clid?: string, waba_id?: string|null, lead_ad_id?: string, fbclid?: string}  $route
-     * @return array<string, mixed>
-     */
-    private function payload(MetaCapiTarget $meta, ConversionInput $input, AdDestination $destination, array $route): array
-    {
-        if ($route['kind'] === 'whatsapp') {
-            return $meta->buildBusinessMessaging($input, self::META_EVENT, $route['waba_id'] ?? null);
-        }
-        $payload = $meta->build($input, $destination);
-        $payload['event_name'] = self::META_EVENT;
-        unset($payload['event_source_url']);
-        if ($route['kind'] === 'lead_ad') {
-            $payload['user_data'] = ['lead_id' => (int) ($route['lead_ad_id'] ?? 0)] + (array) $payload['user_data'];
-            $payload['custom_data'] = ['event_source' => 'crm', 'lead_event_source' => self::CRM_NAME] + (array) ($payload['custom_data'] ?? []);
-        }
-
-        return $payload;
+        return is_string($accountId) ? ChannelAccount::query()->where('workspace_id', $workspace->id)->whereKey($accountId)->first() : null;
     }
 
     /** @param array{kind: string, ctwa_clid?: string, fbclid?: string} $route */

@@ -8,6 +8,7 @@ use App\Domain\Capture\Models\LeadAdLead;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Measurement\Audiences\AudienceEligibility;
 use App\Domain\Measurement\Conversions\ConversionInput;
+use App\Domain\Measurement\Conversions\Platforms\MetaCapiTarget;
 use App\Domain\Measurement\Conversions\TargetRegistry;
 use App\Domain\Measurement\Jobs\DeliverConversion;
 use App\Domain\Measurement\Models\AdDestination;
@@ -42,12 +43,20 @@ use Illuminate\Support\Facades\DB;
  *   que lo soportan (Meta CAPI, Data Manager y, con su regla de conversión, la
  *   Conversions API de LinkedIn con el li_fat_id o la respuesta del formulario;
  *   GA4 y TikTok no).
+ * - Meta (0.69.9): un lead de un formulario de Meta Lead Ads sale como evento de
+ *   la integración de leads de un CRM (`META_CRM_EVENT` con `lead_id`,
+ *   `event_source = crm` y `lead_event_source`, `MetaCapiTarget::crmLead`); los
+ *   demás, como `Purchase` solo si el lead tiene valor (una compra sin valor
+ *   enseña mal a los anuncios): sin valor, Meta queda en `skipped` (`no_value`).
  */
 final class SendLeadConversion implements ShouldQueue, WorkspaceAware
 {
     use Dispatchable, InteractsWithQueue, Queueable;
 
     public const EVENT = 'lead.won';
+
+    /** La etapa final de la integración de leads de un CRM de Meta (el nombre de su ejemplo). */
+    public const META_CRM_EVENT = 'Converted';
 
     private const TARGETS = ['meta_capi', 'google_data_manager', 'linkedin_capi'];
 
@@ -85,21 +94,33 @@ final class SendLeadConversion implements ShouldQueue, WorkspaceAware
         }
         $destinations = AdDestination::query()->where('status', 'active')->get()->filter(fn (AdDestination $d) => $d->sends(self::EVENT));
         $input = $this->input($workspace, $lead, $contact);
+        $leadAdId = LeadAdLead::metaLeadId($workspace->id, $lead->id);
         $queued = [];
+        $skipped = [];
         foreach ($destinations as $destination) {
             foreach (self::TARGETS as $key) {
                 $target = $targets->all()[$key] ?? null;
                 if ($target === null || ! $target->supports($destination, self::EVENT)) {
                     continue;
                 }
+                $payload = $target->build($input, $destination);
+                if ($key === 'meta_capi') {
+                    $payload = $this->metaPayload($payload, $leadAdId, $input);
+                    if ($payload === null) {
+                        $skipped['meta'] = 'no_value';
+
+                        continue;
+                    }
+                }
                 if (! Cache::add(RedisKey::for($workspace->id, "conv:{$destination->id}:{$key}:{$input->eventId}"), 1, now()->addDays(30))) {
                     continue;
                 }
-                $payload = $target->build($input, $destination);
                 DeliverConversion::dispatch($workspace->id, $destination->id, $key, $payload, [
                     'source_event_id' => $input->eventId,
                     'source_event' => self::EVENT,
-                    'conversion' => (string) (config('igr-measurement.events')[self::EVENT][$target->platform()->value] ?? self::EVENT),
+                    'conversion' => $key === 'meta_capi'
+                        ? (string) $payload['event_name']
+                        : (string) (config('igr-measurement.events')[self::EVENT][$target->platform()->value] ?? self::EVENT),
                     'contact_id' => $contact->id,
                     'match_keys' => $target->matchKeys($payload),
                     'first_attempt_at' => time(),
@@ -109,7 +130,24 @@ final class SendLeadConversion implements ShouldQueue, WorkspaceAware
             }
         }
         $lead->forceFill(['offline_conversion_at' => now()])->save();
-        LeadActivity::log($lead, 'conversion', 'system', ['status' => $queued === [] ? 'no_destination' : 'queued', 'platforms' => array_values(array_unique($queued))]);
+        $status = $queued !== [] ? 'queued' : ($skipped !== [] ? 'no_value' : 'no_destination');
+        LeadActivity::log($lead, 'conversion', 'system', ['status' => $status, 'platforms' => array_values(array_unique($queued))] + ($skipped !== [] ? ['skipped' => $skipped] : []));
+    }
+
+    /**
+     * El evento de Meta: de la integración de leads de un CRM si el lead vino de Meta Lead Ads (con o sin valor), si no
+     * un `Purchase` solo con valor; null si no hay qué mandar.
+     *
+     * @param  array<string, mixed>  $payload
+     * @return array<string, mixed>|null
+     */
+    private function metaPayload(array $payload, ?string $leadAdId, ConversionInput $input): ?array
+    {
+        if ($leadAdId !== null) {
+            return MetaCapiTarget::crmLead($payload, $leadAdId, self::META_CRM_EVENT);
+        }
+
+        return $input->value !== null && (float) $input->value > 0 ? $payload : null;
     }
 
     private function input(Workspace $workspace, Lead $lead, Contact $contact): ConversionInput

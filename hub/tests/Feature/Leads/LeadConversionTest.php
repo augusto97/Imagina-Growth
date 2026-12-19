@@ -2,6 +2,7 @@
 
 require_once __DIR__.'/LeadsHelpers.php';
 
+use App\Domain\Capture\Models\LeadAdLead;
 use App\Domain\Intelligence\Ai\Testing\FakeAiGateway;
 use App\Domain\Measurement\Conversions\TargetRegistry;
 use App\Domain\Measurement\Enums\DestinationMode;
@@ -96,4 +97,35 @@ it('respeta el consentimiento de anuncios (modo estricto) y los eventos activos 
     leadsWin($this);
     expect(leadsWonRequests('graph.facebook.com'))->toHaveCount(0)
         ->and(leadsWonRequests('datamanager.googleapis.com'))->toHaveCount(1);
+});
+
+it('Meta (0.69.9): un lead ganado de Meta Lead Ads sale como evento de CRM con lead_id, no como Purchase', function () {
+    $contact = leadsContact($this, ['phone' => '+573001234567']);
+    leadsForm($this, $contact);
+    $lead = leadsOne($this);
+    leadsRun($this, fn () => LeadAdLead::query()->create(['id' => strtoupper((string) Str::ulid()), 'workspace_id' => $this->ws->id, 'source_id' => strtoupper((string) Str::ulid()),
+        'platform' => 'meta', 'external_id' => '1234567890123', 'status' => 'processed', 'contact_id' => $contact->id, 'lead_id' => $lead->id, 'received_at' => now()]));
+
+    leadsWin($this);
+
+    $sent = collect(Http::recorded())->map(fn ($pair) => $pair[0])
+        ->filter(fn ($r) => str_contains($r->url(), 'graph.facebook.com') && str_contains($r->body(), SendLeadConversion::META_CRM_EVENT))->values();
+    expect($sent)->toHaveCount(1)
+        ->and(leadsWonRequests('graph.facebook.com'))->toHaveCount(0);
+    $event = $sent->first()['data'][0];
+    expect($event)->toMatchArray(['event_name' => 'Converted', 'action_source' => 'system_generated'])
+        ->and($event)->not->toHaveKey('event_source_url')
+        ->and($event['user_data']['lead_id'])->toBe(1234567890123)
+        ->and($event['custom_data'])->toMatchArray(['event_source' => 'crm', 'lead_event_source' => 'Imagina Growth', 'value' => 2500000.0]);
+    expect(leadsActivities($this, leadsOne($this))->firstWhere('kind', 'conversion')->data)->toMatchArray(['status' => 'queued']);
+});
+
+it('Meta (0.69.9): un lead ganado sin valor no sale a Meta como una compra; Google sí lo recibe', function () {
+    leadsForm($this, leadsContact($this));
+    leadsWin($this, '0');
+
+    expect(leadsWonRequests('graph.facebook.com'))->toHaveCount(0)
+        ->and(leadsWonRequests('datamanager.googleapis.com'))->toHaveCount(1);
+    $data = leadsActivities($this, leadsOne($this))->firstWhere('kind', 'conversion')->data;
+    expect($data)->toMatchArray(['status' => 'queued', 'platforms' => ['google'], 'skipped' => ['meta' => 'no_value']]);
 });

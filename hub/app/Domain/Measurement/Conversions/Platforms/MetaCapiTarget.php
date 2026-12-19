@@ -21,6 +21,28 @@ use InvalidArgumentException;
  */
 final class MetaCapiTarget implements ConversionTarget
 {
+    /** El nombre del CRM que ve Meta en la integración de leads de un CRM (`lead_event_source`). */
+    public const CRM_NAME = 'Imagina Growth';
+
+    /**
+     * Convierte un evento del sistema en uno de la integración de leads de un CRM (Conversion Leads, 0.69.9): el ID del
+     * lead de Meta Lead Ads en `user_data.lead_id` (entero), `custom_data.event_source = crm` y `lead_event_source`, sin
+     * la URL del sitio. Sin esos dos campos Meta lo toma como un evento web y no lo une al lead.
+     *
+     * @param  array<string, mixed>  $payload
+     * @return array<string, mixed>
+     */
+    public static function crmLead(array $payload, string $leadAdId, string $eventName): array
+    {
+        $payload['event_name'] = $eventName;
+        $payload['action_source'] = 'system_generated';
+        unset($payload['event_source_url']);
+        $payload['user_data'] = ['lead_id' => (int) $leadAdId] + (array) ($payload['user_data'] ?? []);
+        $payload['custom_data'] = ['event_source' => 'crm', 'lead_event_source' => self::CRM_NAME] + (array) ($payload['custom_data'] ?? []);
+
+        return $payload;
+    }
+
     public function key(): string
     {
         return 'meta_capi';
@@ -41,11 +63,18 @@ final class MetaCapiTarget implements ConversionTarget
 
     public function build(ConversionInput $input, AdDestination $destination): array
     {
+        $source = (string) (config('igr-measurement.events')[$input->event]['meta_action_source'] ?? 'website');
+        // Meta exige `client_user_agent` en los eventos `website`; sin navegador detrás (un pedido que llegó solo por
+        // el servidor, una importación) el evento es del sistema (0.69.9).
+        if ($source === 'website' && ($input->userAgent === null || $input->userAgent === '')) {
+            $source = 'system_generated';
+        }
+
         return [
             'event_name' => (string) config('igr-measurement.events')[$input->event]['meta'],
             'event_time' => $input->occurredAt,
             'event_id' => $input->eventId,
-            'action_source' => (string) (config('igr-measurement.events')[$input->event]['meta_action_source'] ?? 'website'),
+            'action_source' => $source,
             'event_source_url' => $input->sourceUrl,
             'user_data' => $this->userData($input),
             'custom_data' => $this->customData($input),
@@ -53,11 +82,12 @@ final class MetaCapiTarget implements ConversionTarget
     }
 
     /**
-     * Evento de una venta iniciada en un anuncio de clic a WhatsApp (Fase 2).
+     * Evento de una venta iniciada en un anuncio de clic a WhatsApp (Fase 2). Lo entrega `MetaMessagingTarget` al
+     * conjunto de datos de la cuenta de WhatsApp Business `$wabaId`, que Meta pide en `user_data` (0.69.9).
      *
      * @return array<string, mixed>
      */
-    public function buildBusinessMessaging(ConversionInput $input, string $eventName, ?string $wabaId = null): array
+    public function buildBusinessMessaging(ConversionInput $input, string $eventName, string $wabaId): array
     {
         /** @var list<string> $allowed */
         $allowed = config('igr-measurement.meta_business_messaging_events');
@@ -72,9 +102,8 @@ final class MetaCapiTarget implements ConversionTarget
             'ph' => self::list(H::hash(H::phone($input->phone, $input->defaultCountry, Platform::Meta))),
             'em' => self::list(H::hash(H::email($input->email))),
             'external_id' => self::list(H::hash($input->contactId)),
-            // El ID de la cuenta de WhatsApp Business del número que recibió el chat (0.46.0). [verificar] Meta lo pide
-            // en algunas guías de la Conversions API for Business Messaging; no estorba si no lo necesita.
-            'whatsapp_business_account_id' => $wabaId !== null && $wabaId !== '' ? $wabaId : null,
+            // El ID de la cuenta de WhatsApp Business del número que recibió el chat (obligatorio en la guía de Meta).
+            'whatsapp_business_account_id' => $wabaId !== '' ? $wabaId : null,
         ]);
 
         return array_filter([
@@ -177,7 +206,10 @@ final class MetaCapiTarget implements ConversionTarget
                 'quantity' => $item['quantity'],
                 'item_price' => $item['price'] !== null ? round((float) $item['price'], 2) : null,
             ], fn ($v) => $v !== null), $i->items);
-            $data['num_items'] = $i->numItems();
+            // Meta documenta `num_items` solo para InitiateCheckout (0.69.9).
+            if ($i->event === 'checkout.started') {
+                $data['num_items'] = $i->numItems();
+            }
         }
         if ($i->orderId !== null) {
             $data['order_id'] = $i->orderId;
