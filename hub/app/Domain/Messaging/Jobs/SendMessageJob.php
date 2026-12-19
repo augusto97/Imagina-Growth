@@ -12,10 +12,13 @@ use App\Domain\Contacts\Models\Contact;
 use App\Domain\Inbox\Realtime\ChatPulse;
 use App\Domain\Messaging\Channels\Data\OutgoingMessage;
 use App\Domain\Messaging\Channels\DriverRegistry;
+use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Message;
+use App\Domain\Messaging\Sending\WebhookProcessor;
 use App\Domain\Messaging\Support\AdFreeWindow;
 use App\Domain\Messaging\Support\MessageEvents;
+use App\Domain\Messaging\Support\MetaMarketingLimit;
 use App\Domain\Messaging\Support\SendCaps;
 use App\Domain\Messaging\Support\SharedContent;
 use App\Domain\Messaging\Support\WhatsAppInteractive;
@@ -187,6 +190,10 @@ final class SendMessageJob implements ShouldQueue, WorkspaceAware
             ChatPulse::delivery($message);
             UsageActivity::touch($workspace->id);
             $events->emit($workspace, $message, 'message.sent');
+            // Los estados que el proveedor avisó antes de esta respuesta (0.69.9): se aplican ahora, después de «enviado».
+            if ($result->providerMessageId !== null && $result->providerMessageId !== '') {
+                app(WebhookProcessor::class)->replayHeld($result->providerMessageId);
+            }
 
             return;
         }
@@ -224,6 +231,10 @@ final class SendMessageJob implements ShouldQueue, WorkspaceAware
         $policy->release($request, CarbonImmutable::instance($message->queued_at ?? now()));
         $workspace = Workspace::query()->findOrFail($message->workspace_id);
         $events->emit($workspace, $message, 'message.failed', ['reason' => mb_substr($reason, 0, 500), 'error_code' => $code]);
+        // El tope de Meta por persona también puede llegar en la respuesta del envío (0.69.9), no solo en el aviso.
+        if ($message->channel === Channel::WhatsApp && MetaMarketingLimit::matches($code)) {
+            MetaMarketingLimit::record($workspace, $message);
+        }
     }
 
     /**

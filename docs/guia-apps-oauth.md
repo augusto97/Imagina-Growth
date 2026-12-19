@@ -184,7 +184,9 @@ abre otros negocios ni la plataforma, nunca vale para quien administra la plataf
    verificación el de Plataforma → Ajustes → Meta → «Token de verificación del webhook»: usa **Generar**, **Copiar**,
    pégalo en Meta y **Guardar** en el panel (después de guardar no se vuelve a mostrar; si lo pierdes, genera otro y
    cámbialo también en Meta).
-2. Suscribe los campos: `messages`, `message_template_status_update`, `phone_number_quality_update`,
+2. Suscribe los campos: `messages`, `message_template_status_update`, `template_category_update` y
+   `message_template_quality_update` (Meta cambió la categoría o la calidad de una plantilla; desde la 0.69.9),
+   `phone_number_quality_update`,
    `account_update`, `user_preferences` (la persona detuvo o reanudó las promociones desde WhatsApp; desde la
    0.45.0), `history`, `smb_app_state_sync` y `smb_message_echoes` (los tres últimos son de la coexistencia). **Este paso es de la app y se hace una sola vez en el panel de Meta** (App Dashboard → WhatsApp →
    Configuración): Meta no deja suscribir esos campos al conectar cada cliente; al conectar, la plataforma solo

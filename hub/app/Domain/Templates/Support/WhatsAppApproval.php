@@ -89,6 +89,11 @@ final class WhatsAppApproval
                 'message' => __('Meta pausó la plantilla «:name» por quejas o baja calidad. Elige otra aprobada mientras tanto.', ['name' => $name]),
                 'name' => $name,
             ],
+            'ARCHIVED' => [
+                'code' => self::DISABLED,
+                'message' => __('Meta archivó la plantilla «:name» porque no se usó en mucho tiempo. Restáurala en el administrador de WhatsApp de Meta o elige otra aprobada.', ['name' => $name]),
+                'name' => $name,
+            ],
             default => [
                 'code' => self::DISABLED,
                 'message' => __('Meta desactivó la plantilla «:name» y ya no se puede enviar. Elige otra aprobada.', ['name' => $name]),

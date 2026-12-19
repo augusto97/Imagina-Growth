@@ -6,8 +6,10 @@ namespace App\Domain\Messaging\Support;
 
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Models\ContactIdentity;
+use App\Domain\Contacts\Support\PhoneContact;
 use App\Domain\Messaging\Coexistence\BusinessAppContacts;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Phone\Phone;
 use App\Support\Pii\BlindIndex;
 use Illuminate\Support\Str;
 
@@ -57,6 +59,40 @@ final class WhatsAppUserId
             'id' => strtoupper((string) Str::ulid()), 'workspace_id' => $workspace->id, 'contact_id' => $contact->id,
             'type' => BusinessAppContacts::BSUID, 'value' => $userId, 'first_seen_at' => now(), 'last_seen_at' => now(),
         ]);
+    }
+
+    /**
+     * La persona cambió su número o su BSUID (mensaje `system`, 0.69.9): el contacto del número o del BSUID de antes
+     * recibe el BSUID nuevo y, si el número nuevo no es de otra persona, también la identidad de ese número, así lo que
+     * escriba desde él llega al mismo chat y, si el contacto tenía el número de antes, queda con el nuevo (WhatsApp ya
+     * le escribe ahí). Corre con el espacio de trabajo activo. Devuelve el contacto, o null.
+     */
+    public static function changed(Workspace $workspace, ?string $oldPhone, ?string $newPhone, ?string $oldUserId, ?string $userId): ?Contact
+    {
+        $contact = $oldPhone !== null ? PhoneContact::find($workspace, '+'.$oldPhone) : null;
+        $contact ??= $oldUserId !== null ? self::find($oldUserId) : null;
+        if ($contact === null) {
+            return null;
+        }
+        if ($userId !== null) {
+            self::remember($workspace, $contact, $userId);
+        }
+        $e164 = $newPhone !== null ? Phone::toE164('+'.$newPhone) : null;
+        if ($e164 !== null && PhoneContact::find($workspace, $e164) === null) {
+            $bidx = BlindIndex::phone($workspace->id, $e164);
+            ContactIdentity::query()->insertOrIgnore([
+                'id' => strtoupper((string) Str::ulid()), 'workspace_id' => $workspace->id, 'contact_id' => $contact->id,
+                'type' => 'phone_hash', 'value' => $bidx, 'first_seen_at' => now(), 'last_seen_at' => now(),
+            ]);
+            // WhatsApp ya le escribe al número nuevo: el contacto queda con él si tenía el de antes (o ninguno). El de
+            // antes sigue como identidad, así los mensajes viejos siguen siendo suyos.
+            $old = $oldPhone !== null ? Phone::toE164('+'.$oldPhone) : null;
+            if ($contact->phone_bidx === null || ($old !== null && $contact->phone_bidx === BlindIndex::phone($workspace->id, $old))) {
+                $contact->forceFill(['phone' => $e164, 'phone_bidx' => $bidx, 'country' => $contact->country ?? PhoneContact::countryOf($e164)])->save();
+            }
+        }
+
+        return $contact;
     }
 
     /** El BSUID más reciente del contacto, o null. */

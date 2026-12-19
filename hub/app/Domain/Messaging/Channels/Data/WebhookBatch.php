@@ -21,13 +21,15 @@ namespace App\Domain\Messaging\Channels\Data;
  * `calls`: llamadas de WhatsApp de un número oficial (0.35.0): `connect` y `terminate` (docs/diseno/llamadas-whatsapp.md);
  * desde la 0.36.0 también los avances (`status`) de las que hace el negocio. `callPermissions`: la respuesta de una
  * persona al permiso para llamarla.
+ *
+ * `userChanges` (0.69.9): la persona cambió su número o su BSUID de WhatsApp (mensaje `system`).
  */
 final class WebhookBatch
 {
     /**
      * @param  list<array{account: string|null, update: StatusUpdate}>  $statuses
      * @param  list<array{account: string|null, message: InboundMessage}>  $inbound
-     * @param  list<array{account: string|null, meta_template_id: string|null, name: string|null, language: string|null, status: string, reason: string|null}>  $templates
+     * @param  list<array{account: string|null, meta_template_id: string|null, name: string|null, language: string|null, status: string|null, reason: string|false|null, category: string|null, quality: string|null, refresh: bool}>  $templates
      * @param  list<array{account: string|null, quality: string|null, tier: string|null, display_phone_number?: string|null}>  $quality
      * @param  list<array{account: string|null, message: BusinessAppMessage}>  $echoes
      * @param  list<array{account: string|null, phase: int|null, chunk: int|null, progress: int|null, declined: bool, messages: list<BusinessAppMessage>}>  $history
@@ -38,6 +40,7 @@ final class WebhookBatch
      * @param  list<array{account: string|null, call: CallEvent}>  $calls
      * @param  list<array{account: string|null, reply: CallPermissionReply}>  $callPermissions
      * @param  list<array{account: string|null, phone: string|null, user_id: string|null, value: 'stop'|'resume', at: int|null}>  $preferences
+     * @param  list<array{account: string|null, old_phone: string|null, new_phone: string|null, old_user_id: string|null, user_id: string|null}>  $userChanges
      */
     public function __construct(
         public array $statuses = [],
@@ -54,5 +57,6 @@ final class WebhookBatch
         public array $calls = [],
         public array $callPermissions = [],
         public array $preferences = [],
+        public array $userChanges = [],
     ) {}
 }

@@ -18,6 +18,7 @@ use App\Domain\Messaging\Channels\Data\StatusUpdate;
 use App\Domain\Messaging\Channels\Data\WebhookBatch;
 use App\Domain\Messaging\Channels\ShowsTyping;
 use App\Domain\Messaging\Enums\MessageKind;
+use App\Domain\Messaging\Jobs\RefreshWaTemplateJob;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\WaTemplate;
 use App\Domain\Messaging\Support\MetaHeaderSample;
@@ -48,8 +49,38 @@ final class MetaCloudDriver implements ChannelDriver, ShowsTyping
     /** Error del historial cuando el negocio no quiso compartirlo desde la app. */
     public const HISTORY_DECLINED = '2593109';
 
-    /** Errores de Meta que se reintentan: límites de velocidad y fallas temporales. */
-    private const RETRYABLE = ['4', '80007', '130429', '131000', '131016', '131056', '133004'];
+    /**
+     * Errores de Meta que se reintentan: límites de velocidad, fallas temporales (`2`, caída o sobrecarga) y la plantilla
+     * nueva que todavía se sincroniza con anuncios (`134101`, hasta 10 minutos: los reintentos llegan a unos 42).
+     * https://developers.facebook.com/documentation/business-messaging/whatsapp/support/error-codes
+     */
+    private const RETRYABLE = ['2', '4', '80007', '130429', '131000', '131016', '131056', '133004', '134101'];
+
+    /** En `/marketing_messages`, `131009` también es «la sincronización con anuncios no terminó; espera 10 minutos». */
+    private const MARKETING_RETRYABLE = ['131009'];
+
+    /**
+     * El endpoint no era el de la categoría de la plantilla (0.69.9): `/marketing_messages` solo acepta plantillas de
+     * marketing (`134100`, `131055`) y `/messages` rechaza el marketing si el negocio lo apagó en la Cloud API (`131063`).
+     * `134102` (la plantilla no está disponible en la API de marketing) también se manda una vez por la Cloud API, que
+     * es lo que Meta hace solo cuando el negocio no terminó de inscribirse.
+     *
+     * @var array<string, list<string>>
+     */
+    private const OTHER_ENDPOINT = ['marketing_messages' => ['134100', '131055', '134102'], 'messages' => ['131063']];
+
+    /** El límite de mensajes del número en Meta (antes `messaging_limit_tier`, en desuso). */
+    public const LIMIT_FIELD = 'whatsapp_business_manager_messaging_limit';
+
+    /**
+     * Eventos de `message_template_status_update` que no son un estado (0.69.9): `REINSTATED` y `FLAGGED` dejan la
+     * plantilla enviable; `LOCKED` (no se puede editar) y `LIMIT_EXCEEDED` (la cuenta llegó al tope de plantillas) no
+     * cambian si se puede enviar; `UNARCHIVED` vuelve al estado de antes, que se pregunta a Meta.
+     * https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/reference/message_template_status_update
+     *
+     * @var array<string, string|null>
+     */
+    public const TEMPLATE_EVENTS = ['REINSTATED' => 'APPROVED', 'FLAGGED' => 'APPROVED', 'LOCKED' => null, 'LIMIT_EXCEEDED' => null, 'UNARCHIVED' => null];
 
     /**
      * «Escribiendo…» (0.6.0): marca leído el mensaje de la persona y muestra el indicador mientras el agente prepara
@@ -117,10 +148,24 @@ final class MetaCloudDriver implements ChannelDriver, ShowsTyping
         if ($message->replyTo !== null && $body['type'] !== 'template') {
             $body['context'] = ['message_id' => $message->replyTo];
         }
-        $path = $message->isMarketing && $message->waTemplateName !== null ? 'marketing_messages' : 'messages';
+        // La ruta va por la categoría **actual** de la plantilla en Meta (0.69.9): `/marketing_messages` solo acepta
+        // plantillas de marketing y Meta puede cambiar una de utilidad a marketing. Sin la plantilla guardada, por el tipo
+        // de mensaje del hub.
+        $template = $message->waTemplateName !== null ? $this->template($account, $message) : null;
+        $marketing = $template !== null ? strtoupper($template->category) === 'MARKETING' : $message->isMarketing;
+        $path = $message->waTemplateName !== null && $marketing ? 'marketing_messages' : 'messages';
 
         try {
-            $response = Http::withToken($token)->timeout(15)->acceptJson()->post($this->url($phoneId.'/'.$path), $body);
+            $response = $this->post($token, $phoneId, $path, $body);
+            $code = $response->successful() ? null : $this->code($response);
+            if ($code !== null && $message->waTemplateName !== null && in_array($code, self::OTHER_ENDPOINT[$path], true)) {
+                // Una vez por el otro endpoint; si fue por la categoría, se vuelve a preguntar a Meta.
+                if ($template !== null && $code !== '134102') {
+                    RefreshWaTemplateJob::dispatch($account->workspace_id, $template->id);
+                }
+                $path = $path === 'messages' ? 'marketing_messages' : 'messages';
+                $response = $this->post($token, $phoneId, $path, $body);
+            }
         } catch (ConnectionException $e) {
             return SendResult::failed(__('Sin conexión con Meta: :msg', ['msg' => $e->getMessage()]), 'connection', true);
         }
@@ -128,7 +173,20 @@ final class MetaCloudDriver implements ChannelDriver, ShowsTyping
             return SendResult::sent((string) $response->json('messages.0.id'));
         }
 
-        return $this->error($response);
+        return $this->error($response, $path);
+    }
+
+    /** @param array<string, mixed> $body */
+    private function post(string $token, string $phoneId, string $path, array $body): Response
+    {
+        return Http::withToken($token)->timeout(15)->acceptJson()->post($this->url($phoneId.'/'.$path), $body);
+    }
+
+    /** La plantilla guardada de ese número con ese nombre e idioma. */
+    private function template(ChannelAccount $account, OutgoingMessage $message): ?WaTemplate
+    {
+        return WaTemplate::withoutWorkspaceScope()->where('channel_account_id', $account->id)
+            ->where('name', (string) $message->waTemplateName)->where('language', $message->waLanguage ?? 'es')->first();
     }
 
     public function handleWebhook(Request $request, ?ChannelAccount $account): WebhookBatch
@@ -159,21 +217,39 @@ final class MetaCloudDriver implements ChannelDriver, ShowsTyping
                 } elseif ($field === 'user_preferences') {
                     $this->parsePreferences($batch, $value, $phoneId);
                 } elseif ($field === 'message_template_status_update') {
-                    $batch->templates[] = [
-                        'account' => null,
-                        'meta_template_id' => isset($value['message_template_id']) ? (string) $value['message_template_id'] : null,
-                        'name' => isset($value['message_template_name']) ? (string) $value['message_template_name'] : null,
-                        'language' => isset($value['message_template_language']) ? (string) $value['message_template_language'] : null,
-                        'status' => strtoupper((string) ($value['event'] ?? '')),
-                        'reason' => isset($value['reason']) && $value['reason'] !== 'NONE' ? (string) $value['reason'] : null,
-                    ];
+                    $event = strtoupper(is_scalar($value['event'] ?? null) ? (string) $value['event'] : '');
+                    if ($event !== '') {
+                        $known = array_key_exists($event, self::TEMPLATE_EVENTS);
+                        $batch->templates[] = self::templateChange($value, [
+                            'status' => $known ? self::TEMPLATE_EVENTS[$event] : $event,
+                            // El motivo solo cambia con el estado (un `LOCKED` no borra el de un rechazo).
+                            'reason' => $known && self::TEMPLATE_EVENTS[$event] === null ? false : (is_scalar($value['reason'] ?? null) && $value['reason'] !== 'NONE' ? (string) $value['reason'] : null),
+                            'category' => self::category($value['message_template_category'] ?? null),
+                            'refresh' => $event === 'UNARCHIVED',
+                        ]);
+                    }
+                } elseif ($field === 'template_category_update') {
+                    // Solo el cambio ya hecho (`previous_category`); el aviso de que cambiará en 24 h trae `correct_category`
+                    // y `new_category` es todavía la de ahora (0.69.9).
+                    $category = self::category($value['new_category'] ?? null);
+                    if ($category !== null && isset($value['previous_category']) && ! isset($value['correct_category'])) {
+                        $batch->templates[] = self::templateChange($value, ['category' => $category]);
+                    }
+                } elseif ($field === 'message_template_quality_update') {
+                    $quality = strtoupper(is_scalar($value['new_quality_score'] ?? null) ? (string) $value['new_quality_score'] : '');
+                    if (in_array($quality, ['GREEN', 'YELLOW', 'RED', 'UNKNOWN'], true)) {
+                        $batch->templates[] = self::templateChange($value, ['quality' => $quality]);
+                    }
                 } elseif ($field === 'phone_number_quality_update') {
+                    // Desde 2026 este aviso solo dice el límite de mensajes (`max_daily_conversations_per_business`; antes
+                    // `current_limit`) y ya no trae el color de la calidad, que se pregunta cada hora (`igr:whatsapp:numbers`).
+                    $tier = $value['max_daily_conversations_per_business'] ?? $value['current_limit'] ?? null;
                     $batch->quality[] = [
                         'account' => null,
-                        'quality' => match (strtoupper((string) ($value['event'] ?? ''))) {
+                        'quality' => match (strtoupper(is_scalar($value['event'] ?? null) ? (string) $value['event'] : '')) {
                             'FLAGGED' => 'YELLOW', 'DOWNGRADE' => 'RED', 'UNFLAGGED', 'UPGRADE' => 'GREEN', default => null,
                         },
-                        'tier' => isset($value['current_limit']) ? (string) $value['current_limit'] : null,
+                        'tier' => is_scalar($tier) && (string) $tier !== '' ? mb_substr((string) $tier, 0, 32) : null,
                         'display_phone_number' => isset($value['display_phone_number']) ? (string) $value['display_phone_number'] : null,
                     ];
                 }
@@ -181,6 +257,39 @@ final class MetaCloudDriver implements ChannelDriver, ShowsTyping
         }
 
         return $batch;
+    }
+
+    /**
+     * Un cambio de una plantilla (estado, categoría o calidad) con su ID, nombre e idioma. `status` null = no cambia;
+     * `reason` false = no cambia; `refresh` = preguntar a Meta el estado real (al desarchivarla).
+     *
+     * @param  array<string, mixed>  $value
+     * @param  array{status?: string|null, reason?: string|false|null, category?: string|null, quality?: string|null, refresh?: bool}  $change
+     * @return array{account: null, meta_template_id: string|null, name: string|null, language: string|null, status: string|null, reason: string|false|null, category: string|null, quality: string|null, refresh: bool}
+     */
+    private static function templateChange(array $value, array $change): array
+    {
+        $str = fn (string $k): ?string => is_scalar($value[$k] ?? null) && (string) $value[$k] !== '' ? (string) $value[$k] : null;
+
+        return [
+            'account' => null,
+            'meta_template_id' => $str('message_template_id'),
+            'name' => $str('message_template_name'),
+            'language' => $str('message_template_language'),
+            'status' => $change['status'] ?? null,
+            'reason' => array_key_exists('reason', $change) ? $change['reason'] : false,
+            'category' => $change['category'] ?? null,
+            'quality' => $change['quality'] ?? null,
+            'refresh' => $change['refresh'] ?? false,
+        ];
+    }
+
+    /** Una categoría de plantilla conocida, o null. */
+    private static function category(mixed $value): ?string
+    {
+        $category = strtoupper(is_scalar($value) ? (string) $value : '');
+
+        return in_array($category, WaTemplate::CATEGORIES, true) ? $category : null;
     }
 
     /**
@@ -222,6 +331,7 @@ final class MetaCloudDriver implements ChannelDriver, ShowsTyping
                 CarbonImmutable::createFromTimestamp((int) ($status['timestamp'] ?? time())),
                 is_array($error) ? (string) ($error['title'] ?? $error['message'] ?? '') : null,
                 is_array($error) && isset($error['code']) ? (string) $error['code'] : null,
+                pricing: self::pricing($status['pricing'] ?? null),
             )];
         }
         $names = [];
@@ -232,6 +342,25 @@ final class MetaCloudDriver implements ChannelDriver, ShowsTyping
         }
         foreach ((array) ($value['messages'] ?? []) as $m) {
             $type = (string) ($m['type'] ?? 'other');
+            // La persona editó o borró un mensaje (0.69.9): cambia el que ya estaba guardado, como en la coexistencia; no
+            // es un mensaje nuevo ni despierta al agente.
+            if ($type === 'edit' || $type === 'revoke') {
+                $amend = is_array($m) ? self::appMessage($m, false, $m['from'] ?? null, $m['from_user_id'] ?? null) : null;
+                if ($amend !== null) {
+                    $batch->echoes[] = ['account' => $phoneId, 'message' => $amend];
+                }
+
+                continue;
+            }
+            // Cambió su número o su BSUID (0.69.9): se liga al mismo contacto; tampoco es un mensaje del chat.
+            if ($type === 'system') {
+                $change = self::userChange($m);
+                if ($change !== null) {
+                    $batch->userChanges[] = ['account' => $phoneId] + $change;
+                }
+
+                continue;
+            }
             // La respuesta al permiso para llamar (0.36.0): no es un mensaje del chat, va aparte.
             if ($type === 'interactive' && ($m['interactive']['type'] ?? null) === 'call_permission_reply') {
                 $reply = self::callPermissionReply($m);
@@ -286,6 +415,50 @@ final class MetaCloudDriver implements ChannelDriver, ShowsTyping
                 userId: $userId,
             )];
         }
+    }
+
+    /**
+     * El tipo de precio de un estado (0.69.9): `regular` se cobra; `free_customer_service` y `free_entry_point` (la
+     * ventana gratis de un anuncio) no. Los avisos de antes traían solo `billable`.
+     * https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing
+     */
+    private static function pricing(mixed $pricing): ?string
+    {
+        if (! is_array($pricing)) {
+            return null;
+        }
+        $type = strtolower(is_scalar($pricing['type'] ?? null) ? (string) $pricing['type'] : '');
+        if (in_array($type, ['regular', 'free_customer_service', 'free_entry_point'], true)) {
+            return $type;
+        }
+
+        return array_key_exists('billable', $pricing) && $pricing['billable'] === false ? 'free_customer_service' : null;
+    }
+
+    /**
+     * Un mensaje `system` (0.69.9): `user_changed_number` (`from` es el número de antes y `system.wa_id` el nuevo) o
+     * `user_changed_user_id` (solo cambia el BSUID).
+     * https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/reference/messages/system
+     *
+     * @param  array<string, mixed>  $m
+     * @return array{old_phone: string|null, new_phone: string|null, old_user_id: string|null, user_id: string|null}|null
+     */
+    private static function userChange(array $m): ?array
+    {
+        $system = is_array($m['system'] ?? null) ? $m['system'] : [];
+        $type = is_scalar($system['type'] ?? null) ? (string) $system['type'] : '';
+        if (! in_array($type, ['user_changed_number', 'user_changed_user_id'], true)) {
+            return null;
+        }
+        $id = fn (mixed $v): ?string => WhatsAppUserId::valid($v) ? (string) $v : null;
+        $change = [
+            'old_phone' => self::digits($m['from'] ?? null),
+            'new_phone' => $type === 'user_changed_number' ? self::digits($system['wa_id'] ?? null) : null,
+            'old_user_id' => $id($system['previous_user_id'] ?? null),
+            'user_id' => $id($system['user_id'] ?? null),
+        ];
+
+        return ($change['old_phone'] !== null || $change['old_user_id'] !== null) && ($change['new_phone'] !== null || $change['user_id'] !== null) ? $change : null;
     }
 
     /**
@@ -656,19 +829,54 @@ final class MetaCloudDriver implements ChannelDriver, ShowsTyping
      */
     public function phoneInfo(ChannelAccount $account): array
     {
-        $response = Http::withToken((string) $account->credential('access_token'))->timeout(15)->acceptJson()
-            ->get($this->url((string) $account->credential('phone_number_id')), ['fields' => 'display_phone_number,verified_name,quality_rating,messaging_limit_tier']);
+        // `messaging_limit_tier` está en desuso: el límite va en `whatsapp_business_manager_messaging_limit` (0.69.9). Si
+        // Meta no reconoce ese campo (#100), se pregunta sin el límite: no se cae la conexión por un dato opcional.
+        $fields = 'display_phone_number,verified_name,quality_rating';
+        $get = fn (string $fields): Response => Http::withToken((string) $account->credential('access_token'))->timeout(15)->acceptJson()
+            ->get($this->url((string) $account->credential('phone_number_id')), ['fields' => $fields]);
+        $response = $get($fields.','.self::LIMIT_FIELD);
+        if (! $response->successful() && $this->code($response) === '100') {
+            $response = $get($fields);
+        }
         if (! $response->successful()) {
             throw new \RuntimeException($this->errorMessage($response));
         }
-        $str = fn (string $k) => is_scalar($response->json($k)) ? (string) $response->json($k) : null;
+        $str = fn (string $k) => is_scalar($response->json($k)) && (string) $response->json($k) !== '' ? (string) $response->json($k) : null;
 
         return [
             'display_phone_number' => $str('display_phone_number'),
             'verified_name' => $str('verified_name'),
             'quality_rating' => $str('quality_rating'),
-            'messaging_limit_tier' => $str('messaging_limit_tier'),
+            'messaging_limit_tier' => $str(self::LIMIT_FIELD),
         ];
+    }
+
+    /**
+     * Estado, categoría y calidad de **una** plantilla en Meta (0.69.9): al desarchivarla vuelve a su estado de antes, y
+     * si un envío dijo que la categoría no era la guardada. Devuelve false si Meta no respondió.
+     */
+    public function refreshTemplate(ChannelAccount $account, WaTemplate $template): bool
+    {
+        $token = $account->credential('access_token');
+        if ($token === null || $template->meta_template_id === null) {
+            return false;
+        }
+        $response = Http::withToken($token)->timeout(15)->acceptJson()
+            ->get($this->url($template->meta_template_id), ['fields' => 'name,language,category,status,quality_score,rejected_reason']);
+        if (! $response->successful() || ! is_scalar($response->json('status'))) {
+            return false;
+        }
+        $reason = $response->json('rejected_reason');
+        $template->forceFill(array_filter([
+            'status' => strtoupper((string) $response->json('status')),
+            'category' => self::category($response->json('category')),
+            'quality' => is_scalar($response->json('quality_score.score')) ? (string) $response->json('quality_score.score') : null,
+        ], fn ($v) => $v !== null) + [
+            'rejected_reason' => is_scalar($reason) && $reason !== 'NONE' ? (string) $reason : null,
+            'synced_at' => now(),
+        ])->save();
+
+        return true;
     }
 
     /** Tarifa de Meta por país y categoría; el servicio, gratis hasta el mensaje 1.000 del número en el mes (WaRates). */
@@ -697,13 +905,22 @@ final class MetaCloudDriver implements ChannelDriver, ShowsTyping
         return rtrim((string) config('igr-messaging.meta.graph_url'), '/').'/'.config('igr-messaging.meta.graph_version').'/'.ltrim($path, '/');
     }
 
-    private function error(Response $response): SendResult
+    private function error(Response $response, string $path = 'messages'): SendResult
     {
-        $code = $response->json('error.code');
-        $code = is_scalar($code) ? (string) $code : (string) $response->status();
-        $retryable = $response->serverError() || $response->status() === 429 || in_array($code, self::RETRYABLE, true);
+        $code = $this->code($response);
+        // `134102` llega con un 500 pero es de la cuenta (no puede usar la API de marketing): no se arregla reintentando.
+        $retryable = ($response->serverError() && $code !== '134102') || $response->status() === 429 || in_array($code, self::RETRYABLE, true)
+            || ($path === 'marketing_messages' && in_array($code, self::MARKETING_RETRYABLE, true));
 
         return SendResult::failed($this->errorMessage($response), $code, $retryable);
+    }
+
+    /** El código de error de Meta, o el estado HTTP si no viene. */
+    private function code(Response $response): string
+    {
+        $code = $response->json('error.code');
+
+        return is_scalar($code) ? (string) $code : (string) $response->status();
     }
 
     private function errorMessage(Response $response): string

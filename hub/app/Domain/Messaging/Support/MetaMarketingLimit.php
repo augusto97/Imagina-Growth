@@ -25,10 +25,23 @@ final class MetaMarketingLimit
 {
     public const ERROR_CODE = '131049';
 
+    /**
+     * Desde marzo de 2027 Meta responde `131066` (en lugar de `131049`) cuando no entrega un marketing por la calidad de
+     * la plantilla; los dos frenan igual (0.69.9).
+     * https://developers.facebook.com/documentation/business-messaging/whatsapp/support/error-codes
+     */
+    public const ERROR_CODES = [self::ERROR_CODE, '131066'];
+
     public const HOLD_HOURS = 24;
 
     /** Cuántas personas frenadas en un día (hora del negocio) hacen el aviso. */
     public const NOTICE_AT = 5;
+
+    /** ¿Es uno de los errores del tope de Meta por persona? */
+    public static function matches(?string $code): bool
+    {
+        return $code !== null && in_array($code, self::ERROR_CODES, true);
+    }
 
     /** Anota que Meta frenó un marketing a esa persona: la espera y la cuenta del día. */
     public static function record(Workspace $workspace, Message $message): void

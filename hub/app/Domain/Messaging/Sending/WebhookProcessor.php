@@ -22,14 +22,17 @@ use App\Domain\Messaging\Coexistence\ImportBusinessAppHistory;
 use App\Domain\Messaging\Coexistence\RecordBusinessAppEcho;
 use App\Domain\Messaging\Inbound\InboundHandler;
 use App\Domain\Messaging\Jobs\ImportBusinessAppHistoryJob;
+use App\Domain\Messaging\Jobs\RefreshWaTemplateJob;
 use App\Domain\Messaging\Jobs\SyncBusinessAppContactsJob;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\Models\Suppression;
 use App\Domain\Messaging\Models\WaTemplate;
+use App\Domain\Messaging\Support\HeldStatuses;
 use App\Domain\Messaging\Support\MessageEvents;
 use App\Domain\Messaging\Support\MetaMarketingLimit;
 use App\Domain\Messaging\Support\MetaMarketingPreference;
+use App\Domain\Messaging\Support\WhatsAppNumberHealth;
 use App\Domain\Messaging\Support\WhatsAppUserId;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Pii\BlindIndex;
@@ -144,6 +147,14 @@ final class WebhookProcessor
                 $this->preferences->apply($target, $item['phone'], $item['user_id'], $item['value'], $item['at']);
             }
         }
+        // La persona cambió su número o su BSUID de WhatsApp (0.69.9).
+        foreach ($batch->userChanges as $item) {
+            $target = $account ?? $this->account($providers, $item['account']);
+            $workspace = $target !== null && $target->provider === 'meta_cloud' ? Workspace::query()->find($target->workspace_id) : null;
+            if ($workspace !== null) {
+                $this->current->run($workspace, fn () => WhatsAppUserId::changed($workspace, $item['old_phone'], $item['new_phone'], $item['old_user_id'], $item['user_id']));
+            }
+        }
         foreach ($batch->optOuts as $item) {
             $target = $account ?? $this->account($providers, $item['account']);
             if ($target !== null) {
@@ -160,7 +171,19 @@ final class WebhookProcessor
                 $matches = $item['name'] !== null ? $query->where('name', $item['name'])->where('language', (string) $item['language'])->limit(2)->get() : collect();
                 $template = $matches->count() === 1 ? $matches->first() : null;
             }
-            $template?->forceFill(['status' => $item['status'], 'rejected_reason' => $item['reason'], 'synced_at' => now()])->save();
+            if ($template === null) {
+                continue;
+            }
+            // Estado, motivo, categoría y calidad solo si el aviso los trae (0.69.9): un `LOCKED` o un cambio de categoría
+            // no tocan el estado; al desarchivarla se pregunta a Meta el estado al que volvió.
+            $template->forceFill(array_filter([
+                'status' => $item['status'] ?? null,
+                'category' => $item['category'] ?? null,
+                'quality' => $item['quality'] ?? null,
+            ], fn ($v) => $v !== null) + ($item['reason'] !== false ? ['rejected_reason' => $item['reason']] : []) + ['synced_at' => now()])->save();
+            if ($item['refresh'] ?? false) {
+                RefreshWaTemplateJob::dispatch($template->workspace_id, $template->id);
+            }
         }
         foreach ($batch->quality as $item) {
             $target = $account ?? $this->account($providers, $item['account']);
@@ -170,10 +193,7 @@ final class WebhookProcessor
                     ->first(fn (ChannelAccount $a) => preg_replace('/\D/', '', (string) $a->identity) === $digits);
             }
             if ($target !== null) {
-                $target->forceFill(array_filter(['quality_rating' => $item['quality'], 'messaging_limit_tier' => $item['tier']], fn ($v) => $v !== null))->save();
-                if ($item['quality'] === 'RED') {
-                    Log::warning('igr.messaging.quality_red', ['account' => $target->id]);
-                }
+                WhatsAppNumberHealth::apply($target, $item['quality'], $item['tier']);
             }
         }
     }
@@ -230,10 +250,19 @@ final class WebhookProcessor
         if ($update->providerMessageId === '') {
             return;
         }
-        $message = Message::withoutWorkspaceScope()->whereIn('provider', $providers)->where('provider_message_id', $update->providerMessageId)->where('direction', 'out')
-            ->when($accountIds !== null, fn ($q) => $q->whereIn('channel_account_id', $accountIds ?? []))->first();
+        $message = $this->outbound($providers, $update->providerMessageId, $accountIds);
+        if ($message === null) {
+            // El estado llegó antes que el ID del envío (0.69.9): se guarda unos minutos y se aplica cuando el envío lo
+            // guarde. Si el envío lo guardó justo ahora, se aplica enseguida.
+            HeldStatuses::hold($providers, $update, $accountIds);
+            if ($this->outbound($providers, $update->providerMessageId, $accountIds) !== null) {
+                $this->replayHeld($update->providerMessageId);
+            }
+
+            return;
+        }
         // Lo escrito desde la app del celular (coexistencia) no salió por la plataforma: sus estados no emiten eventos.
-        if ($message === null || in_array($message->source_type, BusinessAppMessages::SOURCES, true)) {
+        if (in_array($message->source_type, BusinessAppMessages::SOURCES, true)) {
             return;
         }
         $workspace = Workspace::query()->find($message->workspace_id);
@@ -249,9 +278,48 @@ final class WebhookProcessor
         });
     }
 
+    /**
+     * Aplica los estados que llegaron antes que el ID del envío (0.69.9, `HeldStatuses`). Lo llama `SendMessageJob`
+     * después de guardar `provider_message_id`.
+     */
+    public function replayHeld(string $providerMessageId): void
+    {
+        foreach (HeldStatuses::pull($providerMessageId) as $held) {
+            $this->status($held['update'], $held['providers'], $held['accounts']);
+        }
+    }
+
+    /**
+     * @param  list<string>  $providers
+     * @param  list<string>|null  $accountIds
+     */
+    private function outbound(array $providers, string $providerMessageId, ?array $accountIds): ?Message
+    {
+        return Message::withoutWorkspaceScope()->whereIn('provider', $providers)->where('provider_message_id', $providerMessageId)->where('direction', 'out')
+            ->when($accountIds !== null, fn ($q) => $q->whereIn('channel_account_id', $accountIds ?? []))->first();
+    }
+
+    /**
+     * El precio que dice Meta en el estado (0.69.9): un mensaje gratis (`free_customer_service`, o `free_entry_point` en
+     * la ventana de un anuncio) cuesta 0 aunque el estimado al encolarlo dijera otra cosa.
+     */
+    private function pricing(Message $message, ?string $pricing): void
+    {
+        if ($pricing === null || ! str_starts_with($pricing, 'free_')) {
+            return;
+        }
+        $payload = (array) ($message->payload ?? []);
+        if (($payload['pricing'] ?? null) === $pricing && (float) $message->cost_estimated === 0.0) {
+            return;
+        }
+        $payload['pricing'] = $pricing;
+        $message->forceFill(['cost_estimated' => $message->cost_estimated !== null ? 0 : null, 'payload' => $payload])->save();
+    }
+
     private function applyStatus(Workspace $workspace, Message $message, StatusUpdate $update): void
     {
         $at = $update->at;
+        $this->pricing($message, $update->pricing);
         switch ($update->status) {
             case 'sent':
                 if (in_array($message->status, ['queued', 'sending'], true)) {
@@ -291,7 +359,7 @@ final class WebhookProcessor
                     $message->forceFill(['status' => 'failed', 'failed_reason' => $update->error, 'error_code' => $update->errorCode])->save();
                     $this->releaseFrequency($workspace, $message);
                     $this->events->emit($workspace, $message, 'message.failed', ['reason' => $update->error !== null ? mb_substr($update->error, 0, 500) : null, 'error_code' => $update->errorCode], $at);
-                    if ($update->errorCode === MetaMarketingLimit::ERROR_CODE) {
+                    if (MetaMarketingLimit::matches($update->errorCode)) {
                         // Tope de Meta por persona: no se reintenta; el próximo marketing a esa persona espera y, si pasa
                         // con varias en el día, se avisa al dueño (0.45.0).
                         MetaMarketingLimit::record($workspace, $message);

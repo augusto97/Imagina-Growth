@@ -9,6 +9,7 @@ use App\Domain\Messaging\Calls\Console\SyncCallHoursCommand;
 use App\Domain\Messaging\Calls\Listeners\ResyncCallHours;
 use App\Domain\Messaging\Comments\Console\PollLinkedInCommentsCommand;
 use App\Domain\Messaging\Console\FillImaginaWhatsNamesCommand;
+use App\Domain\Messaging\Console\RefreshWhatsAppNumbersCommand;
 use App\Domain\Messaging\Console\RequeueDeferredCommand;
 use App\Domain\Messaging\Console\ResolveStuckMessagesCommand;
 use App\Domain\Messaging\Console\SesSetupCommand;
@@ -40,7 +41,7 @@ final class ModuleServiceProvider extends ServiceProvider
         // Formularios de WhatsApp (0.52.0): la respuesta de cotizar o calificar se aplica en la cola.
         Event::listen(InboundMessageReceived::class, ApplyChatFormReply::class);
         if ($this->app->runningInConsole()) {
-            $this->commands([RequeueDeferredCommand::class, ResolveStuckMessagesCommand::class, SesSetupCommand::class, SyncImaginaWhatsRepliesCommand::class, SyncCallHoursCommand::class, FillImaginaWhatsNamesCommand::class, PollLinkedInCommentsCommand::class]);
+            $this->commands([RequeueDeferredCommand::class, ResolveStuckMessagesCommand::class, SesSetupCommand::class, SyncImaginaWhatsRepliesCommand::class, SyncCallHoursCommand::class, FillImaginaWhatsNamesCommand::class, PollLinkedInCommentsCommand::class, RefreshWhatsAppNumbersCommand::class]);
         }
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
             $schedule->command('igr:messages:requeue')->everyMinute()->withoutOverlapping()->onOneServer();
@@ -52,6 +53,8 @@ final class ModuleServiceProvider extends ServiceProvider
             // El nombre de WhatsApp de quienes ya escribieron por Imagina Whats (0.36.3): solo los números pendientes.
             $schedule->command('igr:imagina-whats:names --pending')->hourlyAt(47)->withoutOverlapping()->onOneServer();
             // Los festivos del horario de llamadas de WhatsApp avanzan (Meta guarda hasta 20 y rechaza los pasados).
+            // La calidad y el límite de los números oficiales de WhatsApp (0.69.9): el aviso de Meta ya no trae la calidad.
+            $schedule->command('igr:whatsapp:numbers')->hourlyAt(17)->withoutOverlapping()->onOneServer();
             $schedule->command('igr:calls:sync-hours')->weeklyOn(1, '03:23')->withoutOverlapping()->onOneServer();
         });
     }
