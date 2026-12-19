@@ -15,6 +15,7 @@ use App\Domain\Messaging\Push\ShopperPush;
 use App\Domain\Messaging\Support\ConversationWindow;
 use App\Domain\Messaging\Support\MetaMarketingLimit;
 use App\Domain\Messaging\Support\SocialIdentity;
+use App\Domain\Messaging\Support\WhatsAppUserId;
 use App\Domain\Workspaces\Support\WorkspaceClosure;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -253,6 +254,8 @@ final class SendPolicy
         $bidx = $contact === null ? null : match (true) {
             $request->channel === Channel::Email => $contact->email_bidx,
             $request->channel->isSocial() => self::socialBidx($request, $contact, $account),
+            // Sin teléfono, el BSUID de quien escribió con nombre de usuario (0.69.9), solo por un número oficial.
+            $request->channel === Channel::WhatsApp && $account->provider === 'meta_cloud' => WhatsAppUserId::addressBidx($request->workspace->id, $contact),
             default => $contact->phone_bidx,
         };
         if ($contact === null || $bidx === null || $bidx === '') {

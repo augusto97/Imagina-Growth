@@ -29,6 +29,7 @@ use App\Domain\Messaging\Support\AdFreeWindow;
 use App\Domain\Messaging\Support\MessageEvents;
 use App\Domain\Messaging\Support\NumberedOptions;
 use App\Domain\Messaging\Support\SocialIdentity;
+use App\Domain\Messaging\Support\WhatsAppUserId;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Ingest\HubEvents;
 use App\Support\Phone\Phone;
@@ -106,11 +107,18 @@ final class InboundHandler
             if ($account->channel->isSocial()) {
                 $contact = $this->socialContact($workspace, $account, $in->from);
             } else {
-                $e164 = Phone::toE164($in->from, strtoupper((string) ($workspace->country ?: 'CO')));
-                if ($e164 === null) {
+                $e164 = $in->from !== '' ? Phone::toE164($in->from, strtoupper((string) ($workspace->country ?: 'CO'))) : null;
+                $userId = $account->provider === 'meta_cloud' && WhatsAppUserId::valid($in->userId) ? (string) $in->userId : null;
+                if ($e164 === null && $userId === null) {
+                    Log::info('igr.messaging.inbound_without_address', ['account' => $account->id, 'type' => $in->type]);
+
                     return null;
                 }
-                $contact = $this->contact($workspace, $e164);
+                // Sin número visible (nombre de usuario de WhatsApp, 0.69.9): el contacto va por su BSUID.
+                $contact = $e164 !== null ? $this->contact($workspace, $e164) : WhatsAppUserId::contactFor($workspace, (string) $userId);
+                if ($e164 !== null && $userId !== null) {
+                    WhatsAppUserId::remember($workspace, $contact, $userId);
+                }
                 // El nombre que la persona puso en su WhatsApp (0.36.3): llena un contacto sin nombre, nunca pisa uno de verdad.
                 ContactName::fromWhatsApp($contact, $in->profileName);
                 // Por Imagina Whats, el nombre con el que el negocio la guardó en sus contactos (0.36.4), si le falta.

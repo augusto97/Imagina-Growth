@@ -14,7 +14,7 @@ use Carbon\CarbonImmutable;
 final class InboundMessage
 {
     public function __construct(
-        public readonly string $from,                  // E.164; en Messenger e Instagram, el PSID o IGSID
+        public readonly string $from,                  // E.164 (vacío si WhatsApp solo trae el BSUID); en Messenger e Instagram, el PSID o IGSID
         public readonly string $providerMessageId,
         public readonly string $type,                  // text | button | interactive | image | …
         public readonly CarbonImmutable $at,
@@ -42,6 +42,8 @@ final class InboundMessage
          *                                `ChatFormReplies`, que la guarda cifrada.
          */
         public readonly ?array $formReply = null,
+        /** El BSUID de WhatsApp (0.69.9, `from_user_id`): viene siempre; `from` falta si la persona solo usa nombre de usuario. */
+        public readonly ?string $userId = null,
     ) {}
 
     /** El mismo mensaje con la opción elegida (una respuesta escrita a opciones numeradas, NumberedOptions). */
@@ -49,7 +51,7 @@ final class InboundMessage
     {
         return new self($this->from, $this->providerMessageId, $this->type, $this->at, $this->text, $payload, $this->contextMessageId,
             $this->ctwaClid, $this->referralSourceType, $this->referralSourceId, $this->profileName, $this->recipientId,
-            $this->mediaId, $this->mediaMime, $this->caption, $this->mediaUrl, $this->location, $this->contacts, $this->transcript, $this->formReply);
+            $this->mediaId, $this->mediaMime, $this->caption, $this->mediaUrl, $this->location, $this->contacts, $this->transcript, $this->formReply, $this->userId);
     }
 
     /** El mismo mensaje con otro texto y otra opción (la respuesta de un formulario ya traducida, 0.52.0). */
@@ -57,6 +59,6 @@ final class InboundMessage
     {
         return new self($this->from, $this->providerMessageId, $this->type, $this->at, $text, $payload, $this->contextMessageId,
             $this->ctwaClid, $this->referralSourceType, $this->referralSourceId, $this->profileName, $this->recipientId,
-            $this->mediaId, $this->mediaMime, $this->caption, $this->mediaUrl, $this->location, $this->contacts, $this->transcript, $this->formReply);
+            $this->mediaId, $this->mediaMime, $this->caption, $this->mediaUrl, $this->location, $this->contacts, $this->transcript, $this->formReply, $this->userId);
     }
 }

@@ -30,6 +30,7 @@ use App\Domain\Messaging\Models\WaTemplate;
 use App\Domain\Messaging\Support\MessageEvents;
 use App\Domain\Messaging\Support\MetaMarketingLimit;
 use App\Domain\Messaging\Support\MetaMarketingPreference;
+use App\Domain\Messaging\Support\WhatsAppUserId;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Pii\BlindIndex;
 use App\Support\Pii\Pii;
@@ -359,7 +360,11 @@ final class WebhookProcessor
             return;
         }
         $email = $message->channel->value === 'email';
-        $bidx = $email ? $contact->email_bidx : $contact->phone_bidx;
+        $bidx = match (true) {
+            $email => $contact->email_bidx,
+            $message->channel->value === 'whatsapp' => WhatsAppUserId::addressBidx($workspace->id, $contact),
+            default => $contact->phone_bidx,
+        };
         if ($email && $update->recipient !== null && filter_var($update->recipient, FILTER_VALIDATE_EMAIL) !== false
             && $bidx !== null && ! hash_equals((string) $bidx, BlindIndex::email($workspace->id, $update->recipient))) {
             Log::info('igr.messaging.suppression_skipped', ['reason' => $reason, 'recipient' => Pii::mask($update->recipient)]);

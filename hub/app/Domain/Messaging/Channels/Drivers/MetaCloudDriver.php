@@ -23,6 +23,7 @@ use App\Domain\Messaging\Models\WaTemplate;
 use App\Domain\Messaging\Support\MetaHeaderSample;
 use App\Domain\Messaging\Support\SharedContent;
 use App\Domain\Messaging\Support\WaRates;
+use App\Domain\Messaging\Support\WhatsAppUserId;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Response;
@@ -73,11 +74,10 @@ final class MetaCloudDriver implements ChannelDriver, ShowsTyping
         if ($phoneId === null || $token === null) {
             return SendResult::failed(__('Falta el número o el token de WhatsApp en la cuenta.'), 'not_configured');
         }
-        $body = [
-            'messaging_product' => 'whatsapp',
-            'recipient_type' => 'individual',
-            'to' => ltrim($message->to, '+'),
-        ];
+        // A quien solo tiene nombre de usuario se le escribe por su BSUID en `recipient` (0.69.9); al resto, por `to`.
+        $body = WhatsAppUserId::valid($message->to)
+            ? ['messaging_product' => 'whatsapp', 'recipient_type' => 'individual', 'recipient' => $message->to]
+            : ['messaging_product' => 'whatsapp', 'recipient_type' => 'individual', 'to' => ltrim($message->to, '+')];
         if ($message->waTemplateName !== null) {
             $body['type'] = 'template';
             $body['template'] = array_filter([
@@ -226,7 +226,9 @@ final class MetaCloudDriver implements ChannelDriver, ShowsTyping
         }
         $names = [];
         foreach ((array) ($value['contacts'] ?? []) as $c) {
-            $names[(string) ($c['wa_id'] ?? '')] = $c['profile']['name'] ?? null;
+            // Sin `wa_id` si la persona solo usa nombre de usuario: el nombre va por su BSUID (0.69.9).
+            $key = isset($c['wa_id']) ? (string) $c['wa_id'] : (isset($c['user_id']) ? 'u:'.$c['user_id'] : '');
+            $names[$key] = $c['profile']['name'] ?? null;
         }
         foreach ((array) ($value['messages'] ?? []) as $m) {
             $type = (string) ($m['type'] ?? 'other');
@@ -258,10 +260,12 @@ final class MetaCloudDriver implements ChannelDriver, ShowsTyping
                 $payload = 'form:'.$form['flow_token'];
             }
             $from = (string) ($m['from'] ?? '');
+            // El BSUID (0.69.9): Meta omite `from` cuando la persona adoptó un nombre de usuario y no se ve su número.
+            $userId = WhatsAppUserId::valid($m['from_user_id'] ?? null) ? (string) $m['from_user_id'] : null;
             $referral = is_array($m['referral'] ?? null) ? $m['referral'] : [];
             $media = in_array($type, ['image', 'audio', 'video', 'document', 'sticker'], true) && is_array($m[$type] ?? null) ? $m[$type] : [];
             $batch->inbound[] = ['account' => $phoneId, 'message' => new InboundMessage(
-                '+'.ltrim($from, '+'),
+                $from !== '' ? '+'.ltrim($from, '+') : '',
                 (string) ($m['id'] ?? ''),
                 in_array($type, ['text', 'button', 'interactive', 'image', 'audio', 'video', 'document', 'sticker', 'location', 'contacts', 'reaction'], true) ? $type : 'other',
                 CarbonImmutable::createFromTimestamp((int) ($m['timestamp'] ?? time())),
@@ -271,7 +275,7 @@ final class MetaCloudDriver implements ChannelDriver, ShowsTyping
                 isset($referral['ctwa_clid']) ? (string) $referral['ctwa_clid'] : null,
                 isset($referral['source_type']) ? (string) $referral['source_type'] : null,
                 isset($referral['source_id']) ? (string) $referral['source_id'] : null,
-                is_string($names[$from] ?? null) ? $names[$from] : null,
+                is_string($names[$from] ?? null) ? $names[$from] : ($userId !== null && is_string($names['u:'.$userId] ?? null) ? $names['u:'.$userId] : null),
                 $phoneId,
                 isset($media['id']) ? (string) $media['id'] : null,
                 isset($media['mime_type']) ? (string) $media['mime_type'] : null,
@@ -279,6 +283,7 @@ final class MetaCloudDriver implements ChannelDriver, ShowsTyping
                 location: $type === 'location' ? SharedContent::location($m['location'] ?? null) : null,
                 contacts: $type === 'contacts' ? SharedContent::contacts($m['contacts'] ?? null) : null,
                 formReply: $form,
+                userId: $userId,
             )];
         }
     }

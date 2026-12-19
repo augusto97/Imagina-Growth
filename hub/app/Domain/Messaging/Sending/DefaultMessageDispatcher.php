@@ -35,6 +35,7 @@ use App\Domain\Messaging\Support\SmsText;
 use App\Domain\Messaging\Support\SocialIdentity;
 use App\Domain\Messaging\Support\WaTemplateText;
 use App\Domain\Messaging\Support\WhatsAppInteractive;
+use App\Domain\Messaging\Support\WhatsAppUserId;
 use App\Domain\Notices\Support\PlatformMail;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Templates\Contracts\TemplateRenderer;
@@ -357,14 +358,16 @@ final class DefaultMessageDispatcher implements MessageDispatcher
             return is_string($to) && preg_match('/^\d{3,64}$/', $to) === 1 ? $to : null;
         }
         $raw = $message->to ?? ($message->channel === Channel::Email ? $contact?->email : $contact?->phone);
-        if (! is_string($raw) || trim($raw) === '') {
-            return null;
-        }
         if ($message->channel === Channel::Email) {
-            return filter_var(trim($raw), FILTER_VALIDATE_EMAIL) !== false ? trim($raw) : null;
+            return is_string($raw) && filter_var(trim($raw), FILTER_VALIDATE_EMAIL) !== false ? trim($raw) : null;
+        }
+        $e164 = is_string($raw) && trim($raw) !== '' ? Phone::toE164($raw, strtoupper((string) ($contact?->getAttribute('country') ?: $workspace->country ?: 'CO'))) : null;
+        // Quien escribió con nombre de usuario de WhatsApp y sin número visible (0.69.9): su BSUID, solo por un número oficial.
+        if ($e164 === null && $message->to === null && $contact !== null && $message->channel === Channel::WhatsApp && $account->provider === 'meta_cloud') {
+            return WhatsAppUserId::of($contact->id);
         }
 
-        return Phone::toE164($raw, strtoupper((string) ($contact?->getAttribute('country') ?: $workspace->country ?: 'CO')));
+        return $e164;
     }
 
     /** La cuenta de los avisos del navegador del sitio de la suscripción (0.57.0), o null. */
