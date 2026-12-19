@@ -6,6 +6,8 @@ namespace Tests\Feature\ImaginaBase\Support;
 
 use App\Domain\ImaginaBase\Support\BaseSignature;
 use App\Domain\ImaginaBase\Support\GrowthFields;
+use GuzzleHttp\Exception\ConnectException;
+use GuzzleHttp\Promise\Create;
 use GuzzleHttp\Promise\PromiseInterface;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
@@ -231,7 +233,7 @@ final class FakeBase
             $method === 'GET' && preg_match('#^/lists/(\d+)/records$#', $path, $m) === 1 => Http::response(['data' => $this->find((int) $m[1], $request), 'meta' => ['next_cursor' => null]]),
             $method === 'GET' && preg_match('#^/lists/(\d+)/records/(\d+)$#', $path, $m) === 1 => isset($this->records[(int) $m[1]][(int) $m[2]])
                 ? Http::response($this->records[(int) $m[1]][(int) $m[2]]) : self::error(404, 'record_not_found', 'El registro no existe'),
-            $method === 'POST' && preg_match('#^/lists/(\d+)/records/batch$#', $path, $m) === 1 => $this->createMany((int) $m[1], (array) ($body['items'] ?? [])),
+            $method === 'POST' && preg_match('#^/lists/(\d+)/records/batch$#', $path, $m) === 1 => $this->createMany((int) $m[1], (array) ($body['items'] ?? []), $request),
             $method === 'PATCH' && preg_match('#^/lists/(\d+)/records/batch$#', $path, $m) === 1 => Http::response($this->updateMany((int) $m[1], (array) ($body['items'] ?? []))),
             $method === 'POST' && $path === '/webhooks' => Http::response($this->createWebhook($body), 201),
             $method === 'PATCH' && preg_match('#^/webhooks/(\d+)$#', $path, $m) === 1 => isset($this->webhooks[(int) $m[1]])
@@ -285,7 +287,7 @@ final class FakeBase
     }
 
     /** @param  list<array<string, mixed>>  $items */
-    private function createMany(int $listId, array $items): PromiseInterface
+    private function createMany(int $listId, array $items, Request $request): PromiseInterface
     {
         if ($this->beforeCreate !== null) {
             $hook = $this->beforeCreate;
@@ -322,7 +324,8 @@ final class FakeBase
         if ($this->cutNextCreate) {
             $this->cutNextCreate = false;
 
-            return Http::failedConnection();
+            // Base guardó las altas pero la respuesta no llegó (lo mismo que hace `Http::failedConnection()`).
+            return Create::rejectionFor(new ConnectException('cURL error 28: Operation timed out', $request->toPsrRequest()));
         }
 
         return Http::response(['created' => $created, 'failed' => $failed]);

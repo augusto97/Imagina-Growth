@@ -94,6 +94,8 @@ it('Meta (0.69.9): pide los conjuntos de datos de todas las cuentas publicitaria
     $this->refake([
         'graph.test/v27.0/me/adaccounts*' => Http::response(['data' => $accounts]),
         'graph.test/v27.0/me/accounts*' => Http::response(['data' => []]),
+        // La página que autorizó la conexión (debug_token) y /me/accounts no trajo.
+        'graph.test/v27.0/5555555*' => Http::response(['id' => '5555555', 'name' => 'Pinturas La 14']),
         'graph.test/v27.0' => function (Request $r) {
             $batch = (array) json_decode((string) $r['batch'], true);
 

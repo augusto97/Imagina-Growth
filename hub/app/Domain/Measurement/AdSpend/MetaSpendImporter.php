@@ -85,7 +85,11 @@ final class MetaSpendImporter implements SpendImporter
         }
         parse_str((string) parse_url($next, PHP_URL_QUERY), $query);
         unset($query['access_token'], $query['appsecret_proof']);
+        $clean = [];
+        foreach ($query as $key => $value) {
+            $clean[(string) $key] = $value;
+        }
 
-        return $query !== [] ? $query : null;
+        return $clean !== [] ? $clean : null;
     }
 }

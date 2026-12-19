@@ -86,7 +86,7 @@ final class ErrorTranslator
             return self::meta($response);
         }
 
-        return new DeliveryResult(DeliveryResult::FAILED, $response->status(), 'meta:'.$codeLabel, $message);
+        return new DeliveryResult(DeliveryResult::FAILED, $response->status(), 'meta:'.$codeLabel, (string) $message);
     }
 
     /**

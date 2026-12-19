@@ -847,7 +847,8 @@ final class MetaCloudDriver implements ChannelDriver, ShowsTyping
             'display_phone_number' => $str('display_phone_number'),
             'verified_name' => $str('verified_name'),
             'quality_rating' => $str('quality_rating'),
-            'messaging_limit_tier' => $str(self::LIMIT_FIELD),
+            // Si Meta todavía manda el campo viejo (versiones anteriores de la API), también sirve.
+            'messaging_limit_tier' => $str(self::LIMIT_FIELD) ?? $str('messaging_limit_tier'),
         ];
     }
 

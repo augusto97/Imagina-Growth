@@ -129,5 +129,5 @@ it('la nota de una cifra convertida cita la tasa y la fuente; sin conversión no
     // Con la tasa manual de la plataforma no hay fuente que citar.
     $this->actingAs($this->admin)->putJson('/api/platform/fx/cop', ['rate' => 4100])->assertOk();
     $manual = (new ExchangeRates)->conversionMeta(['USD'], 'COP');
-    expect($manual['fx']['manual'] ?? null)->toBeTrue()->and($manual['fx']['rate'] ?? null)->toEqual(4100)->and($manual['attribution_url'] ?? 'x')->toBeNull();
+    expect($manual['fx']['manual'] ?? null)->toBeTrue()->and($manual['fx']['rate'] ?? null)->toEqual(4100)->and($manual)->toHaveKey('attribution_url')->and($manual['attribution_url'] ?? null)->toBeNull();
 });
