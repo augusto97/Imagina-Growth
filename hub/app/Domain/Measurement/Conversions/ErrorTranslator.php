@@ -74,19 +74,19 @@ final class ErrorTranslator
         $account = $adAccountId !== null ? preg_replace('/^act_/', '', $adAccountId) : null;
         $message = match (true) {
             $has(...self::META_AUDIENCE_TERMS) => $account !== null && $account !== ''
-                ? __('La cuenta publicitaria no ha aceptado los términos de las audiencias personalizadas de Meta. Una persona administradora de la cuenta los acepta en :url y después vuelves a sincronizar.', ['url' => 'https://business.facebook.com/ads/manage/customaudiences/tos/?act='.$account])
-                : __('La cuenta publicitaria no ha aceptado los términos de las audiencias personalizadas de Meta. Una persona administradora los acepta en el Administrador de anuncios → Públicos y después vuelves a sincronizar.'),
-            $has(self::META_BUSINESS_TOOLS_TERMS) => __('El negocio no ha aceptado los términos de las herramientas para negocios de Meta. Una persona administradora los acepta al crear un público en el Administrador de anuncios → Públicos y después vuelves a sincronizar.'),
-            $has(self::META_AUDIENCE_TOO_SMALL) => __('Meta no deja sacar personas de esta audiencia porque quedaría muy pequeña. Las altas siguen; para que nadie que pidió salir siga en ella, pausa los anuncios que la usan o borra la audiencia.'),
-            in_array($code, [10, 200, 294], true) => __('El token no tiene permiso sobre la cuenta publicitaria o la audiencia. Revisa que el usuario del sistema sea administrador de la cuenta publicitaria en la Configuración del negocio de Meta.'),
-            $code === 100 && $sub === 33 => __('La audiencia ya no existe en Meta o este token ya no tiene acceso a ella.'),
+                ? (string) __('La cuenta publicitaria no ha aceptado los términos de las audiencias personalizadas de Meta. Una persona administradora de la cuenta los acepta en :url y después vuelves a sincronizar.', ['url' => 'https://business.facebook.com/ads/manage/customaudiences/tos/?act='.$account])
+                : (string) __('La cuenta publicitaria no ha aceptado los términos de las audiencias personalizadas de Meta. Una persona administradora los acepta en el Administrador de anuncios → Públicos y después vuelves a sincronizar.'),
+            $has(self::META_BUSINESS_TOOLS_TERMS) => (string) __('El negocio no ha aceptado los términos de las herramientas para negocios de Meta. Una persona administradora los acepta al crear un público en el Administrador de anuncios → Públicos y después vuelves a sincronizar.'),
+            $has(self::META_AUDIENCE_TOO_SMALL) => (string) __('Meta no deja sacar personas de esta audiencia porque quedaría muy pequeña. Las altas siguen; para que nadie que pidió salir siga en ella, pausa los anuncios que la usan o borra la audiencia.'),
+            in_array($code, [10, 200, 294], true) => (string) __('El token no tiene permiso sobre la cuenta publicitaria o la audiencia. Revisa que el usuario del sistema sea administrador de la cuenta publicitaria en la Configuración del negocio de Meta.'),
+            $code === 100 && $sub === 33 => (string) __('La audiencia ya no existe en Meta o este token ya no tiene acceso a ella.'),
             default => null,
         };
         if ($message === null) {
             return self::meta($response);
         }
 
-        return new DeliveryResult(DeliveryResult::FAILED, $response->status(), 'meta:'.$codeLabel, (string) $message);
+        return new DeliveryResult(DeliveryResult::FAILED, $response->status(), 'meta:'.$codeLabel, $message);
     }
 
     /**
