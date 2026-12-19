@@ -220,7 +220,11 @@ acciones de conversión y su propiedad de Analytics.
 
 1. En [console.cloud.google.com](https://console.cloud.google.com) crea el proyecto «Imagina Growth».
 2. **APIs y servicios → Biblioteca**, habilita: **Google Ads API**, **Data Manager API**, **Google Analytics
-   Admin API** y **Google Calendar API**.
+   Admin API** y **Google Calendar API**. Si falta una, el destino o la audiencia dice «La API … no está activada»
+   y se reintenta sola cuando la habilitas.
+
+La Data Manager API admite 300 peticiones por minuto y 100.000 al día **por proyecto** (todos los clientes juntos);
+pasado el tope, los envíos se reintentan solos.
 
 ### 2.2 Pantalla de consentimiento (Google Auth Platform)
 
@@ -238,19 +242,22 @@ acciones de conversión y su propiedad de Analytics.
 | `https://www.googleapis.com/auth/adwords` | listar cuentas de Google Ads y acciones de conversión, gasto y listas de Customer Match |
 | `https://www.googleapis.com/auth/datamanager` | enviar ventas, leads ganados y audiencias (Data Manager API) |
 | `https://www.googleapis.com/auth/analytics.edit` | listar propiedades de Analytics y crear el secreto del Measurement Protocol |
-| `https://www.googleapis.com/auth/calendar.events` y `.../calendar.freebusy` | la agenda de citas |
+| `https://www.googleapis.com/auth/calendar.events` y `.../calendar.freebusy` | la agenda de citas (las dos son obligatorias: sin `freebusy` la agenda no ve las horas ocupadas) |
 
 ### 2.3 Cliente OAuth
 
 **Clientes → Crear cliente → Aplicación web**, con el URI de redireccionamiento autorizado
 `https://growth.imagina.cloud/oauth/google/callback`. Copia el **ID de cliente** y el **secreto** a Plataforma →
-Ajustes → Google.
+Ajustes → Google. Google muestra el secreto **una sola vez**, al crearlo: si se pierde, en el cliente usa «Agregar
+secreto», pégalo en Ajustes y después deshabilita el viejo. Google borra los clientes que pasan meses sin usarse
+(`deleted_client`); se restauran en **Clientes** dentro de 30 días.
 
 ### 2.4 Verificación de Google
 
 Los alcances de Ads, Analytics y Calendar son **sensibles** (el panel de *Data access* los marca): hace falta la
-**verificación de la marca** y la **de alcances sensibles** antes de abrir la app a todos (sin verificar, la
-pantalla muestra una advertencia y hay un tope de usuarios). Necesitas:
+**verificación de la marca** (en **Marca → «Verificar la marca»**) y la **de alcances sensibles** (en el **Centro de
+verificación**) antes de abrir la app a todos (sin verificar, la pantalla muestra una advertencia y hay un tope de
+usuarios). Necesitas:
 
 - página principal y política de privacidad en el dominio verificado, con el mismo enlace en la pantalla de
   consentimiento;
@@ -279,8 +286,10 @@ Fuentes: [developer token](https://developers.google.com/google-ads/api/docs/api
 [versiones y fechas de cierre](https://developers.google.com/google-ads/api/docs/sunset-dates),
 [Data Manager API: acceso](https://developers.google.com/data-manager/api/get-started/set-up-access).
 
-> Para Customer Match, el cliente debe aceptar en su cuenta de Google Ads los términos de Customer Match y cumplir
-> sus requisitos. Eso lo hace cada cliente, no la plataforma.
+> Cada cliente, en su Google Ads (no la plataforma): acepta los términos de Customer Match y los de las
+> conversiones mejoradas, y crea las acciones de conversión del tipo correcto: **Sitio web** para compras,
+> formularios y clics; **Importar → Clics** para el lead ganado. El selector de Conexiones solo ofrece las del tipo
+> que sirve. Las audiencias se vuelven a subir solas cada 180 días, porque Google borra a quien no se renueva en 540.
 
 ---
 
@@ -414,13 +423,21 @@ disponible». Prueba primero con tus propias cuentas.
 | Messenger: «No autorizaste ninguna página» o «Meta no entregó tus páginas» | Quien conecta no marcó la página en la ventana de Meta o no es administrador de la página: «Volver a conectar Meta» y marcarla. Si dice que faltan permisos, agrega `pages_show_list`, `pages_manage_metadata` y `pages_messaging` a la configuración b) de 1.5. Sin acceso avanzado (1.6), solo conectan las personas con un rol en la app. |
 | Instagram: «faltan los permisos de Instagram» | `instagram_basic` e `instagram_manage_messages` en la configuración b) de 1.5, y la cuenta profesional de Instagram vinculada a la página en Meta Business Suite. Messenger funciona igual. |
 | Meta: «Anuncios: falta el permiso» (antes, «(#200) Missing Permissions») | Agrega `ads_management`, `ads_read` y `business_management` a la configuración b) de 1.5; el cliente vuelve a conectar y marca su cuenta publicitaria. Sin acceso avanzado a esos permisos (1.6), solo funciona con personas con un rol en la app. Messenger e Instagram no lo necesitan. **[verificar en el panel]** |
+| Agenda: «No ve su disponibilidad» junto a una persona | Al conectar su calendario desmarcó la casilla de ver la disponibilidad (Google deja desmarcar cada permiso). Vuelve a conectar y deja todas marcadas; mientras tanto la agenda puede ofrecer horas encima de sus reuniones. |
+| Google: «La API … no está activada en el proyecto» | Habilítala en 2.1. Se reintenta sola. |
+| Google: «no aceptó los términos de Customer Match o de las conversiones mejoradas» | Los acepta el cliente en su Google Ads: Herramientas → Administrador de públicos (Customer Match) y Objetivos → Configuración → Conversiones mejoradas. |
+| Google: «Esa acción de conversión no es del tipo que Google acepta» | Compras, formularios y clics van a una acción de **Sitio web**; el lead ganado, a una de **Importar → Clics**. El cliente la crea en Google Ads → Objetivos → Conversiones y la elige otra vez. |
+| Google: «La acción de conversión es muy nueva» | Google tarda unas horas en aceptar una acción recién creada. Se reintenta sola. |
 | Google: «Google pide una confirmación» al guardar Analytics | La propiedad no tiene confirmado el aviso de recolección de datos: el cliente marca la casilla y guarda. Si dice que falta el rol Editor, lo pide en esa propiedad o lo confirma en Analytics → Administrar → Recopilación de datos. |
 | Google muestra «Error 403: access_denied» y no vuelve al panel | La app está en «Prueba» y esa cuenta no es usuario de prueba: pásala a «En producción» (2.2) o agrega la cuenta en Público → Usuarios de prueba. |
-| La agenda o Conexiones dicen el código `redirect_uri_mismatch` | Falta `https://growth.imagina.cloud/oauth/google/callback` en el cliente OAuth (2.3), exacto. |
-| … `invalid_client` | El ID o el secreto de Plataforma → Ajustes → Google no son los del cliente de 2.3: cópialos otra vez. |
-| … `invalid_scope` | Falta habilitar la Google Calendar API (2.1) o los alcances de calendario en 2.2. |
+| Google muestra «Error 400: redirect_uri_mismatch» y no vuelve al panel | Falta `https://growth.imagina.cloud/oauth/google/callback` en el cliente OAuth (2.3), exacto. |
+| La agenda o Conexiones dicen el código `invalid_client` o `deleted_client`, o «La app de Google de la plataforma no es válida» | El secreto de Plataforma → Ajustes → Google no es el del cliente de 2.3, o Google borró el cliente: cópialo otra vez o restáuralo (2.3). Las conexiones de los clientes **no** se vencen por esto: se reintentan solas cuando quede bien. |
+| … `invalid_scope` | Un alcance pedido no está en 2.2 (Acceso a los datos). Una API sin habilitar no da este error: da «La API … no está activada». |
 | … `admin_policy_enforced` | El Google Workspace del cliente bloquea apps externas: su administrador la permite en Consola de administración → Seguridad → Controles de API. |
 | … `no_refresh_token` | Google ya había dado acceso antes: el cliente quita Imagina Growth en myaccount.google.com/permissions y vuelve a conectar. |
+| Una conexión vieja de Google se cae sola al conectar otra con la misma cuenta | Google guarda hasta 100 accesos por cuenta para la misma app y borra el más viejo sin avisar. Pasa con la cuenta de una agencia conectada a muchos negocios: usa otra cuenta de Google en algunos. |
+| GA4: «La prueba no revisa el secreto de la API» | Google no valida el secreto en la prueba. Confírmalo en GA4 → Informes → Tiempo real después de una visita. |
+| GA4: «no recibe eventos de hace más de 72 horas» | Un evento que esperó más de 3 días (sitio sin conexión, cola detenida) ya no entra a GA4. Los demás destinos sí lo reciben. |
 | TikTok: «El código de TikTok venció o ya se usó» (40110) | El código dura 1 hora y sirve una vez: el cliente vuelve a conectar sin demorarse en la ventana de TikTok. |
 | TikTok: «El App ID o el Secret de TikTok no coinciden» (40101 o 40113) | Cópialos otra vez de My Apps → la app → Basic Information a Plataforma → Ajustes → TikTok. |
 | TikTok: «todavía no aprueba el perfil de desarrollador» (40124) | El perfil de 3, paso 1 sigue en revisión (3 días hábiles). |
