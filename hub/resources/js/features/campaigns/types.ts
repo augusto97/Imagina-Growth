@@ -1,3 +1,4 @@
+import type { FxMeta } from '@/components/ui/fx-note';
 import type { CostFields, CostMeta } from '@/features/analytics/cost';
 import type { CampaignMoney, MonthMoney, ReplySalesResult } from './money';
 /* Formas JSON de la API de campañas (hub/routes/api/campaigns.php, modulos.md M10). */
@@ -125,6 +126,8 @@ export interface CostEstimate {
     total_usd: number;
     currency: string;
     total_local: number | null;
+    /** La tasa y la fuente que se citan junto a `total_local` (revisión 2026-12); ausente en las revisiones de antes. */
+    fx?: FxMeta | null;
     rates_effective_from: string | null;
     rates_stale: boolean;
     missing_rates: boolean;
@@ -331,7 +334,7 @@ export interface AudienceReach {
     count: number;
     by_channel?: Record<CampaignChannel, { consented: number; connected: boolean }>;
     /** Escribirles a todos los que aceptaron WhatsApp, con la tarifa de marketing de Meta de su país. */
-    whatsapp_cost?: { usd: number; local: number | null; currency: string } | null;
+    whatsapp_cost?: { usd: number; local: number | null; currency: string; fx?: FxMeta | null } | null;
 }
 
 /** La ventana legal explicada (GET campaigns/send-window). */

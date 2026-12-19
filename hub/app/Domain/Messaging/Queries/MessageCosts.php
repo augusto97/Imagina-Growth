@@ -107,13 +107,8 @@ final class MessageCosts
      */
     public function meta(string $currency): array
     {
-        $d = $this->fx->describe($currency);
+        $m = $this->fx->meta($currency);
 
-        return [
-            'currency' => strtoupper($currency),
-            'estimated' => true,
-            'fx' => ['rate' => $d['rate'], 'date' => $d['date'], 'source' => $d['source'], 'manual' => $d['manual'], 'stale' => $d['stale']],
-            'attribution_url' => $d['source'] !== null && ! $d['manual'] ? (string) config('igr.fx.attribution_url') : null,
-        ];
+        return ['currency' => $m['currency'], 'estimated' => true, 'fx' => $m['fx'], 'attribution_url' => $m['attribution_url']];
     }
 }

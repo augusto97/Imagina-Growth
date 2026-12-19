@@ -162,6 +162,9 @@ describe('la tabla del anuncio a la venta', function () {
             ->and($res->json('window_days'))->toBe(5)
             ->and($res->json('has_spend'))->toBeTrue()
             ->and($res->json('missing_rate'))->toBeFalse()
+            // Un gasto venía en dólares: la nota cita la tasa y la fuente (revisión 2026-12).
+            ->and($res->json('fx.currency'))->toBe('COP')->and($res->json('fx.fx.rate'))->toEqual(4000)
+            ->and($res->json('fx.attribution_url'))->toBe(config('igr.fx.attribution_url'))
             ->and($res->json('totals'))->toBe(['spend' => '270000.00', 'chats' => 4, 'sales' => ['revenue' => '440000.00', 'orders' => 3], 'return' => 1.63])
             ->and($res->json('unidentified'))->toBe(['chats' => 1, 'sales' => ['revenue' => '50000.00', 'orders' => 1]]);
 
@@ -195,6 +198,13 @@ describe('la tabla del anuncio a la venta', function () {
         $ad2 = collect($res->json('campaigns.0.ads'))->firstWhere('id', 'AD2');
 
         expect($ad2)->toMatchArray(['name' => 'Foto de la mesa', 'spend' => '0.00', 'chats' => 1, 'return' => null]);
+    });
+
+    it('sin gasto en otra moneda no hay nota de la tasa (revisión 2026-12)', function () {
+        DB::table('ad_spend_daily')->where('workspace_id', $this->ws->id)->where('currency', 'USD')->delete();
+
+        $res = $this->actingAs($this->owner)->getJson("/api/w/{$this->ws->publicId()}/measurement/ad-chats")->assertOk();
+        expect($res->json('has_spend'))->toBeTrue()->and($res->json('fx'))->toBeNull();
     });
 
     it('pide ver los tableros', function () {

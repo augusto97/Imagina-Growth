@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\Money\ExchangeRates;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Tests\Feature\Campaigns\CampaignFixtures;
@@ -29,6 +30,16 @@ it('dice cuántos aceptaron cada canal y cuánto costaría el WhatsApp', functio
         ->and($res->json('by_channel.sms'))->toBe(['consented' => 0, 'connected' => false])
         ->and($res->json('whatsapp_cost.usd'))->toBeGreaterThan(0)
         ->and($res->json('whatsapp_cost.currency'))->toBe('COP');
+
+    // Con la tasa del día, el monto en pesos lleva la nota de la tasa y su fuente (revisión 2026-12).
+    expect($res->json('whatsapp_cost.local') === null)->toBe($res->json('whatsapp_cost.fx') === null);
+    ExchangeRates::store(now()->toDateString(), ['COP' => 4000.0], 'open.er-api.com');
+    app()->forgetInstance(ExchangeRates::class);
+    $res = $this->actingAs($this->owner)->postJson($this->api("/{$campaign->publicId()}/audience-count"), ['audience' => ['segments_include' => [$vip->publicId()]]])->assertOk();
+    expect($res->json('whatsapp_cost.local'))->toBeGreaterThan(0)
+        ->and($res->json('whatsapp_cost.fx.currency'))->toBe('COP')
+        ->and($res->json('whatsapp_cost.fx.fx.rate'))->toEqual(4000)
+        ->and($res->json('whatsapp_cost.fx.attribution_url'))->toBe(config('igr.fx.attribution_url'));
 
     // Sin nadie con WhatsApp, no hay costo que estimar.
     DB::table('contact_consents')->where('workspace_id', $this->ws->id)->where('channel', 'whatsapp')->update(['status' => 'revoked']);

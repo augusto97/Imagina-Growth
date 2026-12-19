@@ -57,7 +57,15 @@ const callable: CallingState = {
     permission: { status: 'temporary', source: 'callback', expires_at: '2026-12-19T15:00:00Z', unanswered_streak: 0, ended_reason: null },
     purpose: 'service',
     policy: { allowed: true, reason: null, label: null, until: null },
-    cost: { per_minute: 32, currency: 'COP', usd_per_minute: 0.008, country: 'CO', verified: false, source: 'https://developers.facebook.com/pricing' },
+    cost: {
+        per_minute: 32,
+        currency: 'COP',
+        usd_per_minute: 0.008,
+        country: 'CO',
+        verified: false,
+        source: 'https://developers.facebook.com/pricing',
+        fx: { currency: 'COP', fx: { rate: 4000, date: '2026-12-01', source: 'open.er-api.com', manual: false, stale: false }, attribution_url: 'https://www.exchangerate-api.com' },
+    },
     daily: { used: 3, max: 100 },
     live: null,
     request: { ...request, can: false, reason: 'has_permission', message: 'Ya tienes su permiso para llamarle.' },
@@ -223,6 +231,9 @@ describe('el diálogo «Llamar»', () => {
         expect(screen.getByText(/no cuenta como mensaje de marketing/)).toBeTruthy();
         expect(screen.getByText(/Cuesta unos .*32 por minuto \(estimado\)/)).toBeTruthy();
         expect(screen.getByText(/Tarifa por confirmar/)).toBeTruthy();
+        // El precio en pesos cita la tasa de cambio y su fuente (revisión 2026-12).
+        expect(screen.getByText(/1 USD = 4\.000 COP/)).toBeTruthy();
+        expect(screen.getByRole('link', { name: 'Tasas de Exchange Rate API' }).getAttribute('href')).toBe('https://www.exchangerate-api.com');
         expect(screen.getByText(/3 de 100 llamadas conectadas/)).toBeTruthy();
         expect(screen.queryByText('¿Te podemos llamar?')).toBeNull();
 

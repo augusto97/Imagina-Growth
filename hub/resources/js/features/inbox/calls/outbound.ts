@@ -1,3 +1,4 @@
+import type { FxMeta } from '@/components/ui/fx-note';
 import type { DialTarget } from './calls';
 
 /*
@@ -27,6 +28,8 @@ export interface CallCostQuote {
     /** La tabla de tarifas está confirmada con la fuente (si no, **[verificar]**). */
     verified: boolean;
     source: string;
+    /** La tasa y la fuente si el precio se pasó de dólares a la moneda del negocio (revisión 2026-12). */
+    fx?: FxMeta | null;
 }
 
 export interface CallPermissionRequestState {

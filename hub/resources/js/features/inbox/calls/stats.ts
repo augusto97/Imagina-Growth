@@ -5,6 +5,8 @@
  * Archivo sin React ni la API, para que Resultados lo importe sin cargar la bandeja.
  */
 
+import type { FxMeta } from '@/components/ui/fx-note';
+
 export interface CallPersonStats {
     id: string;
     name: string;
@@ -25,6 +27,8 @@ export interface CallOutboundStats {
     currency: string;
     /** Al menos una sin el costo real de Meta: se calculó con la tabla de tarifas (**[verificar]**). */
     estimated: boolean;
+    /** La tasa y la fuente si el costo se pasó de otra moneda; null o ausente si no (revisión 2026-12). */
+    fx?: FxMeta | null;
 }
 
 /** Las cifras de un periodo; null en la API cuando las llamadas no se ofrecen en ese espacio de trabajo. */

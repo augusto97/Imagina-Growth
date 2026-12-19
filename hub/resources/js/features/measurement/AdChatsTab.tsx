@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
 import { Card } from '@/components/ui/card';
 import { Select } from '@/components/ui/input';
+import { FxNote } from '@/components/ui/fx-note';
 import { EmptyState, ErrorState } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
 import { StatCard, StatCardSkeleton, StatGrid } from '@/components/ui/stat-card';
@@ -157,6 +158,8 @@ export function AdChatsTab({ withoutPlatforms = false }: { withoutPlatforms?: bo
                     </TBody>
                 </Table>
             </Card>
+            {/* El gasto de una cuenta publicitaria en otra moneda se pasó a la del negocio: la tasa y su fuente (revisión 2026-12). */}
+            {!data.missing_rate && <FxNote meta={data.fx} locale={workspace.locale} perDay />}
         </div>
     );
 }

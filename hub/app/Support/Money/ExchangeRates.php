@@ -91,6 +91,44 @@ final class ExchangeRates
     }
 
     /**
+     * Para la nota junto a un monto convertido (revisión 2026-12): la moneda, la tasa que rige hoy contra el dólar y,
+     * si es la automática, el enlace de la fuente, que su licencia pide citar donde se muestran las cifras. La misma
+     * forma de `MessageCosts::meta` (sin `estimated`); la SPA la pinta con `FxNote`.
+     *
+     * @return array{currency: string, fx: array{rate: float|null, date: string|null, source: string|null, manual: bool, stale: bool}, attribution_url: string|null}
+     */
+    public function meta(string $currency): array
+    {
+        $d = $this->describe($currency);
+
+        return [
+            'currency' => $d['currency'],
+            'fx' => ['rate' => $d['rate'], 'date' => $d['date'], 'source' => $d['source'], 'manual' => $d['manual'], 'stale' => $d['stale']],
+            'attribution_url' => $d['source'] !== null && ! $d['manual'] ? (string) config('igr.fx.attribution_url') : null,
+        ];
+    }
+
+    /**
+     * La nota de una cifra que se pasó de `$from` (una o varias monedas) a `$to`, o null si no hubo que convertir nada.
+     * Se cita la moneda que no es el dólar: la de destino o, si el destino es el dólar, la primera de origen.
+     *
+     * @param  iterable<string>  $from
+     * @return array{currency: string, fx: array{rate: float|null, date: string|null, source: string|null, manual: bool, stale: bool}, attribution_url: string|null}|null
+     */
+    public function conversionMeta(iterable $from, string $to): ?array
+    {
+        $to = strtoupper($to);
+        foreach ($from as $currency) {
+            $currency = strtoupper($currency);
+            if ($currency !== '' && $currency !== $to) {
+                return $this->meta($to !== self::BASE ? $to : $currency);
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * Última tasa automática guardada de la moneda.
      *
      * @return array{rate: float, date: string, source: string}|null

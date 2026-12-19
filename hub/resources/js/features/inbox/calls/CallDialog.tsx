@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { FxNote } from '@/components/ui/fx-note';
 import { fieldClass } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -104,6 +105,7 @@ export default function CallDialog({ conversationId, name, talking, onClose }: {
                                                 </a>
                                             ) : null}
                                         </span>
+                                        <FxNote meta={state.cost.fx} locale={workspace.locale} as="span" />
                                     </span>
                                 </li>
                             ) : null}

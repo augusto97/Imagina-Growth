@@ -71,6 +71,25 @@ describe('CallsMetrics', () => {
         expect(within(block).getByText(/Las llamadas no se graban/)).toBeInTheDocument();
     });
 
+    it('el costo de las llamadas hechas cita la tasa de cambio y su fuente (revisión 2026-12)', () => {
+        const outbound = { made: 3, answered: 2, talk_seconds: 121, cost: 32, currency: 'COP', estimated: true };
+        renderMetrics(stats({ outbound: { ...outbound, fx: null } }));
+        expect(screen.queryByText(/tasa de cambio/)).toBeNull();
+        cleanup();
+
+        renderMetrics(
+            stats({
+                outbound: {
+                    ...outbound,
+                    fx: { currency: 'COP', fx: { rate: 4000, date: '2026-12-01', source: 'open.er-api.com', manual: false, stale: false }, attribution_url: 'https://www.exchangerate-api.com' },
+                },
+            }),
+        );
+        const block = screen.getByRole('region', { name: 'Llamadas de WhatsApp' });
+        expect(within(block).getByText(/Convertido con la tasa de cambio del .+: 1 USD = 4\.000 COP\. Cada monto usa la tasa de su día\./)).toBeInTheDocument();
+        expect(within(block).getByRole('link', { name: 'Tasas de Exchange Rate API' })).toHaveAttribute('href', 'https://www.exchangerate-api.com');
+    });
+
     it('sin llamadas en el periodo lo dice en palabras, sin ceros', () => {
         renderMetrics(stats({ received: 0, answered: 0, missed: 0, missed_rate: null, by_person: [] }));
         expect(screen.getByText('Todavía no hay llamadas en este periodo.')).toBeInTheDocument();

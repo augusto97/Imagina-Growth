@@ -29,6 +29,7 @@ use App\Domain\Templates\Data\RenderContext;
 use App\Domain\Templates\Data\RenderedMessage;
 use App\Domain\Templates\Rendering\WhatsAppComponents;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
+use App\Support\Money\ExchangeRates;
 use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Client\Request;
@@ -557,6 +558,23 @@ it('cifras: hechas, contestadas y costo (el real de Meta o el estimado)', functi
     expect($this->ws->fresh()->currency)->toBe('COP');
     expect(CallCost::pulses(56))->toBe(10)->and(CallCost::estimateUsd('CO', 56))->toBe(0.008)->and(CallCost::estimateUsd('CO', 0))->toBe(0.0);
     $this->actingAs($this->owner)->getJson("{$this->api}/inbox/calls/stats")->assertOk()->assertJsonPath('data.outbound.made', 3)->assertJsonPath('data.outbound.answered', 2);
+});
+
+it('el costo en pesos de las llamadas cita la tasa de cambio y su fuente (revisión 2026-12)', function () {
+    cbOutbound($this, 'completed', 56, CarbonImmutable::now()->subHours(2));
+    $ws = $this->ws->fresh();
+
+    // Sin tasa no hay monto en pesos ni nota.
+    expect(CallStats::outbound($ws, now()->subDay(), now()->addSecond())['fx'])->toBeNull();
+
+    ExchangeRates::store(now()->toDateString(), ['COP' => 4000.0], 'open.er-api.com');
+    $out = CallStats::outbound($ws, now()->subDay(), now()->addSecond());
+    expect($out['cost'])->toEqual(32)->and($out['fx']['currency'] ?? null)->toBe('COP')->and($out['fx']['fx']['rate'] ?? null)->toEqual(4000)
+        ->and($out['fx']['attribution_url'] ?? null)->toBe(config('igr.fx.attribution_url'));
+
+    $quote = CallCost::quote($ws, 'CO');
+    expect($quote['fx']['currency'] ?? null)->toBe('COP')->and($quote['fx']['attribution_url'] ?? null)->toBe(config('igr.fx.attribution_url'));
+    $this->actingAs($this->owner)->getJson("{$this->api}/inbox/calls/stats")->assertOk()->assertJsonPath('data.outbound.fx.currency', 'COP');
 });
 
 it('con el interruptor de la plataforma apagado no se ofrece nada', function () {

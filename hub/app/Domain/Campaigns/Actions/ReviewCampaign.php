@@ -171,7 +171,8 @@ final class ReviewCampaign
      * Costo estimado: WhatsApp por país del contacto × tarifa de marketing; correo
      * a la tarifa de SES; SMS a la del proveedor de la cuenta por defecto por segmento (Twilio si no
      * tiene tabla propia; config `igr-messaging.costs`, `SmsRates`).
-     * En la moneda del espacio de trabajo con la tasa del día (ExchangeRates).
+     * En la moneda del espacio de trabajo con la tasa del día (ExchangeRates); `fx` (revisión 2026-12) es la tasa y la
+     * fuente que hay que citar junto a `total_local`, o null.
      *
      * @return array<string, mixed>
      */
@@ -215,6 +216,7 @@ final class ReviewCampaign
             'total_usd' => round($totalUsd, 4),
             'currency' => $currency,
             'total_local' => $fx !== null ? round($totalUsd * $fx, 2) : null,
+            'fx' => $fx !== null ? $this->fx->conversionMeta(['USD'], $currency) : null,
             'rates_effective_from' => $latest?->toDateString(),
             'rates_stale' => $campaign->channel === 'whatsapp' && WaRateCard::isStale($now),
             'missing_rates' => $missingRates,

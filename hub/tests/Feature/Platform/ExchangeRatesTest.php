@@ -113,3 +113,21 @@ it('igr:doctor avisa si faltan tasas o están viejas', function () {
     expect($check()['status'])->toBe('ok');
     expect(User::query()->where('is_platform_admin', true)->count())->toBe(1);
 });
+
+it('la nota de una cifra convertida cita la tasa y la fuente; sin conversión no hay nota (revisión 2026-12)', function () {
+    ExchangeRates::store(now()->toDateString(), ['COP' => 4000.0, 'MXN' => 18.0], 'open.er-api.com');
+    $fx = new ExchangeRates;
+    expect($fx->conversionMeta(['COP'], 'COP'))->toBeNull()->and($fx->conversionMeta([], 'COP'))->toBeNull();
+
+    $cop = $fx->conversionMeta(['USD'], 'cop');
+    expect($cop['currency'])->toBe('COP')->and($cop['fx']['rate'])->toEqual(4000)->and($cop['fx']['date'])->toBe(now()->toDateString())
+        ->and($cop['fx']['manual'])->toBeFalse()->and($cop['fx']['stale'])->toBeFalse()
+        ->and($cop['attribution_url'])->toBe('https://www.exchangerate-api.com');
+    // Hacia el dólar se cita la moneda de origen.
+    expect($fx->conversionMeta(['USD', 'MXN'], 'USD')['currency'] ?? null)->toBe('MXN');
+
+    // Con la tasa manual de la plataforma no hay fuente que citar.
+    $this->actingAs($this->admin)->putJson('/api/platform/fx/cop', ['rate' => 4100])->assertOk();
+    $manual = (new ExchangeRates)->conversionMeta(['USD'], 'COP');
+    expect($manual['fx']['manual'] ?? null)->toBeTrue()->and($manual['fx']['rate'] ?? null)->toEqual(4100)->and($manual['attribution_url'] ?? 'x')->toBeNull();
+});

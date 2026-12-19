@@ -24,8 +24,10 @@ final class AudienceReach
     public function __construct(private readonly AudienceQuery $audience, private readonly ExchangeRates $fx) {}
 
     /**
+     * `whatsapp_cost.fx` (revisión 2026-12): la tasa y la fuente que hay que citar junto al monto en la moneda del negocio.
+     *
      * @param  array<string, mixed>  $definition
-     * @return array{total: int, channels: array<string, array{consented: int, connected: bool}>, whatsapp_cost: array{usd: float, local: float|null, currency: string}|null}
+     * @return array{total: int, channels: array<string, array{consented: int, connected: bool}>, whatsapp_cost: array{usd: float, local: float|null, currency: string, fx: array{currency: string, fx: array{rate: float|null, date: string|null, source: string|null, manual: bool, stale: bool}, attribution_url: string|null}|null}|null}
      */
     public function handle(Workspace $workspace, array $definition, ?CarbonImmutable $now = null): array
     {
@@ -48,7 +50,12 @@ final class AudienceReach
             }
             $currency = (string) ($workspace->currency ?: 'USD');
             $rate = $this->fx->perUsd($currency, $now);
-            $cost = ['usd' => round($usd, 4), 'local' => $rate !== null ? round($usd * $rate, 2) : null, 'currency' => $currency];
+            $cost = [
+                'usd' => round($usd, 4),
+                'local' => $rate !== null ? round($usd * $rate, 2) : null,
+                'currency' => $currency,
+                'fx' => $rate !== null ? $this->fx->conversionMeta(['USD'], $currency) : null,
+            ];
         }
 
         return ['total' => $total, 'channels' => $channels, 'whatsapp_cost' => $cost];

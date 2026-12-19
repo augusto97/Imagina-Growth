@@ -6,6 +6,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { FxNote } from '@/components/ui/fx-note';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { EmptyState, ErrorState, FieldError, PageHeader } from '@/components/ui/misc';
@@ -361,6 +362,9 @@ export function ReachPanel({ reach, loading, defined, selected }: { reach: Audie
                                 ? formatMoney(reach.whatsapp_cost.local, reach.whatsapp_cost.currency, workspace.locale)
                                 : formatMoney(reach.whatsapp_cost.usd, 'USD', workspace.locale),
                     })}
+                    {reach.whatsapp_cost.local !== null && reach.whatsapp_cost.currency !== 'USD' ? (
+                        <FxNote meta={reach.whatsapp_cost.fx} locale={workspace.locale} as="span" className="igr:mt-1 igr:block" />
+                    ) : null}
                 </p>
             ) : null}
         </Card>
@@ -738,6 +742,7 @@ function ReviewStep({ campaign, options, canManage, onEdit }: { campaign: Campai
                                             </TBody>
                                         </Table>
                                     ) : null}
+                                    {cost.total_local !== null && cost.currency !== 'USD' ? <FxNote meta={cost.fx} locale={workspace.locale} className="igr:text-caption igr:text-muted-foreground" /> : null}
                                     {cost.channel === 'whatsapp' ? (
                                         <p className={cn('igr:text-caption', cost.rates_stale ? 'igr:text-warning' : 'igr:text-muted-foreground')}>
                                             {cost.rates_stale

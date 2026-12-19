@@ -71,6 +71,7 @@ const report: AdChatsResponse = {
     window_days: 5,
     has_spend: true,
     missing_rate: false,
+    fx: null,
     totals: {
         spend: "270000.00",
         chats: 4,
@@ -215,6 +216,24 @@ describe("Chats y ventas: pantalla", () => {
         expect(document.body.textContent).not.toMatch(
             /ROAS|ctwa|click ID|deduplic/i,
         );
+    });
+
+    it("con gasto en dólares cita la tasa de cambio y su fuente (revisión 2026-12)", () => {
+        const { unmount } = show(report);
+        expect(document.body.textContent).not.toMatch(/tasa de cambio/);
+        unmount();
+
+        show({
+            ...report,
+            fx: {
+                currency: "COP",
+                fx: { rate: 4000, date: "2026-12-01", source: "open.er-api.com", manual: false, stale: false },
+                attribution_url: "https://www.exchangerate-api.com",
+            },
+        });
+        expect(document.body.textContent).toMatch(/Convertido con la tasa de cambio del .+: 1 USD = 4\.000 COP\. Cada monto usa la tasa de su día\./);
+        const link = screen.getByRole("link", { name: "Tasas de Exchange Rate API" });
+        expect(link.getAttribute("href")).toBe("https://www.exchangerate-api.com");
     });
 
     it("sin gasto pide conectar Meta y no inventa el retorno", () => {

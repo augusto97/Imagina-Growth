@@ -1,5 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { periodDates } from './adChats';
+import type { FxMeta } from '@/components/ui/fx-note';
 import { wsPath } from '@/api/queries';
 import { api } from '@/lib/api';
 
@@ -150,6 +151,8 @@ export interface AdChatsResponse {
     window_days: number;
     has_spend: boolean;
     missing_rate: boolean;
+    /** La tasa y la fuente cuando algún gasto venía en otra moneda; null si no hubo que convertir (revisión 2026-12). */
+    fx: FxMeta | null;
     totals: { spend: string; chats: number; sales: AdChatsSales; return: number | null };
     campaigns: AdChatsCampaign[];
     unidentified: { chats: number; sales: AdChatsSales };

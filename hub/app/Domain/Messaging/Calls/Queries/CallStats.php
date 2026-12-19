@@ -57,7 +57,7 @@ final class CallStats
     }
 
     /**
-     * @return array{received: int, answered: int, missed: int, missed_rate: float|null, answer_seconds: int|null, duration_seconds: int|null, talk_seconds: int, by_person: list<array{id: string, name: string, answered: int, rejected: int, answer_seconds: int|null, duration_seconds: int|null, talk_seconds: int}>, by_day: list<array{date: string, received: int, answered: int, missed: int}>, outbound: array{made: int, answered: int, talk_seconds: int, cost: float|null, currency: string, estimated: bool}}
+     * @return array{received: int, answered: int, missed: int, missed_rate: float|null, answer_seconds: int|null, duration_seconds: int|null, talk_seconds: int, by_person: list<array{id: string, name: string, answered: int, rejected: int, answer_seconds: int|null, duration_seconds: int|null, talk_seconds: int}>, by_day: list<array{date: string, received: int, answered: int, missed: int}>, outbound: array{made: int, answered: int, talk_seconds: int, cost: float|null, currency: string, estimated: bool, fx: array{currency: string, fx: array{rate: float|null, date: string|null, source: string|null, manual: bool, stale: bool}, attribution_url: string|null}|null}}
      */
     public static function handle(Workspace $workspace, CarbonInterface $from, CarbonInterface $to): array
     {
@@ -134,9 +134,10 @@ final class CallStats
     }
 
     /**
-     * Las llamadas que hizo el negocio (0.36.0). Las que todavía suenan no cuentan.
+     * Las llamadas que hizo el negocio (0.36.0). Las que todavía suenan no cuentan. `fx` (revisión 2026-12): la tasa y la
+     * fuente que hay que citar si algún costo se pasó de otra moneda (el estimado va en dólares), o null.
      *
-     * @return array{made: int, answered: int, talk_seconds: int, cost: float|null, currency: string, estimated: bool}
+     * @return array{made: int, answered: int, talk_seconds: int, cost: float|null, currency: string, estimated: bool, fx: array{currency: string, fx: array{rate: float|null, date: string|null, source: string|null, manual: bool, stale: bool}, attribution_url: string|null}|null}
      */
     public static function outbound(Workspace $workspace, CarbonInterface $from, CarbonInterface $to): array
     {
@@ -149,6 +150,8 @@ final class CallStats
         $made = $answered = $talk = 0;
         $cost = 0.0;
         $estimated = $unknown = false;
+        /** @var array<string, true> $converted monedas de origen que se pasaron a la del negocio */
+        $converted = [];
         foreach ($rows as $row) {
             $made++;
             if ($row->answered_at === null) {
@@ -160,9 +163,11 @@ final class CallStats
             $day = CarbonImmutable::parse((string) $row->started_at, 'UTC')->toDateString();
             if ($row->cost_minor !== null && is_string($row->currency) && $row->currency !== '') {
                 $amount = $rates->convert(CallCost::major((int) $row->cost_minor, $row->currency), $row->currency, $currency, $day);
+                $source = strtoupper($row->currency);
             } else {
                 $usd = CallCost::estimateUsd($row->country !== null ? (string) $row->country : null, $seconds);
                 $amount = $usd === null ? null : $rates->convert($usd, 'USD', $currency, $day);
+                $source = 'USD';
                 $estimated = true;
             }
             if ($amount === null) {
@@ -170,6 +175,7 @@ final class CallStats
 
                 continue;
             }
+            $converted[$source] = true;
             $cost += $amount;
         }
 
@@ -180,6 +186,7 @@ final class CallStats
             'cost' => $answered === 0 ? 0.0 : ($unknown && $cost === 0.0 ? null : round($cost, CallCost::decimals($currency))),
             'currency' => $currency,
             'estimated' => $estimated || $unknown,
+            'fx' => $rates->conversionMeta(array_map(fn ($c) => (string) $c, array_keys($converted)), $currency),
         ];
     }
 

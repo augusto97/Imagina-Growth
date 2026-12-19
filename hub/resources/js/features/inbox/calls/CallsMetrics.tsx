@@ -1,6 +1,7 @@
 import { Clock, Coins, Phone, PhoneIncoming, PhoneMissed, PhoneOutgoing } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Card } from '@/components/ui/card';
+import { FxNote } from '@/components/ui/fx-note';
 import { StatCard, StatGrid } from '@/components/ui/stat-card';
 import { TBody, TD, TH, THead, TR, Table } from '@/components/ui/table';
 import { useWorkspace } from '@/hooks/useWorkspace';
@@ -27,24 +28,28 @@ export function CallsMetrics({ stats }: { stats: CallStats }) {
                 {t('inbox.metrics.calls.title')}
             </h3>
             {hasOutbound(stats) ? (
-                <StatGrid>
-                    <StatCard
-                        icon={PhoneOutgoing}
-                        tone="emerald"
-                        label={t('inbox.metrics.calls.made')}
-                        value={n(stats.outbound.made)}
-                        hint={t('inbox.metrics.calls.answered', { count: stats.outbound.answered, formatted: n(stats.outbound.answered) })}
-                    />
-                    <StatCard icon={Phone} tone="indigo" label={t('inbox.metrics.calls.madeTalk')} value={formatDuration(stats.outbound.talk_seconds)} />
-                    <StatCard
-                        icon={Coins}
-                        tone="amber"
-                        label={t('inbox.metrics.calls.cost')}
-                        value={stats.outbound.cost !== null ? formatMoney(stats.outbound.cost, stats.outbound.currency, workspace.locale) : '—'}
-                        hint={stats.outbound.estimated ? t('inbox.metrics.calls.costEstimated') : t('inbox.metrics.calls.costReal')}
-                        help={t('inbox.metrics.calls.costHelp')}
-                    />
-                </StatGrid>
+                <>
+                    <StatGrid>
+                        <StatCard
+                            icon={PhoneOutgoing}
+                            tone="emerald"
+                            label={t('inbox.metrics.calls.made')}
+                            value={n(stats.outbound.made)}
+                            hint={t('inbox.metrics.calls.answered', { count: stats.outbound.answered, formatted: n(stats.outbound.answered) })}
+                        />
+                        <StatCard icon={Phone} tone="indigo" label={t('inbox.metrics.calls.madeTalk')} value={formatDuration(stats.outbound.talk_seconds)} />
+                        <StatCard
+                            icon={Coins}
+                            tone="amber"
+                            label={t('inbox.metrics.calls.cost')}
+                            value={stats.outbound.cost !== null ? formatMoney(stats.outbound.cost, stats.outbound.currency, workspace.locale) : '—'}
+                            hint={stats.outbound.estimated ? t('inbox.metrics.calls.costEstimated') : t('inbox.metrics.calls.costReal')}
+                            help={t('inbox.metrics.calls.costHelp')}
+                        />
+                    </StatGrid>
+                    {/* El costo en dólares (el de Meta o el estimado) se pasó a la moneda del negocio (revisión 2026-12). */}
+                    {stats.outbound.cost !== null && <FxNote meta={stats.outbound.fx} locale={workspace.locale} perDay />}
+                </>
             ) : null}
             {hasCalls(stats) ? (
                 <>

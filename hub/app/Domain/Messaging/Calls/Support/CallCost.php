@@ -53,7 +53,10 @@ final class CallCost
     }
 
     /**
-     * @return array{per_minute: float, currency: string, usd_per_minute: float, country: string|null, verified: bool, source: string}|null
+     * `fx` (revisión 2026-12): la tasa y la fuente que hay que citar cuando el precio se pasó de dólares a la moneda del
+     * negocio, o null.
+     *
+     * @return array{per_minute: float, currency: string, usd_per_minute: float, country: string|null, verified: bool, source: string, fx: array{currency: string, fx: array{rate: float|null, date: string|null, source: string|null, manual: bool, stale: bool}, attribution_url: string|null}|null}|null
      */
     public static function quote(Workspace $workspace, ?string $country): ?array
     {
@@ -62,7 +65,8 @@ final class CallCost
             return null;
         }
         $currency = strtoupper((string) ($workspace->currency ?: 'USD'));
-        $local = $currency === 'USD' ? $usd : app(ExchangeRates::class)->convert($usd, 'USD', $currency, now()->toDateString());
+        $rates = app(ExchangeRates::class);
+        $local = $currency === 'USD' ? $usd : $rates->convert($usd, 'USD', $currency, now()->toDateString());
 
         return [
             'per_minute' => $local !== null ? round($local, self::decimals($currency) === 0 ? 0 : 4) : $usd,
@@ -71,6 +75,7 @@ final class CallCost
             'country' => $country,
             'verified' => (bool) config('igr-messaging.meta.calls.rates.verified', false),
             'source' => (string) config('igr-messaging.meta.calls.rates.source', ''),
+            'fx' => $local !== null ? $rates->conversionMeta(['USD'], $currency) : null,
         ];
     }
 

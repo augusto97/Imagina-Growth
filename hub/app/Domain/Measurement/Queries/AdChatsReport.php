@@ -31,7 +31,11 @@ final class AdChatsReport
     public function __construct(private readonly MoneyGenerated $money, private readonly ExchangeRates $rates) {}
 
     /**
+     * `fx` (revisión 2026-12): la tasa y la fuente que hay que citar cuando algún gasto venía en otra moneda (la de la
+     * cuenta publicitaria), o null si no hubo que convertir.
+     *
      * @return array{currency: string, from: string, to: string, window_days: int, has_spend: bool, missing_rate: bool,
+     *     fx: array{currency: string, fx: array{rate: float|null, date: string|null, source: string|null, manual: bool, stale: bool}, attribution_url: string|null}|null,
      *     totals: array{spend: string, chats: int, sales: array{revenue: string, orders: int}, return: float|null},
      *     campaigns: list<array{id: string|null, name: string|null, spend: string, chats: int, sales: array{revenue: string, orders: int}, return: float|null,
      *         ads: list<array{id: string|null, name: string|null, spend: string, chats: int, sales: array{revenue: string, orders: int}, return: float|null}>}>,
@@ -85,7 +89,7 @@ final class AdChatsReport
         }
 
         // Gasto de Meta del periodo por anuncio, en la moneda del espacio de trabajo con la tasa del día.
-        [$spend, $missingRate, $names, $campaignOf] = $this->spend($workspace, $from, $to, $currency);
+        [$spend, $missingRate, $names, $campaignOf, $spendCurrencies] = $this->spend($workspace, $from, $to, $currency);
         // Los anuncios con chats sin gasto en el periodo: su campaña y su nombre, de lo que ya se importó.
         $unknownAds = array_values(array_filter(array_keys($chats + $sales), fn (string $ad) => $ad !== self::UNKNOWN && ! isset($campaignOf[$ad])));
         if ($unknownAds !== []) {
@@ -135,6 +139,7 @@ final class AdChatsReport
             'window_days' => $days,
             'has_spend' => $spend !== [],
             'missing_rate' => $missingRate,
+            'fx' => $this->rates->conversionMeta($spendCurrencies, $currency),
             'totals' => ['spend' => $totalSpend, 'chats' => array_sum(array_map('count', $chats)), 'sales' => $totalSales, 'return' => self::ratio($totalSales['revenue'], $totalSpend)],
             'campaigns' => array_slice($campaigns, 0, 50),
             'unidentified' => $unidentified,
@@ -144,7 +149,7 @@ final class AdChatsReport
     /**
      * El gasto de Meta del periodo por anuncio (`ad_spend_daily` va por día en la moneda de la cuenta publicitaria).
      *
-     * @return array{0: array<string, string>, 1: bool, 2: array{ad: array<string, string|null>, campaign: array<string, string|null>}, 3: array<string, string>}
+     * @return array{0: array<string, string>, 1: bool, 2: array{ad: array<string, string|null>, campaign: array<string, string|null>}, 3: array<string, string>, 4: list<string>}
      */
     private function spend(Workspace $workspace, CarbonImmutable $from, CarbonImmutable $to, string $currency): array
     {
@@ -156,7 +161,9 @@ final class AdChatsReport
         $names = ['ad' => [], 'campaign' => []];
         $campaignOf = [];
         $missing = false;
+        $currencies = [];
         foreach ($rows as $r) {
+            $currencies[strtoupper((string) $r->currency)] = true;
             $ad = (string) $r->ad_id !== '' ? (string) $r->ad_id : 'campaign:'.$r->campaign_id;
             $date = CarbonImmutable::parse((string) $r->getRawOriginal('date'))->toDateString();
             $amount = $this->rates->convert((float) $r->getAttribute('spend'), (string) $r->currency, $currency, $date);
@@ -170,7 +177,7 @@ final class AdChatsReport
             $names['campaign'][(string) $r->campaign_id] ??= $r->getAttribute('campaign_name') !== null ? (string) $r->getAttribute('campaign_name') : null;
         }
 
-        return [$spend, $missing, $names, $campaignOf];
+        return [$spend, $missing, $names, $campaignOf, array_map(fn ($c) => (string) $c, array_keys($currencies))];
     }
 
     /**
