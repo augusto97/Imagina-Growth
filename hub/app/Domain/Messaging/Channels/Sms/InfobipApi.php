@@ -12,19 +12,22 @@ use Illuminate\Support\Facades\Http;
 /**
  * La API de Infobip con la cuenta de cada cliente (0.58.0, modulos.md M07). Fuentes, consultadas el 15 dic 2026:
  *
- * - URL base propia `xxxxx.api.infobip.com`: https://www.infobip.com/docs/essentials/api-essentials/base-url
- * - Cabecera `Authorization: App <clave>`: https://www.infobip.com/docs/essentials/api-essentials/api-authentication
+ * - URL base propia `xxxxx.api.infobip.com` o, si la cuenta está fuera de la región de la UE, con el ID de la región
+ *   `xxxxx.api-us.infobip.com` (0.69.9): https://www.infobip.com/docs/developer-resources/infrastructure/regions-and-data-centers
+ * - Cabecera `Authorization: App <clave>`: https://www.infobip.com/docs/developer-resources/authentication-and-access/api-authentication
  * - Enviar `POST /sms/3/messages` (sucesor de `/sms/2/text/advanced`, que Infobip marca como reemplazado):
  *   https://www.infobip.com/docs/api/channels/sms/outbound-sms/send-message/send-sms-messages
- * - Vista previa sin enviar `POST /sms/1/preview` (permiso `sms:message:send` según
- *   https://www.infobip.com/docs/tutorials/preview-sms-using-infobip-api): es la prueba de la clave al conectar.
- * - Saldo `GET /account/1/balance` → `{balance, currency}`:
- *   https://www.infobip.com/docs/api/platform/account-management/balance/get-account-balance. Pide otro permiso
- *   (`account-management:manage` según la especificación OpenAPI **[verificar]**), así que es opcional: sin él no se
- *   muestra el saldo y la cuenta se conecta igual.
+ * - Vista previa sin enviar `POST /sms/1/preview`: es la prueba de la clave al conectar. La especificación OpenAPI le
+ *   pide el permiso `sms:manage` y la clave de envío solo necesita `sms:message:send`: un 403 dice que la clave es
+ *   buena y le falta ese permiso (https://www.infobip.com/docs/developer-resources/authentication-and-access/authorization-and-scopes),
+ *   así que solo un 401 la rechaza (0.69.9).
+ * - Saldo `GET /account/1/balance` → `{balance, currency}`, con el permiso `account-management:manage`: es opcional;
+ *   sin él no se muestra el saldo y la cuenta se conecta igual.
+ * - El registro de un envío `GET /sms/3/logs?messageId=` (permiso `sms:logs:read` o `sms:manage`, 48 horas): antes de
+ *   repetir un envío cuya respuesta se perdió, dice si Infobip ya lo había recibido (0.69.9, `alreadyAccepted`).
  *
- * La URL base solo puede ser de Infobip (https, `*.api.infobip.com` o `api.infobip.com`, sin ruta ni puerto): así el
- * hub nunca llama a un host que elija el cliente.
+ * La URL base solo puede ser de Infobip (https, `*.api.infobip.com`, `*.api-<región>.infobip.com` o
+ * `api.infobip.com`, sin ruta ni puerto): así el hub nunca llama a un host que elija el cliente.
  */
 final class InfobipApi
 {
@@ -34,8 +37,13 @@ final class InfobipApi
 
     public const BALANCE_PATH = '/account/1/balance';
 
+    public const LOGS_PATH = '/sms/3/logs';
+
     /** El host genérico (cuentas de prueba y ejemplos de Infobip); el propio de cada cuenta termina en `.api.infobip.com`. */
     public const GENERIC_HOST = 'api.infobip.com';
+
+    /** El host propio de una cuenta: `xxxxx.api.infobip.com` (UE) o `xxxxx.api-<región>.infobip.com` (fuera de la UE). */
+    public const ACCOUNT_HOST = '/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.api(-[a-z0-9]{1,20})?\.infobip\.com$/';
 
     /** La URL base normalizada (`https://xxxxx.api.infobip.com`) o null si no es de Infobip. */
     public static function normalizeBaseUrl(string $input): ?string
@@ -56,7 +64,7 @@ final class InfobipApi
             return null;
         }
         $host = strtolower((string) ($parts['host'] ?? ''));
-        if ($host !== self::GENERIC_HOST && preg_match('/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.api\.infobip\.com$/', $host) !== 1) {
+        if ($host !== self::GENERIC_HOST && preg_match(self::ACCOUNT_HOST, $host) !== 1) {
             return null;
         }
 
@@ -83,13 +91,14 @@ final class InfobipApi
         } catch (ConnectionException) {
             throw new SmsSetupFailed('base_url', __('No pudimos conectar con Infobip en esa URL base. Revisa que sea la de tu cuenta (xxxxx.api.infobip.com).'));
         }
-        if (in_array($preview->status(), [401, 403], true)) {
+        if ($preview->status() === 401) {
             throw new SmsSetupFailed('api_key', __('La clave no es válida o no tiene permiso para SMS. En Infobip, dale el permiso sms:message:send.'));
         }
         if ($preview->status() === 404) {
             throw new SmsSetupFailed('base_url', __('Esa URL base no responde como Infobip. Cópiala del inicio de tu cuenta de Infobip.'));
         }
-        if (! $preview->successful()) {
+        // 403: la clave es buena y no tiene `sms:manage`, que pide la vista previa; para enviar basta `sms:message:send`.
+        if (! $preview->successful() && $preview->status() !== 403) {
             throw new SmsSetupFailed('api_key', __('Infobip no respondió bien (:status). Vuelve a intentarlo en unos minutos.', ['status' => $preview->status()]));
         }
 
@@ -112,6 +121,34 @@ final class InfobipApi
         $currency = $response->successful() ? $response->json('currency') : null;
 
         return ['amount' => is_numeric($amount) ? (float) $amount : null, 'currency' => is_string($currency) && $currency !== '' ? mb_substr($currency, 0, 10) : null];
+    }
+
+    /**
+     * Si Infobip ya recibió el mensaje con ese ID (el del hub), según su registro de envíos de las últimas 48 horas:
+     * true si aparece, false si no, null si no se pudo saber (la clave no tiene `sms:logs:read` ni `sms:manage`, o
+     * Infobip no respondió). Solo se pregunta antes de repetir un envío cuya respuesta se perdió.
+     */
+    public static function alreadyAccepted(string $baseUrl, string $apiKey, string $messageId): ?bool
+    {
+        try {
+            $response = self::client($baseUrl, $apiKey)->get(self::LOGS_PATH, ['messageId' => $messageId, 'limit' => 1]);
+        } catch (ConnectionException) {
+            return null;
+        }
+        if (! $response->successful()) {
+            return null;
+        }
+        $results = $response->json('results');
+        if (! is_array($results)) {
+            return null;
+        }
+        foreach ($results as $result) {
+            if (is_array($result) && ($result['messageId'] ?? null) === $messageId) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

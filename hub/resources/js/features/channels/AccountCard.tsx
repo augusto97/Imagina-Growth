@@ -16,7 +16,7 @@ import { CapabilityNotes } from './CapabilityNotes';
 import { CONTACTS_ABILITY, contactNamesNotice } from './iwContactNames';
 import { IwManualWebhook } from './IwManualWebhook';
 import { webhookRetry, webhookSeen } from './iwWebhook';
-import { cardWebhook, isEmailApiProvider, MANUAL_WEBHOOK_PROVIDERS, smsCardInfo } from './providers';
+import { cardWebhook, isEmailApiProvider, smsCardInfo, TOKEN_WEBHOOK_PROVIDERS } from './providers';
 import { ProviderWebhook } from './ProviderWebhook';
 import { QualityBadge, StatusBadge } from './shared';
 
@@ -51,7 +51,7 @@ export function AccountCard({ account, onTest, onDns }: { account: ChannelAccoun
     const [confirm, setConfirm] = useState(false);
     const [rotating, setRotating] = useState(false);
     // 0.67.0: la URL de Infobip y BulkGate lleva su clave; si se filtró, quien administra el negocio la cambia.
-    const canRotate = canManage && account.status !== 'disconnected' && (MANUAL_WEBHOOK_PROVIDERS as readonly string[]).includes(account.provider);
+    const canRotate = canManage && account.status !== 'disconnected' && (TOKEN_WEBHOOK_PROVIDERS as readonly string[]).includes(account.provider);
     const [profile, setProfile] = useState(false);
     const namesNotice = contactNamesNotice(account);
     const retry = canMarketing ? webhookRetry(account) : null;
@@ -61,7 +61,7 @@ export function AccountCard({ account, onTest, onDns }: { account: ChannelAccoun
     const [commentAi, setCommentAi] = useState(false);
     const [breakers, setBreakers] = useState(false);
     const [calling, setCalling] = useState(false);
-    // 0.58.0: Infobip y BulkGate (la URL que se pega en su panel) y el correo por API (si falta el webhook).
+    // 0.58.0: Infobip, BulkGate y, desde la 0.69.9, Twilio (la URL que se pega en su panel) y el correo por API (si falta el webhook).
     const hook = cardWebhook(account);
     const sms = smsCardInfo(account);
     const Icon = ICONS[account.channel];

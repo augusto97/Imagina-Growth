@@ -244,15 +244,15 @@ describe('Conectar SMS con Twilio, Infobip o BulkGate', () => {
         const dialog = screen.getByRole('dialog');
         await user.click(await within(dialog).findByRole('radio', { name: 'Infobip' }));
         expect(within(dialog).getByRole('list', { name: 'Infobip' }).textContent).toContain('«Developer Tools → API Keys» → «Create API key»');
-        expect(within(dialog).getByText('La ves arriba en el inicio de tu cuenta de Infobip y en «API Keys».')).toBeTruthy();
+        expect(within(dialog).getByText(/La ves arriba en el inicio de tu cuenta de Infobip y en «API Keys»\. Si tu cuenta está fuera de Europa/)).toBeTruthy();
 
         await user.type(within(dialog).getByLabelText('URL base de tu cuenta'), 'https://portal.infobip.com');
         await user.type(within(dialog).getByLabelText('Clave de API'), 'App-1');
         await user.type(within(dialog).getByLabelText('Remitente'), 'Moda Andina');
         await user.click(within(dialog).getByRole('button', { name: 'Conectar' }));
         // No se manda: la URL y el remitente no sirven, y lo dice.
-        expect(within(dialog).getByText('Revisa la URL: es como https://xxxxx.api.infobip.com, sin nada después.')).toBeTruthy();
-        expect(within(dialog).getByText('Escribe un número (+57…) o un nombre de 3 a 11 letras y números.')).toBeTruthy();
+        expect(within(dialog).getByText('Revisa la URL: es como https://xxxxx.api.infobip.com (o con la región, como xxxxx.api-us.infobip.com), sin nada después.')).toBeTruthy();
+        expect(within(dialog).getByText('Escribe un número (+57…), un código corto o un nombre de 3 a 11 letras y números.')).toBeTruthy();
         expect(post).not.toHaveBeenCalled();
 
         await user.clear(within(dialog).getByLabelText('URL base de tu cuenta'));
@@ -294,18 +294,32 @@ describe('Conectar SMS con Twilio, Infobip o BulkGate', () => {
         expect(within(dialog).getByDisplayValue('https://go.test/webhooks/bulkgate/cha_9/tok')).toBeTruthy();
     });
 
-    it('Twilio: sin webhook que pegar, se cierra al conectar', async () => {
+    it('Twilio: el remitente se revisa antes de mandar y después queda la URL para las respuestas con su menú', async () => {
         const user = userEvent.setup();
-        const post = vi.spyOn(api, 'post').mockResolvedValue({ data: account({ channel: 'sms', provider: 'twilio' }) });
+        const post = vi.spyOn(api, 'post').mockResolvedValue({
+            data: account({ channel: 'sms', provider: 'twilio' }),
+            webhook: { url: 'https://go.test/webhooks/twilio/cha_9', needs_manual: true },
+        });
         const onClose = vi.fn();
         renderWith(<SmsDialog open onClose={onClose} />);
         const dialog = screen.getByRole('dialog');
         await within(dialog).findByRole('radio', { name: 'Twilio' });
         await user.type(within(dialog).getByLabelText('Account SID'), 'AC123');
         await user.type(within(dialog).getByLabelText('Auth token'), 'secreto');
+        await user.type(within(dialog).getByLabelText('Remitente'), 'Moda Andina');
         await user.click(within(dialog).getByRole('button', { name: 'Conectar' }));
-        await waitFor(() => expect(post).toHaveBeenCalledWith('/api/w/ws_1/channels/sms/twilio', { account_sid: 'AC123', auth_token: 'secreto' }));
-        await waitFor(() => expect(onClose).toHaveBeenCalled());
+        expect(within(dialog).getByText('Escribe un número (+57…), un código corto o un nombre de 3 a 11 letras y números.')).toBeTruthy();
+        expect(post).not.toHaveBeenCalled();
+
+        await user.clear(within(dialog).getByLabelText('Remitente'));
+        await user.type(within(dialog).getByLabelText('Remitente'), 'ModaAndina');
+        await user.click(within(dialog).getByRole('button', { name: 'Conectar' }));
+        await waitFor(() => expect(post).toHaveBeenCalledWith('/api/w/ws_1/channels/sms/twilio', { account_sid: 'AC123', auth_token: 'secreto', from: 'ModaAndina' }));
+
+        expect(await within(dialog).findByText('Último paso: pega este webhook en Twilio')).toBeTruthy();
+        expect(within(dialog).getByText(/«Messaging Configuration» → «A message comes in»: elige «Webhook»/)).toBeTruthy();
+        expect(within(dialog).getByDisplayValue('https://go.test/webhooks/twilio/cha_9')).toBeTruthy();
+        expect(onClose).not.toHaveBeenCalled();
     });
 
     it('un hub de antes de la 0.58.0 solo ofrece Twilio, sin elegir', () => {

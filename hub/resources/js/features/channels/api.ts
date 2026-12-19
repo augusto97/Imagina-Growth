@@ -297,7 +297,7 @@ export interface SmsBodies {
 
 export interface SmsConnectResponse {
     data: ChannelAccount;
-    /** Infobip y BulkGate: la URL que se pega en su panel (`needs_manual: true`). Twilio no la manda. */
+    /** Twilio, Infobip y BulkGate: la URL que se pega en su panel (`needs_manual: true`; Twilio desde la 0.69.9). */
     webhook?: WebhookSetup | null;
 }
 

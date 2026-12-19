@@ -14,26 +14,32 @@ use App\Domain\Messaging\Channels\Data\WebhookBatch;
 use App\Domain\Messaging\Channels\Sms\InfobipApi;
 use App\Domain\Messaging\Channels\Sms\ProviderError;
 use App\Domain\Messaging\Channels\Sms\SmsSender;
+use App\Domain\Messaging\Channels\UsesOwnMessageId;
 use App\Domain\Messaging\Enums\MessageKind;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Support\SmsRates;
 use App\Domain\Messaging\Support\WebhookUrlToken;
+use App\Support\Tenancy\RedisKey;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Throwable;
 
 /**
  * SMS por Infobip con la cuenta del cliente (0.58.0, modulos.md M07). Envía por `POST /sms/3/messages` con el ID del
  * mensaje del hub en `destinations[].messageId` (así un reintento no duplica si el cliente tiene la idempotencia de
  * Infobip encendida: https://www.infobip.com/docs/developer-resources/api-fundamentals/idempotent-message-sending) y la
- * URL de los reportes en `webhooks.delivery.url`. Los reportes de entrega
+ * URL de los reportes en `webhooks.delivery.url`. Como el ID es el del hub (`UsesOwnMessageId`), el reporte que llega
+ * antes que la respuesta del envío encuentra el mensaje (0.69.9). Si la respuesta se perdió (sin conexión o tiempo
+ * agotado), antes de repetir el envío se pregunta a Infobip si ya lo tenía (`InfobipApi::alreadyAccepted`): si sí, cuenta
+ * como enviado y no sale dos veces aunque la idempotencia esté apagada. Los reportes de entrega
  * (https://www.infobip.com/docs/api/channels/sms/logs-and-status-reports/receive-outbound-sms-message-report-v3) y los
  * entrantes (`MO_JSON_2`, https://www.infobip.com/docs/api/channels/sms/inbound-sms/receive-inbound-sms-messages)
  * llegan a `/webhooks/infobip/{cuenta}/{token}`: Infobip no firma los webhooks por solicitud
  * (https://www.infobip.com/docs/developer-resources/api-fundamentals/webhooks), por eso la URL lleva el token.
  */
-final class InfobipSmsDriver implements ChannelDriver
+final class InfobipSmsDriver implements ChannelDriver, UsesOwnMessageId
 {
     public const PROVIDER = 'infobip';
 
@@ -42,6 +48,12 @@ final class InfobipSmsDriver implements ChannelDriver
 
     /** El reintento de un mensaje ya aceptado (idempotencia): no pisa el estado del original. */
     private const DUPLICATE_STATUS = 'REJECTED_DUPLICATE_MESSAGE_ID';
+
+    /** La marca de un envío sin respuesta (la caché del espacio de trabajo, por ID del mensaje): el próximo intento pregunta antes de repetir. */
+    private const UNCONFIRMED_KEY = 'infobip_unconfirmed:';
+
+    /** Horas que dura esa marca: Infobip guarda el registro de los envíos 48 horas. */
+    private const UNCONFIRMED_HOURS = 48;
 
     public function send(ChannelAccount $account, OutgoingMessage $message): SendResult
     {
@@ -64,11 +76,22 @@ final class InfobipSmsDriver implements ChannelDriver
                 'contentType' => 'application/json',
             ],
         ]]];
+        $unconfirmed = RedisKey::for((string) $account->workspace_id, self::UNCONFIRMED_KEY.$message->messageId);
+        if (Cache::has($unconfirmed) && InfobipApi::alreadyAccepted($baseUrl, $apiKey, $message->messageId) === true) {
+            // El intento anterior sí llegó (se perdió la respuesta): no se manda otra vez.
+            Cache::forget($unconfirmed);
+
+            return SendResult::sent($message->messageId);
+        }
         try {
             $response = InfobipApi::client($baseUrl, $apiKey)->post(InfobipApi::SEND_PATH, $body);
         } catch (ConnectionException) {
+            // No se sabe si Infobip lo recibió (un tiempo agotado también cae aquí): el reintento pregunta primero.
+            Cache::put($unconfirmed, 1, now()->addHours(self::UNCONFIRMED_HOURS));
+
             return SendResult::failed(__('Sin conexión con Infobip.'), 'connection', true);
         }
+        Cache::forget($unconfirmed);
         if ($response->successful()) {
             $item = $response->json('messages.0');
             $item = is_array($item) ? $item : [];

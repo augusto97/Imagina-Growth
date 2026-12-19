@@ -165,7 +165,13 @@ export function infobipBaseUrl(raw: string): string {
     return withScheme.replace(/\/+$/, '');
 }
 
-/** ¿Parece la URL base de una cuenta de Infobip (https, `xxxxx.api.infobip.com`, sin ruta ni puerto)? El hub lo revisa igual. */
+/** El host propio de una cuenta de Infobip: `xxxxx.api.infobip.com` (UE) o, fuera de la UE, `xxxxx.api-us.infobip.com` (0.69.9). */
+const INFOBIP_ACCOUNT_HOST = /^[a-z\d]([a-z\d-]{0,61}[a-z\d])?\.api(-[a-z\d]{1,20})?\.infobip\.com$/;
+
+/**
+ * ¿Parece la URL base de una cuenta de Infobip (https, `xxxxx.api.infobip.com` o con la región, como
+ * `xxxxx.api-us.infobip.com`, sin ruta ni puerto)? El hub lo revisa igual.
+ */
 export function infobipBaseUrlLooksRight(raw: string): boolean {
     let url: URL;
     try {
@@ -174,16 +180,19 @@ export function infobipBaseUrlLooksRight(raw: string): boolean {
         return false;
     }
     const host = url.hostname.toLowerCase();
-    return url.protocol === 'https:' && url.port === '' && url.pathname === '/' && url.search === '' && (host === 'api.infobip.com' || host.endsWith('.api.infobip.com'));
+    return url.protocol === 'https:' && url.port === '' && url.pathname === '/' && url.search === '' && (host === 'api.infobip.com' || INFOBIP_ACCOUNT_HOST.test(host));
 }
 
-/** El remitente de un SMS: un número (8 a 15 dígitos, con o sin +) o un nombre de 3 a 11 letras y números. */
+/**
+ * El remitente de un SMS, como lo lee el hub (`SmsSender`): un número (8 a 15 dígitos, con o sin +), un código corto (3 a
+ * 8 dígitos, sin +) o un nombre de 3 a 11 letras y números.
+ */
 export function smsSenderProblem(raw: string): 'invalid' | null {
     const value = raw.trim();
     if (value === '') return null;
     if (/[a-z]/i.test(value)) return /^[a-z\d]{3,11}$/i.test(value) ? null : 'invalid';
     const digits = value.replace(/[\s().-]/g, '');
-    return /^\+?\d{8,15}$/.test(digits) ? null : 'invalid';
+    return /^\+\d{8,15}$/.test(digits) || /^\d{3,15}$/.test(digits) ? null : 'invalid';
 }
 
 /** Los obligatorios vacíos de ese proveedor: con alguno vacío, «Conectar» no se puede tocar. */
@@ -211,9 +220,11 @@ export function smsMissing(provider: SmsProvider, drafts: SmsDrafts): string[] {
 
 /**
  * Lo que está escrito pero no sirve (se dice al tocar «Conectar», antes de mandarlo): en Infobip, una URL base que no es
- * la de una cuenta y un remitente que no es un número ni un nombre de 3 a 11 letras y números. El hub lo revisa igual.
+ * la de una cuenta; en Infobip y Twilio, un remitente que no es un número, un código corto ni un nombre de 3 a 11 letras y
+ * números. El hub lo revisa igual.
  */
 export function smsProblems(provider: SmsProvider, drafts: SmsDrafts): { base_url?: 'invalid'; from?: 'invalid' } {
+    if (provider === 'twilio') return smsSenderProblem(drafts.twilio.from) !== null ? { from: 'invalid' } : {};
     if (provider !== 'infobip') return {};
     const d = drafts.infobip;
     return {
@@ -253,8 +264,14 @@ export function webhookUrlOf(account: Pick<ChannelAccount, 'webhook_url' | 'webh
     return account.webhook_url ?? account.webhook ?? null;
 }
 
-/** Los que no dejan crear el webhook por la API: siempre se pega a mano en su panel. */
-export const MANUAL_WEBHOOK_PROVIDERS: readonly SmsProvider[] = ['infobip', 'bulkgate'];
+/**
+ * Los SMS cuyo webhook se pega a mano en el panel del proveedor: Infobip y BulkGate (la URL lleva su token) y Twilio
+ * (0.69.9: sin ella no llegan las respuestas ni las bajas; los estados llegan solos).
+ */
+export const MANUAL_WEBHOOK_PROVIDERS: readonly SmsProvider[] = ['twilio', 'infobip', 'bulkgate'];
+
+/** Los que llevan un token en la URL del webhook y la pueden regenerar (Twilio firma sus avisos: su URL no es secreta). */
+export const TOKEN_WEBHOOK_PROVIDERS: readonly SmsProvider[] = ['infobip', 'bulkgate'];
 
 /**
  * El único correo por API cuyo aviso se puede crear a mano: Resend (con una clave «Sending access» el hub no puede), y
@@ -266,7 +283,7 @@ export const MANUAL_EMAIL_WEBHOOK_PROVIDERS: readonly EmailApiProvider[] = ['res
 export interface CardWebhook {
     /** La URL para copiar, si se pega a mano y el hub la manda. */
     url: string | null;
-    /** Se pega a mano siempre (Infobip, BulkGate). */
+    /** Se pega a mano siempre (Twilio, Infobip, BulkGate). */
     manual: boolean;
     /** El hub dice que todavía no está (`webhook_ready: false`). */
     missing: boolean;
@@ -275,7 +292,7 @@ export interface CardWebhook {
 }
 
 /**
- * Lo que la tarjeta de una cuenta dice del webhook: en Infobip y BulkGate, la URL y dónde pegarla (siempre); en un correo
+ * Lo que la tarjeta de una cuenta dice del webhook: en Twilio, Infobip y BulkGate, la URL y dónde pegarla (siempre); en un correo
  * por API, solo si falta (`webhook_ready: false`), con «Volver a intentar» y, en Resend, la URL y el secreto para crearlo a
  * mano. Nada en los demás.
  */
@@ -295,7 +312,7 @@ export interface SmsCardInfo {
     balance: { amount: number; currency: string | null; credits: boolean } | null;
 }
 
-/** Lo que la tarjeta de Infobip o BulkGate dice además del webhook: cuándo llegó el último aviso y el saldo; null si no hay nada. */
+/** Lo que la tarjeta de un SMS dice además del webhook: cuándo llegó el último aviso y el saldo (Infobip, BulkGate); null si no hay nada. */
 export function smsCardInfo(account: Pick<ChannelAccount, 'provider' | 'status' | 'webhook_seen_at' | 'sms_balance'>): SmsCardInfo | null {
     if (account.status === 'disconnected' || !(MANUAL_WEBHOOK_PROVIDERS as readonly string[]).includes(account.provider)) return null;
     const b = account.sms_balance;

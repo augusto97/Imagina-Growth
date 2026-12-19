@@ -2,15 +2,21 @@
 
 use App\Domain\Consent\Models\ContactConsent;
 use App\Domain\Messaging\Channels\Data\OutgoingMessage;
+use App\Domain\Messaging\Channels\Data\StatusUpdate;
+use App\Domain\Messaging\Channels\Data\WebhookBatch;
 use App\Domain\Messaging\Channels\Drivers\BulkGateSmsDriver;
 use App\Domain\Messaging\Channels\Drivers\InfobipSmsDriver;
+use App\Domain\Messaging\Channels\Sms\BulkGateApi;
+use App\Domain\Messaging\Channels\Sms\InfobipApi;
 use App\Domain\Messaging\Contracts\MessageDispatcher;
 use App\Domain\Messaging\Data\DispatchResult;
 use App\Domain\Messaging\Data\OutboundMessage;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Enums\MessageKind;
+use App\Domain\Messaging\Jobs\SendMessageJob;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Message;
+use App\Domain\Messaging\Sending\WebhookProcessor;
 use App\Domain\Messaging\Support\SmsRates;
 use App\Domain\Messaging\Support\WebhookUrlToken;
 use App\Domain\Templates\Contracts\TemplateRenderer;
@@ -20,6 +26,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use Tests\Feature\Messaging\Support\MessagingFixtures;
 
 /*
@@ -507,4 +514,209 @@ it('regenerar la URL del aviso: la anterior deja de servir, queda en la auditor�
         'workspace_id' => $this->ws->id, 'channel' => 'email', 'provider' => 'ses', 'display_name' => 'Correo', 'status' => 'active', 'config' => [],
     ]));
     $this->actingAs($this->owner)->postJson("{$this->api}/channels/{$meta->publicId()}/webhook-token")->assertNotFound();
+});
+
+// ---------------------------------------------------------------- 0.69.9: región, permisos, duplicados y avisos
+
+it('Infobip: conecta con la URL de su región (fuera de la UE) y acepta la clave aunque la vista previa diga 403', function () {
+    Http::fake([
+        'abc123.api-us.infobip.com/sms/1/preview' => Http::response(['errorCode' => 'E403', 'description' => 'Forbidden'], 403),
+        'abc123.api-us.infobip.com/account/1/balance' => Http::response(['balance' => 5.5, 'currency' => 'USD']),
+    ]);
+
+    $res = $this->actingAs($this->owner)->postJson("{$this->api}/channels/sms/infobip", [
+        'base_url' => 'abc123.api-us.infobip.com/', 'api_key' => 'clave-de-infobip-0123456789abcdef', 'from' => 'TIENDA',
+    ])->assertCreated();
+
+    $account = ChannelAccount::withoutWorkspaceScope()->where('provider', 'infobip')->sole();
+    expect($account->credential('base_url'))->toBe('https://abc123.api-us.infobip.com')
+        ->and($res->json('data.sms_balance.amount'))->toEqualWithDelta(5.5, 0.0001);
+    // La región no abre la puerta a otros hosts, puertos, rutas ni http.
+    foreach (['https://abc123.api-us.infobip.com.evil.test', 'https://abc123.api-.infobip.com', 'https://abc123.api-us.infobip.com:8443',
+        'http://abc123.api-us.infobip.com', 'https://abc123.api-us.infobip.com/sms/3/messages', 'https://abc123.apius.infobip.com'] as $bad) {
+        expect(InfobipApi::normalizeBaseUrl($bad))->toBeNull();
+    }
+});
+
+it('Infobip: si se perdió la respuesta del envío, el reintento pregunta al registro de Infobip y no lo manda dos veces', function () {
+    $account = smspInfobip($this);
+    // Una respuesta por llamada: si saliera otro envío, la secuencia vacía rompería la prueba.
+    Http::fake(['abc123.api.infobip.com/*' => Http::sequence()
+        ->pushFailedConnection()
+        ->push(['results' => [['messageId' => 'msg_01ABC', 'to' => '573001234567', 'status' => ['groupName' => 'PENDING', 'name' => 'PENDING_ENROUTE']]]])]);
+
+    $first = (new InfobipSmsDriver)->send($account, smspOut());
+    $second = (new InfobipSmsDriver)->send($account, smspOut());
+
+    expect($first->ok)->toBeFalse()->and($first->retryable)->toBeTrue()->and($first->errorCode)->toBe('connection')
+        ->and($second->ok)->toBeTrue()->and($second->providerMessageId)->toBe('msg_01ABC');
+    Http::assertSent(fn (HttpRequest $r) => $r->method() === 'GET' && str_starts_with($r->url(), 'https://abc123.api.infobip.com/sms/3/logs?')
+        && str_contains($r->url(), 'messageId=msg_01ABC') && $r->header('Authorization') === ['App clave-de-infobip-0123456789abcdef']);
+});
+
+it('Infobip: si el registro no lo tiene (o la clave no puede leerlo), el reintento sí lo manda', function () {
+    $account = smspInfobip($this);
+    Http::fake(['abc123.api.infobip.com/*' => Http::sequence()
+        ->pushFailedConnection()
+        ->push(['results' => []])
+        ->push(smspInfobipAccepted())
+        ->pushFailedConnection()
+        ->push(['errorCode' => 'E403', 'description' => 'Forbidden'], 403)
+        ->push(smspInfobipAccepted())]);
+
+    (new InfobipSmsDriver)->send($account, smspOut());
+    $notFound = (new InfobipSmsDriver)->send($account, smspOut());
+    (new InfobipSmsDriver)->send($account, smspOut());
+    $noScope = (new InfobipSmsDriver)->send($account, smspOut());
+
+    expect($notFound->ok)->toBeTrue()->and($noScope->ok)->toBeTrue();
+    // Un envío que respondió ya no pregunta en el siguiente intento.
+    $logs = collect(Http::recorded())->filter(fn (array $pair) => str_contains($pair[0]->url(), '/sms/3/logs'))->count();
+    expect($logs)->toBe(2);
+});
+
+it('Infobip: el reporte que llega antes que la respuesta del envío encuentra el mensaje y la respuesta no lo pisa', function () {
+    $account = smspInfobip($this);
+    Http::fake(['abc123.api.infobip.com/*' => function (HttpRequest $r) use ($account) {
+        $id = (string) $r['messages'][0]['destinations'][0]['messageId'];
+        // Infobip lo entregó y avisó mientras el hub esperaba la respuesta del envío.
+        $batch = new WebhookBatch;
+        $batch->statuses[] = ['account' => $account->external_id, 'update' => new StatusUpdate($id, 'delivered', CarbonImmutable::now())];
+        app(WebhookProcessor::class)->apply($batch, ['infobip'], $account);
+
+        return Http::response(smspInfobipAccepted($id));
+    }]);
+
+    app(CurrentWorkspace::class)->run($this->ws, fn () => app(MessageDispatcher::class)->dispatch(new OutboundMessage(
+        $this->ws->id, $this->contact->id, Channel::Sms, MessageKind::Transactional, 'flow', sourceId: 'fl_01', context: ['text' => 'Tu pedido va en camino'],
+    )));
+
+    $message = app(CurrentWorkspace::class)->run($this->ws, fn () => Message::query()->sole());
+    expect($message->status)->toBe('delivered')->and($message->provider_message_id)->toBe($message->publicId())
+        ->and($message->sent_at)->not->toBeNull()->and($message->delivered_at)->not->toBeNull();
+    $events = array_column($this->chRows($this->ws, "SELECT event FROM events WHERE workspace_id = {workspace_id:UInt32} AND event LIKE 'message.%' ORDER BY event"), 'event');
+    expect($events)->toBe(['message.delivered', 'message.queued', 'message.sent']);
+});
+
+it('Infobip: entregado mientras el SMS esperaba su reintento lo da por enviado y el reintento ya no sale', function () {
+    Queue::fake();
+    $account = smspInfobip($this);
+    Http::fake(['abc123.api.infobip.com/*' => Http::sequence()->pushFailedConnection()]);
+    app(CurrentWorkspace::class)->run($this->ws, fn () => app(MessageDispatcher::class)->dispatch(new OutboundMessage(
+        $this->ws->id, $this->contact->id, Channel::Sms, MessageKind::Transactional, 'flow', sourceId: 'fl_01', context: ['text' => 'Tu pedido va en camino'],
+    )));
+    $message = app(CurrentWorkspace::class)->run($this->ws, fn () => Message::query()->sole());
+    $run = fn () => app(CurrentWorkspace::class)->run($this->ws, fn () => app()->call([new SendMessageJob($this->ws->id, (string) $message->id), 'handle']));
+
+    $run();
+    expect(smspFresh($message)->status)->toBe('queued')->and(smspFresh($message)->provider_message_id)->toBe($message->publicId());
+
+    $this->postJson('/webhooks/infobip/'.$account->publicId().'/'.WebhookUrlToken::for($account), ['results' => [[
+        'messageId' => $message->publicId(), 'doneAt' => '2026-11-17T15:00:05.000+0000',
+        'status' => ['groupId' => 3, 'groupName' => 'DELIVERED', 'id' => 5, 'name' => 'DELIVERED_TO_HANDSET'],
+    ]]])->assertOk();
+    $run();
+
+    $fresh = smspFresh($message);
+    expect($fresh->status)->toBe('delivered')->and($fresh->sent_at)->not->toBeNull()
+        ->and(collect(Http::recorded())->filter(fn (array $pair) => str_ends_with($pair[0]->url(), '/sms/3/messages'))->count())->toBeLessThanOrEqual(1);
+});
+
+it('BulkGate: cada envío lleva el ID del mensaje como Idempotency-Key y «todavía en curso» (409) se reintenta con la misma', function () {
+    $account = smspBulkGate($this);
+    Http::fake(['portal.bulkgate.com/*' => Http::sequence()
+        ->push(['type' => BulkGateApi::IN_PROGRESS, 'code' => 409, 'error' => 'Request is in progress', 'detail' => null], 409)
+        ->push(smspBulkGateAccepted('idx-1'))]);
+
+    $first = (new BulkGateSmsDriver)->send($account, smspOut());
+    $second = (new BulkGateSmsDriver)->send($account, smspOut());
+
+    expect($first->ok)->toBeFalse()->and($first->retryable)->toBeTrue()->and($first->errorCode)->toBe(BulkGateApi::IN_PROGRESS)
+        ->and((string) $first->error)->toContain('misma clave')
+        ->and($second->ok)->toBeTrue()->and($second->providerMessageId)->toBe('idx-1');
+    $keys = collect(Http::recorded())->map(fn (array $pair) => $pair[0]->header(BulkGateApi::IDEMPOTENCY_HEADER))->values()->all();
+    expect($keys)->toBe([['msg_01ABC'], ['msg_01ABC']]);
+});
+
+it('BulkGate: la consulta del crédito no lleva Idempotency-Key (devolvería un saldo guardado)', function () {
+    Http::fake(['portal.bulkgate.com/*' => Http::response(['data' => ['credit' => 10, 'currency' => 'credits']])]);
+    BulkGateApi::post(BulkGateApi::INFO_PATH, BulkGateApi::credentials('39238', str_repeat('t', 50)));
+    Http::assertSent(fn (HttpRequest $r) => str_ends_with($r->url(), BulkGateApi::INFO_PATH) && ! $r->hasHeader(BulkGateApi::IDEMPOTENCY_HEADER));
+});
+
+it('BulkGate: un SMS retenido por el límite diario de la API (:dataset) no cuenta como enviado ni se reintenta', function (string $state, string $words) {
+    $account = smspBulkGate($this);
+    Http::fake(['portal.bulkgate.com/*' => Http::response(['data' => ['response' => [
+        ['status' => $state, 'message_id' => 'idx-9', 'part_id' => ['idx-9'], 'number' => '573001234567', 'channel' => 'sms'],
+    ]]])]);
+
+    $result = (new BulkGateSmsDriver)->send($account, smspOut());
+
+    expect($result->ok)->toBeFalse()->and($result->retryable)->toBeFalse()->and($result->retryAt)->toBeNull()
+        ->and($result->errorCode)->toBe(BulkGateSmsDriver::OVER_LIMIT_CODE)
+        ->and((string) $result->error)->toContain($words)->toContain('«API limits»');
+})->with([
+    'en su bandeja de salida' => ['paused_in_outbox', 'bandeja de salida'],
+    'para mañana' => ['scheduled_to_next_day', 'para mañana'],
+]);
+
+it('BulkGate: la misma respuesta con su hora de recibido (smsdetails) entra una vez aunque se repita minutos después; otra hora es otra', function () {
+    $account = smspBulkGate($this);
+    Http::fake();
+    $base = '/webhooks/bulkgate/'.$account->publicId().'/'.WebhookUrlToken::for($account).'?';
+    $reply = ['status' => 10, 'from' => '573001234567', 'to' => '447700900000', 'message' => '¿Tienen envío a Manizales?', 'channel' => 'sms',
+        'smsdetails' => 'SMPP; 2026-11-17 16:00:05'];
+
+    $this->get($base.http_build_query($reply))->assertOk();
+    $this->travel(3)->minutes();
+    $this->get($base.http_build_query($reply))->assertOk();
+    $this->get($base.http_build_query(['smsdetails' => 'SMPP; 2026-11-17 16:09:40'] + $reply))->assertOk();
+
+    expect(Message::withoutWorkspaceScope()->where('provider', 'bulkgate')->where('direction', 'in')->count())->toBe(2);
+});
+
+it('BulkGate: sin smsdetails (avisos en lote), el mismo número y texto dentro de dos minutos es el mismo aviso aunque cambie el minuto', function () {
+    $account = smspBulkGate($this);
+    Http::fake();
+    $url = '/webhooks/bulkgate/'.$account->publicId().'/'.WebhookUrlToken::for($account);
+    $bulk = [['status' => 10, 'from' => '573001234567', 'to' => '447700900000', 'message' => 'Hola, ¿siguen abiertos?', 'channel' => 'sms']];
+    $count = fn () => Message::withoutWorkspaceScope()->where('provider', 'bulkgate')->where('direction', 'in')->count();
+
+    $this->travelTo(CarbonImmutable::parse('2026-11-17 10:00:50', 'America/Bogota'));
+    $this->postJson($url, $bulk)->assertOk();
+    $this->travelTo(CarbonImmutable::parse('2026-11-17 10:01:20', 'America/Bogota'));
+    $this->postJson($url, $bulk)->assertOk();
+    expect($count())->toBe(1);
+
+    // Pasado ese rato, el mismo texto es otra respuesta.
+    $this->travelTo(CarbonImmutable::parse('2026-11-17 10:01:20', 'America/Bogota')->addSeconds(BulkGateSmsDriver::INBOUND_REPEAT_SECONDS + 1));
+    $this->postJson($url, $bulk)->assertOk();
+    expect($count())->toBe(2);
+});
+
+it('Infobip: al regenerar la URL, la de antes sirve 48 horas solo para los reportes de lo ya enviado', function () {
+    $account = smspInfobip($this);
+    $first = smspSent($this, $account, 'msg_01AAA');
+    $second = smspSent($this, $account, 'msg_01BBB');
+    $old = WebhookUrlToken::for($account);
+    $res = $this->actingAs($this->owner)->postJson("{$this->api}/channels/{$account->publicId()}/webhook-token")->assertOk();
+    $new = basename((string) $res->json('webhook.url'));
+    $base = '/webhooks/infobip/'.$account->publicId().'/';
+    $report = fn (string $id) => ['results' => [['messageId' => $id, 'doneAt' => '2026-11-17T15:00:05.000+0000',
+        'status' => ['groupId' => 3, 'groupName' => 'DELIVERED', 'id' => 5, 'name' => 'DELIVERED_TO_HANDSET']]]];
+    $inbound = ['results' => [['messageId' => 'ib-mo-9', 'from' => '573001234567', 'to' => '447491163443', 'text' => 'Hola', 'cleanText' => 'Hola',
+        'receivedAt' => '2026-11-17T15:00:00.000+0000', 'smsCount' => 1]], 'messageCount' => 1, 'pendingMessageCount' => 0];
+
+    expect($new)->not->toBe($old);
+    $this->postJson($base.$old, $report('msg_01AAA'))->assertOk();
+    // Un entrante por la URL vieja no entra: las respuestas llegan por la nueva.
+    $this->postJson($base.$old, $inbound)->assertOk();
+    expect(smspFresh($first)->status)->toBe('delivered')
+        ->and(Message::withoutWorkspaceScope()->where('provider', 'infobip')->where('direction', 'in')->exists())->toBeFalse();
+
+    $this->travel(WebhookUrlToken::PREVIOUS_HOURS + 1)->hours();
+    $this->postJson($base.$old, $report('msg_01BBB'))->assertUnauthorized();
+    expect(smspFresh($second)->status)->toBe('sent');
+    $this->postJson($base.$new, $report('msg_01BBB'))->assertOk();
+    expect(smspFresh($second)->status)->toBe('delivered');
 });

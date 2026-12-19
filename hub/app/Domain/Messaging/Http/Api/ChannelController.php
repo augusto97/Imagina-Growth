@@ -15,11 +15,13 @@ use App\Domain\Messaging\Channels\DriverRegistry;
 use App\Domain\Messaging\Channels\Drivers\MetaCloudDriver;
 use App\Domain\Messaging\Channels\Drivers\MetaSocialDriver;
 use App\Domain\Messaging\Channels\Drivers\SesDriver;
+use App\Domain\Messaging\Channels\Drivers\TwilioSmsDriver;
 use App\Domain\Messaging\Channels\ImaginaWhats\ImaginaWhatsAuthorization;
 use App\Domain\Messaging\Channels\ImaginaWhats\ImaginaWhatsClient;
 use App\Domain\Messaging\Channels\ImaginaWhats\ImaginaWhatsContactNames;
 use App\Domain\Messaging\Channels\ImaginaWhats\ImaginaWhatsError;
 use App\Domain\Messaging\Channels\ImaginaWhats\ImaginaWhatsSetup;
+use App\Domain\Messaging\Channels\Sms\SmsSender;
 use App\Domain\Messaging\Contracts\MessageDispatcher;
 use App\Domain\Messaging\Data\OutboundMessage;
 use App\Domain\Messaging\Email\ApiEmailProviders;
@@ -330,7 +332,12 @@ final class ChannelController
         return response()->json(['data' => ChannelAccountPresenter::present($account->refresh()), 'webhook_problem' => $problem], 201);
     }
 
-    /** POST /api/w/{ws}/channels/sms/twilio */
+    /**
+     * POST /api/w/{ws}/channels/sms/twilio. El remitente (`From` de Twilio) es un número (E.164), un código corto o un
+     * nombre alfanumérico de 3 a 11 caracteres (`SmsSender`, 0.69.9: antes un nombre o un código corto se perdía y la
+     * cuenta quedaba sin remitente): https://www.twilio.com/docs/messaging/api/message-resource. La respuesta trae la
+     * URL que se pega en el número de Twilio para recibir las respuestas y las bajas (`webhook`).
+     */
     public function twilio(Request $request): JsonResponse
     {
         Gate::authorize('ws.manageWorkspace');
@@ -341,13 +348,23 @@ final class ChannelController
             'messaging_service_sid' => ['nullable', 'string', 'regex:/^MG[a-f0-9]{32}$/i'],
             'display_name' => ['nullable', 'string', 'max:120'],
         ]);
-        $from = isset($data['from']) ? Phone::toE164($data['from'], strtoupper((string) ($this->current->get()->country ?: 'CO'))) : null;
+        $from = null;
+        if (isset($data['from']) && trim((string) $data['from']) !== '') {
+            $sender = SmsSender::parse((string) $data['from'], strtoupper((string) ($this->current->get()->country ?: 'CO')))
+                ?? throw ValidationException::withMessages(['from' => __('Escribe tu número de Twilio, un código corto o un nombre de 3 a 11 letras y números (sin espacios).')]);
+            $from = $sender['value'];
+        } elseif (! isset($data['messaging_service_sid'])) {
+            throw ValidationException::withMessages(['from' => __('Escribe el remitente o el Messaging Service SID.')]);
+        }
         $account = $this->create(Channel::Sms, 'twilio', $data['display_name'] ?? 'SMS', array_filter([
             'account_sid' => $data['account_sid'], 'auth_token' => $data['auth_token'], 'from' => $from, 'messaging_service_sid' => $data['messaging_service_sid'] ?? null,
         ]), $from ?? ($data['messaging_service_sid'] ?? null), $from, 'active');
         $this->audit->handle('channel.created', $account, ['provider' => 'twilio'], $account->workspace_id);
 
-        return response()->json(['data' => ChannelAccountPresenter::present($account)], 201);
+        return response()->json([
+            'data' => ChannelAccountPresenter::present($account),
+            'webhook' => ['url' => TwilioSmsDriver::webhookUrl($account), 'needs_manual' => true],
+        ], 201);
     }
 
     /** PATCH /api/w/{ws}/channels/{id} */

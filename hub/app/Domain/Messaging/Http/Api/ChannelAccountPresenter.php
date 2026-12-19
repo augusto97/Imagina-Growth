@@ -6,6 +6,7 @@ namespace App\Domain\Messaging\Http\Api;
 
 use App\Domain\Messaging\Calls\Support\CallingAccount;
 use App\Domain\Messaging\Channels\DriverRegistry;
+use App\Domain\Messaging\Channels\Drivers\TwilioSmsDriver;
 use App\Domain\Messaging\Channels\ImaginaWhats\ImaginaWhatsContactNames;
 use App\Domain\Messaging\Channels\ImaginaWhats\ImaginaWhatsSetup;
 use App\Domain\Messaging\Email\ApiEmailProviders;
@@ -23,13 +24,17 @@ use libphonenumber\PhoneNumberUtil;
 /** Una cuenta de canal para el panel: nunca los secretos. */
 final class ChannelAccountPresenter
 {
+    /** Los SMS cuyo aviso el cliente pega a mano en el panel del proveedor (Twilio desde la 0.69.9). */
+    private const SMS_PASTED_WEBHOOK = [TwilioSmsDriver::PROVIDER, ...SmsChannelController::PROVIDERS];
+
     /** @return array<string, mixed> */
     public static function present(ChannelAccount $account): array
     {
         $webhook = match ($account->provider) {
             'zender' => ContactLinkToken::base().'/webhooks/zender/'.$account->publicId(),
             'imagina_whats' => ContactLinkToken::base().'/webhooks/imagina-whats/'.$account->publicId(),
-            'twilio' => ContactLinkToken::base().'/webhooks/twilio/'.$account->publicId(),
+            // 0.69.9: la URL que se pega en el número de Twilio para las respuestas (sin secreto: Twilio firma sus avisos).
+            'twilio' => TwilioSmsDriver::webhookUrl($account),
             'meta_cloud', 'meta_messenger', 'meta_instagram' => ContactLinkToken::base().'/webhooks/meta',
             'ses' => ContactLinkToken::base().'/webhooks/ses',
             // 0.58.0 SMS: la URL completa, con el token de la cuenta, que el cliente pega en el panel del proveedor. Es la
@@ -77,8 +82,9 @@ final class ChannelAccountPresenter
             // 0.43.1: Imagina Whats, si el aviso de mensajes entrantes (webhook) quedó registrado; null en los demás.
             'webhook_ready' => match (true) {
                 $account->provider === ChannelAccount::IMAGINA_WHATS => $account->credential('webhook_id') !== null && $account->credential('webhook_secret') !== null,
-                // 0.58.0 SMS: el aviso se pega a mano; queda listo cuando llega el primero (`WebhookSeen`).
-                in_array($account->provider, SmsChannelController::PROVIDERS, true) => WebhookSeen::last($account) !== null,
+                // 0.58.0 SMS: el aviso se pega a mano; queda listo cuando llega el primero (`WebhookSeen`). En Twilio
+                // (0.69.9), el primer entrante: los estados llegan sin pegar nada.
+                in_array($account->provider, self::SMS_PASTED_WEBHOOK, true) => WebhookSeen::last($account) !== null,
                 // 0.58.0 correo: lo dice el driver (registrado por API o con el secreto pegado).
                 default => self::webhookReady($account),
             },
@@ -88,7 +94,7 @@ final class ChannelAccountPresenter
             'webhook_events' => $account->provider === ChannelAccount::IMAGINA_WHATS ? array_values((array) config('igr-messaging.imagina_whats.events')) : null,
             'webhook_seen_at' => match (true) {
                 $account->provider === ChannelAccount::IMAGINA_WHATS => ImaginaWhatsSetup::lastSeen($account),
-                in_array($account->provider, SmsChannelController::PROVIDERS, true) => WebhookSeen::last($account), // 0.58.0 SMS
+                in_array($account->provider, self::SMS_PASTED_WEBHOOK, true) => WebhookSeen::last($account), // 0.58.0 SMS
                 default => null,
             },
             // 0.58.0 SMS: el saldo que dio el proveedor al conectar o al comprobar (Infobip en su moneda, BulkGate en

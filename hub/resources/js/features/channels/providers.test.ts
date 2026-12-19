@@ -20,6 +20,7 @@ import {
     isEmailApiProvider,
     isSmsProvider,
     MANUAL_EMAIL_WEBHOOK_PROVIDERS,
+    MANUAL_WEBHOOK_PROVIDERS,
     manualWebhookUrl,
     SMS_PROVIDERS,
     smsCardInfo,
@@ -31,6 +32,7 @@ import {
     smsProblems,
     smsSenderProblem,
     textSteps,
+    TOKEN_WEBHOOK_PROVIDERS,
     webhookUrlOf,
 } from './providers';
 
@@ -138,6 +140,16 @@ describe('SMS', () => {
         expect(infobipBaseUrlLooksRight('https://evil.com/.api.infobip.com')).toBe(false);
     });
 
+    it('Infobip: la URL base de una cuenta fuera de la UE lleva la región (0.69.9)', () => {
+        expect(infobipBaseUrlLooksRight('abc123.api-us.infobip.com')).toBe(true);
+        expect(infobipBaseUrlLooksRight('https://k3x9q.api-in.infobip.com/')).toBe(true);
+        expect(infobipBaseUrlLooksRight('https://abc123.api-us.infobip.com.evil.test')).toBe(false);
+        expect(infobipBaseUrlLooksRight('https://abc123.api-.infobip.com')).toBe(false);
+        expect(infobipBaseUrlLooksRight('https://api-us.infobip.com')).toBe(false);
+        expect(infobipBaseUrlLooksRight('http://abc123.api-us.infobip.com')).toBe(false);
+        expect(smsProblems('infobip', drafts({ infobip: { base_url: 'abc123.api-us.infobip.com', api_key: 'k', from: 'ModaAndina' } }))).toEqual({});
+    });
+
     it('el remitente: un número o un nombre de 3 a 11 letras y números', () => {
         expect(smsSenderProblem('+57 300 123 4567')).toBeNull();
         expect(smsSenderProblem('573001234567')).toBeNull();
@@ -145,8 +157,22 @@ describe('SMS', () => {
         expect(smsSenderProblem('Moda Andina')).toBe('invalid');
         expect(smsSenderProblem('ModaAndinaSAS')).toBe('invalid');
         expect(smsSenderProblem('MA')).toBe('invalid');
-        expect(smsSenderProblem('12345')).toBe('invalid');
         expect(smsSenderProblem('')).toBeNull();
+    });
+
+    it('el remitente también puede ser un código corto, sin + (0.69.9, como lo lee el hub)', () => {
+        expect(smsSenderProblem('12345')).toBeNull();
+        expect(smsSenderProblem('89 123')).toBeNull();
+        expect(smsSenderProblem('+12345')).toBe('invalid');
+        expect(smsSenderProblem('12')).toBe('invalid');
+    });
+
+    it('Twilio: un nombre o un código corto en «Remitente» se revisan como en Infobip (0.69.9)', () => {
+        expect(smsProblems('twilio', drafts({ twilio: { account_sid: 'AC1', auth_token: 't', from: 'MiTienda' } }))).toEqual({});
+        expect(smsProblems('twilio', drafts({ twilio: { account_sid: 'AC1', auth_token: 't', from: '89123' } }))).toEqual({});
+        expect(smsProblems('twilio', drafts({ twilio: { account_sid: 'AC1', auth_token: 't', from: 'Mi Tienda' } }))).toEqual({ from: 'invalid' });
+        expect(smsProblems('twilio', drafts({ twilio: { account_sid: 'AC1', auth_token: 't', from: '', messaging_service_sid: 'MG1' } }))).toEqual({});
+        expect(smsBody('twilio', drafts({ twilio: { account_sid: 'AC1', auth_token: 'tok', from: ' MiTienda ' } }))).toEqual({ account_sid: 'AC1', auth_token: 'tok', from: 'MiTienda' });
     });
 
     it('los cuerpos de cada proveedor', () => {
@@ -215,8 +241,21 @@ describe('el webhook para pegar a mano', () => {
             missing: true,
             secret: true,
         });
-        expect(cardWebhook(account({ provider: 'twilio', webhook_url: 'https://go.test/webhooks/twilio/cha_1' }))).toBeNull();
         expect(cardWebhook(account({ status: 'disconnected', webhook_url: 'https://go.test/x' }))).toBeNull();
+    });
+
+    it('Twilio también muestra su URL para pegar en el número, pero no se regenera: no lleva token (0.69.9)', () => {
+        expect(cardWebhook(account({ provider: 'twilio', webhook_url: 'https://go.test/webhooks/twilio/cha_1' }))).toEqual({
+            url: 'https://go.test/webhooks/twilio/cha_1',
+            manual: true,
+            missing: false,
+            secret: false,
+        });
+        expect(cardWebhook(account({ provider: 'twilio', webhook_url: 'https://go.test/webhooks/twilio/cha_1', webhook_ready: false }))?.missing).toBe(true);
+        expect(cardWebhook(account({ provider: 'twilio', status: 'disconnected', webhook_url: 'https://go.test/webhooks/twilio/cha_1' }))).toBeNull();
+        expect(MANUAL_WEBHOOK_PROVIDERS).toEqual(['twilio', 'infobip', 'bulkgate']);
+        expect(TOKEN_WEBHOOK_PROVIDERS).toEqual(['infobip', 'bulkgate']);
+        expect(manualWebhookUrl({ url: 'https://go.test/webhooks/twilio/cha_1', needs_manual: true })).toBe('https://go.test/webhooks/twilio/cha_1');
     });
 });
 
@@ -228,7 +267,9 @@ describe('la tarjeta de Infobip y BulkGate', () => {
         expect(smsCardInfo({ ...base, provider: 'bulkgate', sms_balance: { amount: 12, currency: null } })?.balance?.credits).toBe(true);
         expect(smsCardInfo({ ...base, sms_balance: { amount: null, currency: 'USD' }, webhook_seen_at: '2026-12-15T10:00:00Z' })).toEqual({ seenAt: '2026-12-15T10:00:00Z', balance: null });
         expect(smsCardInfo({ ...base, status: 'disconnected', webhook_seen_at: '2026-12-15T10:00:00Z' })).toBeNull();
-        expect(smsCardInfo({ ...base, provider: 'twilio', webhook_seen_at: '2026-12-15T10:00:00Z' })).toBeNull();
+        // Twilio (0.69.9): el último entrante, sin saldo.
+        expect(smsCardInfo({ ...base, provider: 'twilio', webhook_seen_at: '2026-12-15T10:00:00Z' })).toEqual({ seenAt: '2026-12-15T10:00:00Z', balance: null });
+        expect(smsCardInfo({ ...base, provider: 'twilio' })).toBeNull();
     });
 });
 
@@ -260,7 +301,7 @@ describe('los textos de cada proveedor', () => {
         const sms = c.sms as unknown as Record<string, { steps?: string[] }>;
         for (const p of SMS_PROVIDERS) expect(textSteps(sms[p]?.steps).length, p).toBeGreaterThan(0);
         const hooks = c.webhookSetup as Record<string, string>;
-        for (const p of [...MANUAL_EMAIL_WEBHOOK_PROVIDERS, 'infobip', 'bulkgate']) {
+        for (const p of [...MANUAL_EMAIL_WEBHOOK_PROVIDERS, ...MANUAL_WEBHOOK_PROVIDERS]) {
             expect(hooks[p], p).toMatch(/«.+»/);
             expect(hooks[p]?.length ?? 0, p).toBeLessThanOrEqual(260);
         }
@@ -272,6 +313,9 @@ describe('los textos de cada proveedor', () => {
         expect(c.email.api.mailgun.steps[0]).toContain('«Developer»');
         expect(c.sms.infobip.steps[0]).toContain('sms:message:send');
         expect(c.sms.infobip.baseUrlHelp).toContain('inicio de tu cuenta de Infobip');
+        expect(c.sms.infobip.baseUrlHelp).toContain('api-us.infobip.com');
+        expect(c.webhookSetup.twilio).toContain('«A message comes in»');
+        expect(c.sms.twilio.steps.join(' ')).toContain('respuestas');
         expect(c.sms.bulkgate.steps.join(' ')).toContain('Application ID');
         for (const s of ['gSystem', 'gShort', 'gText', 'gOwn', 'gProfile'] as const) expect(t(`channels.sms.bulkgate.senders.${s}`)).not.toContain('channels.');
     });

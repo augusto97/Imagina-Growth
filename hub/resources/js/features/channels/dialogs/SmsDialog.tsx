@@ -62,8 +62,8 @@ function Field({
 
 /**
  * Conectar SMS (M07; 0.58.0): Twilio, Infobip o BulkGate con la cuenta del cliente (paga allá). Cada uno con sus pasos
- * cortos (dónde se crea la clave y con qué permisos) y sus campos; con Infobip y BulkGate, después de conectar, la URL
- * del webhook para copiar y el menú exacto donde se pega.
+ * cortos (dónde se crea la clave y con qué permisos) y sus campos; después de conectar, la URL del webhook para copiar y
+ * el menú exacto donde se pega (Twilio desde la 0.69.9: sin ella no llegan las respuestas ni las bajas).
  */
 export function SmsDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
     const { t } = useTranslation();
@@ -157,7 +157,15 @@ export function SmsDialog({ open, onClose }: { open: boolean; onClose: () => voi
                             <div className="igr:grid igr:gap-3">
                                 <Field id="tw-account_sid" label={t('channels.sms.sid')} value={drafts.twilio.account_sid} onChange={(v) => setTwilio({ account_sid: v })} error={err('account_sid')} />
                                 <Field id="tw-auth_token" type="password" label={t('channels.sms.token')} value={drafts.twilio.auth_token} onChange={(v) => setTwilio({ auth_token: v })} error={err('auth_token')} />
-                                <Field id="tw-from" type="tel" required={false} label={t('channels.sms.from')} value={drafts.twilio.from} onChange={(v) => setTwilio({ from: v })} error={err('from')} />
+                                <Field
+                                    id="tw-from"
+                                    required={false}
+                                    label={t('channels.sms.from')}
+                                    value={drafts.twilio.from}
+                                    onChange={(v) => setTwilio({ from: v })}
+                                    error={err('from') ?? (problems.from ? t('channels.sms.senderInvalid') : undefined)}
+                                    help={t('channels.sms.twilio.fromHelp')}
+                                />
                                 <Field
                                     id="tw-messaging_service_sid"
                                     required={false}

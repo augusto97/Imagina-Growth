@@ -111,7 +111,7 @@
         },
         "rotateWebhook": {
             "title": "¿Regenerar la URL del webhook?",
-            "description": "La URL de ahora deja de funcionar en el momento. Copia la nueva en la tarjeta y pégala en {{provider}}; mientras tanto no llegan entregas ni respuestas. Hazlo si alguien más pudo ver la URL.",
+            "description": "La URL de ahora deja de funcionar en el momento (en Infobip sigue recibiendo 48 horas solo las entregas de los SMS ya enviados). Copia la nueva en la tarjeta y pégala en {{provider}}; mientras tanto no llegan respuestas. Hazlo si alguien más pudo ver la URL.",
             "confirm": "Regenerar",
             "done": "Listo. Copia la URL nueva y pégala en {{provider}}."
         },
@@ -354,24 +354,26 @@
             "title": "Conectar SMS",
             "sid": "Account SID",
             "token": "Auth token",
-            "from": "Número remitente",
+            "from": "Remitente",
             "service": "Messaging Service SID (opcional)",
             "pick": "¿Con qué proveedor?",
-            "senderInvalid": "Escribe un número (+57…) o un nombre de 3 a 11 letras y números.",
+            "senderInvalid": "Escribe un número (+57…), un código corto o un nombre de 3 a 11 letras y números.",
             "twilio": {
                 "steps": [
-                    "En la consola de Twilio, en «Account Info»: copia el «Account SID» y el «Auth Token» y pégalos aquí con tu número de envío."
-                ]
+                    "En la consola de Twilio, en «Account Info»: copia el «Account SID» y el «Auth Token» y pégalos aquí con tu remitente o tu «Messaging Service SID».",
+                    "Al conectar te damos una URL para pegar en tu número de Twilio: sin ella no te llegan las respuestas ni las bajas."
+                ],
+                "fromHelp": "Tu número de Twilio, un código corto o un nombre de 3 a 11 letras y números, si tu país lo permite. Vacío si usas un Messaging Service."
             },
             "infobip": {
                 "steps": [
-                    "En Infobip: «Developer Tools → API Keys» → «Create API key», con los permisos «sms:message:send» y «account-management:manage» (para ver el saldo).",
+                    "En Infobip: «Developer Tools → API Keys» → «Create API key», con los permisos «sms:message:send», «sms:logs:read» (para no repetir un SMS si se corta la conexión) y «account-management:manage» (para ver el saldo).",
                     "Pega aquí la clave, la URL base y tu remitente."
                 ],
                 "baseUrl": "URL base de tu cuenta",
                 "baseUrlPlaceholder": "https://xxxxx.api.infobip.com",
-                "baseUrlHelp": "La ves arriba en el inicio de tu cuenta de Infobip y en «API Keys».",
-                "baseUrlWrong": "Revisa la URL: es como https://xxxxx.api.infobip.com, sin nada después.",
+                "baseUrlHelp": "La ves arriba en el inicio de tu cuenta de Infobip y en «API Keys». Si tu cuenta está fuera de Europa, lleva la región, como xxxxx.api-us.infobip.com.",
+                "baseUrlWrong": "Revisa la URL: es como https://xxxxx.api.infobip.com (o con la región, como xxxxx.api-us.infobip.com), sin nada después.",
                 "key": "Clave de API",
                 "from": "Remitente",
                 "fromPlaceholder": "+573001234567",
@@ -762,6 +764,7 @@
             "secretSaved": "Listo: los avisos de Resend ya se comprueban.",
             "secretFormat": "Empieza por whsec_. Cópialo completo de Resend → Webhooks → tu webhook.",
             "secretHelp": "Se guarda cifrado. Con él comprobamos que cada aviso viene de tu cuenta.",
+            "twilio": "En Twilio: «Phone Numbers → Manage → Active numbers» → tu número → «Messaging Configuration» → «A message comes in»: elige «Webhook», pega la URL con «HTTP POST» y guarda. Por ahí llegan las respuestas y las bajas; las entregas llegan solas.",
             "infobip": "En Infobip: «Channels and numbers → Numbers → My numbers» → tu número → «SMS» → «Inbound configuration»: acción «Forward to HTTP», pega la URL y elige el formato «MO_JSON_2». Por ahí llegan las respuestas; las entregas llegan solas.",
             "bulkgate": "En BulkGate: tu API → «Settings → Web hooks» → «Delivery reports»: pega la URL y guarda. Por ahí llegan las entregas y las respuestas.",
             "resend": "En Resend: «Webhooks» → «Add Webhook»: pega la URL, marca email.delivered, email.bounced, email.complained, email.opened, email.failed y email.suppressed, y pega aquí abajo su «Signing secret»."

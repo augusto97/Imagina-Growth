@@ -19,6 +19,10 @@ use Illuminate\Support\Facades\Http;
  * - Crédito `POST /api/2.0/advanced/info` → `data.credit` y `data.currency` (= `credits`):
  *   https://www.bulkgate.com/en/docs/advanced-api/advanced-check-credit-balance/
  * - Errores `{type, code, error, detail}`: https://www.bulkgate.com/en/docs/api-administration-tokens/api-error-types/
+ * - Idempotencia (0.69.9): cada envío lleva `Idempotency-Key` con el ID del mensaje del hub. Un reintento con la misma
+ *   clave en 24 horas devuelve la respuesta del primero y no envía nada otra vez; mientras el primero sigue en curso,
+ *   409 `request_is_in_progress`, que se reintenta igual que un 503:
+ *   https://www.bulkgate.com/en/docs/api-administration-tokens/api-idempotency/
  *
  * El ID y el token de la aplicación van en el cuerpo JSON (así lo pide BulkGate), nunca en la URL ni en un log.
  */
@@ -30,6 +34,12 @@ final class BulkGateApi
 
     public const INFO_PATH = '/api/2.0/advanced/info';
 
+    /** La cabecera de idempotencia (hasta 255 caracteres; vale 24 horas por cuenta y ruta). */
+    public const IDEMPOTENCY_HEADER = 'Idempotency-Key';
+
+    /** El envío con la misma clave sigue en curso: se reintenta con la misma clave. */
+    public const IN_PROGRESS = 'request_is_in_progress';
+
     /**
      * Tipos de remitente que se ofrecen (`gMobile` y `gPush` son de su app Mobile Connect: no se ofrecen).
      * `gSystem` número del sistema, `gShort` código corto, `gText` nombre de texto, `gOwn` número propio verificado,
@@ -40,10 +50,14 @@ final class BulkGateApi
     /** Los tipos que necesitan un valor (`sender_id_value`). */
     public const SENDER_TYPES_WITH_VALUE = ['gText', 'gOwn', 'gProfile'];
 
-    /** @param array<string, mixed> $body */
-    public static function post(string $path, array $body): Response
+    /**
+     * @param  array<string, mixed>  $body
+     * @param  string|null  $idempotencyKey  solo en los envíos (en la consulta del crédito devolvería un saldo guardado)
+     */
+    public static function post(string $path, array $body, ?string $idempotencyKey = null): Response
     {
         return Http::acceptJson()->asJson()->timeout((int) config('igr-messaging.bulkgate.timeout', 15))->withoutRedirecting()
+            ->withHeaders($idempotencyKey !== null && $idempotencyKey !== '' ? [self::IDEMPOTENCY_HEADER => mb_substr($idempotencyKey, 0, 255)] : [])
             ->post(rtrim((string) config('igr-messaging.bulkgate.api_url'), '/').$path, $body);
     }
 

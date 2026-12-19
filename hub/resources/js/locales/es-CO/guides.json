@@ -890,7 +890,7 @@
                 ],
                 "steps": [
                     "Elige el proveedor y pega lo que pide el formulario: dice dónde se crea cada dato.",
-                    "Con Infobip o BulkGate, pega en su panel la URL del webhook que te damos.",
+                    "Pega en el panel de tu proveedor la URL del webhook que te damos: en Twilio e Infobip, en tu número; en BulkGate, en tu API.",
                     "Envía una prueba."
                 ],
                 "problems": [
@@ -900,15 +900,19 @@
                     },
                     {
                         "problem": "Infobip: «la clave no es válida»",
-                        "fix": "Revisa que la URL base sea la de tu cuenta (xxxxx.api.infobip.com) y que la clave tenga el permiso «sms:message:send»."
+                        "fix": "Revisa que la URL base sea la de tu cuenta (xxxxx.api.infobip.com o, fuera de Europa, con la región, como xxxxx.api-us.infobip.com) y que la clave tenga el permiso «sms:message:send»."
                     },
                     {
                         "problem": "No llegan las respuestas",
-                        "fix": "Falta pegar la URL del webhook en tu número (Infobip) o en tu API (BulkGate)."
+                        "fix": "Falta pegar la URL del webhook en tu número (Twilio o Infobip) o en tu API (BulkGate)."
                     },
                     {
                         "problem": "BulkGate no usa tu nombre o tu número",
                         "fix": "El nombre o el número deben estar aprobados o verificados en BulkGate; mientras, usa «Número del sistema»."
+                    },
+                    {
+                        "problem": "BulkGate: «pasó su límite diario de mensajes»",
+                        "fix": "Tu API de BulkGate tiene un límite diario y retiene lo que pasa de él. En BulkGate → tu API → «Settings» → «API limits», sube el límite o elige «Discard messages»."
                     }
                 ]
             },

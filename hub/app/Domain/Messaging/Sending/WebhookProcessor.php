@@ -33,6 +33,7 @@ use App\Domain\Messaging\Support\HeldStatuses;
 use App\Domain\Messaging\Support\MessageEvents;
 use App\Domain\Messaging\Support\MetaMarketingLimit;
 use App\Domain\Messaging\Support\MetaMarketingPreference;
+use App\Domain\Messaging\Support\TwilioOptOut;
 use App\Domain\Messaging\Support\WhatsAppNumberHealth;
 use App\Domain\Messaging\Support\WhatsAppUserId;
 use App\Domain\Workspaces\Models\Workspace;
@@ -68,6 +69,7 @@ final class WebhookProcessor
         private readonly TrackOutboundCall $outboundCall,
         private readonly RecordCallPermissionReply $permissionReply,
         private readonly MetaMarketingPreference $preferences,
+        private readonly TwilioOptOut $twilioOptOut,
     ) {}
 
     /** @param list<string> $providers proveedores de este webhook (para buscar la cuenta) */
@@ -383,7 +385,14 @@ final class WebhookProcessor
                 break;
             case 'delivered':
                 $first = $message->delivered_at === null;
-                $message->forceFill(['delivered_at' => $message->delivered_at ?? $at, 'status' => $this->advance($message, 'delivered')])->save();
+                // El reporte llegó antes que la respuesta del envío (Infobip usa el ID del hub, `UsesOwnMessageId`; 0.69.9):
+                // entregado también es enviado, y un reintento pendiente ya no sale porque el mensaje dejó `queued`.
+                $unsent = in_array($message->status, ['queued', 'sending'], true);
+                $message->forceFill(['delivered_at' => $message->delivered_at ?? $at, 'sent_at' => $message->sent_at ?? ($unsent ? $at : null),
+                    'status' => $this->advance($message, 'delivered')])->save();
+                if ($unsent) {
+                    $this->events->emit($workspace, $message, 'message.sent', [], $at);
+                }
                 if ($first) {
                     $this->events->emit($workspace, $message, 'message.delivered', [], $at);
                 }
@@ -418,6 +427,10 @@ final class WebhookProcessor
                         // Tope de Meta por persona: no se reintenta; el próximo marketing a esa persona espera y, si pasa
                         // con varias en el día, se avisa al dueño (0.45.0).
                         MetaMarketingLimit::record($workspace, $message);
+                    }
+                    if (TwilioOptOut::applies($message, $update->errorCode)) {
+                        // La persona respondió STOP al número de Twilio (21610): se revoca su marketing por SMS (0.69.9).
+                        $this->twilioOptOut->apply($workspace, $message);
                     }
                     if ($update->errorCode === MetaMarketingPreference::ERROR_CODE && $message->contact_id !== null) {
                         // La persona detuvo el marketing de esta empresa desde WhatsApp: se revoca solo el marketing

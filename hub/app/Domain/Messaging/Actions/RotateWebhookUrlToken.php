@@ -13,7 +13,8 @@ use InvalidArgumentException;
 /**
  * «Regenerar la URL» del aviso de una cuenta de SMS sin firma (Infobip o BulkGate, 0.67.0, auditoría C4/D2): un token
  * aleatorio nuevo en la cuenta; la URL de antes deja de valer en el momento (también la de quien la copió antes de
- * salir del equipo). Queda en la auditoría `channel.webhook_token_rotated`, sin el token.
+ * salir del equipo), salvo para los reportes de entrega de Infobip de lo ya enviado, durante 48 horas (0.69.9,
+ * `WebhookUrlToken::validPrevious`). Queda en la auditoría `channel.webhook_token_rotated`, sin el token.
  */
 final class RotateWebhookUrlToken
 {

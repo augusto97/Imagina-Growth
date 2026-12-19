@@ -13,7 +13,7 @@
             "phonePlaceholder": "+584121234567"
         },
         "sms": {
-            "senderInvalid": "Escribe un número (+58…) o un nombre de 3 a 11 letras y números.",
+            "senderInvalid": "Escribe un número (+58…), un código corto o un nombre de 3 a 11 letras y números.",
             "infobip": {
                 "fromPlaceholder": "+584121234567"
             }

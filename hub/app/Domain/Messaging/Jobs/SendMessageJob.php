@@ -12,6 +12,7 @@ use App\Domain\Contacts\Models\Contact;
 use App\Domain\Inbox\Realtime\ChatPulse;
 use App\Domain\Messaging\Channels\Data\OutgoingMessage;
 use App\Domain\Messaging\Channels\DriverRegistry;
+use App\Domain\Messaging\Channels\UsesOwnMessageId;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Message;
@@ -21,6 +22,7 @@ use App\Domain\Messaging\Support\MessageEvents;
 use App\Domain\Messaging\Support\MetaMarketingLimit;
 use App\Domain\Messaging\Support\SendCaps;
 use App\Domain\Messaging\Support\SharedContent;
+use App\Domain\Messaging\Support\TwilioOptOut;
 use App\Domain\Messaging\Support\WhatsAppInteractive;
 use App\Domain\Notices\Support\PlatformMail;
 use App\Domain\Workspaces\Models\Workspace;
@@ -47,6 +49,10 @@ use Throwable;
  *    definitivo, 5 transitorios o una excepción del driver lo deja `failed` y
  *    devuelve el cupo de frecuencia. Si el proceso muere en medio, el mensaje
  *    queda en `sending` y lo resuelve `igr:messages:stuck` (ResolveStuckMessages).
+ *    Con un proveedor que usa el ID del hub (`UsesOwnMessageId`, Infobip, 0.69.9)
+ *    el ID queda en `provider_message_id` al pasar a `sending`: si su reporte
+ *    llega durante la llamada y ya dejó el mensaje entregado o fallido, la
+ *    respuesta del envío no lo pisa.
  */
 final class SendMessageJob implements ShouldQueue, WorkspaceAware
 {
@@ -56,6 +62,9 @@ final class SendMessageJob implements ShouldQueue, WorkspaceAware
 
     /** @var list<int> espera tras un error transitorio del proveedor */
     public const BACKOFF = [30, 120, 600, 1800];
+
+    /** Estados que deja un reporte del proveedor llegado durante la llamada (`UsesOwnMessageId`): la respuesta no los pisa. */
+    private const SETTLED_BY_REPORT = ['delivered', 'read', 'failed', 'bounced'];
 
     public int $timeout = 60;
 
@@ -147,14 +156,16 @@ final class SendMessageJob implements ShouldQueue, WorkspaceAware
             return;
         }
 
-        // 4. Envío, una sola vez.
-        if (Message::query()->whereKey($message->id)->where('status', 'queued')->update(['status' => 'sending', 'updated_at' => now()]) !== 1) {
+        // 4. Envío, una sola vez. Con el ID del hub como ID del proveedor (Infobip), queda guardado antes de la llamada.
+        $ownId = $driver instanceof UsesOwnMessageId;
+        $claim = ['status' => 'sending', 'updated_at' => now()] + ($ownId ? ['provider_message_id' => $message->publicId()] : []);
+        if (Message::query()->whereKey($message->id)->where('status', 'queued')->update($claim) !== 1) {
             $this->releaseCap($account, $capped);
 
             return;
         }
-        $message->status = 'sending';
-        $message->syncOriginalAttribute('status');
+        $claimed = array_diff_key($claim, ['updated_at' => true]);
+        $message->forceFill($claimed)->syncOriginalAttributes(array_keys($claimed));
         try {
             $result = $driver->send($account, new OutgoingMessage(
                 $message->publicId(),
@@ -183,6 +194,18 @@ final class SendMessageJob implements ShouldQueue, WorkspaceAware
             return;
         }
 
+        $settled = $ownId ? Message::query()->whereKey($message->id)->value('status') : null;
+        if (in_array($settled, self::SETTLED_BY_REPORT, true)) {
+            // El reporte del proveedor llegó durante la llamada y ya dejó el mensaje entregado o fallido (WebhookProcessor
+            // emitió sus eventos): la respuesta del envío no lo devuelve a `sent` ni a `queued`.
+            if (in_array($settled, Message::FINAL, true)) {
+                $this->releaseCap($account, $capped);
+            } else {
+                UsageActivity::touch($workspace->id);
+            }
+
+            return;
+        }
         if ($result->ok) {
             $message->forceFill(['status' => 'sent', 'provider_message_id' => $result->providerMessageId, 'sent_at' => now()])->save();
             // La primera respuesta a quien llegó de un anuncio abre la ventana gratis de Meta (0.45.0).
@@ -234,6 +257,10 @@ final class SendMessageJob implements ShouldQueue, WorkspaceAware
         // El tope de Meta por persona también puede llegar en la respuesta del envío (0.69.9), no solo en el aviso.
         if ($message->channel === Channel::WhatsApp && MetaMarketingLimit::matches($code)) {
             MetaMarketingLimit::record($workspace, $message);
+        }
+        // Twilio 21610: la persona respondió STOP a ese número; su marketing por SMS queda revocado (0.69.9).
+        if (TwilioOptOut::applies($message, $code)) {
+            app(TwilioOptOut::class)->apply($workspace, $message);
         }
     }
 

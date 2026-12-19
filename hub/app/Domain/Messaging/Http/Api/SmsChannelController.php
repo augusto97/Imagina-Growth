@@ -52,7 +52,7 @@ final class SmsChannelController
             'display_name' => ['nullable', 'string', 'max:120'],
         ], [], ['base_url' => __('URL base'), 'api_key' => __('clave de API'), 'from' => __('remitente')]);
         $baseUrl = InfobipApi::normalizeBaseUrl($data['base_url'])
-            ?? throw ValidationException::withMessages(['base_url' => __('Escribe la URL base de tu cuenta de Infobip, como xxxxx.api.infobip.com (sin ruta).')]);
+            ?? throw ValidationException::withMessages(['base_url' => __('Escribe la URL base de tu cuenta de Infobip, como xxxxx.api.infobip.com o, fuera de Europa, xxxxx.api-us.infobip.com (sin ruta).')]);
         $sender = SmsSender::parse($data['from'], $this->country())
             ?? throw ValidationException::withMessages(['from' => __('Escribe un número válido, un código corto o un nombre de 3 a 11 letras y números (sin espacios).')]);
         $balance = $this->checked(fn () => InfobipApi::check($baseUrl, $data['api_key']));
