@@ -1,0 +1,174 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domain\Payments\Actions;
+
+use App\Domain\Commerce\Support\OrderActions;
+use App\Domain\Inbox\Models\ConversationEvent;
+use App\Domain\Inbox\Realtime\InboxUpdated;
+use App\Domain\Inbox\Support\InboxAlerts;
+use App\Domain\Messaging\Models\Conversation;
+use App\Domain\Notices\Data\TeamNotice;
+use App\Domain\Notices\Jobs\DeliverTeamNotice;
+use App\Domain\Payments\Data\GatewayPayment;
+use App\Domain\Payments\Models\PaymentLink;
+use App\Domain\Payments\Support\PaymentTexts;
+use App\Domain\Services\Leads\Actions\ChangeLeadStage;
+use App\Domain\Services\Leads\Models\Lead;
+use App\Domain\Services\Leads\Models\LeadActivity;
+use App\Domain\Services\Leads\Models\LeadPipeline;
+use App\Domain\Services\Leads\Support\Pipelines;
+use App\Domain\Workspaces\Actions\RecordAuditLog;
+use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Money\Decimal;
+use App\Support\Tenancy\RedisKey;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Un enlace pagado cuyo pago se devolvió (0.69.9): reembolso o contracargo de Mercado Pago, o transacción anulada de Wompi
+ * (`GatewayPayment::reversed`). Lo decide `ApplyGatewayPayment` (lo que sigue aprobado ya no cubre el enlace) y se hace una
+ * sola vez, con el mismo candado de `SettlePaymentLink`:
+ *
+ * - El enlace queda `refunded`, con lo que se había pagado (monto, medio y fecha) para la historia. Deja de contar en
+ *   «Dinero generado» (`MoneyGenerated` solo cuenta los `paid`).
+ * - Si el cobro contaba en el lead (`counts_in = lead`) y el valor del lead era lo pagado (no uno mayor que puso el
+ *   equipo): con otros enlaces pagados, el valor baja a lo que sigue pagado; sin ninguno, el lead vuelve a la etapa abierta
+ *   de antes (o a la primera) y deja de ser una venta. Un lead que ganó un pedido o que ya no está ganado no se toca.
+ * - El chat recibe el evento `payment_link` con `status = refunded` (al cliente no se le escribe) y el equipo, el aviso
+ *   `payment.refunded`. Auditoría `payments.link_refunded` con el motivo de la pasarela.
+ */
+final class ReversePaymentLink
+{
+    public function __construct(private readonly ChangeLeadStage $stage, private readonly RecordAuditLog $audit) {}
+
+    /** @return bool si lo deshizo ahora (false: no estaba pagado) */
+    public function handle(PaymentLink $link, GatewayPayment $payment): bool
+    {
+        $workspace = Workspace::query()->find($link->workspace_id);
+        if ($workspace === null) {
+            return false;
+        }
+        $reopened = null;
+        $reversed = Cache::lock(RedisKey::for($link->workspace_id, 'paylink:'.$link->id), 30)->block(10, function () use ($link, $workspace, &$reopened): bool {
+            $link->refresh();
+            if ($link->status !== 'paid') {
+                return false;
+            }
+
+            return DB::transaction(function () use ($link, $workspace, &$reopened): bool {
+                $link->forceFill(['status' => 'refunded'])->save();
+                $lead = $link->counts_in === 'lead' && $link->lead_id !== null ? Lead::query()->find($link->lead_id) : null;
+                if ($lead !== null) {
+                    $reopened = $this->undoLead($workspace, $lead, $link);
+                }
+
+                return true;
+            });
+        });
+        if (! $reversed) {
+            return false;
+        }
+
+        $this->tell($workspace, $link, $payment, $reopened);
+        $this->audit->handle('payments.link_refunded', $link, [
+            'link' => $link->publicId(), 'provider' => $link->provider, 'kind' => $link->kind, 'amount' => (string) $link->paid_amount,
+            'currency' => $link->currency, 'counts_in' => $link->counts_in, 'reason' => self::reason($payment),
+            'lead_reopened' => $reopened !== null,
+        ], $link->workspace_id, null, null);
+
+        return true;
+    }
+
+    /** refunded | charged_back | voided: lo que dijo la pasarela, para la auditoría y el aviso. */
+    public static function reason(GatewayPayment $payment): string
+    {
+        return match (strtolower((string) $payment->providerStatus)) {
+            'charged_back' => 'charged_back',
+            'voided' => 'voided',
+            default => 'refunded',
+        };
+    }
+
+    /**
+     * El lead que ganó o subió con este cobro. @return string|null la etapa abierta a la que volvió (null si sigue ganado
+     * o no se tocó).
+     */
+    private function undoLead(Workspace $workspace, Lead $lead, PaymentLink $link): ?string
+    {
+        if ($lead->won_at === null || $lead->won_order_id !== null) {
+            return null;
+        }
+        $left = Decimal::of((string) PaymentLink::query()->where('lead_id', $lead->id)->where('status', 'paid')->sum('paid_amount'));
+        $before = Decimal::add($left, Decimal::of((string) ($link->paid_amount ?? $link->amount)));
+        // El valor lo puso el equipo (mayor que lo pagado): se queda como está.
+        if ((float) Decimal::of((string) ($lead->value_ws ?? '0')) > (float) Decimal::add($before, ApplyGatewayPayment::TOLERANCE)) {
+            return null;
+        }
+        if ((float) $left > 0) {
+            $lead->value_ws = $left;
+            $lead->save();
+            LeadActivity::log($lead, 'value', 'system', ['value' => $left]);
+
+            return null;
+        }
+        $pipeline = Pipelines::for($lead);
+        $to = self::stageBefore($lead, $pipeline) ?? Pipelines::firstOpen($pipeline);
+        $this->stage->handle($workspace, $lead, $to, 'system', 'system', null, null, null,
+            (string) __('Devolvieron el pago «:concept»', ['concept' => $link->concept]));
+
+        return $to;
+    }
+
+    /** La etapa abierta de la que venía el lead cuando lo ganaron (null si no hay o ya no es abierta). */
+    private static function stageBefore(Lead $lead, LeadPipeline $pipeline): ?string
+    {
+        $last = LeadActivity::query()->where('lead_id', $lead->id)->where('kind', 'stage')->orderByDesc('id')->first();
+        $from = is_array($last?->data) ? ($last->data['from'] ?? null) : null;
+
+        return is_string($from) && $pipeline->stage($from) !== null && $pipeline->kindOf($from) === 'open' ? $from : null;
+    }
+
+    /** La línea en el chat y el aviso al equipo (al cliente no se le escribe nada). */
+    private function tell(Workspace $workspace, PaymentLink $link, GatewayPayment $payment, ?string $reopened): void
+    {
+        $amount = OrderActions::money((string) ($link->paid_amount ?? $link->amount), $link->currency);
+        $provider = PaymentTexts::provider($link->provider);
+        $conversation = $link->conversation_id !== null ? Conversation::query()->find($link->conversation_id) : null;
+        if ($conversation !== null) {
+            ConversationEvent::record($conversation->workspace_id, $conversation->id, 'payment_link', 'system', [
+                'link' => $link->publicId(), 'status' => 'refunded', 'amount' => (string) ($link->paid_amount ?? $link->amount), 'currency' => $link->currency,
+                'kind' => $link->kind, 'provider' => $provider, 'concept' => $link->concept,
+            ]);
+            event(new InboxUpdated($conversation->workspace_id, $conversation->publicId(), 'note', $conversation->assignee_id));
+        }
+
+        $lead = $link->lead_id !== null ? Lead::query()->find($link->lead_id) : null;
+        $owner = $lead?->owner_id;
+        $targets = $conversation !== null
+            ? InboxAlerts::targets($workspace, $conversation->assignee_id, $conversation->getAttribute('team_id'))
+            : InboxAlerts::targets($workspace, is_string($owner) ? $owner : null);
+        $targets = array_values(array_unique(array_filter([...$targets, $link->created_by], fn ($id) => is_string($id) && $id !== '')));
+        if ($targets === []) {
+            return;
+        }
+        $why = match (self::reason($payment)) {
+            'charged_back' => (string) __('el cliente desconoció el cobro con su banco (contracargo)'),
+            'voided' => (string) __('se anuló la transacción'),
+            default => (string) __('se le devolvió el dinero al cliente'),
+        };
+        $stage = $reopened !== null && $lead !== null ? (Pipelines::for($lead)->stage($reopened)['label'] ?? $reopened) : null;
+        DeliverTeamNotice::for($workspace, new TeamNotice(
+            kind: 'payment.refunded', group: 'conversations',
+            title: (string) __('Devolvieron un pago de :amount', ['amount' => $amount]),
+            body: (string) ($stage !== null
+                ? __('«:concept»: en :provider :why. Ya no cuenta como venta y el lead volvió a «:stage».', ['concept' => $link->concept, 'provider' => $provider, 'why' => $why, 'stage' => $stage])
+                : __('«:concept»: en :provider :why. Ya no cuenta como venta.', ['concept' => $link->concept, 'provider' => $provider, 'why' => $why])),
+            path: $conversation !== null ? 'bandeja/'.$conversation->publicId() : ($lead !== null ? 'leads?lead='.$lead->publicId() : null),
+            dedupe: 'pyl:'.$link->id.':refunded', subjectType: $conversation !== null ? 'conversation' : ($link->contact_id !== null ? 'contact' : null),
+            subjectId: $conversation !== null ? $conversation->id : $link->contact_id,
+            userIds: $targets, contactId: $link->contact_id,
+        ));
+    }
+}

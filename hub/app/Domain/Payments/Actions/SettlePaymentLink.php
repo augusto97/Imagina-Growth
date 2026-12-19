@@ -39,6 +39,8 @@ use Illuminate\Support\Facades\DB;
  *   el cobro cuenta solo en las ventas desde conversaciones (`counts_in = charge`, `MoneyGenerated`).
  * - El chat recibe una nota interna y el evento `payment_link`; el cliente, un «Recibimos tu pago» (de servicio: si la
  *   ventana de 24 horas está cerrada, no sale); el equipo, el aviso `payment.received`.
+ * - `$total` (0.69.9): lo aprobado sumando las partes de una compra con dos medios de pago (`ApplyGatewayPayment`).
+ * - Un enlace de una persona borrada (`contact_id` null, `DeleteContactData`) se registra igual, sin buscarle lead.
  */
 final class SettlePaymentLink
 {
@@ -49,7 +51,7 @@ final class SettlePaymentLink
     ) {}
 
     /** @return bool si lo marcó pagado ahora (false: ya estaba pagado o cancelado, o el pago no está aprobado) */
-    public function handle(PaymentLink $link, GatewayPayment $payment): bool
+    public function handle(PaymentLink $link, GatewayPayment $payment, ?string $total = null): bool
     {
         if (! $payment->approved()) {
             return false;
@@ -59,17 +61,17 @@ final class SettlePaymentLink
             return false;
         }
 
-        $settled = Cache::lock(RedisKey::for($link->workspace_id, 'paylink:'.$link->id), 30)->block(10, function () use ($link, $payment, $workspace): bool {
+        $settled = Cache::lock(RedisKey::for($link->workspace_id, 'paylink:'.$link->id), 30)->block(10, function () use ($link, $payment, $workspace, $total): bool {
             $link->refresh();
             if ($link->status === 'paid') {
                 return false;
             }
 
-            return DB::transaction(function () use ($link, $payment, $workspace): bool {
+            return DB::transaction(function () use ($link, $payment, $workspace, $total): bool {
                 $link->forceFill([
                     'status' => 'paid',
                     'paid_at' => $payment->paidAt ?? now(),
-                    'paid_amount' => Decimal::of($payment->amount),
+                    'paid_amount' => Decimal::of($total ?? $payment->amount),
                     'provider_payment_id' => mb_substr($payment->id, 0, 64),
                     'payment_method' => $payment->method !== null ? mb_substr($payment->method, 0, 40) : null,
                 ]);
@@ -97,12 +99,12 @@ final class SettlePaymentLink
         return true;
     }
 
-    /** El lead del enlace (si sigue vivo) o el abierto de esa persona. */
+    /** El lead del enlace (si sigue vivo) o el abierto de esa persona (ninguno si la persona se borró). */
     private function leadFor(PaymentLink $link): ?Lead
     {
         $lead = $link->lead_id !== null ? Lead::query()->find($link->lead_id) : null;
 
-        return $lead ?? UpdateLeadBrief::openLead($link->contact_id);
+        return $lead ?? ($link->contact_id !== null ? UpdateLeadBrief::openLead($link->contact_id) : null);
     }
 
     /** Gana el lead con lo pagado por sus enlaces (o su valor, si es mayor). */
@@ -140,7 +142,7 @@ final class SettlePaymentLink
             event(new InboxUpdated($conversation->workspace_id, $conversation->publicId(), 'note', $conversation->assignee_id));
         }
 
-        $contact = Contact::query()->find($link->contact_id);
+        $contact = $link->contact_id !== null ? Contact::query()->find($link->contact_id) : null;
         if ($contact !== null && ! ContactRelationship::alerts($contact->relationship)) {
             return;
         }
@@ -157,7 +159,7 @@ final class SettlePaymentLink
             title: $link->kind === 'deposit' ? __('Pagaron un anticipo de :amount', ['amount' => $amount]) : __('Pagaron :amount', ['amount' => $amount]),
             body: __('«:concept»: :provider aprobó el pago.', ['concept' => $link->concept, 'provider' => $provider]),
             path: $conversation !== null ? 'bandeja/'.$conversation->publicId() : ($link->lead_id !== null ? 'leads?lead='.Lead::query()->find($link->lead_id)?->publicId() : 'bandeja'),
-            dedupe: 'pyl:'.$link->id.':paid', subjectType: $conversation !== null ? 'conversation' : 'contact', subjectId: $conversation !== null ? $conversation->id : $link->contact_id,
+            dedupe: 'pyl:'.$link->id.':paid', subjectType: $conversation !== null ? 'conversation' : ($link->contact_id !== null ? 'contact' : null), subjectId: $conversation !== null ? $conversation->id : $link->contact_id,
             userIds: $targets, contactId: $link->contact_id,
         ));
     }

@@ -71,6 +71,7 @@ return [
         'payments.link_paid' => 'El cliente pagó un enlace de cobro',
         'payments.link_cancelled' => 'Anuló un enlace de cobro',
         'payments.amount_mismatch' => 'Llegó un pago menor que el enlace de cobro (no se marcó como pagado)',
+        'payments.link_refunded' => 'Devolvieron o anularon el pago de un enlace de cobro (ya no cuenta como venta)',
         'order.action_requested' => 'Le pidió al cliente confirmar un cambio de su pedido',
         'order.action_done' => 'El cliente confirmó un cambio de su pedido en el chat',
         'bookings.settings_updated' => 'Cambió los ajustes de la agenda',

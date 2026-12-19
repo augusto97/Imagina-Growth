@@ -12,7 +12,8 @@
             "pending": "Pendiente",
             "paid": "Pagado",
             "expired": "Vencido",
-            "cancelled": "Anulado"
+            "cancelled": "Anulado",
+            "refunded": "Devuelto"
         },
         "charge": {
             "title": "Cobrar",

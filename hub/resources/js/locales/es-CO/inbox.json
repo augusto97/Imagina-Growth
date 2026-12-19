@@ -889,7 +889,8 @@
                 "paid": "El cliente pagó {{amount}} por {{concept}} con {{provider}}",
                 "paidWith": "El cliente pagó {{amount}} por {{concept}} con {{provider}} ({{method}})",
                 "deposit": "El cliente pagó el anticipo de {{amount}} por {{concept}} con {{provider}}",
-                "depositWith": "El cliente pagó el anticipo de {{amount}} por {{concept}} con {{provider}} ({{method}})"
+                "depositWith": "El cliente pagó el anticipo de {{amount}} por {{concept}} con {{provider}} ({{method}})",
+                "refunded": "Se devolvió el pago de {{amount}} por {{concept}} en {{provider}}: ya no cuenta como venta"
             },
             "chatForm": {
                 "sent": {

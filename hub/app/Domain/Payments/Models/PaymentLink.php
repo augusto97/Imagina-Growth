@@ -18,7 +18,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $workspace_id
  * @property string $payment_account_id
  * @property string $provider
- * @property string $contact_id
+ * @property string|null $contact_id null si la persona se borró (`DeleteContactData`)
  * @property string|null $conversation_id
  * @property string|null $lead_id
  * @property string $kind payment | deposit
@@ -27,7 +27,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $currency
  * @property string|null $url
  * @property string|null $external_id
- * @property string $status pending | paid | expired | cancelled
+ * @property string $status pending | paid | expired | cancelled | refunded (0.69.9: pagado y después devuelto, anulado o con contracargo)
  * @property CarbonInterface|null $expires_at
  * @property CarbonInterface|null $paid_at
  * @property string|null $paid_amount
@@ -48,7 +48,7 @@ class PaymentLink extends Model
 
     public const KINDS = ['payment', 'deposit'];
 
-    public const STATUSES = ['pending', 'paid', 'expired', 'cancelled'];
+    public const STATUSES = ['pending', 'paid', 'expired', 'cancelled', 'refunded'];
 
     protected $fillable = [
         'workspace_id', 'payment_account_id', 'provider', 'contact_id', 'conversation_id', 'lead_id', 'kind', 'concept', 'amount', 'currency', 'url',

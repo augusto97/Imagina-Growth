@@ -26,6 +26,11 @@ use Symfony\Component\HttpFoundation\Response;
  * nada; lo demás tiene un tope por cuenta (`igr-hooks.per_minute.payments`). Un aviso nunca apaga la cuenta: si la
  * pasarela rechaza la llave al consultar el pago, `ConfirmPaymentKeys` lo confirma con la cuenta misma antes de marcarla.
  * El último aviso (`last_event_at`) se anota solo con un pago que la pasarela devolvió.
+ *
+ * 0.69.9: un aviso firmado (Wompi) cuyo pago no se puede consultar (`lookup_failed`) responde 503 para que la pasarela
+ * lo repita (y `ConfirmPaymentKeys` revisa la llave privada); uno sin firma que da 401 o 403 sigue
+ * respondiendo 200, porque puede ser el ID de otro vendedor. Si sumar o revisar los pagos del enlace falla
+ * (`ApplyGatewayPayment`), también 503.
  */
 final class PaymentWebhookController
 {
@@ -48,18 +53,16 @@ final class PaymentWebhookController
         return $current->run($workspace, function () use ($request, $model, $gateway, $apply, $confirm): Response {
             try {
                 $payment = $gateway->fromWebhook($model, $request);
+                if ($payment !== null) {
+                    $model->forceFill(['last_event_at' => now()])->save();
+                    $apply->handle($model, $payment);
+                }
             } catch (PaymentGatewayException $e) {
-                if ($e->reason === 'invalid_keys') {
+                if (in_array($e->reason, ['invalid_keys', 'lookup_failed'], true)) {
                     $confirm->handle($model);
-
-                    return response('', 200);
                 }
 
-                return response('', 503);
-            }
-            if ($payment !== null) {
-                $model->forceFill(['last_event_at' => now()])->save();
-                $apply->handle($model, $payment);
+                return response('', $e->reason === 'invalid_keys' ? 200 : 503);
             }
 
             return response('', 200);

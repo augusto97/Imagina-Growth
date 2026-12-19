@@ -638,7 +638,7 @@ Migración `2027_05_11_510100_create_payment_links` (`modulos.md` M11 «Cobrar s
 | `concept` | varchar 120 | Qué se cobra; lo escribe el equipo |
 | `amount`, `currency` | decimal 14,2, char 3 | El valor pedido, en la moneda de la cuenta |
 | `url`, `external_id` | varchar 500, varchar 64, null | El enlace y la preferencia de Mercado Pago o el enlace de Wompi |
-| `status` | varchar 12 | `pending`, `paid`, `expired` o `cancelled` |
+| `status` | varchar 12 | `pending`, `paid`, `expired`, `cancelled` o `refunded` (0.69.9: pagado y después devuelto, anulado o con contracargo; deja de contar como venta y conserva `paid_*`) |
 | `expires_at` | timestamp, null | Hasta cuándo se puede pagar (72 horas por defecto, hasta 30 días) |
 | `paid_at`, `paid_amount`, `provider_payment_id`, `payment_method` | null | Lo que dice la pasarela al consultar el pago: fecha, monto, ID y medio (PSE, Nequi, tarjeta…) |
 | `counts_in` | varchar 8, null | Dónde cuenta el dinero al pagarse: `lead` (ganó el lead) o `charge` (venta desde conversaciones sin lead) |
@@ -648,7 +648,9 @@ Migración `2027_05_11_510100_create_payment_links` (`modulos.md` M11 «Cobrar s
 No guarda datos del pagador. `conversation_events` suma `payment_link` (`{link, status, amount, currency, kind,
 provider, concept, method?}`). La exportación de una persona incluye sus `payment_links` sin la URL; borrarla quita la
 persona, el chat, el lead, el mensaje y la URL, deja el concepto en «—» y cancela los pendientes (el dinero ya pagado
-sigue contando); fusionar contactos los pasa al que queda.
+sigue contando); fusionar contactos los pasa al que queda. Desde la 0.69.9, borrar a la persona o desconectar la cuenta
+también desactiva en la pasarela los pendientes sin vencer (`CancelLinksAtGateway`, sin frenar si no responde), y
+`conversation_events.payment_link` puede llevar `status = refunded`.
 
 ### Formularios de WhatsApp (0.52.0)
 

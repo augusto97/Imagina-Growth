@@ -13,6 +13,7 @@ use App\Domain\Inbox\Media\InboxMedia;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentQuestion;
 use App\Domain\Measurement\Audiences\RemoveContactFromAudiences;
 use App\Domain\Messaging\Comments\Support\ContactComments;
+use App\Domain\Payments\Actions\CancelLinksAtGateway;
 use App\Domain\Privacy\Jobs\EraseSiteLocalData;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
@@ -35,7 +36,7 @@ use Ramsey\Uuid\Uuid;
  */
 final class DeleteContactData
 {
-    public function __construct(private readonly RecordAuditLog $audit) {}
+    public function __construct(private readonly RecordAuditLog $audit, private readonly CancelLinksAtGateway $cancelLinks) {}
 
     /** @return array<string, int> conteos de lo borrado (evidencia de la solicitud) */
     public function handle(Workspace $workspace, Contact $contact, ?string $userId = null): array
@@ -69,6 +70,9 @@ final class DeleteContactData
         // entregas de sus eventos (antes de borrar los eventos de ClickHouse) y la de `contact.created`.
         $webhookEventIds = $this->webhookEventIds($workspace, $ids, $anonymous);
 
+        // Cobros (0.69.9): los enlaces pendientes se desactivan también en la pasarela, antes de soltarlos; si no responde,
+        // el borrado sigue igual.
+        $this->cancelLinks->forContacts($workspace->id, $ids);
         $counts = DB::transaction(function () use ($workspace, $ids, $bidx, $anonymous, $webhookEventIds): array {
             $counts = [];
             foreach ($bidx as $row) {

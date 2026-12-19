@@ -16,7 +16,8 @@ use Illuminate\Console\Command;
 /**
  * Los enlaces de cobro pendientes (0.51.0), cada 10 minutos:
  *
- * - Si el aviso no llegó, se busca el pago en la pasarela (Mercado Pago: por `external_reference`; Wompi no lo permite).
+ * - Si el aviso no llegó, se busca el pago en la pasarela (Mercado Pago: por `external_reference`; Wompi, desde 0.69.9:
+ *   las transacciones aprobadas entre la creación y el vencimiento del enlace, por `payment_link_id`).
  *   Cada enlace se revisa cada 10 minutos en sus primeras 2 horas y luego cada hora, hasta `LOOKBACK_DAYS` días.
  * - Un enlace pendiente que venció hace más de una hora queda `expired` (si después llega su pago, igual se registra).
  */
@@ -34,7 +35,7 @@ final class CheckPaymentLinksCommand extends Command
         $expired = PaymentLink::withoutWorkspaceScope()->where('status', 'pending')->where('expires_at', '<=', now()->subHour())
             ->update(['status' => 'expired', 'updated_at' => now()]);
 
-        $due = PaymentLink::withoutWorkspaceScope()->where('status', 'pending')->where('provider', PaymentAccount::MERCADO_PAGO)
+        $due = PaymentLink::withoutWorkspaceScope()->where('status', 'pending')->whereIn('provider', PaymentAccount::PROVIDERS)
             ->where('created_at', '>=', now()->subDays(self::LOOKBACK_DAYS))->whereNotNull('external_id')
             ->where(fn ($q) => $q->whereNull('checked_at')
                 ->orWhere(fn ($q) => $q->where('created_at', '>=', now()->subHours(2))->where('checked_at', '<=', now()->subMinutes(10)))
@@ -57,11 +58,11 @@ final class CheckPaymentLinksCommand extends Command
                     }
                     try {
                         $payment = $gateways->for($account->provider)->find($account, $link);
+                        if ($payment !== null && $apply->handle($account, $payment)?->status === 'paid') {
+                            $paid++;
+                        }
                     } catch (PaymentGatewayException) {
                         continue;
-                    }
-                    if ($payment !== null && $apply->handle($account, $payment)?->status === 'paid') {
-                        $paid++;
                     }
                 }
             });

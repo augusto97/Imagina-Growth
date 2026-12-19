@@ -18,13 +18,15 @@ use Illuminate\Http\Request;
 interface PaymentGateway
 {
     /**
-     * Revisa las llaves pegadas y dice de quién es la cuenta.
+     * Revisa las llaves pegadas y dice de quién es la cuenta. Con `$checkMerchant` (al conectar) también revisa que todas
+     * las llaves sean del mismo comercio cuando la pasarela pide varias (Wompi); `ConfirmPaymentKeys` solo revisa que la
+     * pasarela las acepte.
      *
      * @param  array<string, string>  $credentials
      *
      * @throws PaymentGatewayException
      */
-    public function verify(array $credentials): VerifiedAccount;
+    public function verify(array $credentials, bool $checkMerchant = true): VerifiedAccount;
 
     /**
      * Crea el enlace de pago en la pasarela.
@@ -44,7 +46,8 @@ interface PaymentGateway
 
     /**
      * El pago de un aviso, consultado otra vez con la llave del negocio (null si el aviso no es de un pago, la firma no
-     * sirve o la pasarela no lo encuentra).
+     * sirve o la pasarela no lo encuentra). Un aviso firmado cuyo pago no se puede consultar es `lookup_failed`: hay que
+     * pedirle a la pasarela que lo repita.
      *
      * @throws PaymentGatewayException
      */
@@ -58,7 +61,18 @@ interface PaymentGateway
     public function find(PaymentAccount $account, PaymentLink $link): ?GatewayPayment;
 
     /**
-     * Desactiva el enlace en la pasarela (si la pasarela lo permite; si no, no hace nada).
+     * Todos los pagos aprobados de un enlace (Mercado Pago deja pagar una compra con dos medios de pago: cada parte es un
+     * pago con la misma `external_reference`). Sirve para sumar las partes y para saber si un enlace sigue pagado después
+     * de una devolución.
+     *
+     * @return list<GatewayPayment>
+     *
+     * @throws PaymentGatewayException
+     */
+    public function approvedPayments(PaymentAccount $account, PaymentLink $link): array;
+
+    /**
+     * Desactiva el enlace en la pasarela para que ya no se pueda pagar.
      *
      * @throws PaymentGatewayException
      */

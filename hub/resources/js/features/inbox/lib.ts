@@ -243,8 +243,12 @@ export function orderActionLine(e: Pick<ChatEvent, 'actor' | 'data'>, who: strin
 
 /** «El cliente pagó $150.000 por Diseño del logo con Mercado Pago (PSE)»; el anticipo se dice así. */
 export function paymentLinkLine(e: Pick<ChatEvent, 'data'>): { key: string; values: Record<string, string> } | null {
-    if (e.data.status !== 'paid' || !e.data.amount) return null;
+    if ((e.data.status !== 'paid' && e.data.status !== 'refunded') || !e.data.amount) return null;
     const amount = formatMoney(e.data.amount, e.data.currency ?? 'COP');
+    // Devuelto, anulado o con contracargo (0.69.9): la venta se cae.
+    if (e.data.status === 'refunded') {
+        return { key: 'inbox.timeline.charge.refunded', values: { amount, concept: e.data.concept ?? '', provider: e.data.provider ?? '' } };
+    }
     const key = `inbox.timeline.charge.${e.data.kind === 'deposit' ? 'deposit' : 'paid'}${e.data.method ? 'With' : ''}`;
     return { key, values: { amount, concept: e.data.concept ?? '', provider: e.data.provider ?? '', method: e.data.method ?? '' } };
 }

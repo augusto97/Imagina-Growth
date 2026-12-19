@@ -29,9 +29,15 @@ use Illuminate\Support\Facades\Http;
  * Firma de los avisos (0.67.0, auditoría C5/B17): si el negocio pega la clave secreta de webhooks de su aplicación
  * (`webhook_secret`, opcional), solo entra el aviso con `x-signature` buena: `ts=…,v1=…`, HMAC-SHA256 de
  * `id:{data.id};request-id:{x-request-id};ts:{ts};` (sin las partes que falten; el `data.id` alfanumérico en minúsculas).
- * [verificar] que Mercado Pago firme también los avisos de un `notification_url`: si no, con la clave pegada el pago
- * llega por la revisión de `igr:payments:check` (cada 10 minutos). Sin la clave, un ID de pago que Mercado Pago no
- * encuentra se recuerda 10 minutos y no se vuelve a consultar con la llave del negocio.
+ * Un `notification_url` recibe cada aviso dos veces: como Webhook (`?data.id=…&type=…`, firmado: «siempre incluirá la
+ * clave secreta») y como IPN (`?topic=…&id=…`), que según la documentación no se puede validar con la clave. Con la clave
+ * pegada, la copia IPN responde 200 sin consultar nada (`isIpn`): el Webhook firmado del mismo pago es el que cuenta.
+ * Sin la clave, un ID de pago que Mercado Pago no encuentra se recuerda 10 minutos y no se vuelve a consultar con la llave
+ * del negocio.
+ *
+ * Devoluciones (0.69.9): `refunded` y `charged_back` son `reversed` (el enlace pagado se deshace en
+ * `ApplyGatewayPayment`). Dos medios de pago: una compra puede tener varios pagos aprobados con la misma
+ * `external_reference`; `approvedPayments` los trae todos para sumarlos.
  */
 final class MercadoPagoGateway implements PaymentGateway
 {
@@ -43,10 +49,13 @@ final class MercadoPagoGateway implements PaymentGateway
         'MLC' => ['CL', 'CLP'], 'MPE' => ['PE', 'PEN'], 'MLU' => ['UY', 'UYU'],
     ];
 
+    /** Pagos que se traen como mucho al buscar los de un enlace. */
+    public const SEARCH_LIMIT = 50;
+
     /** Monedas sin centavos: el valor va entero. */
     private const WHOLE = ['COP', 'CLP'];
 
-    public function verify(array $credentials): VerifiedAccount
+    public function verify(array $credentials, bool $checkMerchant = true): VerifiedAccount
     {
         $token = trim((string) ($credentials['access_token'] ?? ''));
         if (! preg_match('/^(APP_USR|TEST)-[A-Za-z0-9-]{20,200}$/', $token)) {
@@ -96,7 +105,9 @@ final class MercadoPagoGateway implements PaymentGateway
     public function authentic(PaymentAccount $account, Request $request): bool
     {
         $secret = $account->credential('webhook_secret');
-        if ($secret === null) {
+        // Sin la clave entra todo (el pago se consulta otra vez); con ella, la copia IPN no trae firma que se pueda revisar
+        // y no se procesa (`fromWebhook`): pasa para responderle 200 y que Mercado Pago no la reintente por días.
+        if ($secret === null || self::isIpn($request)) {
             return true;
         }
         $parts = [];
@@ -122,7 +133,10 @@ final class MercadoPagoGateway implements PaymentGateway
     public function fromWebhook(PaymentAccount $account, Request $request): ?GatewayPayment
     {
         // El aviso: `?data.id=…&type=payment` (PHP lo lee como `data_id`) con `{"type":"payment","data":{"id":…}}`, o el
-        // aviso viejo `?topic=payment&id=…`.
+        // aviso viejo `?topic=payment&id=…` (IPN), que solo se consulta si la cuenta no tiene la clave secreta.
+        if (self::isIpn($request) && $account->credential('webhook_secret') !== null) {
+            return null;
+        }
         $type = (string) ($request->query('type') ?? $request->input('type') ?? $request->query('topic') ?? '');
         if ($type !== 'payment') {
             return null;
@@ -145,19 +159,25 @@ final class MercadoPagoGateway implements PaymentGateway
 
     public function find(PaymentAccount $account, PaymentLink $link): ?GatewayPayment
     {
+        return $this->approvedPayments($account, $link)[0] ?? null;
+    }
+
+    public function approvedPayments(PaymentAccount $account, PaymentLink $link): array
+    {
         $token = $this->token($account);
         $data = $this->call(fn () => $this->http($token)->get(self::BASE.'/v1/payments/search', [
             'external_reference' => $link->publicId(), 'sort' => 'date_created', 'criteria' => 'desc',
-            'range' => 'date_created', 'begin_date' => 'NOW-30DAYS', 'end_date' => 'NOW',
+            'range' => 'date_created', 'begin_date' => 'NOW-30DAYS', 'end_date' => 'NOW', 'limit' => self::SEARCH_LIMIT,
         ]));
+        $found = [];
         foreach ((array) ($data['results'] ?? []) as $row) {
             $payment = is_array($row) ? self::map($row) : null;
-            if ($payment !== null && $payment->approved()) {
-                return $payment;
+            if ($payment !== null && $payment->approved() && $payment->reference === $link->publicId()) {
+                $found[$payment->id] = $payment;
             }
         }
 
-        return null;
+        return array_values($found);
     }
 
     public function cancel(PaymentAccount $account, PaymentLink $link): void
@@ -186,10 +206,13 @@ final class MercadoPagoGateway implements PaymentGateway
         if (! isset($row['id'])) {
             return null;
         }
-        $status = match ((string) ($row['status'] ?? '')) {
+        $raw = (string) ($row['status'] ?? '');
+        $status = match ($raw) {
             'approved' => 'approved',
             'pending', 'in_process', 'authorized', 'in_mediation' => 'pending',
-            'rejected', 'cancelled', 'refunded', 'charged_back' => 'rejected',
+            'rejected', 'cancelled' => 'rejected',
+            // «El pago fue reembolsado al usuario» o «se realizó un contracargo»: estaba aprobado y se devolvió.
+            'refunded', 'charged_back' => GatewayPayment::REVERSED,
             default => 'other',
         };
         $type = (string) ($row['payment_type_id'] ?? '');
@@ -201,7 +224,18 @@ final class MercadoPagoGateway implements PaymentGateway
             amount: (string) ($row['transaction_amount'] ?? '0'), currency: strtoupper((string) ($row['currency_id'] ?? '')),
             method: $method, paidAt: $at,
             reference: is_string($row['external_reference'] ?? null) ? (string) $row['external_reference'] : null,
+            providerStatus: $raw !== '' ? mb_substr($raw, 0, 20) : null,
         );
+    }
+
+    /**
+     * El formato IPN (`?topic=…&id=…`, sin `data.id`): la copia que manda `notification_url` además del Webhook. La
+     * documentación dice que no se puede validar con la clave secreta.
+     */
+    private static function isIpn(Request $request): bool
+    {
+        return $request->query('topic') !== null && $request->query('id') !== null
+            && $request->query('data_id') === null && $request->input('data.id') === null;
     }
 
     private function token(PaymentAccount $account): string

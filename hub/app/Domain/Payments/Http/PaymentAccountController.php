@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Payments\Http;
 
+use App\Domain\Payments\Actions\CancelLinksAtGateway;
 use App\Domain\Payments\Exceptions\PaymentGatewayException;
 use App\Domain\Payments\Models\PaymentAccount;
 use App\Domain\Payments\Models\PaymentLink;
@@ -64,7 +65,7 @@ final class PaymentAccountController
         try {
             $verified = $gateways->for($provider)->verify($credentials);
         } catch (PaymentGatewayException $e) {
-            throw ValidationException::withMessages([$provider === PaymentAccount::MERCADO_PAGO ? 'access_token' : 'public_key' => $e->getMessage()]);
+            throw ValidationException::withMessages([$e->field ?? ($provider === PaymentAccount::MERCADO_PAGO ? 'access_token' : 'public_key') => $e->getMessage()]);
         }
         $workspace = $this->current->get();
         $currency = strtoupper((string) ($workspace->currency ?: 'COP'));
@@ -104,11 +105,15 @@ final class PaymentAccountController
         return response()->json(['data' => $this->data()]);
     }
 
-    /** DELETE payments/accounts/{account}: los enlaces pendientes quedan cancelados; los pagados siguen en el historial. */
-    public function destroy(Request $request, string $account, RecordAuditLog $audit): JsonResponse
+    /**
+     * DELETE payments/accounts/{account}: los enlaces pendientes quedan cancelados (también en la pasarela, 0.69.9, sin
+     * frenar la desconexión si no responde); los pagados siguen en el historial.
+     */
+    public function destroy(Request $request, string $account, RecordAuditLog $audit, CancelLinksAtGateway $cancel): JsonResponse
     {
         Gate::authorize('ws.manageWorkspace');
         $model = PaymentAccount::findByPublicId($account) ?? abort(404);
+        $cancel->forAccount($model);
         PaymentLink::query()->where('payment_account_id', $model->id)->where('status', 'pending')->update(['status' => 'cancelled', 'updated_at' => now()]);
         $wasDefault = $model->is_default;
         $model->delete();

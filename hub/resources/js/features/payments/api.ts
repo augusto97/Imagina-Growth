@@ -9,7 +9,8 @@ import { api } from '@/lib/api';
 
 export type PaymentProvider = 'mercadopago' | 'wompi';
 export type PaymentLinkKind = 'payment' | 'deposit';
-export type PaymentLinkStatus = 'pending' | 'paid' | 'expired' | 'cancelled';
+/** `refunded` (0.69.9): se pagó y después la pasarela lo devolvió, lo anuló o hubo contracargo; ya no cuenta como venta. */
+export type PaymentLinkStatus = 'pending' | 'paid' | 'expired' | 'cancelled' | 'refunded';
 
 export interface PaymentLink {
     id: string;

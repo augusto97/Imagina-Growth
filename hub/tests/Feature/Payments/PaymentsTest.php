@@ -54,6 +54,9 @@ beforeEach(function () {
     $this->mpRevoked = false;
     $this->wompiPrivateOk = true;
     $this->wompiTx = [];
+    // De qué comercio dice Wompi que es un enlace nuevo y, si se pone, la respuesta con error al crearlo (0.69.9).
+    $this->wompiMerchant = PY_PUBLIC;
+    $this->wompiLinkError = null;
     Http::fake(fn (HttpRequest $r) => pyRoute($this, $r));
     pyInbound($this, 'wamid.PY1', 'Hola, ¿cuánto es el anticipo del logo?');
     $this->chat = ($this->in)(fn () => Conversation::query()->where('contact_id', $this->contact->id)->latest('created_at')->firstOrFail());
@@ -98,14 +101,23 @@ function pyRoute($test, HttpRequest $r)
     }
     if (str_starts_with($url, 'https://production.wompi.co/v1/')) {
         $path = substr((string) parse_url($url, PHP_URL_PATH), 3);
+        parse_str((string) parse_url($url, PHP_URL_QUERY), $query);
+        $private = $test->wompiPrivateOk && ($r->header('Authorization')[0] ?? '') === 'Bearer '.PY_PRIVATE;
 
         return match (true) {
             $path === '/merchants/info' => ($r->header('x-merchant-public-key')[0] ?? null) === PY_PUBLIC
                 ? Http::response(['data' => ['id' => 4321, 'name' => 'Pinturas La 14 SAS', 'accepted_currencies' => ['COP']]])
                 : Http::response(['error' => ['type' => 'NOT_FOUND_ERROR']], 404),
-            $path === '/transactions/igr-check' => $test->wompiPrivateOk && ($r->header('Authorization')[0] ?? '') === 'Bearer '.PY_PRIVATE
-                ? Http::response(['error' => ['type' => 'NOT_FOUND_ERROR']], 404) : Http::response(['error' => ['type' => 'INVALID_ACCESS_TOKEN']], 401),
-            $path === '/payment_links' => Http::response(['data' => ['id' => 'WLnk'.count($test->gw)]], 201),
+            // La búsqueda pide la llave privada (401 con una mala); por referencia al azar no trae nada y por fechas, las
+            // transacciones con ese estado (0.69.9).
+            $path === '/transactions' => ! $private
+                ? Http::response(['error' => ['type' => 'INVALID_ACCESS_TOKEN', 'reason' => 'Se esperaba una llave privada']], 401)
+                : Http::response(['data' => isset($query['reference']) ? [] : array_values(array_filter($test->wompiTx,
+                    fn (array $tx) => ! isset($query['status']) || ($tx['status'] ?? null) === $query['status']))]),
+            $path === '/payment_links' => $test->wompiLinkError !== null ? Http::response(...$test->wompiLinkError)
+                : Http::response(['data' => ['id' => 'WLnk'.count($test->gw), 'merchant_public_key' => $test->wompiMerchant]], 201),
+            str_starts_with($path, '/payment_links/') && $r->method() === 'PATCH' => Http::response(['data' => ['id' => substr($path, 15), 'active' => false]]),
+            // Una transacción por ID no pide llave: una que no existe es 404 con cualquiera.
             str_starts_with($path, '/transactions/') => isset($test->wompiTx[substr($path, 14)])
                 ? Http::response(['data' => $test->wompiTx[substr($path, 14)]]) : Http::response(['error' => ['type' => 'NOT_FOUND_ERROR']], 404),
             default => Http::response([], 404),
@@ -179,11 +191,11 @@ function pyMpWebhook($test, PaymentAccount $account, string $paymentId)
 }
 
 /** Un evento de Wompi firmado con el secreto de eventos (o con otro, para probar el rechazo). */
-function pyWompiEvent($test, PaymentAccount $account, string $txId, string $linkId, int $cents, string $secret = PY_EVENTS, string $event = 'transaction.updated')
+function pyWompiEvent($test, PaymentAccount $account, string $txId, string $linkId, int $cents, string $secret = PY_EVENTS, string $event = 'transaction.updated', string $status = 'APPROVED')
 {
-    $tx = ['id' => $txId, 'status' => 'APPROVED', 'amount_in_cents' => $cents, 'payment_link_id' => $linkId];
+    $tx = ['id' => $txId, 'status' => $status, 'amount_in_cents' => $cents, 'payment_link_id' => $linkId];
     $timestamp = 1765380600;
-    $checksum = hash('sha256', $txId.'APPROVED'.$cents.$timestamp.$secret);
+    $checksum = hash('sha256', $txId.$status.$cents.$timestamp.$secret);
 
     return $test->postJson("/webhooks/pagos/wompi/{$account->publicId()}", [
         'event' => $event, 'data' => ['transaction' => $tx], 'environment' => 'prod', 'sent_at' => '2026-12-10T15:30:00.000Z',
@@ -246,7 +258,13 @@ it('conecta Wompi con sus tres llaves y da la URL de eventos para pegar en Wompi
         'webhook_url' => "https://go.test/webhooks/pagos/wompi/{$account->publicId()}"])
         ->and($res->getContent())->not->toContain(PY_PRIVATE)->not->toContain(PY_EVENTS)
         ->and($this->gw[0])->toMatchArray(['url' => 'https://production.wompi.co/v1/merchants/info', 'public' => PY_PUBLIC, 'auth' => null])
-        ->and($this->gw[1])->toMatchArray(['url' => 'https://production.wompi.co/v1/transactions/igr-check', 'auth' => 'Bearer '.PY_PRIVATE])
+        // 0.69.9: la llave privada se prueba con la búsqueda de transacciones (401 con una mala) y un enlace de prueba,
+        // desactivado enseguida, dice de qué comercio es.
+        ->and($this->gw[1]['url'])->toStartWith('https://production.wompi.co/v1/transactions?reference=igr-check-')
+        ->and($this->gw[1]['auth'])->toBe('Bearer '.PY_PRIVATE)
+        ->and($this->gw[2])->toMatchArray(['method' => 'POST', 'url' => 'https://production.wompi.co/v1/payment_links', 'auth' => 'Bearer '.PY_PRIVATE])
+        ->and($this->gw[2]['body'])->not->toHaveKey('amount_in_cents')
+        ->and($this->gw[3])->toMatchArray(['method' => 'PATCH', 'url' => 'https://production.wompi.co/v1/payment_links/WLnk3', 'body' => ['active' => false]])
         ->and($account->credential('events_secret'))->toBe(PY_EVENTS)
         ->and($account->external_id)->toBe('4321');
 });
@@ -550,12 +568,15 @@ it('busca en Mercado Pago el pago de un enlace sin aviso y vence los enlaces sin
 
     $this->artisan('igr:payments:check')->assertSuccessful();
     $search = collect($this->gw)->first(fn ($c) => str_starts_with($c['url'], 'https://api.mercadopago.com/v1/payments/search'));
+    // 0.69.9: el de Wompi también se busca (sus transacciones aprobadas por fechas); sin pago, sigue pendiente.
+    $wompiSearch = collect($this->gw)->first(fn ($c) => str_starts_with($c['url'], 'https://production.wompi.co/v1/transactions?'));
     expect($search['url'])->toContain('external_reference='.$paid->publicId())
         ->and($paid->fresh()?->status)->toBe('paid')
         ->and($paid->fresh()?->payment_method)->toBe('account_money')
         ->and($old->fresh()?->status)->toBe('expired')
         ->and($wl->fresh()?->status)->toBe('pending')
-        ->and(collect($this->gw)->filter(fn ($c) => str_contains($c['url'], 'wompi.co/v1/transactions'))->count())->toBe(0);
+        ->and($wompiSearch['url'])->toContain('status=APPROVED')->toContain('from_date=')
+        ->and($wompiSearch['auth'])->toBe('Bearer '.PY_PRIVATE);
 
     // La siguiente vuelta no vuelve a consultar lo que ya se revisó hace menos de una hora.
     $before = count($this->gw);
@@ -675,4 +696,247 @@ it('un pago aprobado por menos que el enlace no lo marca pagado ni gana el lead;
     pyMpPayment($this, '9301', $link, ['transaction_amount' => 149999.5]);
     pyMpWebhook($this, $account, '9301')->assertOk();
     expect($link->fresh()?->status)->toBe('paid');
+});
+
+/*
+ * Revisión de las pasarelas con su documentación (0.69.9).
+ */
+
+it('Wompi: la llave privada se prueba con la búsqueda de transacciones y un aviso firmado que no se puede consultar se reintenta (503)', function () {
+    // Una llave privada que Wompi no acepta: la búsqueda responde 401 (consultar una transacción por ID no pide llave).
+    $this->wompiPrivateOk = false;
+    $res = $this->actingAs($this->owner)->postJson("{$this->api}/payments/accounts", [
+        'provider' => 'wompi', 'public_key' => PY_PUBLIC, 'private_key' => PY_PRIVATE, 'events_secret' => PY_EVENTS,
+    ])->assertStatus(422);
+    expect($res->json('errors.public_key.0'))->toContain('no aceptó las llaves')
+        ->and(collect($this->gw)->last()['url'])->toStartWith('https://production.wompi.co/v1/transactions?reference=igr-check-')
+        ->and(collect($this->gw)->filter(fn ($c) => str_contains($c['url'], '/transactions/igr-check')))->toHaveCount(0);
+    $this->wompiPrivateOk = true;
+
+    pyAccount($this, 'mercadopago');
+    $wompi = pyAccount($this, 'wompi', false);
+    $link = pyLink($this, (string) pyCharge($this, ['kind' => 'payment', 'concept' => 'Asesoría', 'amount' => 90000, 'account_id' => $wompi->publicId()])->assertCreated()->json('link.id'));
+
+    // El evento es de Wompi (checksum bueno) pero la transacción todavía no se ve: 503 para que Wompi lo repita; la llave
+    // se revisa y sirve, así que la cuenta sigue activa.
+    pyWompiEvent($this, $wompi, 'tx-9', (string) $link->external_id, 9000000)->assertStatus(503);
+    expect($link->fresh()?->status)->toBe('pending')
+        ->and($wompi->fresh()?->status)->toBe('active')
+        ->and(collect($this->gw)->last()['url'])->toStartWith('https://production.wompi.co/v1/transactions?reference=igr-check-');
+
+    // Si el aviso no vuelve, la revisión de cada 10 minutos lo encuentra entre las aprobadas del enlace.
+    $this->wompiTx = [
+        'tx-7' => ['id' => 'tx-7', 'status' => 'APPROVED', 'amount_in_cents' => 9000000, 'currency' => 'COP', 'payment_link_id' => 'otro-enlace'],
+        'tx-8' => ['id' => 'tx-8', 'status' => 'DECLINED', 'amount_in_cents' => 9000000, 'currency' => 'COP', 'payment_link_id' => $link->external_id],
+        'tx-9' => ['id' => 'tx-9', 'status' => 'APPROVED', 'amount_in_cents' => 9000000, 'currency' => 'COP', 'payment_method_type' => 'PSE',
+            'finalized_at' => '2026-12-10T15:31:00.000Z', 'payment_link_id' => $link->external_id],
+    ];
+    $this->artisan('igr:payments:check')->assertSuccessful();
+    $search = collect($this->gw)->first(fn ($c) => str_starts_with($c['url'], 'https://production.wompi.co/v1/transactions?from_date='));
+    parse_str((string) parse_url($search['url'], PHP_URL_QUERY), $query);
+    expect($query)->toMatchArray(['from_date' => '2026-12-09', 'until_date' => '2026-12-11', 'status' => 'APPROVED', 'page' => '1', 'page_size' => '50'])
+        ->and($search['auth'])->toBe('Bearer '.PY_PRIVATE)
+        ->and($link->fresh()?->status)->toBe('paid')
+        ->and($link->fresh()?->provider_payment_id)->toBe('tx-9');
+
+    // Con la llave privada cambiada en Wompi: el aviso de otro pago responde 503 y la revisión de la llave marca la cuenta.
+    $other = pyLink($this, (string) pyCharge($this, ['kind' => 'payment', 'concept' => 'Visita', 'amount' => 50000, 'account_id' => $wompi->publicId()])->assertCreated()->json('link.id'));
+    $this->travel(11)->minutes();
+    $this->wompiPrivateOk = false;
+    pyWompiEvent($this, $wompi, 'tx-404', (string) $other->external_id, 5000000)->assertStatus(503);
+    expect($wompi->fresh()?->status)->toBe('error')
+        ->and($wompi->fresh()?->last_error)->toContain('no aceptó las llaves')
+        ->and($other->fresh()?->status)->toBe('pending');
+});
+
+it('anular, desconectar la cuenta y borrar a la persona desactivan el enlace en la pasarela sin frenarse si no responde', function () {
+    $mp = pyAccount($this);
+    $wompi = pyAccount($this, 'wompi', false);
+    $charge = fn (string $concept, ?PaymentAccount $account = null) => pyLink($this, (string) pyCharge($this, ['kind' => 'payment', 'concept' => $concept, 'amount' => 60000]
+        + ($account !== null ? ['account_id' => $account->publicId()] : []))->assertCreated()->json('link.id'));
+
+    // «Anular» en Wompi: PATCH con active = false (antes no se llamaba a Wompi y el enlace seguía pagable).
+    $first = $charge('Retrato', $wompi);
+    $this->actingAs($this->owner)->postJson("{$this->api}/payments/links/{$first->publicId()}/cancel")->assertOk();
+    expect(collect($this->gw)->last())->toMatchArray(['method' => 'PATCH', 'url' => 'https://production.wompi.co/v1/payment_links/'.$first->external_id,
+        'body' => ['active' => false], 'auth' => 'Bearer '.PY_PRIVATE]);
+
+    // Desconectar Wompi desactiva sus enlaces pendientes allá antes de borrar la cuenta.
+    $second = $charge('Fotos', $wompi);
+    $this->actingAs($this->owner)->deleteJson("{$this->api}/payments/accounts/{$wompi->publicId()}")->assertOk();
+    expect(collect($this->gw)->where('method', 'PATCH')->pluck('url')->all())->toContain('https://production.wompi.co/v1/payment_links/'.$second->external_id)
+        ->and($second->fresh()?->status)->toBe('cancelled');
+
+    // Borrar a la persona con Mercado Pago caído: se intenta una vez (deja de intentar con esa cuenta) y se borra igual.
+    $third = $charge('Video');
+    $fourth = $charge('Álbum');
+    $this->mpDown = true;
+    $before = count($this->gw);
+    ($this->in)(fn () => app(DeleteContactData::class)->handle($this->ws, $this->contact->fresh()));
+    $tries = collect(array_slice($this->gw, $before))->where('method', 'PUT');
+    expect($tries)->toHaveCount(1)
+        ->and($tries->first()['url'])->toBeIn(['https://api.mercadopago.com/checkout/preferences/'.$third->external_id, 'https://api.mercadopago.com/checkout/preferences/'.$fourth->external_id])
+        ->and(DB::table('payment_links')->whereIn('id', [$third->id, $fourth->id])->pluck('status')->unique()->all())->toBe(['cancelled'])
+        ->and(DB::table('payment_links')->where('id', $third->id)->value('contact_id'))->toBeNull();
+
+    // Si igual lo pagan, el pago de una persona borrada se registra (antes: TypeError al buscar su lead).
+    $this->mpDown = false;
+    pyMpPayment($this, '7700', $third);
+    pyMpWebhook($this, $mp, '7700')->assertOk();
+    expect($third->fresh()?->status)->toBe('paid')
+        ->and($third->fresh()?->counts_in)->toBe('charge')
+        ->and($third->fresh()?->lead_id)->toBeNull();
+});
+
+it('con la clave secreta, la copia IPN de Mercado Pago responde 200 sin consultar ni contar como firma mala', function () {
+    config(['igr-hooks.bad_per_minute' => 1]);
+    $secret = 'mp-webhook-secret-0123456789abcdef';
+    $this->actingAs($this->owner)->postJson("{$this->api}/payments/accounts", ['provider' => 'mercadopago', 'access_token' => PY_MP_TOKEN, 'webhook_secret' => $secret])->assertCreated();
+    $account = ($this->in)(fn () => PaymentAccount::query()->sole());
+    $link = pyLink($this, (string) pyCharge($this)->assertCreated()->json('link.id'));
+    pyMpPayment($this, '9200', $link);
+    $before = count($this->gw);
+
+    foreach (['payment', 'payment', 'merchant_order'] as $topic) {
+        $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.50'])
+            ->postJson("/webhooks/pagos/mercadopago/{$account->publicId()}?topic={$topic}&id=9200", ['resource' => '9200', 'topic' => $topic])->assertOk();
+    }
+    expect(count($this->gw))->toBe($before)->and($link->fresh()?->status)->toBe('pending');
+
+    // El Webhook sin firma sigue rechazado; con la firma, se consulta y cuenta.
+    $url = "/webhooks/pagos/mercadopago/{$account->publicId()}?data.id=9200&type=payment";
+    $this->postJson($url, ['type' => 'payment', 'data' => ['id' => '9200']])->assertUnauthorized();
+    $this->withHeaders(['x-signature' => 'ts=1765380600,v1='.hash_hmac('sha256', 'id:9200;request-id:req-2;ts:1765380600;', $secret), 'x-request-id' => 'req-2'])
+        ->postJson($url, ['type' => 'payment', 'data' => ['id' => '9200']])->assertOk();
+    expect($link->fresh()?->status)->toBe('paid');
+});
+
+it('un reembolso de Mercado Pago deshace el cobro: el lead baja de valor o vuelve a abrirse y deja de contar como venta', function () {
+    $account = pyAccount($this);
+    $lead = pyLead($this);
+    $opened = $lead->stage;
+    $deposit = pyLink($this, (string) pyCharge($this)->assertCreated()->json('link.id'));
+    pyMpPayment($this, '9001', $deposit);
+    pyMpWebhook($this, $account, '9001')->assertOk();
+    $balance = pyLink($this, (string) pyCharge($this, ['kind' => 'payment', 'concept' => 'Saldo del logo', 'amount' => 350000])->assertCreated()->json('link.id'));
+    pyMpPayment($this, '9002', $balance);
+    pyMpWebhook($this, $account, '9002')->assertOk();
+    expect((string) $lead->fresh()?->value_ws)->toBe('500000.00');
+
+    // Devuelven el saldo: el lead sigue ganado con lo que queda pagado.
+    pyMpPayment($this, '9002', $balance, ['status' => 'refunded']);
+    pyMpWebhook($this, $account, '9002')->assertOk();
+    $lead->refresh();
+    expect($balance->fresh()?->status)->toBe('refunded')
+        ->and((string) $balance->fresh()?->paid_amount)->toBe('350000.00')
+        ->and($lead->stage)->toBe('won')
+        ->and((string) $lead->value_ws)->toBe('150000.00');
+
+    // Contracargo del anticipo: el lead vuelve a la etapa abierta de antes y ya no es una venta.
+    pyMpPayment($this, '9001', $deposit, ['status' => 'charged_back']);
+    pyMpWebhook($this, $account, '9001')->assertOk();
+    pyMpWebhook($this, $account, '9001')->assertOk();
+    $lead->refresh();
+    $money = app(MoneyGenerated::class)->fromConversations($this->ws, CarbonImmutable::parse('2026-12-01', 'America/Bogota'), CarbonImmutable::parse('2027-01-01', 'America/Bogota'));
+    $audits = ($this->in)(fn () => AuditLog::query()->where('action', 'payments.link_refunded')->orderBy('id')->get());
+    expect($deposit->fresh()?->status)->toBe('refunded')
+        ->and($lead->stage)->toBe($opened)
+        ->and($lead->won_at)->toBeNull()
+        ->and($money['leads']['revenue'])->toBe('0.00')
+        ->and($audits)->toHaveCount(2)
+        ->and($audits[1]->changes)->toMatchArray(['reason' => 'charged_back', 'counts_in' => 'lead', 'lead_reopened' => true]);
+
+    // La historia del chat lo dice (una vez por enlace) y el perfil lo muestra devuelto.
+    $events = ($this->in)(fn () => ConversationEvent::query()->where('conversation_id', $this->chat->id)->where('kind', 'payment_link')->get());
+    expect($events->filter(fn ($e) => ($e->data['status'] ?? null) === 'refunded'))->toHaveCount(2);
+    $panel = $this->actingAs($this->owner)->getJson("{$this->api}/inbox/conversations/{$this->chat->publicId()}/panel")->assertOk();
+    expect(collect($panel->json('charges.links'))->pluck('status')->unique()->all())->toBe(['refunded']);
+
+    // Un aviso viejo del pago aprobado no lo vuelve a marcar pagado.
+    pyMpPayment($this, '9001', $deposit);
+    pyMpWebhook($this, $account, '9001')->assertOk();
+    expect($deposit->fresh()?->status)->toBe('refunded');
+});
+
+it('devolver un pago repetido no deshace el enlace; una transacción anulada de Wompi sí', function () {
+    $account = pyAccount($this);
+    $link = pyLink($this, (string) pyCharge($this, ['kind' => 'payment'])->assertCreated()->json('link.id'));
+    pyMpPayment($this, '9500', $link);
+    pyMpWebhook($this, $account, '9500')->assertOk();
+    // La persona pagó dos veces; el negocio devuelve la segunda.
+    pyMpPayment($this, '9501', $link, ['status' => 'refunded']);
+    $this->mpSearch = [$this->mpPayments['9500'], $this->mpPayments['9501']];
+    pyMpWebhook($this, $account, '9501')->assertOk();
+    expect($link->fresh()?->status)->toBe('paid')
+        ->and(($this->in)(fn () => AuditLog::query()->where('action', 'payments.link_refunded')->count()))->toBe(0);
+
+    // Wompi: la transacción con tarjeta se anula (VOIDED) y el cobro sin lead deja de contar.
+    $wompi = pyAccount($this, 'wompi', false);
+    $wl = pyLink($this, (string) pyCharge($this, ['kind' => 'payment', 'concept' => 'Asesoría', 'amount' => 90000, 'account_id' => $wompi->publicId()])->assertCreated()->json('link.id'));
+    $this->wompiTx['tx-1'] = ['id' => 'tx-1', 'status' => 'APPROVED', 'amount_in_cents' => 9000000, 'currency' => 'COP', 'payment_method_type' => 'CARD',
+        'finalized_at' => '2026-12-10T15:31:00.000Z', 'payment_link_id' => $wl->external_id];
+    pyWompiEvent($this, $wompi, 'tx-1', (string) $wl->external_id, 9000000)->assertOk();
+    expect($wl->fresh()?->status)->toBe('paid')->and($wl->fresh()?->counts_in)->toBe('charge');
+
+    $this->wompiTx['tx-1']['status'] = 'VOIDED';
+    pyWompiEvent($this, $wompi, 'tx-1', (string) $wl->external_id, 9000000, PY_EVENTS, 'transaction.updated', 'VOIDED')->assertOk();
+    $sales = app(MoneyGenerated::class)->listSales($this->ws, CarbonImmutable::parse('2026-12-01', 'America/Bogota'), CarbonImmutable::parse('2027-01-01', 'America/Bogota'), 'conversations');
+    expect($wl->fresh()?->status)->toBe('refunded')
+        ->and(collect($sales['rows'])->where('kind', 'charge')->pluck('id')->all())->toBe([$link->id])
+        ->and(($this->in)(fn () => AuditLog::query()->where('action', 'payments.link_refunded')->sole()->changes))->toMatchArray(['provider' => 'wompi', 'reason' => 'voided']);
+});
+
+it('un pago con dos medios de Mercado Pago suma sus partes antes de decidir si el enlace está pagado', function () {
+    $account = pyAccount($this);
+    $lead = pyLead($this);
+    $link = pyLink($this, (string) pyCharge($this)->assertCreated()->json('link.id'));
+    pyMpPayment($this, '9601', $link, ['transaction_amount' => 100000, 'payment_type_id' => 'credit_card', 'payment_method_id' => 'visa']);
+    pyMpPayment($this, '9602', $link, ['transaction_amount' => 50000, 'payment_type_id' => 'account_money']);
+
+    // Llega la primera parte y la búsqueda todavía no trae la otra: no alcanza.
+    $this->mpSearch = [$this->mpPayments['9601']];
+    pyMpWebhook($this, $account, '9601')->assertOk();
+    expect($link->fresh()?->status)->toBe('pending');
+
+    // Con la segunda, las dos suman el enlace.
+    $this->mpSearch = [$this->mpPayments['9602'], $this->mpPayments['9601']];
+    pyMpWebhook($this, $account, '9602')->assertOk();
+    $search = collect($this->gw)->last(fn ($c) => str_starts_with($c['url'], 'https://api.mercadopago.com/v1/payments/search'));
+    expect($link->fresh()?->status)->toBe('paid')
+        ->and((string) $link->fresh()?->paid_amount)->toBe('150000.00')
+        ->and($search['url'])->toContain('external_reference='.$link->publicId())->toContain('limit=50')
+        ->and($lead->fresh()?->stage)->toBe('won')
+        ->and((string) $lead->fresh()?->value_ws)->toBe('150000.00');
+});
+
+it('Wompi: la llave privada de otro comercio se rechaza al conectar y al crear un enlace', function () {
+    $this->wompiMerchant = 'pub_prod_OtroComercio999';
+    $res = $this->actingAs($this->owner)->postJson("{$this->api}/payments/accounts", [
+        'provider' => 'wompi', 'public_key' => PY_PUBLIC, 'private_key' => PY_PRIVATE, 'events_secret' => PY_EVENTS,
+    ])->assertStatus(422);
+    expect($res->json('errors.private_key.0'))->toContain('otro comercio de Wompi')
+        ->and(collect($this->gw)->last())->toMatchArray(['method' => 'PATCH', 'body' => ['active' => false]])
+        ->and(($this->in)(fn () => PaymentAccount::query()->count()))->toBe(0);
+
+    // Una cuenta que ya estaba conectada: el enlace de verdad se desactiva y la cuenta queda para revisar.
+    pyAccount($this, 'mercadopago');
+    $wompi = pyAccount($this, 'wompi', false);
+    $res = pyCharge($this, ['kind' => 'payment', 'concept' => 'Asesoría', 'amount' => 90000, 'account_id' => $wompi->publicId()])->assertStatus(422);
+    expect($res->json('errors.amount.0'))->toContain('otro comercio de Wompi')
+        ->and(collect($this->gw)->last())->toMatchArray(['method' => 'PATCH', 'body' => ['active' => false]])
+        ->and($wompi->fresh()?->status)->toBe('error')
+        ->and(($this->in)(fn () => PaymentLink::query()->count()))->toBe(0);
+});
+
+it('Wompi: un 422 dice qué campo falló (error.messages), no solo el tipo de error', function () {
+    pyAccount($this, 'mercadopago');
+    $wompi = pyAccount($this, 'wompi', false);
+    $this->wompiLinkError = [['error' => ['type' => 'INPUT_VALIDATION_ERROR', 'messages' => [
+        'amount_in_cents' => ['Debe ser mayor a 0'], 'sku' => ['Es muy largo', 'Solo letras y números'],
+    ]]], 422];
+
+    $res = pyCharge($this, ['kind' => 'payment', 'concept' => 'Asesoría', 'amount' => 90000, 'account_id' => $wompi->publicId()])->assertStatus(422);
+    expect($res->json('errors.amount.0'))->toContain('monto: Debe ser mayor a 0; referencia: Es muy largo, Solo letras y números')
+        ->not->toContain('INPUT_VALIDATION_ERROR')
+        ->and($wompi->fresh()?->status)->toBe('active');
 });

@@ -154,7 +154,9 @@ describe('lógica de cobros', () => {
     it('lo cobrado de la persona y el color de cada estado', () => {
         const links = [link({ status: 'paid', paid_amount: '150000.00' }), link({ status: 'paid', amount: '50000.00', paid_amount: null }), link(), link({ status: 'expired' })];
         expect(chargeTotals(links)).toEqual({ paid: 200000, pending: 1 });
-        expect([linkTone('paid'), linkTone('pending'), linkTone('expired'), linkTone('cancelled')]).toEqual(['success', 'warning', 'secondary', 'secondary']);
+        expect([linkTone('paid'), linkTone('pending'), linkTone('expired'), linkTone('cancelled'), linkTone('refunded')]).toEqual(['success', 'warning', 'secondary', 'secondary', 'secondary']);
+        // Un pago devuelto ya no suma a lo cobrado (0.69.9).
+        expect(chargeTotals([...links, link({ status: 'refunded', paid_amount: '90000.00' })])).toEqual({ paid: 200000, pending: 1 });
     });
 
     it('después de cobrar se vuelve a pedir lo mismo que guardan la bandeja y el lead', () => {
@@ -179,6 +181,13 @@ describe('la historia del chat', () => {
         expect(line?.values.amount).toMatch(/150\.000/);
         expect(eventLine(event({ status: 'paid', kind: 'deposit', amount: '50000', currency: 'COP', concept: 'Reserva', provider: 'Wompi' }))?.key).toBe('inbox.timeline.charge.deposit');
         expect(eventLine(event({ status: 'pending', amount: '1' }))).toBeNull();
+    });
+
+    it('dice cuando la pasarela devolvió el pago (0.69.9)', () => {
+        const line = eventLine(event({ status: 'refunded', kind: 'payment', amount: '150000.00', currency: 'COP', concept: 'Consulta', provider: 'Wompi' }));
+        expect(line?.key).toBe('inbox.timeline.charge.refunded');
+        expect(line?.values).toMatchObject({ concept: 'Consulta', provider: 'Wompi' });
+        expect(line?.values.amount).toMatch(/150\.000/);
     });
 });
 

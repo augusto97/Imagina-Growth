@@ -133,7 +133,12 @@ it('la revisión de los pendientes consulta cada enlace con la llave de su negoc
 it('borrar a una persona solo toca los cobros de su negocio', function () {
     app(CurrentWorkspace::class)->run($this->b->ws, fn () => app(DeleteContactData::class)->handle($this->b->ws, $this->b->contact));
 
+    // 0.69.9: el enlace pendiente se desactiva en Mercado Pago, solo el de B y con la llave de B.
+    $closed = collect($this->mpCalls)->filter(fn ($c) => str_contains($c['url'], '/checkout/preferences/'))->values();
     expect(PaymentLink::withoutWorkspaceScope()->whereKey($this->b->link->id)->first()?->contact_id)->toBeNull()
         ->and(PaymentLink::withoutWorkspaceScope()->whereKey($this->a->link->id)->first()?->contact_id)->toBe($this->a->contact->id)
-        ->and(PaymentLink::withoutWorkspaceScope()->whereKey($this->a->link->id)->value('status'))->toBe('pending');
+        ->and(PaymentLink::withoutWorkspaceScope()->whereKey($this->a->link->id)->value('status'))->toBe('pending')
+        ->and($closed)->toHaveCount(1)
+        ->and($closed[0]['url'])->toEndWith('/checkout/preferences/pref-b')
+        ->and($closed[0]['auth'])->toContain('negocio-b');
 });
