@@ -138,7 +138,8 @@ Convenciones para MariaDB:
 |---|---|
 | `insights` | id, workspace_id, detector_key, severity (`info`, `opportunity`, `warning`, `critical`), title, facts (json), estimated_impact_ws?, impact_assumptions (json), recommended_action (json), status (`new`, `seen`, `actioned`, `dismissed`, `expired`), period_start, period_end, created_at |
 | `ai_reports` | id, workspace_id, kind (`weekly`, `monthly`), facts (json), body_markdown, model, tokens_in, tokens_out, validation (json), delivered_at |
-| `ai_usage` | workspace_id, date, feature, model, tokens_in, tokens_out, cost_usd |
+| `ai_usage` | workspace_id, date, feature, model, source, tokens_in, tokens_out, cost_usd |
+| `ai_provider_keys` | workspace_id, provider, secret (cifrada), hint, models, status, last_error |
 | `ai_usage_users` | workspace_id, date, user_id, feature, requests, tokens_in, tokens_out, cache_read, cache_write, cost_usd |
 | `prediction_runs` | id, workspace_id, model (`edno`, `churn`, `clv`, `affinity`), trained_at, metrics (json: precisión contra el periodo de reserva), params (json), status |
 | `usage_counters` | workspace_id, period (YYYY-MM), contacts, orders, events, emails, wa_marketing, wa_utility, wa_service, sms, ai_tokens |
@@ -325,7 +326,7 @@ La base es la migración `2026_11_21_000100_create_phase3_tables`; cada módulo 
 La base es la migración `2026_11_22_000100_create_phase4_tables`; cada módulo agrega lo suyo en su rango (`1xxxxx` predicciones, `2xxxxx` hallazgos, `3xxxxx` analista y «Pregúntale», `4xxxxx` copiloto y contenido, `5xxxxx` bandeja, `6xxxxx` agente de ventas). Diferencias con §1 y §5, con su motivo:
 
 **IA**
-- `ai_usage`: además de tokens y costo, `requests`, `cache_read` y `cache_write` (la caché de prompts cambia el costo). Clave (workspace_id, date, feature, model).
+- `ai_usage`: además de tokens y costo, `requests`, `cache_read` y `cache_write` (la caché de prompts cambia el costo). Clave (workspace_id, date, feature, model, source); `source` es `platform` (lo paga la plataforma y cuenta en el cupo del plan) u `own` (con la clave del negocio, 0.70.0).
 - `ai_reports`: `period_start`/`period_end` (único por espacio de trabajo, tipo e inicio del periodo), `actions` (las 3 acciones con su botón), `source` (`ai` o `fallback`: el texto sin IA cuando la validación numérica falla dos veces).
 - `ai_drafts` (nueva): las propuestas del copiloto (campaña o flujo) y del contenido, que siempre esperan aprobación humana; `applied_type`/`applied_id` enlazan con lo que se creó.
 - `ask_data_queries` (nueva): cada pregunta de «Pregúntale a tus datos» con la consulta estructurada que armó el modelo, la respuesta y si se guardó como segmento o en el tablero. Desde la 0.3.0 también las del asistente «Pregúntale a la IA», con `context` (JSON: solo el tipo de pantalla, `{kind}`; nunca los hechos que se le pasaron al modelo) y `actions` (JSON: el siguiente paso que propuso, `[{kind: campaign|flow|page, prompt, page}]`). Desde la 0.4.0, `steps` (JSON: los pasos de la respuesta con su pantalla, `[{text, page, ref, path}]`, `page` del catálogo `resources/assistant/pages.json`).
@@ -377,6 +378,7 @@ La base es la migración `2026_11_22_000100_create_phase4_tables`; cada módulo 
 - `2027_02_23_420200` (rendimiento, 0.42.0, docs/rendimiento.md §8.3): `orders.attribution_attempted_at` (`timestamp(3)`, nula, después de `wc_attribution`): la última vez que `OrderAttributor` calculó los canales del pedido; índice `orders_ws_attribution_pending` (`workspace_id`, `channel_last`, `attribution_attempted_at`) para el backfill nocturno de la atribución, que sin `--force` solo toma los pedidos sin canal que nunca se intentaron o de los últimos 7 días.
 - `2027_03_01_420210` (seguridad, 0.42.0): `appointments.manage_token` pasa a `text` cifrado y suma `manage_token_hash` (sha256, índice `[workspace_id, manage_token_hash]`); cifra los tokens de antes con `ManageToken::sealPlain()` (idempotente) y los enlaces que ya se enviaron siguen sirviendo.
 - `2027_03_08_430100` (bandeja, 0.43.0, modulos.md M11 «Tableros con columnas propias»): `contact_boards` y `contact_board_cards` (ver «Tableros (0.43.0)» abajo).
+- `2027_07_26_700100` (IA, 0.70.0, inteligencia.md §6.1, modulos.md M21): `ai_provider_keys` (`aik_`): `workspace_id`, `provider` (16: `anthropic`, `openai`, `gemini`, `openrouter`; única por espacio de trabajo), `secret` (texto cifrado; nunca sale por la API), `hint` (los últimos 4), `models` (JSON, los modelos que la clave puede usar), `status` (`active`|`error`), `last_error` (400, sin la clave ni datos de contactos), `checked_at`, `failed_at`, `created_by`. En `ai_usage`, `source` (8, `platform` por defecto) entra en la clave primaria.
 
 ## 15. Tablas y columnas de la Fase 5
 

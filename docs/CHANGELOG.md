@@ -1,5 +1,34 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-20 — Versión 0.70.0: quién paga la IA, claves propias por negocio, el modelo de cada función y el agente desde Claude
+
+Se instala con el botón de actualizar; trae una migración (las claves de IA de los negocios y de quién es cada gasto de IA). Nada cambia
+para los negocios hasta que la plataforma o el negocio lo decidan: por defecto la plataforma sigue pagando sus modelos.
+
+- **¿Quién paga la IA? (Plataforma → Ajustes → IA):** tres opciones. «La plataforma con estos modelos, y cada negocio
+  puede usar su propia clave» (por defecto), «Solo la plataforma» o «Solo la clave de cada negocio» (la plataforma no
+  paga IA). La plataforma solo da los modelos y el esfuerzo que se configuran ahí; para otros, el negocio pone su clave.
+- **Ajustes → IA del negocio (nuevo):**
+  - Conectar su clave de Anthropic, OpenAI, Google Gemini u OpenRouter. La clave se prueba al conectarla, se guarda
+    cifrada, solo se ve su final y nunca va a los registros. Si el proveedor la rechaza después, la tarjeta dice qué
+    pasó y qué hacer.
+  - Elegir el modelo y el esfuerzo del grupo principal, del rápido o de cada función (agente de ventas, analista,
+    copiloto, clasificar mensajes…). Cada función muestra con qué atiende hoy y quién lo paga.
+  - Lo gastado con la clave propia lo cobra el proveedor del negocio: no cuenta en el cupo de IA del plan, no se suma a
+    lo que cobra la plataforma y se ve aparte en Consumo y en Ajustes → IA.
+  - Si la IA no puede atender (sin clave o sin modelo elegido), los avisos del agente, del asistente y del Inicio
+    llevan a Ajustes → IA.
+- **El agente de ventas desde Claude (MCP):** dos herramientas nuevas, `get_agent_knowledge` y
+  `update_agent_knowledge`, para ver y cambiar la ficha, las instrucciones, los procedimientos, las preguntas frecuentes
+  y las reglas del agente desde Claude u otro cliente MCP, con el modelo y el plan que el negocio prefiera. El dueño o
+  el administrador aplican el cambio al instante; los demás roles y los tokens sin persona lo dejan en «Por revisar».
+  Si algo cambió desde que se leyó, no se aplica nada. **Quien ya conectó Claude debe volver a conectarlo** para tener
+  los permisos nuevos (`agent:read` y `agent:write`).
+- **Política de privacidad:** el alojamiento dice netcup, en Alemania (secciones 8 y 9), sale de un ajuste de la
+  plataforma (`legal.hosting_*`) y la política lleva la fecha de su última actualización.
+- **Documentos:** `docs/inteligencia.md` §6.1, `docs/modulos.md` M19 y M21, `docs/modelo-de-datos.md`, `docs/api-publica.md` §2 y §11 y
+  `docs/cumplimiento.md` §1 (los proveedores de IA que el negocio conecta con su cuenta, **[validar con el abogado]**).
+
 ## 2026-12-19 — Versión 0.69.9: WhatsApp, Messenger, Instagram, anuncios de Meta, correo, SMS, pagos y las integraciones pequeñas revisados con su documentación vigente
 
 Arreglos. Se instala con el botón de actualizar; no trae migraciones. Lo que hay que activar en las apps de Meta está en

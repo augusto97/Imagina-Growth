@@ -34,6 +34,16 @@
     correo con la dirección y el nombre del destinatario y devuelven entregas, rebotes, quejas y aperturas (con la IP y el
     navegador de quien abre). La cuenta y su contrato son del cliente; el hub solo usa la clave que él pega
     **[validar con el abogado]** si cuentan como subencargados de Imagina La Web o como encargados directos del cliente.
+  - **IA con la clave del cliente (0.70.0), solo si la conecta en Ajustes → IA:** Anthropic, OpenAI (OpenAI, L.L.C.,
+    EE. UU.), Google Gemini (Google LLC, EE. UU.) u OpenRouter (OpenRouter, Inc., EE. UU., que a su vez envía la
+    petición al proveedor del modelo elegido). Reciben lo mismo que Anthropic con la clave de la plataforma (§6.1 de
+    inteligencia.md: la conversación y los datos mínimos de cada función, sin correos ni teléfonos en los análisis). La
+    cuenta, la clave y el contrato son del cliente, y si guarda o entrena con los datos depende de los términos de su
+    cuenta **[verificar en cada proveedor]**; el hub guarda la clave cifrada y nunca la escribe en los registros
+    **[validar con el abogado]** si cuentan como subencargados de Imagina La Web o como encargados directos del cliente.
+  - **Claude u otro cliente MCP conectado por el negocio (0.70.0):** lo que lee del agente y de las métricas lo trata el
+    proveedor de ese cliente con la cuenta de la persona que lo conectó; Imagina Growth solo entrega lo que permiten sus
+    alcances y el rol de esa persona.
 - Principios aplicados en el software: finalidad (cada consentimiento tiene una finalidad), minimización (no se piden cédulas ni datos sensibles), seguridad (cifrado, accesos por rol, auditoría), temporalidad (retención configurable) y prueba (evidencia de cada autorización).
 
 ---
