@@ -100,7 +100,7 @@ final class PlatformHealth
     /** @return list<array{workspace_id: string, workspace: string, cost_usd: float, budget_usd: int|null, pct: int|null}> */
     private function aiCost(CarbonImmutable $now): array
     {
-        $rows = DB::table('ai_usage')->where('date', '>=', $now->startOfMonth()->toDateString())
+        $rows = DB::table('ai_usage')->where('source', 'platform')->where('date', '>=', $now->startOfMonth()->toDateString())
             ->selectRaw('workspace_id, SUM(cost_usd) AS cost')->groupBy('workspace_id')->orderByDesc('cost')->limit(50)->get();
         $workspaces = Workspace::query()->whereIn('id', $rows->pluck('workspace_id'))->get()->keyBy('id');
         $out = [];

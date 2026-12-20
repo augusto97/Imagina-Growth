@@ -20,7 +20,7 @@ use Throwable;
  * - `events`: eventos de ClickHouse del mes.
  * - `emails`, `wa_marketing`, `wa_utility` (utilidad y autenticación), `wa_service`
  *   (servicio y transaccional) y `sms`: mensajes salientes enviados en el mes.
- * - `ai_tokens`: tokens de entrada y salida de `ai_usage`.
+ * - `ai_tokens`: tokens de entrada y salida de `ai_usage` que pagó la plataforma (`source = platform`; la clave propia del negocio no cuenta, 0.70.0).
  * `api_requests` no se calcula aquí: lo suma el medidor de la API (`ApiMeter`) y lo agrega ComputeUsage.
  */
 final class UsageCalculator
@@ -78,7 +78,7 @@ final class UsageCalculator
             }
         }
 
-        $tokens = (int) DB::table('ai_usage')->where('workspace_id', $ws)
+        $tokens = (int) DB::table('ai_usage')->where('workspace_id', $ws)->where('source', 'platform')
             ->where('date', '>=', $from->setTimezone($workspace->timezone ?: 'America/Bogota')->toDateString())
             ->where('date', '<', $to->setTimezone($workspace->timezone ?: 'America/Bogota')->toDateString())
             ->sum(DB::raw('tokens_in + tokens_out'));

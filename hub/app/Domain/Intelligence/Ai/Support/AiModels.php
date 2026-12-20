@@ -57,6 +57,21 @@ final class AiModels
             'cache_ttl' => ($defaults['cache_ttl'] ?? null) === '1h' ? '1h' : null];
     }
 
+    /**
+     * El modelo y el esfuerzo de fábrica de una función (`igr-ai.features`), sin lo elegido en el panel de la plataforma:
+     * los usa la clave de Anthropic de un negocio cuando la plataforma no paga y el negocio no eligió otro (0.70.0).
+     *
+     * @return array{model: string, effort: string|null}
+     */
+    public static function factory(string $feature): array
+    {
+        $defaults = (array) config("igr-ai.features.{$feature}", []);
+        $model = self::filled($defaults['model'] ?? null) ? (string) $defaults['model'] : 'claude-sonnet-5-5';
+        $effort = self::filled($defaults['effort'] ?? null) ? (string) $defaults['effort'] : null;
+
+        return ['model' => $model, 'effort' => $effort !== null && self::supportsEffort($model, $effort) ? $effort : null];
+    }
+
     /** @return array<string, array{efforts: list<string>, default_effort: string|null, fallbacks: bool}> */
     public static function catalog(): array
     {

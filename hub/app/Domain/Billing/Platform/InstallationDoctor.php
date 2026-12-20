@@ -10,6 +10,7 @@ use App\Domain\Campaigns\Support\WaRateCard;
 use App\Domain\Inbox\Queries\ChatSpeed;
 use App\Domain\Inbox\Understanding\Transcription\ApiTranscriber;
 use App\Domain\Inbox\Understanding\Transcription\LocalTranscriber;
+use App\Domain\Intelligence\Ai\Support\AiAccess;
 use App\Domain\Intelligence\Ai\Support\AiHealth;
 use App\Domain\Intelligence\Ai\Support\AiModels;
 use App\Domain\Intelligence\Ai\Support\AiProviderError;
@@ -386,7 +387,7 @@ final class InstallationDoctor
             return new DoctorCheck('media.vision', 'integrations', DoctorCheck::INFO, __('La IA no mira las fotos ni los PDF'),
                 __('El agente no sabe qué hay en una foto o un comprobante: pide que lo escriban o pasa el chat a tu equipo. Se enciende en Plataforma → Ajustes → IA.'), [], DoctorCheck::settings('ai'));
         }
-        if (! (bool) config('igr-ai.enabled') || (string) config('igr-ai.api_key') === '') {
+        if (! AiAccess::anyway() || AiAccess::platformMissingKey()) {
             return new DoctorCheck('media.vision', 'integrations', DoctorCheck::INFO, __('Mirar fotos y PDF necesita la IA encendida'),
                 __('Con la clave de Anthropic la IA describe las fotos y lee lo visible de los comprobantes de pago.'), [], DoctorCheck::settings('ai'));
         }
@@ -400,6 +401,9 @@ final class InstallationDoctor
         $checks = [];
         if (! (bool) config('igr-ai.enabled')) {
             $checks[] = new DoctorCheck('ai.key', 'integrations', DoctorCheck::INFO, __('La IA está apagada'), __('Está apagada en Plataforma → Ajustes → IA: los informes y resúmenes usan plantillas sin IA.'), [], DoctorCheck::settings('ai'));
+        } elseif (AiAccess::billing() === AiAccess::OWN) {
+            // 0.70.0: la plataforma no paga IA; cada negocio la usa con su clave (no falta nada aquí).
+            $checks[] = new DoctorCheck('ai.key', 'integrations', DoctorCheck::OK, __('Cada negocio usa la IA con su propia clave'));
         } else {
             $checks[] = (string) config('igr-ai.api_key') === ''
                 ? new DoctorCheck('ai.key', 'integrations', DoctorCheck::WARNING, __('Falta la clave de Anthropic'), __('Sin la clave de Anthropic la IA queda apagada: el analista semanal, «Pregúntale a tus datos» y el agente de ventas no funcionan, y los informes usan plantillas. Pégala en Plataforma → Ajustes → IA.'), [], DoctorCheck::settings('ai'))

@@ -20,6 +20,26 @@ $config = [
     'server_fallbacks' => (bool) env('IGR_AI_SERVER_FALLBACKS', true),
 
     /*
+     * Quién paga la IA de los negocios (0.70.0, Plataforma → Ajustes → IA; `Support\AiAccess`):
+     * - `mixed`: la plataforma, con su clave y los modelos de estos ajustes; un negocio que quiera otro modelo, otro
+     *   proveedor o más esfuerzo conecta su propia clave y ese consumo lo paga él.
+     * - `platform`: solo la plataforma; los negocios no pueden conectar su clave.
+     * - `own`: la plataforma no paga IA: cada negocio usa la IA con su propia clave.
+     * `enabled` sigue siendo el interruptor de todo: apagado, no hay IA ni con la clave del negocio.
+     */
+    'billing' => env('IGR_AI_BILLING', 'mixed'),
+
+    /*
+     * Proveedores para la clave propia de un negocio (`Keys\AiProviders`). Anthropic va con el SDK oficial; OpenAI,
+     * Google Gemini y OpenRouter, por su API compatible con Chat Completions. Las URL no se cambian desde el panel.
+     */
+    'providers' => [
+        'openai' => ['base_url' => env('IGR_AI_OPENAI_BASE_URL', 'https://api.openai.com/v1')],
+        'gemini' => ['base_url' => env('IGR_AI_GEMINI_BASE_URL', 'https://generativelanguage.googleapis.com/v1beta/openai')],
+        'openrouter' => ['base_url' => env('IGR_AI_OPENROUTER_BASE_URL', 'https://openrouter.ai/api/v1')],
+    ],
+
+    /*
      * Modelos que se pueden elegir en Plataforma → Ajustes → IA (familia Claude 5). Cada uno con los esfuerzos que
      * admite (`output_config.effort`), el que usa si no se dice (`default_effort`) y si tiene el respaldo del lado del
      * servidor cuando se niega por política (`fallbacks`: Claude Haiku 5.5 no lo tiene). Todos deben estar en `pricing`.

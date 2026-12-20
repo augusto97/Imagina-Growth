@@ -51,13 +51,13 @@ final class UnderstandInboundMedia implements ShouldQueue, WorkspaceAware
      */
     public static function forAttachment(Message $message, MessageAttachment $attachment): void
     {
-        $wanted = MediaUnderstanding::wants($attachment->kind, $attachment->mime);
+        $wanted = MediaUnderstanding::wants($attachment->kind, $attachment->mime, $message->workspace_id);
         foreach ([MediaUnderstanding::TRANSCRIPT, MediaUnderstanding::VISION] as $key) {
             if ((MediaUnderstanding::state($message, $key)['status'] ?? null) !== 'pending') {
                 continue;
             }
             if ($key !== $wanted) {
-                MediaUnderstanding::fail($message, $key, MediaUnderstanding::visionEnabled() || $key === MediaUnderstanding::TRANSCRIPT ? 'unsupported' : 'off');
+                MediaUnderstanding::fail($message, $key, MediaUnderstanding::visionEnabled($message->workspace_id) || $key === MediaUnderstanding::TRANSCRIPT ? 'unsupported' : 'off');
 
                 continue;
             }

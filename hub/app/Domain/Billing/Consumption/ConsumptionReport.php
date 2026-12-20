@@ -6,6 +6,7 @@ namespace App\Domain\Billing\Consumption;
 
 use App\Domain\Campaigns\Support\WaRateCard;
 use App\Domain\Intelligence\Ai\Contracts\AiGateway;
+use App\Domain\Intelligence\Ai\Support\AiAccess;
 use App\Domain\Intelligence\Ai\Support\AiMeter;
 use App\Domain\Messaging\Calls\Queries\CallStats;
 use App\Domain\Messaging\Calls\Support\CallingAccount;
@@ -96,12 +97,14 @@ final class ConsumptionReport
         $ai = $this->ai($workspace, $start, $end, $currency, $viewerId, $everyone);
         $budget = $this->meter->budget($workspace->id);
         $ai['budget_usd'] = round($budget, 2);
-        $ai['pct'] = $budget > 0 ? (int) floor($ai['spent_usd'] * 100 / $budget) : null;
-        $ai['configured'] = (bool) config('igr-ai.enabled') && (string) config('igr-ai.api_key') !== '';
+        // 0.70.0: lo de la clave del negocio no cuenta para el tope del plan (lo paga el negocio en su proveedor).
+        $platformSpent = max(0.0, $ai['spent_usd'] - $ai['own_usd']);
+        $ai['pct'] = $budget > 0 ? (int) floor($platformSpent * 100 / $budget) : null;
+        $ai['configured'] = AiAccess::platformPays();
         $ai['available'] = app(AiGateway::class)->available($workspace->id);
         $ai['projected_usd'] = $projects ? round($ai['spent_usd'] / $elapsed * $days, 2) : null;
         $ai['projected_local'] = $projects && $ai['spent_local'] !== null ? round($ai['spent_local'] / $elapsed * $days, 2) : null;
-        $ai['budget_day'] = $projects ? self::budgetDay($ai['spent_usd'], $budget, $elapsed, $days) : null;
+        $ai['budget_day'] = $projects ? self::budgetDay($platformSpent, $budget, $elapsed, $days) : null;
 
         $messaging = $this->messaging($workspace, $start, $end, $currency, ! $current);
         foreach ($messaging['channels'] as &$channel) {
@@ -133,19 +136,23 @@ final class ConsumptionReport
     }
 
     /**
-     * @return array{spent_usd: float, spent_local: float|null, requests: int, tokens_in: int, tokens_out: int, cache_read: int, cache_write: int, features: list<array<string, mixed>>, models: list<array<string, mixed>>, by_day: list<array{date: string, cost_usd: float}>, you: array<string, mixed>|null, others: array<string, mixed>|null, automatic: array<string, mixed>, people: list<array<string, mixed>>|null}
+     * @return array{spent_usd: float, own_usd: float, spent_local: float|null, requests: int, tokens_in: int, tokens_out: int, cache_read: int, cache_write: int, features: list<array<string, mixed>>, models: list<array<string, mixed>>, by_day: list<array{date: string, cost_usd: float}>, you: array<string, mixed>|null, others: array<string, mixed>|null, automatic: array<string, mixed>, people: list<array<string, mixed>>|null}
      */
     private function ai(Workspace $workspace, CarbonImmutable $start, CarbonImmutable $end, string $currency, ?string $viewerId, bool $everyone): array
     {
         $rows = DB::table('ai_usage')->where('workspace_id', $workspace->id)
             ->where('date', '>=', $start->toDateString())->where('date', '<', $end->toDateString())
-            ->get(['date', 'feature', 'model', 'requests', 'tokens_in', 'tokens_out', 'cache_read', 'cache_write', 'cost_usd']);
+            ->get(['date', 'feature', 'model', 'source', 'requests', 'tokens_in', 'tokens_out', 'cache_read', 'cache_write', 'cost_usd']);
         $total = self::zero();
         $features = $models = $byDay = [];
         $local = 0.0;
+        $own = 0.0;
         foreach ($rows as $r) {
             $part = self::part($r);
             $total = self::add($total, $part);
+            if (($r->source ?? 'platform') === 'own') {
+                $own += $part['cost_usd'];
+            }
             $features[(string) $r->feature] = self::add($features[(string) $r->feature] ?? self::zero(), $part);
             $models[(string) $r->model] = self::add($models[(string) $r->model] ?? self::zero(), $part);
             $day = substr((string) $r->date, 0, 10);
@@ -200,6 +207,8 @@ final class ConsumptionReport
 
         return [
             'spent_usd' => round($total['cost_usd'], 4),
+            // 0.70.0: la parte con la clave del negocio (la paga en su proveedor; no cuenta para el tope del plan).
+            'own_usd' => round($own, 4),
             'spent_local' => $local === null ? null : round($local, 2),
             'requests' => $total['requests'],
             'tokens_in' => $total['tokens_in'],

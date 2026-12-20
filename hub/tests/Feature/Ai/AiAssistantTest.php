@@ -258,7 +258,7 @@ it('un error nuestro no deja el panel en «Server Error»: responde que se puede
     // Una falla que no es de la IA (en producción: un archivo que no venía en el paquete de la versión).
     app()->instance(AiGateway::class, new class implements AiGateway
     {
-        public function available(string $workspaceId): bool
+        public function available(string $workspaceId, ?string $feature = null): bool
         {
             return true;
         }

@@ -13,6 +13,7 @@ use App\Domain\Intelligence\Ai\Features\AskData\AskYourData;
 use App\Domain\Intelligence\Ai\Features\AskData\MetricQueryTool;
 use App\Domain\Intelligence\Ai\Features\AskData\SegmentFromQuery;
 use App\Domain\Intelligence\Ai\Features\Models\AskDataQuery;
+use App\Domain\Intelligence\Ai\Support\AiAvailability;
 use App\Domain\Intelligence\Ai\Support\AiFailureMessage;
 use App\Domain\Intelligence\Ai\Support\NumberValidator;
 use App\Domain\Workspaces\Models\User;
@@ -72,14 +73,20 @@ final class AiAssistant
             $record = new AskDataQuery(['workspace_id' => $workspace->id, 'user_id' => $user->id, 'question' => $question, 'context' => ['kind' => $kind]]);
 
             if (! $available) {
-                $configured = (bool) config('igr-ai.enabled') && (string) config('igr-ai.api_key') !== '';
-
-                return $this->save($record, 'failed', $configured
-                    ? __('Este mes ya se usó todo el cupo de IA de tu plan. Vuelve el mes que viene o mejora tu plan; mientras tanto, mira estas cifras en Resultados.')
-                    : ((bool) ($user->getAttributes()['is_platform_admin'] ?? false)
+                // 0.70.0: el motivo de `AiAvailability` (la plataforma no incluye IA, falta elegir el modelo, el plan, el cupo).
+                $reason = app(AiAvailability::class)->reason($workspace->id) ?? 'disabled';
+                $admin = (bool) ($user->getAttributes()['is_platform_admin'] ?? false);
+                $message = match ($reason) {
+                    'budget' => __('Este mes ya se usó todo el cupo de IA de tu plan. Vuelve el mes que viene o mejora tu plan; mientras tanto, mira estas cifras en Resultados.'),
+                    'plan' => __('Tu plan no incluye IA. Mejóralo en Facturación para usarla.'),
+                    'own_key' => __('La plataforma no incluye IA: conecta tu propia clave de IA en Ajustes → IA (o pídeselo a quien administra el negocio).'),
+                    'own_models' => __('Falta elegir qué modelo de tu clave usa la IA: hazlo en Ajustes → IA.'),
+                    default => $admin
                         ? __('La IA está apagada. Enciéndela en Plataforma → Ajustes → IA: pega la clave de Anthropic y guarda.')
-                        : __('La IA todavía no está encendida en la plataforma. Pídele a quien la administra que la active.')),
-                    $tool, null, ['fallback_reason' => $configured ? 'budget' : 'disabled'], [], []);
+                        : __('La IA todavía no está encendida en la plataforma. Pídele a quien la administra que la active.'),
+                };
+
+                return $this->save($record, 'failed', (string) $message, $tool, null, ['fallback_reason' => $reason], [], []);
             }
 
             $plan = AssistantPlan::steps($state);
@@ -140,7 +147,7 @@ final class AiAssistant
                 // Lo que contestó Anthropic, en palabras: el administrador de la plataforma ve también el detalle técnico (0.5.1).
                 $text = self::unavailableMessage($e->reason);
                 if ($e->reason === 'provider') {
-                    $failure = AiFailureMessage::for($e->reason, $e->errorCode, $e->detail, 'assistant', (bool) ($user->getAttributes()['is_platform_admin'] ?? false));
+                    $failure = AiFailureMessage::for($e->reason, $e->errorCode, $e->detail, 'assistant', (bool) ($user->getAttributes()['is_platform_admin'] ?? false), $workspace->id);
                     $text = $failure['message'].($failure['detail'] !== null ? "\n\n".__('Detalle técnico: :detail', ['detail' => $failure['detail']]) : '');
                 }
 

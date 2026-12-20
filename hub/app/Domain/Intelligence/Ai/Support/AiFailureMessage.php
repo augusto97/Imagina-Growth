@@ -4,11 +4,16 @@ declare(strict_types=1);
 
 namespace App\Domain\Intelligence\Ai\Support;
 
+use App\Domain\Intelligence\Ai\Keys\Support\AiKeyMessages;
+
 /**
  * Por qué la IA no respondió, dicho a quien lo ve (lote 0.5.1): el chat de prueba del agente y «Pregúntale a la IA».
  * El administrador de la plataforma ve lo que contestó Anthropic y cómo arreglarlo (la clave, el saldo, el modelo) con
  * el detalle técnico; el equipo de un cliente ve que es de la plataforma y no de su configuración, sin detalles de la
  * cuenta de Anthropic.
+ *
+ * Con la clave propia del negocio (0.70.0) la cuenta es suya: ve lo que contestó su proveedor, con el detalle (sin la
+ * clave), y se arregla en Ajustes → IA (`fix = own_ai`).
  */
 final class AiFailureMessage
 {
@@ -19,10 +24,14 @@ final class AiFailureMessage
     private const FIX_IN_SETTINGS = ['disabled', 'auth', 'billing', 'permission', 'model'];
 
     /**
-     * @return array{reason: string, code: string|null, message: string, detail: string|null, fix: 'platform_ai'|'plan'|null}
+     * @return array{reason: string, code: string|null, message: string, detail: string|null, fix: 'platform_ai'|'plan'|'own_ai'|null}
      */
-    public static function for(string $reason, ?string $code, ?string $detail, string $feature, bool $platformAdmin): array
+    public static function for(string $reason, ?string $code, ?string $detail, string $feature, bool $platformAdmin, ?string $workspaceId = null): array
     {
+        $own = $workspaceId !== null ? self::own($reason, $code, $detail, $feature, $workspaceId) : null;
+        if ($own !== null) {
+            return $own;
+        }
         $model = AiModels::resolve($feature)['model'];
         $message = match (true) {
             $reason === 'budget' => __('Este mes ya se usó todo el cupo de IA de tu plan. Vuelve el mes que viene o mejora tu plan.'),
@@ -44,6 +53,37 @@ final class AiFailureMessage
         return [
             'reason' => $reason, 'code' => $code, 'message' => is_string($message) ? $message : '',
             'detail' => $platformAdmin ? $detail : null, 'fix' => $fix,
+        ];
+    }
+
+    /**
+     * Lo que se le dice al negocio cuando la función va (o debería ir) por su propia clave.
+     *
+     * @return array{reason: string, code: string|null, message: string, detail: string|null, fix: 'own_ai'}|null
+     */
+    private static function own(string $reason, ?string $code, ?string $detail, string $feature, string $workspaceId): ?array
+    {
+        $router = app(AiRouter::class);
+        if ($reason === 'disabled') {
+            $missing = AiAccess::enabled() ? $router->missing($workspaceId, $feature) : 'disabled';
+            $message = match ($missing) {
+                'own_key' => __('La plataforma no incluye IA: conecta tu propia clave de IA en Ajustes → IA.'),
+                'own_models' => __('Falta elegir qué modelo de tu clave usa la IA: hazlo en Ajustes → IA.'),
+                default => null,
+            };
+
+            return is_string($message)
+                ? ['reason' => $missing, 'code' => null, 'message' => $message, 'detail' => null, 'fix' => 'own_ai']
+                : null;
+        }
+        $route = $router->route($workspaceId, $feature);
+        if ($route === null || ! $route->own || $reason !== 'provider' || $code === null || $code === 'other') {
+            return null;
+        }
+
+        return [
+            'reason' => $reason, 'code' => $code, 'message' => AiKeyMessages::for($route->provider, $code, $route->model),
+            'detail' => $detail !== null ? AiProviderError::scrub($detail) : null, 'fix' => 'own_ai',
         ];
     }
 }

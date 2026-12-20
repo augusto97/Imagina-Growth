@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Platform\Settings;
 
 use App\Domain\Billing\Models\Plan;
+use App\Domain\Intelligence\Ai\Support\AiAccess;
 use App\Domain\Intelligence\Ai\Support\AiModels;
 use App\Domain\Platform\Legal\Support\LegalPages;
 use App\Support\Net\SafeUrl;
@@ -140,6 +141,8 @@ final class PlatformSettingsRegistry
             // ── IA (Anthropic) ──
             new SettingDefinition('ai.enabled', 'bool', ['igr-ai.enabled'], 'IGR_AI_ENABLED'),
             new SettingDefinition('ai.api_key', 'secret', ['igr-ai.api_key'], 'IGR_ANTHROPIC_API_KEY', ['max:255']),
+            // Quién paga la IA de los negocios (0.70.0, AiAccess): la plataforma, la plataforma o su clave, o su clave.
+            new SettingDefinition('ai.billing', 'enum', ['igr-ai.billing'], 'IGR_AI_BILLING', options: AiAccess::BILLING),
             new SettingDefinition('ai.monthly_budget_usd', 'number', ['igr-ai.monthly_budget_usd'], 'IGR_AI_MONTHLY_BUDGET_USD', min: 0, max: 100000),
             // Búsqueda por significado de la biblioteca del agente (0.7.0): vectores del servicio de ML de este servidor.
             new SettingDefinition('ai.semantic_search', 'bool', ['igr-ai.knowledge.semantic'], 'IGR_AI_SEMANTIC_SEARCH'),

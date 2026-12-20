@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Intelligence\Ai\Features\Http\AiController;
+use App\Domain\Intelligence\Ai\Keys\Http\AiSettingsController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -9,6 +10,12 @@ use Illuminate\Support\Facades\Route;
  */
 
 Route::get('ai/usage', [AiController::class, 'usage']);
+// Ajustes → IA (0.70.0): lo que incluye la plataforma, la clave propia por proveedor y qué modelo usa cada cosa.
+Route::get('ai/settings', [AiSettingsController::class, 'show']);
+Route::post('ai/keys', [AiSettingsController::class, 'connect'])->middleware('throttle:10,1');
+Route::post('ai/keys/{provider}/check', [AiSettingsController::class, 'check'])->whereIn('provider', ['anthropic', 'openai', 'gemini', 'openrouter'])->middleware('throttle:10,1');
+Route::delete('ai/keys/{provider}', [AiSettingsController::class, 'disconnect'])->whereIn('provider', ['anthropic', 'openai', 'gemini', 'openrouter']);
+Route::put('ai/models', [AiSettingsController::class, 'models']);
 Route::get('ai/reports', [AiController::class, 'reports']);
 Route::post('ai/reports/generate', [AiController::class, 'generate']);
 Route::get('ai/reports/{report}', [AiController::class, 'report'])->where('report', 'air_[0-9A-Z]{26}');

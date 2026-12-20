@@ -7,6 +7,9 @@ namespace App\Domain\Inbox\Understanding;
 use App\Domain\Inbox\Media\InboxMedia;
 use App\Domain\Inbox\Models\MessageAttachment;
 use App\Domain\Inbox\Realtime\InboxUpdated;
+use App\Domain\Inbox\Understanding\Vision\MediaVision;
+use App\Domain\Intelligence\Ai\Support\AiAccess;
+use App\Domain\Intelligence\Ai\Support\AiRouter;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
 use Illuminate\Support\Facades\Cache;
@@ -48,19 +51,30 @@ final class MediaUnderstanding
         return in_array($provider, ['local', 'api'], true) ? $provider : 'off';
     }
 
-    public static function visionEnabled(): bool
+    /**
+     * Si la IA mira fotos y PDF: con la IA de la plataforma o, desde la 0.70.0, con la clave del negocio si su función
+     * `media_vision` va con ella (`workspaceId`; sin él, solo cuenta la de la plataforma).
+     */
+    public static function visionEnabled(?string $workspaceId = null): bool
     {
-        return (bool) config('igr-ai.media.vision', true) && (bool) config('igr-ai.enabled') && (string) config('igr-ai.api_key') !== '';
+        if (! (bool) config('igr-ai.media.vision', true)) {
+            return false;
+        }
+        if (AiAccess::platformPays()) {
+            return true;
+        }
+
+        return $workspaceId !== null && (app(AiRouter::class)->route($workspaceId, MediaVision::FEATURE)?->own ?? false);
     }
 
     /** ¿Qué se entiende de este adjunto con los ajustes de ahora? */
-    public static function wants(string $kind, ?string $mime): ?string
+    public static function wants(string $kind, ?string $mime, ?string $workspaceId = null): ?string
     {
         $mime = InboxMedia::bare($mime);
         if ($kind === 'audio' && self::transcriptionProvider() !== 'off') {
             return self::TRANSCRIPT;
         }
-        if (! self::visionEnabled()) {
+        if (! self::visionEnabled($workspaceId)) {
             return null;
         }
         // Un sticker no dice nada que sirva para atender; una imagen sin tipo conocido se intenta (el tipo real sale al bajarla).
@@ -77,7 +91,7 @@ final class MediaUnderstanding
      */
     public static function expect(Message $message, MessageAttachment $attachment): ?string
     {
-        $key = self::wants($attachment->kind, $attachment->mime);
+        $key = self::wants($attachment->kind, $attachment->mime, $message->workspace_id);
         $payload = (array) $message->payload;
         if ($key === null || is_array($payload[$key] ?? null)) {
             return null;

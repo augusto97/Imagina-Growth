@@ -28,7 +28,7 @@ final class RetryMediaUnderstanding
             throw new InvalidArgumentException(__('Solo se entiende lo que mandó el cliente.'));
         }
         $stored = $attachment->getAttribute('disk_path') !== null;
-        $key = MediaUnderstanding::wants($attachment->kind, $attachment->mime);
+        $key = MediaUnderstanding::wants($attachment->kind, $attachment->mime, $message->workspace_id);
         if ($key === null) {
             if ($stored) {
                 throw new InvalidArgumentException($attachment->kind === 'audio'

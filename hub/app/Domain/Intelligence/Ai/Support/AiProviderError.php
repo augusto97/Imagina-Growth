@@ -126,6 +126,9 @@ final class AiProviderError
             $text = str_replace($key, '***', $text);
         }
         $text = (string) preg_replace('/sk-ant-[A-Za-z0-9_\-]+/', 'sk-ant-***', $text);
+        // Las claves de los negocios (0.70.0): OpenAI y OpenRouter (sk-…) y Google (AIza…).
+        $text = (string) preg_replace('/\bsk-(?!ant-\*)[A-Za-z0-9_\-]{12,}/', 'sk-***', $text);
+        $text = (string) preg_replace('/\bAIza[0-9A-Za-z_\-]{20,}/', 'AIza***', $text);
         $text = (string) preg_replace('/[^\s@]+@[^\s@]+\.[a-z]{2,}/i', '[correo]', $text);
         $text = (string) preg_replace('/\+?\d[\d\s\-]{8,}\d/', '[número]', $text);
 

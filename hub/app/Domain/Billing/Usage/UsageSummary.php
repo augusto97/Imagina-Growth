@@ -53,7 +53,7 @@ final class UsageSummary
         $counters = DB::table('usage_counters')->whereIn('workspace_id', $ids)->whereIn('period', array_values(array_unique($periods)))->get()
             ->filter(fn (object $r) => ($periods[(string) $r->workspace_id] ?? null) === (string) $r->period)->keyBy('workspace_id');
         $ai = [];
-        foreach (DB::table('ai_usage')->whereIn('workspace_id', $ids)->where('date', '>=', $first)->where('date', '<', $last)
+        foreach (DB::table('ai_usage')->whereIn('workspace_id', $ids)->where('source', 'platform')->where('date', '>=', $first)->where('date', '<', $last)
             ->groupBy('workspace_id', 'date')->selectRaw('workspace_id, date, SUM(cost_usd) AS cost')->get() as $r) {
             [$from, $to] = $ranges[(string) $r->workspace_id];
             $day = substr((string) $r->date, 0, 10);
@@ -83,7 +83,7 @@ final class UsageSummary
         [$from, $to] = UsageCalculator::bounds($workspace, $period);
         $tz = $workspace->timezone ?: 'America/Bogota';
 
-        return (float) DB::table('ai_usage')->where('workspace_id', $workspace->id)
+        return (float) DB::table('ai_usage')->where('workspace_id', $workspace->id)->where('source', 'platform')
             ->where('date', '>=', $from->setTimezone($tz)->toDateString())->where('date', '<', $to->setTimezone($tz)->toDateString())
             ->sum('cost_usd');
     }

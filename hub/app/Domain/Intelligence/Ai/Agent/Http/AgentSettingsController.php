@@ -342,7 +342,7 @@ final class AgentSettingsController
         $admin = (bool) ($request->user()?->getAttributes()['is_platform_admin'] ?? false);
         // Por qué no respondió, en palabras (lote 0.5.1): el administrador de la plataforma ve lo que contestó Anthropic.
         $error = $turn->status === 'failed' && is_string($validation['error'] ?? null)
-            ? AiFailureMessage::for($validation['error'], self::stringOrNull($validation['error_code'] ?? null), self::stringOrNull($validation['error_detail'] ?? null), 'sales_agent', $admin)
+            ? AiFailureMessage::for($validation['error'], self::stringOrNull($validation['error_code'] ?? null), self::stringOrNull($validation['error_detail'] ?? null), 'sales_agent', $admin, $ws->id)
             : null;
         if (! $admin) {
             unset($validation['error_detail']);

@@ -29,7 +29,7 @@ final class DescribeInboundMedia
 
     public function handle(Message $message, MessageAttachment $attachment): void
     {
-        if (! MediaUnderstanding::visionEnabled()) {
+        if (! MediaUnderstanding::visionEnabled($message->workspace_id)) {
             throw new MediaNotUnderstood('off');
         }
         $path = $attachment->getAttribute('disk_path');

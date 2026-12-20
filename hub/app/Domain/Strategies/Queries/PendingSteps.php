@@ -59,7 +59,7 @@ final class PendingSteps
         'no_channel' => 'canales',
         'template_rejected' => 'canales/plantillas-whatsapp',
         'site_down' => 'sitios',
-        'ai_unavailable' => 'inteligencia',
+        'ai_unavailable' => 'ia',
         'destination_error' => 'medicion',
         'plugin_outdated' => 'sitios',
     ];

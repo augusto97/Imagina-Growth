@@ -21,8 +21,11 @@ use App\Domain\Intelligence\Ai\Exceptions\AiUnavailable;
  */
 interface AiGateway
 {
-    /** Si hay con qué llamar al modelo para ese espacio de trabajo (clave, interruptor y presupuesto). */
-    public function available(string $workspaceId): bool;
+    /**
+     * Si hay con qué llamar al modelo para ese espacio de trabajo (clave de la plataforma o del negocio, interruptor y
+     * presupuesto). `feature`: para una función concreta (cada una puede ir con otra clave, 0.70.0); null, la del agente.
+     */
+    public function available(string $workspaceId, ?string $feature = null): bool;
 
     /**
      * Una llamada. Con `outputSchema` la respuesta es JSON validado por el API

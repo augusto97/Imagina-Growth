@@ -35,16 +35,20 @@ final class AiMeter
             + $oneHour * $rate1h) / 1_000_000, 6);
     }
 
-    public function record(string $workspaceId, string $feature, string $model, AiUsage $usage): void
+    /**
+     * `own` (0.70.0): la llamada fue con la clave del negocio (`ai_usage.source = own`): queda en su consumo, pero no
+     * cuenta para el tope del plan, que es lo que paga la plataforma.
+     */
+    public function record(string $workspaceId, string $feature, string $model, AiUsage $usage, bool $own = false): void
     {
         // El cupo cambió: si esta petición de lectura ya preguntó si la IA estaba disponible, se vuelve a leer.
         RequestMemo::current()->forget(AiAvailability::MEMO_BUCKET, $workspaceId);
         $date = now()->toDateString();
         DB::table('ai_usage')->upsert([[
             'workspace_id' => $workspaceId, 'date' => $date, 'feature' => mb_substr($feature, 0, 32), 'model' => mb_substr($model, 0, 48),
-            'requests' => $usage->requests, 'tokens_in' => $usage->inputTokens, 'tokens_out' => $usage->outputTokens,
+            'source' => $own ? 'own' : 'platform', 'requests' => $usage->requests, 'tokens_in' => $usage->inputTokens, 'tokens_out' => $usage->outputTokens,
             'cache_read' => $usage->cacheReadTokens, 'cache_write' => $usage->cacheWriteTokens, 'cost_usd' => $usage->costUsd,
-        ]], ['workspace_id', 'date', 'feature', 'model'], [
+        ]], ['workspace_id', 'date', 'feature', 'model', 'source'], [
             'requests' => DB::raw('requests + VALUES(requests)'),
             'tokens_in' => DB::raw('tokens_in + VALUES(tokens_in)'),
             'tokens_out' => DB::raw('tokens_out + VALUES(tokens_out)'),
@@ -70,11 +74,19 @@ final class AiMeter
         UsageActivity::touch($workspaceId);
     }
 
-    /** Gasto del mes en curso (USD). */
+    /** Gasto del mes en curso con la clave de la plataforma (USD); lo de la clave del negocio no cuenta para el tope. */
     public function spentThisMonth(string $workspaceId): float
     {
-        return (float) DB::table('ai_usage')->where('workspace_id', $workspaceId)
+        return (float) DB::table('ai_usage')->where('workspace_id', $workspaceId)->where('source', 'platform')
             ->where('date', '>=', now()->startOfMonth()->toDateString())->sum('cost_usd');
+    }
+
+    /** Si el plan incluye el módulo de IA (también para usarla con la clave del negocio, 0.70.0). */
+    public function planAllows(string $workspaceId): bool
+    {
+        $workspace = Workspace::query()->find($workspaceId);
+
+        return $workspace === null || app(Entitlements::class)->allows($workspace, 'ai');
     }
 
     public function withinBudget(string $workspaceId): bool

@@ -16,13 +16,16 @@ use Anthropic\Messages\ToolUseBlock;
 use App\Domain\Intelligence\Ai\Contracts\AiGateway;
 use App\Domain\Intelligence\Ai\Data\AiRequest;
 use App\Domain\Intelligence\Ai\Data\AiResult;
+use App\Domain\Intelligence\Ai\Data\AiRoute;
 use App\Domain\Intelligence\Ai\Data\AiTool;
 use App\Domain\Intelligence\Ai\Data\AiUsage;
 use App\Domain\Intelligence\Ai\Exceptions\AiUnavailable;
+use App\Domain\Intelligence\Ai\Keys\Support\AiKeyStatus;
 use App\Domain\Intelligence\Ai\Support\AiHealth;
 use App\Domain\Intelligence\Ai\Support\AiMeter;
 use App\Domain\Intelligence\Ai\Support\AiModels;
 use App\Domain\Intelligence\Ai\Support\AiProviderError;
+use App\Domain\Intelligence\Ai\Support\AiRouter;
 use Illuminate\Support\Facades\Log;
 use Psr\Http\Client\ClientInterface;
 use Throwable;
@@ -30,29 +33,44 @@ use Throwable;
 /**
  * `AiGateway` con el SDK oficial de Anthropic para PHP (anthropic-ai/sdk).
  *
+ * - Con qué se atiende cada función sale de `AiRouter` (0.70.0): la clave y los modelos de la plataforma, o la clave del
+ *   negocio con el modelo y el esfuerzo que eligió. Si la ruta es de OpenAI, Google Gemini u OpenRouter, la llamada la
+ *   hace `ChatCompletionsGateway` con el mismo contrato.
  * - El `system` va como bloque con `cacheControl` (caché de prompts): las
  *   herramientas y las instrucciones son estables por función; lo variable va en
  *   los mensajes.
- * - Modelo y esfuerzo por función con `AiModels::resolve` (lo de la función en el
- *   panel, si no el de su grupo, si no `igr-ai.features`). Los modelos actuales
- *   piensan de forma adaptativa; el esfuerzo controla cuánto.
+ * - Modelo y esfuerzo de la plataforma por función con `AiModels::resolve` (lo de la
+ *   función en el panel, si no el de su grupo, si no `igr-ai.features`). Los modelos
+ *   actuales piensan de forma adaptativa; el esfuerzo controla cuánto.
  * - Con `igr-ai.server_fallbacks`, la llamada usa el respaldo del lado del servidor
  *   (`fallbacks: "default"`) si el modelo se niega por política, salvo en los modelos
  *   que no lo tienen (Claude Haiku 5.5, `igr-ai.catalog`).
  * - Salidas estructuradas con `outputConfig.format` (JSON Schema) y herramientas
  *   con `strict`.
+ * - Lo que paga la plataforma respeta el tope del plan; lo de la clave del negocio no (va a `ai_usage` con
+ *   `source = own`), pero sí pide el módulo de IA en el plan.
  */
 final class AnthropicAiGateway implements AiGateway
 {
     private const FALLBACK_BETA = 'server-side-fallback-2026-07-01';
 
-    private ?Client $client = null;
+    /** @var array<string, Client> un cliente por clave (su huella): la de la plataforma y las de los negocios */
+    private array $clients = [];
 
-    public function __construct(private readonly AiMeter $meter) {}
+    public function __construct(
+        private readonly AiMeter $meter,
+        private readonly AiRouter $router,
+        private readonly ChatCompletionsGateway $chat,
+    ) {}
 
-    public function available(string $workspaceId): bool
+    public function available(string $workspaceId, ?string $feature = null): bool
     {
-        return (bool) config('igr-ai.enabled') && (string) config('igr-ai.api_key') !== '' && $this->meter->withinBudget($workspaceId);
+        $route = $this->router->route($workspaceId, $feature ?? AiRouter::PRIMARY);
+        if ($route === null) {
+            return false;
+        }
+
+        return $route->own ? $this->meter->planAllows($workspaceId) : $this->meter->withinBudget($workspaceId);
     }
 
     public function generate(AiRequest $request): AiResult
@@ -62,8 +80,14 @@ final class AnthropicAiGateway implements AiGateway
 
     public function withTools(AiRequest $request, array $tools, int $maxSteps = 6): AiResult
     {
-        $feature = AiModels::resolve($request->feature);
-        $model = $feature['model'];
+        $route = $this->router->route($request->workspaceId, $request->feature);
+        if ($route === null) {
+            throw new AiUnavailable('disabled', 'La IA no está configurada.');
+        }
+        if (! $route->anthropic()) {
+            return $this->chat->run($request, $tools, $maxSteps, $route, fn () => $this->guard($request->workspaceId, $route));
+        }
+        $model = $route->model;
         $byName = [];
         foreach ($tools as $tool) {
             $byName[$tool->name] = $tool;
@@ -76,8 +100,8 @@ final class AnthropicAiGateway implements AiGateway
         // antes de llamar una herramienta y terminó después sin más), no se pierde.
         $earlierText = '';
         for ($step = 0; $step < max(1, $maxSteps); $step++) {
-            $this->guard($request->workspaceId);
-            $response = $this->call($request, $model, $feature, $messages, $tools);
+            $this->guard($request->workspaceId, $route);
+            $response = $this->call($request, $route, $messages, $tools);
             $u = $response->usage;
             // Lo escrito con TTL de una hora se cobra distinto (0.6.0): la API lo separa en `cache_creation`.
             $write1h = (int) ($u->cacheCreation->ephemeral1hInputTokens ?? 0);
@@ -85,7 +109,7 @@ final class AnthropicAiGateway implements AiGateway
                 (int) ($u->cacheCreationInputTokens ?? 0), AiMeter::cost($model, (int) $u->inputTokens, (int) $u->outputTokens,
                     (int) ($u->cacheReadInputTokens ?? 0), (int) ($u->cacheCreationInputTokens ?? 0), $write1h), 1);
             $usage = $usage->plus($callUsage);
-            $this->meter->record($request->workspaceId, $request->feature, $model, $callUsage);
+            $this->meter->record($request->workspaceId, $request->feature, $model, $callUsage, $route->own);
             if ($response->stopReason !== 'tool_use' || $byName === []) {
                 break;
             }
@@ -147,22 +171,22 @@ final class AnthropicAiGateway implements AiGateway
     }
 
     /**
-     * @param  array<string, mixed>  $feature  lo de `AiModels::resolve`
      * @param  list<array<string, mixed>>  $messages
      * @param  list<AiTool>  $tools
      */
-    private function call(AiRequest $request, string $model, array $feature, array $messages, array $tools): BetaMessage|Message
+    private function call(AiRequest $request, AiRoute $route, array $messages, array $tools): BetaMessage|Message
     {
-        $effort = $request->effort !== null && AiModels::supportsEffort($model, $request->effort) ? $request->effort : ($feature['effort'] ?? null);
+        $model = $route->model;
+        $effort = $request->effort !== null && AiModels::supportsEffort($model, $request->effort) ? $request->effort : $route->effort;
         $outputConfig = array_filter([
             'effort' => $effort,
             'format' => $request->outputSchema !== null ? ['type' => 'json_schema', 'schema' => $request->outputSchema] : null,
         ]);
         // Lo fijo (herramientas + system) con su punto de caché; con `cache_ttl` 1h dura una hora (0.6.0).
-        $systemCache = ($feature['cache_ttl'] ?? null) === '1h' ? ['type' => 'ephemeral', 'ttl' => '1h'] : ['type' => 'ephemeral'];
+        $systemCache = $route->cacheTtl === '1h' ? ['type' => 'ephemeral', 'ttl' => '1h'] : ['type' => 'ephemeral'];
         $params = [
             'model' => $model,
-            'maxTokens' => $request->maxTokens ?? (int) ($feature['max_tokens'] ?? 4000),
+            'maxTokens' => $request->maxTokens ?? $route->maxTokens,
             'system' => [['type' => 'text', 'text' => $request->system, 'cacheControl' => $systemCache]],
             'messages' => $messages,
         ];
@@ -171,9 +195,10 @@ final class AnthropicAiGateway implements AiGateway
         }
         $optional = $tools !== [] || AiModels::serverFallbacks($model);
         // Anthropic ya rechazó lo opcional con esta clave y este modelo: se llama sin eso un rato (AiHealth).
-        $relaxed = $optional && AiHealth::relaxed($model);
+        $key = $route->own ? $route->key : null;
+        $relaxed = $optional && AiHealth::relaxed($model, $key);
         try {
-            $response = $this->send($params, $model, $tools, $relaxed);
+            $response = $this->send($route, $params, $model, $tools, $relaxed);
         } catch (APIException $e) {
             $code = AiProviderError::code($e);
             if ($optional && ! $relaxed && AiProviderError::relaxable($code)) {
@@ -181,9 +206,9 @@ final class AnthropicAiGateway implements AiGateway
                 // del servidor (la cuenta sin esa beta): se repite una vez sin eso. Los handlers revisan su entrada igual.
                 Log::warning('igr.ai.relaxed_retry', ['feature' => $request->feature, 'model' => $model, 'code' => $code, 'detail' => AiProviderError::detail($e)]);
                 try {
-                    $response = $this->send($params, $model, $tools, true);
-                    AiHealth::relax($model, $code, AiProviderError::detail($e));
-                    AiHealth::success();
+                    $response = $this->send($route, $params, $model, $tools, true);
+                    AiHealth::relax($model, $code, AiProviderError::detail($e), $key);
+                    $this->succeeded($request->workspaceId, $route);
 
                     return $response;
                 } catch (APIException $second) {
@@ -191,15 +216,31 @@ final class AnthropicAiGateway implements AiGateway
                 }
             }
             $detail = AiProviderError::detail($e);
-            Log::warning('igr.ai.provider_error', ['feature' => $request->feature, 'model' => $model, 'error' => class_basename($e), 'code' => $code, 'detail' => $detail]);
-            AiHealth::failure($request->feature, $model, $code, $detail);
+            if ($route->own) {
+                // La clave del negocio: la falla queda en su clave (Ajustes → IA), no en la salud de la plataforma.
+                $detail = AiProviderError::scrub(str_replace($route->key, '***', $detail));
+                Log::warning('igr.ai.own_provider_error', ['feature' => $request->feature, 'provider' => $route->provider, 'model' => $model, 'code' => $code, 'detail' => $detail]);
+                AiKeyStatus::failure($request->workspaceId, $route->provider, $code, $detail);
+            } else {
+                Log::warning('igr.ai.provider_error', ['feature' => $request->feature, 'model' => $model, 'error' => class_basename($e), 'code' => $code, 'detail' => $detail]);
+                AiHealth::failure($request->feature, $model, $code, $detail);
+            }
             $status = $e instanceof APIStatusException ? $e->status : null;
 
             throw new AiUnavailable('provider', AiProviderError::message($code, $model, $status), $e, $code, $detail);
         }
-        AiHealth::success();
+        $this->succeeded($request->workspaceId, $route);
 
         return $response;
+    }
+
+    private function succeeded(string $workspaceId, AiRoute $route): void
+    {
+        if ($route->own) {
+            AiKeyStatus::success($workspaceId, $route->provider);
+        } else {
+            AiHealth::success();
+        }
     }
 
     /**
@@ -210,7 +251,7 @@ final class AnthropicAiGateway implements AiGateway
      * @param  array{model: string, maxTokens: int, system: list<array<string, mixed>>, messages: list<array<string, mixed>>, outputConfig?: array<string, mixed>}  $params
      * @param  list<AiTool>  $tools
      */
-    private function send(array $params, string $model, array $tools, bool $relaxed): BetaMessage|Message
+    private function send(AiRoute $route, array $params, string $model, array $tools, bool $relaxed): BetaMessage|Message
     {
         $definitions = $tools !== [] ? array_map(fn (AiTool $t) => $t->definition(! $relaxed), $tools) : null;
         $outputConfig = $params['outputConfig'] ?? null;
@@ -219,7 +260,7 @@ final class AnthropicAiGateway implements AiGateway
         $tail = $definitions !== null && ! $relaxed ? ['type' => 'ephemeral'] : null;
         if (AiModels::serverFallbacks($model)) {
             // Los argumentos nulos no se mandan (el SDK los quita): «relajada», sin `fallbacks` ni la beta.
-            return $this->client()->beta->messages->create(
+            return $this->client($route->key)->beta->messages->create(
                 model: $params['model'],
                 maxTokens: $params['maxTokens'],
                 // @phpstan-ignore argument.type (bloques en forma de arreglo, como documenta el SDK)
@@ -235,7 +276,7 @@ final class AnthropicAiGateway implements AiGateway
             );
         }
 
-        return $this->client()->messages->create(
+        return $this->client($route->key)->messages->create(
             model: $params['model'],
             maxTokens: $params['maxTokens'],
             // @phpstan-ignore argument.type
@@ -249,19 +290,25 @@ final class AnthropicAiGateway implements AiGateway
         );
     }
 
-    private function guard(string $workspaceId): void
+    /** Antes de cada vuelta: la plataforma paga hasta el tope del plan; con la clave del negocio basta el módulo de IA. */
+    private function guard(string $workspaceId, AiRoute $route): void
     {
-        if (! (bool) config('igr-ai.enabled') || (string) config('igr-ai.api_key') === '') {
-            throw new AiUnavailable('disabled', 'La IA no está configurada.');
+        if ($route->own) {
+            if (! $this->meter->planAllows($workspaceId)) {
+                throw new AiUnavailable('budget', 'El plan no incluye IA.');
+            }
+
+            return;
         }
         if (! $this->meter->withinBudget($workspaceId)) {
             throw new AiUnavailable('budget', 'Se alcanzó el tope de gasto en IA de este mes.');
         }
     }
 
-    private function client(): Client
+    private function client(string $key): Client
     {
-        if ($this->client === null) {
+        $id = sha1($key);
+        if (! isset($this->clients[$id])) {
             $options = ['timeout' => (float) config('igr-ai.timeout', 60), 'maxRetries' => (int) config('igr-ai.max_retries', 2)];
             // Las pruebas inyectan un cliente HTTP (PSR-18) que responde como la API.
             if (app()->bound('igr.ai.transporter')) {
@@ -270,9 +317,9 @@ final class AnthropicAiGateway implements AiGateway
                     $options['transporter'] = $transporter;
                 }
             }
-            $this->client = new Client(apiKey: (string) config('igr-ai.api_key'), baseUrl: (string) config('igr-ai.base_url'), requestOptions: $options);
+            $this->clients[$id] = new Client(apiKey: $key, baseUrl: (string) config('igr-ai.base_url'), requestOptions: $options);
         }
 
-        return $this->client;
+        return $this->clients[$id];
     }
 }

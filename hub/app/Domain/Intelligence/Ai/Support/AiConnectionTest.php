@@ -23,13 +23,14 @@ final class AiConnectionTest
     /**
      * @return array{ok: bool, reason?: string, message: string, model: string, effort: string|null, latency_ms?: int, served_model?: string, reply?: string, cost_usd?: float, detail?: string}
      */
-    public function run(?string $model = null, ?string $effort = null): array
+    public function run(?string $model = null, ?string $effort = null, #[\SensitiveParameter] ?string $key = null): array
     {
         $main = AiModels::resolve('assistant');
         $model = is_string($model) && $model !== '' ? $model : $main['model'];
         $effort = is_string($effort) && $effort !== '' ? $effort : ($model === $main['model'] ? $main['effort'] : null);
         $base = ['model' => $model, 'effort' => $effort];
-        $key = (string) config('igr-ai.api_key');
+        // `key` (0.70.0): la clave de Anthropic de un negocio al conectarla; sin ella, la de la plataforma.
+        $key = $key ?? (string) config('igr-ai.api_key');
         if ($key === '') {
             return $base + ['ok' => false, 'reason' => 'no_key', 'message' => self::text(__('Falta la clave de Anthropic: pégala en «Clave de Anthropic» y guarda antes de probar.'))];
         }

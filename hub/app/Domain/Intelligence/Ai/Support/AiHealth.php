@@ -33,16 +33,19 @@ final class AiHealth
         Cache::put(self::SUCCESS, now()->toIso8601String(), now()->addDays(7));
     }
 
-    /** El gateway llamará a este modelo sin `strict` ni el respaldo del servidor durante un rato. */
-    public static function relax(string $model, string $code, string $detail): void
+    /**
+     * El gateway llamará a este modelo sin `strict` ni el respaldo del servidor durante un rato. `key`: la clave del
+     * negocio (0.70.0); null, la de la plataforma.
+     */
+    public static function relax(string $model, string $code, string $detail, ?string $key = null): void
     {
-        Cache::put(self::RELAXED.self::fingerprint($model), ['at' => now()->toIso8601String(), 'model' => $model, 'code' => $code, 'detail' => $detail],
+        Cache::put(self::RELAXED.self::fingerprint($model, $key), ['at' => now()->toIso8601String(), 'model' => $model, 'code' => $code, 'detail' => $detail],
             now()->addHours(self::RELAXED_HOURS));
     }
 
-    public static function relaxed(string $model): bool
+    public static function relaxed(string $model, ?string $key = null): bool
     {
-        return Cache::has(self::RELAXED.self::fingerprint($model));
+        return Cache::has(self::RELAXED.self::fingerprint($model, $key));
     }
 
     /**
@@ -76,8 +79,8 @@ final class AiHealth
     }
 
     /** Por clave y modelo: otra clave (otra cuenta de Anthropic) vuelve a probar con todo. */
-    private static function fingerprint(string $model): string
+    private static function fingerprint(string $model, ?string $key = null): string
     {
-        return sha1((string) config('igr-ai.api_key').'|'.$model);
+        return sha1(($key ?? (string) config('igr-ai.api_key')).'|'.$model);
     }
 }

@@ -96,7 +96,7 @@ final class FakeAiGateway implements AiGateway
         return count($this->script);
     }
 
-    public function available(string $workspaceId): bool
+    public function available(string $workspaceId, ?string $feature = null): bool
     {
         return $this->enabled;
     }

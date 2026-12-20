@@ -13,14 +13,16 @@ use App\Support\Cache\RequestMemo;
  *
  * - `disabled`: la IA de la plataforma está apagada o sin la clave (se arregla en Plataforma → Ajustes → IA; al cliente
  *   se le dice que lo pida al administrador de la plataforma, nunca «falta la clave de Anthropic»).
- * - `plan`: el plan no incluye IA (tope del mes en 0).
- * - `budget`: ya se usó el cupo de IA del mes.
+ * - `own_key` (0.70.0): la plataforma no incluye IA y el negocio no conectó su clave (se arregla en Ajustes → IA).
+ * - `own_models` (0.70.0): conectó una clave, pero falta elegir qué modelo usa esa función (Ajustes → IA).
+ * - `plan`: el plan no incluye IA (tope del mes en 0, o sin el módulo).
+ * - `budget`: ya se usó el cupo de IA del mes (solo lo que paga la plataforma; con la clave del negocio no hay cupo).
  *
- * `null` = disponible. La misma regla de `AiGateway::available`.
+ * `null` = disponible. La misma regla de `AiGateway::available` y de `AiRouter`.
  */
 final class AiAvailability
 {
-    public const REASONS = ['disabled', 'plan', 'budget'];
+    public const REASONS = ['disabled', 'own_key', 'own_models', 'plan', 'budget'];
 
     /** Lo que guarda `RequestMemo` en una petición de lectura; `AiMeter::record` lo olvida al gastar. */
     public const MEMO_BUCKET = 'ai.availability';
@@ -28,6 +30,7 @@ final class AiAvailability
     public function __construct(
         private readonly AiGateway $ai,
         private readonly AiMeter $meter,
+        private readonly AiRouter $router,
     ) {}
 
     /**
@@ -45,8 +48,16 @@ final class AiAvailability
     private function live(string $workspaceId): ?string
     {
         $available = $this->ai->available($workspaceId);
-        if (! $available && (! (bool) config('igr-ai.enabled') || (string) config('igr-ai.api_key') === '')) {
-            return 'disabled';
+        $route = $this->router->route($workspaceId);
+        if (! $available && $route === null) {
+            return $this->router->missing($workspaceId);
+        }
+        if (! $this->meter->planAllows($workspaceId)) {
+            return 'plan';
+        }
+        // Con la clave del negocio no hay cupo de la plataforma que revisar.
+        if ($route !== null && $route->own) {
+            return $available ? null : 'disabled';
         }
         // El tope se revisa aparte (como antes en el Inicio): el plan sin IA o el cupo del mes usado.
         if (! $this->meter->withinBudget($workspaceId)) {
