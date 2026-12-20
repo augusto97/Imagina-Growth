@@ -58,12 +58,12 @@ final class SaveOwnAiPrice
         $output = $price['output'] ?? 0.0;
         $cache = $price === null ? 0.0 : ($price['cache_read'] ?? $price['input']);
 
-        return DB::table('ai_usage')->where('workspace_id', $workspace->id)->where('source', 'own')->where('provider', $provider)
-            ->where('model', $model)->where('date', '>=', now()->startOfMonth()->toDateString())
-            ->update(['cost_usd' => DB::raw(sprintf(
-                'ROUND((tokens_in * %1$.6F + cache_write * %1$.6F + tokens_out * %2$.6F + cache_read * %3$.6F) / 1000000, 6)',
-                $input, $output, $cache,
-            ))]);
+        // La misma cuenta de `AiPrices::cost`, en la base y con los precios como parámetros.
+        return DB::update(
+            'UPDATE ai_usage SET cost_usd = ROUND((tokens_in * ? + cache_write * ? + tokens_out * ? + cache_read * ?) / 1000000, 6)
+                WHERE workspace_id = ? AND source = ? AND provider = ? AND model = ? AND date >= ?',
+            [$input, $input, $output, $cache, $workspace->id, 'own', $provider, $model, now()->startOfMonth()->toDateString()],
+        );
     }
 
     /** @param array<string, array{input: float, output: float, cache_read: float|null}> $prices */

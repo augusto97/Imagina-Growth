@@ -34,7 +34,7 @@ test('el precio de A no se ve ni se usa en B, y recalcular en B no toca a A', fu
 
     $this->actingAs($this->ownerB)->getJson("{$apiB}/ai/prices")->assertOk()->assertJsonPath('own', []);
     $this->actingAs($this->ownerB)->getJson("{$apiB}/consumption")->assertOk()
-        ->assertJsonPath('ai.own_usd', 0.0)->assertJsonPath('ai.own.unpriced', [['provider' => 'gemini', 'model' => 'gemini-3-pro']])
+        ->assertJsonPath('ai.own_usd', 0)->assertJsonPath('ai.own.unpriced', [['provider' => 'gemini', 'model' => 'gemini-3-pro']])
         ->assertJsonPath('ai.own.providers.0.models.0.price', null);
     // B no puede quitar el precio de A (no existe en B).
     $this->actingAs($this->ownerB)->deleteJson("{$apiB}/ai/prices", ['provider' => 'gemini', 'model' => 'gemini-3-pro'])->assertNotFound();

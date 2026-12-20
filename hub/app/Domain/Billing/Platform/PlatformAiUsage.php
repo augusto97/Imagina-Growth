@@ -72,7 +72,7 @@ final class PlatformAiUsage
 
         $rows = DB::table('ai_usage')->where('date', '>=', $start->toDateString())->where('date', '<', $end->toDateString());
         $platform = (clone $rows)->where('source', 'platform');
-        $totals = (clone $platform)->selectRaw(self::SUMS)->get()->first();
+        $totals = (clone $platform)->selectRaw(self::SUMS)->first();
         $spent = (float) ($totals->cost_usd ?? 0);
         $previous = (float) DB::table('ai_usage')->where('source', 'platform')
             ->where('date', '>=', $start->subMonthNoOverflow()->toDateString())->where('date', '<', $start->toDateString())->sum('cost_usd');
@@ -109,11 +109,16 @@ final class PlatformAiUsage
         ];
     }
 
-    /** @return list<array<string, mixed>> */
+    /**
+     * @param  'model'|'feature'  $column
+     * @return list<array<string, mixed>>
+     */
     private function grouped(Builder $query, string $column): array
     {
-        return $query->selectRaw("{$column} AS k, ".self::SUMS)->groupBy($column)->orderByDesc('cost_usd')->get()
-            ->map(fn (\stdClass $r) => [$column => (string) $r->k, ...self::part($r)])->values()->all();
+        $rows = $query->selectRaw("{$column} AS k, ".self::SUMS)->groupBy($column)->orderByDesc('cost_usd')->get()
+            ->map(fn (\stdClass $r) => [$column => (string) $r->k, ...self::part($r)])->all();
+
+        return array_values($rows);
     }
 
     /**

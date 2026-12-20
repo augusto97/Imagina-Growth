@@ -41,9 +41,9 @@ function platformAiKey(Workspace $ws, string $provider, string $status = 'active
 }
 
 it('solo quien administra la plataforma ve el consumo de IA y actualiza los precios', function () {
+    $this->getJson('/api/platform/ai-usage')->assertUnauthorized();
     $this->actingAs($this->owner)->getJson('/api/platform/ai-usage')->assertForbidden();
     $this->actingAs($this->owner)->postJson('/api/platform/ai-prices/sync')->assertForbidden();
-    $this->getJson('/api/platform/ai-usage')->assertUnauthorized();
 });
 
 it('dice cuánto se le paga al proveedor en el mes, la proyección, cada cliente y las claves propias', function () {
@@ -105,7 +105,7 @@ it('un mes cerrado no se proyecta y un mes fuera de la lista vuelve al actual', 
     $this->actingAs($this->admin)->getJson('/api/platform/ai-usage?month=2026-11')->assertOk()
         ->assertJsonPath('month', '2026-11')->assertJsonPath('current', false)
         ->assertJsonPath('days', ['elapsed' => 30, 'total' => 30])
-        ->assertJsonPath('bill.projected_usd', null)->assertJsonPath('bill.previous_usd', 2.0)
+        ->assertJsonPath('bill.projected_usd', null)->assertJsonPath('bill.previous_usd', 2)
         ->assertJsonPath('clients.list.0.projected_usd', null);
     $this->actingAs($this->admin)->getJson('/api/platform/ai-usage?month=2020-01')->assertOk()->assertJsonPath('month', '2026-12');
     $this->actingAs($this->admin)->getJson('/api/platform/ai-usage?month=diciembre')->assertStatus(422);
@@ -114,7 +114,7 @@ it('un mes cerrado no se proyecta y un mes fuera de la lista vuelve al actual', 
     $this->travelTo(CarbonImmutable::parse('2026-12-02 10:00:00', 'UTC'));
     platformAiRow($this->ws, '2026-12-01', 'copilot', 'claude-sonnet-5-5', 1.0, 3);
     $this->actingAs($this->admin)->getJson('/api/platform/ai-usage')->assertOk()
-        ->assertJsonPath('bill.spent_usd', 1.0)->assertJsonPath('bill.projected_usd', null);
+        ->assertJsonPath('bill.spent_usd', 1)->assertJsonPath('bill.projected_usd', null);
 });
 
 it('«Actualizar precios» trae la lista pública ya y dice si falló', function () {
