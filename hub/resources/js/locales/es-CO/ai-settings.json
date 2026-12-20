@@ -67,8 +67,8 @@
             "removeConfirm": "Quitar la clave",
             "removed": "Se quitó la clave de {{provider}}.",
             "privacy": "La clave se guarda cifrada y nunca se vuelve a mostrar completa. Solo la usa este negocio.",
-            "ownSpent": "Este mes llevas {{amount}} con tu clave, según los precios de lista (lo cobra tu proveedor).",
-            "costNote": "OpenAI y Google Gemini no informan el costo de cada llamada: míralo en el panel de tu cuenta del proveedor."
+            "ownSpent": "Este mes llevas {{amount}} con tu clave (lo cobra tu proveedor). Abajo ves el detalle por modelo.",
+            "costNote": "OpenAI y Google Gemini no informan el costo de cada llamada: lo estimamos con su precio de lista o con el que escribas abajo. La cifra exacta está en el panel de tu proveedor."
         },
         "providers": {
             "anthropic": {
@@ -144,6 +144,111 @@
             "billing": "El asistente usa tu propia cuenta (Claude, ChatGPT…): ese consumo no lo paga la plataforma ni cuenta para tu cupo.",
             "howTo": "Ver cómo conectarlo",
             "askAdmin": "Pídele a quien administra el negocio que lo conecte en API e integraciones."
+        },
+        "usage": {
+            "title": "Lo que va del mes con tu clave",
+            "description": "Lo cobra tu proveedor de IA en tu cuenta. Aquí lo ves por modelo para que no te tome por sorpresa.",
+            "none": "Aún no has usado tu clave este mes.",
+            "thisMonth": "este mes",
+            "estimated": "Estimado",
+            "projected": "Al ritmo que va, cerrarías el mes en unos {{value}}.",
+            "closing": {
+                "closed": "Este mes ya cerró.",
+                "early": "En unos días te decimos a cuánto llegarías al cierre.",
+                "none": "Nada que proyectar por ahora."
+            },
+            "unpriced": {
+                "title": "Hay modelos sin precio",
+                "body": "No conocemos el precio de {{list}}: su costo quedó en $0. Escribe lo que te cobra tu proveedor y recalculamos el mes.",
+                "set": "Poner precio a {{model}}"
+            },
+            "model": "Modelo",
+            "calls": "Llamadas",
+            "tokens": "Tokens",
+            "cost": "Costo",
+            "price": {
+                "yours": "Tu precio",
+                "platform": "Precio de Claude",
+                "list": "Precio de lista",
+                "real": "Costo real",
+                "none": "Sin precio"
+            },
+            "perMillion": "{{price}} por millón de tokens (entrada / salida)",
+            "setPrice": "Poner precio",
+            "changePrice": "Cambiar precio",
+            "how": "OpenRouter dice el costo real de cada llamada. Claude se calcula con su precio de lista. OpenAI y Gemini se estiman con su precio de lista o con el tuyo.",
+            "goConsumption": "Ver todo el consumo"
+        },
+        "prices": {
+            "title": "Precios de tus modelos",
+            "description": "Si tu proveedor te cobra distinto al precio de lista (un descuento, otra región), escríbelo aquí y lo del mes se calcula con ese precio.",
+            "none": "Usas los precios de lista de cada proveedor.",
+            "provider": {
+                "openai": "OpenAI",
+                "gemini": "Google Gemini"
+            },
+            "list": "lista: {{price}}",
+            "noList": "sin precio de lista",
+            "edit": "Cambiar el precio de {{model}}",
+            "remove": "Quitar el precio de {{model}}",
+            "removeTitle": "¿Quitar tu precio de {{model}}?",
+            "removeBody": "Lo del mes de ese modelo vuelve a calcularse con el precio de lista, o queda en $0 si no hay.",
+            "removeConfirm": "Quitar el precio",
+            "removed": "Se quitó el precio. Recalculamos el mes.",
+            "add": "Agregar un precio",
+            "synced": "La lista de precios se actualizó el {{date}}.",
+            "notSynced": "La lista de precios aún no se ha traído. Mientras tanto, escribe el precio de tus modelos.",
+            "dialogTitle": "Precio de {{model}}",
+            "dialogHelp": "En dólares por millón de tokens, como aparece en la página de precios de tu proveedor.",
+            "fields": {
+                "provider": "Proveedor",
+                "model": "Modelo",
+                "input": "Entrada",
+                "output": "Salida",
+                "cache_read": "Leído de caché",
+                "optional": "Opcional"
+            },
+            "listHint": "Precio de lista: {{price}} por millón.",
+            "noListHint": "Este modelo no está en la lista pública: escribe el precio que te cobra tu proveedor.",
+            "problem": {
+                "model": "Escribe el nombre del modelo tal como lo usa tu proveedor (sin espacios).",
+                "price": "Escribe un número de 0 a 1.000."
+            },
+            "max": "Puedes guardar hasta 40 precios. Quita uno que ya no uses.",
+            "save": "Guardar el precio",
+            "saved_one": "Precio guardado. Recalculamos {{count}} día del mes.",
+            "saved_other": "Precio guardado. Recalculamos {{count}} días del mes."
+        },
+        "calculator": {
+            "title": "Calculadora",
+            "description": "¿Cuánto te costaría lo de este mes con otro modelo? Elige qué parte y con qué modelo, o escribe los tokens.",
+            "modeLabel": "Calcular con",
+            "mode": {
+                "month": "Lo de este mes",
+                "manual": "Escribir los tokens"
+            },
+            "scope": "¿Qué parte?",
+            "all": "Todo lo del mes",
+            "noMonth": "Aún no hay uso de IA este mes. Escribe los tokens para calcular.",
+            "manualIn": "Millones de tokens de entrada al mes",
+            "manualOut": "Millones de tokens de salida al mes",
+            "manualHelp": "Escribe cuántos millones de tokens de entrada y de salida esperas al mes.",
+            "model": "Con el modelo",
+            "provider": {
+                "anthropic": "Claude (Anthropic)",
+                "openai": "OpenAI",
+                "gemini": "Google Gemini",
+                "openrouter": "OpenRouter"
+            },
+            "tokensUsed": "Este mes van {{input}} tokens de entrada y {{output}} de salida.",
+            "thisMonth": "Lo de este mes costaría",
+            "perMonth": "Al mes costaría",
+            "atClose": "Al cierre del mes",
+            "actual": "Lo que costó",
+            "more": "{{value}} más",
+            "less": "{{value}} menos",
+            "compare": "Lo mismo con otros modelos",
+            "note": "Es una guía: cada proveedor cuenta los tokens a su manera y la misma conversación puede gastar algo más o algo menos con otro modelo. «Lo que costó» incluye lo que paga tu plan."
         }
     }
 }

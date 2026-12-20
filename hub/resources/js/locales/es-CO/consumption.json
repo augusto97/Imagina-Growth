@@ -47,7 +47,8 @@
             "goAgent": "Ver el agente",
             "peak": "El día que más: {{value}} ({{day}})",
             "byDayLabel": "Gasto de IA por día. El día que más gastó fue el {{day}}, con {{value}}.",
-            "ownKey": "De eso, {{value}} fue con tu propia clave: lo cobra tu proveedor y no cuenta para el cupo."
+            "ownKey": "De eso, {{value}} fue con tu propia clave: lo cobra tu proveedor y no cuenta para el cupo.",
+            "ownKeyPace": "De eso, {{value}} fue con tu propia clave (al cierre, unos {{projected}}): lo cobra tu proveedor y no cuenta para el cupo."
         },
         "wa": {
             "title": "WhatsApp",
@@ -113,6 +114,14 @@
             "paidToMeta": "Lo cobra Meta",
             "metaPace": "Al ritmo que vas, unos {{value}} al cierre del mes.",
             "metaNone": "Sin cobros de Meta este mes."
+        },
+        "own": {
+            "title": "Con tu clave",
+            "estimated": "Estimado",
+            "help": "Lo cobra tu proveedor en tu cuenta, no la plataforma.",
+            "helpPace": "Lo cobra tu proveedor en tu cuenta. Al ritmo que va, cerrarías en unos {{value}}.",
+            "unpriced": "No conocemos el precio de {{list}}: su costo quedó en $0.",
+            "setPrice": "Poner el precio"
         }
     }
 }

@@ -18,6 +18,7 @@ import { formatMoney, formatNumber, formatPeriod } from '@/lib/format';
 import {
     type AiConsumption,
     type Consumption,
+    type OwnAiUsage,
     budgetTone,
     channelRow,
     closingState,
@@ -177,7 +178,13 @@ function MonthHero({ data, locale }: { data: Consumption; locale: string }) {
                             </div>
                         </>
                     ) : null}
-                    {(ai.own_usd ?? 0) > 0 ? <p className="igr:text-caption igr:text-muted-foreground">{t('consumption.ai.ownKey', { value: usd(ai.own_usd ?? 0) })}</p> : null}
+                    {(ai.own_usd ?? 0) > 0 ? (
+                        <p className="igr:text-caption igr:text-muted-foreground">
+                            {ai.own?.projected_usd !== null && ai.own?.projected_usd !== undefined && ai.own.projected_usd > 0
+                                ? t('consumption.ai.ownKeyPace', { value: usd(ai.own_usd ?? 0), projected: usd(ai.own.projected_usd) })
+                                : t('consumption.ai.ownKey', { value: usd(ai.own_usd ?? 0) })}
+                        </p>
+                    ) : null}
                     {ai.projected_usd !== null && ai.projected_usd > 0 ? (
                         <p className={cn('igr:text-support', ai.budget_day !== null ? 'igr:text-warning' : 'igr:text-muted-foreground')}>
                             {ai.budget_day !== null
@@ -301,6 +308,8 @@ function AiCard({ ai, data, locale }: { ai: AiConsumption; data: Consumption; lo
                             </div>
                         </section>
 
+                        {ai.own && ai.own.providers.length > 0 ? <OwnKeySection own={ai.own} locale={locale} /> : null}
+
                         {who.length > 0 ? (
                             <section className="igr:grid igr:gap-2">
                                 <div>
@@ -369,6 +378,57 @@ function AiCard({ ai, data, locale }: { ai: AiConsumption; data: Consumption; lo
                 )}
             </CardContent>
         </Card>
+    );
+}
+
+/**
+ * Lo de la clave del negocio (0.71.0): por proveedor y modelo, lo que va y a dónde llegaría al cierre. Lo cobra su
+ * proveedor; OpenAI y Gemini son un estimado con la lista pública o con el precio que escribió en Ajustes → IA.
+ */
+function OwnKeySection({ own, locale }: { own: OwnAiUsage; locale: string }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const usd = (v: number) => formatMoney(v, 'USD', locale);
+    return (
+        <section className="igr:grid igr:gap-2">
+            <div>
+                <h3 className="igr:flex igr:flex-wrap igr:items-center igr:gap-2 igr:text-support igr:font-medium">
+                    {t('consumption.own.title')}
+                    <span className="igr:tabular-nums igr:text-muted-foreground">{usd(own.usd)}</span>
+                    {own.estimated ? <Badge variant="outline">{t('consumption.own.estimated')}</Badge> : null}
+                </h3>
+                <p className="igr:text-caption igr:text-muted-foreground">
+                    {own.projected_usd !== null && own.projected_usd > 0 ? t('consumption.own.helpPace', { value: usd(own.projected_usd) }) : t('consumption.own.help')}
+                </p>
+            </div>
+            <ul className="igr:divide-y igr:divide-border/70 igr:rounded-lg igr:bg-muted/50">
+                {own.providers.map((p) => (
+                    <li key={p.provider} className="igr:grid igr:gap-1 igr:px-3 igr:py-2.5">
+                        <div className="igr:flex igr:items-center igr:justify-between igr:gap-3 igr:text-support">
+                            <span className="igr:font-medium">{p.label}</span>
+                            <span className="igr:font-medium igr:tabular-nums">{usd(p.cost_usd)}</span>
+                        </div>
+                        <p className="igr:text-caption igr:text-muted-foreground">
+                            {p.models
+                                .map((m) => `${m.model} · ${t('consumption.ai.callsShort', { count: m.requests, n: formatNumber(m.requests, locale) })} · ${usd(m.cost_usd)}`)
+                                .join(' — ')}
+                        </p>
+                    </li>
+                ))}
+            </ul>
+            {own.unpriced.length > 0 ? (
+                <Callout
+                    tone="warning"
+                    action={
+                        <Button asChild size="sm" variant="outline">
+                            <Link to={`/w/${workspace.id}/ia`}>{t('consumption.own.setPrice')}</Link>
+                        </Button>
+                    }
+                >
+                    {t('consumption.own.unpriced', { list: own.unpriced.map((u) => u.model).join(', ') })}
+                </Callout>
+            ) : null}
+        </section>
     );
 }
 

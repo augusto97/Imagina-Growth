@@ -42,6 +42,7 @@ import {
     tierMissing,
     withValue,
 } from './logic';
+import { CalculatorCard, OwnPricesCard, OwnUsageCard } from './OwnUsage';
 
 /**
  * Ajustes → IA (0.70.0): qué incluye la plataforma, la clave propia del negocio (Anthropic, OpenAI, Google Gemini u
@@ -79,6 +80,10 @@ function AiSettingsBody({ data }: { data: AiSettingsData }) {
             {state === 'mixed' || state === 'own_only' ? <KeysCard data={data} /> : null}
             {/* Si lo guardado cambia (guardar, quitar una clave), la tarjeta vuelve a empezar con lo del servidor. */}
             {(state === 'mixed' || state === 'own_only') && hasKeys ? <ModelsCard key={JSON.stringify(draftFrom(data))} data={data} /> : null}
+            {/* 0.71.0: lo que va del mes con la clave, los precios propios y la calculadora. */}
+            {(state === 'mixed' || state === 'own_only') && (hasKeys || data.own_spent_usd > 0) ? <OwnUsageCard data={data} /> : null}
+            {state === 'mixed' || state === 'own_only' ? <OwnPricesCard data={data} /> : null}
+            {state === 'mixed' || state === 'own_only' ? <CalculatorCard /> : null}
             <McpCard data={data} />
         </div>
     );

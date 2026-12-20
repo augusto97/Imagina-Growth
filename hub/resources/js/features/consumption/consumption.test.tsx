@@ -205,4 +205,29 @@ describe('pantalla de Consumo', () => {
         // En cero no se proyecta «unos US$0,00».
         expect(screen.queryByText(/cerrarías en unos/)).toBeNull();
     });
+
+    it('separa lo de la clave propia por proveedor y avisa el modelo sin precio (0.71.0)', async () => {
+        const own = {
+            usd: 1.2,
+            estimated: true,
+            unpriced: [{ provider: 'gemini' as const, model: 'gemini-propio' }],
+            projected_usd: 3.6,
+            providers: [
+                {
+                    provider: 'openai' as const,
+                    label: 'OpenAI',
+                    estimated: true,
+                    ...part({ requests: 5, cost_usd: 1.2 }),
+                    models: [{ model: 'gpt-5-mini', price: { input: 0.25, output: 2, cache_read: null, source: 'list' as const }, ...part({ requests: 5, cost_usd: 1.2 }) }],
+                },
+            ],
+        };
+        vi.spyOn(api, 'get').mockResolvedValue(sample({ ai: { ...sample().ai, own_usd: 1.2, platform_usd: 1.8, own } }));
+        render(wrap(<ConsumptionPage />));
+        expect(await screen.findByText('Con tu clave')).toBeTruthy();
+        expect(screen.getByText('Lo cobra tu proveedor en tu cuenta. Al ritmo que va, cerrarías en unos US$3,60.')).toBeTruthy();
+        expect(screen.getByText(/gpt-5-mini · 5 llamadas/)).toBeTruthy();
+        expect(screen.getByText('No conocemos el precio de gemini-propio: su costo quedó en $0.')).toBeTruthy();
+        expect(screen.getByRole('link', { name: 'Poner el precio' }).getAttribute('href')).toBe('/w/ws_1/ia');
+    });
 });

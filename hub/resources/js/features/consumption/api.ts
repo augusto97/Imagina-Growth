@@ -21,11 +21,39 @@ export interface AiPart {
     cost_usd: number;
 }
 
+/** Un modelo usado con la clave del negocio y el precio con que se calculó (null: sin precio, o OpenRouter, que dice el costo). */
+export interface OwnModelUsage extends AiPart {
+    model: string;
+    price: { input: number; output: number; cache_read: number | null; source: 'yours' | 'platform' | 'list' } | null;
+}
+
+export interface OwnProviderUsage extends AiPart {
+    provider: 'anthropic' | 'openai' | 'gemini' | 'openrouter';
+    label: string;
+    /** OpenAI y Gemini no dicen cuánto costó: se estima con la lista o con el precio del negocio. */
+    estimated: boolean;
+    models: OwnModelUsage[];
+}
+
+/** Lo de la clave del negocio por proveedor y modelo (0.71.0, `ConsumptionReport::own`). */
+export interface OwnAiUsage {
+    usd: number;
+    estimated: boolean;
+    /** Modelos usados sin precio conocido: su costo quedó en 0. */
+    unpriced: { provider: OwnProviderUsage['provider']; model: string }[];
+    providers: OwnProviderUsage[];
+    /** Al cierre al ritmo que va (null: mes cerrado o muy al comienzo). */
+    projected_usd: number | null;
+}
+
 export interface AiConsumption {
     /** Todo lo del mes, con lo de la clave propia del negocio. */
     spent_usd: number;
     /** Lo de la clave propia del negocio (0.70.0): lo cobra su proveedor y no cuenta para el tope del plan. */
     own_usd?: number;
+    /** Lo de la plataforma (0.71.0): `spent_usd` sin lo de la clave. */
+    platform_usd?: number;
+    own?: OwnAiUsage;
     spent_local: number | null;
     budget_usd: number;
     pct: number | null;
@@ -83,7 +111,7 @@ export interface Consumption {
     };
     channels: (CostRow & { channel: string; projected: number | null })[];
     calls: { made: number; answered: number; talk_seconds: number; cost: number | null; currency: string; estimated: boolean } | null;
-    history: { month: string; ai_usd: number; messages: number | null; messages_usd: number }[];
+    history: { month: string; ai_usd: number; ai_own_usd?: number; messages: number | null; messages_usd: number }[];
     meta: {
         currency: string;
         estimated: true;
