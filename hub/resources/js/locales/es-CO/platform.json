@@ -13,7 +13,8 @@
             "plans": "Planes",
             "doctor": "Instalación",
             "settings": "Ajustes",
-            "fx": "Tasas de cambio"
+            "fx": "Tasas de cambio",
+            "ai": "IA"
         },
         "summary": {
             "title": "Resumen del negocio",
@@ -87,7 +88,8 @@
                 "ok": "Al día",
                 "warning": "Lento",
                 "critical": "Atascado"
-            }
+            },
+            "aiUsageLink": "Ver el consumo de IA"
         },
         "invoices": {
             "empty": "Todavía no hay facturas.",
@@ -401,6 +403,112 @@
             "noteLabel": "Nota (opcional)",
             "notePlaceholder": "Por ejemplo: tasa oficial del BCV",
             "invalidRate": "Escribe una tasa mayor que cero, por ejemplo 3950,5."
+        },
+        "ai": {
+            "title": "Consumo de IA",
+            "description": "Cuánto le pagas este mes al proveedor de IA por la clave de la plataforma y cuánto usa cada cliente.",
+            "month": "Mes",
+            "none": "Nada este mes.",
+            "calls_one": "{{n}} llamada",
+            "calls_other": "{{n}} llamadas",
+            "byModel": "Por modelo",
+            "byFeature": "Por función",
+            "notice": {
+                "settings": "Ir a los ajustes de IA",
+                "off": {
+                    "title": "La IA de la plataforma está apagada",
+                    "body": "Los clientes no tienen IA con la clave de la plataforma. Lo de este mes es lo que quedó antes de apagarla."
+                },
+                "no_key": {
+                    "title": "Falta la clave de la plataforma",
+                    "body": "La IA está encendida pero no hay clave de Anthropic: los clientes sin clave propia no tienen IA."
+                },
+                "own_only": {
+                    "title": "Cada cliente paga su IA",
+                    "body": "La plataforma no paga IA: cada cliente usa su propia clave. Aquí ves lo que gastan con ella."
+                }
+            },
+            "bill": {
+                "title": "Lo que le pagas a {{provider}} este mes",
+                "titleClosed": "Lo que le pagaste a {{provider}} en {{month}}",
+                "help": "Lo de la clave de la plataforma en el mes en hora UTC, como factura el proveedor.",
+                "spent": "Va del mes",
+                "total": "Total del mes",
+                "projected": "Al cierre",
+                "early": "Lo calculamos desde el día 3.",
+                "closed": "El mes ya cerró.",
+                "previous": "Mes pasado",
+                "up": "{{value}} % más este mes",
+                "down": "{{value}} % menos este mes",
+                "calls": "Llamadas",
+                "tokens": "{{input}} tokens de entrada y {{output}} de salida",
+                "byDay": "Gasto de IA día por día",
+                "note": "Es un estimado con los precios de lista de {{provider}} (abajo). La cifra exacta está en la facturación de tu cuenta del proveedor."
+            },
+            "clients": {
+                "title": "Cada cliente",
+                "help": "Lo que gastó cada negocio con la clave de la plataforma frente a su tope y a lo que paga por su plan, y lo que gastó con su propia clave.",
+                "none": "Ningún cliente ha usado IA este mes.",
+                "search": "Buscar un cliente",
+                "filter": "Mostrar",
+                "filters": {
+                    "all": "Todos ({{count}})",
+                    "budget": "Cerca del tope ({{count}})",
+                    "margin": "Costo alto ({{count}})",
+                    "own": "Con su clave ({{count}})"
+                },
+                "noMatch": "Ningún cliente coincide.",
+                "client": "Cliente",
+                "platform": "Con la plataforma",
+                "projected": "Al cierre",
+                "budget": "Tope",
+                "plan": "Plan",
+                "own": "Con su clave",
+                "ofBudget": "{{pct}} % de {{budget}}",
+                "noBudget": "Sin tope",
+                "ofPlan": "{{pct}} % del plan",
+                "showAll": "Ver los {{count}}",
+                "capped": "Se muestran los {{shown}} que más gastan de {{total}}."
+            },
+            "providers": {
+                "anthropic": "Claude",
+                "openai": "OpenAI",
+                "gemini": "Gemini",
+                "openrouter": "OpenRouter"
+            },
+            "own": {
+                "title": "Claves propias de los clientes",
+                "help_one": "{{count}} negocio tiene su propia clave conectada.",
+                "help_other": "{{count}} negocios tienen su propia clave conectada.",
+                "provider": "Proveedor",
+                "keys": "Claves",
+                "spent": "Este mes",
+                "errors_one": "{{count}} con error",
+                "errors_other": "{{count}} con error",
+                "note": "Este mes van {{value}} con claves propias. Lo paga cada cliente a su proveedor: no es costo de la plataforma."
+            },
+            "history": {
+                "title": "Últimos 6 meses",
+                "platform": "Clave de la plataforma",
+                "own": "Claves de los clientes"
+            },
+            "prices": {
+                "title": "Precios de Claude",
+                "help": "En dólares por millón de tokens. Con estos se estima lo de la clave de la plataforma: compáralos con la factura.",
+                "model": "Modelo",
+                "input": "Entrada",
+                "output": "Salida",
+                "cacheRead": "Leído de caché",
+                "cacheWrite": "Escrito en caché",
+                "list": "Lista pública de precios de modelos",
+                "synced": "{{count}} precios, actualizada el {{date}}.",
+                "notSynced": "Aún no se ha traído.",
+                "stale": "Lleva más de 3 días sin actualizarse.",
+                "sync": "Actualizar precios",
+                "done": "Lista actualizada: {{count}} precios.",
+                "failed": "No se pudo actualizar la lista de precios.",
+                "note": "La lista (de OpenRouter) se trae sola cada día y sirve para estimar lo que los clientes gastan con OpenAI y Gemini, que no informan el costo de cada llamada. No se le envía ningún dato de los clientes."
+            }
         }
     }
 }

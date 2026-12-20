@@ -1,7 +1,7 @@
 import { Building2, Download, FilePlus2, Plus, ShieldAlert } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useSearchParams } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -35,6 +35,7 @@ import {
     usePlatformMail,
     useSetFeature,
 } from './api';
+import { AiUsageTab } from './AiUsageTab';
 import { BackupsTab } from './BackupsTab';
 import { BusinessSummary } from './BusinessSummary';
 import { ClientDetailDialog, NewClientDialog } from './ClientsAdmin';
@@ -78,6 +79,7 @@ export function PlatformPage() {
                     <TabsTrigger value="accounts">{t('platform.tabs.accounts')}</TabsTrigger>
                     <TabsTrigger value="plans">{t('platform.tabs.plans')}</TabsTrigger>
                     <TabsTrigger value="health">{t('platform.tabs.health')}</TabsTrigger>
+                    <TabsTrigger value="ia">{t('platform.tabs.ai')}</TabsTrigger>
                     <TabsTrigger value="doctor">{t('platform.tabs.doctor')}</TabsTrigger>
                     <TabsTrigger value="ajustes">{t('platform.tabs.settings')}</TabsTrigger>
                     <TabsTrigger value="marca">{t('platform.tabs.brand')}</TabsTrigger>
@@ -95,6 +97,10 @@ export function PlatformPage() {
                 </TabsContent>
                 <TabsContent value="health" className="igr:mt-4">
                     <HealthTab />
+                </TabsContent>
+                <TabsContent value="ia" className="igr:mt-4">
+                    {/* 0.71.0: lo que se le paga al proveedor de IA y lo de cada cliente. */}
+                    <AiUsageTab />
                 </TabsContent>
                 <TabsContent value="doctor" className="igr:mt-4">
                     <DoctorTab />
@@ -640,6 +646,9 @@ function HealthTab() {
                 <CardHeader>
                     <CardTitle>{t('platform.health.aiCost')}</CardTitle>
                     <CardDescription>{t('platform.health.aiCostHelp')}</CardDescription>
+                    <Button asChild size="sm" variant="outline" className="igr:mt-2 igr:justify-self-start">
+                        <Link to="?pestana=ia">{t('platform.health.aiUsageLink')}</Link>
+                    </Button>
                 </CardHeader>
                 <CardContent>
                     {h.ai_cost_month.length === 0 ? (
