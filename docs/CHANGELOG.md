@@ -1,5 +1,32 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-20 — Versión 0.71.0: cuánto va con la clave propia, la calculadora y el consumo de IA de la plataforma
+
+Se instala con el botón de actualizar; trae una migración (el proveedor de cada gasto de IA y la lista de precios de
+los modelos). La lista de precios se trae sola la primera noche; para tenerla ya, Plataforma → IA → «Actualizar precios».
+
+- **Ajustes → IA del negocio:**
+  - «Lo que va del mes con tu clave»: por proveedor y modelo, con las llamadas, los tokens, el costo y el precio con
+    que se calcula (tu precio, el de Claude, el de lista o el costo real que dice OpenRouter), y a cuánto cerraría el
+    mes al ritmo que va.
+  - OpenAI y Google Gemini no dicen cuánto costó cada llamada: se estima con su precio de lista. Si un modelo no tiene
+    precio, se avisa y el negocio escribe el suyo (también si su proveedor le cobra distinto); al guardarlo se
+    recalcula lo del mes.
+  - «Calculadora»: cuánto costaría lo de este mes (todo o una función) o los tokens que se escriban con otro modelo,
+    frente a lo que costó, comparado con los modelos de Claude y los que ya usa.
+- **Consumo:** lo de la clave propia va aparte, por proveedor y modelo, con su cierre al ritmo que va y el aviso de
+  los modelos sin precio.
+- **Plataforma → IA (nueva, solo superadmin):**
+  - Lo que se le paga a Anthropic este mes por la clave de la plataforma: lo que va, al cierre, el mes pasado, en USD y
+    en COP, día por día, por modelo y por función.
+  - Cada cliente: lo que gastó con la plataforma frente a su tope y a lo que paga por su plan, al cierre y lo que gastó
+    con su propia clave. Con búsqueda y filtros (cerca del tope, costo alto frente al plan, con su clave).
+  - Las claves propias por proveedor (y cuántas tienen error), los últimos 6 meses y los precios de Claude con que se
+    estima, para compararlos con la factura. Desde Salud se llega con «Ver el consumo de IA».
+- Todo es estimado con los precios de lista; la cifra exacta está en la factura de cada proveedor.
+- **Documentos:** `docs/inteligencia.md` §6.1, `docs/modulos.md` M21, `docs/modelo-de-datos.md` y `docs/cumplimiento.md`
+  §1 (la lista pública de precios no recibe datos de clientes).
+
 ## 2026-12-20 — Versión 0.70.0: quién paga la IA, claves propias por negocio, el modelo de cada función y el agente desde Claude
 
 Se instala con el botón de actualizar; trae una migración (las claves de IA de los negocios y de quién es cada gasto de IA). Nada cambia

@@ -327,6 +327,8 @@ La base es la migración `2026_11_22_000100_create_phase4_tables`; cada módulo 
 
 **IA**
 - `ai_usage`: además de tokens y costo, `requests`, `cache_read` y `cache_write` (la caché de prompts cambia el costo). Clave (workspace_id, date, feature, model, source); `source` es `platform` (lo paga la plataforma y cuenta en el cupo del plan) u `own` (con la clave del negocio, 0.70.0).
+  Desde la 0.71.0 lleva `provider` (16: `anthropic`, `openai`, `gemini`, `openrouter`; lo de la plataforma siempre `anthropic`) y la clave pasa a (workspace_id, date, feature, model, source, provider).
+- `ai_model_prices` (0.71.0, sin `workspace_id`: es una lista pública): `provider`, `model` (160; único con el proveedor), `input`, `output` y `cache_read` (USD por millón de tokens, `decimal(14,6)`, el último puede ser nulo), `source` (`openrouter`) y `synced_at`. Los precios propios de cada negocio van en `workspaces.settings.ai.prices`.
 - `ai_reports`: `period_start`/`period_end` (único por espacio de trabajo, tipo e inicio del periodo), `actions` (las 3 acciones con su botón), `source` (`ai` o `fallback`: el texto sin IA cuando la validación numérica falla dos veces).
 - `ai_drafts` (nueva): las propuestas del copiloto (campaña o flujo) y del contenido, que siempre esperan aprobación humana; `applied_type`/`applied_id` enlazan con lo que se creó.
 - `ask_data_queries` (nueva): cada pregunta de «Pregúntale a tus datos» con la consulta estructurada que armó el modelo, la respuesta y si se guardó como segmento o en el tablero. Desde la 0.3.0 también las del asistente «Pregúntale a la IA», con `context` (JSON: solo el tipo de pantalla, `{kind}`; nunca los hechos que se le pasaron al modelo) y `actions` (JSON: el siguiente paso que propuso, `[{kind: campaign|flow|page, prompt, page}]`). Desde la 0.4.0, `steps` (JSON: los pasos de la respuesta con su pantalla, `[{text, page, ref, path}]`, `page` del catálogo `resources/assistant/pages.json`).
@@ -379,6 +381,7 @@ La base es la migración `2026_11_22_000100_create_phase4_tables`; cada módulo 
 - `2027_03_01_420210` (seguridad, 0.42.0): `appointments.manage_token` pasa a `text` cifrado y suma `manage_token_hash` (sha256, índice `[workspace_id, manage_token_hash]`); cifra los tokens de antes con `ManageToken::sealPlain()` (idempotente) y los enlaces que ya se enviaron siguen sirviendo.
 - `2027_03_08_430100` (bandeja, 0.43.0, modulos.md M11 «Tableros con columnas propias»): `contact_boards` y `contact_board_cards` (ver «Tableros (0.43.0)» abajo).
 - `2027_07_26_700100` (IA, 0.70.0, inteligencia.md §6.1, modulos.md M21): `ai_provider_keys` (`aik_`): `workspace_id`, `provider` (16: `anthropic`, `openai`, `gemini`, `openrouter`; única por espacio de trabajo), `secret` (texto cifrado; nunca sale por la API), `hint` (los últimos 4), `models` (JSON, los modelos que la clave puede usar), `status` (`active`|`error`), `last_error` (400, sin la clave ni datos de contactos), `checked_at`, `failed_at`, `created_by`. En `ai_usage`, `source` (8, `platform` por defecto) entra en la clave primaria.
+- `2027_08_02_710100` (IA, 0.71.0, inteligencia.md §6.1, modulos.md M21): `ai_usage.provider` (deduce el de las filas `own` que ya había por el nombre del modelo y entra en la clave primaria) y `ai_model_prices`.
 
 ## 15. Tablas y columnas de la Fase 5
 

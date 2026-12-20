@@ -41,6 +41,9 @@
     cuenta, la clave y el contrato son del cliente, y si guarda o entrena con los datos depende de los términos de su
     cuenta **[verificar en cada proveedor]**; el hub guarda la clave cifrada y nunca la escribe en los registros
     **[validar con el abogado]** si cuentan como subencargados de Imagina La Web o como encargados directos del cliente.
+  - **Lista pública de precios de modelos (0.71.0):** el hub descarga una vez al día la lista pública de modelos de
+    OpenRouter (`GET /api/v1/models`, sin clave) para estimar lo que cada negocio gasta con su clave. No se envía ningún
+    dato de clientes ni de negocios; no es un encargado.
   - **Claude u otro cliente MCP conectado por el negocio (0.70.0):** lo que lee del agente y de las métricas lo trata el
     proveedor de ese cliente con la cuenta de la persona que lo conectó; Imagina Growth solo entrega lo que permiten sus
     alcances y el rol de esa persona.
