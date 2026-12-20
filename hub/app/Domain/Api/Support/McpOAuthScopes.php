@@ -31,6 +31,11 @@ final class McpOAuthScopes
         if ($role->can('manageMarketing')) {
             $scopes[] = 'campaigns:write';
         }
+        // 0.70.0: lo que sabe el agente con IA, como en «Entrenar»: quien atiende la bandeja lo ve y propone cambios; se
+        // aplican directo solo si administra la bandeja (UpdateAgentKnowledgeTool), si no van a «Por revisar».
+        if ($role->can('useInbox')) {
+            $scopes = [...$scopes, 'agent:read', 'agent:write'];
+        }
 
         return Scopes::clean($scopes);
     }

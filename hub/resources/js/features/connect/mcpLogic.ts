@@ -24,7 +24,8 @@ export function initialMcpWorkspace(eligible: Workspace[]): string {
 /**
  * Lo que podrá hacer Claude según el rol (el mismo cálculo de McpOAuthScopes en el hub, que es el que manda):
  * ver ventas y hallazgos siempre; segmentos y clientes con acceso a todos los contactos; correos y teléfonos completos
- * solo quien puede exportar; proponer campañas y segmentos en borrador quien maneja el marketing.
+ * solo quien puede exportar; proponer campañas y segmentos en borrador quien maneja el marketing; ver y cambiar lo que
+ * sabe el agente con IA quien atiende la bandeja (0.70.0; se aplica directo solo si la administra).
  */
 export function mcpScopes(abilities: Ability[]): string[] {
     if (!abilities.includes('viewDashboards')) return [];
@@ -32,6 +33,7 @@ export function mcpScopes(abilities: Ability[]): string[] {
     if (abilities.includes('viewAllContacts')) scopes.push('segments:read', 'contacts:read');
     if (abilities.includes('exportContacts')) scopes.push('contacts:pii');
     if (abilities.includes('manageMarketing')) scopes.push('campaigns:write');
+    if (abilities.includes('useInbox')) scopes.push('agent:read', 'agent:write');
     return scopes;
 }
 

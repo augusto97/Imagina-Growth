@@ -495,7 +495,7 @@ final class TrainAgent
      *
      * @param  list<array<string, string>>  $changes
      */
-    private static function title(Workspace $workspace, array $changes): string
+    public static function title(Workspace $workspace, array $changes): string
     {
         $c = $changes[0];
         $label = isset($c['ref']) ? (string) (KnowledgeInventory::find($workspace, (string) $c['ref'])['label'] ?? '') : '';

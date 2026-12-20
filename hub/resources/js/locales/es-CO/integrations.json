@@ -62,7 +62,9 @@
             "leads_read": "Ver leads",
             "leads_write": "Crear leads y cambiar su etapa",
             "webhooks_manage": "Suscribir y borrar webhooks (Zapier, Make, n8n)",
-            "analytics_read": "Consultar métricas e indicadores"
+            "analytics_read": "Consultar métricas e indicadores",
+            "agent_read": "Ver lo que sabe el agente con IA (ficha, instrucciones, preguntas frecuentes y reglas)",
+            "agent_write": "Cambiar lo que sabe el agente con IA (si no administras la bandeja, va a revisión)"
         },
         "groups": {
             "orders": "Pedidos",
@@ -150,7 +152,7 @@
             "step2": "Claude te pide entrar a Imagina Growth: elige el negocio y aprueba. Claude podrá lo que permite tu rol, sin copiar tokens.",
             "step3": "Pregunta, por ejemplo: «¿Cómo fueron las ventas de octubre frente a septiembre?».",
             "claudeCode": "En Claude Code",
-            "tools": "Herramientas: get_kpis, run_metric_query, list_segments, list_insights, get_contact_summary, get_setup_status, list_delivery_issues, draft_campaign y draft_segment. Las dos últimas solo crean borradores.",
+            "tools": "Herramientas: get_kpis, run_metric_query, list_segments, list_insights, get_contact_summary, get_setup_status, list_delivery_issues, draft_campaign y draft_segment (solo crean borradores), y get_agent_knowledge y update_agent_knowledge para revisar y enseñarle a tu agente con IA (si no administras la bandeja, los cambios van a revisión).",
             "drafts": "Borradores propuestos por agentes",
             "draftsHint": "Los segmentos que propone un agente no existen hasta que alguien los aprueba aquí. Las campañas borrador se revisan en Campañas.",
             "noDrafts": "No hay borradores pendientes",

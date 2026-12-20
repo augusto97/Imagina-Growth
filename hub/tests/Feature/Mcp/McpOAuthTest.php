@@ -59,7 +59,7 @@ it('conecta Claude de punta a punta y el token sirve solo en el MCP', function (
     expect($client->workspace_id)->toBe($this->ws->id)
         ->and($client->user_id)->toBe($this->owner->id)
         ->and($client->kind)->toBe('mcp')
-        ->and($client->scopes)->toEqualCanonicalizing(['mcp', 'analytics:read', 'segments:read', 'contacts:read', 'contacts:pii', 'campaigns:write'])
+        ->and($client->scopes)->toEqualCanonicalizing(['mcp', 'analytics:read', 'segments:read', 'contacts:read', 'contacts:pii', 'campaigns:write', 'agent:read', 'agent:write'])
         ->and($client->last_used_at)->not->toBeNull()
         ->and(DB::table('audit_logs')->where('action', 'mcp.oauth_connected')->exists())->toBeTrue();
 

@@ -277,7 +277,7 @@ export interface AgentProposal {
     status: ProposalStatus;
     chosen: number | null;
     /** `training`: lo mandó alguien desde «Entrenar» (0.38.0). */
-    origin: 'ai' | 'rules' | 'training';
+    origin: 'ai' | 'rules' | 'training' | 'mcp';
     created_at: string | null;
     resolved_at: string | null;
 }

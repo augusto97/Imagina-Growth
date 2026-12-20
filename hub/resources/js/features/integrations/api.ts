@@ -240,7 +240,7 @@ export function useReviewMcpDraft(ws: string) {
 }
 
 /** Alcances sugeridos para un token MCP de solo lectura más borradores. */
-export const MCP_SCOPES = ['analytics:read', 'segments:read', 'contacts:read', 'campaigns:write'];
+export const MCP_SCOPES = ['analytics:read', 'segments:read', 'contacts:read', 'campaigns:write', 'agent:read', 'agent:write'];
 
 /** Comando para conectar el servidor en Claude Code. */
 export function claudeCodeCommand(mcpUrl: string): string {

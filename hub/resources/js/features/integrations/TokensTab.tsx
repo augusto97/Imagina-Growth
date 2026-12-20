@@ -13,7 +13,7 @@ import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { errorMessage } from '@/features/contacts/errors';
 import { formatDateTime } from '@/lib/format';
 import { toast } from '@/stores/toast';
-import { type ApiClientRow, type IntegrationsOverview, useApiTokens, useCreateToken, useRevokeToken } from './api';
+import { type ApiClientRow, type IntegrationsOverview, MCP_SCOPES, useApiTokens, useCreateToken, useRevokeToken } from './api';
 import { SecretReveal } from './SecretReveal';
 
 export function TokensTab({ ws, overview, onCreate }: { ws: string; overview: IntegrationsOverview; onCreate: () => void }) {
@@ -147,7 +147,7 @@ export function CreateTokenDialog({
     const { t } = useTranslation();
     const create = useCreateToken(ws);
     const [name, setName] = useState('');
-    const [scopes, setScopes] = useState<string[]>(kind === 'mcp' ? ['analytics:read', 'segments:read', 'contacts:read', 'campaigns:write'] : overview.default_scopes);
+    const [scopes, setScopes] = useState<string[]>(kind === 'mcp' ? MCP_SCOPES : overview.default_scopes);
     const [token, setToken] = useState<string | null>(null);
     const scopeList = overview.scopes.filter((s) => s !== 'mcp');
     const close = () => {

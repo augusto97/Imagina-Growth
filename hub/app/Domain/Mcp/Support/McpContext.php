@@ -6,7 +6,10 @@ namespace App\Domain\Mcp\Support;
 
 use App\Domain\Api\Models\ApiClient;
 use App\Domain\Api\Support\ApiContext;
+use App\Domain\Workspaces\Enums\WorkspaceRole;
+use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Http\Middleware\ResolveWorkspace;
 use App\Support\Tenancy\CurrentWorkspace;
 use Laravel\Mcp\Response;
 
@@ -37,6 +40,22 @@ final class McpContext
     public static function deny(string $scope): ?Response
     {
         return self::can($scope) ? null : Response::error(__('Este token no tiene el alcance «:scope». Créalo de nuevo en API e integraciones con ese alcance.', ['scope' => $scope]));
+    }
+
+    /**
+     * El rol hoy de la persona de una conexión con OAuth (0.70.0); null con un token sin persona (los que se crean en
+     * API e integraciones) o si ya no es parte del negocio.
+     */
+    public static function role(): ?WorkspaceRole
+    {
+        $userId = self::client()?->user_id;
+        $user = $userId !== null ? User::query()->find($userId) : null;
+        if (! $user instanceof User) {
+            return null;
+        }
+        [$role, , $via] = ResolveWorkspace::membership($user, self::workspace());
+
+        return $via === 'platform' ? null : $role;
     }
 
     public static function panelUrl(string $path): string

@@ -84,6 +84,9 @@ describe('lógica de /conectar-mcp', () => {
         expect(mcpScopes(['viewDashboards'])).toEqual(['analytics:read']);
         expect(mcpScopes(['viewDashboards', 'viewAllContacts', 'manageMarketing'])).toEqual(['analytics:read', 'segments:read', 'contacts:read', 'campaigns:write']);
         expect(mcpScopes(['viewAssignedContacts'])).toEqual([]);
+        // 0.70.0: quien atiende la bandeja ve y cambia lo que sabe el agente (sin el Inicio, nada).
+        expect(mcpScopes(['viewDashboards', 'useInbox'])).toEqual(['analytics:read', 'agent:read', 'agent:write']);
+        expect(mcpScopes(['useInbox'])).toEqual([]);
     });
 
     it('solo retoma una autorización del mismo hub', () => {
