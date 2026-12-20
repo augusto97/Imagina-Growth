@@ -102,6 +102,14 @@ final class AiRouter
             $effort = null;
         }
 
+        // Solo llegan proveedores conocidos (claves filtradas con `AiProviders::valid` y elecciones validadas).
+        $provider = match ($provider) {
+            'openai' => 'openai',
+            'gemini' => 'gemini',
+            'openrouter' => 'openrouter',
+            default => 'anthropic',
+        };
+
         return new AiRoute($provider, true, $key['secret'], $model, $effort, $platform['max_tokens'], $platform['tier'],
             $provider === AiProviders::ANTHROPIC ? $platform['cache_ttl'] : null);
     }

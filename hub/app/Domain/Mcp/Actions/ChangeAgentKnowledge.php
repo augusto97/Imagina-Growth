@@ -92,20 +92,20 @@ final class ChangeAgentKnowledge
             $version = trim((string) ($c['version'] ?? ''));
             $label = (string) ($item['label'] ?? $ref);
             $problem = match (true) {
-                ! in_array($op, ['edit', 'delete', 'create'], true) => __('«op» debe ser edit, delete o create.'),
-                $op !== 'create' && $ref === '' => __('Falta «ref»: la parte que se cambia (sale de get_agent_knowledge).'),
-                $op !== 'create' && $item === null => __('No existe «:ref»: vuelve a leer con get_agent_knowledge.', ['ref' => $ref]),
-                $op !== 'create' && ($item['editable'] ?? false) !== true => __('«:label» no se cambia desde aquí (los procedimientos y los textos largos se editan en el panel).', ['label' => $label]),
-                $op !== 'create' && isset($seen[$ref]) => __('«:ref» está dos veces: junta los cambios en uno.', ['ref' => $ref]),
-                $op !== 'create' && $version !== '' && $version !== ($item['version'] ?? '') => __('«:label» cambió desde que lo leíste: vuelve a leer con get_agent_knowledge.', ['label' => $label]),
+                ! in_array($op, ['edit', 'delete', 'create'], true) => (string) __('«op» debe ser edit, delete o create.'),
+                $op !== 'create' && $ref === '' => (string) __('Falta «ref»: la parte que se cambia (sale de get_agent_knowledge).'),
+                $op !== 'create' && $item === null => (string) __('No existe «:ref»: vuelve a leer con get_agent_knowledge.', ['ref' => $ref]),
+                $op !== 'create' && ($item['editable'] ?? false) !== true => (string) __('«:label» no se cambia desde aquí (los procedimientos y los textos largos se editan en el panel).', ['label' => $label]),
+                $op !== 'create' && isset($seen[$ref]) => (string) __('«:ref» está dos veces: junta los cambios en uno.', ['ref' => $ref]),
+                $op !== 'create' && $version !== '' && $version !== ($item['version'] ?? '') => (string) __('«:label» cambió desde que lo leíste: vuelve a leer con get_agent_knowledge.', ['label' => $label]),
                 default => null,
             };
             $valid = $problem === null ? KnowledgeChanges::valid($c, null, $byRef) : null;
             if ($problem === null && $valid === null) {
-                $problem = $op === 'delete' ? __('No se puede borrar.') : __('No es un cambio válido: falta el texto (o la pregunta), pasa el tope de largo, la parte de la ficha no existe o deja lo mismo que ya está.');
+                $problem = $op === 'delete' ? (string) __('No se puede borrar.') : (string) __('No es un cambio válido: falta el texto (o la pregunta), pasa el tope de largo, la parte de la ficha no existe o deja lo mismo que ya está.');
             }
             if ($problem !== null || $valid === null) {
-                $problems[] = (string) __('Cambio :n: :problem', ['n' => $i + 1, 'problem' => (string) $problem]);
+                $problems[] = (string) __('Cambio :n: :problem', ['n' => $i + 1, 'problem' => $problem ?? '']);
 
                 continue;
             }
@@ -151,9 +151,9 @@ final class ChangeAgentKnowledge
             'summary' => $summary, 'question' => null, 'options' => [['label' => __('Aplicar'), 'changes' => $changes]],
             'refs' => $refs, 'versions' => $versions, 'status' => 'pending', 'origin' => self::ORIGIN, 'fingerprint' => $fingerprint,
         ]);
-        $admins = DB::table('workspace_user')->where('workspace_id', $workspace->id)->get(['user_id', 'role'])
+        $admins = array_values(DB::table('workspace_user')->where('workspace_id', $workspace->id)->get(['user_id', 'role'])
             ->filter(fn ($r) => WorkspaceRole::tryFrom((string) $r->role)?->can('manageInbox') === true && (string) $r->user_id !== $userId)
-            ->pluck('user_id')->map(fn ($v) => (string) $v)->values()->all();
+            ->pluck('user_id')->map(fn ($v) => (string) $v)->all());
         if ($admins !== []) {
             DeliverTeamNotice::for($workspace, new TeamNotice(
                 kind: 'agent.knowledge', group: 'conversations',

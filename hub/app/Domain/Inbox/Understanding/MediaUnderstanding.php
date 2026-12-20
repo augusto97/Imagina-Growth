@@ -64,7 +64,7 @@ final class MediaUnderstanding
             return true;
         }
 
-        return $workspaceId !== null && (app(AiRouter::class)->route($workspaceId, MediaVision::FEATURE)?->own ?? false);
+        return $workspaceId !== null && app(AiRouter::class)->route($workspaceId, MediaVision::FEATURE)?->own === true;
     }
 
     /** ¿Qué se entiende de este adjunto con los ajustes de ahora? */

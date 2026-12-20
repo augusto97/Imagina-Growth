@@ -47,7 +47,7 @@ final class GetAgentKnowledgeTool extends Tool
         $role = McpContext::role();
         $profileKeys = [];
         foreach (AgentSettings::PROFILE_KEYS as $key) {
-            $profileKeys[] = ['key' => $key, 'label' => PromptBuilder::PROFILE_LABELS[$key] ?? $key];
+            $profileKeys[] = ['key' => $key, 'label' => PromptBuilder::PROFILE_LABELS[$key]];
         }
 
         return Response::json([

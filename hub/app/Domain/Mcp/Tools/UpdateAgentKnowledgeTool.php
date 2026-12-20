@@ -40,7 +40,7 @@ final class UpdateAgentKnowledgeTool extends Tool
         try {
             $out = $change->handle(
                 McpContext::workspace(), array_values((array) $data['changes']), $role !== null ? $client?->user_id : null,
-                $role?->can('manageInbox') === true, (bool) ($data['review'] ?? false), (string) ($client?->name ?? 'MCP'), $client?->publicId(),
+                $role?->can('manageInbox') === true, (bool) ($data['review'] ?? false), (string) ($client->name ?? 'MCP'), $client?->publicId(),
             );
         } catch (ValidationException $e) {
             return Response::error(implode("\n", array_map('strval', array_merge(...array_values($e->errors())))));
