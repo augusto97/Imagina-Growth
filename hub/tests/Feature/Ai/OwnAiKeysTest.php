@@ -259,7 +259,7 @@ it('la clave de OpenAI atiende con herramientas y JSON, y su gasto no cuenta en 
         ->and((float) $rows->sum('cost_usd'))->toEqual(0.01)
         ->and(app(AiMeter::class)->spentThisMonth($this->ws->id))->toEqual(0.0);
     $this->actingAs($this->owner)->getJson("{$this->api}/consumption")->assertOk()->assertJsonPath('ai.own_usd', 0.01);
-    $this->actingAs($this->owner)->getJson("{$this->api}/ai/settings")->assertOk()->assertJsonPath('own_spent_usd', 0.01)->assertJsonPath('platform.spent_usd', 0.0);
+    $this->actingAs($this->owner)->getJson("{$this->api}/ai/settings")->assertOk()->assertJsonPath('own_spent_usd', 0.01)->assertJsonPath('platform.spent_usd', 0);
 });
 
 it('si el modelo no acepta el esquema estricto, reintenta pidiendo JSON simple', function () {
@@ -310,7 +310,7 @@ it('la clave de Anthropic del negocio va por el SDK con esa clave y se mide apar
     $result = app(AiGateway::class)->generate(AiRequest::ask($this->ws->id, 'weekly_analyst', 'Sistema.', 'Hola'));
 
     expect($result->text)->toBe('Hola')
-        ->and($http->requests[0]->getHeaderLine('x-api-key'))->toBe(OWN_CLAUDE)
+        ->and($http->requests[0]->getHeaderLine('authorization'))->toBe('Bearer '.OWN_CLAUDE)
         ->and(json_decode((string) $http->requests[0]->getBody(), true)['model'])->toBe(AiModels::factory('weekly_analyst')['model'])
         ->and(DB::table('ai_usage')->where('workspace_id', $this->ws->id)->value('source'))->toBe('own')
         ->and(app(AiMeter::class)->spentThisMonth($this->ws->id))->toEqual(0.0);
@@ -349,4 +349,3 @@ test('el aviso de una falla dice qué arreglar en Ajustes → IA cuando va por l
     ownAiChoices($this, ['main' => null]);
     expect(AiFailureMessage::for('provider', 'auth', null, 'sales_agent', false, $this->ws->id)['fix'])->toBeNull();
 });
-

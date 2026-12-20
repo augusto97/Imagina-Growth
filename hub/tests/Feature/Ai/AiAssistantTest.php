@@ -238,7 +238,10 @@ it('con la IA apagada dice cómo encenderla según quién pregunta, sin llamar a
     $res = $this->actingAs($admin)->postJson("{$this->api}/ai/assistant", ['question' => 'Hola'])->assertCreated();
     expect($res->json('answer'))->toContain('Plataforma → Ajustes → IA');
 
-    config(['igr-ai.enabled' => true, 'igr-ai.api_key' => 'sk-ant-prueba']);
+    // Encendida y con clave, pero con el cupo del mes ya usado (lo que paga la plataforma, 0.70.0).
+    config(['igr-ai.enabled' => true, 'igr-ai.api_key' => 'sk-ant-prueba', 'igr-ai.monthly_budget_usd' => 5]);
+    DB::table('ai_usage')->insert(['workspace_id' => $this->ws->id, 'date' => now()->toDateString(), 'feature' => 'assistant',
+        'model' => 'claude-sonnet-5-5', 'source' => 'platform', 'requests' => 1, 'tokens_in' => 1, 'tokens_out' => 1, 'cost_usd' => 9999]);
     $res = $this->actingAs($this->owner)->postJson("{$this->api}/ai/assistant", ['question' => 'Hola'])->assertCreated();
     expect($res->json('fallback_reason'))->toBe('budget')->and($ai->requests)->toBe([]);
 });

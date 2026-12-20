@@ -74,7 +74,7 @@ it('nombra al proveedor de los servidores de la configuración, dice dónde est�
     expect(LegalPages::hosting()['where'])->toBe('la Unión Europea (República  Checa)');
 
     // La guía de la política de los negocios recibe el mismo proveedor en el espacio de trabajo de /api/me.
-    expect($this->actingAs($this->owner)->getJson('/api/me')->assertOk()->json('workspaces.0.hosting'))
+    expect($this->actingAs($this->owner->fresh())->getJson('/api/me')->assertOk()->json('workspaces.0.hosting'))
         ->toBe(['provider' => 'OVHcloud', 'country' => 'República  Checa', 'where' => 'la Unión Europea (República  Checa)']);
 });
 

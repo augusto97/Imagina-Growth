@@ -39,6 +39,9 @@ const me = {
     require_two_factor: false,
 } as unknown as Me;
 
+/** Una invitación vigente sin importar el día en que corran las pruebas (no «a punto de vencer»). */
+const LATER = new Date(Date.now() + 6 * 86_400_000).toISOString();
+
 function data(seats: MembersResponse['seats']): MembersResponse {
     return {
         members: [
@@ -46,8 +49,8 @@ function data(seats: MembersResponse['seats']): MembersResponse {
             { id: 'usr_2', name: 'Pedro Ruiz', email: 'pedro@cafe.co', role: 'agent', two_factor_enabled: false, last_login_at: null },
         ],
         invitations: [
-            { id: 'inv_1', email: 'ana@cafe.co', role: 'agent', expires_at: '2026-12-20T00:00:00Z' },
-            { id: 'inv_2', email: 'luis@cafe.co', role: 'viewer', expires_at: '2026-12-20T00:00:00Z' },
+            { id: 'inv_1', email: 'ana@cafe.co', role: 'agent', expires_at: LATER },
+            { id: 'inv_2', email: 'luis@cafe.co', role: 'viewer', expires_at: LATER },
         ],
         seats,
     };
