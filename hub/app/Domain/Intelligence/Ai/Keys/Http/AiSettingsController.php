@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace App\Domain\Intelligence\Ai\Keys\Http;
 
 use App\Domain\Billing\Contracts\Entitlements;
+use App\Domain\Intelligence\Ai\Keys\Jobs\SyncAiModelPricesJob;
 use App\Domain\Intelligence\Ai\Keys\Models\AiProviderKey;
 use App\Domain\Intelligence\Ai\Keys\Support\AiKeyCheck;
 use App\Domain\Intelligence\Ai\Keys\Support\AiKeyMessages;
+use App\Domain\Intelligence\Ai\Keys\Support\AiPrices;
 use App\Domain\Intelligence\Ai\Keys\Support\AiProviders;
 use App\Domain\Intelligence\Ai\Keys\Support\AiRouting;
 use App\Domain\Intelligence\Ai\Support\AiAccess;
@@ -72,6 +74,10 @@ final class AiSettingsController
             'created_by' => $key->created_by ?? (string) $request->user()?->getAuthIdentifier(),
         ])->save();
         AiRouter::forget($workspace->id);
+        // 0.71.0: sin la lista de precios (o vieja), se trae ya para estimar lo que gaste con OpenAI o Gemini.
+        if (AiPrices::estimated($provider) && SyncAiModelPricesJob::stale()) {
+            SyncAiModelPricesJob::dispatch();
+        }
         $audit->handle($created ? 'ai.key_connected' : 'ai.key_updated', $key, ['provider' => $provider, 'hint' => $key->hint, 'models' => count($result['models'])],
             $workspace->id, null, (string) $request->user()?->getAuthIdentifier());
 

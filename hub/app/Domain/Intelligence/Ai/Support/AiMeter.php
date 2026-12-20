@@ -37,18 +37,19 @@ final class AiMeter
 
     /**
      * `own` (0.70.0): la llamada fue con la clave del negocio (`ai_usage.source = own`): queda en su consumo, pero no
-     * cuenta para el tope del plan, que es lo que paga la plataforma.
+     * cuenta para el tope del plan, que es lo que paga la plataforma. `provider` (0.71.0): con qué proveedor fue
+     * (`ai_usage.provider`; lo de la plataforma siempre es Anthropic).
      */
-    public function record(string $workspaceId, string $feature, string $model, AiUsage $usage, bool $own = false): void
+    public function record(string $workspaceId, string $feature, string $model, AiUsage $usage, bool $own = false, string $provider = 'anthropic'): void
     {
         // El cupo cambió: si esta petición de lectura ya preguntó si la IA estaba disponible, se vuelve a leer.
         RequestMemo::current()->forget(AiAvailability::MEMO_BUCKET, $workspaceId);
         $date = now()->toDateString();
         DB::table('ai_usage')->upsert([[
             'workspace_id' => $workspaceId, 'date' => $date, 'feature' => mb_substr($feature, 0, 32), 'model' => mb_substr($model, 0, 48),
-            'source' => $own ? 'own' : 'platform', 'requests' => $usage->requests, 'tokens_in' => $usage->inputTokens, 'tokens_out' => $usage->outputTokens,
+            'source' => $own ? 'own' : 'platform', 'provider' => $own ? mb_substr($provider, 0, 16) : 'anthropic', 'requests' => $usage->requests, 'tokens_in' => $usage->inputTokens, 'tokens_out' => $usage->outputTokens,
             'cache_read' => $usage->cacheReadTokens, 'cache_write' => $usage->cacheWriteTokens, 'cost_usd' => $usage->costUsd,
-        ]], ['workspace_id', 'date', 'feature', 'model', 'source'], [
+        ]], ['workspace_id', 'date', 'feature', 'model', 'source', 'provider'], [
             'requests' => DB::raw('requests + VALUES(requests)'),
             'tokens_in' => DB::raw('tokens_in + VALUES(tokens_in)'),
             'tokens_out' => DB::raw('tokens_out + VALUES(tokens_out)'),
@@ -98,10 +99,14 @@ final class AiMeter
     public function budget(string $workspaceId): float
     {
         $workspace = Workspace::query()->find($workspaceId);
+
+        return $workspace === null ? (float) config('igr-ai.monthly_budget_usd', 25) : $this->budgetFor($workspace);
+    }
+
+    /** El tope del mes de un espacio de trabajo ya cargado (Plataforma → IA lo pide para cada cliente, 0.71.0). */
+    public function budgetFor(Workspace $workspace): float
+    {
         $default = (float) config('igr-ai.monthly_budget_usd', 25);
-        if ($workspace === null) {
-            return $default;
-        }
         $entitlements = app(Entitlements::class);
         if (! $entitlements->allows($workspace, 'ai')) {
             return 0.0;

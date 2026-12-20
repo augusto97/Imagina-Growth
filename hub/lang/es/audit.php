@@ -131,6 +131,8 @@ return [
         'ai.key_updated' => 'Cambió su propia clave de IA',
         'ai.key_disconnected' => 'Quitó su propia clave de IA',
         'ai.models_updated' => 'Cambió qué modelo de IA usa cada función',
+        'ai.price_saved' => 'Puso el precio de un modelo de su clave de IA',
+        'ai.price_removed' => 'Quitó el precio propio de un modelo de su clave de IA',
         'ai_report.sent' => 'Envió un análisis de la IA',
         'ask_data.saved_segment' => 'Guardó un grupo de clientes desde «Pregúntale a tus datos»',
         'conversation.started' => 'Empezó un chat',

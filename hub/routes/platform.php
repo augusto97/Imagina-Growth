@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Billing\Http\PlatformAiUsageController;
 use App\Domain\Billing\Http\PlatformClientsController;
 use App\Domain\Billing\Http\PlatformController;
 use App\Domain\Billing\Http\PlatformDoctorController;
@@ -20,6 +21,9 @@ Route::get('overview', [PlatformController::class, 'overview']);
 // Resumen del negocio (0.34.0, A14): clientes, cobro, lo que se factura al mes y lo que falta por cobrar.
 Route::get('summary', [PlatformController::class, 'summary']);
 Route::get('health', [PlatformController::class, 'health']);
+// IA (0.71.0): lo que se le paga al proveedor en el mes, lo de cada cliente y las claves propias; la lista de precios.
+Route::get('ai-usage', [PlatformAiUsageController::class, 'show']);
+Route::post('ai-prices/sync', [PlatformAiUsageController::class, 'syncPrices'])->middleware('throttle:6,1');
 // Diagnóstico de la instalación (lo mismo que igr:doctor).
 Route::get('doctor', PlatformDoctorController::class);
 // Tasas de cambio contra el dólar (F11): automáticas del día y la manual por moneda.

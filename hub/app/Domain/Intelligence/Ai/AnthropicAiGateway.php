@@ -21,6 +21,8 @@ use App\Domain\Intelligence\Ai\Data\AiTool;
 use App\Domain\Intelligence\Ai\Data\AiUsage;
 use App\Domain\Intelligence\Ai\Exceptions\AiUnavailable;
 use App\Domain\Intelligence\Ai\Keys\Support\AiKeyStatus;
+use App\Domain\Intelligence\Ai\Keys\Support\AiPrices;
+use App\Domain\Intelligence\Ai\Keys\Support\AiProviders;
 use App\Domain\Intelligence\Ai\Support\AiHealth;
 use App\Domain\Intelligence\Ai\Support\AiMeter;
 use App\Domain\Intelligence\Ai\Support\AiModels;
@@ -105,11 +107,15 @@ final class AnthropicAiGateway implements AiGateway
             $u = $response->usage;
             // Lo escrito con TTL de una hora se cobra distinto (0.6.0): la API lo separa en `cache_creation`.
             $write1h = (int) ($u->cacheCreation->ephemeral1hInputTokens ?? 0);
+            $cost = AiMeter::cost($model, (int) $u->inputTokens, (int) $u->outputTokens, (int) ($u->cacheReadInputTokens ?? 0), (int) ($u->cacheCreationInputTokens ?? 0), $write1h);
+            // 0.71.0: un Claude de la lista de la clave del negocio que no está en `igr-ai.pricing` usa la lista pública.
+            if ($cost === 0.0 && $route->own && ($listed = AiPrices::list(AiProviders::ANTHROPIC, $model)) !== null) {
+                $cost = AiPrices::cost($listed, (int) $u->inputTokens, (int) $u->outputTokens, (int) ($u->cacheReadInputTokens ?? 0), (int) ($u->cacheCreationInputTokens ?? 0));
+            }
             $callUsage = new AiUsage((int) $u->inputTokens, (int) $u->outputTokens, (int) ($u->cacheReadInputTokens ?? 0),
-                (int) ($u->cacheCreationInputTokens ?? 0), AiMeter::cost($model, (int) $u->inputTokens, (int) $u->outputTokens,
-                    (int) ($u->cacheReadInputTokens ?? 0), (int) ($u->cacheCreationInputTokens ?? 0), $write1h), 1);
+                (int) ($u->cacheCreationInputTokens ?? 0), $cost, 1);
             $usage = $usage->plus($callUsage);
-            $this->meter->record($request->workspaceId, $request->feature, $model, $callUsage, $route->own);
+            $this->meter->record($request->workspaceId, $request->feature, $model, $callUsage, $route->own, $route->provider);
             if ($response->stopReason !== 'tool_use' || $byName === []) {
                 break;
             }

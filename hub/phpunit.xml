@@ -57,6 +57,8 @@
         <env name="IGR_BRAND_DETECT_ON_CONNECT" value="false"/>
         <env name="IGR_SEGMENTS_COMPUTE_AFTER_SETUP" value="false"/>
         <env name="IGR_PREDICTIONS_AFTER_IMPORT" value="false"/>
+        <!-- 0.71.0: la lista pública de precios de IA no se trae en las pruebas (las que la prueban ponen la URL). -->
+        <env name="IGR_AI_PRICES_URL" value="(empty)"/>
         <env name="SESSION_DRIVER" value="array"/>
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>

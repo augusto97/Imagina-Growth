@@ -33,6 +33,13 @@ $config = [
      * Proveedores para la clave propia de un negocio (`Keys\AiProviders`). Anthropic va con el SDK oficial; OpenAI,
      * Google Gemini y OpenRouter, por su API compatible con Chat Completions. Las URL no se cambian desde el panel.
      */
+    /*
+     * Lista pública de precios de los modelos (0.71.0, `igr:ai:prices`): la de OpenRouter, sin clave. Con ella se estima
+     * lo que gasta un negocio con su clave de OpenAI o Gemini (su API no dice cuánto costó) y funciona la calculadora de
+     * Ajustes → IA. Vacía, se apaga: el negocio puede escribir el precio de cada modelo.
+     */
+    'prices' => ['url' => env('IGR_AI_PRICES_URL', 'https://openrouter.ai/api/v1/models')],
+
     'providers' => [
         'openai' => ['base_url' => env('IGR_AI_OPENAI_BASE_URL', 'https://api.openai.com/v1')],
         'gemini' => ['base_url' => env('IGR_AI_GEMINI_BASE_URL', 'https://generativelanguage.googleapis.com/v1beta/openai')],

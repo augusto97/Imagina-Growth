@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Intelligence\Ai\Features\Http\AiController;
+use App\Domain\Intelligence\Ai\Keys\Http\AiPricesController;
 use App\Domain\Intelligence\Ai\Keys\Http\AiSettingsController;
 use Illuminate\Support\Facades\Route;
 
@@ -16,6 +17,10 @@ Route::post('ai/keys', [AiSettingsController::class, 'connect'])->middleware('th
 Route::post('ai/keys/{provider}/check', [AiSettingsController::class, 'check'])->whereIn('provider', ['anthropic', 'openai', 'gemini', 'openrouter'])->middleware('throttle:10,1');
 Route::delete('ai/keys/{provider}', [AiSettingsController::class, 'disconnect'])->whereIn('provider', ['anthropic', 'openai', 'gemini', 'openrouter']);
 Route::put('ai/models', [AiSettingsController::class, 'models']);
+// Precios de los modelos (0.71.0): la lista para la calculadora y el precio propio de un modelo de OpenAI o Gemini.
+Route::get('ai/prices', [AiPricesController::class, 'show']);
+Route::put('ai/prices', [AiPricesController::class, 'save'])->middleware('throttle:30,1');
+Route::delete('ai/prices', [AiPricesController::class, 'remove'])->middleware('throttle:30,1');
 Route::get('ai/reports', [AiController::class, 'reports']);
 Route::post('ai/reports/generate', [AiController::class, 'generate']);
 Route::get('ai/reports/{report}', [AiController::class, 'report'])->where('report', 'air_[0-9A-Z]{26}');

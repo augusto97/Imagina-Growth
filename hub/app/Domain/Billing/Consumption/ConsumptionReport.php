@@ -6,6 +6,8 @@ namespace App\Domain\Billing\Consumption;
 
 use App\Domain\Campaigns\Support\WaRateCard;
 use App\Domain\Intelligence\Ai\Contracts\AiGateway;
+use App\Domain\Intelligence\Ai\Keys\Support\AiPrices;
+use App\Domain\Intelligence\Ai\Keys\Support\AiProviders;
 use App\Domain\Intelligence\Ai\Support\AiAccess;
 use App\Domain\Intelligence\Ai\Support\AiMeter;
 use App\Domain\Messaging\Calls\Queries\CallStats;
@@ -105,6 +107,8 @@ final class ConsumptionReport
         $ai['projected_usd'] = $projects ? round($ai['spent_usd'] / $elapsed * $days, 2) : null;
         $ai['projected_local'] = $projects && $ai['spent_local'] !== null ? round($ai['spent_local'] / $elapsed * $days, 2) : null;
         $ai['budget_day'] = $projects ? self::budgetDay($platformSpent, $budget, $elapsed, $days) : null;
+        $ai['platform_usd'] = round($platformSpent, 4);
+        $ai['own']['projected_usd'] = $projects ? round($ai['own_usd'] / $elapsed * $days, 2) : null;
 
         $messaging = $this->messaging($workspace, $start, $end, $currency, ! $current);
         foreach ($messaging['channels'] as &$channel) {
@@ -136,22 +140,27 @@ final class ConsumptionReport
     }
 
     /**
-     * @return array{spent_usd: float, own_usd: float, spent_local: float|null, requests: int, tokens_in: int, tokens_out: int, cache_read: int, cache_write: int, features: list<array<string, mixed>>, models: list<array<string, mixed>>, by_day: list<array{date: string, cost_usd: float}>, you: array<string, mixed>|null, others: array<string, mixed>|null, automatic: array<string, mixed>, people: list<array<string, mixed>>|null}
+     * @return array{spent_usd: float, own_usd: float, own: array<string, mixed>, spent_local: float|null, requests: int, tokens_in: int, tokens_out: int, cache_read: int, cache_write: int, features: list<array<string, mixed>>, models: list<array<string, mixed>>, by_day: list<array{date: string, cost_usd: float}>, you: array<string, mixed>|null, others: array<string, mixed>|null, automatic: array<string, mixed>, people: list<array<string, mixed>>|null}
      */
     private function ai(Workspace $workspace, CarbonImmutable $start, CarbonImmutable $end, string $currency, ?string $viewerId, bool $everyone): array
     {
         $rows = DB::table('ai_usage')->where('workspace_id', $workspace->id)
             ->where('date', '>=', $start->toDateString())->where('date', '<', $end->toDateString())
-            ->get(['date', 'feature', 'model', 'source', 'requests', 'tokens_in', 'tokens_out', 'cache_read', 'cache_write', 'cost_usd']);
+            ->get(['date', 'feature', 'model', 'source', 'provider', 'requests', 'tokens_in', 'tokens_out', 'cache_read', 'cache_write', 'cost_usd']);
         $total = self::zero();
         $features = $models = $byDay = [];
         $local = 0.0;
         $own = 0.0;
+        /** @var array<string, array{part: array{requests: int, tokens_in: int, tokens_out: int, cache_read: int, cache_write: int, cost_usd: float}, models: array<string, array{requests: int, tokens_in: int, tokens_out: int, cache_read: int, cache_write: int, cost_usd: float}>}> $ownBy */
+        $ownBy = [];
         foreach ($rows as $r) {
             $part = self::part($r);
             $total = self::add($total, $part);
             if (($r->source ?? 'platform') === 'own') {
                 $own += $part['cost_usd'];
+                $provider = (string) ($r->provider ?? AiProviders::ANTHROPIC);
+                $ownBy[$provider]['part'] = self::add($ownBy[$provider]['part'] ?? self::zero(), $part);
+                $ownBy[$provider]['models'][(string) $r->model] = self::add($ownBy[$provider]['models'][(string) $r->model] ?? self::zero(), $part);
             }
             $features[(string) $r->feature] = self::add($features[(string) $r->feature] ?? self::zero(), $part);
             $models[(string) $r->model] = self::add($models[(string) $r->model] ?? self::zero(), $part);
@@ -218,6 +227,8 @@ final class ConsumptionReport
             'features' => self::ranked($features, 'feature'),
             'models' => self::ranked($models, 'model'),
             'by_day' => array_map(fn (string $d, float $usd) => ['date' => $d, 'cost_usd' => round($usd, 4)], array_keys($byDay), array_values($byDay)),
+            // 0.71.0: lo de la clave del negocio por proveedor y modelo, con el precio con que se calcula.
+            'own' => self::own($ownBy, $workspace->settings),
             'you' => $you,
             'others' => $everyone ? null : self::round($others),
             'automatic' => self::round(self::minus($total, $peopleTotal)),
@@ -311,14 +322,15 @@ final class ConsumptionReport
     /**
      * El total de los últimos meses (el elegido y los anteriores): IA en USD y lo que cobran los mensajes.
      *
-     * @return list<array{month: string, ai_usd: float, messages: float|null, messages_usd: float}>
+     * @return list<array{month: string, ai_usd: float, ai_own_usd: float, messages: float|null, messages_usd: float}>
      */
     private function history(Workspace $workspace, CarbonImmutable $start, string $currency): array
     {
         $first = $start->subMonthsNoOverflow(self::HISTORY_MONTHS - 1);
         $ai = DB::table('ai_usage')->where('workspace_id', $workspace->id)
             ->where('date', '>=', $first->toDateString())->where('date', '<', $start->addMonthNoOverflow()->toDateString())
-            ->selectRaw("DATE_FORMAT(date, '%Y-%m') AS ym, SUM(cost_usd) AS cost")->groupBy('ym')->pluck('cost', 'ym')->all();
+            ->selectRaw("DATE_FORMAT(date, '%Y-%m') AS ym, SUM(cost_usd) AS cost, SUM(CASE WHEN source = 'own' THEN cost_usd ELSE 0 END) AS own")
+            ->groupBy('ym')->get()->keyBy('ym');
         $current = CarbonImmutable::now(self::tz($workspace))->format('Y-m');
         $out = [];
         for ($i = 0; $i < self::HISTORY_MONTHS; $i++) {
@@ -331,7 +343,9 @@ final class ConsumptionReport
                 $usd += (float) $c['cost_usd'];
                 $local = $local === null || $c['cost'] === null ? null : $local + (float) $c['cost'];
             }
-            $out[] = ['month' => $ym, 'ai_usd' => round((float) ($ai[$ym] ?? 0), 4), 'messages' => $local === null ? null : round($local, 2), 'messages_usd' => round($usd, 4)];
+            $row = $ai->get($ym);
+            $out[] = ['month' => $ym, 'ai_usd' => round((float) ($row->cost ?? 0), 4), 'ai_own_usd' => round((float) ($row->own ?? 0), 4),
+                'messages' => $local === null ? null : round($local, 2), 'messages_usd' => round($usd, 4)];
         }
 
         return $out;
@@ -349,6 +363,49 @@ final class ConsumptionReport
         return DB::table('message_archive_daily as m')->where('m.workspace_id', $workspace->id)->where('m.direction', 'out')
             ->where('m.date', '>=', $start->utc()->toDateString())->where('m.date', '<', $end->utc()->toDateString())
             ->whereNotIn('m.source_type', BusinessAppMessages::SOURCES);
+    }
+
+    /**
+     * Lo de la clave del negocio (0.71.0): por proveedor y modelo, si el costo es estimado (OpenAI y Gemini: su API no
+     * lo dice) y con qué precio, y los modelos que se usaron sin precio conocido (su costo quedó en 0).
+     *
+     * @param  array<string, array{part: array{requests: int, tokens_in: int, tokens_out: int, cache_read: int, cache_write: int, cost_usd: float}, models: array<string, array{requests: int, tokens_in: int, tokens_out: int, cache_read: int, cache_write: int, cost_usd: float}>}>  $by
+     * @param  array<string, mixed>|null  $settings
+     * @return array{usd: float, estimated: bool, unpriced: list<array{provider: string, model: string}>, providers: list<array<string, mixed>>}
+     */
+    private static function own(array $by, ?array $settings): array
+    {
+        $providers = [];
+        $unpriced = [];
+        $usd = 0.0;
+        $estimated = false;
+        uasort($by, fn (array $a, array $b) => $b['part']['cost_usd'] <=> $a['part']['cost_usd']);
+        foreach ($by as $provider => $row) {
+            $provider = (string) $provider;
+            $isEstimated = AiPrices::estimated($provider);
+            $estimated = $estimated || $isEstimated;
+            $usd += $row['part']['cost_usd'];
+            $models = $row['models'];
+            uasort($models, fn (array $a, array $b) => [$b['cost_usd'], $b['requests']] <=> [$a['cost_usd'], $a['requests']]);
+            $list = [];
+            foreach ($models as $model => $part) {
+                $model = (string) $model;
+                $price = $provider === AiProviders::OPENROUTER ? null : AiPrices::for($provider, $model, $settings);
+                if ($isEstimated && $price === null && self::tokens($part) > 0) {
+                    $unpriced[] = ['provider' => $provider, 'model' => $model];
+                }
+                $list[] = ['model' => $model, ...self::round($part), 'price' => $price];
+            }
+            $providers[] = ['provider' => $provider, 'label' => AiProviders::label($provider), 'estimated' => $isEstimated, ...self::round($row['part']), 'models' => $list];
+        }
+
+        return ['usd' => round($usd, 4), 'estimated' => $estimated, 'unpriced' => $unpriced, 'providers' => $providers];
+    }
+
+    /** @param array{requests: int, tokens_in: int, tokens_out: int, cache_read: int, cache_write: int, cost_usd: float} $part */
+    private static function tokens(array $part): int
+    {
+        return $part['tokens_in'] + $part['tokens_out'] + $part['cache_read'] + $part['cache_write'];
     }
 
     /** El día del mes en que se llegaría al tope al ritmo que va, si es después de hoy y antes de que cierre. */

@@ -11,9 +11,11 @@ use App\Domain\Intelligence\Ai\Data\AiTool;
 use App\Domain\Intelligence\Ai\Data\AiUsage;
 use App\Domain\Intelligence\Ai\Exceptions\AiUnavailable;
 use App\Domain\Intelligence\Ai\Keys\Support\AiKeyStatus;
+use App\Domain\Intelligence\Ai\Keys\Support\AiPrices;
 use App\Domain\Intelligence\Ai\Keys\Support\AiProviders;
 use App\Domain\Intelligence\Ai\Keys\Support\ChatError;
 use App\Domain\Intelligence\Ai\Support\AiMeter;
+use App\Domain\Workspaces\Models\Workspace;
 use Closure;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
@@ -30,8 +32,9 @@ use Throwable;
  *   `json_object` (el esquema va dicho en el `system`): no todos los modelos de OpenRouter admiten lo estricto.
  * - El tope de tokens nunca baja de `MIN_MAX_TOKENS`: los modelos que razonan gastan parte en pensar (solo se cobra lo
  *   que se usa).
- * - El costo: OpenRouter lo dice en `usage.cost`; los demás no tienen precio en la plataforma (lo ve el negocio en su
- *   proveedor) y quedan en 0. Todo va a `ai_usage` con `source = own`.
+ * - El costo: OpenRouter lo dice en `usage.cost`; en OpenAI y Gemini se estima con el precio que escribió el negocio o
+ *   el de la lista pública (`AiPrices`, 0.71.0), y sin precio queda en 0. Todo va a `ai_usage` con `source = own` y el
+ *   proveedor.
  */
 final class ChatCompletionsGateway
 {
@@ -56,13 +59,16 @@ final class ChatCompletionsGateway
         $message = [];
         $finish = null;
         $served = $route->model;
+        // 0.71.0: OpenAI y Gemini no dicen cuánto costó; se estima con el precio del negocio o el de la lista pública.
+        $price = $route->provider === AiProviders::OPENROUTER ? null
+            : AiPrices::for($route->provider, $route->model, Workspace::query()->find($request->workspaceId)?->settings);
         for ($step = 0; $step < max(1, $maxSteps); $step++) {
             $guard();
             $response = $this->call($request, $route, $messages, $tools);
             $served = is_string($response['model'] ?? null) && $response['model'] !== '' ? (string) $response['model'] : $route->model;
-            $callUsage = self::usage($response);
+            $callUsage = self::usage($response, $price);
             $usage = $usage->plus($callUsage);
-            $this->meter->record($request->workspaceId, $request->feature, $route->model, $callUsage, true);
+            $this->meter->record($request->workspaceId, $request->feature, $route->model, $callUsage, true, $route->provider);
             $choice = (array) ($response['choices'][0] ?? []);
             $message = (array) ($choice['message'] ?? []);
             $finish = is_string($choice['finish_reason'] ?? null) ? $choice['finish_reason'] : null;
@@ -284,14 +290,25 @@ final class ChatCompletionsGateway
         return $trimmed;
     }
 
-    /** @param array<string, mixed> $response */
-    private static function usage(array $response): AiUsage
+    /**
+     * Los tokens y el costo de una llamada: el que dice OpenRouter (`usage.cost`) o, si no lo dice, el estimado con el
+     * precio (`AiPrices`); sin precio, 0.
+     *
+     * @param  array<string, mixed>  $response
+     * @param  array{input: float, output: float, cache_read: float|null}|null  $price
+     */
+    private static function usage(array $response, ?array $price = null): AiUsage
     {
         $u = (array) ($response['usage'] ?? []);
         $prompt = (int) ($u['prompt_tokens'] ?? 0);
         $cached = (int) ($u['prompt_tokens_details']['cached_tokens'] ?? 0);
-        $cost = is_numeric($u['cost'] ?? null) ? round((float) $u['cost'], 6) : 0.0;
+        $output = (int) ($u['completion_tokens'] ?? 0);
+        $input = max(0, $prompt - $cached);
+        $cost = is_numeric($u['cost'] ?? null) ? round((float) $u['cost'], 6) : null;
+        if ($cost === null) {
+            $cost = $price !== null ? AiPrices::cost($price, $input, $output, $cached) : 0.0;
+        }
 
-        return new AiUsage(max(0, $prompt - $cached), (int) ($u['completion_tokens'] ?? 0), $cached, 0, $cost, 1);
+        return new AiUsage($input, $output, $cached, 0, $cost, 1);
     }
 }

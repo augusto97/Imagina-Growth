@@ -22,6 +22,8 @@ Schedule::command('igr:mcp:prune-clients')->dailyAt('04:13')->withoutOverlapping
 // Tasas de cambio del día (F11): la fuente se actualiza una vez al día cerca de las 00:00 UTC; la segunda corrida
 // recoge el día si la primera falló.
 Schedule::command('igr:fx:update')->twiceDailyAt(1, 13, 17)->withoutOverlapping()->onOneServer();
+// Precios de los modelos de IA (0.71.0): la lista pública con la que se estima lo de la clave del negocio en OpenAI y Gemini.
+Schedule::command('igr:ai:prices')->dailyAt('05:17')->withoutOverlapping()->onOneServer();
 // F5: el configuration set de SES de la plataforma y su destino de eventos, cada noche y solo si hay credenciales de
 // SES (idempotente; así no hace falta correr igr:ses:setup a mano después de configurar SES o de una actualización).
 Schedule::command('igr:ses:setup')->dailyAt('03:47')->when(fn (): bool => app(SesClientFactory::class)->configured())->withoutOverlapping()->onOneServer();

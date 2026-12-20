@@ -28,7 +28,7 @@ it('solo el superadmin entra al panel: dueños, agencias y anónimos no', functi
     $this->account->users()->attach($agency->id, ['role' => 'agency_owner']);
     $this->actingAs($agency)->json($method, '/api/platform/'.$path)->assertForbidden();
 })->with([
-    ['GET', 'overview'], ['GET', 'health'], ['PUT', 'accounts/acc_x/plan'], ['PUT', 'workspaces/ws_x/features/inbox'],
+    ['GET', 'overview'], ['GET', 'health'], ['GET', 'ai-usage'], ['POST', 'ai-prices/sync'], ['PUT', 'accounts/acc_x/plan'], ['PUT', 'workspaces/ws_x/features/inbox'],
     ['POST', 'accounts/acc_x/invoices'], ['POST', 'invoices/inv_x/paid'], ['POST', 'plan-requests/pcr_x/apply'],
 ]);
 
