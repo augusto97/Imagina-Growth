@@ -46,7 +46,8 @@
             "byDay": "Gasto por día",
             "goAgent": "Ver el agente",
             "peak": "El día que más: {{value}} ({{day}})",
-            "byDayLabel": "Gasto de IA por día. El día que más gastó fue el {{day}}, con {{value}}."
+            "byDayLabel": "Gasto de IA por día. El día que más gastó fue el {{day}}, con {{value}}.",
+            "ownKey": "De eso, {{value}} fue con tu propia clave: lo cobra tu proveedor y no cuenta para el cupo."
         },
         "wa": {
             "title": "WhatsApp",

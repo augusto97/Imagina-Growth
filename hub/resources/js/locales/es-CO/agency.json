@@ -319,6 +319,8 @@
             "ai_unavailable_disabled": "El agente no responde: la IA de la plataforma está apagada",
             "ai_unavailable_plan": "El agente no responde: el plan no incluye IA",
             "ai_unavailable_budget": "El agente no responde: se usó el cupo de IA del mes",
+            "ai_unavailable_own_key": "El agente no responde: falta conectar la clave de IA del negocio",
+            "ai_unavailable_own_models": "El agente no responde: falta elegir el modelo de la clave de IA",
             "waiting_one": "{{count}} chat espera a una persona hace {{since}}",
             "waiting_other": "{{count}} chats esperan a una persona; el primero hace {{since}}",
             "whatsapp_problem": "WhatsApp con fallas en un número",

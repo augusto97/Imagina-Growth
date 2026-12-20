@@ -70,6 +70,7 @@
             "consent": "Los textos que aceptan tus clientes, cómo se respeta su consentimiento y sus solicitudes de datos.",
             "billing": "Tu plan, cuánto llevas usado este mes, cómo subir de plan y tus facturas.",
             "consumption": "Cuánto llevas gastado este mes en IA y en WhatsApp, quién lo usó y cuánto pagarás si sigues a este ritmo.",
+            "aiSettings": "Qué IA incluye tu plan, tu propia clave de IA si quieres otros modelos y qué modelo usa cada cosa.",
             "integrations": "Conecta tus otros sistemas con la API, los webhooks y el servidor MCP.",
             "audit": "Quién hizo qué y cuándo en este negocio. Los datos personales salen ocultos.",
             "capturePages": "Una página con tu formulario para compartir por WhatsApp, redes o un QR impreso. No necesitas web.",

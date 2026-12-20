@@ -52,6 +52,7 @@ export function AiModelFields({ section, draft, errors, onChange }: { section: S
                 ))}
             </div>
             <p className="igr:text-xs igr:text-muted-foreground">{t('platformSettings.ai.explain.budget')}</p>
+            <p className="igr:text-xs igr:text-muted-foreground">{t('platformSettings.ai.explain.own')}</p>
             <AdvancedFeatures section={section} models={models} features={features} draft={draft} errors={errors} onChange={onChange} />
         </div>
     );

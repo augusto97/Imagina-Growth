@@ -161,7 +161,7 @@ function MonthHero({ data, locale }: { data: Consumption; locale: string }) {
                     {ai.budget_usd > 0 ? (
                         <>
                             <Meter
-                                value={shareOf(ai.spent_usd, ai.budget_usd)}
+                                value={shareOf(Math.max(0, ai.spent_usd - (ai.own_usd ?? 0)), ai.budget_usd)}
                                 projected={ai.projected_usd !== null && ai.projected_usd > 0 ? ai.projected_usd / ai.budget_usd : null}
                                 tone={tone}
                                 label={t('consumption.ai.ofBudgetPct', { budget: usd(ai.budget_usd), pct: ai.pct ?? 0 })}
@@ -177,6 +177,7 @@ function MonthHero({ data, locale }: { data: Consumption; locale: string }) {
                             </div>
                         </>
                     ) : null}
+                    {(ai.own_usd ?? 0) > 0 ? <p className="igr:text-caption igr:text-muted-foreground">{t('consumption.ai.ownKey', { value: usd(ai.own_usd ?? 0) })}</p> : null}
                     {ai.projected_usd !== null && ai.projected_usd > 0 ? (
                         <p className={cn('igr:text-support', ai.budget_day !== null ? 'igr:text-warning' : 'igr:text-muted-foreground')}>
                             {ai.budget_day !== null
@@ -252,7 +253,7 @@ function AiCard({ ai, data, locale }: { ai: AiConsumption; data: Consumption; lo
                 <CardDescription>{t('consumption.ai.description')}</CardDescription>
             </CardHeader>
             <CardContent className="igr:grid igr:gap-6">
-                {!ai.configured ? (
+                {!ai.configured && !ai.available ? (
                     <Callout tone="neutral">{t('consumption.ai.notConfigured')}</Callout>
                 ) : !ai.available && data.current ? (
                     <Callout tone="warning">{t('consumption.ai.budgetReached')}</Callout>

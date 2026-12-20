@@ -141,7 +141,7 @@ export interface HomeConversations {
     available: boolean;
     channel: { connected: boolean; whatsapp: 'active' | 'down' | null };
     /** `ai_unavailable` (0.26.1): prendido pero sin IA (`disabled`, `plan` o `budget`); null si puede responder. */
-    agent: { enabled: boolean; mode: string; on: boolean; when: string; ai_unavailable?: 'disabled' | 'plan' | 'budget' | null };
+    agent: { enabled: boolean; mode: string; on: boolean; when: string; ai_unavailable?: 'disabled' | 'plan' | 'budget' | 'own_key' | 'own_models' | null };
     waiting: { count: number; oldest_since: string | null; top: WaitingChat[] };
     today: { attended: number; resolved_alone: number; replies: number };
     sales: ConversationSales;

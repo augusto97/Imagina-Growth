@@ -191,6 +191,12 @@
         "offBodyAdmin": "Pega la clave de Anthropic en Plataforma → Ajustes → IA y guarda.",
         "offBody": "Pídele a quien administra la plataforma que la active.",
         "budgetBody": "Vuelve el mes que viene o mejora tu plan. Mientras tanto, tus cifras están en Resultados.",
+        "ownTitle": "Conecta tu clave de IA",
+        "ownKeyBody": "La plataforma no incluye IA: conecta tu propia clave en Ajustes → IA.",
+        "ownModelsBody": "Falta elegir qué modelo de tu clave responde: hazlo en Ajustes → IA.",
+        "planTitle": "Tu plan no incluye la IA",
+        "planBody": "Mejora tu plan para usarla. Mientras tanto, tus cifras están en Resultados.",
+        "goAiSettings": "Ir a Ajustes → IA",
         "turnOn": "Encender la IA",
         "noPermissionTitle": "Tu rol no usa la IA",
         "noPermission": "Pídele al dueño o a quien administra este negocio que te dé un rol con IA (Administrador o Marketing)."

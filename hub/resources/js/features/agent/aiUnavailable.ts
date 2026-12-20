@@ -1,12 +1,16 @@
 /*
  * Por qué el agente prendido no puede responder (0.26.1, AiAvailability en el hub) y qué hacer, en palabras: el
  * administrador de la plataforma va a Plataforma → Ajustes → IA; los demás le piden que la active; sin IA en el plan o
- * sin cupo, al plan. Nunca «falta la clave de Anthropic» a un cliente. Lógica pura con pruebas.
+ * sin cupo, al plan. Nunca «falta la clave de Anthropic» a un cliente. Desde la 0.70.0, si la plataforma no incluye IA
+ * (`own_key`) o falta elegir el modelo de la clave del negocio (`own_models`), a Ajustes → IA. Lógica pura con pruebas.
  */
 
-export type AiUnavailable = 'disabled' | 'plan' | 'budget';
+export type AiUnavailable = 'disabled' | 'plan' | 'budget' | 'own_key' | 'own_models';
 
-export const AI_UNAVAILABLE: readonly AiUnavailable[] = ['disabled', 'plan', 'budget'];
+export const AI_UNAVAILABLE: readonly AiUnavailable[] = ['disabled', 'plan', 'budget', 'own_key', 'own_models'];
+
+/** Adónde se arregla lo de la clave propia del negocio (relativo a /w/:ws). */
+export const AI_SETTINGS_PATH = 'ia';
 
 export interface AiUnavailableNotice {
     /** Clave del texto en `agent.aiUnavailable.*`. */
@@ -26,6 +30,9 @@ export function aiUnavailableNotice(raw: unknown, platformAdmin: boolean): AiUna
         return platformAdmin
             ? { body: 'agent.aiUnavailable.disabledAdmin', action: { to: 'plataforma?pestana=ajustes&seccion=ai', label: 'agent.aiUnavailable.goSettings' } }
             : { body: 'agent.aiUnavailable.disabled', action: null };
+    }
+    if (reason === 'own_key' || reason === 'own_models') {
+        return { body: `agent.aiUnavailable.${reason}`, action: { to: AI_SETTINGS_PATH, label: 'agent.aiUnavailable.goAiSettings' } };
     }
     return { body: `agent.aiUnavailable.${reason}`, action: { to: 'facturacion', label: 'agent.aiUnavailable.goPlan' } };
 }

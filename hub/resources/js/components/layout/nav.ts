@@ -574,6 +574,14 @@ export const SECTIONS: NavSection[] = [
                 ability: 'viewDashboards',
             },
             {
+                // Ajustes → IA (0.70.0): lo que incluye la plataforma, la clave propia del negocio y el modelo de cada cosa.
+                key: 'aiSettings',
+                to: 'ia',
+                icon: Sparkles,
+                tone: 'violet',
+                ability: 'viewDashboards',
+            },
+            {
                 key: 'integrations',
                 to: 'integraciones',
                 icon: Webhook,

@@ -255,6 +255,9 @@ function StepList({ steps, onNavigate }: { steps: AssistantStep[]; onNavigate: (
     );
 }
 
+/** Por qué la IA no respondió y no tiene caso volver a preguntar: se dice qué hacer (0.59.0; plan y clave propia, 0.70.0). */
+const OFF_REASONS: readonly string[] = ['disabled', 'budget', 'plan', 'own_key', 'own_models'];
+
 function AnswerView({
     answer,
     platformAdmin,
@@ -274,18 +277,40 @@ function AnswerView({
     const { workspace } = useWorkspace();
     const save = useSaveAnswer(workspace.id);
     const [saved, setSaved] = useState(answer.saved_as !== null);
-    const off = answer.fallback_reason === 'disabled' || answer.fallback_reason === 'budget';
+    const off = answer.fallback_reason !== null && OFF_REASONS.includes(answer.fallback_reason);
 
     if (off) {
+        const own = answer.fallback_reason === 'own_key' || answer.fallback_reason === 'own_models';
+        const title =
+            answer.fallback_reason === 'budget' ? 'assistant.budgetTitle' : answer.fallback_reason === 'plan' ? 'assistant.planTitle' : own ? 'assistant.ownTitle' : 'assistant.offTitle';
+        const body =
+            answer.fallback_reason === 'budget'
+                ? 'assistant.budgetBody'
+                : answer.fallback_reason === 'plan'
+                  ? 'assistant.planBody'
+                  : answer.fallback_reason === 'own_key'
+                    ? 'assistant.ownKeyBody'
+                    : answer.fallback_reason === 'own_models'
+                      ? 'assistant.ownModelsBody'
+                      : platformAdmin
+                        ? 'assistant.offBodyAdmin'
+                        : 'assistant.offBody';
         return (
-            <Callout tone="warning" title={t(answer.fallback_reason === 'budget' ? 'assistant.budgetTitle' : 'assistant.offTitle')}>
+            <Callout tone="warning" title={t(title)}>
                 {/* El texto del hub repite el título; aquí va solo qué hacer (0.59.0). */}
-                <p>{t(answer.fallback_reason === 'budget' ? 'assistant.budgetBody' : platformAdmin ? 'assistant.offBodyAdmin' : 'assistant.offBody')}</p>
+                <p>{t(body)}</p>
                 {answer.fallback_reason === 'disabled' && platformAdmin ? (
                     <Button asChild size="sm" variant="outline" className="igr:mt-2" onClick={onNavigate}>
                         <Link to={`/w/${workspace.id}/plataforma?pestana=ajustes&seccion=ai`}>
                             <Settings />
                             {t('assistant.turnOn')}
+                        </Link>
+                    </Button>
+                ) : own ? (
+                    <Button asChild size="sm" variant="outline" className="igr:mt-2" onClick={onNavigate}>
+                        <Link to={`/w/${workspace.id}/ia`}>
+                            <Settings />
+                            {t('assistant.goAiSettings')}
                         </Link>
                     </Button>
                 ) : null}

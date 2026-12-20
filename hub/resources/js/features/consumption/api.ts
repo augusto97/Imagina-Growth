@@ -22,7 +22,10 @@ export interface AiPart {
 }
 
 export interface AiConsumption {
+    /** Todo lo del mes, con lo de la clave propia del negocio. */
     spent_usd: number;
+    /** Lo de la clave propia del negocio (0.70.0): lo cobra su proveedor y no cuenta para el tope del plan. */
+    own_usd?: number;
     spent_local: number | null;
     budget_usd: number;
     pct: number | null;

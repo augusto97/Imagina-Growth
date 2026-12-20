@@ -1,0 +1,149 @@
+{
+    "aiSettings": {
+        "title": "IA",
+        "description": "Lo que incluye tu plan, tu propia clave de IA si quieres otros modelos u otro proveedor, y qué modelo usa cada cosa.",
+        "status": {
+            "off": {
+                "title": "La IA está apagada en la plataforma",
+                "body": "Mientras tanto, todo funciona con plantillas sin IA y tu equipo responde los chats."
+            },
+            "ownKey": {
+                "title": "Conecta tu clave de IA para usarla",
+                "body": "La plataforma no incluye IA. Conecta tu clave de Anthropic, OpenAI, Google Gemini u OpenRouter: ese consumo lo paga tu cuenta del proveedor."
+            },
+            "ownModels": {
+                "title": "Falta elegir qué modelo usa tu clave",
+                "body": "Elige abajo el modelo principal y el rápido. Mientras tanto, la IA no responde."
+            },
+            "plan": {
+                "title": "Tu plan no incluye la IA",
+                "body": "Mejora tu plan para usarla, incluso con tu propia clave."
+            },
+            "budget": {
+                "title": "Se acabó el cupo de IA de este mes",
+                "body": "Vuelve el mes que viene o mejora tu plan."
+            },
+            "budgetOwn": {
+                "title": "Se acabó el cupo de IA de este mes",
+                "body": "Vuelve el mes que viene, mejora tu plan o usa tu propia clave: lo que gastes con ella no cuenta para el cupo."
+            },
+            "goPlan": "Ver tu plan"
+        },
+        "tiers": {
+            "main": {
+                "title": "Modelo principal",
+                "description": "Escribe y razona: el agente de ventas, los informes, las respuestas a tus preguntas y los borradores."
+            },
+            "fast": {
+                "title": "Modelo rápido",
+                "description": "Tareas cortas y frecuentes: clasificar mensajes, moderar reseñas, resúmenes y leads."
+            }
+        },
+        "plan": {
+            "title": "Lo que incluye tu plan",
+            "description": "La plataforma paga esta IA. Estos son los modelos y el esfuerzo que usa cada cosa.",
+            "budget": "Cupo de IA de este mes",
+            "spent": "{{spent}} de {{budget}}",
+            "more": "¿Quieres otro modelo, otro proveedor o que piense más? Conecta tu propia clave abajo: ese consumo lo paga tu cuenta del proveedor y no cuenta para el cupo."
+        },
+        "keys": {
+            "title": "Tu propia clave de IA",
+            "descriptionMixed": "Opcional. Con tu clave eliges el proveedor, el modelo y el esfuerzo de cada cosa, y el proveedor te cobra a ti.",
+            "descriptionOwn": "La plataforma no incluye IA: para usarla, conecta la clave de tu cuenta en uno de estos proveedores. El proveedor te cobra a ti.",
+            "statusOk": "Conectada ···{{hint}}",
+            "statusError": "Con problemas",
+            "statusNone": "Sin conectar",
+            "models_one": "{{count}} modelo disponible",
+            "models_other": "{{count}} modelos disponibles",
+            "checked": "revisada el {{at}}",
+            "connect": "Conectar",
+            "change": "Cambiar la clave",
+            "check": "Probar",
+            "checkOk": "La clave funciona.",
+            "checkFailed": "La clave no funcionó",
+            "remove": "Quitar la clave de {{provider}}",
+            "removeTitle": "¿Quitar la clave de {{provider}}?",
+            "removeBody": "Lo que usaba esta clave vuelve a lo que incluye tu plan o deja de responder si tu plan no incluye IA.",
+            "removeConfirm": "Quitar la clave",
+            "removed": "Se quitó la clave de {{provider}}.",
+            "privacy": "La clave se guarda cifrada y nunca se vuelve a mostrar completa. Solo la usa este negocio.",
+            "ownSpent": "Este mes llevas {{amount}} con tu clave, según los precios de lista (lo cobra tu proveedor).",
+            "costNote": "OpenAI y Google Gemini no informan el costo de cada llamada: míralo en el panel de tu cuenta del proveedor."
+        },
+        "providers": {
+            "anthropic": {
+                "help": "Los modelos Claude: Haiku, Sonnet, Opus y Fable.",
+                "where": "En platform.claude.com → Settings → API keys → Create key. Recarga saldo en Billing.",
+                "placeholder": "sk-ant-…",
+                "prefix": "Las claves de Anthropic empiezan por sk-ant-. Revisa que la copiaste completa."
+            },
+            "openai": {
+                "help": "Los modelos de ChatGPT (GPT y la serie o).",
+                "where": "En platform.openai.com → API keys → Create new secret key. Recarga saldo en Billing.",
+                "placeholder": "sk-…",
+                "prefix": "Las claves de OpenAI empiezan por sk-. Revisa que la copiaste completa."
+            },
+            "gemini": {
+                "help": "Los modelos Gemini de Google.",
+                "where": "En aistudio.google.com → Get API key → Create API key.",
+                "placeholder": "AIza…",
+                "prefix": "Las claves de Google Gemini empiezan por AIza. Revisa que la copiaste completa."
+            },
+            "openrouter": {
+                "help": "Cientos de modelos de distintas empresas con una sola clave.",
+                "where": "En openrouter.ai → Settings → Keys → Create API Key. Recarga créditos en Credits.",
+                "placeholder": "sk-or-…",
+                "prefix": "Las claves de OpenRouter empiezan por sk-or-. Revisa que la copiaste completa."
+            }
+        },
+        "connect": {
+            "title": "Conectar tu clave de {{provider}}",
+            "key": "Clave de la API",
+            "help": "Al conectarla la probamos con una consulta mínima y traemos la lista de modelos que tu cuenta puede usar.",
+            "submit": "Probar y conectar",
+            "done": "Clave de {{provider}} conectada.",
+            "problem": {
+                "empty": "Pega la clave.",
+                "spaces": "La clave no lleva espacios: cópiala otra vez.",
+                "short": "La clave es muy corta: cópiala completa.",
+                "long": "La clave es muy larga: revisa que copiaste solo la clave."
+            }
+        },
+        "models": {
+            "title": "Qué modelo usa cada cosa",
+            "description": "Elige un modelo de tu clave para el grupo principal, el rápido o una función concreta. Lo que no cambies sigue igual.",
+            "model": "Modelo",
+            "effort": "Esfuerzo",
+            "effortDefault": "El del modelo",
+            "effortNote": "El esfuerzo solo aplica a los modelos que razonan; si el modelo no lo admite, se usa sin él.",
+            "platformOption": "Lo de tu plan ({{model}} {{effort}})",
+            "asGroup": "Como su grupo",
+            "none": "Sin elegir",
+            "yourKey": "Tu clave de {{provider}}",
+            "tierMissing": "Sin un modelo aquí, estas funciones no responden.",
+            "advanced": "Avanzado: una función con otro modelo",
+            "advancedHelp": "Por ejemplo, el agente de ventas con un modelo más capaz y lo demás igual.",
+            "overrides_one": "{{count}} función con su propio modelo",
+            "overrides_other": "{{count}} funciones con su propio modelo",
+            "nowPlatform": "Usa ahora: {{model}} (tu plan)",
+            "nowOwn": "Usa ahora: {{model}} (tu clave)",
+            "noRoute": "Ahora no responde: elige un modelo.",
+            "save": "Guardar",
+            "discard": "Descartar cambios",
+            "saved": "Guardado. La IA ya usa estos modelos.",
+            "readOnly": "Solo quien administra el negocio puede cambiar los modelos."
+        },
+        "mcp": {
+            "title": "Ajusta tu cuenta desde Claude u otro asistente",
+            "notInPlan": "No incluido en tu plan",
+            "description": "Conecta Claude, ChatGPT u otro asistente compatible con MCP a tu cuenta y pídele, con tus palabras y con el modelo que quieras, que la revise y la ajuste.",
+            "can1": "Consultar ventas, clientes, grupos y conversaciones.",
+            "can2": "Revisar lo que sabe tu agente de ventas y enseñarle o corregirle preguntas frecuentes, reglas e instrucciones.",
+            "can3": "Proponer campañas y automatizaciones que quedan en borrador para que las apruebes.",
+            "url": "Dirección del servidor MCP",
+            "billing": "El asistente usa tu propia cuenta (Claude, ChatGPT…): ese consumo no lo paga la plataforma ni cuenta para tu cupo.",
+            "howTo": "Ver cómo conectarlo",
+            "askAdmin": "Pídele a quien administra el negocio que lo conecte en API e integraciones."
+        }
+    }
+}

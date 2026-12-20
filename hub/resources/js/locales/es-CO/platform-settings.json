@@ -232,12 +232,16 @@
             "ai": {
                 "enabled": {
                     "label": "IA encendida",
-                    "help": "Apágala para que todo use plantillas sin IA, aunque haya clave."
+                    "help": "El interruptor de toda la IA. Apagada, todo usa plantillas sin IA, aunque un negocio tenga su propia clave."
                 },
                 "api_key": {
                     "label": "Clave de Anthropic",
                     "help": "Empieza por sk-ant-.",
                     "where": "En platform.claude.com → Settings → API keys → Create key."
+                },
+                "billing": {
+                    "label": "¿Quién paga la IA?",
+                    "help": "Con la clave de la plataforma, cada negocio usa los modelos que eliges aquí, hasta el tope de su plan. Con su propia clave, el negocio elige el proveedor, el modelo y el esfuerzo de cada función, y paga ese consumo en su cuenta."
                 },
                 "monthly_budget_usd": {
                     "label": "Tope mensual por cliente (USD)",
@@ -788,6 +792,11 @@
                 "transcription_local_model": {
                     "base": "base (rápido, ~400 MB de memoria)",
                     "small": "small (más preciso, ~1 GB de memoria)"
+                },
+                "billing": {
+                    "mixed": "La plataforma con estos modelos, y cada negocio puede usar su propia clave",
+                    "platform": "Solo la plataforma (los negocios no pueden poner su clave)",
+                    "own": "Solo la clave de cada negocio (la plataforma no paga IA)"
                 }
             },
             "legal": {
@@ -980,6 +989,7 @@
                 "model": "El modelo decide la calidad y el precio. Sonnet es el equilibrio para escribir y analizar; Haiku es 20 veces más barato y alcanza para clasificar y resumir; Opus y Fable piensan mejor los casos difíciles, pero cuestan bastante más.",
                 "effort": "El esfuerzo decide cuánto piensa el modelo antes de responder: «Bajo» es rápido y barato, «Alto» o más da mejores análisis a cambio de tiempo y tokens.",
                 "budget": "El gasto de cada cliente nunca pasa de su tope mensual: si lo alcanza, todo sigue con plantillas sin IA hasta el mes siguiente.",
+                "own": "Lo que un negocio gasta con su propia clave no cuenta para su tope ni lo paga la plataforma: lo cobra su proveedor.",
                 "price": "{{input}} / {{output}} por millón de tokens (entrada / salida)",
                 "recommended": "Recomendado"
             },
