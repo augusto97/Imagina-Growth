@@ -11,6 +11,7 @@ import {
     eventTouchesList,
     formatBytes,
     mapsUrl,
+    openLinkKey,
     OPTIMISTIC_PREFIX,
     optimisticMessage,
     parseChatPrefs,
@@ -19,6 +20,7 @@ import {
     messageTextStyle,
     previewKind,
     sendsOnKey,
+    sharedKind,
     splitName,
     timeline,
     titleWithCount,
@@ -71,6 +73,27 @@ describe('archivos del chat', () => {
         expect(previewKind({ text: null, type: 'poll' })).toBe('none');
         expect(previewKind(null)).toBe('none');
     });
+
+    it('lo compartido en Instagram y Messenger se nombra en la lista y en el chat (0.71.1)', () => {
+        // Antes la lista decía «—» y el chat «Ver adjunto» para todo.
+        expect(previewKind({ text: null, type: 'share' })).toBe('share');
+        expect(previewKind({ text: null, type: 'story_mention' })).toBe('story_mention');
+        expect(previewKind({ text: null, type: 'ephemeral' })).toBe('ephemeral');
+        expect(previewKind({ text: null, type: 'other' })).toBe('other');
+        expect(previewKind({ text: 'Me encanta', type: 'story_reply' })).toBe('text');
+        expect(openLinkKey('share')).toBe('openPost');
+        expect(openLinkKey('story_reply')).toBe('openStory');
+        expect(openLinkKey('story_mention')).toBe('openStory');
+        expect(openLinkKey('image')).toBe('openAttachment');
+        expect(openLinkKey('other')).toBe('openAttachment');
+        // Mientras se guarda, se nombra por lo que es y no como «Documento».
+        expect(sharedKind('share')).toBe('post');
+        expect(sharedKind('story_reply')).toBe('story');
+        expect(sharedKind('other')).toBe('other');
+        expect(sharedKind('image')).toBeNull();
+        expect(attachmentView('share', 'image/jpeg')).toBe('image');
+        expect(attachmentView('story_reply', 'video/mp4')).toBe('video');
+    });
 });
 
 describe('ubicación, contactos y reacciones (0.10.2)', () => {
@@ -98,6 +121,9 @@ describe('ubicación, contactos y reacciones (0.10.2)', () => {
         // Los que ya tienen su propio aviso tampoco.
         expect(emptyBubbleLabel({ ...base, type: 'revoked' })).toBeNull();
         expect(emptyBubbleLabel({ ...base, type: 'story_mention' })).toBeNull();
+        // La foto o el video temporal de Instagram tiene su propia línea (0.71.1).
+        expect(emptyBubbleLabel({ ...base, type: 'ephemeral' })).toBeNull();
+        expect(emptyBubbleLabel({ ...base, type: 'other', media_url: 'https://cdn.example/x' })).toBeNull();
     });
 });
 

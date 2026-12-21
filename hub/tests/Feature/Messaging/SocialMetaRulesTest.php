@@ -3,6 +3,8 @@
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Models\ContactIdentity;
 use App\Domain\Inbox\Events\InboundMessageReceived;
+use App\Domain\Inbox\Media\InboxMedia;
+use App\Domain\Inbox\Models\MessageAttachment;
 use App\Domain\Inbox\Support\AutoReply;
 use App\Domain\Messaging\Channels\Data\OutgoingMessage;
 use App\Domain\Messaging\Channels\DriverRegistry;
@@ -17,6 +19,7 @@ use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
 use Tests\Feature\Messaging\Support\MessagingFixtures;
 
 /*
@@ -178,6 +181,70 @@ it('guarda todos los adjuntos de un mensaje, cada uno como un mensaje, con el te
         ->and($rows->map(fn (Message $m) => $m->payload['media']['url'])->all())->toBe(['https://cdn.test/1.jpg', 'https://cdn.test/2.jpg', 'https://cdn.test/cotizacion.pdf'])
         ->and($rows[0]->payload['text'])->toBe('Mira estos colores')->and($rows[1]->payload)->not->toHaveKey('text')
         ->and($rows->pluck('conversation_id')->unique()->count())->toBe(1);
+});
+
+/** Lo que baja el hub de la CDN de Meta en las pruebas de adjuntos (0.71.1): fotos, videos y una página. */
+function smrFakeCdn(): void
+{
+    Storage::fake(InboxMedia::DISK);
+    config(['igr.webhooks.allow_private_urls' => true]);
+    Http::fake([
+        'cdn.test/*.jpg' => Http::response('JPEG-DE-META', 200, ['Content-Type' => 'image/jpeg']),
+        'cdn.test/*.mp4' => Http::response('MP4-DE-META', 200, ['Content-Type' => 'video/mp4']),
+        'cdn.test/*' => Http::response('<html><body>Publicación</body></html>', 200, ['Content-Type' => 'text/html']),
+    ]);
+}
+
+it('Instagram: las publicaciones y reels que comparte el cliente (ig_post, ig_reel) se ven dentro del chat (0.71.1)', function () {
+    smrFakeCdn();
+    smrPost($this, smrEvent('7001', ['message' => ['mid' => 'm_IGP', 'attachments' => [
+        ['type' => 'ig_post', 'payload' => ['url' => 'https://cdn.test/post.jpg', 'title' => 'Nueva colección', 'ig_post_media_id' => '1790']],
+        ['type' => 'ig_reel', 'payload' => ['url' => 'https://cdn.test/reel.mp4', 'title' => 'Así quedó', 'reel_video_id' => '1791']],
+    ]]], '1784', 'instagram'))->assertOk();
+
+    $rows = ($this->in)(fn () => Message::query()->where('direction', 'in')->orderBy('provider_message_id')->get());
+    $attachments = ($this->in)(fn () => MessageAttachment::query()->whereIn('message_id', $rows->pluck('id'))->get()->keyBy('message_id'));
+    // Antes eran `other`: no se guardaba nada y el chat solo decía «Ver adjunto».
+    expect($rows->map(fn (Message $m) => $m->payload['type'])->all())->toBe(['share', 'share'])
+        ->and($attachments)->toHaveCount(2)
+        ->and($attachments[$rows[0]->id]->mime)->toBe('image/jpeg')->and($attachments[$rows[0]->id]->disk_path)->not->toBeNull()
+        ->and($attachments[$rows[1]->id]->mime)->toBe('video/mp4')->and($attachments[$rows[1]->id]->disk_path)->not->toBeNull()
+        ->and(Storage::disk(InboxMedia::DISK)->get($attachments[$rows[0]->id]->disk_path))->toBe('JPEG-DE-META')
+        ->and($rows[0]->payload)->not->toHaveKey('media_problem');
+});
+
+it('lo compartido que no es una foto ni un video queda como enlace, sin marcar error (0.71.1)', function () {
+    smrFakeCdn();
+    smrPost($this, smrEvent('9001', ['message' => ['mid' => 'm_LNK', 'attachments' => [
+        ['type' => 'fallback', 'title' => 'Catálogo', 'url' => 'https://cdn.test/catalogo', 'payload' => ['url' => 'https://cdn.test/catalogo']],
+    ]]]))->assertOk();
+
+    $message = ($this->in)(fn () => Message::query()->where('provider_message_id', 'm_LNK')->sole());
+    expect($message->payload['type'])->toBe('share')
+        ->and($message->payload['media']['url'])->toBe('https://cdn.test/catalogo')
+        ->and($message->payload)->not->toHaveKey('media_problem')
+        ->and(($this->in)(fn () => MessageAttachment::query()->where('message_id', $message->id)->count()))->toBe(0)
+        ->and(Storage::disk(InboxMedia::DISK)->allFiles())->toBe([]);
+});
+
+it('la respuesta a una historia guarda la historia; el sticker de Messenger y la foto temporal se nombran (0.71.1)', function () {
+    smrFakeCdn();
+    smrPost($this, smrEvent('7001', ['message' => ['mid' => 'm_STR', 'text' => '¡Me encanta ese color!',
+        'reply_to' => ['story' => ['url' => 'https://cdn.test/historia.jpg', 'id' => '1795']]]], '1784', 'instagram'))->assertOk();
+    smrPost($this, smrEvent('7001', ['message' => ['mid' => 'm_EPH', 'attachments' => [['type' => 'ephemeral', 'payload' => []]]]], '1784', 'instagram'))->assertOk();
+    smrPost($this, smrEvent('9001', ['message' => ['mid' => 'm_STK', 'attachments' => [
+        ['type' => 'sticker', 'payload' => ['url' => 'https://cdn.test/pulgar.jpg', 'sticker_id' => 369239263222822]],
+    ]]]))->assertOk();
+
+    [$story, $ephemeral, $sticker] = ($this->in)(fn () => array_map(fn (string $mid) => Message::query()->where('provider_message_id', $mid)->sole(), ['m_STR', 'm_EPH', 'm_STK']));
+    $kinds = ($this->in)(fn () => MessageAttachment::query()->pluck('kind', 'message_id')->all());
+    expect($story->payload)->toMatchArray(['type' => 'story_reply', 'text' => '¡Me encanta ese color!'])
+        ->and($story->payload['media']['url'])->toBe('https://cdn.test/historia.jpg')
+        ->and($kinds[$story->id] ?? null)->toBe('story_reply')
+        ->and($ephemeral->payload['type'])->toBe('ephemeral')->and($kinds)->not->toHaveKey($ephemeral->id)
+        ->and($sticker->payload['type'])->toBe('sticker')->and($kinds[$sticker->id] ?? null)->toBe('sticker');
+    // Las automatizaciones siguen recibiendo los tipos de siempre: el sticker es una imagen.
+    expect(array_column(smrSocialInbound($this), 'type'))->toEqualCanonicalizing(['story_reply', 'other', 'image']);
 });
 
 it('a quien quedó sin nombre (por un comentario) se le pide el perfil otra vez cuando escribe, como mucho cada 12 horas', function () {

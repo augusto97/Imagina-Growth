@@ -323,8 +323,12 @@ abstract class MetaSocialDriver implements ChannelDriver
         // Todos los adjuntos (0.69.9): uno por mensaje, como llegan por WhatsApp. El primero lleva el texto y el resto.
         $attachments = array_values(array_filter((array) ($message['attachments'] ?? []), 'is_array'));
         foreach ($attachments === [] ? [null] : $attachments as $i => $attachment) {
-            $url = $attachment !== null && is_string($attachment['payload']['url'] ?? null) ? $attachment['payload']['url'] : null;
             $first = $i === 0;
+            $url = $attachment !== null && is_string($attachment['payload']['url'] ?? null) ? $attachment['payload']['url'] : null;
+            // La respuesta a una historia (0.71.1) trae la historia en `reply_to.story.url`: se guarda para verla en el chat.
+            if ($url === null && $first && $story !== null && is_string($story['url'] ?? null)) {
+                $url = $story['url'];
+            }
             $batch->inbound[] = ['account' => $owner, 'message' => new InboundMessage(
                 $sender,
                 $first ? $mid : $mid.'#'.($i + 1),
@@ -355,13 +359,19 @@ abstract class MetaSocialDriver implements ChannelDriver
             return ($message['is_unsupported'] ?? false) === true ? 'other' : 'text';
         }
 
-        return match ((string) ($attachment['type'] ?? '')) {
+        return match (strtolower((string) ($attachment['type'] ?? ''))) {
             'image' => 'image',
+            // Messenger manda los stickers con su propio tipo (0.71.1; antes llegaban como `image`).
+            'sticker' => 'sticker',
             'video' => 'video',
             'audio' => 'audio',
             'file' => 'document',
             'story_mention' => 'story_mention',
-            'share', 'ig_reel', 'reel', 'template', 'fallback' => 'share',
+            // Lo que se comparte (0.71.1): Instagram cambió `share` por `ig_post` y suma `ig_reel`, `ig_story`…; Messenger
+            // manda `post`, `reel`, `ig_post` e `ig_reel` con la URL y un título, y `fallback` para un enlace.
+            'share', 'post', 'ig_post', 'reel', 'ig_reel', 'story', 'ig_story', 'media', 'template', 'fallback' => 'share',
+            // Foto o video temporal (de una sola vista): Meta no manda el archivo.
+            'ephemeral' => 'ephemeral',
             default => 'other',
         };
     }

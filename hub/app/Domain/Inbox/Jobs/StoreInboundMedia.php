@@ -44,6 +44,13 @@ final class StoreInboundMedia implements ShouldQueue, WorkspaceAware
 {
     use Dispatchable, InteractsWithQueue, Queueable;
 
+    /**
+     * Lo que se compartió en Instagram o Messenger (0.71.1): una publicación, un reel, una historia o un tipo nuevo de Meta
+     * con su URL. Se intenta bajar para verlo en el chat, pero solo se guarda si es una foto o un video; si no (una página,
+     * un enlace que caducó), el adjunto se quita sin marcar error y el chat muestra el enlace.
+     */
+    public const SHARED = ['share', 'story_mention', 'story_reply', 'other'];
+
     public int $tries = 5;
 
     public int $timeout = 90;
@@ -104,6 +111,11 @@ final class StoreInboundMedia implements ShouldQueue, WorkspaceAware
 
                 return;
             }
+            if (self::shared($attachment)) {
+                $this->dropShared($attachment, $message);
+
+                return;
+            }
             InboxMedia::recordProblem($message, $this->tooLarge ? ['code' => 'too_large'] : ($this->problem ?? ['code' => 'download']));
             $this->notUnderstood($message, $this->tooLarge ? 'too_large' : 'download');
 
@@ -111,6 +123,11 @@ final class StoreInboundMedia implements ShouldQueue, WorkspaceAware
         }
         $bytes = $response->body();
         $mime = InboxMedia::detect($response->header('Content-Type'), $attachment->mime, $bytes);
+        if (self::shared($attachment) && (! self::viewable($mime) || ! InboxMedia::storable($mime) || strlen($bytes) === 0 || strlen($bytes) > InboxMedia::MAX_BYTES)) {
+            $this->dropShared($attachment, $message);
+
+            return;
+        }
         if (! InboxMedia::storable($mime) || strlen($bytes) === 0 || strlen($bytes) > InboxMedia::MAX_BYTES) {
             $reason = strlen($bytes) > InboxMedia::MAX_BYTES ? 'too_large' : (strlen($bytes) === 0 ? 'download' : 'unsupported');
             InboxMedia::recordProblem($message, ['code' => $reason === 'download' ? 'empty' : $reason]);
@@ -146,9 +163,40 @@ final class StoreInboundMedia implements ShouldQueue, WorkspaceAware
                 return;
             }
             Log::warning('igr.inbox.media_store_failed', ['attachment' => $this->attachmentId, 'error' => $e !== null ? class_basename($e) : null]);
+            if (self::shared($attachment)) {
+                $this->dropShared($attachment, $message);
+
+                return;
+            }
             InboxMedia::recordProblem($message, ['code' => 'crashed']);
             $this->notUnderstood($message, 'download');
         });
+    }
+
+    private static function shared(MessageAttachment $attachment): bool
+    {
+        return in_array($attachment->kind, self::SHARED, true);
+    }
+
+    /** Lo compartido solo se muestra dentro del chat si es una foto o un video. */
+    private static function viewable(string $mime): bool
+    {
+        return str_starts_with($mime, 'image/') || str_starts_with($mime, 'video/');
+    }
+
+    /**
+     * Lo compartido que no es una foto ni un video (o que ya no se pudo bajar): se quita el adjunto, sin error, y el chat
+     * vuelve a mostrar el enlace («Ver publicación», «Ver historia»).
+     */
+    private function dropShared(MessageAttachment $attachment, Message $message): void
+    {
+        $attachment->delete();
+        InboxMedia::recordProblem($message, null);
+        $this->notUnderstood($message, 'unsupported');
+        $conversation = $message->conversation_id !== null ? Conversation::query()->find($message->conversation_id) : null;
+        if ($conversation !== null) {
+            event(new InboxUpdated($conversation->workspace_id, $conversation->publicId(), 'media', $conversation->assignee_id));
+        }
     }
 
     /** El archivo no se pudo bajar: lo que esperaba entenderse queda fallido con el motivo (la bandeja ofrece reintentar). */

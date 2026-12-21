@@ -513,7 +513,8 @@ final class InboundHandler
                 'message_id' => $message->publicId(),
                 'channel_account_id' => $account->publicId(),
                 'channel' => $account->channel->value,
-                'type' => in_array($in->type, $types, true) ? $in->type : 'other',
+                // Un sticker de Messenger (que antes llegaba como imagen) sigue siendo `image` en el evento (0.71.1).
+                'type' => $in->type === 'sticker' ? 'image' : (in_array($in->type, $types, true) ? $in->type : 'other'),
                 'button_payload' => $in->buttonPayload !== null ? mb_substr($in->buttonPayload, 0, 200) : null,
                 'referral_source_type' => $in->referralSourceType !== null ? mb_substr($in->referralSourceType, 0, 20) : null,
                 'referral_source_id' => $in->referralSourceId !== null ? mb_substr($in->referralSourceId, 0, 60) : null,

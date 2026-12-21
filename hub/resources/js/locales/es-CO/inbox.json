@@ -195,6 +195,8 @@
                 "closed": "Cerrada"
             },
             "openAttachment": "Ver adjunto",
+            "openPost": "Ver publicación",
+            "openStory": "Ver historia",
             "fromPhone": "Desde la app de WhatsApp",
             "revoked": "Se eliminó este mensaje desde la app de WhatsApp.",
             "historyMedia": "Archivo de la app de WhatsApp Business (no se copió).",
@@ -256,6 +258,14 @@
             "story_reply": "Respondió a tu historia",
             "story_mention": "Te mencionó en su historia",
             "share": "Compartió una publicación",
+            "ephemeral": "Foto o video temporal",
+            "ephemeralNote": "Mandó una foto o un video temporal: solo se puede ver en la app del canal.",
+            "other": "Mensaje que solo se ve en la app",
+            "shared": {
+                "post": "Publicación",
+                "story": "Historia",
+                "other": "Archivo"
+            },
             "loading": "guardándose…",
             "failed": "no se pudo guardar aquí",
             "retry": "Volver a intentar",

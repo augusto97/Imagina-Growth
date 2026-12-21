@@ -1,4 +1,4 @@
-import { Bot, Check, ChevronDown, Contact, FileText, Hand, Hourglass, ImageIcon, ListFilter, Loader2, MapPin, Mic, Pause, Search, Smile, Sparkles, UserRoundCheck, Users, Video, X } from 'lucide-react';
+import { Bot, Check, ChevronDown, CircleDashed, Contact, EyeOff, FileText, Hand, Hourglass, ImageIcon, ListFilter, Loader2, MapPin, MessageSquare, Mic, Pause, Repeat2, Search, Smile, Sparkles, UserRoundCheck, Users, Video, X } from 'lucide-react';
 import { type Dispatch, memo, type RefObject, type SetStateAction, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -727,7 +727,20 @@ function Row({ c, selected, onSelect }: { c: ConversationSummary; selected: bool
 /** Cuánto lleva esperando, corto: «45 min», «3 h», «2 d». */
 const waitText = (minutes: number) => (minutes < 60 ? `${minutes} min` : minutes < 2880 ? `${Math.floor(minutes / 60)} h` : `${Math.floor(minutes / 1440)} d`);
 
-const PREVIEW_ICON = { image: ImageIcon, sticker: Smile, audio: Mic, video: Video, document: FileText, location: MapPin, contacts: Contact } as const;
+const PREVIEW_ICON = {
+    image: ImageIcon,
+    sticker: Smile,
+    audio: Mic,
+    video: Video,
+    document: FileText,
+    location: MapPin,
+    contacts: Contact,
+    share: Repeat2,
+    story_reply: CircleDashed,
+    story_mention: CircleDashed,
+    ephemeral: EyeOff,
+    other: MessageSquare,
+} as const;
 
 /** El último mensaje en la lista; si es un archivo sin texto, su ícono y qué es («Foto», «Audio»…). */
 function PreviewText({ preview }: { preview: ConversationSummary['preview'] }) {

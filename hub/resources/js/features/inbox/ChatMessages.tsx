@@ -28,7 +28,10 @@ import {
     formatBytes,
     mapsUrl,
     messageTextStyle,
+    NOTED_TYPES,
+    openLinkKey,
     sellsOnline,
+    sharedKind,
     SPACING_CLASS,
     timeline,
     type TimelineItem,
@@ -382,12 +385,12 @@ const MessageRow = memo(function MessageRow({
                     {m.type === 'media_placeholder' ? <p className="igr:text-[11px] igr:italic igr:opacity-70">{t('inbox.chat.historyMedia')}</p> : null}
                     {empty ? <p className="igr:text-[12px] igr:italic igr:opacity-75">{t(`inbox.shared.empty.${empty}`)}</p> : null}
                     {m.template ? <p className="igr:text-[11px] igr:opacity-70">{t('inbox.chat.template', { name: m.template })}</p> : null}
-                    {m.type === 'story_reply' || m.type === 'story_mention' || m.type === 'share' ? (
-                        <p className="igr:text-[11px] igr:italic igr:opacity-70">{t(`inbox.attachment.${m.type}`)}</p>
+                    {(NOTED_TYPES as readonly string[]).includes(m.type) ? (
+                        <p className="igr:text-[11px] igr:italic igr:opacity-70">{t(m.type === 'ephemeral' ? 'inbox.attachment.ephemeralNote' : `inbox.attachment.${m.type}`)}</p>
                     ) : null}
                     {m.media_url && !media ? (
                         <a href={m.media_url} target="_blank" rel="noopener noreferrer nofollow" className="igr:text-[11px] igr:text-primary igr:underline">
-                            {t('inbox.chat.openAttachment')}
+                            {t(`inbox.chat.${openLinkKey(m.type)}`)}
                         </a>
                     ) : null}
                     {/* Como lo ve el cliente (0.27.0): formato de WhatsApp, enlaces y tarjetas. */}
@@ -554,7 +557,9 @@ function Attachment({ a, at, onZoom, conversationId }: { a: ChatAttachment; at: 
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const view = attachmentView(a.kind, a.mime);
-    const label = t(`inbox.attachment.${view}`, { defaultValue: a.kind });
+    // Lo compartido sin tipo todavía (0.71.1) se nombra por lo que es («Publicación», «Historia»), no como documento.
+    const shared = sharedKind(a.kind);
+    const label = shared !== null && !a.ready ? t(`inbox.attachment.shared.${shared}`) : t(`inbox.attachment.${view}`, { defaultValue: a.kind });
     if (a.id && !a.ready && a.problem) {
         return <FailedAttachment key={`${a.problem.code}:${a.problem.at ?? ''}`} label={label} id={a.id} problem={a.problem} conversationId={conversationId} />;
     }

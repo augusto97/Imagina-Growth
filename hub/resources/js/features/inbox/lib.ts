@@ -538,6 +538,29 @@ export function formatBytes(bytes: number | null | undefined, locale = 'es-CO'):
     return `${numberFormat(locale, { maximumFractionDigits: 1 }).format(bytes / (1024 * 1024))} MB`;
 }
 
+/**
+ * Lo que se compartió en Instagram o Messenger (0.71.1, `StoreInboundMedia::SHARED` en el hub): una publicación, un reel,
+ * una historia o un tipo nuevo de Meta. El hub solo lo guarda si es una foto o un video; si no, queda el enlace.
+ */
+export const SHARED_KINDS = ['share', 'story_mention', 'story_reply', 'other'] as const;
+
+/** Qué es lo compartido, para nombrarlo mientras se guarda y en su enlace: una publicación, una historia u otra cosa. */
+export function sharedKind(kind: string): 'post' | 'story' | 'other' | null {
+    if (kind === 'share') return 'post';
+    if (kind === 'story_reply' || kind === 'story_mention') return 'story';
+    return kind === 'other' ? 'other' : null;
+}
+
+/** El texto del enlace de un mensaje cuyo archivo no se ve en el chat: «Ver publicación», «Ver historia» o «Ver adjunto». */
+export function openLinkKey(type: string): 'openPost' | 'openStory' | 'openAttachment' {
+    const shared = sharedKind(type);
+    if (shared === 'post') return 'openPost';
+    return shared === 'story' ? 'openStory' : 'openAttachment';
+}
+
+/** Los tipos de mensaje que llevan una línea en cursiva con lo que pasó («Respondió a tu historia», «Foto o video temporal»…). */
+export const NOTED_TYPES = ['story_reply', 'story_mention', 'share', 'ephemeral'] as const;
+
 /** Cómo se muestra un adjunto en el chat: foto, sticker, audio, video o documento (por el tipo o el MIME). */
 export function attachmentView(kind: string, mime: string | null): 'image' | 'sticker' | 'audio' | 'video' | 'document' {
     if (kind === 'sticker') return 'sticker';
@@ -710,7 +733,8 @@ export function splitName(name: string | null | undefined): { first: string; las
     return { first: words.slice(0, words.length - 1).join(' '), last: words[words.length - 1] ?? '' };
 }
 
-const PREVIEW_KINDS = ['image', 'audio', 'video', 'document', 'sticker', 'location', 'contacts'] as const;
+/** Lo que la lista nombra cuando el último mensaje no trae texto (0.71.1: también lo compartido en Instagram y Messenger). */
+const PREVIEW_KINDS = ['image', 'audio', 'video', 'document', 'sticker', 'location', 'contacts', 'share', 'story_reply', 'story_mention', 'ephemeral', 'other'] as const;
 export type PreviewKind = 'text' | (typeof PREVIEW_KINDS)[number] | 'none';
 
 /** El texto de la última línea en la lista: el mensaje o, si es un archivo, una ubicación o un contacto sin texto, qué es. */
@@ -741,7 +765,7 @@ export function waMeUrl(phone: string): string | null {
  */
 export function emptyBubbleLabel(m: Pick<ChatMessage, 'type' | 'text' | 'attachments' | 'template' | 'media_url' | 'location' | 'contacts'>): 'location' | 'contacts' | 'reaction' | 'unsupported' | null {
     if ((m.text ?? '') !== '' || m.attachments.length > 0 || m.template || m.media_url || m.location || (m.contacts ?? []).length > 0) return null;
-    if (['revoked', 'media_placeholder', 'story_reply', 'story_mention', 'share'].includes(m.type)) return null;
+    if (['revoked', 'media_placeholder', ...NOTED_TYPES].includes(m.type)) return null;
     if (m.type === 'location' || m.type === 'contacts' || m.type === 'reaction') return m.type;
     return 'unsupported';
 }

@@ -121,7 +121,10 @@ final class OnInboundMessage
             if ($resumed) {
                 ConversationEvent::record($workspace->id, $conversation->id, 'ai_mode', 'system', ['mode' => $conversation->ai_mode, 'reason' => 'resumed']);
             }
-            if (is_array($payload['media'] ?? null) && in_array($payload['type'] ?? '', ['image', 'audio', 'video', 'document', 'sticker'], true)) {
+            if (is_array($payload['media'] ?? null) && (in_array($payload['type'] ?? '', ['image', 'audio', 'video', 'document', 'sticker'], true)
+                // Lo que se compartió en Instagram o Messenger (0.71.1): una publicación, un reel o una historia se intentan
+                // bajar para verlos en el chat; si no son una foto o un video, queda el enlace (`StoreInboundMedia::SHARED`).
+                || (in_array($payload['type'] ?? '', StoreInboundMedia::SHARED, true) && is_string($payload['media']['url'] ?? null)))) {
                 $attachment = MessageAttachment::query()->create([
                     'workspace_id' => $workspace->id, 'message_id' => $message->id, 'kind' => (string) $payload['type'],
                     'mime' => $payload['media']['mime'] ?? null, 'provider_media_id' => $payload['media']['id'] ?? null,
