@@ -28,7 +28,11 @@ final class DisconnectConnection
 {
     public function __construct(private readonly ProviderRegistry $providers, private readonly RecordAuditLog $audit) {}
 
-    public function handle(OAuthConnection $connection, bool $revokeRemote = true): void
+    /**
+     * @param  bool  $byPerson  alguien la desconectó en Conexiones (0.71.1): sus canales quedan como quitados (`removed_at`) y
+     *                          la bandeja no avisa que se desconectaron; si no (el proveedor la revocó, un token vencido), sí.
+     */
+    public function handle(OAuthConnection $connection, bool $revokeRemote = true, bool $byPerson = false): void
     {
         $notice = __('Se desconectó la cuenta de :provider. Vuelve a conectarla en Conexiones o pega los datos a mano.', ['provider' => $connection->provider->label()]);
         if ($connection->provider === ConnectionProvider::LinkedIn) {
@@ -44,7 +48,7 @@ final class DisconnectConnection
             }
         }
 
-        DB::transaction(function () use ($connection, $notice): void {
+        DB::transaction(function () use ($connection, $notice, $byPerson): void {
             $connection->forceFill(['status' => OAuthConnection::REVOKED, 'credentials' => null, 'revoked_at' => now(), 'expires_at' => null])->save();
 
             foreach (AdDestination::query()->where('oauth_connection_id', $connection->id)->get() as $destination) {
@@ -65,7 +69,8 @@ final class DisconnectConnection
                 // La página de LinkedIn (0.66.0) guarda además los ajustes de la IA en los comentarios para cuando vuelva.
                 $kept = $account->provider === LinkedInPageDriver::PROVIDER ? ['comment_ai'] : ['waba_id', 'phone_number_id', 'page_id', 'ig_user_id'];
                 $keep = array_intersect_key($account->config ?? [], array_flip($kept));
-                $account->forceFill(['oauth_connection_id' => null, 'status' => 'disconnected', 'is_default' => false, 'config' => $keep, 'last_error' => mb_substr($notice, 0, 500)])->save();
+                $account->forceFill(['oauth_connection_id' => null, 'status' => 'disconnected', 'is_default' => false, 'config' => $keep, 'last_error' => mb_substr($notice, 0, 500),
+                    'removed_at' => $byPerson ? now() : null])->save();
             }
 
             foreach (BookingStaff::query()->whereNotNull('calendar')->get() as $staff) {

@@ -273,14 +273,15 @@ final class InboxQuery
 
     /**
      * Las cuentas que conversan en la bandeja (WhatsApp, Messenger, Instagram y el chat de la web) con su estado, para que la bandeja diga
-     * en palabras si alguna está desconectada o con error y hay que reconectarla para responder.
+     * en palabras si alguna está desconectada o con error y hay que reconectarla para responder. Sin las que quitó una persona
+     * en Conexiones (0.71.1, `ChannelAccount::scopeNotRemoved`): esas no se avisan.
      *
      * @return list<array{id: string, channel: string, name: string, identity: string|null, status: string}>
      */
     private function accounts(): array
     {
         return array_values(ChannelAccount::query()->whereIn('channel', [Channel::WhatsApp->value, Channel::Messenger->value, Channel::Instagram->value, Channel::Web->value])
-            ->whereIn('status', ['active', 'paused', 'error', 'disconnected'])->orderBy('created_at')->limit(20)->get()
+            ->whereIn('status', ['active', 'paused', 'error', 'disconnected'])->notRemoved()->orderBy('created_at')->limit(20)->get()
             ->map(fn (ChannelAccount $a): array => [
                 'id' => $a->publicId(), 'channel' => $a->channel->value, 'name' => (string) $a->display_name,
                 'identity' => $a->identity !== null ? (string) $a->identity : null, 'status' => (string) $a->status,

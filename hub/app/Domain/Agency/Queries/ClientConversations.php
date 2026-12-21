@@ -129,7 +129,9 @@ final class ClientConversations
     private function whatsapp(array $ids): array
     {
         $out = [];
-        $rows = DB::table('channel_accounts')->whereIn('workspace_id', $ids)->where('channel', 'whatsapp')->get(['workspace_id', 'status', 'quality_rating']);
+        // Sin los números que quitó una persona en Conexiones (0.71.1): no son una falla.
+        $rows = DB::table('channel_accounts')->whereIn('workspace_id', $ids)->where('channel', 'whatsapp')
+            ->where(fn ($q) => $q->where('status', '!=', 'disconnected')->orWhereNull('removed_at'))->get(['workspace_id', 'status', 'quality_rating']);
         foreach ($rows->groupBy('workspace_id') as $workspaceId => $accounts) {
             $active = $accounts->where('status', 'active');
             $down = $accounts->whereIn('status', self::DOWN)->count();

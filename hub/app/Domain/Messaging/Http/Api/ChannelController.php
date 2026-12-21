@@ -431,10 +431,12 @@ final class ChannelController
         if ($account->provider === ChannelAccount::IMAGINA_WHATS) {
             $setup->forget($account); // el webhook de Imagina Whats deja de avisar (si falla, el hub responde 410)
         }
-        $account->forceFill(['status' => 'disconnected', 'is_default' => false, 'oauth_connection_id' => null, 'config' => array_intersect_key($account->config ?? [], array_flip(['domain', 'from_email']))])->save();
+        // 0.71.1: lo quitó una persona (`removed_at`), así la bandeja no avisa que «se desconectó».
+        $account->forceFill(['status' => 'disconnected', 'is_default' => false, 'oauth_connection_id' => null, 'last_error' => null, 'removed_at' => now(),
+            'config' => array_intersect_key($account->config ?? [], array_flip(['domain', 'from_email']))])->save();
         if ($connection !== null && $connection->provider === ConnectionProvider::MetaWhatsApp
             && ! ChannelAccount::query()->where('oauth_connection_id', $connection->id)->where('status', '!=', 'disconnected')->exists()) {
-            $disconnect->handle($connection);
+            $disconnect->handle($connection, byPerson: true);
         }
         $this->audit->handle('channel.disconnected', $account, ['provider' => $account->provider], $account->workspace_id);
 

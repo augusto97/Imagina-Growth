@@ -9,6 +9,7 @@ use App\Domain\Messaging\Enums\Channel;
 use App\Support\Ids\HasPrefixedUlid;
 use App\Support\Tenancy\BelongsToWorkspace;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
 /**
@@ -39,6 +40,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property CarbonInterface|null $alert_sent_at
  * @property CarbonInterface|null $risk_accepted_at
  * @property string|null $risk_accepted_by
+ * @property CarbonInterface|null $removed_at
  */
 class ChannelAccount extends Model
 {
@@ -66,7 +68,32 @@ class ChannelAccount extends Model
             'risk_accepted_at' => 'datetime',
             'warmup_started_at' => 'datetime',
             'alert_sent_at' => 'datetime',
+            'removed_at' => 'datetime',
         ];
+    }
+
+    /**
+     * `removed_at` (0.71.1) dice que una persona quitó el canal en Conexiones: solo vale mientras sigue desconectado. Al
+     * volver a conectarlo (o con cualquier otro estado) se borra, así una caída de después sí se avisa.
+     */
+    protected static function booted(): void
+    {
+        static::saving(function (self $account): void {
+            if ($account->status !== 'disconnected' && $account->removed_at !== null) {
+                $account->removed_at = null;
+            }
+        });
+    }
+
+    /**
+     * Las cuentas que no quitó una persona: las activas, en pausa o con error, y las desconectadas que se cayeron solas.
+     *
+     * @param  Builder<self>  $query
+     * @return Builder<self>
+     */
+    public function scopeNotRemoved(Builder $query): Builder
+    {
+        return $query->where(fn ($q) => $q->where($query->qualifyColumn('status'), '!=', 'disconnected')->orWhereNull($query->qualifyColumn('removed_at')));
     }
 
     /** Un dato de la configuración cifrada (token, waba_id, dominio…). */

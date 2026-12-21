@@ -220,7 +220,7 @@ final class ConnectionController
     public function destroy(string $connection, DisconnectConnection $disconnect): JsonResponse
     {
         Gate::authorize('ws.manageWorkspace');
-        $disconnect->handle($this->find($connection));
+        $disconnect->handle($this->find($connection), byPerson: true);
 
         return response()->json(['ok' => true]);
     }

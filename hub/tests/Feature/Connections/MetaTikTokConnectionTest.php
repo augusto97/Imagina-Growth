@@ -147,7 +147,9 @@ it('Meta: conecta Messenger e Instagram de una página autorizada con su token d
     Http::fake(['graph.test/v27.0/me/permissions' => Http::response(['success' => true])]);
     $this->actingAs($this->owner)->deleteJson("{$this->api}/connections/{$connection->publicId()}")->assertOk();
     expect(ChannelAccount::withoutWorkspaceScope()->pluck('status')->unique()->all())->toBe(['disconnected'])
-        ->and(ChannelAccount::withoutWorkspaceScope()->first()?->credential('page_access_token'))->toBeNull();
+        ->and(ChannelAccount::withoutWorkspaceScope()->first()?->credential('page_access_token'))->toBeNull()
+        // 0.71.1: lo desconectó una persona, así la bandeja no avisa que «se desconectaron».
+        ->and(ChannelAccount::withoutWorkspaceScope()->whereNull('removed_at')->count())->toBe(0);
 });
 
 it('Meta (0.52.1): las páginas salen aunque Meta niegue los anuncios, sin el campo de Instagram y desde debug_token', function () {

@@ -1,11 +1,14 @@
 <?php
 
+use App\Domain\Connections\Actions\DisconnectConnection;
+use App\Domain\Connections\Models\OAuthConnection;
 use App\Domain\Inbox\Actions\InboxPresence;
 use App\Domain\Inbox\Contracts\ConversationAgent;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Models\ConversationNote;
 use App\Domain\Inbox\Push\FakePushNotifier;
 use App\Domain\Inbox\Realtime\InboxUpdated;
+use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\Models\WaTemplate;
@@ -144,6 +147,43 @@ it('la lista dice el estado de cada cuenta que conversa, para avisar si hay que 
 
     app(CurrentWorkspace::class)->run($this->ws, fn () => $this->wa->forceFill(['status' => 'disconnected'])->save());
     $this->actingAs($this->owner)->getJson("{$this->api}/conversations")->assertOk()->assertJsonPath('accounts.0.status', 'disconnected');
+});
+
+it('un canal que quitó una persona no se avisa como desconectado; uno que se cayó solo, sí (0.71.1)', function () {
+    $this->actingAs($this->owner)->deleteJson("/api/w/{$this->ws->publicId()}/channels/{$this->wa->publicId()}")->assertOk();
+    expect($this->wa->refresh()->status)->toBe('disconnected')->and($this->wa->removed_at)->not->toBeNull();
+    $this->actingAs($this->owner)->getJson("{$this->api}/conversations")->assertOk()->assertJsonCount(0, 'accounts');
+
+    // Al volver a conectarlo se borra la marca: si después se cae solo, la bandeja avisa.
+    app(CurrentWorkspace::class)->run($this->ws, fn () => $this->wa->forceFill(['status' => 'active'])->save());
+    expect($this->wa->refresh()->removed_at)->toBeNull();
+    app(CurrentWorkspace::class)->run($this->ws, fn () => $this->wa->forceFill(['status' => 'disconnected', 'last_error' => 'Meta soltó el número'])->save());
+    $this->actingAs($this->owner)->getJson("{$this->api}/conversations")->assertOk()->assertJsonPath('accounts.0.status', 'disconnected');
+
+    // Una conexión que se revoca sola (no la desconectó nadie del equipo) sí se avisa.
+    app(CurrentWorkspace::class)->run($this->ws, function () {
+        $connection = OAuthConnection::query()->create(['workspace_id' => $this->ws->id, 'provider' => 'meta_whatsapp', 'subject' => 'waba:waba-1', 'status' => 'active',
+            'account_name' => 'Pinturas', 'credentials' => ['access_token' => 'EAA-token-1'], 'scopes' => ['whatsapp_business_messaging']]);
+        $this->wa->forceFill(['status' => 'active', 'oauth_connection_id' => $connection->id])->save();
+        app(DisconnectConnection::class)->handle($connection, revokeRemote: false);
+    });
+    expect($this->wa->refresh()->removed_at)->toBeNull();
+    $this->actingAs($this->owner)->getJson("{$this->api}/conversations")->assertOk()->assertJsonPath('accounts.0.status', 'disconnected');
+});
+
+it('al actualizar, los canales que ya había quitado una persona dejan de avisarse (0.71.1)', function () {
+    $other = app(CurrentWorkspace::class)->run($this->ws, fn () => ChannelAccount::query()->create(['workspace_id' => $this->ws->id, 'channel' => 'messenger',
+        'provider' => 'meta_messenger', 'display_name' => 'Messenger', 'status' => 'disconnected', 'external_id' => 'page-1', 'last_error' => 'Se desconectó la cuenta de Meta.']));
+    app(CurrentWorkspace::class)->run($this->ws, fn () => $this->wa->forceFill(['status' => 'disconnected'])->save());
+    // El número lo quitó alguien en Conexiones; la página se cayó sola (nadie desconectó nada a esa hora).
+    DB::table('audit_logs')->insert(['workspace_id' => $this->ws->id, 'user_id' => $this->owner->id, 'action' => 'channel.disconnected',
+        'subject_type' => 'ChannelAccount', 'subject_id' => $this->wa->id, 'created_at' => now()]);
+    DB::table('channel_accounts')->update(['removed_at' => null]);
+
+    (require database_path('migrations/2027_08_09_711100_add_removed_at_to_channel_accounts.php'))->backfill();
+
+    expect($this->wa->refresh()->removed_at)->not->toBeNull()->and($other->refresh()->removed_at)->toBeNull();
+    $this->actingAs($this->owner)->getJson("{$this->api}/conversations")->assertOk()->assertJsonCount(1, 'accounts')->assertJsonPath('accounts.0.id', $other->publicId());
 });
 
 it('responde dentro de la ventana de 24 h una sola vez por clic; afuera solo con plantilla aprobada', function () {
