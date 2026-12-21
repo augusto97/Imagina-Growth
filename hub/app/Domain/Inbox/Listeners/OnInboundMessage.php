@@ -103,7 +103,7 @@ final class OnInboundMessage
                 'last_message_at' => $now,
                 'status' => 'open',
                 'intent' => $intent ?? $conversation->intent,
-                // La confianza la pone la clasificación con contexto (ClassifyInboundMessage, cola `ai`): la de palabras
+                // La confianza la pone la clasificación con contexto (ClassifyInboundMessage, cola `ai:live`): la de palabras
                 // del webhook sirve para las reglas de asignación, no para crear leads.
                 'intent_confidence' => null,
                 'awaiting_since' => $conversation->getAttribute('awaiting_since') ?? $now,

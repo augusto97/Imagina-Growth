@@ -535,7 +535,9 @@ la máquina anfitriona.
 | ClickHouse (`config.d/growth-memory.xml`) | 25 % de la RAM; cachés de marcas 1/64 y 1/128; sin caché sin comprimir y caché de expresiones de 16 MB (los pools de fondo no se tocan: ClickHouse valida sus mínimos al arrancar) | 30 %; 1/32 y 1/64 |
 | MariaDB `innodb_buffer_pool_size` | 1/8 de la RAM (mínimo 128 MB) | 1/4 |
 | Workers de ingesta | `growth-ingest@1` lee los 4 shards (drop-in `growth-profile.conf`); 2 a 4 enmascarados | uno por shard (`@1..4`) |
-| Horizon (`IGR_WORKERS_PROFILE` en el `.env`) | `small`: 2 supervisores, 3 procesos de trabajo | `standard`: los supervisores de `hub/CLAUDE.md` §15 |
+| Horizon (`IGR_WORKERS_PROFILE` en el `.env`) | `small`: 3 supervisores, 4 o 5 procesos de trabajo | `standard`: los supervisores de `hub/CLAUDE.md` §15 |
+| Procesos de la IA que contesta en el chat (`IGR_AI_LIVE_PROCESSES` en el `.env`, 0.72.0) | 1 con menos de 2 GB; 2 si no | un 12 % de la RAM a 80 MB cada uno: 6 con 4 GB, 12 con 8 GB, 24 con 16 GB, 49 con 32 GB (de 4 a 60) |
+| Procesos de la IA que puede esperar (`IGR_AI_PROCESSES`) | 2 | la cuarta parte de los de arriba (de 2 a 10) |
 | `GROWTH_INGEST_WORKERS` en `updater.conf` | `"1"` | `"1 2 3 4"` |
 | Hilos de PHP por proceso web (`bin/growth-web` lee `IGR_WORKERS_PROFILE`) | 2 | el doble de CPU |
 | Procesos del ML (`bin/growth-ml`) | 1 | 2 |
@@ -548,6 +550,10 @@ En los dos perfiles ClickHouse va sin los logs de sistema que la app no usa (`tr
 1,4 GB el instalador se detiene. El perfil pequeño sirve para empezar (pocos sitios y poco tráfico); con carga real
 conviene 4 GB o más. Los trabajos que necesitan otro número de intentos lo declaran en su clase (`$tries`), porque en
 el perfil pequeño todas las colas cortas comparten un supervisor.
+
+Los procesos de la IA se recalculan en cada actualización: al pasar a un servidor más grande crecen solos. Para fijarlos
+a mano, `GROWTH_AI_LIVE_PROCESSES` en `/etc/growth/updater.conf`. PHP va con `opcache.enable_cli = 0` desde la 0.72.0:
+cada proceso de cola usa ~16 MB menos y cada tarea programada gasta la mitad de CPU (docs/rendimiento.md §9.1).
 
 **Prioridad ante falta de memoria** (`OOMScoreAdjust`): primero el ML (900), después Horizon (300) y ClickHouse
 (200, drop-in de `growth-system`); el panel (-100), la ingesta (-200), MariaDB (-300) y los Redis (-400) son lo

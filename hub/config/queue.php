@@ -67,20 +67,37 @@ return [
         // retry_after debe superar el timeout del job más largo de estas colas (300 s: reporte mensual, lotes de
         // campaña, avisos de producto). Con 90 s, el worker los tomaba otra vez mientras seguían corriendo y se
         // enviaban dos veces. Lo vigila tests/Unit/Config/QueueTimeoutsTest.php.
+        //
+        // `redis-fair` (0.72.0): la cola de Redis de Horizon con reparto justo entre negocios (config/igr-queues.php,
+        // `App\Support\Queue\FairRedisQueue`). Las tres conexiones comparten las mismas colas de Redis.
         'redis' => [
-            'driver' => 'redis',
+            'driver' => 'redis-fair',
             'connection' => env('REDIS_QUEUE_CONNECTION', 'default'),
             'queue' => env('REDIS_QUEUE', 'default'),
             'retry_after' => (int) env('REDIS_QUEUE_RETRY_AFTER', 330),
             'block_for' => null,
             'after_commit' => false,
+            // Los aplazados a los que les llegó la hora entran de a tandas: miles a las 8:00 no detienen a Redis.
+            'migration_batch_size' => 500,
+        ],
+
+        // Las mismas colas, para los procesos que atienden lo que alguien espera en el chat: el proceso queda dormido en
+        // Redis (BLPOP) y despierta apenas entra un trabajo, en vez de preguntar cada 3 segundos (0.72.0).
+        'redis-live' => [
+            'driver' => 'redis-fair',
+            'connection' => env('REDIS_QUEUE_CONNECTION', 'default'),
+            'queue' => 'ai:live',
+            'retry_after' => (int) env('REDIS_QUEUE_RETRY_AFTER', 330),
+            'block_for' => 1,
+            'after_commit' => false,
+            'migration_batch_size' => 500,
         ],
 
         // Misma cola de Redis, pero para los jobs largos de `analytics` (importaciones,
         // segmentos completos, RFM y hallazgos): retry_after debe superar su timeout
         // (30 min) o el worker los tomaría de nuevo mientras siguen corriendo.
         'redis-long' => [
-            'driver' => 'redis',
+            'driver' => 'redis-fair',
             'connection' => env('REDIS_QUEUE_CONNECTION', 'default'),
             'queue' => 'analytics',
             'retry_after' => (int) env('REDIS_LONG_QUEUE_RETRY_AFTER', 1900),

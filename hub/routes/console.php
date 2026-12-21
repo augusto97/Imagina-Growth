@@ -29,3 +29,6 @@ Schedule::command('igr:ai:prices')->dailyAt('05:17')->withoutOverlapping()->onOn
 Schedule::command('igr:ses:setup')->dailyAt('03:47')->when(fn (): bool => app(SesClientFactory::class)->configured())->withoutOverlapping()->onOneServer();
 // Búsqueda por significado (0.7.0): los vectores que quedaron pendientes (el servicio de ML no respondía o el modelo cargaba).
 Schedule::command('igr:knowledge:embed')->everyTenMinutes()->when(fn (): bool => app(TextEmbedder::class)->enabled())->withoutOverlapping()->onOneServer();
+// Reparto justo de las colas entre negocios (0.72.0, docs/rendimiento.md §9): suelta los cupos que se perdieron con el
+// servidor y hace entrar a los trabajos que esperan su turno.
+Schedule::command('igr:queue:sweep')->everyMinute()->withoutOverlapping(5)->onOneServer();

@@ -108,7 +108,8 @@ it('las respuestas del chat van por la cola messages:live; lo automático, por l
     Queue::assertPushedOn('messages:whatsapp', SendMessageJob::class);
     expect(SendMessageJob::queueFor('whatsapp', 'inbox'))->toBe('messages:live')
         ->and(SendMessageJob::queueFor('email', 'campaign'))->toBe('messages:email')
-        ->and(config('horizon.defaults.supervisor-messages.queue')[0] ?? config('horizon.defaults.supervisor-small.queue')[0])->toBe('messages:live');
+        // Con su propio supervisor desde la 0.72.0: lo automático nunca la deja esperando (HorizonProfileTest lo revisa por perfil).
+        ->and(config('horizon.defaults.supervisor-messages-live.queue') ?? config('horizon.defaults.supervisor-small-live.queue'))->toContain('messages:live');
 });
 
 it('el chat se entera en vivo cuando su mensaje sale, se entrega o se lee; las campañas no llenan el canal', function () {

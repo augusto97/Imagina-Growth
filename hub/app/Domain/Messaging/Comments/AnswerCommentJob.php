@@ -28,7 +28,7 @@ final class AnswerCommentJob implements ShouldQueue, WorkspaceAware
 
     public function __construct(public string $workspaceIdValue, public string $commentId)
     {
-        $this->onQueue('ai');
+        $this->onQueue('ai:live');
     }
 
     public function workspaceId(): string

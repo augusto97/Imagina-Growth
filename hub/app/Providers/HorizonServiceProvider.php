@@ -3,12 +3,26 @@
 namespace App\Providers;
 
 use App\Domain\Workspaces\Models\User;
+use App\Support\Queue\FairRedisConnector;
+use Illuminate\Contracts\Redis\Factory;
+use Illuminate\Queue\QueueManager;
 use Illuminate\Support\Facades\Gate;
 use Laravel\Horizon\Horizon;
 use Laravel\Horizon\HorizonApplicationServiceProvider;
 
 class HorizonServiceProvider extends HorizonApplicationServiceProvider
 {
+    #[\Override]
+    public function register(): void
+    {
+        parent::register();
+
+        // Las colas con reparto justo entre negocios (0.72.0): driver `redis-fair` de config/queue.php.
+        $this->callAfterResolving(QueueManager::class, function (QueueManager $manager): void {
+            $manager->addConnector('redis-fair', fn () => new FairRedisConnector($this->app->make(Factory::class)));
+        });
+    }
+
     /**
      * Bootstrap any application services.
      */

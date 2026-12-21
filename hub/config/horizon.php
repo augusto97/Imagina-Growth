@@ -5,6 +5,9 @@ use Illuminate\Support\Str;
 use Laravel\Sanctum\Http\Middleware\AuthenticateSession;
 
 $smallProfile = env('IGR_WORKERS_PROFILE') === 'small';
+// Procesos de la IA (0.72.0): los escribe `growth-system` según la RAM (los mismos valores en config/igr-queues.php).
+$aiLive = max(1, (int) env('IGR_AI_LIVE_PROCESSES', 2));
+$ai = max(1, (int) env('IGR_AI_PROCESSES', 2));
 
 return [
 
@@ -203,13 +206,18 @@ return [
 
     /*
     | Perfil de procesos (docs/despliegue.md §7): `IGR_WORKERS_PROFILE=small` lo escribe install.sh en
-    | servidores con poca RAM. Junta las colas en dos supervisores (3 procesos de trabajo en vez de ~20):
-    | uno atiende todas las colas cortas en orden de prioridad y otro los trabajos largos de `analytics`.
-    | Los trabajos que necesitan otro número de intentos lo declaran en su clase ($tries).
+    | servidores con poca RAM. Junta las colas en tres supervisores (5 procesos de trabajo en vez de ~30):
+    | uno atiende todas las colas cortas en orden de prioridad, otro la IA que contesta en el chat (0.72.0) y otro
+    | los trabajos largos de `analytics`. Los trabajos que necesitan otro número de intentos lo declaran en su
+    | clase ($tries).
+    |
+    | La IA del chat va aparte (`ai:live`, 0.72.0): un cliente que espera respuesta no hace fila detrás de resúmenes,
+    | calificaciones ni pruebas. Procesos fijos (`simple`) porque cada respuesta tarda segundos esperando al modelo, y
+    | por la conexión `redis-live`, que despierta al proceso apenas llega algo en vez de preguntar cada 3 segundos.
     */
     'defaults' => $smallProfile ? [
         'supervisor-small' => [
-            'connection' => 'redis',
+            'connection' => 'redis-live', // las mismas colas que `redis`, sin la espera de 3 s entre preguntas
             // `messages:live` primero (0.10.3): lo que se escribe en el chat no espera detrás de nada.
             'queue' => [
                 'messages:live', 'projections', 'triggers', 'flows',
@@ -222,8 +230,21 @@ return [
             'maxJobs' => 0,
             'memory' => 128,
             'tries' => 1,
-            'timeout' => 85, // menor que el retry_after (90 s) de la conexión redis
+            'timeout' => 85, // menor que el retry_after de la conexión redis
+            'sleep' => 0,
             'nice' => 0,
+        ],
+        'supervisor-small-live' => [
+            'connection' => 'redis-live',
+            // Si la IA está libre, ayuda con los mensajes del chat (la otra supervisión puede estar ocupada).
+            'queue' => ['ai:live', 'messages:live'],
+            'balance' => false,
+            'minProcesses' => $aiLive,
+            'maxProcesses' => $aiLive,
+            'memory' => 128,
+            'tries' => 3,
+            'timeout' => 180,
+            'sleep' => 0,
         ],
         'supervisor-small-analytics' => [
             'connection' => 'redis-long', // retry_after de 1900 s (config/queue.php)
@@ -275,11 +296,21 @@ return [
             'tries' => 3,
             'timeout' => 60,
         ],
+        // Las respuestas de la bandeja y del agente con IA (`messages:live`, 0.10.3): con sus propios procesos y sin esperar
+        // la siguiente pregunta a Redis (0.72.0).
+        'supervisor-messages-live' => [
+            'connection' => 'redis-live',
+            'queue' => ['messages:live'],
+            'balance' => 'simple',
+            'maxProcesses' => 2,
+            'tries' => 5,
+            'timeout' => 60,
+            'sleep' => 0,
+        ],
         // Envíos por canal con límite por cuenta (messages:*, 2 a 4 workers por canal).
         'supervisor-messages' => [
             'connection' => 'redis',
-            // `messages:live` (0.10.3): las respuestas de la bandeja y del agente con IA, con su propio proceso.
-            'queue' => ['messages:live', 'messages:whatsapp', 'messages:email', 'messages:sms', 'messages:messenger', 'messages:instagram', 'messages:web'],
+            'queue' => ['messages:whatsapp', 'messages:email', 'messages:sms', 'messages:messenger', 'messages:instagram', 'messages:web'],
             'balance' => 'auto',
             'maxProcesses' => 3,
             'tries' => 5,
@@ -294,13 +325,23 @@ return [
             'tries' => 1,
             'timeout' => 30,
         ],
-        // Llamadas a modelos (hub/CLAUDE.md §15: ai, 2 workers): clasificador de entrantes,
-        // agente de ventas, resúmenes y analista. Más tiempo por el bucle de herramientas.
+        // La IA que contesta en el chat (0.72.0): el agente, las notas de voz y fotos, la intención de cada entrante y los
+        // comentarios. Con más memoria en el servidor, `growth-system` sube IGR_AI_LIVE_PROCESSES.
+        'supervisor-ai-live' => [
+            'connection' => 'redis-live',
+            'queue' => ['ai:live'],
+            'balance' => 'simple',
+            'maxProcesses' => $aiLive,
+            'tries' => 3,
+            'timeout' => 180,
+            'sleep' => 0,
+        ],
+        // El resto de llamadas a modelos: resúmenes, calificaciones, pruebas del agente, sugerencias y analista.
         'supervisor-ai' => [
             'connection' => 'redis',
             'queue' => ['ai'],
             'balance' => 'simple',
-            'maxProcesses' => 2,
+            'maxProcesses' => $ai,
             'tries' => 3,
             'timeout' => 120,
         ],

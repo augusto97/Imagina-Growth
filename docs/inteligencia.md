@@ -478,7 +478,7 @@ En WhatsApp mucha gente no escribe: manda una nota de voz, la foto de lo que bus
 Hasta la 0.15.0 el agente solo leía texto y esos mensajes quedaban sin respuesta o con «no puedo ver archivos».
 
 - **Notas de voz** (`TranscribeVoiceNote`, `VoiceTranscriber`): el audio se transcribe al llegar, después de guardarlo
-  (`StoreInboundMedia` → `UnderstandInboundMedia`, cola `ai`, solo IDs). El proveedor se elige en Plataforma → Ajustes →
+  (`StoreInboundMedia` → `UnderstandInboundMedia`, cola `ai:live`, solo IDs). El proveedor se elige en Plataforma → Ajustes →
   IA (`ai.transcription_provider`): `local` (el servicio de ML del servidor, faster-whisper en CPU con int8, modelo
   `base` o `small`; `POST {IGR_ML_URL}/v1/transcribe` con los bytes, el audio nunca se guarda en disco del ML), `api`
   (cualquier servicio compatible con `/audio/transcriptions`: URL base, clave y modelo; con `SafeHttp`) u `off` (de

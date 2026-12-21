@@ -47,7 +47,7 @@ final class ClassifyInboundMessage implements ShouldQueue
 
     public const PERSONAL_CONFIDENCE = 0.8;
 
-    public string $queue = 'ai';
+    public string $queue = 'ai:live';
 
     /** Intentos del worker; explícitos para no depender del supervisor de Horizon (perfil pequeño). */
     public int $tries = 3;

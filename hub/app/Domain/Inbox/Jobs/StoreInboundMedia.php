@@ -141,7 +141,7 @@ final class StoreInboundMedia implements ShouldQueue, WorkspaceAware
         if ($conversation !== null) {
             event(new InboxUpdated($conversation->workspace_id, $conversation->publicId(), 'media', $conversation->assignee_id));
         }
-        // Escucha y ve (0.16.0): con el archivo guardado, la transcripción o la descripción va por la cola `ai`.
+        // Escucha y ve (0.16.0): con el archivo guardado, la transcripción o la descripción va por la cola `ai:live`.
         UnderstandInboundMedia::forAttachment($message, $attachment);
     }
 

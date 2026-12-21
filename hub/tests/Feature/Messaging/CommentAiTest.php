@@ -180,7 +180,7 @@ it('el webhook encola a la IA solo con un comentario nuevo de primer nivel y la 
     $send(['comment_id' => '111_224', 'parent_id' => '111_222']); // respuesta a otro comentario
     $send(['comment_id' => '111_223', 'verb' => 'edited', 'message' => 'editado']);
     Queue::assertPushed(AnswerCommentJob::class, 1);
-    Queue::assertPushed(AnswerCommentJob::class, fn (AnswerCommentJob $job) => $job->workspaceId() === $this->ws->id && $job->queue === 'ai');
+    Queue::assertPushed(AnswerCommentJob::class, fn (AnswerCommentJob $job) => $job->workspaceId() === $this->ws->id && $job->queue === 'ai:live');
 });
 
 it('responde sola en público y por privado a quien pregunta', function () {

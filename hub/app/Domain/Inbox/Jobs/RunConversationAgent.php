@@ -23,7 +23,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 /**
- * El agente de IA atiende un chat (cola `ai`): responde, sugiere o pasa a una persona.
+ * El agente de IA atiende un chat (cola `ai:live`): responde, sugiere o pasa a una persona.
  *
  * Sale con la espera que decide `AgentAttention` (0.8.0): unos segundos o los minutos que se le da al equipo para
  * responder. Al correr atiende **el último mensaje** del chat y solo si nadie lo respondió todavía (ni una persona ni la
@@ -47,7 +47,7 @@ final class RunConversationAgent implements ShouldQueue, WorkspaceAware
 
     public function __construct(public string $workspaceIdValue, public string $conversationId, public string $messageId, public int $waited = 0)
     {
-        $this->onQueue('ai');
+        $this->onQueue('ai:live');
     }
 
     public function workspaceId(): string

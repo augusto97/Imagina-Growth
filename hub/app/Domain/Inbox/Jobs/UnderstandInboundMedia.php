@@ -23,7 +23,7 @@ use Throwable;
 
 /**
  * Escucha y ve (0.16.0, inteligencia.md §6.13): con el archivo ya guardado (`StoreInboundMedia`), transcribe la nota de
- * voz (`TranscribeVoiceNote`) o describe la foto o el PDF (`DescribeInboundMedia`) en la cola `ai`. Solo lleva IDs.
+ * voz (`TranscribeVoiceNote`) o describe la foto o el PDF (`DescribeInboundMedia`) en la cola `ai:live`. Solo lleva IDs.
  *
  * El cupo diario del espacio de trabajo (`igr-ai.media.daily_limit`) se reserva en el primer intento; un fallo pasajero
  * (el servicio cargando el modelo, el proveedor caído) se reintenta a los 15 y 45 s; lo demás queda `failed` con el motivo
@@ -42,7 +42,7 @@ final class UnderstandInboundMedia implements ShouldQueue, WorkspaceAware
 
     public function __construct(public string $workspaceIdValue, public string $attachmentId, public string $key)
     {
-        $this->onQueue('ai');
+        $this->onQueue('ai:live');
     }
 
     /**

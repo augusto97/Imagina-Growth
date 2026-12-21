@@ -317,22 +317,46 @@ fi
 ENV_CHANGED=0
 UNITS_CHANGED=0
 
-# ── .env: perfil de procesos (Horizon, hilos de PHP, ML) ────────────────────────────
+# ── .env: perfil de procesos (Horizon, hilos de PHP, ML) y procesos de la IA ─────────
 
-if [[ -f $ENV_FILE && ! -L $ENV_FILE ]]; then
-    if [[ $(env_get IGR_WORKERS_PROFILE) != "$PROFILE" ]]; then
-        if [[ $CMD != status ]]; then
-            if grep -q '^IGR_WORKERS_PROFILE=' "$ENV_FILE"; then
-                sed -i "s/^IGR_WORKERS_PROFILE=.*/IGR_WORKERS_PROFILE=$PROFILE/" "$ENV_FILE"
-            else
-                printf 'IGR_WORKERS_PROFILE=%s\n' "$PROFILE" >>"$ENV_FILE"
-            fi
-            chown -h "root:$GROWTH_USER" "$ENV_FILE" 2>/dev/null || true
-            chmod 0640 "$ENV_FILE"
+# Procesos de la IA que contesta en el chat (0.72.0, docs/rendimiento.md §9): cada uno espera al modelo unos segundos,
+# así que el límite es la memoria (~80 MB cada uno), no la CPU. Un 12 % de la RAM: 6 con 4 GB, 12 con 8 GB, 24 con 16 GB
+# y 49 con 32 GB. En el perfil pequeño, 2 (1 con menos de 2 GB). Lo que puede esperar (`ai`) lleva la cuarta parte.
+# GROWTH_AI_LIVE_PROCESSES en /etc/growth/updater.conf lo fija a mano.
+AI_LIVE=$(conf_get GROWTH_AI_LIVE_PROCESSES)
+if [[ $AI_LIVE =~ ^[1-9][0-9]?$ ]]; then
+    :
+elif ((MEM_MB < 2000)); then
+    AI_LIVE=1
+elif [[ $PROFILE == small ]]; then
+    AI_LIVE=2
+else
+    AI_LIVE=$((MEM_MB * 12 / 100 / 80))
+    ((AI_LIVE < 4)) && AI_LIVE=4
+    ((AI_LIVE > 60)) && AI_LIVE=60
+fi
+AI_BACK=$((AI_LIVE / 4))
+((AI_BACK < 2)) && AI_BACK=2
+((AI_BACK > 10)) && AI_BACK=10
+
+# env_put NOMBRE VALOR: deja la variable con ese valor en el .env (solo valores simples). Falla si ya estaba igual.
+env_put() {
+    [[ $(env_get "$1") != "$2" ]] || return 1
+    if [[ $CMD != status ]]; then
+        if grep -q "^$1=" "$ENV_FILE"; then
+            sed -i "s/^$1=.*/$1=$2/" "$ENV_FILE"
+        else
+            printf '%s=%s\n' "$1" "$2" >>"$ENV_FILE"
         fi
-        ENV_CHANGED=1
-        note "perfil de procesos: $PROFILE"
+        chown -h "root:$GROWTH_USER" "$ENV_FILE" 2>/dev/null || true
+        chmod 0640 "$ENV_FILE"
     fi
+    ENV_CHANGED=1
+}
+if [[ -f $ENV_FILE && ! -L $ENV_FILE ]]; then
+    env_put IGR_WORKERS_PROFILE "$PROFILE" && note "perfil de procesos: $PROFILE"
+    env_put IGR_AI_LIVE_PROCESSES "$AI_LIVE" && note "procesos de la IA del chat: $AI_LIVE"
+    env_put IGR_AI_PROCESSES "$AI_BACK" || true
 fi
 
 # ── Actualizador: workers de ingesta que reinicia ──────────────────────────────────
