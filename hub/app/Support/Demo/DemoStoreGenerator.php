@@ -7,6 +7,7 @@ namespace App\Support\Demo;
 use App\Support\Holidays\Holidays;
 use App\Support\Money\Decimal;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Str;
 use Ramsey\Uuid\Uuid;
 use Random\Engine\Mt19937;
 use Random\Randomizer;
@@ -373,6 +374,6 @@ final class DemoStoreGenerator
 
     private function slug(string $text): string
     {
-        return trim((string) preg_replace('/[^a-z0-9]+/', '-', strtolower((string) iconv('UTF-8', 'ASCII//TRANSLIT', $text))), '-');
+        return trim((string) preg_replace('/[^a-z0-9]+/', '-', strtolower(Str::ascii($text))), '-');
     }
 }

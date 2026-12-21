@@ -11,6 +11,7 @@ use App\Domain\Services\Leads\Models\LeadSettings;
 use App\Domain\Workspaces\Models\Workspace;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Throwable;
 
 /**
@@ -228,7 +229,7 @@ final class LeadScorer
     /** @param array<mixed> $cities */
     public static function inServiceArea(string $city, array $cities): bool
     {
-        $norm = fn (string $s) => mb_strtolower(trim(preg_replace('/\s+/', ' ', (string) iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $s)) ?? ''));
+        $norm = fn (string $s) => mb_strtolower(trim(preg_replace('/\s+/', ' ', Str::ascii($s)) ?? ''));
         $target = $norm($city);
         foreach ($cities as $c) {
             if (is_string($c) && $target !== '' && $norm($c) === $target) {

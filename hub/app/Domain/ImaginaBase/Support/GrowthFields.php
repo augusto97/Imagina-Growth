@@ -6,6 +6,7 @@ namespace App\Domain\ImaginaBase\Support;
 
 use App\Domain\Contacts\Models\ContactField;
 use App\Domain\ImaginaBase\Models\BaseSync;
+use Illuminate\Support\Str;
 
 /**
  * **El** catálogo de lo que Growth puede llevar a una lista de Base (0.64.0), por fuente.
@@ -167,7 +168,7 @@ final class GrowthFields
     /** Un nombre de campo como lo compara Base y nuestras sugerencias: minúsculas, sin tildes, `_` entre palabras. */
     public static function slug(string $text): string
     {
-        $ascii = strtolower((string) preg_replace('/[^\x20-\x7E]/', '', (string) iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $text)));
+        $ascii = strtolower((string) preg_replace('/[^\x20-\x7E]/', '', Str::ascii($text)));
 
         return trim((string) preg_replace('/[^a-z0-9]+/', '_', $ascii), '_');
     }

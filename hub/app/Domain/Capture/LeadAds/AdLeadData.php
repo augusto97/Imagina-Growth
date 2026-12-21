@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Capture\LeadAds;
 
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Str;
 use Throwable;
 
 /**
@@ -258,7 +259,7 @@ final class AdLeadData
         if ($value === null) {
             return false;
         }
-        $norm = mb_strtolower(trim((string) iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $value)));
+        $norm = mb_strtolower(trim(Str::ascii($value)));
 
         return in_array($norm, ['1', 'true', 'yes', 'y', 'si', 's', 'acepto', 'autorizo', 'quiero'], true)
             || preg_match('/^(si|yes|acepto|autorizo|quiero)\b/', $norm) === 1;

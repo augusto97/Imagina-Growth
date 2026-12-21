@@ -6,6 +6,7 @@ namespace App\Domain\Templates\Rendering;
 
 use App\Domain\Templates\Exceptions\TemplateRenderException;
 use Closure;
+use Illuminate\Support\Str;
 
 /**
  * Parámetros de una plantilla aprobada de WhatsApp en el formato de la Cloud API
@@ -152,7 +153,7 @@ final class WhatsAppComponents
     /** El payload de una respuesta rápida sin uno propio (también lo usa `WaTemplateText`). */
     public static function slug(string $text, int $index): string
     {
-        $slug = trim(preg_replace('/[^a-z0-9]+/', '_', strtolower(iconv('UTF-8', 'ASCII//TRANSLIT', $text) ?: $text)) ?? '', '_');
+        $slug = trim(preg_replace('/[^a-z0-9]+/', '_', strtolower(Str::ascii($text) ?: $text)) ?? '', '_');
 
         return $slug !== '' ? mb_substr($slug, 0, 120) : 'boton_'.$index;
     }
