@@ -9,8 +9,12 @@ use App\Domain\Messaging\WebChat\ChatToken;
 use App\Domain\Messaging\WebChat\WebChat;
 use App\Domain\Messaging\WebChat\WebChatAccounts;
 use App\Domain\Messaging\WebChat\WebChatGuard;
+use App\Domain\Messaging\WebChat\WebChatLive;
+use App\Domain\Messaging\WebChat\WebChatPresence;
+use App\Domain\Messaging\WebChat\WebChatPulse;
 use App\Domain\Onsite\Support\PublicSite;
 use App\Domain\Sites\Models\Site;
+use App\Support\Ids\PrefixedId;
 use App\Support\Net\BotSignals;
 use App\Support\Net\ClientIp;
 use App\Support\Net\PublicLimit;
@@ -27,6 +31,8 @@ use Illuminate\Http\Request;
  */
 final class WebChatController
 {
+    private const NO_STORE = ['Cache-Control' => 'no-store, private'];
+
     public function __construct(private readonly PublicSite $sites, private readonly CurrentWorkspace $current, private readonly WebChat $chat) {}
 
     /** POST /p/{publicKey}/chat/messages */
@@ -59,27 +65,70 @@ final class WebChatController
         return response()->json($payload, $status)->withHeaders($headers);
     }
 
-    /** GET /p/{publicKey}/chat/messages?t=&after=&seen=1&v= (y, opcionales, page_url y page_title; `v=2` 0.26.0, `v=3` 0.32.0) */
+    /**
+     * GET /p/{publicKey}/chat/messages?t=&after=&seen=1&v=&live=1 (y, opcionales, page_url y page_title; `v=2` 0.26.0,
+     * `v=3` 0.32.0, `v=4` y `live` 0.72.0). Si la consulta es la misma de antes y no pasó nada, responde sin tocar la
+     * base (`WebChatPulse`, chat-web.md §9).
+     */
     public function poll(Request $request, string $publicKey): JsonResponse
     {
+        $raw = $request->query('t');
+        $after = is_string($request->query('after')) && $request->query('after') !== '' ? mb_substr($request->query('after'), 0, 64) : null;
+        $version = in_array($request->query('v'), ['2', '3', '4'], true) ? (int) $request->query('v') : 1;
+        $seen = $request->query('seen') === '1';
+        $live = $version >= 4 && $request->query('live') === '1';
+        $page = is_string($request->query('page_url')) ? WebChat::page(['url' => $request->query('page_url'), 'title' => $request->query('page_title')]) : null;
+        $ask = implode('|', [$after ?? '', $version, (int) $seen, (int) $live]);
+
+        $idle = WebChatPulse::recall($publicKey, $raw, $ask);
+        if ($idle !== null) {
+            $headers = PublicSite::corsFor($request, $idle['domains']) + self::NO_STORE;
+            $wait = self::pollWait($request, $idle['aid']);
+            if ($wait !== null) {
+                return PublicLimit::response($wait, [], $headers);
+            }
+            WebChatPresence::seen($idle['ws'], $idle['cnv'], $page['url'] ?? null, $page['title'] ?? null, $page['type'] ?? null, $page['product_id'] ?? null, $live);
+
+            return response()->json($this->chat->again($idle['body'], $idle['ws'], $idle['cnv'], $seen, $live, $request->getHttpHost()))->withHeaders($headers);
+        }
+
         [$site, $workspace] = $this->sites->resolve($publicKey) ?? [null, null];
         if ($site === null || $workspace === null) {
             return response()->json(['error' => 'unknown_site'], 404);
         }
         $headers = self::headers($request, $site);
-        $token = ChatToken::verify($site, $request->query('t'));
-        $wait = PublicSite::wait('chat_poll', $request, $token['aid'] ?? null, 120, 40);
+        $token = ChatToken::verify($site, $raw);
+        $wait = self::pollWait($request, $token['aid'] ?? null);
         if ($wait !== null) {
             return PublicLimit::response($wait, [], $headers);
         }
-        $after = $request->query('after');
-        $page = is_string($request->query('page_url')) ? WebChat::page(['url' => $request->query('page_url'), 'title' => $request->query('page_title')]) : null;
-        $body = $this->current->run($workspace, fn () => $this->chat->poll($workspace, $site, self::conversation($site, $token), is_string($after) && $after !== '' ? $after : null,
-            $request->query('seen') === '1', $page, in_array($request->query('v'), ['2', '3'], true), $request->query('v') === '3'));
+        $body = $this->current->run($workspace, function () use ($request, $workspace, $site, $token, $raw, $after, $seen, $page, $version, $live, $ask): ?array {
+            $id = PrefixedId::decode(Conversation::ID_PREFIX, $token['cnv'] ?? null);
+            // La marca se lee antes que la base: lo que cambie mientras tanto la hace distinta y no se guarda por error.
+            $rev = $id !== null ? WebChatPulse::rev($workspace->id, $id) : '';
+            $conversation = self::conversation($site, $token);
+            if ($conversation === null || $token === null || ! is_string($raw)) {
+                return null;
+            }
+            $body = $this->chat->poll($workspace, $site, $conversation, $after, $seen, $page, $version >= 2, $version >= 3, $live);
+            if ($version >= 4) {
+                $body['live'] = $live ? null : WebChatLive::url($conversation, $request->getHttpHost());
+            }
+            if ($body['messages'] === []) {
+                WebChatPulse::remember($site, $raw, $token, $conversation, $rev, $ask, $body);
+            }
+
+            return $body;
+        });
 
         return $body === null
             ? response()->json(['error' => 'chat_expired'], 401)->withHeaders($headers)
             : response()->json($body)->withHeaders($headers);
+    }
+
+    private static function pollWait(Request $request, ?string $anonymousId): ?int
+    {
+        return PublicSite::wait('chat_poll', $request, $anonymousId, 120, 40);
     }
 
     /** POST /p/{publicKey}/chat/contact */
@@ -151,6 +200,6 @@ final class WebChatController
     /** @return array<string, string> */
     private static function headers(Request $request, Site $site): array
     {
-        return PublicSite::cors($request, $site) + ['Cache-Control' => 'no-store, private'];
+        return PublicSite::cors($request, $site) + self::NO_STORE;
     }
 }

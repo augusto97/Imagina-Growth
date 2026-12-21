@@ -45,6 +45,12 @@ return [
         // así un robot no gasta la IA que atiende WhatsApp.
         'ai_turns_per_conversation_per_day' => (int) env('IGR_WEBCHAT_AI_PER_CONVERSATION_DAY', 40),
         'ai_turns_per_site_per_day' => (int) env('IGR_WEBCHAT_AI_PER_SITE_DAY', 500),
+        // La conexión abierta del navegador (0.72.0, docs/diseno/chat-web.md §9): el hub Mercure de FrankenPHP en
+        // growth-app. Apagada, el chat funciona por consultas.
+        'live' => [
+            'enabled' => (bool) env('IGR_WEBCHAT_LIVE', false),
+            'url' => env('IGR_WEBCHAT_LIVE_URL', 'http://127.0.0.1:8080/.well-known/mercure'),
+        ],
     ],
 
     // Formularios públicos (B6, B7, B10, B14): widgets, «avísame», reservas, cotizador, página de captura y chat.

@@ -3,7 +3,7 @@ Contributors: imaginalaweb
 Requires at least: 6.4
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 0.1.23
+Stable tag: 0.1.24
 License: Propietaria
 
 Conecta tu sitio WordPress o tu tienda WooCommerce con Imagina Growth: datos de clientes, analítica, mensajería y fidelización, sin poner lento tu sitio.
@@ -15,6 +15,11 @@ El plugin envía a Imagina Growth lo que pasa en tu sitio (pedidos, carritos, cl
 La conexión se hace desde Ajustes → Imagina Growth con el código que te da la plataforma.
 
 == Changelog ==
+
+= 0.1.24 =
+Chat de la web en vivo (Imagina Growth 0.72.0).
+
+* Las respuestas llegan al instante por una conexión abierta, sin que el navegador pregunte cada pocos segundos. Si la conexión no se puede abrir, el chat funciona como antes.
 
 = 0.1.23 =
 Versión de seguridad (Imagina Growth 0.67.0). No trae funciones nuevas.

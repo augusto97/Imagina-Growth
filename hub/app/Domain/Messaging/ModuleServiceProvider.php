@@ -16,9 +16,12 @@ use App\Domain\Messaging\Console\SesSetupCommand;
 use App\Domain\Messaging\Console\SyncImaginaWhatsRepliesCommand;
 use App\Domain\Messaging\Contracts\MessageDispatcher;
 use App\Domain\Messaging\Forms\Listeners\ApplyChatFormReply;
+use App\Domain\Messaging\Models\Conversation;
+use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\Sending\DefaultMessageDispatcher;
 use App\Domain\Messaging\Support\DnsResolver;
 use App\Domain\Messaging\Support\SesClientFactory;
+use App\Domain\Messaging\WebChat\WebChatPulse;
 use App\Domain\Workspaces\Events\WorkspaceHoursChanged;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Event;
@@ -40,6 +43,9 @@ final class ModuleServiceProvider extends ServiceProvider
         Event::listen(WorkspaceHoursChanged::class, ResyncCallHours::class);
         // Formularios de WhatsApp (0.52.0): la respuesta de cotizar o calificar se aplica en la cola.
         Event::listen(InboundMessageReceived::class, ApplyChatFormReply::class);
+        // Chat de la web (0.72.0, chat-web.md §9): el navegador se entera de lo nuevo sin preguntarle a la base cada vez.
+        Message::saved(fn (Message $m) => WebChatPulse::messageSaved($m));
+        Conversation::saved(fn (Conversation $c) => WebChatPulse::conversationSaved($c));
         if ($this->app->runningInConsole()) {
             $this->commands([RequeueDeferredCommand::class, ResolveStuckMessagesCommand::class, SesSetupCommand::class, SyncImaginaWhatsRepliesCommand::class, SyncCallHoursCommand::class, FillImaginaWhatsNamesCommand::class, PollLinkedInCommentsCommand::class, RefreshWhatsAppNumbersCommand::class]);
         }

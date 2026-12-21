@@ -54,6 +54,15 @@ final class WebChat
 
     public const POLL_CLOSED = 30000;
 
+    /** Con la conexión abierta (0.72.0): solo para seguir «en línea»; lo nuevo llega por el aviso. */
+    public const POLL_LIVE = 60000;
+
+    /** Con la conexión abierta y «escribiendo…»: por si la respuesta no llega a salir. */
+    public const POLL_LIVE_TYPING = 5000;
+
+    /** Con la conexión abierta y el visitante esperando respuesta: por si el aviso se pierde. */
+    public const POLL_LIVE_WAITING = 15000;
+
     public function __construct(
         private readonly InboundHandler $inbound,
         private readonly VisitorResolver $visitors,
@@ -143,16 +152,13 @@ final class WebChat
      * `v=2`, §7.3) las opciones van aparte del texto y los enlaces traen sus tarjetas; sin él (el chat de los plugins
      * 0.1.6 y 0.1.7) el texto va completo, con la lista numerada, como siempre. Con `$media` (el chat del plugin 0.1.11
      * pide `v=3`, 0.32.0) la foto o el PDF que mandó el negocio va en `media` con un enlace firmado; sin él, el enlace va
-     * en el texto.
+     * en el texto. `$live`: el navegador tiene la conexión abierta (0.72.0, §9).
      *
      * @param  array{url: string, title: string|null, type: string|null, product_id: string|null}|null  $page
-     * @return array<string, mixed>|null
+     * @return array<string, mixed>
      */
-    public function poll(Workspace $workspace, Site $site, ?Conversation $conversation, ?string $after, bool $seen, ?array $page, bool $rich = true, bool $media = false): ?array
+    public function poll(Workspace $workspace, Site $site, Conversation $conversation, ?string $after, bool $seen, ?array $page, bool $rich = true, bool $media = false, bool $live = false): array
     {
-        if ($conversation === null) {
-            return null;
-        }
         $afterId = is_string($after) ? PrefixedId::decode(Message::ID_PREFIX, $after) : null;
         $visible = fn ($q) => $q->where('direction', 'in')->orWhere(fn ($o) => $o->where('direction', 'out')->whereIn('status', ['sent', 'delivered', 'read']));
         $base = Message::query()->where('conversation_id', $conversation->id)->where($visible);
@@ -163,12 +169,12 @@ final class WebChat
                 ->orderBy('id')->limit(self::PAGE_SIZE)->get();
 
         $this->markDelivered($conversation, $messages, $seen);
-        WebChatPresence::seen($workspace->id, $conversation->id, $page['url'] ?? null, $page['title'] ?? null, $page['type'] ?? null, $page['product_id'] ?? null);
+        WebChatPresence::seen($workspace->id, $conversation->id, $page['url'] ?? null, $page['title'] ?? null, $page['type'] ?? null, $page['product_id'] ?? null, $live);
 
         $agent = self::agent($workspace, $conversation);
         $typing = WebChatPresence::isTyping($workspace->id, $conversation->id);
         $last = Message::query()->where('conversation_id', $conversation->id)->where($visible)->orderByDesc('id')->first(['id', 'direction']);
-        $waiting = $typing || ($last !== null && $last->direction === 'in' && $conversation->status !== 'closed');
+        $pending = $last !== null && $last->direction === 'in' && $conversation->status !== 'closed';
         $maxId = $messages->max('id');
 
         return [
@@ -177,11 +183,41 @@ final class WebChat
             'typing' => $typing,
             'status' => $conversation->status === 'closed' ? 'closed' : 'open',
             'agent' => $agent,
-            'poll_ms' => $waiting ? self::POLL_WAITING : ($seen ? self::POLL_OPEN : self::POLL_CLOSED),
+            'poll_ms' => self::pace($typing, $pending, $seen, $live),
             // 0.26.0 (§7.4): si ya calificó este cierre y si ya dejó cómo seguir la conversación (no se le vuelve a pedir).
             'rated' => $conversation->status === 'closed' && self::rated($conversation),
             'known' => self::known($conversation),
         ];
+    }
+
+    /**
+     * La misma respuesta de la consulta anterior (`WebChatPulse`): solo cambia «escribiendo…», que se apaga solo a los
+     * 20 s o cuando sale la respuesta.
+     *
+     * @param  array<string, mixed>  $body
+     * @return array<string, mixed>
+     */
+    public function again(array $body, string $workspaceId, string $conversationId, bool $seen, bool $live, string $host): array
+    {
+        if (($body['typing'] ?? false) === true && ! WebChatPresence::isTyping($workspaceId, $conversationId)) {
+            $body['typing'] = false;
+            $body['poll_ms'] = self::pace(false, true, $seen, $live);
+        }
+        if (is_string($body['live'] ?? null)) {
+            $body['live'] = WebChatLive::link(PrefixedId::encode(Conversation::ID_PREFIX, $conversationId), $host);
+        }
+
+        return $body;
+    }
+
+    /** Cada cuánto vuelve a consultar el navegador, en milisegundos. */
+    public static function pace(bool $typing, bool $pending, bool $seen, bool $live): int
+    {
+        return match (true) {
+            $live => $typing ? self::POLL_LIVE_TYPING : ($pending ? self::POLL_LIVE_WAITING : self::POLL_LIVE),
+            $typing || $pending => self::POLL_WAITING,
+            default => $seen ? self::POLL_OPEN : self::POLL_CLOSED,
+        };
     }
 
     /**
@@ -209,6 +245,7 @@ final class WebChat
         } else {
             ConversationEvent::record($workspace->id, $conversation->id, 'visitor_rating', 'contact', $data);
         }
+        WebChatPulse::touch($workspace->id, $conversation->id);
         event(new InboxUpdated($workspace->id, $conversation->publicId(), 'rating', $conversation->assignee_id));
 
         return [200, ['ok' => true]];
@@ -296,6 +333,7 @@ final class WebChat
             }
         }
         ConversationEvent::record($workspace->id, $conversation->id, 'contact_details', 'system', array_filter(['email' => $email !== null, 'phone' => $phone !== null, 'name' => $first !== null]));
+        WebChatPulse::touch($workspace->id, $conversation->id);
         event(new InboxUpdated($workspace->id, $conversation->publicId(), 'contact', $conversation->assignee_id));
 
         return [200, ['ok' => true]];

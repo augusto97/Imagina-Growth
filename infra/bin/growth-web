@@ -21,24 +21,37 @@ if [ -z "${GROWTH_PHP_THREADS:-}" ]; then
     fi
 fi
 export GROWTH_PHP_THREADS
-# Espera máxima por un hilo libre (0.67.0, F3): solo si esta FrankenPHP entiende max_wait_time (desde la 1.5); con
-# una más vieja, la opción desconocida no lo dejaría arrancar.
+# Lo que esta FrankenPHP entiende: con una opción que no conoce no arrancaría, así que se prueba antes.
 FRANKENPHP=${FRANKENPHP:-/usr/bin/frankenphp}
+understands() { # understands <Caddyfile>
+    local probe rc=1
+    probe=$(mktemp 2>/dev/null) || return 1
+    printf '%s\n' "$1" >"$probe"
+    "$FRANKENPHP" adapt --config "$probe" --adapter caddyfile >/dev/null 2>&1 && rc=0
+    rm -f "$probe"
+    return $rc
+}
+# Espera máxima por un hilo libre (0.67.0, F3): desde la 1.5.
 GROWTH_PHP_MAX_WAIT=""
-probe=$(mktemp 2>/dev/null || true)
-if [ -n "$probe" ]; then
-    printf '{
+if understands '{
 	admin off
 	frankenphp {
 		num_threads 1
 		max_wait_time 15s
 	}
-}
-' >"$probe"
-    if "$FRANKENPHP" adapt --config "$probe" --adapter caddyfile >/dev/null 2>&1; then
-        GROWTH_PHP_MAX_WAIT="max_wait_time 15s"
-    fi
-    rm -f "$probe"
+}'; then
+    GROWTH_PHP_MAX_WAIT="max_wait_time 15s"
 fi
 export GROWTH_PHP_MAX_WAIT
+# La conexión abierta del chat de la web (0.72.0, docs/diseno/chat-web.md §9): el hub Mercure que trae FrankenPHP, solo en
+# growth-app (los avisos viven en la memoria de un proceso). La clave sale de APP_KEY, como en la app. Si esta versión no
+# lo trae o falta la clave, el bloque queda vacío, la dirección responde 404 y el chat sigue por consultas.
+export GROWTH_LIVE_BLOCK=live_off GROWTH_LIVE_KEY=""
+if [ "$port" = 8080 ] && [ -x "$ROOT/bin/growth-env" ] && [ -r "$ENV_FILE" ]; then
+    GROWTH_LIVE_KEY=$("$ROOT/bin/growth-env" derive igr-live "$ENV_FILE" 2>/dev/null || true)
+    if [ -n "$GROWTH_LIVE_KEY" ] && GROWTH_PHP_THREADS=1 GROWTH_LIVE_BLOCK=live_on \
+        "$FRANKENPHP" adapt --config "$ROOT/config/frankenphp/Caddyfile" --adapter caddyfile >/dev/null 2>&1; then
+        GROWTH_LIVE_BLOCK=live_on
+    fi
+fi
 exec "$FRANKENPHP" run --config "$ROOT/config/frankenphp/Caddyfile"

@@ -5,7 +5,8 @@
  * que manda el negocio (0.32.0, `v=3`), la tarjeta para dejar el contacto, «¿Cómo te atendimos?» al cerrar, tema claro u
  * oscuro y un sonido suave.
  *
- * Mensajes por consulta al ritmo de `poll_ms` (nada con la pestaña oculta ni sin conversación), `{token, cursor, unread}`
+ * Mensajes por consulta al ritmo de `poll_ms` (nada con la pestaña oculta ni sin conversación) y, desde la 0.72.0 (§9),
+ * con una conexión abierta que avisa cuándo consultar (sin ella, o si se corta, sigue al ritmo). `{token, cursor, unread}`
  * en `localStorage` solo con conversación (sin él, mientras la página esté abierta), reintento con el mismo `client_id`
  * y `401` → chat nuevo. El texto se pinta con nodos del DOM (nunca como HTML): `*negrita*`, `_cursiva_` y enlaces http(s).
  *
@@ -53,6 +54,8 @@ interface Poll {
     poll_ms?: number;
     rated?: boolean;
     known?: boolean;
+    /** 0.72.0: la dirección de la conexión abierta (`v=4`), o null si no aplica. */
+    live?: string | null;
 }
 interface Sent {
     chat_token?: string;
@@ -319,6 +322,11 @@ register({
         let opened = false;
         let loaded = false;
         let inflight = false;
+        /** Llegó un aviso durante una consulta: se consulta otra vez al terminar. */
+        let again = false;
+        let es: EventSource | null = null;
+        let up = false;
+        let fails = 0;
         let talked = false;
         let known = false;
         let replied = false;
@@ -503,7 +511,13 @@ register({
             if (wa) extras.push(h('div', { class: 'kc' }, h('b', null, c.whatsapp_title || '¿Prefieres WhatsApp?'), h('p', null, c.whatsapp_body || 'Escríbenos y seguimos la conversación por ahí.'), wa));
             list.append(...extras);
         };
+        const hang = (): void => {
+            es?.close();
+            es = null;
+            up = false;
+        };
         const reset = (): void => {
+            hang();
             S = { token: null, cursor: null, unread: 0, mute: S.mute };
             loaded = known = replied = false;
             clearTimeout(timer);
@@ -566,15 +580,40 @@ register({
             save();
             paint();
         };
+        /** La conexión abierta: el aviso no trae nada, solo dice que hay que consultar. Si se corta, el navegador la rehace. */
+        const listen = (url?: string | null): void => {
+            if (es || !url || fails > 2 || !visible() || !window.EventSource) return;
+            const e = (es = new EventSource(url));
+            e.onopen = () => {
+                up = true;
+                fails = 0;
+                poll();
+            };
+            e.onmessage = poll;
+            e.onerror = () => {
+                up = false;
+                if (e.readyState > 1) {
+                    fails++;
+                    hang();
+                }
+                schedule(3000);
+            };
+        };
         function poll(): void {
-            if (!S.token || !visible() || inflight || !host.isConnected) return;
+            if (!host.isConnected) return hang();
+            if (inflight) again = true;
+            if (!S.token || !visible() || inflight) return;
             inflight = true;
             const first = !loaded;
-            void x.get<Poll>('chat/messages', { t: S.token, v: 3, after: first ? null : S.cursor, seen: open ? 1 : null, page_url: x.pageUrl().slice(0, 2048), page_title: pageTitle() }).then((r) => {
+            void x.get<Poll>('chat/messages', { t: S.token, v: 4, after: first ? null : S.cursor, seen: open ? 1 : null, live: up ? 1 : null, page_url: x.pageUrl().slice(0, 2048), page_title: pageTitle() }).then((r) => {
                 inflight = false;
                 if (r.status === 401) return reset();
-                if (r.status === 200) apply(r.data, first);
-                schedule(r.status === 200 ? Math.min(60000, Math.max(1000, Number(r.data.poll_ms) || 8000)) : 15000);
+                if (r.status === 200) {
+                    apply(r.data, first);
+                    listen(r.data.live);
+                }
+                schedule(again ? 0 : r.status === 200 ? Math.min(60000, Math.max(1000, Number(r.data.poll_ms) || 8000)) : 15000);
+                again = false;
             });
         }
 
@@ -814,7 +853,11 @@ register({
         // Enter envía; Shift+Enter, una línea nueva (y nada mientras se compone una palabra con el teclado del celular).
         ta.addEventListener('keydown', (e) => e.key === 'Enter' && !e.shiftKey && !e.isComposing && submit(e));
         form.addEventListener('submit', submit);
-        document.addEventListener('visibilitychange', () => (visible() ? poll() : clearTimeout(timer)));
+        document.addEventListener('visibilitychange', () => {
+            if (visible()) return poll();
+            clearTimeout(timer);
+            hang();
+        });
 
         // Apertura cuando el comprador duda: una vez por sesión, en los tipos de página elegidos y nunca en el checkout.
         const pr = c.proactive ?? {};

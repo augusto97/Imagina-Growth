@@ -101,6 +101,7 @@ run() { "$REPO/infra/bin/growth-system" "$@" >"$W/out.log" 2>&1; echo $?; }
 world "perfil pequeño con --update"
 eq "$(GROWTH_MEMORY_MB=1638 run apply --update)" 0 "código de salida"
 has "$GROWTH_ROOT/shared/.env" "IGR_WORKERS_PROFILE=small" ".env"
+has "$GROWTH_ROOT/shared/.env" "IGR_AI_LIVE_PROCESSES=1" "un proceso de IA del chat con menos de 2 GB"
 has "$GROWTH_ETC/updater.conf" 'GROWTH_INGEST_WORKERS="1"' "workers del actualizador"
 has "$SYSTEMD_UNIT_DIR/growth-ingest@1.service.d/growth-profile.conf" "igr:ingest:work" "drop-in del worker único"
 has "$FAKE/calls.log" "systemctl mask growth-ingest@4.service" "enmascara los workers 2 a 4"
@@ -175,6 +176,9 @@ hasnt "$FAKE/calls.log" "restart" "sin reinicios"
 echo growth.target >>"$FAKE/active"
 eq "$(GROWTH_MEMORY_MB=8000 run apply --hook)" 0 "código de salida"
 has "$GROWTH_ROOT/shared/.env" "IGR_WORKERS_PROFILE=standard" "perfil estándar"
+has "$GROWTH_ROOT/shared/.env" "IGR_AI_LIVE_PROCESSES=12" "los procesos de la IA crecen con la RAM"
+has "$GROWTH_ROOT/shared/.env" "IGR_AI_PROCESSES=3" "y los de lo que puede esperar"
+eq "$(grep -c '^IGR_AI_LIVE_PROCESSES=' "$GROWTH_ROOT/shared/.env")" 1 "una sola línea por variable"
 [[ ! -e $SYSTEMD_UNIT_DIR/growth-ingest@1.service.d/growth-profile.conf ]] && ok || bad "quita el drop-in del worker único"
 has "$FAKE/calls.log" "systemctl unmask growth-ingest@2.service" "desenmascara los workers"
 has "$FAKE/calls.log" "systemctl --no-block start growth-ingest@2.service" "los arranca sin bloquear"
@@ -484,21 +488,28 @@ rm -rf "$W"
 
 # 8. bin/growth-web: la espera máxima por un hilo de PHP solo si la FrankenPHP instalada la entiende (F3).
 world "growth-web y max_wait_time"
+printf 'APP_KEY=base64:prueba=\n' >"$W/env-web"
 cat >"$W/fake/frankenphp" <<'EOF'
 #!/usr/bin/env bash
 if [[ $1 == adapt ]]; then
-    [[ ! -e $FAKE/fp-vieja ]] && grep -q 'max_wait_time 15s' "$3"
+    [[ -e $FAKE/fp-vieja ]] && exit 1
+    grep -q 'max_wait_time 15s' "$3" || [[ $GROWTH_LIVE_BLOCK == live_on && -n $GROWTH_LIVE_KEY ]]
     exit $?
 fi
-echo "frankenphp $1 espera=[$GROWTH_PHP_MAX_WAIT] hilos=$GROWTH_PHP_THREADS puerto=$GROWTH_PORT" >>"$FAKE/calls.log"
+echo "frankenphp $1 espera=[$GROWTH_PHP_MAX_WAIT] hilos=$GROWTH_PHP_THREADS puerto=$GROWTH_PORT vivo=$GROWTH_LIVE_BLOCK clave=$GROWTH_LIVE_KEY" >>"$FAKE/calls.log"
 EOF
 chmod 0755 "$W/fake/frankenphp"
-FRANKENPHP="$W/fake/frankenphp" GROWTH_PHP_THREADS=2 "$REPO/infra/bin/growth-web" 8080 >/dev/null 2>&1
-has "$FAKE/calls.log" "frankenphp run espera=[max_wait_time 15s] hilos=2 puerto=8080" "con una FrankenPHP que lo entiende"
+web() { GROWTH_ENV_FILE="$W/env-web" FRANKENPHP="$W/fake/frankenphp" GROWTH_PHP_THREADS=2 "$REPO/infra/bin/growth-web" "$1" >/dev/null 2>&1; }
+live_key=$(php -r 'echo hash_hmac("sha256", "igr-live", "base64:prueba=");')
+web 8080
+has "$FAKE/calls.log" "frankenphp run espera=[max_wait_time 15s] hilos=2 puerto=8080 vivo=live_on clave=$live_key" "con una FrankenPHP que lo entiende, y la conexión del chat con la clave de la app"
+: >"$FAKE/calls.log"
+web 8081
+has "$FAKE/calls.log" "puerto=8081 vivo=live_off clave=" "la conexión del chat solo en growth-app"
 touch "$FAKE/fp-vieja"
 : >"$FAKE/calls.log"
-FRANKENPHP="$W/fake/frankenphp" GROWTH_PHP_THREADS=2 "$REPO/infra/bin/growth-web" 8081 >/dev/null 2>&1
-has "$FAKE/calls.log" "frankenphp run espera=[] hilos=2 puerto=8081" "con una vieja arranca sin la opción"
+web 8080
+has "$FAKE/calls.log" "frankenphp run espera=[] hilos=2 puerto=8080 vivo=live_off" "con una vieja arranca sin las opciones"
 has "$REPO/infra/config/frankenphp/Caddyfile" '{$GROWTH_PHP_MAX_WAIT}' "la plantilla la toma del entorno"
 has "$REPO/infra/config/frankenphp/Caddyfile" "respond @stray_php 404" "solo se ejecuta index.php"
 rm -rf "$W"

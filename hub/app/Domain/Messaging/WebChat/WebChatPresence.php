@@ -10,7 +10,8 @@ use Illuminate\Support\Facades\Cache;
 /**
  * Lo que el hub sabe del visitante del chat de la web mientras está en la página (docs/diseno/chat-web.md §3.3):
  *
- * - `seen`: la última consulta del navegador, con la URL sin parámetros y el título de la página (7 días).
+ * - `seen`: la última consulta del navegador, con la URL sin parámetros y el título de la página (7 días), y si tiene la
+ *   conexión abierta (0.72.0): entonces consulta cada minuto y sigue «en línea» entre una y otra.
  * - `typing`: «escribiendo…» mientras el agente prepara la respuesta (20 s o hasta que sale).
  * - `source`: el canal por el que llegó el visitante, calculado una vez por conversación.
  *
@@ -21,18 +22,29 @@ final class WebChatPresence
     /** En línea: consultó hace menos de esto (segundos). */
     public const ONLINE_SECONDS = 30;
 
+    /** Con la conexión abierta (`live`), que consulta cada minuto. */
+    public const ONLINE_LIVE_SECONDS = 90;
+
     public const TYPING_SECONDS = 20;
 
     private const SEEN_TTL = 604800;
 
-    public static function seen(string $workspaceId, string $conversationId, ?string $url, ?string $title, ?string $type = null, ?string $productId = null): void
+    public static function seen(string $workspaceId, string $conversationId, ?string $url, ?string $title, ?string $type = null, ?string $productId = null, bool $live = false): void
     {
         $previous = self::lastSeen($workspaceId, $conversationId);
         $page = $url !== null && $url !== '' ? ['url' => $url, 'title' => $title, 'type' => $type, 'product_id' => $productId] : ($previous['page'] ?? null);
-        Cache::put(self::key($workspaceId, 'seen', $conversationId), ['at' => CarbonImmutable::now()->getTimestamp(), 'page' => $page], self::SEEN_TTL);
+        Cache::put(self::key($workspaceId, 'seen', $conversationId), ['at' => CarbonImmutable::now()->getTimestamp(), 'page' => $page] + ($live ? ['live' => true] : []), self::SEEN_TTL);
     }
 
-    /** @return array{at: int, page: array{url: string, title: string|null, type: string|null, product_id: string|null}|null}|null */
+    /** ¿El navegador tiene la conexión abierta y sigue ahí? (0.72.0) */
+    public static function isLive(string $workspaceId, string $conversationId): bool
+    {
+        $seen = self::lastSeen($workspaceId, $conversationId);
+
+        return $seen !== null && $seen['live'] && $seen['at'] > CarbonImmutable::now()->getTimestamp() - self::ONLINE_LIVE_SECONDS;
+    }
+
+    /** @return array{at: int, live: bool, page: array{url: string, title: string|null, type: string|null, product_id: string|null}|null}|null */
     public static function lastSeen(string $workspaceId, string $conversationId): ?array
     {
         $value = Cache::get(self::key($workspaceId, 'seen', $conversationId));
@@ -41,7 +53,7 @@ final class WebChatPresence
         }
         $page = $value['page'] ?? null;
 
-        return ['at' => $value['at'], 'page' => is_array($page) && is_string($page['url'] ?? null) ? [
+        return ['at' => $value['at'], 'live' => ($value['live'] ?? null) === true, 'page' => is_array($page) && is_string($page['url'] ?? null) ? [
             'url' => $page['url'],
             'title' => is_string($page['title'] ?? null) ? $page['title'] : null,
             'type' => is_string($page['type'] ?? null) ? $page['type'] : null,
@@ -52,6 +64,7 @@ final class WebChatPresence
     public static function typing(string $workspaceId, string $conversationId): void
     {
         Cache::put(self::key($workspaceId, 'typing', $conversationId), true, self::TYPING_SECONDS);
+        WebChatPulse::touch($workspaceId, $conversationId);
     }
 
     public static function stopTyping(string $workspaceId, string $conversationId): void
@@ -93,7 +106,7 @@ final class WebChatPresence
         $at = $seen !== null ? CarbonImmutable::createFromTimestamp($seen['at']) : null;
 
         return [
-            'online' => $at !== null && $at->greaterThan(CarbonImmutable::now()->subSeconds(self::ONLINE_SECONDS)),
+            'online' => $at !== null && $at->greaterThan(CarbonImmutable::now()->subSeconds($seen['live'] ? self::ONLINE_LIVE_SECONDS : self::ONLINE_SECONDS)),
             'last_seen_at' => $at?->toIso8601String(),
             'page' => $seen !== null && $seen['page'] !== null ? ['url' => $seen['page']['url'], 'title' => $seen['page']['title']] : null,
             'source' => self::source($workspaceId, $conversationId),

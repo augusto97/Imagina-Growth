@@ -20,8 +20,27 @@
 	}
 }
 
+# La conexión abierta del chat de la web (0.72.0, docs/diseno/chat-web.md §9): el navegador escucha solo su conversación
+# con un permiso firmado por el hub, y el hub avisa sin datos. bin/growth-web lo enciende en growth-app si esta versión de
+# FrankenPHP lo trae.
+(live_on) {
+	mercure {
+		protocol_version_compatibility 8
+		transport local
+		publisher_jwt {env.GROWTH_LIVE_KEY}
+		subscriber_jwt {env.GROWTH_LIVE_KEY}
+		cors_origins *
+		heartbeat 25s
+	}
+}
+
+(live_off) {
+	respond /.well-known/mercure 404
+}
+
 http://:{$GROWTH_PORT} {
 	bind 127.0.0.1
+	import {$GROWTH_LIVE_BLOCK:live_off}
 	root * /opt/growth/current/hub/public
 	# Los archivos del build llevan el hash en el nombre: un año en caché y sin revalidar (docs/rendimiento.md §4).
 	# Solo si el archivo existe: el 404 de un hash viejo (pestaña abierta durante una actualización) no se guarda.

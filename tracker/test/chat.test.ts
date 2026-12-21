@@ -150,9 +150,9 @@ describe('chat de la web', () => {
         await vi.advanceTimersByTimeAsync(1000);
         expect(gets(calls)).toHaveLength(1);
         const q = gets(calls)[0]?.url.searchParams;
-        // `v=3`: las opciones aparte del texto, las tarjetas (chat-web.md §7.3) y, desde la 0.32.0, las fotos y los PDF del
-        // negocio en `media`; sin él, el hub manda el texto como antes (con el enlace del archivo dentro).
-        expect([q?.get('t'), q?.get('after'), q?.get('seen'), q?.get('v')]).toEqual(['tok_1', 'msg_1', '1', '3']);
+        // `v=4`: las opciones aparte del texto, las tarjetas (chat-web.md §7.3), las fotos y los PDF del negocio en `media`
+        // (`v=3`) y la conexión abierta (0.72.0); sin él, el hub manda el texto como antes (con el enlace del archivo dentro).
+        expect([q?.get('t'), q?.get('after'), q?.get('seen'), q?.get('v')]).toEqual(['tok_1', 'msg_1', '1', '4']);
         expect(texts(root)).toEqual(['¡Hola! ¿En qué te ayudo?', 'Hola, ¿tienen envío a Cali?', 'Sí, enviamos a Cali en 2 días.']);
         // Ya no es el inicio: sin sugeridas ni la tarjeta de WhatsApp, y la hora en cada mensaje.
         expect($(root, '.p').classList.contains('hm')).toBe(false);
@@ -728,5 +728,111 @@ describe('chat de la web', () => {
         await vi.advanceTimersByTimeAsync(2000);
         expect(started).toHaveLength(1);
         expect(Array.from(root.querySelectorAll('.mu button')).map((b) => b.textContent)).toContain('Activar el sonido');
+    });
+
+    describe('conexión abierta (0.72.0, §9)', () => {
+        class FakeSource {
+            static all: FakeSource[] = [];
+            readyState = 0;
+            onopen: (() => void) | null = null;
+            onmessage: (() => void) | null = null;
+            onerror: (() => void) | null = null;
+            constructor(public url: string) {
+                FakeSource.all.push(this);
+            }
+            open(): void {
+                this.readyState = 1;
+                this.onopen?.();
+            }
+            fail(state: number): void {
+                this.readyState = state;
+                this.onerror?.();
+            }
+            close(): void {
+                this.readyState = 2;
+            }
+        }
+        const URL1 = '//hub.test/.well-known/mercure?topic=t&authorization=a';
+        const flags = (calls: Parameters<typeof gets>[0]) => gets(calls).map((c) => c.url.searchParams.get('live'));
+        let next: unknown[] = [];
+        const start = async (live: string | null = URL1) => {
+            FakeSource.all = [];
+            next = [];
+            vi.stubGlobal('EventSource', FakeSource);
+            localStorage.setItem(KEY, JSON.stringify({ token: 'tok_1', cursor: 'msg_1', unread: 0 }));
+            const calls = hubFetch({
+                '/chat/messages': (u) => {
+                    const on = u.searchParams.get('live') === '1';
+                    const m = next.shift();
+                    return poll(m ? [m] : [], m ? 'msg_2' : 'msg_1', { poll_ms: on ? 60_000 : 8000, live: on ? null : live });
+                },
+            });
+            const root = await mount();
+            await vi.advanceTimersByTimeAsync(0);
+            return { root, calls };
+        };
+
+        it('la abre con la dirección del hub, consulta al recibir un aviso y deja de preguntar a cada rato', async () => {
+            const { root, calls } = await start();
+            expect(FakeSource.all.map((e) => e.url)).toEqual([URL1]);
+            FakeSource.all[0]?.open();
+            await vi.advanceTimersByTimeAsync(0);
+            expect(flags(calls)).toEqual([null, '1']);
+            await vi.advanceTimersByTimeAsync(59_000);
+            expect(gets(calls)).toHaveLength(2);
+            next = [{ id: 'msg_2', from: 'agent', name: 'Sofía', text: 'Ya llegó.', at: '' }];
+            FakeSource.all[0]?.onmessage?.();
+            await vi.advanceTimersByTimeAsync(0);
+            expect(texts(root)).toContain('Ya llegó.');
+            expect(FakeSource.all).toHaveLength(1);
+        });
+
+        it('un aviso durante una consulta no se pierde', async () => {
+            const { calls } = await start();
+            FakeSource.all[0]?.open();
+            FakeSource.all[0]?.onmessage?.();
+            await vi.advanceTimersByTimeAsync(1);
+            expect(gets(calls)).toHaveLength(3);
+        });
+
+        it('se cierra con la pestaña oculta y vuelve al mostrarla', async () => {
+            const { calls } = await start();
+            FakeSource.all[0]?.open();
+            await vi.advanceTimersByTimeAsync(0);
+            setHidden(true);
+            expect(FakeSource.all[0]?.readyState).toBe(2);
+            await vi.advanceTimersByTimeAsync(120_000);
+            expect(gets(calls)).toHaveLength(2);
+            setHidden(false);
+            await vi.advanceTimersByTimeAsync(0);
+            expect(FakeSource.all).toHaveLength(2);
+        });
+
+        it('si se corta sigue por consultas; tras tres rechazos no insiste', async () => {
+            const { calls } = await start();
+            FakeSource.all[0]?.open();
+            await vi.advanceTimersByTimeAsync(0);
+            // El navegador la está rehaciendo: mientras tanto, consultas.
+            FakeSource.all[0]?.fail(0);
+            await vi.advanceTimersByTimeAsync(3000);
+            expect(flags(calls)).toEqual([null, '1', null]);
+            expect(FakeSource.all).toHaveLength(1);
+            for (let i = 0; i < 5; i++) {
+                FakeSource.all[FakeSource.all.length - 1]?.fail(2);
+                await vi.advanceTimersByTimeAsync(3000);
+            }
+            expect(FakeSource.all).toHaveLength(3);
+            const n = gets(calls).length;
+            await vi.advanceTimersByTimeAsync(16_000);
+            expect(gets(calls).length).toBeGreaterThan(n);
+        });
+
+        it('sin dirección (hub de antes, chat cerrado) o sin EventSource todo sigue igual', async () => {
+            await start(null);
+            expect(FakeSource.all).toHaveLength(0);
+            vi.stubGlobal('EventSource', undefined);
+            await vi.advanceTimersByTimeAsync(8000);
+            expect(FakeSource.all).toHaveLength(0);
+        });
     });
 });

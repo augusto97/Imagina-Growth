@@ -364,6 +364,10 @@ ENV
     assert_eq "$(get REPETIDA)" "primera" "la primera gana, como en Laravel"
     php "$BIN/growth-env" get NO_EXISTE "$env" >/dev/null
     assert_eq "$?" 1 "variable que no existe"
+    printf 'APP_KEY=base64:prueba=\n' >"$dir/env-derive"
+    assert_eq "$(php "$BIN/growth-env" derive igr-live "$dir/env-derive")" "$(php -r 'echo hash_hmac("sha256", "igr-live", "base64:prueba=");')" "derive: la misma clave que la app"
+    php "$BIN/growth-env" derive igr-live "$env" >/dev/null 2>&1
+    assert_eq "$?" 1 "derive sin APP_KEY"
     php "$BIN/growth-env" check "$env" >/dev/null 2>&1
     assert_eq "$?" 4 "check avisa del valor con espacios sin comillas"
     assert_not_contains "$(php "$BIN/growth-env" list "$env")" "Clínica" "list no imprime valores"

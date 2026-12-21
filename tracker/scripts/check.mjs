@@ -30,7 +30,9 @@ const limits = {
     'igr-w-loyalty.js': 6144, // 0.30.0 (W6): suma el botón flotante con su panel, la página del programa ([igr_program]), el historial y las formas de ganar, y el color de la tienda (W2); solo carga donde está el programa
     'igr-w-survey.js': 3072,
     'igr-w-quote.js': 5120, // un paso por pregunta, tarjetas y el precio animado; solo carga donde está el cotizador
-    'igr-w-chat.js': 12288, // chat de la web (0.26.0): solo carga en sitios con el chat y después de la página (tracker/CLAUDE.md §8)
+    // Chat de la web (0.26.0): solo carga en sitios con el chat y después de la página (tracker/CLAUDE.md §8). 0.72.0: +256
+    // por la conexión abierta, que quita casi todas las consultas del navegador mientras el chat está a la vista.
+    'igr-w-chat.js': 12544,
     // Conversión en la tienda (0.55.0, plugin 0.1.18): la barra de envío gratis, «sale hoy» y cuenta regresiva (con la
     // barra de arriba que empuja la página, lib/pin.ts, compartida con la de captación), el botón de compra fijo, los
     // sugeridos con «Agregar» por la Store API y la popularidad. ≤ 6,25 KB porque son cuatro widgets en un paquete; solo

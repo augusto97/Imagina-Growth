@@ -34,9 +34,18 @@ final class PublicSite
     /** @return array<string, string> */
     public static function cors(Request $request, Site $site): array
     {
+        return self::corsFor($request, array_values((array) ($site->domains ?? [])));
+    }
+
+    /**
+     * @param  list<string>  $domains  los del sitio
+     * @return array<string, string>
+     */
+    public static function corsFor(Request $request, array $domains): array
+    {
         $origin = (string) $request->header('Origin');
         $host = parse_url($origin, PHP_URL_HOST);
-        $allowed = is_string($host) && in_array(strtolower($host), array_map('strtolower', (array) ($site->domains ?? [])), true);
+        $allowed = is_string($host) && in_array(strtolower($host), array_map('strtolower', $domains), true);
 
         return ($allowed ? ['Access-Control-Allow-Origin' => $origin] : []) + [
             'Access-Control-Allow-Methods' => 'GET, POST, OPTIONS',

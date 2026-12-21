@@ -226,6 +226,7 @@ desconectado, `429` con `{"error":"rate_limited"}`. La forma exacta la fija
 - Opcionales `page_url` y `page_title`: la página en la que sigue el visitante (en una petición de otro origen el
   `Referer` solo trae el dominio). El hub guarda la URL sin consulta ni fragmento.
 - Límites: 120 por minuto por IP y 40 por minuto por navegador. Responde `Cache-Control: no-store`.
+- Desde la 0.72.0 (§9) una consulta sin novedades no toca la base y el navegador puede dejar una conexión abierta.
 
 ### 4.4 `POST /p/{public_key}/chat/contact` — dejar WhatsApp o correo
 
@@ -499,3 +500,43 @@ abierto y `offline_text` (o «Te respondemos {cuando}») fuera de horario; el na
   la vista previa, y el aviso del plugin.
 - **De punta a punta (manual, 0.59.0):** una página local con el `widgets.json` del hub y los paquetes del plugin, en
   computador y celular con Playwright: cada opción se aplica y un mensaje enviado llega a la bandeja.
+
+---
+
+## 9. En vivo (0.72.0, plugin 0.1.24)
+
+Antes, cada visitante con el chat a la vista preguntaba cada 2 a 8 segundos y cada pregunta hacía unas 12 consultas a la
+base. Con 1.000 chats abiertos eran entre 125 y 500 peticiones por segundo casi siempre para responder «nada nuevo».
+
+### 9.1 Consultar sin tocar la base
+- `WebChat\WebChatPulse` guarda la última respuesta **sin mensajes nuevos** por permiso y sitio (60 s) junto con la marca
+  de la conversación (`ws:{id}:webchat:rev:{cnv}`). Si la consulta es la misma (cursor, versión, `seen`, `live`) y la marca
+  no cambió, se responde esa: cero consultas a la base. Los límites por red y por navegador valen igual y la bandeja
+  sigue viendo al visitante en línea con su página.
+- La marca cambia (`touch`) al guardar un mensaje del chat de la web, cuando cambia quién atiende o el estado de la
+  conversación, con «escribiendo», la calificación y los datos de contacto. Sale de los modelos (`Message::saved`,
+  `Conversation::saved`), después del commit. Lo que se cambie con un `UPDATE` directo se ve a los 60 s como mucho.
+- Funciona con los plugins de antes: el navegador no manda nada nuevo.
+
+### 9.2 La conexión abierta
+- El navegador (`v=4`) recibe `live`, la dirección de un `EventSource` hacia el **hub Mercure que ya trae FrankenPHP**, en
+  el proceso `growth-app` y en el mismo dominio (`/.well-known/mercure`, sin nada nuevo que instalar ni abrir). El permiso
+  (JWT HS256, 1 hora) solo deja escuchar esa conversación; nadie sin permiso se conecta y publicar pide el del hub.
+- `WebChatPulse::touch` avisa (`WebChatLive::notify`) solo si ese navegador tiene la conexión abierta. **El aviso no lleva
+  datos**: el navegador consulta con su `chat_token`, así que un aviso perdido o repetido no cambia nada.
+- El hub da la dirección solo si la conversación está abierta y tuvo un mensaje en las últimas 24 horas. Con ella, el
+  navegador consulta cada 60 s (para seguir «en línea», 90 s de margen), cada 15 s si espera respuesta y cada 5 s con
+  «escribiendo», por si un aviso se pierde.
+- Si algo no la deja (plugin de antes, una red que la corta, un FrankenPHP sin Mercure, el hub de avisos caído), el chat
+  sigue por consultas. `notify` no insiste por un minuto si no le responden.
+- **Servidor:** `bin/growth-web` la enciende en `growth-app` si esta versión de FrankenPHP la entiende, con la clave
+  derivada de `APP_KEY` (`growth-env derive igr-live`, la misma de `WebChatLive::key`). Se apaga con
+  `IGR_WEBCHAT_LIVE=false`.
+
+### 9.3 Pruebas
+- **Hub (`WebChatLiveTest`):** cero consultas sin novedades (con `v=3` y `v=4`), lo que cambia se ve enseguida, el permiso
+  y la clave del sitio, los límites, la dirección con su firma, el aviso sin datos solo a quien tiene la conexión y la
+  caída del hub de avisos.
+- **Navegador (`chat.test.ts`):** abrir, avisar, un aviso durante una consulta, pestaña oculta, cortes y rechazos.
+- **Servidor (`infra/tests/system`):** encendida solo en `growth-app` y apagada con un FrankenPHP que no la entiende.
+- **Carga:** docs/rendimiento.md §9.

@@ -12,6 +12,7 @@
  *                                                     actualización (sin --install) nunca genera APP_KEY,
  *                                                     IGR_BLIND_INDEX_KEY ni las claves de las bases: si
  *                                                     faltan, sale con código 3 y la actualización se detiene
+ *   growth-env derive ETIQUETA [archivo]              imprime una clave derivada de APP_KEY para esa etiqueta
  *   growth-env check [archivo]                        avisa si Laravel no podría leer el archivo (código 4)
  *
  * El archivo por defecto es $GROWTH_ENV_FILE o /opt/growth/shared/.env. No depende de Laravel: corre antes
@@ -223,6 +224,18 @@ function growth_env_main(array $argv): int
 
             return 0;
 
+        case 'derive':
+            // Una clave derivada de la de la app (hash_hmac), para los servicios de la misma máquina que firman con la app
+            // sin guardar otro secreto (0.72.0: la conexión abierta del chat de la web, `WebChatLive::key`).
+            $label = $argv[2] ?? growth_env_fail('falta la etiqueta', 2);
+            [$values] = growth_env_parse(growth_env_read($argv[3] ?? $default));
+            if (($values['APP_KEY'] ?? '') === '') {
+                return 1;
+            }
+            fwrite(STDOUT, hash_hmac('sha256', $label, $values['APP_KEY']));
+
+            return 0;
+
         case 'check':
             [, $errors] = growth_env_parse(growth_env_read($argv[2] ?? $default));
             foreach ($errors as $e) {
@@ -290,7 +303,7 @@ function growth_env_main(array $argv): int
             return 0;
     }
 
-    fwrite(STDERR, "Uso: growth-env get KEY [archivo] | list [archivo] | check [archivo] | repair release.json [archivo] [--install]\n");
+    fwrite(STDERR, "Uso: growth-env get KEY [archivo] | list [archivo] | derive ETIQUETA [archivo] | check [archivo] | repair release.json [archivo] [--install]\n");
 
     return 2;
 }
