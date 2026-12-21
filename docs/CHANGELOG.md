@@ -1,5 +1,26 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-21 — Versión 0.71.1: el aviso de canales desconectados y los adjuntos de Instagram y Messenger
+
+Se instala con el botón de actualizar; trae una migración (la marca de los canales que quitó una persona), que también
+marca los que ya se habían quitado a mano según el registro de actividad.
+
+- **Bandeja, «Tienes N canales desconectados»:** ya no cuenta los canales que una persona quitó en Conexiones (el
+  canal o su conexión). Solo avisa de los que se cayeron solos (Meta sacó el número, el token venció…), que son los que
+  hay que reconectar. Lo mismo en la salud de WhatsApp del panel de agencia. Si se vuelve a conectar, cuenta como antes.
+- **Adjuntos de Instagram y Messenger:** Meta cambió los tipos con que manda lo que se comparte (Instagram:
+  `ig_post`, `ig_reel`, `ig_story`…; Messenger: `post`, `reel`, `sticker`), y la bandeja solo mostraba «Ver adjunto».
+  - Las publicaciones, reels e historias que se comparten, y la historia a la que responde el cliente, se ven dentro
+    del chat cuando son una foto o un video. Si no (una página, un enlace que caducó), queda «Ver publicación» o «Ver
+    historia», sin marcarlo como error.
+  - Los stickers de Messenger se ven como sticker.
+  - Una foto o un video temporal (de una sola vista) dice que solo se puede ver en la app del canal: Meta no manda el
+    archivo.
+  - La lista de chats nombra estos mensajes («Compartió una publicación», «Foto o video temporal») en lugar de «—».
+  - Los flujos reciben los mismos tipos de `social.inbound` que antes (el sticker como `image`).
+- WhatsApp (oficial, Imagina Whats y Zender) no cambia: sus tipos de archivo ya se reconocían.
+- **Documentos:** `docs/modulos.md` M11, `docs/modelo-de-datos.md` y `docs/eventos.md` §4.6.
+
 ## 2026-12-20 — Versión 0.71.0: cuánto va con la clave propia, la calculadora y el consumo de IA de la plataforma
 
 Se instala con el botón de actualizar; trae una migración (el proveedor de cada gasto de IA y la lista de precios de
