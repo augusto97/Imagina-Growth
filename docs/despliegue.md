@@ -551,7 +551,7 @@ En los dos perfiles ClickHouse va sin los logs de sistema que la app no usa (`tr
 conviene 4 GB o más. Los trabajos que necesitan otro número de intentos lo declaran en su clase (`$tries`), porque en
 el perfil pequeño todas las colas cortas comparten un supervisor.
 
-Los procesos de la IA se recalculan en cada actualización: al pasar a un servidor más grande crecen solos. Para fijarlos
+Los procesos de la IA se recalculan en cada actualización y al arrancar con otra RAM: en un servidor más grande crecen solos. Para fijarlos
 a mano, `GROWTH_AI_LIVE_PROCESSES` en `/etc/growth/updater.conf`. PHP va con `opcache.enable_cli = 0` desde la 0.72.0:
 cada proceso de cola usa ~16 MB menos y cada tarea programada gasta la mitad de CPU (docs/rendimiento.md §9.1).
 
@@ -673,3 +673,33 @@ que falten»** (antes `igr:plans:sync --missing`). Los comandos siguen existiend
   se vuelve a aplicar y se olvida lo que se armó con la configuración anterior (los mailers, el cliente de la IA, los
   festivos en memoria). Nadie reinicia nada. Reverb no lee ninguno de estos ajustes.
 - Sin la tabla (instalación, migraciones) o sin base, rige el `.env` y nada falla.
+
+---
+
+## 10. Crecer: un servidor más grande (0.72.0)
+
+Cuánto aguanta cada tamaño está en docs/rendimiento.md §9.5. **Plataforma → Instalación** avisa cuando el servidor pasa más
+de media hora al día al límite y dice qué le falta (núcleos o RAM). Nada de esto borra datos.
+
+### 10.1 Ampliar el mismo servidor (lo normal)
+1. Plataforma → Copias de seguridad → «Copia ahora», y espera a que quede en verde.
+2. En el panel del proveedor, cambia el plan del servidor. Conserva el disco y la IP; se reinicia. Son unos minutos sin
+   servicio: hazlo de madrugada. Los sitios guardan sus eventos y los mandan al volver; Meta reintenta los webhooks.
+3. No hay nada que configurar: al arrancar, `growth-system` ve la RAM nueva y reparte otra vez la memoria de MariaDB,
+   ClickHouse y Redis, los hilos y los procesos de cola (§7). Plataforma → Instalación muestra los núcleos y la RAM nuevos.
+
+En un servidor instalado antes de la 0.72.0, si va a haber más de ~800 pestañas del panel abiertas a la vez, una sola vez
+(root): `apt-get install -y php-zts-uv && systemctl restart growth-reverb`.
+
+### 10.2 Pasar a otro servidor
+Si el proveedor no puede ampliarlo: instalar el nuevo con `install.sh` y el `.env` original (la misma `APP_KEY` y la misma
+`IGR_BLIND_INDEX_KEY`), restaurar la última copia (`infra/backup/RESTAURACION.md`) y apuntar el DNS al nuevo. Para no perder
+nada de lo que llega durante la mudanza: baja el TTL del DNS el día antes, para la app del viejo (`systemctl stop
+growth.target`), haz la última copia, restaura y cambia el DNS. Los sitios y Meta reintentan lo de esos minutos.
+
+### 10.3 Separar la base de datos (desde unos 1.000 negocios)
+La app ya lee del `.env` dónde están MariaDB (`DB_HOST`), ClickHouse (`CLICKHOUSE_URL`) y cada Redis (`REDIS_*_HOST`), y no
+guarda nada en la memoria de un proceso salvo las conexiones abiertas del chat de la web. **Todavía no es un cambio de solo
+configuración:** la copia previa a cada actualización, las copias diarias y `growth-system` suponen que las bases están en
+la misma máquina. Antes de hacerlo hay que adaptar esas tres piezas y poner los archivos subidos en un almacenamiento
+compartido. Conviene prepararlo cuando el aviso de §10 aparezca con 16 núcleos.

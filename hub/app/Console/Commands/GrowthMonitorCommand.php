@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
+use App\Support\Monitor\ServerLoad;
 use App\Support\Monitor\SystemProbe;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Http;
@@ -23,8 +24,9 @@ final class GrowthMonitorCommand extends Command
 
     protected $description = 'Revisa dependencias, streams de ingesta y colas, y avisa a Better Stack';
 
-    public function handle(SystemProbe $probe): int
+    public function handle(SystemProbe $probe, ServerLoad $load): int
     {
+        $load->sample();
         $deps = $probe->dependencies();
         $streams = $probe->streams();
         $horizon = $probe->horizon();

@@ -26,6 +26,7 @@ use App\Domain\Workspaces\Models\User;
 use App\Support\Hmac\RequestSignature;
 use App\Support\Money\ExchangeRates;
 use App\Support\Money\UpdateExchangeRates;
+use App\Support\Monitor\ServerLoad;
 use App\Support\Monitor\SystemProbe;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Cache;
@@ -155,7 +156,36 @@ final class InstallationDoctor
                 : new DoctorCheck('services.ingest', 'services', DoctorCheck::OK, __('La ingesta de eventos está al día'));
         }
 
-        return $checks;
+        return [...$checks, ...self::capacity()];
+    }
+
+    /**
+     * Si el servidor se queda corto (0.72.0, `ServerLoad`): avisa antes de que los clientes lo noten y dice qué ampliar.
+     *
+     * @return list<DoctorCheck>
+     */
+    private static function capacity(): array
+    {
+        $day = app(ServerLoad::class)->lastDay();
+        if ($day === null) {
+            return [];
+        }
+        $size = ['cores' => $day['cores'], 'memory' => number_format($day['memory_mb'] / 1024, 1, ',', '.')];
+        $items = [];
+        foreach ([
+            'busy' => __('Procesador al límite: :n min. Conviene uno con más núcleos.', ['n' => $day['busy']]),
+            'low_memory' => __('Memoria casi llena: :n min. Conviene uno con más RAM.', ['n' => $day['low_memory']]),
+            'waiting' => __('Respuestas de la IA haciendo fila: :n min. Con más RAM atiende más chats a la vez.', ['n' => $day['waiting']]),
+        ] as $what => $text) {
+            if ($day[$what] >= ServerLoad::LIMIT_MINUTES) {
+                $items[] = $text;
+            }
+        }
+
+        return [$items === []
+            ? new DoctorCheck('services.capacity', 'services', DoctorCheck::OK, __('El servidor da abasto (:cores núcleos y :memory GB; pico de 24 h: procesador :load %, memoria :used %)', $size + ['load' => $day['load_pct'], 'used' => $day['memory_pct']]))
+            : new DoctorCheck('services.capacity', 'services', DoctorCheck::WARNING, __('El servidor se está quedando corto (:cores núcleos y :memory GB)', $size),
+                __('Pide a tu proveedor ampliar el servidor y reinícialo: la plataforma se ajusta sola al arrancar. Son unos minutos sin servicio, así que hazlo de madrugada. Los pasos están en docs/despliegue.md §10.'), $items)];
     }
 
     /** @return list<DoctorCheck> */

@@ -389,3 +389,82 @@ Pruebas: `tests/Feature/Messaging/InboundHintsTest.php`, `tests/Feature/Loyalty/
 `tests/Feature/Contacts/RecalculateContactStatsTest.php` y las nuevas de `ConversionRouterTest`,
 `AnalyticsSessionsTest`, `AttributionTest`, `UsageIncrementalTest`, `AudienceSyncTest`, `ConversationQualityTest`,
 `FlowEngineTest`, `WebhooksTest` e `ImaginaWhatsTest`.
+
+---
+
+## 9. Muchos clientes a la vez (0.72.0)
+
+La pregunta era si la plataforma aguanta cientos o miles de negocios sin ponerse lenta y sin que uno frene a los demás.
+Se midió con una copia armada como producción (FrankenPHP con 8 hilos, MariaDB 11.4 con `flush = 1` y binlog, ClickHouse,
+Redis, Horizon con los supervisores del perfil estándar y 24 procesos de IA) en una máquina de **4 núcleos y 16 GB**, con
+1.000 negocios, 100.000 conversaciones y 1.000.000 de mensajes.
+
+**La hora pico de un negocio** en la simulación: 15 mensajes de WhatsApp que la IA contesta (entender, responder y
+clasificar; 4,5 s el modelo principal y 1,2 s el económico), los 3 estados de cada respuesta, 6 de cada 10 con el panel
+abierto en la bandeja, un visitante con el chat de la web abierto y 180 envíos del navegador con 4 eventos. Todos en su
+hora pico a la vez: más de lo que pasa de verdad.
+
+### 9.1 Resultados
+
+| | 100 negocios | 300 | 500 | 1.000 |
+|---|---|---|---|---|
+| Peticiones por segundo | 13 | 38 | 62 | (la máquina no alcanza) |
+| Lista de chats, p50 / p95 | 77 / 109 ms | 98 / 210 ms | 1,2 / 3,6 s | más de 10 s |
+| Eventos del navegador, p50 / p95 | 24 / 37 ms | 30 / 62 ms | 54 / 129 ms | 84 / 220 ms |
+| Respuesta de la IA, p50 (incluye la espera a que terminen de escribir) | 10,8 s | 10,8 s | 11,8 s | 22 s |
+| Núcleos en uso | 1,3 | 2,6 | 3,8 | 4 (llena) |
+| Errores | 0 | 0 | 0 | 0 |
+
+- Crece parejo: cada 100 negocios en hora pico piden **unos 0,8 núcleos** (0,45 las páginas, 0,13 MariaDB, 0,1 las colas,
+  0,06 la ingesta y el resto ClickHouse y Redis). El límite es el procesador, no la base de datos.
+- Llena, la máquina responde más lento pero no pierde nada: los eventos del navegador (otro proceso) casi no lo notan.
+- **Disco:** un millón de mensajes ocupa 2,6 GB en MariaDB.
+- **Memoria:** cada proceso de cola usa ~63 MB propios (79 MB con OPcache en la línea de comandos: por eso va
+  `opcache.enable_cli = 0`, que además baja cada tarea programada de 0,51 a 0,27 s de CPU).
+- JIT y más memoria de textos en OPcache: sin diferencia medible, así que no se pusieron.
+
+### 9.2 Reparto justo entre negocios (`App\Support\Queue`, hub/CLAUDE.md §15)
+Cada negocio tiene un cupo de trabajos por cola. Con la campaña de uno (miles de envíos), los demás siguen saliendo al
+llegar; antes esperaban a que terminara. El costo es un script de Lua por operación (~50 µs).
+
+### 9.3 La IA que contesta en el chat
+`ai:live` tiene sus procesos: cada uno atiende un mensaje en unos 7 s, así que **N procesos contestan unos N × 510 mensajes
+por hora**. Los pone `growth-system` según la RAM (docs/despliegue.md §7): 6 con 4 GB, 12 con 8 GB, 24 con 16 GB, 49 con
+32 GB. Con menos de 2 GB hay uno solo: dos personas que escriben a la vez esperan una detrás de la otra.
+
+### 9.4 El chat de la web y el panel
+- **Chat de la web** (docs/diseno/chat-web.md §9): consultar sin novedades pasó de ~12 consultas y 40 ms de CPU a **cero
+  consultas y 13 ms**, y con la conexión abierta se consulta cada minuto y no cada 8 segundos. 500 chats abiertos: de
+  2,5 núcleos a 0,1. Se probaron 2.000 conexiones a la vez por el borde: 129 KB cada una (43 en la app y 83 en Caddy), y
+  un aviso llega en ~50 ms.
+- **Bandeja:** los siete conteos de la lista salen de una sola consulta (`InboxQuery::openCounts`; la lista pasó de 22 a
+  16 consultas) y con el tiempo real conectado la vuelta de respaldo es cada 60 s, no 30.
+- **Tiempo real del panel (Reverb):** PHP sin una extensión de eventos no pasa de 1.024 conexiones (medido: 1.017
+  pestañas). Con `php-zts-uv`, que el instalador pone desde la 0.72.0, se probaron 4.000 a 15 KB cada una. En un servidor
+  instalado antes: docs/despliegue.md §10.
+
+### 9.5 Qué servidor para cuántos negocios
+Con los negocios en su hora pico a la vez y un 30 % de margen:
+
+| Servidor | Negocios | Mensajes por hora que contesta la IA |
+|---|---|---|
+| 2 núcleos, 2 a 4 GB | hasta 15 (2 GB) o 50 (4 GB) | 500 a 3.000 |
+| 4 núcleos, 8 GB | hasta 300 | 6.000 |
+| 8 núcleos, 16 GB | hasta 600 | 12.000 |
+| 16 núcleos, 32 GB | hasta 1.200 | 25.000 |
+| Más | separar la base de datos de la aplicación (docs/despliegue.md §10.3) | |
+
+Un negocio muy activo cuenta por varios: 150 mensajes en su hora pico son 10 de los de la tabla.
+
+### 9.6 Saber cuándo crecer (`App\Support\Monitor\ServerLoad`)
+`growth:monitor` toma una muestra por minuto (procesador, memoria disponible y respuestas de la IA en fila) y guarda la
+suma de cada hora. Plataforma → Instalación (e `igr:doctor`) dice si el servidor da abasto, con el pico de 24 horas, y
+avisa con qué ampliar si pasó más de 30 minutos al límite.
+
+### 9.7 Lo que sigue si hace falta
+- **PHP que no arranca en cada petición** (modo *worker* de FrankenPHP): 11 ms de los ~45 de una petición son arrancar
+  Laravel. Pide revisar que nada quede en memoria entre un negocio y otro; vale la pena desde unos 600 negocios.
+- **Base de datos aparte** y réplicas de la app: docs/despliegue.md §10.3.
+
+Pruebas: `FairRedisQueueTest`, `WebChatLiveTest`, `ServerLoadTest`, `HorizonProfileTest`, `infra/tests/system`. Los guiones
+de carga (datos, simulador, costo por petición y conexiones) quedaron fuera del repositorio, como los de §1.

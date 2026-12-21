@@ -50,8 +50,11 @@ export function useRealtimeConnected(): boolean {
     );
 }
 
-/** Intervalo de consulta: rápido sin tiempo real, lento con Reverb conectado. */
-export function pollInterval(fastMs: number, slowMs = 30_000): number {
+/**
+ * Intervalo de consulta: rápido sin tiempo real, lento con Reverb conectado. Con tiempo real lo nuevo llega por el aviso;
+ * esta vuelta es solo el respaldo por si uno se pierde (un minuto desde la 0.72.0: era la mitad de la carga del panel).
+ */
+export function pollInterval(fastMs: number, slowMs = 60_000): number {
     return connected ? slowMs : fastMs;
 }
 

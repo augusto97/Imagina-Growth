@@ -172,7 +172,9 @@ final class InboxQuery
         $before = (string) ($f['before'] ?? '');
         $cursor = InboxCursor::decode($before, Conversation::ID_PREFIX);
         // «No leídos» (0.59.1): el número del botón sale de lo que se ve sin ese filtro, solo en la primera página.
-        $unreadView = $cursor === null ? (clone $query)->where('unread_count', '>', 0)->count() : 0;
+        $plain = array_diff_key(array_filter($f, fn ($v): bool => $v !== null && $v !== '' && $v !== false), array_flip(['before', 'sort', 'unread', 'view', 'status'])) === []
+            && $view === 'all' && $status === 'open';
+        $unreadView = $cursor === null && ! $plain ? (clone $query)->where('unread_count', '>', 0)->count() : null;
         if (filter_var($f['unread'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
             $query->where('unread_count', '>', 0);
         }
@@ -216,16 +218,10 @@ final class InboxQuery
             return ['data' => $data, 'next_before' => $next];
         }
 
-        $counts = [
-            'mine' => $base()->where('status', 'open')->where('assignee_id', $userId)->count(),
-            'unassigned' => $base()->where('status', 'open')->whereNull('assignee_id')->count(),
-            'unread' => $base()->where('status', 'open')->where('unread_count', '>', 0)->count(),
-            'unread_view' => $unreadView,
-            // Con la regla de la lista (abiertos; un chat «en espera» no espera a nadie): WaitingChats (0.26.1, E11).
-            'needs_person' => WaitingChats::needsPerson($base())->count(),
-            'ai_review' => $base()->where('status', 'open')->whereNotNull('ai_review_turn_id')->count(),
-            'personal' => $personal()->where('status', 'open')->where('unread_count', '>', 0)->count(),
-        ];
+        $open = $this->openCounts($all(), $userId);
+        // Sin filtros, «No leídos» de lo que se ve es el mismo número: no se cuenta dos veces.
+        $counts = ['mine' => $open['mine'], 'unassigned' => $open['unassigned'], 'unread' => $open['unread'], 'unread_view' => $unreadView ?? $open['unread'],
+            'needs_person' => $open['needs_person'], 'ai_review' => $open['ai_review'], 'personal' => $open['personal']];
 
         /** @var list<array<string, mixed>> $data */
         return ['data' => $data, 'next_before' => $next, 'counts' => $counts,
@@ -836,11 +832,35 @@ final class InboxQuery
      */
     public function badge(string $userId, bool $seesAll): array
     {
-        $base = fn (): Builder => $this->visible(Conversation::query(), $userId, $seesAll)
-            ->whereNotIn('contact_id', ContactRelationship::nonBusinessIds());
-
         // Los mismos números de la lista (`counts`): solo los abiertos (0.26.1, E11).
-        return ['unread' => $base()->where('status', 'open')->where('unread_count', '>', 0)->count(), 'needs_person' => WaitingChats::needsPerson($base())->count()];
+        $open = $this->openCounts($this->visible(Conversation::query(), $userId, $seesAll), $userId);
+
+        return ['unread' => $open['unread'], 'needs_person' => $open['needs_person']];
+    }
+
+    /**
+     * Los números de los chats abiertos en **una** consulta (0.72.0, docs/rendimiento.md §9.4; antes eran seis, y la lista
+     * se pide todo el tiempo). Los personales van aparte y no cuentan en los demás; `needs_person` es la regla de
+     * `WaitingChats` (abierto y con uno de sus `HOLDS`).
+     *
+     * @param  Builder<Conversation>  $visible
+     * @return array{mine: int, unassigned: int, unread: int, needs_person: int, ai_review: int, personal: int}
+     */
+    private function openCounts(Builder $visible, string $userId): array
+    {
+        $personal = ContactRelationship::nonBusinessIds()->toBase();
+        $open = $visible->where('status', 'open')->toBase()
+            ->select(['assignee_id', 'unread_count', 'ai_hold', 'ai_review_turn_id'])
+            ->selectRaw('CASE WHEN contact_id IN ('.$personal->toSql().') THEN 1 ELSE 0 END AS personal', $personal->getBindings());
+        $holds = implode(',', array_fill(0, count(WaitingChats::HOLDS), '?'));
+        $row = (array) DB::query()->fromSub($open, 'c')->selectRaw(
+            "SUM(personal = 0 AND assignee_id = ?) AS mine, SUM(personal = 0 AND assignee_id IS NULL) AS unassigned,
+             SUM(personal = 0 AND unread_count > 0) AS unread, SUM(personal = 0 AND ai_hold IN ({$holds})) AS needs_person,
+             SUM(personal = 0 AND ai_review_turn_id IS NOT NULL) AS ai_review, SUM(personal = 1 AND unread_count > 0) AS personal",
+            [$userId, ...WaitingChats::HOLDS])->first();
+
+        return ['mine' => (int) ($row['mine'] ?? 0), 'unassigned' => (int) ($row['unassigned'] ?? 0), 'unread' => (int) ($row['unread'] ?? 0),
+            'needs_person' => (int) ($row['needs_person'] ?? 0), 'ai_review' => (int) ($row['ai_review'] ?? 0), 'personal' => (int) ($row['personal'] ?? 0)];
     }
 
     /**

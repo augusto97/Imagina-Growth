@@ -44,9 +44,14 @@ final class ModuleServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
-        Event::listen(JobProcessing::class, fn () => $this->app->make(PlatformSettingsRuntime::class)->refreshIfStale());
+        // Sin devolver nada: un `false` cortaría a los demás oyentes (el registro de Horizon, por ejemplo).
+        Event::listen(JobProcessing::class, function (): void {
+            $this->app->make(PlatformSettingsRuntime::class)->refreshIfStale();
+        });
         // Señal de operación (SetupStatus, «no llegan avisos»): cuándo terminó el último trabajo de cola.
-        Event::listen(JobProcessed::class, fn () => QueueActivity::record());
+        Event::listen(JobProcessed::class, function (): void {
+            QueueActivity::record();
+        });
 
         if (! $this->app->routesAreCached()) {
             Route::prefix('api/platform')->middleware(['api', 'auth:sanctum', EnsurePlatformAdmin::class, RequirePlatformTwoFactor::class])

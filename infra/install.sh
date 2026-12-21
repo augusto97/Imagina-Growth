@@ -308,7 +308,7 @@ log "Paquetes: MariaDB, ClickHouse, Redis, FrankenPHP con PHP 8.4, Caddy"
     clickhouse-server clickhouse-client \
     redis-server redis-tools \
     frankenphp php-zts-cli php-zts-pdo-mysql php-zts-mysqlnd php-zts-redis php-zts-intl php-zts-zip \
-    php-zts-gd php-zts-gmp php-zts-bcmath \
+    php-zts-gd php-zts-gmp php-zts-bcmath php-zts-uv \
     caddy >/dev/null
 # Los servicios que traen los paquetes y que no usamos: FrankenPHP propio (tomaría el 80 y el 443) y el
 # Redis de una sola instancia (usamos redis-server@queue y redis-server@cache).
