@@ -13,6 +13,7 @@ use App\Domain\Consent\Policy\SendPolicy;
 use App\Domain\Consent\Support\DeferralLog;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Flows\Support\PurchaseSinceTrigger;
+use App\Domain\Flows\Support\TriggerOrder;
 use App\Domain\Inbox\Realtime\ChatPulse;
 use App\Domain\Messaging\Channels\Data\OutgoingMessage;
 use App\Domain\Messaging\Channels\DriverRegistry;
@@ -69,6 +70,7 @@ use Throwable;
  *    respuesta del envío no lo pisa.
  * 5. Si la falla es de la cuenta y no de la persona (0.77.0, `ChannelFault`), se anota en `ChannelHealth` y el mensaje no se
  *    pierde: espera a que la cuenta vuelva (`HoldMessage`). Con la cuenta con problemas sale uno de prueba cada pocos minutos.
+ * 6. Si se envió y el proveedor no contestó (0.78.0, `LostAnswer`), marketing no se repite y lo demás se repite una vez.
  */
 final class SendMessageJob implements ShouldQueue, WorkspaceAware
 {
@@ -303,6 +305,11 @@ final class SendMessageJob implements ShouldQueue, WorkspaceAware
 
             return;
         }
+        if ($result->unconfirmed) {
+            $this->unconfirmed($message, $policy, $request, $events, (string) $result->error, $result->errorCode);
+
+            return;
+        }
         $this->releaseCap($account, $capped);
         if ($result->retryAt !== null) {
             // El proveedor dijo hasta cuándo no recibe (tope diario de calentamiento): se aplaza sin gastar intentos.
@@ -334,6 +341,23 @@ final class SendMessageJob implements ShouldQueue, WorkspaceAware
         $this->fail($message, $policy, $request, $events, (string) $result->error, $result->errorCode);
     }
 
+    /**
+     * Se envió y el proveedor no contestó (0.78.0): la misma regla de `ResolveStuckMessages`, porque tampoco se sabe si llegó.
+     * Marketing no se repite; lo demás, una sola vez en total. El cupo de la persona y el de la cuenta quedan usados por si salió.
+     */
+    private function unconfirmed(Message $message, SendPolicy $policy, PolicyRequest $request, MessageEvents $events, string $error, ?string $code): void
+    {
+        $payload = $message->payload ?? [];
+        if (! $message->kind->isCommercial() && (int) ($payload['stuck_recoveries'] ?? 0) === 0) {
+            $payload['stuck_recoveries'] = 1;
+            $message->forceFill(['status' => 'queued', 'payload' => $payload, 'error_code' => $code, 'failed_reason' => $error.' '.__('Se reintenta una vez.')])->save();
+            $this->release(self::BACKOFF[0]);
+
+            return;
+        }
+        $this->fail($message, $policy, $request, $events, $error.' '.__('No se reintenta para no enviarlo dos veces.'), $code, releaseQuota: false);
+    }
+
     /** Por qué este mensaje ya no debe salir (un motivo de PolicyDecision), o null. Las pruebas salen siempre. */
     private function stopReason(Message $message, PolicyRequest $request, SendPolicy $policy): ?string
     {
@@ -341,9 +365,14 @@ final class SendMessageJob implements ShouldQueue, WorkspaceAware
             return null;
         }
         if ($message->campaign_id !== null) {
-            $status = Campaign::query()->whereKey($message->campaign_id)->value('status');
+            $campaign = Campaign::query()->find($message->campaign_id, ['id', 'workspace_id', 'status', 'send_until']);
+            $status = $campaign?->status;
             if ($status === Campaign::CANCELLED) {
                 return PolicyDecision::CANCELLED;
+            }
+            // «Solo hoy» no llega el lunes (0.78.0): también lo que esperaba en la fila.
+            if ($campaign?->isLate(now()) === true) {
+                return PolicyDecision::TOO_LATE;
             }
             // Detenida por el canal, uno de los que esperan sale de prueba (0.77.0, `HoldCampaign`).
             if ($status === Campaign::PAUSED && ! (($message->payload ?? [])['probe'] ?? false)) {
@@ -361,6 +390,11 @@ final class SendMessageJob implements ShouldQueue, WorkspaceAware
         $blocked = $policy->recheck($request);
         if ($blocked !== null) {
             return $blocked;
+        }
+
+        // El pedido por el que empezó la automatización se canceló o se borró mientras esperaba (0.78.0), sea o no comercial.
+        if (TriggerOrder::silencesMessage($message)) {
+            return PolicyDecision::ORDER_CLOSED;
         }
 
         return $request->kind->isCommercial() && PurchaseSinceTrigger::happened($message) ? PolicyDecision::ALREADY_BOUGHT : null;
@@ -385,11 +419,13 @@ final class SendMessageJob implements ShouldQueue, WorkspaceAware
         }
     }
 
-    private function fail(Message $message, SendPolicy $policy, PolicyRequest $request, MessageEvents $events, string $reason, ?string $code): void
+    private function fail(Message $message, SendPolicy $policy, PolicyRequest $request, MessageEvents $events, string $reason, ?string $code, bool $releaseQuota = true): void
     {
         $message->forceFill(['status' => 'failed', 'failed_reason' => mb_substr($reason, 0, 500), 'error_code' => $code])->save();
         ChatPulse::delivery($message);
-        $policy->release($request, CarbonImmutable::instance($message->queued_at ?? now()));
+        if ($releaseQuota) {
+            $policy->release($request, CarbonImmutable::instance($message->queued_at ?? now()));
+        }
         $workspace = Workspace::query()->findOrFail($message->workspace_id);
         $events->emit($workspace, $message, 'message.failed', ['reason' => mb_substr($reason, 0, 500), 'error_code' => $code]);
         // El tope de Meta por persona también puede llegar en la respuesta del envío (0.69.9), no solo en el aviso.

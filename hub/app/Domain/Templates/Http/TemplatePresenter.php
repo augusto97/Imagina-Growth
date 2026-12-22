@@ -12,6 +12,7 @@ use App\Domain\Templates\Support\LiquidText;
 use App\Domain\Templates\Support\SmsEstimate;
 use App\Domain\Templates\Support\WhatsAppApproval;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Support\EditRevision;
 use App\Support\Html\EmailHtmlSanitizer;
 use App\Support\Ids\PrefixedId;
 use Illuminate\Support\Facades\DB;
@@ -25,18 +26,22 @@ final class TemplatePresenter
      *
      * `$usage` dice en cuántas automatizaciones y campañas se usa (`TemplateUsage`, solo en la lista).
      *
+     * `$next` es el cambio de una aprobada que Meta está revisando o rechazó (0.78.0).
+     *
      * @param  array{name: string, status: string, rejected_reason: string|null, body?: string|null}|null  $wa
      * @param  array{flows: int, campaigns: int}|null  $usage
+     * @param  array{name: string, status: string, rejected_reason: string|null, body?: string|null}|null  $next
      * @return array<string, mixed>
      */
-    public static function summary(Template $t, ?array $wa = null, bool $lookup = true, ?array $usage = null): array
+    public static function summary(Template $t, ?array $wa = null, bool $lookup = true, ?array $usage = null, ?array $next = null): array
     {
-        if ($wa === null && $lookup && $t->wa_template_id !== null) {
-            $row = DB::table('wa_templates')->where('workspace_id', $t->workspace_id)->where('id', $t->wa_template_id)->first(['name', 'status', 'rejected_reason', 'components']);
-            $wa = $row === null ? null : self::waRow($row);
+        if ($lookup) {
+            $wa ??= self::metaRow($t, $t->wa_template_id);
+            $next ??= self::metaRow($t, $t->wa_next_template_id);
         }
         $reason = $wa['rejected_reason'] ?? null;
         $rejected = $wa !== null && strtoupper($wa['status']) === 'REJECTED';
+        $nextRejected = $next !== null && strtoupper($next['status']) === 'REJECTED';
 
         return [
             'id' => $t->publicId(),
@@ -67,10 +72,34 @@ final class TemplatePresenter
             // El rechazo en palabras y qué cambiar (0.28.0, M2).
             'wa_rejected_text' => $rejected ? WhatsAppApproval::reason((string) $reason) : null,
             'wa_rejected_advice' => $rejected ? WhatsAppApproval::advice($reason) : null,
+            // El cambio de una aprobada (0.78.0): mientras Meta lo revisa, o si lo rechazó, sigue saliendo la de antes.
+            'wa_change' => $next === null ? null : [
+                'status' => strtoupper($next['status']),
+                'rejected_reason' => $next['rejected_reason'],
+                'rejected_text' => $nextRejected ? WhatsAppApproval::reason((string) $next['rejected_reason']) : null,
+                'rejected_advice' => $nextRejected ? WhatsAppApproval::advice($next['rejected_reason']) : null,
+            ],
             'usage' => $usage,
             'created_at' => $t->created_at?->toIso8601String(),
             'updated_at' => $t->updated_at?->toIso8601String(),
         ];
+    }
+
+    /** @return array{name: string, status: string, rejected_reason: string|null, body: string|null}|null */
+    private static function metaRow(Template $t, ?string $id): ?array
+    {
+        $row = $id === null ? null : DB::table('wa_templates')->where('workspace_id', $t->workspace_id)->where('id', $id)->first(['name', 'status', 'rejected_reason', 'components']);
+
+        return $row === null ? null : self::waRow($row);
+    }
+
+    /** La huella de lo que se edita (0.78.0). En una escrita aquí, lo de Meta no cuenta: cambia solo cuando la aprueban. */
+    public static function revision(Template $t): string
+    {
+        $written = $t->channel === 'whatsapp' && trim((string) $t->body_text) !== '';
+
+        return EditRevision::of([$t->name, $t->category, $t->subject, $t->preheader, $t->body_mjml, $t->body_html, $t->editor_state, $t->body_text, $t->sms_allow_multipart, $t->wa_compose,
+            ...($written ? [] : [$t->wa_template_id, $t->variables])]);
     }
 
     /**
@@ -122,6 +151,7 @@ final class TemplatePresenter
         $workspace = $t->channel === 'sms' ? Workspace::query()->find($t->workspace_id) : null;
 
         return self::summary($t) + [
+            'revision' => self::revision($t),
             'preheader' => $t->preheader,
             // Limpio también lo guardado antes de la 0.67.0 (seguridad E1).
             'body_mjml' => EmailHtmlSanitizer::clean($t->body_mjml),

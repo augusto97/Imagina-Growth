@@ -118,6 +118,10 @@ final class CampaignMessages
         if ($source->channel === 'whatsapp') {
             // Sin la clave de la biblioteca, el pie y los botones salen de `wa_compose`: se copian los que tenía.
             $attributes['wa_compose'] = SubmitWhatsAppTemplate::compose($source);
+            // Con un cambio en revisión, el texto que se copia es el nuevo: la campaña espera esa aprobación (0.78.0).
+            if ($source->wa_next_template_id !== null) {
+                $attributes = ['wa_template_id' => $source->wa_next_template_id, 'variables' => $source->wa_next_variables] + $attributes;
+            }
         }
         $attributes['status'] = $source->status === 'archived' ? 'draft' : $source->status;
         if ($source->channel !== 'whatsapp' && $attributes['status'] === 'ready') {

@@ -10,6 +10,7 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input, Select } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { EditConflictDialog, isEditConflict } from '@/components/ui/edit-conflict';
 import { ErrorState, FieldError } from '@/components/ui/misc';
 import { AutoBreadcrumbs } from '@/components/ui/page-header';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -23,7 +24,7 @@ import { CATEGORIES, type TemplateCategory, type TemplateDetail, useTemplate, us
 import { liveChecks, missingWaSlots } from './content';
 import { safeReturn } from './returnTo';
 import { UnofficialWaNote } from './UnofficialWaNote';
-import { notifyOwnSubmission, WaStatusCallout, WaStatusText } from './WaStatus';
+import { notifyOwnSubmission, waChangeRejected, WaStatusCallout, WaStatusText } from './WaStatus';
 import { useSubmitWhatsApp } from './wa/api';
 import { WaComposer } from './wa/WaComposer';
 import { WaMappingEditor } from './wa/WaMapping';
@@ -44,6 +45,7 @@ export function TemplateEditorPage() {
     const { workspace } = useWorkspace();
     const { templateId = '' } = useParams();
     const template = useTemplate(workspace.id, templateId);
+    const [reloads, setReloads] = useState(0);
     const back = <AutoBreadcrumbs />;
 
     if (template.isError) {
@@ -86,12 +88,19 @@ export function TemplateEditorPage() {
     return (
         <>
             {back}
-            <Editor key={template.data.id} template={template.data} />
+            <Editor
+                key={`${template.data.id}:${reloads}`}
+                template={template.data}
+                onReload={async () => {
+                    await template.refetch();
+                    setReloads((n) => n + 1);
+                }}
+            />
         </>
     );
 }
 
-function Editor({ template }: { template: TemplateDetail }) {
+function Editor({ template, onReload }: { template: TemplateDetail; onReload: () => Promise<void> }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const navigate = useNavigate();
@@ -112,12 +121,17 @@ function Editor({ template }: { template: TemplateDetail }) {
     const isWa = template.channel === 'whatsapp';
     const [waMode, setWaMode] = useState<WaMode>(() => initialWaMode(template));
     const canvas = useRef<EmailCanvasHandle>(null);
+    // La huella de lo que se abrió o se guardó aquí por última vez (0.78.0): si otra pestaña guardó después, se pregunta.
+    const revision = useRef(template.revision);
+    const [conflict, setConflict] = useState<{ status?: 'draft' | 'ready' } | null>(null);
+    const [reloading, setReloading] = useState(false);
     const dirty = draftDirty(draft, saved);
     const set = useCallback((patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch })), []);
     const Icon = CHANNEL_ICON[template.channel];
     const numbers = template.wa_numbers ?? { official: false, text_only: false };
     const connected = workspace.connections?.channels.includes('whatsapp') ?? false;
-    const metaPending = template.wa_status === 'PENDING' || template.wa_status === 'IN_APPEAL';
+    const changing = template.wa_change ?? null;
+    const metaPending = template.wa_status === 'PENDING' || template.wa_status === 'IN_APPEAL' || (changing !== null && !waChangeRejected(template));
 
     const blocker = useBlocker(({ currentLocation, nextLocation }) => dirty && currentLocation.pathname !== nextLocation.pathname);
     useEffect(() => {
@@ -167,29 +181,32 @@ function Editor({ template }: { template: TemplateDetail }) {
 
     const apply = (result: TemplateDetail) => {
         const next = toDraft(result);
+        revision.current = result.revision;
         setDraft(next);
         setSaved(next);
         setServerChecks(result.checks);
     };
 
-    const persist = async (status?: 'draft' | 'ready'): Promise<TemplateDetail> => {
+    const persist = async (status?: 'draft' | 'ready', overwrite = false): Promise<TemplateDetail> => {
         let current = draft;
         if (template.channel === 'email') {
             const out = canvas.current?.output();
             if (out) current = { ...draft, body_mjml: out.mjml, body_html: out.html, editor_state: out.state };
         }
-        const result = await update.mutateAsync({ ...toInput(current, template.channel, waMode), ...(status ? { status } : {}) });
+        const base = !overwrite && revision.current ? { base_revision: revision.current } : {};
+        const result = await update.mutateAsync({ ...toInput(current, template.channel, waMode, saved), ...(status ? { status } : {}), ...base });
         apply(result);
         return result;
     };
 
-    const save = (status?: 'draft' | 'ready', leave = true) => {
-        persist(status).then(
+    const save = (status?: 'draft' | 'ready', leave = true, overwrite = false) => {
+        persist(status, overwrite).then(
             () => {
                 toast.success(status === 'ready' ? t('templates.editor.markedReady') : t('templates.editor.saved'));
+                setConflict(null);
                 if (leave && back) setLeaveTo(back);
             },
-            (error: unknown) => toast.error(errorMessage(error, t)),
+            (error: unknown) => (isEditConflict(error) ? setConflict(status ? { status } : {}) : toast.error(errorMessage(error, t))),
         );
     };
 
@@ -202,6 +219,10 @@ function Editor({ template }: { template: TemplateDetail }) {
             notifyOwnSubmission(t, res.whatsapp_submission);
             if (back && res.whatsapp_submission.status !== 'failed') setLeaveTo(back);
         } catch (error) {
+            if (isEditConflict(error)) {
+                setConflict({});
+                return;
+            }
             if (isApiError(error) && error.fieldErrors.category) {
                 setCategoryWarning(error.fieldErrors.category);
                 return;
@@ -233,6 +254,23 @@ function Editor({ template }: { template: TemplateDetail }) {
                 <Callout tone="info" title={t('templates.wa.editor.textOnlyTitle')}>
                     {t('templates.wa.editor.textOnlyHelp')}
                 </Callout>
+            ) : changing !== null && waChangeRejected(template) ? (
+                <WaRejection
+                    title={t('templates.wa.change.rejectedTitle')}
+                    template={{ wa_rejected_text: changing.rejected_text, wa_rejected_advice: changing.rejected_advice, wa_rejected_reason: changing.rejected_reason }}
+                    bodyText={draft.body_text}
+                    category={draft.category}
+                    canEdit={canEdit && waMode === 'write'}
+                    onFix={(text) => set({ body_text: text })}
+                />
+            ) : changing !== null ? (
+                <Callout tone="warning" title={t('templates.wa.change.pendingTitle')}>
+                    {t('templates.wa.change.pendingHelp')}
+                </Callout>
+            ) : template.wa_status === 'APPROVED' && waMode === 'write' && dirty ? (
+                <Callout tone="info" title={t('templates.wa.change.editTitle')}>
+                    {t('templates.wa.change.editHelp')}
+                </Callout>
             ) : template.wa_template_id !== null || waMode === 'write' ? (
                 <WaStatusCallout template={template} hideAction />
             ) : null}
@@ -252,7 +290,8 @@ function Editor({ template }: { template: TemplateDetail }) {
                         className="igr:font-medium igr:text-primary igr:underline-offset-4 hover:igr:underline"
                         onClick={() => {
                             setWaMode('write');
-                            set({ wa_template_id: null, variables: {} });
+                            // La aprobada sigue enlazada (y saliendo) hasta que Meta apruebe el mensaje nuevo (0.78.0).
+                            set(template.wa_status === 'APPROVED' ? { wa_template_id: saved.wa_template_id, variables: saved.variables } : { wa_template_id: null, variables: {} });
                         }}
                     >
                         {t('templates.wa.editor.writeNew')}
@@ -450,6 +489,17 @@ function Editor({ template }: { template: TemplateDetail }) {
                     {t('templates.wa.editor.makeMarketing')}
                 </Button>
             </ConfirmDialog>
+
+            <EditConflictDialog
+                open={conflict !== null}
+                loading={update.isPending || reloading}
+                onClose={() => setConflict(null)}
+                onOverwrite={() => save(conflict?.status, false, true)}
+                onReload={() => {
+                    setReloading(true);
+                    void onReload();
+                }}
+            />
 
             <Dialog open={blocker.state === 'blocked'} onOpenChange={(open) => !open && blocker.reset?.()}>
                 <DialogContent>

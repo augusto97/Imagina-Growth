@@ -81,11 +81,13 @@ it('baja de un clic (RFC 8058): sin cookies ni CSRF, aplicada en todo el sistema
     $this->get('/u/otro.'.str_repeat('a', 32))->assertNotFound();
 });
 
-it('el centro de preferencias cambia canales, temas y frecuencia, o da de baja de todo', function () {
+it('el centro de preferencias cambia canales y frecuencia, o da de baja de todo, y ya no pregunta temas', function () {
     $token = ContactLinkToken::make($this->ws->id, $this->contact->id, 'email');
-    $this->get('/preferencias/'.$token)->assertOk()->assertSee('Elige qué quieres recibir')->assertSee('WhatsApp');
+    // Los temas no los miraba ningún envío (0.78.0): no se preguntan, y lo que alguien eligió antes sigue guardado.
+    app(CurrentWorkspace::class)->run($this->ws, fn () => ContactPreference::query()->create(['contact_id' => $this->contact->id, 'workspace_id' => $this->ws->id, 'topics' => ['ofertas'], 'frequency' => 'normal']));
+    $this->get('/preferencias/'.$token)->assertOk()->assertSee('Elige qué quieres recibir')->assertSee('WhatsApp')->assertDontSee('Ofertas y descuentos')->assertDontSee('topics');
 
-    $this->post('/preferencias/'.$token, ['channels' => ['email'], 'topics' => ['ofertas'], 'frequency' => 'weekly'])->assertOk()->assertSee('Guardamos tus preferencias');
+    $this->post('/preferencias/'.$token, ['channels' => ['email'], 'frequency' => 'weekly'])->assertOk()->assertSee('Guardamos tus preferencias');
     app(CurrentWorkspace::class)->run($this->ws, function () {
         $statuses = ContactConsent::query()->where('contact_id', $this->contact->id)->pluck('status', 'channel')->all();
         expect($statuses)->toMatchArray(['email' => 'granted', 'whatsapp' => 'revoked', 'sms' => 'revoked'])

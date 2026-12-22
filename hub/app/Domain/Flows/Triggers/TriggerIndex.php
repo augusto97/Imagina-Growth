@@ -78,7 +78,10 @@ final class TriggerIndex
         $workspace = Workspace::query()->find($workspaceId);
         if ($workspace !== null) {
             $stopped = Flow::withoutWorkspaceScope()->where('workspace_id', $workspaceId)->whereIn('status', [Flow::PAUSED, Flow::ARCHIVED])
-                ->where('updated_at', '>=', now()->subDays(MoneyGenerated::clickDays($workspace)))->get(['id', 'goal']);
+                ->where(fn ($q) => $q->where('updated_at', '>=', now()->subDays(MoneyGenerated::clickDays($workspace)))
+                    // Y mientras haya gente a medias en una pausada (0.78.0): si compra, no se le escribe al reactivarla.
+                    ->orWhereExists(fn ($r) => $r->selectRaw('1')->from('flow_runs')->whereColumn('flow_runs.flow_id', 'flows.id')->whereIn('flow_runs.status', FlowRun::LIVE)))
+                ->get(['id', 'goal']);
             $wake = [...$wake, ...$stopped->map(fn (Flow $flow) => $flow->goalEvent())->all()];
         }
         // Runs que esperan un evento en versiones viejas o de flujos pausados.

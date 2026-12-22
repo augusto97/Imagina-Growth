@@ -185,12 +185,6 @@ return [
         'no mas', 'ya no mas', 'ya no', 'para', 'pare', 'paren', 'parar', 'basta', 'salir', 'cancelar', 'cancela', 'cancelen', 'cancelar mi suscripcion',
         'eliminar', 'eliminarme', 'eliminame', 'eliminenme', 'borrar', 'borrarme', 'borrame', 'borrenme', 'quitarme', 'quitame', 'quitenme',
     ],
-    'preference_topics' => [
-        'ofertas' => 'Ofertas y descuentos',
-        'novedades' => 'Novedades y lanzamientos',
-        'recordatorios' => 'Recordatorios de tu carrito y tus pedidos',
-        'contenido' => 'Consejos y contenido',
-    ],
     // Costo estimado por mensaje en USD (F11; se muestra en la moneda del espacio de trabajo con las tasas del día).
     // WhatsApp usa `wa_rates` (WaRateCard). Correo: SES cobra USD 0,10 por 1.000 (https://aws.amazon.com/ses/pricing/,
     // 20 nov 2026). SMS: Twilio por segmento (se estima uno por mensaje; https://www.twilio.com/en-us/sms/pricing/co,

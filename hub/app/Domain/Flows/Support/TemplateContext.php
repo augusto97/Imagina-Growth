@@ -12,6 +12,9 @@ use App\Domain\Commerce\Models\Cart;
 use App\Domain\Commerce\Shipping\ShipmentStatus;
 use App\Domain\Commerce\Support\CartRestoreLink;
 use App\Domain\Flows\Engine\RunState;
+use App\Domain\Quotes\Models\Quote;
+use App\Domain\Quotes\Models\QuoteCalculator;
+use App\Domain\Quotes\Support\QuotePage;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Services\Leads\Support\Pipelines;
 use App\Domain\Sites\Models\Site;
@@ -92,13 +95,22 @@ final class TemplateContext
                 'servicio' => (string) ($props['service'] ?? $props['calculator_name'] ?? ($vars['lead']['servicio'] ?? '')),
                 'valor' => (string) ($props['value'] ?? $props['estimate_max'] ?? ($vars['lead']['valor'] ?? '')),
                 'moneda' => (string) ($props['currency'] ?? ''),
-            ], fn ($v) => $v !== '');
+            ], fn ($v) => $v !== '') + self::quote($state, $props['quote_id'] ?? null);
         }
         if (is_array($props['fields'] ?? null) && isset($props['fields']['event_date'])) {
             $vars['evento'] = self::event($state, $props);
         }
 
         return $vars;
+    }
+
+    /** @return array<string, string> el rango y el enlace de una cotización del cotizador (0.78.0) */
+    private static function quote(RunState $state, mixed $id): array
+    {
+        $quote = is_string($id) ? Quote::findByPublicId($id) : null;
+        $calculator = $quote !== null ? QuoteCalculator::query()->find($quote->calculator_id) : null;
+
+        return $quote !== null && $calculator !== null ? array_intersect_key(QuotePage::vars($state->workspace, $calculator, $quote), ['rango' => 1, 'enlace' => 1]) : [];
     }
 
     /**

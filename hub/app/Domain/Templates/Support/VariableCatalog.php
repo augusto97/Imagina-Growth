@@ -105,6 +105,9 @@ final class VariableCatalog
             ['key' => 'cotizacion', 'label' => __('Cotización'), 'items' => [
                 ['expr' => "{{ cotizacion.servicio | default: 'tu cotización' }}", 'label' => __('Qué se cotizó'), 'example' => 'Plan de tratamiento', 'phase' => 5],
                 ['expr' => '{{ cotizacion.valor | moneda }}', 'label' => __('Valor'), 'example' => $money(15 * $price['pintura']), 'phase' => 5],
+                // Solo si la cotización la hizo el cotizador (0.78.0).
+                ['expr' => '{{ cotizacion.rango }}', 'label' => __('Rango del cotizador'), 'example' => $money(14 * $price['pintura']).' – '.$money(16 * $price['pintura']), 'phase' => 5],
+                ['expr' => '{{ cotizacion.enlace }}', 'label' => __('Enlace de la cotización del cotizador'), 'example' => $url.'/cotizar/…', 'phase' => 5],
             ]],
             ['key' => 'evento', 'label' => __('Evento'), 'items' => [
                 ['expr' => "{{ evento.nombre | default: 'nuestro evento' }}", 'label' => __('Nombre del evento'), 'example' => 'Charla abierta', 'phase' => 5],

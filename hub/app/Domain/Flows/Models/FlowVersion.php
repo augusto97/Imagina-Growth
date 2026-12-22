@@ -19,6 +19,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $flow_id
  * @property int $version
  * @property array{nodes?: list<array<string, mixed>>, edges?: list<array<string, mixed>>} $graph
+ * @property array<string, mixed>|null $settings los ajustes de `Flow::DRAFTED` cambiados en el borrador o, ya publicada, con los que se publicó (0.78.0)
  * @property CarbonInterface|null $published_at
  * @property string|null $published_by
  */
@@ -28,11 +29,11 @@ class FlowVersion extends Model
 
     public const ID_PREFIX = 'flv';
 
-    protected $fillable = ['workspace_id', 'flow_id', 'version', 'graph', 'published_at', 'published_by'];
+    protected $fillable = ['workspace_id', 'flow_id', 'version', 'graph', 'settings', 'published_at', 'published_by'];
 
     protected function casts(): array
     {
-        return ['graph' => 'array', 'version' => 'integer', 'published_at' => 'datetime'];
+        return ['graph' => 'array', 'settings' => 'array', 'version' => 'integer', 'published_at' => 'datetime'];
     }
 
     public function parsed(): Graph

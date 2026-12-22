@@ -44,7 +44,7 @@ export function stepDone(c: Shape, step: WizardStep): boolean {
         case 'schedule':
             return c.send_mode === 'now' || c.send_at !== null;
         case 'review':
-            return c.compliance_check !== null && c.compliance_check.channel_available && c.compliance_check.will_send > 0 && (c.compliance_check.template_issues ?? []).length === 0;
+            return c.compliance_check !== null && c.compliance_check.channel_available && c.compliance_check.will_send > 0 && (c.compliance_check.template_issues ?? []).length === 0 && (c.compliance_check.message_issues ?? []).length === 0;
     }
 }
 

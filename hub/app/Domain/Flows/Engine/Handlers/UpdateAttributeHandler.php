@@ -7,6 +7,7 @@ namespace App\Domain\Flows\Engine\Handlers;
 use App\Domain\Flows\Engine\NodeHandler;
 use App\Domain\Flows\Engine\Outcome;
 use App\Domain\Flows\Engine\RunState;
+use App\Domain\Segments\Support\SegmentSignals;
 
 /** Cambia un atributo personalizado del contacto (`custom_attributes`). */
 final class UpdateAttributeHandler implements NodeHandler
@@ -26,6 +27,7 @@ final class UpdateAttributeHandler implements NodeHandler
             $attributes[$key] = is_string($value) ? mb_substr($value, 0, 500) : $value;
         }
         $contact->forceFill(['custom_attributes' => $attributes])->save();
+        SegmentSignals::profileChanged($contact->workspace_id, $contact->id);
 
         return Outcome::next(details: ['key' => $key]);
     }

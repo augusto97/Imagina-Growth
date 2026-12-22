@@ -149,6 +149,9 @@ final class CampaignController
             'coupon.prefix' => ['sometimes', 'nullable', 'string', 'max:'.CampaignCoupon::PREFIX_MAX, 'regex:/^[A-Za-z0-9]*$/'],
             'send_mode' => ['sometimes', Rule::in(Campaign::SEND_MODES)],
             'send_at' => ['sometimes', 'nullable', 'date'],
+            // «No enviar después de…» y repartirla en días (0.78.0); null los quita.
+            'send_until' => ['sometimes', 'nullable', 'date'],
+            'daily_cap' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:1000000'],
         ]);
         if (array_key_exists('audience', $data)) {
             try {
@@ -160,6 +163,7 @@ final class CampaignController
         $channel = $data['channel'] ?? $model->channel;
         if ($channel !== 'whatsapp') {
             $data['channel_account_id'] = null;
+            $data['daily_cap'] = null; // el límite diario es de Meta
         } elseif (isset($data['channel_account_id'])) {
             $data['channel_account_id'] = $this->number($data['channel_account_id']);
         }
@@ -186,8 +190,10 @@ final class CampaignController
                 $data['template_id'] = $variants[0]['template_id'];
             }
         }
-        if (array_key_exists('send_at', $data) && $data['send_at'] !== null) {
-            $data['send_at'] = CarbonImmutable::parse((string) $data['send_at'])->utc();
+        foreach (['send_at', 'send_until'] as $field) {
+            if (isset($data[$field])) {
+                $data[$field] = CarbonImmutable::parse((string) $data[$field])->utc();
+            }
         }
         if (array_key_exists('coupon', $data)) {
             $data['coupon'] = $this->coupon($data['coupon']);
@@ -260,7 +266,7 @@ final class CampaignController
         /** @var User $user */
         $user = $request->user();
         $copy = DB::transaction(function () use ($model, $user): Campaign {
-            $copy = $model->replicate(['status', 'cost_estimate', 'compliance_check', 'stats', 'started_at', 'finished_at', 'winner_variant', 'meta_wait']);
+            $copy = $model->replicate(['status', 'cost_estimate', 'compliance_check', 'stats', 'started_at', 'finished_at', 'winner_variant', 'meta_wait', 'send_until']);
             $copy->forceFill(['name' => mb_substr(__('Copia de :name', ['name' => $model->name]), 0, 160), 'status' => Campaign::DRAFT, 'created_by' => $user->id])->save();
             // Sus mensajes propios pasan a la copia como mensajes nuevos de ella (0.62.0).
             CampaignMessages::duplicateInto($model, $copy, $user->id);

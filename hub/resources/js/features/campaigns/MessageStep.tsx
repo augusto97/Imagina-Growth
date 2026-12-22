@@ -9,6 +9,7 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input, Select } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { isEditConflict } from '@/components/ui/edit-conflict';
 import { EmptyState } from '@/components/ui/misc';
 import { SegmentedControl } from '@/components/ui/segmented';
 import { errorMessage } from '@/features/contacts/errors';
@@ -93,7 +94,8 @@ export function MessageStep({
         try {
             await fn();
         } catch (error) {
-            toast.error(errorMessage(error, t));
+            // Si otra pestaña guardó otro texto, el editor ya pregunta qué hacer.
+            if (!isEditConflict(error)) toast.error(errorMessage(error, t));
         } finally {
             setBusy(null);
         }

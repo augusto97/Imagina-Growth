@@ -39,6 +39,7 @@ use App\Domain\Templates\Support\WhatsAppApproval;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Support\BrandKit;
+use App\Support\EditRevision;
 use App\Support\Html\EmailHtmlSanitizer;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Http\JsonResponse;
@@ -76,9 +77,9 @@ final class TemplateController
             ->when($status !== null && $status !== 'all', fn ($q) => $q->where('status', $status))
             ->when($data['q'] ?? null, fn ($q, $term) => $q->where('name', 'like', '%'.addcslashes((string) $term, '%_').'%'))
             ->orderByDesc('updated_at')
-            ->get(['id', 'workspace_id', 'campaign_id', 'channel', 'name', 'category', 'subject', 'preheader', 'body_text', 'status', 'library_key', 'wa_template_id', 'created_at', 'updated_at']);
+            ->get(['id', 'workspace_id', 'campaign_id', 'channel', 'name', 'category', 'subject', 'preheader', 'body_text', 'status', 'library_key', 'wa_template_id', 'wa_next_template_id', 'created_at', 'updated_at']);
         $wa = DB::table('wa_templates')->where('workspace_id', $this->current->id())
-            ->whereIn('id', $templates->pluck('wa_template_id')->filter()->all())->get(['id', 'name', 'status', 'rejected_reason', 'components'])
+            ->whereIn('id', $templates->pluck('wa_template_id')->merge($templates->pluck('wa_next_template_id'))->filter()->all())->get(['id', 'name', 'status', 'rejected_reason', 'components'])
             ->mapWithKeys(fn ($r) => [(string) $r->id => TemplatePresenter::waRow($r)]);
         // ¿Hay un número oficial de WhatsApp activo? Sin él, las de WhatsApp en borrador no se pueden enviar a Meta.
         $connected = DB::table('channel_accounts')->where('workspace_id', $this->current->id())->where('channel', 'whatsapp')
@@ -86,7 +87,7 @@ final class TemplateController
         $usage = TemplateUsage::for($this->current->id(), $templates->map(fn (Template $t) => ['id' => (string) $t->id, 'library_key' => $t->library_key])->values()->all());
 
         return response()->json([
-            'data' => $templates->map(fn (Template $t) => TemplatePresenter::summary($t, $wa->get((string) $t->wa_template_id), false, $usage[(string) $t->id] ?? null))->values(),
+            'data' => $templates->map(fn (Template $t) => TemplatePresenter::summary($t, $wa->get((string) $t->wa_template_id), false, $usage[(string) $t->id] ?? null, $wa->get((string) $t->wa_next_template_id)))->values(),
             'meta' => ['whatsapp_connected' => $connected, 'whatsapp_text_only' => WhatsAppApproval::textOnly($this->current->id())],
         ]);
     }
@@ -114,11 +115,12 @@ final class TemplateController
         return response()->json(TemplatePresenter::full($model, TemplateChecks::run($model, $this->current->get())), 201);
     }
 
-    /** PATCH templates/{template} */
+    /** PATCH templates/{template} {…, base_revision?}: con la huella, avisa si alguien la cambió después de abrirla (0.78.0). */
     public function update(Request $request, string $template): JsonResponse
     {
         Gate::authorize('ws.manageMarketing');
         $model = $this->find($template);
+        EditRevision::check($request->input('base_revision'), TemplatePresenter::revision($model));
         $data = $this->validated($request, $model);
         $model->fill($data);
         $this->guardSms($model, $data);
@@ -140,7 +142,7 @@ final class TemplateController
         $model = $this->find($template);
         /** @var User $user */
         $user = $request->user();
-        $copy = $model->replicate(['library_key', 'campaign_id']);
+        $copy = $model->replicate(['library_key', 'campaign_id', 'wa_next_template_id', 'wa_next_variables']);
         $copy->forceFill([
             'campaign_id' => null, // la copia de un mensaje de campaña va a Plantillas
             'name' => mb_substr(__(':name (copia)', ['name' => $model->name]), 0, 160),

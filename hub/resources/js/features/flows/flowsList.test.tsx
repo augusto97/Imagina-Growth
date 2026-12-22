@@ -329,3 +329,13 @@ describe('Automatizaciones (M8)', () => {
         expect(post).toHaveBeenCalledWith('/api/w/ws_1/flows/flw_1/pause');
     });
 });
+
+describe('una automatización activa que se quedó sin canal (0.78.0)', () => {
+    it('lo dice en su fila', async () => {
+        mockHub([flow({ missing_channels: ['whatsapp'] }), flow({ id: 'flw_2', name: 'Bienvenida', missing_channels: [] })]);
+        render(wrap(<FlowsPage />));
+        const badge = await screen.findByText('Le falta WhatsApp');
+        expect(badge.closest('li')?.textContent).toContain('Carrito abandonado');
+        expect(screen.getAllByText('Le falta WhatsApp')).toHaveLength(1);
+    });
+});

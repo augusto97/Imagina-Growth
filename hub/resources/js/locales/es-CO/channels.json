@@ -116,7 +116,8 @@
             "callingOn": "Llamadas de WhatsApp (encendidas)",
             "rotateWebhook": "Regenerar la URL del webhook",
             "reconnect": "Volver a conectar",
-            "relink": "Vincular otra vez"
+            "relink": "Vincular otra vez",
+            "rename": "Cambiar nombre"
         },
         "rotateWebhook": {
             "title": "¿Regenerar la URL del webhook?",
@@ -149,7 +150,15 @@
             "title": "¿Desconectar {{name}}?",
             "description": "Se borran sus credenciales y deja de enviar. El historial de mensajes se conserva.",
             "comesBack": "Si vuelves a conectar el mismo número o la misma página, sigue donde iba.",
-            "confirm": "Desconectar"
+            "confirm": "Desconectar",
+            "stops": "Esto deja de enviar",
+            "flows_one": "{{count}} automatización activa:",
+            "flows_other": "{{count}} automatizaciones activas:",
+            "campaigns_one": "{{count}} campaña por enviar:",
+            "campaigns_other": "{{count}} campañas por enviar:",
+            "more_one": "y {{count}} más",
+            "more_other": "y {{count}} más",
+            "usageFailed": "No pudimos revisar qué automatizaciones y campañas lo usan. Si lo desconectas, las que salen por aquí dejan de enviar."
         },
         "email": {
             "title": "Conectar tu correo",
@@ -487,7 +496,9 @@
             "edit": "Editar",
             "rejected": "Motivo del rechazo: {{reason}}",
             "deleted": "Plantilla eliminada",
-            "saved": "Plantilla enviada a revisión de Meta"
+            "saved": "Plantilla enviada a revisión de Meta",
+            "deleteInUse_one": "La usa {{count}} automatización, que dejará de enviarla.",
+            "deleteInUse_other": "La usan {{count}} automatizaciones, que dejarán de enviarla."
         },
         "wa_editor": {
             "titleNew": "Nueva plantilla de WhatsApp",
@@ -549,7 +560,10 @@
             "warningTitle": "Esto parece marketing",
             "warning": "Encontramos «{{words}}» en una plantilla de {{category}}. Meta prohíbe disfrazar marketing de utilidad y puede bloquear el número.",
             "acknowledge": "Confirmo que es una plantilla de {{category}}",
-            "submit": "Enviar a revisión"
+            "submit": "Enviar a revisión",
+            "inUse_one": "La usa {{count}} automatización",
+            "inUse_other": "La usan {{count}} automatizaciones",
+            "inUseHelp": "Si la cambias aquí, dejan de enviarla hasta que Meta la apruebe otra vez. Para que no se detengan, cambia el texto desde tus plantillas."
         },
         "suppressions": {
             "title": "Supresión",
@@ -564,7 +578,8 @@
                 "rne": "RNE (Colombia)",
                 "repep": "REPEP (México)",
                 "manual": "Manual",
-                "wa_block": "Bloqueo de WhatsApp"
+                "wa_block": "Bloqueo de WhatsApp",
+                "erased": "Pidió borrar sus datos (solo marketing)"
             },
             "contact": "Contacto",
             "channel": "Canal",
@@ -828,6 +843,13 @@
             "done": "Listo: tu WhatsApp quedó vinculado. Lo que estaba esperando sale en unos minutos.",
             "noPermissionTitle": "Vincúlalo en Imagina Whats",
             "noPermission": "Tu clave de Imagina Whats no deja vincular el número desde aquí. Entra a Imagina Whats, abre este número y vincúlalo otra vez con el QR. Aquí se activa solo en unos minutos."
+        },
+        "rename": {
+            "title": "Cambiar el nombre del canal",
+            "description": "Así lo ve tu equipo en la bandeja, los filtros y el reparto de chats. Tus clientes no lo ven.",
+            "label": "Nombre",
+            "placeholder": "Por ejemplo: WhatsApp de ventas",
+            "saved": "Nombre cambiado"
         }
     }
 }

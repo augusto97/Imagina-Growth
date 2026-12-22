@@ -25,6 +25,8 @@ interface Props {
     options: FlowOptions;
     readOnly: boolean;
     errors: Record<string, string>;
+    /** Está activa: lo que se cambia aquí espera en el borrador hasta publicar (0.78.0). */
+    active?: boolean;
     webhookUrl: string | null;
     /** 0.67.0: regenera la URL del webhook de entrada (solo quien puede cambiar el flujo). */
     onRotateWebhook?: () => void;
@@ -53,7 +55,7 @@ function defaultTrigger(type: (typeof TRIGGER_TYPES)[number]): Trigger {
 }
 
 /** Ajustes del flujo: cómo entran, la meta y las políticas (modulos.md M09). */
-export function SettingsPanel({ flowId, value, options, readOnly, errors, webhookUrl, onRotateWebhook, rotatingWebhook = false, onChange }: Props) {
+export function SettingsPanel({ flowId, value, options, readOnly, errors, active = false, webhookUrl, onRotateWebhook, rotatingWebhook = false, onChange }: Props) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const [confirmRotate, setConfirmRotate] = useState(false);
@@ -74,6 +76,7 @@ export function SettingsPanel({ flowId, value, options, readOnly, errors, webhoo
             </Field>
 
             <section className="igr:space-y-3 igr:border-t igr:pt-3">
+                {active && !readOnly ? <p className="igr:text-xs igr:text-muted-foreground">{t('flows.builder.pendingHelp')}</p> : null}
                 <Field label={t('flows.settings.triggerType')} htmlFor="flow-set-trigger">
                     <Select id="flow-set-trigger" value={trigger.type ?? ''} disabled={readOnly} onChange={(e) => set({ trigger: defaultTrigger(e.target.value as (typeof TRIGGER_TYPES)[number]) })}>
                         {TRIGGER_TYPES.map((type) => (

@@ -9,6 +9,7 @@ use App\Domain\Campaigns\Jobs\SendCampaignBatch;
 use App\Domain\Campaigns\Models\Campaign;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\Workspace;
+use Carbon\CarbonImmutable;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -40,6 +41,7 @@ final class ApproveCampaign
         if ($model->send_mode !== 'now' && ($model->send_at === null || ($model->send_mode === 'scheduled' && $model->send_at->isPast()))) {
             throw ValidationException::withMessages(['send_at' => __('Elige una fecha de envío en el futuro.')]);
         }
+        self::assertDeadline($model);
         // La aprobación siempre usa una revisión recién hecha.
         $result = $this->review->handle($workspace, $model);
         if (! ($result['compliance']['channel_available'] ?? false)) {
@@ -49,6 +51,7 @@ final class ApproveCampaign
         if ($issues !== []) {
             throw ValidationException::withMessages(['template_id' => array_values(array_unique(array_map(fn (array $i): string => (string) $i['message'], $issues)))]);
         }
+        self::assertMessage($workspace, $model);
         $couponIssues = (array) ($result['compliance']['coupon_issues'] ?? []);
         if ($couponIssues !== []) {
             throw ValidationException::withMessages(['coupon' => array_values(array_map(fn (array $i): string => (string) $i['message'], $couponIssues))]);
@@ -66,12 +69,35 @@ final class ApproveCampaign
         return $model->refresh();
     }
 
+    /** «No enviar después de…» tiene que quedar en el futuro y después del envío (0.78.0). */
+    public static function assertDeadline(Campaign $campaign): void
+    {
+        if ($campaign->send_until === null) {
+            return;
+        }
+        $from = $campaign->send_mode !== 'now' && $campaign->send_at !== null ? CarbonImmutable::instance($campaign->send_at)->max(CarbonImmutable::now()) : CarbonImmutable::now();
+        if (! $campaign->send_until->greaterThan($from)) {
+            throw ValidationException::withMessages(['send_until' => __('La hora límite ya pasó o es antes del envío: cámbiala o quítala en el paso «Cuándo».')]);
+        }
+    }
+
+    /** Ningún mensaje sale sin asunto, vacío o sin cómo darse de baja (0.78.0). */
+    public static function assertMessage(Workspace $workspace, Campaign $campaign): void
+    {
+        $issues = ReviewCampaign::messageIssues($workspace, $campaign);
+        if ($issues !== []) {
+            throw ValidationException::withMessages(['template_id' => array_values(array_unique(array_column($issues, 'message')))]);
+        }
+    }
+
     /** Lo mínimo para revisar o aprobar: a quién, el contenido de cada variante y cuándo. */
     public static function assertReady(Campaign $campaign): void
     {
         $errors = [];
         if (! AudienceQuery::isDefined($campaign->audience ?? [])) {
             $errors['audience'] = __('Elige al menos un segmento o «todos los contactos».');
+        } elseif (($missing = AudienceQuery::missing($campaign->audience ?? [])) !== null) {
+            $errors['audience'] = $missing;
         }
         foreach ($campaign->variantList() as $v) {
             if ($v['template_id'] === null) {

@@ -73,6 +73,22 @@ it('firma cada entrega con el esquema del connector y no manda datos personales 
     Http::assertSentCount(1);
 });
 
+it('el texto de una reseña y quién la firmó solo salen con los datos personales activados (0.78.0)', function () {
+    Http::fake(['hooks.ejemplo.test/*' => Http::response('ok', 200)]);
+    $review = fn (string $id) => event(new EventIngested($this->ws->id, $this->site->id, 'review.submitted', $id, null, [
+        'event' => 'review.submitted', 'occurred_at' => '2026-11-17T18:05:00-05:00',
+        'properties' => ['product_id' => '88', 'rating' => 5, 'review_id' => '901', 'body' => 'Mi número es 3001234567', 'author_name' => 'Ana Ruiz'],
+    ]));
+    ($this->subscribe)(['review.*']);
+    $review('0193a7b2-6c1e-7f3a-9a51-2f6d1c0e4b7c');
+    Http::assertSentCount(1);
+    Http::assertSent(fn (HttpRequest $r) => json_decode($r->body(), true)['data'] === ['product_id' => '88', 'rating' => 5, 'review_id' => '901']);
+
+    ($this->subscribe)(['review.*'], true);
+    $review('0193a7b2-6c1e-7f3a-9a51-2f6d1c0e4b7d');
+    Http::assertSent(fn (HttpRequest $r) => (json_decode($r->body(), true)['data']['author_name'] ?? null) === 'Ana Ruiz');
+});
+
 it('con include_pii manda el bloque de contacto y los datos completos', function () {
     Http::fake(['hooks.ejemplo.test/*' => Http::response('ok', 200)]);
     ($this->subscribe)(['order.paid'], true);

@@ -369,7 +369,7 @@ final class FlowLibrary
             ->node('em', 'send_email', self::send('vip_welcome'))
             ->chain('trigger', 'split')->edge('split', 'wa', 'whatsapp')->edge('split', 'em', 'email');
 
-        return self::flow(12, 'vip_welcome', 'VIP', 'Sube de nivel: bienvenida al nivel, beneficios y acceso anticipado.',
+        return self::flow(12, 'vip_welcome', 'VIP', 'Sube de nivel: bienvenida al nivel y sus beneficios.',
             ['type' => 'event', 'event' => 'tier.changed', 'filters' => [['prop' => 'direction', 'operator' => 'eq', 'value' => 'up']]],
             null, ['mode' => 'always'], $g, 3);
     }

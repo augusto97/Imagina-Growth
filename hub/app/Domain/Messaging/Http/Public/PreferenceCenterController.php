@@ -16,8 +16,8 @@ use Illuminate\Validation\Rule;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Centro de preferencias del contacto (M07): canales, temas y frecuencia, o la
- * baja de todo. Sin sesión: el token firmado identifica al contacto. Los
+ * Centro de preferencias del contacto (M07): canales y frecuencia, o la baja de
+ * todo. Sin sesión: el token firmado identifica al contacto. Los
  * cambios se aplican al instante (consentimiento y contact_preferences).
  */
 final class PreferenceCenterController
@@ -39,12 +39,9 @@ final class PreferenceCenterController
         if ($ctx === null) {
             return response()->view('messaging.link-missing', [], 404);
         }
-        $topics = array_keys((array) config('igr-messaging.preference_topics'));
         $data = $request->validate([
             'channels' => ['array'],
             'channels.*' => [Rule::in(['email', 'whatsapp', 'sms'])],
-            'topics' => ['array'],
-            'topics.*' => [Rule::in($topics)],
             'frequency' => ['nullable', Rule::in(ContactPreference::FREQUENCIES)],
             'all' => ['nullable', 'boolean'],
         ]);
@@ -63,9 +60,10 @@ final class PreferenceCenterController
                         $consents->handle($ctx->workspace, $ctx->contact->id, $channel, 'marketing', 'granted', 'preference_center', $texts->latest($ctx->workspace, $channel)?->version, CarbonImmutable::now(), $evidence, true);
                     }
                 }
+                // Los temas ya no se preguntan: ningún envío los miraba (0.78.0). Lo que alguien eligió antes no se borra.
                 ContactPreference::query()->updateOrCreate(
                     ['contact_id' => $ctx->contact->id],
-                    ['workspace_id' => $ctx->workspace->id, 'topics' => array_values((array) ($data['topics'] ?? [])), 'frequency' => $data['frequency'] ?? 'normal'],
+                    ['workspace_id' => $ctx->workspace->id, 'frequency' => $data['frequency'] ?? 'normal'],
                 );
             }
 
@@ -86,8 +84,6 @@ final class PreferenceCenterController
         return [
             'brand' => $ctx->workspace->name,
             'channels' => $channels,
-            'topics' => (array) config('igr-messaging.preference_topics'),
-            'chosenTopics' => $pref->topics ?? array_keys((array) config('igr-messaging.preference_topics')),
             'frequency' => $pref->frequency ?? 'normal',
             'action' => url()->current(),
         ];

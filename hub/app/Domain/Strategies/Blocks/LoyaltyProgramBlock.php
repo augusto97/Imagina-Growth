@@ -109,7 +109,7 @@ final class LoyaltyProgramBlock implements StrategyBlock
 
         return [
             ['name' => __('strategies.loyalty.silver'), 'threshold_type' => 'spend_12m', 'threshold' => 500 * $unit, 'benefits' => ['multiplier' => 1.25]],
-            ['name' => __('strategies.loyalty.gold'), 'threshold_type' => 'spend_12m', 'threshold' => 1500 * $unit, 'benefits' => ['multiplier' => 1.5, 'free_shipping' => true]],
+            ['name' => __('strategies.loyalty.gold'), 'threshold_type' => 'spend_12m', 'threshold' => 1500 * $unit, 'benefits' => ['multiplier' => 1.5]],
         ];
     }
 

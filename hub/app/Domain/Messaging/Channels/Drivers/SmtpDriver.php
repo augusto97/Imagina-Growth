@@ -9,6 +9,7 @@ use App\Domain\Messaging\Channels\ChannelDriver;
 use App\Domain\Messaging\Channels\Data\OutgoingMessage;
 use App\Domain\Messaging\Channels\Data\SendResult;
 use App\Domain\Messaging\Channels\Data\WebhookBatch;
+use App\Domain\Messaging\Channels\LostAnswer;
 use App\Domain\Messaging\Email\ProviderText;
 use App\Domain\Messaging\Enums\MessageKind;
 use App\Domain\Messaging\Models\ChannelAccount;
@@ -65,6 +66,9 @@ class SmtpDriver implements ChannelDriver
     {
         $code = (int) $e->getCode();
         $detail = ProviderText::clean($e->getMessage()) ?? (string) __('El servidor SMTP no recibió el correo.');
+        if ($code < 400 && LostAnswer::smtp($e)) {
+            return SendResult::unconfirmed(LostAnswer::message((string) __('tu servidor de correo')));
+        }
         if ($code < 500 || $code > 599) {
             return SendResult::failed($detail, $code >= 400 && $code <= 499 ? 'smtp_'.$code : 'smtp', true);
         }

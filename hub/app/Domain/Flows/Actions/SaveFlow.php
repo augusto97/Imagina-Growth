@@ -9,20 +9,23 @@ use App\Domain\Flows\Graph\GraphValidator;
 use App\Domain\Flows\Models\Flow;
 use App\Domain\Flows\Models\FlowVersion;
 use App\Domain\Flows\Support\FlowRules;
-use App\Domain\Flows\Triggers\TriggerIndex;
+use App\Support\EditRevision;
 use App\Support\Tenancy\CurrentWorkspace;
 
 /**
  * Crea o actualiza un flujo y su borrador. El grafo del borrador se guarda
  * aunque tenga errores (se puede seguir editando); los errores se devuelven y
  * bloquean solo al publicar.
+ *
+ * En una automatización ya publicada, el disparador, la meta, la reentrada y las exclusiones también van al borrador (0.78.0):
+ * antes valían al guardar y quien compraba recibía el mensaje viejo con el disparador nuevo. El nombre, la descripción y el
+ * grupo de control valen al momento.
  */
 final class SaveFlow
 {
     public function __construct(
         private readonly FlowRules $rules,
         private readonly GraphValidator $validator,
-        private readonly TriggerIndex $index,
         private readonly CurrentWorkspace $current,
     ) {}
 
@@ -49,13 +52,14 @@ final class SaveFlow
                 'created_by' => $userId,
             ]);
         } elseif ($settings !== []) {
-            $flow->forceFill($settings)->save();
+            $drafted = $flow->current_version_id === null ? [] : array_intersect_key($settings, array_flip(Flow::DRAFTED));
+            $flow->forceFill(array_diff_key($settings, $drafted))->save();
         }
         if (array_key_exists('graph', $data) || $flow->draftVersion() === null && $flow->current_version_id === null) {
             $this->saveDraft($flow, (array) ($data['graph'] ?? self::emptyGraph()));
         }
-        if ($flow->isActive() && array_intersect(array_keys($settings), ['trigger', 'goal']) !== []) {
-            $this->index->forget($flow->workspace_id);
+        if (($drafted ?? []) !== []) {
+            $this->draftSettings($flow, $drafted);
         }
 
         return ['flow' => $flow, 'issues' => $this->issues($flow)];
@@ -74,6 +78,29 @@ final class SaveFlow
         $next = (int) FlowVersion::query()->where('flow_id', $flow->id)->max('version') + 1;
 
         return FlowVersion::query()->create(['workspace_id' => $flow->workspace_id, 'flow_id' => $flow->id, 'version' => $next, 'graph' => $clean]);
+    }
+
+    /**
+     * Guarda en el borrador los ajustes que cambian frente a los publicados (si vuelven a ser iguales, dejan de esperar).
+     *
+     * @param  array<string, mixed>  $settings
+     */
+    public function draftSettings(Flow $flow, array $settings): void
+    {
+        $draft = $flow->draftVersion();
+        $settings += (array) ($draft->settings ?? []);
+        $changed = array_filter($settings, fn (string $key): bool => in_array($key, Flow::DRAFTED, true) && $settings[$key] != $flow->getAttribute($key), ARRAY_FILTER_USE_KEY);
+        if ($draft === null && $changed === []) {
+            return;
+        }
+        $draft ??= $this->saveDraft($flow, (array) ($flow->currentVersion()->graph ?? self::emptyGraph()));
+        $draft->forceFill(['settings' => $changed === [] ? null : $changed])->save();
+    }
+
+    /** La huella de lo que se edita: si cambió desde que se abrió la pantalla, no se guarda encima (`EditRevision`). */
+    public static function revision(Flow $flow): string
+    {
+        return EditRevision::of([$flow->name, $flow->description, $flow->holdout_pct, $flow->editing(), $flow->current_version_id, ($flow->draftVersion() ?? $flow->currentVersion())?->graph]);
     }
 
     /** @return array<string, list<string>> errores del borrador (o de la versión vigente si no hay borrador) */

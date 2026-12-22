@@ -7,19 +7,33 @@ namespace App\Domain\Flows\Actions;
 use App\Domain\Flows\Graph\NodeTypes;
 use App\Domain\Flows\Models\Flow;
 use App\Domain\Flows\Models\FlowRun;
+use App\Domain\Flows\Support\FlowChannels;
 use App\Domain\Flows\Support\InvalidFlow;
 use App\Domain\Flows\Support\TemplateRef;
+use App\Domain\Flows\Support\ThresholdEntry;
 use App\Domain\Flows\Triggers\TriggerIndex;
-use App\Domain\Messaging\Enums\Channel;
-use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
+use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Activar, pausar o archivar. Pausar deja los runs donde van (al reactivar
  * siguen); archivar los termina con motivo `manual`.
+ *
+ * Al activar (0.78.0), qué hacer con lo que estaba quieto lo decide la persona: `$waiting` termina (`FINISH`) a quienes
+ * quedaron a medias en la pausa, o solo a los que ya debían seguir hace días (`STALE`, las estrategias, que no preguntan);
+ * `$onlyNew` deja por fuera a quienes ya cumplen el umbral.
  */
 final class ChangeFlowStatus
 {
+    public const FINISH = 'finish';
+
+    public const STALE = 'stale';
+
+    /** Con `STALE`: un mensaje que debía salir hace más de estos días ya no viene al caso. */
+    public const STALE_DAYS = 2;
+
     public function __construct(
         private readonly TriggerIndex $index,
         private readonly FinishRun $finish,
@@ -27,7 +41,7 @@ final class ChangeFlowStatus
     ) {}
 
     /** @throws InvalidFlow */
-    public function handle(Flow $flow, string $status): Flow
+    public function handle(Flow $flow, string $status, ?string $waiting = null, ?bool $onlyNew = null): Flow
     {
         if ($status === Flow::ACTIVE) {
             if ($flow->current_version_id === null) {
@@ -36,26 +50,28 @@ final class ChangeFlowStatus
             if (($flow->trigger['type'] ?? null) === null) {
                 throw new InvalidFlow(['trigger' => __('Elige el disparador antes de activarlo.')]);
             }
-            $missing = $this->missingChannels($flow);
+            $missing = FlowChannels::connected()->missing($flow->currentVersion()?->graph);
             if ($missing !== []) {
                 // Activo sin canal, cada envío salía denegado (`channel_unavailable`) sin que nadie lo notara.
-                throw new InvalidFlow(['channel' => __('Conecta :channels en Canales antes de activar este flujo.', ['channels' => implode(' y ', $missing)])]);
+                throw new InvalidFlow(['channel' => __('Conecta :channels en Canales antes de activar este flujo.', ['channels' => implode(' y ', array_map(FlowChannels::name(...), $missing))])]);
             }
             $templates = $this->templateIssues($flow);
             if ($templates !== []) {
                 // Una plantilla de WhatsApp que Meta no aprobó (o pausó después de publicar): cada envío fallaba (E4).
                 throw new InvalidFlow($templates);
             }
+            if ($flow->status === Flow::PAUSED && $waiting !== null) {
+                $this->finishRuns($flow, 'flow_paused', $waiting === self::STALE ? now()->subDays(self::STALE_DAYS) : null);
+            }
+            if ($onlyNew !== null) {
+                $onlyNew ? ThresholdEntry::skipCurrent($flow) : ThresholdEntry::clear($flow);
+            }
             $flow->forceFill(['status' => Flow::ACTIVE, 'activated_at' => $flow->activated_at ?? now()])->save();
         } elseif ($status === Flow::PAUSED) {
             $flow->forceFill(['status' => Flow::PAUSED])->save();
         } elseif ($status === Flow::ARCHIVED) {
             $flow->forceFill(['status' => Flow::ARCHIVED])->save();
-            FlowRun::query()->where('flow_id', $flow->id)->whereIn('status', FlowRun::LIVE)->chunkById(200, function ($runs): void {
-                foreach ($runs as $run) {
-                    $this->finish->handle($run, FlowRun::EXITED, 'manual');
-                }
-            });
+            $this->finishRuns($flow, 'manual');
         }
         $this->index->forget($flow->workspace_id);
         $this->audit->handle(match ($status) {
@@ -63,6 +79,36 @@ final class ChangeFlowStatus
         }, $flow, [], $flow->workspace_id);
 
         return $flow;
+    }
+
+    /** Termina los recorridos vivos del flujo; con `$overdueSince`, solo los que debían seguir antes de esa fecha. */
+    private function finishRuns(Flow $flow, string $reason, ?CarbonInterface $overdueSince = null): void
+    {
+        FlowRun::query()->where('flow_id', $flow->id)->whereIn('status', FlowRun::LIVE)->when($overdueSince !== null, fn ($q) => $q->where('next_run_at', '<', $overdueSince))
+            ->chunkById(200, function ($runs) use ($reason): void {
+                foreach ($runs as $run) {
+                    $this->finish->handle($run, FlowRun::EXITED, $reason);
+                }
+            });
+    }
+
+    /**
+     * Las personas que quedaron a medias en la pausa y desde cuándo debía seguir la primera; null si no hay ninguna.
+     *
+     * @return array{people: int, since: string|null}|null
+     */
+    public static function waiting(Flow $flow): ?array
+    {
+        if ($flow->status !== Flow::PAUSED) {
+            return null;
+        }
+        $row = DB::table('flow_runs')->where('workspace_id', $flow->workspace_id)->where('flow_id', $flow->id)->whereIn('status', FlowRun::LIVE)
+            ->where(fn ($q) => $q->whereNull('trigger_key')->orWhere('trigger_key', 'not like', 'test:%'))
+            ->selectRaw('COUNT(*) AS n, MIN(next_run_at) AS since')->first();
+        $people = (int) ($row->n ?? 0);
+        $since = isset($row->since) ? CarbonImmutable::parse((string) $row->since, 'UTC') : null;
+
+        return $people === 0 ? null : ['people' => $people, 'since' => $since?->isPast() ? $since->toIso8601String() : null];
     }
 
     /**
@@ -94,51 +140,5 @@ final class ChangeFlowStatus
         }
 
         return $issues;
-    }
-
-    /**
-     * Canales que usa la versión publicada y no tienen una cuenta activa. Un reparto por canal necesita al menos uno.
-     *
-     * @return list<string> nombres para mostrar
-     */
-    private function missingChannels(Flow $flow): array
-    {
-        $graph = $flow->currentVersion()->graph ?? [];
-        $needed = [];
-        foreach ((array) ($graph['nodes'] ?? []) as $node) {
-            $type = (string) ($node['type'] ?? '');
-            $config = (array) ($node['config'] ?? []);
-            $channel = match ($type) {
-                NodeTypes::SEND_WHATSAPP => 'whatsapp',
-                NodeTypes::SEND_EMAIL => 'email',
-                NodeTypes::SEND_SMS => 'sms',
-                NodeTypes::NOTIFY_TEAM => (string) ($config['channel'] ?? 'email'),
-                default => null,
-            };
-            if ($channel !== null) {
-                $needed[] = [$channel];
-            } elseif (in_array($type, [NodeTypes::CHANNEL_SPLIT, NodeTypes::LEAD_FOLLOWUP, NodeTypes::AI_REACTIVATE], true) && (array) ($config['channels'] ?? []) !== []) {
-                $needed[] = array_values(array_map('strval', (array) $config['channels']));
-            }
-        }
-        if ($needed === []) {
-            return [];
-        }
-        $connected = ChannelAccount::query()->whereIn('status', ChannelAccount::CONNECTED)->distinct()->pluck('channel')
-            ->map(fn ($c) => $c instanceof Channel ? $c->value : (string) $c)->flip();
-        $missing = [];
-        foreach ($needed as $options) {
-            $ok = false;
-            foreach ($options as $c) {
-                $ok = $ok || $connected->has($c);
-            }
-            if (! $ok) {
-                $missing[$options[0]] = match ($options[0]) {
-                    'whatsapp' => 'WhatsApp', 'sms' => 'SMS', 'messenger' => 'Messenger', 'instagram' => 'Instagram', default => __('el correo'),
-                };
-            }
-        }
-
-        return array_values($missing);
     }
 }

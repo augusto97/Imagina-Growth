@@ -18,6 +18,7 @@ use App\Domain\Messaging\Channels\Data\OutgoingMessage;
 use App\Domain\Messaging\Channels\Data\SendResult;
 use App\Domain\Messaging\Channels\Data\StatusUpdate;
 use App\Domain\Messaging\Channels\Data\WebhookBatch;
+use App\Domain\Messaging\Channels\LostAnswer;
 use App\Domain\Messaging\Channels\ShowsTyping;
 use App\Domain\Messaging\Enums\MessageKind;
 use App\Domain\Messaging\Jobs\RefreshWaTemplateJob;
@@ -179,7 +180,7 @@ final class MetaCloudDriver implements ChannelDriver, ShowsTyping
                 $response = $this->post($token, $phoneId, $path, $body);
             }
         } catch (ConnectionException $e) {
-            return SendResult::failed(__('Sin conexión con Meta: :msg', ['msg' => $e->getMessage()]), 'connection', true);
+            return LostAnswer::http('Meta', $e, __('Sin conexión con Meta: :msg', ['msg' => $e->getMessage()]));
         }
         if ($response->successful() && is_string($response->json('messages.0.id'))) {
             return SendResult::sent((string) $response->json('messages.0.id'));

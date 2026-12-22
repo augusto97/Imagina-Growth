@@ -8,6 +8,7 @@ use App\Domain\Flows\Actions\EnterFlow;
 use App\Domain\Flows\Jobs\AdvanceFlowRun;
 use App\Domain\Flows\Models\Flow;
 use App\Domain\Flows\Support\SecondPurchaseDays;
+use App\Domain\Flows\Support\ThresholdEntry;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
@@ -22,7 +23,7 @@ use Illuminate\Support\Facades\DB;
  *   próxima compra ± N días y «segunda compra» (un pedido y ya pasó el tiempo
  *   mediano hasta la segunda en el espacio de trabajo). Entran a partir de la
  *   hora configurada (local) con `trigger_key` `date:{contacto}:{día}`: una vez por día.
- * - Umbral: el contacto cruza el valor (`threshold:{contacto}`, una sola vez).
+ * - Umbral: el contacto cruza el valor (`threshold:{contacto}`, una sola vez; `ThresholdEntry` dice a quién mete).
  *
  * Los que ya entraron con su clave no vuelven a ser candidatos en las vueltas siguientes, y las fechas con hora se
  * buscan por rango (0.42.0, rendimiento).
@@ -78,13 +79,8 @@ final class DateTriggersCommand extends Command
         $base = DB::table('contacts')->where('workspace_id', $workspace->id)->whereNull('merged_into_id');
 
         if (($trigger['type'] ?? null) === 'threshold') {
-            $metric = (string) ($trigger['metric'] ?? '');
-            $op = ['gte' => '>=', 'gt' => '>', 'lte' => '<=', 'lt' => '<'][$trigger['operator'] ?? 'gte'] ?? '>=';
-            if (! in_array($metric, self::METRICS, true) || ! is_numeric($trigger['value'] ?? null)) {
-                return [];
-            }
-            $ids = self::notEntered($base->where($metric, $op, (float) $trigger['value']), $flow, 'threshold:', '')
-                ->limit(self::PER_FLOW)->pluck('id')->all();
+            ThresholdEntry::release($flow);
+            $ids = ThresholdEntry::candidates($flow, $trigger)?->limit(self::PER_FLOW)->pluck('contacts.id')->all() ?? [];
 
             return array_values(array_map(fn ($id) => [(string) $id, 'threshold:'.$id], $ids));
         }

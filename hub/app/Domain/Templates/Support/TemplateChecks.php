@@ -245,6 +245,19 @@ final class TemplateChecks
         return $empty === [] ? [] : [self::item('warning', 'catalog_empty', __('El carrusel de productos (:lists) no tiene productos hoy: el correo saldría sin ellos.', ['lists' => implode(', ', array_unique($empty))]))];
     }
 
+    /**
+     * Lo que impide **enviarla** desde una campaña o una automatización (0.78.0): los errores de arriba, menos lo que se
+     * resuelve solo o se revisa aparte (el enlace de baja del correo se agrega al enviar; lo de Meta, `WhatsAppApproval`).
+     *
+     * @return list<array{level: string, code: string, message: string}>
+     */
+    public static function blockers(Template $template, Workspace $workspace): array
+    {
+        $elsewhere = ['unsubscribe_missing', 'wa_not_submitted', 'wa_template_missing', 'wa_not_approved'];
+
+        return array_values(array_filter(self::run($template, $workspace), fn (array $c): bool => $c['level'] === 'error' && ! in_array($c['code'], $elsewhere, true)));
+    }
+
     /** @param list<array{level: string, code: string, message: string}> $checks */
     public static function hasErrors(array $checks): bool
     {

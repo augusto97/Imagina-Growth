@@ -7,6 +7,7 @@ namespace App\Domain\Messaging\Comments;
 use App\Domain\Intelligence\Ai\Exceptions\AiUnavailable;
 use App\Domain\Intelligence\Ai\Support\AiAvailability;
 use App\Domain\Messaging\Comments\Models\SocialComment;
+use App\Domain\Messaging\Comments\Queries\CommentInbox;
 use App\Domain\Messaging\Comments\Support\CommentActionFailed;
 use App\Domain\Messaging\Comments\Support\CommentApi;
 use App\Domain\Messaging\Models\ChannelAccount;
@@ -69,11 +70,14 @@ final class AnswerComment
 
             throw $e;
         }
-        if (in_array($status, ['team', 'review'], true) && $comment->status !== SocialComment::REMOVED) {
+        if (in_array($status, CommentInbox::REVIEW, true) && $comment->status !== SocialComment::REMOVED) {
             // Espera a una persona: sigue en los pendientes aunque ya haya salido el privado.
             $changes['status'] = SocialComment::OPEN;
         }
         $comment->forceFill($changes + ['ai_status' => $status, 'ai_reason' => $reason, 'ai_at' => now()])->save();
+        if (in_array($status, CommentInbox::REVIEW, true) && $comment->status === SocialComment::OPEN) {
+            CommentAlerts::queue($comment->workspace_id); // el equipo se entera, en un solo aviso (0.78.0)
+        }
 
         return $status;
     }

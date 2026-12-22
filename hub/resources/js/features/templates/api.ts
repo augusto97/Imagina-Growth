@@ -40,12 +40,21 @@ export interface TemplateSummary {
     /** El rechazo de Meta en palabras y qué cambiar (0.28.0). */
     wa_rejected_text?: string | null;
     wa_rejected_advice?: string | null;
+    /** El cambio de una aprobada que Meta revisa o rechazó (0.78.0): mientras tanto sigue saliendo la de antes. */
+    wa_change?: WaChange | null;
     /** La campaña de la que es el mensaje (0.62.0); null en una plantilla de Plantillas. */
     campaign_id?: string | null;
     /** En cuántas automatizaciones y campañas se usa (solo en la lista). */
     usage?: { flows: number; campaigns: number } | null;
     created_at: string | null;
     updated_at: string | null;
+}
+
+export interface WaChange {
+    status: WaApprovalStatus;
+    rejected_reason: string | null;
+    rejected_text: string | null;
+    rejected_advice: string | null;
 }
 
 /** Mapeo de cada parámetro de la plantilla de WhatsApp a una expresión Liquid. */
@@ -57,6 +66,8 @@ export interface WaVariables {
 }
 
 export interface TemplateDetail extends TemplateSummary {
+    /** La huella de lo que se abrió (0.78.0): va en `base_revision` al guardar. */
+    revision?: string;
     preheader: string | null;
     body_mjml: string | null;
     body_html: string | null;
@@ -99,7 +110,7 @@ export type TemplateInput = Partial<
         TemplateDetail,
         'name' | 'category' | 'subject' | 'preheader' | 'body_mjml' | 'body_html' | 'body_text' | 'sms_allow_multipart' | 'editor_state' | 'wa_template_id' | 'variables' | 'wa_compose'
     >
-> & { status?: 'draft' | 'ready'; channel?: TemplateChannel };
+> & { status?: 'draft' | 'ready'; channel?: TemplateChannel; base_revision?: string };
 
 export interface WaComponent {
     type: string;

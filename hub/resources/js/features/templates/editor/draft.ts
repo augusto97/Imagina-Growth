@@ -43,12 +43,14 @@ export function toDraft(t: TemplateDetail): Draft {
     };
 }
 
-export function toInput(d: Draft, channel: TemplateDetail['channel'], waMode: WaMode): TemplateInput {
+/** Con lo guardado (`saved`), una escrita aquí solo manda su enlace con Meta si cambió: si no, lo devolvería al de antes (0.78.0). */
+export function toInput(d: Draft, channel: TemplateDetail['channel'], waMode: WaMode, saved?: Draft): TemplateInput {
     const common = { name: d.name, category: d.category };
     if (channel === 'email') return { ...common, subject: d.subject, preheader: d.preheader, body_mjml: d.body_mjml, body_html: d.body_html, editor_state: d.editor_state };
     if (channel === 'sms') return { ...common, body_text: d.body_text, sms_allow_multipart: d.sms_allow_multipart };
     if (waMode === 'approved') return { ...common, body_text: null, wa_template_id: d.wa_template_id, variables: d.variables };
-    return { ...common, body_text: d.body_text, wa_compose: d.wa_compose, wa_template_id: d.wa_template_id, variables: d.variables };
+    const link = saved?.wa_template_id === d.wa_template_id ? {} : { wa_template_id: d.wa_template_id, variables: d.variables };
+    return { ...common, body_text: d.body_text, wa_compose: d.wa_compose, ...link };
 }
 
 /** Una de WhatsApp enlazada a una aprobada y sin texto propio se edita como «aprobada» (el mapeo de variables). */

@@ -172,7 +172,15 @@
             "steps_one": "{{count}} paso",
             "steps_other": "{{count}} pasos",
             "more": "Más acciones de «{{name}}»",
-            "open": "Abrir en el constructor"
+            "open": "Abrir en el constructor",
+            "missing": {
+                "whatsapp": "Le falta WhatsApp",
+                "email": "Le falta el correo",
+                "sms": "Le falta el SMS",
+                "messenger": "Le falta Messenger",
+                "instagram": "Le falta Instagram",
+                "help": "No está enviando esos mensajes. Conecta el canal otra vez en Conexiones, o quita esos pasos."
+            }
         },
         "empty": {
             "title": "Prende tu primera automatización: carrito abandonado",
@@ -305,11 +313,13 @@
             "deleteNode": "Quitar paso",
             "selectHint": "Elige un paso para configurarlo, o «Cuándo empieza» para los ajustes de la automatización.",
             "canvasLabel": "Lienzo de la automatización",
-            "leave": "Hay cambios sin guardar. ¿Salir igual?",
             "notFound": "No encontramos esta automatización",
             "notFoundHelp": "Puede que la hayan borrado o que la dirección esté mal escrita. Vuelve a la lista o crea una desde la biblioteca.",
             "backToList": "Volver a Automatizaciones",
-            "toLibrary": "Ir a la biblioteca"
+            "toLibrary": "Ir a la biblioteca",
+            "savedPending": "Publícala para que valga: mientras tanto sigue como estaba.",
+            "pendingHelp": "Está activa: cuándo empieza, el objetivo, si se vuelve a entrar y con cuáles no se cruza cambian cuando publiques.",
+            "publishHelpAgain": "Empieza a valer todo lo que cambiaste: los pasos, cuándo empieza, el objetivo y con cuáles no se cruza. Quienes ya van por la automatización siguen en la versión de antes."
         },
         "canvas": {
             "addStep": "Agregar un paso",
@@ -874,6 +884,7 @@
                 "template": "la plantilla no se pudo armar",
                 "no_consent": "sin consentimiento",
                 "already_bought": "ya compró",
+                "order_closed": "el pedido se canceló o se borró",
                 "expired": "venció antes de poder salir",
                 "no_address": "sin teléfono o correo",
                 "channel_unavailable": "sin cuenta activa del canal",
@@ -902,7 +913,8 @@
                 "sent": "enviados",
                 "clicked": "clics",
                 "converted": "convirtieron",
-                "notSent": "no enviados"
+                "notSent": "no enviados",
+                "noCoupon": "sin cupón (la tienda no lo creó)"
             },
             "show": "Ver resultados en el lienzo",
             "hide": "Ocultar resultados",
@@ -945,7 +957,8 @@
                 "exit_node": "Salida",
                 "filter": "No cumplió el filtro",
                 "manual": "Archivado",
-                "flow_paused": "Automatización archivada",
+                "flow_paused": "Se pausó o se archivó la automatización",
+                "order_closed": "El pedido se canceló o se borró",
                 "failed": "Error",
                 "unsubscribed": "Se dio de baja",
                 "merged": "Se unió con otro perfil que ya la recibía"
@@ -1071,7 +1084,7 @@
             "send_email": "Envía uno de tus correos. Los de marketing llevan el enlace para darse de baja y respetan el horario legal.",
             "send_sms": "Envía un mensaje de texto. Úsalo para lo urgente: cada SMS tiene un costo.",
             "send_push": "Un aviso en el navegador de quien aceptó recibirlos en tu tienda (en el carrito o en «Avísame»). Si la persona no tiene uno, el paso se salta y la automatización sigue.",
-            "coupon": "Crea un cupón único en tu tienda para esta persona. Úsalo en el mensaje con la variable del cupón.",
+            "coupon": "Crea un cupón único en tu tienda para esta persona. Úsalo en el mensaje con la variable del cupón. Si la tienda no lo crea a la primera, se intenta tres veces más durante la hora siguiente.",
             "tag": "Pone o quita etiquetas al cliente para filtrarlo después en grupos de clientes.",
             "update_attribute": "Guarda un dato en el perfil del cliente (por ejemplo, su interés principal).",
             "notify_team": "Te avisa a ti o a tu equipo por correo o WhatsApp, con el enlace al perfil del cliente.",
@@ -1091,8 +1104,8 @@
         },
         "mobile": {
             "statusTitle": "Estado de la automatización",
-            "pauseHelp": "Mientras esté en pausa no entra nadie nuevo y no sale ningún mensaje. Al activarla de nuevo, cada persona sigue en el paso donde iba.",
-            "resumeHelp": "Está en pausa: no entra nadie nuevo y no sale ningún mensaje. Al activarla, cada persona sigue en el paso donde iba.",
+            "pauseHelp": "Mientras esté en pausa no entra nadie nuevo y no sale ningún mensaje. Al activarla de nuevo decides si sigues con quienes quedaron a medias.",
+            "resumeHelp": "Está en pausa: no entra nadie nuevo y no sale ningún mensaje. Al activarla decides si sigues con quienes quedaron a medias.",
             "activateHelp": "Todavía no está activa. Al activarla, empieza a recibir personas desde ese momento.",
             "publishFirst": "Para activarla, primero publícala desde una computadora: ahí se revisan sus pasos en el lienzo.",
             "resultsTitle": "Resultados",
@@ -1129,6 +1142,28 @@
             "urlInvalid": "Escribe una dirección completa que empiece con https://",
             "preview": "Cómo se ve",
             "rules": "Es marketing: sale en el horario legal y como mucho 1 aviso al día y 3 a la semana por persona, sin gastar el cupo de WhatsApp ni de correo. En modo prueba no se envía."
+        },
+        "entry": {
+            "title": "Antes de activar",
+            "help": "Elige a quién le escribe esta automatización desde hoy.",
+            "waiting": "{{n}} persona quedó a medias en la pausa",
+            "waiting_other": "{{n}} personas quedaron a medias en la pausa",
+            "waitingSince": "{{n}} persona quedó a medias y espera su mensaje desde el {{date}}",
+            "waitingSince_other": "{{n}} personas quedaron a medias y esperan su mensaje desde el {{date}}",
+            "finish": "Terminar con ellas",
+            "finishHelp": "No reciben nada más de este recorrido.",
+            "continue": "Seguir con ellas",
+            "continueHelp": "Reciben lo que les faltaba, empezando ya si estamos en horario permitido.",
+            "already": "{{n}} persona ya cumple esta cifra hoy",
+            "already_other": "{{n}} personas ya cumplen esta cifra hoy",
+            "onlyNew": "Solo quienes la cumplan desde ahora",
+            "onlyNewHelp": "A quienes ya la cumplen no se les escribe.",
+            "all": "Que entren todas",
+            "allHelp": "Entra {{n}} persona de una vez.",
+            "allHelp_other": "Entran {{n}} personas de una vez.",
+            "allCost": "Un mensaje de WhatsApp a {{n}} que lo aceptó cuesta unos {{amount}}.",
+            "allCost_other": "Un mensaje de WhatsApp a las {{n}} que lo aceptaron cuesta unos {{amount}}.",
+            "titlePublish": "Antes de publicar"
         }
     }
 }

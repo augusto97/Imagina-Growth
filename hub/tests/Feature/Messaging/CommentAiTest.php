@@ -1,14 +1,18 @@
 <?php
 
 use App\Domain\Inbox\Models\ConversationEvent;
+use App\Domain\Inbox\Push\FakePushNotifier;
 use App\Domain\Intelligence\Ai\Testing\FakeAiGateway;
 use App\Domain\Messaging\Comments\AnswerComment;
 use App\Domain\Messaging\Comments\AnswerCommentJob;
 use App\Domain\Messaging\Comments\CommentAi;
+use App\Domain\Messaging\Comments\CommentAlerts;
+use App\Domain\Messaging\Comments\Jobs\NotifyWaitingComments;
 use App\Domain\Messaging\Comments\Models\SocialComment;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
+use App\Domain\Notices\Models\Notice;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
@@ -400,4 +404,47 @@ it('si Meta falla al escribir por privado, deja las propuestas para el equipo', 
     expect($comment->ai_reason)->toBe('meta')->and($comment->ai_private_draft)->toBe('¡Hola! Te cuento del galón terracota.')
         ->and($comment->ai_public_draft)->toBe('¡Hola! Te escribimos por privado.')->and($comment->reply_body)->toBeNull()
         ->and($comment->private_replied_at)->toBeNull();
+});
+
+it('avisa al equipo de una queja o de lo que queda para revisar, en un solo aviso, y el menú los cuenta (0.78.0)', function () {
+    caiSettings($this, ['public' => 'review', 'private' => 'off']);
+    $agent = $this->addMember($this->ws, WorkspaceRole::Agent);
+    Queue::fake([NotifyWaitingComments::class]);
+    $push = FakePushNotifier::install();
+    $this->actingAs($this->owner)->putJson("{$this->api}/notices/preferences", ['settings' => ['conversations' => ['preview' => false]]])->assertOk();
+    $send = fn (): int => ($this->in)(fn () => app(CommentAlerts::class)->send($this->ws));
+    $notices = fn () => Notice::withoutWorkspaceScope()->where('kind', 'comment.waiting')->orderBy('id')->get();
+
+    $complaint = caiRow($this, ['author_name' => 'Luz', 'body' => "Me estafaron,\n no llegó mi pedido"]);
+    $this->ai->replyJson(['intencion' => 'complaint', 'publica' => 'Lamentamos lo ocurrido.', 'privada' => null]);
+    caiRun($this, $complaint);
+    Queue::assertPushed(NotifyWaitingComments::class, 1);
+    $this->travel(CommentAlerts::SETTLE_SECONDS)->seconds();
+    expect($send())->toBe(1);
+    $notice = $notices()->sole();
+    // Le llega a quien ve lo que no tiene dueño, dice quién y qué, y abre «Para revisar».
+    expect($notice->user_id)->toBe($this->owner->id)->and($notice->title)->toBe('Una queja en los comentarios de Facebook')
+        ->and($notice->body)->toBe('Luz: Me estafaron, no llegó mi pedido')->and($notice->url)->toEndWith('/comentarios?estado=review');
+
+    // Con «Mostrar el mensaje en el aviso» apagado, el celular dice de qué se trata, sin el comentario.
+    expect($push->sent)->toHaveCount(1)->and($push->sent[0]['title'])->toBe('Una queja en los comentarios de Facebook')
+        ->and((string) ($push->sent[0]['body'] ?? ''))->not->toContain('estafaron');
+
+    // Los siguientes van juntos: un solo aviso en camino, que espera a que pasen los 30 minutos.
+    $this->travel(2)->minutes();
+    foreach (['¿Tienen verde?', '¿Hacen envíos?'] as $body) {
+        $this->ai->replyJson(['intencion' => 'price', 'publica' => 'Sí, con gusto.', 'privada' => null]);
+        caiRun($this, caiRow($this, ['body' => $body]));
+    }
+    Queue::assertPushed(NotifyWaitingComments::class, 2);
+    Queue::assertPushed(NotifyWaitingComments::class, fn (NotifyWaitingComments $job) => $job->delay->getTimestamp() === now()->addMinutes(28)->getTimestamp());
+    $this->travel(28)->minutes();
+    expect($send())->toBe(1)->and($notices()->last()->title)->toBe('2 comentarios esperan a tu equipo');
+
+    // El menú cuenta los pendientes, también para un agente; atendidos u ocultos no avisan ni cuentan.
+    expect($this->actingAs($agent)->getJson("{$this->api}/inbox/badge")->assertOk()->json('comments'))->toBe(3);
+    ($this->in)(fn () => SocialComment::query()->update(['status' => SocialComment::DONE]));
+    $this->travel(1)->minutes();
+    expect($send())->toBe(0)->and($notices())->toHaveCount(2)
+        ->and($this->actingAs($agent)->getJson("{$this->api}/inbox/badge")->json())->not->toHaveKey('comments');
 });

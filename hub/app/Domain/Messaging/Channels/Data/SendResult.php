@@ -13,6 +13,8 @@ use Carbon\CarbonImmutable;
  * mensaje queda aplazado hasta esa hora, sin gastar intentos. Si no, falla.
  * `fault` (0.77.0) = la falla es de la cuenta y no de la persona (`ChannelFault`),
  * cuando el código solo no alcanza para saberlo.
+ * `unconfirmed` (0.78.0) = se envió y no hubo respuesta (`LostAnswer`): el job no lo repite si es de marketing y lo
+ * repite una sola vez si es de servicio.
  */
 final class SendResult
 {
@@ -24,6 +26,7 @@ final class SendResult
         public readonly bool $retryable = false,
         public readonly ?CarbonImmutable $retryAt = null,
         public readonly ?string $fault = null,
+        public readonly bool $unconfirmed = false,
     ) {}
 
     public static function sent(?string $providerMessageId): self
@@ -34,6 +37,12 @@ final class SendResult
     public static function failed(string $error, ?string $code = null, bool $retryable = false, ?string $fault = null): self
     {
         return new self(false, null, mb_substr($error, 0, 500), $code, $retryable, fault: $fault);
+    }
+
+    /** La petición salió y la respuesta no llegó: no se sabe si el proveedor lo recibió. */
+    public static function unconfirmed(string $error): self
+    {
+        return new self(false, null, mb_substr($error, 0, 500), 'no_response', unconfirmed: true);
     }
 
     /** El proveedor no acepta envíos hasta `$until`: el mensaje se aplaza, no falla. */

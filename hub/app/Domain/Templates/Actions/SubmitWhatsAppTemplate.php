@@ -31,6 +31,8 @@ use RuntimeException;
  * - Sin plantilla de Meta enlazada: se crea en el número oficial (el elegido o el principal) con el nombre `igr_…`
  *   (libre en ese número) y queda enlazada con su mapeo de variables.
  * - Enlazada y con el texto cambiado: se edita en Meta y vuelve a revisión (Meta no deja editar mientras revisa).
+ * - Aprobada y con el texto cambiado (0.78.0): editarla la sacaría de servicio mientras Meta revisa, y las automatizaciones
+ *   que la usan dejarían de escribir. El cambio va como otra plantilla y la reemplaza al aprobarse (`SwitchWaTemplate`).
  * - Aprobada en un número y pedida para otro de otra cuenta de Meta (0.77.0): se manda la misma allá, sin tocar la primera.
  * - Sin número oficial: si el negocio solo tiene WhatsApp no oficial (Imagina Whats, Zender) no hay nada que enviar:
  *   el texto queda listo para usar (`WhatsAppApproval::textOnly`). Si no hay ningún WhatsApp, se pide conectarlo.
@@ -74,7 +76,9 @@ final class SubmitWhatsAppTemplate
             throw ValidationException::withMessages(['category' => __('Esta plantilla parece de marketing (:words). Disfrazar marketing de utilidad está prohibido por Meta y puede bloquear el número. Confirma que es una plantilla de utilidad o cámbiala a marketing.', ['words' => implode(', ', $words)])]);
         }
 
-        $account = $this->account($accountId);
+        // El mensaje propio de una campaña no: su campaña espera la aprobación del texto nuevo (0.28.0).
+        $home = $linked !== null && ! $template->isCampaignMessage() && ($linked->isApproved() || $template->wa_next_template_id !== null) ? $this->home($linked) : null;
+        $account = $accountId === null && $home !== null ? $home : $this->account($accountId);
         if ($account === null) {
             if (! WhatsAppApproval::textOnly($workspace->id)) {
                 return ['status' => 'not_connected', 'message' => __('Conecta un número de WhatsApp oficial para enviarla a revisión de Meta.')];
@@ -90,6 +94,13 @@ final class SubmitWhatsAppTemplate
         }
         CallingAccount::guardTemplate($account, $components, 'wa_compose');
 
+        if ($home !== null) {
+            // Desde el número de otra cuenta de Meta se pide la que sale hoy; el cambio va primero por donde ya se usa.
+            return $home->id === $account->id || $home->credential('waba_id') === $account->credential('waba_id')
+                ? $this->change($workspace, $template, $home, $linked, $compiled, $components)
+                : $this->copyTo($workspace, $template, $linked, $account);
+        }
+
         // Una aprobada que también usa otra plantilla (la copia de una campaña, 0.62.0) no se edita: con otro texto se
         // crea una nueva para esta, y la otra sigue con la suya.
         $shared = $linked !== null && $linked->components !== $components
@@ -101,20 +112,87 @@ final class SubmitWhatsAppTemplate
             return $this->copyTo($workspace, $template, $linked, $account);
         }
 
-        $wa = new WaTemplate([
-            'workspace_id' => $workspace->id, 'channel_account_id' => $account->id, 'name' => $this->freeName($account, $compiled['name'], WhatsAppLibrary::language($workspace->country)),
-            'language' => WhatsAppLibrary::language($workspace->country), 'category' => $compiled['category'], 'status' => 'PENDING', 'components' => $components,
-        ]);
-        try {
-            [$metaId, $status] = $this->meta->submitTemplate($account, $wa);
-        } catch (HeaderSampleFailed|RuntimeException $e) {
-            return ['status' => 'failed', 'message' => __('Meta no aceptó la plantilla: :msg', ['msg' => mb_substr($e->getMessage(), 0, 300)])];
+        $wa = $this->submitNew($workspace, $account, $compiled, $components);
+        if (is_string($wa)) {
+            return ['status' => 'failed', 'message' => $wa];
         }
-        $wa->fill(['meta_template_id' => $metaId, 'status' => $status, 'synced_at' => now()])->save();
         $template->forceFill(['wa_template_id' => $wa->id, 'variables' => $compiled['variables']])->save();
         $this->audit->handle('wa_template.submitted', $wa, ['name' => $wa->name, 'category' => $wa->category, 'source' => 'editor'], $workspace->id);
 
         return ['status' => 'submitted', 'message' => __('Enviada a Meta. Suele revisarla en minutos; te avisamos aquí cuando la apruebe.'), 'wa_template_id' => $wa->publicId(), 'wa_status' => $wa->status];
+    }
+
+    /**
+     * El cambio de una aprobada (0.78.0): la enlazada sigue saliendo y el texto nuevo espera la aprobación aparte. Si Meta
+     * rechazó el cambio anterior, se corrige ese mismo; si el texto volvió a ser el de la aprobada, el cambio se descarta.
+     *
+     * @param  array{name: string, category: string, body: string, examples: list<string>, footer: string|null, buttons: list<array<string, mixed>>, variables: array{body: array<int, string>, buttons: array<int, string>}, ...}  $compiled
+     * @param  list<array<string, mixed>>  $components
+     * @return array{status: string, message: string, wa_template_id?: string, wa_status?: string}
+     */
+    private function change(Workspace $workspace, Template $template, ChannelAccount $account, WaTemplate $linked, array $compiled, array $components): array
+    {
+        $same = fn (WaTemplate $wa): bool => WhatsAppSender::content($wa->components) === WhatsAppSender::content($components);
+        if ($same($linked)) {
+            $template->forceFill(['variables' => $compiled['variables'], 'wa_next_template_id' => null, 'wa_next_variables' => null])->save();
+
+            return ['status' => 'unchanged', 'message' => __('Meta ya tiene este mismo texto.'), 'wa_template_id' => $linked->publicId(), 'wa_status' => $linked->status];
+        }
+        $next = $template->wa_next_template_id !== null ? WaTemplate::query()->find($template->wa_next_template_id) : null;
+        $status = strtoupper((string) $next?->status);
+        if ($next !== null && in_array($status, ['PENDING', 'IN_APPEAL'], true)) {
+            if (! $same($next)) {
+                throw ValidationException::withMessages(['body_text' => __('Meta todavía está revisando la versión anterior: espera su respuesta para cambiarla.')]);
+            }
+            $template->forceFill(['wa_next_variables' => $compiled['variables']])->save();
+
+            return ['status' => 'unchanged', 'message' => __('Meta ya está revisando este texto.'), 'wa_template_id' => $next->publicId(), 'wa_status' => $next->status];
+        }
+        if ($next !== null && $status === 'REJECTED' && $next->channel_account_id === $account->id) {
+            $result = $this->resubmit($workspace, $template, $account, $next, $components, $compiled['variables'], 'wa_next_variables');
+
+            return $result['status'] === 'resubmitted' ? ['status' => 'change_submitted', 'message' => self::changeSent()] + $result : $result;
+        }
+
+        $wa = $this->submitNew($workspace, $account, $compiled, $components);
+        if (is_string($wa)) {
+            return ['status' => 'failed', 'message' => $wa];
+        }
+        // A veces Meta la aprueba en la misma respuesta: no hay nada que esperar.
+        $template->forceFill($wa->isApproved()
+            ? ['wa_template_id' => $wa->id, 'variables' => $compiled['variables']]
+            : ['wa_next_template_id' => $wa->id, 'wa_next_variables' => $compiled['variables']])->save();
+        $this->audit->handle('wa_template.submitted', $wa, ['name' => $wa->name, 'category' => $wa->category, 'source' => 'change'], $workspace->id);
+
+        return ['status' => 'change_submitted', 'message' => self::changeSent(), 'wa_template_id' => $wa->publicId(), 'wa_status' => $wa->status];
+    }
+
+    private static function changeSent(): string
+    {
+        return __('Enviamos el cambio a Meta. Mientras lo revisa sigue saliendo el mensaje de antes; cuando lo apruebe, se cambia solo.');
+    }
+
+    /**
+     * La crea en Meta y aquí, o el motivo en palabras si Meta no la aceptó.
+     *
+     * @param  array{name: string, category: string, ...}  $compiled
+     * @param  list<array<string, mixed>>  $components
+     */
+    private function submitNew(Workspace $workspace, ChannelAccount $account, array $compiled, array $components): WaTemplate|string
+    {
+        $language = WhatsAppLibrary::language($workspace->country);
+        $wa = new WaTemplate([
+            'workspace_id' => $workspace->id, 'channel_account_id' => $account->id, 'name' => $this->freeName($account, $compiled['name'], $language),
+            'language' => $language, 'category' => $compiled['category'], 'status' => 'PENDING', 'components' => $components,
+        ]);
+        try {
+            [$metaId, $status] = $this->meta->submitTemplate($account, $wa);
+        } catch (HeaderSampleFailed|RuntimeException $e) {
+            return __('Meta no aceptó la plantilla: :msg', ['msg' => mb_substr($e->getMessage(), 0, 300)]);
+        }
+        $wa->fill(['meta_template_id' => $metaId, 'status' => $status, 'synced_at' => now()])->save();
+
+        return $wa;
     }
 
     /**
@@ -146,12 +224,13 @@ final class SubmitWhatsAppTemplate
     /**
      * @param  list<array<string, mixed>>  $components
      * @param  array{body: array<int, string>, buttons: array<int, string>}  $variables
+     * @param  string  $column  `wa_next_variables` si es el cambio de una aprobada (0.78.0)
      * @return array{status: string, message: string, wa_template_id: string, wa_status: string}
      */
-    private function resubmit(Workspace $workspace, Template $template, ChannelAccount $account, WaTemplate $linked, array $components, array $variables): array
+    private function resubmit(Workspace $workspace, Template $template, ChannelAccount $account, WaTemplate $linked, array $components, array $variables, string $column = 'variables'): array
     {
         if ($linked->components === $components) {
-            $template->forceFill(['variables' => $variables])->save();
+            $template->forceFill([$column => $variables])->save();
 
             return ['status' => 'unchanged', 'message' => __('Meta ya tiene este mismo texto.'), 'wa_template_id' => $linked->publicId(), 'wa_status' => $linked->status];
         }
@@ -164,7 +243,7 @@ final class SubmitWhatsAppTemplate
             return ['status' => 'failed', 'message' => __('Meta no aceptó el cambio: :msg', ['msg' => mb_substr($e->getMessage(), 0, 300)]), 'wa_template_id' => $linked->publicId(), 'wa_status' => $linked->status];
         }
         $linked->forceFill(['components' => $components, 'status' => 'PENDING', 'rejected_reason' => null, 'synced_at' => now()])->save();
-        $template->forceFill(['variables' => $variables])->save();
+        $template->forceFill([$column => $variables])->save();
         $this->audit->handle('wa_template.edited', $linked, ['name' => $linked->name, 'source' => 'editor'], $workspace->id);
 
         return ['status' => 'resubmitted', 'message' => __('Enviamos el cambio a Meta: la revisa de nuevo y te avisamos aquí cuando la apruebe.'), 'wa_template_id' => $linked->publicId(), 'wa_status' => 'PENDING'];
@@ -254,6 +333,12 @@ final class SubmitWhatsAppTemplate
 
         return ChannelAccount::query()->where('channel', 'whatsapp')->where('provider', 'meta_cloud')->whereIn('status', ChannelAccount::CONNECTED)
             ->orderByDesc('is_default')->orderBy('created_at')->first();
+    }
+
+    /** El número oficial de la cuenta donde está la enlazada, si sigue conectado. */
+    private function home(WaTemplate $linked): ?ChannelAccount
+    {
+        return ChannelAccount::query()->where('provider', 'meta_cloud')->whereIn('status', ChannelAccount::CONNECTED)->find($linked->channel_account_id);
     }
 
     /** Un nombre libre en ese número (Meta no deja dos con el mismo nombre e idioma). */

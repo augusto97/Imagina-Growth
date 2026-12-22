@@ -100,7 +100,7 @@ export function useCreateCampaign(ws: string) {
     });
 }
 
-export type CampaignPatch = Partial<Pick<CampaignDetail, 'name' | 'channel' | 'channel_account_id' | 'audience' | 'template_id' | 'variants' | 'ab_config' | 'holdout_pct' | 'send_mode' | 'send_at'>> & {
+export type CampaignPatch = Partial<Pick<CampaignDetail, 'name' | 'channel' | 'channel_account_id' | 'audience' | 'template_id' | 'variants' | 'ab_config' | 'holdout_pct' | 'send_mode' | 'send_at' | 'send_until' | 'daily_cap'>> & {
     /** Cupón único por persona (0.34.0); null lo quita. */
     coupon?: CouponBody | null;
 };

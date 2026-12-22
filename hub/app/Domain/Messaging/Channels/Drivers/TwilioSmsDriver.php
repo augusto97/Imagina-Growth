@@ -11,6 +11,7 @@ use App\Domain\Messaging\Channels\Data\OutgoingMessage;
 use App\Domain\Messaging\Channels\Data\SendResult;
 use App\Domain\Messaging\Channels\Data\StatusUpdate;
 use App\Domain\Messaging\Channels\Data\WebhookBatch;
+use App\Domain\Messaging\Channels\LostAnswer;
 use App\Domain\Messaging\Enums\MessageKind;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Support\ContactLinkToken;
@@ -55,7 +56,7 @@ final class TwilioSmsDriver implements ChannelDriver
             $response = Http::asForm()->withBasicAuth($sid, $token)->timeout(15)->acceptJson()
                 ->post(rtrim((string) config('igr-messaging.twilio.api_url'), '/').'/2010-04-01/Accounts/'.rawurlencode($sid).'/Messages.json', $form);
         } catch (ConnectionException $e) {
-            return SendResult::failed(__('Sin conexión con Twilio: :msg', ['msg' => $e->getMessage()]), 'connection', true);
+            return LostAnswer::http('Twilio', $e, __('Sin conexión con Twilio: :msg', ['msg' => $e->getMessage()]));
         }
         if ($response->successful() && is_string($response->json('sid'))) {
             return SendResult::sent((string) $response->json('sid'));

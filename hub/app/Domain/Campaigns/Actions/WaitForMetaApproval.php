@@ -37,6 +37,8 @@ final class WaitForMetaApproval
         if ($model->send_mode === 'scheduled' && $model->send_at !== null && $model->send_at->isPast()) {
             throw ValidationException::withMessages(['send_at' => __('Elige una fecha de envío en el futuro.')]);
         }
+        ApproveCampaign::assertDeadline($model);
+        ApproveCampaign::assertMessage($workspace, $model);
         $issues = ReviewCampaign::templateIssues($model);
         if ($issues === []) {
             return $this->approve->handle($workspace, $model, $userId);

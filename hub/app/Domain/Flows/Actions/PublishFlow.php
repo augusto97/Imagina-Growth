@@ -10,21 +10,27 @@ use App\Domain\Flows\Graph\NodeTypes;
 use App\Domain\Flows\Models\Flow;
 use App\Domain\Flows\Models\FlowRun;
 use App\Domain\Flows\Models\FlowVersion;
+use App\Domain\Flows\Support\FlowRules;
 use App\Domain\Flows\Support\InvalidFlow;
 use App\Domain\Flows\Support\TemplateRef;
+use App\Domain\Flows\Support\ThresholdEntry;
 use App\Domain\Flows\Triggers\TriggerIndex;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Publica el borrador como versión nueva (hub/CLAUDE.md §7, «Versionado»): se
- * valida, se fijan las plantillas resueltas y los runs nuevos entran con ella.
+ * valida, se fijan las plantillas resueltas y los runs nuevos entran con ella. Los ajustes que esperaban en el borrador
+ * (`Flow::DRAFTED`, 0.78.0) pasan al flujo en el mismo momento.
  * Los runs en curso siguen en su versión; con `migrate` se mueven a la nueva si
- * los nodos donde están existen con el mismo tipo.
+ * los nodos donde están existen con el mismo tipo. `$onlyNew`: con un umbral nuevo en una activa, no entran quienes ya lo
+ * cumplen (0.78.0).
  */
 final class PublishFlow
 {
     public function __construct(
         private readonly GraphValidator $validator,
+        private readonly FlowRules $rules,
         private readonly TriggerIndex $index,
         private readonly RecordAuditLog $audit,
     ) {}
@@ -34,7 +40,7 @@ final class PublishFlow
      *
      * @throws InvalidFlow
      */
-    public function handle(Flow $flow, ?string $userId = null, bool $migrate = false): array
+    public function handle(Flow $flow, ?string $userId = null, bool $migrate = false, ?bool $onlyNew = null): array
     {
         $draft = $flow->draftVersion() ?? throw new InvalidFlow(['graph' => [__('No hay cambios para publicar.')]]);
         $graph = $draft->parsed();
@@ -46,14 +52,37 @@ final class PublishFlow
             }
             throw new InvalidFlow($out);
         }
-        $draft->forceFill(['graph' => $this->pinTemplates($graph, $flow->workspace_id), 'published_at' => now(), 'published_by' => $userId])->save();
-        $flow->forceFill(['current_version_id' => $draft->id])->save();
+        $settings = $this->settings($flow);
+        DB::transaction(function () use ($draft, $flow, $graph, $settings, $userId, $onlyNew): void {
+            $draft->forceFill(['graph' => $this->pinTemplates($graph, $flow->workspace_id), 'settings' => $settings, 'published_at' => now(), 'published_by' => $userId])->save();
+            $flow->forceFill(['current_version_id' => $draft->id] + $settings)->save();
+            if ($onlyNew !== null) {
+                $onlyNew ? ThresholdEntry::skipCurrent($flow) : ThresholdEntry::clear($flow);
+            }
+        });
 
         $migrated = $migrate ? $this->migrate($flow, $draft) : 0;
         $this->index->forget($flow->workspace_id);
         $this->audit->handle('flow.published', $flow, ['version' => $draft->version, 'migrated' => $migrated], $flow->workspace_id);
 
         return ['version' => $draft, 'migrated' => $migrated];
+    }
+
+    /**
+     * Los ajustes con los que queda, revisados otra vez: el grupo o el evento que esperaba en el borrador pudo borrarse.
+     *
+     * @return array<string, mixed>
+     *
+     * @throws InvalidFlow
+     */
+    private function settings(Flow $flow): array
+    {
+        $settings = $flow->editing();
+        $changed = array_intersect_key((array) ($flow->draftVersion()->settings ?? []), array_flip(['trigger', 'goal', 'reentry_policy']));
+        $settings = $this->rules->normalize($changed, $flow) + $settings;
+        $settings['exclusions'] = Flow::query()->whereKey((array) ($settings['exclusions'] ?? []))->orderBy('id')->pluck('id')->all();
+
+        return $settings;
     }
 
     /**

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Flows\Http;
 
+use App\Domain\Flows\Actions\SaveFlow;
 use App\Domain\Flows\Models\Flow;
 use App\Domain\Flows\Models\FlowVersion;
 use App\Domain\Flows\Support\FlowSecrets;
@@ -44,10 +45,14 @@ final class FlowPresenter
         $draft = $flow->draftVersion();
         $current = $flow->currentVersion();
         $versions = FlowVersion::query()->where('flow_id', $flow->id)->whereNotNull('published_at')->orderByDesc('version')->limit(50)->get();
-        $exclusions = Flow::query()->whereKey((array) ($flow->exclusions ?? []))->get()->map(fn (Flow $f) => $f->publicId())->values()->all();
+        $editing = $flow->editing();
+        $exclusions = Flow::query()->whereKey((array) ($editing['exclusions'] ?? []))->get()->map(fn (Flow $f) => $f->publicId())->values()->all();
 
-        return self::summary($flow) + [
-            'reentry_policy' => $flow->reentry_policy ?? ['mode' => 'once'],
+        // El constructor edita los ajustes del borrador; en `pending`, los que aún no valen porque falta publicar (0.78.0).
+        return array_merge(self::summary($flow), ['trigger' => $editing['trigger'], 'goal' => $editing['goal']]) + [
+            'pending' => $flow->current_version_id === null ? [] : array_keys((array) ($draft->settings ?? [])),
+            'revision' => SaveFlow::revision($flow),
+            'reentry_policy' => $editing['reentry_policy'] ?? ['mode' => 'once'],
             'exclusions' => $exclusions,
             'graph' => ($draft ?? $current) === null ? ['nodes' => [], 'edges' => []] : ($draft ?? $current)->graph,
             'has_draft' => $draft !== null,
@@ -55,7 +60,7 @@ final class FlowPresenter
             'current_version' => $current === null ? null : ['id' => $current->publicId(), 'version' => $current->version, 'published_at' => $current->published_at?->toIso8601String()],
             'versions' => $versions->map(fn (FlowVersion $v) => ['id' => $v->publicId(), 'version' => $v->version, 'published_at' => $v->published_at?->toIso8601String()])->values()->all(),
             'issues' => (object) $issues,
-            'webhook' => $canManage && ($flow->trigger['type'] ?? null) === 'webhook'
+            'webhook' => $canManage && in_array('webhook', [$flow->trigger['type'] ?? null, $editing['trigger']['type'] ?? null], true)
                 ? ['url' => rtrim((string) config('app.url'), '/').'/webhooks/flows/'.FlowSecrets::inboundToken($flow)]
                 : null,
             'webhook_secret' => $canManage ? FlowSecrets::webhookSecret($flow) : null,

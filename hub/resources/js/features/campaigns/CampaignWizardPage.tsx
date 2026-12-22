@@ -30,8 +30,9 @@ import { messageSummaryName, variantFromParam, variantsOf, wizardParams } from '
 import { MessageStep } from './MessageStep';
 import { MissingState } from './MissingState';
 import { waitsOnlyForMeta } from './waContent';
+import { DeadlineField, deadlineProblem, MetaLimitNotice } from './SendLimits';
 import { describeWindow, type WindowSentence } from './sendWindow';
-import { TemplateIssues } from './TemplateIssues';
+import { MessageIssues, TemplateIssues } from './TemplateIssues';
 import { isoToWall, wallToIso } from './time';
 import { messageTemplateId, missingForReview, STEPS, stepDone, stepFromParam, type WizardStep } from './wizard';
 import { StepCard, StepFooter, type StepProps } from './WizardParts';
@@ -474,20 +475,25 @@ function ScheduleStep({ campaign, options, saving, canManage, onSave, onBack, on
     const [mode, setMode] = useState<SendMode>(campaign.send_mode);
     const [wall, setWall] = useState(isoToWall(campaign.send_at, workspace.timezone));
     const sendAt = mode === 'now' ? null : wallToIso(wall, workspace.timezone);
-    const invalid = mode !== 'now' && sendAt === null;
+    const [limited, setLimited] = useState(Boolean(campaign.send_until));
+    const [untilWall, setUntilWall] = useState(isoToWall(campaign.send_until, workspace.timezone));
+    const sendUntil = limited ? wallToIso(untilWall, workspace.timezone) : null;
+    const badUntil = limited && deadlineProblem(sendUntil, sendAt, untilWall !== '') !== null;
+    const invalidAt = mode !== 'now' && sendAt === null;
+    const invalid = invalidAt || badUntil;
     const [debounced, setDebounced] = useState<string | null>(sendAt);
     useEffect(() => {
         const id = window.setTimeout(() => setDebounced(sendAt), 300);
         return () => window.clearTimeout(id);
     }, [sendAt]);
-    const window_ = useSendWindow(workspace.id, mode, mode === 'now' ? null : debounced, !invalid);
+    const window_ = useSendWindow(workspace.id, mode, mode === 'now' ? null : debounced, !invalidAt);
     const sentence = window_.data ? describeWindow(t, window_.data, workspace.locale, mode) : null;
 
     return (
         <form
             onSubmit={(e) => {
                 e.preventDefault();
-                onSave({ send_mode: mode, send_at: sendAt });
+                onSave({ send_mode: mode, send_at: sendAt, send_until: sendUntil });
             }}
         >
             <div className="igr:grid igr:gap-4 igr:lg:grid-cols-[minmax(0,1fr)_340px] igr:lg:items-start">
@@ -506,11 +512,19 @@ function ScheduleStep({ campaign, options, saving, canManage, onSave, onBack, on
                     {mode !== 'now' ? (
                         <div className="igr:max-w-xs">
                             <Label htmlFor="send-at">{mode === 'best_time' ? t('campaigns.schedule.day') : t('campaigns.schedule.at')}</Label>
-                            <Input id="send-at" type="datetime-local" className="igr:mt-1" value={wall} onChange={(e) => setWall(e.target.value)} disabled={!canManage} aria-invalid={invalid} />
+                            <Input id="send-at" type="datetime-local" className="igr:mt-1" value={wall} onChange={(e) => setWall(e.target.value)} disabled={!canManage} aria-invalid={invalidAt} />
                             <p className="igr:mt-1 igr:text-caption igr:text-muted-foreground">{t('campaigns.schedule.timezone', { tz: workspace.timezone })}</p>
                         </div>
                     ) : null}
-                    <div className="igr:min-h-16">{sentence ? <WindowExplanation sentence={sentence} /> : !invalid ? <Skeleton className="igr:h-16 igr:rounded-xl" /> : null}</div>
+                    <div className="igr:min-h-16">{sentence ? <WindowExplanation sentence={sentence} /> : !invalidAt ? <Skeleton className="igr:h-16 igr:rounded-xl" /> : null}</div>
+                    <DeadlineField
+                        enabled={limited}
+                        onToggle={setLimited}
+                        wall={untilWall}
+                        onChange={setUntilWall}
+                        problem={limited ? deadlineProblem(sendUntil, sendAt, untilWall !== '') : null}
+                        disabled={!canManage}
+                    />
                     <p className="igr:flex igr:items-start igr:gap-1.5 igr:text-caption igr:text-muted-foreground">
                         <Info className="igr:mt-0.5 igr:size-3.5 igr:shrink-0" aria-hidden />
                         {t('campaigns.schedule.legal')}
@@ -599,7 +613,8 @@ function ReviewStep({ campaign, options, canManage, onEdit }: { campaign: Campai
     const ran = compliance !== null && cost !== null;
     /** M5: lo único que falta es la aprobación de Meta: la campaña puede quedar esperando. */
     const couponIssues = compliance?.coupon_issues ?? [];
-    const onlyMeta = compliance !== null && couponIssues.length === 0 && waitsOnlyForMeta(campaign.channel, compliance.template_issues ?? []);
+    const messageIssues = compliance?.message_issues ?? [];
+    const onlyMeta = compliance !== null && couponIssues.length === 0 && messageIssues.length === 0 && waitsOnlyForMeta(campaign.channel, compliance.template_issues ?? []);
     const window_ = useSendWindow(workspace.id, campaign.send_mode, campaign.send_mode === 'now' ? null : campaign.send_at);
     const sentence = window_.data ? describeWindow(t, window_.data, workspace.locale, campaign.send_mode) : null;
     const segmentNames = campaign.audience.all_contacts ? [t('campaigns.audience.all')] : campaign.audience.segments_include.map((id) => options.segments.find((s) => s.id === id)?.name ?? id);
@@ -650,6 +665,9 @@ function ReviewStep({ campaign, options, canManage, onEdit }: { campaign: Campai
                                 ) : null}
                                 <SummaryRow label={t('campaigns.wizard.step.schedule')} onEdit={() => onEdit('schedule')}>
                                     {sentence ? t(sentence.titleKey, sentence.titleVars) : t(`campaigns.schedule.mode.${campaign.send_mode}`)}
+                                    {campaign.send_until ? (
+                                        <span className="igr:block igr:text-caption igr:text-muted-foreground">{t('campaigns.limits.untilSummary', { at: formatDateTime(campaign.send_until, workspace.locale, workspace.timezone) })}</span>
+                                    ) : null}
                                 </SummaryRow>
                             </dl>
                         </CardContent>
@@ -682,6 +700,7 @@ function ReviewStep({ campaign, options, canManage, onEdit }: { campaign: Campai
                                 onFix={canManage ? (v) => onEdit('message', variantFromParam(v, variantsOf(campaign))) : undefined}
                                 onChangeNumber={canManage ? () => onEdit('content') : undefined}
                             />
+                            <MessageIssues issues={messageIssues} onFix={canManage ? (v) => onEdit('message', variantFromParam(v, variantsOf(campaign))) : undefined} />
                             <CouponIssues issues={couponIssues} workspaceId={workspace.id} onFix={canManage ? (v) => onEdit('message', variantFromParam(v, variantsOf(campaign))) : undefined} />
                             {onlyMeta ? (
                                 <Callout tone="info" title={t('campaigns.waCompose.waitTitle')}>
@@ -695,6 +714,14 @@ function ReviewStep({ campaign, options, canManage, onEdit }: { campaign: Campai
                                 <Tile label={t('campaigns.review.holdout')} value={formatNumber(compliance.holdout, workspace.locale)} />
                             </div>
                             {compliance.estimated ? <p className="igr:text-caption igr:text-muted-foreground">{t('campaigns.review.estimated', { n: formatNumber(compliance.checked, workspace.locale) })}</p> : null}
+                            {compliance.meta_limit ? (
+                                <MetaLimitNotice
+                                    limit={compliance.meta_limit}
+                                    locale={workspace.locale}
+                                    saving={actions.update.isPending}
+                                    onChange={canManage ? (cap) => actions.update.mutate({ daily_cap: cap }) : undefined}
+                                />
+                            ) : null}
                             {compliance.warmup ? (
                                 <Callout tone="info" title={t('campaigns.review.warmupTitle', { count: compliance.warmup.days })}>
                                     {t('campaigns.review.warmupHelp', {
@@ -810,7 +837,7 @@ function ReviewStep({ campaign, options, canManage, onEdit }: { campaign: Campai
                             ) : (
                                 <Button
                                     loading={actions.schedule.isPending}
-                                    disabled={!compliance.channel_available || (compliance.template_issues ?? []).length > 0 || couponIssues.length > 0 || compliance.will_send + compliance.deferred.reduce((s, d) => s + d.count, 0) === 0}
+                                    disabled={!compliance.channel_available || (compliance.template_issues ?? []).length > 0 || couponIssues.length > 0 || messageIssues.length > 0 || compliance.will_send + compliance.deferred.reduce((s, d) => s + d.count, 0) === 0}
                                     onClick={() =>
                                         actions.schedule.mutate(undefined, {
                                             onSuccess: () => {

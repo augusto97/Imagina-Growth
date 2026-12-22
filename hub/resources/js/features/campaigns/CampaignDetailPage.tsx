@@ -284,6 +284,8 @@ function SideRail({ campaign }: { campaign: CampaignDetail }) {
                   ? formatDateTime(campaign.send_at, workspace.locale, workspace.timezone)
                   : t('campaigns.list.whenNow'),
         },
+        ...(campaign.send_until ? [{ label: t('campaigns.limits.untilShort'), value: formatDateTime(campaign.send_until, workspace.locale, workspace.timezone) }] : []),
+        ...(campaign.daily_cap ? [{ label: t('campaigns.limits.perDay'), value: t('campaigns.limits.perDayValue', { n: formatNumber(campaign.daily_cap, workspace.locale) }) }] : []),
         { label: t('campaigns.report.side.holdout'), value: campaign.holdout_pct > 0 ? formatPercent(campaign.holdout_pct / 100, workspace.locale) : t('campaigns.report.side.none') },
         ...(campaign.is_ab ? [{ label: t('campaigns.report.side.ab'), value: t('campaigns.report.side.abValue', { count: campaign.variants.length }) }] : []),
     ];
@@ -585,7 +587,13 @@ function Variants({ report }: { report: CampaignReport }) {
             <CardHeader>
                 <CardTitle>{t('campaigns.report.variants')}</CardTitle>
                 <CardDescription>
-                    {report.winner_variant ? t('campaigns.report.winnerChosen', { variant: report.winner_variant }) : t('campaigns.report.winnerPending')}
+                    {!report.winner_variant
+                        ? t('campaigns.report.winnerPending')
+                        : report.ab_outcome === 'tie'
+                          ? t('campaigns.report.winnerTie', { variants: (report.ab_tied ?? []).join(' y '), variant: report.winner_variant })
+                          : report.ab_outcome === 'no_data'
+                            ? t('campaigns.report.winnerNoData', { variant: report.winner_variant })
+                            : t('campaigns.report.winnerChosen', { variant: report.winner_variant })}
                 </CardDescription>
             </CardHeader>
             <Table>
@@ -604,7 +612,7 @@ function Variants({ report }: { report: CampaignReport }) {
                         <TR key={key}>
                             <TD className="igr:font-medium">
                                 {key}
-                                {report.winner_variant === key ? (
+                                {report.winner_variant === key && (report.ab_outcome ?? 'winner') === 'winner' ? (
                                     <Badge variant="success" className="igr:ml-2">
                                         <Trophy className="igr:size-3" aria-hidden="true" />
                                         {t('campaigns.report.winner')}

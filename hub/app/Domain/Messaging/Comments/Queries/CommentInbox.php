@@ -15,6 +15,7 @@ use App\Support\Ids\PrefixedId;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 /**
  * La lista de «Comentarios» (0.53.0): los comentarios de Instagram, Facebook y la página de LinkedIn (0.66.0) de las
@@ -36,6 +37,20 @@ final class CommentInbox
 
     /** Lo que la IA deja a una persona: propuestas para aprobar o un comentario que no quiso contestar. */
     public const REVIEW = ['review', 'team'];
+
+    /** Tope del número del menú: el panel muestra «99+». */
+    private const COUNT_CAP = 100;
+
+    /**
+     * Los «Pendientes» para el número del menú (0.78.0): los mismos de la página, contados hasta `COUNT_CAP` porque
+     * `GET inbox/badge` se pide todo el tiempo.
+     */
+    public static function waiting(string $workspaceId): int
+    {
+        return DB::query()->fromSub(
+            SocialComment::query()->where('workspace_id', $workspaceId)->where('status', SocialComment::OPEN)->where('hidden', false)->selectRaw('1 as n')->limit(self::COUNT_CAP)->toBase(), 'c',
+        )->count();
+    }
 
     /**
      * @param  array{status?: string|null, network?: string|null, account?: string|null, before?: string|null}  $filters

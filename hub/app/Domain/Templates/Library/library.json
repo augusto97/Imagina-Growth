@@ -549,7 +549,7 @@
           "subject": "{{ contacto.nombre | default: 'Hola' }}, ¡subiste de nivel!",
           "preheader": "Ahora tienes beneficios exclusivos.",
           "headline": "¡Subiste de nivel!",
-          "intro": "Gracias por tu fidelidad. Desde hoy tienes beneficios exclusivos y acceso anticipado a nuestras novedades.",
+          "intro": "Gracias por tu fidelidad. Desde hoy tienes beneficios exclusivos por ser de nuestros mejores clientes.",
           "cta": "Ver mis beneficios",
           "cta_url": "{{ tienda.url }}"
         }

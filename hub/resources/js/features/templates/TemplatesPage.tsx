@@ -218,8 +218,8 @@ function MyTemplates({ onGoGallery }: { onGoGallery: () => void }) {
     });
 
     return (
-        <div className="igr:space-y-4">
-            <div className="igr:flex igr:flex-col igr:gap-2 igr:lg:flex-row igr:lg:items-center igr:lg:justify-between">
+        <div className="igr:@container igr:space-y-4">
+            <div className="igr:flex igr:flex-col igr:gap-2 igr:@5xl:flex-row igr:@5xl:items-center igr:@5xl:justify-between">
                 <ChannelChips value={channel} onChange={setChannel} counts={list.data ? counts : undefined} />
                 <div className="igr:flex igr:flex-wrap igr:gap-2">
                     <div className="igr:relative igr:min-w-0 igr:flex-1 igr:sm:w-64 igr:sm:flex-none">

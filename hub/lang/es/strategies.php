@@ -658,7 +658,7 @@ return [
         'popup_services_body' => 'Déjanos tu WhatsApp y te contamos cómo podemos ayudarte.',
         'popup_services_cta' => 'Quiero información',
         'popup_services_success' => '¡Gracias! Te escribimos muy pronto.',
-        'popup_email_body' => 'Déjanos tu correo y te enviamos el cupón al instante.',
+        'popup_email_body' => 'Déjanos tu correo y recibe tu cupón al instante.',
     ],
 
     'loyalty' => [

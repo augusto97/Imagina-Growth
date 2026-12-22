@@ -17,6 +17,7 @@ import {
     SearchX,
     Sparkles,
     SquarePen,
+    TriangleAlert,
     Workflow,
 } from 'lucide-react';
 import { useState } from 'react';
@@ -45,6 +46,7 @@ import { formatMoney, formatNumber, formatPercent } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { CreateWithAiButton } from '@/features/copilot/CopilotDialog';
 import { useCreateFlow, useFlowLibrary, useFlowOptions, useFlows, useFlowStatus, useUpdateFlow } from './api';
+import { useActivateFlow } from './EntryDialog';
 import { businessKind, servesAudience } from './business';
 import { triggerText } from './catalog';
 import { LibraryCard, LibraryGallery, sortLibrary } from './LibraryGallery';
@@ -390,6 +392,13 @@ function FlowRow({ flow: f, meta, store }: { flow: FlowSummary; meta: FlowListMe
                         </Link>
                         <StatusBadge status={f.status} />
                         <WaitingForMetaBadge waiting={f.waiting} />
+                        {(f.missing_channels ?? []).map((c) => (
+                            <Badge key={c} variant="warning" title={t('flows.list.missing.help')}>
+                                <TriangleAlert className="igr:size-3" aria-hidden />
+                                {t(`flows.list.missing.${c}`)}
+                                <span className="igr:sr-only">{`: ${t('flows.list.missing.help')}`}</span>
+                            </Badge>
+                        ))}
                     </div>
                     <p className="igr:mt-0.5 igr:line-clamp-2 igr:text-support igr:text-muted-foreground">{sentence}</p>
                     <div className="igr:mt-1.5 igr:flex igr:flex-wrap igr:items-center igr:gap-x-3 igr:gap-y-1 igr:text-caption igr:text-muted-foreground">
@@ -463,40 +472,41 @@ function RowMenu({ flow: f, to }: { flow: FlowSummary; to: string }) {
     const { workspace } = useWorkspace();
     const canManage = useCan('manageMarketing');
     const status = useFlowStatus(workspace.id, f.id);
-    const change = (action: 'activate' | 'pause') =>
-        status.mutate(action, {
-            onSuccess: () => toast.success(t(action === 'activate' ? 'flows.builder.activated' : 'flows.builder.paused')),
-            onError: (err) => toast.error(isApiError(err) ? err.message : t('flows.builder.saveFailed')),
-        });
+    const failed = (err: unknown) => toast.error(isApiError(err) ? err.message : t('flows.builder.saveFailed'));
+    const pause = () => status.mutate({ action: 'pause' }, { onSuccess: () => toast.success(t('flows.builder.paused')), onError: failed });
+    const activation = useActivateFlow(f.id, { onDone: () => toast.success(t('flows.builder.activated')), onError: failed });
     return (
-        <MoreMenu label={t('flows.list.more', { name: f.name })} size="sm" className="igr:border-transparent igr:bg-transparent igr:shadow-none igr:hover:border-border">
-            <DropdownMenuItem asChild>
-                <Link to={to}>
-                    <SquarePen />
-                    {t('flows.list.open')}
-                </Link>
-            </DropdownMenuItem>
-            {canManage && f.status === 'active' ? (
-                <DropdownMenuItem disabled={status.isPending} onSelect={() => change('pause')}>
-                    <Pause />
-                    {t('flows.builder.pause')}
-                </DropdownMenuItem>
-            ) : null}
-            {canManage && f.status === 'paused' && f.has_published ? (
-                <DropdownMenuItem disabled={status.isPending} onSelect={() => change('activate')}>
-                    <Play />
-                    {t('flows.builder.activate')}
-                </DropdownMenuItem>
-            ) : null}
-            {f.strategy ? (
+        <>
+            <MoreMenu label={t('flows.list.more', { name: f.name })} size="sm" className="igr:border-transparent igr:bg-transparent igr:shadow-none igr:hover:border-border">
                 <DropdownMenuItem asChild>
-                    <Link to={`/w/${workspace.id}/estrategias/${encodeURIComponent(f.strategy)}`}>
-                        <Rocket />
-                        {t('flows.list.strategy')}
+                    <Link to={to}>
+                        <SquarePen />
+                        {t('flows.list.open')}
                     </Link>
                 </DropdownMenuItem>
-            ) : null}
-        </MoreMenu>
+                {canManage && f.status === 'active' ? (
+                    <DropdownMenuItem disabled={status.isPending} onSelect={pause}>
+                        <Pause />
+                        {t('flows.builder.pause')}
+                    </DropdownMenuItem>
+                ) : null}
+                {canManage && f.status === 'paused' && f.has_published ? (
+                    <DropdownMenuItem disabled={activation.pending} onSelect={activation.start}>
+                        <Play />
+                        {t('flows.builder.activate')}
+                    </DropdownMenuItem>
+                ) : null}
+                {f.strategy ? (
+                    <DropdownMenuItem asChild>
+                        <Link to={`/w/${workspace.id}/estrategias/${encodeURIComponent(f.strategy)}`}>
+                            <Rocket />
+                            {t('flows.list.strategy')}
+                        </Link>
+                    </DropdownMenuItem>
+                ) : null}
+            </MoreMenu>
+            {activation.dialog}
+        </>
     );
 }
 

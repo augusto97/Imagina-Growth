@@ -13,7 +13,7 @@ import { aiText } from './WaComposer';
  * El rechazo de Meta en palabras, qué cambiar y «Corregir con IA» (0.28.0, M2): la IA reescribe el texto con el motivo,
  * conservando los datos y las cifras que ya tenía (no inventa otras), y el texto nuevo llega al editor para revisarlo.
  */
-export function WaRejection({ template, bodyText, category, onFix, canEdit }: { template: Pick<TemplateSummary, 'wa_rejected_text' | 'wa_rejected_advice' | 'wa_rejected_reason'>; bodyText: string; category: TemplateCategory; onFix: (text: string) => void; canEdit: boolean }) {
+export function WaRejection({ template, bodyText, category, onFix, canEdit, title }: { template: Pick<TemplateSummary, 'wa_rejected_text' | 'wa_rejected_advice' | 'wa_rejected_reason'>; bodyText: string; category: TemplateCategory; onFix: (text: string) => void; canEdit: boolean; title?: string }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const canAi = useCan('useAi');
@@ -33,7 +33,7 @@ export function WaRejection({ template, bodyText, category, onFix, canEdit }: { 
     return (
         <Callout
             tone="danger"
-            title={t('templates.wa.rejection.title', { reason })}
+            title={title ?? t('templates.wa.rejection.title', { reason })}
             action={
                 canEdit && canAi && bodyText.trim() !== '' ? (
                     <Button size="sm" variant="outline" loading={write.isPending} onClick={fix}>
@@ -43,6 +43,7 @@ export function WaRejection({ template, bodyText, category, onFix, canEdit }: { 
                 ) : null
             }
         >
+            {title ? `${reason} ` : null}
             {template.wa_rejected_advice ?? t('templates.wa.rejection.generic')}
         </Callout>
     );

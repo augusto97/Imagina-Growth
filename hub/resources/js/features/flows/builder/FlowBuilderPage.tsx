@@ -18,10 +18,12 @@ import {
 import { Archive, ArrowLeft, BarChart3, Ellipsis, FlaskConical, Keyboard, Library, Maximize2, Minimize2, Pause, Play, Route, Save, SearchX, Send, Settings2, Wand2, X } from 'lucide-react';
 import { type CSSProperties, type DragEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
+import { Link, useBlocker, useNavigate, useParams, useSearchParams } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { EditConflictDialog, isEditConflict } from '@/components/ui/edit-conflict';
+import { LeaveDialog } from '@/components/ui/leave-dialog';
 import { EmptyState, ErrorState } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tooltip } from '@/components/ui/tooltip';
@@ -33,11 +35,12 @@ import { toast } from '@/stores/toast';
 import { useEffectiveTheme } from '@/stores/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCreateTemplate } from '@/features/templates/api';
-import { flowKeys, useFlow, useFlowAnalytics, useFlowOptions, useFlowStatus, usePublishFlow, useRestoreVersion, useRotateFlowWebhook, useUpdateFlow } from '../api';
+import { fetchFlow, fetchFlowEntry, flowKeys, useFlow, useFlowAnalytics, useFlowOptions, useFlowStatus, usePublishFlow, useRestoreVersion, useRotateFlowWebhook, useUpdateFlow } from '../api';
 import { metaOf } from '../catalog';
+import { EntryDialog, useActivateFlow } from '../EntryDialog';
 import { StatusBadge } from '../FlowsPage';
 import { branchOf, edgeId, type FlowCanvasNode, freeBranch, fromCanvas, handleOf, nextNodeId, pruneEdges, toCanvas } from '../graph';
-import type { FlowDetail, FlowOptions, GraphNode } from '../types';
+import type { FlowDetail, FlowEntry, FlowOptions, GraphNode } from '../types';
 import { CanvasToolbar, MOD } from './CanvasToolbar';
 import { CanvasContext, type CanvasContextValue } from './context';
 import { addAt, appendAfter, type CanvasGraph, connectedHandles, insertOnEdge } from './edit';
@@ -181,6 +184,14 @@ function Builder({ flow, options }: { flow: FlowDetail; options: FlowOptions }) 
         return flow.trigger.type === null ? 'trigger' : null;
     });
     const [dirty, setDirty] = useState(false);
+    // El aviso al salir lee esto al navegar (después de guardar ya está en false) y `edits` dice si algo cambió mientras se guardaba.
+    const dirtyRef = useRef(false);
+    const edits = useRef(0);
+    // La huella de lo que se abrió (0.78.0): si otra pestaña guardó entretanto, se pregunta en vez de escribir encima.
+    const revision = useRef(flow.revision);
+    const [conflict, setConflict] = useState<{ overwrite: () => void } | null>(null);
+    const [entry, setEntry] = useState<FlowEntry | null>(null);
+    const [busy, setBusy] = useState(false);
     const [issues, setIssues] = useState<Record<string, string[]>>(flow.issues);
     const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
     const [showResults, setShowResults] = useState(false);
@@ -232,6 +243,7 @@ function Builder({ flow, options }: { flow: FlowDetail; options: FlowOptions }) 
     // «Paso a paso» angosta o ensancha el lienzo: el flujo se vuelve a acomodar cuando el ancho ya cambió.
     const refit = () => requestAnimationFrame(() => requestAnimationFrame(() => showFlow(rf.getNodes())));
 
+    const qc = useQueryClient();
     const update = useUpdateFlow(workspace.id, flow.id);
     const publish = usePublishFlow(workspace.id, flow.id);
     const status = useFlowStatus(workspace.id, flow.id);
@@ -239,7 +251,18 @@ function Builder({ flow, options }: { flow: FlowDetail; options: FlowOptions }) 
     const rotateWebhook = useRotateFlowWebhook(workspace.id, flow.id);
     const analytics = useFlowAnalytics(workspace.id, flow.id, days, showResults);
 
-    const markDirty = useCallback(() => setDirty(true), []);
+    const markDirty = useCallback(() => {
+        edits.current += 1;
+        dirtyRef.current = true;
+        setDirty(true);
+    }, []);
+    const markSaved = useCallback((next: FlowDetail, sent = edits.current) => {
+        revision.current = next.revision;
+        if (sent === edits.current) {
+            dirtyRef.current = false;
+            setDirty(false);
+        }
+    }, []);
     const graphNodes = useMemo(() => nodes.map((n) => n.data.node), [nodes]);
 
     // Deshacer / rehacer: se guarda el estado de antes de cada cambio.
@@ -254,7 +277,7 @@ function Builder({ flow, options }: { flow: FlowDetail; options: FlowOptions }) 
         if (panel !== null && !state.nodes.some((n) => n.id === panel)) {
             setPanel(null);
         }
-        setDirty(true);
+        markDirty();
     };
     const doUndo = () => {
         const result = undo(history, { nodes, edges, settings });
@@ -279,10 +302,16 @@ function Builder({ flow, options }: { flow: FlowDetail; options: FlowOptions }) 
             setSettings(settingsOf(next));
             setIssues(next.issues);
             setHistory(emptyHistory());
-            setDirty(false);
+            markSaved(next);
         },
-        [setNodes, setEdges],
+        [setNodes, setEdges, markSaved],
     );
+    // Llegó algo más nuevo y aquí no hay cambios: se muestra lo nuevo.
+    useEffect(() => {
+        if (!dirtyRef.current && flow.revision !== revision.current) {
+            applyFlow(flow);
+        }
+    }, [flow, applyFlow]);
 
     const handleError = useCallback((error: unknown, title: string) => {
         if (isApiError(error, 'validation')) {
@@ -312,74 +341,139 @@ function Builder({ flow, options }: { flow: FlowDetail; options: FlowOptions }) 
     }, []);
 
     const save = useCallback(
-        (onSaved?: () => void, withNodes?: FlowCanvasNode[]) => {
+        ({ onSaved, onFailed, withNodes, overwrite = false }: { onSaved?: (next: FlowDetail) => void; onFailed?: () => void; withNodes?: FlowCanvasNode[]; overwrite?: boolean } = {}) => {
             if (readOnly) {
                 return;
             }
             setFieldErrors({});
-            update.mutate(
-                {
-                    name: settings.name.trim(),
-                    description: settings.description.trim() === '' ? null : settings.description.trim(),
-                    trigger: settings.trigger,
-                    goal: settings.goal,
-                    reentry_policy: settings.reentry_policy,
-                    exclusions: settings.exclusions,
-                    holdout_pct: settings.holdout_pct,
-                    graph: fromCanvas(withNodes ?? nodes, edges),
-                },
-                {
-                    onSuccess: (next) => {
-                        setIssues(next.issues);
-                        setDirty(false);
-                        if (onSaved) {
-                            onSaved();
-                        } else {
-                            toast.success(t('flows.builder.saved'));
-                        }
+            const run = (force: boolean) => {
+                const sent = edits.current;
+                update.mutate(
+                    {
+                        name: settings.name.trim(),
+                        description: settings.description.trim() === '' ? null : settings.description.trim(),
+                        trigger: settings.trigger,
+                        goal: settings.goal,
+                        reentry_policy: settings.reentry_policy,
+                        exclusions: settings.exclusions,
+                        holdout_pct: settings.holdout_pct,
+                        graph: fromCanvas(withNodes ?? nodes, edges),
+                        ...(force ? {} : { base_revision: revision.current }),
                     },
-                    onError: (e) => handleError(e, t('flows.builder.saveFailed')),
-                },
-            );
+                    {
+                        onSuccess: (next) => {
+                            setConflict(null);
+                            setIssues(next.issues);
+                            markSaved(next, sent);
+                            if (onSaved) {
+                                onSaved(next);
+                            } else {
+                                toast.success(t('flows.builder.saved'), next.has_draft && next.current_version !== null ? t('flows.builder.savedPending') : undefined);
+                            }
+                        },
+                        onError: (e) => {
+                            if (isEditConflict(e)) {
+                                setDialog(null);
+                                setConflict({ overwrite: () => run(true) });
+                                return;
+                            }
+                            setConflict(null);
+                            onFailed?.();
+                            handleError(e, t('flows.builder.saveFailed'));
+                        },
+                    },
+                );
+            };
+            run(overwrite);
         },
-        [readOnly, update, settings, nodes, edges, handleError, t],
+        [readOnly, update, settings, nodes, edges, handleError, markSaved, t],
     );
-
-    const doPublish = () => {
-        const run = () =>
-            publish.mutate(
-                { migrate },
-                {
-                    onSuccess: (next) => {
-                        applyFlow(next);
-                        setDialog(null);
-                        toast.success(
-                            t('flows.builder.published', { version: next.current_version?.version ?? '' }),
-                            next.migrated ? t('flows.builder.migrated', { count: next.migrated }) : undefined,
-                        );
-                    },
-                    onError: (e) => {
-                        setDialog(null);
-                        handleError(e, t('flows.builder.publishFailed'));
-                    },
+    const reload = () => {
+        setBusy(true);
+        fetchFlow(workspace.id, flow.id)
+            .then(
+                (next) => {
+                    qc.setQueryData(flowKeys.one(workspace.id, flow.id), next);
+                    applyFlow(next);
+                    setConflict(null);
                 },
-            );
+                (e: unknown) => handleError(e, t('errors.title')),
+            )
+            .finally(() => setBusy(false));
+    };
+
+    const runPublish = (choice: { only_new?: boolean } = {}) =>
+        publish.mutate(
+            { migrate, ...choice, base_revision: revision.current },
+            {
+                onSuccess: (next) => {
+                    applyFlow(next);
+                    setDialog(null);
+                    setEntry(null);
+                    toast.success(
+                        t('flows.builder.published', { version: next.current_version?.version ?? '' }),
+                        next.migrated ? t('flows.builder.migrated', { count: next.migrated }) : undefined,
+                    );
+                },
+                onError: (e) => {
+                    setDialog(null);
+                    setEntry(null);
+                    if (isEditConflict(e)) {
+                        setConflict({ overwrite: () => save({ onSaved: askThenPublish, overwrite: true }) });
+                        return;
+                    }
+                    handleError(e, t('flows.builder.publishFailed'));
+                },
+            },
+        );
+    // Una cifra nueva en una activa puede meter de golpe a todos los que ya la cumplen: se dice cuántos antes (0.78.0).
+    const askThenPublish = (current: FlowDetail) => {
+        if (current.status !== 'active' || current.trigger.type !== 'threshold' || !current.pending?.includes('trigger')) {
+            runPublish();
+            return;
+        }
+        setBusy(true);
+        fetchFlowEntry(workspace.id, flow.id)
+            .then(
+                (found) => {
+                    if (found.threshold === null) {
+                        runPublish();
+                        return;
+                    }
+                    setDialog(null);
+                    setEntry(found);
+                },
+                (e: unknown) => handleError(e, t('flows.builder.publishFailed')),
+            )
+            .finally(() => setBusy(false));
+    };
+    const doPublish = () => {
         if (dirty || !flow.has_draft) {
-            save(run);
+            save({ onSaved: askThenPublish });
         } else {
-            run();
+            askThenPublish(flow);
         }
     };
 
-    const changeStatus = (action: 'activate' | 'pause' | 'archive') => {
-        status.mutate(action, {
-            onSuccess: () => {
-                toast.success(t(action === 'activate' ? 'flows.builder.activated' : action === 'pause' ? 'flows.builder.paused' : 'flows.builder.archived'));
-                setDialog(null);
+    const changeStatus = (action: 'pause' | 'archive') => {
+        status.mutate(
+            { action },
+            {
+                onSuccess: () => {
+                    toast.success(t(action === 'pause' ? 'flows.builder.paused' : 'flows.builder.archived'));
+                    setDialog(null);
+                },
+                onError: (e) => handleError(e, t('flows.builder.saveFailed')),
             },
-            onError: (e) => handleError(e, t('flows.builder.saveFailed')),
-        });
+        );
     };
+    const activation = useActivateFlow(flow.id, {
+        onDone: () => toast.success(t('flows.builder.activated')),
+        onError: (e) => handleError(e, t('flows.builder.saveFailed')),
+    });
+
+    // Salir con cambios sin guardar pregunta (0.78.0): la flecha de volver o el menú los perdían sin decir nada.
+    const blocker = useBlocker(({ currentLocation, nextLocation }) => dirtyRef.current && currentLocation.pathname !== nextLocation.pathname);
 
     // Avisa al cerrar la pestaña con cambios sin guardar.
     useEffect(() => {
@@ -407,7 +501,6 @@ function Builder({ flow, options }: { flow: FlowDetail; options: FlowOptions }) 
 
     // «Editar mensaje» y «Crear mensaje» del paso: se guarda el flujo y se abre el editor, que vuelve a este paso.
     const navigate = useNavigate();
-    const qc = useQueryClient();
     const createTemplate = useCreateTemplate(workspace.id);
     const openTemplate = (nodeId: string, templateId: string, withNodes?: FlowCanvasNode[]) => {
         const go = () => void navigate(editorPath(workspace.id, templateId, backPath(workspace.id, flow.id, nodeId)));
@@ -415,7 +508,7 @@ function Builder({ flow, options }: { flow: FlowDetail; options: FlowOptions }) 
             go();
             return;
         }
-        save(go, withNodes);
+        save({ onSaved: go, withNodes });
     };
     const createStepTemplate = (nodeId: string, channel: StepChannel, kind: string) => {
         const node = nodes.find((n) => n.id === nodeId);
@@ -825,8 +918,8 @@ function Builder({ flow, options }: { flow: FlowDetail; options: FlowOptions }) 
                                             variant="outline"
                                             size="sm"
                                             disabled={flow.current_version === null || dirty}
-                                            loading={status.isPending}
-                                            onClick={() => changeStatus('activate')}
+                                            loading={activation.pending}
+                                            onClick={activation.start}
                                         >
                                             <Play />
                                             {t('flows.builder.activate')}
@@ -1057,6 +1150,7 @@ function Builder({ flow, options }: { flow: FlowDetail; options: FlowOptions }) 
                                     options={options}
                                     readOnly={readOnly}
                                     errors={fieldErrors}
+                                    active={flow.status === 'active'}
                                     webhookUrl={flow.webhook?.url ?? null}
                                     rotatingWebhook={rotateWebhook.isPending}
                                     onRotateWebhook={() =>
@@ -1098,7 +1192,7 @@ function Builder({ flow, options }: { flow: FlowDetail; options: FlowOptions }) 
                 <DialogContent>
                     <DialogHeader>
                         <DialogTitle>{t('flows.builder.publish')}</DialogTitle>
-                        <DialogDescription>{t('flows.builder.publishHelp')}</DialogDescription>
+                        <DialogDescription>{t(flow.current_version !== null ? 'flows.builder.publishHelpAgain' : 'flows.builder.publishHelp')}</DialogDescription>
                     </DialogHeader>
                     {flow.current_version !== null ? (
                         <label className="igr:flex igr:items-start igr:gap-2 igr:text-[13px]">
@@ -1107,13 +1201,41 @@ function Builder({ flow, options }: { flow: FlowDetail; options: FlowOptions }) 
                         </label>
                     ) : null}
                     <DialogFooter>
-                        <Button loading={publish.isPending || update.isPending} onClick={doPublish}>
+                        <Button loading={publish.isPending || update.isPending || busy} onClick={doPublish}>
                             <Send />
                             {t('flows.builder.publish')}
                         </Button>
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
+            {activation.dialog}
+            {entry ? (
+                <EntryDialog
+                    entry={entry}
+                    title={t('flows.entry.titlePublish')}
+                    confirmLabel={t('flows.builder.publish')}
+                    loading={publish.isPending}
+                    onConfirm={({ only_new }) => runPublish({ only_new })}
+                    onClose={() => setEntry(null)}
+                />
+            ) : null}
+            <EditConflictDialog
+                open={conflict !== null}
+                loading={busy || update.isPending}
+                onReload={() => {
+                    blocker.reset?.();
+                    reload();
+                }}
+                onOverwrite={() => conflict?.overwrite()}
+                onClose={() => setConflict(null)}
+            />
+            <LeaveDialog
+                open={blocker.state === 'blocked' && conflict === null}
+                saving={update.isPending}
+                onSave={() => save({ onSaved: () => blocker.proceed?.(), onFailed: () => blocker.reset?.() })}
+                onLeave={() => blocker.proceed?.()}
+                onStay={() => blocker.reset?.()}
+            />
             <Dialog open={dialog === 'archive'} onOpenChange={(o) => setDialog(o ? 'archive' : null)}>
                 <DialogContent>
                     <DialogHeader>

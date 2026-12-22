@@ -87,3 +87,18 @@ describe('«Comprobar conexión»', () => {
         await waitFor(() => expect(toasts()[0]).toMatchObject({ tone: 'success', title: 'Conexión comprobada: 3 plantillas' }));
     });
 });
+
+it('«Cambiar nombre» guarda el nombre nuevo sin tocar la conexión (0.78.0)', async () => {
+    const patch = vi.spyOn(api, 'patch').mockResolvedValue({ data: account({ display_name: 'Soporte' }) });
+    show({ display_name: 'WhatsApp (Imagina Whats)' });
+    await userEvent.click(screen.getByRole('button', { name: 'Más acciones' }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Cambiar nombre' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Cambiar el nombre del canal' });
+    const field = within(dialog).getByLabelText('Nombre');
+    await userEvent.clear(field);
+    expect(within(dialog).getByRole('button', { name: 'Guardar cambios' })).toBeDisabled();
+    await userEvent.type(field, ' Soporte ');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Guardar cambios' }));
+    await waitFor(() => expect(patch).toHaveBeenCalledWith('/api/w/ws_1/channels/cha_1', { display_name: 'Soporte' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+});

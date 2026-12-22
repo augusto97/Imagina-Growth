@@ -11,6 +11,7 @@ use App\Domain\Services\Contracts\LeadIntake;
 use App\Domain\Services\Data\LeadIntakeInput;
 use App\Domain\Services\Leads\Actions\ChangeLeadStage;
 use App\Domain\Services\Leads\Models\Lead;
+use App\Domain\Services\Leads\Support\NextStep;
 use App\Support\Ids\PrefixedId;
 use App\Support\Tenancy\CurrentWorkspace;
 use Dedoc\Scramble\Attributes\Group;
@@ -170,7 +171,8 @@ final class LeadsController
         }
         foreach (['next_step', 'next_step_at', 'external_crm_id'] as $field) {
             if (array_key_exists($field, $data)) {
-                $fields[$field] = $data[$field];
+                // Solo la fecha es ese día en el negocio, no la tarde anterior (0.78.0).
+                $fields[$field] = $field === 'next_step_at' && $data[$field] !== null ? NextStep::at($this->current->get(), (string) $data[$field]) : $data[$field];
             }
         }
         if ($fields !== []) {

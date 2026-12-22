@@ -87,7 +87,7 @@ it('con transferencia manda los datos de la cuenta en vez del enlace', function 
         ->and($this->fake->dispatched[0]->context['pedido']['datos_pago'])->toBe('Bancolombia ahorros 123-456789-00 (Pinturas La 14 SAS)');
 });
 
-it('no recuerda un pedido pagado, cancelado, contraentrega o de quien ya hizo otro', function (array $attrs, bool $again) {
+it('no recuerda un pedido pagado, cancelado, contraentrega o de quien ya hizo otro', function (array $attrs, bool $again, string $status = 'completed', string $reason = 'exit_node') {
     $order = pendingOrder($this, '2003');
     pendingEvent($this, '2003');
     $this->travelTo($this->placed->addMinutes(25));
@@ -96,10 +96,11 @@ it('no recuerda un pedido pagado, cancelado, contraentrega o de quien ya hizo ot
         pendingOrder($this, '2004', ['status' => 'processing', 'is_paid' => true]);
     }
     pendingTickAt($this, 36);
-    expect($this->fake->dispatched)->toBe([])->and(pendingRuns($this)->sole()->status)->toBe('completed')->and(pendingRuns($this)->sole()->exit_reason)->toBe('exit_node');
+    expect($this->fake->dispatched)->toBe([])->and(pendingRuns($this)->sole()->status)->toBe($status)->and(pendingRuns($this)->sole()->exit_reason)->toBe($reason);
 })->with([
     'pagado' => [['is_paid' => true, 'status' => 'processing'], false],
-    'cancelado' => [['status' => 'cancelled'], false],
+    'cancelado' => [['status' => 'cancelled'], false, 'exited', 'order_closed'],
+    'borrado' => [['status' => 'trash'], false, 'exited', 'order_closed'],
     'contraentrega' => [['is_cod' => true], false],
     'otro pedido' => [[], true],
 ]);

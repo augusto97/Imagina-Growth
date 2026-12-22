@@ -1,3 +1,4 @@
+import type { FxMeta } from '@/components/ui/fx-note';
 import type { CostMeta } from '@/features/analytics/cost';
 import type { ReplySalesResult, SalesSum } from '@/features/campaigns/money';
 import type { WaNumber } from '@/features/templates/wa/api';
@@ -135,6 +136,8 @@ export interface FlowSummary {
     strategy?: string | null;
     /** Solo en la lista (0.61.0): los canales de sus envíos y cuántos pasos tiene (sin el disparador). */
     channels?: ('whatsapp' | 'email' | 'sms' | 'push')[];
+    /** Activa, pero se quedó sin estos canales (0.78.0): esos mensajes no salen. */
+    missing_channels?: ('whatsapp' | 'email' | 'sms' | 'messenger' | 'instagram')[];
     steps?: number;
 }
 
@@ -144,7 +147,19 @@ export interface FlowVersionRef {
     published_at: string | null;
 }
 
+/** Antes de activar o publicar (0.78.0): quienes quedaron a medias en la pausa y quienes ya cumplen la cifra. */
+export interface FlowEntry {
+    waiting: { people: number; since: string | null } | null;
+    threshold: { people: number; whatsapp: number; whatsapp_cost: { usd: number; local: number | null; currency: string; fx: FxMeta | null } | null } | null;
+}
+
+/** Los ajustes que esperan en el borrador hasta publicar (0.78.0). */
+export type PendingSetting = 'trigger' | 'goal' | 'reentry_policy' | 'exclusions';
+
 export interface FlowDetail extends FlowSummary {
+    pending?: PendingSetting[];
+    /** La huella de lo que se abrió: vuelve al guardar para no escribir encima de lo de otra pestaña (0.78.0). */
+    revision?: string;
     reentry_policy: ReentryPolicy;
     exclusions: string[];
     graph: Graph;

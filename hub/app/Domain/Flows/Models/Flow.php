@@ -14,7 +14,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * Automatización (modulos.md M09, hub/CLAUDE.md §7). El disparador, la meta,
  * la reentrada, las exclusiones y el grupo de control son del flujo; el grafo
  * es de cada versión (FlowVersion). `current_version_id` es la versión
- * publicada con la que entran los runs nuevos.
+ * publicada con la que entran los runs nuevos. En una ya publicada, lo de `DRAFTED` se edita en el borrador
+ * (`flow_versions.settings`) y pasa aquí al publicar (0.78.0).
  *
  * @property string $id
  * @property string $workspace_id
@@ -51,6 +52,9 @@ class Flow extends Model
     public const PAUSED = 'paused';
 
     public const ARCHIVED = 'archived';
+
+    /** Los ajustes que deciden quién entra y cuándo termina: en una publicada esperan en el borrador hasta publicar. */
+    public const DRAFTED = ['trigger', 'goal', 'reentry_policy', 'exclusions'];
 
     protected $hidden = ['inbound_secret'];
 
@@ -92,6 +96,16 @@ class Flow extends Model
     public function draftVersion(): ?FlowVersion
     {
         return FlowVersion::query()->where('flow_id', $this->id)->whereNull('published_at')->orderByDesc('version')->first();
+    }
+
+    /**
+     * Los ajustes que se están editando: los del borrador sobre los publicados (0.78.0).
+     *
+     * @return array<string, mixed>
+     */
+    public function editing(): array
+    {
+        return array_intersect_key((array) ($this->draftVersion()->settings ?? []), array_flip(self::DRAFTED)) + $this->only(self::DRAFTED);
     }
 
     public function isActive(): bool

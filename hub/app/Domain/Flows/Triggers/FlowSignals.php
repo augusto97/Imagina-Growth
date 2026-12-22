@@ -132,7 +132,7 @@ final class FlowSignals
                 return;
             }
             $context = (array) ($run->context ?? []);
-            $context['_woken'] = ['node' => $nodeId, 'attempt' => $attempt, 'event' => $event, 'event_id' => $eventId, 'props' => EventProps::sanitize($props)];
+            $context['_woken'] = ['node' => $nodeId, 'attempt' => $attempt, 'event' => $event, 'event_id' => $eventId, 'props' => EventProps::of($event, $props)];
             $run->forceFill(['context' => $context, 'waiting_for' => null, 'status' => FlowRun::ACTIVE, 'next_run_at' => now()])->save();
         } finally {
             $lock->release();

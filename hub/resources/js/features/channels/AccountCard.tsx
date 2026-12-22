@@ -11,7 +11,7 @@ import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { formatNumber, formatRelative } from '@/lib/format';
 import { toast } from '@/stores/toast';
-import { type ChannelAccount, isConnected, UNOFFICIAL_PROVIDERS, useDisconnectChannel, useRotateSmsWebhook, useSyncChannel, useUpdateChannel } from './api';
+import { type ChannelAccount, isConnected, UNOFFICIAL_PROVIDERS, useRotateSmsWebhook, useSyncChannel, useUpdateChannel } from './api';
 import { AccountProblem } from './AccountProblem';
 import { CapabilityNotes } from './CapabilityNotes';
 import { CONTACTS_ABILITY, contactNamesNotice } from './iwContactNames';
@@ -37,6 +37,10 @@ const IceBreakersDialog = lazy(() => import('./dialogs/IceBreakersDialog'));
 const CallingDialog = lazy(() => import('./dialogs/CallingDialog'));
 // «Cambiar token» de una conexión hecha a mano (0.77.0): se descarga al abrirlo.
 const ChannelTokenDialog = lazy(() => import('./dialogs/ChannelTokenDialog'));
+// Desconectar, con lo que deja de enviar (0.78.0): se descarga al abrirlo.
+const DisconnectDialog = lazy(() => import('./dialogs/DisconnectDialog'));
+// «Cambiar nombre» (0.78.0): se descarga al abrirlo.
+const RenameChannelDialog = lazy(() => import('./dialogs/RenameChannelDialog'));
 
 export function AccountCard({ account, onTest, onDns, onReconnect }: { account: ChannelAccount; onTest: () => void; onDns: () => void; onReconnect?: () => void }) {
     const { t } = useTranslation();
@@ -51,7 +55,6 @@ export function AccountCard({ account, onTest, onDns, onReconnect }: { account: 
     const canMarketing = useCan('manageMarketing');
     const update = useUpdateChannel(workspace.id);
     const sync = useSyncChannel(workspace.id);
-    const disconnect = useDisconnectChannel(workspace.id);
     const rotate = useRotateSmsWebhook(workspace.id);
     const [confirm, setConfirm] = useState(false);
     const [rotating, setRotating] = useState(false);
@@ -80,6 +83,7 @@ export function AccountCard({ account, onTest, onDns, onReconnect }: { account: 
     // 0.77.0: conectado a mano con un token de Meta; se cambia aquí sin desconectar.
     const changeToken = canManage && account.can_change_token === true;
     const [token, setToken] = useState(false);
+    const [renaming, setRenaming] = useState(false);
     // 0.77.0: estas se reactivan con su historial y sus ajustes al volver a conectarlas (`ChannelAccount::previous`).
     const comesBack = isMetaCloud || account.provider === 'meta_messenger' || account.provider === 'meta_instagram' || account.provider === 'imagina_whats';
     // «Comprobar conexión» (0.77.0): si Meta no dejó suscribir, lo dice; antes decía que todo estaba bien.
@@ -136,6 +140,7 @@ export function AccountCard({ account, onTest, onDns, onReconnect }: { account: 
                             {(isMetaCloud || account.webhook_subscription || account.provider === 'imagina_whats' || isEmailApiProvider(account.provider)) && canMarketing && (
                                 <DropdownMenuItem onSelect={check}>{t(isMetaCloud ? 'channels.actions.sync' : 'channels.actions.check')}</DropdownMenuItem>
                             )}
+                            {canManage && <DropdownMenuItem onSelect={() => setRenaming(true)}>{t('channels.actions.rename')}</DropdownMenuItem>}
                             {changeToken && <DropdownMenuItem onSelect={() => setToken(true)}>{t('channels.actions.changeToken')}</DropdownMenuItem>}
                             {account.provider === 'meta_cloud' && canManage && <DropdownMenuItem onSelect={() => setProfile(true)}>{t('channels.actions.profile')}</DropdownMenuItem>}
                             {account.provider === 'meta_cloud' && canManage && account.calling ? (
@@ -318,6 +323,11 @@ export function AccountCard({ account, onTest, onDns, onReconnect }: { account: 
                     <IceBreakersDialog account={account} onClose={() => setBreakers(false)} />
                 </Suspense>
             ) : null}
+            {renaming ? (
+                <Suspense fallback={null}>
+                    <RenameChannelDialog account={account} onClose={() => setRenaming(false)} />
+                </Suspense>
+            ) : null}
             {token ? (
                 <Suspense fallback={null}>
                     <ChannelTokenDialog account={account} onClose={() => setToken(false)} />
@@ -357,37 +367,11 @@ export function AccountCard({ account, onTest, onDns, onReconnect }: { account: 
                 </DialogContent>
             </Dialog>
 
-            <Dialog open={confirm} onOpenChange={setConfirm}>
-                <DialogContent>
-                    <DialogHeader>
-                        <DialogTitle>{t('channels.disconnect.title', { name: account.display_name })}</DialogTitle>
-                        <DialogDescription>
-                            {t('channels.disconnect.description')}
-                            {comesBack ? ` ${t('channels.disconnect.comesBack')}` : ''}
-                        </DialogDescription>
-                    </DialogHeader>
-                    <DialogFooter>
-                        <Button variant="outline" onClick={() => setConfirm(false)}>
-                            {t('common.cancel')}
-                        </Button>
-                        <Button
-                            variant="destructive"
-                            loading={disconnect.isPending}
-                            onClick={() =>
-                                disconnect.mutate(account.id, {
-                                    onSuccess: () => {
-                                        setConfirm(false);
-                                        toast.success(t('channels.toast.disconnected'));
-                                    },
-                                    onError: fail,
-                                })
-                            }
-                        >
-                            {t('channels.disconnect.confirm')}
-                        </Button>
-                    </DialogFooter>
-                </DialogContent>
-            </Dialog>
+            {confirm ? (
+                <Suspense fallback={null}>
+                    <DisconnectDialog account={account} comesBack={comesBack} onClose={() => setConfirm(false)} />
+                </Suspense>
+            ) : null}
         </Card>
     );
 }

@@ -39,6 +39,7 @@
             "recipients": "Destinatarios",
             "ab": "A/B",
             "abWinner": "A/B · ganó {{variant}}",
+            "abTie": "A/B · empate",
             "whenNow": "Al aprobar",
             "sentOf": "{{sent}} enviados",
             "estimate": "Estimado en la última revisión",
@@ -183,11 +184,34 @@
             "legal": "En Colombia solo de lunes a viernes de 7:00 a 19:00 y sábados de 8:00 a 15:00, nunca domingos ni festivos (Ley 2300). En México, de lunes a sábado de 9:00 a 20:00. Además se respeta el tope de un mensaje comercial al día por contacto.",
             "title": "¿Cuándo se envía?"
         },
+        "limits": {
+            "until": "No enviar después de…",
+            "untilHelp": "Para ofertas con fecha: quien no alcance a recibirla a tiempo (por el horario legal o porque hoy ya recibió otra) se queda sin ella, en vez de recibirla cuando ya venció.",
+            "untilLabel": "No enviar después de",
+            "problem": {
+                "past": "Esa hora ya pasó. Elige una más adelante.",
+                "before": "Tiene que ser después de la hora de envío."
+            },
+            "untilSummary": "No sale después del {{at}}",
+            "untilShort": "Hora límite",
+            "metaTitle": "Meta solo te deja escribirle a {{limit}} personas nuevas por día",
+            "metaHelp_one": "Esta campaña va a {{n}}. Si sale de una vez, Meta rechaza lo que pase del límite. Repartida, salen unas {{perDay}} por día y queda espacio para tus mensajes automáticos.",
+            "metaHelp_other": "Esta campaña va a {{n}}. Si sale de una vez, Meta rechaza lo que pase del límite. Repartida, salen unas {{perDay}} por día y queda espacio para tus mensajes automáticos.",
+            "spread_one": "Repartir en {{count}} día",
+            "spread_other": "Repartir en {{count}} días",
+            "spreadTitle_one": "Sale repartida: {{perDay}} personas por día, en {{count}} día",
+            "spreadTitle_other": "Sale repartida: {{perDay}} personas por día, en {{count}} días",
+            "spreadHelp": "Así no pasas del límite diario de Meta. Solo cuentan los días en que la ley permite enviar.",
+            "atOnce": "Enviarla de una vez",
+            "perDay": "Repartida",
+            "perDayValue": "{{n}} personas por día"
+        },
         "review": {
             "running": "Revisando consentimiento, horarios, frecuencia y costo…",
             "notReviewed": "La campaña aún no tiene revisión",
             "noChannel": "No hay una cuenta activa del canal. Conéctala en Canales antes de aprobar.",
             "templateBlocked": "Esta campaña no se puede aprobar con su plantilla de WhatsApp",
+            "messageBlocked": "A tu mensaje le falta algo para poder enviarse",
             "goTemplates": "Ver las plantillas",
             "audience": "En la audiencia",
             "willSend": "La recibirán",
@@ -287,6 +311,8 @@
             "revenuePerSent": "Ingreso por enviado",
             "winner": "Ganadora",
             "winnerChosen": "Ganó la variante {{variant}}: el resto de la audiencia la recibió.",
+            "winnerTie": "Empataron {{variants}}: nadie sacó ventaja, así que el resto de la audiencia recibió la {{variant}}.",
+            "winnerNoData": "A nadie de la muestra se le pudo escribir: el resto de la audiencia recibe la {{variant}}.",
             "winnerPending": "La muestra está en curso; luego se elige la ganadora.",
             "recipientsTitle": "Destinatarios por estado",
             "recipientsHelp": "Quién recibió la campaña, quién se aplazó y quién quedó fuera, con el motivo.",
@@ -367,13 +393,15 @@
             "dispatch_error": "Error al despachar",
             "expired": "Venció antes de poder salir",
             "already_bought": "Ya compró",
+            "order_closed": "El pedido se canceló o se borró",
             "account_cap": "Tope de envíos de la cuenta",
             "workspace_closed": "El negocio está cerrado",
             "template_error": "La plantilla tiene un error",
             "coupon_failed": "La tienda no creó su cupón",
             "merged": "Se unió con otro perfil que ya la recibe",
             "channel_problem": "El canal no estaba enviando",
-            "channel_restricted": "Meta restringió la cuenta"
+            "channel_restricted": "Meta restringió la cuenta",
+            "too_late": "No alcanzó a salir antes de la hora límite"
         },
         "window": {
             "at": "{{day}} a las {{time}}",

@@ -1,7 +1,7 @@
 import { keepPreviousData, queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { wsPath } from '@/api/queries';
 import { api } from '@/lib/api';
-import type { FlowAnalytics, FlowDetail, FlowListMeta, FlowOptions, FlowRunRow, FlowSummary, Graph, LibraryFlow, LibraryFlowPreview, LibraryMeta, TestResult } from './types';
+import type { FlowAnalytics, FlowDetail, FlowEntry, FlowListMeta, FlowOptions, FlowRunRow, FlowSummary, Graph, LibraryFlow, LibraryFlowPreview, LibraryMeta, TestResult } from './types';
 
 export const flowKeys = {
     all: (ws: string) => ['ws', ws, 'flows'] as const,
@@ -107,6 +107,8 @@ export interface FlowPatch {
     exclusions?: string[];
     holdout_pct?: number;
     graph?: Graph;
+    /** La huella de lo que se abrió (0.78.0): si ya cambió, el hub no guarda y la pantalla pregunta. */
+    base_revision?: string;
 }
 
 export function useUpdateFlow(ws: string, id: string) {
@@ -114,11 +116,23 @@ export function useUpdateFlow(ws: string, id: string) {
 }
 
 export function usePublishFlow(ws: string, id: string) {
-    return useFlowMutation(ws, (vars: { migrate: boolean }) => api.post<FlowDetail>(`${base(ws)}/${encodeURIComponent(id)}/publish`, vars));
+    return useFlowMutation(ws, (vars: { migrate: boolean; only_new?: boolean; base_revision?: string }) => api.post<FlowDetail>(`${base(ws)}/${encodeURIComponent(id)}/publish`, vars));
 }
 
 export function useFlowStatus(ws: string, id: string) {
-    return useFlowMutation(ws, (action: 'activate' | 'pause' | 'archive') => api.post<FlowDetail>(`${base(ws)}/${encodeURIComponent(id)}/${action}`));
+    return useFlowMutation(ws, ({ action, ...choice }: { action: 'activate' | 'pause' | 'archive'; waiting?: 'finish'; only_new?: boolean }) =>
+        api.post<FlowDetail>(`${base(ws)}/${encodeURIComponent(id)}/${action}`, ...(Object.keys(choice).length > 0 ? [choice] : [])),
+    );
+}
+
+/** La automatización como está ahora, para «Ver lo que hay ahora» (0.78.0). */
+export function fetchFlow(ws: string, id: string) {
+    return api.get<FlowDetail>(`${base(ws)}/${encodeURIComponent(id)}`);
+}
+
+/** Lo que hay que decir antes de activarla o de publicar un umbral nuevo (0.78.0). */
+export function fetchFlowEntry(ws: string, id: string) {
+    return api.get<FlowEntry>(`${base(ws)}/${encodeURIComponent(id)}/entry`);
 }
 
 /** 0.67.0: «Regenerar la URL» del webhook de entrada; la de antes deja de servir. */

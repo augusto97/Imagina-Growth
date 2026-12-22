@@ -9,8 +9,8 @@ use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Model;
 
 /**
- * Lo que el contacto eligió en el centro de preferencias: temas y frecuencia
- * (`weekly` o `monthly` los aplica SendPolicy).
+ * Lo que el contacto eligió en el centro de preferencias: la frecuencia (`weekly` o `monthly` los aplica SendPolicy). Los
+ * temas se guardaron hasta la 0.77.0: ningún envío los usaba y ya no se preguntan.
  *
  * @property string $contact_id
  * @property string $workspace_id

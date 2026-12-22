@@ -35,8 +35,9 @@ final class StartTestRun
         if ($contact === null) {
             throw new InvalidFlow(['contact_id' => [__('Necesitas al menos un contacto para probar con datos reales.')]]);
         }
+        $editing = (clone $flow)->forceFill($flow->editing());
         $run = $this->enter->handle($flow, $contact->id, 'test:'.Str::ulid(), [
-            'trigger' => $flow->triggerEvent() ?? (string) ($flow->trigger['type'] ?? 'manual'),
+            'trigger' => $editing->triggerEvent() ?? (string) ($editing->trigger['type'] ?? 'manual'),
             'props' => [],
             '_test' => array_filter(['email' => $tester->email, 'phone' => $phone !== null && $phone !== '' ? $phone : null, 'user_id' => $tester->id]),
         ], test: true, version: $version);

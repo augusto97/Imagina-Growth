@@ -2,6 +2,7 @@ import { Link2, MessageCircle, Phone, PhoneCall, Plus, Reply, TriangleAlert, X }
 import { type SyntheticEvent, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
+import { Callout } from '@/components/ui/callout';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input, Select, Textarea } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -102,6 +103,11 @@ export function WaTemplateEditor({ open, onClose, account, template, linksBase, 
                 </DialogHeader>
                 <div className="igr:grid igr:max-h-[70vh] igr:gap-5 igr:overflow-y-auto igr:md:grid-cols-[1fr_320px]">
                     <form id="igr-wa-template" onSubmit={submit} className="igr:space-y-4">
+                        {template?.status === 'APPROVED' && (template.usage?.flows ?? 0) > 0 && (
+                            <Callout tone="warning" title={t('channels.wa_editor.inUse', { count: template.usage?.flows ?? 0 })}>
+                                {t('channels.wa_editor.inUseHelp')}
+                            </Callout>
+                        )}
                         {creating && (
                             <div className="igr:grid igr:gap-3 igr:sm:grid-cols-3">
                                 <div className="igr:space-y-1 igr:sm:col-span-3">

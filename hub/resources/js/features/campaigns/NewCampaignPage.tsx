@@ -115,10 +115,10 @@ function NewCampaignForm({ active }: { active: CampaignChannel[] }) {
                         />
                         <p className="igr:mt-1.5 igr:text-caption igr:text-muted-foreground">{t('campaigns.start.nameHelp')}</p>
                     </div>
-                    <fieldset>
+                    <fieldset className="igr:@container">
                         <legend className="igr:text-support igr:font-semibold">{t('campaigns.start.channelLabel')}</legend>
                         <p className="igr:mt-0.5 igr:text-caption igr:text-muted-foreground">{t('campaigns.start.channelHelp')}</p>
-                        <div className="igr:mt-3 igr:grid igr:gap-3 igr:sm:grid-cols-3">
+                        <div className="igr:mt-3 igr:grid igr:gap-3 igr:@2xl:grid-cols-3">
                             {CHANNELS.map((c) => {
                                 const connected = active.includes(c.value);
                                 return (
@@ -177,7 +177,7 @@ function StartingPoints() {
                     {NEXT.map((s, i) => (
                         <li key={s.key} className="igr:flex igr:gap-3">
                             <span className="igr:relative igr:flex igr:flex-col igr:items-center">
-                                <span className="igr:grid igr:size-7 igr:place-items-center igr:rounded-full igr:border igr:bg-card igr:text-muted-foreground">
+                                <span className="igr:grid igr:size-7 igr:shrink-0 igr:place-items-center igr:rounded-full igr:border igr:bg-card igr:text-muted-foreground">
                                     <s.icon className="igr:size-3.5" aria-hidden />
                                 </span>
                                 {i < NEXT.length - 1 ? <span className="igr:mt-1 igr:h-full igr:w-px igr:bg-border" aria-hidden /> : null}

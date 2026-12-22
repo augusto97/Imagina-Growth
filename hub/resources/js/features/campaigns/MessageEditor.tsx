@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { EditConflictDialog, isEditConflict } from '@/components/ui/edit-conflict';
 import { ErrorState, FieldError } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
 import { errorMessage } from '@/features/contacts/errors';
@@ -60,6 +61,7 @@ interface Props {
 export function MessageEditor({ templateId, ref, ...props }: Props) {
     const { workspace } = useWorkspace();
     const template = useTemplate(workspace.id, templateId);
+    const [reloads, setReloads] = useState(0);
     if (template.isError) return <ErrorState error={template.error} onRetry={() => void template.refetch()} />;
     if (!template.data) {
         return (
@@ -70,10 +72,14 @@ export function MessageEditor({ templateId, ref, ...props }: Props) {
             </div>
         );
     }
-    return <Loaded key={template.data.id} template={template.data} ref={ref} {...props} />;
+    const reload = async () => {
+        await template.refetch();
+        setReloads((n) => n + 1);
+    };
+    return <Loaded key={`${template.data.id}:${reloads}`} template={template.data} onReload={reload} ref={ref} {...props} />;
 }
 
-function Loaded({ template, canManage, onDirtyChange, onShowsCoupon, accountId = null, toolbarStart, ref }: Omit<Props, 'templateId'> & { template: TemplateDetail }) {
+function Loaded({ template, canManage, onDirtyChange, onShowsCoupon, accountId = null, toolbarStart, onReload, ref }: Omit<Props, 'templateId'> & { template: TemplateDetail; onReload: () => Promise<void> }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const qc = useQueryClient();
@@ -89,6 +95,10 @@ function Loaded({ template, canManage, onDirtyChange, onShowsCoupon, accountId =
     // En el celular, «Vista previa» y «Enviar prueba» van como íconos para que la barra quepa.
     const compact = useMedia(PHONE_QUERY);
     const canvas = useRef<EmailCanvasHandle>(null);
+    // La huella de lo que se abrió o se guardó aquí por última vez (0.78.0): si otra pestaña guardó después, se pregunta.
+    const revision = useRef(template.revision);
+    const [conflict, setConflict] = useState(false);
+    const [reloading, setReloading] = useState(false);
     const channel = template.channel;
     const isWa = channel === 'whatsapp';
     const writing = isWa && waMode === 'write';
@@ -139,32 +149,43 @@ function Loaded({ template, canManage, onDirtyChange, onShowsCoupon, accountId =
 
     const apply = (result: TemplateDetail) => {
         const next = toDraft(result);
+        revision.current = result.revision;
         setDraft(next);
         setSaved(next);
         setServerChecks(result.checks);
     };
 
     /** Guarda lo que hay en el editor (con el lienzo del correo al día); sin cambios, no llama al hub. */
-    const persist = async (): Promise<TemplateDetail> => {
+    const persist = async (overwrite = false): Promise<TemplateDetail> => {
         let current = draft;
         if (channel === 'email') {
             const out = canvas.current?.output();
             if (out) current = { ...draft, body_mjml: out.mjml, body_html: out.html, editor_state: out.state };
         }
         if (!draftDirty(current, saved)) return template;
-        const result = await update.mutateAsync(toInput(current, channel, waMode));
+        const base = !overwrite && revision.current ? { base_revision: revision.current } : {};
+        let result: TemplateDetail;
+        try {
+            result = await update.mutateAsync({ ...toInput(current, channel, waMode, saved), ...base });
+        } catch (error) {
+            if (isEditConflict(error)) setConflict(true);
+            throw error;
+        }
+        setConflict(false);
         apply(result);
         // El nombre, la fecha y la pista del cupón de los mensajes de la campaña.
         void qc.invalidateQueries({ queryKey: campaignKeys.all(workspace.id) });
         return result;
     };
 
-    useImperativeHandle(ref, () => ({ persist }));
+    useImperativeHandle(ref, () => ({ persist: () => persist() }));
 
-    const save = () => {
-        persist().then(
+    const save = (overwrite = false) => {
+        persist(overwrite).then(
             () => toast.success(t('campaigns.message.saved')),
-            (error: unknown) => toast.error(errorMessage(error, t)),
+            (error: unknown) => {
+                if (!isEditConflict(error)) toast.error(errorMessage(error, t));
+            },
         );
     };
 
@@ -177,6 +198,7 @@ function Loaded({ template, canManage, onDirtyChange, onShowsCoupon, accountId =
             notifyOwnSubmission(t, res.whatsapp_submission);
             void qc.invalidateQueries({ queryKey: campaignKeys.all(workspace.id) });
         } catch (error) {
+            if (isEditConflict(error)) return;
             if (isApiError(error) && error.fieldErrors.category) {
                 setCategoryWarning(error.fieldErrors.category);
                 return;
@@ -270,7 +292,7 @@ function Loaded({ template, canManage, onDirtyChange, onShowsCoupon, accountId =
                         </Button>
                     ) : null}
                     {canEdit ? (
-                        <Button type="button" variant="outline" onClick={save} loading={update.isPending && !submitWa.isPending} disabled={!dirty || busy} title={t('templates.editor.saveShortcut')}>
+                        <Button type="button" variant="outline" onClick={() => save()} loading={update.isPending && !submitWa.isPending} disabled={!dirty || busy} title={t('templates.editor.saveShortcut')}>
                             <Save />
                             {t('campaigns.message.save')}
                         </Button>
@@ -334,6 +356,16 @@ function Loaded({ template, canManage, onDirtyChange, onShowsCoupon, accountId =
             {channel === 'email' ? <TestSendDialog open={testOpen} onOpenChange={setTestOpen} draft={draft} canvas={canvas} /> : null}
             {isWa ? <WaTestDialog templateId={template.id} open={testOpen} onOpenChange={setTestOpen} {...(dirty ? { beforeSend: () => persist() } : {})} /> : null}
 
+            <EditConflictDialog
+                open={conflict}
+                loading={update.isPending || reloading}
+                onClose={() => setConflict(false)}
+                onOverwrite={() => save(true)}
+                onReload={() => {
+                    setReloading(true);
+                    void onReload();
+                }}
+            />
             <ConfirmDialog
                 open={categoryWarning !== null}
                 onOpenChange={(open) => !open && setCategoryWarning(null)}

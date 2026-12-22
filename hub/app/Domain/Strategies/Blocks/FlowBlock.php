@@ -364,7 +364,8 @@ final class FlowBlock implements StrategyBlock
                     app(PublishFlow::class)->handle($flow, $userId);
                 }
             }
-            app(ChangeFlowStatus::class)->handle($flow->refresh(), Flow::ACTIVE);
+            // Al volver a encenderla no salen los mensajes que debían salir hace días (0.78.0).
+            app(ChangeFlowStatus::class)->handle($flow->refresh(), Flow::ACTIVE, ChangeFlowStatus::STALE);
         } catch (InvalidFlow $e) {
             throw new StrategyNotReady($e->getMessage(), [], array_map(fn ($m) => is_array($m) ? array_values(array_map('strval', $m)) : [(string) $m], $e->errors), 'flujos/'.$flow->publicId());
         }

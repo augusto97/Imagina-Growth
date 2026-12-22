@@ -33,7 +33,7 @@ final class StopQueuedMessage
         // Lo que se venció es un fallo (hay que mirarlo); lo cancelado se omitió; el resto no se podía enviar.
         $status = match ($reason) {
             PolicyDecision::EXPIRED => 'failed',
-            PolicyDecision::CANCELLED => 'skipped',
+            PolicyDecision::CANCELLED, PolicyDecision::TOO_LATE => 'skipped',
             default => 'denied',
         };
         $changes = ['status' => $status, 'policy_reason' => $reason, 'deferred_until' => null, 'failed_reason' => PolicyDecision::label($reason)]

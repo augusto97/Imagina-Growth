@@ -184,7 +184,7 @@ export function MetaTemplatesSection() {
                 open={deleting !== null}
                 onOpenChange={(o) => !o && setDeleting(null)}
                 title={t('channels.templates.delete')}
-                description={deleting ? t('channels.templates.deleteConfirm', { name: deleting.name }) : null}
+                description={deleting ? [t('channels.templates.deleteConfirm', { name: deleting.name }), (deleting.usage?.flows ?? 0) > 0 ? t('channels.templates.deleteInUse', { count: deleting.usage?.flows ?? 0 }) : null].filter(Boolean).join(' ') : null}
                 confirmLabel={t('channels.templates.delete')}
                 tone="danger"
                 loading={remove.isPending}

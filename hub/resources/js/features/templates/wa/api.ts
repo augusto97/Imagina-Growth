@@ -5,7 +5,7 @@ import type { PreviewResult, TemplateCategory, TemplateDetail, WaCompose } from 
 
 /* El WhatsApp en una sola pantalla (0.28.0, revisión M2, M9 y M5). Rutas en hub/routes/api/templates.php y copilot.php. */
 
-export type WaSubmitStatus = 'submitted' | 'resubmitted' | 'unchanged' | 'text_only' | 'not_connected' | 'failed';
+export type WaSubmitStatus = 'submitted' | 'resubmitted' | 'change_submitted' | 'unchanged' | 'text_only' | 'not_connected' | 'failed';
 
 export interface WaSubmitResult {
     status: WaSubmitStatus;

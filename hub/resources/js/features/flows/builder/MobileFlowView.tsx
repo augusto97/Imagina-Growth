@@ -13,6 +13,7 @@ import { formatMoney, formatNumber, formatPercent } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { useFlowAnalytics, useFlowStatus, useUpdateFlow } from '../api';
 import { metaOf } from '../catalog';
+import { useActivateFlow } from '../EntryDialog';
 import { QUICK_HOLDOUT_PCT, StatusBadge } from '../FlowsPage';
 import type { FlowAnalytics, FlowDetail, FlowOptions, Goal, Graph, GraphNode, Trigger } from '../types';
 import { WaitingForMetaBadge } from '../WaitingForMeta';
@@ -84,21 +85,19 @@ function MobileStatus({ flow }: { flow: FlowDetail }) {
     const { workspace } = useWorkspace();
     const canManage = useCan('manageMarketing');
     const status = useFlowStatus(workspace.id, flow.id);
+    const failed = (e: unknown) => toast.error(isApiError(e) && e.message !== '' ? e.message : t('flows.builder.saveFailed'));
+    const activation = useActivateFlow(flow.id, { onDone: () => toast.success(t('flows.builder.activated')), onError: failed });
     if (!canManage || flow.status === 'archived') {
         return null;
     }
-    const change = (action: 'activate' | 'pause') =>
-        status.mutate(action, {
-            onSuccess: () => toast.success(t(action === 'activate' ? 'flows.builder.activated' : 'flows.builder.paused')),
-            onError: (e) => toast.error(isApiError(e) && e.message !== '' ? e.message : t('flows.builder.saveFailed')),
-        });
+    const pause = () => status.mutate({ action: 'pause' }, { onSuccess: () => toast.success(t('flows.builder.paused')), onError: failed });
 
     let help: string;
     let action: ReactNode = null;
     if (flow.status === 'active') {
         help = t('flows.mobile.pauseHelp');
         action = (
-            <Button variant="outline" className="igr:w-full" loading={status.isPending} onClick={() => change('pause')}>
+            <Button variant="outline" className="igr:w-full" loading={status.isPending} onClick={pause}>
                 <Pause />
                 {t('flows.builder.pause')}
             </Button>
@@ -112,7 +111,7 @@ function MobileStatus({ flow }: { flow: FlowDetail }) {
     } else {
         help = t(flow.status === 'paused' ? 'flows.mobile.resumeHelp' : 'flows.mobile.activateHelp');
         action = (
-            <Button className="igr:w-full" loading={status.isPending} onClick={() => change('activate')}>
+            <Button className="igr:w-full" loading={activation.pending} onClick={activation.start}>
                 <Play />
                 {t('flows.builder.activate')}
             </Button>
@@ -124,6 +123,7 @@ function MobileStatus({ flow }: { flow: FlowDetail }) {
                 {help}
             </p>
             {action}
+            {activation.dialog}
         </section>
     );
 }

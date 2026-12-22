@@ -9,6 +9,7 @@ use App\Domain\Messaging\Channels\ChannelDriver;
 use App\Domain\Messaging\Channels\Data\OutgoingMessage;
 use App\Domain\Messaging\Channels\Data\SendResult;
 use App\Domain\Messaging\Channels\Data\WebhookBatch;
+use App\Domain\Messaging\Channels\LostAnswer;
 use App\Domain\Messaging\Enums\MessageKind;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Notices\Mail\PlatformTransactionalMail;
@@ -44,6 +45,10 @@ final class PlatformMailDriver implements ChannelDriver
         try {
             $sent = Mail::to($message->to)->send($mail);
         } catch (TransportExceptionInterface $e) {
+            if (LostAnswer::smtp($e)) {
+                return SendResult::unconfirmed(LostAnswer::message((string) __('el servidor de correo')));
+            }
+
             return SendResult::failed(mb_substr($e->getMessage(), 0, 300), 'platform_mail', true);
         }
 

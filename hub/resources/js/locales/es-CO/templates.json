@@ -408,7 +408,9 @@
                 "newHelp": "Escribe el mensaje (o pídeselo a la IA), míralo como en el celular y envíalo a Meta desde el editor.",
                 "toast": {
                     "submitted": "Enviada a Meta: tus automatizaciones y campañas la usan solas cuando la apruebe",
-                    "textOnly": "Guardada y lista para usar"
+                    "textOnly": "Guardada y lista para usar",
+                    "changeSubmitted": "Enviamos el cambio a Meta",
+                    "changeHelp": "Mientras lo revisa sigue saliendo el mensaje de antes; cuando lo apruebe, se cambia solo."
                 }
             },
             "usage": {
@@ -450,6 +452,15 @@
                     "missing": "La plantilla no está aprobada en «{{name}}»: envíala a revisión con este número, elige otra o cambia el número."
                 },
                 "submit": "Enviar a revisión con este número"
+            },
+            "change": {
+                "pending": "El cambio está en revisión de Meta",
+                "rejected": "Meta no aprobó el cambio",
+                "pendingTitle": "Meta está revisando el cambio",
+                "pendingHelp": "Mientras tanto sigue saliendo el mensaje de antes. Cuando Meta lo apruebe, se cambia solo.",
+                "rejectedTitle": "Meta no aprobó el cambio: sigue saliendo el mensaje de antes",
+                "editTitle": "Este mensaje está aprobado y puede estar en uso",
+                "editHelp": "Al enviar el cambio a Meta, tus automatizaciones no se detienen: sigue saliendo el mensaje de ahora hasta que Meta apruebe el nuevo."
             }
         },
         "blocks": {

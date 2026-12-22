@@ -76,7 +76,7 @@ final class ResendDriver extends ApiEmailDriverBase
         try {
             $response = $this->client($account)->withHeaders(['Idempotency-Key' => $message->idempotencyKey()])->post('/emails', $body);
         } catch (ConnectionException $e) {
-            return ApiEmailFailure::connection($this->provider(), $e);
+            return ApiEmailFailure::connection($this->provider(), $e, idempotent: true);
         }
         $id = self::str($response->json('id'));
         if ($response->successful() && $id !== null) {

@@ -440,7 +440,7 @@ function CampaignRow({ campaign: c, currency, store, examples }: { campaign: Cam
                                 {t(`campaigns.channel.${c.channel}`)}
                             </span>
                             <AudienceLine campaign={c} />
-                            {c.is_ab ? <Badge variant="outline">{c.winner_variant ? t('campaigns.list.abWinner', { variant: c.winner_variant }) : t('campaigns.list.ab')}</Badge> : null}
+                            {c.is_ab ? <Badge variant="outline">{c.winner_variant && (c.ab_outcome ?? 'winner') === 'winner' ? t('campaigns.list.abWinner', { variant: c.winner_variant }) : c.ab_outcome === 'tie' ? t('campaigns.list.abTie') : t('campaigns.list.ab')}</Badge> : null}
                         </div>
                         {/* En pantallas angostas el estado y lo que logró van aquí (las columnas se esconden). */}
                         <div className="igr:mt-1.5 igr:flex igr:flex-wrap igr:items-center igr:gap-2 igr:text-caption igr:text-muted-foreground igr:lg:hidden">

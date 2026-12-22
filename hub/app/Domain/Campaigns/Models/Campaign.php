@@ -36,6 +36,8 @@ use Illuminate\Database\Eloquent\Model;
  * @property array<string, mixed>|null $coupon
  * @property CarbonInterface|null $send_at
  * @property string $send_mode
+ * @property CarbonInterface|null $send_until «No enviar después de…» (0.78.0); null = sin límite
+ * @property int|null $daily_cap a cuántas personas por día (0.78.0); null = a todas de una vez
  * @property array<string, mixed>|null $cost_estimate
  * @property array<string, mixed>|null $compliance_check
  * @property array<string, mixed>|null $meta_wait
@@ -73,7 +75,7 @@ class Campaign extends Model
 
     protected $fillable = [
         'workspace_id', 'name', 'channel', 'channel_account_id', 'status', 'audience', 'template_id', 'variants', 'ab_config', 'winner_variant',
-        'holdout_pct', 'coupon', 'send_at', 'send_mode', 'cost_estimate', 'compliance_check', 'meta_wait', 'stats', 'created_by', 'started_at', 'finished_at',
+        'holdout_pct', 'coupon', 'send_at', 'send_mode', 'send_until', 'daily_cap', 'cost_estimate', 'compliance_check', 'meta_wait', 'stats', 'created_by', 'started_at', 'finished_at',
     ];
 
     protected $attributes = ['status' => self::DRAFT, 'send_mode' => 'now', 'holdout_pct' => 0, 'audience' => '{}'];
@@ -91,6 +93,8 @@ class Campaign extends Model
             'coupon' => 'array',
             'holdout_pct' => 'integer',
             'send_at' => 'datetime',
+            'send_until' => 'datetime',
+            'daily_cap' => 'integer',
             'started_at' => 'datetime',
             'finished_at' => 'datetime',
         ];
@@ -99,6 +103,12 @@ class Campaign extends Model
     public function isEditable(): bool
     {
         return in_array($this->status, [self::DRAFT, self::SCHEDULED, self::AWAITING_META], true) && $this->started_at === null;
+    }
+
+    /** ¿Ya pasó la hora límite de la campaña (o la pasaría a esa hora)? */
+    public function isLate(CarbonInterface $at): bool
+    {
+        return $this->send_until !== null && $at->greaterThan($this->send_until);
     }
 
     /** ¿Tiene A/B con muestra (el resto espera al ganador)? */

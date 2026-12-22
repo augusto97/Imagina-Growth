@@ -177,3 +177,15 @@ it('un mensaje perdido en la fila vuelve a la cola y, pasado un día, se cierra 
     Queue::assertPushed(SendMessageJob::class, 1);
     expect($lost->refresh()->status)->toBe('queued')->and($old->refresh()->status)->toBe('failed')->and($old->error_code)->toBe('expired');
 });
+
+it('un aviso de un pedido que se canceló o se borró mientras esperaba en la fila no sale, sea promoción o no (0.78.0)', function (string $status, string $expected) {
+    $order = orderOfAna($this);
+    [$run] = cartReminder($this, 'order.created', ['order' => ['order_id' => '1234']]);
+    $message = queuedMessage($this, MessageKind::Utility, "run:{$run->id}:wa2:1");
+    ($this->in)(fn () => $order->forceFill(['status' => $status])->save());
+
+    expect(workMessage($this, $message)->status)->toBe($expected);
+    if ($expected === 'denied') {
+        expect($message->policy_reason)->toBe(PolicyDecision::ORDER_CLOSED)->and($message->failed_reason)->toBe('El pedido se canceló o se borró');
+    }
+})->with([['cancelled', 'denied'], ['trash', 'denied'], ['completed', 'sent']]);

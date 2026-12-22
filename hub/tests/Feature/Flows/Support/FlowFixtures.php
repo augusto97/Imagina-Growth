@@ -81,7 +81,7 @@ trait FlowFixtures
                     'id' => strtoupper((string) Str::ulid()), 'workspace_id' => $this->ws->id, 'channel' => $channel, 'name' => $key,
                     'category' => 'marketing', 'library_key' => $key, 'status' => 'ready', 'created_at' => now(), 'updated_at' => now(),
                     'wa_template_id' => $channel === 'whatsapp' ? $this->approvedWaTemplate($key) : null,
-                ]);
+                ] + ($channel === 'email' ? ['subject' => 'Hola', 'body_html' => '<p>Hola</p>'] : []));
             }
         }
     }
@@ -108,9 +108,10 @@ trait FlowFixtures
                 $site = Site::query()->firstOrFail();
 
                 return CouponIssued::query()->create([
-                    'workspace_id' => $site->workspace_id, 'site_id' => $site->id, 'code' => $spec->prefix.'-PRUEBA'.random_int(10, 99),
+                    'workspace_id' => $site->workspace_id, 'site_id' => $site->id, 'code' => $spec->prefix.'-PRUEBA'.random_int(10000, 99999),
                     'contact_id' => $spec->contactId, 'source_type' => $spec->sourceType, 'source_id' => $spec->sourceId,
                     'kind' => $spec->kind, 'amount' => $spec->amount, 'status' => 'active', 'expires_at' => now()->addDays($spec->expiresInDays),
+                    'rules' => array_filter(['first_purchase_only' => $spec->firstPurchaseOnly]),
                 ]);
             }
         });

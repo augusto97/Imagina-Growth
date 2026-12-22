@@ -102,8 +102,8 @@ trait CampaignFixtures
         }
         DB::table('templates')->insert([
             'id' => $id, 'workspace_id' => $ws->id, 'channel' => $channel, 'name' => $name, 'wa_template_id' => $waId,
-            'category' => 'marketing', 'status' => 'ready', 'body_text' => 'Hola {{ contacto.nombre }}', 'created_at' => now(), 'updated_at' => now(),
-        ]);
+            'category' => 'marketing', 'status' => 'ready', 'body_text' => 'Hola {{ contacto.nombre }}'.($channel === 'sms' ? ' Responde BAJA para salir' : ''), 'created_at' => now(), 'updated_at' => now(),
+        ] + ($channel === 'email' ? ['subject' => 'Oferta', 'body_html' => '<p>Hola {{ contacto.nombre }}</p>'] : []));
 
         return 'tpl_'.$id;
     }

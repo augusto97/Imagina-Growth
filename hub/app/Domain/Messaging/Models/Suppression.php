@@ -7,6 +7,7 @@ namespace App\Domain\Messaging\Models;
 use App\Support\Tenancy\BelongsToWorkspace;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Supresión por canal e índice ciego del correo o teléfono (modelo-de-datos.md
@@ -26,15 +27,30 @@ class Suppression extends Model
 
     public const UPDATED_AT = null;
 
-    public const REASONS = ['bounce', 'complaint', 'unsubscribe', 'rne', 'repep', 'manual', 'wa_block'];
+    public const REASONS = ['bounce', 'complaint', 'unsubscribe', 'rne', 'repep', 'manual', 'wa_block', self::ERASED];
+
+    /** Pidió borrar sus datos (0.78.0): no se le vuelve a hacer marketing, pero si escribe o compra, sí se le responde y se le avisa. */
+    public const ERASED = 'erased';
+
+    /** Bloquean todo, también lo transaccional. */
+    public const HARD = ['bounce', 'complaint', 'wa_block', 'manual'];
 
     protected $fillable = ['workspace_id', 'channel', 'value_bidx', 'reason'];
 
-    /** Agrega la supresión si no existe (una por canal y valor; gana la primera razón). */
+    /**
+     * Agrega la supresión si no existe (una por canal y valor; gana la primera razón). Una que bloquea todo le gana a la de
+     * quien borró sus datos: si su correo rebota o el equipo lo bloquea, ya no se le escribe nada.
+     */
     public static function add(string $workspaceId, string $channel, string $bidx, string $reason): bool
     {
-        return self::query()->insertOrIgnore([
+        $added = self::query()->insertOrIgnore([
             'workspace_id' => $workspaceId, 'channel' => $channel, 'value_bidx' => $bidx, 'reason' => $reason, 'created_at' => now(),
         ]) > 0;
+        if (! $added && in_array($reason, self::HARD, true)) {
+            return DB::table('suppressions')->where('workspace_id', $workspaceId)->where('channel', $channel)->where('value_bidx', $bidx)
+                ->where('reason', self::ERASED)->update(['reason' => $reason]) > 0;
+        }
+
+        return $added;
     }
 }

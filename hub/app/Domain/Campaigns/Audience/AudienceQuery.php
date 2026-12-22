@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Campaigns\Audience;
 
+use App\Domain\Segments\Models\Segment;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Ids\PrefixedId;
 use Illuminate\Database\Query\Builder;
@@ -71,6 +72,39 @@ final class AudienceQuery
     public static function isDefined(array $audience): bool
     {
         return ! empty($audience['all_contacts']) || ! empty($audience['segments_include']);
+    }
+
+    /**
+     * IDs internos de los grupos que usa, los incluidos y los excluidos (los incluidos no cuentan con «todos los contactos»).
+     *
+     * @param  array<string, mixed>  $audience
+     * @return list<string>
+     */
+    public static function segmentIds(array $audience): array
+    {
+        $audience = self::normalize($audience);
+        $ids = [...($audience['all_contacts'] ? [] : $audience['segments_include']), ...$audience['segments_exclude']];
+
+        return array_values(array_unique(array_filter(array_map(fn (string $id) => PrefixedId::decode('sg', $id), $ids))));
+    }
+
+    /**
+     * Qué decir si un grupo de la audiencia ya no existe (0.78.0), o null si están todos. Sin un grupo excluido la campaña le
+     * llegaría justo a quien no debía.
+     *
+     * @param  array<string, mixed>  $audience
+     */
+    public static function missing(array $audience): ?string
+    {
+        $ids = self::segmentIds($audience);
+        $gone = array_values(array_diff($ids, Segment::query()->whereKey($ids)->pluck('id')->map(fn ($id) => (string) $id)->all()));
+        if ($gone === []) {
+            return null;
+        }
+        $name = Segment::withTrashed()->whereKey($gone[0])->value('name');
+
+        return $name !== null ? __('El grupo «:name» de esta campaña ya no existe. Elige otra vez a quién enviarla y a quién no.', ['name' => $name])
+            : __('Un grupo de esta campaña ya no existe. Elige otra vez a quién enviarla y a quién no.');
     }
 
     /**

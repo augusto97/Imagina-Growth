@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
 import { Input, Select, Textarea } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { ListInput } from '@/components/ui/list-input';
 import { MoneyInput } from '@/components/ui/money-input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useWorkspace } from '@/hooks/useWorkspace';
@@ -41,7 +42,6 @@ interface Props {
 
 const str = (v: unknown, fallback = '') => (typeof v === 'string' ? v : typeof v === 'number' ? String(v) : fallback);
 const list = (v: unknown): string[] => (Array.isArray(v) ? v.map((x) => String(x)) : []);
-const csv = (v: string): string[] => v.split(',').map((x) => x.trim()).filter((x) => x !== '');
 
 export function Field({ label, htmlFor, help, children }: { label: string; htmlFor?: string; help?: ReactNode; children: ReactNode }) {
     return (
@@ -96,12 +96,16 @@ export function FilterRows({ value, onChange, disabled }: { value: Filter[]; onC
                             </option>
                         ))}
                     </Select>
-                    <Input
-                        aria-label={t('flows.config.filterValue')}
-                        value={Array.isArray(f.value) ? f.value.join(', ') : str(f.value)}
-                        disabled={disabled || f.operator === 'exists'}
-                        onChange={(e) => set(i, { value: f.operator === 'in' ? csv(e.target.value) : e.target.value })}
-                    />
+                    {f.operator === 'in' ? (
+                        <ListInput aria-label={t('flows.config.filterValue')} value={list(Array.isArray(f.value) ? f.value : f.value ? [f.value] : [])} disabled={disabled} onValueChange={(value) => set(i, { value })} />
+                    ) : (
+                        <Input
+                            aria-label={t('flows.config.filterValue')}
+                            value={Array.isArray(f.value) ? f.value.join(', ') : str(f.value)}
+                            disabled={disabled || f.operator === 'exists'}
+                            onChange={(e) => set(i, { value: e.target.value })}
+                        />
+                    )}
                     <Button variant="ghost" size="icon" className="igr:size-7" disabled={disabled} aria-label={t('flows.config.remove')} onClick={() => onChange(value.filter((_, j) => j !== i))}>
                         <X />
                     </Button>
@@ -371,10 +375,10 @@ export function NodePanel({ node, options, issues, readOnly, webhookSecret, onCh
                 body = (
                     <>
                         <Field label={t('flows.config.tagsAdd')} htmlFor={id('add')}>
-                            <Input id={id('add')} value={list(c.add).join(', ')} disabled={readOnly} onChange={(e) => set({ add: csv(e.target.value) })} />
+                            <ListInput id={id('add')} value={list(c.add)} disabled={readOnly} onValueChange={(add) => set({ add })} />
                         </Field>
                         <Field label={t('flows.config.tagsRemove')} htmlFor={id('remove')}>
-                            <Input id={id('remove')} value={list(c.remove).join(', ')} disabled={readOnly} onChange={(e) => set({ remove: csv(e.target.value) })} />
+                            <ListInput id={id('remove')} value={list(c.remove)} disabled={readOnly} onValueChange={(remove) => set({ remove })} />
                         </Field>
                     </>
                 );
@@ -407,7 +411,7 @@ export function NodePanel({ node, options, issues, readOnly, webhookSecret, onCh
                             </label>
                         ) : null}
                         <Field label={t('flows.config.recipients')} htmlFor={id('recipients')}>
-                            <Input id={id('recipients')} value={list(c.recipients).join(', ')} disabled={readOnly} onChange={(e) => set({ recipients: csv(e.target.value) })} />
+                            <ListInput id={id('recipients')} value={list(c.recipients)} disabled={readOnly} onValueChange={(recipients) => set({ recipients })} />
                         </Field>
                         <Field label={t('flows.config.message')} htmlFor={id('message')}>
                             <Textarea id={id('message')} className="igr:min-h-20" maxLength={500} value={str(c.message)} disabled={readOnly} onChange={(e) => set({ message: e.target.value })} />

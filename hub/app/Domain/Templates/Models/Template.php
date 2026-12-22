@@ -35,7 +35,9 @@ use Illuminate\Database\Eloquent\Model;
  * @property bool $sms_allow_multipart SMS de hasta 2 partes (cuestan el doble); por defecto, uno solo
  * @property string|null $editor_state
  * @property string|null $wa_template_id
+ * @property string|null $wa_next_template_id El cambio que Meta está revisando (0.78.0): mientras tanto sale la enlazada
  * @property array<string, mixed>|null $variables
+ * @property array<string, mixed>|null $wa_next_variables
  * @property array{footer?: string|null, buttons?: list<array<string, mixed>>}|null $wa_compose Pie y botones de una de WhatsApp escrita en el editor (M2)
  * @property string|null $library_key
  * @property string $status
@@ -57,9 +59,20 @@ class Template extends Model
 
     protected $attributes = ['category' => 'marketing', 'status' => 'draft', 'sms_allow_multipart' => false];
 
+    protected static function booted(): void
+    {
+        // Si se enlaza otra de Meta, el cambio que esperaba su aprobación ya no la reemplaza (0.78.0).
+        static::updating(function (self $template): void {
+            if ($template->isDirty('wa_template_id')) {
+                $template->wa_next_template_id = null;
+                $template->wa_next_variables = null;
+            }
+        });
+    }
+
     protected function casts(): array
     {
-        return ['variables' => 'array', 'wa_compose' => 'array', 'sms_allow_multipart' => 'boolean'];
+        return ['variables' => 'array', 'wa_next_variables' => 'array', 'wa_compose' => 'array', 'sms_allow_multipart' => 'boolean'];
     }
 
     public function isMarketing(): bool

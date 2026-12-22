@@ -49,6 +49,7 @@ function keyOnNumber(object $test, string $key, ChannelAccount $account): string
             'status' => 'ready', 'wa_template_id' => $test->approvedWaTemplate($key), 'created_at' => now(), 'updated_at' => now()]);
     }
     $row = $find();
+    DB::table('templates')->where('id', $row->id)->update(['variables' => json_encode(['body' => ['1' => '{{ contacto.nombre }}']])]); // sin ella no se publica (0.78.0)
     DB::table('wa_templates')->where('id', $row->wa_template_id)->update(['channel_account_id' => $account->id, 'components' => json_encode([['type' => 'BODY', 'text' => 'Hola {{1}}']])]);
 
     return 'tpl_'.$row->id;

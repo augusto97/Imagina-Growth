@@ -13,12 +13,15 @@ use App\Domain\Consent\Policy\PolicyDecision;
 use App\Domain\Consent\Policy\PolicyRequest;
 use App\Domain\Consent\Policy\SendPolicy;
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\Messaging\Calls\Support\CallingRequirements;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Enums\MessageKind;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Support\SendCaps;
 use App\Domain\Messaging\Support\SmsRates;
 use App\Domain\Messaging\Support\WhatsAppSender;
+use App\Domain\Templates\Models\Template;
+use App\Domain\Templates\Support\TemplateChecks;
 use App\Domain\Templates\Support\WhatsAppApproval;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Money\ExchangeRates;
@@ -62,15 +65,55 @@ final class ReviewCampaign
         $compliance['audience'] = $total;
         $compliance['template_issues'] = self::templateIssues($campaign);
         $compliance['coupon_issues'] = self::couponIssues($campaign);
+        $compliance['message_issues'] = self::messageIssues($workspace, $campaign);
         // Dominio de correo nuevo (0.75.0): cuántos días tomará con el tope de cada día.
         $account = self::account($campaign);
         $compliance['warmup'] = $account === null ? null : SendCaps::warmupPlan($account,
             max(0, $compliance['will_send'] + (int) array_sum(array_column($compliance['deferred'], 'count')) - $holdout),
             CarbonImmutable::instance($campaign->send_at ?? $now), (string) ($workspace->country ?: 'CO'), $workspace->timezone);
+        $compliance['meta_limit'] = self::metaLimit($campaign, $account,
+            max(0, $compliance['will_send'] + (int) array_sum(array_column($compliance['deferred'], 'count')) - $holdout));
 
         $campaign->forceFill(['cost_estimate' => $cost, 'compliance_check' => $compliance])->save();
 
         return ['cost' => $cost, 'compliance' => $compliance];
+    }
+
+    /**
+     * El límite diario de Meta (0.78.0): cuántas personas nuevas al día puede recibir de tu número y en cuántos días saldría
+     * repartida (`daily_cap`). Se propone el 90 %: el resto queda para los avisos automáticos, que gastan el mismo límite.
+     * null si cabe en un día, si Meta no pone límite o si no se conoce.
+     *
+     * @return array{limit: int, recipients: int, per_day: int, days: int, spread: bool}|null
+     */
+    private static function metaLimit(Campaign $campaign, ?ChannelAccount $account, int $recipients): ?array
+    {
+        $limit = $account?->provider === 'meta_cloud' ? CallingRequirements::limitOf($account->messaging_limit_tier) : null;
+        if ($limit === null || $limit <= 0 || ($recipients <= $limit && $campaign->daily_cap === null)) {
+            return null;
+        }
+        $perDay = $campaign->daily_cap ?? max(1, (int) floor($limit * 0.9));
+
+        return ['limit' => $limit, 'recipients' => $recipients, 'per_day' => $perDay, 'days' => max(1, (int) ceil($recipients / $perDay)), 'spread' => $campaign->daily_cap !== null];
+    }
+
+    /**
+     * Lo que le falta al mensaje de cada variante para poder enviarse (0.78.0): un correo sin asunto o vacío, un SMS sin cómo
+     * darse de baja, un dato sin llenar en WhatsApp. `schedule` no aprueba la campaña con ninguno.
+     *
+     * @return list<array{variant: string, code: string, message: string}>
+     */
+    public static function messageIssues(Workspace $workspace, Campaign $campaign): array
+    {
+        $issues = [];
+        foreach ($campaign->variantList() as $variant) {
+            $template = $variant['template_id'] !== null ? Template::query()->find($variant['template_id']) : null;
+            foreach ($template !== null ? TemplateChecks::blockers($template, $workspace) : [] as $check) {
+                $issues[] = ['variant' => $variant['key'], 'code' => $check['code'], 'message' => $check['message']];
+            }
+        }
+
+        return $issues;
     }
 
     /** La cuenta que envía: el número elegido en la campaña o la de siempre del canal. */
@@ -106,7 +149,9 @@ final class ReviewCampaign
                 $at = SendSchedule::forContact($campaign, $workspace, $contact->getAttribute('country'), $contact->getAttribute('timezone'), self::hour($contact), $now);
                 $from = $sender !== null ? $sender->pick($contact->id, (string) $template, true, 'campaign') : $account;
                 $decision = $this->policy->check(new PolicyRequest($workspace, $contact, $channel, MessageKind::Marketing, 'campaign', $from, $at));
-                if ($decision->allowed()) {
+                if (! $decision->denied() && $campaign->isLate($decision->deferred() ? ($decision->until ?? $at) : $at)) {
+                    $denied[PolicyDecision::TOO_LATE] = ($denied[PolicyDecision::TOO_LATE] ?? 0) + 1; // no alcanza antes de la hora límite
+                } elseif ($decision->allowed()) {
                     $allowed++;
                     $firstSend = $firstSend === null || $at->lessThan($firstSend) ? $at : $firstSend;
                     $lastSend = $lastSend === null || $at->greaterThan($lastSend) ? $at : $lastSend;

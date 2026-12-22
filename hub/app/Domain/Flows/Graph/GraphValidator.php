@@ -14,7 +14,10 @@ use App\Domain\Segments\Definition\DefinitionValidator;
 use App\Domain\Segments\Definition\InvalidDefinition;
 use App\Domain\Services\Leads\Support\LeadDefaults;
 use App\Domain\Templates\Liquid\LiquidSandbox;
+use App\Domain\Templates\Models\Template;
+use App\Domain\Templates\Support\TemplateChecks;
 use App\Domain\Workspaces\Models\User;
+use App\Domain\Workspaces\Models\Workspace;
 use App\Ingest\Schema\SchemaRegistry;
 use App\Support\Ids\PrefixedId;
 use App\Support\Net\SafeUrl;
@@ -500,6 +503,15 @@ final class GraphValidator
             $this->add($id, __('Elige una plantilla de :channel para este envío.', ['channel' => match ($channel) {
                 'whatsapp' => 'WhatsApp', 'sms' => 'SMS', default => __('correo'),
             }]));
+        } else {
+            // Un correo sin asunto o vacío, o un SMS sin cómo darse de baja, se publicaba y salía así (0.78.0).
+            $model = Template::query()->find($template);
+            $workspace = Workspace::query()->find($workspaceId);
+            if ($model !== null && $workspace !== null) {
+                foreach (TemplateChecks::blockers($model, $workspace) as $check) {
+                    $this->add($id, __('«:name»: :problem', ['name' => $model->name, 'problem' => $check['message']]));
+                }
+            }
         }
         $kind = $c['kind'] ?? 'marketing';
         if (! in_array($kind, ['marketing', 'utility', 'transactional'], true)) {

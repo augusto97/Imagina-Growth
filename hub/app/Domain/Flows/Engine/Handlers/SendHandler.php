@@ -12,6 +12,7 @@ use App\Domain\Flows\Graph\NodeTypes;
 use App\Domain\Flows\Support\PurchaseSinceTrigger;
 use App\Domain\Flows\Support\TemplateContext;
 use App\Domain\Flows\Support\TemplateRef;
+use App\Domain\Flows\Support\TriggerOrder;
 use App\Domain\Messaging\Contracts\MessageDispatcher;
 use App\Domain\Messaging\Data\DispatchResult;
 use App\Domain\Messaging\Data\OutboundMessage;
@@ -44,6 +45,10 @@ final class SendHandler implements NodeHandler
         // Pago pendiente (0.75.0): si ese pedido ya no espera el pago, el recorrido termina en vez de escribir.
         if (! $state->isTest() && PurchaseSinceTrigger::orderClosed($state->run)) {
             return Outcome::exit();
+        }
+        // Cualquier otra que empezó por un pedido cancelado, reembolsado o borrado desde entonces (0.78.0).
+        if (TriggerOrder::silences($state->run)) {
+            return Outcome::exit(TriggerOrder::REASON);
         }
         $channel = Channel::from((string) NodeTypes::channelOf($node['type']));
         $config = $node['config'];

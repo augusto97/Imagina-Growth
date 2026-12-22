@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Messaging\Email;
 
 use App\Domain\Messaging\Channels\Data\SendResult;
+use App\Domain\Messaging\Channels\LostAnswer;
 use App\Domain\Messaging\Support\ChannelFault;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Response;
@@ -22,9 +23,13 @@ final class ApiEmailFailure
 
     public const CONNECTION = 'connection';
 
-    public static function connection(string $provider, ConnectionException $e): SendResult
+    /** @param bool $idempotent el proveedor descarta el repetido por su clave: se reintenta aunque no haya respondido (0.78.0) */
+    public static function connection(string $provider, ConnectionException $e, bool $idempotent = false): SendResult
     {
-        return SendResult::failed(__('Sin conexión con :provider. Se reintenta.', ['provider' => ApiEmailProviders::name($provider)]), self::CONNECTION, true);
+        $name = ApiEmailProviders::name($provider);
+        $retry = (string) __('Sin conexión con :provider. Se reintenta.', ['provider' => $name]);
+
+        return $idempotent ? SendResult::failed($retry, self::CONNECTION, true) : LostAnswer::http($name, $e, $retry);
     }
 
     /**

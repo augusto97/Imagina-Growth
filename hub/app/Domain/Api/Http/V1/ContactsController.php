@@ -11,6 +11,7 @@ use App\Domain\Consent\Actions\ConsentTexts;
 use App\Domain\Consent\Actions\RecordConsent;
 use App\Domain\Consent\Models\ContactConsent;
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\Segments\Support\SegmentSignals;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Support\Phone\Phone;
 use App\Support\Pii\BlindIndex;
@@ -146,6 +147,7 @@ final class ContactsController
 
                 return [$contact->refresh(), $created];
             });
+            SegmentSignals::profileChanged($workspace->id, $contact->id);
         } catch (InvalidArgumentException $e) {
             return ApiError::make(422, 'validation_failed', ApiError::defaultMessage(422), ['phone' => [$e->getMessage()]]);
         }

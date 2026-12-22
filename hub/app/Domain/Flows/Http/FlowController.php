@@ -25,11 +25,13 @@ use App\Domain\Flows\Models\FlowRun;
 use App\Domain\Flows\Models\FlowVersion;
 use App\Domain\Flows\Queries\FlowAnalytics;
 use App\Domain\Flows\Queries\FlowListResults;
+use App\Domain\Flows\Support\FlowChannels;
 use App\Domain\Flows\Support\FlowRules;
 use App\Domain\Flows\Support\InvalidFlow;
 use App\Domain\Flows\Support\SecondPurchaseDays;
 use App\Domain\Flows\Support\TemplatePreview;
 use App\Domain\Flows\Support\TemplateRef;
+use App\Domain\Flows\Support\ThresholdEntry;
 use App\Domain\Messaging\Channels\DriverRegistry;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Models\ChannelAccount;
@@ -42,6 +44,7 @@ use App\Domain\Services\Verticals\VerticalCatalog;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\User;
 use App\Ingest\Schema\SchemaRegistry;
+use App\Support\EditRevision;
 use App\Support\Ids\PrefixedId;
 use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
@@ -77,6 +80,10 @@ final class FlowController
         $graphs = FlowVersion::query()->whereIn('flow_id', $flows->pluck('id'))
             ->whereRaw('version = (SELECT MAX(v2.version) FROM flow_versions v2 WHERE v2.flow_id = flow_versions.flow_id)')
             ->get(['flow_id', 'graph'])->keyBy('flow_id');
+        // Las activas que se quedaron sin un canal (0.78.0): lo que está enviando es la versión publicada, no el borrador.
+        $active = $flows->where('status', Flow::ACTIVE)->pluck('current_version_id')->filter();
+        $published = $active->isEmpty() ? collect() : FlowVersion::query()->whereIn('id', $active)->get(['id', 'flow_id', 'graph'])->keyBy('flow_id');
+        $connected = FlowChannels::connected();
 
         return response()->json([
             'data' => $flows->map(fn (Flow $f) => FlowPresenter::summary($f, [
@@ -87,6 +94,7 @@ final class FlowController
                 'month' => $month['flows'][(string) $f->id] ?? null,
                 'strategy' => $f->template_key !== null ? LibraryCatalog::strategy((string) $f->template_key) : null,
                 'channels' => LibraryCatalog::channels(self::graphOf($graphs->get($f->id))),
+                'missing_channels' => $connected->missing(self::graphOf($published->get($f->id))),
                 'steps' => max(0, count((array) (self::graphOf($graphs->get($f->id))['nodes'] ?? [])) - 1),
             ])->values(),
             'archived_count' => $archived,
@@ -172,7 +180,12 @@ final class FlowController
             'graph.nodes' => ['sometimes', 'array', 'max:120'],
             'graph.edges' => ['sometimes', 'array', 'max:300'],
         ]);
-        $result = $this->run(fn () => $save->handle($model, $data));
+        $result = $this->run(fn () => DB::transaction(function () use ($request, $model, $save, $data): array {
+            $locked = Flow::query()->whereKey($model->id)->lockForUpdate()->firstOrFail();
+            EditRevision::check($request->input('base_revision'), SaveFlow::revision($locked));
+
+            return $save->handle($locked, $data);
+        }));
 
         return response()->json(FlowPresenter::detail($result['flow'], $result['issues'], true));
     }
@@ -201,12 +214,32 @@ final class FlowController
         $model = $this->find($flow);
         /** @var User $user */
         $user = $request->user();
-        $result = $this->run(fn () => $publish->handle($model, $user->id, $request->boolean('migrate')));
+        EditRevision::check($request->input('base_revision'), SaveFlow::revision($model));
+        $result = $this->run(fn () => $publish->handle($model, $user->id, $request->boolean('migrate'), $request->has('only_new') ? $request->boolean('only_new') : null));
 
         return response()->json(FlowPresenter::detail($model->refresh(), $save->issues($model), true) + ['migrated' => $result['migrated']]);
     }
 
-    /** POST flows/{flow}/{activate|pause|archive} */
+    /**
+     * GET flows/{flow}/entry (0.78.0): lo que hay que saber antes de activarla o publicarla: `waiting`, quienes quedaron a
+     * medias en la pausa y desde cuándo; `threshold`, quienes ya cumplen el umbral y entrarían de una vez, con su costo.
+     */
+    public function entry(string $flow, ThresholdEntry $threshold): JsonResponse
+    {
+        Gate::authorize('ws.viewDashboards');
+        $model = $this->find($flow);
+        $trigger = (array) ($model->isActive() ? $model->editing()['trigger'] : $model->trigger);
+        // En una activa solo cambia quién entra si el umbral que se va a publicar es otro.
+        $changes = ! $model->isActive() || $trigger != $model->trigger;
+        $graph = (array) (($model->isActive() ? $model->draftVersion() : null) ?? $model->currentVersion())?->graph;
+
+        return response()->json([
+            'waiting' => ChangeFlowStatus::waiting($model),
+            'threshold' => $changes ? $threshold->estimate($this->current->get(), $model, $trigger, $graph) : null,
+        ]);
+    }
+
+    /** POST flows/{flow}/{activate|pause|archive} {waiting: finish, only_new} */
     public function status(Request $request, string $flow, ChangeFlowStatus $status, SaveFlow $save): JsonResponse
     {
         Gate::authorize('ws.manageMarketing');
@@ -216,7 +249,9 @@ final class FlowController
             'pause' => Flow::PAUSED,
             default => Flow::ARCHIVED,
         };
-        $this->run(fn () => $status->handle($model, $target));
+        // Al activar (0.78.0): con quienes quedaron a medias en la pausa y con quienes ya cumplen el umbral (`entry`).
+        $this->run(fn () => $status->handle($model, $target, $request->input('waiting') === ChangeFlowStatus::FINISH ? ChangeFlowStatus::FINISH : null,
+            $request->has('only_new') ? $request->boolean('only_new') : null));
 
         return response()->json(FlowPresenter::detail($model->refresh(), $save->issues($model), true));
     }
@@ -229,7 +264,7 @@ final class FlowController
     {
         Gate::authorize('ws.manageMarketing');
         $model = $this->find($flow);
-        if (($model->trigger['type'] ?? null) !== 'webhook') {
+        if (! in_array('webhook', [$model->trigger['type'] ?? null, $model->editing()['trigger']['type'] ?? null], true)) {
             abort(404);
         }
         $rotate->handle($model, (string) $request->user()?->getAuthIdentifier());
@@ -244,6 +279,8 @@ final class FlowController
         $model = $this->find($flow);
         $source = FlowVersion::query()->where('flow_id', $model->id)->whereKey(PrefixedId::decode(FlowVersion::ID_PREFIX, $version) ?? '-')->firstOrFail();
         $save->saveDraft($model, (array) $source->graph);
+        // Con el disparador, la meta y las reglas que tenía esa versión (las de antes de la 0.78.0 no los guardaron).
+        $save->draftSettings($model, (array) ($source->settings ?? []));
 
         return response()->json(FlowPresenter::detail($model->refresh(), $save->issues($model), true));
     }

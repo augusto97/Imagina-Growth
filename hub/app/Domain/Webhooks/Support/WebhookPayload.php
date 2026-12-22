@@ -27,7 +27,7 @@ final class WebhookPayload
             'workspace_id' => PrefixedId::encode('ws', $sub->workspace_id),
             'site_id' => $siteId !== null && $siteId !== '' ? PrefixedId::encode('st', $siteId) : null,
             'contact_id' => $contactId !== null ? PrefixedId::encode('ct', $contactId) : null,
-            'data' => $sub->include_pii ? $properties : EventProps::sanitize($properties),
+            'data' => $sub->include_pii ? $properties : EventProps::of($event, $properties),
         ];
         if ($sub->include_pii && $contactId !== null) {
             $contact = Contact::withoutWorkspaceScope()->where('workspace_id', $sub->workspace_id)->find($contactId);

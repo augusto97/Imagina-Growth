@@ -68,6 +68,7 @@ final class CampaignsTickCommand extends Command
                         $sender->materialize($workspace, $campaign, $now);
                         $this->line(__('Campaña :name: destinatarios listos', ['name' => $campaign->name]));
                     }
+                    $sender->closeLate($campaign, $now);
                     $sender->pickWinner($workspace, $campaign, $now);
                     $hasDue = DB::table('campaign_recipients')->where('campaign_id', $campaign->id)
                         ->whereIn('status', ['pending', 'deferred'])->where('scheduled_for', '<=', $now)->exists();

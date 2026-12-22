@@ -10,6 +10,8 @@ use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\WaTemplate;
 use App\Domain\Messaging\Support\HeaderSampleFailed;
 use App\Domain\Messaging\Support\WaTemplateBuilder;
+use App\Domain\Templates\Models\Template;
+use App\Domain\Templates\Queries\TemplateUsage;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -39,7 +41,30 @@ final class WaTemplateController
             $query->where('channel_account_id', $account->id);
         }
 
-        return response()->json(['data' => $query->get()->map(fn (WaTemplate $t) => self::present($t))->values()]);
+        $rows = $query->get();
+        $usage = self::usage(array_values($rows->map(fn (WaTemplate $t): string => (string) $t->id)->all()));
+
+        return response()->json(['data' => $rows->map(fn (WaTemplate $t) => self::present($t) + ['usage' => $usage[(string) $t->id] ?? null])->values()]);
+    }
+
+    /**
+     * En cuántas automatizaciones y campañas se usa cada una (0.78.0): cambiarla aquí la saca de servicio mientras Meta la revisa.
+     *
+     * @param  list<string>  $ids
+     * @return array<string, array{flows: int, campaigns: int}>
+     */
+    private static function usage(array $ids): array
+    {
+        $linked = Template::query()->whereIn('wa_template_id', $ids)->where('status', '!=', 'archived')->get(['id', 'workspace_id', 'library_key', 'wa_template_id']);
+        $each = $linked->isEmpty() ? [] : TemplateUsage::for((string) $linked->firstOrFail()->workspace_id, $linked->map(fn (Template $t) => ['id' => (string) $t->id, 'library_key' => $t->library_key])->values()->all());
+        $out = [];
+        foreach ($linked as $t) {
+            $sum = $out[(string) $t->wa_template_id] ?? ['flows' => 0, 'campaigns' => 0];
+            $own = $each[(string) $t->id] ?? ['flows' => 0, 'campaigns' => 0];
+            $out[(string) $t->wa_template_id] = ['flows' => $sum['flows'] + $own['flows'], 'campaigns' => $sum['campaigns'] + $own['campaigns']];
+        }
+
+        return $out;
     }
 
     /** POST /api/w/{ws}/wa-templates */

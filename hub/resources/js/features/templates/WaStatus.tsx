@@ -102,6 +102,11 @@ export function notifySubmission(t: ReturnType<typeof useTranslation>['t'], subm
     toast.success(t(`templates.meta.toast.${kind}`));
 }
 
+/** ¿Meta dijo que no al cambio de una aprobada (0.78.0)? */
+export function waChangeRejected(template: Pick<TemplateSummary, 'wa_change'>): boolean {
+    return template.wa_change != null && template.wa_change.status !== 'PENDING' && template.wa_change.status !== 'IN_APPEAL';
+}
+
 /** El estado en una línea, para la lista. */
 export function WaStatusText({ template, connected, textOnly = false }: { template: TemplateSummary; connected: boolean; textOnly?: boolean }) {
     const { t } = useTranslation();
@@ -111,7 +116,10 @@ export function WaStatusText({ template, connected, textOnly = false }: { templa
     return (
         <span className={cn('igr:inline-flex igr:items-start igr:gap-1.5 igr:text-support', tone)}>
             <Icon className="igr:mt-0.5 igr:size-3.5 igr:shrink-0" aria-hidden />
-            <span>{t(waStateKeys(state).title)}</span>
+            <span>
+                {t(waStateKeys(state).title)}
+                {template.wa_change ? <span className={cn('igr:block', waChangeRejected(template) ? 'igr:text-destructive' : 'igr:text-warning')}>{t(`templates.wa.change.${waChangeRejected(template) ? 'rejected' : 'pending'}`)}</span> : null}
+            </span>
         </span>
     );
 }
@@ -171,6 +179,8 @@ export function notifyOwnSubmission(t: ReturnType<typeof useTranslation>['t'], s
         toast.error(t('templates.meta.toast.failed'), submission.message);
     } else if (submission.status === 'unchanged' || submission.status === 'not_connected') {
         toast.info(submission.message);
+    } else if (submission.status === 'change_submitted') {
+        toast.success(t('templates.wa.editor.toast.changeSubmitted'), t('templates.wa.editor.toast.changeHelp'));
     } else {
         toast.success(t(`templates.wa.editor.toast.${submission.status === 'text_only' ? 'textOnly' : 'submitted'}`));
     }

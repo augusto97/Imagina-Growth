@@ -181,6 +181,8 @@ export interface WaTemplate {
     components: WaTemplateComponent[];
     rejected_reason: string | null;
     synced_at: string | null;
+    /** En cuántas automatizaciones y campañas se usa (0.78.0, solo en la lista). */
+    usage?: { flows: number; campaigns: number } | null;
 }
 
 export interface WaTemplateForm {
@@ -201,7 +203,7 @@ export interface WaTemplateForm {
 export interface Suppression {
     id: number;
     channel: ChannelKind;
-    reason: 'bounce' | 'complaint' | 'unsubscribe' | 'rne' | 'repep' | 'manual' | 'wa_block';
+    reason: 'bounce' | 'complaint' | 'unsubscribe' | 'rne' | 'repep' | 'manual' | 'wa_block' | 'erased';
     created_at: string | null;
     contact: { id: string; name: string; value: string } | null;
 }

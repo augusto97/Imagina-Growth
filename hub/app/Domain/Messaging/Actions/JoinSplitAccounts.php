@@ -226,6 +226,7 @@ final class JoinSplitAccounts
             $same = $mine->get($key($template));
             if ($same !== null) {
                 DB::table('templates')->where('workspace_id', $old->workspace_id)->where('wa_template_id', $template->id)->update(['wa_template_id' => $same->id]);
+                DB::table('templates')->where('workspace_id', $old->workspace_id)->where('wa_next_template_id', $template->id)->update(['wa_next_template_id' => $same->id]);
                 DB::table('wa_templates')->where('id', $template->id)->delete();
 
                 continue;

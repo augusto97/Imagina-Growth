@@ -6,6 +6,7 @@ namespace App\Domain\Campaigns\Jobs;
 
 use App\Domain\Campaigns\Actions\CampaignSender;
 use App\Domain\Campaigns\Models\Campaign;
+use App\Domain\Consent\Policy\PolicyDecision;
 use App\Support\Tenancy\CurrentWorkspace;
 use App\Support\Tenancy\SetWorkspaceContext;
 use App\Support\Tenancy\WorkspaceAware;
@@ -15,7 +16,7 @@ use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 
 /**
- * Cierra los mensajes que esperaban de una campaña cancelada (0.75.0), por lotes. Aunque tarde, no sale ninguno: el job de
+ * Cierra los mensajes que esperaban de una campaña cancelada (0.75.0) o que pasó su hora límite (0.78.0), por lotes. Aunque tarde, no sale ninguno: el job de
  * envío ya ve la campaña cancelada.
  */
 final class StopCampaignMessages implements ShouldQueue, WorkspaceAware
@@ -44,10 +45,15 @@ final class StopCampaignMessages implements ShouldQueue, WorkspaceAware
     public function handle(CampaignSender $sender, CurrentWorkspace $current): void
     {
         $campaign = Campaign::query()->find($this->campaignId);
-        if ($campaign === null || $campaign->status !== Campaign::CANCELLED) {
+        $reason = match (true) {
+            $campaign?->status === Campaign::CANCELLED => PolicyDecision::CANCELLED,
+            $campaign?->isLate(now()) === true => PolicyDecision::TOO_LATE,
+            default => null,
+        };
+        if ($campaign === null || $reason === null) {
             return;
         }
-        if ($sender->stopMessages($current->get(), $campaign, self::BATCH) > 0) {
+        if ($sender->stopMessages($current->get(), $campaign, self::BATCH, $reason) > 0) {
             self::dispatch($this->workspaceIdValue, $this->campaignId);
         }
     }

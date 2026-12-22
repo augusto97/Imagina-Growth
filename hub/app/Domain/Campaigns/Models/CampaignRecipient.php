@@ -17,7 +17,7 @@ use Illuminate\Database\Eloquent\Model;
  * - `deferred`: SendPolicy lo aplazó; vuelve a intentarse en `scheduled_for`.
  * - `sent`: el despachador lo encoló (`message_id`).
  * - `denied`: SendPolicy no lo permite (`reason`).
- * - `skipped`: grupo de control o campaña cancelada (`reason`).
+ * - `skipped`: grupo de control, campaña cancelada o pasó su hora límite (`reason`).
  * - `failed`: error al despachar (`reason`), o la tienda no creó su cupón (`coupon_failed`).
  *
  * Con cupón por persona (0.34.0): `coupon_id` es el cupón emitido (se reutiliza si el envío se repite) y
@@ -35,6 +35,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string|null $message_id
  * @property string|null $coupon_id
  * @property int $coupon_attempts
+ * @property int $attempts cuántas veces falló algo inesperado al preparar su mensaje (0.78.0)
  */
 class CampaignRecipient extends Model
 {
@@ -54,7 +55,7 @@ class CampaignRecipient extends Model
 
     public const FAILED = 'failed';
 
-    protected $fillable = ['workspace_id', 'campaign_id', 'contact_id', 'variant', 'is_holdout', 'status', 'reason', 'scheduled_for', 'message_id', 'coupon_id', 'coupon_attempts'];
+    protected $fillable = ['workspace_id', 'campaign_id', 'contact_id', 'variant', 'is_holdout', 'status', 'reason', 'scheduled_for', 'message_id', 'coupon_id', 'coupon_attempts', 'attempts'];
 
     protected function casts(): array
     {
@@ -62,6 +63,7 @@ class CampaignRecipient extends Model
             'is_holdout' => 'boolean',
             'scheduled_for' => 'datetime',
             'coupon_attempts' => 'integer',
+            'attempts' => 'integer',
         ];
     }
 }

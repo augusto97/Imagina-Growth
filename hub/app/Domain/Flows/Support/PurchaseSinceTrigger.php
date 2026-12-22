@@ -25,11 +25,17 @@ final class PurchaseSinceTrigger
     /** Pedidos que no cuentan como compra. */
     private const NOT_A_PURCHASE = ['cancelled', 'failed', 'refunded', 'trash'];
 
+    /** El recorrido que mandó este mensaje (clave de SendHandler: `run:{run}:{nodo}:{intento}`), si lo mandó una automatización. */
+    public static function run(Message $message): ?FlowRun
+    {
+        $id = $message->source_type === 'flow' && $message->idempotency_key !== null && preg_match('/^run:([0-9A-Z]{26}):/', $message->idempotency_key, $m) === 1 ? $m[1] : null;
+
+        return $id !== null ? FlowRun::query()->find($id) : null;
+    }
+
     public static function happened(Message $message): bool
     {
-        // Clave de SendHandler: `run:{run}:{nodo}:{intento}`.
-        $runId = $message->source_type === 'flow' && $message->idempotency_key !== null && preg_match('/^run:([0-9A-Z]{26}):/', $message->idempotency_key, $m) === 1 ? $m[1] : null;
-        $run = $runId !== null ? FlowRun::query()->find($runId) : null;
+        $run = self::run($message);
         if ($run === null || $run->isTest()) {
             return false;
         }

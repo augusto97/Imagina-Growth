@@ -10,6 +10,7 @@ use App\Domain\Messaging\Channels\Data\InboundMessage;
 use App\Domain\Messaging\Channels\Data\OutgoingMessage;
 use App\Domain\Messaging\Channels\Data\SendResult;
 use App\Domain\Messaging\Channels\Data\WebhookBatch;
+use App\Domain\Messaging\Channels\LostAnswer;
 use App\Domain\Messaging\Enums\MessageKind;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Support\ChannelFault;
@@ -64,7 +65,7 @@ final class ZenderDriver implements ChannelDriver
                 'message' => (string) $message->text,
             ]);
         } catch (ConnectionException $e) {
-            return SendResult::failed((string) __('Sin conexión con Zender: :msg', ['msg' => $e->getMessage()]), 'connection', true);
+            return LostAnswer::http('Zender', $e, (string) __('Sin conexión con Zender: :msg', ['msg' => $e->getMessage()]));
         }
         $id = $response->json('data.messageId') ?? $response->json('data.id');
         if ($response->successful() && (int) $response->json('status', 200) === 200 && is_scalar($id)) {

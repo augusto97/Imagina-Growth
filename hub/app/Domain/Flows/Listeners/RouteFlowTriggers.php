@@ -8,8 +8,10 @@ use App\Domain\Flows\Graph\Filters;
 use App\Domain\Flows\Jobs\EnterFlowJob;
 use App\Domain\Flows\Support\EventProps;
 use App\Domain\Flows\Support\LiveRunHint;
+use App\Domain\Flows\Support\TriggerOrder;
 use App\Domain\Flows\Triggers\FlowSignals;
 use App\Domain\Flows\Triggers\TriggerIndex;
+use App\Domain\Sites\Models\Site;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Ingest\Events\EventIngested;
 use App\Support\Tenancy\CurrentWorkspace;
@@ -28,6 +30,8 @@ use Throwable;
  */
 final class RouteFlowTriggers
 {
+    private const PAYMENT_METHOD = 'order.payment_method.id';
+
     public function __construct(
         private readonly TriggerIndex $index,
         private readonly FlowSignals $signals,
@@ -40,20 +44,25 @@ final class RouteFlowTriggers
         if (str_starts_with($event->event, 'flow.') || $event->contactId === null || $event->contactId === '') {
             return;
         }
+        $props = (array) ($event->envelope['properties'] ?? []);
+        $this->stopOrderRuns($event, $props);
+        // Borrar un pedido o restaurarlo no es algo que le pase a la persona (0.78.0): no empieza ni despierta nada.
+        if ($event->event === 'order.status_changed' && in_array('trash', [$props['from'] ?? null, $props['to'] ?? null], true)) {
+            return;
+        }
         try {
             $lookup = $this->index->lookup($event->workspaceId, $event->event);
             if ($lookup['triggers'] === [] && ! $lookup['wake']) {
                 return;
             }
-            $props = (array) ($event->envelope['properties'] ?? []);
             $clean = null;
             foreach ($lookup['triggers'] as $trigger) {
                 // Ya va por ese flujo: EnterFlow lo negaría (nunca dos runs vivos); no se encola (0.42.0).
                 if (LiveRunHint::has($event->workspaceId, (string) $trigger['flow'], $event->contactId)) {
                     continue;
                 }
-                if (Filters::matches((array) $trigger['filters'], $props)) {
-                    $clean ??= EventProps::sanitize($props);
+                if (Filters::matches((array) $trigger['filters'], $props) || $this->matchesCod((array) $trigger['filters'], $props, $event)) {
+                    $clean ??= EventProps::of($event->event, $props);
                     EnterFlowJob::dispatch($event->workspaceId, $trigger['flow'], $event->contactId, $event->event, $event->eventId, $clean);
                 }
             }
@@ -68,6 +77,48 @@ final class RouteFlowTriggers
         } catch (Throwable $e) {
             report($e);
             Log::warning('igr.flows.router_failed', ['event' => $event->event, 'workspace' => $event->workspaceId]);
+        }
+    }
+
+    /**
+     * «Contraentrega» en el disparador son todos los métodos que el dueño marcó así en los ajustes de pedidos del sitio, no
+     * solo el `cod` de WooCommerce (0.78.0): muchos la cobran con la transportadora y «Confirmar contraentrega» no entraba.
+     *
+     * @param  array<mixed>  $filters
+     * @param  array<mixed>  $props
+     */
+    private function matchesCod(array $filters, array $props, EventIngested $event): bool
+    {
+        $method = data_get($props, self::PAYMENT_METHOD);
+        $asksCod = array_filter($filters, fn ($f): bool => is_array($f) && ($f['prop'] ?? null) === self::PAYMENT_METHOD
+            && in_array($f['operator'] ?? null, ['eq', 'in'], true) && in_array('cod', (array) ($f['value'] ?? []), true));
+        if ($asksCod === [] || ! is_string($method) || $method === '' || $method === 'cod') {
+            return false;
+        }
+        $site = Site::withoutWorkspaceScope()->where('workspace_id', $event->workspaceId)->find($event->siteId);
+        if (! in_array($method, (array) ($site?->effectiveSettings()['cod_gateways'] ?? []), true)) {
+            return false;
+        }
+        data_set($props, self::PAYMENT_METHOD, 'cod');
+
+        return Filters::matches($filters, $props);
+    }
+
+    /**
+     * El pedido se canceló, se reembolsó o se borró: terminan sus automatizaciones en curso, antes de que empiece otra (0.78.0).
+     *
+     * @param  array<string, mixed>  $props
+     */
+    private function stopOrderRuns(EventIngested $event, array $props): void
+    {
+        $workspace = in_array($event->event, ['order.cancelled', 'order.refunded', 'order.status_changed'], true) ? Workspace::query()->find($event->workspaceId) : null;
+        if ($workspace === null) {
+            return;
+        }
+        try {
+            $this->current->run($workspace, fn () => TriggerOrder::stopRuns((string) $event->contactId, $event->event, $props));
+        } catch (Throwable $e) {
+            report($e);
         }
     }
 }

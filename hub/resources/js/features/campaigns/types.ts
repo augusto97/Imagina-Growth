@@ -66,6 +66,25 @@ export interface TemplateIssue {
     name: string | null;
 }
 
+/** Lo que le falta a un mensaje para poder enviarse (0.78.0): sin asunto, vacío, un SMS sin cómo darse de baja… */
+export interface MessageIssue {
+    variant: string;
+    code: string;
+    message: string;
+}
+
+/** La campaña pasa del límite diario de Meta (0.78.0). `spread`: ya está repartida a `per_day` personas por día. */
+export interface MetaLimit {
+    limit: number;
+    recipients: number;
+    per_day: number;
+    days: number;
+    spread: boolean;
+}
+
+/** Cómo quedó la prueba A/B (0.78.0): con empate o sin datos, el resto recibe la primera. */
+export type AbOutcome = 'winner' | 'tie' | 'no_data';
+
 /** Cupón único por persona (0.34.0, M13): las reglas guardadas en la campaña. */
 export type CouponKind = 'percent' | 'fixed_cart' | 'free_shipping';
 
@@ -119,6 +138,9 @@ export interface ComplianceCheck {
     template_issues?: TemplateIssue[];
     /** Ausente en las revisiones guardadas antes de la 0.34.0. */
     coupon_issues?: CouponIssue[];
+    /** Ausente en las revisiones guardadas antes de la 0.78.0, igual que `meta_limit`. */
+    message_issues?: MessageIssue[];
+    meta_limit?: MetaLimit | null;
     /** Dominio de correo nuevo (0.75.0): los días que tomará con el tope de cada día; null si sale el mismo día. */
     warmup?: { days: number; first_day: number; finish_on: string } | null;
 }
@@ -154,11 +176,16 @@ export interface CampaignSummary {
     status: CampaignStatus;
     send_mode: SendMode;
     send_at: string | null;
+    /** «No enviar después de…» (0.78.0); null o ausente: sin límite. */
+    send_until?: string | null;
+    /** A cuántas personas por día (0.78.0); null o ausente: a todas de una vez. */
+    daily_cap?: number | null;
     started_at: string | null;
     finished_at: string | null;
     holdout_pct: number;
     is_ab: boolean;
     winner_variant: VariantKey | null;
+    ab_outcome?: AbOutcome | null;
     recipients_estimate: number | null;
     cost_estimate_usd: number | null;
     created_at: string | null;
@@ -350,6 +377,9 @@ export interface CampaignReport {
     cost: CostFields & { meta: CostMeta };
     variants: Record<string, VariantScore>;
     winner_variant: VariantKey | null;
+    ab_outcome?: AbOutcome | null;
+    /** Las que empataron. */
+    ab_tied?: string[];
     uplift: Uplift | null;
     /** Con cupón: cuántos se crearon y cuántos se usaron (0.34.0); null sin cupón. */
     coupons?: { issued: number; redeemed: number } | null;

@@ -94,7 +94,7 @@ export const FlowNode = memo(function FlowNode({ id, data, selected }: NodeProps
                 <div className="igr:mx-3 igr:mb-2.5 igr:flex igr:flex-wrap igr:gap-x-3 igr:gap-y-0.5 igr:rounded-md igr:bg-muted/60 igr:px-2 igr:py-1 igr:text-[11px] igr:text-muted-foreground" data-step-stats="">
                     <Stat label={t('flows.analytics.node.reached')} value={formatNumber(s.reached, locale)} />
                     {sent ? <Stat label={t('flows.analytics.node.sent')} value={formatNumber(sent, locale)} /> : null}
-                    {notSent ? <Stat label={t('flows.analytics.node.notSent')} value={formatNumber(notSent, locale)} /> : null}
+                    {notSent ? <Stat label={t(data.node.type === 'coupon' ? 'flows.analytics.node.noCoupon' : 'flows.analytics.node.notSent')} value={formatNumber(notSent, locale)} /> : null}
                     {s.messages.clicked ? <Stat label={t('flows.analytics.node.clicked')} value={formatNumber(s.messages.clicked, locale)} /> : null}
                     <Stat label={t('flows.analytics.node.converted')} value={formatNumber(s.converted, locale)} />
                 </div>

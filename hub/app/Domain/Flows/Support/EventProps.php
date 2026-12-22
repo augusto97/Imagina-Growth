@@ -19,6 +19,18 @@ final class EventProps
     ];
 
     /**
+     * Las de un evento: el texto de una reseña y quién la firmó tampoco van (0.78.0). No están en la lista de arriba
+     * porque `body` también puede ser un dato propio de un webhook de entrada.
+     *
+     * @param  array<mixed>  $props
+     * @return array<string, mixed>
+     */
+    public static function of(string $event, array $props): array
+    {
+        return self::sanitize(str_starts_with($event, 'review.') ? array_diff_key($props, ['body' => 1, 'author_name' => 1]) : $props);
+    }
+
+    /**
      * @param  array<mixed>  $props
      * @return array<string, mixed>
      */

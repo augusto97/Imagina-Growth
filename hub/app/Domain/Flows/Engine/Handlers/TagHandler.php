@@ -7,6 +7,7 @@ namespace App\Domain\Flows\Engine\Handlers;
 use App\Domain\Flows\Engine\NodeHandler;
 use App\Domain\Flows\Engine\Outcome;
 use App\Domain\Flows\Engine\RunState;
+use App\Domain\Segments\Support\SegmentSignals;
 
 /** Agrega o quita etiquetas del contacto. */
 final class TagHandler implements NodeHandler
@@ -22,6 +23,9 @@ final class TagHandler implements NodeHandler
         $remove = array_map(fn ($t) => trim((string) $t), (array) ($node['config']['remove'] ?? []));
         $next = array_values(array_unique(array_diff([...$tags, ...array_filter($add)], $remove)));
         $contact->forceFill(['tags' => $next])->save();
+        if ($next !== $tags) {
+            SegmentSignals::profileChanged($contact->workspace_id, $contact->id);
+        }
 
         return Outcome::next(details: ['added' => $add, 'removed' => $remove]);
     }

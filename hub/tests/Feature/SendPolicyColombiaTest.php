@@ -4,10 +4,12 @@ use App\Domain\Consent\Policy\LegalWindow;
 use App\Domain\Consent\Policy\PolicyDecision;
 use App\Domain\Consent\Policy\PolicyRequest;
 use App\Domain\Consent\Policy\SendPolicy;
+use App\Domain\Consent\Support\ConsentDeclaration;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Enums\MessageKind;
 use App\Domain\Messaging\Models\ChannelAccount;
+use App\Domain\Messaging\Models\Suppression;
 use App\Support\Holidays\Holidays;
 use App\Support\Pii\BlindIndex;
 use App\Support\Tenancy\CurrentWorkspace;
@@ -206,4 +208,22 @@ it('el admin de la plataforma agrega y quita festivos con igr:holidays', functio
     expect(policyAt($this, '2026-12-08 10:00:00')->reason)->toBe(PolicyDecision::HOLIDAY);
     DB::table('holiday_overrides')->delete();
     Holidays::flush();
+});
+
+it('quien borró sus datos y vuelve recibe respuestas y avisos, pero no marketing (0.78.0)', function () {
+    $bidx = $this->contact->phone_bidx;
+    $add = fn (string $reason) => app(CurrentWorkspace::class)->run($this->ws, fn () => Suppression::add($this->ws->id, 'whatsapp', $bidx, $reason));
+    $add(Suppression::ERASED);
+    expect(policyAt($this, '2026-11-17 10:00:00')->reason)->toBe(PolicyDecision::SUPPRESSED)
+        ->and(policyAt($this, '2026-11-17 10:00:00', MessageKind::Utility)->allowed())->toBeTrue();
+    // La persona volvió a escribir: se le puede contestar.
+    expect(policyAt($this, '2026-11-17 10:00:00', MessageKind::Service)->reason)->not->toBe(PolicyDecision::SUPPRESSED);
+    // Las declaraciones de permiso (una lista importada) no la vuelven a sumar.
+    expect(app(CurrentWorkspace::class)->run($this->ws, fn () => ConsentDeclaration::blockedChannels($this->ws->id, null, null, $bidx)))->toContain('whatsapp');
+
+    // Un bloqueo del equipo le gana: ya no sale nada.
+    $add('unsubscribe');
+    expect(DB::table('suppressions')->value('reason'))->toBe('erased')
+        ->and($add('manual'))->toBeTrue()
+        ->and(policyAt($this, '2026-11-17 10:00:00', MessageKind::Utility)->reason)->toBe(PolicyDecision::SUPPRESSED);
 });

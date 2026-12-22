@@ -44,7 +44,7 @@ use Throwable;
  * 2. `sendDue`: despacha por lotes a los que ya les toca. La clave de
  *    idempotencia `campaign:{id}:{contact}` impide reenviar si un lote se repite.
  *    Aplazado → se reprograma en `until`; negado → queda con su motivo.
- * 3. `pickWinner`: con A/B, pasadas `wait_hours` elige la variante con más clics
+ * 3. `pickWinner`: con A/B, pasadas `wait_hours` desde que la muestra salió (0.78.0) elige la variante con más clics
  *    (o ingresos) por enviado y la manda al resto.
  * 4. `finishIfDone`: sin pendientes y sin mensajes esperando en la fila o aplazados (0.75.0), la campaña queda `sent`.
  *
@@ -59,6 +59,9 @@ use Throwable;
  *
  * Si el canal, la plantilla o el plan no dejan enviar (0.77.0, `HoldCampaign`), la campaña queda en pausa con el motivo y las
  * personas que faltan siguen pendientes: no era por ellas.
+ *
+ * Con «No enviar después de…» (0.78.0, `send_until`) lo que no alcanzó a salir se omite con ese motivo (`closeLate`), y con
+ * `daily_cap` sale como mucho a esas personas cada 24 horas.
  */
 final class CampaignSender
 {
@@ -72,6 +75,17 @@ final class CampaignSender
 
     /** Minutos de espera después de cada falla seguida de la tienda (la persona y la campaña). */
     public const COUPON_RETRY_MINUTES = [5, 15, 60];
+
+    /** Intentos de preparar el mensaje de una persona cuando algo inesperado falla (0.78.0), y los minutos entre uno y otro. */
+    public const DISPATCH_ATTEMPTS = 3;
+
+    public const DISPATCH_RETRY_MINUTES = 5;
+
+    /** La prueba A/B se mide cuando salió esta parte de la muestra (los que faltan pueden estar aplazados varios días)… */
+    public const AB_SAMPLE_OUT = 0.8;
+
+    /** …o, si no, estas horas después del primer envío, además de la espera: el resto no se queda sin la campaña. */
+    public const AB_MAX_HOURS = 24;
 
     /** Fallas seguidas de la tienda que pausan la campaña. */
     public const COUPON_PAUSE_AFTER = 5;
@@ -92,6 +106,10 @@ final class CampaignSender
 
     public function materialize(Workspace $workspace, Campaign $campaign, ?CarbonImmutable $now = null): int
     {
+        // Los grupos al día, y si falta uno no sale (0.78.0).
+        if (! app(PrepareCampaignGroups::class)->handle($workspace, $campaign)) {
+            return 0;
+        }
         $now = ($now ?? CarbonImmutable::now())->utc();
         $variants = $campaign->variantList();
         $ab = $campaign->hasAbTest();
@@ -140,6 +158,13 @@ final class CampaignSender
             return 0;
         }
         $now = ($now ?? CarbonImmutable::now())->utc();
+        if ($this->closeLate($campaign, $now)) {
+            return 0;
+        }
+        $limit = min(self::batchFor($campaign), self::roomToday($campaign, $now) ?? PHP_INT_MAX);
+        if ($limit < 1) {
+            return 0; // ya salió a las de hoy: sigue cuando se cumplan 24 horas
+        }
         $coupon = CampaignCoupon::enabled($campaign);
         if ($coupon && self::couponPausedUntil($campaign, $now) !== null) {
             return 0; // la tienda falló hace poco: espera antes de volver a pedirle cupones
@@ -153,7 +178,7 @@ final class CampaignSender
         $due = CampaignRecipient::query()->where('campaign_id', $campaign->id)
             ->whereIn('status', [CampaignRecipient::PENDING, CampaignRecipient::DEFERRED])
             ->where('scheduled_for', '<=', $now)
-            ->orderBy('scheduled_for')->orderBy('id')->limit(self::batchFor($campaign))->get();
+            ->orderBy('scheduled_for')->orderBy('id')->limit($limit)->get();
         $channel = Channel::from($campaign->channel);
         // El número elegido o, en automático, el del último chat de cada persona (0.77.0): el mismo para el cupón y el envío.
         $sender = $channel === Channel::WhatsApp && $campaign->channel_account_id === null ? new WhatsAppSender($workspace->id) : null;
@@ -170,7 +195,7 @@ final class CampaignSender
             $from = $sender !== null && $templateId !== null ? $sender->pick($recipient->contact_id, $templateId, true, 'campaign') : $fixed;
             $context = ['campana' => ['nombre' => $campaign->name, 'variante' => $recipient->variant]];
             if ($coupon) {
-                $gate = $this->couponGate($workspace, $recipient, $channel, $from, $now);
+                $gate = $this->couponGate($workspace, $campaign, $recipient, $channel, $from, $now);
                 if ($gate !== null) {
                     $reason = (string) ($gate['reason'] ?? '');
                     if (($gate['status'] ?? null) === CampaignRecipient::DENIED && in_array($reason, HoldCampaign::DENIALS, true)) {
@@ -209,8 +234,12 @@ final class CampaignSender
                 ));
             } catch (Throwable $e) {
                 report($e);
-                Log::warning('igr.campaign.dispatch_failed', ['campaign' => $campaign->id, 'recipient' => $recipient->id]);
-                $recipient->forceFill(['status' => CampaignRecipient::FAILED, 'reason' => 'dispatch_error'])->save();
+                $attempts = $recipient->attempts + 1;
+                Log::warning('igr.campaign.dispatch_failed', ['campaign' => $campaign->id, 'recipient' => $recipient->id, 'attempt' => $attempts]);
+                // Dos intentos más (0.78.0): la clave de idempotencia impide que le llegue dos veces.
+                $recipient->forceFill(['attempts' => $attempts, 'reason' => 'dispatch_error'] + ($attempts < self::DISPATCH_ATTEMPTS
+                    ? ['status' => CampaignRecipient::DEFERRED, 'scheduled_for' => $now->addMinutes(self::DISPATCH_RETRY_MINUTES * $attempts)]
+                    : ['status' => CampaignRecipient::FAILED]))->save();
 
                 continue;
             }
@@ -223,7 +252,7 @@ final class CampaignSender
             }
             match ($result->status) {
                 DispatchResult::QUEUED, DispatchResult::DUPLICATE => $recipient->forceFill(['status' => CampaignRecipient::SENT, 'message_id' => $result->messageId, 'reason' => null]),
-                DispatchResult::DEFERRED => $recipient->forceFill(['status' => CampaignRecipient::DEFERRED, 'scheduled_for' => $result->until, 'reason' => $result->reason]),
+                DispatchResult::DEFERRED => $recipient->forceFill(self::deferral($campaign, $result->until, $result->reason)),
                 default => $recipient->forceFill(['status' => CampaignRecipient::DENIED, 'reason' => $result->reason]),
             };
             $recipient->save();
@@ -248,6 +277,44 @@ final class CampaignSender
         $this->hold->pause($workspace, $campaign, $this->hold->denied($workspace, $campaign, $reason, $from));
 
         return true;
+    }
+
+    /**
+     * Aplazar a una persona, u omitirla ya si su turno cae después de la hora límite de la campaña (0.78.0).
+     *
+     * @return array<string, mixed>
+     */
+    private static function deferral(Campaign $campaign, ?CarbonImmutable $until, ?string $reason): array
+    {
+        return $until !== null && $campaign->isLate($until)
+            ? ['status' => CampaignRecipient::SKIPPED, 'reason' => PolicyDecision::TOO_LATE]
+            : ['status' => CampaignRecipient::DEFERRED, 'scheduled_for' => $until, 'reason' => $reason];
+    }
+
+    /**
+     * Pasó «No enviar después de…» (0.78.0): los que faltan se omiten con ese motivo y lo que esperaba en la fila se cierra.
+     * Devuelve si la hora ya pasó.
+     */
+    public function closeLate(Campaign $campaign, ?CarbonImmutable $now = null): bool
+    {
+        if (! $campaign->isLate(($now ?? CarbonImmutable::now())->utc())) {
+            return false;
+        }
+        CampaignRecipient::query()->where('campaign_id', $campaign->id)
+            ->whereIn('status', [CampaignRecipient::PENDING, CampaignRecipient::DEFERRED, CampaignRecipient::HELD])
+            ->update(['status' => CampaignRecipient::SKIPPED, 'reason' => PolicyDecision::TOO_LATE, 'updated_at' => now()]);
+        if (Message::query()->where('campaign_id', $campaign->id)->whereIn('status', ['queued', 'deferred'])->exists()) {
+            StopCampaignMessages::dispatch($campaign->workspace_id, $campaign->id);
+        }
+
+        return true;
+    }
+
+    /** Cuántas personas más puede recibir hoy una campaña repartida en días (`daily_cap`), o null si no tiene ese tope. */
+    private static function roomToday(Campaign $campaign, CarbonImmutable $now): ?int
+    {
+        return $campaign->daily_cap === null ? null
+            : max(0, $campaign->daily_cap - Message::query()->where('campaign_id', $campaign->id)->where('created_at', '>', $now->subDay())->count());
     }
 
     /** Hasta cuándo espera la campaña a la tienda después de una falla (null = no espera). */
@@ -284,7 +351,7 @@ final class CampaignSender
      *
      * @return array<string, mixed>|null los cambios del destinatario si no se envía ahora
      */
-    private function couponGate(Workspace $workspace, CampaignRecipient $recipient, Channel $channel, ?ChannelAccount $from, CarbonImmutable $now): ?array
+    private function couponGate(Workspace $workspace, Campaign $campaign, CampaignRecipient $recipient, Channel $channel, ?ChannelAccount $from, CarbonImmutable $now): ?array
     {
         if ($recipient->coupon_id !== null) {
             return null;
@@ -297,7 +364,7 @@ final class CampaignSender
         if ($decision->deferred()) {
             DeferralLog::record($workspace, $decision->reason, $now);
 
-            return ['status' => CampaignRecipient::DEFERRED, 'scheduled_for' => $decision->until ?? $now->addHour(), 'reason' => $decision->reason];
+            return self::deferral($campaign, $decision->until ?? $now->addHour(), $decision->reason);
         }
         if ($decision->denied()) {
             return ['status' => CampaignRecipient::DENIED, 'reason' => (string) $decision->reason];
@@ -345,20 +412,25 @@ final class CampaignSender
         }
         $now = ($now ?? CarbonImmutable::now())->utc();
         $wait = max(1, (int) ($campaign->ab_config['wait_hours'] ?? 4));
-        if (! $force && CarbonImmutable::instance($campaign->started_at)->addHours($wait)->greaterThan($now)) {
+        if (! $force && ! $this->sampleMeasured($campaign, $wait, $now)) {
             return null;
         }
         $scores = VariantScores::for($campaign);
         $metric = ($campaign->ab_config['metric'] ?? 'clicks') === 'revenue' ? 'revenue_per_sent' : 'click_rate';
-        $winner = $campaign->variantList()[0]['key'];
-        $best = -1.0;
+        $points = [];
         foreach ($campaign->variantList() as $v) {
-            $score = (float) ($scores[$v['key']][$metric] ?? 0);
-            if ($score > $best) {
-                [$best, $winner] = [$score, $v['key']];
-            }
+            $points[$v['key']] = ($scores[$v['key']]['sent'] ?? 0) > 0 ? (float) $scores[$v['key']][$metric] : -1.0;
         }
-        $campaign->forceFill(['winner_variant' => $winner, 'stats' => array_merge($campaign->stats ?? [], ['ab' => ['metric' => $metric, 'scores' => $scores, 'decided_at' => $now->toIso8601String()]])])->save();
+        $top = $points === [] ? -1.0 : max($points);
+        $best = array_keys($points, $top, true);
+        $winner = (string) ($best[0] ?? 'A');
+        // Un empate no es una ganadora (0.78.0): el resto recibe la primera y el reporte lo dice.
+        $result = ['outcome' => match (true) {
+            $top < 0 => 'no_data',
+            count($best) > 1 => 'tie',
+            default => 'winner',
+        }, 'tied' => count($best) > 1 ? array_map(strval(...), $best) : []];
+        $campaign->forceFill(['winner_variant' => $winner, 'stats' => array_merge($campaign->stats ?? [], ['ab' => $result + ['metric' => $metric, 'scores' => $scores, 'decided_at' => $now->toIso8601String()]])])->save();
 
         CampaignRecipient::query()->where('campaign_id', $campaign->id)->where('status', CampaignRecipient::HELD)
             ->chunkById(1000, function ($held) use ($workspace, $campaign, $winner, $now): void {
@@ -374,6 +446,28 @@ final class CampaignSender
             });
 
         return $winner;
+    }
+
+    /**
+     * ¿La muestra ya salió y pasó la espera? (0.78.0) Antes la espera contaba desde que se preparaba la lista, hasta 26 horas
+     * antes del primer envío, y se elegía ganadora sin que nadie hubiera recibido nada.
+     */
+    private function sampleMeasured(Campaign $campaign, int $wait, CarbonImmutable $now): bool
+    {
+        $sample = fn () => DB::table('campaign_recipients as r')->leftJoin('messages as m', 'm.id', '=', 'r.message_id')
+            ->where('r.campaign_id', $campaign->id)->where('r.is_holdout', false)->whereNotNull('r.variant');
+        $waiting = $sample()->where(fn ($q) => $q->whereIn('r.status', [CampaignRecipient::PENDING, CampaignRecipient::DEFERRED])->orWhereIn('m.status', ['queued', 'deferred', 'sending']))->count();
+        $out = fn () => $sample()->where('r.status', CampaignRecipient::SENT)->where(fn ($q) => $q->whereNull('m.id')->orWhereNotIn('m.status', ['queued', 'deferred', 'sending', 'failed', 'bounced']));
+        $sent = $out()->count();
+        if ($sent === 0) {
+            return $waiting === 0; // a nadie de la muestra se le pudo escribir: no hay nada que esperar
+        }
+        $at = fn (int $position): CarbonImmutable => CarbonImmutable::parse((string) $out()->selectRaw('COALESCE(m.sent_at, m.created_at, r.updated_at) AS at')
+            ->orderBy('at')->offset($position - 1)->limit(1)->value('at'), 'UTC');
+        $needed = (int) ceil(($sent + $waiting) * self::AB_SAMPLE_OUT);
+        $deadline = $at(1)->addHours(self::AB_MAX_HOURS + $wait);
+
+        return ($sent >= $needed ? $at($needed)->addHours($wait)->min($deadline) : $deadline)->lessThanOrEqualTo($now);
     }
 
     /**
@@ -431,15 +525,15 @@ final class CampaignSender
     }
 
     /**
-     * Cierra un lote de los mensajes que esperaban de una campaña cancelada y devuelve el cupo de frecuencia a cada persona:
-     * así la campaña corregida puede salirles hoy mismo. Devuelve cuántos cerró.
+     * Cierra un lote de los mensajes que esperaban de una campaña cancelada (o que pasó su hora límite) y devuelve el cupo de
+     * frecuencia a cada persona: así la campaña corregida puede salirles hoy mismo. Devuelve cuántos cerró.
      */
-    public function stopMessages(Workspace $workspace, Campaign $campaign, int $limit): int
+    public function stopMessages(Workspace $workspace, Campaign $campaign, int $limit, string $reason = PolicyDecision::CANCELLED): int
     {
         $stop = app(StopQueuedMessage::class);
         $closed = 0;
         foreach (Message::query()->where('campaign_id', $campaign->id)->whereIn('status', ['queued', 'deferred'])->limit($limit)->get() as $message) {
-            $closed += $stop->handle($workspace, $message, PolicyDecision::CANCELLED) ? 1 : 0;
+            $closed += $stop->handle($workspace, $message, $reason) ? 1 : 0;
         }
 
         return $closed;

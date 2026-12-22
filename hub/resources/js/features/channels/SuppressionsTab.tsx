@@ -19,7 +19,7 @@ import { toast } from '@/stores/toast';
 import { type ChannelKind, type Suppression, useSuppressionMutations, useSuppressions } from './api';
 import { fieldError } from './shared';
 
-const REASONS: Suppression['reason'][] = ['bounce', 'complaint', 'unsubscribe', 'rne', 'repep', 'manual', 'wa_block'];
+const REASONS: Suppression['reason'][] = ['bounce', 'complaint', 'unsubscribe', 'rne', 'repep', 'manual', 'wa_block', 'erased'];
 
 export function SuppressionsTab() {
     const { t } = useTranslation();
