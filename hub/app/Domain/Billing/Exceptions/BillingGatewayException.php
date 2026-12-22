@@ -12,7 +12,8 @@ use RuntimeException;
  */
 final class BillingGatewayException extends RuntimeException
 {
-    public function __construct(string $message, public readonly string $reason = 'rejected')
+    /** @param int|null $status lo que respondió la pasarela (HTTP), si respondió */
+    public function __construct(string $message, public readonly string $reason = 'rejected', public readonly ?int $status = null)
     {
         parent::__construct($message);
     }

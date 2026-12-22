@@ -72,7 +72,9 @@ final class SyncSubscription
             $this->activate($subscription);
         }
 
-        $from = $since ?? CarbonImmutable::now()->subDays(self::WINDOW_DAYS);
+        // Nunca menos que la ventana: sin el cobro que se está reintentando parecería que ya no se reintenta.
+        $window = CarbonImmutable::now()->subDays(self::WINDOW_DAYS);
+        $from = $since !== null && $since->lessThan($window) ? $since : $window;
         $created = $subscription->created_at?->toImmutable()->subDay();
         $charges = $gateway->subscriptionCharges($subscription, $created !== null && $created->greaterThan($from) ? $created : $from);
         foreach ($charges as $charge) {

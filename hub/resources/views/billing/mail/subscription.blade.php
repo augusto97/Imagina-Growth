@@ -7,7 +7,9 @@
 @if ($kind === 'failed')
 # {{ __('No pudimos cobrar tu plan') }}
 
-{{ __(':provider no pudo cobrar :total del :plan de :account. Revisa que la tarjeta esté vigente y tenga cupo.', ['provider' => $provider, 'total' => $money, 'plan' => $plan, 'account' => $accountName]) }}
+{{ $why
+    ? __(':provider no pudo cobrar :total del :plan de :account: :why.', ['provider' => $provider, 'total' => $money, 'plan' => $plan, 'account' => $accountName, 'why' => $why])
+    : __(':provider no pudo cobrar :total del :plan de :account. Revisa que la tarjeta esté vigente y tenga cupo.', ['provider' => $provider, 'total' => $money, 'plan' => $plan, 'account' => $accountName]) }}
 
 @if ($subscription->retrying)
 {{ __(':provider lo va a intentar de nuevo en los próximos días. Si quieres pagar con otra tarjeta, cambia el medio de pago en «Plan y facturación».', ['provider' => $provider]) }}

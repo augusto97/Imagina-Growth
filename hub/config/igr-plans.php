@@ -65,6 +65,8 @@ return [
         'pending_days' => 3,
         // Un pago que quedó en proceso (PSE, efectivo) se vuelve a consultar durante estos días.
         'payment_check_days' => 15,
+        // Días de espera antes de avisar que una suscripción activa no trajo el cobro que le tocaba.
+        'missing_days' => 5,
     ],
 
     'plans' => [

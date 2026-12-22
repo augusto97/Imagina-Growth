@@ -39,9 +39,10 @@ final class SubscriptionNotifier
         $this->subscription($subscription, SubscriptionMail::ENDED);
     }
 
-    public function chargeFailed(BillingSubscription $subscription, BillingInvoice $invoice): void
+    /** @param string|null $why por qué lo rechazó el banco */
+    public function chargeFailed(BillingSubscription $subscription, BillingInvoice $invoice, ?string $why = null): void
     {
-        $this->subscription($subscription, SubscriptionMail::FAILED, $invoice);
+        $this->subscription($subscription, SubscriptionMail::FAILED, $invoice, $why);
     }
 
     /** El recibo, con la factura en PDF que ya dice «Pagada». */
@@ -67,7 +68,7 @@ final class SubscriptionNotifier
         ));
     }
 
-    private function subscription(BillingSubscription $subscription, string $kind, ?BillingInvoice $invoice = null): void
+    private function subscription(BillingSubscription $subscription, string $kind, ?BillingInvoice $invoice = null, ?string $why = null): void
     {
         $account = Account::query()->find($subscription->account_id);
         if ($account === null) {
@@ -75,7 +76,7 @@ final class SubscriptionNotifier
         }
         DB::afterCommit(fn () => $this->send($account, new SubscriptionMail(
             $kind, $subscription, $account->name, BillingGateways::label($subscription->provider), $this->branding->for($account), AccountBranding::panelUrl($account),
-            $invoice, $invoice !== null ? BillingUrls::invoice($invoice) : null,
+            $invoice, $invoice !== null ? BillingUrls::invoice($invoice) : null, $why,
         )));
     }
 

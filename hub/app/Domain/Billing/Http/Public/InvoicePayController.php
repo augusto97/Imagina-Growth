@@ -8,11 +8,13 @@ use App\Domain\Billing\Exceptions\BillingGatewayException;
 use App\Domain\Billing\Gateways\BillingGateway;
 use App\Domain\Billing\Gateways\BillingGateways;
 use App\Domain\Billing\Gateways\BillingUrls;
+use App\Domain\Billing\Gateways\GatewayCharge;
 use App\Domain\Billing\Invoices\AccountBranding;
 use App\Domain\Billing\Models\BillingInvoice;
 use App\Domain\Billing\Models\BillingPayment;
 use App\Domain\Billing\Payments\InvoiceLink;
 use App\Domain\Billing\Payments\InvoicePayments;
+use App\Domain\Billing\Payments\RejectionText;
 use App\Domain\Workspaces\Models\Account;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\RedirectResponse;
@@ -48,7 +50,12 @@ final class InvoicePayController
         }
         $pending = $model->status !== 'paid' && BillingPayment::query()->where('invoice_id', $model->id)->where('status', 'pending')->exists();
 
-        return $this->page($model, returned: is_string($back), cancelled: $request->query('cancelado') !== null, pending: $pending);
+        // Lo último que pasó: un rechazo no es «todavía no vemos el pago».
+        $last = is_string($back) && ! $pending ? BillingPayment::query()->where('invoice_id', $model->id)->where('kind', '!=', BillingPayment::CHARGE)
+            ->whereIn('status', [GatewayCharge::REJECTED, GatewayCharge::APPROVED])->latest('updated_at')->latest('id')->first() : null;
+        $rejected = $last?->status === GatewayCharge::REJECTED ? (RejectionText::for($last->detail) ?? '') : null;
+
+        return $this->page($model, returned: is_string($back), cancelled: $request->query('cancelado') !== null, pending: $pending, rejected: $rejected);
     }
 
     public function pay(string $invoice, string $signature, string $provider): Response
@@ -61,13 +68,13 @@ final class InvoicePayController
         }
     }
 
-    private function page(BillingInvoice $invoice, bool $returned = false, bool $cancelled = false, bool $pending = false, ?string $error = null, int $status = 200): Response
+    private function page(BillingInvoice $invoice, bool $returned = false, bool $cancelled = false, bool $pending = false, ?string $rejected = null, ?string $error = null, int $status = 200): Response
     {
         $account = Account::query()->findOrFail($invoice->account_id);
 
         return response()->view('billing.pay', [
             'invoice' => $invoice, 'account' => $account, 'brand' => $this->branding->for($account), 'returned' => $returned, 'cancelled' => $cancelled,
-            'pending' => $pending, 'error' => $error, 'retrying' => InvoiceLink::retrying($invoice), 'panel' => AccountBranding::panelUrl($account),
+            'pending' => $pending, 'rejected' => $rejected, 'error' => $error, 'retrying' => InvoiceLink::retrying($invoice), 'panel' => AccountBranding::panelUrl($account),
             'manual' => $invoice->payment_url,
             'options' => array_map(fn (BillingGateway $g) => [
                 'name' => $g->name(), 'label' => BillingGateways::label($g->name()), 'test' => $g->test(),

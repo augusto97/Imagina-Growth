@@ -71,6 +71,8 @@
                 <p class="note warn" role="status">{{ __('Tu pago está en proceso. Cuando se confirme, la factura queda pagada y te llega el recibo por correo: no pagues otra vez.') }}</p>
             @elseif ($cancelled)
                 <p class="note warn" role="status">{{ __('No se hizo ningún cobro. Puedes intentarlo de nuevo.') }}</p>
+            @elseif ($rejected !== null)
+                <p class="note bad" role="alert">{{ $rejected !== '' ? __('El pago no pasó: :why. Prueba con otro medio de pago.', ['why' => $rejected]) : __('El pago no pasó. Prueba con otro medio de pago.') }}</p>
             @elseif ($returned)
                 <p class="note warn" role="status">{{ __('Todavía no vemos el pago. Si ya pagaste, espera unos minutos: te llega el recibo por correo.') }}</p>
             @endif

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Billing\Invoices;
 
+use App\Domain\Billing\Jobs\CloseCheckoutsJob;
 use App\Domain\Billing\Mail\InvoiceMail;
 use App\Domain\Billing\Models\BillingInvoice;
 use App\Domain\Billing\Usage\BillingRecipients;
@@ -58,6 +59,7 @@ final class InvoiceLifecycle
             throw new InvalidArgumentException('status');
         }
         $invoice->forceFill(['status' => 'paid', 'paid_at' => $paidAt ?? now()])->save();
+        CloseCheckoutsJob::for($invoice);
         $this->status->handle($this->account($invoice));
     }
 
@@ -67,6 +69,7 @@ final class InvoiceLifecycle
             throw new InvalidArgumentException('status');
         }
         $invoice->forceFill(['status' => 'void'])->save();
+        CloseCheckoutsJob::for($invoice);
         $this->status->handle($this->account($invoice));
     }
 

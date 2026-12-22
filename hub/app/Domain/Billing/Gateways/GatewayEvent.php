@@ -15,6 +15,9 @@ final readonly class GatewayEvent
     /** Un pago (Mercado Pago). */
     public const PAYMENT = 'payment';
 
+    /** Un contracargo: el banco del cliente pidió el dinero de vuelta (Mercado Pago). */
+    public const CHARGEBACK = 'chargeback';
+
     /** Una orden (PayPal). */
     public const ORDER = 'order';
 

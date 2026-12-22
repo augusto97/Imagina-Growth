@@ -25,7 +25,7 @@ final class SubscriptionMail extends Mailable
 
     public function __construct(
         public string $kind, public BillingSubscription $subscription, public string $accountName, public string $provider, public BrandingData $brand, public string $url,
-        public ?BillingInvoice $invoice = null, public ?string $payUrl = null,
+        public ?BillingInvoice $invoice = null, public ?string $payUrl = null, public ?string $why = null,
     ) {}
 
     public function envelope(): Envelope

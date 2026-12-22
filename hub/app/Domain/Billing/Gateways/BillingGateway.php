@@ -83,6 +83,23 @@ interface BillingGateway
     /** A qué suscripción de la pasarela pertenece un cobro. */
     public function subscriptionOfCharge(string $chargeId): ?string;
 
+    /** A qué suscripción de la pasarela pertenece un pago (Mercado Pago). */
+    public function subscriptionOfPayment(GatewayCharge $payment): ?string;
+
+    /**
+     * Los pagos que cambiaron en la cuenta desde esa fecha, sean nuestros o no: con esto se encuentran las devoluciones y los
+     * pagos cuyo aviso se perdió (Mercado Pago).
+     *
+     * @return iterable<GatewayCharge>
+     */
+    public function changedPayments(CarbonImmutable $since): iterable;
+
+    /** @return list<string> los pagos de un contracargo (Mercado Pago) */
+    public function chargebackPayments(string $id): array;
+
+    /** El enlace de pago ya no sirve: la factura se pagó, se anuló o se abrió otro. Pedirlo dos veces no es un error. */
+    public function closeCheckout(string $checkoutId): void;
+
     /** ¿El aviso viene de la pasarela? */
     public function authentic(Request $request): bool;
 

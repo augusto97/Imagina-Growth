@@ -6,6 +6,7 @@ namespace App\Domain\Billing\Platform;
 
 use App\Domain\Billing\Gateways\BillingGateway;
 use App\Domain\Billing\Gateways\BillingGateways;
+use App\Domain\Billing\Gateways\RejectedKeys;
 use App\Domain\Billing\Models\BillingSubscription;
 use App\Domain\Billing\Plans\PlanCatalog;
 use App\Domain\Bookings\Google\GoogleCalendar;
@@ -481,6 +482,8 @@ final class InstallationDoctor
         foreach ($configured as $gateway) {
             $label = BillingGateways::label($gateway->name());
             $checks[] = match (true) {
+                RejectedKeys::is($gateway->name()) => new DoctorCheck('payments.'.$gateway->name(), 'integrations', DoctorCheck::ERROR, __(':provider no acepta las llaves guardadas', ['provider' => $label]),
+                    __('Nadie puede pagar con :provider ni se confirman los pagos. Guarda las llaves vigentes y prueba la conexión.', ['provider' => $label]), [], $link),
                 $gateway->test() => new DoctorCheck('payments.'.$gateway->name(), 'integrations', DoctorCheck::WARNING, __(':provider está en modo de pruebas', ['provider' => $label]),
                     __('Los cobros de los planes no son de verdad. Pon las llaves de producción para cobrar.'), [], $link),
                 $gateway->name() === BillingGateway::PAYPAL && (string) config('igr-plans.gateways.paypal.webhook_id') === '' => new DoctorCheck('payments.paypal', 'integrations', DoctorCheck::WARNING,
@@ -493,6 +496,7 @@ final class InstallationDoctor
             $stopping = $names(DB::table('billing_subscriptions')->where('billing_subscriptions.status', BillingSubscription::CANCELLED)->whereNull('provider_ended_at')->where('cancelled_at', '<=', now()->subHours(3)));
             $stale = $names(DB::table('billing_subscriptions')->whereIn('billing_subscriptions.status', BillingSubscription::LIVE)
                 ->where(fn ($q) => $q->where('last_synced_at', '<=', now()->subDays(2))->orWhere(fn ($w) => $w->whereNull('last_synced_at')->where('activated_at', '<=', now()->subDays(2)))));
+            $missing = $names(DB::table('billing_subscriptions')->where('billing_subscriptions.status', BillingSubscription::ACTIVE)->whereNotNull('missing_since'));
             $review = DB::table('billing_payments')->whereNotNull('review')->whereNull('reviewed_at')->count();
         } catch (Throwable) {
             return $checks;
@@ -504,6 +508,10 @@ final class InstallationDoctor
         if ($stale !== []) {
             $checks[] = new DoctorCheck('payments.stale', 'integrations', DoctorCheck::ERROR, __('Hay cobros automáticos que no se pueden consultar'),
                 __('La pasarela no responde por ellos hace más de dos días: puede que se crearan con otras llaves. Revisa Plataforma → Ajustes → Cobros en línea.'), array_values($stale), $link);
+        }
+        if ($missing !== []) {
+            $checks[] = new DoctorCheck('payments.missing', 'integrations', DoctorCheck::ERROR, __('Hay cobros automáticos que no llegaron'),
+                __('Están activos, pero la pasarela no cobró en la fecha ni dijo que falló. Míralos en la pasarela y pide que cambien el medio de pago si la tarjeta ya no sirve.'), array_values($missing), 'pestana=cobros');
         }
         if ($review > 0) {
             $checks[] = new DoctorCheck('payments.review', 'integrations', DoctorCheck::WARNING, trans_choice(':n pago por revisar|:n pagos por revisar', $review, ['n' => $review]),

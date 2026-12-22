@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain\Billing\Models;
 
+use App\Domain\Billing\Gateways\GatewayCharge;
+use App\Domain\Billing\Payments\RejectionText;
 use App\Support\Ids\HasPrefixedUlid;
 use App\Support\Money\Decimal;
 use Illuminate\Database\Eloquent\Builder;
@@ -41,6 +43,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $last_charge_at
  * @property Carbon|null $failed_at
  * @property bool $retrying
+ * @property Carbon|null $missing_since activa, pero sin el cobro que le tocaba
  * @property string|null $cancel_mode invoices | plan
  * @property string|null $cancel_reason
  * @property Carbon|null $cancelled_at
@@ -79,7 +82,7 @@ class BillingSubscription extends Model
     protected $fillable = [
         'account_id', 'workspace_id', 'provider', 'external_id', 'external_plan_id', 'test', 'status', 'plan_id', 'cycle', 'months', 'currency', 'amount',
         'businesses', 'extras', 'lines', 'adjustment', 'payer_email', 'approve_url', 'start_at', 'apply_at', 'activated_at', 'applied_at', 'next_charge_at',
-        'last_charge_at', 'failed_at', 'retrying', 'cancel_mode', 'cancel_reason', 'cancelled_at', 'ends_at', 'plan_ended_at', 'provider_ended_at',
+        'last_charge_at', 'failed_at', 'retrying', 'missing_since', 'cancel_mode', 'cancel_reason', 'cancelled_at', 'ends_at', 'plan_ended_at', 'provider_ended_at',
         'replaces_id', 'created_by', 'last_synced_at',
     ];
 
@@ -90,7 +93,7 @@ class BillingSubscription extends Model
         return [
             'test' => 'boolean', 'months' => 'integer', 'amount' => 'decimal:2', 'businesses' => 'integer', 'extras' => 'integer', 'lines' => 'array',
             'adjustment' => 'decimal:2', 'payer_email' => 'encrypted', 'start_at' => 'datetime', 'apply_at' => 'datetime', 'activated_at' => 'datetime',
-            'applied_at' => 'datetime', 'next_charge_at' => 'datetime', 'last_charge_at' => 'datetime', 'failed_at' => 'datetime', 'retrying' => 'boolean',
+            'applied_at' => 'datetime', 'next_charge_at' => 'datetime', 'last_charge_at' => 'datetime', 'failed_at' => 'datetime', 'retrying' => 'boolean', 'missing_since' => 'datetime',
             'cancelled_at' => 'datetime', 'ends_at' => 'datetime', 'plan_ended_at' => 'datetime', 'provider_ended_at' => 'datetime', 'last_synced_at' => 'datetime',
         ];
     }
@@ -127,6 +130,17 @@ class BillingSubscription extends Model
         return $this->next_charge_at;
     }
 
+    /** Por qué no pasó el último cobro, si la pasarela lo dice. */
+    public function failedReason(): ?string
+    {
+        if ($this->status !== self::PAST_DUE) {
+            return null;
+        }
+        $detail = BillingPayment::query()->where('subscription_id', $this->id)->where('kind', BillingPayment::CHARGE)->where('status', GatewayCharge::REJECTED)->latest('id')->value('detail');
+
+        return RejectionText::for(is_string($detail) ? $detail : null);
+    }
+
     /** @return array<string, mixed> */
     public function toPublicArray(): array
     {
@@ -136,7 +150,7 @@ class BillingSubscription extends Model
             'businesses' => $this->businesses, 'start_at' => $this->start_at?->toIso8601String(), 'apply_at' => $this->apply_at?->toIso8601String(),
             'next_charge_at' => ($this->next_charge_at ?? ($this->last_charge_at === null ? $this->start_at : null))?->toIso8601String(),
             'last_charge_at' => $this->last_charge_at?->toIso8601String(), 'failed_at' => $this->failed_at?->toIso8601String(), 'retrying' => $this->retrying,
-            'cancel_mode' => $this->cancel_mode, 'cancel_reason' => $this->cancel_reason, 'cancelled_at' => $this->cancelled_at?->toIso8601String(),
+            'failed_reason' => $this->failedReason(), 'cancel_mode' => $this->cancel_mode, 'cancel_reason' => $this->cancel_reason, 'cancelled_at' => $this->cancelled_at?->toIso8601String(),
             'ends_at' => $this->ends_at?->toIso8601String(), 'created_at' => $this->created_at?->toIso8601String(),
         ];
     }

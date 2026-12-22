@@ -11,6 +11,7 @@ use App\Domain\Billing\Models\BillingInvoice;
 use App\Domain\Billing\Models\BillingPayment;
 use App\Domain\Billing\Models\BillingSubscription;
 use App\Domain\Billing\Payments\InvoicePayments;
+use App\Domain\Billing\Payments\RoutePayment;
 use App\Domain\Billing\Subscriptions\SyncSubscription;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -37,7 +38,7 @@ final class ProcessBillingEventJob implements ShouldQueue
         return [30, 120, 600, 1800];
     }
 
-    public function handle(BillingGateways $gateways, SyncSubscription $sync, InvoicePayments $payments): void
+    public function handle(BillingGateways $gateways, SyncSubscription $sync, InvoicePayments $payments, RoutePayment $route): void
     {
         $gateway = $gateways->get($this->provider);
         if (! $gateway->configured()) {
@@ -46,7 +47,8 @@ final class ProcessBillingEventJob implements ShouldQueue
         match ($this->kind) {
             GatewayEvent::SUBSCRIPTION => $this->subscription($this->externalId, $sync),
             GatewayEvent::CHARGE => $this->charge($gateway, $sync),
-            GatewayEvent::PAYMENT => $this->payment($gateway, $sync, $payments),
+            GatewayEvent::PAYMENT => $this->payment($gateway, $payments, $route),
+            GatewayEvent::CHARGEBACK => $this->chargeback($gateway, $route),
             GatewayEvent::ORDER => $this->order($this->externalId, $payments),
             default => null,
         };
@@ -71,7 +73,7 @@ final class ProcessBillingEventJob implements ShouldQueue
         $this->subscription($gateway->subscriptionOfCharge($this->externalId), $sync);
     }
 
-    private function payment(BillingGateway $gateway, SyncSubscription $sync, InvoicePayments $payments): void
+    private function payment(BillingGateway $gateway, InvoicePayments $payments, RoutePayment $route): void
     {
         if ($this->provider === BillingGateway::PAYPAL) {
             // La devolución de una orden dice cuál pago fue.
@@ -80,23 +82,21 @@ final class ProcessBillingEventJob implements ShouldQueue
 
             return;
         }
-        // El cobro de una suscripción también avisa como pago: el nuestro ya se conoce por su id.
-        $known = BillingPayment::query()->where(['provider' => $this->provider, 'kind' => BillingPayment::CHARGE, 'payment_id' => $this->externalId])->first();
-        if ($known !== null) {
-            $this->known($known, $sync);
-
-            return;
-        }
+        // El cobro de una suscripción también avisa como pago.
         $payment = $gateway->payment($this->externalId);
-        $invoice = $payment !== null ? BillingInvoice::findByPublicId($payment->reference) : null;
-        if ($payment !== null && $invoice !== null) {
-            $payments->apply($invoice, $this->provider, $payment);
-
-            return;
+        if ($payment !== null) {
+            $route->handle($gateway, $payment);
         }
-        $subscription = $payment !== null ? BillingSubscription::findByPublicId($payment->reference) : null;
-        if ($subscription !== null) {
-            $sync->handle($subscription);
+    }
+
+    /** Un contracargo dice de qué pagos es. */
+    private function chargeback(BillingGateway $gateway, RoutePayment $route): void
+    {
+        foreach ($gateway->chargebackPayments($this->externalId) as $id) {
+            $payment = $gateway->payment($id);
+            if ($payment !== null) {
+                $route->handle($gateway, $payment);
+            }
         }
     }
 

@@ -215,6 +215,10 @@ final class PayPalBilling implements BillingGateway
             if (! is_array($unit) || ! is_array($unit['payments']['captures'] ?? null)) {
                 continue;
             }
+            $refunded = 0.0;
+            foreach ((array) ($unit['payments']['refunds'] ?? []) as $refund) {
+                $refunded += is_array($refund) && ($refund['status'] ?? null) === 'COMPLETED' ? (float) ($refund['amount']['value'] ?? 0) : 0.0;
+            }
             foreach ($unit['payments']['captures'] as $capture) {
                 if (! is_array($capture) || ! isset($capture['id'])) {
                     continue;
@@ -224,6 +228,7 @@ final class PayPalBilling implements BillingGateway
                     id: $checkoutId, status: self::status((string) ($capture['status'] ?? '')), amount: (string) ($capture['amount']['value'] ?? '0'),
                     currency: strtoupper((string) ($capture['amount']['currency_code'] ?? '')), at: self::parse($capture['create_time'] ?? null) ?? CarbonImmutable::now(),
                     paymentId: (string) $capture['id'], method: self::PAYPAL, reference: is_string($unit['reference_id'] ?? null) ? $unit['reference_id'] : $invoice->publicId(),
+                    refunded: number_format($refunded, 2, '.', ''),
                 );
             }
         }
@@ -240,6 +245,25 @@ final class PayPalBilling implements BillingGateway
     {
         return null;
     }
+
+    public function subscriptionOfPayment(GatewayCharge $payment): ?string
+    {
+        return null;
+    }
+
+    /** PayPal no busca pagos por fecha con estos permisos: los nuestros se vuelven a mirar uno por uno (`ReconcilePayments`). */
+    public function changedPayments(CarbonImmutable $since): iterable
+    {
+        return [];
+    }
+
+    public function chargebackPayments(string $id): array
+    {
+        return [];
+    }
+
+    /** Una orden no cobra sola: si la factura ya no está por pagar, el hub no la captura. */
+    public function closeCheckout(string $checkoutId): void {}
 
     public function authentic(Request $request): bool
     {
@@ -435,6 +459,7 @@ final class PayPalBilling implements BillingGateway
         if (! is_string($token) || $token === '') {
             throw new BillingGatewayException(__('PayPal no aceptó las llaves.'), 'invalid_keys');
         }
+        RejectedKeys::forget(self::PAYPAL);
         Cache::put(self::tokenKey(), Crypt::encryptString($token), max(60, (int) ($data['expires_in'] ?? 600) - 300));
 
         return $token;
@@ -473,6 +498,7 @@ final class PayPalBilling implements BillingGateway
         }
         if ($response->status() === 401) {
             Cache::forget(self::tokenKey());
+            RejectedKeys::remember(self::PAYPAL);
             throw new BillingGatewayException(__('PayPal no aceptó las llaves: revisa que sean de la misma aplicación y del mismo modo (producción o pruebas).'), 'invalid_keys');
         }
         if ($response->serverError() || $response->status() === 429) {

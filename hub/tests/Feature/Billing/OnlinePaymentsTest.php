@@ -12,6 +12,7 @@ use App\Domain\Billing\Models\BillingInvoice;
 use App\Domain\Billing\Models\BillingPayment;
 use App\Domain\Billing\Models\BillingSubscription;
 use App\Domain\Billing\Payments\InvoicePayments;
+use App\Domain\Billing\Payments\RoutePayment;
 use App\Domain\Billing\Platform\InstallationDoctor;
 use App\Domain\Billing\Subscriptions\SyncSubscription;
 use App\Domain\Platform\Settings\PlatformSettings;
@@ -80,7 +81,7 @@ it('paga con Mercado Pago: en proceso primero, y pagada una sola vez aunque el a
     $this->post(payPath($invoice, '/mercadopago'))->assertRedirect('https://www.mercadopago.com.co/checkout/v1/redirect?pref_id=1');
     $body = $this->gw->sent('POST', '/checkout/preferences')[0]['body'];
     expect($body['external_reference'])->toBe($invoice->publicId())->and($body['items'][0]['unit_price'])->toBe(239000)
-        ->and($body['notification_url'])->toEndWith('/webhooks/cobros/mercadopago')->and($body['back_urls']['success'])->toContain('?volver=mercadopago');
+        ->and($body['notification_url'])->toEndWith('/webhooks/cobros/mercadopago?source_news=webhooks')->and($body['back_urls']['success'])->toContain('?volver=mercadopago');
 
     // PSE: vuelve con el pago en proceso.
     $id = $this->gw->mpPay($invoice->publicId(), 239000, 'pending');
@@ -117,7 +118,7 @@ function payDeps(): array
 {
     app()->forgetScopedInstances();
 
-    return [app(BillingGateways::class), app(SyncSubscription::class), app(InvoicePayments::class)];
+    return [app(BillingGateways::class), app(SyncSubscription::class), app(InvoicePayments::class), app(RoutePayment::class)];
 }
 
 it('no marca pagada una factura con otro valor u otra moneda', function () {
@@ -151,7 +152,7 @@ it('la revisión de cada hora confirma el pago aunque el aviso no llegue', funct
 
     $left = payInvoice($this, 'USD', 10);
     $this->post(payPath($left, '/paypal'))->assertRedirect();
-    $this->travel(3)->days();
+    $this->travel(5)->days(); // El enlace sirve tres días.
     $this->artisan('igr:billing:subscriptions')->assertSuccessful();
     expect(BillingPayment::query()->where('invoice_id', $left->id)->value('status'))->toBe('abandoned');
 });

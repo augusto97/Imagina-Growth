@@ -10,6 +10,7 @@ use App\Domain\Billing\Gateways\BillingGateways;
 use App\Domain\Billing\Gateways\BillingUrls;
 use App\Domain\Billing\Gateways\GatewayCharge;
 use App\Domain\Billing\Invoices\InvoiceLifecycle;
+use App\Domain\Billing\Jobs\CloseCheckoutsJob;
 use App\Domain\Billing\Models\BillingInvoice;
 use App\Domain\Billing\Models\BillingPayment;
 use App\Domain\Billing\Subscriptions\SettleSubscription;
@@ -23,7 +24,7 @@ use Illuminate\Support\Facades\DB;
 /**
  * Pagar una factura suelta (0.74.0, modulos.md M21): la persona abre la pasarela desde el panel, el correo, el PDF o la
  * página pública, y al pagar la factura queda pagada sola. Vale el valor exacto y la moneda de la factura; lo demás queda
- * por revisar.
+ * por revisar. Un pago aprobado solo lo cambia una devolución (`BillingPayment::keeps`).
  */
 final class InvoicePayments
 {
@@ -65,10 +66,13 @@ final class InvoicePayments
             throw new BillingGatewayException(__('Esta factura no se puede pagar con ese medio.'), 'not_configured');
         }
         $checkout = $gateway->createCheckout($invoice, BillingUrls::invoice($invoice).'?volver='.$provider);
-        BillingPayment::query()->create([
+        $opened = BillingPayment::query()->create([
             'account_id' => $invoice->account_id, 'invoice_id' => $invoice->id, 'provider' => $provider, 'kind' => BillingPayment::CHECKOUT,
             'external_id' => $checkout['external_id'], 'status' => 'started', 'amount' => $invoice->total, 'currency' => $invoice->currency, 'test' => $gateway->test(),
         ]);
+
+        // Un solo enlace abierto por factura: con dos, alguien la paga dos veces.
+        CloseCheckoutsJob::for($invoice, $opened);
 
         return $checkout['url'];
     }
@@ -107,10 +111,14 @@ final class InvoicePayments
     public function apply(BillingInvoice $invoice, string $provider, GatewayCharge $charge): void
     {
         Cache::lock('igr:billing:invoice:'.$invoice->id, 60)->block(15, fn () => DB::transaction(function () use ($invoice, $provider, $charge): void {
+            // Bloqueada: el cobro automático puede estar pagándola en este mismo momento.
+            BillingInvoice::query()->whereKey($invoice->id)->lockForUpdate()->value('id');
             $invoice->refresh();
             $kind = $provider === BillingGateway::PAYPAL ? BillingPayment::CHECKOUT : BillingPayment::PAYMENT;
             $payment = BillingPayment::query()->where(['provider' => $provider, 'kind' => $kind, 'external_id' => $charge->id])->first();
-            if ($payment !== null && $payment->status === $charge->status) {
+            if ($payment !== null && $payment->keeps($charge->status)) {
+                $this->reviews->partial($payment, $charge->refunded);
+
                 return;
             }
             $before = $payment?->status;
@@ -120,7 +128,8 @@ final class InvoicePayments
             ]);
             $payment->forceFill([
                 'payment_id' => $charge->paymentId, 'status' => $charge->status, 'amount' => Decimal::of($charge->amount), 'currency' => $charge->currency,
-                'method' => $charge->method, 'paid_at' => $charge->approved() ? ($charge->at ?? now()) : $payment->paid_at,
+                'method' => $charge->method, 'detail' => $charge->status === GatewayCharge::REJECTED ? $charge->detail : null,
+                'paid_at' => $charge->approved() ? ($charge->at ?? now()) : $payment->paid_at,
             ])->save();
             if ($charge->status === GatewayCharge::REVERSED) {
                 if ($before === GatewayCharge::APPROVED) {
@@ -131,6 +140,7 @@ final class InvoicePayments
             }
             if ($charge->approved()) {
                 $this->approved($invoice, $payment, $charge);
+                $this->reviews->partial($payment, $charge->refunded);
             }
         }));
     }

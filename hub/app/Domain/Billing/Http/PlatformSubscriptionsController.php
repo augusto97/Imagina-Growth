@@ -44,6 +44,7 @@ final class PlatformSubscriptionsController
         return response()->json([
             'gateways' => array_map(fn ($g) => ['key' => $g->name(), 'label' => BillingGateways::label($g->name()), 'test' => $g->test()], $gateways->configured()),
             'subscriptions' => $subscriptions->map(fn (BillingSubscription $s) => $s->toPublicArray() + $named($s->account_id) + [
+                'missing_since' => $s->status === BillingSubscription::ACTIVE ? $s->missing_since?->toIso8601String() : null,
                 'plan' => (string) ($plans->get($s->plan_id) ?? $s->plan_id),
                 // La pasarela todavía no confirma que dejó de cobrar.
                 'stopping' => ! $s->live() && $s->status !== BillingSubscription::PENDING && $s->provider_ended_at === null,
