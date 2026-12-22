@@ -7,6 +7,7 @@ namespace App\Domain\Inbox\Support;
 use App\Domain\Commerce\Models\Product;
 use App\Domain\Messaging\Support\WhatsAppInteractive;
 use App\Support\Money\Decimal;
+use App\Support\Money\NumberStyle;
 
 /**
  * Productos con foto (0.27.0, revisión de módulos C3): **la** forma de los mensajes que salen al mandar productos desde
@@ -160,11 +161,11 @@ final class ProductPhotos
         ];
     }
 
-    /** Un precio como lo escribe la bandeja: «$89.000» en pesos colombianos, «$1.250,50 MXN» en otras monedas. */
+    /** Un precio como lo escribe la bandeja: «$89.000» en pesos colombianos, «$1,250.50 MXN» en México. */
     public static function money(string $amount, string $currency): string
     {
         $decimals = in_array($currency, ['COP', 'CLP'], true) ? 0 : 2;
 
-        return '$'.number_format((float) Decimal::of($amount), $decimals, ',', '.').($currency !== 'COP' ? ' '.$currency : '');
+        return '$'.NumberStyle::format((float) Decimal::of($amount), $decimals).($currency !== 'COP' ? ' '.$currency : '');
     }
 }

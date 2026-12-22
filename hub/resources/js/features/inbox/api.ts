@@ -67,6 +67,8 @@ export interface ListFilters {
     team?: string;
     /** «No leídos» (0.59.1): solo los chats con mensajes sin leer, con cualquier vista y filtro. */
     unread?: boolean;
+    /** Buscar pasó el estado de «Abiertas» a «Todas» (0.78.0): al borrar la búsqueda vuelve, y no cuenta como un filtro puesto. */
+    widened?: boolean;
 }
 
 export const inboxKeys = {
@@ -476,7 +478,13 @@ export function useConversationActions(ws: string, id: string) {
             },
         }),
         read: useMutation({
-            mutationFn: () => api.post<{ ok: boolean }>(`${base}/read`),
+            // Lo decide el hub: si el chat es de otra persona, sigue sin leer para ella (0.78.0).
+            mutationFn: () => api.post<{ ok: boolean; read?: boolean }>(`${base}/read`),
+            onSuccess: (r) => (r.read === false ? undefined : lists()),
+        }),
+        /** «Marcar como no leído» (0.78.0). */
+        unread: useMutation({
+            mutationFn: () => api.post<{ ok: boolean }>(`${base}/unread`),
             onSuccess: lists,
         }),
         /** Sugerencia de la IA para el último mensaje o, con su id, para uno del cliente (0.16.0), con lo que leyó. */
@@ -681,11 +689,5 @@ export function useInboxMetrics(ws: string, days: number) {
         queryKey: inboxKeys.metrics(ws, days),
         queryFn: ({ signal }) => api.get<InboxMetrics>(`${wsPath(ws)}/inbox/metrics?days=${days}`, signal),
         placeholderData: keepPreviousData,
-    });
-}
-
-export function usePushSubscribe(ws: string) {
-    return useMutation({
-        mutationFn: (sub: { endpoint: string; keys: { p256dh: string; auth: string } }) => api.post<{ id: string }>(`${wsPath(ws)}/inbox/push/subscriptions`, sub),
     });
 }

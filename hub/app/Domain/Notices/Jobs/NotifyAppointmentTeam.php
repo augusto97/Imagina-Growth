@@ -29,13 +29,13 @@ final class NotifyAppointmentTeam implements ShouldQueue, WorkspaceAware
 {
     use Dispatchable, InteractsWithQueue, Queueable;
 
-    public const EVENTS = ['booked', 'rescheduled', 'cancelled', 'confirmed'];
+    public const EVENTS = ['booked', 'rescheduled', 'cancelled', 'confirmed', 'reassigned'];
 
     public int $tries = 3;
 
     public int $timeout = 120;
 
-    /** @param 'booked'|'rescheduled'|'cancelled'|'confirmed' $what */
+    /** @param 'booked'|'rescheduled'|'cancelled'|'confirmed'|'reassigned' $what */
     public function __construct(
         public string $workspaceIdValue,
         public string $appointmentId,
@@ -94,6 +94,8 @@ final class NotifyAppointmentTeam implements ShouldQueue, WorkspaceAware
             'cancelled' => [__('Cita cancelada: :service', $vars), $fromCustomer
                 ? __(':name canceló su cita del :day a las :time.', $vars)
                 : __('Se canceló la cita de :name del :day a las :time.', $vars)],
+            // Otra persona del equipo la atiende ahora, a la misma hora (0.78.0).
+            'reassigned' => [__('Cita con otra persona: :service', $vars), __('La cita de :name del :day a las :time ahora es:staff.', $vars)],
             default => [__(':name confirmó su cita', $vars), __(':service el :day a las :time:staff.', $vars)],
         };
         $staffEmail = $staff !== null && $staff->user_id === null && is_string($staff->email) && $staff->email !== '' ? [['name' => $staff->name, 'email' => $staff->email]] : [];
@@ -104,7 +106,7 @@ final class NotifyAppointmentTeam implements ShouldQueue, WorkspaceAware
             title: $title,
             body: $body,
             path: 'agenda?fecha='.$start->setTimezone($tz)->format('Y-m-d').'&cita='.$appointment->publicId(),
-            dedupe: 'appointment:'.$appointment->id.':'.$what.':'.$start->getTimestamp(),
+            dedupe: 'appointment:'.$appointment->id.':'.$what.':'.$start->getTimestamp().($what === 'reassigned' ? ':'.$appointment->staff_id : ''),
             subjectType: 'appointment',
             subjectId: $appointment->id,
             logEvent: $what,

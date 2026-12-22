@@ -50,6 +50,29 @@ export function useRealtimeConnected(): boolean {
     );
 }
 
+/** Lo que tarda en volver a quedar suscrito a los canales después de conectarse: lo que llegue antes ya no lo avisa Reverb. */
+export const RESUBSCRIBE_MS = 1_000;
+
+/**
+ * Al conectarse otra vez (0.78.0: el portátil que vuelve de estar suspendido, un cambio de red), `onBack` pide lo que pudo
+ * llegar mientras tanto; antes se veía hasta un minuto después, en la siguiente consulta de respaldo.
+ */
+export function useRealtimeBack(onBack: () => void): void {
+    const live = useRealtimeConnected();
+    const before = useRef(live);
+    const handler = useRef(onBack);
+    useEffect(() => {
+        handler.current = onBack;
+    }, [onBack]);
+    useEffect(() => {
+        const back = live && !before.current;
+        before.current = live;
+        if (!back) return undefined;
+        const timer = setTimeout(() => handler.current(), RESUBSCRIBE_MS);
+        return () => clearTimeout(timer);
+    }, [live]);
+}
+
 /**
  * Intervalo de consulta: rápido sin tiempo real, lento con Reverb conectado. Con tiempo real lo nuevo llega por el aviso;
  * esta vuelta es solo el respaldo por si uno se pierde (un minuto desde la 0.72.0: era la mitad de la carga del panel).

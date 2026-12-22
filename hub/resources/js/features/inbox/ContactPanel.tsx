@@ -10,6 +10,7 @@ import { ErrorState } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { formatDate, formatDateTime, formatMoney, formatNumber } from '@/lib/format';
+import { blockedByError } from '@/lib/staleQuery';
 import { BriefCard } from '@/features/leads/BriefCard';
 import { FormAnswers } from '@/features/leads/FormAnswers';
 import { MoveDialog } from '@/features/leads/MoveDialog';
@@ -62,14 +63,14 @@ export function ContactPanel({ id }: { id: string }) {
             },
         );
 
-    if (panel.isError) {
+    if (blockedByError(panel)) {
         return (
             <div className="igr:p-3">
                 <ErrorState error={panel.error} onRetry={() => void panel.refetch()} />
             </div>
         );
     }
-    if (panel.isPending) {
+    if (!panel.data) {
         return (
             <div className="igr:space-y-2 igr:p-3">
                 <Skeleton className="igr:h-16" />

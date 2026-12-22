@@ -1,12 +1,12 @@
-import { Bot, ClipboardList, Clock, CreditCard, FileText, Lock, MessageSquareText, Mic, Package, Paperclip, Pencil, Send, Smile, Sparkles, StickyNote, TicketPercent, X, Zap } from 'lucide-react';
+import { Bot, ClipboardList, Clock, CreditCard, FileText, Lock, MessageSquareText, Package, Paperclip, Pencil, Send, Smile, Sparkles, StickyNote, TicketPercent, X } from 'lucide-react';
 import { type ClipboardEvent, type DragEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { useMe } from '@/api/queries';
 import { Button } from '@/components/ui/button';
 import { HelpTip } from '@/components/ui/help-tip';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { useCan, useWorkspace } from '@/hooks/useWorkspace';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { formatDate } from '@/lib/format';
@@ -20,43 +20,37 @@ import { useConversationActions, useInboxTemplates, useQuickReplies } from './ap
 import { QuoteBar, useComposerQuote } from './Bubble';
 import { startSendPerf, useComposerPremium } from './ChatPremium';
 import { signalTyping } from './chatPresence';
+import { PendingFiles, useComposerFiles } from './ComposerFiles';
 import { EMOJI_GROUPS, insertAt } from './emoji';
 import {
     acceptFor,
     accountBlock,
+    clientIdFor,
     composerMode,
     draftFor,
-    formatBytes,
     keepDraft,
     matchQuickReplies,
-    MAX_UPLOAD_BYTES,
-    newClientId,
     quickReplyQuery,
     sellsOnline,
     sendsOnKey,
-    uploadKind,
+    settleAttempt,
 } from './lib';
 import { LaterDialog } from './Later';
 import { canScheduleDraft, type LaterWhen, refusalOf, templateScheduleBody, useLaterActions } from './later';
 import { useChatPrefs } from './prefs';
 import { ImproveMenu, TypingNotice } from './Premium';
 import { PendingPlace, ReplyExtras, useQuickReplyPicker } from './QuickReplies';
+import { QuickReplyMenu } from './QuickReplyMenu';
 import { LazyChatFormDialog } from './LazyChatFormDialog';
 import { LazyCouponDialog, LazyProductDialog, LazyTemplateDialog } from './LazySellDialogs';
 import { LazyChargeDialog } from '@/features/payments/LazyChargeDialog';
 import { pickMax, sendsPhotos } from './sellPhotos';
-import type { AiSuggestion, ConversationDetail, InboxUpload, SendBody, SendResult } from './types';
+import type { AiSuggestion, ConversationDetail, SendBody, SendResult } from './types';
 import { INSTRUCTION_MAX, instructionLeft } from './understanding';
 import { browserVoice, mediaSendPlan, voiceBlocked } from './voiceNote';
-import { useVoiceRecorder, VoiceButton, type VoiceThen, VoiceRecordingBar } from './VoiceRecorder';
+import { useVoiceRecorder, VoiceButton, VoiceRecordingBar } from './VoiceRecorder';
 
 type Dialog = 'template' | 'product' | 'coupon' | 'charge' | 'form' | null;
-
-interface Pending {
-    upload: InboxUpload;
-    /** Vista previa local de una imagen (se libera al enviar o quitar). */
-    preview: string | null;
-}
 
 /** El texto de un botón de la barra que en el celular se ve solo con su ícono (y lo sigue leyendo el lector de pantalla). */
 const COMPACT_LABEL = 'igr:sr-only igr:sm:not-sr-only';
@@ -79,6 +73,9 @@ const TOOL = 'igr:size-8 igr:shrink-0 igr:px-0';
  * 0.37.1: en el celular la barra va en una sola línea: «Enviar» (y «Agregar nota» o «Guardar instrucción») y «La IA
  * sigue» muestran solo su ícono (`COMPACT_LABEL`) y las herramientas se deslizan de lado.
  *
+ * 0.78.0: varios archivos a la vez, uno por mensaje y en orden (`ComposerFiles`); reenviar por mala señal no repite el
+ * mensaje (`clientIdFor`).
+ *
  * 0.16.0: en «Nota interna», «Para la IA» deja una instrucción que la IA sigue en este chat (hasta 500 caracteres, hasta
  * que la quiten o se cierre); con la IA atendiendo, «La IA sigue» responde sin pausarla («Responder yo»); la sugerencia
  * dice en qué se basó («Según: …») y puede venir de «Sugerir respuesta» sobre un mensaje (`picked`).
@@ -96,7 +93,6 @@ export function Composer({
 }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
-    const canManage = useCan('manageInbox');
     const me = useMe().data?.user.id;
     const actions = useConversationActions(workspace.id, c.id);
     const replies = useQuickReplies(workspace.id);
@@ -124,10 +120,11 @@ export function Composer({
     const [laterWhen, setLaterWhen] = useState<LaterWhen | null>(null);
     const later = useLaterActions(workspace.id, c.id);
     const [highlight, setHighlight] = useState(0);
-    const [pending, setPending] = useState<Pending | null>(null);
+    const [sendingFiles, setSendingFiles] = useState(false);
     const [dragging, setDragging] = useState(false);
     const textRef = useRef<HTMLTextAreaElement>(null);
     const fileRef = useRef<HTMLInputElement>(null);
+    const sendingRef = useRef(false);
     // Las herramientas en una sola línea que se desliza de lado si no cabe (también con la rueda del mouse), 0.59.0.
     const { ref: toolsRef, end: toolsEnd } = useHorizontalScroll<HTMLDivElement>();
     // «Responder a este mensaje» (0.27.0): la cita llega de la burbuja y sale con el siguiente texto o archivo.
@@ -164,25 +161,8 @@ export function Composer({
     const name = c.contact?.name ?? t('inbox.unknownContact');
     // Un texto sale al instante (0.10.3): el editor queda libre para el siguiente mientras el servidor confirma; un
     // archivo, una nota o un diálogo sí esperan.
-    const busy = actions.note.isPending || (actions.send.isPending && pending !== null);
-
-    // La vista previa local se libera al salir del chat.
-    const previewRef = useRef<string | null>(null);
-    useEffect(() => {
-        previewRef.current = pending?.preview ?? null;
-    }, [pending]);
-    useEffect(
-        () => () => {
-            if (previewRef.current) URL.revokeObjectURL(previewRef.current);
-        },
-        [],
-    );
-
-    const clearPending = () => {
-        if (previewRef.current) URL.revokeObjectURL(previewRef.current);
-        previewRef.current = null;
-        setPending(null);
-    };
+    const busy = actions.note.isPending || sendingFiles;
+    const files = useComposerFiles({ mediaTypes, canAttach, upload: actions.upload.mutateAsync });
     // Respuestas rápidas con datos de la persona, archivo y ubicación (0.32.0, C6).
     const quick = useQuickReplyPicker(c, {
         getText: () => latestText.current,
@@ -190,87 +170,102 @@ export function Composer({
             latestText.current = value;
             setText(value);
         },
-        setUpload: (upload) => {
-            clearPending();
-            setPending({ upload, preview: null });
-        },
+        setUpload: files.addStored,
         focus: () => window.requestAnimationFrame(() => textRef.current?.focus()),
     });
-    const attach = (file: File | null | undefined, options: { voice?: boolean; then?: VoiceThen } = {}) => {
-        if (!file) return;
-        if (!canAttach) {
-            toast.error(t('inbox.composer.noFiles'));
-            return;
-        }
-        const kind = uploadKind(file.type, mediaTypes);
-        if (kind === null) {
-            toast.error(t('inbox.composer.fileType'));
-            return;
-        }
-        if (file.size > MAX_UPLOAD_BYTES) {
-            toast.error(t('inbox.composer.fileTooBig'));
-            return;
-        }
-        // Una foto se ve y un audio (también la nota de voz) se escucha antes de enviarlo.
-        const preview = kind === 'image' || kind === 'audio' ? URL.createObjectURL(file) : null;
-        actions.upload.mutate(
-            { file, voice: options.voice === true },
-            {
-                onSuccess: (upload) => {
-                    clearPending();
-                    const next = { upload, preview };
-                    previewRef.current = preview;
-                    setPending(next);
-                    if (options.then === 'send') sendPending(next);
-                    else textRef.current?.focus();
-                },
-                onError: (e) => {
-                    if (preview) URL.revokeObjectURL(preview);
-                    toast.error(errorMessage(e, t));
-                },
-            },
-        );
+    const attach = (chosen: File[]) => {
+        void files.add(chosen).then((ready) => (ready ? textRef.current?.focus() : undefined));
     };
     // Una nota de voz grabada en el editor (0.37.0): se sube como cualquier audio, marcada como nota de voz.
     const voice = useVoiceRecorder({
-        onDone: ({ file, voice: isVoice, then }) => attach(file, { voice: isVoice, then }),
+        onDone: ({ file, voice: isVoice, then }) => {
+            void files.add([file], isVoice).then((ready) => {
+                if (!ready) return;
+                if (then === 'send') void sendFiles();
+                else textRef.current?.focus();
+            });
+        },
         onError: (key) => (key === 'limit' ? toast.info(t('inbox.voice.errors.limit')) : toast.error(t(`inbox.voice.errors.${key}`))),
     });
     const recording = voice.state === 'recording' || voice.state === 'preparing';
 
-    // El archivo listo (o la nota de voz): un audio no lleva pie, así que lo escrito sale después como un texto aparte; la
-    // ubicación de una respuesta rápida, al final.
-    const sendPending = (file: Pending) => {
-        const plan = mediaSendPlan(file.upload.kind, latestText.current);
+    // Los archivos listos salen de a uno y en orden (0.78.0): lo escrito va como pie del primero que lo admite; si solo hay
+    // audios (que no llevan pie), sale después como un texto aparte; la ubicación de una respuesta rápida, al final. Si uno
+    // no sale, se queda a la vista con los que faltan y «Enviar» sigue desde ahí.
+    const sendFiles = async () => {
+        if (sendingRef.current) return;
+        sendingRef.current = true;
+        setSendingFiles(true);
+        const written = latestText.current.trim();
         const place = quick.place;
+        const keys = files.now().map((f) => f.key);
+        const captioned = files.now().find((f) => mediaSendPlan(f.kind, written).caption !== undefined)?.key ?? null;
+        const clearWritten = () => {
+            if (latestText.current.trim() === written) setText('');
+        };
+        let quoted: { reply_to?: string } = quote.body();
+        let all = true;
+        for (const key of keys) {
+            const file = files.now().find((f) => f.key === key);
+            if (!file) continue; // la quitaron mientras salían las otras
+            const upload = await files.store(file);
+            if (upload === null) {
+                all = false;
+                break;
+            }
+            files.patch(key, { status: 'sending' });
+            if (!(await send({ type: 'media', upload_id: upload.id, text: key === captioned ? written : undefined, ...quoted }))) {
+                files.patch(key, { status: 'failed' });
+                all = false;
+                break;
+            }
+            files.remove(key);
+            quoted = {};
+            quote.clear();
+            if (key === captioned) clearWritten();
+        }
+        sendingRef.current = false;
+        setSendingFiles(false);
+        if (!all) return;
         const sendPlace = () => {
             if (!place) return;
             quick.clearPlace();
-            send({ type: 'location', location: place }, undefined, () => quick.restorePlace(place));
+            void send({ type: 'location', location: place }, undefined, () => quick.restorePlace(place));
         };
-        send({ type: 'media', upload_id: file.upload.id, text: plan.caption, ...quote.body() }, () => {
-            setText('');
-            clearPending();
-            quote.clear();
-            if (plan.after) send({ type: 'text', text: plan.after }, sendPlace);
-            else sendPlace();
-        });
+        if (captioned === null && written !== '') {
+            clearWritten();
+            void send({ type: 'text', text: written }, sendPlace, () => giveBack(written));
+        } else {
+            sendPlace();
+        }
+    };
+    /** El texto que el servidor no aceptó vuelve al editor, sin pisar lo que se escribió después. */
+    const giveBack = (value: string) => {
+        if (latestText.current.trim() === '') setText(value);
     };
 
-    const send = (body: Omit<SendBody, 'client_id'>, onDone?: () => void, onFail?: () => void) => {
-        const clientId = newClientId();
+    const send = async (body: Omit<SendBody, 'client_id'>, onDone?: () => void, onFail?: () => void): Promise<boolean> => {
+        const clientId = clientIdFor(c.id, body);
         if (body.type === 'text') startSendPerf(clientId);
-        actions.send.mutate(
-            { ...body, client_id: clientId, ...(offerKeepAi && keepAi ? { keep_ai: true } : {}) },
-            {
-                onSuccess: () => onDone?.(),
-                onError: (e) => {
-                    const result = isApiError(e) ? (e.body as SendResult | null) : null;
-                    toast.error(result?.message ?? errorMessage(e, t));
-                    onFail?.();
-                },
-            },
-        );
+        try {
+            // Con `mutateAsync` cada envío sabe cómo terminó el suyo, aunque salgan varios seguidos (0.78.0).
+            await actions.send.mutateAsync({ ...body, client_id: clientId, ...(offerKeepAi && keepAi ? { keep_ai: true } : {}) });
+        } catch (e) {
+            settleAttempt(c.id, body, clientId, e);
+            const result = isApiError(e) ? (e.body as SendResult | null) : null;
+            toast.error(result?.message ?? errorMessage(e, t));
+            // El cupón o el pedido ya quedó creado en la tienda (0.78.0): su código o enlace pasa al editor en vez de perderse.
+            if ((body.type === 'coupon' || body.type === 'payment_link') && result?.text) {
+                setText([latestText.current.trimEnd(), result.text].filter((v) => v !== '').join('\n'));
+                setDialog(null);
+                toast.info(t(`inbox.composer.kept.${body.type}`));
+            }
+            onFail?.();
+            return false;
+        }
+        settleAttempt(c.id, body, clientId, null);
+        onDone?.();
+        return true;
     };
     const submit = () => {
         const value = text.trim();
@@ -290,10 +285,10 @@ export function Composer({
         const sendPlace = () => {
             if (!place) return;
             quick.clearPlace();
-            send({ type: 'location', location: place }, undefined, () => quick.restorePlace(place));
+            void send({ type: 'location', location: place }, undefined, () => quick.restorePlace(place));
         };
-        if (pending) {
-            sendPending(pending);
+        if (files.files.length > 0) {
+            void sendFiles();
             return;
         }
         if (value === '') {
@@ -306,8 +301,8 @@ export function Composer({
         setText('');
         const quoted = quote.quote;
         quote.clear();
-        send({ type: 'text', text: value, ...(quoted ? { reply_to: quoted.id } : {}) }, place ? sendPlace : undefined, () => {
-            if (latestText.current.trim() === '') setText(value);
+        void send({ type: 'text', text: value, ...(quoted ? { reply_to: quoted.id } : {}) }, place ? sendPlace : undefined, () => {
+            giveBack(value);
             if (quoted) quote.set(quoted);
         });
     };
@@ -346,18 +341,18 @@ export function Composer({
         });
     };
     const onPaste = (e: ClipboardEvent<HTMLTextAreaElement>) => {
-        const file = Array.from(e.clipboardData.files)[0];
-        if (file && canAttach) {
+        const pasted = Array.from(e.clipboardData.files);
+        if (pasted.length > 0 && canAttach) {
             e.preventDefault();
-            attach(file);
+            attach(pasted);
         }
     };
     const onDrop = (e: DragEvent<HTMLDivElement>) => {
         setDragging(false);
-        const file = Array.from(e.dataTransfer.files)[0];
-        if (file) {
+        const dropped = Array.from(e.dataTransfer.files);
+        if (dropped.length > 0) {
             e.preventDefault();
-            attach(file);
+            attach(dropped);
         }
     };
 
@@ -441,7 +436,7 @@ export function Composer({
                     conversationId={c.id}
                     open={dialog === 'template'}
                     onOpenChange={(v) => setDialog(v ? 'template' : null)}
-                    onSend={(b) => send(b, () => setDialog(null))}
+                    onSend={(b) => void send(b, () => setDialog(null))}
                     busy={actions.send.isPending}
                 />
             </div>
@@ -449,8 +444,11 @@ export function Composer({
     }
 
     const canSend =
-        canType && !busy && !recording && !actions.upload.isPending && !quick.loading && left >= 0 && (text.trim() !== '' || (!note && (pending !== null || quick.place !== null)));
-    const voiceBlock = voiceBlocked({ note, open, mediaTypes, busy: busy || pending !== null || actions.upload.isPending, browser: voiceBrowser });
+        canType && !busy && !recording && !files.uploading && !quick.loading && left >= 0 && (text.trim() !== '' || (!note && (files.files.length > 0 || quick.place !== null)));
+    const voiceBlock = voiceBlocked({ note, open, mediaTypes, busy: busy || files.files.length > 0, browser: voiceBrowser });
+    const firstFile = files.files[0];
+    // «Enviar más tarde» programa un mensaje: con un archivo ya subido o solo el texto.
+    const canSchedule = files.files.length <= 1 && !files.uploading && firstFile?.status !== 'failed' && canScheduleDraft({ note, canType, text, hasFile: firstFile !== undefined });
 
     return (
         <div className="igr:border-t igr:bg-card igr:px-3 igr:pt-2 igr:pb-3 igr:md:px-4">
@@ -473,7 +471,7 @@ export function Composer({
                     <SuggestionSources sources={suggestion.sources} />
                     <div className="igr:mt-2 igr:flex igr:flex-wrap igr:gap-1.5">
                         {suggestion.flagged ? null : (
-                            <Button size="sm" loading={actions.send.isPending} onClick={() => send({ type: 'text', text: suggestion.text }, () => doneWith(suggestion))}>
+                            <Button size="sm" loading={actions.send.isPending} onClick={() => void send({ type: 'text', text: suggestion.text }, () => doneWith(suggestion))}>
                                 <Send aria-hidden />
                                 {t('inbox.composer.suggestionSend')}
                             </Button>
@@ -525,10 +523,10 @@ export function Composer({
                     <ul
                         role="listbox"
                         aria-label={t('inbox.composer.quickReplies')}
-                        className="igr:absolute igr:bottom-full igr:left-0 igr:z-10 igr:mb-1.5 igr:w-80 igr:max-w-full igr:overflow-hidden igr:rounded-lg igr:border igr:bg-popover igr:shadow-lg"
+                        className="igr:absolute igr:bottom-full igr:left-0 igr:z-10 igr:mb-1.5 igr:max-h-[min(20rem,45vh)] igr:w-80 igr:max-w-full igr:overflow-y-auto igr:overscroll-contain igr:rounded-lg igr:border igr:bg-popover igr:shadow-lg"
                     >
                         {matches.map((r, i) => (
-                            <li key={r.id} role="option" aria-selected={i === highlight}>
+                            <li key={r.id} ref={i === highlight ? keepInView : undefined} role="option" aria-selected={i === highlight}>
                                 <button
                                     type="button"
                                     className={`igr:block igr:w-full igr:px-3 igr:py-2 igr:text-left igr:text-xs ${i === highlight ? 'igr:bg-accent' : ''}`}
@@ -547,9 +545,8 @@ export function Composer({
                 ) : null}
                 {tabs}
                 {quote.quote && !note ? <QuoteBar quote={quote.quote} replies={c.account?.replies ?? false} onCancel={quote.clear} /> : null}
-                {pending && !note ? <PendingFile pending={pending} onRemove={clearPending} /> : null}
+                {!note ? <PendingFiles files={files.files} onRemove={files.remove} /> : null}
                 {quick.place && !note ? <PendingPlace place={quick.place} onRemove={quick.clearPlace} /> : null}
-                {actions.upload.isPending ? <p className="igr:px-3 igr:pt-2 igr:text-xs igr:text-muted-foreground">{t('inbox.composer.uploading')}</p> : null}
                 {recording ? (
                     <VoiceRecordingBar elapsed={voice.elapsed} levels={voice.levels} preparing={voice.state === 'preparing'} onCancel={voice.cancel} onReview={voice.review} onSend={voice.send} />
                 ) : null}
@@ -572,8 +569,8 @@ export function Composer({
                             : note
                               ? t('inbox.notes.placeholder')
                               : canType
-                                ? pending
-                                    ? t(pending.upload.kind === 'audio' ? 'inbox.voice.afterPlaceholder' : 'inbox.composer.captionPlaceholder')
+                                ? firstFile
+                                    ? t(files.files.every((f) => f.kind === 'audio') ? 'inbox.voice.afterPlaceholder' : 'inbox.composer.captionPlaceholder')
                                     : t('inbox.composer.placeholder')
                                 : t(block && block !== 'problem' ? 'inbox.account.placeholder' : 'inbox.composer.placeholderNone')
                     }
@@ -616,10 +613,11 @@ export function Composer({
                                 <input
                                     ref={fileRef}
                                     type="file"
+                                    multiple
                                     className="igr:hidden"
                                     accept={acceptFor(mediaTypes)}
                                     onChange={(e) => {
-                                        attach(e.target.files?.[0]);
+                                        attach(Array.from(e.target.files ?? []));
                                         e.target.value = '';
                                     }}
                                 />
@@ -627,45 +625,14 @@ export function Composer({
                                     size="sm"
                                     variant="ghost"
                                     className={TOOL}
-                                    disabled={!canAttach || actions.upload.isPending}
+                                    disabled={!canAttach || busy}
                                     onClick={() => fileRef.current?.click()}
                                     title={mediaTypes.length === 0 ? t('inbox.composer.noFiles') : t('inbox.composer.attachHelp')}
                                 >
                                     <Paperclip aria-hidden />
                                     <span className="igr:sr-only">{t('inbox.composer.attach')}</span>
                                 </Button>
-                                <DropdownMenu>
-                                    <DropdownMenuTrigger asChild>
-                                        <Button size="sm" variant="ghost" className={TOOL} disabled={!canType} title={t('inbox.composer.quickReplies')}>
-                                            <Zap aria-hidden />
-                                            <span className="igr:sr-only">{t('inbox.composer.quickReplies')}</span>
-                                        </Button>
-                                    </DropdownMenuTrigger>
-                                    <DropdownMenuContent align="start" className="igr:w-80 igr:max-w-[calc(100vw-2rem)]">
-                                        <DropdownMenuLabel>{t('inbox.composer.quickRepliesHint')}</DropdownMenuLabel>
-                                        {(replies.data?.data ?? []).length === 0 ? (
-                                            <p className="igr:px-2 igr:py-1.5 igr:text-xs igr:text-muted-foreground">{t('inbox.composer.noQuickReplies')}</p>
-                                        ) : (
-                                            (replies.data?.data ?? []).slice(0, 12).map((r) => (
-                                                <DropdownMenuItem key={r.id} onSelect={() => quick.pick(r)} className="igr:flex-col igr:items-start igr:gap-0.5">
-                                                    <span className="igr:text-xs igr:font-medium">
-                                                        /{r.shortcut} · {r.title}
-                                                    </span>
-                                                    <span className="igr:line-clamp-2 igr:text-xs igr:text-muted-foreground">{r.body}</span>
-                                                    <ReplyExtras reply={r} />
-                                                </DropdownMenuItem>
-                                            ))
-                                        )}
-                                        {canManage ? (
-                                            <>
-                                                <DropdownMenuSeparator />
-                                                <DropdownMenuItem asChild>
-                                                    <Link to={`/w/${workspace.id}/bandeja?tab=ajustes`}>{t('inbox.composer.manageQuickReplies')}</Link>
-                                                </DropdownMenuItem>
-                                            </>
-                                        ) : null}
-                                    </DropdownMenuContent>
-                                </DropdownMenu>
+                                <QuickReplyMenu replies={replies.data?.data ?? []} disabled={!canType} className={TOOL} onPick={quick.pick} />
                                 {c.channel === 'whatsapp' ? (
                                     <Button size="sm" variant="ghost" className={TOOL} onClick={() => pickTemplate(null)} title={t('inbox.composer.template')}>
                                         <FileText aria-hidden />
@@ -732,7 +699,7 @@ export function Composer({
                                 size="icon"
                                 variant="ghost"
                                 className="igr:size-8"
-                                disabled={!canScheduleDraft({ note, canType, text, hasFile: pending !== null })}
+                                disabled={!canSchedule}
                                 onClick={() => setLaterOpen(true)}
                                 aria-label={t('inbox.later.schedule')}
                                 title={t('inbox.later.schedule')}
@@ -768,7 +735,7 @@ export function Composer({
                 }}
                 onSend={(b) => {
                     const scheduled = laterWhen ? templateScheduleBody(b, laterWhen) : null;
-                    if (!scheduled) return send(b, () => setDialog(null));
+                    if (!scheduled) return void send(b, () => setDialog(null));
                     later.schedule.mutate(scheduled, {
                         onSuccess: (r) => {
                             toast.success(t('inbox.later.scheduled'), r.message);
@@ -784,11 +751,11 @@ export function Composer({
                 <LaterDialog
                     c={c}
                     mode="schedule"
-                    draft={{ text, uploadId: pending?.upload.id ?? null, fileName: pending?.upload.name ?? null, keepAi: offerKeepAi && keepAi }}
+                    draft={{ text, uploadId: firstFile?.upload?.id ?? null, fileName: firstFile?.name ?? null, keepAi: offerKeepAi && keepAi }}
                     onClose={() => setLaterOpen(false)}
                     onScheduled={() => {
                         setText('');
-                        clearPending();
+                        files.clear();
                         quote.clear();
                     }}
                     onOfferTemplate={(when) => {
@@ -802,8 +769,8 @@ export function Composer({
             {charges ? <LazyChargeDialog open={dialog === 'charge'} onOpenChange={(v) => setDialog(v ? 'charge' : null)} source={{ kind: 'chat', id: c.id }} provider={null} currency={null} hasChat /> : null}
             {store ? (
                 <>
-                    <LazyProductDialog conversationId={c.id} photos={sendsPhotos(c.account)} max={pickMax(c.account)} open={dialog === 'product'} onOpenChange={(v) => setDialog(v ? 'product' : null)} onSend={(b) => send(b, () => setDialog(null))} busy={actions.send.isPending} />
-                    <LazyCouponDialog open={dialog === 'coupon'} onOpenChange={(v) => setDialog(v ? 'coupon' : null)} onSend={(b) => send(b, () => setDialog(null))} busy={actions.send.isPending} />
+                    <LazyProductDialog conversationId={c.id} photos={sendsPhotos(c.account)} max={pickMax(c.account)} open={dialog === 'product'} onOpenChange={(v) => setDialog(v ? 'product' : null)} onSend={(b) => void send(b, () => setDialog(null))} busy={actions.send.isPending} />
+                    <LazyCouponDialog open={dialog === 'coupon'} onOpenChange={(v) => setDialog(v ? 'coupon' : null)} onSend={(b) => void send(b, () => setDialog(null))} busy={actions.send.isPending} />
                 </>
             ) : null}
         </div>
@@ -832,36 +799,9 @@ function ModeTab({ active, onClick, icon: Icon, label, tone }: { active: boolean
     );
 }
 
-/** El archivo listo para enviar: miniatura o ícono, nombre, peso y quitar; un audio (o la nota de voz) se escucha. */
-function PendingFile({ pending, onRemove }: { pending: Pending; onRemove: () => void }) {
-    const { t } = useTranslation();
-    const { workspace } = useWorkspace();
-    const { upload, preview } = pending;
-    const label = upload.voice ? t('inbox.voice.voiceNote') : t(`inbox.attachment.${upload.kind}`);
-    return (
-        <div className="igr:flex igr:items-center igr:gap-3 igr:border-b igr:px-3 igr:py-2">
-            {preview && upload.kind === 'image' ? (
-                <img src={preview} alt="" className="igr:size-12 igr:rounded-lg igr:object-cover" />
-            ) : (
-                <span className="igr:flex igr:size-12 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-lg igr:bg-muted igr:text-muted-foreground">
-                    {upload.kind === 'audio' ? <Mic className="igr:size-5" aria-hidden /> : <FileText className="igr:size-5" aria-hidden />}
-                </span>
-            )}
-            <div className="igr:min-w-0 igr:flex-1">
-                {upload.kind === 'audio' && preview ? (
-                    <audio controls preload="metadata" src={preview} className="igr:h-9 igr:w-full igr:max-w-80" aria-label={label} />
-                ) : (
-                    <p className="igr:truncate igr:text-xs igr:font-medium">{upload.name}</p>
-                )}
-                <p className="igr:text-[11px] igr:text-muted-foreground">
-                    {label} · {formatBytes(upload.size, workspace.locale)}
-                </p>
-            </div>
-            <Button size="icon" variant="ghost" className="igr:size-7" onClick={onRemove} aria-label={t('inbox.composer.removeFile')}>
-                <X aria-hidden />
-            </Button>
-        </div>
-    );
+/** Con las flechas, la respuesta elegida no se sale de la lista. */
+function keepInView(el: HTMLElement | null) {
+    if (el && 'scrollIntoView' in el) el.scrollIntoView({ block: 'nearest' });
 }
 
 function EmojiPicker({ disabled, onPick }: { disabled: boolean; onPick: (emoji: string) => void }) {

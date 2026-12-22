@@ -9,6 +9,8 @@ use App\Domain\Commerce\Data\CouponSpec;
 use App\Domain\Commerce\Exceptions\CouponIssueException;
 use App\Domain\Commerce\Models\Order;
 use App\Domain\Commerce\Support\CartRestoreLink;
+use App\Domain\Consent\Policy\PolicyRequest;
+use App\Domain\Consent\Policy\SendPolicy;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Inbox\Media\InboxMedia;
 use App\Domain\Inbox\Models\ConversationEvent;
@@ -33,7 +35,11 @@ use App\Domain\Privacy\Actions\ExportContactData;
 use App\Domain\Sites\Actions\SendSiteCommand;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Templates\Models\Template;
+use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Ids\PrefixedId;
+use App\Support\Tenancy\RedisKey;
+use Closure;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
@@ -58,7 +64,8 @@ use RuntimeException;
  * - `cart_link`: carrito restaurable con los productos elegidos (y un cupón).
  * - `payment_link`: pedido pendiente en WooCommerce con su enlace de pago
  *   (`order.create_payment_link`).
- * - `coupon`: cupón único para el contacto (`CouponIssuer`, origen `inbox`).
+ * - `coupon`: cupón único para el contacto (`CouponIssuer`, origen `inbox`). El cupón y el pedido se crean solo si el mensaje
+ *   puede salir y una vez por envío (0.78.0); si igual no sale, `text` trae el código o el enlace.
  * - `media` (0.9.0): un archivo subido antes (`InboxMedia::upload`, `upload_id`) con el texto como pie. Solo en los
  *   canales que mandan ese tipo de archivo (`ChannelCapabilities::$media`: WhatsApp oficial e Imagina Whats y, desde
  *   la 0.32.0, Messenger, Instagram sin audio y el chat de la web con fotos y PDF); el proveedor lo baja de una URL
@@ -76,6 +83,7 @@ final class SendInboxMessage
         private readonly CouponIssuer $coupons,
         private readonly UpdateConversation $update,
         private readonly DriverRegistry $drivers,
+        private readonly SendPolicy $policy,
     ) {}
 
     /**
@@ -101,17 +109,22 @@ final class SendInboxMessage
         if ($existing !== null) {
             return ['status' => DispatchResult::DUPLICATE, 'message_id' => $existing->publicId(), 'until' => null, 'reason' => null, 'text' => null];
         }
+        // Un cupón o un pedido con su enlace quedan creados en la tienda aunque el mensaje no salga: primero se mira si puede
+        // salir (0.78.0).
+        if (in_array($type, ['coupon', 'payment_link'], true) && ($blocked = $this->blocked($conversation, $account, $channel, $actor)) !== null) {
+            return $blocked;
+        }
 
         [$kind, $templateId, $context, $text] = match ($type) {
             'text' => [MessageKind::Service, null, [], trim((string) ($input['text'] ?? ''))],
             'template' => $this->template($input),
             'product' => [MessageKind::Service, null, [], $this->productText($conversation, (string) ($input['product_id'] ?? ''), $input['note'] ?? null)],
             'cart_link' => [MessageKind::Service, null, [], $this->cartText($conversation, $this->withOptions($conversation, (array) ($input['items'] ?? [])), $input['coupon'] ?? null)],
-            'payment_link' => [MessageKind::Service, null, [], $this->paymentText($conversation, $this->withOptions($conversation, (array) ($input['items'] ?? [])))],
+            'payment_link' => [MessageKind::Service, null, [], $this->once($conversation, $key, fn (): string => $this->paymentText($conversation, $this->withOptions($conversation, (array) ($input['items'] ?? []))))],
             'pending_payment' => [MessageKind::Service, null, [], $this->pendingPaymentText($conversation, (string) ($input['order_id'] ?? ''))],
             // Un enlace de Mercado Pago o Wompi (0.51.0): solo desde `PaymentLinkController` (la bandeja no acepta este tipo).
             'charge' => [MessageKind::Service, null, [], $this->chargeText($conversation, (string) ($input['payment_link_id'] ?? ''))],
-            'coupon' => [MessageKind::Service, null, [], $this->couponText($conversation, $input)],
+            'coupon' => [MessageKind::Service, null, [], $this->once($conversation, $key, fn (): string => $this->couponText($conversation, $input))],
             'media' => [MessageKind::Service, null, [], trim((string) ($input['text'] ?? ''))],
             // La ubicación del local (0.32.0, C6): el texto con el enlace de mapas es lo que lee la IA y lo que sale por
             // un proveedor que no manda ubicaciones; el despachador la manda como ubicación si el proveedor puede.
@@ -193,6 +206,44 @@ final class SendInboxMessage
             'reason' => $result->reason,
             'text' => $text,
         ];
+    }
+
+    /**
+     * Lo que respondería el envío si hoy no puede salir (la ventana cerrada, el número en pausa, la persona pidió no recibir
+     * más), o null si puede. Las mismas reglas del despachador, sin reservar nada.
+     *
+     * @return array{status: string, message_id: null, until: string|null, reason: string|null, text: null}|null
+     */
+    private function blocked(Conversation $conversation, ?ChannelAccount $account, Channel $channel, string $actor): ?array
+    {
+        $decision = $this->policy->check(new PolicyRequest(
+            workspace: Workspace::query()->findOrFail($conversation->workspace_id), contact: Contact::query()->find($conversation->contact_id), channel: $channel,
+            kind: MessageKind::Service, sourceType: 'inbox', account: $account, humanAgent: ! in_array($actor, ['ai', 'system'], true),
+        ));
+        if ($decision->allowed()) {
+            return null;
+        }
+
+        return ['status' => $decision->deferred() ? DispatchResult::DEFERRED : DispatchResult::DENIED, 'message_id' => null,
+            'until' => $decision->until?->toIso8601String(), 'reason' => $decision->reason, 'text' => null];
+    }
+
+    /**
+     * Crea el cupón o el pedido **una vez** por envío (0.78.0): si el mensaje no salió, reintentar con la misma clave usa el
+     * que ya existe en la tienda en vez de crear otro.
+     *
+     * @param  Closure(): string  $create
+     */
+    private function once(Conversation $conversation, string $key, Closure $create): string
+    {
+        $made = RedisKey::for($conversation->workspace_id, 'inbox:made:'.sha1($key));
+        $text = Cache::get($made);
+        if (! is_string($text)) {
+            $text = $create();
+            Cache::put($made, $text, now()->addDay());
+        }
+
+        return $text;
     }
 
     /**

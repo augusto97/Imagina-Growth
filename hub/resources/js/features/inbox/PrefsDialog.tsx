@@ -118,10 +118,15 @@ function AlertsPrefs({ onOpenNotices }: { onOpenNotices: () => void }) {
                 help={push.available ? t('inbox.prefs.pushHelp') : t('inbox.settings.pushUnavailable')}
                 control={
                     push.active ? (
-                        <span className="igr:inline-flex igr:items-center igr:gap-1 igr:text-xs igr:font-medium igr:text-success">
-                            <Check className="igr:size-3.5" aria-hidden />
-                            {t('inbox.prefs.pushActive')}
-                        </span>
+                        <div className="igr:flex igr:flex-wrap igr:items-center igr:justify-end igr:gap-2">
+                            <span className="igr:inline-flex igr:items-center igr:gap-1 igr:text-xs igr:font-medium igr:text-success">
+                                <Check className="igr:size-3.5" aria-hidden />
+                                {t('inbox.prefs.pushActive')}
+                            </span>
+                            <Button size="sm" variant="ghost" loading={push.pending} onClick={push.disable}>
+                                {t('inbox.settings.pushDisable')}
+                            </Button>
+                        </div>
                     ) : (
                         <Button size="sm" variant="outline" disabled={!push.available} loading={push.pending} onClick={() => void push.enable()}>
                             {t('inbox.settings.pushEnable')}

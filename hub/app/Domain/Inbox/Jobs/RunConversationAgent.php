@@ -10,7 +10,9 @@ use App\Domain\Inbox\Actions\UpdateConversation;
 use App\Domain\Inbox\Contracts\ConversationAgent;
 use App\Domain\Inbox\Support\AutoReply;
 use App\Domain\Inbox\Understanding\MediaUnderstanding;
+use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\SalesAgent;
+use App\Domain\Intelligence\Ai\Agent\Support\AgentAttention;
 use App\Domain\Intelligence\Ai\Agent\Support\InterruptedTurns;
 use App\Domain\Intelligence\Ai\Support\AiDeadline;
 use App\Domain\Messaging\Coexistence\BusinessAppMessages;
@@ -21,6 +23,7 @@ use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Tenancy\CurrentWorkspace;
 use App\Support\Tenancy\SetWorkspaceContext;
 use App\Support\Tenancy\WorkspaceAware;
+use Carbon\CarbonInterface;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -59,6 +62,9 @@ final class RunConversationAgent implements ShouldQueue, WorkspaceAware
 
     public int $backoff = 10;
 
+    /** Espera la hora de cierre (0.78.0, `atClosing`). Con valor aquí y no en el constructor: los trabajos ya encolados no lo traen. */
+    public bool $atClosing = false;
+
     /** Lo que puede esperar a la IA, contando la espera del candado: menos que `timeout`, para alcanzar a pasar el chat. */
     private const AI_SECONDS = 130;
 
@@ -71,6 +77,17 @@ final class RunConversationAgent implements ShouldQueue, WorkspaceAware
     public function __construct(public string $workspaceIdValue, public string $conversationId, public string $messageId, public int $waited = 0)
     {
         $this->onQueue('ai:live');
+    }
+
+    /**
+     * Con «solo fuera de tu horario» (0.78.0): un mensaje que llegó en horario espera al equipo hasta que el negocio cierra. Si
+     * a esa hora sigue sin respuesta, lo atiende la IA.
+     */
+    public static function atClosing(Conversation $conversation, Message $message, CarbonInterface $closing, int $waited = 0): void
+    {
+        $job = new self($conversation->workspace_id, $conversation->id, $message->id, $waited);
+        $job->atClosing = true;
+        dispatch($job)->delay($closing);
     }
 
     public function workspaceId(): string
@@ -134,6 +151,9 @@ final class RunConversationAgent implements ShouldQueue, WorkspaceAware
         if ($latest === null || InterruptedTurns::settle($conversation, $latest) || self::answered($conversation, $latest) || $this->attended($latest)) {
             return;
         }
+        if ($this->atClosing && ! $this->closed($conversation, $latest)) {
+            return;
+        }
         // La persona sigue escribiendo: el trabajo de su último mensaje lo responde todo junto.
         $quiet = max(0, (int) config('igr-ai.agent.debounce_seconds', 5));
         if ($latest->id !== $this->messageId && $quiet > 0 && $latest->created_at !== null && $latest->created_at->greaterThan(now()->subSeconds($quiet))) {
@@ -159,6 +179,26 @@ final class RunConversationAgent implements ShouldQueue, WorkspaceAware
             return;
         }
         $agent->onInbound($conversation, $latest);
+    }
+
+    /** ¿Ya le toca a la IA lo que esperaba el cierre? No, si llegó otro mensaje, el equipo cerró el chat o el horario cambió. */
+    private function closed(Conversation $conversation, Message $latest): bool
+    {
+        if ($latest->id !== $this->messageId || $conversation->awaiting_since === null || $conversation->status === 'closed') {
+            return false;
+        }
+        $settings = AgentSettings::current($conversation->workspace_id);
+        $workspace = Workspace::query()->findOrFail($conversation->workspace_id);
+        if (AgentAttention::delay($conversation, $settings, $workspace) !== null) {
+            return true;
+        }
+        // Ahora cierra más tarde: vuelve a esperar (con tope, por si el horario no deja de moverse).
+        $closing = AgentAttention::atClosing($conversation, $settings, $workspace);
+        if ($closing !== null && $this->waited < 3) {
+            self::atClosing($conversation, $latest, $closing, $this->waited + 1);
+        }
+
+        return false;
     }
 
     private function latest(Conversation $conversation): ?Message

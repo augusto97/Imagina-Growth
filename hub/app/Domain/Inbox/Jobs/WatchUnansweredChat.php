@@ -105,6 +105,7 @@ final class WatchUnansweredChat implements ShouldQueue, WorkspaceAware
         return match ($reason) {
             'team_hours' => __('La IA no responde en el horario del equipo. Tómalo tú.'),
             'no_balance' => __('La IA se quedó sin saldo este mes. Tómalo tú.'),
+            'own_budget' => __('Se llegó al tope de este mes de la clave de IA. Tómalo tú.'),
             'ai_disabled' => __('La IA está apagada en la plataforma. Tómalo tú.'),
             'provider' => __('La IA no pudo responder por una falla del proveedor. Tómalo tú.'),
             'understanding' => __('La IA sigue escuchando o mirando lo que mandó. Revísalo.'),

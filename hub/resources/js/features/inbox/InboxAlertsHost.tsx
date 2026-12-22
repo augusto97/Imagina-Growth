@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { fetchNoticePreferences, noticeKeys } from '@/features/notices/api';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
-import { usePrivateChannel, useRealtimeConnected } from '@/lib/realtime';
+import { usePrivateChannel, useRealtimeBack, useRealtimeConnected } from '@/lib/realtime';
 import { createEventBatcher, fetchPeek, inboxKeys, useInboxBadge } from './api';
 import { ChannelBadge } from './ChannelIcon';
 import { alertFor, conversationInPath, type InboxRealtimeEvent, titleWithCount } from './lib';
@@ -16,6 +16,7 @@ import { useChatPrefs } from './prefs';
 import { clearChatNotices, showChatNotice } from './pwa';
 import { playChime, unlockSound } from './sound';
 import type { InboxBadge, InboxPeek } from './types';
+import { pushStateQuery } from './usePush';
 
 interface Card {
     key: number;
@@ -29,7 +30,7 @@ interface Card {
  * el comienzo del mensaje para abrirlo y, con la pestaña en segundo plano, el aviso del sistema. La pestaña lleva el
  * número de chats sin leer. Con la app cerrada avisa el push (`InboxAlerts` en el hub), con la misma etiqueta por chat.
  *
- * Sin tiempo real (Reverb), revisa los números cada 30 s y avisa si suben.
+ * Sin tiempo real (Reverb), revisa los números cada 30 s y avisa si suben; al volver la conexión, también (0.78.0).
  */
 export function InboxAlertsHost() {
     const { t } = useTranslation();
@@ -46,10 +47,14 @@ export function InboxAlertsHost() {
     const viewing = conversationInPath(location.pathname);
     const viewingRef = useRef(viewing);
     const prefsRef = useRef(prefs);
+    // Mis equipos: los chats sin dueño de su cola también son míos (0.78.0).
+    const teams = badge.data?.teams;
+    const teamsRef = useRef(teams);
     useEffect(() => {
         viewingRef.current = viewing;
         prefsRef.current = prefs;
-    }, [viewing, prefs]);
+        teamsRef.current = teams;
+    }, [viewing, prefs, teams]);
     const unread = badge.data?.unread ?? 0;
 
     // El número en la pestaña (y en el ícono de la app instalada, si el sistema lo permite).
@@ -100,7 +105,9 @@ export function InboxAlertsHost() {
                 const shows = mine !== null && mine.settings.conversations.preview !== false;
                 const text = shows ? body : t('inbox.alerts.newMessage');
                 const url = `/w/${workspace.id}/bandeja${conversation ? `/${conversation}` : ''}`;
-                if (await showChatNotice({ title, body: text, chat: conversation, url })) return;
+                // Si no se sabe, suena: es peor quedarse sin aviso que oírlo dos veces.
+                const silent = await queryClient.query({ ...pushStateQuery(workspace.id), staleTime: 300_000 }).catch(() => false);
+                if (await showChatNotice({ title, body: text, chat: conversation, url, silent })) return;
                 // Sin service worker (nunca abrió la bandeja en este navegador). En Android falla: queda la tarjeta de la app.
                 try {
                     const n = new Notification(title, { body: text, tag: conversation ?? 'igr-inbox', icon: '/favicon.ico' });
@@ -146,7 +153,7 @@ export function InboxAlertsHost() {
             const e = (payload ?? {}) as InboxRealtimeEvent;
             badgeBatch.push(e);
             const visibleChat = document.visibilityState === 'visible' ? viewingRef.current : null;
-            const kind = alertFor(e, me.user.id, seesAll, visibleChat);
+            const kind = alertFor(e, me.user.id, seesAll, visibleChat, teamsRef.current);
             if (kind && e.conversation) void notify(kind, e.conversation);
             // El push del mensaje que ya está viendo llega un momento después: se quita.
             else if (e.reason === 'inbound' && e.conversation && e.conversation === visibleChat) window.setTimeout(() => void clearChatNotices(visibleChat), 3000);
@@ -156,15 +163,26 @@ export function InboxAlertsHost() {
     usePrivateChannel(`workspace.${workspace.id}.inbox`, 'inbox.updated', onEvent);
 
     // Sin tiempo real: avisa cuando suben los números (sin saber de qué chat).
+    const announce = useCallback(
+        (before: InboxBadge | null, now: InboxBadge | null) => {
+            if (now === null || before === null) return;
+            if (now.needs_person > before.needs_person) void notify('handoff', null);
+            else if (now.unread > before.unread && viewingRef.current === null) void notify('message', null);
+        },
+        [notify],
+    );
     const previous = useRef<InboxBadge | null>(null);
     useEffect(() => {
         const now = badge.data ?? null;
         const before = previous.current;
         previous.current = now;
-        if (realtime || now === null || before === null) return;
-        if (now.needs_person > before.needs_person) void notify('handoff', null);
-        else if (now.unread > before.unread && viewingRef.current === null) void notify('message', null);
-    }, [badge.data, realtime, notify]);
+        if (!realtime) announce(before, now);
+    }, [badge.data, realtime, announce]);
+    // Volvió la conexión: lo que llegó durante el corte no trajo aviso; se compara con los números de antes.
+    useRealtimeBack(() => {
+        const before = previous.current;
+        void badge.refetch().then((r) => announce(before, r.data ?? null));
+    });
 
     if (cards.length === 0) return null;
     return (

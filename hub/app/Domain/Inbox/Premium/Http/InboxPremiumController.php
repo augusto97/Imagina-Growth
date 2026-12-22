@@ -170,7 +170,7 @@ final class InboxPremiumController
     {
         return match ($e->reason) {
             'disabled' => __('La IA no está configurada en este espacio de trabajo. Puedes escribirlo a mano.'),
-            'budget' => __('Se alcanzó el tope de gasto en IA de este mes. Puedes seguir a mano.'),
+            'budget', 'own_budget' => __('Se alcanzó el tope de gasto en IA de este mes. Puedes seguir a mano.'),
             default => __('La IA no respondió. Intenta de nuevo en unos minutos.'),
         };
     }

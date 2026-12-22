@@ -7,7 +7,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { formatDateTime } from '@/lib/format';
 import type { NoticeLogRow } from './api';
-import { customerReached, noticeTone, reasonFix, splitByAudience } from './model';
+import { customerReached, noticeTone, reasonFix, reminderHours, splitByAudience } from './model';
 
 const CHANNEL_ICON = { whatsapp: MessageCircle, email: Mail, in_app: Bell, push: Globe } as const;
 
@@ -61,6 +61,7 @@ function Row({ row }: { row: NoticeLogRow }) {
     const { workspace, me } = useWorkspace();
     const Icon = row.channel !== null ? CHANNEL_ICON[row.channel] : Smartphone;
     const tone = noticeTone(row.status);
+    const hours = reminderHours(row.event);
     const failed = row.status !== 'sent' && row.status !== 'queued';
     const fix = failed ? reasonFix(row.reason, row.channel, me.user.is_platform_admin) : null;
     const reason = row.reason !== null ? t(`notices.log.reason.${row.reason}`, { defaultValue: t('notices.log.reason.default') }) : null;
@@ -70,7 +71,7 @@ function Row({ row }: { row: NoticeLogRow }) {
             <Icon className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-muted-foreground" aria-hidden />
             <div className="igr:min-w-0 igr:flex-1">
                 <p className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-2 igr:gap-y-1 igr:text-support">
-                    <span className="igr:font-medium">{t(`notices.log.event.${row.event}`, { defaultValue: row.event })}</span>
+                    <span className="igr:font-medium">{hours !== null ? t('notices.log.event.reminder', { hours }) : t(`notices.log.event.${row.event}`, { defaultValue: row.event })}</span>
                     <span className="igr:text-muted-foreground">· {t(`notices.log.channel.${row.channel ?? 'none'}`)}</span>
                     {row.recipient ? <span className="igr:truncate igr:text-muted-foreground">· {row.recipient}</span> : null}
                     <Badge variant={tone}>{t(`notices.log.status.${row.status}`)}</Badge>

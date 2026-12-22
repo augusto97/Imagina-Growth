@@ -158,12 +158,19 @@ final class OnInboundMessage
                     WatchResponseTime::schedule($workspace, $conversation, $settings);
                 }
             }
-            $delay = $relation['ai'] && ! $noAi && ! $held && ! in_array($intent, ['optout', 'personal'], true) ? AgentAttention::delay($conversation, $settings, $workspace) : null;
+            $aiMay = $relation['ai'] && ! $noAi && ! $held && ! in_array($intent, ['optout', 'personal'], true);
+            $delay = $aiMay ? AgentAttention::delay($conversation, $settings, $workspace) : null;
             if ($delay !== null) {
                 RunConversationAgent::dispatch($workspace->id, $conversation->id, $message->id)->delay($delay);
                 // «La IA no respondió» (0.16.0): si en un rato el cliente sigue sin respuesta, avisa al equipo.
                 if ($relation['alerts']) {
                     WatchUnansweredChat::schedule($conversation, $message, $delay);
+                }
+            } elseif ($aiMay && ($closing = AgentAttention::atClosing($conversation, $settings, $workspace)) !== null) {
+                // «Solo fuera de tu horario» (0.78.0): en horario atiende el equipo; lo que quede sin responder, la IA al cerrar.
+                RunConversationAgent::atClosing($conversation, $message, $closing);
+                if ($relation['alerts']) {
+                    WatchUnansweredChat::schedule($conversation, $message, (int) ceil(now()->diffInSeconds($closing, false)));
                 }
             }
             // Bienvenida y ausencia sin IA (0.32.0, C10): si la IA no va a responder, el cliente sabe cuándo le responden.

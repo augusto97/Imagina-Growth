@@ -137,14 +137,14 @@ export function sellStep(sell: SellInfo): number {
     return ['sent', 'opened', 'paid'].indexOf(sell.status);
 }
 
-const NO_REPLY_FIX: Partial<Record<NoReplyReason, 'agent' | 'billing' | 'connections'>> = { no_balance: 'billing', ai_disabled: 'agent', blocked: 'agent', channel_off: 'connections' };
+const NO_REPLY_FIX: Partial<Record<NoReplyReason, 'agent' | 'billing' | 'connections' | 'ai'>> = { no_balance: 'billing', own_budget: 'ai', ai_disabled: 'agent', blocked: 'agent', channel_off: 'connections' };
 
 /**
  * Además de «Tomar el chat» (siempre), dónde se arregla que la IA no respondiera: el plan si se acabó el saldo de IA del
  * mes, el estudio del agente si está apagada o sus reglas la frenaron, Conexiones si el número está en pausa o desconectado
  * (0.75.0); null si no hay nada que cambiar.
  */
-export function noReplyFix(reason: NoReplyReason): 'agent' | 'billing' | 'connections' | null {
+export function noReplyFix(reason: NoReplyReason): 'agent' | 'billing' | 'connections' | 'ai' | null {
     return NO_REPLY_FIX[reason] ?? null;
 }
 

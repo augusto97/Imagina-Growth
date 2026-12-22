@@ -15,6 +15,7 @@ use App\Domain\Commerce\Support\CartRestoreLink;
 use App\Domain\Commerce\Support\OrderActions;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Models\ContactIdentity;
+use App\Domain\Contacts\Queries\ContactSearch;
 use App\Domain\Contacts\Support\ContactRelationship;
 use App\Domain\Inbox\Jobs\RunConversationAgent;
 use App\Domain\Inbox\Models\ConversationEvent;
@@ -42,6 +43,7 @@ use App\Domain\Intelligence\Ai\Agent\Support\AiNoReply;
 use App\Domain\Messaging\Calls\Support\CallingAccount;
 use App\Domain\Messaging\Channels\DriverRegistry;
 use App\Domain\Messaging\Coexistence\BusinessAppMessages;
+use App\Domain\Messaging\Comments\Queries\CommentInbox;
 use App\Domain\Messaging\Comments\ReplyToComment;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Models\ChannelAccount;
@@ -58,8 +60,6 @@ use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Cache\RequestMemo;
 use App\Support\Ids\PrefixedId;
-use App\Support\Phone\Phone;
-use App\Support\Pii\BlindIndex;
 use App\Support\Pii\Pii;
 use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
@@ -843,16 +843,20 @@ final class InboxQuery
 
     /**
      * Para los avisos con la app abierta (0.9.0): cuántos chats del negocio que la persona ve tienen mensajes sin leer y
-     * cuántos pasó la IA a una persona (el número de la pestaña y del menú).
+     * cuántos pasó la IA a una persona (el número de la pestaña y del menú). `teams` (0.78.0), si está en alguno: sus equipos,
+     * para avisarle de los chats sin dueño que esperan en la cola de uno.
      *
-     * @return array{unread: int, needs_person: int}
+     * @return array{unread: int, needs_person: int, teams?: list<string>, comments?: int}
      */
     public function badge(string $userId, bool $seesAll): array
     {
         // Los mismos números de la lista (`counts`): solo los abiertos (0.26.1, E11).
         $open = $this->openCounts($this->visible(Conversation::query(), $userId, $seesAll), $userId);
 
-        return ['unread' => $open['unread'], 'needs_person' => $open['needs_person']];
+        $teams = array_map(fn (string $id): string => PrefixedId::encode(InboxTeam::ID_PREFIX, $id), InboxTeam::idsOf($userId));
+        $comments = CommentInbox::waiting(app(CurrentWorkspace::class)->id());
+
+        return ['unread' => $open['unread'], 'needs_person' => $open['needs_person']] + ($teams !== [] ? ['teams' => $teams] : []) + ($comments > 0 ? ['comments' => $comments] : []);
     }
 
     /**
@@ -913,7 +917,7 @@ final class InboxQuery
             return [];
         }
         $ids = ExportContactData::contactIds($contact);
-        $orders = Order::query()->whereIn('contact_id', $ids)->latest('created_at')->limit(5)->get();
+        $orders = Order::query()->whereIn('contact_id', $ids)->where('status', '<>', 'trash')->latest('created_at')->limit(5)->get();
         // «Confirmar pago» (0.32.0, C4): el sitio de cada pedido, una consulta.
         $sites = Site::query()->whereIn('id', $orders->pluck('site_id')->unique()->values()->all())->get()->keyBy('id');
         // Pedidos desde el chat (0.48.0): la pregunta abierta de cada pedido, una consulta.
@@ -1114,25 +1118,18 @@ final class InboxQuery
         return null;
     }
 
-    /** @return list<string> */
-    private function searchContacts(Workspace $workspace, string $q): array
+    /**
+     * Las personas de la búsqueda (0.78.0, la misma de Contactos: todas las palabras del nombre, el correo, el teléfono o
+     * sus últimos dígitos), como subconsulta: sin un tope que esconda chats y solo se miran las que tienen uno.
+     *
+     * @return Builder<Contact>
+     */
+    private function searchContacts(Workspace $workspace, string $q): Builder
     {
-        $query = Contact::query()->whereNull('merged_into_id')->where(function (Builder $w) use ($q, $workspace): void {
-            $w->where('email_bidx', BlindIndex::email($workspace->id, $q));
-            $digits = preg_replace('/[^0-9+]/', '', $q) ?? '';
-            if (strlen($digits) >= 7) {
-                $e164 = Phone::toE164($digits, (string) ($workspace->country ?: 'CO'));
-                if ($e164 !== null) {
-                    $w->orWhere('phone_bidx', BlindIndex::phone($workspace->id, $e164));
-                }
-            }
-            $word = mb_strtolower(explode(' ', $q)[0]);
-            if (mb_strlen($word) >= 2) {
-                $w->orWhereJsonContains('name_prefix_bidx', substr(BlindIndex::value($workspace->id, 'name', mb_substr($word, 0, 6)), 0, 16));
-            }
-        });
+        $contacts = Contact::query()->select('id')->whereNull('merged_into_id');
+        ContactSearch::apply($contacts, $workspace, $q);
 
-        return array_values($query->limit(200)->pluck('id')->map(fn ($v) => (string) $v)->all());
+        return $contacts;
     }
 
     /**

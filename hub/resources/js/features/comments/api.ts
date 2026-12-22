@@ -79,6 +79,9 @@ export const commentKeys = {
     list: (ws: string, filters: CommentFilters) => ['ws', ws, 'comments', 'list', filters] as const,
 };
 
+/** Con la página abierta, los comentarios nuevos aparecen solos (0.78.0). */
+export const COMMENTS_POLL_MS = 60_000;
+
 export function useComments(ws: string, filters: CommentFilters, enabled = true) {
     return useInfiniteQuery({
         queryKey: commentKeys.list(ws, filters),
@@ -89,6 +92,7 @@ export function useComments(ws: string, filters: CommentFilters, enabled = true)
             return api.get<CommentsPage>(`${wsPath(ws)}/inbox/comments${query !== '' ? `?${query}` : ''}`, signal);
         },
         getNextPageParam: (last) => last.meta.next,
+        refetchInterval: COMMENTS_POLL_MS,
     });
 }
 
@@ -96,6 +100,7 @@ function useRefresh(ws: string) {
     const qc = useQueryClient();
     return () => {
         void qc.invalidateQueries({ queryKey: commentKeys.all(ws) });
+        void qc.invalidateQueries({ queryKey: inboxKeys.badge(ws) }); // el número del menú
     };
 }
 

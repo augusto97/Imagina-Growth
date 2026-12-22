@@ -10,12 +10,13 @@ import { Chip, ChipGroup } from '@/components/ui/chip';
 import { IconTile } from '@/components/ui/icon-tile';
 import { Select, Textarea } from '@/components/ui/input';
 import { LockedState } from '@/components/ui/locked-state';
-import { EmptyState, ErrorState, PageHeader } from '@/components/ui/misc';
+import { EmptyState, ErrorState, PageHeader, StaleNotice } from '@/components/ui/misc';
 import { SegmentedControl } from '@/components/ui/segmented';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { formatRelative } from '@/lib/format';
+import { blockedByError, showingStale } from '@/lib/staleQuery';
 import { errorMessage } from '@/features/contacts/errors';
 import { ChannelIcon } from '@/features/inbox/ChannelIcon';
 import { toast } from '@/stores/toast';
@@ -144,7 +145,8 @@ export function CommentsPage() {
                     ) : null
                 }
             />
-            {list.isError ? <ErrorState error={list.error} onRetry={() => void list.refetch()} /> : null}
+            {showingStale(list) ? <StaleNotice className="igr:rounded-lg" /> : null}
+            {blockedByError(list) ? <ErrorState error={list.error} onRetry={() => void list.refetch()} /> : null}
             {meta && accounts.length === 0 ? <NoAccounts /> : null}
             {list.isPending ? (
                 <div className="igr:space-y-3">

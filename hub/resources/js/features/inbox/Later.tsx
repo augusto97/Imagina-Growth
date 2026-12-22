@@ -1,10 +1,10 @@
-import { Bell, Clock, Send, X } from 'lucide-react';
+import { Bell, Clock, Pencil, Send, X } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Checkbox, Input } from '@/components/ui/input';
+import { Checkbox, Input, Textarea } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
@@ -13,13 +13,16 @@ import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
 import {
     customRange,
+    editBody,
     hasLater,
     LATER_PRESETS,
     laterRows,
     type LaterPresetKey,
     type LaterRefusal,
+    type LaterScheduled,
     type LaterWhen,
     REMINDER_NOTE_MAX,
+    SCHEDULE_TEXT_MAX,
     refusalOf,
     reminderBody,
     scheduleBody,
@@ -32,7 +35,7 @@ import type { ConversationDetail } from './types';
 
 /**
  * «Recuérdame» y «Enviar más tarde» (0.32.0, C7). `LaterBar` va sobre el editor con lo programado en el chat (de todos)
- * y los recordatorios propios, con «Enviar ahora» y «Cancelar»; `LaterDialog` elige la hora (sugeridas o una propia, en la
+ * y los recordatorios propios, con «Enviar ahora», «Editar» (0.78.0) y «Cancelar»; `LaterDialog` elige la hora (sugeridas o una propia, en la
  * hora del negocio). Si a esa hora la ventana de 24 h de WhatsApp ya estará cerrada, el hub lo rechaza y se ofrece una
  * plantilla (`onOfferTemplate`, con la misma hora).
  */
@@ -42,6 +45,7 @@ export function LaterBar({ c }: { c: ConversationDetail }) {
     const later = useLater(workspace.id, c.id);
     const actions = useLaterActions(workspace.id, c.id);
     const [all, setAll] = useState(false);
+    const [editing, setEditing] = useState<LaterScheduled | null>(null);
     const data = later.data;
     if (!data || !hasLater(data)) return null;
     const when = (iso: string) => formatDateTime(iso, workspace.locale, workspace.timezone);
@@ -79,6 +83,9 @@ export function LaterBar({ c }: { c: ConversationDetail }) {
                                     >
                                         <Send aria-hidden />
                                         <span className="igr:@max-xl:sr-only">{t('inbox.later.sendNow')}</span>
+                                    </Button>
+                                    <Button size="icon" variant="ghost" className="igr:size-7" aria-label={t('inbox.later.edit')} title={t('inbox.later.edit')} onClick={() => setEditing(s)}>
+                                        <Pencil aria-hidden />
                                     </Button>
                                     <Button
                                         size="icon"
@@ -123,6 +130,7 @@ export function LaterBar({ c }: { c: ConversationDetail }) {
                     {t('inbox.later.more', { count: laterRows(data) - (LATER_ROWS - 1) })}
                 </button>
             ) : null}
+            {editing ? <LaterDialog c={c} mode="edit" editing={editing} onClose={() => setEditing(null)} /> : null}
         </div>
     );
 }
@@ -130,16 +138,17 @@ export function LaterBar({ c }: { c: ConversationDetail }) {
 /** Filas que la barra muestra sin desplegar. */
 const LATER_ROWS = 2;
 
-export type LaterMode = 'remind' | 'schedule';
+export type LaterMode = 'remind' | 'schedule' | 'edit';
 
 /**
  * Elegir la hora y programar. Solo se monta abierto. En `schedule` manda lo del editor (`draft`); `onScheduled` lo
- * vacía. `onOfferTemplate` abre las plantillas para la misma hora cuando la ventana estará cerrada.
+ * vacía. En `edit` (0.78.0) se cambia uno ya programado (`editing`): su texto y su hora. `onOfferTemplate` abre las plantillas para la misma hora cuando la ventana estará cerrada.
  */
 export function LaterDialog({
     c,
     mode,
     draft,
+    editing,
     onClose,
     onScheduled,
     onOfferTemplate,
@@ -147,6 +156,7 @@ export function LaterDialog({
     c: ConversationDetail;
     mode: LaterMode;
     draft?: { text: string; uploadId: string | null; fileName: string | null; keepAi: boolean };
+    editing?: LaterScheduled;
     onClose: () => void;
     onScheduled?: () => void;
     onOfferTemplate?: (when: LaterWhen) => void;
@@ -155,8 +165,9 @@ export function LaterDialog({
     const { workspace } = useWorkspace();
     const later = useLater(workspace.id, c.id);
     const actions = useLaterActions(workspace.id, c.id);
-    const [choice, setChoice] = useState<LaterPresetKey | 'custom'>('in_1h');
-    const [custom, setCustom] = useState('');
+    const [choice, setChoice] = useState<LaterPresetKey | 'custom'>(editing ? 'custom' : 'in_1h');
+    const [custom, setCustom] = useState(editing?.local ?? '');
+    const [text, setText] = useState(editing?.text ?? '');
     const [cancelOnReply, setCancelOnReply] = useState(true);
     const [note, setNote] = useState('');
     const [refusal, setRefusal] = useState<LaterRefusal | null>(null);
@@ -165,8 +176,9 @@ export function LaterDialog({
     const range = customRange(new Date(), timeZone, data?.max_days ?? 30);
     const when = whenBody(choice, custom);
     const body = mode === 'schedule' && draft && when ? scheduleBody(draft, when) : null;
-    const pending = actions.remind.isPending || actions.schedule.isPending;
-    const ready = when !== null && (mode === 'remind' || body !== null);
+    const changes = editing && when ? editBody(editing, text, when) : null;
+    const pending = actions.remind.isPending || actions.schedule.isPending || actions.edit.isPending;
+    const ready = when !== null && (mode === 'remind' || body !== null || changes !== null);
 
     const fail = (e: unknown) => {
         const r = refusalOf(e);
@@ -180,6 +192,16 @@ export function LaterDialog({
             actions.remind.mutate(reminderBody(when, cancelOnReply, note), {
                 onSuccess: (r) => {
                     toast.success(t('inbox.later.saved', { when: formatDateTime(r.at, workspace.locale, timeZone) }));
+                    onClose();
+                },
+                onError: fail,
+            });
+            return;
+        }
+        if (editing && changes) {
+            actions.edit.mutate({ id: editing.id, ...changes }, {
+                onSuccess: (r) => {
+                    toast.success(t('inbox.later.edited'), r.message);
                     onClose();
                 },
                 onError: fail,
@@ -201,8 +223,8 @@ export function LaterDialog({
         <Dialog open onOpenChange={(o) => (o ? null : onClose())}>
             <DialogContent className="igr:sm:max-w-md">
                 <DialogHeader>
-                    <DialogTitle>{t(mode === 'remind' ? 'inbox.later.remindTitle' : 'inbox.later.scheduleTitle')}</DialogTitle>
-                    <DialogDescription>{t(mode === 'remind' ? 'inbox.later.remindHelp' : 'inbox.later.scheduleHelp')}</DialogDescription>
+                    <DialogTitle>{t(`inbox.later.${mode}Title`)}</DialogTitle>
+                    <DialogDescription>{t(`inbox.later.${mode}Help`)}</DialogDescription>
                 </DialogHeader>
                 <form
                     className="igr:space-y-3"
@@ -216,6 +238,12 @@ export function LaterDialog({
                             {draft.fileName ? <span className="igr:font-medium">{draft.fileName} · </span> : null}
                             {draft.text.trim()}
                         </p>
+                    ) : null}
+                    {editing && editing.type !== 'template' ? (
+                        <div className="igr:space-y-1">
+                            <Label htmlFor={`later-text-${c.id}`}>{editing.file ? t('inbox.later.textWithFile', { name: editing.file.name }) : t('inbox.later.text')}</Label>
+                            <Textarea id={`later-text-${c.id}`} rows={4} value={text} maxLength={SCHEDULE_TEXT_MAX} onChange={(e) => setText(e.target.value)} />
+                        </div>
                     ) : null}
                     <fieldset className="igr:space-y-1.5">
                         <legend className="igr:mb-1 igr:text-support igr:font-medium">{t('inbox.later.pickWhen')}</legend>
@@ -269,7 +297,7 @@ export function LaterDialog({
                         </Button>
                         <Button type="submit" disabled={!ready} loading={pending}>
                             {mode === 'remind' ? <Bell aria-hidden /> : <Clock aria-hidden />}
-                            {t(mode === 'remind' ? 'inbox.later.save' : 'inbox.later.program')}
+                            {t(mode === 'remind' ? 'inbox.later.save' : mode === 'edit' ? 'common.save' : 'inbox.later.program')}
                         </Button>
                     </DialogFooter>
                 </form>

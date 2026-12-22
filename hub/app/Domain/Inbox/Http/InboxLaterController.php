@@ -72,7 +72,7 @@ final class InboxLaterController
                     'local' => LaterTimes::local($workspace, CarbonImmutable::parse($s->send_at)),
                     'status' => $s->status,
                     'waiting' => $s->reason,
-                    'text' => mb_substr((string) ($payload['text'] ?? ''), 0, 300),
+                    'text' => (string) ($payload['text'] ?? ''), // completo: «Editar» parte de aquí (0.78.0)
                     'file' => $upload !== null ? ['name' => (string) ($upload['name'] ?? ''), 'kind' => (string) ($upload['kind'] ?? 'document')] : null,
                     'template' => $templateId !== null ? (string) ($templates[$templateId] ?? '') : null,
                     'keep_ai' => $s->keep_ai,
@@ -146,6 +146,31 @@ final class InboxLaterController
             'id' => $scheduled->publicId(), 'at' => $at->toIso8601String(), 'local' => LaterTimes::local($workspace, $at),
             'message' => __('Sale el :when.', ['when' => LaterTimes::words($workspace, $at)]),
         ]], 201);
+    }
+
+    /** PATCH inbox/conversations/{id}/scheduled/{ism_…} {preset|at?, text?}: «Editar» el texto y la hora (0.78.0) */
+    public function edit(Request $request, string $conversation, string $scheduled, ScheduledMessages $messages): JsonResponse
+    {
+        $row = $this->scheduled($request, $conversation, $scheduled);
+        $data = $request->validate([
+            'preset' => ['nullable', Rule::in(LaterTimes::PRESETS)],
+            'at' => ['nullable', 'string', 'max:20'],
+            'text' => ['sometimes', 'nullable', 'string', 'max:'.ScheduledMessages::TEXT_MAX],
+        ]);
+        $workspace = $this->workspace();
+        try {
+            $at = isset($data['preset']) || isset($data['at']) ? LaterTimes::resolve($workspace, $data['preset'] ?? null, $data['at'] ?? null) : null;
+            $text = array_key_exists('text', $data) ? (string) $data['text'] : null;
+            $row = $messages->edit($workspace, $this->access->find($request, $conversation), $row, InboxAccess::userId($request), $at, $text);
+        } catch (LaterRefused $e) {
+            return $this->refused($e);
+        }
+        $sends = CarbonImmutable::parse($row->send_at);
+
+        return response()->json(['data' => [
+            'id' => $row->publicId(), 'at' => $sends->toIso8601String(), 'local' => LaterTimes::local($workspace, $sends),
+            'message' => __('Sale el :when.', ['when' => LaterTimes::words($workspace, $sends)]),
+        ]]);
     }
 
     /** DELETE inbox/conversations/{id}/scheduled/{ism_…} */

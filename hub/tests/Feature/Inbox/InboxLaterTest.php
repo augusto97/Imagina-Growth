@@ -236,3 +236,28 @@ it('entra en exportar y borrar los datos del contacto', function () {
     expect(DB::table('inbox_scheduled_messages')->count())->toBe(0)
         ->and(DB::table('inbox_reminders')->count())->toBe(0);
 });
+
+it('«Editar» cambia el texto y la hora sin cancelarlo, con las mismas reglas, y no toca uno que ya salió (0.78.0)', function () {
+    $id = $this->actingAs($this->owner)->postJson("{$this->url}/scheduled", ['type' => 'text', 'text' => 'Te escribo a las 3', 'at' => '2026-12-10T15:00'])->json('data.id');
+    $edit = fn (array $body) => $this->actingAs($this->owner)->patchJson("{$this->url}/scheduled/{$id}", $body);
+
+    // Solo el texto: la hora queda igual. Solo la hora: el texto queda igual.
+    expect($edit(['text' => 'Te escribo a las 4'])->assertOk()->json('data.local'))->toBe('2026-12-10T15:00');
+    $edit(['at' => '2026-12-10T16:00'])->assertOk()->assertJsonPath('data.local', '2026-12-10T16:00');
+    $listed = $this->actingAs($this->owner)->getJson("{$this->url}/later")->json('data.scheduled');
+    expect($listed)->toHaveCount(1)->and($listed[0]['id'])->toBe($id)->and($listed[0]['text'])->toBe('Te escribo a las 4')
+        ->and(DB::table('inbox_scheduled_messages')->value('payload'))->not->toContain('Te escribo');
+
+    // Las reglas de programar: la ventana de 24 horas, una hora que ya pasó y un texto vacío.
+    $edit(['preset' => 'monday_9'])->assertStatus(422)->assertJsonPath('reason', 'window');
+    $edit(['at' => '2026-12-10T08:00'])->assertStatus(422)->assertJsonPath('reason', 'when');
+    $edit(['text' => '  '])->assertStatus(422)->assertJsonPath('reason', 'invalid');
+
+    $this->travelTo(CarbonImmutable::parse('2026-12-10 15:01:00', 'America/Bogota'));
+    $this->artisan('igr:inbox:later')->assertSuccessful();
+    expect(ilOutbound($this))->toBe([]);
+    $this->travelTo(CarbonImmutable::parse('2026-12-10 16:00:30', 'America/Bogota'));
+    $this->artisan('igr:inbox:later')->assertSuccessful();
+    expect(ilOutbound($this)[0]->payload['text'] ?? null)->toBe('Te escribo a las 4');
+    $edit(['text' => 'Tarde'])->assertStatus(409);
+});

@@ -162,6 +162,7 @@
                 "budget": "Ya se usó el cupo de IA del mes: los comentarios esperan al equipo hasta el próximo mes.",
                 "own_key": "La plataforma no incluye IA: conecta tu clave en Ajustes → IA. Mientras tanto, los comentarios esperan al equipo.",
                 "own_models": "Falta elegir el modelo de tu clave en Ajustes → IA. Mientras tanto, los comentarios esperan al equipo.",
+                "own_budget": "Tu clave de IA llegó a su tope del mes: súbelo en Ajustes → IA. Mientras tanto, los comentarios esperan al equipo.",
                 "own_error": "Tu clave de IA dejó de funcionar: revísala en Ajustes → IA. Mientras tanto, los comentarios esperan al equipo."
             },
             "dialog": {

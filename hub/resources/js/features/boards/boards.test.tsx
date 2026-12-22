@@ -10,6 +10,7 @@ import { api } from '@/lib/api';
 import i18n from '@/lib/i18n';
 import { eventLine } from '@/features/inbox/lib';
 import type { ChatEvent } from '@/features/inbox/types';
+import { BOARD_POLL_MS } from './api';
 import { BoardEditor } from './BoardEditor';
 import { BoardsPage } from './BoardsPage';
 import { ChatBoards } from './ChatBoards';
@@ -254,6 +255,23 @@ describe('la pantalla de Tableros', () => {
         await user.click(screen.getByRole('button', { name: 'Opciones de Luis' }));
         await user.click(screen.getByRole('menuitem', { name: 'Pagó' }));
         await waitFor(() => expect(put).toHaveBeenCalledWith('/api/w/ws_1/boards/brd_1/cards/b', { column: 'pago' }));
+    });
+
+    it('lo que mueve otra persona se ve solo mientras el tablero está abierto (0.78.0)', async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        try {
+            let current: BoardDetail = detail;
+            vi.spyOn(api, 'get').mockImplementation((url: string) => Promise.resolve(url.endsWith('/boards') ? { data: [summary], limits, colors: [], can_manage_all: false } : current));
+            render(wrap(<BoardsPage />));
+            const paid = await screen.findByRole('region', { name: 'Pagó' });
+            expect(within(paid).queryByText('Ana Gómez')).toBeNull();
+
+            current = { ...detail, columns: moveCard(detail.columns, 'a', 'pago', 0) };
+            await vi.advanceTimersByTimeAsync(BOARD_POLL_MS + 100);
+            await waitFor(() => expect(within(screen.getByRole('region', { name: 'Pagó' })).getByText('Ana Gómez')).toBeTruthy());
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it('editar: quitar una columna con personas pide a cuál pasan', async () => {

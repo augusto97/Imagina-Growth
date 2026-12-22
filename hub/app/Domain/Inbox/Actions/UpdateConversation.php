@@ -22,6 +22,7 @@ use App\Domain\Notices\Data\TeamNotice;
 use App\Domain\Notices\Jobs\DeliverTeamNotice;
 use App\Domain\Segments\Support\SegmentSignals;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Domain\Workspaces\Support\TeamMembership;
 use App\Support\Ids\PrefixedId;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
@@ -270,11 +271,27 @@ final class UpdateConversation
         };
     }
 
-    public function markRead(Conversation $c): Conversation
+    /**
+     * El contador de «sin leer» es de todo el equipo: lo quita quien tiene el chat o, si no tiene dueño (o su dueño ya no está),
+     * quien lo abra (0.78.0). Que otra persona lo mire no se lo quita a quien lo atiende.
+     */
+    public function markRead(Conversation $c, ?string $actor = null): Conversation
     {
-        if ((int) $c->unread_count > 0) {
+        $someoneElses = $actor !== null && $c->assignee_id !== null && $c->assignee_id !== $actor && TeamMembership::has($c->workspace_id, $c->assignee_id);
+        if ((int) $c->unread_count > 0 && ! $someoneElses) {
             $c->forceFill(['unread_count' => 0])->save();
             event(new InboxUpdated($c->workspace_id, $c->publicId(), 'read', $c->assignee_id));
+        }
+
+        return $c;
+    }
+
+    /** «Marcar como no leído» (0.78.0): el chat vuelve a «No leídos» para atenderlo después. */
+    public function markUnread(Conversation $c): Conversation
+    {
+        if ((int) $c->unread_count === 0) {
+            $c->forceFill(['unread_count' => 1])->save();
+            event(new InboxUpdated($c->workspace_id, $c->publicId(), 'unread', $c->assignee_id));
         }
 
         return $c;

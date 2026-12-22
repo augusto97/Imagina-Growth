@@ -29,6 +29,12 @@ export function unreadBadge(count: number | null | undefined): string | null {
     return count > 9 ? '9+' : String(count);
 }
 
+/** Las horas de un recordatorio de cita («reminder_48» → 48): cada negocio elige las suyas (0.78.0). */
+export function reminderHours(event: string): number | null {
+    const match = /^reminder_(\d+)$/.exec(event);
+    return match ? Number(match[1]) : null;
+}
+
 export type NoticeTone = 'success' | 'info' | 'warning' | 'destructive';
 
 /** El color del estado de un aviso: salió, en camino, aplazado o no salió. */

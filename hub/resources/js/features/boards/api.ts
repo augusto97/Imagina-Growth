@@ -19,11 +19,15 @@ export function useBoards(ws: string) {
     return useQuery({ queryKey: boardKeys.list(ws), queryFn: ({ signal }) => api.get<BoardsResponse>(`${wsPath(ws)}/boards`, signal) });
 }
 
-export function useBoardDetail(ws: string, id: string | null) {
+/** Cada cuánto se vuelve a pedir el tablero abierto (0.78.0): dos personas en el mismo tablero ven lo que mueve la otra. */
+export const BOARD_POLL_MS = 20_000;
+
+export function useBoardDetail(ws: string, id: string | null, { live = false }: { live?: boolean } = {}) {
     return useQuery({
         queryKey: boardKeys.detail(ws, id ?? ''),
         enabled: id !== null,
         queryFn: ({ signal }) => api.get<BoardDetail>(`${wsPath(ws)}/boards/${id ?? ''}`, signal),
+        refetchInterval: live ? BOARD_POLL_MS : false,
     });
 }
 

@@ -254,6 +254,39 @@ it('cierre por inactividad: «¿Sigues ahí?» a las horas pedidas y después ci
         ->and(attSent($this, ChatRating::KEY_PREFIX))->toBe([]); // un cierre del sistema no pregunta
 });
 
+it('el cierre por inactividad respeta lo que el equipo dejó para después: «En espera», un mensaje programado o un «Recuérdame» (0.78.0)', function () {
+    attService($this, ['idle' => ['enabled' => true, 'remind' => true, 'remind_hours' => 1, 'close_hours' => 1]]);
+    attSays($this, 'Hola');
+    attReply($this, $this->owner, 'Mañana te mando la cotización.');
+    $chat = attChat($this);
+    $url = "{$this->api}/conversations/{$chat->publicId()}";
+    $run = function (): string {
+        $this->artisan('igr:inbox:idle')->assertSuccessful();
+
+        return attChat($this)->status.':'.count(attSent($this, 'auto:idle:'));
+    };
+    $at = now('America/Bogota')->addHours(5)->format('Y-m-d\TH:i');
+
+    $scheduled = $this->actingAs($this->owner)->postJson("{$url}/scheduled", ['type' => 'text', 'text' => 'Aquí va', 'at' => $at])->assertCreated()->json('data.id');
+    $this->travel(3)->hours();
+    expect($run())->toBe('open:0');
+    $this->actingAs($this->owner)->deleteJson("{$url}/scheduled/{$scheduled}")->assertOk();
+
+    $this->actingAs($this->owner)->postJson("{$url}/reminders", ['at' => $at])->assertCreated();
+    expect($run())->toBe('open:0');
+    // El recordatorio acaba de sonar: la persona alcanza a atenderlo antes de que se cierre.
+    $this->travel(125)->minutes();
+    $this->artisan('igr:inbox:later')->assertSuccessful();
+    expect($run())->toBe('open:0');
+    ($this->in)(fn () => Conversation::query()->whereKey($chat->id)->update(['status' => 'pending']));
+    $this->travel(3)->hours();
+    expect($run())->toBe('pending:0');
+
+    // Sin nada pendiente, el cierre sigue su curso.
+    ($this->in)(fn () => Conversation::query()->whereKey($chat->id)->update(['status' => 'open']));
+    expect($run())->toBe('open:1');
+});
+
 it('si el cliente vuelve a escribir después del recordatorio, el chat no se cierra', function () {
     attService($this, ['idle' => ['enabled' => true, 'remind' => true, 'remind_hours' => 1, 'close_hours' => 1, 'text' => '¿Te ayudo con algo más?']]);
     attSays($this, 'Hola');

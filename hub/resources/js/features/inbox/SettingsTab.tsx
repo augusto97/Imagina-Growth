@@ -1,17 +1,15 @@
-import { BellRing } from 'lucide-react';
+import { BellRing, Check } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { useWorkspace } from '@/hooks/useWorkspace';
-import { toast } from '@/stores/toast';
 import { AutoReplyCard } from './AutoReply';
 import { QuickRepliesCard } from './QuickReplies';
 import { RoutingCard, TeamsCard } from './Routing';
 import { OrdersCard } from './OrderActions';
 import { ServiceLevelCard } from './ServiceLevel';
-import { useInboxSettings, usePushSubscribe } from './api';
-import { base64UrlToBytes, sellsOnline } from './lib';
-import { subscribePush } from './pwa';
+import { sellsOnline } from './lib';
+import { usePush } from './usePush';
 
 /**
  * Ajustes de la bandeja: el reparto con reglas y equipos (0.39.0), bienvenida y ausencia sin IA, la atención medible
@@ -34,40 +32,30 @@ export function SettingsTab() {
 
 function PushCard() {
     const { t } = useTranslation();
-    const { workspace } = useWorkspace();
-    const settings = useInboxSettings(workspace.id);
-    const subscribe = usePushSubscribe(workspace.id);
-    const key = settings.data?.push_public_key ?? null;
-    const enable = async () => {
-        if (!key) return;
-        try {
-            const sub = await subscribePush(base64UrlToBytes(key));
-            if (!sub?.endpoint || !sub.keys?.p256dh || !sub.keys.auth) {
-                toast.error(t('inbox.settings.pushDenied'));
-                return;
-            }
-            subscribe.mutate(
-                {
-                    endpoint: sub.endpoint,
-                    keys: { p256dh: sub.keys.p256dh, auth: sub.keys.auth },
-                },
-                { onSuccess: () => toast.success(t('inbox.settings.pushOn')) },
-            );
-        } catch {
-            toast.error(t('inbox.settings.pushDenied'));
-        }
-    };
+    const push = usePush();
     return (
         <Card>
             <CardHeader>
                 <CardTitle>{t('inbox.settings.push')}</CardTitle>
-                <CardDescription>{key ? t('inbox.settings.pushHelp') : t('inbox.settings.pushUnavailable')}</CardDescription>
+                <CardDescription>{push.available ? t('inbox.settings.pushHelp') : t('inbox.settings.pushUnavailable')}</CardDescription>
             </CardHeader>
             <CardContent>
-                <Button size="sm" variant="outline" disabled={!key} onClick={() => void enable()}>
-                    <BellRing aria-hidden />
-                    {t('inbox.settings.pushEnable')}
-                </Button>
+                {push.active ? (
+                    <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-3">
+                        <span className="igr:inline-flex igr:items-center igr:gap-1 igr:text-support igr:font-medium igr:text-success">
+                            <Check className="igr:size-3.5" aria-hidden />
+                            {t('inbox.prefs.pushActive')}
+                        </span>
+                        <Button size="sm" variant="outline" loading={push.pending} onClick={push.disable}>
+                            {t('inbox.settings.pushDisable')}
+                        </Button>
+                    </div>
+                ) : (
+                    <Button size="sm" variant="outline" disabled={!push.available} loading={push.pending} onClick={() => void push.enable()}>
+                        <BellRing aria-hidden />
+                        {t('inbox.settings.pushEnable')}
+                    </Button>
+                )}
             </CardContent>
         </Card>
     );

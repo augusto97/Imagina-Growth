@@ -1,4 +1,5 @@
 import { itemVisible, navContext } from '@/components/layout/nav';
+import { isApiError } from '@/lib/api';
 import { formatMoney, parseApiDate } from '@/lib/format';
 import { dateTimeFormat, numberFormat } from '@/lib/intlCache';
 import type { Workspace } from '@/api/types';
@@ -91,7 +92,19 @@ export function quickReplyQuery(text: string): string | null {
 
 export function matchQuickReplies(replies: QuickReply[], query: string): QuickReply[] {
     const q = query.toLowerCase();
-    return replies.filter((r) => r.shortcut.startsWith(q) || r.title.toLowerCase().includes(q)).slice(0, 6);
+    return replies.filter((r) => r.shortcut.startsWith(q) || r.title.toLowerCase().includes(q));
+}
+
+const plain = (text: string) => text.normalize('NFD').replace(/\p{Mn}/gu, '').toLowerCase();
+
+/** El buscador del rayo (0.78.0): cada palabra, en el atajo, el título o el texto, sin importar tildes ni mayúsculas. */
+export function searchQuickReplies(replies: QuickReply[], query: string): QuickReply[] {
+    const words = plain(query).split(/\s+/).filter((w) => w !== '' && w !== '/').map((w) => w.replace(/^\//, ''));
+    if (words.length === 0) return replies;
+    return replies.filter((r) => {
+        const all = plain(`${r.shortcut} ${r.title} ${r.body}`);
+        return words.every((w) => all.includes(w));
+    });
 }
 
 /** Reemplaza el `/atajo` final por el cuerpo de la respuesta rápida. */
@@ -115,6 +128,27 @@ export function newClientId(): string {
         const r = (Math.random() * 16) | 0;
         return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16);
     });
+}
+
+/*
+ * Envíos sin respuesta (0.78.0): con mala señal el servidor puede haber recibido el mensaje aunque aquí diga que falló. Al
+ * mandar otra vez lo mismo se usa el mismo identificador y el hub no lo repite. Si el servidor lo rechazó, sí es uno nuevo.
+ */
+const ATTEMPT_MS = 15 * 60_000;
+const attempts = new Map<string, { id: string; at: number }>();
+
+/** El identificador para enviar esto: el del intento que quedó sin respuesta, si es lo mismo; si no, uno nuevo. */
+export function clientIdFor(conversationId: string, body: unknown, now = Date.now()): string {
+    const last = attempts.get(`${conversationId}:${JSON.stringify(body)}`);
+    return last && now - last.at < ATTEMPT_MS ? last.id : newClientId();
+}
+
+/** Anota cómo terminó el envío: solo se recuerda el que quedó sin saberse (sin red o una falla del servidor). */
+export function settleAttempt(conversationId: string, body: unknown, id: string, error: unknown, now = Date.now()): void {
+    const key = `${conversationId}:${JSON.stringify(body)}`;
+    const unknown = error !== null && !(isApiError(error) && error.status >= 400 && error.status < 500);
+    if (unknown) attempts.set(key, { id, at: attempts.get(key)?.at ?? now });
+    else attempts.delete(key);
 }
 
 /** Para quién es lo que se escribe: el cliente, el equipo (nota interna) o la IA (instrucción). */
@@ -734,15 +768,17 @@ export interface InboxRealtimeEvent {
     conversation?: string;
     reason?: string;
     assignee?: string | null;
+    /** El equipo en cuya cola espera, si no tiene dueño (0.78.0). */
+    team?: string;
 }
 
 /**
  * ¿Hay que avisarle a esta persona? Un mensaje nuevo (`inbound`) o un chat que la IA pasó a una persona (`handoff`), si
- * es suyo o, sin dueño, si ve todos los chats. Nada si lo está mirando (la pestaña al frente con ese chat abierto).
+ * es suyo o, sin dueño, si ve todos los chats o está en el equipo donde espera (`teams`, 0.78.0). Nada si lo está mirando (la pestaña al frente con ese chat abierto).
  */
-export function alertFor(e: InboxRealtimeEvent, me: string, seesAll: boolean, viewing: string | null): 'message' | 'handoff' | null {
+export function alertFor(e: InboxRealtimeEvent, me: string, seesAll: boolean, viewing: string | null, teams: readonly string[] = []): 'message' | 'handoff' | null {
     if (!e.conversation || (e.reason !== 'inbound' && e.reason !== 'handoff')) return null;
-    const mine = e.assignee === me || ((e.assignee === null || e.assignee === undefined) && seesAll);
+    const mine = e.assignee === me || ((e.assignee === null || e.assignee === undefined) && (seesAll || (e.team !== undefined && teams.includes(e.team))));
     if (!mine) return null;
     if (viewing === e.conversation) return null;
     return e.reason === 'handoff' ? 'handoff' : 'message';

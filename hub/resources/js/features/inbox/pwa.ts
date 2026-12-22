@@ -23,17 +23,16 @@ async function registration(): Promise<ServiceWorkerRegistration | undefined> {
 
 /**
  * El aviso del sistema de un chat con la app en segundo plano (0.77.0). Lo muestra el service worker: así queda uno solo
- * con el del push, al tocarlo abre el chat y funciona en Android, donde una página no puede crear avisos. Si este navegador
- * también recibe el push, este sale en silencio: suena el del push, no los dos.
+ * con el del push, al tocarlo abre el chat y funciona en Android, donde una página no puede crear avisos. Con `silent` no
+ * suena: este navegador también recibe el push **de este negocio** (0.78.0) y suena ese, no los dos.
  */
-export async function showChatNotice(notice: { title: string; body: string; chat: string | null; url: string }): Promise<boolean> {
+export async function showChatNotice(notice: { title: string; body: string; chat: string | null; url: string; silent: boolean }): Promise<boolean> {
     const worker = await registration();
     if (!worker) return false;
     // Safari no reemplaza el aviso anterior con la misma etiqueta: se cierra antes.
     if (notice.chat !== null && typeof Notification !== 'undefined' && !('renotify' in Notification.prototype)) await clearChatNotices(notice.chat);
-    const silent = 'pushManager' in worker && (await worker.pushManager.getSubscription().catch(() => null)) !== null;
     return worker
-        .showNotification(notice.title, { body: notice.body, silent, tag: chatTag(notice.chat), icon: '/inbox-icon-192.png', badge: '/inbox-icon-192.png', data: { url: notice.url } })
+        .showNotification(notice.title, { body: notice.body, silent: notice.silent, tag: chatTag(notice.chat), icon: '/inbox-icon-192.png', badge: '/inbox-icon-192.png', data: { url: notice.url } })
         .then(() => true)
         .catch(() => false);
 }

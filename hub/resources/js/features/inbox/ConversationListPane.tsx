@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Input, Select } from '@/components/ui/input';
-import { ErrorState } from '@/components/ui/misc';
+import { ErrorState, StaleNotice } from '@/components/ui/misc';
 import { Sheet, SheetBody, SheetContent, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useDebounced } from '@/hooks/useDebounced';
@@ -15,12 +15,13 @@ import { PHONE_QUERY, useMedia } from '@/hooks/useMedia';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { formatRelative } from '@/lib/format';
+import { blockedByError, showingStale } from '@/lib/staleQuery';
 import { ScoreBadge } from '@/features/agent/ScoreBadge';
 import { RelationshipBadge } from '@/features/contacts/RelationshipMenu';
 import { MAYBE_PERSONAL_LABEL, hasLimits, isNonBusiness, useRelationshipTypes } from '@/features/contacts/relationship';
 import { ReviewFilterChip, ReviewRowMarker } from './AiReview';
 import { type ConversationListQuery, type ListFilters, useInboxLabels } from './api';
-import { activeFilterCount, filterChoices, INTENT_OPTIONS, type KeptRow, keepOpened, narrowed, offeredViews, showChannelFilter, withKept } from './calm';
+import { activeFilterCount, filterChoices, INTENT_OPTIONS, type KeptRow, keepOpened, narrowed, narrowedBesidesSearch, offeredViews, showChannelFilter, withKept, withSearch } from './calm';
 import { ChannelIcon } from './ChannelIcon';
 import { GiveBackBar } from './GiveBackBar';
 import { type RowExtras, RowViewers, SwipeRow } from './ListRowExtras';
@@ -52,18 +53,23 @@ export const DEFAULT_FILTERS: ListFilters = { view: 'all', status: 'open', q: ''
  */
 function ListEmpty({
     filtered,
+    search,
     status,
     onlyUnread,
     onShowAll,
     onClear,
+    onClearSearch,
     onShowRead,
 }: {
     filtered: boolean;
+    /** Lo que se busca si es lo único que recorta la lista (0.78.0). */
+    search: string | null;
     status: ConversationStatus | 'all';
     /** Con «No leídos» puesto (0.59.1): todo lo de esta lista está leído. */
     onlyUnread: boolean;
     onShowAll: () => void;
     onClear: () => void;
+    onClearSearch: () => void;
     onShowRead: () => void;
 }) {
     const { t } = useTranslation();
@@ -76,6 +82,17 @@ function ListEmpty({
                 <p className="igr:text-support igr:text-muted-foreground">{t('inbox.list.unreadEmpty')}</p>
                 <Button size="sm" variant="outline" onClick={onShowRead}>
                     {t('inbox.list.unreadOff')}
+                </Button>
+            </div>
+        );
+    }
+    if (search !== null) {
+        return (
+            <div className="igr:space-y-3 igr:p-6 igr:text-center">
+                <p className="igr:text-support igr:font-medium igr:break-words igr:text-foreground">{t('inbox.list.searchEmpty', { q: search })}</p>
+                <p className="igr:text-support igr:text-muted-foreground">{t('inbox.list.searchTip')}</p>
+                <Button size="sm" variant="outline" onClick={onClearSearch}>
+                    {t('inbox.list.clearSearch')}
                 </Button>
             </div>
         );
@@ -156,7 +173,7 @@ export function ConversationListPane({
     const set = (patch: Partial<ListFilters>) => onFiltersChange((prev) => ({ ...prev, ...patch }));
     // La búsqueda llega a los filtros (y a la API) 300 ms después de dejar de escribir.
     useEffect(() => {
-        onFiltersChange((prev) => (prev.q === q ? prev : { ...prev, q }));
+        onFiltersChange((prev) => withSearch(prev, q));
     }, [q, onFiltersChange]);
     const counts = list.data?.counts;
     const extra = activeFilterCount(filters);
@@ -196,10 +213,13 @@ export function ConversationListPane({
     }, [selected]);
 
     const someoneWaiting = (counts?.needs_person ?? 0) > 0 && filters.view !== 'needs_person';
-    const clearFilters = () => {
+    // Lo escrito en el buscador no es un filtro: «Quitar filtros» lo deja (0.78.0).
+    const clearFilters = () => onFiltersChange((prev) => ({ ...DEFAULT_FILTERS, status: 'all', q: prev.q }));
+    const clearSearch = () => {
         setSearch('');
-        onFiltersChange({ ...DEFAULT_FILTERS, status: 'all' });
+        onFiltersChange((prev) => withSearch(prev, ''));
     };
+    const searching = filters.q.trim() !== '';
     const searchField = (
         <div className="igr:relative igr:min-w-0 igr:flex-1">
             <Search className="igr:pointer-events-none igr:absolute igr:top-1/2 igr:left-2.5 igr:size-4 igr:-translate-y-1/2 igr:text-muted-foreground" aria-hidden />
@@ -324,7 +344,7 @@ export function ConversationListPane({
     const personalNote = filters.view === 'personal' ? <p className="igr:text-caption igr:text-muted-foreground">{t('inbox.list.personalView')}</p> : null;
     const filterFields = (
         <div className={cn('igr:grid igr:gap-2', phone ? 'igr:grid-cols-1' : 'igr:grid-cols-2')}>
-            <Select value={filters.status} onChange={(e) => set({ status: e.target.value as ConversationStatus | 'all' })} aria-label={t('inbox.list.status')} className="igr:h-8 igr:text-xs">
+            <Select value={filters.status} onChange={(e) => set({ status: e.target.value as ConversationStatus | 'all', widened: undefined })} aria-label={t('inbox.list.status')} className="igr:h-8 igr:text-xs">
                 {(['open', 'pending', 'closed', 'all'] as const).map((s) => (
                     <option key={s} value={s}>
                         {t(`inbox.status.${s}`)}
@@ -497,11 +517,12 @@ export function ConversationListPane({
             )}
             {eligible.length > 1 || picking ? <GiveBackBar eligible={eligible} picks={picking ? picks : null} onPicks={setPicks} /> : null}
             <div ref={listRef} className="igr:min-h-0 igr:flex-1 igr:overflow-y-auto">
-                {list.isError ? (
+                {showingStale(list) ? <StaleNotice className="igr:sticky igr:top-0 igr:z-10 igr:bg-card" /> : null}
+                {blockedByError(list) ? (
                     <div className="igr:p-3">
                         <ErrorState error={list.error} onRetry={() => void list.refetch()} />
                     </div>
-                ) : list.isPending || !list.data ? (
+                ) : !list.data ? (
                     <div className="igr:space-y-1 igr:p-2">
                         {Array.from({ length: 7 }, (_, i) => (
                             <div key={i} className="igr:flex igr:gap-3 igr:p-2">
@@ -516,19 +537,21 @@ export function ConversationListPane({
                 ) : rows.length === 0 ? (
                     <ListEmpty
                         filtered={narrowed(filters)}
+                        search={searching && !narrowedBesidesSearch(filters) ? filters.q.trim() : null}
                         status={filters.status}
                         onlyUnread={unreadOn}
                         onShowAll={() => set({ status: 'all' })}
                         onClear={clearFilters}
+                        onClearSearch={clearSearch}
                         onShowRead={() => set({ unread: undefined })}
                     />
                 ) : (
                     <ul aria-label={t('inbox.list.title')} className="igr:divide-y">
                         {rows.map((c) =>
                             picking && eligible.includes(c.id) ? (
-                                <ListItem key={c.id} c={c} selected={false} onSelect={togglePick} extras={NO_EXTRAS} checked={picks.includes(c.id)} />
+                                <ListItem key={c.id} c={c} selected={false} onSelect={togglePick} extras={NO_EXTRAS} checked={picks.includes(c.id)} showStatus={filters.status === 'all'} />
                             ) : (
-                                <ListItem key={c.id} c={c} selected={selected === c.id} onSelect={onSelect} extras={extras} />
+                                <ListItem key={c.id} c={c} selected={selected === c.id} onSelect={onSelect} extras={extras} showStatus={filters.status === 'all'} />
                             ),
                         )}
                     </ul>
@@ -599,18 +622,33 @@ const NO_EXTRAS: RowExtras = {};
  * cambiaron. `content-visibility: auto` deja sin pintar las filas fuera de la vista (el tamaño de cada una se recuerda
  * con `contain-intrinsic-size: auto`), sin cambiar el foco, el lector de pantalla ni la búsqueda del navegador.
  */
-const ListItem = memo(function ListItem({ c, selected, onSelect, extras, checked }: { c: ConversationSummary; selected: boolean; onSelect: (id: string) => void; extras: RowExtras; checked?: boolean }) {
+const ListItem = memo(function ListItem({
+    c,
+    selected,
+    onSelect,
+    extras,
+    checked,
+    showStatus = false,
+}: {
+    c: ConversationSummary;
+    selected: boolean;
+    onSelect: (id: string) => void;
+    extras: RowExtras;
+    checked?: boolean;
+    /** Con todos los estados a la vista (al buscar o en «Todas»), la fila dice si el chat está cerrado o en espera (0.78.0). */
+    showStatus?: boolean;
+}) {
     return (
         <li className="igr:[content-visibility:auto] igr:[contain-intrinsic-size:auto_72px]">
             <SwipeRow c={c} extras={extras}>
-                <Row c={c} selected={selected} onSelect={onSelect} checked={checked} />
+                <Row c={c} selected={selected} onSelect={onSelect} checked={checked} showStatus={showStatus} />
             </SwipeRow>
         </li>
     );
 });
 
 /** Una conversación: avatar con el canal, nombre, cuándo, el último mensaje y lo que pide atención. Con `checked`, se elige. */
-function Row({ c, selected, onSelect, checked }: { c: ConversationSummary; selected: boolean; onSelect: (id: string) => void; checked?: boolean }) {
+function Row({ c, selected, onSelect, checked, showStatus }: { c: ConversationSummary; selected: boolean; onSelect: (id: string) => void; checked?: boolean; showStatus: boolean }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const unread = c.unread_count > 0;
@@ -620,6 +658,7 @@ function Row({ c, selected, onSelect, checked }: { c: ConversationSummary; selec
     const marked = personal || (c.contact?.relationship !== 'customer' && hasLimits(c.contact?.relationship, types));
     const waiting = personal ? null : waitingMinutes(c);
     const handoff = c.ai_hold === 'handoff';
+    const badge = showStatus && (c.status === 'closed' || c.status === 'pending') ? c.status : null;
     // La nota baja (1–2) del chat ya calificado (0.18.0).
     const lowScore = typeof c.quality_score === 'number' && c.quality_score <= 2;
     return (
@@ -694,10 +733,11 @@ function Row({ c, selected, onSelect, checked }: { c: ConversationSummary; selec
                         </span>
                     ) : null}
                 </span>
-                {c.intent || c.labels.length > 0 || handoff || c.assignee || c.team || marked || lowScore || (waiting !== null && waiting >= 1) ? (
+                {badge || c.intent || c.labels.length > 0 || handoff || c.assignee || c.team || marked || lowScore || (waiting !== null && waiting >= 1) ? (
                     // Una sola línea (0.59.0): lo que no cabe baja a una segunda línea que queda oculta (alto fijo), en el orden
                     // de importancia: nota baja, relación, la espera, la intención, las etiquetas y a quién está asignado.
                     <span className="igr:mt-1 igr:flex igr:h-[22px] igr:flex-wrap igr:items-center igr:gap-1 igr:overflow-hidden">
+                        {badge ? <Badge variant="secondary">{t(`inbox.list.rowStatus.${badge}`)}</Badge> : null}
                         {lowScore ? <ScoreBadge score={c.quality_score ?? 0} className="igr:h-5" /> : null}
                         {marked ? <RelationshipBadge value={c.contact?.relationship} /> : null}
                         {handoff ? (

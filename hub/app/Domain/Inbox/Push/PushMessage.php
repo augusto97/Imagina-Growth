@@ -20,6 +20,8 @@ final class PushMessage
 
     public const BODY_MAX = 240;
 
+    private const BUSINESS_MAX = 30;
+
     /** Cuánto se muestra de lo que escribió el cliente. */
     public const QUOTE_MAX = 140;
 
@@ -44,10 +46,17 @@ final class PushMessage
         public readonly array $actions = [],
     ) {}
 
-    /** El contenido que se cifra. Nunca vacío: un push sin datos deja al celular sin nada que decir. */
-    public function payload(): string
+    /**
+     * El contenido que se cifra. Nunca vacío: un push sin datos deja al celular sin nada que decir.
+     *
+     * @param  string|null  $business  de qué negocio es, si este navegador recibe los de varios (0.78.0)
+     */
+    public function payload(?string $business = null): string
     {
-        $title = self::clip($this->title, self::TITLE_MAX, self::TITLE_BYTES);
+        $name = self::clip($business, self::BUSINESS_MAX, 120);
+        $from = $name !== '' ? ' · '.$name : '';
+        $title = self::clip($this->title, self::TITLE_MAX - (int) grapheme_strlen($from), self::TITLE_BYTES - strlen($from));
+        $title = $title !== '' ? $title.$from : '';
         $buttons = array_map(fn (array $a) => ['action' => $a['action'], 'title' => self::clip($a['title'], 24, 96)], array_slice($this->actions, 0, 2));
 
         return (string) json_encode([

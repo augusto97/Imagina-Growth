@@ -40,22 +40,22 @@ describe('avisos de un chat con la app abierta (0.77.0)', () => {
         const worker = { showNotification: vi.fn(() => Promise.resolve()), getNotifications: vi.fn(() => Promise.resolve([{ close }])) };
         Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: { getRegistration: () => Promise.resolve(worker) } });
 
-        expect(await showChatNotice({ title: 'Ana', body: 'Hola', chat: 'cnv_1', url: '/w/ws_1/bandeja/cnv_1' })).toBe(true);
-        expect(worker.showNotification).toHaveBeenCalledWith('Ana', expect.objectContaining({ body: 'Hola', tag: 'chat-cnv_1', data: { url: '/w/ws_1/bandeja/cnv_1' } }));
+        expect(await showChatNotice({ title: 'Ana', body: 'Hola', chat: 'cnv_1', url: '/w/ws_1/bandeja/cnv_1', silent: false })).toBe(true);
+        expect(worker.showNotification).toHaveBeenCalledWith('Ana', expect.objectContaining({ body: 'Hola', silent: false, tag: 'chat-cnv_1', data: { url: '/w/ws_1/bandeja/cnv_1' } }));
         await clearChatNotices('cnv_1');
         expect(worker.getNotifications).toHaveBeenCalledWith({ tag: 'chat-cnv_1' });
         expect(close).toHaveBeenCalledTimes(1);
     });
 
-    it('si el navegador también recibe el push, el de la página sale en silencio', async () => {
-        const worker = { showNotification: vi.fn(() => Promise.resolve()), getNotifications: vi.fn(() => Promise.resolve([])), pushManager: { getSubscription: () => Promise.resolve({}) } };
+    it('si el navegador también recibe el push de este negocio, el de la página sale en silencio', async () => {
+        const worker = { showNotification: vi.fn(() => Promise.resolve()), getNotifications: vi.fn(() => Promise.resolve([])) };
         Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: { getRegistration: () => Promise.resolve(worker) } });
-        await showChatNotice({ title: 'Ana', body: 'Hola', chat: 'cnv_1', url: '/w/ws_1/bandeja/cnv_1' });
+        await showChatNotice({ title: 'Ana', body: 'Hola', chat: 'cnv_1', url: '/w/ws_1/bandeja/cnv_1', silent: true });
         expect(worker.showNotification).toHaveBeenCalledWith('Ana', expect.objectContaining({ silent: true }));
     });
 
     it('sin service worker dice que no pudo, sin fallar', async () => {
-        expect(await showChatNotice({ title: 'Ana', body: 'Hola', chat: null, url: '/w/ws_1/bandeja' })).toBe(false);
+        expect(await showChatNotice({ title: 'Ana', body: 'Hola', chat: null, url: '/w/ws_1/bandeja', silent: false })).toBe(false);
         await expect(clearChatNotices('cnv_1')).resolves.toBeUndefined();
     });
 });

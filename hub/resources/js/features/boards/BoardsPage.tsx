@@ -8,12 +8,13 @@ import { Button } from '@/components/ui/button';
 import { Chip, ChipGroup } from '@/components/ui/chip';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
-import { ErrorState, PageHeader } from '@/components/ui/misc';
+import { ErrorState, PageHeader, StaleNotice } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
 import { PHONE_QUERY, useMedia } from '@/hooks/useMedia';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { formatNumber, formatRelative } from '@/lib/format';
+import { blockedByError, showingStale } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
 import { ChannelIcon } from '@/features/inbox/ChannelIcon';
@@ -61,7 +62,7 @@ export function BoardsPage() {
                     ) : null
                 }
             />
-            {boards.isError ? <ErrorState error={boards.error} onRetry={() => void boards.refetch()} /> : null}
+            {blockedByError(boards) ? <ErrorState error={boards.error} onRetry={() => void boards.refetch()} /> : null}
             {boards.isPending ? <BoardSkeleton /> : null}
             {boards.isSuccess && list.length === 0 ? (
                 <BoardTemplates
@@ -135,7 +136,6 @@ function BoardView({ summary, onEdit }: { summary: BoardSummary; onEdit: () => v
     const { workspace } = useWorkspace();
     const qc = useQueryClient();
     const phone = useMedia(PHONE_QUERY);
-    const detail = useBoardDetail(workspace.id, summary.id);
     const move = useMoveCard(workspace.id, summary.id);
     const remove = useRemoveCard(workspace.id, summary.id);
     const [q, setQ] = useState('');
@@ -143,10 +143,12 @@ function BoardView({ summary, onEdit }: { summary: BoardSummary; onEdit: () => v
     const [drag, setDrag] = useState<{ id: string; from: string } | null>(null);
     const [over, setOver] = useState<{ column: string; before: string | null } | null>(null);
     const [picked, setPicked] = useState<string | null>(null);
+    // Lo que mueve otra persona se ve solo (0.78.0); no mientras se arrastra o se guarda un cambio, para no pisarlo.
+    const detail = useBoardDetail(workspace.id, summary.id, { live: drag === null && !move.isPending && !remove.isPending });
     const key = boardKeys.detail(workspace.id, summary.id);
 
-    if (detail.isError) return <ErrorState error={detail.error} onRetry={() => void detail.refetch()} />;
-    if (detail.isPending) {
+    if (blockedByError(detail)) return <ErrorState error={detail.error} onRetry={() => void detail.refetch()} />;
+    if (!detail.data) {
         return (
             <div className="igr:flex igr:gap-3 igr:overflow-hidden" aria-busy>
                 {[0, 1, 2, 3].map((i) => (
@@ -164,6 +166,7 @@ function BoardView({ summary, onEdit }: { summary: BoardSummary; onEdit: () => v
         if (!target) return;
         const index = viaMenu ? 0 : dropIndex(target.cards, card.id, before, from === to);
         if (index === null || (viaMenu && from === to)) return;
+        void qc.cancelQueries({ queryKey: key }, { revert: false });
         const snapshot = qc.getQueryData<BoardDetail>(key);
         if (snapshot) qc.setQueryData<BoardDetail>(key, { ...snapshot, columns: moveCard(snapshot.columns, card.id, to, index) });
         move.mutate(
@@ -189,6 +192,7 @@ function BoardView({ summary, onEdit }: { summary: BoardSummary; onEdit: () => v
         if (card) commit(card, d.from, to, before);
     };
     const takeOut = (card: BoardCard) => {
+        void qc.cancelQueries({ queryKey: key }, { revert: false });
         const snapshot = qc.getQueryData<BoardDetail>(key);
         if (snapshot) qc.setQueryData<BoardDetail>(key, { ...snapshot, columns: removeCard(snapshot.columns, card.id) });
         remove.mutate(card.id, {
@@ -203,6 +207,7 @@ function BoardView({ summary, onEdit }: { summary: BoardSummary; onEdit: () => v
 
     const toolbar = (
         <div className="igr:mb-3 igr:flex igr:flex-wrap igr:items-center igr:gap-2">
+            {showingStale(detail) ? <StaleNotice className="igr:w-full igr:rounded-lg" /> : null}
             <h2 className="igr:mr-1 igr:text-[15px] igr:font-semibold">{board.name}</h2>
             {board.shared ? null : <Badge variant="secondary">{t('boards.onlyYou')}</Badge>}
             <div className="igr:relative igr:ml-auto igr:w-full igr:sm:w-56">

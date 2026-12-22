@@ -99,6 +99,20 @@ export function templateScheduleBody(body: Omit<SendBody, 'client_id'>, when: La
     return { ...when, type: 'template', template_id: body.template_id, variables: body.variables ?? {} };
 }
 
+/**
+ * Lo que cambió al editar uno programado (0.78.0): la hora solo si eligieron otra, y el texto solo si es distinto (una
+ * plantilla no lleva). null si no cambió nada o si el mensaje quedaría vacío.
+ */
+export function editBody(s: Pick<LaterScheduled, 'type' | 'text' | 'local'>, text: string, when: LaterWhen): Partial<{ preset: LaterPresetKey; at: string; text: string }> | null {
+    const clean = text.trim();
+    if (s.type === 'text' && clean === '') return null;
+    const body = {
+        ...('at' in when && when.at === s.local ? {} : when),
+        ...(s.type !== 'template' && clean !== s.text ? { text: clean } : {}),
+    };
+    return Object.keys(body).length > 0 ? body : null;
+}
+
 export function reminderBody(when: LaterWhen, cancelOnReply: boolean, note: string): LaterWhen & { cancel_on_reply: boolean; note: string | null } {
     const clean = note.trim().slice(0, REMINDER_NOTE_MAX);
     return { ...when, cancel_on_reply: cancelOnReply, note: clean === '' ? null : clean };
@@ -174,6 +188,11 @@ export function useLaterActions(ws: string, id: string) {
         forget: useMutation({ mutationFn: (reminderId: string) => api.delete(`${base}/reminders/${reminderId}`), onSettled: settle }),
         schedule: useMutation({
             mutationFn: (body: ScheduleBody) => api.post<{ data: { id: string; at: string; local: string; message: string } }>(`${base}/scheduled`, body).then((r) => r.data),
+            onSettled: settle,
+        }),
+        edit: useMutation({
+            mutationFn: ({ id: scheduledId, ...body }: { id: string } & NonNullable<ReturnType<typeof editBody>>) =>
+                api.patch<{ data: { id: string; at: string; local: string; message: string } }>(`${base}/scheduled/${scheduledId}`, body).then((r) => r.data),
             onSettled: settle,
         }),
         cancel: useMutation({ mutationFn: (scheduledId: string) => api.delete(`${base}/scheduled/${scheduledId}`), onSettled: settle }),

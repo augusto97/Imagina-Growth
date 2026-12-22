@@ -23,6 +23,23 @@ export function narrowed(f: ListFilters): boolean {
     );
 }
 
+/** ¿Hay algo que quitar además de lo escrito en el buscador? */
+export function narrowedBesidesSearch(f: ListFilters): boolean {
+    return narrowed({ ...f, q: '' }) || (f.status !== 'open' && f.status !== 'all');
+}
+
+/**
+ * Lo escrito en el buscador (0.78.0). Buscar a una persona mira todos sus chats, también los cerrados: de «Abiertas» (como
+ * nace la lista) pasa a «Todas» y vuelve al borrar lo escrito. Un estado que eligió la persona se respeta.
+ */
+export function withSearch(f: ListFilters, q: string): ListFilters {
+    if (f.q === q) return f;
+    const { widened, ...rest } = f;
+    if (q.trim() !== '' && f.q.trim() === '' && f.status === 'open') return { ...rest, q, status: 'all', widened: true };
+    if (q.trim() === '' && widened) return { ...rest, q, status: 'open' };
+    return { ...f, q };
+}
+
 /** Las intenciones del filtro, en su orden. */
 export const INTENT_OPTIONS = ['purchase', 'support', 'complaint', 'personal', 'other'] as const;
 
@@ -78,7 +95,7 @@ export function withKept(rows: ConversationSummary[], kept: KeptRow | null): Con
 /** Cuántos filtros de la hoja (o del panel plegado) están puestos, con el orden si no es el de siempre: el número del botón «Filtros». */
 export function activeFilterCount(f: ListFilters): number {
     return (
-        (f.status !== 'open' ? 1 : 0) +
+        (f.status !== 'open' && !f.widened ? 1 : 0) +
         (f.intent !== '' ? 1 : 0) +
         (f.channel !== '' ? 1 : 0) +
         (f.label !== '' ? 1 : 0) +

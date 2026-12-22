@@ -9,6 +9,7 @@ use App\Domain\Intelligence\Ai\Data\AiRequest;
 use App\Domain\Intelligence\Ai\Features\Summaries\ProfileSummary;
 use App\Domain\Intelligence\Ai\Support\NarrativeWriter;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Money\NumberStyle;
 use App\Support\Tenancy\RedisKey;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\RateLimiter;
@@ -86,7 +87,7 @@ final class ContactRecap
         return 'Eres un asesor comercial de un negocio de Latinoamérica (tienda o servicios). Con los datos de un cliente escribe en español neutro tres líneas cortas (máximo 20 palabras cada una): '
             .'«quien», quién es para el negocio (cuánto compra o qué busca); «ahora», qué está pasando con él (último pedido o contacto, próxima cita o compra, riesgo); '
             .'«siguiente», la acción concreta que conviene hacer hoy. Usa solo cifras de los datos, tal como están o redondeadas; si un dato falta, no lo menciones ni lo supongas. '
-            .'Dinero con $ y puntos de miles. Sin listas, títulos ni saludos.';
+            .NumberStyle::reportRule().' Sin listas, títulos ni saludos.';
     }
 
     /** @return array<string, mixed> */

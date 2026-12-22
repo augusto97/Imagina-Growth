@@ -249,6 +249,9 @@ final class InboxSettingsController
         }
         $userId = (string) $request->user()?->getAuthIdentifier();
         $hash = hash('sha256', (string) $data['endpoint']);
+        // El navegador ahora lo usa esta persona (0.78.0): los avisos de quien lo usaba antes, en cualquier negocio, ya no
+        // llegan a él.
+        PushSubscription::withoutWorkspaceScope()->where('endpoint_hash', $hash)->where('user_id', '!=', $userId)->delete();
         $sub = PushSubscription::query()->firstOrNew(['user_id' => $userId, 'endpoint_hash' => $hash]);
         $sub->fill(['workspace_id' => $this->current->id(), 'endpoint' => (string) $data['endpoint'],
             'keys' => ['p256dh' => (string) $data['keys']['p256dh'], 'auth' => (string) $data['keys']['auth']],
@@ -257,7 +260,17 @@ final class InboxSettingsController
         return response()->json(['id' => $sub->publicId()], 201);
     }
 
-    /** DELETE inbox/push/subscriptions {endpoint} */
+    /** POST inbox/push/subscriptions/check {endpoint}: ¿este navegador recibe los avisos de este negocio? (0.78.0) */
+    public function subscribed(Request $request): JsonResponse
+    {
+        Gate::authorize('ws.useInbox');
+        $data = $request->validate(['endpoint' => ['required', 'string', 'max:1000']]);
+
+        return response()->json(['active' => PushSubscription::query()->where('user_id', (string) $request->user()?->getAuthIdentifier())
+            ->where('endpoint_hash', hash('sha256', (string) $data['endpoint']))->exists()]);
+    }
+
+    /** DELETE inbox/push/subscriptions {endpoint}: solo en este negocio */
     public function unsubscribe(Request $request): JsonResponse
     {
         Gate::authorize('ws.useInbox');

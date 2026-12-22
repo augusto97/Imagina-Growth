@@ -41,6 +41,9 @@ use Throwable;
  *
  * Mientras al chat le quede un seguimiento automático por salir (0.73.0, `AgentFollowUp::pending`), espera: ni pregunta
  * «¿Sigues ahí?» encima ni lo cierra. El plazo empieza a contar desde el último seguimiento.
+ *
+ * Tampoco toca (0.78.0) lo que alguien del equipo dejó para después: un chat «En espera», con un mensaje programado o con
+ * un «Recuérdame» pendiente.
  */
 final class CloseIdleChats
 {
@@ -64,9 +67,15 @@ final class CloseIdleChats
         if ($accounts->isEmpty()) {
             return $counts;
         }
-        $candidates = Conversation::query()->whereIn('status', ['open', 'pending'])->whereNull('awaiting_since')
+        $candidates = Conversation::query()->where('status', 'open')->whereNull('awaiting_since')
             ->whereNotNull('last_outbound_at')->where('last_outbound_at', '<=', $now->copy()->subHours($first))
             ->whereIn('channel_account_id', $accounts->keys()->all())->whereNotNull('contact_id')
+            // Alguien del equipo dejó algo para después (0.78.0): un mensaje programado, o un «Recuérdame» que no ha llegado o
+            // acaba de llegar. En SQL, para que no ocupen el cupo de la tanda.
+            ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('inbox_scheduled_messages as s')->whereColumn('s.conversation_id', 'conversations.id')
+                ->where('s.workspace_id', $workspace->id)->whereIn('s.status', ['scheduled', 'sending']))
+            ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('inbox_reminders as r')->whereColumn('r.conversation_id', 'conversations.id')->where('r.workspace_id', $workspace->id)
+                ->where(fn ($q) => $q->where('r.status', 'pending')->orWhere(fn ($q) => $q->where('r.status', 'done')->where('r.fired_at', '>', $now->copy()->subHours($first)))))
             ->orderBy('last_outbound_at')->limit($limit)->get();
         $relations = Contact::query()->whereIn('id', $candidates->pluck('contact_id')->unique()->all())->pluck('relationship', 'id');
 

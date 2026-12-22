@@ -13,7 +13,7 @@ import type { BookingNoticeSetup, NoticeLogRow, NoticePreferencesData } from './
 import { NoticeBell } from './NoticeBell';
 import { NoticePreferencesForm } from './NoticeCenter';
 import { NoticeLogList } from './NoticeLogList';
-import { customerReached, noticeTone, reasonFix, splitByAudience, unreadBadge, useNoticeCenter } from './model';
+import { customerReached, noticeTone, reasonFix, reminderHours, splitByAudience, unreadBadge, useNoticeCenter } from './model';
 
 const workspace = {
     id: 'ws_1',
@@ -91,6 +91,10 @@ describe('Avisos: lógica', () => {
     });
 
     it('cada estado tiene su color y cada motivo su arreglo', () => {
+        // Cada negocio elige sus horas (0.78.0): el aviso dice cuáles.
+        expect(reminderHours('reminder_48')).toBe(48);
+        expect(reminderHours('confirmation')).toBeNull();
+        expect(i18n.t('notices.log.event.reminder', { hours: 48 })).toBe('Recordatorio (48 h antes)');
         expect(noticeTone('sent')).toBe('success');
         expect(noticeTone('queued')).toBe('info');
         expect(noticeTone('skipped')).toBe('warning');

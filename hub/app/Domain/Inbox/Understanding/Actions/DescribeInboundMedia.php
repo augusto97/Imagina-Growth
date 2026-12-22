@@ -52,7 +52,7 @@ final class DescribeInboundMedia
         try {
             $seen = $this->vision->describe($message->workspace_id, $bytes, $mime, $attachment->caption);
         } catch (AiUnavailable $e) {
-            throw new MediaNotUnderstood(in_array($e->reason, ['disabled', 'budget'], true) ? 'unavailable' : 'provider', '', $e->reason === 'provider', $e);
+            throw new MediaNotUnderstood(in_array($e->reason, ['disabled', 'budget', 'own_budget'], true) ? 'unavailable' : 'provider', '', $e->reason === 'provider', $e);
         }
         if ($seen === null) {
             throw new MediaNotUnderstood('empty');

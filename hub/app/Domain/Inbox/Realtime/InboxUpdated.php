@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain\Inbox\Realtime;
 
+use App\Domain\Inbox\Models\InboxTeam;
+use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Ids\PrefixedId;
@@ -13,6 +15,7 @@ use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
 use Illuminate\Contracts\Broadcasting\ShouldRescue;
 use Illuminate\Contracts\Events\ShouldDispatchAfterCommit;
 use Illuminate\Foundation\Events\Dispatchable;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Algo cambió en una conversación (entrante, envío, asignación, estado). Va por
@@ -48,11 +51,31 @@ final class InboxUpdated implements ShouldBroadcastNow, ShouldDispatchAfterCommi
         return 'inbox.updated';
     }
 
-    /** @return array<string, string|null> */
+    private function teamId(): ?string
+    {
+        // Solo lo que avisa (un mensaje o un traspaso) y está sin dueño.
+        if ($this->assigneeId !== null || ! in_array($this->reason, ['inbound', 'handoff'], true)) {
+            return null;
+        }
+        $id = PrefixedId::decode(Conversation::ID_PREFIX, $this->conversationId);
+        $team = $id === null ? null : DB::table('conversations')->where('workspace_id', $this->workspaceId)->where('id', $id)->value('team_id');
+
+        return is_string($team) ? $team : null;
+    }
+
+    /**
+     * `team` (0.78.0): el equipo en cuya cola espera un chat sin dueño, para avisar también a sus miembros aunque no vean
+     * todos los chats.
+     *
+     * @return array<string, string|null>
+     */
     public function broadcastWith(): array
     {
         // El dueño del chat con su id público (usr_…), para que cada navegador sepa si el aviso es suyo (0.9.0).
+        $team = $this->teamId();
+
         return ['conversation' => $this->conversationId, 'reason' => $this->reason,
-            'assignee' => $this->assigneeId !== null ? PrefixedId::encode(User::ID_PREFIX, $this->assigneeId) : null];
+            'assignee' => $this->assigneeId !== null ? PrefixedId::encode(User::ID_PREFIX, $this->assigneeId) : null]
+            + ($team !== null ? ['team' => PrefixedId::encode(InboxTeam::ID_PREFIX, $team)] : []);
     }
 }

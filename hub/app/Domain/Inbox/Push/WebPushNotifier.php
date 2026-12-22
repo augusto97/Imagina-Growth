@@ -7,6 +7,7 @@ namespace App\Domain\Inbox\Push;
 use App\Domain\Inbox\Models\PushSubscription;
 use App\Domain\Messaging\Push\PushEndpoint;
 use App\Domain\Messaging\Push\PushHttpClient;
+use App\Domain\Workspaces\Models\Workspace;
 use App\Domain\Workspaces\Support\TeamMembership;
 use Illuminate\Support\Facades\Log;
 use Minishlink\WebPush\Subscription;
@@ -45,6 +46,10 @@ final class WebPushNotifier implements PushNotifier
             return 0;
         }
         $payload = $message->payload();
+        // Quien atiende varios negocios en este navegador necesita saber de cuál es cada aviso (0.78.0).
+        $shared = PushSubscription::withoutWorkspaceScope()->where('user_id', $userId)->where('workspace_id', '!=', $workspaceId)
+            ->whereIn('endpoint_hash', $subs->pluck('endpoint_hash'))->pluck('endpoint_hash')->all();
+        $named = $shared !== [] ? $message->payload((string) Workspace::query()->whereKey($workspaceId)->value('name')) : $payload;
         $byEndpoint = [];
         foreach ($subs as $sub) {
             $keys = (array) $sub->keys;
@@ -62,7 +67,7 @@ final class WebPushNotifier implements PushNotifier
                 'publicKey' => (string) ($keys['p256dh'] ?? ''),
                 'authToken' => (string) ($keys['auth'] ?? ''),
                 'contentEncoding' => 'aes128gcm', // RFC 8291: la que usan los navegadores actuales
-            ]), $payload, ['TTL' => 3600, 'urgency' => 'high']);
+            ]), in_array($sub->endpoint_hash, $shared, true) ? $named : $payload, ['TTL' => 3600, 'urgency' => 'high']);
         }
         if ($byEndpoint === []) {
             return 0;

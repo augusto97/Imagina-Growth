@@ -17,7 +17,7 @@ import { headerCart, noReplyFix, sourcesLine, waitingMinutes } from './understan
  * una sugerencia («Según: …»).
  */
 
-const FIX_PATH = { billing: 'facturacion', agent: 'bandeja/agente', connections: 'conexiones' } as const;
+const FIX_PATH = { billing: 'facturacion', agent: 'bandeja/agente', connections: 'conexiones', ai: 'ia' } as const;
 
 /**
  * El cliente escribió y la IA no respondió (`ai_status.no_reply`): por qué, desde cuándo y qué hacer, en una franja

@@ -33,13 +33,15 @@ import {
     ringLeft,
     secondsSince,
 } from './calls';
+import { showCallNotice } from './callNotice';
 import { useDialer } from './dial';
 import { startRingtone } from './ring';
 import { answerOffer, CallSetupError, type CallSession, offerCall, type OutboundSession, webrtcSupported } from './webrtc';
 
 /**
  * Las llamadas de WhatsApp dentro de la bandeja (0.35.0, docs/diseno/llamadas-whatsapp.md §3.1). Se monta en
- * `InboxPage` (no en el marco de la app): suena a quien tiene la bandeja abierta y «Disponible», como pide el reparto.
+ * `InboxPage` (no en el marco de la app): suena a quien tiene la bandeja abierta y «Disponible», como pide el reparto. Desde
+ * otra pantalla de la app suena `CallsElsewhere`, que trae aquí (0.78.0).
  *
  * - La tarjeta de la llamada que suena: nombre, último mensaje, «Contestar» y «Rechazar», con timbre (Web Audio, sin
  *   archivos) y el aviso del navegador si la pestaña está en segundo plano. La primera vez explica el micrófono.
@@ -186,12 +188,11 @@ export default function CallsHost() {
     useEffect(() => {
         if (first === null || typeof Notification === 'undefined' || Notification.permission !== 'granted' || !desktop) return undefined;
         if (document.visibilityState === 'visible' && document.hasFocus()) return undefined;
-        const n = new Notification(t('inbox.calls.notifyTitle', { name: ringName }), { body: t('inbox.calls.notifyBody'), tag: `igr-call-${first.id}`, requireInteraction: true });
-        n.onclick = () => {
-            window.focus();
-            n.close();
-        };
-        return () => n.close();
+        return showCallNotice(t('inbox.calls.notifyTitle', { name: ringName }), {
+            body: t('inbox.calls.notifyBody'),
+            tag: `igr-call-${first.id}`,
+            url: `/w/${ws}/bandeja${first.conversation_id ? `/${first.conversation_id}` : ''}`,
+        });
         // Solo cuando cambia la llamada que suena.
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [first?.id]);

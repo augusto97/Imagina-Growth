@@ -13,6 +13,7 @@ import {
     Hand,
     Heart,
     ListChecks,
+    MailOpen,
     MoreHorizontal,
     Palette,
     PanelRight,
@@ -38,11 +39,13 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import { HelpTip } from '@/components/ui/help-tip';
 import { Tooltip } from '@/components/ui/tooltip';
 import { Input } from '@/components/ui/input';
-import { ErrorState } from '@/components/ui/misc';
+import { ErrorState, StaleNotice } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
+import { usePageVisible } from '@/hooks/usePageVisible';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { formatDate } from '@/lib/format';
+import { blockedByError, showingStale } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
 import { useAgentSettings } from '@/features/agent/api';
 import { useProcedureFromChat } from '@/features/agent/proceduresApi';
@@ -116,18 +119,20 @@ export const ChatPane = memo(function ChatPane({
     const { mutate: markRead } = actions.read;
     const unread = query.data?.unread_count ?? 0;
 
+    const visible = usePageVisible();
+    // Leído solo si de verdad se ve (0.78.0): un mensaje que llega con la pestaña en segundo plano sigue sin leer.
     useEffect(() => {
-        if (unread > 0) markRead();
-    }, [unread, markRead]);
+        if (unread > 0 && visible) markRead();
+    }, [unread, visible, markRead]);
 
-    if (query.isError) {
+    if (blockedByError(query)) {
         return (
             <div className="igr:p-4">
                 <ErrorState error={query.error} onRetry={() => void query.refetch()} />
             </div>
         );
     }
-    if (query.isPending) {
+    if (!query.data) {
         return (
             <div className="igr:flex igr:h-full igr:flex-col">
                 <div className="igr:flex igr:items-center igr:gap-3 igr:border-b igr:px-4 igr:py-3">
@@ -151,6 +156,7 @@ export const ChatPane = memo(function ChatPane({
     return (
         <div className="igr:@container igr:flex igr:h-full igr:min-h-0 igr:flex-col">
             <ChatHeader c={c} onBack={onBack} onTogglePanel={onTogglePanel} panelOpen={panelOpen} onOpenPrefs={() => setPrefsOpen(true)} />
+            {showingStale(query) ? <StaleNotice /> : null}
             {c.contact && c.contact.relationship && c.contact.relationship !== 'customer' && hasLimits(c.contact.relationship, relationshipTypes) ? (
                 <>
                     <PersonalBanner c={c} />
@@ -261,7 +267,7 @@ export function ChatHeader({ c, onBack, onTogglePanel, panelOpen, onOpenPrefs }:
                     {canCall && c.account?.calls === true ? <CallButton conversationId={c.id} name={c.contact?.name ?? null} /> : null}
                     <AssigneeMenu c={c} onGone={onBack} />
                     <StatusMenu value={c.status} onChange={undoable.setStatus} />
-                    <ChatMoreMenu c={c} onOpenPrefs={onOpenPrefs} tools={{ shown: tools, toggle: () => setTools((v) => !v) }} />
+                    <ChatMoreMenu c={c} onOpenPrefs={onOpenPrefs} onLeave={onBack} tools={{ shown: tools, toggle: () => setTools((v) => !v) }} />
                     {/* El perfil siempre tiene su botón, también en el celular (0.63.1: en la 0.59.0 se quitó y el perfil quedó
                         escondido detrás de la foto). Para no quitarle espacio al nombre, «Relación, etiquetas y notas» pasó al
                         menú «Más» en el celular. */}
@@ -312,7 +318,18 @@ export function ChatHeader({ c, onBack, onTogglePanel, panelOpen, onOpenPrefs }:
  * del cliente, cómo se resolvió; queda en «Por revisar» y no se usa hasta que lo apruebes) y «Guardar como caso de
  * prueba» (0.18.0).
  */
-export function ChatMoreMenu({ c, onOpenPrefs, tools }: { c: ConversationDetail; onOpenPrefs: () => void; tools?: { shown: boolean; toggle: () => void } }) {
+export function ChatMoreMenu({
+    c,
+    onOpenPrefs,
+    onLeave,
+    tools,
+}: {
+    c: ConversationDetail;
+    onOpenPrefs: () => void;
+    /** Volver a la lista. */
+    onLeave?: () => void;
+    tools?: { shown: boolean; toggle: () => void };
+}) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const canManage = useCan('manageInbox');
@@ -321,6 +338,7 @@ export function ChatMoreMenu({ c, onOpenPrefs, tools }: { c: ConversationDetail;
     const remind = useRemindDialog(c);
     const fail = (e: unknown) => toast.error(errorMessage(e, t));
     const drafting = () => toast.info(t('inbox.calm.drafting'));
+    const { unread } = useConversationActions(workspace.id, c.id);
     return (
         <>
             <DropdownMenu>
@@ -341,6 +359,18 @@ export function ChatMoreMenu({ c, onOpenPrefs, tools }: { c: ConversationDetail;
                         <Bell aria-hidden />
                         {t('inbox.later.remind')}
                     </DropdownMenuItem>
+                    {onLeave && c.status !== 'closed' ? (
+                        // Sale del chat: si siguiera abierto, se volvería a marcar leído (0.78.0).
+                        <DropdownMenuItem
+                            onSelect={() => {
+                                unread.mutate(undefined, { onError: fail });
+                                onLeave();
+                            }}
+                        >
+                            <MailOpen aria-hidden />
+                            {t('inbox.chat.markUnread')}
+                        </DropdownMenuItem>
+                    ) : null}
                     <DropdownMenuItem onSelect={onOpenPrefs}>
                         <Palette aria-hidden />
                         {t('inbox.prefs.lookButton')}

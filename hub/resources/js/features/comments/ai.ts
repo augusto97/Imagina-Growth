@@ -44,7 +44,7 @@ export interface CommentAiData {
     network: CommentNetwork;
     settings: CommentAiSettings;
     /** Por qué la IA no está disponible (`AiAvailability`): `disabled`, `plan` o `budget`; null = disponible. */
-    ai_unavailable: 'disabled' | 'plan' | 'budget' | 'own_key' | 'own_models' | 'own_error' | null;
+    ai_unavailable: 'disabled' | 'plan' | 'budget' | 'own_key' | 'own_models' | 'own_error' | 'own_budget' | null;
     stats: { days: number; public: number; private: number; review: number; team: number; hidden: number };
     limits: CommentAiLimits;
     intents: AiIntent[];

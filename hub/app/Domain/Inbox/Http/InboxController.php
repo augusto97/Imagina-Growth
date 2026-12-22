@@ -441,10 +441,18 @@ final class InboxController
         return response()->json($this->query->detail($c->refresh()));
     }
 
-    /** POST inbox/conversations/{id}/read */
+    /** POST inbox/conversations/{id}/read: `read` dice si quedó leído (no, si lo atiende otra persona). */
     public function read(Request $request, string $conversation, UpdateConversation $update): JsonResponse
     {
-        $update->markRead($this->find($request, $conversation));
+        $c = $update->markRead($this->find($request, $conversation), $this->userId($request));
+
+        return response()->json(['ok' => true, 'read' => (int) $c->unread_count === 0]);
+    }
+
+    /** POST inbox/conversations/{id}/unread: «Marcar como no leído» (0.78.0) */
+    public function unread(Request $request, string $conversation, UpdateConversation $update): JsonResponse
+    {
+        $update->markUnread($this->find($request, $conversation));
 
         return response()->json(['ok' => true]);
     }

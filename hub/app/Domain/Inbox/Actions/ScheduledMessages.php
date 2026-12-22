@@ -132,6 +132,42 @@ final class ScheduledMessages
         return $scheduled;
     }
 
+    /**
+     * «Editar» (0.78.0): cambia el texto y la hora sin cancelarlo y volverlo a escribir. Sigue saliendo a nombre de quien lo
+     * programó. Con la fila tomada: si el comando ya lo está enviando, no se toca.
+     */
+    public function edit(Workspace $workspace, Conversation $conversation, ScheduledInboxMessage $scheduled, string $userId, ?CarbonImmutable $at, ?string $text): ScheduledInboxMessage
+    {
+        $fresh = DB::transaction(function () use ($workspace, $conversation, $scheduled, $at, $text): ScheduledInboxMessage {
+            $row = ScheduledInboxMessage::query()->whereKey($scheduled->id)->lockForUpdate()->first();
+            if ($row === null || $row->status !== 'scheduled') {
+                throw new LaterRefused('gone', __('Ese mensaje ya salió o se está enviando.'), 409);
+            }
+            if ($at !== null && $row->type !== 'template') {
+                $account = ChannelAccount::query()->find($conversation->channel_account_id);
+                $this->checkWindow($workspace, $conversation, $account, $account->channel ?? Channel::WhatsApp, $at);
+            }
+            if ($text !== null && $row->type !== 'template') {
+                $text = trim($text);
+                if ($text === '' && $row->type === 'text') {
+                    throw new LaterRefused('invalid', __('Escribe el mensaje.'));
+                }
+                $row->payload = [...(array) $row->payload, 'text' => $text];
+            }
+            if ($at !== null) {
+                // Una hora nueva: lo que se había corrido por el horario legal ya no aplica.
+                $row->forceFill(['send_at' => $at, 'reason' => null]);
+            }
+            $row->save();
+
+            return $row;
+        });
+        $this->audit->handle('inbox.message_rescheduled', $fresh, ['conversation' => $conversation->publicId(), 'at' => $fresh->send_at->toIso8601String(), 'text' => $text !== null], $workspace->id, null, $userId);
+        event(new InboxUpdated($workspace->id, $conversation->publicId(), 'scheduled', $conversation->assignee_id));
+
+        return $fresh;
+    }
+
     public function cancel(Workspace $workspace, ScheduledInboxMessage $scheduled, string $userId): void
     {
         $done = ScheduledInboxMessage::query()->whereKey($scheduled->id)->where('status', 'scheduled')

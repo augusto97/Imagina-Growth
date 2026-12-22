@@ -137,7 +137,14 @@
             "unreadFilterHelp": "Solo los chats con mensajes sin leer, con la vista y los filtros que tengas",
             "viewUnread": "{{view}} · No leídos",
             "unreadEmpty": "No hay mensajes sin leer en esta lista.",
-            "unreadOff": "Ver también los leídos"
+            "unreadOff": "Ver también los leídos",
+            "searchEmpty": "No encontramos a nadie con «{{q}}».",
+            "searchTip": "Prueba con otra palabra del nombre, el correo completo o los últimos 4 números del celular.",
+            "clearSearch": "Borrar la búsqueda",
+            "rowStatus": {
+                "closed": "Cerrada",
+                "pending": "En espera"
+            }
         },
         "ai": {
             "autoLong": "El agente con IA responde esta conversación",
@@ -222,7 +229,8 @@
             "procedureDraftedHelp": "Está en Agente → Por revisar → Procedimientos. No se usa hasta que lo apruebes.",
             "toTest": "Guardar como caso de prueba",
             "messageMenu": "Más opciones del mensaje",
-            "saveQuestion": "Guardar como pregunta de un producto"
+            "saveQuestion": "Guardar como pregunta de un producto",
+            "markUnread": "Marcar como no leído"
         },
         "window": {
             "open": "Puedes responder libremente {{hours}} h {{minutes}} min más",
@@ -355,13 +363,13 @@
             "note": "Nota interna",
             "noteHelp": "Solo la ve tu equipo",
             "attach": "Adjuntar",
-            "attachHelp": "Foto (JPG, PNG o WebP), PDF, video MP4 o audio, hasta 16 MB. También puedes pegarlo o arrastrarlo aquí.",
+            "attachHelp": "Fotos (JPG, PNG o WebP), PDF, video MP4 o audio, hasta 16 MB cada uno. Puedes elegir varios, pegarlos o arrastrarlos aquí.",
             "noFiles": "Este canal no permite enviar archivos desde la bandeja.",
             "fileType": "Ese archivo no se puede enviar por este canal. Usa una foto (JPG, PNG o WebP), un PDF, un video MP4 o un audio.",
             "fileTooBig": "El archivo pesa más de 16 MB.",
             "uploading": "Subiendo el archivo…",
             "removeFile": "Quitar el archivo",
-            "dropHere": "Suelta el archivo para adjuntarlo",
+            "dropHere": "Suéltalo aquí para adjuntarlo",
             "captionPlaceholder": "Agrega un mensaje (opcional)",
             "emoji": "Emojis",
             "hintCtrl": "Ctrl+Enter envía · Enter nueva línea",
@@ -370,7 +378,25 @@
             "sourcesMore_one": "{{count}} más",
             "sourcesMore_other": "{{count}} más",
             "keepAi": "La IA sigue",
-            "keepAiHelp": "Respondes tú y la IA sigue atendiendo este chat. Apágalo para pausarla mientras escribes."
+            "keepAiHelp": "Respondes tú y la IA sigue atendiendo este chat. Apágalo para pausarla mientras escribes.",
+            "removeFileNamed": "Quitar {{name}}",
+            "filesLabel_one": "{{count}} archivo por enviar",
+            "filesLabel_other": "{{count}} archivos por enviar",
+            "filesOrder": "Sale uno por mensaje, en este orden.",
+            "filesSkipped": "No se agregó: {{names}}",
+            "filesMax": "Puedes adjuntar hasta {{max}} archivos a la vez.",
+            "fileStatus": {
+                "waiting": "En cola",
+                "uploading": "Subiendo…",
+                "sending": "Enviando…",
+                "failed": "No salió"
+            },
+            "searchQuickReplies": "Buscar una respuesta",
+            "noQuickReplyFound": "Ninguna respuesta rápida dice eso.",
+            "kept": {
+                "coupon": "El cupón ya quedó creado. Te dejamos el código en el mensaje para enviarlo cuando se pueda.",
+                "payment_link": "El pedido ya quedó creado en la tienda. Te dejamos el enlace en el mensaje para enviarlo cuando se pueda."
+            }
         },
         "voice": {
             "record": "Grabar nota de voz",
@@ -655,7 +681,9 @@
             "assignmentHelp": "Arma equipos como Ventas o Soporte y decide a quién le llega cada chat: por canal, número, anuncio, horario o lo que pide el cliente.",
             "rulesHelp": "Por ejemplo: las quejas, siempre a la misma persona.",
             "quickRepliesIdeas": "Ideas para empezar: /horario con tu horario de atención, /precios con tus precios más consultados, /ubicacion con tu dirección y cómo llegar.",
-            "shortcutPlaceholder": "horario"
+            "shortcutPlaceholder": "horario",
+            "pushDisable": "Desactivar",
+            "pushOff": "Notificaciones desactivadas en este navegador"
         },
         "autoReply": {
             "title": "Respuesta automática cuando la IA no responde",
@@ -757,7 +785,7 @@
             "teamBack": "Vuelve sola a las {{time}} si nadie del equipo escribe antes.",
             "teamBackOnClose": "Vuelve cuando cierres el chat.",
             "autoWaits": "Le da tiempo a tu equipo: responde a las {{time}} si nadie lo hace antes.",
-            "autoTeamHours": "Ahora es tu horario: atiende tu equipo y la IA responde fuera de él.",
+            "autoTeamHours": "Ahora es tu horario: atiende tu equipo. Si nadie contesta, la IA responde cuando cierres.",
             "autoHelp": "Responde con tus datos reales y te pasa el chat cuando haga falta una persona.",
             "assistHelp": "Te deja la respuesta lista sobre el editor para enviarla con un toque.",
             "offPerson": "Alguien del equipo la apagó en este chat.",
@@ -1103,6 +1131,7 @@
             "waiting_other": "el cliente espera hace {{count}} minutos",
             "reasons": {
                 "no_balance": "Se acabó el saldo de IA de este mes.",
+                "own_budget": "Tu clave de IA llegó a su tope de este mes.",
                 "ai_disabled": "El agente con IA está apagado.",
                 "provider": "El proveedor de IA falló. Lo intentará con el próximo mensaje.",
                 "unreadable": "No pudo leer lo que mandó el cliente.",
@@ -1118,7 +1147,8 @@
             "fix": {
                 "agent": "Revisar el agente",
                 "billing": "Ver el plan",
-                "connections": "Ver Conexiones"
+                "connections": "Ver Conexiones",
+                "ai": "Cambiar el tope"
             }
         },
         "account": {
@@ -1410,7 +1440,13 @@
             "cancelled": "Se canceló el mensaje programado",
             "remove": "Quitar el recordatorio",
             "removed": "Se quitó el recordatorio",
-            "more": "Ver {{count}} más"
+            "more": "Ver {{count}} más",
+            "edit": "Editar el mensaje programado",
+            "editTitle": "Editar el mensaje programado",
+            "editHelp": "Cambia lo que dice o a qué hora sale.",
+            "edited": "Mensaje cambiado",
+            "text": "Mensaje",
+            "textWithFile": "Texto que va con {{name}}"
         },
         "followUp": {
             "barLabel": "Seguimiento automático",
@@ -1535,7 +1571,8 @@
             "dialing": "Llamando a {{name}}…",
             "ringingThem": "Le está timbrando. La llamada no se graba.",
             "preparing": "Preparando el micrófono…",
-            "noAnswer": "{{name}} no contestó"
+            "noAnswer": "{{name}} no contestó",
+            "goAnswer": "Ir a contestar"
         },
         "dial": {
             "open": "Llamar por WhatsApp",
@@ -1825,6 +1862,6 @@
             "sent": "Formulario enviado",
             "deferred": "El formulario sale cuando el horario lo permita"
         },
-        "availableHelp": "Con «Disponible» encendido te pueden llegar chats nuevos. Apágalo cuando no estés atendiendo."
+        "availableHelp": "Con «Disponible» encendido te pueden llegar chats nuevos en cualquier pantalla de la app. Apágalo cuando no estés atendiendo."
     }
 }

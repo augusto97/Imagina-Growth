@@ -12,6 +12,8 @@ import { api } from '@/lib/api';
 export interface InboxBadgeCounts {
     unread: number;
     needs_person: number;
+    /** Comentarios de redes pendientes (0.78.0), si hay; el hub cuenta hasta 100. */
+    comments?: number;
 }
 
 /** ¿Esta persona atiende la bandeja en este espacio? (permiso y módulo; sin módulos en la respuesta, el permiso basta). */
@@ -32,6 +34,12 @@ export function useInboxBadgeCounts(workspace: Pick<Workspace, 'id' | 'abilities
         enabled: attendsInbox(workspace),
         staleTime: 30_000,
     }).data;
+}
+
+/** El número de «Comentarios» en el menú (0.78.0), o null si no hay pendientes. */
+export function commentsBadge(counts: InboxBadgeCounts | undefined): string | null {
+    const n = counts?.comments ?? 0;
+    return n <= 0 ? null : n > 99 ? '99+' : String(n);
 }
 
 export interface InboxBadgeView {

@@ -17,8 +17,9 @@ import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tooltip } from '@/components/ui/tooltip';
 import { cn } from '@/lib/cn';
-import { usePrivateChannel } from '@/lib/realtime';
-import { applyInboxBatch, createEventBatcher, type ListFilters, useConversations, usePresence } from './api';
+import { usePrivateChannel, useRealtimeBack } from '@/lib/realtime';
+import { applyInboxBatch, createEventBatcher, type ListFilters, useConversations } from './api';
+import { setAvailable, useAvailable } from './available';
 import { CalmCenter } from './Calm';
 import { ChatPane } from './ChatPane';
 import { useInboxPremium } from './ChatPremium';
@@ -102,6 +103,8 @@ export function InboxPage() {
     const realtimeBatch = useMemo(() => createEventBatcher((batch) => applyInboxBatch(queryClient, workspace.id, batch)), [queryClient, workspace.id]);
     useEffect(() => () => realtimeBatch.cancel(), [realtimeBatch]);
     usePrivateChannel(`workspace.${workspace.id}.inbox`, 'inbox.updated', (payload) => realtimeBatch.push(payload ?? {}));
+    // Al volver la conexión: la lista y el chat abierto, por lo que llegó durante el corte (0.78.0).
+    useRealtimeBack(() => realtimeBatch.push({}));
 
     const setTab = (next: string) => {
         const p = new URLSearchParams(params);
@@ -370,32 +373,21 @@ function AlertsButton() {
     );
 }
 
-/** «Disponible»: mientras está encendido, la asignación automática puede darle conversaciones (se avisa cada minuto). */
+/**
+ * «Disponible»: mientras está encendido, la asignación automática puede darle conversaciones. Se le avisa al hub desde
+ * cualquier pantalla de la app (`InboxHost`, 0.78.0).
+ */
 function Availability({ compact = false }: { compact?: boolean }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
-    const presence = usePresence(workspace.id);
-    const storageKey = `igr:inbox:available:${workspace.id}`;
-    const [available, setAvailable] = useState(() => localStorage.getItem(storageKey) === '1');
-    const { mutate } = presence;
-    const first = useRef(true);
-
-    useEffect(() => {
-        localStorage.setItem(storageKey, available ? '1' : '0');
-        // Al entrar sin estar disponible no hay nada que avisar; al apagarlo sí (para dejar de recibir).
-        if (available || !first.current) mutate(available);
-        first.current = false;
-        if (!available) return undefined;
-        const timer = window.setInterval(() => mutate(true), 60_000);
-        return () => window.clearInterval(timer);
-    }, [available, storageKey, mutate]);
-
+    const available = useAvailable(workspace.id);
+    const change = (on: boolean) => setAvailable(workspace.id, on);
     const label = available ? t('inbox.available') : t('inbox.unavailable');
     if (compact) {
         // Celular: solo el interruptor (la bolita se mueve); el estado va en el nombre accesible y en el título.
         return (
             <span className="igr:flex igr:h-8 igr:items-center igr:px-1" title={label}>
-                <Switch size="sm" checked={available} onCheckedChange={setAvailable} aria-label={t('inbox.available')} />
+                <Switch size="sm" checked={available} onCheckedChange={change} aria-label={t('inbox.available')} />
             </span>
         );
     }
@@ -403,7 +395,7 @@ function Availability({ compact = false }: { compact?: boolean }) {
     return (
         <Tooltip content={t('inbox.availableHelp')} side="bottom">
             <label className="igr:flex igr:h-8 igr:cursor-pointer igr:items-center igr:gap-2 igr:rounded-md igr:px-2 igr:text-xs igr:font-medium igr:text-muted-foreground igr:transition-colors igr:hover:bg-accent">
-                <Switch size="sm" checked={available} onCheckedChange={setAvailable} aria-label={t('inbox.available')} />
+                <Switch size="sm" checked={available} onCheckedChange={change} aria-label={t('inbox.available')} />
                 <span className={cn('igr:whitespace-nowrap igr:max-lg:sr-only', available && 'igr:text-success')}>{label}</span>
             </label>
         </Tooltip>

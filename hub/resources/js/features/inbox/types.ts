@@ -303,6 +303,8 @@ export interface InboxUpload {
 export interface InboxBadge {
     unread: number;
     needs_person: number;
+    /** Mis equipos (`itm_…`), si estoy en alguno (0.78.0). */
+    teams?: string[];
 }
 
 /** Lo justo de un chat para el aviso con la app abierta (nombre y comienzo del último mensaje). */
@@ -339,6 +341,7 @@ export interface AiInstruction {
 /** Por qué la IA no respondió el último mensaje del cliente (`AiNoReply` del hub, 0.16.0). */
 export type NoReplyReason =
     | 'no_balance'
+    | 'own_budget'
     | 'ai_disabled'
     | 'provider'
     | 'unreadable'
