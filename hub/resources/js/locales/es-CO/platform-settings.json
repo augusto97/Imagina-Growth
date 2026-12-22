@@ -53,7 +53,7 @@
             },
             "billing": {
                 "title": "Facturación",
-                "description": "Cómo se numeran las facturas de la plataforma, a dónde llegan los pedidos de cambio de plan y con qué enlace pagan los clientes."
+                "description": "Cómo se numeran las facturas de la plataforma, a dónde llegan los pedidos de cambio de plan y el enlace de pago propio."
             },
             "legal": {
                 "title": "Páginas legales",
@@ -82,6 +82,10 @@
             "linkedin": {
                 "title": "LinkedIn",
                 "description": "La app de LinkedIn de la plataforma. Con ella los clientes reciben los leads de sus formularios, envían sus conversiones a LinkedIn Ads y dejan lista su página."
+            },
+            "payments": {
+                "title": "Cobros en línea",
+                "description": "Con Mercado Pago y PayPal tus clientes pagan sus facturas en línea y activan el cobro automático de su plan. Puedes usar uno o los dos."
             }
         },
         "fields": {
@@ -659,7 +663,7 @@
                 },
                 "payment_url": {
                     "label": "Enlace de pago",
-                    "help": "La página donde pagan los clientes. Puedes usar {number}, {total} y {currency} para que vaya con los datos de la factura.",
+                    "help": "La página donde pagan los clientes cuando no hay un medio de pago en línea para esa factura. Puedes usar {number}, {total} y {currency}.",
                     "placeholder": "https://pagos.tu-dominio.com/?factura={number}"
                 }
             },
@@ -772,6 +776,35 @@
                     "label": "Primary Client Secret",
                     "help": "Está junto al Client ID. También firma los avisos del webhook de los leads."
                 }
+            },
+            "payments": {
+                "mercadopago_access_token": {
+                    "label": "Access Token de Mercado Pago",
+                    "help": "El de producción de tu aplicación. Con él se crean los cobros y se consulta si se pagaron.",
+                    "where": "En «Tus integraciones» → tu aplicación → Credenciales → Producción."
+                },
+                "mercadopago_webhook_secret": {
+                    "label": "Clave secreta de los avisos de Mercado Pago",
+                    "help": "Comprueba que cada aviso de pago viene de Mercado Pago. Sin ella no se atienden y el pago se confirma en la revisión de cada hora.",
+                    "where": "En «Tus integraciones» → tu aplicación → Webhooks."
+                },
+                "paypal_mode": {
+                    "label": "Ambiente de PayPal",
+                    "help": "«Prueba» usa las llaves de Sandbox y no cobra de verdad. Cada ambiente tiene sus propias llaves."
+                },
+                "paypal_client_id": {
+                    "label": "Client ID de PayPal",
+                    "help": "El de tu aplicación, del mismo ambiente que elegiste arriba.",
+                    "where": "En developer.paypal.com → Apps & Credentials → tu aplicación."
+                },
+                "paypal_client_secret": {
+                    "label": "Secret de PayPal",
+                    "help": "Está junto al Client ID."
+                },
+                "paypal_webhook_id": {
+                    "label": "Identificador del webhook de PayPal",
+                    "help": "Se llena solo con «Activar los avisos». Comprueba que cada aviso viene de PayPal."
+                }
             }
         },
         "options": {
@@ -809,6 +842,12 @@
                     "MX": "México",
                     "VE": "Venezuela",
                     "other": "Otro país"
+                }
+            },
+            "payments": {
+                "paypal_mode": {
+                    "live": "Real (cobra de verdad)",
+                    "sandbox": "Prueba (Sandbox)"
                 }
             }
         },
@@ -1242,6 +1281,20 @@
             },
             "noEmail": "Falta un correo de contacto: las páginas necesitan uno para que las personas pidan sus datos o su borrado. Escríbelo arriba en «Correo para temas de privacidad».",
             "lawyer": "Los textos son una base escrita para Colombia, México y Venezuela. Pídele a tu abogado que los revise antes de publicar la app."
+        },
+        "payments": {
+            "on": "Con llaves",
+            "off": "Sin conectar",
+            "noNotices": "Faltan los avisos",
+            "test": "Probar",
+            "ok": "Las llaves funcionan.",
+            "okAs": "Las llaves funcionan. Cuenta: {{name}}, cobra en {{currency}}.",
+            "activateNotices": "Activar los avisos",
+            "noticesAgain": "Revisar los avisos",
+            "noticesOn": "PayPal ya avisa de cada pago",
+            "lastNotice": "Último aviso recibido: {{at}}",
+            "neverNotice": "Todavía no llega ningún aviso de pago.",
+            "saveFirst": "Guarda los cambios para probarlos."
         }
     }
 }

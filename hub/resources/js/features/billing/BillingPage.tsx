@@ -18,8 +18,10 @@ import { cn } from '@/lib/cn';
 import { formatDate, formatDateTime, formatMoney, formatNumber, formatPeriod } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { type BillingCycle, type BillingOverview, type Invoice, type PlanInfo, invoicePdfUrl, useBilling, useRefreshUsage, useRequestPlan } from './api';
-import { LIMIT_ROWS, type LimitCell, annualPrice, billingBanner, comparablePlans, extraClientPrice, limitCell, planGridClass, planHighlights, planPrice, splitMeters, usagePending, visibleCounts } from './model';
+import { LIMIT_ROWS, type LimitCell, alreadySubscribed, annualPrice, canSubscribe, billingBanner, comparablePlans, extraClientPrice, invoiceTone, limitCell, planGridClass, planHighlights, planPrice, splitMeters, subscriptionLive, usagePending, visibleCounts } from './model';
 import { ReturnCard } from './ReturnCard';
+import { SubscriptionCard, useGatewayReturn } from './SubscriptionCard';
+import { CancelSubscriptionDialog, SubscribeDialog } from './SubscriptionDialogs';
 import { formatMeterValue, UsageMeter } from './UsageMeter';
 
 export function BillingPage() {
@@ -80,6 +82,9 @@ function Overview({ data }: { data: BillingOverview }) {
     const { workspace } = useWorkspace();
     const locale = workspace.locale;
     const banner = billingBanner(data.account.billing_status, data.account.grace_ends_at, data.account.trial_ends_at);
+    const checking = useGatewayReturn();
+    const [paying, setPaying] = useState<{ plan: PlanInfo; cycle: BillingCycle } | null>(null);
+    const [requesting, setRequesting] = useState<{ plan: PlanInfo; cycle: BillingCycle } | null>(null);
 
     return (
         <div className="igr:space-y-6">
@@ -88,18 +93,38 @@ function Overview({ data }: { data: BillingOverview }) {
                     {t(`billing.banner.${banner.kind}.body`, { date: formatDate(banner.until, locale, workspace.timezone) })}
                 </Callout>
             ) : null}
+            {checking ? <Callout tone="info">{t('billing.back.checking')}</Callout> : null}
 
             {/* Como Stripe: el plan y lo que te devolvió lado a lado, el uso contra el tope, los planes y las facturas. */}
             <div className={cn('igr:grid igr:items-stretch igr:gap-6', data.return && 'igr:xl:grid-cols-2')}>
                 <PlanCard data={data} />
                 {data.return ? <ReturnCard data={data.return} locale={locale} /> : null}
             </div>
+            <SubscriptionCard data={data} onSubscribe={(plan, cycle) => setPaying({ plan, cycle })} />
             <UsageCard data={data} />
-            <ComparePlans data={data} />
+            <ComparePlans data={data} onSubscribe={(plan, cycle) => setPaying({ plan, cycle })} onRequest={(plan, cycle) => setRequesting({ plan, cycle })} />
             <div className={cn('igr:grid igr:items-start igr:gap-6', data.invoices !== null && 'igr:xl:grid-cols-[minmax(0,1fr)_22rem]')}>
                 {data.invoices !== null ? <InvoicesCard invoices={data.invoices} /> : null}
                 <ModulesCard data={data} />
             </div>
+            {paying ? (
+                <SubscribeDialog
+                    key={`${paying.plan.id}-${paying.cycle}`}
+                    data={data}
+                    plan={paying.plan}
+                    cycle={paying.cycle}
+                    onClose={() => setPaying(null)}
+                    onRequest={
+                        paying.plan.id !== data.plan?.id
+                            ? () => {
+                                  setRequesting(paying);
+                                  setPaying(null);
+                              }
+                            : undefined
+                    }
+                />
+            ) : null}
+            <RequestPlanDialog plan={requesting?.plan ?? null} cycle={requesting?.cycle ?? 'monthly'} onClose={() => setRequesting(null)} />
         </div>
     );
 }
@@ -291,7 +316,6 @@ function ModulesCard({ data }: { data: BillingOverview }) {
 function InvoicesCard({ invoices }: { invoices: Invoice[] }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
-    const tone = (s: Invoice['status']) => (s === 'paid' ? 'success' : s === 'overdue' ? 'destructive' : s === 'void' ? 'outline' : 'secondary');
 
     return (
         <Card>
@@ -331,7 +355,7 @@ function InvoicesCard({ invoices }: { invoices: Invoice[] }) {
                                     </TD>
                                     <TD className="igr:text-right igr:tabular-nums">{formatMoney(inv.total, inv.currency, workspace.locale)}</TD>
                                     <TD>
-                                        <Badge variant={tone(inv.status)}>{t(`billing.invoiceStatus.${inv.status}`)}</Badge>
+                                        <Badge variant={invoiceTone(inv.status)}>{t(`billing.invoiceStatus.${inv.status}`)}</Badge>
                                     </TD>
                                     <TD>{formatDate(inv.due_at, workspace.locale, workspace.timezone)}</TD>
                                     <TD className="igr:text-right">
@@ -364,10 +388,13 @@ function InvoicesCard({ invoices }: { invoices: Invoice[] }) {
     );
 }
 
-function ComparePlans({ data }: { data: BillingOverview }) {
+type OnPlan = (plan: PlanInfo, cycle: BillingCycle) => void;
+
+function ComparePlans({ data, onSubscribe, onRequest }: { data: BillingOverview; onSubscribe: OnPlan; onRequest: OnPlan }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
-    const [target, setTarget] = useState<PlanInfo | null>(null);
+    const [leaving, setLeaving] = useState(false);
+    const sub = data.subscription ?? null;
     const discount = data.annual_discount_pct ?? 0;
     const [cycle, setCycle] = useState<BillingCycle>(discount > 0 ? (data.account.billing_cycle ?? 'monthly') : 'monthly');
     const plans = comparablePlans(data.plans, data.plan);
@@ -389,15 +416,30 @@ function ComparePlans({ data }: { data: BillingOverview }) {
         }
     };
 
-    // Lo que se puede pedir: otro plan o, en el mismo, la otra forma de pago.
-    const own = (p: PlanInfo) => data.plan?.id === p.id && (data.plan_source !== 'assigned' || cycle === (data.account.billing_cycle ?? 'monthly') || Number(p.price_usd) === 0);
-    const requested = (p: PlanInfo) => data.pending_request?.to_plan === p.id && (data.pending_request.billing_cycle ?? 'monthly') === cycle;
+    // Lo que se puede pagar en línea o pedir: otro plan o, en el mismo, la otra forma de pago. Con un cobro automático que
+    // cambia a otro plan más adelante, el de ahora también se puede volver a elegir.
+    const changing = subscriptionLive(sub) && sub.plan_id !== data.plan?.id;
+    const own = (p: PlanInfo) => data.plan?.id === p.id && !changing && (data.plan_source !== 'assigned' || cycle === (data.account.billing_cycle ?? 'monthly') || Number(p.price_usd) === 0);
+    const online = (p: PlanInfo) => canSubscribe(data, p);
+    const free = (p: PlanInfo) => Number(p.price_usd) === 0;
+    const scheduled = (p: PlanInfo) => data.plan?.id !== p.id && alreadySubscribed(sub, p.id, cycle);
+    // Dejar el plan pagado por el gratuito es cancelar el cobro automático y no seguir con el plan.
+    const leaves = (p: PlanInfo) => free(p) && subscriptionLive(sub) && data.can_end_plan === true;
+    const requested = (p: PlanInfo) => !online(p) && !leaves(p) && data.pending_request?.to_plan === p.id && (data.pending_request.billing_cycle ?? 'monthly') === cycle;
     const shown = (p: PlanInfo) => {
         const price = planPrice(p, workspace.currency);
         const annual = cycle === 'annual' ? annualPrice(price.amount, discount) : null;
         return { month: formatMoney(annual?.month ?? price.amount, price.currency, workspace.locale), year: annual && annual.year > 0 ? formatMoney(annual.year, price.currency, workspace.locale) : null };
     };
-    const requestLabel = (p: PlanInfo) => (requested(p) ? t('billing.compare.requested') : data.plan?.id === p.id ? t(`billing.annual.request_${cycle}`) : t('billing.compare.request'));
+    const label = (p: PlanInfo) => {
+        if (scheduled(p)) return t('billing.compare.scheduled');
+        if (requested(p)) return t('billing.compare.requested');
+        const same = data.plan?.id === p.id && !changing;
+        if (online(p) || leaves(p)) return same ? t(`billing.annual.pay_${cycle}`) : t(changing && data.plan?.id === p.id ? 'billing.compare.stay' : 'billing.compare.choose');
+        return same ? t(`billing.annual.request_${cycle}`) : t('billing.compare.request');
+    };
+    const blocked = (p: PlanInfo) => requested(p) || scheduled(p);
+    const pick = (p: PlanInfo) => (leaves(p) ? setLeaving(true) : online(p) ? onSubscribe(p, cycle) : onRequest(p, cycle));
 
     return (
         <section id="planes" aria-labelledby="planes-titulo" className="igr:@container igr:scroll-mt-6 igr:space-y-4">
@@ -406,7 +448,7 @@ function ComparePlans({ data }: { data: BillingOverview }) {
                     <h2 id="planes-titulo" className="igr:text-section igr:font-semibold igr:tracking-tight">
                         {t('billing.compare.title')}
                     </h2>
-                    <p className="igr:text-support igr:text-muted-foreground">{t('billing.compare.description')}</p>
+                    <p className="igr:text-support igr:text-muted-foreground">{t((data.gateways?.length ?? 0) > 0 && data.can_manage_billing ? 'billing.compare.descriptionOnline' : 'billing.compare.description')}</p>
                 </div>
                 {discount > 0 ? (
                     <div role="group" aria-label={t('billing.annual.label')} className="igr:inline-flex igr:rounded-lg igr:bg-muted igr:p-0.5 igr:text-support">
@@ -475,8 +517,8 @@ function ComparePlans({ data }: { data: BillingOverview }) {
                                 </ul>
                             </div>
                             {data.can_manage_billing && !own(p) ? (
-                                <Button className="igr:mt-4" size="sm" variant={requested(p) ? 'secondary' : 'outline'} disabled={requested(p)} onClick={() => setTarget(p)}>
-                                    {requestLabel(p)}
+                                <Button className="igr:mt-4" size="sm" variant={blocked(p) ? 'secondary' : 'outline'} disabled={blocked(p)} onClick={() => pick(p)}>
+                                    {label(p)}
                                 </Button>
                             ) : null}
                         </Card>
@@ -554,8 +596,8 @@ function ComparePlans({ data }: { data: BillingOverview }) {
                                 {plans.map((p) => (
                                     <TD key={p.id}>
                                         {own(p) ? null : (
-                                            <Button size="sm" variant={requested(p) ? 'secondary' : 'outline'} disabled={requested(p)} onClick={() => setTarget(p)}>
-                                                {requestLabel(p)}
+                                            <Button size="sm" variant={blocked(p) ? 'secondary' : 'outline'} disabled={blocked(p)} onClick={() => pick(p)}>
+                                                {label(p)}
                                             </Button>
                                         )}
                                     </TD>
@@ -566,7 +608,9 @@ function ComparePlans({ data }: { data: BillingOverview }) {
                 </Table>
                 </div>
             </details>
-            <RequestPlanDialog plan={target} cycle={cycle} onClose={() => setTarget(null)} />
+            {leaving && sub ? (
+                <CancelSubscriptionDialog subscription={sub} planName={data.plans.find((p) => p.id === sub.plan_id)?.name ?? data.plan?.name ?? ''} canEndPlan initial="plan" onClose={() => setLeaving(false)} />
+            ) : null}
         </section>
     );
 }

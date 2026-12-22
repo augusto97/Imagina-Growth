@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, apiRequest } from '@/lib/api';
 import type { AiFeatureInfo, AiModelInfo } from './ai-settings-model';
 import type { PlatformPlan } from './api';
+import type { GatewayKey } from '@/features/billing/api';
 
 /* Plataforma → Ajustes (F17): lo que antes se configuraba en el .env o con comandos. Rutas en el ModuleServiceProvider de app/Domain/Platform. */
 
@@ -60,6 +61,8 @@ export interface SettingsSection {
         deletion_url?: string;
         deletion_callback_url?: string;
         pages?: { privacy: string; terms: string; deletion: string };
+        /** Cobros en línea (0.74.0): cómo está cada pasarela, a dónde avisa y cuándo llegó el último aviso. */
+        gateways?: Record<GatewayKey, { configured: boolean; test: boolean; webhook_url: string; last_webhook_at: string | null }>;
         /** Lo que la guía paso a paso muestra para copiar (direcciones, alcances, campos del webhook, políticas). */
         guide?: Partial<Record<string, string | string[] | boolean>>;
         /** IA: los modelos que se pueden elegir con su precio y cada función con lo que usa ahora. */
@@ -80,6 +83,16 @@ export interface AiTestResult {
     reply?: string;
     cost_usd?: number;
     detail?: string;
+}
+
+/** «Probar» un medio de pago (POST settings/payments/test): 200 con la cuenta conectada, 422 con el motivo. */
+export interface PaymentsTestResult {
+    ok: boolean;
+    provider: GatewayKey;
+    name?: string;
+    currency?: string | null;
+    test?: boolean;
+    message?: string;
 }
 
 export interface PlatformSettingsData {
@@ -126,6 +139,16 @@ export function useGenerateVapid() {
 export function useSesSetup() {
     const set = useSettingsSetter();
     return useMutation({ mutationFn: () => api.post<PlatformSettingsData>(`${base}/settings/ses/setup`, {}), onSuccess: set });
+}
+
+export function usePaymentsTest() {
+    return useMutation({ mutationFn: (provider: GatewayKey) => api.post<PaymentsTestResult>(`${base}/settings/payments/test`, { provider }) });
+}
+
+/** Crea en PayPal el webhook con los avisos que se usan y guarda su identificador. */
+export function usePayPalWebhook() {
+    const set = useSettingsSetter();
+    return useMutation({ mutationFn: () => api.post<PlatformSettingsData>(`${base}/settings/payments/paypal-webhook`, {}), onSuccess: set });
 }
 
 export function useAiTest() {

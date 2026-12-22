@@ -7,7 +7,7 @@ import type { SettingField, SettingsSection } from '@/features/platform/settings
  */
 
 /** Las secciones de Plataforma → Ajustes que piden credenciales de un tercero (las mismas que exige la prueba del hub). */
-export const GUIDE_SECTIONS = ['mail', 'ses', 'meta', 'google', 'tiktok', 'linkedin', 'microsoft', 'ai', 'monitor'] as const;
+export const GUIDE_SECTIONS = ['mail', 'ses', 'meta', 'google', 'tiktok', 'linkedin', 'microsoft', 'ai', 'payments', 'monitor'] as const;
 export type GuideSection = (typeof GUIDE_SECTIONS)[number];
 
 /** Enlaces a las consolas: el texto del botón va en `guides.links.<clave>`. */
@@ -42,6 +42,10 @@ export const GUIDE_LINKS = {
     anthropicKeys: 'https://platform.claude.com/settings/keys',
     anthropicWorkspaces: 'https://platform.claude.com/settings/workspaces',
     anthropicBilling: 'https://platform.claude.com/settings/billing',
+    mercadopagoApps: 'https://www.mercadopago.com.co/developers/panel/app',
+    mercadopagoTests: 'https://www.mercadopago.com.co/developers/es/docs/subscriptions/integration-test/payment-approval',
+    paypalApps: 'https://developer.paypal.com/dashboard/applications/live',
+    paypalBusiness: 'https://www.paypal.com/co/business',
     betterStack: 'https://uptime.betterstack.com',
     betterStackDocs: 'https://betterstack.com/docs/uptime/cron-and-heartbeat-monitor/',
 } as const;
@@ -68,7 +72,10 @@ export type GuideValueKey =
     | 'privacy_url'
     | 'terms_url'
     | 'deletion_url'
-    | 'deletion_callback_url';
+    | 'deletion_callback_url'
+    | 'mercadopago_webhook_url'
+    | 'mercadopago_events'
+    | 'paypal_webhook_url';
 
 /** Lo que ya se comprueba con lo guardado, además de los campos del paso. */
 type GuideCheck = (section: SettingsSection) => boolean;
@@ -189,6 +196,19 @@ export const PLATFORM_GUIDES: Record<GuideSection, PlatformGuide> = {
             { id: 'limit', links: ['anthropicWorkspaces'], fields: ['monthly_budget_usd'] },
             { id: 'enable', check: sectionOn },
             { id: 'media' },
+        ],
+    },
+    payments: {
+        section: 'payments',
+        minutes: 25,
+        steps: [
+            { id: 'accounts', links: ['paypalBusiness'] },
+            { id: 'mpApp', links: ['mercadopagoApps'] },
+            { id: 'mpToken', links: ['mercadopagoApps'], fields: ['mercadopago_access_token'] },
+            { id: 'mpWebhook', values: ['mercadopago_webhook_url', 'mercadopago_events'], fields: ['mercadopago_webhook_secret'] },
+            { id: 'paypalApp', links: ['paypalApps'], fields: ['paypal_client_id', 'paypal_client_secret'] },
+            { id: 'paypalWebhook', values: ['paypal_webhook_url'], fields: ['paypal_webhook_id'] },
+            { id: 'try', links: ['mercadopagoTests'] },
         ],
     },
     monitor: {

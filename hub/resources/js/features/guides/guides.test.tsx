@@ -41,7 +41,7 @@ function section(key: string, configured: string[], info: SettingsSection['info'
 describe('guías de Plataforma → Ajustes', () => {
     it('cubre justo las secciones con credenciales de un tercero (las mismas que exige la prueba del hub)', () => {
         expect([...GUIDE_SECTIONS].sort()).toEqual(Object.keys(guidesJson.guides.platform).sort());
-        expect([...GUIDE_SECTIONS].sort()).toEqual(['ai', 'google', 'linkedin', 'mail', 'meta', 'microsoft', 'monitor', 'ses', 'tiktok']);
+        expect([...GUIDE_SECTIONS].sort()).toEqual(['ai', 'google', 'linkedin', 'mail', 'meta', 'microsoft', 'monitor', 'payments', 'ses', 'tiktok']);
     });
 
     it.each(GUIDE_SECTIONS)('la guía de %s tiene todos sus textos', (key) => {

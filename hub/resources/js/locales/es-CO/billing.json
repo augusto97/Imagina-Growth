@@ -112,7 +112,7 @@
             "actions": "Acciones",
             "pay": "Pagar",
             "pdf": "PDF",
-            "description": "Las facturas de tu plan, con su estado y el PDF.",
+            "description": "Las facturas de tu plan, con su estado y el PDF. Con el cobro automático se pagan solas.",
             "emptyHelp": "Cuando el equipo te facture el plan, la verás aquí con el enlace para pagarla y el PDF.",
             "range": "{{from}} a {{to}}"
         },
@@ -121,7 +121,8 @@
             "sent": "Por pagar",
             "paid": "Pagada",
             "overdue": "Vencida",
-            "void": "Anulada"
+            "void": "Anulada",
+            "refunded": "Devuelta"
         },
         "compare": {
             "title": "Comparar planes",
@@ -149,7 +150,11 @@
             "short_users_other": "{{n}} personas",
             "short_emails_one": "{{n}} correo",
             "short_emails_other": "{{n}} correos",
-            "short_ai": "{{amount}} de IA"
+            "short_ai": "{{amount}} de IA",
+            "descriptionOnline": "Elige un plan y págalo en línea. El cobro queda automático y lo cancelas cuando quieras.",
+            "choose": "Elegir este plan",
+            "stay": "Seguir con este plan",
+            "scheduled": "Ya lo elegiste"
         },
         "page": {
             "modulesCount": "{{on}} de {{total}} funciones activas",
@@ -203,7 +208,100 @@
             "paidUntil": "Pagado hasta {{month}}",
             "request_annual": "Pedir pago anual",
             "request_monthly": "Pedir pago mensual",
-            "dialog": "Pagarás el año completo en una sola factura, con el descuento."
+            "dialog": "Pagarás el año completo en una sola factura, con el descuento.",
+            "pay_annual": "Pagar por año",
+            "pay_monthly": "Pagar mes a mes"
+        },
+        "gateway": {
+            "mercadopago": "Mercado Pago",
+            "paypal": "PayPal"
+        },
+        "auto": {
+            "title": "Cobro automático",
+            "badge": {
+                "pending": "Falta autorizarlo",
+                "scheduled": "Activo",
+                "active": "Activo",
+                "retrying": "Cobro pendiente",
+                "failed": "No se pudo cobrar",
+                "ending_plan": "Cancelado",
+                "to_invoices": "Cancelado"
+            },
+            "offer": "Paga tu plan una vez en línea y se renueva solo: no tienes que acordarte de cada factura. Lo cancelas cuando quieras.",
+            "off": "Se apagó el {{cancelled}}. Mientras tanto, pagas cada factura cuando te llega.",
+            "pending": "Todavía no autorizas el cobro del plan {{plan}} en {{provider}}. No se ha cobrado nada.",
+            "scheduled": "Tu plan {{plan}} queda pagado con {{provider}}. El primer cobro es el {{next}}.",
+            "active": "Tu plan {{plan}} se renueva solo con {{provider}}. El próximo cobro es el {{next}}.",
+            "retrying": "{{provider}} no pudo cobrar el {{failed}} y lo va a intentar otra vez. Revisa que tu tarjeta tenga cupo o cambia el medio de pago.",
+            "failed": "{{provider}} no pudo cobrar el {{failed}}. Cambia el medio de pago o paga la factura pendiente aquí abajo para que tu cuenta siga activa.",
+            "ending_plan": "Ya no se cobra más. Sigues con el plan {{plan}} hasta el {{end}} y ese día pasas al plan gratuito.",
+            "to_invoices": "Ya no se cobra más. Tu plan {{plan}} está pagado hasta el {{end}}; desde ahí te llega cada factura para pagarla.",
+            "amount_monthly": "{{amount}} cada mes",
+            "amount_annual": "{{amount}} cada año",
+            "later": "Sigues con el plan {{current}} hasta el {{apply}} y ese día cambia a {{plan}}.",
+            "activate": "Activar",
+            "activateAgain": "Volver a activar",
+            "resume": "Seguir",
+            "discard": "Descartar",
+            "changeMethod": "Cambiar medio de pago",
+            "cancel": "Cancelar"
+        },
+        "subscribe": {
+            "title": "Pagar el plan {{plan}} con cobro automático",
+            "changeTitle": "Pasar al plan {{plan}}",
+            "intro": "Autorizas el pago una vez y se renueva solo. Lo cancelas aquí cuando quieras.",
+            "how": "¿Con qué quieres pagar?",
+            "with": {
+                "mercadopago": "Tarjeta de crédito o saldo de Mercado Pago",
+                "paypal": "Tarjeta o saldo de PayPal"
+            },
+            "test": "Modo de prueba",
+            "each_monthly": "cada mes",
+            "each_annual": "cada año",
+            "line": "{{concept}} × {{count}}",
+            "fact": {
+                "charge_now": "El primer cobro es hoy, al autorizarlo.",
+                "charge_later_invoice": "El primer cobro es el {{date}}. Lo de antes ya va en tu factura.",
+                "charge_later_subscription": "El primer cobro es el {{date}}: hasta ese día ya te cobró el pago automático de ahora.",
+                "charge_later_trial": "El primer cobro es el {{date}}, cuando termina tu prueba.",
+                "plan_now": "El plan {{plan}} queda activo de inmediato.",
+                "plan_later": "Sigues con el plan {{current}} hasta el {{date}} y ese día cambia a {{plan}}.",
+                "adjustment": "Te llega además una factura de {{amount}} por los días que faltan con el plan nuevo.",
+                "replaces": "Reemplaza el cobro automático que tienes: no se cobra dos veces.",
+                "currency": "{{provider}} cobra en dólares: el valor en pesos depende de tu banco ese día."
+            },
+            "email": "Correo de tu cuenta de Mercado Pago",
+            "emailHelp": "El mismo con el que entras a Mercado Pago. Con otro correo, Mercado Pago no deja autorizar el pago.",
+            "safe": "Los datos de tu tarjeta los escribes en la página de {{provider}}. Aquí no los vemos ni los guardamos.",
+            "continue": "Continuar a {{provider}}",
+            "request": "Prefiero que me escriban",
+            "unavailable": "Este plan no se puede pagar en línea. Pídelo y el equipo te escribe.",
+            "failed": "No se pudo empezar el pago"
+        },
+        "unsubscribe": {
+            "title": "¿Cancelar el cobro automático?",
+            "body": "{{provider}} deja de cobrar desde hoy. Lo que ya pagaste sigue activo hasta el {{date}}.",
+            "bodyNow": "{{provider}} deja de cobrar desde hoy.",
+            "invoices": {
+                "title": "Seguir con el plan {{plan}}",
+                "body": "Desde el {{date}} te llega cada factura y la pagas tú.",
+                "bodyNow": "Te llega cada factura y la pagas tú."
+            },
+            "plan": {
+                "title": "Dejar el plan {{plan}}",
+                "body": "El {{date}} pasas al plan gratuito. Tus datos siguen guardados.",
+                "bodyNow": "Pasas al plan gratuito hoy. Tus datos siguen guardados."
+            },
+            "confirm": "Cancelar el cobro",
+            "confirmPlan": "Dejar el plan",
+            "keep": "No cancelar",
+            "done": "El cobro automático quedó cancelado"
+        },
+        "back": {
+            "checking": "Estamos confirmando tu pago con la pasarela. Toma unos segundos.",
+            "active": "Listo: tu plan queda pagado y se renueva solo",
+            "waiting": "La pasarela todavía no confirma el pago. Te avisamos por correo apenas llegue.",
+            "cancelled": "No se activó el cobro automático. Puedes intentarlo otra vez."
         }
     }
 }

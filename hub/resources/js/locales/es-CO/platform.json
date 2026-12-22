@@ -14,7 +14,8 @@
             "doctor": "Instalación",
             "settings": "Ajustes",
             "fx": "Tasas de cambio",
-            "ai": "IA"
+            "ai": "IA",
+            "collections": "Cobros"
         },
         "summary": {
             "title": "Resumen del negocio",
@@ -59,7 +60,12 @@
             "cycle": "Forma de pago",
             "cycle_monthly": "Mes a mes",
             "cycle_annual": "Por año",
-            "paidUntil": "Pagado hasta {{month}}"
+            "paidUntil": "Pagado hasta {{month}}",
+            "auto": "Paga solo con {{provider}}: {{amount}}, próximo cobro {{date}}",
+            "autoFailed": "{{provider}} no pudo cobrar {{amount}}",
+            "autoChangeTitle": "{{account}} tiene cobro automático",
+            "autoChange": "{{provider}} le sigue cobrando {{amount}} aunque cambies el plan aquí. Para cobrar el plan nuevo, cancela su cobro automático en «Cobros» y pídele que lo active otra vez desde Plan y facturación.",
+            "autoChangeConfirm": "Cambiar el plan"
         },
         "features": {
             "plan": "{{module}}: según el plan",
@@ -144,7 +150,9 @@
                 "free_one": "{{count}} cliente tiene un plan sin costo",
                 "free_other": "{{count}} clientes tienen un plan sin costo",
                 "annual_one": "{{count}} cliente ya pagó el año",
-                "annual_other": "{{count}} clientes ya pagaron el año"
+                "annual_other": "{{count}} clientes ya pagaron el año",
+                "subscription_one": "{{count}} cliente paga con cobro automático",
+                "subscription_other": "{{count}} clientes pagan con cobro automático"
             },
             "send": "Enviarlas por correo al crearlas",
             "confirm_one": "Crear {{count}} factura en borrador",
@@ -538,6 +546,50 @@
                 "failed": "No se pudo actualizar la lista de precios.",
                 "note": "La lista (de OpenRouter) se trae sola cada día y sirve para estimar lo que los clientes gastan con OpenAI y Gemini, que no informan el costo de cada llamada. No se le envía ningún dato de los clientes."
             }
+        },
+        "collections": {
+            "off": "Todavía no cobras en línea",
+            "offHelp": "Conecta Mercado Pago o PayPal y tus clientes pagan sus facturas en línea o activan el cobro automático de su plan.",
+            "settings": "Ajustes de cobro",
+            "count_one": "{{count}} cliente con cobro automático",
+            "count_other": "{{count}} clientes con cobro automático",
+            "recurring": "entran {{total}} al mes",
+            "review": {
+                "title": "Pagos por revisar",
+                "help": "Dinero que llegó y no se pudo aplicar solo. Devuélvelo desde la pasarela si corresponde y márcalo.",
+                "done": "Ya lo revisé",
+                "duplicate": "La factura ya estaba pagada: este pago está repetido.",
+                "unapplied": "No había nada por pagar cuando llegó: el dinero quedó sin aplicar.",
+                "after_cancel": "La pasarela cobró después de que se canceló el cobro automático.",
+                "mismatch": "El valor o la moneda no son los de la factura.",
+                "reversed": "El pago se devolvió o el banco lo reversó: la factura quedó sin pagar."
+            },
+            "reference": "{{provider}}, referencia {{id}}",
+            "subscriptions": "Cobros automáticos",
+            "subscriptionsHelp": "Quién paga solo, cuánto y cuándo. La plataforma los revisa cada hora aunque no llegue el aviso de la pasarela.",
+            "none": "Ningún cliente tiene cobro automático todavía. Lo activan desde Plan y facturación.",
+            "amount": "Cobra",
+            "next": "Próximo cobro",
+            "paidUntil": "Pagado hasta el {{date}}",
+            "failedAt": "Falló el {{date}}",
+            "stopping": "Confirmando con la pasarela que no cobre más",
+            "sync": "Consultar",
+            "synced": "Quedó al día con la pasarela",
+            "payments": "Últimos pagos en línea",
+            "paymentsHelp": "Facturas pagadas en línea y cobros automáticos, los 50 más recientes.",
+            "noPayments": "Todavía no hay pagos en línea.",
+            "invoice": "Factura",
+            "with": "Con",
+            "auto": "automático",
+            "paymentStatus": {
+                "approved": "Pagado",
+                "pending": "En proceso",
+                "rejected": "Rechazado",
+                "reversed": "Devuelto"
+            },
+            "cancelTitle": "¿Cancelar el cobro automático de {{account}}?",
+            "cancelBody": "{{provider}} deja de cobrarle y le avisamos por correo. Sigue con su plan y paga cada factura.",
+            "cancelConfirm": "Cancelar el cobro"
         }
     }
 }

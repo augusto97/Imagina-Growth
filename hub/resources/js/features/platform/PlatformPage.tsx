@@ -5,6 +5,7 @@ import { Link, useSearchParams } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input, Select } from '@/components/ui/input';
 import { EmptyState, ErrorState, PageHeader } from '@/components/ui/misc';
@@ -12,6 +13,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import type { BillingCycle, BillingStatus } from '@/features/billing/api';
+import { invoiceTone } from '@/features/billing/model';
 import { MeterStatus, formatMeterValue } from '@/features/billing/UsageMeter';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
@@ -38,6 +40,7 @@ import {
 import { AiUsageTab } from './AiUsageTab';
 import { BackupsTab } from './BackupsTab';
 import { BusinessSummary } from './BusinessSummary';
+import { CollectionsTab } from './CollectionsTab';
 import { ClientDetailDialog, NewClientDialog } from './ClientsAdmin';
 import { DoctorTab } from './DoctorTab';
 import { FxTab } from './FxTab';
@@ -87,6 +90,7 @@ export function PlatformPage() {
                     <TabsTrigger value="backups">{t('platform.tabs.backups')}</TabsTrigger>
                     <TabsTrigger value="fx">{t('platform.tabs.fx')}</TabsTrigger>
                     <TabsTrigger value="invoices">{t('platform.tabs.invoices')}</TabsTrigger>
+                    <TabsTrigger value="cobros">{t('platform.tabs.collections')}</TabsTrigger>
                     <TabsTrigger value="requests">
                         {t('platform.tabs.requests')}
                         {overview.data && overview.data.plan_requests.length > 0 ? <Badge className="igr:ml-1.5">{overview.data.plan_requests.length}</Badge> : null}
@@ -101,6 +105,9 @@ export function PlatformPage() {
                 <TabsContent value="ia" className="igr:mt-4">
                     {/* 0.71.0: lo que se le paga al proveedor de IA y lo de cada cliente. */}
                     <AiUsageTab />
+                </TabsContent>
+                <TabsContent value="cobros" className="igr:mt-4">
+                    <CollectionsTab />
                 </TabsContent>
                 <TabsContent value="doctor" className="igr:mt-4">
                     <DoctorTab />
@@ -161,9 +168,40 @@ function AccountsTab({ data }: { data: PlatformOverview }) {
     const [creating, setCreating] = useState(false);
     const [detailFor, setDetailFor] = useState<string | null>(null);
     const [newInvite, setNewInvite] = useState<string | null>(null);
+    // Con cobro automático, cambiar el plan aquí no cambia lo que cobra la pasarela: se avisa antes.
+    const [change, setChange] = useState<{ account: PlatformAccount; plan_id: string | null; billing_cycle?: BillingCycle } | null>(null);
+    const applyPlan = (account: PlatformAccount, plan_id: string | null, billing_cycle?: BillingCycle) =>
+        assign.mutate(
+            { account: account.id, plan_id, ...(billing_cycle ? { billing_cycle } : {}) },
+            {
+                onSuccess: () => {
+                    toast.success(t('platform.saved'));
+                    setChange(null);
+                },
+                onError: fail,
+            },
+        );
+    const askPlan = (account: PlatformAccount, plan_id: string | null, billing_cycle?: BillingCycle) =>
+        account.subscription ? setChange({ account, plan_id, billing_cycle }) : applyPlan(account, plan_id, billing_cycle);
 
     const dialogs = (
         <>
+            <ConfirmDialog
+                open={change !== null}
+                onOpenChange={(o) => (!o ? setChange(null) : undefined)}
+                title={t('platform.accounts.autoChangeTitle', { account: change?.account.name ?? '' })}
+                description={
+                    change?.account.subscription
+                        ? t('platform.accounts.autoChange', {
+                              provider: t(`billing.gateway.${change.account.subscription.provider}`),
+                              amount: formatMoney(change.account.subscription.amount, change.account.subscription.currency, workspace.locale),
+                          })
+                        : undefined
+                }
+                confirmLabel={t('platform.accounts.autoChangeConfirm')}
+                loading={assign.isPending}
+                onConfirm={() => change && applyPlan(change.account, change.plan_id, change.billing_cycle)}
+            />
             {creating && (
                 <NewClientDialog
                     plans={data.plans}
@@ -232,24 +270,8 @@ function AccountsTab({ data }: { data: PlatformOverview }) {
                                 data={data}
                                 open={open === a.id}
                                 onToggle={() => setOpen(open === a.id ? null : a.id)}
-                                onPlan={(plan) =>
-                                    assign.mutate(
-                                        { account: a.id, plan_id: plan },
-                                        {
-                                            onSuccess: () => toast.success(t('platform.saved')),
-                                            onError: fail,
-                                        },
-                                    )
-                                }
-                                onCycle={(cycle) =>
-                                    assign.mutate(
-                                        { account: a.id, plan_id: a.plan_id, billing_cycle: cycle },
-                                        {
-                                            onSuccess: () => toast.success(t('platform.saved')),
-                                            onError: fail,
-                                        },
-                                    )
-                                }
+                                onPlan={(plan) => askPlan(a, plan)}
+                                onCycle={(cycle) => askPlan(a, a.plan_id, cycle)}
                                 onStatus={(status) =>
                                     setStatus.mutate(
                                         { account: a.id, status },
@@ -336,6 +358,15 @@ function AccountRows(props: {
                                 </option>
                             ))}
                         </Select>
+                    ) : null}
+                    {a.subscription ? (
+                        <div className="igr:max-w-48 igr:pt-1 igr:text-xs igr:text-muted-foreground">
+                            {t(a.subscription.status === 'past_due' ? 'platform.accounts.autoFailed' : 'platform.accounts.auto', {
+                                provider: t(`billing.gateway.${a.subscription.provider}`),
+                                amount: formatMoney(a.subscription.amount, a.subscription.currency, locale),
+                                date: formatDate(a.subscription.next_charge_at, locale),
+                            })}
+                        </div>
                     ) : null}
                     {a.paid_until ? <div className="igr:pt-1 igr:text-xs igr:text-muted-foreground">{t('platform.accounts.paidUntil', { month: formatPeriod(a.paid_until, locale) })}</div> : null}
                 </TD>
@@ -795,7 +826,7 @@ function InvoicesTab({ data }: { data: PlatformOverview }) {
                                     </TD>
                                     <TD className="igr:text-right igr:tabular-nums">{formatMoney(inv.total, inv.currency, workspace.locale)}</TD>
                                     <TD>
-                                        <Badge variant={inv.status === 'paid' ? 'success' : inv.status === 'overdue' ? 'destructive' : inv.status === 'void' ? 'outline' : 'secondary'}>
+                                        <Badge variant={invoiceTone(inv.status)}>
                                             {t(`billing.invoiceStatus.${inv.status}`)}
                                         </Badge>
                                     </TD>
@@ -811,7 +842,7 @@ function InvoicesTab({ data }: { data: PlatformOverview }) {
                                                     {t('platform.invoices.markPaid')}
                                                 </Button>
                                             ) : null}
-                                            {inv.status !== 'paid' && inv.status !== 'void' ? (
+                                            {inv.status === 'draft' || inv.status === 'sent' || inv.status === 'overdue' ? (
                                                 <Button size="sm" variant="ghost" onClick={() => run(inv.id, 'void')}>
                                                     {t('platform.invoices.void')}
                                                 </Button>

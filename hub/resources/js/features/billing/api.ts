@@ -6,7 +6,7 @@ import { api } from '@/lib/api';
 
 export type MeterState = 'ok' | 'warning' | 'critical';
 export type BillingStatus = 'trial' | 'active' | 'grace' | 'suspended';
-export type InvoiceStatus = 'draft' | 'sent' | 'paid' | 'overdue' | 'void';
+export type InvoiceStatus = 'draft' | 'sent' | 'paid' | 'overdue' | 'void' | 'refunded';
 
 export interface Meter {
     metric: string;
@@ -94,8 +94,78 @@ export interface BillingOverview {
     } | null;
     invoices: Invoice[] | null;
     can_manage_billing: boolean;
+    /** Con qué se puede pagar en línea (0.74.0); vacío: se paga como diga cada factura. */
+    gateways?: BillingGatewayInfo[];
+    /** El cobro automático de la cuenta: el que cobra, el que falta autorizar o el que terminó hace poco. */
+    subscription?: Subscription | null;
+    /** Al cancelar puede dejar el plan (hay un plan gratuito al que volver). */
+    can_end_plan?: boolean;
     /** «Lo que te devolvió la plataforma» (0.29.0, `PlatformReturn`). Opcional por si el hub es anterior. */
     return?: PlatformReturn;
+}
+
+/* ── Cobro automático (0.74.0, `SubscriptionController`) ─────────────────────────────────────────────────────────── */
+
+export type GatewayKey = 'mercadopago' | 'paypal';
+
+export interface BillingGatewayInfo {
+    key: GatewayKey;
+    label: string;
+    test: boolean;
+}
+
+export type SubscriptionStatus = 'pending' | 'active' | 'past_due' | 'cancelled' | 'expired';
+/** `invoices`: sigue con el plan y paga cada factura; `plan`: deja el plan al terminar lo pagado. */
+export type CancelMode = 'invoices' | 'plan';
+
+export interface Subscription {
+    id: string;
+    provider: GatewayKey;
+    test: boolean;
+    status: SubscriptionStatus;
+    plan_id: string;
+    cycle: BillingCycle;
+    currency: string;
+    amount: string;
+    businesses: number;
+    /** Primer cobro, si no fue al autorizar. */
+    start_at: string | null;
+    /** Desde cuándo rige el plan, si no fue al autorizar. */
+    apply_at: string | null;
+    next_charge_at: string | null;
+    last_charge_at: string | null;
+    failed_at: string | null;
+    /** La pasarela vuelve a intentar sola el cobro que falló. */
+    retrying: boolean;
+    cancel_mode: CancelMode | null;
+    cancel_reason: string | null;
+    cancelled_at: string | null;
+    ends_at: string | null;
+    created_at: string | null;
+}
+
+export interface SubscriptionOption {
+    plan_id: string;
+    plan: string;
+    cycle: BillingCycle;
+    provider: GatewayKey;
+    label: string;
+    test: boolean;
+    currency: string;
+    /** Lo que cobra la pasarela cada vez. */
+    amount: string;
+    months: number;
+    businesses: number;
+    extras: number;
+    lines: { concept: string; quantity: number; unit_price: string }[];
+    /** null: se cobra al autorizar. */
+    start_at: string | null;
+    /** null: el plan rige al autorizar. */
+    apply_at: string | null;
+    paid_by: 'invoice' | 'subscription' | 'trial' | null;
+    /** Al subir de plan, la diferencia de los días que quedan (va en una factura aparte). */
+    adjustment: string | null;
+    replaces: boolean;
 }
 
 export type ReturnReason = 'no_plan' | 'free' | 'no_rate';
@@ -144,6 +214,41 @@ export function useRequestPlan(ws: string) {
     return useMutation({
         mutationFn: (body: { plan_id: string; billing_cycle: BillingCycle; note?: string }) => api.post<{ id: string; to_plan: string }>(`${wsPath(ws)}/billing/plan-request`, body),
         onSuccess: () => void qc.invalidateQueries({ queryKey: key(ws) }),
+    });
+}
+
+/** Lo que cobraría cada medio de pago por ese plan, y desde cuándo. */
+export function useSubscriptionQuote(ws: string, planId: string | null, cycle: BillingCycle) {
+    return useQuery({
+        queryKey: [...key(ws), 'quote', planId, cycle],
+        queryFn: () => api.post<{ options: SubscriptionOption[] }>(`${wsPath(ws)}/billing/subscription/quote`, { plan_id: planId, cycle }),
+        enabled: planId !== null,
+        staleTime: 0,
+        gcTime: 0,
+    });
+}
+
+export function useStartSubscription(ws: string) {
+    return useMutation({
+        mutationFn: (body: { plan_id: string; cycle: BillingCycle; provider: GatewayKey; amount: string; payer_email?: string }) =>
+            api.post<{ id: string; url: string }>(`${wsPath(ws)}/billing/subscription`, body),
+    });
+}
+
+/** Consulta la pasarela al volver de ella; el resumen se vuelve a pedir porque pudo cambiar el plan y las facturas. */
+export function useRefreshSubscription(ws: string) {
+    const qc = useQueryClient();
+    return useMutation({
+        mutationFn: () => api.post<{ subscription: Subscription | null }>(`${wsPath(ws)}/billing/subscription/refresh`),
+        onSuccess: () => qc.invalidateQueries({ queryKey: key(ws), exact: true }),
+    });
+}
+
+export function useCancelSubscription(ws: string) {
+    const qc = useQueryClient();
+    return useMutation({
+        mutationFn: (mode: CancelMode) => api.post<{ subscription: Subscription | null }>(`${wsPath(ws)}/billing/subscription/cancel`, { mode }),
+        onSuccess: () => qc.invalidateQueries({ queryKey: key(ws), exact: true }),
     });
 }
 

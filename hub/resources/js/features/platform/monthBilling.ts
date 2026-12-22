@@ -9,9 +9,9 @@ import type { MoneyRow } from './summary';
  * de ese mes (a mano o de otro lote) no se vuelve a facturar.
  */
 
-export type SkipReason = 'invoiced' | 'trial' | 'suspended' | 'without_plan' | 'free' | 'annual';
+export type SkipReason = 'invoiced' | 'trial' | 'suspended' | 'without_plan' | 'free' | 'annual' | 'subscription';
 
-export const SKIP_REASONS: readonly SkipReason[] = ['invoiced', 'trial', 'suspended', 'without_plan', 'free', 'annual'];
+export const SKIP_REASONS: readonly SkipReason[] = ['invoiced', 'trial', 'suspended', 'without_plan', 'free', 'annual', 'subscription'];
 
 export interface MonthBillingPreview {
     period: string;

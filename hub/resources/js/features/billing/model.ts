@@ -1,4 +1,4 @@
-import type { BillingStatus, Meter, MeterState, PlanInfo, PlatformReturn, ReturnSource } from './api';
+import type { BillingCycle, BillingOverview, BillingStatus, InvoiceStatus, Meter, MeterState, PlanInfo, PlatformReturn, ReturnSource, Subscription, SubscriptionOption } from './api';
 
 /* Reglas de presentación de «Plan y facturación», sin React (se prueban con Vitest). */
 
@@ -168,4 +168,73 @@ export function planHighlights(plans: PlanInfo[]): { id: string; previous: strin
         const prev = i > 0 ? plans[i - 1] : undefined;
         return { id: p.id, previous: prev?.name ?? null, added: prev === undefined ? [...p.modules] : p.modules.filter((m) => !prev.modules.includes(m)) };
     });
+}
+
+/* ── Cobro automático (0.74.0) ────────────────────────────────────────────────────────────────────────────────────── */
+
+/** El color de cada estado de una factura. */
+export function invoiceTone(status: InvoiceStatus): 'success' | 'destructive' | 'outline' | 'secondary' {
+    if (status === 'paid') return 'success';
+    if (status === 'overdue') return 'destructive';
+    return status === 'void' || status === 'refunded' ? 'outline' : 'secondary';
+}
+
+/**
+ * Qué se le dice a la persona sobre el cobro automático:
+ * - `offer`: puede activarlo. `off`: se apagó hace poco y puede volver a activarlo.
+ * - `pending`: falta autorizarlo en la pasarela.
+ * - `scheduled`: activo, pero todavía no hay un cobro (lo que ya pagó llega hasta el primero).
+ * - `active`: cobra solo. `retrying`: un cobro falló y la pasarela insiste. `failed`: falló y no insiste.
+ * - `ending_plan`: canceló y deja el plan en esa fecha. `to_invoices`: canceló y desde esa fecha paga cada factura.
+ */
+export type SubscriptionView = 'offer' | 'off' | 'pending' | 'scheduled' | 'active' | 'retrying' | 'failed' | 'ending_plan' | 'to_invoices';
+
+export function subscriptionView(s: Subscription | null | undefined, now: Date = new Date()): SubscriptionView {
+    if (!s || s.status === 'expired') return 'offer';
+    switch (s.status) {
+        case 'pending':
+            return 'pending';
+        case 'past_due':
+            return s.retrying ? 'retrying' : 'failed';
+        case 'active':
+            return s.last_charge_at === null && s.start_at !== null && new Date(s.start_at) > now ? 'scheduled' : 'active';
+        case 'cancelled':
+            if (s.ends_at === null || new Date(s.ends_at) <= now) return 'off';
+            return s.cancel_mode === 'plan' ? 'ending_plan' : 'to_invoices';
+    }
+}
+
+/** ¿Cobra solo (o va a cobrar solo)? */
+export function subscriptionLive(s: Subscription | null | undefined): s is Subscription & { status: 'active' | 'past_due' } {
+    return !!s && (s.status === 'active' || s.status === 'past_due');
+}
+
+/** El plan de la cuenta tiene precio y hay con qué cobrarlo: se ofrece el cobro automático. */
+export function canSubscribe(data: Pick<BillingOverview, 'can_manage_billing' | 'gateways'>, plan: PlanInfo | null): boolean {
+    return data.can_manage_billing && (data.gateways?.length ?? 0) > 0 && plan !== null && Number(plan.price_usd) > 0;
+}
+
+/** Ya se cobra solo ese plan con esa forma de pago: el botón de la tarjeta no ofrece pagarlo otra vez. */
+export function alreadySubscribed(s: Subscription | null | undefined, planId: string, cycle: BillingCycle): boolean {
+    return subscriptionLive(s) && s.plan_id === planId && s.cycle === cycle;
+}
+
+/**
+ * Lo que hay que decir antes de autorizar, en orden: cuándo se cobra, desde cuándo rige el plan, la diferencia por subir
+ * que reemplaza al cobro de ahora y que cobra en otra moneda (PayPal, en dólares). `changes`: el plan no es el que ya tiene.
+ */
+export type QuoteFact = 'charge_now' | 'charge_later' | 'plan_now' | 'plan_later' | 'adjustment' | 'replaces' | 'currency';
+
+export function quoteFacts(o: SubscriptionOption, changes: boolean, currency: string): QuoteFact[] {
+    const facts: QuoteFact[] = [o.start_at === null ? 'charge_now' : 'charge_later'];
+    if (changes) facts.push(o.apply_at === null ? 'plan_now' : 'plan_later');
+    if (o.adjustment !== null) facts.push('adjustment');
+    if (o.replaces) facts.push('replaces');
+    if (o.currency !== currency) facts.push('currency');
+    return facts;
+}
+
+/** Al volver de la pasarela (`?suscripcion=`): sigue sin confirmarse, así que se vuelve a consultar. */
+export function awaitingGateway(s: Subscription | null | undefined, id: string): boolean {
+    return !!s && s.id === id && s.status === 'pending';
 }

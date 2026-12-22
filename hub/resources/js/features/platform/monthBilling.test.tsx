@@ -21,7 +21,7 @@ function preview(over: Partial<MonthBillingPreview> = {}): MonthBillingPreview {
             { currency: 'COP', amount: '478000.00' },
             { currency: 'USD', amount: '49.00' },
         ],
-        skipped: { invoiced: 1, trial: 2, suspended: 0, without_plan: 0, free: 0, annual: 0 },
+        skipped: { invoiced: 1, trial: 2, suspended: 0, without_plan: 0, free: 0, annual: 0, subscription: 0 },
         ...over,
     };
 }
@@ -84,7 +84,7 @@ describe('MonthBillingDialog', () => {
     });
 
     it('sin nada nuevo no deja confirmar', async () => {
-        show(preview({ accounts: [], totals: [], skipped: { invoiced: 3, trial: 0, suspended: 0, without_plan: 0, free: 0, annual: 0 } }));
+        show(preview({ accounts: [], totals: [], skipped: { invoiced: 3, trial: 0, suspended: 0, without_plan: 0, free: 0, annual: 0, subscription: 0 } }));
 
         expect(await screen.findByText('No hay nada nuevo para facturar en ese mes.')).toBeTruthy();
         expect(screen.getByText('3 clientes ya tienen su factura de ese mes')).toBeTruthy();

@@ -16,6 +16,7 @@ import { toast } from '@/stores/toast';
 import { SettingsGuide } from '@/features/guides/SettingsGuide';
 import { hiddenMediaField, isAiModelField } from './ai-settings-model';
 import { AiModelFields, AiTestPanel } from './AiSettings';
+import { PaymentsPanel } from './PaymentsSettings';
 import { type MailTestResult, useMailTest } from './api';
 import { type SettingField, type SettingsSection, useGenerateVapid, useSaveSettings, useSesSetup } from './settings-api';
 import { type Draft, buildPayload, displayValue, effectiveBool, fieldErrors, initialText, pruneDraft, randomToken } from './settings-model';
@@ -68,7 +69,7 @@ export function SettingsSectionCard({ section }: { section: SettingsSection }) {
                 </CardHeader>
                 <CardContent className="igr:space-y-5">
                     <SettingsGuide section={section} />
-                    <SectionExtras section={section} />
+                    <SectionExtras section={section} dirty={dirty} />
                     {section.fields
                         .filter((field) => section.key !== 'ai' || (!isAiModelField(field.key) && !hiddenMediaField(field.key, section.fields, draft)))
                         .map((field) => (
@@ -415,7 +416,7 @@ function MailTestForm() {
 }
 
 /** Lo propio de cada sección: probar el correo, preparar SES, las direcciones a registrar en Meta, Google y TikTok… */
-function SectionExtras({ section }: { section: SettingsSection }) {
+function SectionExtras({ section, dirty }: { section: SettingsSection; dirty: boolean }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const setup = useSesSetup();
@@ -498,6 +499,8 @@ function SectionExtras({ section }: { section: SettingsSection }) {
                     {section.key === 'google' && info.calendar_legacy ? <p className="igr:text-xs igr:text-muted-foreground">{t('platformSettings.google.legacy')}</p> : null}
                 </div>
             );
+        case 'payments':
+            return <PaymentsPanel section={section} dirty={dirty} />;
         case 'legal':
             return (
                 <div className={box}>

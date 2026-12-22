@@ -5,6 +5,7 @@ import type {
     Invoice,
     Meter,
     PlanInfo,
+    Subscription,
 } from "@/features/billing/api";
 import { api } from "@/lib/api";
 
@@ -32,6 +33,8 @@ export interface PlatformAccount {
     grace_ends_at: string | null;
     open_invoices: number;
     overdue_invoices: number;
+    /** El cobro automático que tiene activo, si paga así (0.74.0). */
+    subscription?: Subscription | null;
     workspaces: PlatformWorkspace[];
 }
 

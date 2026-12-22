@@ -60,7 +60,11 @@
             "betterStack": "Better Stack Uptime",
             "betterStackDocs": "Cómo funcionan los heartbeats",
             "linkedinApps": "LinkedIn Developers",
-            "linkedinProducts": "Cómo pedir acceso a los productos"
+            "linkedinProducts": "Cómo pedir acceso a los productos",
+            "mercadopagoApps": "Tus integraciones (Mercado Pago)",
+            "mercadopagoTests": "Cómo probar una suscripción",
+            "paypalApps": "Apps & Credentials (PayPal)",
+            "paypalBusiness": "Cuenta de empresa de PayPal"
         },
         "values": {
             "site_url": "URL del sitio (página principal)",
@@ -82,7 +86,10 @@
             "terms_url": "URL de las condiciones del servicio",
             "deletion_url": "URL de las instrucciones para eliminar datos",
             "deletion_callback_url": "URL de devolución de llamada para eliminar datos",
-            "products": "Productos que se piden"
+            "products": "Productos que se piden",
+            "mercadopago_webhook_url": "URL para los avisos de Mercado Pago",
+            "mercadopago_events": "Eventos que se marcan",
+            "paypal_webhook_url": "URL para los avisos de PayPal"
         },
         "valuesHelp": {
             "legacy_callback_url": "Déjala registrada en el cliente viejo de la agenda: quienes ya conectaron su calendario siguen con él.",
@@ -613,6 +620,91 @@
                     }
                 ],
                 "check": "Abre «Pregúntale a tus datos» en un espacio de trabajo y haz una pregunta: debe responder con cifras de ese negocio."
+            },
+            "payments": {
+                "intro": "Con Mercado Pago cobras en pesos: tarjeta, PSE y saldo en cada factura, y tarjeta de crédito o saldo en el cobro automático. PayPal cobra en dólares, para clientes de otros países o que lo prefieran. Conecta uno o los dos.",
+                "before": [
+                    "Una cuenta de vendedor de Mercado Pago de tu empresa, con la verificación de datos aprobada: sin ella no deja crear suscripciones en Colombia.",
+                    "Para PayPal, una cuenta de empresa verificada.",
+                    "Los precios de los planes en pesos y en dólares, en Plataforma → Planes."
+                ],
+                "steps": {
+                    "accounts": {
+                        "title": "Deja listas las cuentas",
+                        "body": [
+                            "Entra a Mercado Pago con la cuenta que va a recibir el dinero y termina la verificación de datos en «Tu perfil».",
+                            "Si vas a usar PayPal, la cuenta debe ser de empresa y estar verificada. Desde ahí retiras el dinero a tu banco."
+                        ]
+                    },
+                    "mpApp": {
+                        "title": "Crea la aplicación en Mercado Pago",
+                        "body": [
+                            "En «Tus integraciones» crea una aplicación: elige crearla manualmente y ponle un nombre que reconozcas, por ejemplo el de tu plataforma.",
+                            "Si te pregunta qué vas a integrar, elige pagos en línea y Suscripciones. La misma aplicación sirve para las dos cosas."
+                        ]
+                    },
+                    "mpToken": {
+                        "title": "Copia el Access Token de producción",
+                        "body": [
+                            "En la aplicación abre «Credenciales» → «Producción». Si te lo pide, escribe el sector y el sitio web y pulsa «Activar».",
+                            "Copia el «Access Token», pégalo en «Access Token de Mercado Pago» aquí abajo y guarda. Luego pulsa «Probar»: debe decir el nombre de tu cuenta y que cobra en COP."
+                        ]
+                    },
+                    "mpWebhook": {
+                        "title": "Activa los avisos de Mercado Pago",
+                        "body": [
+                            "En la aplicación abre «Webhooks» → «Configurar notificaciones», pega esta URL en «URL modo producción» y marca estos eventos. Las dos casillas de «Planes y suscripciones» van marcadas.",
+                            "Guarda. Mercado Pago genera la clave secreta: muéstrala, cópiala y pégala aquí abajo en «Clave secreta de los avisos de Mercado Pago»."
+                        ]
+                    },
+                    "paypalApp": {
+                        "title": "Copia las llaves de PayPal",
+                        "body": [
+                            "En developer.paypal.com abre «Apps & Credentials», cambia a «Live» y crea la aplicación con «Create App».",
+                            "Copia el «Client ID» y el «Secret», pégalos aquí abajo con el ambiente «Real» y guarda. Pulsa «Probar» para comprobarlas."
+                        ]
+                    },
+                    "paypalWebhook": {
+                        "title": "Activa los avisos de PayPal",
+                        "body": [
+                            "Con las llaves guardadas pulsa «Activar los avisos»: se crea el webhook en tu aplicación con esta URL y los eventos que hacen falta. No tienes que hacer nada en PayPal."
+                        ]
+                    },
+                    "try": {
+                        "title": "Haz un pago de prueba",
+                        "body": [
+                            "Lo más directo: crea un cliente tuyo con un plan de poco valor, envíale una factura y págala con tu tarjeta. Después la devuelves desde Mercado Pago o PayPal y la factura queda como «Devuelta».",
+                            "Sin dinero real: en Mercado Pago crea dos cuentas de prueba (vendedor y comprador) y usa aquí el Access Token del vendedor de prueba; en PayPal elige el ambiente «Prueba» con las llaves de Sandbox."
+                        ]
+                    }
+                },
+                "problems": [
+                    {
+                        "problem": "Mercado Pago dice que no puedes pagarte a ti mismo",
+                        "fix": "Quien paga y quien cobra no pueden ser la misma cuenta. Prueba con otra persona o con otra cuenta de Mercado Pago."
+                    },
+                    {
+                        "problem": "El cliente no puede autorizar el cobro automático en Mercado Pago",
+                        "fix": "El correo que escribió debe ser el de su cuenta de Mercado Pago, y solo sirve tarjeta de crédito o saldo. Para pagar con PSE, que pague cada factura."
+                    },
+                    {
+                        "problem": "El pago se hizo y la factura sigue «Por pagar»",
+                        "fix": "Revisa que la sección diga cuándo llegó el último aviso. Si no llega ninguno, la URL o la clave secreta están mal. De todos modos, cada hora se consulta la pasarela y la factura queda al día."
+                    },
+                    {
+                        "problem": "«Probar» dice que la llave no sirve",
+                        "fix": "Copia otra vez el Access Token completo (empieza por APP_USR). En PayPal, el ambiente debe ser el de esas llaves."
+                    },
+                    {
+                        "problem": "PayPal no aparece para un cliente",
+                        "fix": "PayPal no cobra en pesos colombianos. El plan debe tener precio en dólares; las facturas en pesos se pagan con Mercado Pago."
+                    },
+                    {
+                        "problem": "Un pago aparece «Por revisar» en Plataforma → Cobros",
+                        "fix": "Llegó dos veces, por otro valor o de una factura anulada. Mira el motivo, devuélvelo desde la pasarela si corresponde y márcalo como revisado."
+                    }
+                ],
+                "check": "«Probar» dice que las llaves funcionan, no aparece «Faltan los avisos» y, después de un pago, la sección dice cuándo llegó el último aviso."
             },
             "monitor": {
                 "intro": "Cada minuto la plataforma se revisa a sí misma y avisa a Better Stack solo de lo que está bien. Si un aviso deja de llegar (algo falla o el servidor se cae), Better Stack te alerta.",
