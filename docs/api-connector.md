@@ -744,7 +744,7 @@ Mis recompensas (M13 y M14). Privado, sin caché y **solo con un token válido**
 ```json
 { "program": { "active": true, "currency_name": "Puntos Pintor", "currency_singular": "Punto Pintor" },
   "points": { "balance": 1532, "pending": 282, "currency_name": "Puntos Pintor", "currency_singular": "Punto Pintor", "expiring": { "points": 120, "at": "2026-12-31" } },
-  "tier": { "name": "Plata", "next_name": "Oro", "progress_pct": 64, "benefits": ["Envío gratis"] },
+  "tier": { "name": "Plata", "next_name": "Oro", "progress_pct": 64, "missing": "Te faltan $180.000 en compras para llegar a Oro.", "benefits": ["Envío gratis"] },
   "wallet": { "balance": "35000.00", "currency": "COP" },
   "rewards": [{ "id": "rw_…", "name": "$20.000 de descuento", "points": 500, "kind": "coupon_fixed|coupon_percent|free_shipping|free_product|wallet", "needed": 500, "affordable": true, "label": "$20.000 de descuento", "min_order": "$80.000" }],
   "history": [{ "date": "2026-12-08", "points": 282, "label": "Tu compra", "state": "pending|confirmed|reversed|expired" }],

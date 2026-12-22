@@ -345,6 +345,11 @@ en `infra/backup/README.md`.
 | **S3 y compatibles** (`s3`) | servicio (Amazon S3, Cloudflare R2, Backblaze B2, Wasabi, DigitalOcean Spaces, Hetzner Object Storage, Google Cloud Storage u otro), bucket, carpeta, región o dirección, clave de acceso y clave secreta | versiones del bucket y una clave que no las puede borrar (la más fuerte) |
 | **Google Drive** (`drive`) | carpeta (por defecto «Imagina Growth – Copias»); la cuenta se conecta con un botón, con la app de Google de la plataforma y el alcance `drive.file` | ninguna: quien tenga el permiso puede borrar lo que la app subió |
 
+**Qué hacer afuera, en la misma pantalla (0.81.0).** Google Drive muestra sus cinco pasos (habilitar la API, agregar el
+permiso, app en producción, conectar y guardar) y cada servicio de S3, los suyos, con el enlace a su consola. Cada error que
+se arregla fuera del panel trae «Cómo se arregla» (`fixFor` en `backups-model.ts`, textos en `platform.backups.fix`): al
+agregar un código a `infra/backup/lib-admin.sh` se decide si necesita pasos. Los demás ya lo dicen todo en su mensaje.
+
 El panel arma la dirección del servicio de S3 cuando se puede deducir: R2, con el ID de la cuenta; B2, Wasabi, Spaces y
 Hetzner, con la región; Amazon no la necesita. Se usa siempre por https y se rechaza una dirección interna. Google Cloud
 Storage necesita rclone 1.63 o más nuevo: con el 1.60 de Ubuntu 24.04 la copia sube pero no se puede leer, y la prueba lo
@@ -428,6 +433,8 @@ copias no se pueden leer. Además: días a conservar y los tres heartbeats de Be
 
    Con S3, `destination` trae `provider`, `bucket`, `path`, `region`, `endpoint` y `access_key_hint` (los últimos 4 de la
    clave de acceso); con Drive, `path`. `drive` es `{"account": "…", "connected_at": "…"}` si hay una cuenta conectada.
+   El panel le agrega `project`: el número del proyecto de Google Cloud, que es el comienzo del ID de cliente, para abrir
+   la consola en ese proyecto (0.81.0).
 
    y cada copia deja `backup-job-{mariadb,clickhouse,verify}.json`: `state` (`queued | running | succeeded |
    failed`), fechas, `name`, `size_bytes`, `code` y `message` si falló, y `last_success` (la última buena). Los
@@ -620,6 +627,12 @@ Desde ahí, todo lo demás se hace en el panel (§9), sin consola ni archivos:
 - **«Actualizar ahora»** (Plataforma → Tasas de cambio) trae las tasas del día (lo hace solo el programador dos veces
   al día; la fuente se cambia en Ajustes → Tasas de cambio, por defecto el acceso libre de ExchangeRate-API, sin llave).
   Antes: `igr:fx:update`, que sigue existiendo.
+
+**Perdió el celular quien administra la plataforma (0.81.0).** `growth-php artisan igr:two-factor:reset
+admin@ejemplo.com --reason="Perdió el celular"` le quita la verificación en dos pasos, cierra todas sus sesiones, le avisa
+por correo y lo deja en el registro; al volver a entrar con su contraseña, el panel le pide activarla otra vez. Antes de
+usarlo, comprueba que es esa persona. A las demás personas se les restablece desde Plataforma → Clientes → ficha del
+cliente; a quien administra la plataforma, solo así, para que una sesión robada no pueda quitarle la llave a nadie más.
 
 **Notas de voz en el servidor (0.16.0, inteligencia.md §6.13):** con «En este servidor» en Plataforma → Ajustes → IA
 → Notas de voz, `growth-ml` transcribe con faster-whisper en CPU (int8). El modelo se baja la primera vez a

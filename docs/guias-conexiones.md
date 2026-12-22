@@ -33,7 +33,7 @@ Cada guía muestra, en un panel arriba de los campos:
 | Sección | Valores |
 |---|---|
 | Meta | URL del sitio, dominio, URI de redireccionamiento (`ConnectionProvider::Meta->callbackUrl()`), URL del webhook, campos del webhook de WhatsApp, del objeto Page (Messenger y `leadgen`) y del objeto Instagram, y los permisos de las dos configuraciones de Login for Business |
-| Google | URL del sitio, URI de redireccionamiento, dominio autorizado (el dominio principal del panel: Google no acepta subdominios ahí), los alcances que pide el hub (`igr-connections.google.scopes`) y, si existe, la URI del cliente anterior de la agenda |
+| Google | URL del sitio, URI de redireccionamiento, dominio autorizado (el dominio principal del panel: Google no acepta subdominios ahí), los alcances que pide el hub (`igr-connections.google.scopes`) si existe, la URI del cliente anterior de la agenda, y `google_project` (0.81.0): el número del proyecto, sacado del ID de cliente. No se muestra; sirve para abrir la consola en ese proyecto (`guideHref`) |
 | TikTok | «Advertiser redirect URL» |
 | LinkedIn (0.66.0) | «Authorized redirect URLs» (`/oauth/linkedin/callback`), los cuatro productos que se piden (`LinkedInProvider::PRODUCTS`), los permisos y la URL del webhook de los leads (`/webhooks/linkedin/leads`) |
 | Cobros en línea (0.74.0) | URL de los avisos de Mercado Pago y de PayPal (`/webhooks/cobros/{pasarela}`) y los eventos que se marcan en Mercado Pago («Pagos», «Planes y suscripciones» y, desde la 0.74.1, «Contracargos»). El webhook de PayPal lo crea el botón «Activar los avisos» |
@@ -42,10 +42,25 @@ Cada guía muestra, en un panel arriba de los campos:
 Los campos de los webhooks de Messenger e Instagram de la guía son las mismas constantes que muestra el canal
 (`SetupGuideValues::META_PAGE_FIELDS` sin `leadgen` y `META_INSTAGRAM_FIELDS` en `ChannelAccountPresenter`).
 
+### 1.1 Copias de seguridad (0.81.0)
+
+**Plataforma → Copias de seguridad** tiene sus propios pasos en `features/platform/BackupHelp.tsx`: `DriveGuide` (cinco pasos,
+marcados con lo que ya se ve hecho), `S3Guide` (uno por servicio, con la política de IAM lista para Amazon) y `FixHelp`, «Cómo se
+arregla» al lado de cada error (`docs/despliegue.md` §6.1).
+
+**Regla para cualquier integración:** un error dice **qué** falta con su nombre exacto, **dónde** se cambia (con el enlace) y **qué
+hacer después**. Se queda en la pantalla hasta que se resuelve: un aviso que se va en unos segundos no basta. Si el dueño del negocio
+no lo puede arreglar, dice quién sí.
+
+### 1.2 Cuando una prueba de Ajustes falla (0.81.0)
+
+La prueba que falla (correo, «Preparar ahora» de SES, la IA y las pasarelas de cobro) trae **«Ver cómo se arregla»**: abre la guía de la
+sección, aunque ya esté lista, en el problema que corresponde y lo resalta.
+
 ## 2. Configuración → Conexiones
 
-Cada tarjeta (tu web, WhatsApp, Messenger, Instagram, correo, SMS, Meta, Google, TikTok, LinkedIn y Google Calendar) tiene arriba
-de su hoja un bloque plegado **«Antes de conectar»**: lo que la persona necesita tener listo, el paso a paso corto, lo
+Cada tarjeta (tu web, WhatsApp, Messenger, Instagram, correo, SMS, cobros, Meta, Google, TikTok, LinkedIn y Google Calendar) tiene arriba
+de su hoja un bloque **«Antes de conectar»**: lo que la persona necesita tener listo, el paso a paso corto, los botones al panel, lo
 que conviene saber (WhatsApp no oficial) y **lo que suele fallar** con su arreglo: no ser administrador del Business
 Manager o de la página, la cuenta publicitaria sin pago, el número todavía en la app normal de WhatsApp, el PIN de dos
 pasos, la cuenta de Instagram que no es profesional o no permite el acceso a los mensajes, el dominio que no se verifica,
@@ -59,15 +74,57 @@ administra la plataforma (`linkedinGuideSection` arma la sección con lo que da 
 pasos y lo que suele fallar) y la lista de productos con «Activo» o «Falta». Pasos completos en
 [`guia-apps-oauth.md`](guia-apps-oauth.md) §8.
 
+### 2.1 Cómo se abre (0.81.0)
+
+| La tarjeta | El bloque |
+|---|---|
+| Sin conectar o a medias (falta elegir cuentas, verificar el dominio…) | Abierto en los pasos |
+| Con problemas, o con un intento de conexión que falló | Abierto como «Cómo arreglarlo», con lo que suele fallar primero |
+| Conectada | Plegado |
+
+**El intento que falla se queda en pantalla.** Al volver de Meta, Google, TikTok, LinkedIn o Microsoft con un error, la hoja muestra un
+aviso (`ConnectFailure`) que no se va solo, con el permiso o el dato que faltó, **quién lo arregla** y el botón que sigue:
+
+| Quién | Ejemplo | Botón |
+|---|---|---|
+| La persona | Dejó una casilla sin marcar, el código venció | «Volver a conectar» |
+| Quien administra las cuentas de su empresa | Google Workspace no deja conectar la app | «Copiar el mensaje», y el enlace a la Consola de administración |
+| Quien administra la plataforma | La dirección de vuelta no está en la app | El cliente copia el mensaje; el administrador ve «Abrir los ajustes de…» y el enlace a la consola |
+| El dueño del espacio de trabajo | Su rol no puede conectar cuentas | Lo dice en el aviso |
+
+La agenda usa el mismo aviso para los calendarios. Un enlace vencido o abierto con otra sesión (`?conexion=invalida`) se explica en Conexiones.
+
+**«Ver cómo se arregla»** sale al lado de cada error y abre la guía en ese problema: el canal con problemas (primero el problema del
+proveedor, como `brevo_auth`, y después el común), la conexión vencida, el destino que no recibe, «Conectar WhatsApp con un clic», las
+llaves de cobro que no sirven. En Medición, Audiencias y Leads de anuncios es un enlace a la tarjeta (`?tarjeta=google&ayuda=audiences`).
+
+### 2.2 Fuera de Conexiones (0.81.0)
+
+Usan el mismo formato y los mismos botones: **la clave de IA propia** (Ajustes → IA; `aiKey`), **los webhooks** (`webhooks`: la prueba
+que falla deja en su tarjeta el código que respondió el otro sistema), **el conector de Claude** (`mcp`) y **las acciones del agente**
+(`actions`, en el paso «Probar»).
+
+### 2.3 Los mensajes que guarda el servidor
+
+El texto que queda en el canal, la conexión o la entrega (`ChannelFault::message`, `ErrorTranslator`, `AiKeyMessages`, las pasarelas)
+sigue la misma regla: nombra el permiso como lo llama la empresa (`whatsapp_business_messaging`, «Mail Send», `sms:message:send`…),
+dice dónde se cambia y qué sigue. Prueba: `tests/Feature/Connections/ErrorsSayHowToFixTest.php`.
+
 ## 3. Dónde vive
 
 - **Hub:** `app/Domain/Platform/Settings/SetupGuideValues.php` (y `PlatformSettingsPresenter`, que lo agrega a `info.guide`).
   Pruebas: `tests/Feature/Platform/PlatformSettingsGuideTest.php`.
 - **SPA:** `resources/js/features/guides/` — `model.ts` (las guías, los enlaces, el avance y los valores, lógica pura),
   `SettingsGuide.tsx` (Ajustes, enganchado en `SettingsSectionCard`), `ConnectionGuide.tsx` (Conexiones, enganchado en
-  `ConnectionsPage`), `GuideParts.tsx` y `guides.test.tsx`. Textos en `locales/es-CO/guides.json`
+  `ConnectionsPage`), `GuideParts.tsx`, `help.ts` (`useGuideHelp`, el contexto), `GuideHelpButton.tsx` y `GuideHelpLink.tsx` («Ver
+  cómo se arregla»), `guides.test.tsx` y `help.test.tsx`. El aviso del intento que falló es `features/connections/ConnectFailure.tsx`
+  (`failureHelp` en `returnReason.ts`, `failureFor` y `guideMode` en `hub.ts`). Textos en `locales/es-CO/guides.json`
   (`guides.platform.<sección>`, `guides.connections.<tarjeta>`, `guides.links`, `guides.values`); es-MX y es-VE no lo
   sobrescriben.
+- **Un problema** de una guía es `{problem, fix, id?, links?}`: `id` es el código del error que lo abre (el de `ChannelFault`, el
+  `detalle` de la vuelta de OAuth, el motivo de la IA…) y `links` son claves de `GUIDE_LINKS`, que salen como botones.
+- **Agregar una tarjeta de Conexiones:** su clave en `CONNECTION_GUIDES`, los enlaces de los pasos en `CONNECTION_LINKS`, sus textos en
+  `guides.json` y `<GuideHelpButton problem="…" />` al lado de cada error, dentro de `GuideHelpContext`.
 - **Agregar una guía:** la sección en `GUIDE_SECTIONS` y `PLATFORM_GUIDES` (pasos con `links`, `values`, `fields` y
   `check`), sus textos en `guides.json` y, si necesita valores calculados, su caso en `SetupGuideValues::for()`. La prueba
   del hub falla si una sección con un secreto nuevo no tiene guía.
@@ -97,7 +154,35 @@ Revisado el 26 de noviembre de 2026 contra la documentación oficial (además de
   ([docs](https://developers.facebook.com/docs/development/create-an-app/app-dashboard/data-deletion-callback)).
 - **Better Stack:** heartbeats con frecuencia y margen; quedan «Pending» hasta el primer aviso.
 
+Revisado el 22 de diciembre de 2026 para lo que suele fallar (0.81.0):
+
+- **Google:** permisos que la persona puede dejar sin marcar
+  ([docs](https://developers.google.com/identity/protocols/oauth2/resources/granular-permissions)), quitar una app
+  ([ayuda](https://support.google.com/accounts/answer/13533235)), acceso a Google Ads
+  ([ayuda](https://support.google.com/google-ads/answer/6372672)) y a Analytics
+  ([ayuda](https://support.google.com/analytics/answer/9305587)), apps permitidas en Google Workspace
+  ([ayuda](https://knowledge.workspace.google.com/admin/apps/control-which-apps-access-google-workspace-data)).
+- **Meta:** acceso a cuentas y páginas del portafolio ([ayuda](https://www.facebook.com/business/help/2169003770027706)) y quitar una app
+  de «Integraciones comerciales» ([ayuda](https://www.facebook.com/help/405094243235242)).
+- **LinkedIn:** agregar personas a la cuenta publicitaria ([ayuda](https://www.linkedin.com/help/lms/answer/a417905)).
+- **Mercado Pago:** «Credenciales» → «Producción» → «Activar ambiente de producción»
+  ([docs](https://www.mercadopago.com.co/developers/es/docs/your-integrations/credentials)). **Wompi:** «Mi cuenta» → «Secretos para
+  integración técnica» y los prefijos de cada llave ([docs](https://docs.wompi.co)).
+- **Claves de IA:** permisos de una clave de OpenAI ([ayuda](https://help.openai.com/en/articles/8867743)) y de Gemini
+  ([docs](https://ai.google.dev/gemini-api/docs/api-key)). **Conector de Claude:**
+  [ayuda](https://support.claude.com/en/articles/11175166).
+- **Correo y SMS:** IP autorizadas de Brevo ([ayuda](https://help.brevo.com/hc/en-us/articles/5740111683858)), claves y roles de Mailgun
+  ([ayuda](https://help.mailgun.com/hc/en-us/articles/203380100)), permisos de una clave de SendGrid
+  ([docs](https://docs.sendgrid.com/ui/account-and-settings/api-keys)), alcances de una clave de Infobip
+  ([docs](https://www.infobip.com/docs)) y Auth Token de Twilio ([ayuda](https://help.twilio.com/articles/223136027)).
+
 **[verificar]** (no se pudo confirmar con una fuente oficial que cargara):
+
+- (0.81.0) Las direcciones directas de los botones de facturación de OpenAI, saldo de OpenRouter, claves de Brevo, Mailgun, Postmark,
+  SendGrid, Resend y Gemini, ayuda y Administrador de eventos de Meta, y permisos de las apps de Microsoft: son las de cada panel y piden
+  entrar con una cuenta. Si una cambia, el paso escrito en la guía sigue sirviendo.
+- (0.81.0) El nombre exacto en español de los pasos de «Personas» en la configuración del negocio de Meta, los pasos del panel de
+  BulkGate y Resend, el acceso a un píxel de TikTok y si Google muestra las casillas ya marcadas.
 
 - Las rutas exactas de Google Auth Platform que usan los botones: `console.cloud.google.com/auth/branding`,
   `/auth/audience`, `/auth/scopes` (Acceso a los datos) y `/auth/clients`.

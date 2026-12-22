@@ -155,6 +155,8 @@ La ley aplica a los mensajes **comerciales o publicitarios** por SMS, mensajerí
 | `marketing` | promociones, campañas, carrito abandonado, navegación abandonada, recuperación y reactivación de la base dormida (nodo «Reactivar con IA»), cumpleaños, puntos, reseñas, referidos, el cupón que la persona pidió en un formulario del sitio (0.78.0: en pantalla lo ve siempre) | **Sí** |
 | Ambiguo → **marketing por defecto** | recordatorio de pago pendiente, aviso de stock solicitado por la persona | Sí por defecto; el cliente puede reclasificarlo con una justificación (auditoría) **[validar]** |
 
+**«Recordar» un cobro (0.81.0, `SendPolicy::reminder`):** lo toca una persona en «Cobros», una vez por enlace y por día. Nunca sale a quien se dio de baja, ni fuera del horario legal. Si el cliente escribió en las últimas 24 horas es de servicio; si no, cumple las reglas de un mensaje de marketing (consentimiento y frecuencia), y con la ventana de WhatsApp cerrada no sale **[validar]**.
+
 ### 4.2 Reglas del motor (`SendPolicy`)
 1. **Ventana legal por país del contacto** (con su zona horaria; Colombia usa `America/Bogota`). Fuera de la ventana, el mensaje se **aplaza** al siguiente momento permitido, que el flujo recalcula; nunca se descarta en silencio.
 2. **Festivos de Colombia:** se calculan por año.
@@ -274,6 +276,7 @@ Venezuela no tiene una ley general de protección de datos personales equivalent
 
 - **Requisitos de Gmail y Yahoo para envíos masivos:** SPF, DKIM y DMARC alineados, `List-Unsubscribe` + `List-Unsubscribe-Post` (un clic), tasa de spam por debajo de 0,3% y bajas procesadas en menos de 2 días (el producto lo hace en menos de 1 minuto).
 - Supresión automática por rebote duro y por queja.
+- **Quitar a alguien de Supresión (0.81.0):** siempre se confirma, con lo que implica cada motivo. Una queja de spam no se quita nunca. Una baja o una solicitud de borrar los datos solo se quita si la persona volvió a dar su permiso de marketing en ese canal **después** de pedirla (`SuppressionController::destroy`).
 - Pie de cada correo: identificación del remitente, dirección física o de contacto del negocio, motivo del mensaje y enlace de baja. Si la plantilla de un correo de marketing no trae el enlace de baja, el despachador agrega un pie mínimo con la baja y el centro de preferencias.
 
 ---

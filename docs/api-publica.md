@@ -10,6 +10,7 @@
 - Se envía en cada petición: `Authorization: Bearer igr_…`.
 - El token completo se muestra **una sola vez**. El hub guarda solo su hash y los primeros caracteres (`igr_12|abCD…`) para reconocerlo en la lista.
 - Revocar un token lo apaga al instante (`401 token_revoked`).
+- **Vencimiento y permisos (0.81.0).** Un token puede tener un día de vencimiento (opcional; sirve todo ese día en la hora del negocio); después responde `401 token_expired`. Con «Editar» se le cambian el nombre, los permisos y el vencimiento sin cambiar el token, así que lo conectado sigue igual; un token vencido vuelve a servir con una fecha nueva. Los de los productos de Imagina y los conectados con OAuth no se editan.
 - Un token no es de una persona: sigue funcionando aunque quien lo creó salga del equipo. Crea un token por integración.
 
 ## 2. Alcances
@@ -37,7 +38,7 @@
 | `agent:write` | Cambiar lo que sabe el agente de ventas; sin permiso para la bandeja queda por revisar (solo MCP, 0.70.0) |
 | `mcp` | Usar el servidor MCP (se agrega solo a los tokens de tipo MCP) |
 
-Sin el alcance, la respuesta es `403 missing_scope`. Los alcances nuevos no se agregan solos a los tokens que ya existen: para usarlos se crea un token con ellos.
+Sin el alcance, la respuesta es `403 missing_scope`. Los alcances nuevos no se agregan solos a los tokens que ya existen: para usarlos, agrégalos al token con «Editar» (0.81.0) o crea otro.
 
 ## 3. Plan y límites
 
@@ -67,7 +68,7 @@ Siempre con la misma forma; `code` es estable (para programas) y `message` va en
 | HTTP | `code` |
 |---|---|
 | 400 | `bad_request` |
-| 401 | `unauthenticated`, `token_revoked` |
+| 401 | `unauthenticated`, `token_revoked`, `token_expired` |
 | 402 | `plan_required` (el plan no incluye la API o, al agendar, la agenda) |
 | 403 | `missing_scope`, `forbidden` |
 | 404 | `not_found` |
@@ -333,6 +334,7 @@ Sin «incluir datos personales», `data` va sin correos, teléfonos, nombres ni 
 | Cabecera | Valor |
 |---|---|
 | `X-IGR-Signature` | `t=<unix>,v1=<hex>` con `v1 = HMAC-SHA256(secreto, "<t>.<cuerpo>")` (mismo esquema que el connector, api-connector.md) |
+| `X-IGR-Signature-Previous` | Solo durante las 24 horas siguientes a cambiar la clave (0.81.0): el mismo formato, firmado con la clave **anterior** |
 | `X-IGR-Event` | `order.paid` |
 | `X-IGR-Delivery` | `whd_123` (cada intento tiene el suyo) |
 | `X-IGR-Attempt` | `1`, `2`… |
@@ -343,6 +345,21 @@ Verifica la firma sobre los bytes recibidos, con comparación de tiempo constant
 [$t, $v1] = /* separar "t=…,v1=…" */;
 $ok = abs(time() - $t) <= 300 && hash_equals(hash_hmac('sha256', $t.'.'.$body, $secret), $v1);
 ```
+
+**Cambiar la clave sin cortes (0.81.0).** Al cambiarla en el panel, la anterior sirve 24 horas más. En ese tiempo cada aviso trae las dos firmas: `X-IGR-Signature` con la nueva y `X-IGR-Signature-Previous` con la anterior. Tienes dos caminos:
+
+- **No cambias nada en tu código.** Si tu sistema todavía tiene la clave anterior y rechaza el aviso (un código de `400` a `500`, menos `429`), se lo mandamos otra vez enseguida, con el mismo `id` y con `X-IGR-Signature` hecha con la clave anterior. Pega la nueva antes de que pasen las 24 horas.
+- **Aceptas cualquiera de las dos cabeceras** con la clave que tengas, y así te ahorras el segundo envío:
+
+```php
+$ok = false;
+foreach (['HTTP_X_IGR_SIGNATURE', 'HTTP_X_IGR_SIGNATURE_PREVIOUS'] as $cabecera) {
+    [$t, $v1] = /* separar "t=…,v1=…" de $_SERVER[$cabecera] */;
+    $ok = $ok || (abs(time() - $t) <= 300 && hash_equals(hash_hmac('sha256', $t.'.'.$body, $secret), $v1));
+}
+```
+
+Solo se guarda una clave anterior: si la cambias dos veces en el mismo día, sirven las dos últimas.
 
 ### 9.4 Entrega, reintentos y cortes
 
@@ -364,7 +381,8 @@ $ok = abs(time() - $t) <= 300 && hash_equals(hash_hmac('sha256', $t.'.'.$body, $
 
 - **URL:** `https://growth.imagina.cloud/api/mcp` (transporte HTTP «streamable»).
 - **Token:** créalo en **API e integraciones → Servidor MCP** (tipo MCP). Necesita además los alcances de las herramientas que usará: `analytics:read` (`get_kpis`, `run_metric_query`, `list_insights`), `agent:read` (`get_agent_knowledge`), `agent:write` (`update_agent_knowledge`), `segments:read` (`list_segments`), `contacts:read` (+ `contacts:pii` para ver datos completos en `get_contact_summary`) y `campaigns:write` (`draft_campaign`, `draft_segment`). `get_setup_status` (cómo está configurado el negocio: web, canales y su tipo, anuncios, agenda, estrategias, lo que falta y señales de operación; `Workspaces\Queries\SetupStatus`) y `list_delivery_issues` (mensajes salientes fallidos, rebotados, negados o aplazados de los últimos 1 a 30 días, agrupados por canal, origen y motivo, sin destinatarios y con el detalle del proveedor sin correos ni teléfonos) no piden alcance extra: sirven para revisar la configuración de un cliente desde Claude. El plan debe incluir `mcp`.
-- **Escrituras solo en borrador:** `draft_campaign` crea una campaña en borrador (se revisa y envía en Campañas); `draft_segment` valida la definición y deja una propuesta que alguien con permiso de marketing aprueba en **API e integraciones → Servidor MCP**. Ambas devuelven el enlace de aprobación.
+- **Escrituras solo en borrador:** `draft_campaign` crea una campaña en borrador (se revisa y envía en Campañas; desde la 0.81.0, con `text` y, en un correo, `subject`, deja también el mensaje escrito y dice en `message_problems` qué corregir); `draft_segment` valida la definición y deja una propuesta que alguien con permiso de marketing aprueba en **API e integraciones → Servidor MCP**. Ambas devuelven el enlace de aprobación.
+- **Listas por páginas (0.81.0):** `list_segments`, `list_insights` y `list_delivery_issues` aceptan `page` y devuelven `total`, `page` y `next_page` (null cuando no hay más).
 - **El agente de ventas desde Claude (0.70.0):** `get_agent_knowledge` (alcance `agent:read`) lee lo que sabe el agente: la ficha del negocio, las instrucciones por secciones, los procedimientos, las preguntas frecuentes, los textos y las reglas, cada parte con su `ref` y su `version`. `update_agent_knowledge` (alcance `agent:write`) cambia o agrega hasta 20 partes de una vez con la `version` que leyó: si alguna cambió desde entonces, no se aplica nada y pide volver a leer. Si la persona de la conexión administra la bandeja (dueño o administrador), el cambio se aplica al instante; si no (otro rol, un token sin persona o `review: true`), queda en **Bandeja → Agente → Por revisar** para que alguien lo apruebe, con aviso al equipo. Claude debe mostrar el antes y el después y pedir confirmación antes de cambiar. Con OAuth, quien atiende la bandeja recibe estos alcances; **una conexión hecha antes de la 0.70.0 debe volver a conectarse** para tenerlos. Así el negocio ajusta su agente con el modelo y el plan de Claude que prefiera, sin gastar la IA de la plataforma.
 - **Con OAuth, sin copiar tokens (0.34.0, A14):** en claude.ai, **Ajustes → Conectores → Agregar conector personalizado** con la URL del servidor. Claude se registra solo, la persona entra a Imagina Growth, elige el negocio en `/conectar-mcp` y aprueba; Claude vuelve con su token. Así funciona:
     - **Servidor de autorización:** Laravel Passport (OAuth 2.1, código de autorización con PKCE `S256` obligatorio, clientes públicos) y las rutas de `laravel/mcp`: metadatos del recurso (RFC 9728) en `/.well-known/oauth-protected-resource/api/mcp`, del servidor (RFC 8414) en `/.well-known/oauth-authorization-server`, registro dinámico de clientes (RFC 7591) en `POST /oauth/register` (desde la 0.67.0, 10 por minuto y 200 por día por red; los que no se usan en 7 días se borran con `igr:mcp:prune-clients`), `GET /oauth/authorize` y `POST /oauth/token`. El 401 de `/api/mcp` lleva `WWW-Authenticate: Bearer resource_metadata="…"` para que el cliente sepa por dónde empezar. Un solo alcance, `mcp:use`.

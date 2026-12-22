@@ -1,5 +1,110 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-22 — Versión 0.81.0: cuenta, equipo y pulido
+
+Con esta versión se cierra la lista de la auditoría de diciembre. Se instala con el botón de actualizar. **Nada que te cueste dinero se
+enciende solo.** Trae el plugin 0.1.29 para tus sitios, solo con detalles de la tienda:
+actualízalo cuando puedas.
+
+**Lo que vas a notar al actualizar**
+- **Si suspendiste a mano a un cliente de la plataforma,** suspéndelo otra vez con «Cambiar» y un motivo. Antes no quedaba anotado que
+  fue a mano, así que la revisión automática lo puede activar.
+- **Las pruebas gratis que tengan fecha de fin** ahora sí terminan: avisan tres días antes, dan 7 días más y luego pausan el marketing.
+  Nunca se cobran solas. Si hay pruebas sin fecha, a quien administra la plataforma le llega un correo con la lista.
+- **Algunas estrategias pueden pasar de «Trabajando» a «Revisar».** Son las que no estaban enviando por WhatsApp porque les falta la
+  plantilla. El botón te lleva a elegirla.
+
+**Tu cuenta y tu equipo**
+- **Mi cuenta,** en el menú de tu nombre: cambias tu nombre, tu correo y tu contraseña, y ves en qué negocios estás. El correo nuevo
+  se confirma desde un enlace antes de reemplazar al anterior.
+- **Salir de un negocio** sin pedírselo a nadie. Tus chats quedan sin asignar y tus clientes potenciales se reparten con tu regla.
+- **Si alguien perdió el celular de la verificación en dos pasos,** quien administra la plataforma se la restablece con un motivo. Se
+  cierran sus sesiones y le llega un correo.
+- **Invitaciones más claras:** a quien es nuevo le ofrece crear su cuenta, y con otra cuenta abierta hay un botón para cambiarla.
+- **En Equipo** se leen completos los nombres y los correos.
+
+**Cobros**
+- **Pantalla nueva: Conversaciones → Cobros.** Todos los enlaces de pago en un solo lugar: los que faltan, los pagados, los vencidos y
+  los que hay que revisar, con cuánto te deben. Sale si tu negocio cobra por enlace.
+- **«Recordar»** vuelve a mandar el enlace por el chat, una vez al día por cobro. Respeta el horario legal y a quien pidió no recibir
+  mensajes.
+- **Si alguien paga menos de lo pedido,** no se da por pagado: queda «Por revisar» con lo que falta y le avisa a quien mandó el cobro.
+- **Solo ves las pasarelas que cobran en tu moneda.**
+
+**En el chat**
+- **La lista dice quién escribió el último mensaje:** tú, otra persona del equipo, la IA o un mensaje automático.
+- **Los chats cerrados no se esconden sin avisar:** la lista lo dice y deja verlos.
+- **«Tomar el chat» avisa** si otra persona lo tomó un momento antes.
+- **Las etiquetas sugieren las que ya usas,** y si dos personas las cambian a la vez no se pierde nada.
+- **«Recuérdame» en un chat cerrado** lo devuelve a Abiertas, para que lo encuentres.
+- **En el celular** hay más espacio para los mensajes y un solo menú «Más».
+- **Métricas:** eliges las fechas, las descargas y se cuenta también a quien ya no está en el equipo.
+
+**El agente con IA**
+- **Una acción que el cliente confirmó ya no queda en el aire:** si en 5 minutos no hay resultado, se le avisa y el chat pasa a tu
+  equipo. Tampoco se repite.
+- **Un comentario que la IA dejó a medias** pasa a tu equipo a los 10 minutos.
+- **Si se llega al tope de respuestas por hora,** el cliente recibe un mensaje antes de pasar a una persona.
+
+**Campañas, automatizaciones y clientes potenciales**
+- **Formularios de WhatsApp en una plantilla:** un botón que abre tu cotizador o tus preguntas para calificar, aunque la persona no te
+  haya escrito en las últimas 24 horas. Pide un número oficial y la aprobación de Meta.
+- **También como paso de una automatización:** agendar, cotizar o calificar dentro del chat.
+- **Duplicar una automatización y recuperar una archivada.** La copia nace en borrador y la recuperada vuelve en pausa.
+- **Los filtros se eligen por su nombre** (estado, forma de pago, ciudad) y «Probar» busca a la persona por su nombre.
+- **Por qué falló un mensaje:** se ve la explicación completa que da Meta.
+- **El costo de una campaña de correo** solo sale si usas Amazon SES. Con otro proveedor dice quién lo cobra, sin inventar una cifra.
+- **Quitar a alguien de Supresión** pide confirmar y dice qué implica. A quien se dio de baja solo se le quita si después volvió a dar
+  su permiso.
+- **En Leads, «Ganado» y «Perdido» muestran los últimos 30 días.** Se puede ver 90 días, un año o todo.
+
+**Tu tienda, puntos y referidos**
+- **Los afiliados y las recompensas que archivaste** se ven y se pueden recuperar.
+- **Al crear el cupón de un afiliado** eliges para cuántas compras sirve. También decides si gana por sus propias compras; por ahora
+  sigue ganando, como siempre.
+- **Quién dejó sus datos en un popup:** la lista completa, y se descarga.
+- **«Mis recompensas»** le dice a quien no tiene nivel cuánto le falta para el primero.
+- **«Llévalos juntos» y la ruleta** ya no repiten un producto ni muestran un premio que no se pudo crear.
+
+**Primera vez y estrategias**
+- **Lo que escribes de tu negocio para el agente se guarda solo** mientras escribes, y lo recuperas si sales.
+- **Si falta la clave de IA,** la aplicación lo dice y te lleva a ponerla.
+- **Sin servicios creados,** la agenda ya no muestra un enlace de reservas que no abre: te lleva a crear el primero.
+- **«Hoy en tu tienda»** abre la lista que tiene personas, no una vacía.
+- **Un solo nombre:** en todas partes dice «Grupos de clientes». Los textos de Referidos ya sirven para cualquier tipo de negocio.
+- **«Copiar» solo dice «Copiado» si de verdad se copió.**
+
+**Resultados y conexiones**
+- **Las búsquedas de tu sitio** cuentan todos los términos, no solo los 200 más usados.
+- **Una campaña de anuncios a la que le cambiaste el nombre** sale en una sola fila, y se dice cuántas faltan por ver.
+- **La fecha de conexión de una cuenta ya no cambia sola,** y «Comprobar» quita el error viejo cuando ya funciona.
+
+**Cuando algo no conecta, dice qué falta, dónde se arregla y cómo**
+- **Google Drive para las copias de seguridad:** los cinco pasos están en la misma pantalla, con lo que ya está hecho marcado. Si algo
+  falla, sale el motivo exacto con sus pasos y un botón que abre el lugar donde se cambia, ya en el proyecto de Google de tu plataforma.
+  Antes, con «Google Drive API» apagada, la pantalla decía «Conectado» en verde y no explicaba qué activar.
+- **Amazon S3, Cloudflare R2, Backblaze, Wasabi, DigitalOcean, Hetzner y Google Cloud:** cada servicio trae sus pasos y el enlace a su
+  consola. Para Amazon, la política de permisos sale lista para copiar con el nombre de tu bucket.
+- **El motivo ya no se va con el aviso:** se queda en la pantalla hasta que lo arregles.
+- **Las demás conexiones, igual:** WhatsApp, Messenger, Instagram, Google, Meta, TikTok, LinkedIn, calendarios, correo, SMS, cobros, tu
+  clave de IA, webhooks y el conector de Claude. Si una falla, la tarjeta nombra el permiso o el dato que faltó y dice quién lo arregla:
+  tú, tu empresa o quien administra la plataforma, con el mensaje listo para copiar y mandárselo.
+- **«Ver cómo se arregla»** junto al error abre la guía en ese mismo problema, con el enlace al lugar donde se cambia.
+- **La guía se abre sola** en lo que todavía no has conectado.
+- **La guía de Google en Ajustes** abre cada API por separado. Antes llevaba a la biblioteca y tocaba buscarlas una por una.
+
+**Integraciones**
+- **Los tokens de la API** pueden tener fecha de vencimiento, y se les cambian el nombre y los permisos sin crear otro.
+- **Al cambiar la clave de firma de un webhook,** la anterior sirve 24 horas más, para que no se pierda nada mientras actualizas tu
+  sistema.
+
+**Quien administra la plataforma**
+- **Las 13 pestañas quedaron en cuatro grupos:** Clientes, Dinero, Servidor y Ajustes. Los enlaces de antes siguen sirviendo.
+- **Facturas:** buscador, filtro, las vencidas primero, a cuántos correos salió cada una y «Deshacer» si te equivocas al marcarla.
+- **Activar o suspender a un cliente a mano** pide el motivo y dura hasta la fecha que digas.
+- **Pasarse del volumen frena solo a ese negocio;** una factura vencida frena a toda la cuenta. El aviso dice cuál de las dos pasó.
+- **Un negocio sin dueño ya no se queda sin informes ni facturas:** les llegan a sus administradores.
+
 ## 2026-12-22 — Versión 0.80.0: aprovechar lo conectado
 
 Lo que ya conectaste se usa completo: WhatsApp, Messenger, Instagram, anuncios, calendario, correo, SMS y tu tienda. Se instala con el

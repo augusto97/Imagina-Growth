@@ -40,7 +40,7 @@
 | # | Sección | Para qué (texto bajo el título) | Contiene |
 |---|---|---|---|
 | 1 | **Inicio** | Lo que vendiste por tus conversaciones y qué hacer hoy | `/` |
-| 2 | **Conversaciones** | Atiende y vende por WhatsApp, Messenger e Instagram con tu equipo y tu agente con IA | Bandeja `bandeja` · Agente con IA `bandeja/agente` |
+| 2 | **Conversaciones** | Atiende y vende por WhatsApp, Messenger e Instagram con tu equipo y tu agente con IA | Bandeja `bandeja` · Agente con IA `bandeja/agente` · Cobros `cobros` (0.81.0, solo si el negocio cobra por enlace) |
 | 3 | **Clientes** (o la palabra de la vertical) | Quién te compra, quién está por volver y en qué va cada uno | Personas `contactos` · Grupos `segmentos` · servicios: Hoy `hoy`, Leads `leads`, Agenda `agenda` |
 | 4 | **Resultados** | Cuánto vendiste, desde dónde y qué hacer para vender más | Resumen `analitica` · Informes `reportes` · Recomendaciones `hallazgos` · Analista con IA `inteligencia` · Predicciones `inteligencia/predicciones` · Anuncios y conversiones `medicion` · ¿Cómo nos conociste? `encuesta` |
 | 5 | **Estrategias** | Prende lo que vende en automático y ajusta sus herramientas | Catálogo `estrategias` + las herramientas en uso (§3) |

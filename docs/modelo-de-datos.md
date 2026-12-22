@@ -20,7 +20,7 @@ Convenciones para MariaDB:
 |---|---|
 | `accounts` | id, type (`agency`, `direct`), name, legal_name, tax_id, country, billing_email, plan_id, billing_cycle (`monthly`, `annual`), status |
 | `workspaces` | id, ch_id, account_id, name, slug, country, timezone, currency, locale, industry, legal_name, privacy_policy_url, settings (json: estados pagados, ventanas de atribución, límites de frecuencia, captura temprana `early_capture` y quién la aceptó `early_capture_accepted`, modo de consentimiento), brand_kit (json: logo, colores, tono de voz), status (`active` o `closed`), closed_at, closed_by, purge_at («Cerrar este negocio», 0.34.0: 30 días para descargar o reabrir y borrado completo en `purge_at`, a los 60; `settings.closure.sites` guarda el estado de cada sitio para reabrirlo) |
-| `users` | id, name, email, password, two_factor_secret, locale, last_login_at, menu_notice_seen_at (0.20.0: cerró el aviso del menú nuevo, `diseno/enfoque-v3.md` §3.1), two_factor_exempt_until (0.44.1: cuenta para el revisor de Meta o Google, entra a su negocio sin la 2FA hasta esa fecha; nunca para quien administra la plataforma; `TwoFactorRequirement`) |
+| `users` | id, name, email, password, two_factor_secret, locale, last_login_at, menu_notice_seen_at (0.20.0: cerró el aviso del menú nuevo, `diseno/enfoque-v3.md` §3.1), two_factor_exempt_until (0.44.1: cuenta para el revisor de Meta o Google, entra a su negocio sin la 2FA hasta esa fecha; nunca para quien administra la plataforma; `TwoFactorRequirement`), pending_email, pending_email_token (sha256) y pending_email_expires_at (0.81.0, `2027_10_19_810101`: el correo nuevo que falta confirmar), two_factor_reset_at (0.81.0: la plataforma le quitó la 2FA y se le pide activarla otra vez con cualquier rol) |
 | `workspace_user` | workspace_id, user_id, role (`owner`, `admin`, `marketing`, `agent`, `viewer`), notifications (json) |
 | `account_user` | account_id, user_id, role (`agency_owner`, `agency_member`) |
 | `user_sessions` | id (`uss_`), user_id, device_type, os, browser, ip_hint? (la IP recortada: «190.85.x.x»), ip_hash? (HMAC con la clave de la app), created_at, last_seen_at, revoked_at?. Índice (user_id, last_seen_at). Una fila por sesión del panel, para listarlas y cerrarlas (0.34.0, A14; las sesiones viven en Redis). Las de más de 30 días se borran al abrir otra |
@@ -82,7 +82,7 @@ Convenciones para MariaDB:
 | `campaigns` | id, workspace_id, name, channel, status (`draft`, `scheduled`, `sending`, `sent`, `cancelled`), audience (json: segmentos incluidos, excluidos y reglas), template_id, variants (json A/B), holdout_pct, coupon (json, 0.34.0: reglas del cupón único por persona `{kind, amount, expires_in_days, minimum_amount, prefix}`; null = sin cupón), send_at, send_mode (`now`, `scheduled`, `contact_timezone`, `best_time`), cost_estimate (json), compliance_check (json), stats (json; `coupon {failures, paused_until, paused_at}` mientras la tienda no crea los cupones) |
 | `templates` | id, workspace_id, channel, name, subject?, preheader?, body_mjml?, body_html?, body_text?, sms_allow_multipart (bool, por defecto `false`: el SMS no pasa de un mensaje; `true`, hasta 2 partes; solo el dueño lo cambia; `2026_12_01_300100`), wa_template_id?, variables (json), wa_next_template_id? y wa_next_variables? (el cambio de una aprobada que Meta está revisando; 0.78.0, `2027_09_28_780704`), category (`marketing`, `utility`, `transactional`) |
 | `wa_rates` | country (el mercado de Meta: el país, o `LA` resto de América Latina, `NA` Norteamérica, `ZZ` otros), category (`marketing`, `utility`, `authentication`, `service`), rate_usd, effective_from, source_url. Se actualiza cada trimestre según la tabla de Meta |
-| `wa_templates` | id, workspace_id, channel_account_id, name, language, category, status, quality, components (json), meta_template_id, synced_at |
+| `wa_templates` | id, workspace_id, channel_account_id, name, language, category, status, quality, components (json), form (json, null; el formulario que abre su botón, 0.81.0), meta_template_id, synced_at |
 | `channel_accounts` | id, workspace_id, channel (`email`, `whatsapp`, `sms`), provider (`ses`, `smtp`, `meta_cloud`, `zender`, `imagina_whats`, `infobip`, `twilio`), display_name, config (cifrado: tokens, waba_id, phone_number_id, dominio y estado de DKIM), quality_rating?, messaging_limit_tier?, is_default, status |
 | `messages` | id, workspace_id, contact_id, channel_account_id, channel, provider, provider_message_id, direction (`out`, `in`), kind (`marketing`, `utility`, `service`, `authentication`, `transactional`), source_type (`flow`, `campaign`, `inbox`, `api`, `system`; en coexistencia de WhatsApp, `business_app` = escrito desde la app del celular e `history` = historial copiado al conectar, sin `sent_at` y con `idempotency_key = wa:{id}`), source_id, template_id?, status, cost_estimated, cost_currency, queued_at, sent_at, delivered_at, read_at, opened_at, clicked_at, replied_at, failed_reason?, conversation_id?. Se guarda 24 meses (cumplimiento.md §10) y después queda en el archivo agregado `message_archive_daily` (§18) |
 | `tracked_links` | code, workspace_id, message_id, contact_id, url, created_at |
@@ -419,21 +419,21 @@ La base es la migración `2026_11_23_000100_create_phase5_tables` (más `2026_11
 **Planes, uso y facturación (M21)**
 - `plans` (nueva): por pedidos al mes o contactos activos, con los módulos (Pennant) y los límites. Desde la 0.72.0 (`2027_08_16_720100`, modulos.md M21) `metric` puede ser `either`, con `included_contacts`; `clients_included`, `extra_client_usd` y `extra_client_cop` son el precio de agencia y `ai_by_consumption` cobra la IA aparte.
 - `usage_counters`: además de §9, `api_requests`, `computed_at` y `alerts_sent` (avisos al 80 % y al 100 %).
-- `billing_invoices` (nueva): la facturación manual o con enlace de pago de la v1. Desde la 0.72.0, `months` (1 o 12: cuántos meses del plan paga) y `businesses` (cuántos negocios cubre); `plan_change_requests.billing_cycle` es la forma de pago que se pidió. Desde la 0.74.0, `source` (`manual` | `subscription` | `adjustment`), `subscription_id`, `charge_id` (el cobro que la creó) y el estado `refunded`.
+- `billing_invoices` (nueva): la facturación manual o con enlace de pago de la v1. Desde la 0.72.0, `months` (1 o 12: cuántos meses del plan paga) y `businesses` (cuántos negocios cubre); `plan_change_requests.billing_cycle` es la forma de pago que se pidió. Desde la 0.74.0, `source` (`manual` | `subscription` | `adjustment`), `subscription_id`, `charge_id` (el cobro que la creó) y el estado `refunded`. Desde la 0.81.0 (`2027_10_19_810202`), `paid_method` (`transfer` | `cash` | `card` | `other`), `settled_by` y `settled_at`: quién la marcó pagada o anulada a mano, y cómo.
 - `billing_subscriptions` (0.74.0, `2027_08_30_740100`): el cobro automático del plan de una **cuenta** (`account_id`, no de un espacio de trabajo; `workspace_id` solo dice a dónde volver). `provider` (`mercadopago` | `paypal`), `external_id` (único por pasarela), `status` (`pending` | `active` | `past_due` | `cancelled` | `expired`), plan, `cycle`, `months`, `currency`, `amount`, `lines` (el precio que autorizó), `businesses` y `extras` que cubre, `adjustment` (la diferencia al subir de plan), `payer_email` cifrado, `start_at` (primer cobro), `apply_at`/`applied_at` (cuándo rige el plan), `next_charge_at`, `failed_at`, `cancel_mode` (`invoices` | `plan`), `cancel_reason`, `ends_at`, `provider_ended_at` (la pasarela confirmó que no cobra más), `replaces_id` y `missing_since` (0.74.1, `2027_09_06_740200`: activa, pero sin el cobro que tocaba en esa fecha).
 - `billing_payments` (0.74.0): cada pago o intento. `kind` (`checkout` | `payment` | `charge`), `external_id` (único por pasarela y tipo: así un aviso repetido no paga dos veces), `status` (`started` | `pending` | `approved` | `rejected` | `reversed` | `abandoned`), `method` y `review`/`reviewed_at` (lo que debe mirar una persona: `duplicate`, `unapplied`, `after_cancel`, `mismatch`, `reversed` y, desde la 0.74.1, `partial`). `refunded_amount` (0.74.1) es cuánto se ha devuelto y `detail` el código del rechazo que da la pasarela. Nunca datos de tarjeta.
-- `accounts.billing_status` (`trial`, `active`, `grace`, `suspended`), `trial_ends_at` y `grace_ends_at`: sin cortes bruscos.
+- `accounts.billing_status` (`trial`, `active`, `grace`, `suspended`), `trial_ends_at` y `grace_ends_at`: sin cortes bruscos. Desde la 0.81.0 (`2027_10_19_810201`) es solo lo de toda la cuenta (factura vencida o prueba terminada): el freno por volumen es del negocio (`workspaces.usage_status`, null | `grace` | `suspended`, y `usage_grace_ends_at`). `billing_manual_at`, `_until`, `_reason` y `_by` guardan el estado puesto a mano y `trial_notice_at` que ya se avisó del fin de la prueba. `2027_10_19_810203` pasa a los negocios los frenos por volumen que había.
 
 **API y webhooks (M19)**
-- `webhook_subscriptions`: además de §7, `consecutive_failures`, `last_success_at` y `created_by`. Desde la 0.80.0 (migración `2027_10_12_800501`), lo de un corte: `failing_since` (primer fallo sin un éxito después), `holding_since` (desde cuándo guarda en vez de enviar), `next_probe_at`, `backlog_since` (desde cuándo hay entregas guardadas; índice), `warned_at` (ya se avisó) y `paused_reason` (`failing` si se pausó sola).
+- `webhook_subscriptions`: además de §7, `consecutive_failures`, `last_success_at` y `created_by`. Desde la 0.80.0 (migración `2027_10_12_800501`), lo de un corte: `failing_since` (primer fallo sin un éxito después), `holding_since` (desde cuándo guarda en vez de enviar), `next_probe_at`, `backlog_since` (desde cuándo hay entregas guardadas; índice), `warned_at` (ya se avisó) y `paused_reason` (`failing` si se pausó sola). Desde la 0.81.0 (`2027_10_19_810102`), `previous_secret` (cifrado) y `previous_secret_expires_at`: el secreto anterior, que sirve 24 horas después de cambiarlo.
 - `webhook_deliveries` (nueva): cada intento de entrega con su código, duración y siguiente intento (registro visible). `error = held` y sin código es una entrega guardada mientras el sistema no responde; `contact_id` (0.80.0, con índice) es para borrar las de una persona. El texto de un mensaje nunca se guarda aquí.
-- `api_clients` (nueva): los clientes de la API y del servidor MCP con sus alcances; los tokens son de Sanctum.
+- `api_clients` (nueva): los clientes de la API y del servidor MCP con sus alcances; los tokens son de Sanctum. El vencimiento de un token (0.81.0) es el `expires_at` de Sanctum en `personal_access_tokens`.
 
 ## 16. Conexiones con un clic (lote 3 de la auditoría)
 
 | Tabla | Columnas clave |
 |---|---|
-| `oauth_connections` (prefijo `oac`) | id, workspace_id, provider (`meta`, `meta_whatsapp`, `google`, `tiktok`), subject (`''` = el espacio de trabajo, `staff:{id}` = una persona de la agenda, `waba:{id}` = una cuenta de WhatsApp), status (`active`, `expired`, `revoked`, `error`), external_id?, account_name?, scopes (json), credentials (cifrado: access_token, refresh_token), assets (json: cuentas autorizadas, sin secretos), expires_at?, refreshed_at?, checked_at?, last_error?, alert_state? (`expires_7d`, `expires_1d`, `expired`: el último estado avisado por correo; lote 4), alert_sent_at?, connected_by?, revoked_at?; único por (workspace_id, provider, subject) |
+| `oauth_connections` (prefijo `oac`) | id, workspace_id, provider (`meta`, `meta_whatsapp`, `google`, `tiktok`), subject (`''` = el espacio de trabajo, `staff:{id}` = una persona de la agenda, `waba:{id}` = una cuenta de WhatsApp), status (`active`, `expired`, `revoked`, `error`), external_id?, account_name?, scopes (json), credentials (cifrado: access_token, refresh_token), assets (json: cuentas autorizadas, sin secretos), expires_at?, refreshed_at?, checked_at?, last_error?, alert_state? (`expires_7d`, `expires_1d`, `expired`: el último estado avisado por correo; lote 4), alert_sent_at?, connected_by?, connected_at? (0.81.0: la última vez que alguien autorizó la cuenta; `updated_at` la mueve la revisión de cada noche), revoked_at?; único por (workspace_id, provider, subject) |
 | `oauth_states` | id (sha256 del nonce), workspace_id, user_id, provider, payload (cifrado: uso, sujeto, retorno, verificador PKCE), expires_at. Se borra al usarse: un solo uso |
 
 - `ad_destinations.oauth_connection_id` y `channel_accounts.oauth_connection_id`: el destino o la cuenta toma el token de la conexión (siempre del mismo espacio de trabajo) y cae al pegado a mano si la conexión se cierra.
@@ -642,7 +642,8 @@ Migración `2027_05_11_510100_create_payment_links` (`modulos.md` M11 «Cobrar s
 `payment_links` (prefijo `pyl`): cada enlace de pago o anticipo que salió desde un chat o un lead. Índices
 `payment_links_ws_contact_idx` (`workspace_id`, `contact_id`), `payment_links_ws_lead_idx` (`workspace_id`, `lead_id`),
 `payment_links_ws_status_idx` (`workspace_id`, `status`, `paid_at`), `payment_links_status_created_idx` (`status`,
-`created_at`, para la revisión periódica) y `payment_links_account_external_idx` (`payment_account_id`, `external_id`).
+`created_at`, para la revisión periódica), `payment_links_account_external_idx` (`payment_account_id`, `external_id`) y
+`payment_links_ws_id_idx` (`workspace_id`, `id`, la pantalla «Cobros», 0.81.0).
 
 | Columna | Tipo | Para qué |
 |---|---|---|
@@ -659,6 +660,8 @@ Migración `2027_05_11_510100_create_payment_links` (`modulos.md` M11 «Cobrar s
 | `counts_in` | varchar 8, null | Dónde cuenta el dinero al pagarse: `lead` (ganó el lead) o `charge` (venta desde conversaciones sin lead) |
 | `created_via`, `created_by` | varchar 10, char 26 null | `inbox`, `lead` o `api` (0.80.0: otro sistema), y quién lo creó |
 | `checked_at` | timestamp, null | La última vez que el hub buscó el pago en la pasarela sin aviso |
+| `review_reason`, `received_amount` | varchar, decimal 14,2, null | Por qué hay que revisarlo a mano (llegó un pago por menos o repetido) y cuánto llegó (0.81.0, `2027_10_19_810301`) |
+| `reminded_at` | timestamp, null | El último «Recordar» (0.81.0): uno por enlace y por día |
 
 No guarda datos del pagador. `conversation_events` suma `payment_link` (`{link, status, amount, currency, kind,
 provider, concept, method?}`). La exportación de una persona incluye sus `payment_links` sin la URL; borrarla quita la
@@ -692,13 +695,13 @@ Meta devuelve la respuesta: una respuesta con el código de otra persona o de ot
 
 | Columna | Tipo | Para qué |
 |---|---|---|
-| `id`, `workspace_id`, `conversation_id`, `contact_id`, `wa_form_id` | char 26 | `cfs_…`, el chat, la persona y el formulario publicado |
+| `id`, `workspace_id`, `conversation_id`, `contact_id`, `wa_form_id` | char 26 | `cfs_…`, el chat (null si salió en una plantilla y todavía no hay chat, 0.81.0), la persona y el formulario publicado |
 | `kind`, `source_id` | varchar 12, char 26 null | El tipo y el servicio, el cotizador o el juego de preguntas |
 | `message_id` | char 26, null | El mensaje con el formulario |
 | `data` | text, cifrado | Lo que se le mostró: el servicio y los horarios ofrecidos, o las preguntas con sus opciones |
 | `status` | varchar 12 | `sent`, `answered` o `failed` (no salió) |
 | `result` | json, null | Sin datos personales: `{outcome, quote?, lead?}` (`booking`, `no_slot`, `quoted`, `qualified`, `invalid`, `no_lead`, `source`, `error`) |
-| `actor`, `created_by` | varchar 8, char 26 null | `team` (hoy siempre: la IA no manda formularios) y quién lo mandó |
+| `actor`, `created_by` | varchar 8, char 26 null | `team` (y quién lo mandó) o `auto` (una automatización o una plantilla, 0.81.0); la IA no manda formularios |
 | `answered_at` | timestamp, null | Cuándo llegó la respuesta |
 
 Lo que respondió la persona queda en el mensaje entrante (`messages.payload.form`, cifrado como todo el `payload`), con un
@@ -1004,3 +1007,12 @@ borran los de quien lo usaba antes.
   synced_at. Único por (espacio de trabajo, teléfono, mes): un número que se vuelve a conectar no se cuenta dos veces.
 - `2027_10_12_800602`: `ai_agent_settings.charges` (JSON: `{enabled, currency, per_person, per_day, items: [{key, concept, amount, kind, when}]}`;
   null = apagado; inteligencia.md §6.21).
+
+### Primera vez y conexiones (0.81.0)
+
+- `2027_10_19_810401`: `onboarding_user_states.agent_draft` (JSON, null = sin borrador): lo que la persona escribió del negocio en el asistente y todavía no aplicó.
+- `2027_10_19_810402`: las descripciones de fábrica de los grupos RFM (`segments`) dicen «Grupo según sus compras (RFM).».
+- `2027_10_19_810403`: `oauth_connections.connected_at` (las que ya existían toman `created_at`).
+- `2027_10_19_810501`: índice (`ai_status`, `ai_at`) en `social_comments`, para soltar los comentarios que la IA dejó a medias.
+- `2027_10_19_810502`: `wa_templates.form` (JSON con el tipo, de dónde sale, su `flow_id` en Meta y qué pregunta es cada campo; null = sin formulario) y `chat_form_sends.conversation_id` admite null
+  (un formulario que sale en una plantilla todavía no tiene chat; su actor es `auto`).

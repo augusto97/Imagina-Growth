@@ -234,8 +234,9 @@ acciones de conversión y su propiedad de Analytics.
 
 1. En [console.cloud.google.com](https://console.cloud.google.com) crea el proyecto «Imagina Growth».
 2. **APIs y servicios → Biblioteca**, habilita: **Google Ads API**, **Data Manager API**, **Google Analytics
-   Admin API** y **Google Calendar API**, y **Google Drive API** si las copias de seguridad van a Google Drive (0.80.0). Si falta una, el destino o la audiencia dice «La API … no está activada»
-   y se reintenta sola cuando la habilitas.
+   Admin API** y **Google Calendar API**, y **Google Drive API** si las copias de seguridad van a
+   Google Drive (0.80.0). Si falta una, el destino o la audiencia dice «La API … no está activada» y se reintenta sola cuando
+   la habilitas. El panel tiene un botón para cada una, que la abre ya en este proyecto (0.81.0).
 
 La Data Manager API admite 300 peticiones por minuto y 100.000 al día **por proyecto** (todos los clientes juntos);
 pasado el tope, los envíos se reintentan solos.

@@ -230,25 +230,25 @@ Repetidos: F20 va en R18.
 |---|---|---|---|---|---|---|---|
 | F2 | P1 | M | Si un canal deja de enviar, la tarjeta sigue diciendo «Conectado» y casi nadie recibe aviso. | `features/connections/hub.ts:110-116`, `Messaging/Jobs/SendMessageJob.php:250`, `Connections/Support/ConnectionAlerts.php:100-157` | Tras varias fallas seguidas de la cuenta (clave, sesión o permiso, no del destinatario), ponerla en «Con problemas», avisar en la app y por correo con el botón para reconectar, y volver a «Conectado» con el primer envío bueno. | ✔ | ✅ 0.77.0 |
 | F3 | P1 | S | A quien sacas del equipo le siguen llegando los datos de tus clientes. | `Workspaces/Actions/ChangeMemberRole.php:39`, `Services/Leads/Actions/AlertSeller.php:56`, `Services/Leads/Assistant/MorningDigest.php:51-65` | Al quitar a la persona, desactivarla como vendedora y ofrecer en el mismo diálogo a quién pasan sus leads y chats. Además, que los avisos comprueben la membresía antes de salir. | ✔ | ✅ 0.75.0 |
-| F4 | P1 | S | «Suspender» o «reactivar» una cuenta a mano se deshace sola en menos de una hora. | `Billing/Http/PlatformController.php:138-151`, `Billing/Usage/EvaluateBillingStatus.php:36-46`, `Billing/ModuleServiceProvider.php:70` | Guardar que fue manual, con motivo y fecha opcional «hasta», y que la revisión no lo toque mientras dure. Mostrarlo en la ficha del cliente. | ✔ | ⏳ |
-| F5 | P1 | M | Los clientes que creas desde la plataforma quedan sin dueño, y hay correos que no le llegan a nadie. | `features/platform/accessProfiles.ts:10`, `Reports/SendWeeklyReport.php:46`, `Agency/Reports/MonthlyReports.php:103` | Una sola regla de destinatarios: los dueños y, si no hay, los administradores. Aparte, decidir si el administrador de un negocio sin dueño puede pagar, y agregar «Cerrar cliente» en la plataforma. | ✔ | ⏳ |
-| F6 | P1 | M | Nadie puede cambiar su contraseña, su nombre ni su correo desde la app. | `config/fortify.php:182`, `Actions/Fortify/UpdateUserPassword.php`, `UpdateUserProfileInformation.php` | Una página «Mi cuenta» con nombre, correo y contraseña (pidiendo la actual), junto a Seguridad. | ✔ | ⏳ |
-| F7 | P1 | S | Quien pierde el celular y sus códigos de recuperación queda afuera para siempre. | `Actions/Fortify/ResetUserPassword.php:38`, `Billing/Http/PlatformClientsController.php`, `docs/despliegue.md` | «Restablecer segundo factor» en la ficha del cliente, con motivo, contraseña de quien lo hace, correo a la persona, cierre de sus sesiones y registro; y un comando para el caso de quien administra la plataforma. | ✔ | ⏳ |
+| F4 | P1 | S | «Suspender» o «reactivar» una cuenta a mano se deshace sola en menos de una hora. | `Billing/Http/PlatformController.php:138-151`, `Billing/Usage/EvaluateBillingStatus.php:36-46`, `Billing/ModuleServiceProvider.php:70` | Guardar que fue manual, con motivo y fecha opcional «hasta», y que la revisión no lo toque mientras dure. Mostrarlo en la ficha del cliente. | ✔ | ✅ 0.81.0 |
+| F5 | P1 | M | Los clientes que creas desde la plataforma quedan sin dueño, y hay correos que no le llegan a nadie. | `features/platform/accessProfiles.ts:10`, `Reports/SendWeeklyReport.php:46`, `Agency/Reports/MonthlyReports.php:103` | Una sola regla de destinatarios: los dueños y, si no hay, los administradores. Aparte, decidir si el administrador de un negocio sin dueño puede pagar, y agregar «Cerrar cliente» en la plataforma. | ✔ | ✅ 0.81.0 |
+| F6 | P1 | M | Nadie puede cambiar su contraseña, su nombre ni su correo desde la app. | `config/fortify.php:182`, `Actions/Fortify/UpdateUserPassword.php`, `UpdateUserProfileInformation.php` | Una página «Mi cuenta» con nombre, correo y contraseña (pidiendo la actual), junto a Seguridad. | ✔ | ✅ 0.81.0 |
+| F7 | P1 | S | Quien pierde el celular y sus códigos de recuperación queda afuera para siempre. | `Actions/Fortify/ResetUserPassword.php:38`, `Billing/Http/PlatformClientsController.php`, `docs/despliegue.md` | «Restablecer segundo factor» en la ficha del cliente, con motivo, contraseña de quien lo hace, correo a la persona, cierre de sus sesiones y registro; y un comando para el caso de quien administra la plataforma. | ✔ | ✅ 0.81.0 |
 | F8 | P1 | S | Si no hay copias de seguridad, fallan, o las colas se detienen, nadie te avisa. | `Billing/Platform/InstallationDoctor.php`, `Billing/Platform/PlatformHealth.php`, `features/platform/BackupsTab.tsx:66-76` | Punto rojo en «Instalación» si no hay copias o la última buena tiene más de 48 horas, y un correo (una vez por problema, y otro al resolverse) a quienes administran la plataforma por copias, colas y Horizon. | ✔ | ✅ 0.77.0 |
-| F9 | P1 | S | En «Facturas» solo aparecen las últimas 50, sin buscar y sin decirlo. | `Billing/Http/PlatformController.php:53`, `features/platform/PlatformPage.tsx:783-870`, `features/platform/ClientsAdmin.tsx` | Lista propia con buscador, filtro por estado (las vencidas primero) y «ver más», y las facturas dentro de la ficha del cliente. | ✔ | ⏳ |
-| F10 | P1 | S | El asistente dice «Tu avance se guarda solo», pero pierde lo que escribiste del negocio. | `features/onboarding/steps/AgentStep.tsx:146`, `locales/onboarding.json`, `features/onboarding/SetupWizardPage.tsx` | Guardar un borrador al dejar de escribir (o al menos al salir y al volver atrás) y recuperarlo al entrar. | ✔ | ⏳ |
+| F9 | P1 | S | En «Facturas» solo aparecen las últimas 50, sin buscar y sin decirlo. | `Billing/Http/PlatformController.php:53`, `features/platform/PlatformPage.tsx:783-870`, `features/platform/ClientsAdmin.tsx` | Lista propia con buscador, filtro por estado (las vencidas primero) y «ver más», y las facturas dentro de la ficha del cliente. | ✔ | ✅ 0.81.0 |
+| F10 | P1 | S | El asistente dice «Tu avance se guarda solo», pero pierde lo que escribiste del negocio. | `features/onboarding/steps/AgentStep.tsx:146`, `locales/onboarding.json`, `features/onboarding/SetupWizardPage.tsx` | Guardar un borrador al dejar de escribir (o al menos al salir y al volver atrás) y recuperarlo al entrar. | ✔ | ✅ 0.81.0 |
 | F18 | P1 | M | Un corte breve del sistema que recibe tus webhooks los apaga, y lo de ese rato se pierde. | `Webhooks/Actions/SendWebhook.php:26`, `Webhooks/Listeners/FanOutWebhooks.php:96`, `features/integrations/WebhooksTab.tsx` | Pausar solo si lleva horas fallando, probar solo cada tanto, y «Reenviar todos los fallidos desde…». | ✔ | ✅ 0.80.0 |
-| F11 | P2 | S | Al enviar una factura dice «enviada» aunque ningún correo haya salido. | `Billing/Invoices/InvoiceLifecycle.php:32-54`, `Billing/Http/PlatformController.php:221`, `features/platform/PlatformPage.tsx:543` | Devolver a cuántos correos salió; con cero, decir «No se pudo enviar» y dejarla lista para reenviar. |  | ⏳ |
-| F12 | P2 | S | «Marcar pagada» y «Anular» van con un clic y no se pueden deshacer. | `features/platform/PlatformPage.tsx:840-849`, `Billing/Invoices/InvoiceLifecycle.php:56-90` | Confirmar con número, cliente y valor (y fecha y medio de pago al marcarla pagada), y «Deshacer» si no entró dinero en línea. |  | ⏳ |
-| F13 | P2 | S | «En prueba» nunca termina. | `Billing/Http/PlatformController.php:143-150`, `Billing/Invoices/IssueMonthInvoices.php:81-82`, `features/billing/model.ts:57` | Pedir la fecha al ponerla en prueba, avisar tres días antes y al vencer pasarla a gracia o facturarla. |  | ⏳ |
-| F14 | P2 | S | El administrador no ve el plan ni el consumo, aunque la app se lo permite. | `components/layout/nav.ts:564-567`, `Billing/Http/BillingController.php:44-54` | Mostrar la entrada a los administradores, sin las facturas ni el cambio de plan. |  | ⏳ |
-| F15 | P2 | M | En una agencia, el cliente que se pasa del plan frena las campañas de todos. | `Billing/Usage/EvaluateBillingStatus.php:57-75`, `Billing/Plans/PlanEntitlements.php:21-28` | El exceso de volumen frena solo al negocio que se pasó; la factura vencida, a la cuenta entera. |  | ⏳ |
-| F16 | P2 | M | No hay dónde ver todos los enlaces de pago. | `routes/api/payments.php`, `features/payments/PaymentsSheet.tsx` | «Cobros» con pendientes, pagados y vencidos, quién lo mandó, ir al chat y «Recordar»; y los eventos de pago en los webhooks. |  | ⏳ |
-| F17 | P2 | S | Si alguien paga menos de lo que debía, el equipo no se entera. | `Payments/Actions/ApplyGatewayPayment.php:75` | Avisar a quien creó el enlace y mostrar «Llegó un pago por menos: $X de $Y» en el chat. |  | ⏳ |
-| F19 | P2 | S | «Cambiar el secreto» de un webhook corta la integración con un clic. | `features/integrations/WebhooksTab.tsx:140-151` | Confirmar explicando el efecto y firmar con los dos secretos durante 24 horas. |  | ⏳ |
-| F21 | P2 | S | «Cobros» ofrece pasarelas que no sirven en el país del negocio. | `features/payments/PaymentsSheet.tsx:21`, `Payments/Http/PaymentAccountController.php:71-76` | Mostrar solo las que sirven para esa moneda y, si no hay ninguna, decirlo desde el comienzo. |  | ⏳ |
+| F11 | P2 | S | Al enviar una factura dice «enviada» aunque ningún correo haya salido. | `Billing/Invoices/InvoiceLifecycle.php:32-54`, `Billing/Http/PlatformController.php:221`, `features/platform/PlatformPage.tsx:543` | Devolver a cuántos correos salió; con cero, decir «No se pudo enviar» y dejarla lista para reenviar. |  | ✅ 0.81.0 |
+| F12 | P2 | S | «Marcar pagada» y «Anular» van con un clic y no se pueden deshacer. | `features/platform/PlatformPage.tsx:840-849`, `Billing/Invoices/InvoiceLifecycle.php:56-90` | Confirmar con número, cliente y valor (y fecha y medio de pago al marcarla pagada), y «Deshacer» si no entró dinero en línea. |  | ✅ 0.81.0 |
+| F13 | P2 | S | «En prueba» nunca termina. | `Billing/Http/PlatformController.php:143-150`, `Billing/Invoices/IssueMonthInvoices.php:81-82`, `features/billing/model.ts:57` | Pedir la fecha al ponerla en prueba, avisar tres días antes y al vencer pasarla a gracia o facturarla. |  | ✅ 0.81.0 |
+| F14 | P2 | S | El administrador no ve el plan ni el consumo, aunque la app se lo permite. | `components/layout/nav.ts:564-567`, `Billing/Http/BillingController.php:44-54` | Mostrar la entrada a los administradores, sin las facturas ni el cambio de plan. |  | ✅ 0.81.0 |
+| F15 | P2 | M | En una agencia, el cliente que se pasa del plan frena las campañas de todos. | `Billing/Usage/EvaluateBillingStatus.php:57-75`, `Billing/Plans/PlanEntitlements.php:21-28` | El exceso de volumen frena solo al negocio que se pasó; la factura vencida, a la cuenta entera. |  | ✅ 0.81.0 |
+| F16 | P2 | M | No hay dónde ver todos los enlaces de pago. | `routes/api/payments.php`, `features/payments/PaymentsSheet.tsx` | «Cobros» con pendientes, pagados y vencidos, quién lo mandó, ir al chat y «Recordar»; y los eventos de pago en los webhooks. |  | ✅ 0.81.0 |
+| F17 | P2 | S | Si alguien paga menos de lo que debía, el equipo no se entera. | `Payments/Actions/ApplyGatewayPayment.php:75` | Avisar a quien creó el enlace y mostrar «Llegó un pago por menos: $X de $Y» en el chat. |  | ✅ 0.81.0 |
+| F19 | P2 | S | «Cambiar el secreto» de un webhook corta la integración con un clic. | `features/integrations/WebhooksTab.tsx:140-151` | Confirmar explicando el efecto y firmar con los dos secretos durante 24 horas. |  | ✅ 0.81.0 |
+| F21 | P2 | S | «Cobros» ofrece pasarelas que no sirven en el país del negocio. | `features/payments/PaymentsSheet.tsx:21`, `Payments/Http/PaymentAccountController.php:71-76` | Mostrar solo las que sirven para esa moneda y, si no hay ninguna, decirlo desde el comienzo. |  | ✅ 0.81.0 |
 | F22 | P2 | L | La API pública no permite lo principal del producto. | `routes/public/api-v1.php:37-66`, `docs/api-publica.md` | Empezar por leer conversaciones y responder dentro de la ventana de 24 horas, con las mismas reglas de envío, y después citas y enlaces de pago. Mientras tanto, decirlo en la documentación. |  | ✅ 0.80.0 |
-| F23 | P2 | S | A quien nunca ha entrado, la invitación le pide primero «Iniciar sesión». | `features/team/InvitationPage.tsx:78-88` | Sin cuenta, dejar «Crear mi cuenta» como principal, y separar el error de red del de invitación vencida. |  | ⏳ |
+| F23 | P2 | S | A quien nunca ha entrado, la invitación le pide primero «Iniciar sesión». | `features/team/InvitationPage.tsx:78-88` | Sin cuenta, dejar «Crear mi cuenta» como principal, y separar el error de red del de invitación vencida. |  | ✅ 0.81.0 |
 
 ### Meta: WhatsApp, Messenger, Instagram, anuncios
 
@@ -295,7 +295,7 @@ Repetidos: A1 va en R1; A2 va en R2.
 | A14 | P2 | M | «Entregado» en Google Ads quiere decir «recibido», no «contado». | `Measurement/Conversions/Platforms/DataManagerTarget.php:134-141`, `Audiences/Platforms/GoogleAudiences.php:138` | Guardar el número de solicitud, consultarlo después y pasar a «Rechazado por Google» con el motivo. |  | ✅ 0.80.0 |
 | A15 | P2 | S | La audiencia no dice cuántas personas reconoció Google. | `SyncAudience.php:220`, `AudienceController.php:178`, `features/measurement/audiences/api.ts:22` | Leerlo una vez al día y mostrar «Enviadas 1.200 · Google reconoció 25 %». |  | ✅ 0.80.0 |
 | A16 | P2 | S | Nadie se entera de que un formulario de anuncios dejó de traer leads. | `Capture/LeadAds/LinkedInLeads.php:421-432`, `ProcessAdLead.php`, `Connections/Support/ConnectionAlerts.php` | Un aviso al equipo al pasar a error, con el mismo mecanismo de las conexiones. |  | ✅ 0.80.0 |
-| A17 | P2 | M | Los leads de los formularios de TikTok no llegan. | `Capture/Models/LeadAdSource.php`, `docs/guia-apps-oauth.md` §3 |  |  | ⏳ |
+| A17 | P2 | M | Los leads de los formularios de TikTok no llegan. | `Capture/Models/LeadAdSource.php`, `docs/guia-apps-oauth.md` §3 |  |  | ⏳ decisión del dueño: pide un permiso nuevo de TikTok |
 
 ### Productos Imagina, WooCommerce, cobros, correo y SMS
 
@@ -347,6 +347,9 @@ Repetidos: A1 va en R1; A2 va en R2.
 No se encontraron permisos pedidos y sin uso en Meta, Google, Microsoft ni LinkedIn.
 
 ## 5. Pulido (P3)
+
+**Estado:** ✅ hecho en la 0.81.0, salvo el gasto de LinkedIn, que pide el permiso `r_ads_reporting`: la tarjeta de Conexiones dice que
+no se trae.
 
 **Bandeja, comentarios y tableros**
 
@@ -431,17 +434,17 @@ clínica y la agencia (sin confirmar nada que borre, envíe o cobre): el único 
 | # | P | T | Qué pasa | Dónde | Estado |
 |---|---|---|---|---|---|
 | U1 | P1 | S | Una estrategia que no está encendida dice «Generó $11.870.000»: se le cuenta lo que hizo el módulo por su cuenta. | `Strategies/Support/StrategyResults.php:26-29` | ✅ 0.75.0 |
-| U2 | P3 | S | En una tienda, la dirección `/hoy` abre la versión de servicios y dice «Todo al día» con tres chats esperando; debería llevar a «Hoy en tu tienda». | `components/layout/nav.ts:235-257`, `features/today` | ⏳ |
-| U3 | P2 | S | Sin clave de IA, Inicio, el agente y «Pregúntale a tus datos» mandan a hablar con el administrador y no ofrecen poner la clave propia; Consumo muestra «US$0 de US$80». | `features/home`, `features/agent`, `features/insights` | ⏳ |
-| U4 | P2 | S | Los avisos de stock y de precio salen «Trabajando» sin tener plantilla de WhatsApp elegida. | Estrategias, `Flows/Library` | ⏳ |
+| U2 | P3 | S | En una tienda, la dirección `/hoy` abre la versión de servicios y dice «Todo al día» con tres chats esperando; debería llevar a «Hoy en tu tienda». | `components/layout/nav.ts:235-257`, `features/today` | ✅ 0.81.0 |
+| U3 | P2 | S | Sin clave de IA, Inicio, el agente y «Pregúntale a tus datos» mandan a hablar con el administrador y no ofrecen poner la clave propia; Consumo muestra «US$0 de US$80». | `features/home`, `features/agent`, `features/insights` | ✅ 0.81.0 |
+| U4 | P2 | S | Los avisos de stock y de precio salen «Trabajando» sin tener plantilla de WhatsApp elegida. | Estrategias, `Flows/Library` | ✅ 0.81.0 |
 | U5 | P2 | S | En servicios, «Contactos por fuente» dice 0 ganados mientras el encabezado muestra los ganados del periodo. | `ServicesResults`, Resultados → Resumen | ✅ 0.76.0 |
-| U6 | P2 | S | «Todas» en la bandeja esconde los cerrados, y un chat cerrado sigue diciendo «La IA atiende este chat». | `features/inbox/ConversationListPane.tsx`, `ChatPane.tsx` | ⏳ |
-| U7 | P2 | S | Sin servicios creados, la pestaña «Página de reservas» enseña una vista previa y un enlace que no abren. | `features/agenda`, `Bookings/Http/Public/BookingPageController.php:75` | ⏳ |
-| U8 | P2 | S | En el celular, el chat abierto deja poco espacio a los mensajes y hay dos menús (arriba y abajo) con lo mismo. | `features/inbox/ChatPane.tsx` | ⏳ |
-| U9 | P3 | S | Cuatro botones de Plan y facturación no tienen nombre para lectores de pantalla, y Equipo repite «1 de 25». | Plan y facturación, `features/team` | ⏳ |
-| U10 | P3 | S | La misma cosa con dos nombres: «segmentos» y «grupos de clientes»; y en una clínica, textos de tienda en Referidos. | varios textos | ⏳ |
-| U11 | P3 | S | El perfil repite la ciudad, el canal y la última compra en dos bloques; el registro de actividad oculta el nombre del propio negocio. | `features/contacts`, `Support/Pii.php` | ⏳ |
-| U12 | P3 | S | «Copiar» dice «Copiado» aunque el navegador no haya dejado copiar: quien pega una clave o una dirección pega lo anterior. | `components/ui/copy-field.tsx:52-59` | ⏳ |
+| U6 | P2 | S | «Todas» en la bandeja esconde los cerrados, y un chat cerrado sigue diciendo «La IA atiende este chat». | `features/inbox/ConversationListPane.tsx`, `ChatPane.tsx` | ✅ 0.81.0 |
+| U7 | P2 | S | Sin servicios creados, la pestaña «Página de reservas» enseña una vista previa y un enlace que no abren. | `features/agenda`, `Bookings/Http/Public/BookingPageController.php:75` | ✅ 0.81.0 |
+| U8 | P2 | S | En el celular, el chat abierto deja poco espacio a los mensajes y hay dos menús (arriba y abajo) con lo mismo. | `features/inbox/ChatPane.tsx` | ✅ 0.81.0 |
+| U9 | P3 | S | Cuatro botones de Plan y facturación no tienen nombre para lectores de pantalla, y Equipo repite «1 de 25». | Plan y facturación, `features/team` | ✅ 0.81.0 |
+| U10 | P3 | S | La misma cosa con dos nombres: «segmentos» y «grupos de clientes»; y en una clínica, textos de tienda en Referidos. | varios textos | ✅ 0.81.0 |
+| U11 | P3 | S | El perfil repite la ciudad, el canal y la última compra en dos bloques; el registro de actividad oculta el nombre del propio negocio. | `features/contacts`, `Support/Pii.php` | ✅ 0.81.0 |
+| U12 | P3 | S | «Copiar» dice «Copiado» aunque el navegador no haya dejado copiar: quien pega una clave o una dirección pega lo anterior. | `components/ui/copy-field.tsx:52-59` | ✅ 0.81.0 |
 
 ## 7. Orden propuesto
 
@@ -459,14 +462,14 @@ y por último lo que se desaprovecha: sin cifras correctas ni conexiones firmes,
 5. **0.80.0 Aprovechar lo conectado** (la 0.79.0 es de las citas con pago y las acciones del chat, `docs/diseno/acciones-chat-citas-pago.md`)**:** pedido del catálogo y anuncio visto en el chat (W14, W15), Instagram y Messenger completos
    (W11, W19), lead calificado a Google y LinkedIn, varios números (W10), leads perdidos de Meta (W18), descripción del
    producto para la IA (I14), conversaciones en la API (F22).
-6. **0.81.0 Cuenta y equipo:** contraseña, nombre y correo (F6), recuperar la verificación en dos pasos (F7), dueño de los clientes
-   creados desde la plataforma (F5), facturas (F9, F11, F12) y el resto de P2.
+6. **0.81.0 Cuenta, equipo y pulido** (con ella se cierra la lista)**:** contraseña, nombre y correo (F6), recuperar la verificación en dos pasos (F7), dueño de los clientes
+   creados desde la plataforma (F5), facturas (F9, F11, F12), el resto de P2 y todo el pulido (§5).
 
 Después de la lista (aprobado por el dueño, `docs/diseno/acciones-chat-citas-pago.md` §18.1): **0.82.0 Anticipos** y **0.83.0 Paquetes
 de sesiones**.
 
-**Decisiones del dueño antes de empezar cada una:** las palabras que dan de baja (M2 cambia una regla ya decidida), la fecha
-que manda en «Ventas» (R4), y si se piden a Google y TikTok los permisos nuevos de reseñas y de leads.
+**Lo único que queda abierto** pide una decisión del dueño, porque son permisos nuevos con revisión de cada plataforma: las reseñas de
+Google, los leads de los formularios de TikTok (A17) y los clics por plantilla de WhatsApp (W23).
 
 ## 8. Lo que está bien
 
