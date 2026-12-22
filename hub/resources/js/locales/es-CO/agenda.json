@@ -186,6 +186,33 @@
                 "teams_unavailable": "Sin enlace: la cuenta de Microsoft de quien atiende no crea reuniones de Teams."
             }
         },
+        "calendarChange": {
+            "pending_one": "{{count}} cita cambió en el calendario",
+            "pending_other": "{{count}} citas cambiaron en el calendario",
+            "fromTo": "del {{from}} al {{to}}",
+            "gone": "borraron la del {{from}}",
+            "movedTitle": "Movieron esta cita en el calendario",
+            "movedAsk": "Allí quedó el {{to}}. ¿Aviso al cliente y la muevo?",
+            "movedPast": "Allí quedó el {{to}}, una hora que ya pasó. Reagéndala a otra o déjala como está.",
+            "deletedTitle": "Borraron esta cita del calendario",
+            "deletedAsk": "¿Aviso al cliente y la cancelo?",
+            "keepHelp": "Si la dejas, vuelve a su lugar en el calendario y al cliente no le escribimos.",
+            "keepNewLink": "Si la dejas, vuelve al calendario con otro enlace de reunión y tu cliente lo recibe.",
+            "move": "Moverla y avisar",
+            "cancel": "Cancelarla y avisar",
+            "keep": "Dejarla como está",
+            "kept": "La cita sigue como estaba.",
+            "event": {
+                "label": "Las citas en tu calendario",
+                "invite": "Con quién es e invitación",
+                "details": "Con quién es, sin invitar",
+                "service": "Solo el servicio",
+                "inviteHelp": "El evento dice el nombre, el teléfono y el correo del cliente, y quién atiende. Los invita a los dos por correo.",
+                "detailsHelp": "El evento dice el nombre, el teléfono y el correo del cliente, y quién atiende. No invita a nadie.",
+                "serviceHelp": "Úsalo si otras personas ven ese calendario: nada del cliente queda allí.",
+                "saved": "Listo. Las citas que vienen se actualizan en el calendario."
+            }
+        },
         "reschedule": {
             "title": "Reagendar la cita",
             "noService": "El servicio de esta cita ya no existe.",

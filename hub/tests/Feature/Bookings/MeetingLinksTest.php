@@ -167,8 +167,8 @@ it('la cita de un servicio con Teams lleva su reunión en la confirmación y en 
     expect($a->external_calendar_event_id)->toBe('AAMk1')->and($a->meeting_url)->toBe(MEETING_TEAMS_URL)->and($a->meeting_provider)->toBe('teams')
         ->and((string) DB::table('appointments')->where('id', $a->id)->value('meeting_url'))->not->toContain('teams.microsoft.com');
     Http::assertSent(fn (Request $r) => $r->method() === 'POST' && str_ends_with($r->url(), '/me/events') && $r['isOnlineMeeting'] === true
-        && $r['onlineMeetingProvider'] === 'teamsForBusiness' && $r['subject'] === 'Valoración inicial' && str_starts_with((string) $r['transactionId'], 'igr-')
-        && $r['start'] === ['dateTime' => '2026-11-30T15:00:00', 'timeZone' => 'UTC'] && ! str_contains((string) json_encode($r->data()), 'ana@example.com')
+        && $r['onlineMeetingProvider'] === 'teamsForBusiness' && $r['subject'] === 'Valoración inicial · Ana Ruiz' && str_starts_with((string) $r['transactionId'], 'igr-')
+        && $r['start'] === ['dateTime' => '2026-11-30T15:00:00', 'timeZone' => 'UTC'] && ! isset($r['attendees']) && $r['hideAttendees'] === true
         && $r->hasHeader('Authorization', 'Bearer eyJ.ms'));
 
     // La confirmación ya sale con el enlace de Teams.
@@ -183,7 +183,7 @@ it('la cita de un servicio con Teams lleva su reunión en la confirmación y en 
     // Moverla actualiza el mismo evento sin crear otra reunión; cancelarla lo borra.
     bookingIn($this->ws, fn () => app(ChangeAppointment::class)->reschedule($this->ws, $a, CarbonImmutable::parse('2026-11-30T16:00:00Z'), 'staff'));
     Http::assertSent(fn (Request $r) => $r->method() === 'PATCH' && str_ends_with($r->url(), '/me/events/AAMk1') && ! isset($r['isOnlineMeeting'])
-        && $r['start']['dateTime'] === '2026-11-30T16:00:00');
+        && ($r['start']['dateTime'] ?? '') === '2026-11-30T16:00:00');
     expect($a->refresh()->meeting_url)->toBe(MEETING_TEAMS_URL);
     bookingIn($this->ws, fn () => app(ChangeAppointment::class)->cancel($this->ws, $a->refresh(), 'staff'));
     Http::assertSent(fn (Request $r) => $r->method() === 'DELETE' && str_ends_with($r->url(), '/me/events/AAMk1'));
@@ -220,7 +220,8 @@ it('una cuenta de Microsoft sin Teams agenda igual, sin reunión, y la agenda lo
             return Http::response(['id' => 'AAMk'.$creates], 201);
         },
         // El evento ya no está en su calendario: se crea otro.
-        'graph.ms.test/v1.0/me/events/AAMk1' => Http::response(['error' => ['code' => 'ErrorItemNotFound']], 404),
+        'graph.ms.test/v1.0/me/events/AAMk1*' => Http::response(['error' => ['code' => 'ErrorItemNotFound']], 404),
+        'graph.ms.test/v1.0/me/events/AAMk2*' => Http::response(['id' => 'AAMk2']),
     ]);
     expect(meetingStaff($this, $laura->id)->calendar)->not->toHaveKey('teams');
     $this->fake->dispatched = [];
@@ -405,7 +406,9 @@ it('al cambiar de Google a Outlook, las citas futuras dejan el evento de Google 
     expect($future->refresh()->external_calendar_event_id)->toBe('AAMkNEW')
         ->and($past->refresh()->external_calendar_event_id)->toBe('google-evt-0');
     Http::assertNotSent(fn (Request $r) => str_contains($r->url(), 'google-evt'));
-    Http::assertSent(fn (Request $r) => $r->method() === 'POST' && str_ends_with($r->url(), '/me/events') && $r['subject'] === $service->name);
+    Http::assertSent(fn (Request $r) => $r->method() === 'POST' && str_ends_with($r->url(), '/me/events') && $r['subject'] === $service->name.' · Ana Ruiz');
+    // Copiar las citas a otro calendario no le escribe a nadie.
+    Http::assertNotSent(fn (Request $r) => isset($r['attendees']));
 });
 
 it('un ID de otro calendario no deja trabada la cita: Outlook lo da por inexistente y crea el evento', function () {

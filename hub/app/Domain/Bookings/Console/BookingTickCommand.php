@@ -57,7 +57,8 @@ final class BookingTickCommand extends Command
                     $sent++;
                 }
                 if ((bool) $settings['auto_no_show']) {
-                    $missed = Appointment::query()->whereIn('status', Appointment::ACTIVE)
+                    // Una que la persona movió o borró en su calendario y nadie ha respondido (0.80.0) no se da por perdida sola.
+                    $missed = Appointment::query()->whereIn('status', Appointment::ACTIVE)->whereNull('calendar_change')
                         ->where('ends_at', '<=', $now->subMinutes((int) config('igr-bookings.no_show_after_min', 30)))->get();
                     foreach ($missed as $appointment) {
                         $change->mark($workspace, $appointment, 'no_show', 'system');

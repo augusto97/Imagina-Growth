@@ -27,8 +27,12 @@ final class SyncAppointmentCalendar implements ShouldQueue, WorkspaceAware
     /** @var list<int> */
     public array $backoff = [60, 300];
 
-    public function __construct(public string $workspaceIdValue, public string $appointmentId)
+    /** La cita es nueva o cambió: sus invitados se enteran (0.80.0, `AppointmentCalendar::sync`). */
+    public bool $tell = false;
+
+    public function __construct(public string $workspaceIdValue, public string $appointmentId, bool $tell = false)
     {
+        $this->tell = $tell;
         $this->onQueue('default');
     }
 
@@ -49,7 +53,7 @@ final class SyncAppointmentCalendar implements ShouldQueue, WorkspaceAware
         if ($appointment === null) {
             return;
         }
-        $event = $calendar->sync($appointment);
+        $event = $calendar->sync($appointment, tell: $this->tell);
         // La reunión todavía se está creando (Google la crea aparte): se vuelve a pedir en un rato (0.69.8).
         if ($event?->meetingError === CalendarEvent::PENDING && $this->attempts() < $this->tries) {
             $this->release(self::PENDING_DELAY);

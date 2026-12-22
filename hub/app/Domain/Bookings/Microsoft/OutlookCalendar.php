@@ -7,6 +7,8 @@ namespace App\Domain\Bookings\Microsoft;
 use App\Domain\Bookings\Calendars\BusyLookupFailed;
 use App\Domain\Bookings\Calendars\CalendarDriver;
 use App\Domain\Bookings\Calendars\CalendarEvent;
+use App\Domain\Bookings\Calendars\EventContent;
+use App\Domain\Bookings\Calendars\EventInvite;
 use App\Domain\Bookings\Calendars\EventPool;
 use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Bookings\Models\BookingService;
@@ -33,7 +35,7 @@ use RuntimeException;
  * (https://learn.microsoft.com/graph/api/user-post-events, `isOnlineMeeting` y `onlineMeetingProvider = teamsForBusiness`).
  *
  * Teams solo sale de un calendario de Microsoft 365 de trabajo o escuela: `inspect` lo revisa al conectar con
- * `allowedOnlineMeetingProviders` del calendario, y también que la cuenta tenga un buzón de Exchange Online. Sin datos del cliente en el evento: el servicio y el ID de la cita.
+ * `allowedOnlineMeetingProviders` del calendario, y también que la cuenta tenga un buzón de Exchange Online. Lo que dice el evento: `EventContent`.
  */
 final class OutlookCalendar implements CalendarDriver
 {
@@ -95,24 +97,27 @@ final class OutlookCalendar implements CalendarDriver
     }
 
     /** Crea o actualiza el evento de la cita y, con `$meeting = teams`, su reunión de Microsoft Teams. */
-    public function upsert(BookingStaff $staff, Appointment $appointment, BookingService $service, ?string $meeting = null): CalendarEvent
+    public function upsert(BookingStaff $staff, Appointment $appointment, BookingService $service, ?string $meeting = null, bool $tell = false): CalendarEvent
     {
+        $place = EventContent::place($service);
         $body = [
-            'subject' => $service->name,
-            'body' => ['contentType' => 'text', 'content' => __('Cita agendada con Imagina Growth (:id).', ['id' => $appointment->publicId()])],
+            'subject' => EventContent::title($appointment, $service),
+            'body' => ['contentType' => 'text', 'content' => EventContent::body($appointment, $staff)],
             'start' => ['dateTime' => CarbonImmutable::instance($appointment->starts_at)->utc()->format('Y-m-d\TH:i:s'), 'timeZone' => 'UTC'],
             'end' => ['dateTime' => CarbonImmutable::instance($appointment->ends_at)->utc()->format('Y-m-d\TH:i:s'), 'timeZone' => 'UTC'],
-        ];
+        ] + ($place !== null ? ['location' => ['displayName' => $place]] : []);
         $wantsTeams = $meeting === 'teams' && ($appointment->meeting_url === null || $appointment->meeting_provider !== 'teams');
         $withTeams = $wantsTeams ? $body + ['isOnlineMeeting' => true, 'onlineMeetingProvider' => 'teamsForBusiness'] : $body;
 
         // Un evento nuevo de una cita que ya tenía enlace (p. ej. al cambiar de calendario) lo lleva a la vista (0.77.0).
-        $link = ! $wantsTeams && $appointment->meeting_url !== null ? ['location' => ['displayName' => $appointment->meeting_url]] : [];
+        $url = ! $wantsTeams && $place === null ? EventContent::link($appointment, $service) : null;
+        // Los invitados no ven a los demás (0.80.0, `invite`).
+        $link = ['hideAttendees' => true] + ($url !== null ? ['location' => ['displayName' => $url]] : []);
         $res = $this->write($staff, $appointment, $withTeams, $link);
         $error = null;
         if ($wantsTeams && $res->status() === 400 && self::aboutOnlineMeeting($res)) {
             Log::notice('igr.bookings.teams_not_allowed', ['staff' => $staff->id, 'appointment' => $appointment->publicId()]);
-            $res = $this->write($staff, $appointment, $body);
+            $res = $this->write($staff, $appointment, $body, $link);
             $error = CalendarEvent::NOT_ALLOWED;
         }
         $id = $res->json('id');
@@ -136,10 +141,81 @@ final class OutlookCalendar implements CalendarDriver
         return new CalendarEvent($id, $url, $error);
     }
 
-    public function delete(BookingStaff $staff, string $eventId): void
+    /**
+     * Como en Google: primero `calendarView` del rango, pidiendo solo ID, horas y si se canceló, con el permiso que ya hay
+     * (https://learn.microsoft.com/graph/api/calendar-list-calendarview), y uno por uno los que no salieron ahí
+     * (https://learn.microsoft.com/graph/api/event-get). El que quedó de todo el día no dice una hora: no se pregunta por él.
+     */
+    public function locate(BookingStaff $staff, array $eventIds, CarbonImmutable $from, CarbonImmutable $to): array
+    {
+        $select = 'id,start,end,isAllDay,isCancelled';
+        $utc = ['Prefer' => 'outlook.timezone="UTC"'];
+        $wanted = array_flip($eventIds);
+        $seen = [];
+        $url = self::api('/me/calendarView').'?'.http_build_query(['startDateTime' => $from->utc()->toIso8601ZuluString(), 'endDateTime' => $to->utc()->toIso8601ZuluString(),
+            '$select' => $select, '$top' => 1000], '', '&', PHP_QUERY_RFC3986);
+        for ($page = 0; $page < self::BUSY_PAGES && $url !== null && $wanted !== []; $page++) {
+            $res = $this->http($staff)->withHeaders($utc)->get($url);
+            if (! $res->successful()) {
+                throw new RuntimeException('calendarView '.$res->status());
+            }
+            foreach ((array) $res->json('value', []) as $event) {
+                if (is_array($event) && isset($event['id'], $wanted[$event['id']])) {
+                    $seen[(string) $event['id']] = $event;
+                }
+            }
+            $next = $res->json('@odata.nextLink');
+            $url = is_string($next) && str_starts_with($next, self::api('/')) ? $next : null;
+        }
+        foreach (array_slice(array_keys(array_diff_key($wanted, $seen)), 0, self::ONE_BY_ONE) as $id) {
+            $res = $this->http($staff)->withHeaders($utc)->get(self::api('/me/events/'.rawurlencode((string) $id)).'?$select='.$select);
+            if ($res->successful() || self::missing($res)) {
+                $seen[(string) $id] = $res->successful() ? (array) $res->json() : ['isCancelled' => true];
+            }
+        }
+        $out = [];
+        foreach ($seen as $id => $event) {
+            $start = self::utc($event['start'] ?? null);
+            $end = self::utc($event['end'] ?? null);
+            if (($event['isCancelled'] ?? false) === true) {
+                $out[$id] = null;
+            } elseif ($start !== null && $end !== null && ($event['isAllDay'] ?? false) !== true) {
+                $out[$id] = [$start, $end];
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * Un PATCH con solo `attendees` le manda la invitación a los nuevos y no a los que ya estaban
+     * (https://learn.microsoft.com/graph/api/event-update); la lista se reemplaza, así que primero se lee la que hay.
+     */
+    public function invite(BookingStaff $staff, string $eventId, array $guests): bool
+    {
+        $url = self::api('/me/events/'.rawurlencode($eventId));
+        $res = $this->http($staff)->get($url.'?$select=attendees,isCancelled');
+        if ($res->successful() && $res->json('isCancelled') === true) {
+            return false;
+        }
+        if ($res->successful()) {
+            $there = array_values(array_filter((array) $res->json('attendees', []), 'is_array'));
+            $new = EventInvite::missing($guests, array_map(fn (array $a) => $a['emailAddress']['address'] ?? null, $there));
+            if ($new === []) {
+                return true;
+            }
+            $res = $this->http($staff)->patch($url, ['attendees' => [...$there, ...array_map(fn (array $g) => [
+                'type' => 'required', 'emailAddress' => ['address' => $g['email']] + ($g['name'] !== '' ? ['name' => $g['name']] : []),
+            ], $new)]]);
+        }
+
+        return EventInvite::accepted($res, 'microsoft', $staff, (string) self::graphCode($res));
+    }
+
+    public function delete(BookingStaff $staff, string $eventId, bool $tell = false): void
     {
         $res = $this->http($staff)->delete(self::api('/me/events/'.rawurlencode($eventId)));
-        if (! $res->successful() && $res->status() !== 404 && $res->status() !== 410 && ! ($res->status() === 400 && self::graphCode($res) === 'ErrorInvalidIdMalformed')) {
+        if (! $res->successful() && ! self::missing($res)) {
             throw new RuntimeException('delete '.$res->status());
         }
     }
@@ -179,8 +255,8 @@ final class OutlookCalendar implements CalendarDriver
 
     /**
      * POST del evento nuevo con `transactionId` (un reintento no lo duplica) o PATCH del que existe; si ya no está
-     * (lo borraron o era de otro calendario), se crea otro. El texto (`body`) no va en el PATCH: siempre es el mismo y
-     * reemplazarlo borra los datos de la reunión de Teams (https://learn.microsoft.com/graph/api/event-update, 0.77.0).
+     * (lo borraron o era de otro calendario), se crea otro. Con una reunión de Teams, el texto (`body`) no va en el
+     * PATCH: reemplazarlo borra los datos de la reunión (https://learn.microsoft.com/graph/api/event-update, 0.77.0).
      *
      * @param  array<string, mixed>  $body
      * @param  array<string, mixed>  $onCreate  lo que solo va en un evento nuevo
@@ -188,10 +264,10 @@ final class OutlookCalendar implements CalendarDriver
     private function write(BookingStaff $staff, Appointment $appointment, array $body, array $onCreate = []): Response
     {
         $id = $appointment->external_calendar_event_id;
+        $teams = isset($body['isOnlineMeeting']) || $appointment->meeting_provider === 'teams';
         if ($id !== null) {
-            $res = $this->http($staff)->patch(self::api('/me/events/'.rawurlencode($id)), array_diff_key($body, ['body' => true]));
-            // 400 ErrorInvalidIdMalformed: el ID es de otro calendario (p. ej. de Google, antes de cambiar a Outlook).
-            if ($res->status() !== 404 && $res->status() !== 410 && ! ($res->status() === 400 && self::graphCode($res) === 'ErrorInvalidIdMalformed')) {
+            $res = $this->http($staff)->patch(self::api('/me/events/'.rawurlencode($id)), $teams ? array_diff_key($body, ['body' => true]) : $body);
+            if (! self::missing($res)) {
                 return $res;
             }
         }
@@ -235,6 +311,12 @@ final class OutlookCalendar implements CalendarDriver
         } catch (\Throwable) {
             return null;
         }
+    }
+
+    /** ¿El evento ya no está? 400 `ErrorInvalidIdMalformed`: el ID es de otro calendario (p. ej. de Google, antes de cambiar a Outlook). */
+    private static function missing(Response $res): bool
+    {
+        return in_array($res->status(), [404, 410], true) || ($res->status() === 400 && self::graphCode($res) === 'ErrorInvalidIdMalformed');
     }
 
     /** El código de error de Graph (`error.code`), solo letras y números. */

@@ -19,6 +19,7 @@ import { ContactChatPeek } from '@/features/inbox/ChatPeek';
 import { useAppointmentNotices } from '@/features/notices/api';
 import { NoticeLogList } from '@/features/notices/NoticeLogList';
 import { useAgendaMutations, useAppointmentDetail } from './api';
+import { CalendarChangeQuestion } from './CalendarChange';
 import { meetingLabel, safeMeetingUrl } from './meetings';
 import { actionsFor, durationLabel, localDate, localTime, money, statusTone } from './model';
 import { PaymentLine, RefundedButton } from './PaymentParts';
@@ -188,6 +189,7 @@ export function AppointmentPanel({
                 ) : (
                     <>
                         <SheetBody className="igr:space-y-5">
+                            <CalendarChangeQuestion appointment={a} tz={tz} busy={change.isPending} onMove={(start) => act('reschedule', { start, other_time: true })} onCancel={() => setCancelling(true)} />
                             {a.contact ? (
                                 <div className="igr:flex igr:items-center igr:gap-3">
                                     <Avatar name={name} seed={a.contact.id} />

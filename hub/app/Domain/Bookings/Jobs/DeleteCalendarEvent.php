@@ -23,8 +23,12 @@ final class DeleteCalendarEvent implements ShouldQueue, WorkspaceAware
     /** @var list<int> */
     public array $backoff = [60, 300];
 
-    public function __construct(public string $workspaceIdValue, public string $staffId, public string $eventId)
+    /** Los invitados reciben la cancelación de este evento (0.80.0): quien la recibe crea el suyo y los invita. */
+    public bool $tell = false;
+
+    public function __construct(public string $workspaceIdValue, public string $staffId, public string $eventId, bool $tell = false)
     {
+        $this->tell = $tell;
         $this->onQueue('default');
     }
 
@@ -44,7 +48,7 @@ final class DeleteCalendarEvent implements ShouldQueue, WorkspaceAware
         $staff = BookingStaff::query()->find($this->staffId);
         $driver = $staff !== null && $staff->calendarStatus() !== 'reconnect' ? $calendars->driver($staff) : null;
         if ($staff !== null && $driver !== null) {
-            $driver->delete($staff, $this->eventId);
+            $driver->delete($staff, $this->eventId, $this->tell);
         }
     }
 }

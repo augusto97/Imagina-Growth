@@ -11,7 +11,7 @@ final readonly class BookingRequest
 {
     /**
      * @param  'chat'|'link'|'team'|'typed'  $identity  de dónde sabemos quién es (`BookingRules`)
-     * @param  'page'|'agent'|'manual'|'inbox'  $channel  por dónde se agenda (`appointments.channel`); `inbox`: una acción que inició un asesor en el chat
+     * @param  'page'|'agent'|'manual'|'inbox'|'api'  $channel  por dónde se agenda (`appointments.channel`); `inbox`: una acción que inició un asesor en el chat; `api`: otro sistema (0.80.0)
      * @param  string|null  $staffId  quien atiende (ULID); null: cualquiera que esté libre
      * @param  list<array{id: string, label: string, value: string}>  $answers  respuestas a las preguntas del servicio
      * @param  array<string, mixed>  $source  canal o página de origen, para el lead

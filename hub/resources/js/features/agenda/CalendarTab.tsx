@@ -9,10 +9,11 @@ import { Sheet, SheetBody, SheetContent, SheetHeader, SheetTitle } from '@/compo
 import { Skeleton } from '@/components/ui/skeleton';
 import { PHONE_QUERY, useMedia } from '@/hooks/useMedia';
 import { useWorkspace } from '@/hooks/useWorkspace';
-import { useAppointments, useBookingMetrics, usePaymentList } from './api';
+import { useAppointmentDetail, useAppointments, useBookingMetrics, usePaymentList } from './api';
 import { AppointmentList } from './AppointmentList';
 import { AppointmentPanel } from './AppointmentPanel';
 import { BookDialog } from './BookDialog';
+import { CalendarChangesNotice } from './CalendarChange';
 import { AgendaSummary, CalendarFilterPanel, MiniCalendar } from './CalendarSidebar';
 import { HoldPanel } from './HoldPanel';
 import { HourGrid } from './HourGrid';
@@ -118,7 +119,10 @@ export function CalendarTab({ data, bookFor, onBookClosed }: { data: BookingOver
     const colorOf = (a: Appointment) => appointmentColor(a, colorBy, data.staff);
     // Si pagó mientras se miraba, la hora apartada ya es la cita con el mismo número: el panel sigue abierto con ella.
     const known = [...pendingItems, ...withHolds];
-    const opened = openId === null ? null : (known.find((a) => a.id === openId) ?? known.find((a) => a.id === openId.replace(/^hd_/, 'ap_')) ?? null);
+    const here = openId === null ? null : (known.find((a) => a.id === openId) ?? known.find((a) => a.id === openId.replace(/^hd_/, 'ap_')) ?? null);
+    // Una cita fuera de lo que se ve (el enlace del evento del calendario no trae la fecha) se pide sola (0.80.0).
+    const outside = useAppointmentDetail(workspace.id, openId !== null && !openId.startsWith('hd_') && !list.isPending && here === null ? openId : null);
+    const opened = here ?? (openId === null ? null : (outside.data ?? null));
 
     // Elegir un día o una vista vuelve al calendario.
     const goTo = (d: string) => {
@@ -280,6 +284,7 @@ export function CalendarTab({ data, bookFor, onBookClosed }: { data: BookingOver
 
     return (
         <div className="igr:grid igr:gap-4 igr:lg:grid-cols-[13.5rem_minmax(0,1fr)]">
+            <CalendarChangesNotice data={data} tz={tz} onOpen={(a) => setOpenId(a.id)} />
             <aside className="igr:space-y-5 igr:max-lg:hidden" aria-label={t('agenda.calendar.side')}>
                 <Button className="igr:w-full" onClick={() => setBooking({ at: null })} disabled={!canBook}>
                     <Plus />

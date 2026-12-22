@@ -7,6 +7,7 @@ namespace App\Domain\Bookings\Models;
 use App\Domain\Bookings\Support\ManageToken;
 use App\Support\Ids\HasPrefixedUlid;
 use App\Support\Tenancy\BelongsToWorkspace;
+use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
@@ -32,6 +33,10 @@ use Illuminate\Database\Eloquent\Model;
  * @property string|null $external_calendar_event_id
  * @property string|null $meeting_url enlace de la reunión de Meet o Teams de esta cita (cifrado, 0.60.0)
  * @property string|null $meeting_provider google_meet | teams
+ * @property CarbonInterface|null $calendar_start_at la hora que Growth escribió por última vez en el calendario de quien atiende (0.80.0)
+ * @property array{kind: string, start: string|null, end: string|null, at: string}|null $calendar_change la persona movió (`moved`) o
+ *                                                                                                       borró (`deleted`) la cita en su calendario y falta decidir (`CalendarChanges`)
+ * @property CarbonInterface|null $calendar_invited_at cuándo se invitó al cliente y a quien atiende al evento (0.80.0, `InviteAppointmentGuests`)
  * @property array<string, string>|null $reminders
  * @property string|null $notes
  * @property list<array{id: string, label: string, value: string}>|null $answers respuestas a las preguntas del servicio (cifradas)
@@ -56,14 +61,14 @@ class Appointment extends Model
 
     protected $fillable = ['workspace_id', 'contact_id', 'service_id', 'staff_id', 'lead_id', 'starts_at', 'ends_at', 'status', 'channel',
         'manage_token', 'external_calendar_event_id', 'meeting_url', 'meeting_provider', 'reminders', 'notes', 'answers',
-        'payment_status', 'price', 'currency', 'payment_link_id'];
+        'payment_status', 'price', 'currency', 'payment_link_id', 'calendar_start_at', 'calendar_change', 'calendar_invited_at'];
 
     protected $hidden = ['manage_token', 'manage_token_hash', 'notes', 'answers', 'meeting_url'];
 
     protected function casts(): array
     {
         return ['starts_at' => 'datetime', 'ends_at' => 'datetime', 'reminders' => 'array', 'notes' => 'encrypted', 'answers' => 'encrypted:array', 'meeting_url' => 'encrypted',
-            'price' => 'decimal:2'];
+            'price' => 'decimal:2', 'calendar_start_at' => 'datetime', 'calendar_change' => 'array', 'calendar_invited_at' => 'datetime'];
     }
 
     /** @return Attribute<string|null, string|null> */
@@ -80,5 +85,20 @@ class Appointment extends Model
     public function isActive(): bool
     {
         return in_array($this->status, self::ACTIVE, true);
+    }
+
+    /** Al borrar el evento en Outlook se fue su reunión de Teams: si la cita sigue, el cliente necesita otro enlace (0.80.0). */
+    public function needsNewMeeting(): bool
+    {
+        return ($this->calendar_change['kind'] ?? null) === 'deleted' && $this->meeting_provider === 'teams' && $this->meeting_url !== null;
+    }
+
+    /** ¿Ese rato ocupado del calendario es el evento de esta misma cita, a su hora o a donde lo movió la persona (0.80.0)? */
+    public function isOwnEvent(CarbonInterface $start, CarbonInterface $end): bool
+    {
+        $moved = $this->calendar_change;
+
+        return ($start->equalTo($this->starts_at) && $end->equalTo($this->ends_at))
+            || (isset($moved['start'], $moved['end']) && $start->equalTo(CarbonImmutable::parse($moved['start'])) && $end->equalTo(CarbonImmutable::parse($moved['end'])));
     }
 }

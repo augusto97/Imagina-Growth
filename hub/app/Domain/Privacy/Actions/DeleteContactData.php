@@ -7,7 +7,6 @@ namespace App\Domain\Privacy\Actions;
 use App\Analytics\Ch;
 use App\Domain\Bookings\Holds\HoldTeamNotice;
 use App\Domain\Bookings\Jobs\RemoveCalendarEvent;
-use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Commerce\Models\Order;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Models\ContactIdentity;
@@ -82,9 +81,10 @@ final class DeleteContactData
         // el borrado sigue igual.
         $this->cancelLinks->forContacts($workspace->id, $ids);
         $exports = DataRequest::query()->where('kind', 'access')->whereIn('contact_id', $ids)->get()->filter(fn (DataRequest $r) => isset($r->evidence['export']));
-        // Sus citas por venir se quitan del calendario de quien atiende cuando ya se borraron (0.78.0): allá está su nombre.
-        $events = DB::table('appointments')->where('workspace_id', $workspace->id)->whereIn('contact_id', $ids)->whereIn('status', Appointment::ACTIVE)
-            ->where('ends_at', '>', now())->whereNotNull('staff_id')->whereNotNull('external_calendar_event_id')->get(['staff_id', 'external_calendar_event_id']);
+        // Sus citas por venir se quitan del calendario de quien atiende cuando ya se borraron (0.78.0), y también las que ya
+        // pasaron: el evento lleva su nombre, su teléfono y su correo (0.80.0).
+        $events = DB::table('appointments')->where('workspace_id', $workspace->id)->whereIn('contact_id', $ids)
+            ->whereNotNull('staff_id')->whereNotNull('external_calendar_event_id')->get(['staff_id', 'external_calendar_event_id']);
         // Lo que pagó por una cita y el negocio todavía le debe (0.79.0): sin su ficha nadie lo vería en la agenda.
         $owed = DB::table('payment_links')->where('workspace_id', $workspace->id)->whereIn('contact_id', $ids)->where('status', 'paid')->whereNotNull('booking_id')
             ->where(fn ($q) => $q->whereIn('id', DB::table('booking_holds')->select('payment_link_id')->where('workspace_id', $workspace->id)->whereIn('contact_id', $ids)->where('status', 'unplaced'))
@@ -277,7 +277,8 @@ final class DeleteContactData
                     $q->orWhereIn('anonymous_id', $anonymous);
                 }
             })->delete();
-            $counts['webhook_deliveries'] = 0;
+            // Por la persona (0.80.0: los avisos de chats y cobros no están en ClickHouse) y por evento (las de antes).
+            $counts['webhook_deliveries'] = $ws('webhook_deliveries')->whereIn('contact_id', $ids)->delete();
             foreach (array_chunk($webhookEventIds, 500) as $chunk) {
                 $counts['webhook_deliveries'] += $ws('webhook_deliveries')->whereIn('event_id', $chunk)->delete();
             }

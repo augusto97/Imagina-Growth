@@ -7,6 +7,7 @@ namespace App\Domain\Bookings\Support;
 use App\Domain\Agency\Models\CustomDomain;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Workspaces\Models\Workspace;
+use Illuminate\Validation\Rule;
 
 /**
  * Ajustes de la agenda en `workspaces.settings.bookings` (M18).
@@ -15,6 +16,17 @@ final class BookingSettings
 {
     /** El recordatorio más anticipado que se puede elegir: hasta dónde miran los recordatorios y «Confirmo». */
     public const MAX_REMINDER_HOURS = 72;
+
+    /** El evento dice con quién es la cita y quién atiende, e invita a los dos. */
+    public const EVENT_INVITE = 'invite';
+
+    /** Lo mismo, sin invitar a nadie. */
+    public const EVENT_DETAILS = 'details';
+
+    /** Solo el servicio: nada del cliente. */
+    public const EVENT_SERVICE = 'service';
+
+    public const CALENDAR_EVENTS = [self::EVENT_INVITE, self::EVENT_DETAILS, self::EVENT_SERVICE];
 
     /** @return array<string, mixed> */
     public static function defaults(): array
@@ -41,6 +53,7 @@ final class BookingSettings
             'whatsapp_templates' => [],        // {confirmation|reminder|rescheduled|cancelled: tpl_…} plantillas de utilidad aprobadas
             'auto_no_show' => true,            // sin marcar como cumplida 30 min después del final → no asistió
             'reminder_hours' => [24, 2],
+            'calendar_event' => self::EVENT_INVITE, // qué lleva el evento de la cita en Google Calendar u Outlook (0.80.0, `EventContent`)
         ];
     }
 
@@ -70,8 +83,17 @@ final class BookingSettings
             'redirect_url' => ['sometimes', 'nullable', 'string', 'max:500', 'url:https'],
             'consent_channels' => ['sometimes', 'array'], 'consent_channels.*' => ['in:email,whatsapp,sms'],
             'whatsapp_templates' => ['sometimes', 'array'], 'whatsapp_templates.*' => ['nullable', 'string', 'max:40'],
+            'calendar_event' => ['sometimes', Rule::in(self::CALENDAR_EVENTS)],
             'auto_no_show' => ['sometimes', 'boolean'], 'reminder_hours' => ['sometimes', 'array', 'max:3'], 'reminder_hours.*' => ['integer', 'min:1', 'max:'.self::MAX_REMINDER_HOURS],
         ];
+    }
+
+    /** Cuánto dice el evento de la cita en el calendario de quien atiende: `invite`, `details` o `service`. */
+    public static function calendarEvent(Workspace $workspace): string
+    {
+        $value = self::for($workspace)['calendar_event'];
+
+        return in_array($value, self::CALENDAR_EVENTS, true) ? $value : self::EVENT_INVITE;
     }
 
     /**

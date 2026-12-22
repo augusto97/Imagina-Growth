@@ -15,6 +15,9 @@ use Carbon\CarbonImmutable;
  */
 interface CalendarDriver
 {
+    /** Eventos que `locate` busca uno por uno en cada pasada: los que no salieron en el rango. */
+    public const ONE_BY_ONE = 20;
+
     /**
      * Lo ocupado entre las dos fechas, en UTC. Lanza si el calendario no responde (quien llama decide).
      *
@@ -24,12 +27,32 @@ interface CalendarDriver
 
     /**
      * Crea o actualiza el evento de la cita. Con `$meeting` (`google_meet` o `teams`, de `BookingService::MEETING_PROVIDERS`)
-     * pide además la reunión en línea si la cita todavía no tiene su enlace.
+     * pide además la reunión en línea si la cita todavía no tiene su enlace. `$tell` (0.80.0): si el evento ya tiene
+     * invitados, que se enteren del cambio; false cuando solo se actualiza el texto. Microsoft les avisa siempre.
      */
-    public function upsert(BookingStaff $staff, Appointment $appointment, BookingService $service, ?string $meeting = null): CalendarEvent;
+    public function upsert(BookingStaff $staff, Appointment $appointment, BookingService $service, ?string $meeting = null, bool $tell = false): CalendarEvent;
 
-    /** Borra el evento; si ya no existe, no es error. */
-    public function delete(BookingStaff $staff, string $eventId): void;
+    /**
+     * Invita a esas personas al evento que ya está escrito (0.80.0), sin quitar a las que alguien agregó a mano. Devuelve
+     * false si el calendario no lo acepta (un correo malo, el tope de invitados de la cuenta, el evento ya no está); lanza
+     * si falla por un rato.
+     *
+     * @param  list<array{email: string, name: string}>  $guests
+     */
+    public function invite(BookingStaff $staff, string $eventId, array $guests): bool;
+
+    /**
+     * Dónde están ahora esos eventos (0.80.0): `[inicio, fin]` en UTC o null si la persona lo borró. El que no se pudo
+     * saber no viene. Solo se leen el ID y las horas: nada más de lo que la persona tiene en su calendario. Lanza si el
+     * calendario no responde.
+     *
+     * @param  list<string>  $eventIds
+     * @return array<string, array{0: CarbonImmutable, 1: CarbonImmutable}|null>
+     */
+    public function locate(BookingStaff $staff, array $eventIds, CarbonImmutable $from, CarbonImmutable $to): array;
+
+    /** Borra el evento; si ya no existe, no es error. Con `$tell`, sus invitados reciben la cancelación (Microsoft la manda siempre). */
+    public function delete(BookingStaff $staff, string $eventId, bool $tell = false): void;
 
     /**
      * Borra varios eventos a la vez, al cambiar de calendario (0.77.0). Lanza solo si el acceso ya no sirve.

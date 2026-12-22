@@ -33,9 +33,11 @@ final class CalendarSwitch
         $driver = $this->calendars->driver($staff);
         if ($driver !== null && $staff->calendarStatus() === 'ok') {
             $meeting = array_search($staff->calendarProvider(), MeetingLinks::CALENDAR, true);
-            $ids = (clone $events)->orderBy('starts_at')->limit(self::MAX)->get()
-                ->reject(fn (Appointment $a) => $a->isActive() && $a->meeting_url !== null && $a->meeting_provider === $meeting)
-                ->map(fn (Appointment $a) => (string) $a->external_calendar_event_id)->all();
+            $moving = (clone $events)->orderBy('starts_at')->limit(self::MAX)->get();
+            $stays = fn (Appointment $a) => $a->isActive() && $a->meeting_url !== null && $a->meeting_provider === $meeting;
+            // Sus invitados siguen en ese evento, que es el del enlace que ya tienen: no se les invita también al nuevo.
+            Appointment::query()->whereIn('id', $moving->filter($stays)->modelKeys())->toBase()->update(['calendar_invited_at' => null]);
+            $ids = $moving->reject($stays)->map(fn (Appointment $a) => (string) $a->external_calendar_event_id)->all();
             try {
                 $removed = $ids === [] ? 0 : $driver->deleteMany($staff, array_values($ids));
                 if ($removed < count($ids)) {
@@ -46,7 +48,7 @@ final class CalendarSwitch
                 Log::notice('igr.bookings.calendar_leave_failed', ['staff' => $staff->id, 'error' => class_basename($e)]);
             }
         }
-        $events->update(['external_calendar_event_id' => null]);
+        $events->update(['external_calendar_event_id' => null, 'calendar_start_at' => null, 'calendar_change' => null]);
     }
 
     /**

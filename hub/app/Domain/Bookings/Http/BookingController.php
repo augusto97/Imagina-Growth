@@ -7,6 +7,7 @@ namespace App\Domain\Bookings\Http;
 use App\Domain\Bookings\Actions\ChangeAppointment;
 use App\Domain\Bookings\Actions\HandOverAppointments;
 use App\Domain\Bookings\Actions\ScheduleAppointment;
+use App\Domain\Bookings\Calendars\CalendarSwitch;
 use App\Domain\Bookings\Calendars\MeetingLinks;
 use App\Domain\Bookings\Calendars\StaffCalendar;
 use App\Domain\Bookings\Data\BookingRequest;
@@ -100,7 +101,12 @@ final class BookingController
         Gate::authorize('ws.manageServices');
         $data = $request->validate(BookingSettings::rules());
         $ws = $this->current->get();
+        $event = BookingSettings::calendarEvent($ws);
         BookingSettings::save($ws, $data);
+        if (($data['calendar_event'] ?? $event) !== $event) {
+            // Los datos del cliente entran o salen de los eventos que ya están en los calendarios, sin invitar a nadie (0.80.0).
+            BookingStaff::query()->get()->filter(fn (BookingStaff $s) => $s->calendarStatus() === 'ok')->each(fn (BookingStaff $s) => app(CalendarSwitch::class)->arrive($s));
+        }
         $this->audit->handle('bookings.settings_updated', null, ['fields' => array_keys($data)], $ws->id);
 
         return response()->json(['settings' => BookingSettings::for($ws->refresh()), 'images' => self::images($ws)]);
@@ -628,6 +634,8 @@ final class BookingController
         return [
             'id' => $a->publicId(), 'status' => $a->status, 'channel' => $a->channel,
             'starts_at' => $a->starts_at->toIso8601ZuluString(), 'ends_at' => $a->ends_at->toIso8601ZuluString(),
+            // La persona la movió o la borró en su calendario y falta decidir (0.80.0); `new_link`: si se deja, el cliente recibe otro enlace.
+            'calendar_change' => $a->isActive() && $a->calendar_change !== null ? $a->calendar_change + ['new_link' => $a->needsNewMeeting()] : null,
             'service' => $service !== null ? ['id' => $service->publicId(), 'name' => $service->name, 'location' => $service->location, 'color' => $service->color] : null,
             'staff_id' => $a->staff_id !== null ? PrefixedId::encode('sf', $a->staff_id) : null,
             'contact' => $contact !== null ? [

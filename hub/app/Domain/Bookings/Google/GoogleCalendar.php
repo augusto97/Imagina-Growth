@@ -8,6 +8,8 @@ use App\Domain\Bookings\Calendars\BusyLookupFailed;
 use App\Domain\Bookings\Calendars\CalendarDriver;
 use App\Domain\Bookings\Calendars\CalendarEvent;
 use App\Domain\Bookings\Calendars\CalendarSwitch;
+use App\Domain\Bookings\Calendars\EventContent;
+use App\Domain\Bookings\Calendars\EventInvite;
 use App\Domain\Bookings\Calendars\EventPool;
 use App\Domain\Bookings\Calendars\StaffCalendar;
 use App\Domain\Bookings\Models\Appointment;
@@ -47,6 +49,9 @@ use RuntimeException;
  */
 final class GoogleCalendar implements CalendarDriver
 {
+    /** Páginas de `events.list` (hasta 2.500 eventos) que se leen como máximo al buscar los cambios de las citas. */
+    private const LOCATE_PAGES = 4;
+
     /** Clave del `state` de OAuth del cliente propio de la agenda (OAuthStates). */
     public const STATE_KEY = 'google_calendar';
 
@@ -155,16 +160,16 @@ final class GoogleCalendar implements CalendarDriver
     }
 
     /** Crea o actualiza el evento de la cita y, con `$meeting = google_meet`, su reunión de Google Meet. */
-    public function upsert(BookingStaff $staff, Appointment $appointment, BookingService $service, ?string $meeting = null): CalendarEvent
+    public function upsert(BookingStaff $staff, Appointment $appointment, BookingService $service, ?string $meeting = null, bool $tell = false): CalendarEvent
     {
         $calendar = rawurlencode((string) ($staff->calendar['calendar_id'] ?? 'primary'));
+        $place = EventContent::place($service);
         $body = [
-            // Sin datos de contacto en el calendario: solo el servicio y el enlace a la cita en el panel.
-            'summary' => $service->name,
-            'description' => __('Cita agendada con Imagina Growth (:id).', ['id' => $appointment->publicId()]),
+            'summary' => EventContent::title($appointment, $service),
+            'description' => EventContent::body($appointment, $staff),
             'start' => ['dateTime' => CarbonImmutable::instance($appointment->starts_at)->utc()->toIso8601ZuluString()],
             'end' => ['dateTime' => CarbonImmutable::instance($appointment->ends_at)->utc()->toIso8601ZuluString()],
-        ];
+        ] + ($place !== null ? ['location' => $place] : []);
         $wantsMeet = $meeting === 'google_meet' && ($appointment->meeting_url === null || $appointment->meeting_provider !== 'google_meet');
         $withMeet = $wantsMeet ? $body + ['conferenceData' => ['createRequest' => [
             'requestId' => self::meetRequestId($appointment, $staff),
@@ -173,13 +178,14 @@ final class GoogleCalendar implements CalendarDriver
 
         $eventId = self::eventId($appointment, $staff);
         // Un evento nuevo de una cita que ya tenía enlace (p. ej. al cambiar de calendario) lo lleva a la vista (0.77.0).
-        $link = ! $wantsMeet && $appointment->meeting_url !== null ? ['location' => $appointment->meeting_url] : [];
-        $res = $this->write($staff, $calendar, $appointment->external_calendar_event_id, $eventId, $withMeet, $wantsMeet, $link);
+        $url = ! $wantsMeet && $place === null ? EventContent::link($appointment, $service) : null;
+        $link = $url !== null ? ['location' => $url] : [];
+        $res = $this->write($staff, $calendar, $appointment->external_calendar_event_id, $eventId, $withMeet, $wantsMeet, $link, $tell);
         $error = null;
         if ($wantsMeet && $res->status() === 400 && self::aboutConference($res)) {
             // La cuenta no deja crear reuniones de Meet (o no las tiene): el evento va sin ella.
             Log::notice('igr.bookings.meet_not_allowed', ['staff' => $staff->id, 'appointment' => $appointment->publicId()]);
-            $res = $this->write($staff, $calendar, $appointment->external_calendar_event_id, $eventId, $body, false);
+            $res = $this->write($staff, $calendar, $appointment->external_calendar_event_id, $eventId, $body, false, tell: $tell);
             $error = CalendarEvent::NOT_ALLOWED;
         }
         if (! $res->successful() || ! is_string($res->json('id'))) {
@@ -206,13 +212,15 @@ final class GoogleCalendar implements CalendarDriver
      * @param  array<string, mixed>  $body
      * @param  array<string, mixed>  $onCreate  lo que solo va en un evento nuevo
      */
-    private function write(BookingStaff $staff, string $calendar, ?string $id, string $newId, array $body, bool $conference, array $onCreate = []): Response
+    private function write(BookingStaff $staff, string $calendar, ?string $id, string $newId, array $body, bool $conference, array $onCreate = [], bool $tell = false): Response
     {
         $query = $conference ? '?conferenceDataVersion=1' : '';
+        // Lo que no se dice, Google lo decide solo (hoy, un correo a los invitados de fuera de Google): siempre va escrito.
+        $changes = '?'.($conference ? 'conferenceDataVersion=1&' : '').'sendUpdates='.($tell ? 'all' : 'none');
         // Un evento que la persona borró en Google queda «cancelled» y un PATCH no lo devuelve: se confirma (0.69.8).
         $body += ['status' => 'confirmed'];
         if ($id !== null && ! self::foreign($id)) {
-            $res = Http::withToken($this->token($staff))->timeout(8)->patch(self::api("/calendars/{$calendar}/events/".rawurlencode($id).$query), $body);
+            $res = Http::withToken($this->token($staff))->timeout(8)->patch(self::api("/calendars/{$calendar}/events/".rawurlencode($id).$changes), $body);
             if ($res->status() !== 404 && $res->status() !== 410) {
                 return $res;
             }
@@ -221,10 +229,37 @@ final class GoogleCalendar implements CalendarDriver
         // mismo evento en vez de crear otro (y otra reunión de Meet).
         $res = Http::withToken($this->token($staff))->timeout(8)->post(self::api("/calendars/{$calendar}/events".$query), ['id' => $newId] + $body + $onCreate);
         if ($res->status() === 409 && $newId !== $id) {
-            return Http::withToken($this->token($staff))->timeout(8)->patch(self::api("/calendars/{$calendar}/events/".rawurlencode($newId).$query), $body);
+            return Http::withToken($this->token($staff))->timeout(8)->patch(self::api("/calendars/{$calendar}/events/".rawurlencode($newId).$changes), $body);
         }
 
         return $res;
+    }
+
+    /**
+     * PATCH reemplaza la lista de invitados, así que primero se lee la que hay (con lo que cada quien respondió). Los
+     * invitados no ven a los demás. Google rechaza con 400 un correo malo y con 403 `quotaExceeded` una cuenta que ya
+     * invitó a demasiada gente (https://developers.google.com/workspace/calendar/api/guides/errors): no se insiste.
+     */
+    public function invite(BookingStaff $staff, string $eventId, array $guests): bool
+    {
+        $path = '/calendars/'.rawurlencode((string) ($staff->calendar['calendar_id'] ?? 'primary')).'/events/'.rawurlencode($eventId);
+        $res = Http::withToken($this->token($staff))->timeout(8)->get(self::api($path), ['fields' => 'status,attendees']);
+        if ($res->successful() && $res->json('status') === 'cancelled') {
+            return false;
+        }
+        $there = array_values(array_filter((array) $res->json('attendees', []), 'is_array'));
+        if ($res->successful()) {
+            $new = EventInvite::missing($guests, array_map(fn (array $a) => $a['email'] ?? null, $there));
+            if ($new === []) {
+                return true;
+            }
+            $res = Http::withToken($this->token($staff))->timeout(8)->patch(self::api($path.'?sendUpdates=all'), [
+                'attendees' => [...$there, ...array_map(fn (array $g) => ['email' => $g['email']] + ($g['name'] !== '' ? ['displayName' => $g['name']] : []), $new)],
+                'guestsCanSeeOtherGuests' => false,
+            ]);
+        }
+
+        return EventInvite::accepted($res, 'google', $staff, (string) $res->json('error.errors.0.reason', ''));
     }
 
     /**
@@ -282,13 +317,61 @@ final class GoogleCalendar implements CalendarDriver
         return str_contains($text, 'conference');
     }
 
-    public function delete(BookingStaff $staff, string $eventId): void
+    /**
+     * Primero los eventos del rango con `events.list` (el mismo permiso `calendar.events`), pidiendo solo ID, estado y horas
+     * con `fields`; los que no salen ahí se buscan uno por uno, porque pudo moverlos fuera del rango. Un evento borrado
+     * vuelve `cancelled` (https://developers.google.com/workspace/calendar/api/v3/reference/events#status) o 404 y 410. El
+     * que quedó de todo el día (`start.date`) no dice una hora: no se pregunta por él.
+     */
+    public function locate(BookingStaff $staff, array $eventIds, CarbonImmutable $from, CarbonImmutable $to): array
+    {
+        $path = '/calendars/'.rawurlencode((string) ($staff->calendar['calendar_id'] ?? 'primary')).'/events';
+        $wanted = array_flip(array_filter($eventIds, fn (string $id) => ! self::foreign($id)));
+        $seen = [];
+        $token = null;
+        for ($page = 0; $page < self::LOCATE_PAGES && $wanted !== []; $page++) {
+            $res = Http::withToken($this->token($staff))->timeout(8)->get(self::api($path), array_filter([
+                'timeMin' => $from->utc()->toIso8601ZuluString(), 'timeMax' => $to->utc()->toIso8601ZuluString(), 'singleEvents' => 'true',
+                'maxResults' => 2500, 'fields' => 'items(id,status,start,end),nextPageToken', 'pageToken' => $token,
+            ], fn ($v) => $v !== null));
+            if (! $res->successful()) {
+                throw new RuntimeException('events '.$res->status());
+            }
+            foreach ((array) $res->json('items', []) as $event) {
+                if (is_array($event) && isset($event['id'], $wanted[$event['id']])) {
+                    $seen[(string) $event['id']] = $event;
+                }
+            }
+            $token = $res->json('nextPageToken');
+            if (! is_string($token) || $token === '') {
+                break;
+            }
+        }
+        foreach (array_slice(array_keys(array_diff_key($wanted, $seen)), 0, self::ONE_BY_ONE) as $id) {
+            $res = Http::withToken($this->token($staff))->timeout(8)->get(self::api($path.'/'.rawurlencode((string) $id)), ['fields' => 'id,status,start,end']);
+            if ($res->successful() || in_array($res->status(), [404, 410], true)) {
+                $seen[(string) $id] = $res->successful() ? (array) $res->json() : ['status' => 'cancelled'];
+            }
+        }
+        $out = [];
+        foreach ($seen as $id => $event) {
+            if (($event['status'] ?? null) === 'cancelled') {
+                $out[$id] = null;
+            } elseif (is_string($event['start']['dateTime'] ?? null) && is_string($event['end']['dateTime'] ?? null)) {
+                $out[$id] = [CarbonImmutable::parse($event['start']['dateTime'])->utc(), CarbonImmutable::parse($event['end']['dateTime'])->utc()];
+            }
+        }
+
+        return $out;
+    }
+
+    public function delete(BookingStaff $staff, string $eventId, bool $tell = false): void
     {
         if (self::foreign($eventId)) {
             return;
         }
         $calendar = rawurlencode((string) ($staff->calendar['calendar_id'] ?? 'primary'));
-        $res = Http::withToken($this->token($staff))->timeout(8)->delete(self::api("/calendars/{$calendar}/events/".rawurlencode($eventId)));
+        $res = Http::withToken($this->token($staff))->timeout(8)->delete(self::api("/calendars/{$calendar}/events/".rawurlencode($eventId).'?sendUpdates='.($tell ? 'all' : 'none')));
         if (! $res->successful() && $res->status() !== 404 && $res->status() !== 410) {
             throw new RuntimeException('delete '.$res->status());
         }
@@ -298,7 +381,7 @@ final class GoogleCalendar implements CalendarDriver
     {
         $calendar = rawurlencode((string) ($staff->calendar['calendar_id'] ?? 'primary'));
 
-        return EventPool::delete($this->token($staff), array_map(fn (string $id) => self::api("/calendars/{$calendar}/events/".rawurlencode($id)), $eventIds));
+        return EventPool::delete($this->token($staff), array_map(fn (string $id) => self::api("/calendars/{$calendar}/events/".rawurlencode($id).'?sendUpdates=externalOnly'), $eventIds));
     }
 
     private function token(BookingStaff $staff): string

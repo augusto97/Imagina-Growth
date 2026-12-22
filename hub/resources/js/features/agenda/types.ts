@@ -157,7 +157,12 @@ export interface BookingSettings {
     whatsapp_templates: Partial<Record<'confirmation' | 'reminder' | 'rescheduled' | 'cancelled', string | null>>;
     auto_no_show: boolean;
     reminder_hours: number[];
+    /** Qué lleva el evento de la cita en Google Calendar u Outlook (0.80.0); sin él, un hub anterior. */
+    calendar_event?: CalendarEventContent;
 }
+
+/** Con quién es la cita e invitarlo, lo mismo sin invitar a nadie, o solo el servicio. */
+export type CalendarEventContent = 'invite' | 'details' | 'service';
 
 export interface Service {
     id: string;
@@ -285,6 +290,8 @@ export interface Appointment {
     lead_id: string | null;
     calendar_synced: boolean;
     payment_status?: PaymentStatus | null;
+    /** La movieron o la borraron en el calendario y falta decidir (0.80.0); `new_link`: si se deja, el cliente recibe otro enlace. */
+    calendar_change?: { kind: 'moved' | 'deleted'; start: string | null; end: string | null; at: string; new_link: boolean } | null;
     /** Solo en el calendario: la hora apartada que se pinta entre las citas (`holdItem`). */
     hold?: BookingHold;
 }

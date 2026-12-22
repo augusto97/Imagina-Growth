@@ -191,7 +191,7 @@ final class SlotFinder
     {
         $taken = $this->taken($person?->id, $from, $to);
         foreach ($person !== null ? $this->busyOf($person, $from, $to) : [] as $b) {
-            if ($this->ignore instanceof Appointment && $b[0]->equalTo($this->ignore->starts_at) && $b[1]->equalTo($this->ignore->ends_at)) {
+            if ($this->ignore instanceof Appointment && $this->ignore->isOwnEvent($b[0], $b[1])) {
                 continue; // el evento de Google de la misma cita
             }
             $taken[] = [$b[0], $b[1], 0, 0];

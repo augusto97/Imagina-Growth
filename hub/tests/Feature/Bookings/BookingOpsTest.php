@@ -162,7 +162,7 @@ it('crea, mueve y borra el evento en el Google Calendar de la persona', function
     Http::fake([
         'www.googleapis.com/calendar/v3/freeBusy' => Http::response(['calendars' => ['primary' => ['busy' => []]]]),
         'www.googleapis.com/calendar/v3/calendars/primary/events' => Http::response(['id' => 'evt123']),
-        'www.googleapis.com/calendar/v3/calendars/primary/events/evt123' => Http::response(['id' => 'evt123']),
+        'www.googleapis.com/calendar/v3/calendars/primary/events/evt123*' => Http::response(['id' => 'evt123']),
     ]);
     $laura = bookingStaff($this->ws, ['calendar' => ['access_token' => 'tok', 'refresh_token' => 'ref', 'expires_at' => now()->getTimestamp() + 3600, 'calendar_id' => 'primary']]);
     expect(json_decode((string) DB::table('booking_staff')->where('id', $laura->id)->value('calendar'), true))->toHaveKey('enc')
@@ -170,13 +170,13 @@ it('crea, mueve y borra el evento en el Google Calendar de la persona', function
 
     $a = bookingBook($this, '2026-11-30T15:00:00Z', $laura->id); // la cola es síncrona en pruebas
     expect($a->refresh()->external_calendar_event_id)->toBe('evt123');
-    Http::assertSent(fn (Request $r) => $r->method() === 'POST' && str_ends_with($r->url(), '/events') && $r['summary'] === 'Valoración inicial'
-        && ! str_contains(json_encode($r->data()), 'ana@example.com') && $r['start']['dateTime'] === '2026-11-30T15:00:00Z');
+    Http::assertSent(fn (Request $r) => $r->method() === 'POST' && str_ends_with($r->url(), '/events') && $r['summary'] === 'Valoración inicial · Ana Ruiz'
+        && ! isset($r['attendees']) && $r['start']['dateTime'] === '2026-11-30T15:00:00Z');
 
     bookingIn($this->ws, fn () => app(ChangeAppointment::class)->reschedule($this->ws, $a, CarbonImmutable::parse('2026-11-30T16:00:00Z'), 'staff'));
-    Http::assertSent(fn (Request $r) => $r->method() === 'PATCH' && str_ends_with($r->url(), '/events/evt123'));
+    Http::assertSent(fn (Request $r) => $r->method() === 'PATCH' && str_ends_with($r->url(), '/events/evt123?sendUpdates=all') && ($r['start']['dateTime'] ?? '') === '2026-11-30T16:00:00Z');
     bookingIn($this->ws, fn () => app(ChangeAppointment::class)->cancel($this->ws, $a->refresh(), 'staff'));
-    Http::assertSent(fn (Request $r) => $r->method() === 'DELETE' && str_ends_with($r->url(), '/events/evt123'));
+    Http::assertSent(fn (Request $r) => $r->method() === 'DELETE' && str_ends_with($r->url(), '/events/evt123?sendUpdates=all'));
     expect($a->refresh()->external_calendar_event_id)->toBeNull();
 });
 

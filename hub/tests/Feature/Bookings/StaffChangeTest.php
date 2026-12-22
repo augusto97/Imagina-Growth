@@ -80,7 +80,7 @@ it('cambia quién atiende: sale de un calendario, entra al otro y la cita conser
         ->assertJsonPath('staff_id', $this->carlos->publicId())->assertJsonPath('status', 'confirmed')->assertJsonPath('starts_at', '2026-12-02T15:00:00Z');
 
     expect(staffCalls())->toContain('tok-laura DELETE evt-laura');
-    expect(collect(staffCalls())->filter(fn (string $c) => str_starts_with($c, 'tok-carlos ') && ! str_contains($c, 'DELETE')))->toHaveCount(1);
+    expect(collect(staffCalls())->filter(fn (string $c) => str_starts_with($c, 'tok-carlos POST')))->toHaveCount(1);
     expect(bookingIn($this->ws, fn () => $a->refresh()->external_calendar_event_id))->toBe('evt-carlos');
     // Sin videollamada, para el cliente no cambia nada: no se le escribe.
     expect($this->fake->dispatched)->toBe([]);

@@ -2,6 +2,7 @@
 
 use App\Domain\Billing\Http\RequirePlanModule;
 use App\Domain\Bookings\Http\BookingController;
+use App\Domain\Bookings\Http\CalendarChangeController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -26,6 +27,9 @@ Route::get('bookings/slots', [BookingController::class, 'slots']);
 Route::get('bookings/metrics', [BookingController::class, 'metrics']);
 Route::get('bookings/appointments', [BookingController::class, 'appointments']);
 Route::get('bookings/appointments/{appointment}', [BookingController::class, 'showAppointment'])->where('appointment', 'ap_[0-9A-Z]{26}');
+// Las que alguien movió o borró en su Google Calendar u Outlook (0.80.0).
+Route::get('bookings/calendar-changes', [CalendarChangeController::class, 'index']);
+Route::post('bookings/appointments/{appointment}/calendar-keep', [CalendarChangeController::class, 'keep'])->where('appointment', 'ap_[0-9A-Z]{26}');
 Route::post('bookings/appointments', [BookingController::class, 'book'])->middleware(RequirePlanModule::class.':bookings');
 Route::post('bookings/appointments/{appointment}/{action}', [BookingController::class, 'change'])
     ->whereIn('action', ['confirm', 'complete', 'no-show', 'cancel', 'reschedule', 'staff']);

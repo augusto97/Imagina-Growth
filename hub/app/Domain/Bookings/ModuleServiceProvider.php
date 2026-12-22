@@ -8,6 +8,7 @@ use App\Domain\Bookings\Chat\ChatBookingReply;
 use App\Domain\Bookings\Chat\HoldChatMessages;
 use App\Domain\Bookings\Console\BookingHoldsCommand;
 use App\Domain\Bookings\Console\BookingTickCommand;
+use App\Domain\Bookings\Console\CalendarChangesCommand;
 use App\Domain\Bookings\Contracts\BookingChatMessages;
 use App\Domain\Bookings\Holds\ConfirmPaidHold;
 use App\Domain\Bookings\Holds\RefundPaidBooking;
@@ -50,12 +51,13 @@ final class ModuleServiceProvider extends ServiceProvider
         });
 
         if ($this->app->runningInConsole()) {
-            $this->commands([BookingTickCommand::class, BookingHoldsCommand::class]);
+            $this->commands([BookingTickCommand::class, BookingHoldsCommand::class, CalendarChangesCommand::class]);
         }
 
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
             $schedule->command('igr:bookings:tick')->everyFiveMinutes()->withoutOverlapping()->onOneServer();
             $schedule->command('igr:bookings:holds')->everyMinute()->withoutOverlapping(10)->onOneServer();
+            $schedule->command('igr:bookings:calendar-changes')->everyTenMinutes()->withoutOverlapping()->onOneServer();
         });
     }
 }

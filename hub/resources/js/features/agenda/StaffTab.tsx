@@ -19,6 +19,7 @@ import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
 import { TIMEZONES } from '@/features/onboarding/workspaceOptions';
 import { useAgendaMutations } from './api';
+import { CalendarEventChoice } from './CalendarChange';
 import { colorFor, copyDay, dayRuns, fromOverrides, fromWeek, nextRange, toOverrides, toWeek, weekSummary, type DateOverride, type DayHours } from './model';
 import { ColorPicker } from './ServiceEditor';
 import { calendarChoices } from './meetings';
@@ -82,6 +83,7 @@ export function StaffTab({ data }: { data: BookingOverview }) {
                         {t('agenda.staff.add')}
                     </Button>
                 ) : null}
+                <CalendarEventChoice data={data} />
             </nav>
             <HoursEditor key={current?.id ?? 'business'} data={data} staff={current} onEdit={() => current && setEditing(current)} onRemoved={() => setSelected(null)} />
             {editing !== null ? (
