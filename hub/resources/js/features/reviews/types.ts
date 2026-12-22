@@ -202,6 +202,9 @@ export interface ProductQuestionsResponse {
 
 export type SurveyKind = 'nps' | 'csat';
 
+/** Cuándo sale: tras un pedido o, en un negocio de servicios, tras una cita cumplida o un lead ganado (0.78.0). */
+export type SurveyAfter = 'completed' | 'paid' | 'appointment' | 'lead_won';
+
 export interface SurveySettings {
     id: string;
     kind: SurveyKind;
@@ -210,7 +213,7 @@ export interface SurveySettings {
     comment_label: string;
     thanks: string;
     scale: { min: number; max: number };
-    after: 'completed' | 'paid';
+    after: SurveyAfter;
     days: number;
     channels: Channel[];
     email_template_id: string | null;
@@ -234,7 +237,7 @@ export interface SurveyReport {
     categories: Partial<Record<SurveyCategory, number>>;
     distribution: Record<string, number>;
     trend: { week: string; responses: number; score: number }[];
-    recent: { id: string; score: number; category: SurveyCategory; comment: string | null; contact_id: string | null; order: string | null; created_at: string | null }[];
+    recent: { id: string; score: number; category: SurveyCategory; comment: string | null; contact_id: string | null; order: string | null; service?: string | null; created_at: string | null }[];
 }
 
 export interface ImportResult {

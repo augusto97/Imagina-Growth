@@ -47,6 +47,7 @@ final class SiteCouponIssuer implements CouponIssuer
                 'product_ids' => $spec->productIds,
                 'category_ids' => $spec->categoryIds,
                 'individual_use' => $spec->individualUse,
+                'first_purchase_only' => $spec->firstPurchaseOnly ?: null,
             ], fn ($v) => $v !== null && $v !== []),
             'expires_at' => now()->addDays(max(1, $spec->expiresInDays))->endOfDay(),
             'status' => 'pending',
@@ -65,6 +66,7 @@ final class SiteCouponIssuer implements CouponIssuer
             'product_ids' => $spec->productIds,
             'category_ids' => $spec->categoryIds,
             'free_shipping' => $spec->kind === 'free_shipping',
+            'first_purchase_only' => $spec->firstPurchaseOnly ?: null,
             'description' => mb_substr($spec->description ?? __('Cupón de Imagina Growth'), 0, 200),
         ], fn ($v) => $v !== null && $v !== []);
 

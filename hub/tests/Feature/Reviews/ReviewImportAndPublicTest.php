@@ -1,5 +1,6 @@
 <?php
 
+use App\Analytics\Ch;
 use App\Domain\Reviews\Models\Review;
 use App\Domain\Reviews\Support\PublicReviewCache;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
@@ -85,12 +86,78 @@ it('proyecta las reseñas nativas que llegaron con la importación histórica', 
         $this->envelope($this->site, 'review.submitted', ['product_id' => '88', 'rating' => 4, 'verified_owner' => true, 'review_id' => '700', 'status' => 'approved'], ['source' => ['type' => 'import']]),
     ]);
     $this->runWorker();
-    expect($this->reviewsInWs(fn () => Review::query()->count()))->toBe(0);   // la importación no publica EventIngested
+    expect($this->reviewsInWs(fn () => Review::query()->count()))->toBe(1);   // desde la 0.78.0 entra sin correr el comando
 
     $this->artisan('igr:reviews:project-store', ['--workspace' => [$this->ws->publicId()]])->assertSuccessful();
     $this->artisan('igr:reviews:project-store', ['--workspace' => [$this->ws->publicId()]])->assertSuccessful();
     $review = $this->reviewsInWs(fn () => Review::query()->sole());
     expect($review->source)->toBe('woocommerce')->and($review->external_review_id)->toBe('700')->and($review->rating)->toBe(4)->and($review->verified_buyer)->toBeTrue();
+});
+
+it('después de actualizar, las reseñas que la tienda ya tenía entran solas una vez por negocio (0.78.0)', function () {
+    $this->postSigned($this->site, $this->secret, [
+        $this->envelope($this->site, 'review.submitted', ['product_id' => '88', 'rating' => 5, 'review_id' => '701', 'status' => 'approved'], ['source' => ['type' => 'import']]),
+    ]);
+    $this->runWorker();
+    $count = fn (): int => $this->reviewsInWs(fn () => Review::query()->count());
+    $this->reviewsInWs(fn () => Review::query()->delete()); // como quedaba antes de la 0.78.0: el evento guardado y la reseña sin entrar
+
+    $this->artisan('igr:reviews:project-store', ['--pending' => true])->assertSuccessful();
+    expect($count())->toBe(1);
+    $this->reviewsInWs(fn () => Review::query()->delete());
+    $this->artisan('igr:reviews:project-store', ['--pending' => true])->assertSuccessful();
+    expect($count())->toBe(0); // ya se hizo en este negocio
+});
+
+it('una reseña de la tienda trae su texto y quién la firmó, y deja de verse si la retiran en WordPress (0.78.0)', function () {
+    $send = function (string $status, array $props = [], string $event = 'review.updated') {
+        $this->postSigned($this->site, $this->secret, [$this->envelope($this->site, $event, $props + ['product_id' => '88', 'rating' => 4, 'verified_owner' => true, 'review_id' => '710', 'status' => $status, 'created_at' => '2026-10-01T10:00:00-05:00'], ['schema_version' => 19])]);
+        $this->runWorker();
+
+        return $this->reviewsInWs(fn () => Review::query()->sole());
+    };
+    $text = ['body' => 'Cubre muy bien, mi WhatsApp es 300 123 4567', 'author_name' => 'Ana María Ruiz'];
+    $review = $send('approved', $text, 'review.submitted');
+    expect($review)->status->toBe('published')->body->toBe($text['body'])->author_name->toBe('Ana R.')->and($review->ai_flags['flags'])->toContain('personal_data');
+    // El texto no se guarda en los eventos.
+    $stored = json_encode(Ch::forWorkspace($this->ws)->select("SELECT toJSONString(properties) AS p FROM events WHERE workspace_id = {workspace_id:UInt32} AND event LIKE 'review.%'"));
+    expect($stored)->toContain('710')->not->toContain('Cubre')->not->toContain('Ruiz');
+    $listed = fn () => count($this->getJson("/p/{$this->site->public_key}/reviews?product_id=88", ['Origin' => 'https://tienda.co'])->assertOk()->json('reviews'));
+    expect($listed())->toBe(1);
+
+    expect($send('pending', $text)->status)->toBe('pending')->and($listed())->toBe(0);
+    // Un plugin anterior avisa sin texto: el que ya estaba se conserva.
+    expect($send('approved', event: 'review.submitted'))->status->toBe('published')->body->toBe($text['body'])->and($listed())->toBe(1);
+    expect($send('trash', $text))->status->toBe('rejected')->and($listed())->toBe(0);
+    // Proyectar otra vez desde los eventos no la devuelve a la vista; si nunca entró, queda como está hoy en la tienda.
+    $this->artisan('igr:reviews:project-store', ['--workspace' => [$this->ws->publicId()]])->assertSuccessful();
+    expect($this->reviewsInWs(fn () => Review::query()->sole()->status))->toBe('rejected');
+    $this->reviewsInWs(fn () => Review::query()->delete());
+    $this->artisan('igr:reviews:project-store', ['--workspace' => [$this->ws->publicId()]])->assertSuccessful();
+    expect($this->reviewsInWs(fn () => Review::query()->sole()->status))->toBe('rejected');
+});
+
+it('volver a importar las reseñas trae su texto, sin mostrar la que se rechazó aquí ni guardar el spam que nunca se vio', function () {
+    Http::fake(['*' => Http::response(['ok' => true])]);
+    $send = function (string $id, array $props = []) {
+        $this->postSigned($this->site, $this->secret, [$this->envelope($this->site, 'review.submitted', $props + ['product_id' => '88', 'rating' => 4, 'review_id' => $id, 'status' => 'approved'], ['schema_version' => 19, 'source' => ['type' => 'import']])]);
+        $this->runWorker();
+    };
+    $send('701');
+    $send('702');
+    $find = fn (string $id) => $this->reviewsInWs(fn () => Review::query()->where('external_review_id', $id)->first());
+    $this->actingAs($this->owner)->postJson("/api/w/{$this->ws->publicId()}/reviews/{$find('702')->publicId()}/reject", ['reason' => 'spam'])->assertOk();
+
+    $text = ['body' => 'Muy buena', 'author_name' => 'Ana Ruiz'];
+    $send('701', $text);
+    $send('702', $text);
+    $send('703', $text + ['status' => 'spam']);
+    expect($find('701'))->body->toBe('Muy buena')->author_name->toBe('Ana R.')->status->toBe('published')->and($find('702')->status)->toBe('rejected')->and($find('703'))->toBeNull();
+
+    // Pidió borrar sus datos (la reseña queda sin su nombre): que la tienda la edite no lo trae de vuelta.
+    $this->reviewsInWs(fn () => Review::query()->where('external_review_id', '701')->update(['contact_id' => null, 'author_name' => null]));
+    $send('701', ['body' => 'Muy buena pintura'] + $text);
+    expect($find('701'))->body->toBe('Muy buena pintura')->author_name->toBeNull();
 });
 
 it('los endpoints públicos dan solo las publicadas, con el autor abreviado y sin datos del contacto', function () {

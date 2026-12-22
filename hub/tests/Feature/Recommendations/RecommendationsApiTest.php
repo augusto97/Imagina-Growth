@@ -67,6 +67,8 @@ it('muestra los bloques, el estado del cálculo y la vista previa con un product
 
     $products = $this->actingAs($this->owner)->getJson("{$this->api}/products?q=Producto")->assertOk();
     expect($products->json('data.0'))->toMatchArray(['id' => 'B', 'sold_90d' => 6, 'in_stock' => true]);
+    // Por ID, ese producto va de primero aunque otros más vendidos tengan esa letra en el nombre (0.78.0).
+    expect($this->actingAs($this->owner)->getJson("{$this->api}/products?q=C")->assertOk()->json('data.0.id'))->toBe('C');
 });
 
 it('guarda qué bloques se activan y solo con permiso de marketing; reconstruir encola el cálculo', function () {
@@ -116,13 +118,18 @@ it('resume los avisos con las ventas de los 7 días siguientes y lista las suscr
     $this->commerceOrder($ana->id, ['A' => 1], 3);       // dentro de los 7 días del aviso: cuenta
     $this->commerceOrder($leo->id, ['B' => 1], 2);       // 18 días después del aviso: no cuenta
     $this->commerceOrder($ana->id, ['C' => 1], 3);       // otro producto: no cuenta
+    // Una talla (0.78.0): el aviso guarda la opción y la línea del pedido trae el producto y la opción.
+    $eva = $this->commerceContact(['first_name' => 'Eva']);
+    commerceWatchRow($this, $eva->id, 'C-M', 'notified', now()->subDays(5)->toDateTimeString());
+    $size = $this->commerceOrder($eva->id, ['C' => 1], 3);
+    DB::table('order_items')->where('order_id', $size)->update(['external_variation_id' => 'C-M']);
 
     $summary = $this->actingAs($this->owner)->getJson("{$this->api}/watches/summary")->assertOk();
     expect($summary->json('totals'))->toMatchArray([
-        'active' => 2, 'active_back_in_stock' => 1, 'active_price_drop' => 1, 'notified' => 2, 'notified_in_range' => 2, 'cancelled' => 1,
-        'orders_after' => 1, 'buyers_after' => 1, 'revenue_after' => '10000.00', 'conversion_rate' => 0.5,
+        'active' => 2, 'active_back_in_stock' => 1, 'active_price_drop' => 1, 'notified' => 3, 'notified_in_range' => 3, 'cancelled' => 1,
+        'orders_after' => 2, 'buyers_after' => 2, 'revenue_after' => '20000.00', 'conversion_rate' => 0.6667,
     ])->and($summary->json('top_products.0'))->toMatchArray(['id' => 'C', 'name' => 'Producto C', 'back_in_stock' => 1, 'price_drop' => 1])
-        ->and(array_sum(array_column($summary->json('weekly'), 'created')))->toBe(5)
+        ->and(array_sum(array_column($summary->json('weekly'), 'created')))->toBe(6)
         ->and($summary->json('settings.enabled'))->toBeTrue();
 
     $list = $this->actingAs($this->owner)->getJson("{$this->api}/watches?status=active")->assertOk();

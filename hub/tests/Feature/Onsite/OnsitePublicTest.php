@@ -14,6 +14,7 @@ use App\Domain\Referrals\Contracts\ReferralRewards;
 use App\Domain\Segments\Models\Segment;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Sites\Models\Site;
+use App\Domain\Sites\Support\PluginRelease;
 use App\Domain\Surveys\Http\PublicWidgetsController;
 use App\Support\Net\PublicLimit;
 use App\Support\Tenancy\CurrentWorkspace;
@@ -28,6 +29,7 @@ beforeEach(function () {
     $this->owner = $this->userWith2fa();
     $this->ws = $this->workspaceFor($this->owner);
     [$this->site] = $this->connectedSite($this->ws);
+    $this->site->forceFill(['plugin_version' => PluginRelease::FIRST_PURCHASE])->save();
     $this->key = $this->site->public_key;
     $this->base = "/api/w/{$this->ws->publicId()}/onsite";
     $this->messages = FakeMessageDispatcher::install();
@@ -173,9 +175,9 @@ it('visitor.json responde privado y sin datos personales: conocido, suscrito, pa
 
     // Sin consentimiento de analítica el tracker no manda aid: responde igual, solo con el país.
     expect($this->call('GET', "/p/{$this->key}/visitor.json", [], [], [], ['HTTP_CF_IPCOUNTRY' => 'CO'])->assertOk()->json())
-        ->toBe(['known' => false, 'returning' => false, 'subscribed' => ['email' => false, 'whatsapp' => false], 'country' => 'CO', 'segments' => []]);
+        ->toBe(['known' => false, 'returning' => false, 'subscribed' => ['email' => false, 'whatsapp' => false], 'country' => 'CO', 'segments' => [], 'buyer' => false]);
     $anon = $this->call('GET', "/p/{$this->key}/visitor.json?aid=nuevo-1", [], [], [], ['HTTP_ORIGIN' => 'https://tienda.co', 'HTTP_CF_IPCOUNTRY' => 'mx'])->assertOk();
-    expect($anon->json())->toBe(['known' => false, 'returning' => false, 'subscribed' => ['email' => false, 'whatsapp' => false], 'country' => 'MX', 'segments' => []])
+    expect($anon->json())->toBe(['known' => false, 'returning' => false, 'subscribed' => ['email' => false, 'whatsapp' => false], 'country' => 'MX', 'segments' => [], 'buyer' => false])
         ->and($anon->headers->get('Cache-Control'))->toContain('no-store')->toContain('private');
 
     $w = onsiteWidget($this, 'embedded_form');
@@ -187,7 +189,7 @@ it('visitor.json responde privado y sin datos personales: conocido, suscrito, pa
     ]);
 
     $known = $this->getJson("/p/{$this->key}/visitor.json?aid=anon-ana")->assertOk();
-    expect($known->json())->toBe(['known' => true, 'returning' => false, 'subscribed' => ['email' => true, 'whatsapp' => false], 'country' => null, 'segments' => [$segment->publicId()]])
+    expect($known->json())->toBe(['known' => true, 'returning' => false, 'subscribed' => ['email' => true, 'whatsapp' => false], 'country' => null, 'segments' => [$segment->publicId()], 'buyer' => false])
         ->and($known->getContent())->not->toContain('ana@')->not->toContain('Ana');
     $this->getJson('/p/pk_'.str_repeat('a', 32).'/visitor.json?aid=x')->assertNotFound();
 });
@@ -204,7 +206,8 @@ it('captura a una persona nueva con su consentimiento y evidencia, y le da el cu
         ->and($res->json('message'))->toBe('¡Listo! Tu cupón es BIENVENIDA-PRUEBA1')
         ->and($res->json('double_opt_in'))->toBeFalse()
         ->and($res->headers->get('Access-Control-Allow-Origin'))->toBe('https://tienda.co');
-    expect($this->issued[0]->sourceType)->toBe('widget')->and($this->issued[0]->sourceId)->toBe($w)->and($this->issued[0]->siteId)->toBe($this->site->id);
+    expect($this->issued[0]->sourceType)->toBe('widget')->and($this->issued[0]->sourceId)->toBe($w)->and($this->issued[0]->siteId)->toBe($this->site->id)
+        ->and($this->issued[0]->firstPurchaseOnly)->toBeTrue(); // «10% en tu primera compra»: también lo comprueba la tienda
 
     $contact = onsiteInWs($this, fn () => Contact::query()->firstOrFail());
     expect($contact->first_name)->toBe('Ana')->and($contact->phone)->toBe('+573001234567')->and($contact->email)->toBeNull(); // el popup no pide correo
@@ -216,9 +219,17 @@ it('captura a una persona nueva con su consentimiento y evidencia, y le da el cu
     $capture = onsiteInWs($this, fn () => WidgetCapture::query()->firstOrFail());
     expect($capture->was_known)->toBeFalse()->and($capture->variant)->toBe('a')->and($capture->anonymous_id)->toBe('anon-pop')->and($capture->coupon_id)->not->toBeNull();
 
-    // Otra vez, desde otro navegador y con el número escrito distinto: 409.
-    onsiteSubmit($this, $w, ['anonymous_id' => 'otro', 'fields' => ['phone' => '+57 300 1234567']])->assertStatus(409)->assertJsonPath('error', 'already_claimed');
-    expect($this->issued)->toHaveCount(1);
+    // Otra vez, desde otro navegador y con el número escrito distinto: el mismo código (0.78.0), no otro ni un aviso.
+    $again = onsiteSubmit($this, $w, ['anonymous_id' => 'otro', 'fields' => ['phone' => '+57 300 1234567']])->assertOk();
+    expect($again->json('coupon.code'))->toBe('BIENVENIDA-PRUEBA1')->and($again->json('message'))->toContain('BIENVENIDA-PRUEBA1')->and($this->issued)->toHaveCount(1);
+    // Si ya lo usó o venció, lo dice; nunca «revisa tu correo».
+    onsiteInWs($this, fn () => CouponIssued::query()->update(['status' => 'redeemed']));
+    $used = onsiteSubmit($this, $w, ['anonymous_id' => 'anon-pop', 'fields' => ['phone' => '+57 300 1234567']])->assertStatus(409)->assertJsonPath('error', 'already_claimed');
+    expect($used->json('message'))->toBe('Ya habías recibido el cupón de esta promoción y ya se usó o venció.')->and($this->issued)->toHaveCount(1);
+    // Desde un navegador que no es suyo no se le cuenta a nadie que ya lo usó: la respuesta es la de una persona nueva.
+    $stranger = onsiteSubmit($this, $w, ['anonymous_id' => 'otro', 'fields' => ['phone' => '+57 300 1234567']])->assertOk();
+    expect($stranger->json('coupon.code'))->toBe('BIENVENIDA-PRUEBA2')->and($this->issued[1]->firstPurchaseOnly)->toBeTrue()
+        ->and(onsiteSubmit($this, $w, ['anonymous_id' => 'otro', 'fields' => ['phone' => '+57 300 1234567']])->assertOk()->json('coupon.code'))->toBe('BIENVENIDA-PRUEBA2');
 });
 
 it('una persona que ya era contacto queda como conocida y el widget sin cupón no menciona el código', function () {
@@ -301,7 +312,14 @@ it('la ruleta sortea el premio en el hub, solo con premios configurados, y una s
     $res = onsiteSubmit($this, $w, ['anonymous_id' => 'r1', 'fields' => ['phone' => '3001234567'], 'consents' => ['whatsapp' => true]])->assertOk();
     expect($res->json('prize'))->toBe(['key' => 'p15', 'label' => '15%'])
         ->and($res->json('coupon.code'))->toBe('RULETA-PRUEBA1')->and($res->json('message'))->toBe('¡Ganaste 15%! Tu cupón es RULETA-PRUEBA1');
-    onsiteSubmit($this, $w, ['anonymous_id' => 'r2', 'fields' => ['phone' => '3001234567']])->assertStatus(409)->assertJsonPath('error', 'already_played');
+    // Otra vez: el mismo premio y el mismo código mientras sirva (0.78.0); después, que ya giró.
+    $again = onsiteSubmit($this, $w, ['anonymous_id' => 'r2', 'fields' => ['phone' => '3001234567']])->assertOk();
+    expect($again->json('prize.key'))->toBe('p15')->and($again->json('coupon.code'))->toBe('RULETA-PRUEBA1')->and($this->issued)->toHaveCount(1);
+    onsiteInWs($this, fn () => CouponIssued::query()->update(['expires_at' => now()->subDay()]));
+    onsiteSubmit($this, $w, ['anonymous_id' => 'r1', 'fields' => ['phone' => '3001234567']])->assertStatus(409)->assertJsonPath('error', 'already_played');
+    // Un navegador que no es suyo gira como alguien nuevo, con un cupón que la tienda solo acepta en la primera compra.
+    expect(onsiteSubmit($this, $w, ['anonymous_id' => 'r2', 'fields' => ['phone' => '3001234567']])->assertOk()->json('coupon.code'))->toBe('RULETA-PRUEBA2')
+        ->and($this->issued[1]->firstPurchaseOnly)->toBeTrue();
 
     $none = onsiteWidget($this, 'spin_wheel', ['coupon_config' => ['prizes' => [
         ['key' => 'nada', 'label' => 'Casi', 'weight' => 5, 'coupon' => null], ['key' => 'cero', 'label' => 'Nunca', 'weight' => 0, 'coupon' => null],

@@ -36,20 +36,34 @@ type Tab = (typeof TABS)[number];
 /**
  * Reseñas (modulos.md M15): moderación, todas las reseñas, preguntas de la ficha (0.56.0), solicitudes, NPS/CSAT, ajustes
  * e importación. Un negocio sin
- * tienda no tiene pedidos que disparen la solicitud: ve las reseñas de Google (su enlace y cómo pedirlas).
+ * tienda no tiene pedidos que disparen la solicitud: ve las reseñas de Google (su enlace y cómo pedirlas) y las encuestas.
  */
 export function ReviewsPage() {
     const audience = useAudience();
     return audience.store ? <StoreReviews /> : <ServicesReviews />;
 }
 
+/** Google y las encuestas (0.78.0): un negocio de servicios pregunta después de una cita cumplida o de ganar un lead. */
 function ServicesReviews() {
     const { t } = useTranslation();
+    const [params, setParams] = useSearchParams();
+    const tab = params.get('tab') === 'nps' ? 'nps' : 'google';
     return (
         <>
             <PageHeader title={t('reviews.title')} description={t('reviews.descriptionServices')} />
             <StrategyPendingSteps screen="reviews" />
-            <GoogleReviews />
+            <Tabs value={tab} onValueChange={(v) => setParams(v === 'nps' ? { tab: v } : {}, { replace: true })}>
+                <TabsList>
+                    <TabsTrigger value="google">{t('reviews.tabs.google')}</TabsTrigger>
+                    <TabsTrigger value="nps">{t('reviews.tabs.nps')}</TabsTrigger>
+                </TabsList>
+                <TabsContent value="google" className="igr:mt-4">
+                    <GoogleReviews />
+                </TabsContent>
+                <TabsContent value="nps" className="igr:mt-4">
+                    <SurveysTab />
+                </TabsContent>
+            </Tabs>
         </>
     );
 }

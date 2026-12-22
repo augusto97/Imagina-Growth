@@ -41,6 +41,8 @@ final class ModuleServiceProvider extends ServiceProvider
         }
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
             $schedule->command('igr:reviews:send')->everyFiveMinutes()->withoutOverlapping()->onOneServer();
+            // Las reseñas que la tienda ya tenía antes de la 0.78.0: una vez por negocio, en la primera hora tras actualizar.
+            $schedule->command('igr:reviews:project-store --pending')->hourlyAt(9)->withoutOverlapping()->onOneServer();
             // «Lo que dicen los clientes» (0.34.0, W10): cada lunes, solo los productos cuyas reseñas cambiaron.
             $schedule->command('igr:reviews:summaries')->weeklyOn(1, '04:23')->withoutOverlapping()->onOneServer();
         });

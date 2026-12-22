@@ -323,16 +323,18 @@ final class WidgetSchema
         // Conversión en la tienda (0.55.0): no piden datos ni dan cupón, salen enseguida y sin límite de vistas.
         $none = ['channels' => [], 'double_opt_in' => false, 'template_id' => null];
         $always = ['trigger' => ['type' => 'immediate', 'value' => null], 'hide_for_subscribers' => false, 'frequency' => ['max_views' => 0, 'cooldown_days' => 0]];
-        $gift = ['enabled' => true, 'kind' => 'percent', 'amount' => '10', 'expires_in_days' => 7, 'prefix' => 'BIENVENIDA', 'minimum_amount' => null];
+        // Los textos dicen que el cupón se recibe (sale en la pantalla), nunca que se envía: el envío depende del
+        // consentimiento y la plantilla (0.78.0). `first_purchase_only`: solo para quien no ha comprado.
+        $gift = ['enabled' => true, 'first_purchase_only' => false, 'kind' => 'percent', 'amount' => '10', 'expires_in_days' => 7, 'prefix' => 'BIENVENIDA', 'minimum_amount' => null];
 
         $config = match ($kind) {
             'popup' => [
                 'design' => ['position' => 'center', 'layout' => 'image_left', 'image_url' => null, 'theme' => $theme],
-                'content' => ['title' => __('10% en tu primera compra'), 'body' => __('Déjanos tu WhatsApp y te enviamos el cupón al instante.'),
+                'content' => ['title' => __('10% en tu primera compra'), 'body' => __('Déjanos tu WhatsApp y recibe tu cupón al instante.'),
                     'fields' => [$name, $phone], 'cta' => __('Quiero mi cupón'), 'success' => __('¡Listo! Tu cupón es {{codigo}}'), 'footer' => '',
                     'decline' => __('No, gracias'), 'whatsapp_claim' => self::claimDefaults('popup')],
                 'consent' => ['channels' => ['whatsapp'], 'double_opt_in' => false, 'template_id' => null],
-                'coupon' => $gift,
+                'coupon' => ['first_purchase_only' => true] + $gift,
             ],
             'embedded_form' => [
                 'design' => ['layout' => 'text_only', 'image_url' => null, 'theme' => $theme],
@@ -367,7 +369,7 @@ final class WidgetSchema
             ],
             'teaser' => [
                 'design' => ['position' => 'left', 'theme' => $theme],
-                'content' => ['title' => __('¿Quieres 10%?'), 'body' => __('Déjanos tu correo y te lo enviamos.'),
+                'content' => ['title' => __('¿Quieres 10%?'), 'body' => __('Déjanos tu correo y recíbelo al instante.'),
                     'fields' => [$email], 'cta' => __('Lo quiero'), 'success' => __('Tu cupón: {{codigo}}'), 'footer' => '', 'teaser' => __('10% de regalo'),
                     'decline' => __('No, gracias'), 'whatsapp_claim' => self::claimDefaults('teaser')],
                 'consent' => ['channels' => ['email'], 'double_opt_in' => false, 'template_id' => null],
@@ -378,10 +380,10 @@ final class WidgetSchema
                 'design' => ['position' => 'center', 'layout' => 'image_left', 'image_url' => null, 'theme' => $theme],
                 'content' => ['title' => __('10% en tu primera compra'), 'body' => __('Escribe tu correo para recibir el cupón.'),
                     'fields' => [$email], 'cta' => __('Continuar'), 'success' => __('Tu cupón es {{codigo}}'), 'footer' => '', 'decline' => __('No, gracias'),
-                    'step2' => ['title' => __('¿Te lo enviamos también por WhatsApp?'), 'body' => __('Te avisamos de ofertas y del estado de tus pedidos.'),
+                    'step2' => ['title' => __('¿Quieres recibir también nuestras ofertas por WhatsApp?'), 'body' => __('Te avisamos de ofertas y del estado de tus pedidos.'),
                         'fields' => [$phone], 'cta' => __('Sí, por WhatsApp'), 'success' => __('¡Listo! Ya estás en la lista.'), 'skip' => __('No, gracias')]],
                 'consent' => ['channels' => ['email', 'whatsapp'], 'double_opt_in' => false, 'template_id' => null],
-                'coupon' => $gift,
+                'coupon' => ['first_purchase_only' => true] + $gift,
             ],
             'quiz' => [
                 'design' => ['position' => 'center', 'display' => 'popup', 'theme' => $theme],
@@ -415,7 +417,7 @@ final class WidgetSchema
             ],
             'referral_welcome' => [
                 'design' => ['position' => 'center', 'layout' => 'text_only', 'image_url' => null, 'theme' => $theme],
-                'content' => ['title' => __('Tu amigo te regaló un descuento'), 'body' => __('Déjanos tu WhatsApp y te enviamos el regalo para tu primera compra.'),
+                'content' => ['title' => __('Tu amigo te regaló un descuento'), 'body' => __('Déjanos tu WhatsApp y recibe el regalo para tu primera compra.'),
                     'fields' => [$name, $phone], 'cta' => __('Recibir mi regalo'), 'success' => __('¡Listo! Tu cupón es {{codigo}}'), 'footer' => '',
                     'decline' => __('No, gracias')],
                 'consent' => ['channels' => ['whatsapp'], 'double_opt_in' => false, 'template_id' => null],

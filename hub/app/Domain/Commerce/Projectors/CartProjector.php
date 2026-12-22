@@ -113,8 +113,9 @@ final class CartProjector
                 break;
             case 'cart.item_removed':
                 if ($newer) {
-                    $remove = (string) ($props['product_id'] ?? '');
-                    $cart->items = array_values(array_filter((array) $cart->items, fn ($i) => ! is_array($i) || (string) ($i['product_id'] ?? '') !== $remove));
+                    // Quitar la talla M no quita la L del mismo producto (0.78.0).
+                    $remove = [(string) ($props['product_id'] ?? ''), (string) ($props['variation_id'] ?? '')];
+                    $cart->items = array_values(array_filter((array) $cart->items, fn ($i) => ! is_array($i) || [(string) ($i['product_id'] ?? ''), (string) ($i['variation_id'] ?? '')] !== $remove));
                     $cart->items_count = (int) round(array_sum(array_map(fn ($i) => is_array($i) ? (float) ($i['qty'] ?? 0) : 0.0, (array) $cart->items)));
                 }
                 break;
@@ -153,7 +154,8 @@ final class CartProjector
             return;
         }
         $event = (string) $envelope['event'];
-        if ($event === 'order.created' || $event === 'order.paid') {
+        // `order.updated` (0.78.0) crea el pedido si su aviso se perdió: ahí también cierra su carrito, si dice cuál era.
+        if ($event === 'order.created' || $event === 'order.paid' || ($event === 'order.updated' && $order->wasRecentlyCreated && ! empty($snapshot['cart_token']))) {
             $this->closeCart($site, $order, isset($snapshot['cart_token']) && is_string($snapshot['cart_token']) ? $snapshot['cart_token'] : null);
         }
         if ($order->is_paid) {

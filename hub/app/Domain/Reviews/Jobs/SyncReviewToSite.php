@@ -10,6 +10,7 @@ use App\Domain\Reviews\Support\ReviewMediaStore;
 use App\Domain\Reviews\Support\ReviewSettings;
 use App\Domain\Sites\Actions\SendSiteCommand;
 use App\Domain\Sites\Models\Site;
+use App\Domain\Sites\Support\PluginRelease;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Tenancy\SetWorkspaceContext;
 use App\Support\Tenancy\WorkspaceAware;
@@ -28,7 +29,8 @@ use RuntimeException;
  *   medios como URLs públicas /r/m/…) y guarda su `comment_id` como
  *   `external_review_id`. Es idempotente en el plugin por `review_id`.
  * - `unpublish`: `review.unpublish` la deja pendiente en la tienda.
- * - `reply`: `review.reply` publica la respuesta del dueño como comentario hijo.
+ * - `reply`: `review.reply` publica la respuesta del dueño como comentario hijo. Si ya estaba, va con `reply_id` y el
+ *   plugin la cambia, o la quita si va sin texto (0.78.0, desde el plugin 0.1.27).
  *
  * Las reseñas de la tienda (sin producto) y las que vinieron de WooCommerce no
  * se publican: no hay a dónde o ya están allá. Reintenta 5 veces (1, 5, 15, 60
@@ -124,7 +126,8 @@ final class SyncReviewToSite implements ShouldQueue, WorkspaceAware
             }
         });
 
-        if ($review->owner_reply !== null && $review->external_reply_id === null && $commentId !== null) {
+        // Al volver a publicarla, la respuesta pudo cambiar mientras estaba retirada: el plugin no repite una igual.
+        if ($review->owner_reply !== null && $commentId !== null && ($review->external_reply_id === null || self::canEditReply($site))) {
             $this->reply($command, $site, $review);
         }
     }
@@ -140,18 +143,32 @@ final class SyncReviewToSite implements ShouldQueue, WorkspaceAware
 
     private function reply(SendSiteCommand $command, Site $site, Review $review): void
     {
-        if ($review->external_review_id === null || $review->owner_reply === null || $review->external_reply_id !== null) {
+        if ($review->external_review_id === null || ($review->owner_reply === null && $review->external_reply_id === null)) {
+            return;
+        }
+        // Un plugin anterior no sabe cambiarla: pondría la nueva debajo de la vieja. Se dice en la reseña y no se reintenta.
+        if ($review->external_reply_id !== null && ! self::canEditReply($site)) {
+            $review->forceFill(['sync_status' => 'failed', 'sync_error' => __('Actualiza el plugin de Imagina Growth en tu tienda para cambiar una respuesta ya publicada y guárdala otra vez.')])->save();
+
             return;
         }
         $workspace = Workspace::query()->findOrFail($review->workspace_id);
-        $data = $command->handle($site, 'review.reply', [
+        $data = $command->handle($site, 'review.reply', array_filter([
             'comment_id' => $review->external_review_id,
+            'reply_id' => $review->external_reply_id,
             'body' => $review->owner_reply,
             'author_name' => ReviewSettings::for($workspace)['reply_author'] ?? $workspace->name,
-        ], timeout: 15);
+        ], fn ($v) => $v !== null), timeout: 15);
         $review->forceFill([
-            'external_reply_id' => isset($data['comment_id']) ? (string) $data['comment_id'] : null,
+            'external_reply_id' => $review->owner_reply !== null && isset($data['comment_id']) ? (string) $data['comment_id'] : null,
             'sync_status' => 'synced', 'sync_error' => null,
         ])->save();
+    }
+
+    private static function canEditReply(Site $site): bool
+    {
+        $version = $site->getAttribute('plugin_version');
+
+        return ! PluginRelease::older(is_string($version) ? $version : null, PluginRelease::REVIEW_REPLY_EDIT);
     }
 }

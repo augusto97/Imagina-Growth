@@ -485,8 +485,10 @@
         },
         "coupon": {
             "title": "Regalo",
-            "help": "Un cupón único por persona, que crea tu tienda en el momento. Si alguien lo pide dos veces, no recibe otro.",
+            "help": "Un cupón único por persona, que crea tu tienda en el momento y se ve en la pantalla. Si alguien lo pide dos veces, ve el mismo. A quien aceptó tus mensajes y todavía no te compra también le llega por el WhatsApp o el correo que dejó (por WhatsApp, cuando Meta apruebe tu plantilla de bienvenida).",
             "enable": "Dar un cupón",
+            "firstPurchase": "Solo para quien no ha comprado",
+            "firstPurchaseHelp": "No se le ofrece a quien ya te compró, y la tienda lo rechaza si el correo del pedido ya tiene una compra (con el plugin 0.1.27 o más nuevo).",
             "referral": "El regalo de este widget es el del programa de referidos (Referidos → regalo del amigo).",
             "kind": "Tipo de descuento",
             "kinds": {

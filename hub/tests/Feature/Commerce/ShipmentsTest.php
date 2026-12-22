@@ -202,6 +202,18 @@ it('el chat muestra el envío del pedido y el agente lo sabe', function () {
         ->and(ShipmentFacts::forOrderNumber($this->ws->id, $this->site->id, '1056'))->toBeNull();
 });
 
+it('con numeración propia, el número de una persona no trae el envío del pedido de otra que tiene ese ID (0.78.0)', function () {
+    shpOrder($this, ['external_id' => '1005', 'number' => '2001']);
+    shpStore($this, ['order_id' => '1005', 'number' => '2001']);
+
+    expect(ShipmentFacts::forOrderNumber($this->ws->id, $this->site->id, '1005'))->toBeNull()
+        ->and(ShipmentFacts::forOrderNumber($this->ws->id, $this->site->id, '2001'))->not->toBeNull();
+
+    // Un envío anterior sin número guardado sí se busca por el ID de la tienda.
+    OrderShipment::withoutWorkspaceScope()->where('order_external_id', '1005')->update(['order_number' => null]);
+    expect(ShipmentFacts::forOrderNumber($this->ws->id, $this->site->id, '1005'))->not->toBeNull();
+});
+
 it('privacidad: se exporta, se borra y sigue a la persona al fusionar', function () {
     shpStore($this);
     $export = ($this->in)(fn () => app(ExportContactData::class)->handle($this->ws, $this->contact));

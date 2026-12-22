@@ -91,7 +91,7 @@ it('el review.submitted del comentario que creó el hub no duplica la reseña', 
 
     // La tienda la manda a la papelera: queda rechazada aquí también.
     $this->postSigned($this->site, $this->secret, [
-        $this->envelope($this->site, 'review.submitted', ['product_id' => '91', 'rating' => 3, 'review_id' => '600', 'status' => 'trash']),
+        $this->envelope($this->site, 'review.updated', ['product_id' => '91', 'rating' => 3, 'review_id' => '600', 'status' => 'trash'], ['schema_version' => 19]),
     ]);
     $this->runWorker();
     expect($native->fresh()->status)->toBe('rejected');
@@ -115,6 +115,52 @@ it('responde como dueño: queda en el hub y se publica como comentario hijo en W
         ->assertJsonPath('reply', '¡Gracias, Ana! Nos alegra que te sirviera.');
     expect(reviewsSiteCommands($this, 'review.reply'))->toBe([['command' => 'review.reply', 'args' => ['comment_id' => '551', 'body' => '¡Gracias, Ana! Nos alegra que te sirviera.', 'author_name' => 'Pinturas La 14']]])
         ->and($this->review->fresh()->external_reply_id)->toBe('552');
+});
+
+it('al editar la respuesta cambia la que ya está en la tienda, y al borrarla la quita (0.78.0)', function () {
+    $this->site->forceFill(['plugin_version' => '0.1.27'])->save();
+    $reply = fn (?string $text) => $this->actingAs($this->owner)->putJson($this->api.'/'.$this->review->publicId().'/reply', ['text' => $text])->assertOk();
+    $this->actingAs($this->owner)->postJson($this->api.'/'.$this->review->publicId().'/approve')->assertOk();
+    $reply('Grasias');
+    $reply('¡Gracias, Ana!');
+    $reply('¡Gracias, Ana!'); // guardar lo mismo no la manda otra vez
+    $sent = reviewsSiteCommands($this, 'review.reply');
+    expect($sent)->toHaveCount(2)->and($sent[0]['args'])->not->toHaveKey('reply_id')
+        ->and($sent[1]['args'])->toBe(['comment_id' => '551', 'reply_id' => '552', 'body' => '¡Gracias, Ana!', 'author_name' => 'Pinturas La 14']);
+
+    $reply(null);
+    expect(reviewsSiteCommands($this, 'review.reply')[2]['args'])->toBe(['comment_id' => '551', 'reply_id' => '552', 'author_name' => 'Pinturas La 14'])
+        ->and($this->review->fresh()->external_reply_id)->toBeNull();
+});
+
+it('con un plugin anterior no se publica una segunda respuesta: la reseña dice qué hacer', function () {
+    $this->site->forceFill(['plugin_version' => '0.1.25'])->save();
+    $reply = fn (string $text) => $this->actingAs($this->owner)->putJson($this->api.'/'.$this->review->publicId().'/reply', ['text' => $text])->assertOk();
+    $this->actingAs($this->owner)->postJson($this->api.'/'.$this->review->publicId().'/approve')->assertOk();
+    $reply('Grasias');
+    $reply('¡Gracias, Ana!');
+    $review = $this->review->fresh();
+    expect(reviewsSiteCommands($this, 'review.reply'))->toHaveCount(1)->and($review->external_reply_id)->toBe('552')
+        ->and($review->sync_status)->toBe('failed')->and($review->sync_error)->toContain('Actualiza el plugin');
+
+    // Ya actualizado, guardarla otra vez la cambia en la tienda.
+    $this->site->forceFill(['plugin_version' => '0.1.27'])->save();
+    $reply('¡Gracias, Ana!');
+    expect(reviewsSiteCommands($this, 'review.reply'))->toHaveCount(2)->and($this->review->fresh()->sync_status)->toBe('synced');
+});
+
+it('retirar en WordPress una reseña del hub la saca de los widgets, y volver a aprobarla la muestra (0.78.0)', function () {
+    $this->actingAs($this->owner)->postJson($this->api.'/'.$this->review->publicId().'/approve')->assertOk();
+    $status = function (string $status): Review {
+        $this->postSigned($this->site, $this->secret, [$this->envelope($this->site, 'review.updated', ['product_id' => '88', 'rating' => 5, 'review_id' => '551', 'status' => $status], ['schema_version' => 19])]);
+        $this->runWorker();
+
+        return $this->review->fresh();
+    };
+    expect($status('spam'))->status->toBe('rejected')->reject_reason->toBe('spam')
+        ->and($status('approved'))->status->toBe('published')->reject_reason->toBeNull()
+        ->and($status('pending'))->status->toBe('pending')
+        ->and(reviewsSiteCommands($this, 'review.unpublish'))->toBe([]);
 });
 
 it('aprueba en lote y resume la cola, las calificaciones y las solicitudes', function () {

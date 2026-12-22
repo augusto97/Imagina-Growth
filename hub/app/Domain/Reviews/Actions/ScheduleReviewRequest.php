@@ -32,7 +32,7 @@ final class ScheduleReviewRequest
         if (! $settings['enabled'] || $settings['trigger'] !== $trigger || $order->contact_id === null) {
             return null;
         }
-        if (in_array($order->status, ['cancelled', 'refunded', 'failed'], true)) {
+        if (in_array($order->status, ['cancelled', 'refunded', 'failed', 'trash'], true)) {
             return null;
         }
         $existing = ReviewRequest::query()->where('order_id', $order->id)->first();

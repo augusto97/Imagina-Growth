@@ -19,6 +19,10 @@ use Illuminate\Support\Str;
  * Proyección de order.* en orders y order_items (hub/CLAUDE.md §5), con
  * upsert por (site_id, external_id). Nunca reemplaza una foto más nueva con
  * una más vieja: compara modified_at (o occurred_at si falta).
+ *
+ * Un pedido que la tienda borró o mandó a la papelera llega como `order.status_changed` a `trash` (0.78.0): queda la
+ * fila, pero deja de contar (`is_paid`) y no se muestra. Conserva `paid_at` por si lo restauran: `paid_at` sin `is_paid`
+ * no es una venta.
  */
 final class OrderProjector
 {
@@ -97,10 +101,11 @@ final class OrderProjector
             'order.failed' => 'failed',
             default => null,
         };
-        if ($newStatus === null || ($order->updated_at !== null && $order->updated_at->gt($occurredAt))) {
+        if ($newStatus === null || ($order->updated_at !== null && $order->updated_at->gt($occurredAt)) || ($newStatus === 'trash' && $order->status === 'trash')) {
             return $order;
         }
         $order->status = $newStatus;
+        $order->snapshot_hash = null; // la fila ya no es la de esa foto: si vuelve a llegar igual (0.78.0), se aplica
         $order->is_paid = $this->isPaid($site, $newStatus, (bool) $order->is_cod) || ($order->is_paid && ! in_array($newStatus, self::VOID, true));
         if ($order->is_paid && $order->paid_at === null) {
             $order->paid_at = $occurredAt;
@@ -126,6 +131,8 @@ final class OrderProjector
 
         /** @var Order|null $existing */
         $existing = Order::query()->where('site_id', $site->id)->where('external_id', $externalId)->first();
+        // Borrado en la tienda (0.78.0): solo vuelve con una foto tomada después de borrarlo (al restaurarlo), no con una que venía en camino.
+        $restored = $existing !== null && $existing->status === 'trash' && (string) ($o['status'] ?? '') !== 'trash';
         if ($existing !== null && $existing->snapshot_hash === $hash) {
             if ($existing->contact_id === null && $contactId !== null) {
                 $existing->forceFill(['contact_id' => $contactId])->save();
@@ -133,7 +140,7 @@ final class OrderProjector
 
             return $existing;
         }
-        if ($existing !== null && $existing->updated_at !== null && $existing->updated_at->gt($modifiedAt)) {
+        if ($existing !== null && $existing->updated_at !== null && $existing->updated_at->gt($restored ? $occurredAt : $modifiedAt)) {
             // Foto vieja: solo completa el contacto si faltaba.
             if ($existing->contact_id === null && $contactId !== null) {
                 $existing->forceFill(['contact_id' => $contactId])->save();

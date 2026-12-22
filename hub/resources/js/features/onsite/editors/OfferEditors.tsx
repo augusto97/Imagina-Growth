@@ -89,7 +89,14 @@ export function CouponEditor({ kind, coupon, onChange }: { kind: WidgetKind; cou
             <Check checked={coupon.enabled} onChange={(enabled) => onChange({ ...coupon, enabled })}>
                 {t('onsite.coupon.enable')}
             </Check>
-            {coupon.enabled ? <CouponFields spec={coupon} onChange={(spec) => onChange({ ...coupon, ...spec })} /> : null}
+            {coupon.enabled ? (
+                <>
+                    <CouponFields spec={coupon} onChange={(spec) => onChange({ ...coupon, ...spec })} />
+                    <Check checked={!!coupon.first_purchase_only} onChange={(first_purchase_only) => onChange({ ...coupon, first_purchase_only })} help={t('onsite.coupon.firstPurchaseHelp')}>
+                        {t('onsite.coupon.firstPurchase')}
+                    </Check>
+                </>
+            ) : null}
         </Section>
     );
 }

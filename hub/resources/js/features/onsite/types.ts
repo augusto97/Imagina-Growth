@@ -243,6 +243,8 @@ export interface CouponSpec {
 
 export interface Gift extends CouponSpec {
     enabled: boolean;
+    /** Solo para quien no ha comprado (0.78.0); uno guardado antes puede no traerlo. */
+    first_purchase_only?: boolean;
 }
 
 export interface Prize {

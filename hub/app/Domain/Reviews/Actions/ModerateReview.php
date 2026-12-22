@@ -84,12 +84,15 @@ final class ModerateReview
     public function reply(Workspace $workspace, Review $review, ?string $text, string $userId): Review
     {
         $text = $text !== null ? trim($text) : null;
+        $before = $review->owner_reply;
         $review->forceFill([
             'owner_reply' => $text === '' ? null : $text,
             'replied_at' => $text === null || $text === '' ? null : CarbonImmutable::now(),
         ])->save();
         PublicReviewCache::bump($review->site_id);
-        if ($review->owner_reply !== null && $review->external_review_id !== null && $review->external_reply_id === null && $review->status === 'published') {
+        // La que ya está en la tienda también se cambia o se quita (0.78.0); guardar lo mismo no la vuelve a mandar.
+        $pending = $review->external_reply_id === null ? $review->owner_reply !== null : ($review->owner_reply !== $before || $review->sync_status === 'failed');
+        if ($pending && $review->external_review_id !== null && $review->status === 'published') {
             SyncReviewToSite::dispatch($workspace->id, $review->id, 'reply')->afterCommit();
         }
         $this->audit->handle('review.replied', $review, ['length' => mb_strlen((string) $review->owner_reply)], $workspace->id, userId: $userId);

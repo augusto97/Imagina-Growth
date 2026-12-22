@@ -78,14 +78,14 @@
             },
             "auto": {
                 "title": "En tu tienda, sin shortcodes",
-                "help": "Encendidas, aparecen solas en las páginas de tu tienda. Puedes seguir usando los shortcodes donde quieras.",
+                "help": "Encendidas, aparecen solas en las páginas de tu tienda. Si tu ficha está hecha con Elementor y no salen, pon ahí el widget «Recomendaciones» o su shortcode: no se muestran dos veces.",
                 "product": "«Se compran juntos» en la ficha del producto",
                 "productHelp": "Con «Llévalos juntos»: el producto y los que se compran con él, con el total y un solo botón para agregarlos al carrito.",
                 "cart": "«Completa tu compra» en el carrito",
                 "cartHelp": "Productos que suelen comprarse con lo que ya está en el carrito, con «Agregar al carrito».",
                 "kindOff": "Este bloque está apagado abajo: enciéndelo para que aparezca.",
                 "oldPlugin": "Actualiza el plugin a la {{version}} en {{sites}} para que aparezcan solas y para el botón «Agregar al carrito» en las tarjetas.",
-                "saved": "Listo. Tu tienda lo muestra en unos minutos."
+                "saved": "Listo. Tu tienda lo muestra en unos minutos. Si usas un plugin de caché, vacíala para verlo ya."
             },
             "blocks": {
                 "title": "Bloques",
@@ -174,7 +174,7 @@
             "empty": {
                 "title": "Todavía nadie ha pedido un aviso",
                 "description": "Cuando un producto agotado vuelva o baje de precio, le avisamos a quien lo pidió: compra apenas puede.",
-                "step1": "En un producto agotado aparece «Avísame cuando vuelva»; con el bloque, también «Avísame si baja».",
+                "step1": "En un producto o una talla agotada aparece «Avísame cuando vuelva». Si tu ficha es de Elementor, pon ahí su widget o [igr_avisame].",
                 "step2": "La persona deja su WhatsApp o correo y su permiso.",
                 "step3": "Cuando vuelve o baja, le avisamos al instante y ves lo que compró."
             },

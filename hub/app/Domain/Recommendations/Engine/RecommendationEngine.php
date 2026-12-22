@@ -122,7 +122,7 @@ final class RecommendationEngine implements RecommendationService
         if ($c->contactId !== null) {
             $orders = DB::table('order_items as i')->join('orders as o', 'o.id', '=', 'i.order_id')
                 ->where('o.workspace_id', $workspace->id)->where('o.contact_id', $c->contactId)->where('o.site_id', $site->id)
-                ->whereNotIn('o.status', ['cancelled', 'failed'])
+                ->whereNotIn('o.status', ['cancelled', 'failed', 'trash'])
                 ->orderByDesc('o.created_at')->limit(300)
                 ->get(['i.external_product_id', 'i.category_ids', 'o.created_at']);
             foreach ($orders as $row) {

@@ -22,11 +22,12 @@ import { errorMessage } from '@/features/contacts/errors';
 import { CategoryBars, Legend, LineTrend } from '@/features/analytics/components/charts';
 import { useFormatters } from '@/features/analytics/format';
 import { useChartTheme, type ChartTheme } from '@/features/analytics/theme';
+import { useAudience } from '@/features/onsite/audience';
 import { useReviewSettings, useSaveSurvey, useSurvey, useSurveyReport } from './api';
-import { CATEGORY_ORDER, CHANNELS, parseEmails, surveyCategory, surveyDraft, surveyProblems, toggleChannel, type SurveyDraft } from './logic';
+import { CATEGORY_ORDER, CHANNELS, parseEmails, surveyCategory, surveyDraft, surveyMoments, surveyProblems, toggleChannel, type SurveyDraft } from './logic';
 import { categoryShares, categoryTone, filterRecent, recentCounts, scoreDelta, scoreText, type CommentFilter } from './overview';
 import { PreviewShell, SurveyPagePreview, type SurveyView } from './StorePreview';
-import type { SurveyCategory, SurveyKind, SurveyReport, SurveySettings } from './types';
+import type { SurveyAfter, SurveyCategory, SurveyKind, SurveyReport, SurveySettings } from './types';
 
 const PERIODS = [30, 90, 365] as const;
 
@@ -282,6 +283,7 @@ function Comments({ report }: { report: SurveyReport }) {
                                                 {formatRelative(row.created_at, workspace.locale)}
                                             </span>
                                             {row.order ? <span className="igr:text-xs igr:text-muted-foreground">{t('reviews.card.order', { number: row.order })}</span> : null}
+                                            {row.service ? <span className="igr:text-xs igr:text-muted-foreground">{row.service}</span> : null}
                                             {row.contact_id ? (
                                                 <Link className="igr:ml-auto igr:text-xs igr:text-primary igr:hover:underline" to={`/w/${workspace.id}/contactos/${row.contact_id}`}>
                                                     {t('reviews.card.profile')}
@@ -421,6 +423,8 @@ function SurveyEditor({ kind, survey }: { kind: SurveyKind; survey: SurveySettin
     const problems = surveyProblems({ ...draft, alert_emails: parseEmails(emails) }, kind);
     const set = (patch: Partial<SurveyDraft>) => setDraft({ ...draft, ...patch });
     const templates = settings.data?.options.templates;
+    const audience = useAudience();
+    const needsOrders = draft.after === 'completed' || draft.after === 'paid';
 
     const submit = () => {
         if (problems.length > 0) {
@@ -467,9 +471,12 @@ function SurveyEditor({ kind, survey }: { kind: SurveyKind; survey: SurveySettin
                         <div className="igr:grid igr:grid-cols-2 igr:gap-3">
                             <div>
                                 <Label htmlFor={`sv-a-${kind}`}>{t('reviews.surveys.after')}</Label>
-                                <Select id={`sv-a-${kind}`} className="igr:mt-1.5" value={draft.after} onChange={(e) => set({ after: e.target.value as 'completed' | 'paid' })}>
-                                    <option value="completed">{t('reviews.settings.triggers.completed')}</option>
-                                    <option value="paid">{t('reviews.settings.triggers.paid')}</option>
+                                <Select id={`sv-a-${kind}`} className="igr:mt-1.5" value={draft.after} onChange={(e) => set({ after: e.target.value as SurveyAfter })}>
+                                    {surveyMoments(audience, survey.after).map((a) => (
+                                        <option key={a} value={a}>
+                                            {t(`reviews.surveys.moments.${a}`)}
+                                        </option>
+                                    ))}
                                 </Select>
                             </div>
                             <div>
@@ -477,6 +484,11 @@ function SurveyEditor({ kind, survey }: { kind: SurveyKind; survey: SurveySettin
                                 <Input id={`sv-d-${kind}`} className="igr:mt-1.5" type="number" min={0} max={120} value={draft.days} onChange={(e) => set({ days: Number(e.target.value) })} />
                             </div>
                         </div>
+                        {needsOrders && !audience.store ? (
+                            <p className="igr:text-xs igr:text-warning">{t('reviews.surveys.noOrders')}</p>
+                        ) : needsOrders ? null : (
+                            <p className="igr:text-xs igr:text-muted-foreground">{t(`reviews.surveys.momentHelp.${draft.after === 'appointment' ? 'appointment' : 'lead_won'}`)}</p>
+                        )}
                         <fieldset>
                             <legend className="igr:text-[13px] igr:font-medium">{t('reviews.surveys.channels')}</legend>
                             <div className="igr:mt-1.5 igr:space-y-2">

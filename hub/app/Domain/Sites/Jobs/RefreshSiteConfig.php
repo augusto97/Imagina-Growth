@@ -18,7 +18,8 @@ use RuntimeException;
 
 /**
  * Le avisa al plugin que lea ya su configuración (`config.refresh`, api-connector.md §6, 0.75.0): sin el aviso la tomaría
- * en su lectura diaria. Un plugin sin actualizar no conoce el comando y la toma al otro día.
+ * en su lectura diaria. Un plugin sin actualizar no conoce el comando y la toma al otro día. Lo mandan la pantalla de los
+ * estados del pedido y `igr:sites:push-config` (0.78.0), que avisa de cualquier otro ajuste que cambió.
  */
 final class RefreshSiteConfig implements ShouldQueue, WorkspaceAware
 {
@@ -55,10 +56,18 @@ final class RefreshSiteConfig implements ShouldQueue, WorkspaceAware
             return;
         }
         try {
-            $command->handle($site, 'config.refresh', timeout: 20);
-        } catch (SiteCommandRejected $e) {
-            Log::info('igr.sites.config_refresh_rejected', ['site' => $site->id, 'code' => $e->errorCode ?? null]);
+            $answer = $command->handle($site, 'config.refresh', timeout: 20);
+            // Recibió el aviso pero no pudo leer al hub en ese momento: se vuelve a intentar.
+            if (($answer['refreshed'] ?? true) === false) {
+                throw new RuntimeException('config.refresh: el plugin no pudo leer la configuración');
+            }
         } catch (RuntimeException $e) {
+            // Un plugin que no conoce el comando no lo va a conocer en un minuto: solo se repite si la tienda falló.
+            if ($e instanceof SiteCommandRejected && $e->httpStatus < 500) {
+                Log::info('igr.sites.config_refresh_rejected', ['site' => $site->id, 'code' => $e->errorCode ?? null]);
+
+                return;
+            }
             if ($this->attempts() >= $this->tries) {
                 return; // La lectura diaria del plugin lo toma igual.
             }

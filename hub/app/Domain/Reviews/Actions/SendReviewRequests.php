@@ -97,7 +97,7 @@ final class SendReviewRequests
             return 'expired';
         }
         $order = Order::query()->find($request->order_id);
-        if ($order === null || in_array($order->status, ['cancelled', 'refunded', 'failed'], true)) {
+        if ($order === null || in_array($order->status, ['cancelled', 'refunded', 'failed', 'trash'], true)) {
             return $this->skip($request, 'order_cancelled');
         }
         $products = array_values(array_map('strval', $request->products ?? []));

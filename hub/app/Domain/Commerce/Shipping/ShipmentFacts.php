@@ -15,7 +15,8 @@ use Illuminate\Support\Collection;
 final class ShipmentFacts
 {
     /**
-     * El envío de un pedido por su número o su ID en la tienda, en un sitio; null si no hay.
+     * El envío de un pedido por el número que ve el cliente, en un sitio; null si no hay. El ID de la tienda solo vale si el
+     * envío no trae número (0.78.0): con numeración propia, el «1005» de una persona puede ser el ID del pedido de otra.
      *
      * @return array{status: string, status_label: string, carrier: string|null, tracking_number: string|null, tracking_page: string, carrier_url: string|null, detail: string|null, updated_at: string|null, delivered_at: string|null}|null
      */
@@ -25,7 +26,7 @@ final class ShipmentFacts
             return null;
         }
         $shipment = OrderShipment::withoutWorkspaceScope()->where('workspace_id', $workspaceId)->where('site_id', $siteId)
-            ->where(fn ($q) => $q->where('order_external_id', $number)->orWhere('order_number', $number))
+            ->where(fn ($q) => $q->where('order_number', $number)->orWhere(fn ($q) => $q->whereNull('order_number')->where('order_external_id', $number)))
             ->orderByDesc('updated_at')->first();
 
         return $shipment !== null ? self::of($shipment) : null;

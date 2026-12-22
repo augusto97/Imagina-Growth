@@ -30,5 +30,6 @@ final class CouponSpec
         public readonly bool $restrictToContact = true,
         public readonly ?string $siteId = null,       // null: el primer sitio activo del espacio de trabajo
         public readonly ?string $description = null,
+        public readonly bool $firstPurchaseOnly = false, // la tienda lo rechaza si quien lo usa ya compró (plugin 0.1.27)
     ) {}
 }

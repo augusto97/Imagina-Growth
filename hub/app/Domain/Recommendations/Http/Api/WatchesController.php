@@ -245,7 +245,9 @@ final class WatchesController
                     ->on('o.created_at', '>=', 'w.notified_at')->where('o.is_paid', true)
                     ->whereRaw('o.created_at < DATE_ADD(w.notified_at, INTERVAL '.self::SALE_WINDOW_DAYS.' DAY)');
             })
-            ->join('order_items as i', fn ($j) => $j->on('i.order_id', '=', 'o.id')->on('i.external_product_id', '=', 'w.external_product_id'))
+            // «Avísame» de una talla o un color guarda el ID de esa opción (0.78.0); la línea del pedido la trae aparte.
+            ->join('order_items as i', fn ($j) => $j->on('i.order_id', '=', 'o.id')
+                ->on(fn ($q) => $q->on('i.external_product_id', '=', 'w.external_product_id')->orOn('i.external_variation_id', '=', 'w.external_product_id')))
             ->where('w.workspace_id', $workspaceId)->where('w.status', 'notified')->where('w.notified_at', '>=', $from)
             ->distinct()->get(['o.id', 'o.contact_id', 'o.total_ws']);
         $orders = $rows->unique('id');

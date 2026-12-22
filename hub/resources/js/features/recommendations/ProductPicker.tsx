@@ -13,7 +13,7 @@ export function ProductPicker({
     label,
 }: {
     site: string | null;
-    value: CatalogProduct | null;
+    value: Pick<CatalogProduct, 'id' | 'name'> | null;
     onChange: (product: CatalogProduct | null) => void;
     label: string;
 }) {

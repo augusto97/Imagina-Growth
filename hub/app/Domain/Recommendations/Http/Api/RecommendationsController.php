@@ -208,6 +208,8 @@ final class RecommendationsController
         $rows = DB::table('products')->where('workspace_id', $this->current->id())->where('site_id', $site->id)
             ->whereNull('deleted_at')->whereNull('parent_external_id')
             ->when($q !== '', fn ($query) => $query->where(fn ($w) => $w->where('name', 'like', '%'.addcslashes($q, '%_\\').'%')->orWhere('external_id', $q)->orWhere('sku', $q)))
+            // El ID escrito tal cual va de primero: «5» también está en el nombre de muchos (0.78.0).
+            ->when($q !== '', fn ($query) => $query->orderByRaw('external_id = ? DESC', [$q]))
             ->orderByDesc('purchases_90d')->orderBy('name')->limit(20)
             ->get(['external_id', 'name', 'image_url', 'price', 'stock_status', 'purchases_90d', 'category_ids']);
 

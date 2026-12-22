@@ -169,6 +169,24 @@ final class PluginRelease
      */
     public const SECRET_BOX = '0.1.23';
 
+    /**
+     * El plugin que cambia o quita una respuesta del dueño que ya está en la tienda (`review.reply` con `reply_id`, hub
+     * 0.78.0). Uno anterior pondría la nueva debajo de la vieja: no se le manda y la reseña lo dice.
+     */
+    public const REVIEW_REPLY_EDIT = '0.1.27';
+
+    /** El plugin que vuelve a leer sus ajustes cuando el hub le avisa (`config.refresh`, 0.75.0). */
+    public const CONFIG_REFRESH = '0.1.25';
+
+    /**
+     * El plugin con el envío gratis de los niveles VIP y «Usar saldo» junto a otro cupón (hub 0.78.0, modulos.md M13): el
+     * envío gratis de un nivel se da en el checkout a quien lo tenga. Con uno anterior el nivel solo lo dice.
+     */
+    public const VIP_SHIPPING = '0.1.27';
+
+    /** El plugin que rechaza al pagar un cupón de primera compra a quien ya compró (hub 0.78.0). Uno anterior lo acepta. */
+    public const FIRST_PURCHASE = '0.1.27';
+
     /** ¿`$version` es más vieja que `$than`? Una versión desconocida (null) cuenta como vieja. */
     public static function older(?string $version, string $than): bool
     {

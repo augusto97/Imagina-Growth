@@ -129,6 +129,10 @@ final class PublicWidgetConfig
         $targeting['segments'] = array_values((array) ($targeting['segments'] ?? []));
         // Los días y horas se aplican en el hub (`live`): el navegador no los necesita.
         unset($targeting['hours']);
+        // Cupón solo para la primera compra (0.78.0): el navegador no se lo ofrece a quien ya compró (`visitor.json`).
+        if (self::hidesFromBuyers($widget)) {
+            $targeting['no_buyers'] = true;
+        }
 
         $entry = [
             'id' => $widget->publicId(),
@@ -165,6 +169,12 @@ final class PublicWidgetConfig
         }
 
         return $entry;
+    }
+
+    /** ¿El widget regala un cupón que es solo para quien no ha comprado? */
+    public static function hidesFromBuyers(OnsiteWidget $widget): bool
+    {
+        return (bool) ($widget->coupon_config['enabled'] ?? false) && (bool) ($widget->coupon_config['first_purchase_only'] ?? false);
     }
 
     /**

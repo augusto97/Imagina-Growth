@@ -182,6 +182,29 @@ it('avisa una sola vez cuando vuelve el stock, por la cola de mensajes y como ma
     expect($this->fake->dispatched)->toHaveCount(1);
 });
 
+it('«avísame» de una talla agotada (0.78.0): guarda esa opción y avisa cuando vuelve esa, no otra', function () {
+    $this->commerceProduct('70', 'Camiseta', ['12'], ['type' => 'variable']);
+    foreach (['71' => ['S', 'instock'], '72' => ['M', 'outofstock'], '73' => ['L', 'outofstock']] as $id => [$size, $stock]) {
+        $this->commerceProduct((string) $id, "Camiseta - {$size}", ['12'], ['type' => 'variation', 'parent_external_id' => '70', 'stock_status' => $stock,
+            'permalink' => "https://tienda.co/p/70?attribute_talla={$size}"]);
+    }
+    // El navegador manda el ID de la opción elegida (tracker/widgets/commerce.ts); la que tiene stock no deja aviso.
+    $body = ['kind' => 'back_in_stock', 'email' => 'ana@ejemplo.com', 'consents' => ['email' => true]];
+    commerceWatch($this, $body + ['product_id' => '72'])->assertOk()->assertJsonMissingPath('available');
+    expect(commerceWatch($this, $body + ['product_id' => '71'])->assertOk()->json('available'))->toBeTrue();
+    expect($this->commerceRun(fn () => ProductWatch::query()->pluck('external_product_id')->all()))->toBe(['72']);
+
+    $back = fn (string $id) => $this->postSigned($this->site, $this->secret, [$this->envelope($this->site, 'catalog.stock_changed', ['product_id' => $id, 'from_status' => 'outofstock', 'to_status' => 'instock', 'qty' => 4])]);
+    $back('73');
+    $back('70');
+    $this->runWorker();
+    expect($this->fake->dispatched)->toHaveCount(0);
+    $back('72');
+    $this->runWorker();
+    expect($this->fake->dispatched)->toHaveCount(1)
+        ->and($this->fake->dispatched[0]->context['producto'])->toMatchArray(['nombre' => 'Camiseta - M', 'url' => 'https://tienda.co/p/70?attribute_talla=M']);
+});
+
 it('avisa si baja del precio al suscribirse, no si sube, y respeta el tope por persona y producto', function () {
     $this->commerceProduct('88', 'Pintura Azul', ['12'], ['price' => '150000', 'stock_status' => 'outofstock']);
     $body = ['product_id' => '88', 'email' => 'ana@ejemplo.com', 'consents' => ['email' => true]];

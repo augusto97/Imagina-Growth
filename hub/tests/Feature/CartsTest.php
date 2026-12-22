@@ -167,6 +167,18 @@ it('un evento viejo no pisa los ítems y un carrito abandonado que vuelve a move
     });
 });
 
+it('quitar una talla del carrito deja las demás tallas del mismo producto (0.78.0)', function () {
+    $item = fn (string $variation) => ['product_id' => '88', 'variation_id' => $variation, 'qty' => 1];
+    $this->postSigned($this->site, $this->secret, [
+        cartEvent($this, 'cart.updated', ['cart_token' => 'c_token_ana', 'items' => [$item('901'), $item('902'), ['product_id' => '70', 'qty' => 1]], 'subtotal' => '450000.00', 'coupons' => [], 'currency' => 'COP'], '2026-11-18 14:00:00'),
+        cartEvent($this, 'cart.item_removed', ['cart_token' => 'c_token_ana', 'product_id' => '88', 'variation_id' => '901', 'qty' => 1], '2026-11-18 14:01:00'),
+        cartEvent($this, 'cart.item_removed', ['cart_token' => 'c_token_ana', 'product_id' => '70', 'qty' => 1], '2026-11-18 14:02:00'),
+    ]);
+    $this->runWorker();
+    $cart = app(CurrentWorkspace::class)->run($this->ws, fn () => Cart::query()->firstOrFail());
+    expect(array_column((array) $cart->items, 'variation_id'))->toBe(['902'])->and($cart->items_count)->toBe(1);
+});
+
 it('el cupón del hub se crea con el comando firmado; si el sitio falla queda registrado como fallido', function () {
     Http::fake([
         'tienda.co/wp-json/imagina-growth/v1/commands' => Http::sequence()

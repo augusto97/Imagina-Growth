@@ -33,6 +33,7 @@ final class ReconciliationQuery
 
         $hubRows = Order::query()
             ->where('site_id', $site->id)
+            ->where('status', '<>', 'trash') // borrados en la tienda (0.78.0): allá ya no están
             ->when($from, fn ($q) => $q->where('created_at', '>=', $from))
             ->when($until, fn ($q) => $q->where('created_at', '<=', $until))
             ->groupBy('status')

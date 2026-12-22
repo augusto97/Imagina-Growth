@@ -7,6 +7,8 @@ namespace App\Domain\Onsite\Actions;
 use App\Domain\Consent\Actions\RecordConsent;
 use App\Domain\Consent\Models\ContactConsent;
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\Onsite\Jobs\SendWidgetCoupon;
+use App\Domain\Onsite\Support\WidgetCoupons;
 use App\Domain\Workspaces\Models\Workspace;
 use Carbon\CarbonImmutable;
 
@@ -63,6 +65,11 @@ final class ConfirmDoubleOptIn
             (string) ($consent->getAttribute('source') ?: 'widget'), $consent->getAttribute('legal_text_version'),
             CarbonImmutable::now(), $evidence + ['double_opt_in' => true], authoritative: true,
         );
+        // Recién ahora se le puede escribir: el cupón que vio en el formulario le llega al correo (0.78.0).
+        $widget = WidgetCoupons::widgetOf(['source' => $consent->getAttribute('source')]);
+        if ($widget !== null) {
+            SendWidgetCoupon::dispatch($workspace->id, $widget->id, (string) $consent->getAttribute('contact_id'), ['email']);
+        }
 
         return self::CONFIRMED;
     }

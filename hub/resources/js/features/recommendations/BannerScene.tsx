@@ -30,7 +30,7 @@ function Bar({ w, className }: { w: string; className?: string }) {
 }
 
 /**
- * El banner como lo pinta la tienda (`igr-w-commerce.js`, clase `.bn`): el texto y el enlace del botón en una franja
+ * El banner como lo pinta la tienda (`igr-w-notice.js`, clase `.bn`): el texto y el enlace del botón en una franja
  * centrada que se parte en dos renglones si no cabe. Arriba va pegado al borde con la «×» para cerrarlo; en Mi cuenta, en
  * una caja redondeada.
  */

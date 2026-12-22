@@ -78,9 +78,10 @@ final class WidgetTemplates
             'exit_coupon' => [
                 'content' => [
                     'title' => __('¡Espera! Llévate 10% antes de irte'),
-                    'body' => __('Déjanos tu WhatsApp y te enviamos el cupón para que termines tu compra cuando quieras.'),
-                    'cta' => __('Enviarme el cupón'),
+                    'body' => __('Déjanos tu WhatsApp y recibe tu cupón para terminar tu compra cuando quieras.'),
+                    'cta' => __('Quiero mi cupón'),
                 ],
+                'coupon_config' => ['first_purchase_only' => false],
                 'targeting' => ['trigger' => ['type' => 'exit_intent', 'value' => null], 'frequency' => $once],
                 'design' => ['layout' => 'text_only'],
             ],

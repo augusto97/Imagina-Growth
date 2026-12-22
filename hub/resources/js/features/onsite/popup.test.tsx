@@ -9,6 +9,7 @@ import { WorkspaceContext } from '@/hooks/useWorkspace';
 import { api } from '@/lib/api';
 import i18n from '@/lib/i18n';
 import { ContentEditor } from './editors/ContentEditor';
+import { CouponEditor } from './editors/OfferEditors';
 import { claimOf, claimState, givesCoupon, hasDecline, pluginNotice } from './popup';
 import { StatsPanel } from './StatsPanel';
 import type { CouponConfig, OnsiteOptions, WidgetContent, WidgetDetail, WidgetDraft, WidgetKind, WidgetStatsDetail, WidgetStatsRow, WidgetVariant } from './types';
@@ -223,5 +224,25 @@ describe('resultados del popup', () => {
         cleanup();
         renderStats(zero, 'paused');
         expect(await screen.findByText(/No está activo, así que no se muestra en tu web/)).toBeInTheDocument();
+    });
+});
+
+describe('cupón solo para la primera compra (0.78.0)', () => {
+    it('la casilla sale con el cupón encendido, marcada si el widget la trae, y guarda el cambio', () => {
+        const seen: CouponConfig[] = [];
+        const editor = (coupon: CouponConfig) => (
+            <MemoryRouter>
+                <WorkspaceContext.Provider value={{ workspace, me }}>
+                    <CouponEditor kind="popup" coupon={coupon} onChange={(c) => seen.push(c)} />
+                </WorkspaceContext.Provider>
+            </MemoryRouter>
+        );
+        const { rerender } = render(editor({ ...gift, first_purchase_only: true }));
+        const box = screen.getByRole<HTMLInputElement>('checkbox', { name: /Solo para quien no ha comprado/ });
+        expect(box.checked).toBe(true);
+        fireEvent.click(box);
+        expect(seen.at(-1)).toMatchObject({ enabled: true, first_purchase_only: false, amount: '10' });
+        rerender(editor(noGift));
+        expect(screen.queryByRole('checkbox', { name: /Solo para quien no ha comprado/ })).toBeNull();
     });
 });

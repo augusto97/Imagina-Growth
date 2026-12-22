@@ -9,6 +9,8 @@ use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Models\ContactIdentity;
 use App\Domain\Onsite\Actions\ConfirmDoubleOptIn;
 use App\Domain\Onsite\Models\OnsiteWidget;
+use App\Domain\Onsite\Support\PublicWidgetConfig;
+use App\Domain\Onsite\Support\WidgetCoupons;
 use App\Domain\Onsite\Support\WidgetSchema;
 use App\Domain\Segments\Models\Segment;
 use App\Domain\Workspaces\Models\Workspace;
@@ -32,12 +34,14 @@ final class VisitorProfile
      * la de la petición (`CF-IPCity`), en minúsculas y sin tildes como la compara el navegador; nunca se guarda.
      *
      * @param  Collection<int, OnsiteWidget>  $live  widgets activos del sitio
-     * @return array{known: bool, returning: bool, subscribed: array{email: bool, whatsapp: bool}, country: string|null, segments: list<string>, city?: string|null}
+     *                                               Si la persona ya compró (0.78.0) solo va si algún widget activo da un cupón de primera compra.
+     * @return array{known: bool, returning: bool, subscribed: array{email: bool, whatsapp: bool}, country: string|null, segments: list<string>, buyer?: bool, city?: string|null}
      */
     public function for(Workspace $workspace, ?string $anonymousId, ?string $requestCountry, Collection $live, ?string $requestCity = null): array
     {
-        $contact = $this->contact($anonymousId);
-        $subscribed = ['email' => false, 'whatsapp' => false];
+        $contact = self::contact($anonymousId);
+        $left = $contact === null && $anonymousId !== null && $anonymousId !== '' ? self::left($workspace->id, $anonymousId) : null;
+        $subscribed = ['email' => $left['email'] ?? false, 'whatsapp' => $left['whatsapp'] ?? false];
         $segments = [];
         if ($contact !== null) {
             $granted = DB::table('contact_consents')->where('workspace_id', $workspace->id)->where('contact_id', $contact->id)
@@ -54,12 +58,15 @@ final class VisitorProfile
         }
 
         $out = [
-            'known' => $contact !== null,
-            'returning' => $this->returning($workspace, $contact, $anonymousId),
+            'known' => $contact !== null || $left !== null,
+            'returning' => ($left !== null && $left['at'] < now()->subMinutes(30)->getTimestamp()) || $this->returning($workspace, $contact, $anonymousId),
             'subscribed' => $subscribed,
             'country' => $requestCountry ?? (is_string($contact?->getAttribute('country')) ? $contact->getAttribute('country') : null),
             'segments' => $segments,
         ];
+        if ($live->contains(fn (OnsiteWidget $w) => PublicWidgetConfig::hidesFromBuyers($w))) {
+            $out['buyer'] = $contact !== null && WidgetCoupons::hasBought($contact);
+        }
         if ($live->contains(fn (OnsiteWidget $w) => (array) ($w->targeting['cities'] ?? []) !== [])) {
             $known = $contact?->getAttribute('city');
             $city = is_string($known) && trim($known) !== '' ? $known : $requestCity;
@@ -69,7 +76,11 @@ final class VisitorProfile
         return $out;
     }
 
-    private function contact(?string $anonymousId): ?Contact
+    /**
+     * La persona a la que ese navegador ya estaba unido: **la** regla de quién está reconocido en el sitio. La usa también
+     * `SubmitWidget` antes de decir algo de ella (0.78.0): escribir el correo de otro en un formulario no reconoce a nadie.
+     */
+    public static function contact(?string $anonymousId): ?Contact
     {
         if ($anonymousId === null || $anonymousId === '') {
             return null;
@@ -77,6 +88,34 @@ final class VisitorProfile
         $id = ContactIdentity::query()->where('type', 'anonymous_id')->where('value', $anonymousId)->value('contact_id');
 
         return is_string($id) ? ConfirmDoubleOptIn::canonical($id) : null;
+    }
+
+    /**
+     * Un navegador sin dueño que escribió los datos de alguien que ya era contacto no queda unido a esa persona. Se recuerda
+     * lo que él mismo marcó para responderle como a alguien nuevo (0.78.0): si `known` siguiera en `false`, `visitor.json`
+     * delataría que ese correo o ese WhatsApp ya estaba en la tienda.
+     */
+    public static function remember(string $workspaceId, string $anonymousId, bool $email, bool $whatsapp): void
+    {
+        $before = self::left($workspaceId, $anonymousId);
+        Cache::put(self::leftKey($workspaceId, $anonymousId), [
+            'at' => $before['at'] ?? now()->getTimestamp(),
+            'email' => $email || ($before['email'] ?? false),
+            'whatsapp' => $whatsapp || ($before['whatsapp'] ?? false),
+        ], now()->addDays(90));
+    }
+
+    /** @return array{at: int, email: bool, whatsapp: bool}|null */
+    private static function left(string $workspaceId, string $anonymousId): ?array
+    {
+        $left = Cache::get(self::leftKey($workspaceId, $anonymousId));
+
+        return is_array($left) ? ['at' => (int) ($left['at'] ?? 0), 'email' => (bool) ($left['email'] ?? false), 'whatsapp' => (bool) ($left['whatsapp'] ?? false)] : null;
+    }
+
+    private static function leftKey(string $workspaceId, string $anonymousId): string
+    {
+        return 'igr-onsite:left:'.$workspaceId.':'.sha1($anonymousId);
     }
 
     /** Recurrente: ya tenía una sesión anterior (más de 30 min) o ya compró. */

@@ -673,7 +673,7 @@ final class WidgetValidator
         $enabled = (bool) ($c['enabled'] ?? false);
 
         // Apagado no se valida el monto: queda como borrador para cuando se encienda.
-        return ['enabled' => $enabled] + $this->coupon($c, 'coupon_config', $enabled);
+        return ['enabled' => $enabled, 'first_purchase_only' => (bool) ($c['first_purchase_only'] ?? false)] + $this->coupon($c, 'coupon_config', $enabled);
     }
 
     /**

@@ -10,6 +10,7 @@
             "preguntas": "Preguntas",
             "solicitudes": "Solicitudes",
             "nps": "NPS y CSAT",
+            "google": "Google",
             "ajustes": "Ajustes",
             "importar": "Importar"
         },
@@ -375,7 +376,7 @@
             "rate": "Tasa de respuesta",
             "rateHelp": "Encuestas respondidas sobre las enviadas en el periodo.",
             "emptyTitle": "Todavía no hay respuestas",
-            "emptyDescription": "Activa la encuesta a la derecha. Saldrá sola después de cada entrega.",
+            "emptyDescription": "Activa la encuesta y saldrá sola en el momento que elijas.",
             "distribution": "Respuestas por nota",
             "distributionHelp": {
                 "nps": "Promotores (9 y 10), pasivos (7 y 8) y detractores (0 a 6).",
@@ -409,11 +410,22 @@
                 "nps": "Del 0 al 10, ¿nos recomendarías? Avisa a los dueños cuando alguien da 6 o menos.",
                 "csat": "Del 1 al 5, ¿qué tan satisfecho quedaste? Avisa cuando alguien da 2 o menos."
             },
-            "active": "Enviar esta encuesta después de cada pedido",
+            "active": "Enviar esta encuesta sola",
             "question": "Pregunta",
             "commentLabel": "Pregunta del comentario (opcional)",
             "thanks": "Agradecimiento",
-            "after": "Contar los días desde",
+            "after": "Cuándo sale",
+            "moments": {
+                "completed": "Después de la entrega",
+                "paid": "Después del pago",
+                "appointment": "Después de una cita cumplida",
+                "lead_won": "Después de ganar un lead"
+            },
+            "momentHelp": {
+                "appointment": "Sale cuando marcas la cita como cumplida en la agenda. A cada persona le preguntamos como mucho una vez cada 30 días.",
+                "lead_won": "Sale cuando pasas a la persona a la etapa ganada del embudo. A cada persona le preguntamos como mucho una vez cada 30 días."
+            },
+            "noOrders": "Tu negocio no recibe pedidos, así que con esta opción la encuesta no saldría. Elige después de una cita cumplida o de ganar un lead.",
             "days": "Días de espera",
             "channels": "Canales, en orden de preferencia",
             "libraryTemplate": "«Encuesta NPS» de la biblioteca",
@@ -529,7 +541,7 @@
             },
             "privacy": "Las reseñas importadas no se publican de nuevo en WooCommerce ni dan puntos."
         },
-        "descriptionServices": "Más reseñas en Google: quien te busca confía en lo que dicen tus clientes.",
+        "descriptionServices": "Más reseñas en Google y encuestas para saber qué tan contentos quedan tus clientes.",
         "google": {
             "title": "Tu enlace de reseñas de Google",
             "description": "Con un toque, tu cliente abre la ventana para calificarte en tu Perfil de Empresa de Google.",

@@ -1,4 +1,4 @@
-import type { Channel, ReviewSettings, ReviewSettingsResponse, ReviewStorefrontOptions, SurveyCategory, SurveyKind, SurveySettings } from './types';
+import type { Channel, ReviewSettings, ReviewSettingsResponse, ReviewStorefrontOptions, SurveyAfter, SurveyCategory, SurveyKind, SurveySettings } from './types';
 
 /* Lógica pura de la pantalla de reseñas (se prueba con Vitest). */
 
@@ -84,6 +84,12 @@ export function surveyDraft(s: SurveySettings): SurveyDraft {
         alert_threshold: s.alert_threshold,
         alert_emails: [...s.alert_emails],
     };
+}
+
+/** Las opciones de «Cuándo sale» que aplican al negocio (0.78.0); la guardada se ve siempre para poder cambiarla. */
+export function surveyMoments(audience: { store: boolean; services: boolean }, current: SurveyAfter): SurveyAfter[] {
+    const all: SurveyAfter[] = [...(audience.store ? (['completed', 'paid'] as const) : []), ...(audience.services ? (['appointment', 'lead_won'] as const) : [])];
+    return all.includes(current) ? all : [current, ...all];
 }
 
 export function surveyProblems(d: SurveyDraft, kind: SurveyKind): string[] {
