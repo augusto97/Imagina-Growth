@@ -48,7 +48,7 @@ it('conecta un sitio con el flujo del plugin y devuelve las claves (api-connecto
 
     // El secreto sirve para firmar el sitio de inmediato.
     $this->signedJson('GET', '/v1/s/config', $site, $keys['secret'])
-        ->assertOk()->assertJsonPath('settings.paid_statuses', ['processing', 'completed']);
+        ->assertOk()->assertJsonPath('settings.paid_statuses', ['processing', 'completed', 'shipped', 'partial-shipped', 'in-transit', 'out-for-delivery', 'delivered']);
 });
 
 it('rechaza nonce distinto, otra URL, códigos vencidos y return_url de otro host', function () {

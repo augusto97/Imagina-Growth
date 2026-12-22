@@ -267,6 +267,12 @@ final class DatabaseLoyaltyLedger implements LoyaltyLedger
         return $created ? $points : 0;
     }
 
+    /** Devuelve al saldo una parte de un débito reservado (el cupón de saldo rebajó menos de lo que valía, 0.75.0). */
+    public function releasePart(LedgerEntry $pending, string $amount, string $idempotencyKey): void
+    {
+        $this->post($pending->contact_id, $pending->kind, $amount, 'reversed', $pending->reason, $idempotencyKey, $pending->ref_type, $pending->ref_id, $pending->id, currency: $pending->currency);
+    }
+
     /** Vence lo que queda de los abonos con `expires_at` ya cumplido. Devuelve los puntos vencidos. */
     public function expire(string $contactId, ?CarbonImmutable $now = null): int
     {

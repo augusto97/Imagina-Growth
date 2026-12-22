@@ -13,6 +13,7 @@ import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { formatDate, formatDateTime, formatNumber, formatRelative } from '@/lib/format';
 import { toast } from '@/stores/toast';
+import { OrderSettingsCard } from './OrderSettingsCard';
 import { ReconciliationTable } from './ReconciliationTable';
 import { BackfillBadge, BackfillProgress } from './SiteBits';
 import { eventLabel, SiteHealthBadge, SiteHealthPanel } from './SiteHealth';
@@ -75,6 +76,7 @@ export function SiteDetailPage() {
     const { site, reconciliation, rejections, events_24h: events } = query.data;
     const tz = site.timezone ?? workspace.timezone;
     const health = site.health;
+    const hasStore = site.platform === 'woocommerce';
     const capabilityChips = Object.entries(site.capabilities).filter(([, v]) => v === true || (Array.isArray(v) && v.length > 0) || (typeof v === 'string' && v !== ''));
 
     return (
@@ -106,6 +108,7 @@ export function SiteDetailPage() {
                     <TabsTrigger value="import">{t('sites.tabs.import')}</TabsTrigger>
                     <TabsTrigger value="summary">{t('sites.tabs.summary')}</TabsTrigger>
                     <TabsTrigger value="data">{t('sites.tabs.data')}</TabsTrigger>
+                    {hasStore ? <TabsTrigger value="orders">{t('sites.tabs.orders')}</TabsTrigger> : null}
                     <TabsTrigger value="technical">{t('sites.tabs.technical')}</TabsTrigger>
                 </TabsList>
 
@@ -248,6 +251,12 @@ export function SiteDetailPage() {
                     </Card>
                 </TabsContent>
 
+                {hasStore ? (
+                    <TabsContent value="orders">
+                        <OrderSettingsCard workspaceId={workspace.id} siteId={site.id} canManage={canManage} />
+                    </TabsContent>
+                ) : null}
+
                 <TabsContent value="technical">
                     <Card>
                         <CardContent className="igr:space-y-4 igr:pt-4">
@@ -257,20 +266,6 @@ export function SiteDetailPage() {
                                     { label: t('sites.fields.publicKey'), value: <Copyable value={site.public_key} /> },
                                     { label: t('sites.fields.restUrl'), value: site.rest_url ?? '—' },
                                     { label: t('sites.fields.secretRotated'), value: formatDateTime(site.secret_rotated_at, locale, tz) },
-                                    {
-                                        label: t('sites.fields.paidStatuses'),
-                                        value: Array.isArray(site.settings.paid_statuses)
-                                            ? (site.settings.paid_statuses as string[]).map((s) => t(`orderStatus.${s}`, { defaultValue: s })).join(', ')
-                                            : '—',
-                                    },
-                                    {
-                                        label: t('sites.fields.codGateways'),
-                                        value: Array.isArray(site.settings.cod_gateways) ? (site.settings.cod_gateways as string[]).join(', ') : '—',
-                                    },
-                                    {
-                                        label: t('sites.fields.offlineGateways'),
-                                        value: Array.isArray(site.settings.offline_gateways) ? (site.settings.offline_gateways as string[]).join(', ') : '—',
-                                    },
                                 ]}
                             />
                             <div>

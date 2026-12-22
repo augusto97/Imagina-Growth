@@ -26,6 +26,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string $refunded
  * @property string|null $total_ws
  * @property list<string>|null $coupon_codes
+ * @property array<string, string>|null $coupon_discounts código en mayúsculas => lo que rebajó de verdad (0.75.0)
  * @property CarbonInterface|null $paid_at
  * @property CarbonInterface|null $created_at
  * @property CarbonInterface|null $updated_at
@@ -52,6 +53,7 @@ class Order extends Model
             'is_offline_payment' => 'boolean',
             'is_first_order' => 'boolean',
             'coupon_codes' => 'array',
+            'coupon_discounts' => 'array',
             'utm_last' => 'array',
             'wc_attribution' => 'array',
             'paid_at' => 'datetime',

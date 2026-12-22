@@ -37,7 +37,10 @@ final class LoyaltyEventListener
                 }
                 if ($event->event === 'order.status_changed') {
                     $to = (string) ($props['to'] ?? '');
-                    if (! in_array($to, ['completed', 'cancelled', 'failed', 'refunded'], true)) {
+                    // Un pedido cancelado que la tienda reactiva (el pago llegó tarde): el plugin no repite `order.paid`.
+                    if (in_array((string) ($props['from'] ?? ''), ['cancelled', 'failed'], true) && ! in_array($to, ['cancelled', 'failed', 'refunded'], true)) {
+                        $to = 'reopened';
+                    } elseif (! in_array($to, ['completed', 'cancelled', 'failed', 'refunded'], true)) {
                         return;
                     }
                     $data['to'] = $to;

@@ -6,12 +6,10 @@ namespace App\Domain\Loyalty\Actions;
 
 use App\Domain\Commerce\Models\CouponIssued;
 use App\Domain\Commerce\Models\Order;
-use App\Domain\Loyalty\Ledger\Balances;
 use App\Domain\Loyalty\Ledger\DatabaseLoyaltyLedger;
 use App\Domain\Loyalty\Models\LedgerEntry;
 use App\Domain\Sites\Actions\SendSiteCommand;
 use App\Domain\Sites\Models\Site;
-use App\Support\Money\Decimal;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
@@ -22,41 +20,74 @@ use RuntimeException;
  * reservado. Si un pedido aún sin pagar lo usa (PSE, contraentrega), se espera
  * a que se pague o se cancele. Si la tienda no responde, se reintenta en la
  * próxima pasada (salvo que el cupón ya haya vencido también en la tienda).
+ *
+ * Un pago fallido no libera el saldo enseguida (0.75.0): el cliente suele
+ * intentar otra vez con el mismo pedido y su cupón. Si nunca paga, lo libera
+ * esta limpieza; si el pedido se cancela, `ReleaseWalletCoupon`.
  */
 final class ReleaseWalletHolds
 {
-    public function __construct(private readonly DatabaseLoyaltyLedger $ledger, private readonly SendSiteCommand $command) {}
+    public function __construct(private readonly DatabaseLoyaltyLedger $ledger, private readonly SendSiteCommand $command, private readonly WalletCoupons $wallet) {}
 
     /** @return int saldos liberados */
     public function handle(?CarbonImmutable $now = null): int
     {
         $now ??= CarbonImmutable::now();
         $released = 0;
+        // Solo los que siguen abiertos (0.75.0): antes los ya cerrados ocupaban el cupo de cada pasada y, en una tienda con
+        // muchos cupones de saldo, los nuevos no se liberaban nunca.
         $holds = LedgerEntry::query()->where('kind', 'wallet')->where('status', 'pending')->where('ref_type', 'coupon')
-            ->where('created_at', '<=', $now->subHours(RedeemWallet::HOLD_HOURS))->limit(500)->get();
+            ->where('created_at', '<=', $now->subHours(RedeemWallet::HOLD_HOURS))
+            ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('loyalty_ledger as c')->whereColumn('c.workspace_id', 'loyalty_ledger.workspace_id')
+                ->whereRaw("c.idempotency_key = CONCAT('settle:', loyalty_ledger.id)"))
+            ->orderBy('created_at')->limit(500)->get();
         foreach ($holds as $hold) {
-            if (Decimal::equals(Balances::pendingRemaining($hold, LedgerEntry::query()->where('parent_id', $hold->id)->get()->all()), '0')) {
-                continue;
-            }
             $coupon = CouponIssued::query()->find((string) $hold->ref_id);
-            if ($coupon !== null && $this->usedByOpenOrder($coupon)) {
-                continue;
+            if ($coupon === null) {
+                $this->ledger->settle('coupon', (string) $hold->ref_id, false);
+                $released++;
+            } elseif ($this->releaseCoupon($coupon, $now) && WalletCoupons::closing($hold)?->status === 'reversed') {
+                $released++;
             }
-            if ($coupon !== null && $coupon->status === 'redeemed') {
-                // Un pedido pagado lo usó y el evento no confirmó el débito: se confirma ahora.
-                $this->ledger->settle('coupon', $coupon->id, true);
-
-                continue;
-            }
-            if ($coupon !== null && in_array($coupon->status, ['active', 'pending'], true) && ! $this->disable($coupon, $now)) {
-                continue;
-            }
-            $this->ledger->settle('coupon', (string) $hold->ref_id, false);
-            $coupon?->forceFill(['status' => 'expired'])->save();
-            $released++;
         }
 
         return $released;
+    }
+
+    /**
+     * Apaga el cupón en la tienda y, si su saldo seguía reservado, lo libera; salvo que lo use un pedido por pagar (se
+     * espera a ver en qué queda) o uno ya pagado (se confirma). WooCommerce deja volver a usar el cupón de un pedido
+     * cancelado: por eso se apaga también cuando el saldo ya se devolvió.
+     *
+     * @return bool false si la tienda no contestó: hay que volver a intentar
+     */
+    public function releaseCoupon(CouponIssued $coupon, ?CarbonImmutable $now = null): bool
+    {
+        $hold = WalletCoupons::debit($coupon);
+        if ($hold === null || $this->usedByOpenOrder($coupon)) {
+            return true;
+        }
+        $open = WalletCoupons::closing($hold) === null;
+        $order = $coupon->redeemed_order_id !== null ? Order::query()->find($coupon->redeemed_order_id) : null;
+        if ($order !== null && $order->is_paid) {
+            // Un pedido pagado lo usó y el evento no confirmó el débito: se confirma ahora.
+            if ($open) {
+                $this->wallet->confirm($coupon, $order);
+            }
+
+            return true;
+        }
+        if (in_array($coupon->status, ['active', 'pending', 'redeemed'], true) && ! $this->disable($coupon, $now ?? CarbonImmutable::now())) {
+            return false;
+        }
+        if ($open) {
+            $this->ledger->settle('coupon', $coupon->id, false);
+        }
+        if ($coupon->status !== 'redeemed') {
+            $coupon->forceFill(['status' => 'expired'])->save();
+        }
+
+        return true;
     }
 
     private function usedByOpenOrder(CouponIssued $coupon): bool

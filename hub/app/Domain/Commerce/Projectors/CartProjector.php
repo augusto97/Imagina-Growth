@@ -217,6 +217,7 @@ final class CartProjector
         $cart->subtotal = $amount;
         $cart->currency = $currency;
         $rate = $this->fx->rate($currency, $workspace->currency, $at);
-        $cart->subtotal_ws = $rate === null ? $amount : Decimal::mul($amount, $rate, 2);
+        // Sin tasa queda en cero hasta que exista: Bs 50.000 no son US$50.000 (0.75.0).
+        $cart->subtotal_ws = $rate === null ? '0.00' : Decimal::mul($amount, $rate, 2);
     }
 }

@@ -15,6 +15,7 @@ use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
+use Illuminate\Support\Facades\Cache;
 
 /** Aplica al libro un evento de la ingesta (LoyaltyEventListener). Todo es idempotente. */
 final class ProcessLoyaltyEvent implements ShouldQueue, WorkspaceAware
@@ -65,12 +66,17 @@ final class ProcessLoyaltyEvent implements ShouldQueue, WorkspaceAware
         }
         $at = isset($this->data['occurred_at']) ? CarbonImmutable::parse($this->data['occurred_at'])->utc() : CarbonImmutable::now();
         $event = $this->event === 'order.status_changed' ? 'order.'.($this->data['to'] ?? '') : $this->event;
-        match ($event) {
-            'order.paid' => $orders->paid($order),
-            'order.completed' => $orders->completed($order, $at),
-            'order.refunded' => $orders->refunded($order, (string) ($this->data['refund_id'] ?? $at->getTimestamp()), (string) ($this->data['amount'] ?? $order->refunded), (bool) ($this->data['is_partial'] ?? false)),
-            'order.cancelled', 'order.failed' => $orders->cancelled($order),
-            default => null,
-        };
+        // De a uno por pedido (0.75.0): la tienda manda juntos la devolución y el cambio de estado, y dos procesos a la vez
+        // descontarían lo mismo dos veces.
+        Cache::lock('ws:'.$this->workspaceIdValue.':loyalty-order:'.$order->id, 60)->block(10, function () use ($orders, $order, $event, $at): void {
+            match ($event) {
+                'order.paid', 'order.reopened' => $orders->paid($order),
+                'order.completed' => $orders->completed($order, $at),
+                'order.refunded' => $orders->refunded($order, (string) ($this->data['refund_id'] ?? $at->getTimestamp()), (string) ($this->data['amount'] ?? $order->refunded), (bool) ($this->data['is_partial'] ?? false)),
+                'order.cancelled' => $orders->cancelled($order),
+                'order.failed' => $orders->cancelled($order, failed: true),
+                default => null,
+            };
+        });
     }
 }

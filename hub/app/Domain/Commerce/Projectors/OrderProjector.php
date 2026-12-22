@@ -22,6 +22,13 @@ use Illuminate\Support\Str;
  */
 final class OrderProjector
 {
+    /**
+     * Estados en los que el pedido no vale como venta aunque antes se hubiera pagado (0.75.0). En cualquier otro que la
+     * tienda no reconozca como pagado (los de los plugins de envío, uno propio de bodega), un pedido ya pagado sigue
+     * contando: despacharlo no le devuelve la plata al cliente.
+     */
+    public const VOID = ['cancelled', 'failed', 'refunded', 'trash', 'pending', 'checkout-draft', 'auto-draft'];
+
     /** @var array<string, array<string, string>> sitio => (id externo => id interno) de productos ya vistos */
     private array $productIds = [];
 
@@ -94,7 +101,7 @@ final class OrderProjector
             return $order;
         }
         $order->status = $newStatus;
-        $order->is_paid = $this->isPaid($site, $newStatus, (bool) $order->is_cod);
+        $order->is_paid = $this->isPaid($site, $newStatus, (bool) $order->is_cod) || ($order->is_paid && ! in_array($newStatus, self::VOID, true));
         if ($order->is_paid && $order->paid_at === null) {
             $order->paid_at = $occurredAt;
         }
@@ -143,7 +150,12 @@ final class OrderProjector
         $status = (string) $o['status'];
         $paymentId = isset($payment['id']) ? (string) $payment['id'] : null;
         $isCod = $paymentId !== null && in_array($paymentId, (array) $settings['cod_gateways'], true);
-        $isPaid = $this->isPaid($site, $status, $isCod);
+        $isPaid = $this->isPaid($site, $status, $isCod) || (! in_array($status, self::VOID, true) && (
+            $existing?->is_paid
+            // Importado (o llegado en desorden) cuando ya iba en un estado propio: WooCommerce anota la fecha de pago al
+            // pasar por «Procesando». En contraentrega esa fecha no dice nada.
+            || (! $isCod && ! empty($o['paid_at']) && in_array('processing', (array) $settings['paid_statuses'], true))
+        ));
 
         $paidAt = null;
         if ($isPaid) {
@@ -203,6 +215,7 @@ final class OrderProjector
             'shipping_region_code' => $shipRegion !== null ? mb_substr((string) $shipRegion, 0, 32) : null,
             'shipping_country' => is_string($shipCountry) && strlen($shipCountry) === 2 ? strtoupper($shipCountry) : null,
             'coupon_codes' => array_values(array_map('strval', (array) ($o['coupons'] ?? []))),
+            'coupon_discounts' => array_key_exists('coupon_discounts', $o) ? self::couponDiscounts($o['coupon_discounts']) : $existing?->coupon_discounts,
             'items_count' => (int) round(array_sum(array_map(fn ($i) => (float) ($i['qty'] ?? 0), $items))),
             'created_via' => isset($o['created_via']) ? mb_substr((string) $o['created_via'], 0, 40) : null,
             'customer_ref' => isset($o['customer_ref']) && is_string($o['customer_ref']) ? $o['customer_ref'] : null,
@@ -279,15 +292,28 @@ final class OrderProjector
 
     /**
      * Pedido válido (inteligencia.md §1): estado pagado según el sitio. La
-     * contraentrega solo cuenta cuando se cobra (eventos.md §5).
+     * contraentrega solo cuenta cuando se cobra (eventos.md §5), con sus
+     * propios estados, igual que en el plugin.
      */
     public function isPaid(Site $site, string $status, bool $isCod): bool
     {
-        $settings = $site->effectiveSettings();
-        if (! in_array($status, (array) $settings['paid_statuses'], true)) {
-            return false;
+        return in_array($status, (array) $site->effectiveSettings()[$isCod ? 'cod_paid_statuses' : 'paid_statuses'], true);
+    }
+
+    /**
+     * Lo que rebajó cada cupón: código en mayúsculas => monto.
+     *
+     * @return array<string, string>|null
+     */
+    private static function couponDiscounts(mixed $rows): ?array
+    {
+        $out = [];
+        foreach (is_array($rows) ? $rows : [] as $row) {
+            if (is_array($row) && is_string($row['code'] ?? null) && is_numeric($row['amount'] ?? null)) {
+                $out[strtoupper($row['code'])] = Decimal::of((string) $row['amount']);
+            }
         }
 
-        return ! $isCod || in_array($status, (array) $settings['cod_paid_statuses'], true);
+        return $out === [] ? null : $out;
     }
 }

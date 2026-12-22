@@ -18,7 +18,9 @@ use Illuminate\Support\Facades\DB;
  *    la fuente falló);
  * 3. si el día es anterior a la primera tasa guardada, la primera que hay.
  *
- * Sin ninguna, `null`: quien muestra el costo lo deja en USD y lo dice. Las tasas de cada moneda se cargan una vez por
+ * Sin ninguna, `null`: quien muestra el costo lo deja en USD y lo dice. El paso 3 es solo para estimar costos: el dinero
+ * de los pedidos, los carritos y el gasto en anuncios usa `rate()`, que nunca toma una tasa posterior al día (0.75.0; en
+ * VES, unas semanas cambian la cifra por completo). Las tasas de cada moneda se cargan una vez por
  * instancia (son pocas filas: una por día), así un tablero con un año de días hace una consulta por moneda.
  */
 final class ExchangeRates
@@ -64,6 +66,23 @@ final class ExchangeRates
         }
 
         return $amount / $f * $t;
+    }
+
+    /**
+     * Unidades de `to` por 1 `from` con la tasa de ese día o la última anterior (0.75.0): directa desde el dólar, su
+     * inversa o el cruce de las dos por el dólar. null si a esa fecha todavía no había tasa de alguna.
+     */
+    public function rate(string $from, string $to, CarbonInterface|string $date): ?float
+    {
+        $from = strtoupper($from);
+        $to = strtoupper($to);
+        if ($from === $to) {
+            return 1.0;
+        }
+        $f = $this->resolve($from, $date, false)['rate'] ?? null;
+        $t = $this->resolve($to, $date, false)['rate'] ?? null;
+
+        return $f === null || $t === null || $f <= 0.0 ? null : $t / $f;
     }
 
     /**
@@ -187,8 +206,11 @@ final class ExchangeRates
         $this->overrides = [];
     }
 
-    /** @return array{rate: float, date: string|null, source: string|null, manual: bool}|null */
-    private function resolve(string $currency, CarbonInterface|string $date): ?array
+    /**
+     * @param  bool  $orFirst  si el día es anterior a todas, usar la primera que hay (paso 3)
+     * @return array{rate: float, date: string|null, source: string|null, manual: bool}|null
+     */
+    private function resolve(string $currency, CarbonInterface|string $date, bool $orFirst = true): ?array
     {
         $currency = strtoupper($currency);
         if ($currency === self::BASE) {
@@ -200,7 +222,7 @@ final class ExchangeRates
             return ['rate' => $override['rate'], 'date' => $override['from'], 'source' => 'manual', 'manual' => true];
         }
         $auto = $this->autoRates($currency);
-        if ($auto['dates'] === []) {
+        if ($auto['dates'] === [] || (! $orFirst && $auto['dates'][0] > $day)) {
             return null;
         }
         // La última fecha <= el día (búsqueda binaria); si el día es anterior a todas, la primera.

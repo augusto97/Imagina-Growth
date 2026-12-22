@@ -6,7 +6,9 @@ namespace App\Domain\Commerce;
 
 use App\Domain\Commerce\Actions\SiteCouponIssuer;
 use App\Domain\Commerce\Console\AbandonCartsCommand;
+use App\Domain\Commerce\Console\FillMissingRatesCommand;
 use App\Domain\Commerce\Console\OrderActionsCommand;
+use App\Domain\Commerce\Console\RecoverPaidOrdersCommand;
 use App\Domain\Commerce\Contracts\CouponIssuer;
 use App\Domain\Commerce\Listeners\ClosePrepayOnPaid;
 use App\Domain\Commerce\Listeners\OrderActionReply;
@@ -28,7 +30,7 @@ final class ModuleServiceProvider extends ServiceProvider
     public function boot(): void
     {
         if ($this->app->runningInConsole()) {
-            $this->commands([AbandonCartsCommand::class, OrderActionsCommand::class]);
+            $this->commands([AbandonCartsCommand::class, FillMissingRatesCommand::class, OrderActionsCommand::class, RecoverPaidOrdersCommand::class]);
         }
         Event::listen(InboundMessageReceived::class, OrderActionReply::class);
         Event::listen(EventIngested::class, ClosePrepayOnPaid::class);
@@ -36,6 +38,10 @@ final class ModuleServiceProvider extends ServiceProvider
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
             $schedule->command('igr:carts:abandon')->everyMinute()->withoutOverlapping()->onOneServer();
             $schedule->command('igr:orders:actions')->everyFiveMinutes()->withoutOverlapping()->onOneServer();
+            // Pedidos y carritos en otra moneda que esperaban una tasa: después de igr:fx:update (01:17 y 13:17).
+            $schedule->command('igr:fx:fill-missing')->dailyAt('01:37')->withoutOverlapping()->onOneServer();
+            // Una sola vez por espacio de trabajo, la primera hora después de actualizar a la 0.75.0.
+            $schedule->command('igr:orders:recover-paid --pending')->hourlyAt(23)->withoutOverlapping()->onOneServer();
         });
     }
 }

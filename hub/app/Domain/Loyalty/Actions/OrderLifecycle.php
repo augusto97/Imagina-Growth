@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Domain\Loyalty\Actions;
 
-use App\Domain\Commerce\Models\CouponIssued;
 use App\Domain\Commerce\Models\Order;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Loyalty\Ledger\DatabaseLoyaltyLedger;
@@ -29,8 +28,11 @@ use Carbon\CarbonImmutable;
  * - `order.refunded`: revierte la parte proporcional (los pendientes; o, si ya
  *   se confirmaron, resta del saldo). Un reembolso total devuelve el saldo que
  *   se usó en el pedido.
- * - `order.cancelled` / `order.failed`: revierte lo pendiente y libera o
- *   devuelve el saldo.
+ * - `order.cancelled`: revierte lo pendiente, apaga el cupón de saldo en la
+ *   tienda y devuelve el saldo. `order.failed` hace lo mismo menos liberar un
+ *   saldo aún reservado (0.75.0): el cliente suele pagar en el segundo intento.
+ * - Un pedido que vuelve a estar pagado después de cancelarse recupera sus
+ *   puntos y vuelve a cobrar el saldo que usó.
  */
 final class OrderLifecycle
 {
@@ -41,6 +43,7 @@ final class OrderLifecycle
         private readonly DatabaseLoyaltyLedger $ledger,
         private readonly EvaluateTier $tiers,
         private readonly CurrentWorkspace $current,
+        private readonly WalletCoupons $wallet,
     ) {}
 
     public function paid(Order $order): void
@@ -49,21 +52,26 @@ final class OrderLifecycle
         if (! $order->is_paid || $contactId === null) {
             return;
         }
-        $this->confirmWalletCoupons($order);
+        foreach ($this->wallet->of($order) as $coupon) {
+            $this->wallet->confirm($coupon, $order);
+        }
         $program = $this->ledger->program();
         if ($program !== null && $program->isActive()) {
             $rules = $program->rules();
             $tierId = Contact::query()->whereKey($contactId)->value('tier_id');
             $tier = is_string($tierId) ? LoyaltyTier::query()->whereKey($tierId)->first() : null;
             $points = OrderPoints::forOrder($order, $rules, $tier?->multiplier() ?? 1.0, $this->current->get()->timezone ?: 'America/Bogota');
+            // Si se había cancelado y ahora sí está pagado, los puntos de antes ya se anularon: se dan otra vez.
+            $earned = self::earned($order);
+            $again = $earned !== null && self::closing($earned)?->status === 'reversed';
             if ($points > 0) {
-                $this->ledger->earnPoints($contactId, $points, 'order', 'order:'.$order->id, 'order', $order->id, pending: true);
+                $this->ledger->earnPoints($contactId, $points, 'order', $again ? 'order:'.$order->id.':again:'.$earned->id : 'order:'.$order->id, 'order', $order->id, pending: true);
             }
             $paidAt = CarbonImmutable::instance($order->paid_at ?? now());
             $due = $order->status === 'completed'
                 ? CarbonImmutable::now()->addDays($rules->pendingDays)
                 : $paidAt->addDays(self::FALLBACK_DAYS + $rules->pendingDays);
-            $this->schedule($order, $due);
+            $this->schedule($order, $due, $again);
         }
         $this->tiers->handle($contactId);
     }
@@ -108,9 +116,9 @@ final class OrderLifecycle
     {
         $full = ! $partial || (float) $order->refunded >= (float) $order->total;
         $ratio = (float) $order->total > 0 ? min(1.0, (float) $amount / (float) $order->total) : 1.0;
-        $earn = LedgerEntry::query()->where('idempotency_key', 'order:'.$order->id)->first();
+        $earn = self::earned($order);
         if ($earn !== null) {
-            $settled = LedgerEntry::query()->where('idempotency_key', 'settle:'.$earn->id)->first();
+            $settled = self::closing($earn);
             if ($settled === null) {
                 if ($full) {
                     $this->ledger->settle('order', $order->id, false);
@@ -129,11 +137,18 @@ final class OrderLifecycle
         }
         $cashback = LedgerEntry::query()->where('idempotency_key', 'cashback:order:'.$order->id)->first();
         if ($cashback !== null) {
-            $back = $full ? (string) $cashback->delta : Decimal::mul((string) $cashback->delta, (string) $ratio);
+            // Lo que ya se descontó de este cashback (devoluciones parciales, o el aviso repetido de la total) no se vuelve
+            // a quitar (0.75.0).
+            $already = ltrim((string) LedgerEntry::query()->where('idempotency_key', 'like', 'cashback-refund:'.$order->id.':%')->sum('delta'), '-');
+            $left = Decimal::sub((string) $cashback->delta, $already);
+            $back = $full ? $left : Decimal::mul((string) $cashback->delta, (string) $ratio);
+            $back = (float) $back > (float) $left ? $left : $back;
             $this->ledger->debitWallet($cashback->contact_id, $back, 'refund', 'cashback-refund:'.$order->id.':'.$refundId, 'order', $order->id, allowPartial: true);
         }
         if ($full) {
-            $this->returnWallet($order);
+            foreach ($this->wallet->of($order) as $coupon) {
+                $this->wallet->giveBack($coupon, $order);
+            }
         }
         $contactId = $order->contact_id;
         if ($contactId !== null) {
@@ -141,23 +156,46 @@ final class OrderLifecycle
         }
     }
 
-    public function cancelled(Order $order): void
+    /** @param  bool  $failed  el pago falló: el saldo que sigue reservado no se libera todavía (0.75.0) */
+    public function cancelled(Order $order, bool $failed = false): void
     {
+        if ($order->is_paid) {
+            return; // Un aviso viejo que llegó tarde: el pedido ya está pagado.
+        }
         $this->ledger->settle('order', $order->id, false);
         $this->cancelSettlement($order);
-        $this->returnWallet($order);
+        foreach ($this->wallet->of($order) as $coupon) {
+            $debit = WalletCoupons::debit($coupon);
+            if (! $failed || ($debit !== null && WalletCoupons::closing($debit) !== null)) {
+                $this->wallet->giveBack($coupon, $order);
+            }
+        }
         $contactId = $order->contact_id;
         if ($contactId !== null) {
             $this->tiers->handle($contactId);
         }
     }
 
-    private function schedule(Order $order, CarbonImmutable $due): void
+    private function schedule(Order $order, CarbonImmutable $due, bool $again): void
     {
         $existing = LoyaltySettlement::query()->where('ref_type', 'order')->where('ref_id', $order->id)->first();
         if ($existing === null) {
             LoyaltySettlement::query()->create(['ref_type' => 'order', 'ref_id' => $order->id, 'due_at' => $due, 'status' => 'scheduled']);
+        } elseif ($again && $existing->status === 'cancelled') {
+            $existing->forceFill(['due_at' => $due, 'status' => 'scheduled'])->save();
         }
+    }
+
+    /** Los puntos que dio el pedido (los últimos, si se anularon y se volvieron a dar). */
+    private static function earned(Order $order): ?LedgerEntry
+    {
+        return LedgerEntry::query()->where('ref_type', 'order')->where('ref_id', $order->id)->where('kind', 'points')->where('status', 'pending')
+            ->where('reason', 'order')->orderByDesc('id')->first();
+    }
+
+    private static function closing(LedgerEntry $pending): ?LedgerEntry
+    {
+        return LedgerEntry::query()->where('idempotency_key', 'settle:'.$pending->id)->first();
     }
 
     private function cancelSettlement(Order $order): void
@@ -183,41 +221,5 @@ final class OrderLifecycle
         if ((float) $amount > 0) {
             $this->ledger->creditWallet($contactId, $amount, 'cashback', 'cashback:order:'.$order->id, 'order', $order->id);
         }
-    }
-
-    /** El pedido usó cupones de saldo: su débito pendiente queda firme. */
-    private function confirmWalletCoupons(Order $order): void
-    {
-        foreach ($this->walletCoupons($order) as $coupon) {
-            $this->ledger->settle('coupon', $coupon->id, true);
-        }
-    }
-
-    /** Pedido cancelado o reembolsado del todo: vuelve el saldo que usó (liberado si seguía pendiente). */
-    private function returnWallet(Order $order): void
-    {
-        foreach ($this->walletCoupons($order) as $coupon) {
-            $debit = LedgerEntry::query()->where('idempotency_key', 'wallet-redeem:'.$coupon->id)->first();
-            if ($debit === null) {
-                continue;
-            }
-            $confirmed = LedgerEntry::query()->where('idempotency_key', 'settle:'.$debit->id)->first();
-            if ($confirmed === null) {
-                $this->ledger->settle('coupon', $coupon->id, false);
-            } elseif ($confirmed->status === 'confirmed') {
-                $this->ledger->creditWallet($debit->contact_id, Decimal::of(ltrim((string) $confirmed->delta, '-')), 'refund', 'wallet-return:'.$coupon->id, 'order', $order->id);
-            }
-        }
-    }
-
-    /** @return list<CouponIssued> */
-    private function walletCoupons(Order $order): array
-    {
-        $codes = array_values(array_filter(array_map(fn ($c) => strtoupper((string) $c), (array) ($order->coupon_codes ?? []))));
-        if ($codes === []) {
-            return [];
-        }
-
-        return array_values(CouponIssued::query()->where('site_id', $order->site_id)->where('source_type', 'wallet')->whereIn('code', $codes)->get()->all());
     }
 }

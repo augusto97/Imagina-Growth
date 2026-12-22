@@ -63,10 +63,11 @@ final class DemoSite
                 'stock_status' => (string) ($p->stock_status ?: 'instock'),
                 'stock_qty' => $p->stock_qty !== null ? (int) $p->stock_qty : null,
                 'url' => (string) $p->permalink,
+                'needs_shipping' => true, // la tienda de la demo vende productos físicos (0.75.0)
                 'image' => $p->image_url !== null && $p->image_url !== '' ? (string) $p->image_url : null,
                 'variations' => ($variations[(string) $p->external_id] ?? collect())->map(fn (\stdClass $v) => [
                     'id' => (string) $v->external_id, 'attributes' => (object) [], 'price' => (string) $v->price,
-                    'stock_status' => (string) ($v->stock_status ?: 'instock'), 'stock_qty' => $v->stock_qty !== null ? (int) $v->stock_qty : null,
+                    'stock_status' => (string) ($v->stock_status ?: 'instock'), 'stock_qty' => $v->stock_qty !== null ? (int) $v->stock_qty : null, 'needs_shipping' => true,
                 ])->values()->all(),
             ];
         }
