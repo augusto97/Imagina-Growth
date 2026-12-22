@@ -59,6 +59,8 @@ final class CommandsController {
 		'product.qa.set'            => Handlers\ProductQaSet::class,
 		// Hub 0.75.0 (plugin 0.1.25): el dueño cambió los ajustes de pedidos en el panel.
 		'config.refresh'            => Handlers\ConfigRefresh::class,
+		// Hub 0.80.0: las tarifas de envío para el enlace de pago del chat.
+		'shipping.quote'            => Handlers\ShippingQuote::class,
 	);
 
 	/**

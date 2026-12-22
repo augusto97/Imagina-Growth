@@ -80,6 +80,17 @@ final class Wording {
 	}
 
 	/**
+	 * ¿El último envío falló porque la conexión ya no sirve? (0.1.28) Pasa cuando el sitio se desconectó desde Imagina Growth: las
+	 * claves de aquí quedaron viejas y la única salida es volver a conectar.
+	 *
+	 * @param string $raw Error técnico.
+	 */
+	public static function needs_reconnect( string $raw ): bool {
+		$raw = trim( $raw );
+		return str_contains( $raw, 'site_disconnected' ) || 1 === preg_match( '/^HTTP 40[13]\b/', $raw );
+	}
+
+	/**
 	 * Un error del envío o de la conexión, explicado. El texto técnico va aparte, para soporte.
 	 *
 	 * @param string $raw Error técnico (`HTTP 401 signature`, `network: cURL error 6…`, `rejected: schema`…).
@@ -90,7 +101,7 @@ final class Wording {
 			return '';
 		}
 		if ( str_contains( $raw, 'site_disconnected' ) || str_starts_with( $raw, 'HTTP 403' ) ) {
-			return __( 'Imagina Growth tiene este sitio como desconectado. Vuelve a conectarlo en la pestaña Avanzado.', 'imagina-growth' );
+			return __( 'Imagina Growth tiene este sitio como desconectado. Pulsa «Volver a conectar».', 'imagina-growth' );
 		}
 		if ( str_starts_with( $raw, 'HTTP 401' ) ) {
 			return __( 'Imagina Growth no reconoce la conexión de este sitio (la clave cambió o el reloj del servidor está desfasado). Vuelve a conectar el sitio; si sigue, avisa a soporte.', 'imagina-growth' );

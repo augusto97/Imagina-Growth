@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace ImaginaGrowth\Connector\Catalog;
 
+use ImaginaGrowth\Connector\Connection\RemoteConfig;
 use ImaginaGrowth\Connector\Support\Dates;
 use ImaginaGrowth\Connector\Support\Json;
 use ImaginaGrowth\Connector\Support\Money;
@@ -64,6 +65,11 @@ final class ProductPayload {
 			'created_at'    => Dates::iso( $product->get_date_created() ),
 			'modified_at'   => Dates::iso( $product->get_date_modified() ),
 		);
+		if ( 0 === $parent_id && RemoteConfig::schema_version() >= 22 ) {
+			// Eventos v22: de qué está hecho y para qué sirve. Con un hub anterior no va (lo rechazaría); al actualizarse, el
+			// hash cambia y la conciliación de la noche reenvía el catálogo una vez. Las variaciones lo toman de su producto.
+			$props += ProductInfo::details( $product );
+		}
 		if ( is_float( $props['stock_qty'] ) && floor( $props['stock_qty'] ) === $props['stock_qty'] ) {
 			$props['stock_qty'] = (int) $props['stock_qty'];
 		}

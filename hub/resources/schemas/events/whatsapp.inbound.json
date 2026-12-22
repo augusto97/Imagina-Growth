@@ -29,6 +29,7 @@
         "sticker",
         "location",
         "contacts",
+        "order",
         "reaction",
         "other"
       ]

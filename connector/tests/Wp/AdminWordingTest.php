@@ -12,6 +12,7 @@ namespace ImaginaGrowth\Connector\Tests\Wp;
 use ImaginaGrowth\Connector\Admin\AdminPage;
 use ImaginaGrowth\Connector\Admin\UpdateNotice;
 use ImaginaGrowth\Connector\Admin\Wording;
+use ImaginaGrowth\Connector\Connection\ConnectionManager;
 use ImaginaGrowth\Connector\Connection\RemoteConfig;
 use ImaginaGrowth\Connector\Events\EventFactory;
 use ImaginaGrowth\Connector\Outbox\Flusher;
@@ -153,6 +154,8 @@ final class AdminWordingTest extends WpTestCase {
 		$this->assertStringContainsString( 'no reconoce la conexión', $status );
 		$this->assertStringNotContainsString( 'HTTP 401', $status );
 		$this->assertStringContainsString( 'al día', $status );
+		$this->assertStringContainsString( 'Volver a conectar', $status, 'la salida está ahí mismo, sin pasar por Desconectar' );
+		$this->assertStringContainsString( 'value="igr_connect"', $status );
 
 		$diagnostics = $this->page( 'diagnostics' );
 		$this->assertStringContainsString( 'Datos de tu tienda por enviar', $diagnostics );
@@ -172,6 +175,17 @@ final class AdminWordingTest extends WpTestCase {
 		$this->assertSame( '', Wording::error( '' ) );
 		$this->assertSame( 'Eventos personalizados', Wording::event( 'custom.cotizacion' ) );
 		$this->assertSame( 'Guías y estados de los envíos', Wording::event( 'shipment.updated' ) );
+	}
+
+	public function test_solo_pide_reconectar_cuando_la_conexion_ya_no_sirve(): void {
+		$this->assertTrue( Wording::needs_reconnect( 'HTTP 401 signature' ) );
+		$this->assertTrue( Wording::needs_reconnect( 'HTTP 403 site_disconnected' ) );
+		$this->assertFalse( Wording::needs_reconnect( 'HTTP 503' ) );
+		$this->assertFalse( Wording::needs_reconnect( '' ) );
+
+		update_option( Flusher::STATUS_OPTION, array( 'last_error' => 'HTTP 401 signature' ) );
+		ConnectionManager::after_connect();
+		$this->assertStringNotContainsString( 'Volver a conectar', $this->page( 'status' ), 'al reconectar, el error viejo ya no cuenta' );
 	}
 
 	public function test_el_texto_de_un_error_no_llega_por_la_url(): void {

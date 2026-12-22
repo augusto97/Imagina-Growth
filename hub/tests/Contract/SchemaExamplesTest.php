@@ -286,3 +286,20 @@ it('v20: una cita que se pagó antes y la que se cancela porque devolvieron el p
         ->and($check('appointment.booked', $booked + ['price' => '$80.000']))->not->toBeNull()
         ->and($check('appointment.cancelled', ['appointment_id' => 'ap_1', 'by' => 'system', 'reason' => 'refunded']))->toBeNull();
 });
+
+it('v22: una suscripción que se pausó, que pidió cancelar o que se reactivó', function () {
+    $registry = app(SchemaRegistry::class);
+    expect(SchemaRegistry::VERSION)->toBe(22);
+    foreach (['cancel_requested' => 'pending-cancel', 'paused' => 'on-hold', 'reactivated' => 'active'] as $kind => $status) {
+        $props = (object) ['subscription_id' => '700', 'status' => $status, 'next_payment_at' => null, 'total' => '89000.00', 'currency' => 'COP',
+            'billing_period' => 'month', 'customer_ref' => 'wc:77', 'parent_order_id' => '690'];
+        expect($registry->isIngestible("subscription.{$kind}"))->toBeTrue($kind)->and($registry->validateProperties("subscription.{$kind}", $props))->toBeNull($kind);
+        $props->motivo = 'muy cara';
+        expect($registry->validateProperties("subscription.{$kind}", $props))->not->toBeNull($kind);
+    }
+    $example = json_decode((string) file_get_contents(resource_path('schemas/events/_envelope.example.json')), true);
+    foreach ([19, 21, 22] as $version) {
+        $example['schema_version'] = $version;
+        expect($registry->validateEnvelope(json_decode((string) json_encode($example))))->toBeNull("el sobre v{$version} debe valer");
+    }
+});

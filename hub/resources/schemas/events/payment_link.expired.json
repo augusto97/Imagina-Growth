@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://growth.imagina.cloud/schemas/events/payment_link.expired.json",
+  "title": "payment_link.expired",
+  "description": "Generado en el hub (v22, docs/eventos.md §4.6): un enlace de cobro venció sin que lo pagaran, y la persona no tiene otro igual pendiente o pagado. `amount` es lo que se cobraba. Los de una cita no lo mandan: la agenda ya avisa que la hora se soltó.",
+  "type": "object",
+  "required": [
+    "payment_link_id",
+    "kind",
+    "amount",
+    "currency"
+  ],
+  "properties": {
+    "payment_link_id": {
+      "type": "string",
+      "maxLength": 40
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "payment",
+        "deposit"
+      ]
+    },
+    "amount": {
+      "$ref": "_defs.json#/$defs/money"
+    },
+    "currency": {
+      "$ref": "_defs.json#/$defs/currency"
+    },
+    "provider": {
+      "type": "string",
+      "maxLength": 32
+    },
+    "source": {
+      "type": "string",
+      "enum": [
+        "inbox",
+        "lead",
+        "booking",
+        "api",
+        "ai"
+      ]
+    }
+  },
+  "additionalProperties": false,
+  "examples": [
+    {
+      "payment_link_id": "pyl_01JE",
+      "kind": "deposit",
+      "amount": "150000.00",
+      "currency": "COP",
+      "provider": "mercadopago",
+      "source": "ai"
+    }
+  ],
+  "x-invalid-examples": [
+    {
+      "payment_link_id": "pyl_01JE",
+      "kind": "regalo",
+      "amount": "80000.00",
+      "currency": "COP"
+    }
+  ]
+}

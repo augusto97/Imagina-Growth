@@ -137,6 +137,96 @@ final class ProductInfo {
 		return null;
 	}
 
+	/** Largo máximo de la descripción corta y del comienzo de la larga (eventos v22). */
+	private const SHORT_CHARS = 600;
+	private const LONG_CHARS  = 1500;
+
+	/** Cuántas etiquetas, atributos y valores por atributo van como máximo (eventos v22). */
+	private const MAX_DETAILS = 20;
+
+	/**
+	 * De qué está hecho y para qué sirve un producto, en texto plano (`catalog.product_upserted`, eventos v22): la descripción
+	 * corta, el comienzo de la larga, los atributos que se ven en la ficha y las etiquetas. Lo lee el agente con IA del hub.
+	 *
+	 * @param \WC_Product $product Producto (no una variación).
+	 * @return array{short_description: ?string, description: ?string, attributes: list<array{name: string, values: list<string>}>, tags: list<string>}
+	 */
+	public static function details( \WC_Product $product ): array {
+		$attributes = array();
+		foreach ( $product->get_attributes( 'edit' ) as $attribute ) {
+			if ( ! $attribute instanceof \WC_Product_Attribute || ( ! $attribute->get_visible() && ! $attribute->get_variation() ) ) {
+				continue; // Uno oculto en la ficha es interno de la tienda.
+			}
+			$values = $attribute->is_taxonomy()
+				? wc_get_product_terms( $product->get_id(), $attribute->get_name(), array( 'fields' => 'names' ) )
+				: $attribute->get_options();
+			$values = self::names( $values );
+			$name   = self::plain( wc_attribute_label( $attribute->get_name(), $product ), 80 );
+			if ( null !== $name && array() !== $values ) {
+				$attributes[] = array(
+					'name'   => $name,
+					'values' => $values,
+				);
+			}
+			if ( count( $attributes ) >= self::MAX_DETAILS ) {
+				break;
+			}
+		}
+		$tags = wp_get_post_terms( $product->get_id(), 'product_tag', array( 'fields' => 'names' ) );
+		return array(
+			'short_description' => self::plain( (string) $product->get_short_description( 'edit' ), self::SHORT_CHARS ),
+			'description'       => self::plain( (string) $product->get_description( 'edit' ), self::LONG_CHARS ),
+			'attributes'        => $attributes,
+			'tags'              => self::names( $tags ),
+		);
+	}
+
+	/**
+	 * Una lista de nombres limpia (términos u opciones de un atributo).
+	 *
+	 * @param mixed $names Nombres, o el error de WordPress.
+	 * @return list<string>
+	 */
+	private static function names( mixed $names ): array {
+		$out = array();
+		foreach ( array_slice( is_array( $names ) ? array_values( $names ) : array(), 0, self::MAX_DETAILS ) as $name ) {
+			$name = is_scalar( $name ) ? self::plain( (string) $name, 80 ) : null;
+			if ( null !== $name ) {
+				$out[] = $name;
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * El texto de una ficha sin HTML, shortcodes ni entidades, cortado en una frase o una palabra completa. Null si queda vacío.
+	 * No ejecuta los shortcodes: solo los quita (también los de un constructor visual que no esté cargado en la tarea).
+	 *
+	 * @param string $html Contenido.
+	 * @param int    $max  Largo máximo.
+	 */
+	public static function plain( string $html, int $max ): ?string {
+		$text = (string) preg_replace( '/\[\/?[a-z][a-z0-9_-]*(?:\s[^\]]*)?\/?\]/i', ' ', strip_shortcodes( $html ) );
+		// Los bloques se separan: «<li>Lana</li><li>Lino</li>» no es «LanaLino».
+		$text = (string) preg_replace( '/<\/?(?:p|div|li|ul|ol|br|h[1-6]|tr|td|th|table|section)\b[^>]*>/i', "\n", $text );
+		$text = html_entity_decode( wp_strip_all_tags( $text ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+		$text = trim( (string) preg_replace( array( '/[^\S\n]+/u', '/\s*\n\s*/u' ), array( ' ', "\n" ), $text ) );
+		if ( '' === $text ) {
+			return null;
+		}
+		if ( mb_strlen( $text ) <= $max ) {
+			return $text;
+		}
+		$cut = mb_substr( $text, 0, $max - 1 );
+		if ( 1 === preg_match( '/^.*[.!?](?=\s)/su', $cut, $m ) && mb_strlen( $m[0] ) > $max / 2 ) {
+			return $m[0];
+		}
+		if ( 1 === preg_match( '/^.*(?=\s)/su', $cut, $m ) && mb_strlen( $m[0] ) > $max / 2 ) {
+			$cut = rtrim( $m[0] );
+		}
+		return $cut . '…';
+	}
+
 	/**
 	 * GTIN normalizado: sin espacios, puntos ni guiones, con 8, 12, 13 o 14 dígitos (GTIN-8, UPC-A, EAN-13 y GTIN-14)
 	 * y su dígito de control de GS1 correcto; si no, null. Cumple `^[0-9]{8,14}$` del contrato. Sin WordPress.

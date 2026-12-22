@@ -26,7 +26,7 @@ final class EventFactory {
 	 * texto en `review.submitted`; la 17 fue por `answers` en `form.submitted` y la 16 por `li_fat_id` en `context.click_ids`. Con un
 	 * hub que no la conoce salen con la que anuncie, o la 16 (`$schema`): lo que agrega cada una se manda solo desde ella.
 	 */
-	public const SCHEMA_VERSION = 19;
+	public const SCHEMA_VERSION = 22;
 
 	/**
 	 * Constructor.

@@ -66,6 +66,59 @@ final class CatalogCustomerSiteContractTest extends WpTestCase {
 		$this->assertFalse( CatalogCollector::upsert( $f, $simple ), 'sin cambios no se reenvía' );
 	}
 
+	public function test_la_ficha_dice_de_que_esta_hecho_y_para_que_sirve_en_texto_plano(): void {
+		// Eventos v22 (hub 0.80.0): descripción corta, el comienzo de la larga, atributos visibles y etiquetas.
+		$this->connect();
+		$product = $this->product( '95000', array( 'name' => 'Cobija térmica' ) );
+		$visible = new \WC_Product_Attribute();
+		$visible->set_name( 'Material' );
+		$visible->set_options( array( 'Lana', 'Algodón' ) );
+		$visible->set_visible( true );
+		$internal = new \WC_Product_Attribute();
+		$internal->set_name( 'Proveedor' );
+		$internal->set_options( array( 'Bodega 3' ) );
+		$internal->set_visible( false );
+		$product->set_attributes( array( $visible, $internal ) );
+		$product->set_short_description( '<p>Abriga sin&nbsp;pesar.</p>' );
+		$product->set_description( '[vc_row full="1"]<h2>Usos</h2><ul><li>Climas fríos</li><li>Viajes &amp; camping</li></ul>[/vc_row]' . str_repeat( ' Se lava en casa con agua fría.', 80 ) );
+		$product->save();
+		wp_set_object_terms( $product->get_id(), array( 'Regalo' ), 'product_tag' );
+		$product = wc_get_product( $product->get_id() );
+
+		// Un hub anterior no la recibe, y al actualizarse cambia el hash: la conciliación reenvía el catálogo una vez.
+		$this->hub( 21 );
+		$old = ProductPayload::from( $product );
+		$this->assertArrayNotHasKey( 'attributes', $old );
+		$this->assertArrayNotHasKey( 'short_description', $old );
+		$this->hub( 22 );
+		$new = ProductPayload::from( $product );
+		$this->assertNotSame( $old['hash'], $new['hash'] );
+		$this->assertSame( 'Abriga sin pesar.', $new['short_description'] );
+		$this->assertStringStartsWith( "Usos\nClimas fríos\nViajes & camping\nSe lava en casa", (string) $new['description'] );
+		$this->assertStringEndsWith( 'agua fría.', (string) $new['description'], 'se corta en una frase completa' );
+		$this->assertLessThanOrEqual( 1500, mb_strlen( (string) $new['description'] ) );
+		$this->assertSame(
+			array(
+				array(
+					'name'   => 'Material',
+					'values' => array( 'Lana', 'Algodón' ),
+				),
+			),
+			$new['attributes'],
+			'uno oculto en la ficha es interno'
+		);
+		$this->assertSame( array( 'Regalo' ), $new['tags'] );
+		CatalogCollector::upsert( EventFactory::current(), $product, true );
+		$this->assertContract( $this->outbox_raw( 'catalog.product_upserted' ) );
+
+		// Sin nada escrito va vacío, y una variación lo toma de su producto.
+		$plain = ProductPayload::from( $this->product() );
+		$this->assertNull( $plain['short_description'] );
+		$this->assertSame( array(), $plain['tags'] );
+		[ , $options ] = $this->variable_product( array( '1 sitio' => array( 'price' => '21500' ) ) );
+		$this->assertArrayNotHasKey( 'tags', ProductPayload::from( $options['1 sitio'] ) );
+	}
+
 	public function test_cliente_registrado_y_actualizado(): void {
 		$this->connect();
 		$user = self::factory()->user->create(
@@ -268,7 +321,7 @@ final class CatalogCustomerSiteContractTest extends WpTestCase {
 				'L' => array(),
 			)
 		);
-		$keys = array();
+		$keys              = array();
 		foreach ( $sizes as $size => $variation ) {
 			$keys[ $size ] = WC()->cart->add_to_cart( $shirt->get_id(), 1, $variation->get_id(), array( 'attribute_licencia' => $size ) );
 		}

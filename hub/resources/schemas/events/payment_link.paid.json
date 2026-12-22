@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://growth.imagina.cloud/schemas/events/payment_link.paid.json",
+  "title": "payment_link.paid",
+  "description": "Generado en el hub (v22, docs/eventos.md §4.6): pagaron un enlace de cobro de Mercado Pago o Wompi. `amount` es lo que se pagó. Sin el concepto, que lo escribe el equipo.",
+  "type": "object",
+  "required": [
+    "payment_link_id",
+    "kind",
+    "amount",
+    "currency"
+  ],
+  "properties": {
+    "payment_link_id": {
+      "type": "string",
+      "maxLength": 40
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "payment",
+        "deposit"
+      ]
+    },
+    "amount": {
+      "$ref": "_defs.json#/$defs/money"
+    },
+    "currency": {
+      "$ref": "_defs.json#/$defs/currency"
+    },
+    "provider": {
+      "type": "string",
+      "maxLength": 32
+    },
+    "source": {
+      "type": "string",
+      "enum": [
+        "inbox",
+        "lead",
+        "booking",
+        "api",
+        "ai"
+      ]
+    },
+    "payment_method": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 40
+    }
+  },
+  "additionalProperties": false,
+  "examples": [
+    {
+      "payment_link_id": "pyl_01JE",
+      "kind": "payment",
+      "amount": "80000.00",
+      "currency": "COP",
+      "provider": "wompi",
+      "source": "inbox",
+      "payment_method": "pse"
+    }
+  ],
+  "x-invalid-examples": [
+    {
+      "payment_link_id": "pyl_01JE",
+      "kind": "payment",
+      "amount": "80000.00",
+      "currency": "COP",
+      "concept": "Consulta de Ana"
+    }
+  ]
+}

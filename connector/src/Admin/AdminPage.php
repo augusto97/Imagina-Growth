@@ -289,6 +289,12 @@ final class AdminPage {
 				: sprintf( '<a href="%s">%s</a>', esc_url( $version['url'] ), esc_html( sprintf( /* translators: %s: versión nueva. */ __( 'descarga la %s', 'imagina-growth' ), $version['latest'] ) ) ) )
 		);
 		echo '</tbody></table>';
+		if ( Wording::needs_reconnect( (string) ( $flush['last_error'] ?? '' ) ) ) {
+			// Sin pasar por «Desconectar» (0.1.28): vuelve al mismo sitio en Imagina Growth y lo que estaba por enviarse no se pierde.
+			echo '<div class="notice notice-error inline"><p>' . esc_html__( 'Este sitio dejó de estar conectado y sus datos no están llegando. Lo pendiente se envía al volver a conectarlo.', 'imagina-growth' ) . '</p>';
+			self::form( 'igr_connect', '<button class="button button-primary">' . esc_html__( 'Volver a conectar', 'imagina-growth' ) . '</button>' );
+			echo '</div>';
+		}
 
 		$lag = Scheduler::lag_minutes();
 		if ( $lag > 10 ) {

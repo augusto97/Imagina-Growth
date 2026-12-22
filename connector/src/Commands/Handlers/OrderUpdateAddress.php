@@ -146,12 +146,12 @@ final class OrderUpdateAddress implements Command {
 
 	/**
 	 * El departamento o estado como lo guarda WooCommerce: el código («CO-CAL») si el país tiene lista y vino el nombre
-	 * («Caldas», sin importar tildes ni mayúsculas); si no, el texto tal cual.
+	 * («Caldas», sin importar tildes ni mayúsculas); si no, el texto tal cual. La usa también `ShippingCart`.
 	 *
 	 * @param string $country País.
 	 * @param string $state   Código o nombre.
 	 */
-	private static function state_code( string $country, string $state ): string {
+	public static function state_code( string $country, string $state ): string {
 		if ( '' === $state || '' === $country || ! function_exists( 'WC' ) || ! WC()->countries instanceof \WC_Countries ) {
 			return $state;
 		}

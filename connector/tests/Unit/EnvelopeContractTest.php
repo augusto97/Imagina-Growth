@@ -443,7 +443,7 @@ final class EnvelopeContractTest extends TestCase {
 	public function test_el_contrato_v19_avisa_un_pedido_editado_y_una_resena_retirada_con_su_texto(): void {
 		// La v19 (hub 0.78.0, plugin 0.1.27) suma `order.updated`, `review.updated` y el texto y la firma en `review.submitted`.
 		$factory = new EventFactory( self::SITE, 'woocommerce', '0.1.27' );
-		$this->assertSame( 19, EventFactory::SCHEMA_VERSION );
+		$this->assertGreaterThanOrEqual( 19, EventFactory::SCHEMA_VERSION );
 		$review = $factory->make(
 			'review.updated',
 			array(
@@ -455,7 +455,7 @@ final class EnvelopeContractTest extends TestCase {
 				'author_name' => 'Ana Ruiz',
 			)
 		);
-		$this->assertSame( 19, $review['schema_version'] );
+		$this->assertSame( EventFactory::SCHEMA_VERSION, $review['schema_version'] );
 		$this->assertSame( array(), Schema::errors( $review ) );
 		$bad                              = $review;
 		$bad['properties']['author_mail'] = 'ana@ejemplo.com';
@@ -484,5 +484,24 @@ final class EnvelopeContractTest extends TestCase {
 			),
 			'un pedido editado sin su foto no dice nada'
 		);
+	}
+
+	public function test_el_contrato_v22_trae_la_pausa_el_pidio_cancelar_y_la_reactivacion_de_una_suscripcion(): void {
+		// La v22 (hub 0.80.0). De la 20 y la 21 el plugin no manda nada: solo cambian eventos del hub.
+		$this->assertSame( 22, EventFactory::SCHEMA_VERSION );
+		$factory = new EventFactory( self::SITE, 'woocommerce', '0.1.27' );
+		foreach ( array( 'cancel_requested', 'paused', 'reactivated' ) as $kind ) {
+			$event = $factory->make(
+				'subscription.' . $kind,
+				array(
+					'subscription_id' => '700',
+					'status'          => 'pending-cancel',
+					'total'           => '89000.00',
+				)
+			);
+			$this->assertSame( array(), Schema::errors( $event ), $kind );
+			unset( $event['properties']['subscription_id'] );
+			$this->assertNotSame( array(), Schema::errors( $event ), $kind );
+		}
 	}
 }

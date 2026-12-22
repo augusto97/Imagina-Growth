@@ -34,6 +34,11 @@ final class PiiSanitizer
             unset($clean['body'], $clean['author_name']); // v19: el texto y quién la firmó, solo en `reviews`
         }
 
+        if ($event === 'catalog.product_upserted') {
+            // v22: textos largos que la analítica no usa; viven en `products` para el agente con IA.
+            unset($clean['short_description'], $clean['description'], $clean['attributes'], $clean['tags']);
+        }
+
         return $clean;
     }
 

@@ -73,6 +73,7 @@ final class SubscriptionCollectorTest extends WpTestCase {
 		$this->assertSame( 20, has_action( 'woocommerce_checkout_subscription_created', array( SubscriptionCollector::class, 'on_created' ) ) );
 		$this->assertSame( 20, has_action( 'woocommerce_subscription_renewal_payment_complete', array( SubscriptionCollector::class, 'on_renewed' ) ) );
 		$this->assertSame( 20, has_action( 'woocommerce_subscription_renewal_payment_failed', array( SubscriptionCollector::class, 'on_renewal_failed' ) ) );
+		$this->assertSame( 20, has_action( 'woocommerce_subscription_status_updated', array( SubscriptionCollector::class, 'on_status' ) ) );
 		$this->assertSame( 20, has_action( 'woocommerce_subscription_status_cancelled', array( SubscriptionCollector::class, 'on_cancelled' ) ) );
 		$this->assertSame( 20, has_action( 'woocommerce_subscription_status_expired', array( SubscriptionCollector::class, 'on_expired' ) ) );
 	}
@@ -199,10 +200,88 @@ final class SubscriptionCollectorTest extends WpTestCase {
 		$this->assertContract( array( $plain ) );
 	}
 
+	/**
+	 * El hub anuncia qué versión del contrato entiende.
+	 *
+	 * @param int $version Versión.
+	 */
+	private function hub_knows( int $version ): void {
+		update_option( RemoteConfig::OPTION, array( 'events' => array( 'schema_version' => $version ) ), false );
+		RemoteConfig::reset();
+	}
+
+	/**
+	 * Cambia el estado como WooCommerce Subscriptions: primero queda guardado y después avisa.
+	 *
+	 * @param \WC_Subscription $sub Suscripción.
+	 * @param string           $to  Estado nuevo.
+	 */
+	private function change( \WC_Subscription $sub, string $to ): void {
+		$from            = $sub->igr_status;
+		$sub->igr_status = $to;
+		SubscriptionCollector::on_status( $sub, $to, $from );
+	}
+
+	public function test_quien_pide_cancelar_pausa_o_reactiva_queda_registrado(): void {
+		$this->hub_knows( 22 );
+		$sub = $this->subscription( $this->order( array( 'status' => 'processing' ) ) );
+		$sub->set_id( $this->order( array( 'status' => 'processing' ) )->get_id() ); // Existe, para guardar la marca de la pausa.
+
+		// Pidió cancelar: sigue activa hasta que acaba lo que ya pagó.
+		$sub->igr_dates['cancelled'] = '2026-12-20 15:30:00';
+		$this->change( $sub, 'pending-cancel' );
+		$asked = $this->events( 'subscription.cancel_requested' );
+		$this->assertCount( 1, $asked );
+		$this->assertSame( 'pending-cancel', $asked[0]['properties']['status'] );
+		$this->assertStringStartsWith( '2026-12-20T15:30:00', $asked[0]['occurred_at'] );
+		$this->assertSame( 'ana@example.com', $asked[0]['identity']['email'] );
+
+		// Se arrepintió.
+		$this->change( $sub, 'active' );
+		$this->assertCount( 1, $this->events( 'subscription.reactivated' ) );
+
+		// La pausó y la volvió a poner.
+		$this->change( $sub, 'on-hold' );
+		$this->assertCount( 1, $this->events( 'subscription.paused' ) );
+		sleep( 1 ); // La clave lleva la hora con segundos.
+		$this->change( $sub, 'active' );
+		$this->assertCount( 2, $this->events( 'subscription.reactivated' ) );
+		$this->assertSame( '', (string) $sub->get_meta( '_igr_paused' ) );
+	}
+
+	public function test_esperar_el_cobro_de_una_renovacion_no_es_una_pausa(): void {
+		$this->hub_knows( 22 );
+		$sub = $this->subscription( $this->order( array( 'status' => 'processing' ) ) );
+
+		// El cobro programado la deja `on-hold` mientras se paga y después `active`.
+		$cobro = function () use ( $sub ): void {
+			$this->change( $sub, 'on-hold' );
+		};
+		add_action( 'woocommerce_scheduled_subscription_payment', $cobro );
+		do_action( 'woocommerce_scheduled_subscription_payment', self::SUB_ID ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- el hook de WooCommerce Subscriptions.
+		remove_action( 'woocommerce_scheduled_subscription_payment', $cobro );
+		$this->change( $sub, 'active' );
+
+		// Un cobro que falló (o una renovación a mano que espera el pago) tampoco.
+		$sub->igr_needs_payment = true;
+		$this->change( $sub, 'on-hold' );
+		$sub->igr_needs_payment = false;
+		$this->change( $sub, 'active' );
+		$this->assertSame( array(), $this->outbox_raw() );
+	}
+
+	public function test_a_un_hub_que_no_conoce_la_pausa_no_se_le_manda(): void {
+		$this->hub_knows( 21 );
+		$sub = $this->subscription( $this->order( array( 'status' => 'processing' ) ) );
+		$this->change( $sub, 'pending-cancel' );
+		$this->assertSame( array(), $this->outbox_raw() );
+	}
+
 	public function test_un_hook_con_otra_cosa_no_registra_nada_ni_rompe_la_peticion(): void {
 		SubscriptionCollector::on_created( null );
 		SubscriptionCollector::on_renewed( 'nada', 5 );
 		SubscriptionCollector::on_cancelled( new \stdClass() );
+		SubscriptionCollector::on_status( new \stdClass(), 'pending-cancel', 'active' );
 		$this->assertSame( array(), $this->outbox_raw() );
 	}
 }

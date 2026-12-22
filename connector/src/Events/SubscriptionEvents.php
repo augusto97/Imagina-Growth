@@ -82,6 +82,20 @@ final class SubscriptionEvents {
 	}
 
 	/**
+	 * `subscription.cancel_requested`, `.paused` o `.reactivated` (v22). Puede pausarse y reactivarse varias veces en el
+	 * día: la clave lleva la hora.
+	 *
+	 * @param \WC_Order $subscription Suscripción.
+	 * @param string    $kind         `cancel_requested`, `paused` o `reactivated`.
+	 * @return array<string, mixed>
+	 */
+	public function changed( \WC_Order $subscription, string $kind ): array {
+		$date = 'cancel_requested' === $kind ? self::date( $subscription, 'cancelled' ) : null; // Cuándo pidió cancelar.
+		$when = $date ?? gmdate( 'Y-m-d H:i:s' );
+		return $this->make( $kind, $subscription, self::properties( $subscription ), $when . ' UTC', 'subscription:' . $subscription->get_id() . ':' . $kind . ':' . $when, false );
+	}
+
+	/**
 	 * Propiedades comunes (esquemas `subscription.*`).
 	 *
 	 * @param \WC_Order $subscription Suscripción.

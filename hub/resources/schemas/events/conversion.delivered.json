@@ -14,7 +14,8 @@
       "enum": [
         "meta",
         "google",
-        "tiktok"
+        "tiktok",
+        "linkedin"
       ]
     },
     "status": {
