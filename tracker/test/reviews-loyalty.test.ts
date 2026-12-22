@@ -174,6 +174,22 @@ describe('Mis recompensas', () => {
         expect(root.textContent).toContain('200 Puntos Pintor');
     });
 
+    it('a quien no tiene nivel le dice cuánto falta para el primero (0.81.0)', async () => {
+        fakeTracker(true);
+        W['igrUser'] = { ref: 'wc:77', token: 'eyJyZWYiOiJ3Yzo3NyJ9.' + 'a'.repeat(64) };
+        hubFetch({ '/me': () => [200, { ...me, tier: { name: null, next_name: 'Bronce', progress_pct: 40, missing: 'Te faltan $60.000 en compras para llegar a Bronce.', benefits: [] } }] });
+        const x = await ctx();
+        await import('../widgets/loyalty');
+        const s = slot('loyalty');
+        renderer('loyalty')(s, null, x, {});
+        await tick();
+        const root = s.shadowRoot as ShadowRoot;
+        expect(Array.from(root.querySelectorAll('h3')).map((n) => n.textContent)).toContain('Tu primer nivel: Bronce');
+        expect(root.querySelector('[role=progressbar]')?.getAttribute('aria-valuenow')).toBe('40');
+        expect(root.textContent).toContain('Te faltan $60.000 en compras para llegar a Bronce.');
+        expect(root.textContent).not.toContain('% del camino');
+    });
+
     it('puntos, nivel, saldo, canje con cupón y enlace para compartir', async () => {
         fakeTracker(true);
         W['igrUser'] = { ref: 'wc:77', token: 'eyJyZWYiOiJ3Yzo3NyJ9.' + 'a'.repeat(64) };

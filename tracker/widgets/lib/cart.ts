@@ -12,14 +12,18 @@ const WI = window as unknown as W;
 /** ¿Es una tienda WooCommerce? */
 export const woo = (): boolean => WI.igrConfig?.platform === 'woocommerce';
 
-/** Agrega una unidad de cada producto. En el carrito, recarga la página para que se vea; en otra, avisa al minicarrito. */
-export async function addToCart(ids: string[]): Promise<boolean> {
+/**
+ * Agrega una unidad de cada producto. En el carrito, recarga la página para que se vea; en otra, avisa al minicarrito.
+ * `left` recibe el carrito de ahora y dice cuáles faltan por agregar (los reintentos de «Llévalos juntos», 0.81.0).
+ */
+export async function addToCart(ids: string[], left?: (cart: Response) => Promise<string[]>): Promise<boolean> {
     const link = document.querySelector('link[rel="https://api.w.org/"]');
     const root = link ? link.getAttribute('href') : '';
     if (!root) return false;
     try {
-        const nonce = (await fetch(root + 'wc/store/v1/cart', { credentials: 'same-origin' })).headers.get('Nonce') || '';
-        for (const id of ids) {
+        const cart = await fetch(root + 'wc/store/v1/cart', { credentials: 'same-origin' });
+        const nonce = cart.headers.get('Nonce') || '';
+        for (const id of left ? await left(cart) : ids) {
             const r = await fetch(root + 'wc/store/v1/cart/add-item', {
                 method: 'POST',
                 credentials: 'same-origin',

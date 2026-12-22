@@ -6,6 +6,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { copyText } from '@/components/ui/copy-field';
 import { Input, Select } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { EmptyState, ErrorState, PageHeader } from '@/components/ui/misc';
@@ -259,7 +260,8 @@ function BlocksGrid({ overview }: { overview: RecoOverview }) {
     const save = useSaveRecoSettings(workspace.id);
     const [copied, setCopied] = useState<string | null>(null);
     const copy = (code: string) => {
-        void navigator.clipboard.writeText(code).then(() => {
+        void copyText(code).then((ok) => {
+            if (!ok) return;
             setCopied(code);
             window.setTimeout(() => setCopied(null), 1500);
         });

@@ -22,3 +22,4 @@ Route::post('onsite/widgets/{widget}/pause', [WidgetController::class, 'pause'])
 Route::post('onsite/widgets/{widget}/archive', [WidgetController::class, 'archive']);
 Route::get('onsite/widgets/{widget}/stats', [WidgetController::class, 'stats']);
 Route::get('onsite/widgets/{widget}/captures', [WidgetController::class, 'captures']);
+Route::get('onsite/widgets/{widget}/captures/export', [WidgetController::class, 'exportCaptures']);

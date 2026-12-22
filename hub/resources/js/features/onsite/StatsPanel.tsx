@@ -1,8 +1,9 @@
-import { ArrowUpRight, CheckCircle2, CircleHelp, Eye, Receipt, Send, ShoppingBag, Trophy, UserPlus } from 'lucide-react';
+import { ArrowUpRight, CheckCircle2, CircleHelp, Download, Eye, Receipt, Send, ShoppingBag, Trophy, UserPlus } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { ErrorState } from '@/components/ui/misc';
 import { SegmentedControl } from '@/components/ui/segmented';
 import { StatCard, StatCardSkeleton, StatGrid } from '@/components/ui/stat-card';
@@ -10,9 +11,9 @@ import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { TrendChart } from '@/features/analytics/components/charts';
 import { Notice, Section } from '@/features/analytics/components/Section';
 import { makeFormatters } from '@/features/analytics/format';
-import { useWorkspace } from '@/hooks/useWorkspace';
+import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { formatDateTime } from '@/lib/format';
-import { useWidgetCaptures, useWidgetStats } from './api';
+import { capturesExportUrl, useWidgetCaptures, useWidgetStats } from './api';
 import { useAudience } from './audience';
 import { ChatStats } from './ChatStats';
 import type { WidgetDetail } from './types';
@@ -212,11 +213,27 @@ function Captures({ widget, hideEmpty = false }: { widget: WidgetDetail; hideEmp
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const captures = useWidgetCaptures(workspace.id, widget.id);
+    const canExport = useCan('exportContacts');
     if (captures.isPending || captures.isError) return null;
-    if (hideEmpty && captures.data.length === 0) return null;
+    const rows = captures.data.pages.flatMap((p) => p.data);
+    if (hideEmpty && rows.length === 0) return null;
     return (
-        <Section title={t('onsite.stats.captures')} description={t('onsite.stats.capturesHelp')} flush>
-            {captures.data.length === 0 ? (
+        <Section
+            title={t('onsite.stats.captures')}
+            description={t('onsite.stats.capturesHelp')}
+            actions={
+                canExport && rows.length > 0 ? (
+                    <Button variant="outline" size="sm" asChild>
+                        <a href={capturesExportUrl(workspace.id, widget.id)} download>
+                            <Download aria-hidden />
+                            {t('onsite.stats.capturesExport')}
+                        </a>
+                    </Button>
+                ) : undefined
+            }
+            flush
+        >
+            {rows.length === 0 ? (
                 <p className="igr:px-6 igr:pb-6 igr:text-[13px] igr:text-muted-foreground">{t('onsite.stats.noCaptures')}</p>
             ) : (
                 <Table>
@@ -229,7 +246,7 @@ function Captures({ widget, hideEmpty = false }: { widget: WidgetDetail; hideEmp
                         </TR>
                     </THead>
                     <TBody>
-                        {captures.data.map((c, i) => (
+                        {rows.map((c, i) => (
                             <TR key={i}>
                                 <TD>
                                     {c.contact ? (
@@ -253,6 +270,13 @@ function Captures({ widget, hideEmpty = false }: { widget: WidgetDetail; hideEmp
                     </TBody>
                 </Table>
             )}
+            {captures.hasNextPage ? (
+                <div className="igr:border-t igr:p-3 igr:text-center">
+                    <Button variant="ghost" size="sm" loading={captures.isFetchingNextPage} onClick={() => void captures.fetchNextPage()}>
+                        {t('onsite.stats.capturesMore')}
+                    </Button>
+                </div>
+            ) : null}
         </Section>
     );
 }

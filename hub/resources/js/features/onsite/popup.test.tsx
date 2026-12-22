@@ -215,6 +215,39 @@ describe('resultados del popup', () => {
         expect(await screen.findByText('20 contactos nuevos')).toBeInTheDocument();
     });
 
+    it('los datos capturados siguen con «Ver más» y se exportan con el permiso (0.81.0)', async () => {
+        const capture = (id: string, name: string) => ({ contact: { id, name, email: null }, variant: 'a', was_known: false, coupon: null, prize: null, answers: null, captured_at: '2026-12-10T15:00:00Z' });
+        const show = (abilities: string[]) => {
+            const get = vi.spyOn(api, 'get').mockImplementation((path: string) =>
+                Promise.resolve(path.includes('/stats') ? detail(0) : path.includes('cursor=c2') ? { data: [capture('ct_2', 'Marta Díaz')], next_cursor: null } : { data: [capture('ct_1', 'Ana Ruiz')], next_cursor: 'c2' }),
+            );
+            const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+            render(
+                <QueryClientProvider client={client}>
+                    <MemoryRouter>
+                        <WorkspaceContext.Provider value={{ workspace: { ...workspace, abilities } as Workspace, me }}>
+                            <TooltipProvider>
+                                <StatsPanel widget={{ id: 'wg_1', kind: 'popup', status: 'active', variants: [variant()] } as unknown as WidgetDetail} />
+                            </TooltipProvider>
+                        </WorkspaceContext.Provider>
+                    </MemoryRouter>
+                </QueryClientProvider>,
+            );
+            return get;
+        };
+        show(['viewDashboards', 'exportContacts']);
+        expect(await screen.findByText('Ana Ruiz')).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: 'Exportar' })).toHaveAttribute('href', '/api/w/ws_1/onsite/widgets/wg_1/captures/export');
+        fireEvent.click(screen.getByRole('button', { name: 'Ver más' }));
+        expect(await screen.findByText('Marta Díaz')).toBeInTheDocument();
+        expect(screen.getByText('Ana Ruiz')).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Ver más' })).toBeNull();
+        cleanup();
+        show(['viewDashboards']);
+        expect(await screen.findByText('Ana Ruiz')).toBeInTheDocument();
+        expect(screen.queryByRole('link', { name: 'Exportar' })).toBeNull();
+    });
+
     it('sin vistas ni envíos dice qué revisar en lugar de cifras en cero (0.61.0)', async () => {
         const zero = { ...detail(0), totals: { ...row(0), views: 0, visitors: 0, submissions: 0, new_contacts: 0, known_contacts: 0, orders: 0, buyers: 0, revenue: '0', submit_rate: null, conversion_rate: null } } as unknown as WidgetStatsDetail;
         renderStats(zero);

@@ -13,7 +13,7 @@ import type { Coupon, Ctx } from './lib/types';
 
 interface Me {
     points?: { balance?: number; pending?: number; currency_name?: string; currency_singular?: string; expiring?: { points?: number; at?: string } | null };
-    tier?: { name?: string; next_name?: string | null; progress_pct?: number; benefits?: string[] } | null;
+    tier?: { name?: string; next_name?: string | null; progress_pct?: number; /** «Te faltan $50.000 en compras para llegar a Plata.» (hub 0.81.0). */ missing?: string | null; benefits?: string[] } | null;
     wallet?: { balance?: string; currency?: string } | null;
     referral?: { code?: string; link?: string; share_text?: string; friend_reward?: string; referrer_reward?: string } | null;
     /** `needed` (hub 0.78.0): lo que hay que tener para canjearla si el mínimo del programa pide más de lo que cuesta. */
@@ -135,15 +135,16 @@ function mine(box: HTMLElement, x: Ctx, token: string): void {
             ),
         ];
         const tier = me.tier;
-        if (tier && tier.name) {
+        // Sin nivel todavía también se ve cuánto falta para el primero (0.81.0).
+        if (tier && (tier.name || tier.next_name)) {
             const pct = Math.max(0, Math.min(100, Number(tier.progress_pct) || 0));
             out.push(
                 h(
                     'section',
                     { class: 'cd' },
-                    h('h3', null, 'Tu nivel: ' + tier.name),
+                    h('h3', null, tier.name ? 'Tu nivel: ' + tier.name : 'Tu primer nivel: ' + tier.next_name),
                     tier.next_name ? h('div', { class: 'pg', role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': pct, 'aria-label': 'Avance hacia ' + tier.next_name }, h('i', { style: 'width:' + pct + '%' })) : null,
-                    tier.next_name ? h('p', { class: 'sm' }, pct + '% del camino a ' + tier.next_name + '.') : null,
+                    tier.next_name ? h('p', { class: 'sm' }, tier.missing || pct + '% del camino a ' + tier.next_name + '.') : null,
                     tier.benefits && tier.benefits.length ? list(tier.benefits) : null,
                 ),
             );

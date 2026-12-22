@@ -1,7 +1,7 @@
 import { BarChart3, BellRing, ImageIcon, Send, ShoppingBag, Table2, UserCheck } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router';
+import { Link, useLocation } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -423,8 +423,15 @@ function SettingsCard({ settings, pushAvailable }: { settings: WatchSettings; pu
         save.mutate({ channels: WATCH_CHANNELS.filter((x) => next.includes(x)) }, { onError });
     };
 
+    // «Elegir la plantilla» (0.81.0) llega aquí con `#ajustes`.
+    const { hash } = useLocation();
+    useEffect(() => {
+        if (hash === '#ajustes') document.getElementById('ajustes')?.scrollIntoView({ block: 'start' });
+    }, [hash]);
+    const noWaTemplate = settings.channels.includes('whatsapp') && !settings.available_templates.some((tpl) => tpl.channel === 'whatsapp');
+
     return (
-        <Card>
+        <Card id="ajustes" className="igr:scroll-mt-20">
             <CardHeader>
                 <CardTitle>{t('onsiteCommerce.watches.settings.title')}</CardTitle>
                 <CardDescription>{t('onsiteCommerce.watches.settings.help')}</CardDescription>
@@ -500,7 +507,14 @@ function SettingsCard({ settings, pushAvailable }: { settings: WatchSettings; pu
                         </TBody>
                     </Table>
                 </div>
-                <p className="igr:text-xs igr:text-muted-foreground">{t('onsiteCommerce.watches.settings.whatsappNote')}</p>
+                <p className="igr:text-xs igr:text-muted-foreground">
+                    {t('onsiteCommerce.watches.settings.whatsappNote')}{' '}
+                    {noWaTemplate ? (
+                        <Link to={`/w/${workspace.id}/canales/plantillas-whatsapp`} className="igr:font-medium igr:text-foreground igr:hover:underline">
+                            {t('onsiteCommerce.watches.settings.whatsappCreate')}
+                        </Link>
+                    ) : null}
+                </p>
                 {pushAvailable ? (
                     <WatchPushTexts settings={settings} canManage={canManage} />
                 ) : (

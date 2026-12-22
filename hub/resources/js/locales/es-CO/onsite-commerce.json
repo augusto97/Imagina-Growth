@@ -233,6 +233,7 @@
                 "templateFor": "Plantilla de {{kind}} por {{channel}}",
                 "library": "La de la biblioteca",
                 "none": "Elige una plantilla",
+                "whatsappCreate": "Crear una plantilla de WhatsApp",
                 "whatsappNote": "Para WhatsApp elige una plantilla aprobada por Meta. Si un canal no tiene plantilla, se usa el siguiente que la persona haya autorizado.",
                 "pushOff": "Para avisar también en el navegador de quien lo pida, enciende los avisos del navegador.",
                 "pushOffLink": "Abrir avisos del navegador",
@@ -287,7 +288,7 @@
             "withSession": "Con sesión",
             "withoutSession": "Sin sesión",
             "preview": "Vista previa (con datos de ejemplo)",
-            "audienceSegment": "Segmento «{{name}}»",
+            "audienceSegment": "Grupo «{{name}}»",
             "formHelp": "Gana el primer banner activo, por prioridad, cuya audiencia incluye a la persona. El nombre y los puntos solo se muestran con sesión iniciada.",
             "empty": {
                 "title": "Todavía no tienes banners",
@@ -304,7 +305,7 @@
                 "points": "Tiene puntos por usar",
                 "pending_cart": "Carrito pendiente",
                 "at_risk": "Cliente en riesgo",
-                "segment": "Un segmento"
+                "segment": "Un grupo de clientes"
             },
             "audienceHelp": {
                 "pending_cart": "Carrito sin pagar de los últimos 7 días. Sin sesión, solo cuenta el del mismo navegador. El botón restaura el carrito si no pones un enlace.",
@@ -319,8 +320,8 @@
             "field": {
                 "name": "Nombre interno",
                 "audience": "Para quién",
-                "segment": "Segmento",
-                "chooseSegment": "Elige un segmento",
+                "segment": "Grupo de clientes",
+                "chooseSegment": "Elige un grupo",
                 "minPoints": "Puntos mínimos",
                 "text": "Texto con sesión",
                 "textHelp": "Puedes usar {{nombre}}, {{puntos}} y {{carrito_items}}.",
@@ -448,7 +449,7 @@
             "problem": {
                 "name": "Ponle un nombre para encontrarlo después.",
                 "text": "Escribe el texto con sesión.",
-                "segment": "Elige el segmento.",
+                "segment": "Elige el grupo de clientes.",
                 "public_leak": "Quita el nombre y los puntos del texto sin sesión."
             }
         },

@@ -282,6 +282,22 @@ describe('captación', () => {
         expect(root.querySelector('[role=status] strong')?.textContent).toBe('RULETA-15');
     });
 
+    it('ruleta: si el cupón no se pudo crear no cae en ningún premio y muestra el mensaje del hub (0.81.0)', async () => {
+        fakeTracker(true);
+        hubFetch({ '/submit': () => [200, { ok: true, message: 'No pudimos crear tu cupón. Inténtalo más tarde.' }] });
+        const spin: WidgetCfg = { ...popupCfg, id: 'wg_s2', kind: 'spin_wheel', content: { ...popupCfg.content, slices: [{ key: '5', label: '5%' }, { key: '10', label: '10%' }] } };
+        const x = await ctx([spin]);
+        await import('../widgets/wheel');
+        renderer('spin_wheel')(null, x.live(spin), x, {});
+        const root = overlay('spin_wheel');
+        (root.querySelector('input[name=phone]') as HTMLInputElement).value = '3001234567';
+        root.querySelector('form')?.dispatchEvent(new Event('submit', { cancelable: true }));
+        for (let i = 0; i < 50 && !root.querySelector('[role=status]'); i++) await tick(10);
+        expect((root.querySelector('.wh') as HTMLElement).style.transform).toBe('');
+        expect(root.querySelector('[role=status] h3')).toBeNull();
+        expect(root.querySelector('[role=status]')?.textContent).toContain('No pudimos crear tu cupón');
+    });
+
     it('quiz con ramas: respuestas al hub y productos del resultado', async () => {
         fakeTracker(true);
         const calls = hubFetch({ '/submit': () => [200, { ok: true, message: 'Tu acabado ideal', products: [{ id: '88', name: 'Pintura Mate', price: '150000.00', currency: 'COP', url: 'https://tienda.co/p/88', image: 'https://tienda.co/88.jpg' }] }] });

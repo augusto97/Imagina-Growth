@@ -28,6 +28,7 @@ use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Support\BrandKit;
 use App\Domain\Workspaces\Support\BusinessHours;
+use App\Support\Csv;
 use App\Support\Ids\PrefixedId;
 use App\Support\Pii\Pii;
 use App\Support\Tenancy\CurrentWorkspace;
@@ -38,9 +39,11 @@ use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * API de «En el sitio» (modulos.md M12) para la SPA. Ver: viewDashboards; crear,
@@ -331,17 +334,18 @@ final class WidgetController
         ]);
     }
 
-    /** GET onsite/widgets/{widget}/captures: las últimas 50 capturas (sin datos de contacto para quien no puede verlos). */
+    /** GET onsite/widgets/{widget}/captures?cursor= — quiénes dejaron sus datos, de a 50 («Ver más», 0.81.0), sin datos de contacto para quien no puede verlos. */
     public function captures(string $widget): JsonResponse
     {
         Gate::authorize('ws.viewDashboards');
         $model = $this->find($widget);
-        $rows = WidgetCapture::query()->where('widget_id', $model->id)->orderByDesc('captured_at')->limit(50)->get();
+        $page = WidgetCapture::query()->where('widget_id', $model->id)->orderByDesc('captured_at')->orderByDesc('id')->cursorPaginate(50);
+        $rows = $page->getCollection();
         $canSee = Gate::allows('ws.viewAllContacts');
         $contacts = $canSee ? Contact::query()->whereIn('id', $rows->pluck('contact_id')->all())->get()->keyBy('id') : collect();
         $coupons = DB::table('coupons_issued')->where('workspace_id', $this->current->id())->whereIn('id', $rows->pluck('coupon_id')->filter()->all())->pluck('code', 'id');
 
-        return response()->json(['data' => $rows->map(function (WidgetCapture $c) use ($contacts, $coupons, $canSee) {
+        return response()->json(['next_cursor' => $page->nextCursor()?->encode(), 'data' => $rows->map(function (WidgetCapture $c) use ($contacts, $coupons, $canSee) {
             $contact = $contacts[$c->contact_id] ?? null;
             $name = $contact !== null ? trim((string) $contact->getAttribute('first_name').' '.(string) $contact->getAttribute('last_name')) : '';
 
@@ -359,6 +363,52 @@ final class WidgetController
                 'captured_at' => $c->captured_at->toIso8601String(),
             ];
         })->values()]);
+    }
+
+    /**
+     * GET onsite/widgets/{widget}/captures/export — todos los datos capturados en un CSV (0.81.0), con el mismo permiso y la
+     * misma auditoría que la lista de contactos. Las respuestas del quiz van con sus preguntas.
+     */
+    public function exportCaptures(string $widget, RecordAuditLog $audit): StreamedResponse
+    {
+        Gate::authorize('ws.exportContacts');
+        $model = $this->find($widget);
+        $query = WidgetCapture::query()->where('widget_id', $model->id);
+        $audit->handle('onsite_widget.captures_exported', $model, ['name' => $model->name, 'count' => (clone $query)->count()], $this->current->id());
+        // Se lee aquí: mientras se escribe el archivo ya no hay un espacio de trabajo activo.
+        $workspaceId = $this->current->id();
+        $tz = $this->current->get()->timezone ?: 'America/Bogota';
+        $prizes = array_column((array) ($model->coupon_config['prizes'] ?? []), 'label', 'key');
+        $questions = collect($model->quiz->questions ?? [])->keyBy('id');
+        $answer = function (string $question, string $option) use ($questions): string {
+            $q = $questions->get($question);
+
+            return ($q['text'] ?? $question).': '.(array_column((array) ($q['options'] ?? []), 'label', 'key')[$option] ?? $option);
+        };
+
+        return response()->streamDownload(function () use ($query, $workspaceId, $tz, $prizes, $answer): void {
+            $out = fopen('php://output', 'wb');
+            if ($out === false) {
+                return;
+            }
+            fwrite($out, "\xEF\xBB\xBF");
+            fputcsv($out, ['fecha', 'nombre', 'apellido', 'correo', 'telefono', 'version', 'ya_era_contacto', 'cupon', 'premio', 'respuestas', 'id_contacto'], ',', '"', '');
+            $query->chunkByIdDesc(500, function ($rows) use ($out, $workspaceId, $tz, $prizes, $answer): void {
+                $people = Contact::withoutWorkspaceScope()->where('workspace_id', $workspaceId)->whereIn('id', $rows->pluck('contact_id')->all())->get()->keyBy('id');
+                $coupons = DB::table('coupons_issued')->where('workspace_id', $workspaceId)->whereIn('id', $rows->pluck('coupon_id')->filter()->all())->pluck('code', 'id');
+                foreach ($rows as $c) {
+                    /** @var WidgetCapture $c */
+                    $p = $people->get($c->contact_id);
+                    fputcsv($out, Csv::row([
+                        $c->captured_at->copy()->setTimezone($tz)->format('Y-m-d H:i'), $p->first_name ?? '', $p->last_name ?? '', $p->email ?? '', $p->phone ?? '',
+                        strtoupper($c->variant ?? 'a'), (string) ($c->was_known ? __('sí') : __('no')), (string) ($coupons[$c->coupon_id ?? ''] ?? ''), (string) ($prizes[$c->prize ?? ''] ?? $c->prize ?? ''),
+                        implode(' | ', array_map(fn ($k, $v) => $answer((string) $k, (string) $v), array_keys($c->answers ?? []), array_values($c->answers ?? []))),
+                        PrefixedId::encode(Contact::ID_PREFIX, $c->contact_id),
+                    ]), ',', '"', '');
+                }
+            });
+            fclose($out);
+        }, 'capturas-'.(Str::slug($model->name) ?: 'widget').'-'.now()->format('Ymd').'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 
     /**

@@ -248,7 +248,7 @@ final class WidgetValidator
             if (is_string($id) && Segment::findByPublicId($id) !== null) {
                 $segments[] = $id;
             } else {
-                $this->error('targeting.segments', __('Uno de los segmentos no existe.'));
+                $this->error('targeting.segments', __('Uno de los grupos de clientes no existe.'));
             }
         }
         $cart = $t['cart_value_min'] ?? null;

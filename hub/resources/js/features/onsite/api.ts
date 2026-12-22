@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { wsPath } from '@/api/queries';
 import { api } from '@/lib/api';
 import { postMultipart } from '@/features/contacts/api';
@@ -57,11 +57,17 @@ export function useWebChatStats(ws: string, id: string, days: number) {
 }
 
 export function useWidgetCaptures(ws: string, id: string) {
-    return useQuery({
+    return useInfiniteQuery({
         queryKey: onsiteKeys.captures(ws, id),
-        queryFn: async ({ signal }) => (await api.get<{ data: WidgetCaptureRow[] }>(`${one(ws, id)}/captures`, signal)).data,
+        initialPageParam: null as string | null,
+        queryFn: ({ pageParam, signal }) =>
+            api.get<{ data: WidgetCaptureRow[]; next_cursor?: string | null }>(`${one(ws, id)}/captures${pageParam ? `?cursor=${encodeURIComponent(pageParam)}` : ''}`, signal),
+        getNextPageParam: (last) => last.next_cursor ?? null,
     });
 }
+
+/** El CSV con todos los datos capturados (0.81.0): lo descarga el navegador. */
+export const capturesExportUrl = (ws: string, id: string): string => `${one(ws, id)}/captures/export`;
 
 export function useCreateWidget(ws: string) {
     const qc = useQueryClient();

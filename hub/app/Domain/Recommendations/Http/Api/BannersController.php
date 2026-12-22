@@ -106,7 +106,7 @@ final class BannersController
             $segmentId = $data['segment_id'] ?? ($creating ? null : $banner->segment_id);
             $segment = is_string($segmentId) && $segmentId !== '' ? (Segment::findByPublicId($segmentId) ?? Segment::query()->find($segmentId)) : null;
             if ($audience === 'segment' && $segment === null) {
-                throw ValidationException::withMessages(['segment_id' => __('Elige un segmento de este espacio de trabajo.')]);
+                throw ValidationException::withMessages(['segment_id' => __('Elige un grupo de clientes de este negocio.')]);
             }
             $data['segment_id'] = $audience === 'segment' ? $segment?->id : null;
         }

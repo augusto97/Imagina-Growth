@@ -7,6 +7,7 @@ use App\Domain\Commerce\Models\CouponIssued;
 use App\Domain\Commerce\Models\Order;
 use App\Domain\Onsite\Models\OnsiteWidget;
 use App\Domain\Onsite\Queries\WidgetStats;
+use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -131,4 +132,29 @@ it('con pocos datos no declara ganadora', function () {
     ]);
     expect($ab['leader'])->toBe('a')->and($ab['enough_data'])->toBeFalse()->and($ab['significant'])->toBeFalse();
     expect(WidgetStats::abTest([['key' => 'a', 'views' => 0, 'submissions' => 0], ['key' => 'b', 'views' => 0, 'submissions' => 0]])['leader'])->toBeNull();
+});
+
+it('los datos capturados se ven todos de a 50 y se exportan con el permiso de exportar contactos (0.81.0)', function () {
+    $this->call('POST', "/p/{$this->site->public_key}/widgets/{$this->widgetId}/submit", [], [], [], ['CONTENT_TYPE' => 'text/plain', 'REMOTE_ADDR' => '181.1.1.1', 'HTTP_ORIGIN' => 'https://tienda.co', 'HTTP_USER_AGENT' => 'Mozilla/5.0'],
+        json_encode(['anonymous_id' => 'anon-ana', 'variant' => 'b', 'fields' => ['email' => 'ana@ejemplo.com', 'first_name' => '=Ana'], 'consents' => ['email' => true]]))->assertOk();
+    onsiteCaptures($this, 'a', 60);
+    $url = "{$this->base}/widgets/{$this->widgetId}/captures";
+    $first = $this->actingAs($this->owner)->getJson($url)->assertOk()->assertJsonCount(50, 'data')->json();
+    $second = $this->actingAs($this->owner)->getJson($url.'?cursor='.urlencode($first['next_cursor']))->assertOk()->assertJsonCount(11, 'data')->assertJsonPath('next_cursor', null)->json();
+    $ids = array_map(fn ($r) => $r['contact']['id'], [...$first['data'], ...$second['data']]);
+    expect(array_unique($ids))->toHaveCount(61);
+
+    $viewer = $this->addMember($this->ws, WorkspaceRole::Viewer);
+    $this->actingAs($viewer)->get($url.'/export')->assertForbidden();
+    $csv = $this->actingAs($this->owner)->get($url.'/export')->assertOk()->streamedContent();
+    $rows = array_map(fn ($line) => str_getcsv($line, ',', '"', ''), explode("\n", trim($csv)));
+    $ana = collect($rows)->first(fn ($r) => $r[3] === 'ana@ejemplo.com');
+    expect($rows)->toHaveCount(62)
+        ->and($ana[5])->toBe('B')->and($ana[7])->toStartWith('BIENVENIDA-')->and($ana[1])->not->toStartWith('=')
+        ->and(DB::table('audit_logs')->where('action', 'onsite_widget.captures_exported')->value('workspace_id'))->toBe($this->ws->id);
+
+    // El widget de otro negocio no existe para este.
+    $other = $this->userWith2fa();
+    $ws2 = $this->workspaceFor($other);
+    $this->actingAs($other)->get("/api/w/{$ws2->publicId()}/onsite/widgets/{$this->widgetId}/captures/export")->assertNotFound();
 });

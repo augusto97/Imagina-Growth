@@ -63,7 +63,9 @@ function wheel(f: Frame, live: Live, x: Ctx): void {
         into: side,
         extras,
         after: (res, fin) => {
-            const idx = Math.max(0, slices.findIndex((s) => s.key === res.prize?.key));
+            const idx = slices.findIndex((s) => s.key === res.prize?.key);
+            // Sin premio (el cupón no se pudo crear): no gira a ninguna casilla, el mensaje del hub lo explica (0.81.0).
+            if (idx < 0) return fin();
             const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
             const r = 360 * 5 - (idx + 0.5) * seg;
             orient(r);

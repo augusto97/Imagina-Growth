@@ -78,6 +78,15 @@ export function together(main: Product, ps: Product[], currency: string, click: 
     if (!extra.length || !main.id || !(Number(main.price) > 0) || !woo()) return null;
     const items = [main, ...extra];
     const on = items.map(() => true);
+    // Cuántos había de cada uno antes del primer intento: al reintentar, el que ya entró no se repite (0.81.0).
+    const had: Record<string, number> = {};
+    const left = async (ids: string[], cart: Response): Promise<string[]> => {
+        const inCart = ((await cart.json().catch(() => null)) as { items?: { id: number; quantity: number }[] } | null)?.items ?? [];
+        return ids.filter((id) => {
+            const now = inCart.reduce((n, i) => (String(i.id) === id ? n + i.quantity : n), 0);
+            return now <= (had[id] ??= now);
+        });
+    };
     const total = h('b');
     const btn = h('button', { type: 'button' });
     const out = h('p', { role: 'status' });
@@ -111,7 +120,8 @@ export function together(main: Product, ps: Product[], currency: string, click: 
             const at = ps.indexOf(p);
             if (at >= 0) click(at, true);
         });
-        void addToCart(pick.map((p) => p.id)).then((ok) => {
+        const ids = pick.map((p) => p.id);
+        void addToCart(ids, (cart) => left(ids, cart)).then((ok) => {
             out.textContent = ok ? '¡Listo! Ya están en tu carrito.' : 'No pudimos agregarlos. Inténtalo de nuevo.';
             btn.disabled = ok;
         });

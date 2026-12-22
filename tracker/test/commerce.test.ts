@@ -364,6 +364,40 @@ describe('tarjetas que venden (0.34.0, W8)', () => {
         expect(box.querySelector('[role=status]')?.textContent).toBe('¡Listo! Ya están en tu carrito.');
     });
 
+    it('«Llévalos juntos»: al reintentar no repite el que ya había entrado (0.81.0)', async () => {
+        fakeTracker(true);
+        storeApi();
+        // El primero ya estaba una vez en el carrito; el segundo falla en el primer intento.
+        const cart: Record<string, number> = { '88': 1 };
+        let fail = true;
+        const calls = hubFetch({
+            '/reco': () => [200, { products: [quick] }],
+            '/wc/store/v1/cart': () => [200, { items: Object.entries(cart).map(([id, quantity]) => ({ id: Number(id), quantity })) }],
+            '/cart/add-item': (_u, body) => {
+                const id = String(body?.['id']);
+                if (id !== '88' && fail) return [500, {}];
+                cart[id] = (cart[id] ?? 0) + 1;
+                return [201, {}];
+            },
+        });
+        const x = await ctx([], { platform: 'woocommerce' });
+        await import('../widgets/commerce');
+        const s = slot('reco');
+        renderer('reco')(s, null, x, { kind: 'bought_together', productId: '88', main: { id: '88', name: 'Pintura azul', price: '45000.00', image: null } });
+        await tick();
+        const box = (s.shadowRoot as ShadowRoot).querySelector('.bd') as HTMLElement;
+        const btn = box.querySelector(':scope > button') as HTMLButtonElement;
+        btn.click();
+        await tick(10);
+        expect(box.querySelector('[role=status]')?.textContent).toBe('No pudimos agregarlos. Inténtalo de nuevo.');
+        fail = false;
+        btn.click();
+        await tick(10);
+        expect(box.querySelector('[role=status]')?.textContent).toBe('¡Listo! Ya están en tu carrito.');
+        expect(cart).toEqual({ '88': 2, [String(quick.id)]: 1 });
+        expect(calls.filter((c) => c.url.pathname.endsWith('/cart/add-item'))).toHaveLength(3);
+    });
+
     it('sin productos que se agreguen directo no hay «Llévalos juntos»', async () => {
         fakeTracker(true);
         hubFetch({ '/reco': () => [200, { products: [product] }] });
