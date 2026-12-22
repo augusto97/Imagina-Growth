@@ -12,6 +12,7 @@ use App\Domain\Flows\Models\FlowRun;
 use App\Domain\Flows\Models\FlowRunStep;
 use App\Domain\Messaging\Data\OutboundMessage;
 use App\Domain\Messaging\Testing\FakeMessageDispatcher;
+use App\Ingest\Events\EventIngested;
 use App\Ingest\HubEvents;
 use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
@@ -19,6 +20,7 @@ use Illuminate\Bus\UniqueLock;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 use Tests\Feature\Flows\Support\FlowFixtures;
 use Tests\Feature\Flows\Support\PolicyDispatcherStub;
 
@@ -193,6 +195,7 @@ it('un paso nunca envía dos veces: ni por reintentos del job, ni por una caída
 });
 
 it('el grupo de control recorre el flujo sin recibir mensajes ni cupones', function () {
+    $this->travelTo(flowBogota('2026-11-17 09:00:00')); // en horario legal: el control también lo espera (0.76.0)
     $fake = FakeMessageDispatcher::install();
     $flow = flowActive($this, flowGraph([
         ['id' => 'c', 'type' => 'coupon', 'config' => ['kind' => 'percent', 'amount' => '10', 'expires_in_days' => 3]],
@@ -383,4 +386,104 @@ it('pausar deja los runs donde van y archivar los termina', function () {
     app(CurrentWorkspace::class)->run($this->ws, fn () => app(EnrollContacts::class)->handle($flow, [$this->contact->id]));
     app(CurrentWorkspace::class)->run($this->ws, fn () => app(ChangeFlowStatus::class)->handle($flow->refresh(), Flow::ARCHIVED));
     expect(app(CurrentWorkspace::class)->run($this->ws, fn () => FlowRun::query()->whereIn('status', FlowRun::LIVE)->count()))->toBe(0);
+});
+
+/** Un mensaje y termina, como casi todas las de la biblioteca; la meta es comprar. */
+function flowOneMessage($test, array $settings = []): Flow
+{
+    return flowActive($test, flowGraph([['id' => 'wa', 'type' => 'send_whatsapp', 'config' => ['template_key' => 'wa_birthday']]], [['from' => 'trigger', 'to' => 'wa']]),
+        $settings + ['goal' => ['event' => 'order.paid', 'filters' => []]]);
+}
+
+it('quien compra después de terminar cuenta como logrado los días de la atribución, sin reabrir ni enviar nada (0.76.0)', function () {
+    $this->travelTo(flowBogota('2026-11-17 09:00:00'));
+    $fake = FakeMessageDispatcher::install();
+    $flow = flowOneMessage($this);
+    $beto = $this->flowContact('beto@ejemplo.com', '+573001112233');
+    flowInWs($this, fn () => app(EnrollContacts::class)->handle($flow, [$this->contact->id, $beto->id]));
+    $runs = fn () => flowInWs($this, fn () => FlowRun::query()->get()->keyBy('contact_id'));
+    expect($runs()->pluck('exit_reason')->unique()->all())->toBe(['completed'])->and($fake->dispatched)->toHaveCount(2);
+
+    // Ana compra a los 2 días; Beto, a los 6: ya pasó la ventana de 5 días.
+    $this->travelTo(flowBogota('2026-11-19 15:00:00'));
+    $this->flowEvent('order.paid', ['order' => $this->orderSnapshot(['order_id' => '1234'])]);
+    $this->travelTo(flowBogota('2026-11-23 15:00:00'));
+    $this->flowEvent('order.paid', ['order' => $this->orderSnapshot(['order_id' => '1235'])], $beto);
+    flowTick($this);
+
+    $ana = $runs()[$this->contact->id];
+    expect($ana->status)->toBe('completed')->and($ana->exit_reason)->toBe('goal_reached')->and($ana->next_run_at)->toBeNull()
+        ->and($ana->ended_at->setTimezone('America/Bogota')->format('Y-m-d H:i'))->toBe('2026-11-19 15:00')
+        ->and($ana->context['_goal']['event'])->toBe('order.paid')
+        ->and($ana->context['_ended']['reason'])->toBe('completed')
+        ->and($runs()[$beto->id]->exit_reason)->toBe('completed')
+        ->and($fake->dispatched)->toHaveCount(2);
+    // El recorrido salió una sola vez para quien lee los eventos.
+    $exits = $this->chRows($this->ws, "SELECT count() AS n FROM events WHERE workspace_id = {workspace_id:UInt32} AND event = 'flow.exited'");
+    expect((int) $exits[0]['n'])->toBe(2);
+
+    $month = $this->actingAs($this->owner)->getJson($this->api())->assertOk();
+    expect(collect($month->json('data'))->firstWhere('id', $flow->publicId())['month'])->toMatchArray(['entered' => 2, 'converted' => 1])
+        ->and($month->json('meta.totals.conversions'))->toBe(1);
+});
+
+it('una compra cuenta una vez aunque la persona haya entrado de nuevo, y lo de antes de entrar no cuenta (0.76.0)', function () {
+    $this->travelTo(flowBogota('2026-11-17 09:00:00'));
+    FakeMessageDispatcher::install();
+    $flow = flowOneMessage($this);
+    $enter = fn () => flowInWs($this, fn () => app(EnrollContacts::class)->handle($flow, [$this->contact->id]));
+    $reasons = fn () => flowInWs($this, fn () => FlowRun::query()->orderBy('started_at')->pluck('exit_reason')->all());
+    $enter();
+    // Un pedido de antes de entrar que el sitio manda tarde (los lotes salen cada minuto).
+    event(new EventIngested($this->ws->id, $this->site->id, 'order.paid', (string) Str::uuid7(), $this->contact->id, [
+        'occurred_at' => now()->subMinutes(2)->toIso8601String(), 'properties' => ['order' => $this->orderSnapshot(['order_id' => '1200'])]]));
+    expect($reasons())->toBe(['completed']);
+
+    $this->travel(1)->days();
+    $enter();
+    $this->travel(1)->days();
+    $this->flowEvent('order.paid', ['order' => $this->orderSnapshot(['order_id' => '1234'])]);
+    expect($reasons())->toBe(['completed', 'goal_reached']);
+    // Otra compra dentro de la ventana no suma otra meta por el mismo mensaje.
+    $this->travel(1)->days();
+    $this->flowEvent('order.paid', ['order' => $this->orderSnapshot(['order_id' => '1236'])]);
+    expect($reasons())->toBe(['completed', 'goal_reached']);
+});
+
+it('pausar o archivar la automatización no deja de medir a quien ya recibió su mensaje (0.76.0)', function (string $status) {
+    $this->travelTo(flowBogota('2026-11-17 09:00:00'));
+    FakeMessageDispatcher::install();
+    $flow = flowOneMessage($this);
+    flowInWs($this, fn () => app(EnrollContacts::class)->handle($flow, [$this->contact->id]));
+    flowInWs($this, fn () => app(ChangeFlowStatus::class)->handle($flow->refresh(), $status));
+    $this->travel(1)->days();
+    $this->flowEvent('order.paid', ['order' => $this->orderSnapshot(['order_id' => '1234'])]);
+    expect(flowInWs($this, fn () => FlowRun::query()->sole()->exit_reason))->toBe('goal_reached');
+})->with([Flow::PAUSED, Flow::ARCHIVED]);
+
+it('el grupo de control se mide igual: espera el mismo horario legal y también cuenta si compra después (0.76.0)', function () {
+    $stub = PolicyDispatcherStub::install();
+    // Sábado a las 16:00: el mensaje sale el lunes a las 7:00.
+    $this->travelTo(flowBogota('2026-11-21 16:00:00'));
+    $flow = flowOneMessage($this);
+    $beto = $this->flowContact('beto@ejemplo.com', '+573001112233');
+    flowInWs($this, fn () => app(EnrollContacts::class)->handle($flow, [$this->contact->id]));
+    flowInWs($this, fn () => $flow->forceFill(['holdout_pct' => 100])->save());
+    flowInWs($this, fn () => app(EnrollContacts::class)->handle($flow->refresh(), [$beto->id]));
+    $runs = fn () => flowInWs($this, fn () => FlowRun::query()->get()->keyBy('contact_id'));
+    expect($runs()->pluck('status')->unique()->all())->toBe(['waiting']);
+
+    $this->travelTo(flowBogota('2026-11-23 07:00:10'));
+    flowTick($this);
+    [$ana, $control] = [$runs()[$this->contact->id], $runs()[$beto->id]];
+    expect($control->is_holdout)->toBeTrue()->and($control->exit_reason)->toBe('completed')
+        ->and($control->ended_at->toDateTimeString())->toBe($ana->ended_at->toDateTimeString())
+        ->and($stub->sent)->toHaveCount(1); // al control no le llega nada
+
+    $this->travelTo(flowBogota('2026-11-27 12:00:00'));
+    foreach ([$this->contact, $beto] as $i => $who) {
+        $this->flowEvent('order.paid', ['order' => $this->orderSnapshot(['order_id' => '123'.$i])], $who);
+    }
+    $row = collect($this->actingAs($this->owner)->getJson($this->api())->assertOk()->json('data'))->firstWhere('id', $flow->publicId());
+    expect($row['month']['control'])->toMatchArray(['treatment_n' => 1, 'treatment_converted' => 1, 'holdout_n' => 1, 'holdout_converted' => 1]);
 });

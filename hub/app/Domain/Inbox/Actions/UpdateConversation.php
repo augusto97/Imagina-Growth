@@ -60,14 +60,16 @@ final class UpdateConversation
             if ($cleared !== []) {
                 $data['ai_notes_cleared'] = $cleared;
             }
-            $opened = $c->opened_at;
+            // Con `resolved_at`, el ciclo de `opened_at` ya se había cerrado y nadie empezó otro (un comentario respondido por
+            // privado, un chat de antes de la 0.76.0): el tiempo sería el del ciclo viejo, así que no se mide.
+            $opened = $c->resolved_at === null ? $c->opened_at : null;
             // Varios agentes (0.23.0): el último traspaso entre agentes se borra con el ciclo y el siguiente vuelve a decidir.
             $c->forceFill(['resolved_at' => now(), 'unread_count' => 0, 'awaiting_since' => null, 'ai_transfer' => null, 'ai_routed_at' => null]);
             if ($opened !== null) {
                 $data['resolution_seconds'] = (int) now()->diffInSeconds($opened, true);
             }
         }
-        if ($status === 'open' && $c->status === 'closed') {
+        if ($c->status === 'closed') {
             $c->forceFill(['opened_at' => now(), 'resolved_at' => null, 'first_response_seconds' => null, 'ai_routed_at' => null]);
         }
         $c->forceFill(['status' => $status])->save();

@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Me, Workspace } from '@/api/types';
+import { TooltipProvider } from '@/components/ui/tooltip';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
 import { api } from '@/lib/api';
 import lostTexts from '@/locales/es-CO/lost-sales.json';
@@ -157,10 +158,10 @@ function renderPage(workspace: Workspace = ws(), url = '/w/ws_1/ventas-sin-cerra
                         <Route
                             path="/w/:ws/ventas-sin-cerrar"
                             element={
-                                <>
+                                <TooltipProvider>
                                     <LostSalesPage />
                                     <Where />
-                                </>
+                                </TooltipProvider>
                             }
                         />
                     </Routes>
@@ -190,6 +191,8 @@ describe('pantalla', () => {
 
         // «Por qué se quedaron» con la parte de cada causa (0.61.0).
         expect(screen.getByRole('heading', { name: 'Por qué se quedaron' })).toBeTruthy();
+        // Qué cuenta como tarde, a la mano (0.76.0).
+        expect(screen.getByRole('button', { name: 'Le respondimos tarde' })).toBeTruthy();
 
         const lines = await screen.findAllByTestId('lost-line');
         expect(lines[0]?.textContent).toContain('No pagó el pedido');

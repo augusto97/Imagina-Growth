@@ -30,6 +30,9 @@ use Illuminate\Support\Facades\DB;
  * día de los últimos 30, en la zona del espacio de trabajo, para la minigráfica de la fila) y, en el total, lo mismo de
  * todas (`daily`), las metas, los mensajes y las entradas del mes, y `previous`: el mismo tramo del mes anterior
  * (`MoneyGenerated::sameStretchLastMonth`) para comparar el dinero, las metas, los mensajes y las entradas.
+ *
+ * La meta también cuenta si llega en los días de la atribución después de terminar el recorrido (0.76.0, `FlowSignals`), y
+ * el total de metas del mes son personas distintas, como el de entradas.
  */
 final class FlowListResults
 {
@@ -105,7 +108,7 @@ final class FlowListResults
         // El mismo tramo del mes anterior, para comparar (metas sin el grupo de control, mensajes y personas que entraron).
         $prevRange = [$prevFrom->utc(), $prevTo->utc()];
         $out['totals']['previous']['conversions'] = (int) DB::table('flow_runs')->where('workspace_id', $ws)->whereIn('flow_id', $flowIds)->where('exit_reason', 'goal_reached')
-            ->where('is_holdout', false)->whereBetween('ended_at', $prevRange)->where(fn ($q) => $q->whereNull('trigger_key')->orWhere('trigger_key', 'not like', 'test:%'))->count();
+            ->where('is_holdout', false)->whereBetween('ended_at', $prevRange)->where(fn ($q) => $q->whereNull('trigger_key')->orWhere('trigger_key', 'not like', 'test:%'))->distinct()->count('contact_id');
         $out['totals']['previous']['messages'] = (int) DB::table('messages')->where('workspace_id', $ws)->whereIn('flow_id', $flowIds)->where('direction', 'out')
             ->whereBetween('created_at', $prevRange)->whereNotIn('status', ['denied', 'skipped', 'deferred'])->count();
         $out['totals']['previous']['entered'] = (int) DB::table('flow_runs')->where('workspace_id', $ws)->whereIn('flow_id', $flowIds)->where('is_holdout', false)
@@ -140,10 +143,12 @@ final class FlowListResults
                 ],
                 'daily' => $daily[$id] ?? array_fill(0, self::TREND_DAYS, 0),
             ];
-            $out['totals']['conversions'] += $out['flows'][$id]['conversions'];
             $out['totals']['messages'] += $out['flows'][$id]['messages'];
             $out['totals']['daily'] = array_map(fn (int $sum, int $n): int => $sum + $n, $out['totals']['daily'], $out['flows'][$id]['daily']);
         }
+        // Personas, no metas (0.76.0): una compra dentro de los días de medición de dos automatizaciones es una sola persona.
+        $out['totals']['conversions'] = (int) DB::table('flow_runs')->where('workspace_id', $ws)->whereIn('flow_id', $flowIds)->where('exit_reason', 'goal_reached')
+            ->where('is_holdout', false)->whereBetween('ended_at', $range)->where(fn ($q) => $q->whereNull('trigger_key')->orWhere('trigger_key', 'not like', 'test:%'))->distinct()->count('contact_id');
         $out['totals']['entered'] = (int) DB::table('flow_runs')->where('workspace_id', $ws)->whereIn('flow_id', $flowIds)->where('is_holdout', false)
             ->whereBetween('started_at', $range)->where(fn ($q) => $q->whereNull('trigger_key')->orWhere('trigger_key', 'not like', 'test:%'))->distinct()->count('contact_id');
 

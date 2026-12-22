@@ -16,6 +16,7 @@ use App\Domain\Inbox\Models\MessageAttachment;
 use App\Domain\Inbox\Realtime\InboxUpdated;
 use App\Domain\Inbox\Support\ProductPhotos;
 use App\Domain\Inbox\Support\QuickReplyContent;
+use App\Domain\Inbox\Support\ResponseClock;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentLessons;
 use App\Domain\Messaging\Channels\DriverRegistry;
 use App\Domain\Messaging\Contracts\MessageDispatcher;
@@ -291,21 +292,26 @@ final class SendInboxMessage
     {
         $now = now();
         Message::query()->whereKey($messageId)->update(['conversation_id' => $conversation->id]);
-        $first = $conversation->first_response_seconds === null && $conversation->getAttribute('opened_at') !== null && $actor !== 'ai';
+        // Escribir en un chat cerrado empieza un ciclo nuevo; la primera respuesta se cuenta desde que el chat empezó a esperar
+        // a una persona (0.76.0, `ResponseClock`).
+        $reopened = ResponseClock::reopen($conversation, $now);
+        $first = ResponseClock::person($conversation, $actor, $now);
         $conversation->forceFill([
             'last_outbound_at' => $now,
             'last_message_at' => $now,
             'unread_count' => 0,
             'awaiting_since' => null,
-            'status' => $conversation->status === 'closed' ? 'open' : $conversation->status,
         ]);
-        if ($first) {
-            $conversation->forceFill(['first_response_seconds' => max(0, (int) $now->diffInSeconds($conversation->getAttribute('opened_at'), true))]);
+        if ($first !== null) {
+            $conversation->forceFill(['first_response_seconds' => $first['seconds']]);
         }
         $conversation->save();
+        if ($reopened) {
+            ConversationEvent::record($conversation->workspace_id, $conversation->id, 'opened', 'system');
+        }
         ConversationEvent::record($conversation->workspace_id, $conversation->id, 'message', $actor, ['message' => PrefixedId::encode(Message::ID_PREFIX, $messageId), 'type' => $type]);
-        if ($first) {
-            ConversationEvent::record($conversation->workspace_id, $conversation->id, 'first_response', $actor, ['seconds' => $conversation->first_response_seconds]);
+        if ($first !== null) {
+            ConversationEvent::record($conversation->workspace_id, $conversation->id, 'first_response', $actor, $first);
         }
         // Una persona del equipo escribió: si la IA respondía sola, se pausa en este chat (0.8.0). Si la IA había dejado una
         // sugerencia o pasado el chat porque no sabía, aprende de lo que respondió la persona (0.12.0).

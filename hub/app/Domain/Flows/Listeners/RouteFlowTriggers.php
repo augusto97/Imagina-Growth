@@ -13,14 +13,15 @@ use App\Domain\Flows\Triggers\TriggerIndex;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Ingest\Events\EventIngested;
 use App\Support\Tenancy\CurrentWorkspace;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /**
  * TriggerRouter (hub/CLAUDE.md §7): por cada evento de un contacto mira el
  * índice de Redis; si algún flujo entra con ese evento (y pasan sus filtros)
- * encola la entrada, y si importa a runs vivos (meta o espera por evento) los
- * atiende. Nunca rompe la ingesta: los errores se reportan y se sigue.
+ * encola la entrada, y si importa a runs vivos o recién terminados (meta o espera
+ * por evento) los atiende. Nunca rompe la ingesta: los errores se reportan y se sigue.
  *
  * Contra las ráfagas (p. ej. `product.viewed` del abandono de navegación, 0.42.0): no encola si la persona ya tiene
  * un run vivo en ese flujo (`LiveRunHint`), y `EnterFlowJob` es único por flujo y contacto mientras espera en la cola.
@@ -60,7 +61,8 @@ final class RouteFlowTriggers
                 $workspace = Workspace::query()->find($event->workspaceId);
                 if ($workspace !== null) {
                     $contactId = $event->contactId;
-                    $this->current->run($workspace, fn () => $this->signals->onEvent($contactId, $event->event, $event->eventId, $props));
+                    $at = is_string($event->envelope['occurred_at'] ?? null) ? CarbonImmutable::parse($event->envelope['occurred_at']) : null;
+                    $this->current->run($workspace, fn () => $this->signals->onEvent($contactId, $event->event, $event->eventId, $props, $at));
                 }
             }
         } catch (Throwable $e) {

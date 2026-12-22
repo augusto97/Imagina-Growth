@@ -2,6 +2,7 @@ import { Bot, Clock, Hand, MessagesSquare, Smile, Timer, Wallet } from 'lucide-r
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Card } from '@/components/ui/card';
+import { HelpTip } from '@/components/ui/help-tip';
 import { Select } from '@/components/ui/input';
 import { ErrorState } from '@/components/ui/misc';
 import { StatCard, StatCardSkeleton, StatGrid } from '@/components/ui/stat-card';
@@ -56,7 +57,7 @@ export function MetricsTab() {
                                 <StatCard
                                     icon={Clock}
                                     tone="sky"
-                                    label={t('inbox.metrics.firstResponse')}
+                                    label={t('inbox.metrics.teamFirstResponse')}
                                     value={formatDuration(m.data.first_response.median)}
                                     hint={m.data.first_response.avg !== null ? t('inbox.metrics.avg', { value: formatDuration(m.data.first_response.avg) }) : t('inbox.metrics.noData')}
                                     help={t('inbox.metrics.firstResponseHelp')}
@@ -96,11 +97,18 @@ export function MetricsTab() {
                             <Bot className="igr:size-4 igr:text-primary" aria-hidden />
                             {t('inbox.metrics.aiTitle')}
                         </h3>
-                        <div className="igr:grid igr:gap-3 igr:sm:grid-cols-3">
+                        <div className="igr:grid igr:gap-3 igr:sm:grid-cols-2 igr:xl:grid-cols-4">
                             {m.isPending ? (
-                                Array.from({ length: 3 }, (_, i) => <StatCardSkeleton key={i} />)
+                                Array.from({ length: 4 }, (_, i) => <StatCardSkeleton key={i} />)
                             ) : (
                                 <>
+                                    {/* Aparte de la del equipo (0.76.0): si se mezclan, la IA tapa lo que tarda una persona, o al revés. */}
+                                    <StatCard
+                                        label={t('inbox.metrics.aiFirstResponse')}
+                                        value={formatDuration(m.data.ai.first_response.median)}
+                                        hint={m.data.ai.first_response.avg !== null ? t('inbox.metrics.avg', { value: formatDuration(m.data.ai.first_response.avg) }) : t('inbox.metrics.noData')}
+                                        help={t('inbox.metrics.aiFirstResponseHelp')}
+                                    />
                                     <StatCard label={t('inbox.metrics.aiTurns')} value={n(m.data.ai.turns)} hint={t('inbox.metrics.aiReplied', { count: m.data.ai.replied })} help={t('inbox.metrics.aiTurnsHelp')} />
                                     {store ? (
                                         <StatCard
@@ -175,7 +183,12 @@ export function MetricsTab() {
                                             <TH>{t('inbox.metrics.agent')}</TH>
                                             <TH className="igr:text-right">{t('inbox.metrics.conversations')}</TH>
                                             <TH className="igr:text-right">{t('inbox.metrics.messages')}</TH>
-                                            <TH className="igr:text-right">{t('inbox.metrics.firstResponse')}</TH>
+                                            <TH className="igr:text-right">
+                                                <span className="igr:inline-flex igr:items-center igr:gap-1">
+                                                    {t('inbox.metrics.firstResponse')}
+                                                    <HelpTip content={t('inbox.metrics.personFirstResponseHelp')} label={t('inbox.metrics.firstResponse')} />
+                                                </span>
+                                            </TH>
                                             <TH className="igr:text-right">{t('inbox.metrics.closed')}</TH>
                                             <TH className="igr:text-right">{t('inbox.metrics.connected')}</TH>
                                             <TH className="igr:text-right">{t('inbox.metrics.rating')}</TH>

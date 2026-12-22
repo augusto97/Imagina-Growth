@@ -77,7 +77,8 @@ it('servicios: tres chats esperan a una persona, la pregunta del domingo, ventas
     // Las métricas de la bandeja cuentan los chats de la demo (0.59.0): antes decían «Conversaciones 0» con chats a la vista.
     $metrics = $this->actingAs($owner)->getJson("/api/w/{$ws->publicId()}/inbox/metrics?days=30")->assertOk()->json();
     expect($metrics['opened'])->toBeGreaterThanOrEqual(3)->and($metrics['resolved'])->toBeGreaterThan(0)
-        ->and($metrics['first_response']['median'])->not->toBeNull();
+        // En esta demo solo respondió la IA: su tiempo va aparte y el del equipo queda sin datos (0.76.0).
+        ->and($metrics['ai']['first_response']['median'])->not->toBeNull()->and($metrics['first_response']['median'])->toBeNull();
 
     // Repetirla no agrega nada.
     $before = app(CurrentWorkspace::class)->run($ws, fn () => [Conversation::query()->count(), AgentQuestion::query()->count(), ConversationEvent::query()->count()]);

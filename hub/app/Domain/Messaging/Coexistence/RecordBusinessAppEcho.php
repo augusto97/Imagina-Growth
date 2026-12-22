@@ -7,6 +7,7 @@ namespace App\Domain\Messaging\Coexistence;
 use App\Domain\Inbox\Actions\UpdateConversation;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Realtime\InboxUpdated;
+use App\Domain\Inbox\Support\ResponseClock;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentLessons;
 use App\Domain\Messaging\Channels\Data\BusinessAppMessage;
 use App\Domain\Messaging\Models\ChannelAccount;
@@ -29,7 +30,7 @@ use Illuminate\Support\Facades\Log;
  *
  * - No pasa por `MessageDispatcher` (ya salió), no gasta cupos de frecuencia y no se cobra (BusinessAppMessages).
  * - La conversación deja de esperar respuesta (`awaiting_since`, así «Hoy» no la muestra pendiente), sus no leídos
- *   quedan en 0 y, si es la primera respuesta del ciclo, se mide. La primera respuesta del lead la marca
+ *   quedan en 0 y, si es la primera respuesta del ciclo, se mide (`ResponseClock`). La primera respuesta del lead la marca
  *   `FirstResponseListener` (también acepta `business_app`).
  * - Si la IA estaba respondiendo sola, se pausa en ese chat (`UpdateConversation::pauseForTeam`, 0.8.0): no contesta
  *   encima del dueño y vuelve sola tras las horas sin mensajes del equipo de los ajustes del agente.
@@ -83,24 +84,29 @@ final class RecordBusinessAppEcho
 
     private function answered(Conversation $c, Message $message, BusinessAppMessage $m): void
     {
-        $opened = $c->opened_at;
         // Responde lo que el cliente había escrito si es de después de su último mensaje.
         $answers = $c->last_inbound_at === null || $m->at->greaterThanOrEqualTo($c->last_inbound_at);
-        $first = $answers && $c->first_response_seconds === null && $opened !== null && $m->at->greaterThanOrEqualTo($opened);
+        // Escribir en un chat cerrado empieza un ciclo nuevo y la primera respuesta se cuenta desde que el chat empezó a esperar
+        // a una persona, como al responder desde la bandeja (0.76.0, `ResponseClock`).
+        $reopened = $answers && ResponseClock::reopen($c, $m->at);
+        $first = $answers ? ResponseClock::person($c, BusinessAppMessages::ACTOR, $m->at) : null;
         $c->forceFill([
             'last_outbound_at' => $c->last_outbound_at !== null && $c->last_outbound_at->greaterThan($m->at) ? $c->last_outbound_at : $m->at,
             'last_message_at' => $c->last_message_at !== null && $c->last_message_at->greaterThan($m->at) ? $c->last_message_at : $m->at,
         ]);
         if ($answers) {
-            $c->forceFill(['unread_count' => 0, 'awaiting_since' => null, 'status' => $c->status === 'closed' ? 'open' : $c->status]);
+            $c->forceFill(['unread_count' => 0, 'awaiting_since' => null]);
         }
-        if ($first) {
-            $c->forceFill(['first_response_seconds' => max(0, (int) $m->at->diffInSeconds($opened, true))]);
+        if ($first !== null) {
+            $c->forceFill(['first_response_seconds' => $first['seconds']]);
         }
         $c->save();
+        if ($reopened) {
+            ConversationEvent::record($c->workspace_id, $c->id, 'opened', 'system');
+        }
         ConversationEvent::record($c->workspace_id, $c->id, 'message', BusinessAppMessages::ACTOR, ['message' => $message->publicId(), 'type' => $m->type]);
-        if ($first) {
-            ConversationEvent::record($c->workspace_id, $c->id, 'first_response', BusinessAppMessages::ACTOR, ['seconds' => $c->first_response_seconds]);
+        if ($first !== null) {
+            ConversationEvent::record($c->workspace_id, $c->id, 'first_response', BusinessAppMessages::ACTOR, $first);
         }
         // Escribir desde el celular es atender el chat (0.8.0): la IA se pausa y vuelve sola tras las horas sin mensajes
         // del equipo de los ajustes del agente, contadas desde este mensaje.

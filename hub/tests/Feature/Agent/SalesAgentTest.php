@@ -106,6 +106,18 @@ it('pregunta el precio: consulta la tienda en vivo y responde con la cifra de la
     expect($ai->requests[0]['request']->system)->toContain('Nunca inventes precios')->not->toContain('Ana');
 });
 
+it('la primera respuesta de la IA en cada conversación queda medida aparte de la del equipo (0.76.0)', function () {
+    FakeAiGateway::install()->reply('¡Hola, Ana! ¿Qué estás buscando?')->reply('Con gusto te ayudo.');
+    $this->conversation->forceFill(['opened_at' => now()->subSeconds(15), 'awaiting_since' => now()->subSeconds(15)])->save();
+    expect(agentRun($this, 'Hola')->status)->toBe('replied');
+    $this->conversation->refresh()->forceFill(['awaiting_since' => now()->subSeconds(40)])->save();
+    expect(agentRun($this, 'Busco algo para mi sala')->status)->toBe('replied');
+
+    expect(DB::table('conversation_events')->where('conversation_id', $this->conversation->id)->where('kind', 'first_response')->get(['actor', 'data'])->map(fn ($e) => [$e->actor, json_decode((string) $e->data, true)])->all())
+        ->toBe([['ai', ['seconds' => 15]]])
+        ->and($this->conversation->fresh()->first_response_seconds)->toBeNull();
+});
+
 it('si inventa un precio se corrige una vez y después sin la cifra; si insiste, pide ayuda sin enviar la cifra', function () {
     FakeAiGateway::install()->callTool('get_product', ['product_id' => '88', 'search' => null])->reply('Cuesta $99.000.')
         ->reply('Te queda en $95.000 con envío.')->reply('Te queda en $97.000.');

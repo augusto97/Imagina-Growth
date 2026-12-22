@@ -8,6 +8,7 @@ use App\Domain\Agency\Queries\MoneyGenerated;
 use App\Domain\Contacts\Support\ContactRelationship;
 use App\Domain\Inbox\Actions\AssignConversation;
 use App\Domain\Inbox\Models\ConversationEvent;
+use App\Domain\Inbox\Support\ResponseClock;
 use App\Domain\Inbox\Support\ServiceLevel;
 use App\Domain\Messaging\Calls\Queries\CallStats;
 use App\Domain\Messaging\Models\Conversation;
@@ -23,9 +24,13 @@ use Illuminate\Support\Facades\Schema;
 
 /**
  * Métricas de la bandeja (M11) en una ventana de días, desde `conversation_events`:
- * primera respuesta (del inicio del ciclo a la primera respuesta humana),
- * resolución (del inicio del ciclo al cierre), conversaciones y mensajes por
- * agente, ventas cerradas en un chat y traspasos de la IA.
+ * primera respuesta de una persona, resolución (del inicio del ciclo al cierre),
+ * conversaciones y mensajes por agente, ventas cerradas en un chat y traspasos
+ * de la IA.
+ *
+ * La primera respuesta (0.76.0, `ResponseClock`) es lo que esperó el cliente a una persona: desde su mensaje sin respuesta o
+ * desde que la IA pasó el chat. La de la IA va aparte (`ai.first_response`) y, por persona, se cuenta desde que el chat fue
+ * suyo y dentro del horario de atención (`own_seconds`).
  *
  * Las ventas (0.26.1, E10) salen de `MoneyGenerated` (**la** consulta del dinero): los pedidos pagados en la ventana que
  * cerró la IA (`sales.ai`, la misma regla de «La cerró la IA» del Inicio y del estudio del agente) o el equipo desde la
@@ -54,8 +59,10 @@ final class InboxMetrics
             $byActor[(string) $r->kind][(string) $r->actor] = (int) $r->n;
         }
         $closed = $base('status')->whereRaw("JSON_VALUE(data, '$.to') = 'closed'")->get(['actor', DB::raw("JSON_VALUE(data, '$.resolution_seconds') AS v")]);
-        $firsts = $base('first_response')->get(['actor', DB::raw("JSON_VALUE(data, '$.seconds') AS v")]);
-        $first = self::seconds($firsts);
+        $replies = $base('first_response')->get(['actor', DB::raw("JSON_VALUE(data, '$.seconds') AS v"),
+            DB::raw("COALESCE(JSON_VALUE(data, '$.own_seconds'), JSON_VALUE(data, '$.seconds')) AS own")]);
+        // Las de una persona: sin las de la IA ni las automáticas (0.76.0).
+        $firsts = $replies->whereNotIn('actor', ResponseClock::NOT_PEOPLE);
         $resolution = self::seconds($closed);
 
         // Ventas cerradas en un chat (0.26.1, E10): las de la IA y las del equipo (por quien mandó el enlace).
@@ -88,7 +95,7 @@ final class InboxMetrics
                 'conversations' => count($chats[$userId] ?? []),
                 'messages' => $byActor['message'][$userId] ?? 0,
                 'resolved' => $closed->where('actor', $userId)->count(),
-                'first_response' => self::seconds($firsts->where('actor', $userId)),
+                'first_response' => self::seconds($firsts->where('actor', $userId), 'own'),
                 'orders' => $salesBy[$userId]['orders'] ?? 0,
                 'revenue' => $salesBy[$userId]['revenue'] ?? '0.00',
                 'connected_seconds' => $connected[$userId] ?? 0,
@@ -107,7 +114,7 @@ final class InboxMetrics
             'days' => $days,
             'opened' => array_sum($byActor['opened'] ?? []),
             'resolved' => $closed->count(),
-            'first_response' => $first,
+            'first_response' => self::seconds($firsts),
             'resolution' => $resolution,
             'sales' => ['orders' => $total['orders'], 'revenue' => $total['revenue'], 'ai' => $ai],
             'ai' => [
@@ -116,6 +123,7 @@ final class InboxMetrics
                 'handoffs' => $byActor['handoff']['ai'] ?? 0,
                 'handoff_rate' => $aiTotal > 0 ? round((int) ($aiTurns->handoffs ?? 0) / $aiTotal, 4) : null,
                 'messages' => $byActor['message']['ai'] ?? 0,
+                'first_response' => self::seconds($replies->where('actor', 'ai')),
             ],
             'agents' => $rows,
             // Calificación de los clientes (0.47.0): todas, y las de los chats que atendió solo la IA.
@@ -198,14 +206,14 @@ final class InboxMetrics
     }
 
     /**
-     * Cuenta, promedio y mediana de los segundos (`v`, el valor del JSON del evento leído en SQL).
+     * Cuenta, promedio y mediana de los segundos (`v` u otra columna: el valor del JSON del evento leído en SQL).
      *
      * @param  Collection<int, \stdClass>  $rows
      * @return array{count: int, avg: int|null, median: int|null}
      */
-    private static function seconds(Collection $rows): array
+    private static function seconds(Collection $rows, string $column = 'v'): array
     {
-        $values = $rows->map(fn (\stdClass $r) => $r->v ?? null)->filter(fn ($v) => is_numeric($v))->map(fn ($v) => (int) $v)->sort()->values();
+        $values = $rows->map(fn (\stdClass $r) => $r->{$column} ?? null)->filter(fn ($v) => is_numeric($v))->map(fn ($v) => (int) $v)->sort()->values();
         $n = $values->count();
         if ($n === 0) {
             return ['count' => 0, 'avg' => null, 'median' => null];

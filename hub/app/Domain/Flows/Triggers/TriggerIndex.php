@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace App\Domain\Flows\Triggers;
 
+use App\Domain\Agency\Queries\MoneyGenerated;
 use App\Domain\Flows\Graph\NodeTypes;
 use App\Domain\Flows\Models\Flow;
 use App\Domain\Flows\Models\FlowRun;
 use App\Domain\Flows\Models\FlowVersion;
+use App\Domain\Workspaces\Models\Workspace;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Redis;
 
@@ -15,8 +17,8 @@ use Illuminate\Support\Facades\Redis;
  * Índice en Redis de los flujos activos por evento (hub/CLAUDE.md §7):
  *
  * - `ws:{id}:triggers:{evento}` → JSON [{flow, filters}] de los flujos que entran con ese evento.
- * - `ws:{id}:triggers:@wake` → conjunto de eventos que importan a runs vivos (metas y
- *   «esperar hasta un evento»): solo con ellos se consulta flow_runs.
+ * - `ws:{id}:triggers:@wake` → conjunto de eventos que importan a runs vivos o recién terminados
+ *   (metas y «esperar hasta un evento»): solo con ellos se consulta flow_runs.
  * - `ws:{id}:triggers:@events` → eventos indexados (para borrar los viejos al reconstruir).
  * - `ws:{id}:triggers:@built` → marca de índice construido; sin ella se reconstruye.
  *
@@ -71,6 +73,13 @@ final class TriggerIndex
                     $wake[] = (string) ($node['config']['event'] ?? '');
                 }
             }
+        }
+        // Lo pausado o archivado hace poco: quien ya recibió su mensaje se sigue midiendo los días de la atribución (0.76.0).
+        $workspace = Workspace::query()->find($workspaceId);
+        if ($workspace !== null) {
+            $stopped = Flow::withoutWorkspaceScope()->where('workspace_id', $workspaceId)->whereIn('status', [Flow::PAUSED, Flow::ARCHIVED])
+                ->where('updated_at', '>=', now()->subDays(MoneyGenerated::clickDays($workspace)))->get(['id', 'goal']);
+            $wake = [...$wake, ...$stopped->map(fn (Flow $flow) => $flow->goalEvent())->all()];
         }
         // Runs que esperan un evento en versiones viejas o de flujos pausados.
         $waiting = DB::table('flow_runs')->where('workspace_id', $workspaceId)->where('status', FlowRun::WAITING)

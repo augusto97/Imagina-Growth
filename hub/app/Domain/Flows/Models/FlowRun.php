@@ -14,7 +14,8 @@ use Illuminate\Database\Eloquent\Model;
  *
  * `context` guarda los datos del disparador sin datos personales (`trigger`,
  * `event_id`, `props`), lo que los nodos van produciendo (`cupon`), el intento
- * lógico de cada nodo (`_attempt`) y las marcas internas (`_woken`, `_goal`, `_test`).
+ * lógico de cada nodo (`_attempt`) y las marcas internas (`_woken`, `_goal`, `_ended`, `_test`).
+ * La meta también se marca unos días después de terminar (`FlowSignals`, 0.76.0).
  *
  * @property string $id
  * @property string $workspace_id

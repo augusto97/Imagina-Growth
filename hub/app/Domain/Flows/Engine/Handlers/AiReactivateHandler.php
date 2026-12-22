@@ -54,7 +54,7 @@ final class AiReactivateHandler implements NodeHandler
     public function handle(RunState $state, array $node): Outcome
     {
         if ($state->isHoldout()) {
-            return Outcome::next(record: 'skipped_holdout');
+            return $state->skipHoldout();
         }
         $contact = $state->contact;
         if ($contact === null) {

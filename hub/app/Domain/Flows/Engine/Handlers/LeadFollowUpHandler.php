@@ -46,7 +46,7 @@ final class LeadFollowUpHandler implements NodeHandler
     public function handle(RunState $state, array $node): Outcome
     {
         if ($state->isHoldout()) {
-            return Outcome::next(record: 'skipped_holdout');
+            return $state->skipHoldout();
         }
         $lead = UpdateLeadBrief::openLead($state->run->contact_id);
         if ($lead === null) {

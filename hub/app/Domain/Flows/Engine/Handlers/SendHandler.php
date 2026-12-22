@@ -23,7 +23,7 @@ use App\Domain\Templates\Exceptions\TemplateRenderException;
  * `run:{run}:{nodo}:{intento}`: un reintento del job devuelve `duplicate` y no
  * reenvía. Si la política aplaza, el nodo queda `deferred` y se vuelve a llamar
  * con la misma clave en `until`. Si niega, sigue por la rama `failed` (o por la
- * salida normal si no hay). El grupo de control no recibe nada. Un error
+ * salida normal si no hay). El grupo de control no recibe nada (espera el mismo horario legal, 0.76.0). Un error
  * transitorio del despachador sube: el job se reintenta con la misma clave.
  */
 final class SendHandler implements NodeHandler
@@ -34,16 +34,16 @@ final class SendHandler implements NodeHandler
         if (! $state->isTest() && PurchaseSinceTrigger::orderClosed($state->run)) {
             return Outcome::exit();
         }
-        if ($state->isHoldout()) {
-            return Outcome::next(record: 'skipped_holdout');
-        }
         $channel = Channel::from((string) NodeTypes::channelOf($node['type']));
         $config = $node['config'];
+        $kind = MessageKind::tryFrom((string) ($config['kind'] ?? 'marketing')) ?? MessageKind::Marketing;
+        if ($state->isHoldout()) {
+            return $state->skipHoldout($channel, $kind);
+        }
         $templateId = TemplateRef::resolve($state->workspace->id, $channel->value, $config['template_id'] ?? null, $config['template_key'] ?? null);
         if ($templateId === null) {
             return Outcome::next('failed', 'failed', ['reason' => 'no_template'], fallback: true);
         }
-        $kind = MessageKind::tryFrom((string) ($config['kind'] ?? 'marketing')) ?? MessageKind::Marketing;
 
         $to = null;
         if ($state->isTest()) {

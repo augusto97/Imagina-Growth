@@ -4,6 +4,7 @@ import { useSearchParams } from 'react-router';
 import { Callout } from '@/components/ui/callout';
 import { Card } from '@/components/ui/card';
 import { Chip, ChipGroup } from '@/components/ui/chip';
+import { HelpTip } from '@/components/ui/help-tip';
 import { LockedState } from '@/components/ui/locked-state';
 import { ErrorState, PageHeader } from '@/components/ui/misc';
 import { SegmentedControl } from '@/components/ui/segmented';
@@ -195,6 +196,7 @@ function CauseBreakdown({
                         <div className="igr:min-w-0">
                             <p className="igr:flex igr:items-baseline igr:gap-2 igr:text-body igr:font-medium">
                                 <span className="igr:truncate">{t(`segments.oneByOne.lost.causes.${c.cause}`)}</span>
+                                {c.cause === 'slow_reply' ? <HelpTip content={t('lostSales.breakdown.slowHelp')} label={t('segments.oneByOne.lost.causes.slow_reply')} className="igr:self-center" /> : null}
                                 <span className="igr:text-support igr:text-muted-foreground igr:tabular-nums">{formatPercent(c.share, workspace.locale)}</span>
                             </p>
                             <p className="igr:text-support igr:text-muted-foreground igr:tabular-nums">

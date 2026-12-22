@@ -85,6 +85,28 @@ function coexRun($test, Closure $fn): mixed
     return app(CurrentWorkspace::class)->run($test->ws, $fn);
 }
 
+it('escribir desde el celular en un chat cerrado empieza un ciclo nuevo; un mensaje de antes del cierre que llega tarde no lo reabre (0.76.0)', function () {
+    FakeMessageDispatcher::install();
+    coexInbound($this, 'Hola')->assertOk();
+    $chat = fn () => coexRun($this, fn () => Conversation::query()->firstOrFail());
+    $this->travel(1)->minutes();
+    $before = now()->getTimestamp();
+    $this->travel(1)->minutes();
+    $this->actingAs($this->owner)->patchJson("/api/w/{$this->ws->publicId()}/inbox/conversations/{$chat()->publicId()}", ['status' => 'closed'])->assertOk();
+    $opened = $chat()->opened_at?->getTimestamp();
+    coexWebhook($this, 'smb_message_echoes', ['contacts' => [['wa_id' => '573001234567', 'user_id' => 'CO.1A2B3C']], 'message_echoes' => [['from' => '573000000000',
+        'to' => '573001234567', 'id' => 'wamid.TARDE', 'timestamp' => (string) $before, 'type' => 'text', 'text' => ['body' => 'Ya te cuento']]]])->assertOk();
+    expect($chat()->status)->toBe('closed')->and($chat()->opened_at?->getTimestamp())->toBe($opened);
+
+    $this->travel(20)->days();
+    coexEcho($this, 'wamid.NUEVO', 'Hola, Ana. ¿Cómo te fue?')->assertOk();
+    expect($chat()->status)->toBe('open')->and($chat()->resolved_at)->toBeNull()->and($chat()->opened_at?->getTimestamp())->toBe(now()->getTimestamp())
+        ->and($chat()->first_response_seconds)->toBeNull();
+    $this->travel(10)->minutes();
+    $this->actingAs($this->owner)->patchJson("/api/w/{$this->ws->publicId()}/inbox/conversations/{$chat()->publicId()}", ['status' => 'closed'])->assertOk();
+    expect(coexRun($this, fn () => ConversationEvent::query()->where('kind', 'status')->orderByDesc('id')->first())?->data['resolution_seconds'])->toBe(600);
+});
+
 it('lo escrito desde el celular queda como respuesta humana «Desde la app de WhatsApp» y la IA en automático se pausa', function () {
     $dispatcher = FakeMessageDispatcher::install();
     coexInbound($this, 'Hola, ¿tienen pintura azul de galón?')->assertOk();

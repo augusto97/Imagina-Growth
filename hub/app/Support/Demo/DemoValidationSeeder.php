@@ -423,10 +423,13 @@ final class DemoValidationSeeder
     {
         $waiting = $waiting && $handoff !== null;
         $last = $start->addMinutes($lines[count($lines) - 1][2]);
-        $firstOut = collect($lines)->first(fn (array $l) => $l[0] !== 'in');
         $lastIn = collect($lines)->last(fn (array $l) => $l[0] === 'in');
         $lastOut = collect($lines)->last(fn (array $l) => $l[0] !== 'in');
         $trailingIn = $lines[count($lines) - 1][0] === 'in';
+        // Como mide la bandeja (0.76.0, `ResponseClock`): la IA, desde que escribe el cliente; la persona, desde que se la pasó.
+        $firstAi = collect($lines)->first(fn (array $l) => $l[0] === 'ai');
+        $firstTeam = collect($lines)->search(fn (array $l) => $l[0] === 'team');
+        $teamSeconds = is_int($firstTeam) ? ($lines[$firstTeam][2] - $lines[max(0, $firstTeam - 1)][2]) * 60 : null;
         $conversation = Conversation::query()->create([
             'workspace_id' => $contact->workspace_id, 'contact_id' => $contact->id, 'channel_account_id' => $wa->id,
             'status' => $waiting ? 'open' : 'closed', 'ai_mode' => $waiting ? 'off' : 'auto', 'ai_hold' => $waiting ? 'handoff' : null,
@@ -434,7 +437,7 @@ final class DemoValidationSeeder
             'opened_at' => $start->utc(), 'last_inbound_at' => $lastIn !== null ? $start->addMinutes($lastIn[2])->utc() : null,
             'last_outbound_at' => $lastOut !== null ? $start->addMinutes($lastOut[2])->utc() : null, 'last_message_at' => $last->utc(),
             'window_expires_at' => $lastIn !== null ? $start->addMinutes($lastIn[2])->addDay()->utc() : null,
-            'first_response_seconds' => $firstOut !== null ? $firstOut[2] * 60 + 20 : null,
+            'first_response_seconds' => $teamSeconds,
             'unread_count' => $waiting ? ($trailingIn ? 2 : 1) : 0,
             'awaiting_since' => $waiting ? $start->addMinutes($lastOut[2] ?? 0)->utc() : null,
             'resolved_at' => $waiting ? null : $last->addMinutes(30)->utc(),
@@ -442,8 +445,11 @@ final class DemoValidationSeeder
         // La línea de tiempo que deja la bandeja de verdad (0.59.0): sin «se abrió», «primera respuesta» y «se cerró», las
         // métricas de la bandeja mostraban «Conversaciones 0» con chats a la vista.
         $this->event($conversation, 'opened', 'system', [], $start);
-        if ($firstOut !== null) {
-            $this->event($conversation, 'first_response', $firstOut[0] === 'ai' ? 'ai' : $this->ownerId, ['seconds' => $firstOut[2] * 60 + 20], $start->addMinutes($firstOut[2])->addSeconds(20));
+        if ($firstAi !== null) {
+            $this->event($conversation, 'first_response', 'ai', ['seconds' => $firstAi[2] * 60 + 20], $start->addMinutes($firstAi[2])->addSeconds(20));
+        }
+        if (is_int($firstTeam)) {
+            $this->event($conversation, 'first_response', $this->ownerId, ['seconds' => $teamSeconds], $start->addMinutes($lines[$firstTeam][2])->addSeconds(20));
         }
         if (! $waiting) {
             $this->event($conversation, 'status', 'system', ['from' => 'open', 'to' => 'closed', 'resolution_seconds' => (int) $start->diffInSeconds($last->addMinutes(30), true)], $last->addMinutes(30));

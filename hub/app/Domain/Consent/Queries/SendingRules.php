@@ -157,6 +157,7 @@ final class SendingRules
             ->selectRaw('COUNT(*) AS n, MIN(scheduled_for) AS next_at')->first();
         $flows = DB::table('flow_run_steps as s')->join('flow_runs as r', 'r.id', '=', 's.run_id')
             ->where('s.workspace_id', $ws)->where('r.workspace_id', $ws)->where('s.outcome', 'deferred')->where('r.status', 'waiting')
+            ->where('r.is_holdout', false) // el grupo de control espera el mismo horario, pero no va a recibir nada (0.76.0)
             ->selectRaw('COUNT(DISTINCT r.id) AS n, MIN(r.next_run_at) AS next_at')->first();
         $next = array_filter([$messages->next_at ?? null, $campaigns->next_at ?? null, $flows->next_at ?? null]);
         $counts = [(int) ($messages->n ?? 0), (int) ($campaigns->n ?? 0), (int) ($flows->n ?? 0)];

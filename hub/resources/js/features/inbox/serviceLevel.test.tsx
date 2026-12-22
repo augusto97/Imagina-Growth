@@ -155,7 +155,7 @@ describe('Métricas con la atención', () => {
         first_response: { count: 9, avg: 300, median: 240 },
         resolution: { count: 9, avg: 3600, median: 3000 },
         sales: { orders: 0, revenue: '0.00', ai: { orders: 0, revenue: '0.00' } },
-        ai: { turns: 0, replied: 0, handoffs: 0, handoff_rate: null, messages: 0 },
+        ai: { turns: 0, replied: 0, handoffs: 0, handoff_rate: null, messages: 0, first_response: { count: 6, avg: 20, median: 12 } },
         agents: [
             {
                 id: 'usr_1',
@@ -186,6 +186,16 @@ describe('Métricas con la atención', () => {
         expect(screen.getByText('3 h 20 min')).toBeTruthy();
         expect(screen.getByText('4,3')).toBeTruthy();
         expect(screen.getByRole('columnheader', { name: 'Tarde' })).toBeTruthy();
+    });
+
+    it('separa lo que tarda el equipo de lo que tarda la IA y explica desde cuándo cuenta cada uno (0.76.0)', async () => {
+        vi.spyOn(api, 'get').mockImplementation((url: string) => Promise.resolve(url.includes('/inbox/metrics') ? metrics : {}));
+        wrap(<MetricsTab />);
+        expect(await screen.findByText('Primera respuesta del equipo')).toBeTruthy();
+        expect(screen.getByText('4 min')).toBeTruthy();
+        expect(screen.getByText('Primera respuesta de la IA')).toBeTruthy();
+        expect(screen.getByText('12 s')).toBeTruthy();
+        expect(screen.getByRole('columnheader', { name: /Primera respuesta/ })).toBeTruthy();
     });
 
     it('sin tiempo máximo lo dice y no muestra la columna', async () => {

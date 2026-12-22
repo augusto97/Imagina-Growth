@@ -49,7 +49,7 @@ final class LostSales
     /** Una compra hasta estas horas antes de la señal también cuenta (pagó y siguió preguntando por el envío). */
     public const SLACK_HOURS = 2;
 
-    /** La primera respuesta del ciclo tardó más de esto: «Le respondimos tarde». */
+    /** El cliente esperó a una persona más de esto (0.76.0, `ResponseClock`; lo que contestó la IA no cuenta): «Le respondimos tarde». */
     public const SLOW_REPLY_MINUTES = 60;
 
     /** Un pedido pagado en estos días después del mensaje de recuperación cuenta como recuperado. */

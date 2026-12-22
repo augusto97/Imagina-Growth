@@ -47,7 +47,12 @@ export function ResultsBar({ data, days, onDays, loading }: { data: FlowAnalytic
                     <dl className="igr:flex igr:flex-wrap igr:items-start igr:gap-x-5 igr:gap-y-2">
                         <Kpi label={t('flows.analytics.entered')} value={s ? formatNumber(s.entered, workspace.locale) : '—'} sub={control > 0 ? t('flows.analytics.inControl', { count: control }) : undefined} />
                         <Kpi label={t('flows.analytics.live')} value={s ? formatNumber(s.live, workspace.locale) : '—'} />
-                        <Kpi label={t('flows.analytics.converted')} value={s ? formatNumber(s.converted, workspace.locale) : '—'} sub={s ? `${t('flows.analytics.rate')}: ${pct(s.conversion_rate)}` : undefined} />
+                        {/* También los días de la atribución después de terminar (0.76.0). */}
+                        <Tooltip content={t('flows.analytics.convertedHelp', { days: s?.window_days ?? 5 })}>
+                            <div>
+                                <Kpi label={t('flows.analytics.converted')} value={s ? formatNumber(s.converted, workspace.locale) : '—'} sub={s ? `${t('flows.analytics.rate')}: ${pct(s.conversion_rate)}` : undefined} />
+                            </div>
+                        </Tooltip>
                         <Kpi label={t('flows.analytics.goalRevenue')} value={s ? formatMoney(s.goal_revenue, workspace.currency, workspace.locale) : '—'} />
                         <Kpi label={t('flows.analytics.attributedRevenue')} value={s ? formatMoney(s.attributed_revenue, workspace.currency, workspace.locale) : '—'} />
                         {/* Quiénes respondieron en su chat y lo que se vendió después ahí (M6). */}

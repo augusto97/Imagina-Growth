@@ -213,7 +213,7 @@ function MyFlows({ onLibrary }: { onLibrary: () => void }) {
                 <StatCard
                     label={t('flows.list.summary.conversions')}
                     value={formatNumber(conversions, locale)}
-                    help={t('flows.list.summary.conversionsHelp')}
+                    help={t('flows.list.summary.conversionsHelp', { days: meta?.window_days ?? 5 })}
                     {...conversionsChange}
                     hint={conversionsChange.change === undefined ? t('flows.list.summary.thisMonth') : undefined}
                 />

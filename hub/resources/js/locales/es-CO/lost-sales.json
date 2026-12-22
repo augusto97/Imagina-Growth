@@ -30,7 +30,8 @@
             "total_one": "{{count}} chat · {{value}}",
             "total_other": "{{count}} chats · {{value}}",
             "line_one": "{{chats}} chat · {{value}}",
-            "line_other": "{{chats}} chats · {{value}}"
+            "line_other": "{{chats}} chats · {{value}}",
+            "slowHelp": "El cliente esperó más de una hora a una persona de tu equipo, desde que escribió o desde que la IA le pasó el chat. Si la IA le respondió a tiempo, no cuenta como tarde."
         },
         "example": {
             "name": "Marcela Ríos",

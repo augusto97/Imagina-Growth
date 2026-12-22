@@ -808,6 +808,7 @@ export interface InboxMetrics {
     calls?: CallStats | null;
     opened: number;
     resolved: number;
+    /** Lo que esperó el cliente a una persona (0.76.0): desde su mensaje sin respuesta o desde que la IA pasó el chat. */
     first_response: Seconds;
     resolution: Seconds;
     sales: {
@@ -821,6 +822,8 @@ export interface InboxMetrics {
         handoffs: number;
         handoff_rate: number | null;
         messages: number;
+        /** La primera respuesta de la IA en cada conversación, aparte de la del equipo (0.76.0). */
+        first_response: Seconds;
     };
     agents: {
         id: string;
@@ -828,6 +831,7 @@ export interface InboxMetrics {
         conversations: number;
         messages: number;
         resolved: number;
+        /** Desde que el chat fue suyo y sin las horas en que el negocio está cerrado (0.76.0). */
         first_response: Seconds;
         orders: number;
         revenue: string;
