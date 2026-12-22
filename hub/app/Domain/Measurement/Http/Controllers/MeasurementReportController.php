@@ -66,7 +66,7 @@ final class MeasurementReportController
         $to = isset($data['to']) ? CarbonImmutable::parse($data['to']) : CarbonImmutable::now($tz)->startOfDay();
         $from = isset($data['from']) ? CarbonImmutable::parse($data['from']) : $to->subDays(29);
 
-        return response()->json($query->handle($from, $to));
+        return response()->json($query->handle($this->current->get(), $from, $to));
     }
 
     /**

@@ -1,6 +1,9 @@
 import { Bot, Megaphone } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
+import { FxNote } from '@/components/ui/fx-note';
+import { SpendNotes } from '@/components/ui/spend-note';
+import { useWorkspace } from '@/hooks/useWorkspace';
 import { ATTRIBUTION_MODELS } from '../api';
 import type { ChannelsData } from '../api';
 import { BarList } from '../components/charts';
@@ -18,6 +21,7 @@ type LtvRow = ChannelsData['ltv'][number];
 
 export function ChannelsDashboard({ response, data, fmt, base, noTracking = false }: DashboardProps<'channels'>) {
     const { t } = useTranslation();
+    const { workspace } = useWorkspace();
     const labels = useLabels();
     const exporter = useExporter(response);
     const conclude = useConclusion();
@@ -67,6 +71,7 @@ export function ChannelsDashboard({ response, data, fmt, base, noTracking = fals
                     </Link>
                 </Notice>
             ) : null}
+            <SpendNotes notes={data.ad_spend.notes} missingRate={data.ad_spend.missing_rate} currency={response.currency} locale={workspace.locale} />
             <Section
                 kicker={t('analytics.channels.title')}
                 title={conclude(channelsTop(data.channels, labels.channel, fmt), t('analytics.channels.title'))}
@@ -84,6 +89,7 @@ export function ChannelsDashboard({ response, data, fmt, base, noTracking = fals
                 }
                 table={<DataTable columns={channelColumns} rows={data.channels} rowKey={(r) => r.channel} />}
             />
+            {!data.ad_spend.missing_rate && <FxNote meta={data.ad_spend.fx} locale={workspace.locale} perDay />}
             <Notice icon={Bot}>
                 {ai && ai.sessions > 0
                     ? t('analytics.channels.ai', { sessions: fmt.number(ai.sessions), share: fmt.percent(totalSessions > 0 ? ai.sessions / totalSessions : 0, 1), revenue: fmt.money(ai.revenue) })

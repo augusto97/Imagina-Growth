@@ -13,6 +13,7 @@ import { cn } from '@/lib/cn';
 import { useDashboard, useMetricCatalog } from './api';
 import type { DashboardDataMap, DashboardResponse, DashboardSlug, MetricDefinition } from './api';
 import { FilterBar } from './components/FilterBar';
+import { OrdersWithoutRate } from './components/OrdersWithoutRate';
 import { DashboardSkeleton } from './components/StatTile';
 import { ChannelsDashboard } from './dashboards/ChannelsDashboard';
 import { CustomersDashboard } from './dashboards/CustomersDashboard';
@@ -223,6 +224,7 @@ export function AnalyticsPage() {
             <DashboardNav slug={slug} groups={visibleGroups(audience)} base={base} search={search} />
             <FilterBar params={params} update={update} period={result.data?.period} fmt={fmt} periodOnly={slug === 'messaging'} />
             {TRAFFIC_PARTIAL.includes(slug) && response !== undefined ? <SitesHealthNotice sites={noTracker} base={base} className="igr:mb-4" /> : null}
+            {response !== undefined ? <OrdersWithoutRate count={response.orders_without_rate} className="igr:mb-4" /> : null}
             {result.isError ? (
                 <ErrorState error={result.error} onRetry={() => void result.refetch()} />
             ) : response === undefined ? (

@@ -147,7 +147,8 @@ it('un negocio sin tienda ve contactos, primera respuesta, citas, cierre y valor
         ->and($kpis['series_keys'])->toBe(['leads', 'won_value'])
         ->and($kpis['series'][29])->toHaveKeys(['date', 'leads', 'won_value'])
         ->and($kpis['lead_sources'])->toBe([['origin' => 'whatsapp', 'label' => 'WhatsApp', 'count' => 2], ['origin' => 'form', 'label' => 'Formularios de tu web', 'count' => 1]])
-        ->and($res['money']['breakdown'][0])->toMatchArray(['strategy' => 'service_lead', 'revenue' => '1500000.00'])
+        // «Responde rápido a los leads» no está encendida: lo ganado es de los contactos, no de la estrategia (0.75.0).
+        ->and($res['money']['breakdown'][0])->toMatchArray(['strategy' => null, 'bucket' => 'leads', 'revenue' => '1500000.00'])
         ->and(collect($res['strategies']['suggested'])->pluck('key')->first())->toBe('service_lead')
         // Nada de carritos ni pedidos en lo que se le sugiere.
         ->and(collect($res['strategies']['suggested'])->pluck('business_types')->flatten()->unique()->all())->not->toContain('store');

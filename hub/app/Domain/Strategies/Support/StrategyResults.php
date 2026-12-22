@@ -18,6 +18,11 @@ use Illuminate\Support\Facades\DB;
  * cuántas conversiones tuvo (metas de sus flujos, capturas, reseñas, respuestas, referidos, canjes, citas…) y cuántos
  * mensajes envió. También arma el desglose del dinero generado por estrategia del Inicio. En caché con la versión de
  * la ingesta (MetricQueryRunner::remember) y la de las estrategias.
+ *
+ * Lo que hizo un módulo por su cuenta solo es de su estrategia mientras estuvo encendida (0.75.0): `$on` trae los tramos
+ * de cada una (StrategyCatalog::onStretches) y lo demás va al módulo, así el total sigue siendo el de MoneyGenerated.
+ *
+ * @phpstan-type Stretches array<string, list<array{0: CarbonImmutable|null, 1: CarbonImmutable|null}>>
  */
 final class StrategyResults
 {
@@ -29,30 +34,47 @@ final class StrategyResults
 
     public function __construct(private readonly MoneyGenerated $money) {}
 
+    /** @return list<string> las estrategias que cuentan el dinero de un módulo */
+    public static function moduleOwners(): array
+    {
+        return [...array_values(self::MODULE_OWNERS), 'after_hours'];
+    }
+
     /**
+     * @param  Stretches  $on
      * @return array{month: array{from: string, to: string}, strategies: array<string, array{revenue: string, orders: int, conversions: array{kind: string, count: int}|null, messages: int|null}>,
      *     breakdown: list<array{strategy: string|null, bucket: string, revenue: string, orders: int}>}
      */
-    public function forMonth(Workspace $workspace, ?CarbonImmutable $anyDay = null, bool $afterHoursOwnsAgent = false): array
+    public function forMonth(Workspace $workspace, array $on, bool $afterHoursOwnsAgent = false): array
     {
-        [$from, $to] = MoneyGenerated::month($workspace, $anyDay);
-        $key = 'strategies:results:'.$from->toDateString().':'.($afterHoursOwnsAgent ? 'ah' : 'ag').':'.StrategyCache::version($workspace->id);
+        [$from, $to] = MoneyGenerated::month($workspace);
 
-        return MetricQueryRunner::remember($workspace, $key, fn () => $this->compute($workspace, $from, $to, $afterHoursOwnsAgent));
+        return MetricQueryRunner::remember($workspace, self::cacheKey($workspace, $from->toDateString(), $on, $afterHoursOwnsAgent),
+            fn () => $this->compute($workspace, $from, $to, $on, $afterHoursOwnsAgent));
     }
 
     /**
      * Lo mismo para un periodo cualquiera (`from` incluido, `to` excluido, en la zona del espacio de trabajo): lo usa el
      * Resumen de Resultados con el periodo y la comparación de los tableros. `month` lleva el periodo pedido.
      *
+     * @param  Stretches  $on
      * @return array{month: array{from: string, to: string}, strategies: array<string, array{revenue: string, orders: int, conversions: array{kind: string, count: int}|null, messages: int|null}>,
      *     breakdown: list<array{strategy: string|null, bucket: string, revenue: string, orders: int}>}
      */
-    public function forPeriod(Workspace $workspace, CarbonImmutable $from, CarbonImmutable $to, bool $afterHoursOwnsAgent = false): array
+    public function forPeriod(Workspace $workspace, CarbonImmutable $from, CarbonImmutable $to, array $on, bool $afterHoursOwnsAgent = false): array
     {
-        $key = 'strategies:results:'.MoneyGenerated::stretchKey($from, $to).':'.($afterHoursOwnsAgent ? 'ah' : 'ag').':'.StrategyCache::version($workspace->id);
+        return MetricQueryRunner::remember($workspace, self::cacheKey($workspace, MoneyGenerated::stretchKey($from, $to), $on, $afterHoursOwnsAgent),
+            fn () => $this->compute($workspace, $from, $to, $on, $afterHoursOwnsAgent));
+    }
 
-        return MetricQueryRunner::remember($workspace, $key, fn () => $this->compute($workspace, $from, $to, $afterHoursOwnsAgent));
+    /**
+     * Los tramos van en la clave: una estrategia también se prende o se apaga desde la pantalla de su módulo.
+     *
+     * @param  Stretches  $on
+     */
+    private static function cacheKey(Workspace $workspace, string $period, array $on, bool $afterHoursOwnsAgent): string
+    {
+        return 'strategies:results:'.$period.':'.($afterHoursOwnsAgent ? 'ah' : 'ag').':'.substr(md5((string) json_encode($on)), 0, 12).':'.StrategyCache::version($workspace->id);
     }
 
     /**
@@ -60,17 +82,62 @@ final class StrategyResults
      * de «Tus estrategias»): las mismas de MoneyGenerated con la misma regla de dueño que `compute`, así la lista suma
      * lo mismo que la cifra. De la más reciente a la más vieja, hasta `limit`, con el total real.
      *
+     * @param  Stretches  $on
      * @return array{rows: list<array{kind: string, id: string, number: string|null, amount: string, at: string|null, by: string, contact_id: string|null, message: string|null, module: string|null, source: string|null}>, total: int}
      */
-    public function salesOf(Workspace $workspace, string $strategy, CarbonImmutable $from, CarbonImmutable $to, bool $afterHoursOwnsAgent = false, int $limit = 100): array
+    public function salesOf(Workspace $workspace, string $strategy, CarbonImmutable $from, CarbonImmutable $to, array $on, bool $afterHoursOwnsAgent = false, int $limit = 100): array
     {
         $owner = $this->owner($workspace, $afterHoursOwnsAgent);
         $rows = array_values(array_filter(
             $this->money->listSales($workspace, $from, $to, 'generated', PHP_INT_MAX)['rows'],
-            fn (array $row) => $owner($row['module'], $row['source']) === $strategy,
+            fn (array $row) => $owner($row['module'], $row['source']) === $strategy
+                && (in_array($row['module'], ['flows', 'widgets'], true) || self::within($on[$strategy] ?? [], $row['at'])),
         ));
 
         return ['rows' => array_slice($rows, 0, max(1, $limit)), 'total' => count($rows)];
+    }
+
+    /**
+     * Si la venta es de un momento en que la estrategia estuvo encendida.
+     *
+     * @param  list<array{0: CarbonImmutable|null, 1: CarbonImmutable|null}>  $stretches
+     */
+    private static function within(array $stretches, ?string $at): bool
+    {
+        $when = $at !== null ? CarbonImmutable::parse($at) : null;
+        foreach ($stretches as [$since, $until]) {
+            if ($when !== null ? ($since === null || $when->gte($since)) && ($until === null || $when->lt($until)) : $since === null && $until === null) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Lo que generó un módulo mientras su estrategia estuvo encendida, dentro del periodo. Con la estrategia encendida todo
+     * el periodo es la suma que ya se tiene; si no, se piden solo esos tramos a la misma consulta del dinero generado.
+     *
+     * @param  list<array{0: CarbonImmutable|null, 1: CarbonImmutable|null}>  $stretches
+     * @param  array{revenue: string, orders: int}  $sum
+     * @return array{revenue: string, orders: int}|null
+     */
+    private function whileOn(Workspace $workspace, string $module, array $sum, array $stretches, CarbonImmutable $from, CarbonImmutable $to): ?array
+    {
+        $mine = null;
+        foreach ($stretches as [$since, $until]) {
+            $a = $since !== null && $since->gt($from) ? $since : $from;
+            $b = $until !== null && $until->lt($to) ? $until : $to;
+            if ($a->eq($from) && $b->eq($to)) {
+                return $sum;
+            }
+            $part = $a->lt($b) ? ($this->money->bySource($workspace, $a, $b)['modules'][$module] ?? null) : null;
+            if ($part !== null) {
+                $mine = self::plus($mine, $part);
+            }
+        }
+
+        return $mine;
     }
 
     /**
@@ -97,10 +164,11 @@ final class StrategyResults
     }
 
     /**
+     * @param  Stretches  $on
      * @return array{month: array{from: string, to: string}, strategies: array<string, array{revenue: string, orders: int, conversions: array{kind: string, count: int}|null, messages: int|null}>,
      *     breakdown: list<array{strategy: string|null, bucket: string, revenue: string, orders: int}>}
      */
-    private function compute(Workspace $workspace, CarbonImmutable $from, CarbonImmutable $to, bool $afterHoursOwnsAgent): array
+    private function compute(Workspace $workspace, CarbonImmutable $from, CarbonImmutable $to, array $on, bool $afterHoursOwnsAgent): array
     {
         $ws = $workspace->id;
         $by = $this->money->bySource($workspace, $from, $to);
@@ -128,8 +196,18 @@ final class StrategyResults
             $sources[] = [isset($widgetKinds[$widgetId]) ? StrategyRegistry::forWidget($widgetKinds[$widgetId]) : null, 'other_widgets', $sum];
         }
         foreach ($by['modules'] as $module => $sum) {
-            if (! in_array($module, ['flows', 'widgets'], true)) {
-                $sources[] = [$owners[$module] ?? null, $module, $sum];
+            if (in_array($module, ['flows', 'widgets'], true)) {
+                continue;
+            }
+            $strategy = $owners[$module] ?? null;
+            $mine = $strategy !== null ? $this->whileOn($workspace, $module, $sum, $on[$strategy] ?? [], $from, $to) : null;
+            if ($mine !== null) {
+                $sources[] = [$strategy, $module, $mine];
+            }
+            // Lo que el módulo hizo con la estrategia apagada queda a nombre del módulo.
+            $rest = ['revenue' => Decimal::sub($sum['revenue'], $mine['revenue'] ?? '0'), 'orders' => $sum['orders'] - ($mine['orders'] ?? 0)];
+            if ($rest['orders'] > 0) {
+                $sources[] = [null, $module, $rest];
             }
         }
         $money = [];
@@ -138,7 +216,7 @@ final class StrategyResults
             if ($strategy !== null) {
                 $money[$strategy] = self::plus($money[$strategy] ?? null, $sum);
             }
-            $k = $strategy ?? $bucket;
+            $k = $strategy ?? 'other:'.$bucket;   // «referrals» es una estrategia y también un módulo
             $breakdown[$k] = ['strategy' => $strategy, 'bucket' => $bucket] + self::plus(isset($breakdown[$k]) ? ['revenue' => $breakdown[$k]['revenue'], 'orders' => $breakdown[$k]['orders']] : null, $sum);
         }
 

@@ -20,25 +20,28 @@ use Carbon\CarbonImmutable;
  * Una venta es **la** venta desde conversaciones de `MoneyGenerated::listSales` (`conversations`: la IA, el equipo y
  * los leads ganados que llegaron por un chat), del periodo; se cuenta en el anuncio del último chat que esa persona
  * abrió desde un anuncio antes de la venta y dentro de la ventana de atribución (`MoneyGenerated::clickDays`). Cada venta
- * cuenta una vez. El gasto se pasa a la moneda del espacio de trabajo con la tasa de su día (`ExchangeRates`). Todo en
- * lote: una consulta de chats, dos de gasto y la lectura de ventas (en caché con la versión de los datos).
+ * cuenta una vez. El gasto se pasa a la moneda del espacio de trabajo con la tasa de su día, y el retorno sale solo si hay
+ * gasto de todo el periodo (`AdSpendInCurrency`, la misma regla de Canales; 0.75.0). Todo en lote: una consulta de chats,
+ * dos de gasto y la lectura de ventas (en caché con la versión de los datos).
  */
 final class AdChatsReport
 {
     /** Sin un nombre del anuncio ni de la campaña (los chats de WhatsApp de antes de la 0.29.0 no traían el anuncio). */
     public const UNKNOWN = '';
 
-    public function __construct(private readonly MoneyGenerated $money, private readonly ExchangeRates $rates) {}
+    public function __construct(private readonly MoneyGenerated $money, private readonly ExchangeRates $rates, private readonly AdSpendInCurrency $adSpend) {}
 
     /**
      * `fx` (revisión 2026-12): la tasa y la fuente que hay que citar cuando algún gasto venía en otra moneda (la de la
-     * cuenta publicitaria), o null si no hubo que convertir.
+     * cuenta publicitaria), o null si no hubo que convertir. `spend` es null si falta la tasa de algún día y `notes` dice
+     * desde cuándo hay gasto si no cubre el periodo.
      *
      * @return array{currency: string, from: string, to: string, window_days: int, has_spend: bool, missing_rate: bool,
+     *     notes: list<array{platform: string, since: string|null, until: string|null, filling: bool}>,
      *     fx: array{currency: string, fx: array{rate: float|null, date: string|null, source: string|null, manual: bool, stale: bool}, attribution_url: string|null}|null,
-     *     totals: array{spend: string, chats: int, sales: array{revenue: string, orders: int}, return: float|null},
-     *     campaigns: list<array{id: string|null, name: string|null, spend: string, chats: int, sales: array{revenue: string, orders: int}, return: float|null,
-     *         ads: list<array{id: string|null, name: string|null, spend: string, chats: int, sales: array{revenue: string, orders: int}, return: float|null}>}>,
+     *     totals: array{spend: string|null, chats: int, sales: array{revenue: string, orders: int}, return: float|null},
+     *     campaigns: list<array{id: string|null, name: string|null, spend: string|null, chats: int, sales: array{revenue: string, orders: int}, return: float|null,
+     *         ads: list<array{id: string|null, name: string|null, spend: string|null, chats: int, sales: array{revenue: string, orders: int}, return: float|null}>}>,
      *     unidentified: array{chats: int, sales: array{revenue: string, orders: int}}}
      */
     public function handle(Workspace $workspace, CarbonImmutable $from, CarbonImmutable $to): array
@@ -89,7 +92,7 @@ final class AdChatsReport
         }
 
         // Gasto de Meta del periodo por anuncio, en la moneda del espacio de trabajo con la tasa del día.
-        [$spend, $missingRate, $names, $campaignOf, $spendCurrencies] = $this->spend($workspace, $from, $to, $currency);
+        [$spend, $missingRate, $names, $campaignOf, $spendCurrencies] = $this->spend($workspace, $from, $to);
         // Los anuncios con chats sin gasto en el periodo: su campaña y su nombre, de lo que ya se importó.
         $unknownAds = array_values(array_filter(array_keys($chats + $sales), fn (string $ad) => $ad !== self::UNKNOWN && ! isset($campaignOf[$ad])));
         if ($unknownAds !== []) {
@@ -101,6 +104,10 @@ final class AdChatsReport
             }
         }
 
+        // Sin el gasto de todos los días el retorno saldría más alto: no se calcula (0.75.0).
+        $coverage = array_intersect_key($this->adSpend->coverage($workspace, $from->toDateString(), $to->subSecond()->toDateString()), ['meta' => true]);
+        $covered = $coverage['meta']['complete'] ?? false;
+
         $campaigns = [];
         $ads = array_unique(array_merge(array_keys($spend), array_keys($chats), array_keys($sales)));
         foreach ($ads as $ad) {
@@ -109,14 +116,14 @@ final class AdChatsReport
                 continue;
             }
             $campaign = $campaignOf[$ad] ?? self::UNKNOWN;
-            $row = self::row($ad, $names['ad'][$ad] ?? null, $spend[$ad] ?? '0.00', count($chats[$ad] ?? []), $sales[$ad] ?? null);
+            $row = self::row($ad, $names['ad'][$ad] ?? null, array_key_exists($ad, $spend) ? $spend[$ad] : '0.00', count($chats[$ad] ?? []), $sales[$ad] ?? null, $covered);
             $campaigns[$campaign] ??= ['id' => $campaign !== self::UNKNOWN ? $campaign : null, 'name' => $names['campaign'][$campaign] ?? null,
                 'spend' => '0.00', 'chats' => 0, 'sales' => ['revenue' => '0.00', 'orders' => 0], 'return' => null, 'ads' => []];
             $c = &$campaigns[$campaign];
-            $c['spend'] = Decimal::add($c['spend'], $row['spend']);
+            $c['spend'] = self::sum($c['spend'], $row['spend']);
             $c['chats'] += $row['chats'];
             $c['sales'] = ['revenue' => Decimal::add($c['sales']['revenue'], $row['sales']['revenue']), 'orders' => $c['sales']['orders'] + $row['sales']['orders']];
-            $c['return'] = self::ratio($c['sales']['revenue'], $c['spend']);
+            $c['return'] = $covered ? self::ratio($c['sales']['revenue'], $c['spend']) : null;
             $c['ads'][] = $row;
             unset($c);
         }
@@ -129,7 +136,7 @@ final class AdChatsReport
         usort($campaigns, $order);
 
         $unidentified = ['chats' => count($chats[self::UNKNOWN] ?? []), 'sales' => $sales[self::UNKNOWN] ?? ['revenue' => '0.00', 'orders' => 0]];
-        $totalSpend = Decimal::add('0.00', ...array_values($spend));
+        $totalSpend = array_reduce($spend, self::sum(...), '0.00');
         $totalSales = ['revenue' => Decimal::add('0.00', ...array_map(fn ($s) => $s['revenue'], array_values($sales))), 'orders' => array_sum(array_map(fn ($s) => $s['orders'], $sales))];
 
         return [
@@ -139,8 +146,9 @@ final class AdChatsReport
             'window_days' => $days,
             'has_spend' => $spend !== [],
             'missing_rate' => $missingRate,
+            'notes' => AdSpendInCurrency::notes($coverage),
             'fx' => $this->rates->conversionMeta($spendCurrencies, $currency),
-            'totals' => ['spend' => $totalSpend, 'chats' => array_sum(array_map('count', $chats)), 'sales' => $totalSales, 'return' => self::ratio($totalSales['revenue'], $totalSpend)],
+            'totals' => ['spend' => $totalSpend, 'chats' => array_sum(array_map('count', $chats)), 'sales' => $totalSales, 'return' => $covered ? self::ratio($totalSales['revenue'], $totalSpend) : null],
             'campaigns' => array_slice($campaigns, 0, 50),
             'unidentified' => $unidentified,
         ];
@@ -149,9 +157,9 @@ final class AdChatsReport
     /**
      * El gasto de Meta del periodo por anuncio (`ad_spend_daily` va por día en la moneda de la cuenta publicitaria).
      *
-     * @return array{0: array<string, string>, 1: bool, 2: array{ad: array<string, string|null>, campaign: array<string, string|null>}, 3: array<string, string>, 4: list<string>}
+     * @return array{0: array<string, string|null>, 1: bool, 2: array{ad: array<string, string|null>, campaign: array<string, string|null>}, 3: array<string, string>, 4: list<string>}
      */
-    private function spend(Workspace $workspace, CarbonImmutable $from, CarbonImmutable $to, string $currency): array
+    private function spend(Workspace $workspace, CarbonImmutable $from, CarbonImmutable $to): array
     {
         $rows = AdSpendDaily::query()->where('workspace_id', $workspace->id)->where('platform', 'meta')
             ->whereBetween('date', [$from->toDateString(), $to->subSecond()->toDateString()])
@@ -166,12 +174,9 @@ final class AdChatsReport
             $currencies[strtoupper((string) $r->currency)] = true;
             $ad = (string) $r->ad_id !== '' ? (string) $r->ad_id : 'campaign:'.$r->campaign_id;
             $date = CarbonImmutable::parse((string) $r->getRawOriginal('date'))->toDateString();
-            $amount = $this->rates->convert((float) $r->getAttribute('spend'), (string) $r->currency, $currency, $date);
-            if ($amount === null) {
-                $missing = true;
-                $amount = 0.0;
-            }
-            $spend[$ad] = Decimal::add($spend[$ad] ?? '0.00', Decimal::of($amount));
+            $amount = $this->adSpend->convert($workspace, (float) $r->getAttribute('spend'), (string) $r->currency, $date);
+            $missing = $missing || $amount === null;
+            $spend[$ad] = self::sum(array_key_exists($ad, $spend) ? $spend[$ad] : '0.00', $amount === null ? null : Decimal::of($amount));
             $campaignOf[$ad] = (string) $r->campaign_id;
             $names['ad'][$ad] ??= $r->getAttribute('ad_name') !== null ? (string) $r->getAttribute('ad_name') : null;
             $names['campaign'][(string) $r->campaign_id] ??= $r->getAttribute('campaign_name') !== null ? (string) $r->getAttribute('campaign_name') : null;
@@ -203,18 +208,24 @@ final class AdChatsReport
 
     /**
      * @param  array{revenue: string, orders: int}|null  $sales
-     * @return array{id: string|null, name: string|null, spend: string, chats: int, sales: array{revenue: string, orders: int}, return: float|null}
+     * @return array{id: string|null, name: string|null, spend: string|null, chats: int, sales: array{revenue: string, orders: int}, return: float|null}
      */
-    private static function row(string $ad, ?string $name, string $spend, int $chats, ?array $sales): array
+    private static function row(string $ad, ?string $name, ?string $spend, int $chats, ?array $sales, bool $covered): array
     {
         $sales ??= ['revenue' => '0.00', 'orders' => 0];
 
         return ['id' => str_starts_with($ad, 'campaign:') ? null : $ad, 'name' => $name, 'spend' => $spend, 'chats' => $chats, 'sales' => $sales,
-            'return' => self::ratio($sales['revenue'], $spend)];
+            'return' => $covered ? self::ratio($sales['revenue'], $spend) : null];
+    }
+
+    /** Un gasto sin su tasa deja la suma sin cifra: un parcial se leería como el total. */
+    private static function sum(?string $a, ?string $b): ?string
+    {
+        return $a === null || $b === null ? null : Decimal::add($a, $b);
     }
 
     /** Ventas ÷ gasto con dos decimales; null sin gasto. */
-    private static function ratio(string $revenue, string $spend): ?float
+    private static function ratio(string $revenue, ?string $spend): ?float
     {
         return (float) $spend > 0 ? round((float) $revenue / (float) $spend, 2) : null;
     }

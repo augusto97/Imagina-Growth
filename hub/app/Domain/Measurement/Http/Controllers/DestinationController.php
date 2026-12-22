@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Measurement\Http\Controllers;
 
 use App\Domain\Measurement\AdSpend\ImportAdSpend;
+use App\Domain\Measurement\AdSpend\SpendHistory;
 use App\Domain\Measurement\Conversions\TargetRegistry;
 use App\Domain\Measurement\Enums\DestinationMode;
 use App\Domain\Measurement\Enums\Platform;
@@ -40,7 +41,7 @@ final class DestinationController
     }
 
     /** POST /api/w/{ws}/measurement/destinations */
-    public function store(Request $request, TargetRegistry $targets, ImportAdSpend $spend): JsonResponse
+    public function store(Request $request, TargetRegistry $targets, ImportAdSpend $spend, SpendHistory $history): JsonResponse
     {
         Gate::authorize('ws.manageWorkspace');
         $data = $this->validated($request, null);
@@ -60,12 +61,13 @@ final class DestinationController
             'status' => 'active',
         ]);
         $this->audit->handle('measurement.destination_created', $destination, ['platform' => $platform->value, 'mode' => $destination->mode->value, 'credentials' => array_keys($config)], $this->current->id());
+        $history->start($destination);
 
         return response()->json(self::present($destination, $targets, $spend), 201);
     }
 
     /** PATCH /api/w/{ws}/measurement/destinations/{destination} */
-    public function update(Request $request, string $destination, TargetRegistry $targets, ImportAdSpend $spend): JsonResponse
+    public function update(Request $request, string $destination, TargetRegistry $targets, ImportAdSpend $spend, SpendHistory $history): JsonResponse
     {
         Gate::authorize('ws.manageWorkspace');
         $model = $this->find($destination);
@@ -91,6 +93,8 @@ final class DestinationController
             'fields' => array_values(array_diff(array_keys($data), ['credentials'])),
             'credentials' => array_keys(array_filter((array) ($data['credentials'] ?? []), fn ($v) => is_string($v) && $v !== '')),
         ], $this->current->id());
+        // Si agregó o cambió la cuenta de anuncios, su gasto se trae desde ya (0.75.0).
+        $history->start($model);
 
         return response()->json(self::present($model, $targets, $spend));
     }

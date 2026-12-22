@@ -71,6 +71,7 @@ const report: AdChatsResponse = {
     window_days: 5,
     has_spend: true,
     missing_rate: false,
+    notes: [],
     fx: null,
     totals: {
         spend: "270000.00",
@@ -234,6 +235,22 @@ describe("Chats y ventas: pantalla", () => {
         expect(document.body.textContent).toMatch(/Convertido con la tasa de cambio del .+: 1 USD = 4\.000 COP\. Cada monto usa la tasa de su día\./);
         const link = screen.getByRole("link", { name: "Tasas de Exchange Rate API" });
         expect(link.getAttribute("href")).toBe("https://www.exchangerate-api.com");
+    });
+
+    it("con el periodo a medias o sin tasa dice qué falta, sin retorno ni un gasto en cero (0.75.0)", () => {
+        const { unmount } = show({
+            ...report,
+            notes: [{ platform: "meta", since: "2026-12-12", until: null, filling: true }],
+            totals: { ...report.totals, return: null },
+            campaigns: [],
+        });
+        expect(document.body.textContent).toMatch(/Meta: gasto desde el 12 de diciembre/);
+        expect(screen.queryAllByText(/^[\d,]+ veces$/)).toHaveLength(0);
+        unmount();
+
+        show({ ...report, missing_rate: true, totals: { ...report.totals, spend: null, return: null }, campaigns: [] });
+        expect(document.body.textContent).toMatch(/Falta la tasa de cambio de algunos días para pasar el gasto a COP/);
+        expect(document.body.textContent).not.toMatch(/\$\s?0\b/);
     });
 
     it("sin gasto pide conectar Meta y no inventa el retorno", () => {

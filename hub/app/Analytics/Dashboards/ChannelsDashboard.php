@@ -8,6 +8,7 @@ use App\Analytics\Ch;
 use App\Analytics\Semantic\Filters;
 use App\Analytics\Semantic\MetricQueryRunner;
 use App\Analytics\Semantic\Period;
+use App\Domain\Measurement\Queries\AdSpendInCurrency;
 use App\Domain\Workspaces\Models\Workspace;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -15,10 +16,13 @@ use Illuminate\Support\Facades\DB;
 /**
  * 3. Canales: tráfico, conversión e ingresos por canal (inteligencia.md §2),
  * modelos de atribución, LTV a 90 y 365 días por canal de adquisición, y
- * CAC/ROAS cuando hay gasto importado (ad_spend_daily).
+ * CAC/ROAS cuando hay gasto importado de todo el periodo, en la moneda del
+ * negocio (AdSpendInCurrency, 0.75.0).
  */
 final class ChannelsDashboard extends Dashboard
 {
+    public function __construct(private readonly AdSpendInCurrency $adSpend) {}
+
     /** Plataforma de anuncios → canal pago. */
     private const PLATFORM_CHANNEL = ['meta' => 'paid_meta', 'google' => 'paid_google', 'tiktok' => 'paid_tiktok'];
 
@@ -48,10 +52,7 @@ final class ChannelsDashboard extends Dashboard
         }
 
         // Gasto en anuncios del periodo → CAC y ROAS (último clic).
-        $spend = DB::table('ad_spend_daily')->where('workspace_id', $workspace->id)
-            ->where('date', '>=', $period->from->toDateString())->where('date', '<', $period->to->toDateString())
-            ->groupBy('platform')->selectRaw('platform, SUM(spend) AS spend, SUM(clicks) AS clicks, SUM(impressions) AS impressions')
-            ->get()->keyBy('platform');
+        $ads = $this->adSpend->byPlatform($workspace, $period->from->toDateString(), $period->to->subDay()->toDateString());
 
         $rows = [];
         $channels = array_unique(array_merge(array_column($traffic, 'channel'), array_keys($models['last_click'] ?? [])));
@@ -62,7 +63,8 @@ final class ChannelsDashboard extends Dashboard
         foreach ($channels as $channel) {
             $t = $trafficBy[$channel] ?? ['sessions' => 0, 'users' => 0, 'purchases' => 0];
             $platform = array_search($channel, self::PLATFORM_CHANNEL, true);
-            $spendRow = $platform !== false ? $spend->get($platform) : null;
+            $spend = $platform !== false ? ($ads['platforms'][$platform]['spend'] ?? null) : null;
+            $ratio = $spend !== null && $ads['platforms'][$platform]['ratio'];
             $revenue = (float) ($models['last_click'][$channel]['revenue'] ?? 0);
             $new = (float) ($newByChannel[$channel] ?? 0);
             $rows[] = [
@@ -73,9 +75,9 @@ final class ChannelsDashboard extends Dashboard
                 'orders' => round((float) ($models['last_click'][$channel]['orders'] ?? 0), 2),
                 'revenue' => round($revenue, 2),
                 'new_customers' => round($new, 2),
-                'spend' => $spendRow !== null ? round((float) $spendRow->spend, 2) : null,
-                'roas' => $spendRow !== null && (float) $spendRow->spend > 0 ? round($revenue / (float) $spendRow->spend, 2) : null,
-                'cac' => $spendRow !== null && $new > 0 ? round((float) $spendRow->spend / $new, 2) : null,
+                'spend' => $spend !== null ? round($spend, 2) : null,
+                'roas' => $ratio ? round($revenue / $spend, 2) : null,
+                'cac' => $ratio && $new > 0 ? round($spend / $new, 2) : null,
             ];
         }
         usort($rows, fn ($a, $b) => $b['revenue'] <=> $a['revenue'] ?: $b['sessions'] <=> $a['sessions']);
@@ -92,7 +94,8 @@ final class ChannelsDashboard extends Dashboard
             'models' => array_map(fn ($c, $v) => ['channel' => (string) $c] + array_merge(array_fill_keys(Attribution::MODELS, 0), $v), array_keys($modelTable), $modelTable),
             // Valor a 90 y 365 días por canal de adquisición (25 meses, no depende del periodo): una vez por hora.
             'ltv' => MetricQueryRunner::rememberHourly($workspace, 'channels:ltv', fn () => $this->ltv($workspace)),
-            'spend_available' => $spend->isNotEmpty(),
+            'spend_available' => $ads['platforms'] !== [] || $ads['notes'] !== [],
+            'ad_spend' => ['missing_rate' => $ads['missing_rate'], 'notes' => $ads['notes'], 'fx' => $ads['fx']],
             'attribution_window_days' => Attribution::WINDOW_DAYS,
         ];
     }

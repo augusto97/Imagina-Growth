@@ -10,6 +10,7 @@ use App\Domain\Measurement\Enums\Platform;
 use App\Domain\Measurement\Support\DestinationEvents;
 use App\Support\Ids\HasPrefixedUlid;
 use App\Support\Tenancy\BelongsToWorkspace;
+use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Model;
 
@@ -34,6 +35,12 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $status
  * @property string|null $last_error
  * @property CarbonInterface|null $last_delivered_at
+ * @property string|null $spend_account
+ * @property CarbonImmutable|null $spend_from
+ * @property CarbonImmutable|null $spend_through
+ * @property CarbonInterface|null $spend_tried_at
+ * @property CarbonInterface|null $spend_filled_at
+ * @property string|null $spend_error
  */
 class AdDestination extends Model
 {
@@ -67,6 +74,11 @@ class AdDestination extends Model
             'config' => 'encrypted:array',
             'events_enabled' => 'array',
             'last_delivered_at' => 'datetime',
+            // Los días de gasto que ya hay, sin huecos (0.75.0, SpendHistory).
+            'spend_from' => 'immutable_date',
+            'spend_through' => 'immutable_date',
+            'spend_tried_at' => 'datetime',
+            'spend_filled_at' => 'datetime',
         ];
     }
 

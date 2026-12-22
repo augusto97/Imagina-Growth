@@ -20,6 +20,7 @@ import { DestinationDialog } from './DestinationDialog';
 import { LinkedInRules } from './LinkedInRules';
 import { MeasurementEmpty } from './MeasurementEmpty';
 import { CTA_EVENT, destinationState, withCta, type DestinationState } from './logic';
+import { WhatsAppAdsCard } from './WhatsAppAdsCard';
 
 const STATE_TONE: Record<DestinationState, 'success' | 'warning' | 'destructive' | 'muted' | 'info'> = {
     sending: 'success',
@@ -55,7 +56,10 @@ export function DestinationsTab() {
     return (
         <div className="igr:space-y-4">
             {list.length === 0 ? (
-                <MeasurementEmpty canManage={canManage} onManual={() => setEditing('new')} />
+                <>
+                    <MeasurementEmpty canManage={canManage} onManual={() => setEditing('new')} />
+                    <WhatsAppAdsCard />
+                </>
             ) : (
                 <>
                     <Callout
@@ -79,6 +83,7 @@ export function DestinationsTab() {
                         {list.map((d) => (
                             <DestinationCard key={d.id} destination={d} events={destinations.data.events} canManage={canManage} onEdit={() => setEditing(d)} onDelete={() => setDeleting(d)} />
                         ))}
+                        <WhatsAppAdsCard />
                     </div>
                     {canManage ? (
                         <Button variant="outline" onClick={() => setEditing('new')}>

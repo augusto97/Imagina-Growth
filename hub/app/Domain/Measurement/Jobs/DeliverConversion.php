@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Domain\Measurement\Jobs;
 
+use App\Domain\Measurement\AdChats\ChatConversions;
 use App\Domain\Measurement\Conversions\ConversionLog;
 use App\Domain\Measurement\Conversions\DeliveryResult;
+use App\Domain\Measurement\Conversions\Platforms\MetaMessagingTarget;
 use App\Domain\Measurement\Conversions\TargetRegistry;
 use App\Domain\Measurement\Models\AdDestination;
 use App\Domain\Workspaces\Models\Workspace;
@@ -26,6 +28,9 @@ use Illuminate\Queue\InteractsWithQueue;
  * del primer intento: las plataformas descartan conversiones viejas. Cada
  * intento queda en conversion_deliveries; el resultado final, además, como
  * evento del hub conversion.delivered.
+ *
+ * Los avisos de los chats de WhatsApp (`MetaMessagingTarget`, 0.75.0) no tienen un destino guardado: van al conjunto de
+ * datos del número, dependen de su propio interruptor (`ChatConversions`) y su estado sale de la bitácora.
  */
 final class DeliverConversion implements ShouldBeEncrypted, ShouldQueue, WorkspaceAware
 {
@@ -56,11 +61,13 @@ final class DeliverConversion implements ShouldBeEncrypted, ShouldQueue, Workspa
         return [new SetWorkspaceContext];
     }
 
-    public function handle(TargetRegistry $targets, ConversionLog $log, HubEvents $hubEvents): void
+    public function handle(TargetRegistry $targets, ConversionLog $log, HubEvents $hubEvents, ChatConversions $chats): void
     {
         $target = $targets->get($this->target);
         $workspace = Workspace::query()->findOrFail($this->workspaceIdValue);
-        $destination = AdDestination::query()->find($this->destinationId);
+        $destination = $this->target === MetaMessagingTarget::KEY
+            ? (new AdDestination)->forceFill(['workspace_id' => $workspace->id, 'status' => $chats->enabled($workspace) ? 'active' : 'paused'])
+            : AdDestination::query()->find($this->destinationId);
         $logMeta = [
             'workspace_ch' => $workspace->ch_id,
             'destination_id' => $this->destinationId,
@@ -84,7 +91,7 @@ final class DeliverConversion implements ShouldBeEncrypted, ShouldQueue, Workspa
 
         if ($result->isDelivered()) {
             $log->record($logMeta, $result, true);
-            $destination->forceFill(['last_delivered_at' => now(), 'last_error' => null])->save();
+            $this->remember($destination, ['last_delivered_at' => now(), 'last_error' => null]);
             $this->emit($hubEvents, $workspace, $target->platform()->value, 'delivered');
 
             return;
@@ -107,7 +114,7 @@ final class DeliverConversion implements ShouldBeEncrypted, ShouldQueue, Workspa
             ? new DeliveryResult(DeliveryResult::FAILED, $result->httpStatus, $result->errorCode, __('Se agotaron los reintentos durante :h h. Último error: :msg', ['h' => config('igr-measurement.give_up_after_hours'), 'msg' => $result->message]))
             : $result;
         $log->record($logMeta, $final, true);
-        $destination->forceFill(['last_error' => $final->message])->save();
+        $this->remember($destination, ['last_error' => $final->message]);
         $this->emit($hubEvents, $workspace, $target->platform()->value, 'failed');
     }
 
@@ -118,6 +125,14 @@ final class DeliverConversion implements ShouldBeEncrypted, ShouldQueue, Workspa
         $delays = config('igr-measurement.retry_delays');
 
         return $delays[min($this->meta['attempt'] - 1, count($delays) - 1)];
+    }
+
+    /** @param  array<string, mixed>  $state */
+    private function remember(AdDestination $destination, array $state): void
+    {
+        if ($destination->exists) {
+            $destination->forceFill($state)->save();
+        }
     }
 
     private function emit(HubEvents $hubEvents, Workspace $workspace, string $platform, string $status): void

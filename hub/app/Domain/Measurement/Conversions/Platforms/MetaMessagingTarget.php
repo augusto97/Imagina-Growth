@@ -24,8 +24,8 @@ use LogicException;
  * `whatsapp_business_manage_events`. Solo números oficiales (`meta_cloud`): Imagina Whats y Zender no tienen cuenta de
  * WhatsApp Business ni anuncios de clic a WhatsApp.
  *
- * El destino de Meta solo es el ancla: dice que el dueño quiere avisar ese evento a Meta y guarda el último error. Se
- * resuelve con `TargetRegistry::get()` y no está en `all()`, así no aparece como endpoint del destino ni lo usa el
+ * Qué se avisa, cuándo y con qué interruptor lo decide `AdChats\ChatConversions` (0.75.0); no depende de un destino
+ * guardado. Se resuelve con `TargetRegistry::get()` y no está en `all()`, así no aparece como endpoint del destino ni lo usa el
  * enrutador de conversiones. Meta no quita los eventos repetidos de mensajería: un corte de la conexión después de
  * enviar no se reintenta.
  */
@@ -44,7 +44,7 @@ final class MetaMessagingTarget implements ConversionTarget
     /** Un número sirve si es el WhatsApp oficial de Meta, está activo y tiene su cuenta de WhatsApp Business. */
     public static function eligible(ChannelAccount $account): bool
     {
-        return $account->provider === 'meta_cloud' && $account->isActive() && $account->credential('waba_id') !== null;
+        return $account->provider === 'meta_cloud' && $account->isConnected() && $account->credential('waba_id') !== null;
     }
 
     /** ¿La conexión del número dice que no tiene el permiso? Sin conexión (token pegado a mano) no se sabe: se intenta. */

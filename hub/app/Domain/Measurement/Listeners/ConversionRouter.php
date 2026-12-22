@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Measurement\Listeners;
 
 use App\Domain\Consent\Support\ConsentMode;
+use App\Domain\Measurement\AdChats\ChatConversions;
 use App\Domain\Measurement\Conversions\ConversionInputFactory;
 use App\Domain\Measurement\Conversions\TargetRegistry;
 use App\Domain\Measurement\Jobs\DeliverConversion;
@@ -33,6 +34,8 @@ use Illuminate\Support\Facades\Cache;
  *    aunque la ingesta lo reprocese.
  *  - `cta.clicked` (clics a WhatsApp, llamada o correo) sale como `Contact`
  *    solo si el destino lo encendió (apagado por defecto) y solo esos tipos.
+ *  - Un pedido hecho en el chat de un anuncio de clic a WhatsApp se le cuenta a Meta por el chat (`ChatConversions`,
+ *    0.75.0) y entonces no va también por el servidor de la web; a las demás plataformas, igual que siempre.
  *  - Antes de cargar nada pregunta a `DestinationEvents` (en la caché) si algún
  *    destino activo envía el evento.
  */
@@ -42,6 +45,7 @@ final class ConversionRouter
         private readonly TargetRegistry $targets,
         private readonly ConversionInputFactory $inputs,
         private readonly CurrentWorkspace $current,
+        private readonly ChatConversions $chats,
     ) {}
 
     public function handle(EventIngested $event): void
@@ -60,7 +64,8 @@ final class ConversionRouter
         }
         // Sin un destino activo que envíe este evento no hay nada que cargar (0.42.0: una vista de página de un negocio
         // sin anuncios conectados no hace ninguna consulta).
-        if (! DestinationEvents::sends($event->workspaceId, $event->event)) {
+        $chatOrder = ChatConversions::isChatOrder($event);
+        if (! $chatOrder && ! DestinationEvents::sends($event->workspaceId, $event->event)) {
             return;
         }
         $workspace = Workspace::query()->find($event->workspaceId);
@@ -68,18 +73,20 @@ final class ConversionRouter
             return;
         }
 
-        $this->current->run($workspace, function () use ($workspace, $event): void {
+        $this->current->run($workspace, function () use ($workspace, $event, $chatOrder): void {
+            $make = fn () => $this->inputs->make($event, $workspace, $event->siteId !== '' ? Site::query()->find($event->siteId) : null);
+            $input = $chatOrder ? $make() : null;
+            $byChat = $input !== null && $this->chats->order($workspace, $event, $input);
             $destinations = AdDestination::query()->where('status', 'active')->get()
                 ->filter(fn (AdDestination $d) => $d->sends($event->event));
             if ($destinations->isEmpty() || ! $this->consentAllows($workspace, $event)) {
                 return;
             }
-            $site = $event->siteId !== '' ? Site::query()->find($event->siteId) : null;
-            $input = $this->inputs->make($event, $workspace, $site);
+            $input ??= $make();
 
             foreach ($destinations as $destination) {
                 foreach ($this->targets->all() as $target) {
-                    if (! $target->supports($destination, $event->event)) {
+                    if (! $target->supports($destination, $event->event) || ($byChat && $target->key() === 'meta_capi')) {
                         continue;
                     }
                     $guard = RedisKey::for($workspace->id, "conv:{$destination->id}:{$target->key()}:{$event->eventId}");

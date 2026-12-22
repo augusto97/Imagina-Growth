@@ -5,19 +5,24 @@ declare(strict_types=1);
 namespace App\Domain\Measurement\Queries;
 
 use App\Domain\Measurement\Models\AdSpendDaily;
+use App\Domain\Workspaces\Models\Workspace;
 use Carbon\CarbonImmutable;
 
 /** Gasto importado por plataforma, campaña y día (lo usa también el tablero de Canales). */
 final class SpendSummaryQuery
 {
+    public function __construct(private readonly AdSpendInCurrency $spend) {}
+
     /** @return array<string, mixed> */
-    public function handle(CarbonImmutable $from, CarbonImmutable $to): array
+    public function handle(Workspace $workspace, CarbonImmutable $from, CarbonImmutable $to): array
     {
         $base = fn () => AdSpendDaily::query()->whereBetween('date', [$from->toDateString(), $to->toDateString()]);
 
         return [
             'from' => $from->toDateString(),
             'to' => $to->toDateString(),
+            // Las redes a las que les faltan días (0.75.0): «Gasto desde el 12 de diciembre».
+            'notes' => AdSpendInCurrency::notes($this->spend->coverage($workspace, $from->toDateString(), $to->toDateString())),
             'by_platform' => $base()->groupBy('platform', 'currency')
                 ->selectRaw('platform, currency, SUM(spend) AS spend, SUM(impressions) AS impressions, SUM(clicks) AS clicks')
                 ->orderByDesc('spend')->get()

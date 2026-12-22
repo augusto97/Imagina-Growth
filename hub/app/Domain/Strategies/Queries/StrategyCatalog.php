@@ -260,9 +260,38 @@ final class StrategyCatalog
      */
     public function results(StrategyContext $ctx): array
     {
-        $afterHours = $this->evaluate(StrategyRegistry::find('after_hours') ?? throw new \LogicException('after_hours'), $ctx)['state']->isOn();
+        [$on, $afterHours] = $this->onStretches($ctx);
 
-        return $this->results->forMonth($ctx->workspace, null, $afterHours);
+        return $this->results->forMonth($ctx->workspace, $on, $afterHours);
+    }
+
+    /**
+     * Cuándo estuvo encendida cada estrategia que cuenta el dinero de un módulo (0.75.0), y si lo que vende la IA es de
+     * «fuera de horario». Encendida sin saber desde cuándo (se prendió en la pantalla de su módulo): siempre. En pausa:
+     * hasta que se pausó. Reanudada: también lo de antes de pausarla. Una que no está encendida ni tiene fechas no va.
+     *
+     * @return array{0: array<string, list<array{0: CarbonImmutable|null, 1: CarbonImmutable|null}>>, 1: bool}
+     */
+    private function onStretches(StrategyContext $ctx): array
+    {
+        return $ctx->remember('on_stretches', function () use ($ctx): array {
+            $out = [];
+            $afterHoursOn = false;
+            foreach (StrategyResults::moduleOwners() as $key) {
+                $on = $this->evaluate(StrategyRegistry::find($key) ?? throw new \LogicException($key), $ctx)['state']->isOn();
+                $row = $ctx->row($key);
+                $since = $row?->activated_at?->toImmutable();
+                $until = $row?->paused_at?->toImmutable();
+                if ($on) {
+                    $out[$key] = $since !== null && $until !== null && $until->lt($since) ? [[null, $until], [$since, null]] : [[$row?->status === 'active' ? $since : null, null]];
+                } elseif ($row?->status === 'paused' && $since !== null && $until !== null && $since->lt($until)) {
+                    $out[$key] = [[$since, $until]];
+                }
+                $afterHoursOn = $afterHoursOn || ($on && $key === 'after_hours');
+            }
+
+            return [$out, $afterHoursOn || (isset($out['after_hours']) && ! isset($out['ai_sales_agent']))];
+        });
     }
 
     /**
@@ -273,10 +302,10 @@ final class StrategyCatalog
      */
     public function previousResults(StrategyContext $ctx): array
     {
-        $afterHours = $this->evaluate(StrategyRegistry::find('after_hours') ?? throw new \LogicException('after_hours'), $ctx)['state']->isOn();
+        [$on, $afterHours] = $this->onStretches($ctx);
         [$from, $to] = MoneyGenerated::sameStretchLastMonth($ctx->workspace);
 
-        return $this->results->forPeriod($ctx->workspace, $from, $to, $afterHours);
+        return $this->results->forPeriod($ctx->workspace, $from, $to, $on, $afterHours);
     }
 
     /**
@@ -287,9 +316,9 @@ final class StrategyCatalog
      */
     public function salesOf(StrategyContext $ctx, string $key, CarbonImmutable $from, CarbonImmutable $to, int $limit): array
     {
-        $afterHours = $this->evaluate(StrategyRegistry::find('after_hours') ?? throw new \LogicException('after_hours'), $ctx)['state']->isOn();
+        [$on, $afterHours] = $this->onStretches($ctx);
 
-        return $this->results->salesOf($ctx->workspace, $key, $from, $to, $afterHours, $limit);
+        return $this->results->salesOf($ctx->workspace, $key, $from, $to, $on, $afterHours, $limit);
     }
 
     /** El cambio en porcentaje con un decimal, o null si antes fue 0 (sin flecha: no hay contra qué comparar). */
@@ -308,9 +337,9 @@ final class StrategyCatalog
      */
     public function resultsFor(StrategyContext $ctx, CarbonImmutable $from, CarbonImmutable $to): array
     {
-        $afterHours = $this->evaluate(StrategyRegistry::find('after_hours') ?? throw new \LogicException('after_hours'), $ctx)['state']->isOn();
+        [$on, $afterHours] = $this->onStretches($ctx);
 
-        return $this->results->forPeriod($ctx->workspace, $from, $to, $afterHours);
+        return $this->results->forPeriod($ctx->workspace, $from, $to, $on, $afterHours);
     }
 
     /**

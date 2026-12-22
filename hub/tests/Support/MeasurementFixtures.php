@@ -8,6 +8,7 @@ use App\Domain\Measurement\Models\AdDestination;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Ingest\Events\EventIngested;
 use App\Support\Tenancy\CurrentWorkspace;
+use Carbon\CarbonImmutable;
 
 /** Datos de prueba de Medición (M06). */
 trait MeasurementFixtures
@@ -32,6 +33,17 @@ trait MeasurementFixtures
             'pixel_id' => null,
             'status' => 'active',
         ]));
+    }
+
+    /** Una cuenta de Meta con el gasto de 90 días ya importado hasta ayer (0.75.0): sin eso no se calcula el retorno. */
+    protected function coveredMeta(Workspace $ws, int $days = 90): AdDestination
+    {
+        $d = $this->destination($ws, Platform::Meta);
+        $yesterday = CarbonImmutable::yesterday();
+        $d->forceFill(['spend_account' => '998877', 'spend_from' => $yesterday->subDays($days - 1)->toDateString(), 'spend_through' => $yesterday->toDateString(),
+            'spend_tried_at' => now(), 'spend_filled_at' => now()])->save();
+
+        return $d;
     }
 
     /**

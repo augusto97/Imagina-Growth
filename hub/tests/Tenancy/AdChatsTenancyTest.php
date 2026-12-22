@@ -7,11 +7,14 @@ use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Tests\Support\MeasurementFixtures;
 
 /*
  * Del anuncio al chat y a la venta (R4, hub/CLAUDE.md §4): los chats, el gasto y las ventas de un espacio de trabajo
  * nunca suman en otro, aunque compartan el ID del anuncio o de la campaña.
  */
+
+uses(MeasurementFixtures::class);
 
 beforeEach(function () {
     CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-15 15:00:00', 'UTC'));
@@ -19,6 +22,7 @@ beforeEach(function () {
         $owner = $this->userWith2fa();
         $ws = $this->workspaceFor($owner, "Tienda {$k}");
         $ws->forceFill(['country' => 'CO', 'timezone' => 'America/Bogota', 'currency' => 'COP'])->save();
+        $this->coveredMeta($ws);
         [$account, $contact] = app(CurrentWorkspace::class)->run($ws, fn () => [
             ChannelAccount::query()->create(['workspace_id' => $ws->id, 'channel' => 'whatsapp', 'provider' => 'meta_cloud', 'display_name' => 'WA', 'status' => 'active', 'is_default' => true]),
             Contact::query()->create(['workspace_id' => $ws->id, 'first_name' => 'Ana']),

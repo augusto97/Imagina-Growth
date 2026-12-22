@@ -6,15 +6,18 @@ namespace App\Analytics\Dashboards;
 
 use App\Analytics\Semantic\Filters;
 use App\Analytics\Semantic\Period;
+use App\Domain\Measurement\Queries\AdSpendInCurrency;
 use App\Domain\Workspaces\Models\Workspace;
-use Illuminate\Support\Facades\DB;
 
 /**
  * 10. Rentabilidad (si hay costos): margen bruto por producto y pedido, MER
- * (ventas ÷ gasto total en anuncios) y ROAS por plataforma con el gasto importado.
+ * (ventas ÷ gasto total en anuncios) y ROAS por plataforma con el gasto
+ * importado de todo el periodo, en la moneda del negocio (AdSpendInCurrency, 0.75.0).
  */
 final class ProfitabilityDashboard extends Dashboard
 {
+    public function __construct(private readonly AdSpendInCurrency $adSpend) {}
+
     public function handle(Workspace $workspace, Period $period, Filters $filters): array
     {
         $withCost = (clone $this->paidOrders($workspace, $period, $filters))->whereNotNull('cost_ws')->count();
@@ -42,10 +45,11 @@ final class ProfitabilityDashboard extends Dashboard
                 'margin_rate' => self::ratio((float) $r->revenue - (float) $r->cost, (float) $r->revenue)])
             ->sortByDesc('margin')->values()->take(50)->all();
 
-        $spend = DB::table('ad_spend_daily')->where('workspace_id', $workspace->id)
-            ->where('date', '>=', $period->from->toDateString())->where('date', '<', $period->to->toDateString())
-            ->groupBy('platform')->selectRaw('platform, SUM(spend) AS spend')->pluck('spend', 'platform')->map(fn ($v) => (float) $v)->all();
-        $totalSpend = array_sum($spend);
+        $ads = $this->adSpend->byPlatform($workspace, $period->from->toDateString(), $period->to->subDay()->toDateString());
+        $spend = array_map(fn (array $p) => $p['spend'] !== null ? round($p['spend'], 2) : null, $ads['platforms']);
+        $ratios = array_filter(array_map(fn (array $p) => $p['ratio'] ? $p['spend'] : null, $ads['platforms']));
+        // El total solo se divide si está el gasto de todas las redes: sin una, el retorno saldría más alto.
+        $totalSpend = $ads['notes'] === [] && ! $ads['missing_rate'] ? array_sum($spend) : 0;
         $allRevenue = (float) $this->paidOrders($workspace, $period, $filters)->sum('total_ws');
 
         return [
@@ -59,13 +63,14 @@ final class ProfitabilityDashboard extends Dashboard
             'products' => $products,
             'ad_spend' => $spend,
             'mer' => $totalSpend > 0 ? round($allRevenue / $totalSpend, 2) : null,
-            'roas_by_platform' => $totalSpend > 0 ? $this->roas($workspace, $period, $filters, $spend) : [],
+            'roas_by_platform' => $ratios !== [] ? $this->roas($workspace, $period, $filters, $ratios) : [],
+            'ad_spend_state' => ['missing_rate' => $ads['missing_rate'], 'notes' => $ads['notes'], 'fx' => $ads['fx']],
         ];
     }
 
     /**
      * @param  array<string, float>  $spend
-     * @return array<string, float|null>
+     * @return array<string, float>
      */
     private function roas(Workspace $workspace, Period $period, Filters $filters, array $spend): array
     {
@@ -75,7 +80,7 @@ final class ProfitabilityDashboard extends Dashboard
         $out = [];
         foreach ($spend as $platform => $amount) {
             $revenue = (float) ($models['last_click'][$map[$platform] ?? $platform]['revenue'] ?? 0);
-            $out[$platform] = $amount > 0 ? round($revenue / $amount, 2) : null;
+            $out[$platform] = round($revenue / $amount, 2);
         }
 
         return $out;

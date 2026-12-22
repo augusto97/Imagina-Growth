@@ -9,6 +9,7 @@ import { Select } from '@/components/ui/input';
 import { FxNote } from '@/components/ui/fx-note';
 import { EmptyState, ErrorState } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
+import { SpendNotes } from '@/components/ui/spend-note';
 import { StatCard, StatCardSkeleton, StatGrid } from '@/components/ui/stat-card';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
@@ -67,13 +68,14 @@ export function AdChatsTab({ withoutPlatforms = false }: { withoutPlatforms?: bo
         return (
             <div className="igr:space-y-3">
                 <div className="igr:flex igr:justify-end">{period}</div>
+                <SpendNotes notes={data.notes} missingRate={data.missing_rate} currency={data.currency} locale={workspace.locale} />
                 <EmptyState
                     illustration="conversations"
                     title={t('measurement.adChats.empty.title')}
                     description={t('measurement.adChats.empty.description')}
                     steps={[t('measurement.adChats.empty.step1'), t('measurement.adChats.empty.step2'), t('measurement.adChats.empty.step3')]}
                     action={
-                        canManage && !data.has_spend ? (
+                        canManage && !data.has_spend && data.notes.length === 0 ? (
                             <Button asChild>
                                 <Link to={connections}>
                                     <Link2 aria-hidden />
@@ -95,7 +97,7 @@ export function AdChatsTab({ withoutPlatforms = false }: { withoutPlatforms?: bo
             </div>
 
             <StatGrid>
-                <StatCard label={t('measurement.adChats.spend')} value={data.has_spend ? money(data.totals.spend) : '—'} help={t('measurement.adChats.spendHelp')} />
+                <StatCard label={t('measurement.adChats.spend')} value={data.has_spend && data.totals.spend !== null ? money(data.totals.spend) : '—'} help={t('measurement.adChats.spendHelp')} />
                 <StatCard label={t('measurement.adChats.chats')} value={formatNumber(data.totals.chats, workspace.locale)} help={t('measurement.adChats.chatsHelp')} />
                 <StatCard
                     label={t('measurement.adChats.sales')}
@@ -106,8 +108,8 @@ export function AdChatsTab({ withoutPlatforms = false }: { withoutPlatforms?: bo
                 <StatCard label={t('measurement.adChats.return')} value={times(data.totals.return)} help={t('measurement.adChats.returnHelp')} />
             </StatGrid>
 
-            {data.missing_rate && <Callout tone="warning">{t('measurement.adChats.missingRate', { currency: data.currency })}</Callout>}
-            {!data.has_spend && (
+            <SpendNotes notes={data.notes} missingRate={data.missing_rate} currency={data.currency} locale={workspace.locale} />
+            {!data.has_spend && data.notes.length === 0 && (
                 <Callout
                     tone="info"
                     title={t(withoutPlatforms ? 'measurement.adChats.noPlatformTitle' : 'measurement.adChats.noSpendTitle')}
@@ -172,7 +174,7 @@ function Row({ row, name, strong = false, nested = false, money, times }: { row:
             <TD className={cn(nested && 'igr:pl-8')}>
                 <span className={cn('igr:text-[13px]', strong ? 'igr:font-medium' : 'igr:text-muted-foreground')}>{name}</span>
             </TD>
-            <TD className="igr:text-right igr:tabular-nums">{Number(row.spend) > 0 ? money(row.spend) : '—'}</TD>
+            <TD className="igr:text-right igr:tabular-nums">{row.spend !== null && Number(row.spend) > 0 ? money(row.spend) : '—'}</TD>
             <TD className="igr:text-right igr:tabular-nums">{formatNumber(row.chats, workspace.locale)}</TD>
             <TD className="igr:text-right">
                 <Sales sales={row.sales} money={money} />

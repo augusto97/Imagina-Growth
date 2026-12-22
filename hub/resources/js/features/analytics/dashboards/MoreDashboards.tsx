@@ -1,6 +1,8 @@
 import { MessageCircle, Search, Sparkles, Ticket, Wallet } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { FxNote } from '@/components/ui/fx-note';
 import { EmptyState } from '@/components/ui/misc';
+import { SpendNotes } from '@/components/ui/spend-note';
 import type { CouponsData, GeographyData, HdyhauData, SearchTerm, ServicesData } from '../api';
 import { BarList, TrendChart } from '../components/charts';
 import { DataTable } from '../components/DataTable';
@@ -185,6 +187,7 @@ export function CouponsDashboard({ response, data, fmt }: DashboardProps<'coupon
 /* 10. Rentabilidad */
 export function ProfitabilityDashboard({ response, data, fmt }: DashboardProps<'profitability'>) {
     const { t } = useTranslation();
+    const { workspace } = useWorkspace();
     const exporter = useExporter(response);
     if (!data.available) {
         return <EmptyState icon={Wallet} title={t('analytics.profit.noCosts')} description={t('analytics.profit.noCostsHelp')} />;
@@ -199,6 +202,7 @@ export function ProfitabilityDashboard({ response, data, fmt }: DashboardProps<'
         { key: 'margin_rate', label: t('analytics.profit.marginRate'), align: 'right', render: (r) => fmt.percent(r.margin_rate, 1), value: (r) => r.margin_rate },
     ];
     const platforms = Object.entries(data.ad_spend);
+    const state = data.ad_spend_state;
     return (
         <div className="igr:space-y-4">
             <TileGrid>
@@ -208,10 +212,11 @@ export function ProfitabilityDashboard({ response, data, fmt }: DashboardProps<'
                 <StatTile label={t('analytics.profit.coverage')} unit="ratio" value={data.coverage} fmt={fmt} help={t('analytics.profit.coverageHelp')} />
             </TileGrid>
             <Section title={t('analytics.profit.adsTitle')} description={t('analytics.profit.adsDescription')}>
-                {platforms.length === 0 ? (
+                {platforms.length === 0 && state.notes.length === 0 ? (
                     <p className="igr:text-[13px] igr:text-muted-foreground">{t('analytics.profit.noSpend')}</p>
                 ) : (
                     <div className="igr:space-y-3">
+                        <SpendNotes notes={state.notes} missingRate={state.missing_rate} currency={response.currency} locale={workspace.locale} />
                         <p className="igr:text-[13px]">
                             {t('analytics.profit.mer')}: <span className="igr:font-semibold igr:tabular-nums">{data.mer === null ? '—' : `${fmt.decimal(data.mer, 2)}×`}</span>
                         </p>
@@ -225,6 +230,7 @@ export function ProfitabilityDashboard({ response, data, fmt }: DashboardProps<'
                                 </li>
                             ))}
                         </ul>
+                        {!state.missing_rate && <FxNote meta={state.fx} locale={workspace.locale} perDay />}
                     </div>
                 )}
             </Section>

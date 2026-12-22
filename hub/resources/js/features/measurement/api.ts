@@ -1,6 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { periodDates } from './adChats';
 import type { FxMeta } from '@/components/ui/fx-note';
+import type { SpendNote } from '@/components/ui/spend-note';
 import { wsPath } from '@/api/queries';
 import { api } from '@/lib/api';
 
@@ -119,6 +120,8 @@ export interface SpendRow {
 export interface SpendResponse {
     from: string;
     to: string;
+    /** Las redes a las que les faltan días de este periodo (0.75.0). */
+    notes: SpendNote[];
     by_platform: SpendRow[];
     by_campaign: SpendRow[];
     daily: { date: string; platform: Platform; currency: string; spend: string }[];
@@ -133,10 +136,11 @@ export interface AdChatsSales {
 export interface AdChatsRow {
     id: string | null;
     name: string | null;
-    spend: string;
+    /** null si falta la tasa de cambio de algún día. */
+    spend: string | null;
     chats: number;
     sales: AdChatsSales;
-    /** Ventas ÷ gasto; null sin gasto. */
+    /** Ventas ÷ gasto; null sin gasto o con el periodo a medias. */
     return: number | null;
 }
 
@@ -151,9 +155,11 @@ export interface AdChatsResponse {
     window_days: number;
     has_spend: boolean;
     missing_rate: boolean;
+    /** Desde y hasta cuándo hay gasto de Meta si no cubre el periodo; así no hay retorno (0.75.0). */
+    notes: SpendNote[];
     /** La tasa y la fuente cuando algún gasto venía en otra moneda; null si no hubo que convertir (revisión 2026-12). */
     fx: FxMeta | null;
-    totals: { spend: string; chats: number; sales: AdChatsSales; return: number | null };
+    totals: { spend: string | null; chats: number; sales: AdChatsSales; return: number | null };
     campaigns: AdChatsCampaign[];
     unidentified: { chats: number; sales: AdChatsSales };
 }
@@ -173,10 +179,26 @@ export interface TestResponse {
     results: { target: string | null; ok: boolean; message: string }[];
 }
 
+/** Los avisos a Meta de los chats de anuncios de WhatsApp (GET measurement/whatsapp-ads, 0.75.0). */
+export interface WhatsAppAds {
+    /** Hay un número oficial de WhatsApp conectado. */
+    available: boolean;
+    enabled: boolean;
+    missing_permission: boolean;
+    /** false si la bitácora de envíos no respondió: no se sabe cuál fue el último. */
+    log: boolean;
+    last_delivered_at: string | null;
+    last_event: string | null;
+    delivered_30d: number;
+    last_error: string | null;
+    last_error_at: string | null;
+}
+
 const m = (ws: string) => `${wsPath(ws)}/measurement`;
 
 export const measurementKeys = {
     destinations: (ws: string) => ['ws', ws, 'measurement', 'destinations'] as const,
+    whatsappAds: (ws: string) => ['ws', ws, 'measurement', 'whatsapp-ads'] as const,
     quality: (ws: string, days: number) => ['ws', ws, 'measurement', 'quality', days] as const,
     deliveries: (ws: string, filters: DeliveryFilters) => ['ws', ws, 'measurement', 'deliveries', filters] as const,
     spend: (ws: string, days: number) => ['ws', ws, 'measurement', 'spend', days] as const,
@@ -204,6 +226,18 @@ function query(params: Record<string, string | number>): string {
 
 export function useDestinations(ws: string) {
     return useQuery({ queryKey: measurementKeys.destinations(ws), queryFn: ({ signal }) => api.get<DestinationsResponse>(`${m(ws)}/destinations`, signal) });
+}
+
+export function useWhatsAppAds(ws: string) {
+    return useQuery({ queryKey: measurementKeys.whatsappAds(ws), queryFn: ({ signal }) => api.get<WhatsAppAds>(`${m(ws)}/whatsapp-ads`, signal) });
+}
+
+export function useSaveWhatsAppAds(ws: string) {
+    const qc = useQueryClient();
+    return useMutation({
+        mutationFn: (enabled: boolean) => api.put<WhatsAppAds>(`${m(ws)}/whatsapp-ads`, { enabled }),
+        onSuccess: (data) => qc.setQueryData(measurementKeys.whatsappAds(ws), data),
+    });
 }
 
 export function useQuality(ws: string, days: number) {

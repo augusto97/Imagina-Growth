@@ -110,11 +110,11 @@ final class SummaryDashboard extends Dashboard
         $before = $period->compare !== null ? $this->catalog->resultsFor($ctx, $period->compare->from, $period->compare->to) : null;
         $previous = [];
         foreach ($before['breakdown'] ?? [] as $row) {
-            $previous[(string) ($row['strategy'] ?? $row['bucket'])] = (float) $row['revenue'];
+            $previous[(string) ($row['strategy'] ?? 'other:'.$row['bucket'])] = (float) $row['revenue'];
         }
         $rows = [];
         foreach ($now['breakdown'] as $row) {
-            $key = (string) ($row['strategy'] ?? $row['bucket']);
+            $key = (string) ($row['strategy'] ?? 'other:'.$row['bucket']);
             $strategy = $row['strategy'] !== null ? (string) $row['strategy'] : null;
             $result = $strategy !== null ? ($now['strategies'][$strategy] ?? null) : null;
             $conversions = is_array($result['conversions'] ?? null) ? $result['conversions'] : null;

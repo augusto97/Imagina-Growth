@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\Flows\Models\Flow;
 use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -22,6 +23,9 @@ beforeEach(function () {
             DB::table('leads')->insert(['id' => strtoupper((string) Str::ulid()), 'workspace_id' => $ws->id, 'contact_id' => $contact->id, 'stage' => 'won', 'origin' => 'form',
                 'value_ws' => 10000, 'won_at' => '2026-12-11 15:00:00', 'created_at' => '2026-12-10 15:00:00', 'updated_at' => '2026-12-11 15:00:00']);
         }
+        // Encendida: una estrategia apagada no cuenta dinero (0.75.0).
+        app(CurrentWorkspace::class)->run($ws, fn () => Flow::query()->create(['workspace_id' => $ws->id, 'name' => 'Responde rápido', 'template_key' => 'service_lead',
+            'status' => 'active', 'trigger' => ['type' => 'manual']]));
         $this->{$k} = ['ws' => $ws, 'owner' => $owner];
     }
 });

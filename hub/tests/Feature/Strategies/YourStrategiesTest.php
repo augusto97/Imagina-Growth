@@ -85,3 +85,38 @@ it('«Ver los pedidos» pide una estrategia que exista', function () {
     $this->actingAs($this->owner)->getJson($base)->assertUnprocessable()->assertJsonValidationErrors('strategy');
     $this->getJson($base.'&strategy=no_existe')->assertUnprocessable()->assertJsonValidationErrors('strategy');
 });
+
+it('lo que hizo el módulo con la estrategia apagada no es de la estrategia: solo lo de mientras estuvo encendida (0.75.0)', function () {
+    $ref = ['attributed_referral_id' => strtoupper((string) Str::ulid())];
+    $detail = fn () => $this->getJson("/api/w/{$this->ws->publicId()}/home/detail?metric=strategy_sales&period=month&strategy=referrals")->assertOk()->json();
+    $money = function () {
+        $home = $this->getJson("/api/w/{$this->ws->publicId()}/home")->assertOk()->json('money');
+        expect(collect($home['breakdown'])->sum(fn ($r) => (float) $r['revenue']))->toEqual((float) $home['total']);
+
+        return collect($home['breakdown'])->map(fn ($r) => [$r['strategy'], $r['bucket'], $r['revenue']])->sort()->values()->all();
+    };
+
+    // Apagada: el dinero de los referidos queda en «Referidos», no en la estrategia.
+    strategyOrder($this, 11870000, '2026-11-10 09:00', $ref);
+    $off = $this->strategyIn($this->getJson($this->strategies())->json(), 'referrals');
+    expect($off['status'])->not->toBe('active')->and($off['result'])->toBeNull()
+        ->and($money())->toBe([[null, 'referrals', '11870000.00']])
+        ->and($detail()['total'])->toBe(0);
+
+    // Encendida hoy: cuenta desde hoy.
+    $this->postJson($this->strategies('/referrals/activate'))->assertOk();
+    $this->travelTo(CarbonImmutable::parse('2026-11-22 10:30', 'America/Bogota'));
+    strategyOrder($this, 90000, '2026-11-21 09:00', $ref);
+    $on = $this->strategyIn($this->getJson($this->strategies())->json(), 'referrals');
+    expect($on['result'])->toMatchArray(['revenue' => '90000.00', 'orders' => 1])
+        ->and($money())->toBe([[null, 'referrals', '11870000.00'], ['referrals', 'referrals', '90000.00']])
+        ->and(collect($detail()['rows'])->pluck('amount')->all())->toBe(['90000.00']);
+
+    // En pausa: conserva lo que generó encendida y no suma lo de después.
+    $this->postJson($this->strategies('/referrals/pause'))->assertOk();
+    $this->travelTo(CarbonImmutable::parse('2026-11-25 10:30', 'America/Bogota'));
+    strategyOrder($this, 40000, '2026-11-24 09:00', $ref);
+    $paused = $this->strategyIn($this->getJson($this->strategies())->json(), 'referrals');
+    expect($paused['result'])->toMatchArray(['revenue' => '90000.00', 'orders' => 1])
+        ->and($money())->toBe([[null, 'referrals', '11910000.00'], ['referrals', 'referrals', '90000.00']]);
+});

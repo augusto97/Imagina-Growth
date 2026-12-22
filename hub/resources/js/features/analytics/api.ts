@@ -1,6 +1,8 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { wsPath } from '@/api/queries';
 import { api } from '@/lib/api';
+import type { FxMeta } from '@/components/ui/fx-note';
+import type { SpendNote } from '@/components/ui/spend-note';
 import type { CostFields, CostMeta } from './cost';
 import type { ConversationResults } from './summary/conversations';
 import type { GeneratedPoint } from './summary/money';
@@ -54,6 +56,8 @@ export interface DashboardResponse<T> {
     filters: Record<string, string | null>;
     currency: string;
     data: T;
+    /** Pedidos pagados en otra moneda que aún no suman: no había tasa de cambio ese día (0.75.0). */
+    orders_without_rate?: number;
     took_ms: number;
 }
 
@@ -116,6 +120,13 @@ export interface FunnelData {
     by_payment_method: { method: string; created: number; paid: number; cod_pending: number; failed: number; paid_rate: number }[];
 }
 
+/** Qué falta para el retorno de los anuncios y con qué tasa se pasó el gasto a la moneda del negocio (0.75.0, `AdSpendInCurrency`). */
+export interface AdSpendState {
+    missing_rate: boolean;
+    notes: SpendNote[];
+    fx: FxMeta | null;
+}
+
 /* 3. Canales */
 export type AttributionModel = 'last_click' | 'first_click' | 'linear' | 'position';
 export const ATTRIBUTION_MODELS: AttributionModel[] = ['last_click', 'first_click', 'linear', 'position'];
@@ -135,6 +146,7 @@ export interface ChannelsData {
     models: ({ channel: string } & Record<AttributionModel, number>)[];
     ltv: { channel: string; customers: number; ltv_90: number | null; ltv_365: number | null; customers_90: number; customers_365: number }[];
     spend_available: boolean;
+    ad_spend: AdSpendState;
     attribution_window_days: number;
 }
 
@@ -249,7 +261,9 @@ export type ProfitabilityData =
           gross_margin_rate: number;
           avg_margin_per_order: number;
           products: { product_id: string; name: string; units: number; revenue: number; cost: number; margin: number; margin_rate: number }[];
-          ad_spend: Record<string, number>;
+          /** null si falta la tasa de cambio de algún día. */
+          ad_spend: Record<string, number | null>;
+          ad_spend_state: AdSpendState;
           mer: number | null;
           roas_by_platform: Record<string, number | null>;
       };

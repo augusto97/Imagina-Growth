@@ -38,11 +38,11 @@ return [
         ],
         'payment_pending' => [
             'name' => 'Cobra los pagos pendientes',
-            'promise' => 'Recuerda a tus clientes pagar los pedidos por transferencia, PSE o Efecty antes de que se cancelen.',
+            'promise' => 'Recuerda a tus clientes pagar los pedidos por PSE, Efecty, Nequi, tarjeta o transferencia antes de que se cancelen.',
             'steps' => [
                 'Un cliente hace un pedido y queda pendiente de pago.',
-                'A las 2 horas recibe un recordatorio con el enlace para pagar.',
-                'A las 24 horas, otro aviso antes de que el pedido se cancele.',
+                'A los 35 minutos recibe un recordatorio con el enlace para pagar o los datos de tu cuenta.',
+                'Si al día siguiente sigue sin pagar y no lo canceló, recibe otro aviso.',
             ],
         ],
         'cod_confirm' => [

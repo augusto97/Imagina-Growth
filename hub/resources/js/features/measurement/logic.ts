@@ -1,4 +1,4 @@
-import type { Destination, LinkedInRule, LinkedInSlot } from './api';
+import type { Destination, LinkedInRule, LinkedInSlot, WhatsAppAds } from './api';
 
 /*
  * Lógica pura de Anuncios y conversiones (probada con Vitest): el estado de cada destino en palabras y el interruptor de
@@ -92,4 +92,15 @@ export function rulesFor(rules: readonly LinkedInRule[], type: string): LinkedIn
 export function ruleLabel(rule: LinkedInRule, rules: readonly LinkedInRule[]): string {
     const twin = rules.some((r) => r.id !== rule.id && r.name.trim().toLowerCase() === rule.name.trim().toLowerCase());
     return twin ? `${rule.name} (${rule.id})` : rule.name;
+}
+
+export type WhatsAppAdsState = 'off' | 'permission' | 'error' | 'unknown' | 'sending' | 'waiting';
+
+/** En qué van los avisos a Meta de los chats de anuncios de WhatsApp; primero lo que hay que arreglar. */
+export function whatsAppAdsState(d: Pick<WhatsAppAds, 'enabled' | 'missing_permission' | 'log' | 'last_delivered_at' | 'last_error'>): WhatsAppAdsState {
+    if (!d.enabled) return 'off';
+    if (d.missing_permission) return 'permission';
+    if (d.last_error !== null) return 'error';
+    if (!d.log) return 'unknown';
+    return d.last_delivered_at !== null ? 'sending' : 'waiting';
 }

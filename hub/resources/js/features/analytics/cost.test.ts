@@ -22,6 +22,11 @@ describe('costo y retorno de los mensajes', () => {
         expect(parseRate('3.950,5')).toBe(3950.5);
         expect(parseRate('3950.5')).toBe(3950.5);
         expect(parseRate(' 925,25 ')).toBe(925.25);
+        // «4.150» son cuatro mil ciento cincuenta pesos; con una tasa de hoy cercana a 4 es 4,15 (0.75.0).
+        expect(parseRate('4.150')).toBe(4150);
+        expect(parseRate('4.150', 3980)).toBe(4150);
+        expect(parseRate('17.250', 17.1)).toBe(17.25);
+        expect(parseRate('17.25', 17.1)).toBe(17.25);
         expect(parseRate('0')).toBeNull();
         expect(parseRate('abc')).toBeNull();
         expect(parseRate('')).toBeNull();

@@ -23,9 +23,11 @@ use App\Analytics\Semantic\Filters;
 use App\Analytics\Semantic\MetricQuery;
 use App\Analytics\Semantic\MetricQueryRunner;
 use App\Analytics\Semantic\Period;
+use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use InvalidArgumentException;
 
@@ -74,8 +76,17 @@ final class AnalyticsController
             'filters' => $filters->toArray(),
             'currency' => $workspace->currency,
             'data' => $data,
+            'orders_without_rate' => $this->ordersWithoutRate($workspace, $period),
             'took_ms' => (int) round((microtime(true) - $started) * 1000),
         ]);
+    }
+
+    /** Pedidos pagados en otra moneda que no suman todavía porque ese día no había tasa de cambio (0.75.0): se dice, no se calla. */
+    private function ordersWithoutRate(Workspace $workspace, Period $period): int
+    {
+        return (int) MetricQueryRunner::remember($workspace, 'orders:norate:'.$period->fromUtc().$period->toUtc(), fn () => DB::table('orders')
+            ->where('workspace_id', $workspace->id)->where('is_paid', true)->whereNull('total_ws')->where('currency', '<>', (string) $workspace->currency)
+            ->where('created_at', '>=', $period->fromUtc())->where('created_at', '<', $period->toUtc())->count());
     }
 
     /** GET /api/w/{ws}/analytics/metrics — catálogo con las definiciones («¿Cómo se calcula?»). */

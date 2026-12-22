@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Select } from '@/components/ui/input';
 import { EmptyState, ErrorState } from '@/components/ui/misc';
+import { SpendNotes } from '@/components/ui/spend-note';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { useWorkspace } from '@/hooks/useWorkspace';
@@ -37,7 +38,8 @@ export function SpendTab() {
                     ))}
                 </Select>
             </div>
-            {data.by_platform.length === 0 ? (
+            <SpendNotes notes={data.notes} currency={workspace.currency} locale={workspace.locale} />
+            {data.by_platform.length === 0 && data.notes.length > 0 ? null : data.by_platform.length === 0 ? (
                 <EmptyState icon={Wallet} title={t('measurement.spend.emptyTitle')} description={t('measurement.spend.emptyHelp')} />
             ) : (
                 <>

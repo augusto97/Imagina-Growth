@@ -44,6 +44,7 @@ import { dashboardHref } from '../paths';
 import { BarList, TrendChart } from '../components/charts';
 import { DataTable, type Column } from '../components/DataTable';
 import { FilterBar } from '../components/FilterBar';
+import { OrdersWithoutRate } from '../components/OrdersWithoutRate';
 import { Section } from '../components/Section';
 import { StatTile, TileGrid } from '../components/StatTile';
 import { biggestDrop, trendConclusion, type Conclusion } from '../conclusions';
@@ -143,6 +144,7 @@ export function ResultsSummaryPage() {
                 }
             />
             <FilterBar params={params} update={update} period={summary.data?.period} fmt={fmt} periodOnly />
+            <OrdersWithoutRate count={summary.data?.orders_without_rate} className="igr:mb-4" />
             {summary.isError ? (
                 <ErrorState error={summary.error} onRetry={() => void summary.refetch()} />
             ) : summary.data === undefined || (showServices && services.isPending) ? (

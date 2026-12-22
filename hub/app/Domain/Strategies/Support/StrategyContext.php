@@ -145,14 +145,14 @@ final class StrategyContext
 
     // ── Canales ────────────────────────────────────────────────────────────
 
-    /** @return array<string, string> canal → `active` (hay una cuenta activa) o `down` (solo cuentas caídas) */
+    /** @return array<string, string> canal → `active` (hay una cuenta activa, o que Meta reconecta sola) o `down` (solo cuentas caídas) */
     public function channels(): array
     {
         return $this->remember('channels', function (): array {
             $out = [];
             foreach (DB::table('channel_accounts')->where('workspace_id', $this->id())->get(['channel', 'status']) as $row) {
                 $channel = (string) $row->channel;
-                if ($row->status === 'active') {
+                if (in_array($row->status, ChannelAccount::CONNECTED, true)) {
                     $out[$channel] = 'active';
                 } elseif (in_array($row->status, ['error', 'disconnected', 'paused'], true) && ($out[$channel] ?? null) !== 'active') {
                     $out[$channel] = 'down';
@@ -200,7 +200,7 @@ final class StrategyContext
     public function whatsappNumber(): ?string
     {
         return $this->remember('wa_number', function (): ?string {
-            $identity = DB::table('channel_accounts')->where('workspace_id', $this->id())->where('channel', 'whatsapp')->where('status', 'active')
+            $identity = DB::table('channel_accounts')->where('workspace_id', $this->id())->where('channel', 'whatsapp')->whereIn('status', ChannelAccount::CONNECTED)
                 ->orderByDesc('is_default')->orderBy('created_at')->value('identity');
             $digits = preg_replace('/\D+/', '', (string) $identity) ?? '';
 
@@ -242,7 +242,7 @@ final class StrategyContext
     public function waTextsInstallable(): bool
     {
         return $this->remember('wa_texts_installable', function (): bool {
-            $accounts = ChannelAccount::query()->where('workspace_id', $this->id())->where('channel', 'whatsapp')->where('status', 'active')
+            $accounts = ChannelAccount::query()->where('workspace_id', $this->id())->where('channel', 'whatsapp')->whereIn('status', ChannelAccount::CONNECTED)
                 ->orderByDesc('is_default')->orderBy('created_at')->get();
             $official = $accounts->firstWhere('provider', 'meta_cloud');
             if ($official !== null) {

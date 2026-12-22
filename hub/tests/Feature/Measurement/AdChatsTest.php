@@ -15,6 +15,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Tests\Feature\Messaging\Support\MessagingFixtures;
+use Tests\Support\MeasurementFixtures;
 
 /*
  * Del anuncio al chat y a la venta (0.29.0, revisión de módulos R4): el chat que llega de un anuncio queda contado con
@@ -22,7 +23,7 @@ use Tests\Feature\Messaging\Support\MessagingFixtures;
  * regla de MoneyGenerated, dentro de la ventana de atribución) y el retorno.
  */
 
-uses(MessagingFixtures::class);
+uses(MessagingFixtures::class, MeasurementFixtures::class);
 
 function adChatsWebhook($test, array $referral, string $id): void
 {
@@ -108,6 +109,7 @@ describe('la tabla del anuncio a la venta', function () {
         $this->ws = $this->workspaceFor($this->owner);
         $this->ws->forceFill(['country' => 'CO', 'timezone' => 'America/Bogota', 'currency' => 'COP'])->save();
         $ws = $this->ws;
+        $this->meta = $this->coveredMeta($ws);
         [$this->account, $people] = app(CurrentWorkspace::class)->run($ws, fn () => [
             ChannelAccount::query()->create(['workspace_id' => $ws->id, 'channel' => 'whatsapp', 'provider' => 'meta_cloud', 'display_name' => 'WA', 'status' => 'active', 'is_default' => true]),
             collect(['ana', 'beto', 'caro', 'dani', 'eva'])->mapWithKeys(fn ($n) => [$n => Contact::query()->create(['workspace_id' => $ws->id, 'first_name' => ucfirst($n)])]),
