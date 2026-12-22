@@ -66,6 +66,18 @@ it('dice cada cambio en palabras, quién lo hizo y antes → después', function
     expect(json_encode($res->json('data')))->not->toContain($this->ws->id)->not->toContain($agent->id);
 });
 
+it('muestra el nombre del propio negocio al crearlo, y no uno tapado en las entradas viejas (0.81.0)', function () {
+    $created = agnEntry($this->actingAs($this->owner)->getJson($this->url)->assertOk()->json('data'), 'workspace.created');
+    expect($created['details'])->toBe([['label' => 'Nombre del negocio', 'value' => (string) $this->ws->name]]);
+
+    DB::table('audit_logs')->where('workspace_id', $this->ws->id)->where('action', 'workspace.created')->update(['changes' => json_encode(['name' => 'P********'])]);
+    $old = agnEntry($this->actingAs($this->owner)->getJson($this->url)->assertOk()->json('data'), 'workspace.created');
+    expect($old['details'])->toBe([]);
+    // El nombre de una persona sigue tapado.
+    agnAudit($this->ws, 'member.invited', ['name' => 'Laura Gómez']);
+    expect((string) DB::table('audit_logs')->where('action', 'member.invited')->value('changes'))->not->toContain('Gómez');
+});
+
 it('de los ajustes guardados como datos muestra solo lo que cambió', function () {
     // Un horario por día (0.34.0, A11): solo el día que cambió, con su nombre.
     $week = ['mon' => '08:00-17:00', 'tue' => '08:00-17:00', 'wed' => '08:00-17:00', 'thu' => null, 'fri' => null, 'sat' => '09:00-13:00', 'sun' => null, 'closed_holidays' => true];

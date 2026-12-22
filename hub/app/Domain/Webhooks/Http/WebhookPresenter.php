@@ -29,6 +29,8 @@ final class WebhookPresenter
             'waiting' => WebhookBacklog::waiting($s),
             'next_probe_at' => $s->next_probe_at?->toIso8601String(),
             'paused_reason' => $s->paused_reason,
+            // 0.81.0: hasta cuándo sirve también la clave anterior; null: ya no.
+            'previous_secret_until' => $s->previousSecret() !== null ? $s->previous_secret_expires_at?->toIso8601String() : null,
             'created_at' => $s->created_at?->toIso8601String(),
         ];
     }

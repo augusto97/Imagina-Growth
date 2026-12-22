@@ -205,6 +205,10 @@ final class AuditEntryPresenter
     public static function describe(string $action, ?array $changes): array
     {
         $rows = [];
+        // Las entradas de antes de la 0.81.0 guardaron tapado el nombre del propio negocio: «Nombre: I****» no dice nada.
+        if (in_array($action, ['workspace.created', 'platform.client_created'], true)) {
+            unset($changes['name']);
+        }
         if ($changes === null || $changes === []) {
             return ['changes' => [], 'more' => 0, 'details' => []];
         }

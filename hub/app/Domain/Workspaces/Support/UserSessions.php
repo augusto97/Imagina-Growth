@@ -116,6 +116,15 @@ final class UserSessions
         return $rows->count();
     }
 
+    /** Cierra todas (0.81.0): no la pide la persona, así que el registro lo escribe quien llama con su nombre. */
+    public function closeAll(User $user): int
+    {
+        $rows = $this->active($user);
+        $this->revoke($user, $rows);
+
+        return $rows->count();
+    }
+
     /** Al cerrar sesión en este equipo: su fila ya no hace falta. */
     public function forgetCurrent(Request $request): void
     {

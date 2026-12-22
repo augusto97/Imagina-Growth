@@ -21,6 +21,8 @@ use Illuminate\Support\Carbon;
  * @property bool $include_pii
  * @property string|null $preset crm | base | proposals… (integración del ecosistema que la creó)
  * @property string $secret
+ * @property string|null $previous_secret el de antes de cambiarlo; sigue firmando hasta `previous_secret_expires_at` (0.81.0)
+ * @property Carbon|null $previous_secret_expires_at
  * @property string $status active | failing | paused
  * @property int $consecutive_failures
  * @property Carbon|null $last_success_at
@@ -50,7 +52,10 @@ class WebhookSubscription extends Model
 
     protected $fillable = ['workspace_id', 'name', 'url', 'events', 'include_pii', 'preset', 'secret', 'status', 'consecutive_failures', 'last_success_at', 'created_by'];
 
-    protected $hidden = ['secret'];
+    /** Horas que el secreto anterior sigue firmando después de cambiarlo (0.81.0, docs/api-publica.md §9.3). */
+    public const PREVIOUS_SECRET_HOURS = 24;
+
+    protected $hidden = ['secret', 'previous_secret'];
 
     protected function casts(): array
     {
@@ -58,6 +63,8 @@ class WebhookSubscription extends Model
             'events' => 'array',
             'include_pii' => 'boolean',
             'secret' => 'encrypted',
+            'previous_secret' => 'encrypted',
+            'previous_secret_expires_at' => 'datetime',
             'consecutive_failures' => 'integer',
             'last_success_at' => 'datetime',
             'failing_since' => 'datetime',
@@ -66,6 +73,12 @@ class WebhookSubscription extends Model
             'backlog_since' => 'datetime',
             'warned_at' => 'datetime',
         ];
+    }
+
+    /** El secreto anterior mientras siga sirviendo; null fuera de esas horas. */
+    public function previousSecret(): ?string
+    {
+        return $this->previous_secret_expires_at?->isFuture() === true ? $this->previous_secret : null;
     }
 
     /** ¿Lo que toca enviar se guarda? El sistema que lo recibe no responde, o está en pausa. */

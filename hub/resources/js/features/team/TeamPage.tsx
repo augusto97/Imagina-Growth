@@ -323,10 +323,8 @@ export function TeamPage() {
                         <dl className="igr:grid igr:grid-cols-3 igr:divide-x igr:divide-border/70 igr:rounded-xl igr:border igr:bg-card igr:py-3 igr:shadow-xs">
                             <div className="igr:min-w-0 igr:px-4">
                                 <dt className="igr:text-caption igr:leading-tight igr:text-muted-foreground">{t('teamPage.stats.people')}</dt>
-                                <dd className="igr:mt-0.5 igr:text-section igr:font-semibold igr:tabular-nums">
-                                    {summary.people}
-                                    {seatsText !== null ? <span className="igr:ml-1 igr:text-caption igr:font-normal igr:text-muted-foreground">/ {seatsText.limit}</span> : null}
-                                </dd>
+                                {/* Cuántas caben en el plan ya lo dice la etiqueta de arriba (0.81.0). */}
+                                <dd className="igr:mt-0.5 igr:text-section igr:font-semibold igr:tabular-nums">{summary.people}</dd>
                             </div>
                             <div className="igr:min-w-0 igr:px-4">
                                 <dt className="igr:text-caption igr:leading-tight igr:text-muted-foreground">{t('teamPage.stats.online')}</dt>
@@ -347,7 +345,7 @@ export function TeamPage() {
                         <Card className="igr:overflow-hidden">
                             <div
                                 aria-hidden
-                                className="igr:grid igr:grid-cols-[minmax(0,1fr)_10rem_9rem_8rem_2.25rem] igr:gap-4 igr:border-b igr:bg-muted/50 igr:px-5 igr:py-2 igr:text-caption igr:font-medium igr:text-muted-foreground igr:max-lg:hidden"
+                                className="igr:grid igr:grid-cols-[minmax(0,1fr)_8.75rem_8.75rem_6.75rem_2rem] igr:gap-3 igr:border-b igr:bg-muted/50 igr:px-5 igr:py-2 igr:text-caption igr:font-medium igr:text-muted-foreground igr:max-lg:hidden"
                             >
                                 <span>{t('team.person')}</span>
                                 <span>{t('team.role')}</span>
@@ -362,7 +360,7 @@ export function TeamPage() {
                                     return (
                                         <li
                                             key={m.id}
-                                            className="igr:grid igr:grid-cols-[minmax(0,1fr)_auto] igr:items-center igr:gap-x-4 igr:gap-y-2 igr:px-4 igr:py-3 igr:transition-colors igr:hover:bg-accent/30 igr:sm:px-5 igr:lg:grid-cols-[minmax(0,1fr)_10rem_9rem_8rem_2.25rem]"
+                                            className="igr:grid igr:grid-cols-[minmax(0,1fr)_auto] igr:items-center igr:gap-x-4 igr:gap-y-2 igr:px-4 igr:py-3 igr:transition-colors igr:hover:bg-accent/30 igr:sm:px-5 igr:lg:grid-cols-[minmax(0,1fr)_8.75rem_8.75rem_6.75rem_2rem] igr:lg:gap-x-3"
                                         >
                                             <div className="igr:flex igr:min-w-0 igr:items-center igr:gap-3">
                                                 <span className="igr:relative igr:shrink-0">
@@ -373,10 +371,14 @@ export function TeamPage() {
                                                 </span>
                                                 <div className="igr:min-w-0">
                                                     <p className="igr:flex igr:min-w-0 igr:items-center igr:gap-1.5 igr:text-support igr:font-medium">
-                                                        <span className="igr:truncate">{m.name}</span>
+                                                        <span className="igr:truncate" title={m.name}>
+                                                            {m.name}
+                                                        </span>
                                                         {isSelf ? <span className="igr:shrink-0 igr:text-caption igr:font-normal igr:text-muted-foreground">({t('team.you')})</span> : null}
                                                     </p>
-                                                    <p className="igr:truncate igr:text-caption igr:text-muted-foreground">{m.email}</p>
+                                                    <p className="igr:truncate igr:text-caption igr:text-muted-foreground" title={m.email}>
+                                                        {m.email}
+                                                    </p>
                                                     {(m.teams ?? []).length > 0 ? (
                                                         <p className="igr:mt-1 igr:flex igr:flex-wrap igr:gap-1">
                                                             {(m.teams ?? []).map((name) => (

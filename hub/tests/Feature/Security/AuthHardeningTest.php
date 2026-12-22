@@ -55,7 +55,9 @@ it('guarda el correo en minúsculas al cambiarlo y al registrarse, y no deja rep
 
     $this->actingAs($this->owner)->putJson('/auth/user/profile-information', ['name' => 'Ana', 'email' => ' Nuevo@Correo.CO ', 'current_password' => 'Clave-Actual-2026'])
         ->assertOk();
-    expect($this->owner->refresh()->email)->toBe('nuevo@correo.co');
+    // Desde la 0.81.0 el correo nuevo espera a que lo confirmen (AccountEmailChangeTest): aquí ya lo confirmó.
+    expect($this->owner->refresh()->pending_email)->toBe('nuevo@correo.co');
+    $this->owner->forceFill(['email' => 'nuevo@correo.co', 'pending_email' => null])->save();
 
     $this->actingAs($this->owner)->putJson('/auth/user/profile-information', ['name' => 'Ana', 'email' => 'LUIS@Tienda.co', 'current_password' => 'Clave-Actual-2026'])
         ->assertUnprocessable()->assertJsonValidationErrors('email');

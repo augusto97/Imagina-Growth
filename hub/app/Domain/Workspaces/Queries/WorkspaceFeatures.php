@@ -37,6 +37,8 @@ use Throwable;
  * - `connections.channels`: los canales con una cuenta en uso (activa, en pausa o con error), sin repetir. Un canal de
  *   conversación (WhatsApp, Messenger, Instagram) desconectado que ya tiene conversaciones también cuenta: como la web
  *   desconectada, su historial sigue y la bandeja se abre con el aviso para reconectarlo.
+ * - `connections.payments`: hay una pasarela activa (0.51.0); `connections.charges`: el negocio usa cobros, porque conectó
+ *   una pasarela o ya tiene enlaces de pago (0.81.0).
  * - `upgrade_plans`: para cada módulo fuera del plan, el nombre del plan público más barato que lo incluye (del
  *   mismo tipo, tienda o servicios, cuando lo hay), para decir «disponible en el plan X».
  * - `business_type`: `store`, `services` o `both` para que el menú oculte lo que no aplica (rediseño v2 §11.1): lo
@@ -47,7 +49,7 @@ use Throwable;
  *
  * Calcula todo en pocas consultas para cualquier cantidad de espacios de trabajo (una agencia ve decenas en /api/me).
  *
- * @phpstan-type Features array{modules: list<string>, capabilities: array{store: bool|null, services: bool|null}, connections: array{site: string, channels: list<string>}, upgrade_plans: array<string, string>, business_type: string|null, in_use: list<string>}
+ * @phpstan-type Features array{modules: list<string>, capabilities: array{store: bool|null, services: bool|null}, connections: array{site: string, channels: list<string>, payments: bool, charges: bool}, upgrade_plans: array<string, string>, business_type: string|null, in_use: list<string>}
  */
 final class WorkspaceFeatures
 {
@@ -103,9 +105,16 @@ final class WorkspaceFeatures
             ->select('workspace_id', 'channel')->distinct()->orderBy('channel')->get() as $row) {
             $channels[(string) $row->workspace_id][] = (string) $row->channel;
         }
-        // Cobros (0.51.0): con una pasarela activa, «Cobrar» aparece en el chat.
-        $payments = array_flip(DB::table('payment_accounts')->whereIn('workspace_id', $ids)->where('status', 'active')
-            ->distinct()->pluck('workspace_id')->map(fn ($id) => (string) $id)->all());
+        // Cobros (0.51.0): con una pasarela activa, «Cobrar» aparece en el chat; con una conectada o algún enlace, «Cobros»
+        // sale en el menú (0.81.0).
+        $payments = $charges = [];
+        foreach (DB::table('payment_accounts')->whereIn('workspace_id', $ids)->selectRaw('DISTINCT workspace_id, status')
+            ->unionAll(DB::table('payment_links')->whereIn('workspace_id', $ids)->selectRaw("DISTINCT workspace_id, 'link'"))->get() as $row) {
+            $charges[(string) $row->workspace_id] = true;
+            if ($row->status === 'active') {
+                $payments[(string) $row->workspace_id] = true;
+            }
+        }
         $catalog = null;
         $declared = $this->declaredBusinessTypes($ids);
         $inUse = NavTools::inUse($workspaces);
@@ -149,6 +158,7 @@ final class WorkspaceFeatures
                     'site' => $siteState[$ws->id] ?? 'none',
                     'channels' => $channels[$ws->id] ?? [],
                     'payments' => isset($payments[(string) $ws->id]),
+                    'charges' => isset($charges[(string) $ws->id]),
                 ],
                 'upgrade_plans' => $missing === [] ? [] : $this->upgradePlans($missing, $catalog ?? [], $planMetric[(string) $ws->account_id] ?? null),
                 'in_use' => $inUse[$ws->id] ?? [],

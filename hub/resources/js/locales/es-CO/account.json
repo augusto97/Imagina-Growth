@@ -1,0 +1,54 @@
+{
+    "account": {
+        "currentPassword": "Tu contraseña de ahora",
+        "impersonation": {
+            "title": "Estás dentro de la cuenta de otra persona",
+            "body": "Su nombre, su correo, su contraseña y los negocios donde está solo los cambia ella."
+        },
+        "name": {
+            "title": "Tu nombre",
+            "help": "Así te ve tu equipo, y así firmas los chats y las notas.",
+            "label": "Nombre y apellido",
+            "submit": "Guardar el nombre",
+            "saved": "Nombre guardado"
+        },
+        "email": {
+            "title": "Tu correo",
+            "help": "Hoy entras con {{email}}. Ahí te llegan también los avisos de tu cuenta.",
+            "label": "Correo nuevo",
+            "submit": "Cambiar el correo",
+            "pendingTitle": "Falta confirmar {{email}}",
+            "pendingBody": "Abre el enlace que mandamos a ese correo antes del {{until}}. Mientras tanto sigues entrando con {{current}}. ¿No llegó? Revisa el correo no deseado o pídelo otra vez aquí abajo.",
+            "cancel": "Cancelar el cambio",
+            "cancelled": "Cancelaste el cambio de correo"
+        },
+        "password": {
+            "title": "Tu contraseña",
+            "help": "Al cambiarla se cierran tus otras sesiones y te avisamos por correo.",
+            "new": "Contraseña nueva (mínimo {{count}} caracteres)",
+            "again": "Repite la contraseña nueva",
+            "submit": "Cambiar la contraseña",
+            "saved": "Cambiaste tu contraseña",
+            "savedBody": "Cerramos tus otras sesiones. En esos equipos entra con la contraseña nueva."
+        },
+        "businesses": {
+            "title": "Tus negocios",
+            "help": "Los equipos donde estás. Si ya no trabajas en uno, puedes salir.",
+            "leave": "Salir",
+            "leaveLabel": "Salir de {{name}}",
+            "confirmTitle": "¿Salir de {{name}}?",
+            "confirmBody": "Dejas de ver este negocio y de recibir sus avisos. Tus chats quedan sin asignar y tus leads abiertos, para el resto del equipo. Para volver tendrán que invitarte otra vez.",
+            "confirm": "Salir del negocio",
+            "left": "Saliste de {{name}}"
+        },
+        "confirm": {
+            "title": "Confirma tu correo nuevo",
+            "description": "Es para la cuenta que hoy entra con {{current}}.",
+            "newEmail": "Desde ahora entrarás con {{email}}",
+            "submit": "Confirmar este correo",
+            "doneTitle": "Listo, cambiaste tu correo",
+            "done": "Desde ahora entras con {{email}}. La contraseña es la misma.",
+            "goAccount": "Ir a Mi cuenta"
+        }
+    }
+}

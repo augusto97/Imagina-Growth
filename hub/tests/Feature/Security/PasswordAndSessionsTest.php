@@ -188,10 +188,11 @@ it('avisa por correo cuando cambia la 2FA, el correo o se entra desde un equipo 
     expect(DB::table('audit_logs')->where('action', 'user.two_factor_enabled')->exists())->toBeTrue();
 
     $this->actingAs($this->ana)->putJson('/auth/user/profile-information', ['name' => 'Ana', 'email' => 'ana.nueva@tienda.co', 'current_password' => 'Clave-Actual-2026'])->assertOk();
-    // El aviso va al correo anterior, sin el nuevo completo.
-    Notification::assertSentOnDemand(SecurityNotice::class, function (SecurityNotice $n, array $channels, object $notifiable) {
-        return $n->kind === 'email_changed' && $notifiable->routes['mail'] === 'ana@tienda.co' && ! str_contains(json_encode($n->context), 'ana.nueva@tienda.co');
-    });
+    // El aviso va al correo de siempre, sin el nuevo completo. Desde la 0.81.0 sale al pedirlo; al confirmarlo va
+    // `email_changed` (AccountEmailChangeTest).
+    Notification::assertSentTo($this->ana, SecurityNotice::class, fn (SecurityNotice $n) => $n->kind === 'email_change_requested'
+        && ! str_contains(json_encode($n->context), 'ana.nueva@tienda.co'));
+    expect($this->ana->refresh()->email)->toBe('ana@tienda.co');
 
     auth()->guard('web')->logout();
     app('auth')->forgetGuards();

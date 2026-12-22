@@ -121,6 +121,13 @@ describe('resumen del equipo (0.61.0)', () => {
 });
 
 describe('pantalla de Equipo', () => {
+    it('dice una sola vez cuántas personas caben en el plan (0.81.0)', () => {
+        renderPage(data({ used: 2, limit: 25 }));
+        expect(screen.getByText('2 de 25 personas de tu plan')).toBeInTheDocument();
+        expect(screen.queryByText('/ 25')).not.toBeInTheDocument();
+        expect(screen.getAllByText(/25/)).toHaveLength(1);
+    });
+
     it('con el plan lleno dice el límite, apaga «Invitar» y lleva a los planes al dueño', () => {
         renderPage(data({ used: 4, limit: 4 }));
         expect(screen.getByText('4 de 4 personas de tu plan')).toBeTruthy();

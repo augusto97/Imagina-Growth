@@ -12,6 +12,7 @@ use App\Support\Hmac\Signature;
 use App\Support\Net\SafeHttp;
 use App\Support\Net\UnsafeUrl;
 use App\Support\Pii\Pii;
+use Illuminate\Http\Client\Response;
 use Throwable;
 
 /**
@@ -20,6 +21,11 @@ use Throwable;
  * `X-IGR-Attempt`. Éxito = 2xx en menos de 10 s. Si falla, programa el siguiente intento
  * (1 min, 5 min, 30 min, 2 h, 12 h). Si el sistema no responde (0.80.0, `TrackWebhookHealth`), lo que
  * toca enviar se guarda hasta que vuelva (`WebhookBacklog`); solo `$probe` sale, para ver si ya volvió.
+ *
+ * Durante las 24 horas siguientes a cambiar la clave (0.81.0) cada aviso lleva dos firmas: `X-IGR-Signature` con la nueva y
+ * `X-IGR-Signature-Previous` con la anterior. Van en cabeceras aparte porque quien ya recibe lee **un** `v1`: dos en la
+ * misma le romperían la lectura. Y si el sistema lo rechaza (todavía tiene la clave anterior y no conoce la segunda
+ * cabecera), se le manda otra vez enseguida con la firma de siempre hecha con la anterior.
  */
 final class SendWebhook
 {
@@ -58,17 +64,22 @@ final class SendWebhook
             $error = $e->reason === 'dns_unresolved' ? 'dns_unresolved' : 'url_not_public';
         }
         if ($request !== null) {
+            $previous = $sub->previousSecret();
+            $post = fn (string $secret, array $extra = []): Response => (clone $request)->timeout(10)->connectTimeout(5)
+                ->withHeaders([
+                    'User-Agent' => 'ImaginaGrowth-Webhooks/1.0',
+                    'X-IGR-Signature' => Signature::sign($secret, $body),
+                    'X-IGR-Event' => $delivery->event,
+                    'X-IGR-Delivery' => 'whd_'.$delivery->id,
+                    'X-IGR-Attempt' => (string) $delivery->attempt,
+                ] + $extra)
+                ->withBody($body, 'application/json')
+                ->post($sub->url);
             try {
-                $response = $request->timeout(10)->connectTimeout(5)
-                    ->withHeaders([
-                        'User-Agent' => 'ImaginaGrowth-Webhooks/1.0',
-                        'X-IGR-Signature' => Signature::sign($sub->secret, $body),
-                        'X-IGR-Event' => $delivery->event,
-                        'X-IGR-Delivery' => 'whd_'.$delivery->id,
-                        'X-IGR-Attempt' => (string) $delivery->attempt,
-                    ])
-                    ->withBody($body, 'application/json')
-                    ->post($sub->url);
+                $response = $post($sub->secret, $previous === null ? [] : ['X-IGR-Signature-Previous' => Signature::sign($previous, $body)]);
+                if ($previous !== null && self::rejected($response->status())) {
+                    $response = $post($previous);
+                }
                 $status = $response->status();
                 if (! $response->successful()) {
                     $error = 'HTTP '.$status;
@@ -105,5 +116,11 @@ final class SendWebhook
         }
 
         return $delivery;
+    }
+
+    /** Contestó que no (también con un error propio al no reconocer la firma); de 502 en adelante, está caído. */
+    private static function rejected(int $status): bool
+    {
+        return $status >= 400 && $status <= 500 && $status !== 429;
     }
 }

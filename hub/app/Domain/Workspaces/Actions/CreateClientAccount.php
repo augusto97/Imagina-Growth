@@ -46,7 +46,7 @@ final class CreateClientAccount
                 'status' => 'active',
             ]);
             $space = $this->workspaces->createInAccount($model, $workspace, null, $actor);
-            $this->audit->handle('platform.client_created', $model, ['name' => $model->name, 'type' => $type->value], $space->id, $model->id, $actor->id);
+            $this->audit->handle('platform.client_created', $model, ['business_name' => $space->name, 'type' => $type->value], $space->id, $model->id, $actor->id);
 
             return [$model, $space];
         });

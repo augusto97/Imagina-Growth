@@ -5,6 +5,7 @@ import { Badge, StatusDot } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -12,6 +13,9 @@ import { EmptyState, ErrorState, FieldError } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { errorMessage } from '@/features/contacts/errors';
+import { ConnectionGuide } from '@/features/guides/ConnectionGuide';
+import { GuideHelpButton } from '@/features/guides/GuideHelpButton';
+import { GuideHelpContext, useGuideHelp } from '@/features/guides/help';
 import { formatDateTime } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import {
@@ -28,7 +32,7 @@ import {
     useWebhooks,
 } from './api';
 import { SecretReveal } from './SecretReveal';
-import { replaySince, webhookNotice } from './webhookHealth';
+import { replaySince, webhookNotice, webhookProblem } from './webhookHealth';
 
 const STATUS_TONE = {
     active: 'success',
@@ -48,158 +52,200 @@ export function WebhooksTab({ ws, overview }: { ws: string; overview: Integratio
     const hooks = useWebhooks(ws);
     const [editing, setEditing] = useState<WebhookRow | 'new' | null>(null);
     const [open, setOpen] = useState<string | null>(null);
-    const [secret, setSecret] = useState<string | null>(null);
+    const [secret, setSecret] = useState<{ value: string; until: string | null } | null>(null);
+    const [rotating, setRotating] = useState<WebhookRow | null>(null);
     const save = useSaveWebhook(ws);
     const remove = useDeleteWebhook(ws);
     const rotate = useRotateSecret(ws);
     const ping = usePingWebhook(ws);
+    // 0.81.0: la prueba que falló se queda en su tarjeta con lo que respondió el otro sistema y cómo se arregla.
+    const [failed, setFailed] = useState<{ id: string; delivery: DeliveryRow } | null>(null);
+    const guide = useGuideHelp('guides.connections.webhooks');
 
     if (hooks.isError) return <ErrorState error={hooks.error} onRetry={() => void hooks.refetch()} />;
     if (hooks.isPending) return <Skeleton className="igr:h-40" />;
 
     return (
-        <div className="igr:space-y-4">
-            <div className="igr:flex igr:items-center igr:justify-between igr:gap-3">
-                <p className="igr:text-[13px] igr:text-muted-foreground">{t('integrations.webhooks.description')}</p>
-                <Button onClick={() => setEditing('new')}>
-                    <Plus className="igr:size-4" aria-hidden />
-                    {t('integrations.webhooks.create')}
-                </Button>
-            </div>
-            {hooks.data.length === 0 ? (
-                <Card>
-                    <EmptyState icon={Webhook} title={t('integrations.webhooks.empty')} description={t('integrations.webhooks.emptyHint')} />
-                </Card>
-            ) : (
-                hooks.data.map((h) => (
-                    <Card key={h.id} data-testid="webhook-card">
-                        <CardHeader className="igr:flex-row igr:items-start igr:justify-between igr:gap-3 igr:space-y-0">
-                            <div className="igr:min-w-0">
-                                <CardTitle className="igr:flex igr:items-center igr:gap-2">
-                                    <StatusDot tone={STATUS_TONE[h.status]} />
-                                    {h.name ?? h.url}
-                                    <Badge variant={h.status === 'active' ? 'success' : h.status === 'failing' ? 'warning' : 'outline'}>
-                                        {t(`integrations.webhooks.status.${h.status}`)}
-                                    </Badge>
-                                    {h.include_pii && <Badge variant="warning">{t('integrations.webhooks.withPii')}</Badge>}
-                                </CardTitle>
-                                <CardDescription className="igr:mt-1 igr:truncate igr:font-mono igr:text-xs">{h.url}</CardDescription>
-                                <p className="igr:mt-1 igr:text-xs igr:text-muted-foreground">
-                                    {t('integrations.webhooks.events', {
-                                        count: h.events.length,
-                                    })}
-                                    : {h.events.join(', ')}
-                                    {' · '}
-                                    {h.last_success_at
-                                        ? t('integrations.webhooks.lastSuccess', {
-                                              at: formatDateTime(h.last_success_at),
-                                          })
-                                        : t('integrations.webhooks.noSuccess')}
-                                    {h.consecutive_failures > 0 && ` · ${t('integrations.webhooks.failures', { count: h.consecutive_failures })}`}
-                                </p>
-                            </div>
-                            <div className="igr:flex igr:shrink-0 igr:flex-wrap igr:justify-end igr:gap-1">
-                                <Button
-                                    variant="outline"
-                                    size="sm"
-                                    loading={ping.isPending && ping.variables === h.id}
-                                    onClick={() =>
-                                        ping.mutate(h.id, {
-                                            onSuccess: (r) =>
-                                                r.data.state === 'ok'
-                                                    ? toast.success(
-                                                          t('integrations.webhooks.pingOk', {
-                                                              code: r.data.status_code ?? '',
-                                                          }),
-                                                      )
-                                                    : toast.error(t('integrations.webhooks.pingFailed'), r.data.error ?? undefined),
-                                            onError: (e) => toast.error(errorMessage(e, t)),
-                                        })
-                                    }
-                                >
-                                    <Send className="igr:size-3.5" aria-hidden />
-                                    {t('integrations.webhooks.ping')}
-                                </Button>
-                                <Button variant="ghost" size="sm" onClick={() => setOpen(open === h.id ? null : h.id)}>
-                                    {open === h.id ? t('integrations.webhooks.hideLog') : t('integrations.webhooks.showLog')}
-                                </Button>
-                                <Button variant="ghost" size="sm" onClick={() => setEditing(h)}>
-                                    {t('integrations.edit')}
-                                </Button>
-                                <Button
-                                    variant="ghost"
-                                    size="sm"
-                                    onClick={() =>
-                                        save.mutate(
-                                            {
-                                                id: h.id,
-                                                status: h.status === 'paused' ? 'active' : 'paused',
-                                            },
-                                            {
-                                                onError: (e) => toast.error(errorMessage(e, t)),
-                                            },
-                                        )
-                                    }
-                                >
-                                    {h.status === 'paused' ? t('integrations.webhooks.resume') : t('integrations.webhooks.pause')}
-                                </Button>
-                                <Button
-                                    variant="ghost"
-                                    size="sm"
-                                    onClick={() =>
-                                        rotate.mutate(h.id, {
-                                            onSuccess: (r) => setSecret(r.secret),
-                                        })
-                                    }
-                                >
-                                    {t('integrations.webhooks.rotate')}
-                                </Button>
-                                <Button
-                                    variant="ghost"
-                                    size="sm"
-                                    className="igr:text-destructive"
-                                    onClick={() =>
-                                        window.confirm(t('integrations.webhooks.deleteConfirm')) &&
-                                        remove.mutate(h.id, {
-                                            onSuccess: () => toast.success(t('integrations.webhooks.deleted')),
-                                        })
-                                    }
-                                >
-                                    {t('integrations.delete')}
-                                </Button>
-                            </div>
-                        </CardHeader>
-                        <HealthNotice h={h} />
-                        {open === h.id && (
-                            <CardContent>
-                                <DeliveriesLog ws={ws} webhook={h} />
-                            </CardContent>
-                        )}
+        <GuideHelpContext.Provider value={guide.help}>
+            <div className="igr:space-y-4">
+                <div className="igr:flex igr:items-center igr:justify-between igr:gap-3">
+                    <p className="igr:text-[13px] igr:text-muted-foreground">{t('integrations.webhooks.description')}</p>
+                    <Button onClick={() => setEditing('new')}>
+                        <Plus className="igr:size-4" aria-hidden />
+                        {t('integrations.webhooks.create')}
+                    </Button>
+                </div>
+                <ConnectionGuide card="webhooks" defaultOpen={hooks.data.length === 0} failing={hooks.data.some((h) => webhookNotice(h) === 'holding' || webhookNotice(h) === 'autoPaused')} focus={guide.focus} />
+                {hooks.data.length === 0 ? (
+                    <Card>
+                        <EmptyState icon={Webhook} title={t('integrations.webhooks.empty')} description={t('integrations.webhooks.emptyHint')} />
                     </Card>
-                ))
-            )}
-            {editing !== null && (
-                <WebhookDialog
-                    key={editing === 'new' ? 'new' : editing.id}
-                    ws={ws}
-                    overview={overview}
-                    webhook={editing === 'new' ? null : editing}
-                    onClose={() => setEditing(null)}
+                ) : (
+                    hooks.data.map((h) => (
+                        <Card key={h.id} data-testid="webhook-card">
+                            <CardHeader className="igr:flex-row igr:items-start igr:justify-between igr:gap-3 igr:space-y-0">
+                                <div className="igr:min-w-0">
+                                    <CardTitle className="igr:flex igr:items-center igr:gap-2">
+                                        <StatusDot tone={STATUS_TONE[h.status]} />
+                                        {h.name ?? h.url}
+                                        <Badge variant={h.status === 'active' ? 'success' : h.status === 'failing' ? 'warning' : 'outline'}>
+                                            {t(`integrations.webhooks.status.${h.status}`)}
+                                        </Badge>
+                                        {h.include_pii && <Badge variant="warning">{t('integrations.webhooks.withPii')}</Badge>}
+                                    </CardTitle>
+                                    <CardDescription className="igr:mt-1 igr:truncate igr:font-mono igr:text-xs">{h.url}</CardDescription>
+                                    <p className="igr:mt-1 igr:text-xs igr:text-muted-foreground">
+                                        {t('integrations.webhooks.events', {
+                                            count: h.events.length,
+                                        })}
+                                        : {h.events.join(', ')}
+                                        {' · '}
+                                        {h.last_success_at
+                                            ? t('integrations.webhooks.lastSuccess', {
+                                                  at: formatDateTime(h.last_success_at),
+                                              })
+                                            : t('integrations.webhooks.noSuccess')}
+                                        {h.consecutive_failures > 0 && ` · ${t('integrations.webhooks.failures', { count: h.consecutive_failures })}`}
+                                    </p>
+                                    {h.previous_secret_until ? (
+                                        <p className="igr:mt-1 igr:text-xs igr:text-muted-foreground">
+                                            {t('integrations.webhooks.previousSecret', { until: formatDateTime(h.previous_secret_until) })}
+                                        </p>
+                                    ) : null}
+                                </div>
+                                <div className="igr:flex igr:shrink-0 igr:flex-wrap igr:justify-end igr:gap-1">
+                                    <Button
+                                        variant="outline"
+                                        size="sm"
+                                        loading={ping.isPending && ping.variables === h.id}
+                                        onClick={() =>
+                                            ping.mutate(h.id, {
+                                                onSuccess: (r) => {
+                                                    setFailed(r.data.state === 'ok' ? null : { id: h.id, delivery: r.data });
+                                                    if (r.data.state === 'ok') toast.success(t('integrations.webhooks.pingOk', { code: r.data.status_code ?? '' }));
+                                                },
+                                                onError: (e) => toast.error(errorMessage(e, t)),
+                                            })
+                                        }
+                                    >
+                                        <Send className="igr:size-3.5" aria-hidden />
+                                        {t('integrations.webhooks.ping')}
+                                    </Button>
+                                    <Button variant="ghost" size="sm" onClick={() => setOpen(open === h.id ? null : h.id)}>
+                                        {open === h.id ? t('integrations.webhooks.hideLog') : t('integrations.webhooks.showLog')}
+                                    </Button>
+                                    <Button variant="ghost" size="sm" onClick={() => setEditing(h)}>
+                                        {t('integrations.edit')}
+                                    </Button>
+                                    <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        onClick={() =>
+                                            save.mutate(
+                                                {
+                                                    id: h.id,
+                                                    status: h.status === 'paused' ? 'active' : 'paused',
+                                                },
+                                                {
+                                                    onError: (e) => toast.error(errorMessage(e, t)),
+                                                },
+                                            )
+                                        }
+                                    >
+                                        {h.status === 'paused' ? t('integrations.webhooks.resume') : t('integrations.webhooks.pause')}
+                                    </Button>
+                                    <Button variant="ghost" size="sm" onClick={() => setRotating(h)}>
+                                        {t('integrations.webhooks.rotate')}
+                                    </Button>
+                                    <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        className="igr:text-destructive"
+                                        onClick={() =>
+                                            window.confirm(t('integrations.webhooks.deleteConfirm')) &&
+                                            remove.mutate(h.id, {
+                                                onSuccess: () => toast.success(t('integrations.webhooks.deleted')),
+                                            })
+                                        }
+                                    >
+                                        {t('integrations.delete')}
+                                    </Button>
+                                </div>
+                            </CardHeader>
+                            {failed?.id === h.id ? <PingFailure delivery={failed.delivery} onDismiss={() => setFailed(null)} /> : null}
+                            <HealthNotice h={h} />
+                            {open === h.id && (
+                                <CardContent>
+                                    <DeliveriesLog ws={ws} webhook={h} />
+                                </CardContent>
+                            )}
+                        </Card>
+                    ))
+                )}
+                {editing !== null && (
+                    <WebhookDialog
+                        key={editing === 'new' ? 'new' : editing.id}
+                        ws={ws}
+                        overview={overview}
+                        webhook={editing === 'new' ? null : editing}
+                        onClose={() => setEditing(null)}
+                    />
+                )}
+                {/* Cambiar la clave de firma (0.81.0): se confirma, y la anterior sirve un día más mientras la cambian allá. */}
+                <ConfirmDialog
+                    open={rotating !== null}
+                    onOpenChange={(o) => (o ? null : setRotating(null))}
+                    loading={rotate.isPending}
+                    title={t('integrations.webhooks.rotateTitle')}
+                    description={rotating?.previous_secret_until ? t('integrations.webhooks.rotateAgainHelp') : t('integrations.webhooks.rotateHelp')}
+                    confirmLabel={t('integrations.webhooks.rotateConfirm')}
+                    onConfirm={() =>
+                        rotating &&
+                        rotate.mutate(rotating.id, {
+                            onSuccess: (r) => {
+                                setRotating(null);
+                                setSecret({ value: r.secret, until: r.previous_secret_until });
+                            },
+                            onError: (e) => toast.error(errorMessage(e, t)),
+                        })
+                    }
                 />
-            )}
-            <Dialog open={secret !== null} onOpenChange={(o) => !o && setSecret(null)}>
-                <DialogContent>
-                    <DialogHeader>
-                        <DialogTitle>{t('integrations.webhooks.newSecret')}</DialogTitle>
-                        <DialogDescription>{t('integrations.webhooks.signatureHint')}</DialogDescription>
-                    </DialogHeader>
-                    {secret && <SecretReveal label={t('integrations.webhooks.secret')} value={secret} />}
-                    <DialogFooter>
-                        <Button onClick={() => setSecret(null)}>{t('integrations.done')}</Button>
-                    </DialogFooter>
-                </DialogContent>
-            </Dialog>
-        </div>
+                <Dialog open={secret !== null} onOpenChange={(o) => !o && setSecret(null)}>
+                    <DialogContent>
+                        <DialogHeader>
+                            <DialogTitle>{t('integrations.webhooks.newSecret')}</DialogTitle>
+                            <DialogDescription>{t('integrations.webhooks.signatureHint')}</DialogDescription>
+                        </DialogHeader>
+                        {secret && <SecretReveal label={t('integrations.webhooks.secret')} value={secret.value} />}
+                        {secret?.until ? <p className="igr:text-[13px] igr:text-muted-foreground">{t('integrations.webhooks.previousSecret', { until: formatDateTime(secret.until) })}</p> : null}
+                        <DialogFooter>
+                            <Button onClick={() => setSecret(null)}>{t('integrations.done')}</Button>
+                        </DialogFooter>
+                    </DialogContent>
+                </Dialog>
+            </div>
+        </GuideHelpContext.Provider>
+    );
+}
+
+/** «Probar» falló (0.81.0): lo que respondió el otro sistema y el paso de la guía que lo arregla. Se queda hasta cerrarlo. */
+export function PingFailure({ delivery, onDismiss }: { delivery: DeliveryRow; onDismiss: () => void }) {
+    const { t, i18n } = useTranslation();
+    const { status_code: code, error } = delivery;
+    const known = error !== null && i18n.exists(`integrations.webhooks.errors.${error}`);
+    // Sin código ni motivo conocido no hubo respuesta; el detalle técnico va aparte, para quien mantiene el otro sistema.
+    const reason = code !== null ? t('integrations.webhooks.pingFailedCode', { code }) : known ? t(`integrations.webhooks.errors.${error}`) : t('integrations.webhooks.pingFailedNoAnswer');
+    const detail = error === null || known || error === `HTTP ${code ?? ''}` ? null : error;
+    return (
+        <CardContent>
+            <Callout tone="danger" title={t('integrations.webhooks.pingFailed')} onDismiss={onDismiss}>
+                <p>{reason}</p>
+                {detail ? <p className="igr:break-words igr:font-mono igr:text-xs">{detail}</p> : null}
+                <div className="igr:mt-2">
+                    <GuideHelpButton problem={webhookProblem(delivery)} always />
+                </div>
+            </Callout>
+        </CardContent>
     );
 }
 

@@ -7,6 +7,7 @@ import { EmptyState, ErrorState } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
 import { errorMessage } from '@/features/contacts/errors';
 import { useCan } from '@/hooks/useWorkspace';
+import { ConnectionGuide } from '@/features/guides/ConnectionGuide';
 import { cn } from '@/lib/cn';
 import { formatDateTime } from '@/lib/format';
 import { toast } from '@/stores/toast';
@@ -36,11 +37,9 @@ export function McpTab({ ws, overview, highlight, onCreateToken }: { ws: string;
                         <p className="igr:font-medium">{t('integrations.mcp.url')}</p>
                         <CopyLine value={overview.mcp_url} label={t('integrations.copy')} />
                     </div>
-                    <ol className="igr:list-decimal igr:space-y-1.5 igr:pl-5">
-                        <li>{t('integrations.mcp.step1')}</li>
-                        <li>{t('integrations.mcp.step2')}</li>
-                        <li>{t('integrations.mcp.step3')}</li>
-                    </ol>
+                    {/* 0.81.0: el paso a paso con el enlace a los conectores de Claude y lo que suele fallar. */}
+                    <ConnectionGuide card="mcp" defaultOpen />
+                    <p className="igr:text-muted-foreground">{t('integrations.mcp.ask')}</p>
                     <div className="igr:space-y-1.5 igr:border-t igr:pt-3">
                         <p className="igr:text-muted-foreground">
                             {t('integrations.mcp.tokenAlt')}{' '}

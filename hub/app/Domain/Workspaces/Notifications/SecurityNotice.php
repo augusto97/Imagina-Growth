@@ -25,7 +25,7 @@ final class SecurityNotice extends Notification implements ShouldBeEncrypted, Sh
     public const KINDS = [
         'new_device', 'password_changed', 'password_reset', 'email_changed', 'two_factor_enabled', 'two_factor_disabled',
         'recovery_codes_regenerated', 'recovery_code_used', 'two_factor_failures', 'password_check_failures',
-        'platform_invitation',
+        'platform_invitation', 'email_change_requested', 'two_factor_reset',
     ];
 
     /** @param  array<string, string>  $context  `device`, `ip`, `at`, `email`, `workspace`, `role` según el aviso */
@@ -43,7 +43,7 @@ final class SecurityNotice extends Notification implements ShouldBeEncrypted, Sh
         $where = trim(implode(' · ', array_filter([$c['device'] ?? null, isset($c['ip']) ? (string) __('red :ip', ['ip' => $c['ip']]) : null, $c['at'] ?? null])));
         $app = (string) config('app.name');
         $url = rtrim((string) config('app.url'), '/').'/seguridad';
-        $notYou = __('Si no fuiste tú, cambia tu contraseña ya mismo y revisa tus sesiones abiertas en Seguridad.');
+        $notYou = __('Si no fuiste tú, cambia tu contraseña ya mismo en «Mi cuenta» y revisa tus sesiones abiertas en Seguridad.');
 
         [$subject, $lines] = match ($this->kind) {
             'new_device' => [__('Entraste a :app desde un equipo nuevo', ['app' => $app]), [
@@ -60,6 +60,16 @@ final class SecurityNotice extends Notification implements ShouldBeEncrypted, Sh
                 __('El correo para entrar a tu cuenta ahora es :email. Este es el correo anterior.', ['email' => $c['email'] ?? '']), $where,
                 __('Si no fuiste tú, escríbele a quien administra la plataforma para recuperar tu cuenta.'),
             ]],
+            // 0.81.0: el correo de siempre se entera antes de que cambie nada.
+            'email_change_requested' => [__('Pidieron cambiar el correo de tu cuenta de :app', ['app' => $app]), [
+                __('Pidieron que tu cuenta entre con :email. Todavía no cambia nada: falta confirmarlo con el enlace que llegó a ese correo.', ['email' => $c['email'] ?? '']), $where,
+                __('Si no fuiste tú, cambia tu contraseña ya mismo en «Mi cuenta»: eso cancela el cambio.'),
+            ]],
+            'two_factor_reset' => [__('Restablecimos tu verificación en dos pasos de :app', ['app' => $app]), [
+                __('El equipo de :app quitó la verificación en dos pasos de tu cuenta y cerró todas tus sesiones. Entra con tu contraseña de siempre: te pediremos activarla otra vez con tu celular de ahora.', ['app' => $app]),
+                $c['at'] ?? '',
+                __('Si no lo pediste, alguien puede estar intentando entrar a tu cuenta: cambia tu contraseña con «Olvidé mi contraseña» y escríbele a quien administra la plataforma.'),
+            ]],
             'two_factor_enabled' => [__('Activaste la verificación en dos pasos en :app', ['app' => $app]), [
                 __('Desde ahora, al entrar te pediremos el código de tu aplicación de autenticación.'), $where, $notYou,
             ]],
@@ -75,7 +85,7 @@ final class SecurityNotice extends Notification implements ShouldBeEncrypted, Sh
             'two_factor_failures' => [__('Alguien está probando códigos para entrar a tu cuenta de :app', ['app' => $app]), [
                 __('Alguien escribió bien tu contraseña pero falló varias veces el código de verificación. Lo frenamos y tiene que volver a empezar.'),
                 $where,
-                __('Si no fuiste tú, tu contraseña ya no es secreta: cámbiala ya mismo en Seguridad.'),
+                __('Si no fuiste tú, tu contraseña ya no es secreta: cámbiala ya mismo en «Mi cuenta».'),
             ]],
             'password_check_failures' => [__('Cerramos una sesión de tu cuenta de :app', ['app' => $app]), [
                 __('Desde una sesión abierta de tu cuenta escribieron mal la contraseña varias veces seguidas. La cerramos y también los equipos que tenían «Mantener la sesión iniciada».'),

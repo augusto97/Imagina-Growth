@@ -72,7 +72,9 @@ final class WebhookController
     {
         Gate::authorize('ws.manageApi');
 
-        return new JsonResponse(['secret' => $save->rotate($this->find($webhook))]);
+        $sub = $this->find($webhook);
+
+        return new JsonResponse(['secret' => $save->rotate($sub), 'previous_secret_until' => $sub->previous_secret_expires_at?->toIso8601String()]);
     }
 
     /** POST webhooks/{webhook}/ping — envía `webhook.ping` ya y devuelve el resultado. */

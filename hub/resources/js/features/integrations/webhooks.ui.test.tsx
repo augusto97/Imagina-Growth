@@ -1,9 +1,9 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import texts from '@/locales/es-CO/integrations.json';
 import type { IntegrationsOverview, WebhookRow } from './api';
-import { replaySince, webhookNotice } from './webhookHealth';
+import { replaySince, webhookNotice, webhookProblem } from './webhookHealth';
 
 const get = vi.hoisted(() => vi.fn());
 const post = vi.hoisted(() => vi.fn());
@@ -74,6 +74,50 @@ describe('webhooks', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Reenviar' }));
         await waitFor(() => expect(post).toHaveBeenCalledWith('/api/w/ws_1/webhooks/whk_1/replay-failed', { since: new Date('2026-12-15T08:30').toISOString() }));
         await waitFor(() => expect(screen.queryByLabelText('Desde')).not.toBeInTheDocument());
+    });
+
+    it('«Probar» que falla se queda en la tarjeta con el código y abre la guía en su problema (0.81.0)', async () => {
+        post.mockResolvedValue({ data: { id: 'whd_2', event: 'ping', event_id: 'e2', attempt: 1, kind: 'ping', state: 'failed', status_code: 404, duration_ms: 80, error: 'HTTP 404', next_attempt_at: null, created_at: '2026-12-15T15:00:00Z' } });
+        show();
+        const { webhooks } = texts.integrations;
+        fireEvent.click(await screen.findByRole('button', { name: webhooks.ping }));
+        expect(await screen.findByText(webhooks.pingFailed)).toBeInTheDocument();
+        expect(screen.getByText('Tu sistema respondió con el código 404.')).toBeInTheDocument();
+        // El mismo código no se repite como detalle técnico.
+        expect(screen.queryByText('HTTP 404')).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: 'Ver cómo se arregla' }));
+        expect(document.querySelector('[data-focused]')).toHaveTextContent('La prueba falla con código 404');
+    });
+
+    it('una prueba sin respuesta lo dice en palabras y deja el detalle técnico aparte', async () => {
+        const delivery = { id: 'whd_3', event: 'ping', event_id: 'e3', attempt: 1, kind: 'ping', state: 'failed', status_code: null, duration_ms: 10000, error: 'ConnectionException: cURL error 28', next_attempt_at: null, created_at: '2026-12-15T15:00:00Z' };
+        post.mockResolvedValue({ data: delivery });
+        show();
+        fireEvent.click(await screen.findByRole('button', { name: 'Probar' }));
+        expect(await screen.findByText('Tu sistema no respondió a tiempo o no dejó conectar.')).toBeInTheDocument();
+        expect(screen.getByText('ConnectionException: cURL error 28')).toBeInTheDocument();
+        post.mockResolvedValue({ data: { ...delivery, error: 'dns_unresolved' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Probar' }));
+        expect(await screen.findByText(texts.integrations.webhooks.errors.dns_unresolved)).toBeInTheDocument();
+        expect(screen.queryByText('dns_unresolved')).toBeNull();
+    });
+
+    it('cada código abre el problema que lo explica', () => {
+        const of = (status_code: number | null, error: string | null = null) => webhookProblem({ status_code, error });
+        expect([of(401), of(403), of(404), of(410), of(301), of(422), of(500), of(null, 'timeout'), of(null, 'url_not_public')]).toEqual([
+            'http_401', 'http_401', 'http_404', 'http_404', 'http_redirect', 'http_4xx', 'http_500', 'http_500', 'url_not_public',
+        ]);
+    });
+
+    it('confirma antes de cambiar el secreto y dice hasta cuándo sirve el anterior (0.81.0)', async () => {
+        post.mockResolvedValue({ secret: 'whsec_nuevo', previous_secret_until: '2026-12-16T14:00:00Z' });
+        show();
+        fireEvent.click(await screen.findByRole('button', { name: 'Cambiar secreto' }));
+        expect(screen.getByText(/El de ahora sigue sirviendo 24 horas/)).toBeInTheDocument();
+        expect(post).not.toHaveBeenCalled();
+        fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cambiar secreto' }));
+        await waitFor(() => expect(post).toHaveBeenCalledWith('/api/w/ws_1/webhooks/whk_1/rotate-secret'));
+        expect(await screen.findByText(/^El secreto anterior sirve hasta el/)).toBeInTheDocument();
     });
 
     it('explica por qué se pausó solo y no ofrece reenviar hasta reactivarlo', async () => {

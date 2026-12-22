@@ -70,7 +70,7 @@ final class ClientResolver
     private function fromWorkspaceToken(string $plain): array
     {
         $token = PersonalAccessToken::findToken($plain);
-        if ($token === null || $token->tokenable_type !== ApiClient::class || ($token->expires_at !== null && $token->expires_at->isPast())) {
+        if ($token === null || $token->tokenable_type !== ApiClient::class) {
             return ['error' => [401, 'unauthenticated', ApiError::defaultMessage(401)]];
         }
         /** @var ApiClient|null $client */
@@ -78,6 +78,10 @@ final class ClientResolver
         $workspace = $client !== null ? Workspace::query()->find($client->workspace_id) : null;
         if ($client === null || $workspace === null || $client->isRevoked()) {
             return ['error' => [401, 'token_revoked', __('Este token fue revocado.')]];
+        }
+        // 0.81.0: dice por qué, para que quien lo integró sepa que basta con cambiarle la fecha en el panel.
+        if ($token->expires_at !== null && $token->expires_at->isPast()) {
+            return ['error' => [401, 'token_expired', __('Este token venció. Cámbiale la fecha en API e integraciones → Tokens o crea otro.')]];
         }
 
         return ['client' => $client, 'workspace' => $workspace, 'token' => $token];

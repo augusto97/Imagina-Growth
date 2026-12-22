@@ -13,6 +13,19 @@ export function webhookNotice(h: Health): WebhookNotice {
     return (h.waiting ?? 0) > 0 ? 'sending' : null;
 }
 
+/**
+ * El problema de la guía que explica una entrega que falló (`guides.connections.webhooks.problems`, 0.81.0), por el código
+ * que respondió el otro sistema. Sin código (no se pudo conectar o tardó), el de «tarda demasiado».
+ */
+export function webhookProblem(d: { status_code: number | null; error: string | null }): string {
+    if (['url_not_public', 'dns_unresolved', 'invalid_url', 'https_required'].includes(d.error ?? '')) return 'url_not_public';
+    const code = d.status_code ?? 0;
+    if (code === 401 || code === 403) return 'http_401';
+    if (code === 404 || code === 405 || code === 410) return 'http_404';
+    if (code >= 300 && code < 400) return 'http_redirect';
+    return code >= 400 && code < 500 ? 'http_4xx' : 'http_500';
+}
+
 /** Los registros de entregas se guardan 30 días. */
 const KEPT_DAYS = 30;
 

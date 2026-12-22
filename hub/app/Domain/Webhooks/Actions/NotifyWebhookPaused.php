@@ -11,8 +11,8 @@ use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Enums\MessageKind;
 use App\Domain\Templates\Library\TemplateLibrary;
 use App\Domain\Webhooks\Models\WebhookSubscription;
-use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Domain\Workspaces\Support\WorkspaceOwners;
 use App\Support\Tenancy\CurrentWorkspace;
 use Throwable;
 
@@ -57,8 +57,7 @@ final class NotifyWebhookPaused
                 return;
             }
             $url = rtrim((string) config('app.url'), '/').'/w/'.$workspace->publicId().'/integraciones';
-            $owners = $workspace->users()->wherePivot('role', WorkspaceRole::Owner->value)->pluck('email')->map(fn ($e) => (string) $e)->all();
-            foreach (array_slice($owners, 0, 10) as $i => $to) {
+            foreach (array_slice(WorkspaceOwners::emails($workspace), 0, 10) as $i => $to) {
                 try {
                     $this->dispatcher->dispatch(new OutboundMessage(
                         workspaceId: $workspace->id,

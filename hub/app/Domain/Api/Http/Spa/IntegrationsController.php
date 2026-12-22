@@ -23,6 +23,7 @@ use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\User;
 use App\Support\Net\SafeUrl;
 use App\Support\Tenancy\CurrentWorkspace;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -35,6 +36,8 @@ use Illuminate\Validation\ValidationException;
  */
 final class IntegrationsController
 {
+    private const EXPIRES_RULE = ['nullable', 'date_format:Y-m-d'];
+
     public function __construct(private readonly CurrentWorkspace $current) {}
 
     /** GET integrations */
@@ -118,7 +121,7 @@ final class IntegrationsController
     {
         Gate::authorize('ws.manageApi');
 
-        $clients = ApiClient::query()->orderByDesc('created_at')->limit(200)->get();
+        $clients = ApiClient::query()->with('tokens')->orderByDesc('created_at')->limit(200)->get();
         // Conectados con OAuth (Claude): quién lo conectó, para saber de quién es cada conexión.
         $people = User::query()->whereIn('id', $clients->pluck('user_id')->filter()->unique()->values())->pluck('name', 'id');
 
@@ -135,13 +138,47 @@ final class IntegrationsController
             'kind' => ['sometimes', Rule::in(['token', 'mcp'])],
             'scopes' => ['required', 'array', 'min:1'],
             'scopes.*' => [Rule::in(Scopes::ALL)],
+            'expires_on' => self::EXPIRES_RULE,
         ]);
-        if (ApiClient::query()->whereNull('revoked_at')->count() >= IssueApiToken::MAX_ACTIVE) {
+        if (ApiClient::query()->whereNull('revoked_at')->whereDoesntHave('tokens', fn ($q) => $q->where('expires_at', '<=', now()))->count() >= IssueApiToken::MAX_ACTIVE) {
             return new JsonResponse(['message' => __('Llegaste al máximo de :n tokens activos. Revoca los que no uses.', ['n' => IssueApiToken::MAX_ACTIVE])], 422);
         }
-        [$client, $plain] = $issue->handle($this->current->id(), (string) $data['name'], (string) ($data['kind'] ?? 'token'), array_values($data['scopes']), $request->user()?->getAuthIdentifier());
+        [$client, $plain] = $issue->handle($this->current->id(), (string) $data['name'], (string) ($data['kind'] ?? 'token'), array_values($data['scopes']), $request->user()?->getAuthIdentifier(), null, $this->expiresAt($data['expires_on'] ?? null));
 
         return new JsonResponse(['data' => self::client($client), 'token' => $plain], 201);
+    }
+
+    /** PATCH integrations/tokens/{client} {name, scopes, expires_on: Y-m-d | null} (0.81.0) — el token no cambia. */
+    public function updateToken(Request $request, string $client, IssueApiToken $issue): JsonResponse
+    {
+        Gate::authorize('ws.manageApi');
+        $this->denyPlatformSupport($request);
+        $model = ApiClient::findByPublicId($client) ?? abort(404);
+        // Los de un producto de Imagina y los conectados con OAuth tienen los permisos de su conexión.
+        abort_if($model->isRevoked() || $model->preset !== null || $model->oauth_client_id !== null, 422, __('Este token no se puede editar.'));
+        $data = $request->validate([
+            'name' => ['required', 'string', 'min:2', 'max:120'],
+            'scopes' => ['required', 'array', 'min:1'],
+            'scopes.*' => [Rule::in(Scopes::ALL)],
+            'expires_on' => ['present', ...self::EXPIRES_RULE],
+        ]);
+        $issue->update($model, (string) $data['name'], array_values($data['scopes']), $this->expiresAt($data['expires_on']));
+
+        return new JsonResponse(['data' => self::client($model)]);
+    }
+
+    /** El último momento de ese día en la zona del negocio: «vence el 30» sirve todo el 30. */
+    private function expiresAt(?string $day): ?CarbonImmutable
+    {
+        if ($day === null || $day === '') {
+            return null;
+        }
+        $at = CarbonImmutable::parse($day, (string) $this->current->get()->timezone)->endOfDay()->startOfSecond();
+        if ($at->isPast() || $at->greaterThan(now()->addYears(5))) {
+            throw ValidationException::withMessages(['expires_on' => __('Elige un día desde hoy y hasta dentro de 5 años, o déjalo vacío para que no venza.')]);
+        }
+
+        return $at->utc();
     }
 
     /** DELETE integrations/tokens/{client} */
@@ -223,6 +260,9 @@ final class IntegrationsController
             'last_used_at' => $c->last_used_at?->toIso8601String(),
             'revoked_at' => $c->revoked_at?->toIso8601String(),
             'created_at' => $c->created_at?->toIso8601String(),
+            // 0.81.0: hasta cuándo sirve (null: no vence) y si se le puede cambiar.
+            'expires_at' => $c->expiresAt()?->toIso8601String(),
+            'editable' => $c->revoked_at === null && $c->preset === null && $c->oauth_client_id === null,
             'oauth' => $c->oauth_client_id !== null,
             'connected_by' => $connectedBy,
         ];

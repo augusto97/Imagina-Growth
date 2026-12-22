@@ -49,7 +49,14 @@
             "empty": "Aún no hay tokens",
             "emptyHint": "Crea uno para usar la API en {{url}}.",
             "oauthBy": "OAuth · {{name}}",
-            "oauth": "OAuth"
+            "oauth": "OAuth",
+            "expiresOn": "Vence el (opcional)",
+            "expiresHelp": "Sirve hasta el final de ese día. Vacío: no vence.",
+            "expires": "Vence el {{date}}",
+            "expired": "Venció el {{date}}",
+            "editTitle": "Editar «{{name}}»",
+            "editHint": "La clave es la misma: lo que ya la usa sigue conectado y desde ahora solo puede lo que marques aquí.",
+            "updated": "Token actualizado"
         },
         "scope": {
             "contacts_read": "Ver y buscar contactos (datos enmascarados)",
@@ -57,7 +64,7 @@
             "contacts_pii": "Ver correos, teléfonos y nombres completos",
             "events_write": "Enviar eventos del servidor",
             "orders_read": "Ver pedidos",
-            "segments_read": "Ver segmentos y sus miembros",
+            "segments_read": "Ver los grupos de clientes y quién está en cada uno",
             "campaigns_write": "Crear borradores de campañas",
             "leads_read": "Ver leads",
             "leads_write": "Crear leads y cambiar su etapa",
@@ -116,7 +123,12 @@
             "hideLog": "Ocultar entregas",
             "pause": "Pausar",
             "resume": "Reactivar",
-            "rotate": "Rotar secreto",
+            "rotate": "Cambiar secreto",
+            "rotateTitle": "¿Cambiar el secreto de firma?",
+            "rotateHelp": "Te mostramos el nuevo una sola vez. El de ahora sigue sirviendo 24 horas, para que lo cambies en tu sistema sin perder avisos.",
+            "rotateAgainHelp": "Ya lo cambiaste hace menos de un día. Si lo cambias otra vez, el de ahora sirve 24 horas más, pero el que tenías antes deja de servir ya.",
+            "rotateConfirm": "Cambiar secreto",
+            "previousSecret": "El secreto anterior sirve hasta el {{until}}",
             "deleteConfirm": "¿Borrar este webhook? Dejará de recibir eventos.",
             "deleted": "Webhook borrado",
             "log": "Registro de entregas",
@@ -168,25 +180,26 @@
             },
             "errors": {
                 "paused": "No se envió: el webhook estaba en pausa.",
-                "url_not_public": "La URL no resuelve a una dirección pública."
-            }
+                "url_not_public": "La URL no resuelve a una dirección pública.",
+                "dns_unresolved": "La dirección no existe o su dominio no responde. Revisa que esté bien escrita."
+            },
+            "pingFailedCode": "Tu sistema respondió con el código {{code}}.",
+            "pingFailedNoAnswer": "Tu sistema no respondió a tiempo o no dejó conectar."
         },
         "mcp": {
             "title": "Servidor MCP",
-            "description": "Pregúntale a Claude por tus ventas, segmentos, clientes y hallazgos, con tus datos reales.",
+            "description": "Pregúntale a Claude por tus ventas, grupos de clientes, clientes y hallazgos, con tus datos reales.",
             "url": "URL del servidor",
-            "step1": "En claude.ai, abre Ajustes → Conectores → Agregar conector personalizado y pega la URL del servidor.",
-            "step2": "Claude te pide entrar a Imagina Growth: elige el negocio y aprueba. Claude podrá lo que permite tu rol, sin copiar tokens.",
-            "step3": "Pregunta, por ejemplo: «¿Cómo fueron las ventas de octubre frente a septiembre?».",
+            "ask": "Cuando esté conectado, pregunta por ejemplo: «¿Cómo fueron las ventas de octubre frente a septiembre?». Claude podrá lo que permite tu rol, sin copiar tokens.",
             "claudeCode": "En Claude Code",
             "tools": "Herramientas: get_kpis, run_metric_query, list_segments, list_insights, get_contact_summary, get_setup_status, list_delivery_issues, draft_campaign y draft_segment (solo crean borradores), y get_agent_knowledge y update_agent_knowledge para revisar y enseñarle a tu agente con IA (si no administras la bandeja, los cambios van a revisión).",
             "drafts": "Borradores propuestos por agentes",
-            "draftsHint": "Los segmentos que propone un agente no existen hasta que alguien los aprueba aquí. Las campañas borrador se revisan en Campañas.",
+            "draftsHint": "Los grupos de clientes que propone un agente no existen hasta que alguien los aprueba aquí. Las campañas borrador se revisan en Campañas.",
             "noDrafts": "No hay borradores pendientes",
             "noPermission": "Necesitas permiso de marketing para aprobar borradores.",
             "approve": "Aprobar",
             "discard": "Descartar",
-            "approved": "Segmento creado",
+            "approved": "Grupo creado",
             "status": {
                 "draft": "Pendiente",
                 "applied": "Aprobado",

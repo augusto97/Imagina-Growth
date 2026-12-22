@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { MailCheck, MailX } from 'lucide-react';
+import { LogOut, MailCheck, MailX } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
 import { api, isApiError } from '@/lib/api';
+import { dropBrowserPush } from '@/lib/browserPush';
 import { formatDate } from '@/lib/format';
 
 export function InvitationPage() {
@@ -32,6 +33,16 @@ export function InvitationPage() {
             </AuthLayout>
         );
     }
+    // Solo un «no existe» del servidor es una invitación vencida o usada; un corte de internet no (0.81.0).
+    if (invitation.isError && !(isApiError(invitation.error) && invitation.error.status === 404)) {
+        return (
+            <AuthLayout title={t('invitation.loadFailed')} description={t('invitation.loadFailedBody')}>
+                <Button className="igr:w-full" onClick={() => void invitation.refetch()} loading={invitation.isFetching}>
+                    {t('common.retry')}
+                </Button>
+            </AuthLayout>
+        );
+    }
     if (invitation.isError) {
         return (
             <div className="igr:mx-auto igr:max-w-md igr:p-10">
@@ -40,6 +51,7 @@ export function InvitationPage() {
         );
     }
     const inv = invitation.data;
+    const loginPath = `/login?email=${encodeURIComponent(inv.email)}&next=${encodeURIComponent(self)}`;
 
     const accept = async () => {
         setBusy(true);
@@ -50,6 +62,22 @@ export function InvitationPage() {
             await navigate(`/w/${res.workspace_id}`, { replace: true });
         } catch (e) {
             setError(isApiError(e, 'validation') ? (Object.values(e.fieldErrors)[0] ?? t('errors.generic')) : t('errors.generic'));
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    // Con otra cuenta abierta (0.81.0): la cierra y se queda en esta misma página, que ya ofrece entrar o crear la cuenta.
+    const switchAccount = async () => {
+        setBusy(true);
+        setError(null);
+        try {
+            await dropBrowserPush();
+            await api.post('/auth/logout');
+            qc.setQueryData(keys.me, null);
+            qc.removeQueries({ predicate: (query) => query.queryKey[0] !== keys.me[0] && query.queryKey[0] !== 'invitation' });
+        } catch {
+            setError(t('errors.generic'));
         } finally {
             setBusy(false);
         }
@@ -73,18 +101,28 @@ export function InvitationPage() {
                             {t('invitation.accept')}
                         </Button>
                     ) : (
-                        <p className="igr:rounded-md igr:bg-warning/10 igr:px-3 igr:py-2">{t('invitation.otherAccount', { email: me.user.email })}</p>
-                    )
-                ) : (
-                    <div className="igr:grid igr:gap-2">
-                        <Button asChild>
-                            <Link to={`/login?email=${encodeURIComponent(inv.email)}&next=${encodeURIComponent(self)}`}>{t('invitation.loginToAccept')}</Link>
-                        </Button>
-                        {inv.has_account ? null : (
-                            <Button asChild variant="outline">
-                                <Link to={`/registro?email=${encodeURIComponent(inv.email)}&next=${encodeURIComponent(self)}`}>{t('invitation.registerToAccept')}</Link>
+                        <div className="igr:space-y-3">
+                            <p className="igr:rounded-md igr:bg-warning/10 igr:px-3 igr:py-2">{t('invitation.otherAccount', { email: me.user.email, invited: inv.email })}</p>
+                            <Button className="igr:w-full" onClick={() => void switchAccount()} loading={busy}>
+                                <LogOut />
+                                {t('invitation.switchAccount')}
                             </Button>
-                        )}
+                        </div>
+                    )
+                ) : inv.has_account ? (
+                    <Button asChild className="igr:w-full">
+                        <Link to={loginPath}>{t('invitation.loginToAccept')}</Link>
+                    </Button>
+                ) : (
+                    // Quien nunca ha entrado (0.81.0): crear la cuenta es lo primero, no «Iniciar sesión».
+                    <div className="igr:grid igr:gap-2">
+                        <p className="igr:text-muted-foreground">{t('invitation.firstTime')}</p>
+                        <Button asChild>
+                            <Link to={`/registro?email=${encodeURIComponent(inv.email)}&next=${encodeURIComponent(self)}`}>{t('invitation.registerToAccept')}</Link>
+                        </Button>
+                        <Button asChild variant="ghost">
+                            <Link to={loginPath}>{t('invitation.alreadyHaveAccount')}</Link>
+                        </Button>
                     </div>
                 )}
                 {error ? <p role="alert" className="igr:text-destructive">{error}</p> : null}

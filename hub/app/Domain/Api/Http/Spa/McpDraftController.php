@@ -40,7 +40,7 @@ final class McpDraftController
         $user = $request->user();
         $proposal = $model->proposal;
         $segment = $save->handle(null, [
-            'name' => (string) ($proposal['name'] ?? __('Segmento propuesto')),
+            'name' => (string) ($proposal['name'] ?? __('Grupo propuesto')),
             'description' => $proposal['description'] ?? null,
             'definition' => (array) ($proposal['definition'] ?? []),
         ], $user);

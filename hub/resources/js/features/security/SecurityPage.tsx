@@ -1,20 +1,20 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Copy, Download, KeyRound, ShieldAlert, ShieldCheck } from 'lucide-react';
+import { Copy, Download, KeyRound, ShieldAlert, ShieldCheck } from 'lucide-react';
 import { useState, type SyntheticEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useNavigate, useSearchParams } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router';
 import { keys, useMe } from '@/api/queries';
-import { Logo } from '@/components/layout/Logo';
 import { FullPageSkeleton } from '@/components/layout/guards';
-import { Avatar } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { copyText } from '@/components/ui/copy-field';
 import { IconTile } from '@/components/ui/icon-tile';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { FieldError } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
+import { AccountFrame } from '@/features/account/AccountFrame';
 import { usePasswordConfirm } from '@/hooks/usePasswordConfirm';
 import { api, isApiError } from '@/lib/api';
 import { safeNext } from '@/lib/forms';
@@ -132,8 +132,7 @@ export function SecurityPage() {
     };
 
     const copyCodes = async () => {
-        await navigator.clipboard.writeText(codes.join('\n'));
-        toast.success(t('common.copied'));
+        if (await copyText(codes.join('\n'))) toast.success(t('common.copied'));
     };
 
     const downloadCodes = () => {
@@ -151,34 +150,12 @@ export function SecurityPage() {
     }
 
     return (
-        <div className="igr:min-h-full igr:hero-surface igr:px-4 igr:py-10">
-            <div className="igr:mx-auto igr:max-w-xl">
-                <div className="igr:mb-6 igr:flex igr:items-center igr:justify-between">
-                    <Logo />
-                    {view !== 'setup' && !required ? (
-                        <Button variant="ghost" size="sm" asChild>
-                            <Link to={next}>
-                                <ArrowLeft />
-                                {t('common.back')}
-                            </Link>
-                        </Button>
-                    ) : null}
-                </div>
-                {/* De quién es la cuenta (0.61.0): la página es de la persona, no del negocio. */}
-                <div className="igr:mb-5 igr:flex igr:items-center igr:gap-3">
-                    <Avatar name={me.user.name} seed={me.user.id} size="lg" />
-                    <div className="igr:min-w-0">
-                        <h1 className="igr:text-title igr:font-semibold igr:tracking-tight">{t('security.pageTitle')}</h1>
-                        <p className="igr:truncate igr:text-support igr:text-muted-foreground">
-                            {me.user.name}
-                            {me.user.email ? ` · ${me.user.email}` : ''}
-                        </p>
-                    </div>
-                </div>
+        <>
+            <AccountFrame me={me} title={t('security.pageTitle')} page="/seguridad" next={view !== 'setup' && !required ? next : null}>
                 {required && view !== 'codes' ? (
                     <div className="igr:mb-4 igr:flex igr:gap-2 igr:rounded-lg igr:border igr:border-warning/40 igr:bg-warning/10 igr:p-3 igr:text-[13px]">
                         <ShieldAlert className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-warning" />
-                        <p>{t('security.requiredNotice')}</p>
+                        <p>{me.user.two_factor_reset ? t('security.resetNotice') : t('security.requiredNotice')}</p>
                     </div>
                 ) : null}
                 <Card>
@@ -306,8 +283,8 @@ export function SecurityPage() {
                     </CardContent>
                 </Card>
                 {required ? null : <SessionsCard />}
-            </div>
+            </AccountFrame>
             {dialog}
-        </div>
+        </>
     );
 }

@@ -20,6 +20,9 @@ use Carbon\CarbonImmutable;
  * siguen pidiendo la 2FA con `User::hasTwoFactorEnabled()`, y quien administra la plataforma no puede ser cuenta de
  * revisión (`exempt` es falso aunque tenga la fecha). Desde la 0.67.0 (A12), a quien administra la plataforma se le pide
  * la 2FA como dueño o administrador de un negocio aunque la instalación no la exija.
+ *
+ * Desde la 0.81.0, a quien la plataforma le quitó la 2FA (`users.two_factor_reset_at`, `ResetTwoFactor`) se le pide
+ * activarla otra vez con cualquier rol, también si la instalación no la exige: ya la usaba (`resetPending`).
  */
 final class TwoFactorRequirement
 {
@@ -35,10 +38,21 @@ final class TwoFactorRequirement
             return false;
         }
 
-        return self::enforcedFor($user)
+        return self::resetPending($user) || (self::enforcedFor($user)
             && $role->requiresTwoFactor()
             && ! $user->hasTwoFactorEnabled()
-            && ! self::exempt($user);
+            && ! self::exempt($user));
+    }
+
+    /** ¿La plataforma le quitó la 2FA y todavía no la vuelve a activar? */
+    public static function resetPending(User $user): bool
+    {
+        return ! CurrentImpersonation::active() && self::wasReset($user);
+    }
+
+    private static function wasReset(User $user): bool
+    {
+        return ($user->getAttributes()['two_factor_reset_at'] ?? null) !== null && ! $user->hasTwoFactorEnabled() && ! self::exempt($user);
     }
 
     /** ¿La plataforma le pide la 2FA a esta persona? (para la SPA: falso con la plataforma sin exigirla o en revisión) */
@@ -57,7 +71,7 @@ final class TwoFactorRequirement
      */
     public static function pendingFor(User $user): bool
     {
-        return self::enforcedFor($user) && ! self::exempt($user) && ! $user->hasTwoFactorEnabled();
+        return self::wasReset($user) || (self::enforcedFor($user) && ! self::exempt($user) && ! $user->hasTwoFactorEnabled());
     }
 
     /**

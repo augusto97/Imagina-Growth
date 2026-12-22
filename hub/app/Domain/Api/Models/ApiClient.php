@@ -6,6 +6,7 @@ namespace App\Domain\Api\Models;
 
 use App\Support\Ids\HasPrefixedUlid;
 use App\Support\Tenancy\BelongsToWorkspace;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 use Laravel\Sanctum\HasApiTokens;
@@ -46,6 +47,12 @@ class ApiClient extends Model
     public function can(string $scope): bool
     {
         return $this->revoked_at === null && in_array($scope, (array) $this->scopes, true);
+    }
+
+    /** Hasta cuándo sirve su token (0.81.0, en el token de Sanctum); null: no vence. */
+    public function expiresAt(): ?CarbonInterface
+    {
+        return $this->tokens->first()?->expires_at;
     }
 
     public function isRevoked(): bool

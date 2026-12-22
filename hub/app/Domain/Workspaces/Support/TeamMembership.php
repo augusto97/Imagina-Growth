@@ -36,7 +36,7 @@ final class TeamMembership
         $gone = [];
         if ($emails !== []) {
             foreach (User::query()->whereIn('email', $emails)->whereNotIn('id', $members)->get(['id', 'email']) as $user) {
-                if (DB::table('audit_logs')->where('workspace_id', $workspaceId)->where('action', 'member.removed')->where('subject_id', $user->id)->exists()) {
+                if (DB::table('audit_logs')->where('workspace_id', $workspaceId)->whereIn('action', ['member.removed', 'member.left'])->where('subject_id', $user->id)->exists()) {
                     $gone[mb_strtolower((string) $user->email)] = true;
                 }
             }

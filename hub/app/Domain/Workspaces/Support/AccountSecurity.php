@@ -27,7 +27,9 @@ use Illuminate\Support\Str;
  *   no recibe el aviso).
  * - `passwordChanged()`: cambiar o restablecer la contraseña cierra las demás sesiones (también las de «recordarme»),
  *   desconecta las aplicaciones conectadas con OAuth, vacía los topes de esa cuenta (el dueño entra aunque un atacante los
- *   haya llenado), avisa y queda en el registro. Este equipo sigue dentro (`keepThisDevice`).
+ *   haya llenado), avisa y queda en el registro. Este equipo sigue dentro (`keepThisDevice`). También cancela un cambio de
+ *   correo sin confirmar (0.81.0, `EmailChange`).
+ * - `kickOut()` (0.81.0): cierra **todas** sus sesiones y desconecta las aplicaciones, cuando la plataforma le quita la 2FA.
  * - `closeOtherSessions()`: lo mismo desde «Cerrar las demás sesiones», sin aviso.
  * - `loginFailed()`, `twoFactorFailed()` y `passwordCheckFailed()`: cuentan los fallos. Al `FAILURES` fallo en la ventana
  *   del contador: el ingreso queda en el registro; la 2FA corta el reto (vuelve a pedir la contraseña) y avisa; la
@@ -101,6 +103,9 @@ final class AccountSecurity
             'recovery_code_used' => $this->audit->handle('user.recovery_code_used', $user, [], null, null, $user->id),
             default => null,
         };
+        if ($kind === 'two_factor_enabled' && $user->two_factor_reset_at !== null) {
+            $user->forceFill(['two_factor_reset_at' => null])->save();
+        }
         $user->notify(new SecurityNotice($kind, $this->where($request)));
     }
 
@@ -134,6 +139,8 @@ final class AccountSecurity
         SecurityAuthServiceProvider::clearAccountLimits($user->id);
         Cache::forget(self::counterKey('2fa:'.$user->id));
         Cache::forget(self::counterKey('password:'.$user->id));
+        // Quien pidió cambiar el correo con la contraseña de antes ya no puede terminarlo (0.81.0).
+        EmailChange::forget($user);
         $this->audit->handle($viaReset ? 'user.password_reset' : 'user.password_changed', $user, ['sessions' => $closed, 'apps' => $apps], null, null, $user->id);
         $user->notify(new SecurityNotice($viaReset ? 'password_reset' : 'password_changed', $this->where($request)));
     }
@@ -146,6 +153,16 @@ final class AccountSecurity
         $this->keepThisDevice($user, $request);
 
         return ['closed' => $closed, 'apps' => $apps];
+    }
+
+    /**
+     * Saca a la persona de todas partes (la plataforma le quitó la 2FA, `ResetTwoFactor`); quien llama lo deja en el registro.
+     *
+     * @return array{closed: int, apps: int}
+     */
+    public function kickOut(User $user): array
+    {
+        return ['closed' => $this->sessions->closeAll($user), 'apps' => McpOAuthTokens::revokeAllFor($user)];
     }
 
     /**
@@ -183,8 +200,14 @@ final class AccountSecurity
         return array_filter([
             'device' => $label,
             'ip' => (string) UserSessions::ipHint($request->ip()),
-            'at' => now()->format('d/m/Y H:i').' UTC',
+            'at' => self::at(),
         ], fn (string $v): bool => $v !== '');
+    }
+
+    /** La hora de un aviso: «22/12/2026 14:05 UTC». */
+    public static function at(): string
+    {
+        return now()->format('d/m/Y H:i').' UTC';
     }
 
     private function bump(string $name, int $seconds): int

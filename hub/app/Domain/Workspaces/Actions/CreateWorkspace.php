@@ -79,7 +79,8 @@ final class CreateWorkspace
                 $workspace->users()->attach($owner->id, ['role' => WorkspaceRole::Owner->value]);
             }
 
-            $this->audit->handle('workspace.created', $workspace, ['name' => $workspace->name], $workspace->id, $account->id, $actor?->id);
+            // El nombre del negocio no es un dato personal: con la llave `name` la auditoría lo taparía (0.81.0).
+            $this->audit->handle('workspace.created', $workspace, ['business_name' => $workspace->name], $workspace->id, $account->id, $actor?->id);
 
             return $workspace->refresh();
         });

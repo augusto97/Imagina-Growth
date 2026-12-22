@@ -62,6 +62,9 @@ export interface ApiClientRow {
     last_used_at: string | null;
     revoked_at: string | null;
     created_at: string | null;
+    /** 0.81.0: hasta cuándo sirve (null: no vence) y si se le pueden cambiar el nombre, los permisos y esa fecha. */
+    expires_at?: string | null;
+    editable?: boolean;
     /** Conectado con OAuth (Claude como conector, 0.34.0): no tiene token que mostrar, sino quién lo conectó. */
     oauth?: boolean;
     connected_by?: string | null;
@@ -84,6 +87,8 @@ export interface WebhookRow {
     next_probe_at?: string | null;
     /** `failing`: se pausó solo porque estuvo días sin responder. */
     paused_reason?: string | null;
+    /** Hasta cuándo sirve también la clave anterior (0.81.0), después de cambiarla. */
+    previous_secret_until?: string | null;
     created_at: string | null;
 }
 
@@ -144,8 +149,18 @@ export function useApiTokens(ws: string) {
 export function useCreateToken(ws: string) {
     const qc = useQueryClient();
     return useMutation({
-        mutationFn: (input: { name: string; kind: 'token' | 'mcp'; scopes: string[] }) =>
+        mutationFn: (input: { name: string; kind: 'token' | 'mcp'; scopes: string[]; expires_on: string | null }) =>
             api.post<{ data: ApiClientRow; token: string }>(`${wsPath(ws)}/integrations/tokens`, input),
+        onSuccess: () => void qc.invalidateQueries({ queryKey: base(ws) }),
+    });
+}
+
+/** Cambiar el nombre, los permisos o el vencimiento sin cambiar la clave (0.81.0): lo que la usa sigue conectado. */
+export function useUpdateToken(ws: string) {
+    const qc = useQueryClient();
+    return useMutation({
+        mutationFn: ({ id, ...input }: { id: string; name: string; scopes: string[]; expires_on: string | null }) =>
+            api.patch<{ data: ApiClientRow }>(`${wsPath(ws)}/integrations/tokens/${id}`, input),
         onSuccess: () => void qc.invalidateQueries({ queryKey: base(ws) }),
     });
 }
@@ -228,8 +243,10 @@ export function useDeleteWebhook(ws: string) {
 }
 
 export function useRotateSecret(ws: string) {
+    const qc = useQueryClient();
     return useMutation({
-        mutationFn: (id: string) => api.post<{ secret: string }>(`${wsPath(ws)}/webhooks/${id}/rotate-secret`),
+        mutationFn: (id: string) => api.post<{ secret: string; previous_secret_until: string | null }>(`${wsPath(ws)}/webhooks/${id}/rotate-secret`),
+        onSuccess: () => void qc.invalidateQueries({ queryKey: base(ws) }),
     });
 }
 

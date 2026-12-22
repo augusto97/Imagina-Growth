@@ -14,7 +14,7 @@ use Tests\Support\AuditActionScanner;
 /** Los sitios donde la acción se arma, con todas las que pueden salir (ruta relativa a app/). */
 const AGN_DYNAMIC_AUDIT_ACTIONS = [
     'Domain/Backups/Http/BackupController.php' => ['platform.backups_test_requested', 'platform.backups_run_requested'],
-    'Domain/Billing/Http/PlatformController.php' => ['platform.invoice_send', 'platform.invoice_paid', 'platform.invoice_void'],
+    'Domain/Billing/Http/PlatformInvoicesController.php' => ['platform.invoice_send', 'platform.invoice_paid', 'platform.invoice_void', 'platform.invoice_undo'],
     'Domain/Billing/Http/PlatformPlansController.php' => ['platform.plan_archived', 'platform.plan_restored'],
     'Domain/Bookings/Http/BookingController.php' => ['appointment.confirm', 'appointment.complete', 'appointment.no-show', 'appointment.cancel', 'appointment.reschedule'],
     'Domain/Campaigns/Http/CampaignController.php' => ['campaign.paused', 'campaign.resumed', 'campaign.cancelled'],

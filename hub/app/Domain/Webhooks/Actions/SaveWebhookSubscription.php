@@ -78,10 +78,17 @@ final class SaveWebhookSubscription
         return [$sub, $secret];
     }
 
+    /**
+     * Cambia la clave. La anterior sigue firmando unas horas (0.81.0, `SendWebhook`): el sistema que recibe no pierde nada
+     * mientras alguien la cambia allá. Solo se guarda una anterior: la de justo antes.
+     */
     public function rotate(WebhookSubscription $sub): string
     {
         $secret = 'whsec_'.Str::random(40);
-        $sub->forceFill(['secret' => $secret])->save();
+        $sub->forceFill([
+            'previous_secret' => $sub->secret, 'previous_secret_expires_at' => now()->addHours(WebhookSubscription::PREVIOUS_SECRET_HOURS),
+            'secret' => $secret,
+        ])->save();
         $this->audit->handle('webhook.secret_rotated', $sub, ['host' => parse_url($sub->url, PHP_URL_HOST)], $sub->workspace_id);
 
         return $secret;

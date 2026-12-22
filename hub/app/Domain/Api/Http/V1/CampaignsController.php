@@ -7,8 +7,10 @@ namespace App\Domain\Api\Http\V1;
 use App\Domain\Api\Support\ApiContext;
 use App\Domain\Api\Support\ApiError;
 use App\Domain\Campaigns\Models\Campaign;
+use App\Domain\Campaigns\Support\CampaignMessages;
 use App\Domain\Segments\Models\Segment;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
+use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Ids\PrefixedId;
 use App\Support\Tenancy\CurrentWorkspace;
 use Dedoc\Scramble\Attributes\Group;
@@ -50,11 +52,12 @@ final class CampaignsController
 
     /**
      * Borrador compartido por la API y el servidor MCP. Devuelve el mensaje de error si un
-     * segmento no existe.
+     * segmento no existe. Con `$message` (0.81.0, MCP) la campaña nace con su mensaje escrito para revisarlo.
      *
      * @param  array<mixed>  $segmentIds
+     * @param  array{text: string, subject?: string|null}|null  $message
      */
-    public static function createDraft(string $workspaceId, string $name, string $channel, array $segmentIds, string $source, RecordAuditLog $audit): Campaign|string
+    public static function createDraft(string $workspaceId, string $name, string $channel, array $segmentIds, string $source, RecordAuditLog $audit, ?array $message = null): Campaign|string
     {
         $include = [];
         foreach ($segmentIds as $publicId) {
@@ -71,6 +74,10 @@ final class CampaignsController
             'audience' => ['segments_include' => $include, 'segments_exclude' => [], 'all_contacts' => false, 'rules_include' => [], 'rules_exclude' => []],
             'created_by' => null,
         ]);
+        if ($message !== null) {
+            $written = CampaignMessages::written(Workspace::query()->findOrFail($workspaceId), $campaign, $message['text'], $message['subject'] ?? null);
+            $campaign->forceFill(['template_id' => $written->id])->save();
+        }
         $audit->handle('campaign.created', $campaign, ['name' => $campaign->name, 'channel' => $campaign->channel, 'source' => $source], $workspaceId);
 
         return $campaign->refresh();

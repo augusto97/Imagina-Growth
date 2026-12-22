@@ -2,6 +2,7 @@ import { Check, Copy, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
+import { CopyButton, copyText } from '@/components/ui/copy-field';
 
 /** Un secreto que se muestra una sola vez, con botón de copiar y aviso. */
 export function SecretReveal({ label, value }: { label: string; value: string }) {
@@ -21,8 +22,8 @@ export function SecretReveal({ label, value }: { label: string; value: string })
                     variant="outline"
                     size="sm"
                     onClick={() =>
-                        void navigator.clipboard.writeText(value).then(() => {
-                            setCopied(true);
+                        void copyText(value).then((ok) => {
+                            if (ok) setCopied(true);
                         })
                     }
                 >
@@ -40,16 +41,12 @@ export function SecretReveal({ label, value }: { label: string; value: string })
 
 /** Texto copiable de una línea (URL, comando). */
 export function CopyLine({ value, label }: { value: string; label: string }) {
-    const { t } = useTranslation();
     return (
         <div className="igr:flex igr:items-center igr:gap-2">
             <code className="igr:min-w-0 igr:flex-1 igr:truncate igr:rounded-md igr:border igr:bg-muted igr:px-2 igr:py-1.5 igr:font-mono igr:text-xs" title={value}>
                 {value}
             </code>
-            <Button variant="outline" size="icon" aria-label={label} onClick={() => void navigator.clipboard.writeText(value).then(() => undefined)}>
-                <Copy className="igr:size-3.5" aria-hidden />
-            </Button>
-            <span className="igr:sr-only">{t('integrations.copy')}</span>
+            <CopyButton value={value} label={label} />
         </div>
     );
 }

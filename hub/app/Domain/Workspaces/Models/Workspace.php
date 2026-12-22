@@ -28,6 +28,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property array<string, mixed>|null $settings
  * @property array<string, mixed>|null $brand_kit
  * @property string $status
+ * @property string|null $usage_status grace | suspended si se pasó del volumen de su plan (0.81.0, `BillingStatus`)
+ * @property CarbonImmutable|null $usage_grace_ends_at
  * @property CarbonImmutable|null $closed_at «Cerrar este negocio» (0.34.0, A14; `Support\WorkspaceClosure`)
  * @property string|null $closed_by
  * @property CarbonImmutable|null $purge_at cuándo se borra todo (60 días después de cerrarlo)
@@ -47,7 +49,7 @@ class Workspace extends Model
     {
         return [
             'settings' => 'array', 'brand_kit' => 'array', 'ch_id' => 'integer',
-            'closed_at' => 'immutable_datetime', 'purge_at' => 'immutable_datetime',
+            'closed_at' => 'immutable_datetime', 'purge_at' => 'immutable_datetime', 'usage_grace_ends_at' => 'immutable_datetime',
         ];
     }
 

@@ -39,7 +39,8 @@ final class ChangeMemberRole
             DB::transaction(function () use ($workspace, $member, $current): void {
                 $workspace->users()->detach($member->id);
                 $this->release->handle($workspace, $member);
-                $this->audit->handle('member.removed', $member, ['role' => $current], $workspace->id, $workspace->account_id);
+                // 0.81.0: el registro dice si lo quitaron o se fue por su cuenta.
+                $this->audit->handle(auth()->id() === $member->id ? 'member.left' : 'member.removed', $member, ['role' => $current], $workspace->id, $workspace->account_id);
             });
 
             return;
