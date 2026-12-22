@@ -5,9 +5,9 @@
 # Formato dotenv. Los scripts lo leen con un lector propio (nunca con `source`): los valores no se expanden.
 # Nunca subas este archivo con valores reales al repositorio.
 
-# Remoto de rclone donde quedan las copias: el remoto cifrado (crypt) sobre el Storage Box, más una carpeta.
-# El panel pone growth-backup:growth y GROWTH_RCLONE_CONFIG=/etc/growth/backup-rclone.conf (con el destino en
-# GROWTH_BACKUP_SFTP_*). A mano: ver infra/backup/README.md para crearlo con `rclone config` (p. ej.
+# Remoto de rclone donde quedan las copias: el remoto cifrado (crypt) sobre el destino (Storage Box, S3 o Google Drive),
+# más una carpeta. El panel pone growth-backup:growth y GROWTH_RCLONE_CONFIG=/etc/growth/backup-rclone.conf (con el
+# destino en GROWTH_BACKUP_TYPE y GROWTH_BACKUP_SFTP_*, GROWTH_BACKUP_S3_* o GROWTH_BACKUP_DRIVE_PATH). A mano: ver infra/backup/README.md para crearlo con `rclone config` (p. ej.
 # storagebox-crypt:growth). Vacío: las copias fallan con «sin destino» hasta configurarlo.
 GROWTH_BACKUP_REMOTE=
 

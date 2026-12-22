@@ -227,6 +227,211 @@ ch_config() {
     printf '%s' "$file"
 }
 
+# ── El destino de las copias (0.80.0: Storage Box u otro SFTP, S3 y compatibles, o Google Drive) ─────────────
+
+# Lo que dice backup.conf del destino (sin secretos). Sin GROWTH_BACKUP_TYPE es SFTP, como antes de la 0.80.0.
+DEST_TYPE="" DEST_HOST="" DEST_PORT="" DEST_USER="" DEST_AUTH="" DEST_PROVIDER="" DEST_BUCKET="" DEST_REGION=""
+DEST_ENDPOINT="" DEST_PATH=""
+# shellcheck disable=SC2034 # DEST_USER lo usa growth-backup-dispatch
+load_destination() {
+    DEST_TYPE=$(conf GROWTH_BACKUP_TYPE sftp)
+    DEST_HOST="" DEST_PORT="" DEST_USER="" DEST_AUTH="" DEST_PROVIDER="" DEST_BUCKET="" DEST_REGION="" DEST_ENDPOINT=""
+    case $DEST_TYPE in
+        s3)
+            DEST_PROVIDER=$(conf GROWTH_BACKUP_S3_PROVIDER)
+            DEST_BUCKET=$(conf GROWTH_BACKUP_S3_BUCKET)
+            DEST_REGION=$(conf GROWTH_BACKUP_S3_REGION)
+            DEST_ENDPOINT=$(conf GROWTH_BACKUP_S3_ENDPOINT)
+            DEST_PATH=$(conf GROWTH_BACKUP_S3_PATH)
+            ;;
+        drive) DEST_PATH=$(conf GROWTH_BACKUP_DRIVE_PATH) ;;
+        *)
+            DEST_TYPE=sftp
+            DEST_HOST=$(conf GROWTH_BACKUP_SFTP_HOST)
+            DEST_PORT=$(conf GROWTH_BACKUP_SFTP_PORT)
+            DEST_USER=$(conf GROWTH_BACKUP_SFTP_USER)
+            DEST_PATH=$(conf GROWTH_BACKUP_SFTP_PATH)
+            DEST_AUTH=$(conf GROWTH_BACKUP_SFTP_AUTH)
+            ;;
+    esac
+}
+
+# El nombre del destino para los mensajes, de forma que sirva después de «a», «de» y «en».
+dest_label() {
+    case $DEST_TYPE in
+        s3)
+            case $DEST_PROVIDER in
+                aws) printf 'Amazon S3' ;;
+                r2) printf 'Cloudflare R2' ;;
+                b2) printf 'Backblaze B2' ;;
+                wasabi) printf 'Wasabi' ;;
+                spaces) printf 'DigitalOcean Spaces' ;;
+                hetzner) printf 'Hetzner Object Storage' ;;
+                gcs) printf 'Google Cloud Storage' ;;
+                *) printf 'tu almacenamiento S3' ;;
+            esac
+            ;;
+        drive) printf 'Google Drive' ;;
+        *)
+            case $DEST_HOST in
+                *.your-storagebox.de) printf 'tu Storage Box' ;;
+                '') printf 'tu destino de copias' ;;
+                *) printf 'tu servidor SFTP' ;;
+            esac
+            ;;
+    esac
+}
+
+# El error de rclone (o de ssh-keyscan) en palabras, sin secretos. Usa el destino cargado (load_destination) y lo que se
+# estaba haciendo: la misma negativa (403) se arregla distinto si fue al escribir, al leer o al borrar.
+#   explain_error ARCHIVO [write | read | delete]      deja ERR_CODE y ERR_MSG
+ERR_CODE=""
+ERR_MSG=""
+explain_error() {
+    local err low step=${2:-write} label
+    err=$(tr '\n\r' '  ' <"$1" 2>/dev/null | tr -cd '[:print:]' | tail -c 1500)
+    low=${err,,}
+    label=$(dest_label)
+    ERR_CODE="" ERR_MSG=""
+    case $DEST_TYPE in
+        s3) explain_s3_error "$low" "$step" "$label" ;;
+        drive) explain_drive_error "$low" "$step" "$label" ;;
+        *) explain_sftp_error "$low" "$label" ;;
+    esac
+    [ -z "$ERR_CODE" ] || return 0
+    case $low in
+        *"no such host"* | *"name or service not known"* | *"server misbehaving"* | *"name resolution"* | *"could not resolve"*)
+            ERR_CODE=host_not_found
+            ERR_MSG="El servidor no encontró la dirección de $label. Vuelve a probar en unos minutos." ;;
+        *"connection refused"* | *"i/o timeout"* | *"timed out"* | *"deadline exceeded"* | *"no route to host"* | *"network is unreachable"* | *"timeout awaiting"*)
+            ERR_CODE=timeout
+            ERR_MSG="${label^} no respondió a tiempo. Vuelve a probar en unos minutos." ;;
+        *"unable to authenticate"* | *"no supported methods remain"*)
+            ERR_CODE=auth_failed
+            ERR_MSG="${label^} no aceptó el usuario, la llave o la contraseña." ;;
+        *"permission denied"*)
+            ERR_CODE=permission_denied
+            ERR_MSG="${label^} no deja escribir en la carpeta${DEST_PATH:+ «$DEST_PATH»}." ;;
+        *quota* | *"no space"* | *"disk full"*)
+            ERR_CODE=no_space
+            ERR_MSG="${label^} no tiene espacio." ;;
+        *"bad password"* | *"failed to authenticate decrypted"* | *"not an encrypted file"*)
+            ERR_CODE=encryption_mismatch
+            ERR_MSG="En esa carpeta hay copias cifradas con otra frase de cifrado. Usa otra carpeta o la frase de antes." ;;
+        *)
+            # Lo que no se conoce se muestra tal cual, sin fechas ni cadenas largas (podrían ser una clave o un permiso).
+            err=$(printf '%s' "$err" | sed -E 's/[A-Za-z0-9_+=-]{24,}/…/g; s#[0-9]{4}/[0-9]{2}/[0-9]{2} [0-9:]{8} +([A-Z]+ *: *)?##g')
+            ERR_CODE=unknown
+            ERR_MSG="No se pudo conectar con $label.${err:+ Detalle: ${err:0:300}}" ;;
+    esac
+}
+
+explain_sftp_error() { # explain_sftp_error ERROR ETIQUETA
+    # Un destino puesto a mano no dice cuál es su servidor: sus errores van sin nombre ni puerto (explain_error).
+    [ -n "$DEST_HOST" ] || return 0
+    case $1 in
+        *"no such host"* | *"name or service not known"* | *"server misbehaving"* | *"name resolution"* | *"could not resolve"*)
+            ERR_CODE=host_not_found
+            ERR_MSG="No se encontró el servidor «$DEST_HOST». Revisa el nombre (en Hetzner: uXXXXXX.your-storagebox.de)." ;;
+        *"connection refused"*)
+            ERR_CODE=connection_refused
+            ERR_MSG="El servidor rechazó la conexión en el puerto $DEST_PORT."
+            case $DEST_HOST in
+                *.your-storagebox.de) ERR_MSG+=" En el Storage Box, activa SSH y usa el puerto 23." ;;
+                *) ERR_MSG+=" Revisa el puerto y que tenga SSH activado." ;;
+            esac ;;
+        *knownhosts* | *"key mismatch"* | *"host key"*)
+            ERR_CODE=host_key_changed
+            ERR_MSG="La identidad del servidor cambió desde que se guardó la configuración. Si cambiaste de servidor, guarda el destino otra vez." ;;
+        *"unable to authenticate"* | *"no supported methods remain"* | *"auth fail"* | *"authentication fail"*)
+            ERR_CODE=auth_failed
+            if [ "$DEST_AUTH" = password ]; then
+                ERR_MSG="${2^} no aceptó el usuario o la contraseña."
+            else
+                ERR_MSG="${2^} no aceptó la llave SSH. Agrégala allá (o instálala con su contraseña) y vuelve a probar."
+            fi ;;
+        *"i/o timeout"* | *"timed out"* | *"deadline exceeded"* | *"no route to host"* | *"network is unreachable"*)
+            ERR_CODE=timeout
+            ERR_MSG="El servidor no respondió a tiempo. Revisa el nombre, el puerto y que ${2} acepte conexiones de afuera." ;;
+    esac
+}
+
+# Códigos de S3: https://docs.aws.amazon.com/AmazonS3/latest/API/ErrorResponses.html (los compatibles usan los mismos).
+explain_s3_error() { # explain_s3_error ERROR PASO ETIQUETA
+    case $1 in
+        *invalidaccesskeyid* | *"access key id you provided does not exist"* | *"credential access key has length"* | *"malformed access key"* | *invalidsecurity*)
+            ERR_CODE=s3_key_invalid
+            ERR_MSG="${3^} no reconoce la clave de acceso. Cópiala otra vez o crea una nueva." ;;
+        *signaturedoesnotmatch* | *"signature we calculated does not match"*)
+            if [ "$DEST_PROVIDER" = gcs ] && [ "$2" = read ]; then
+                # rclone anterior a la 1.63 firma una cabecera que Google cambia al bajar: guarda, pero no puede leer.
+                ERR_CODE=gcs_rclone_old
+                ERR_MSG="Google Cloud Storage recibe las copias, pero la versión de rclone de este servidor no las puede leer (hace falta la 1.63 o una más nueva). Elige otro servicio."
+            else
+                ERR_CODE=s3_secret_invalid
+                ERR_MSG="La clave secreta no corresponde a la clave de acceso. Copia las dos otra vez o crea unas nuevas."
+            fi ;;
+        *nosuchbucket* | *"bucket does not exist"* | *invalidbucketname*)
+            ERR_CODE=bucket_not_found
+            ERR_MSG="No existe el bucket «$DEST_BUCKET» en $3. Revisa el nombre y la región, o créalo primero." ;;
+        *requesttimetooskewed* | *"request time and the current time is too large"* | *"request has expired"*)
+            ERR_CODE=clock_skew
+            ERR_MSG="El reloj de este servidor está desfasado y $3 rechaza la firma. Corrige la hora del servidor (timedatectl set-ntp true)." ;;
+        *authorizationheadermalformed* | *permanentredirect* | *illegallocationconstraint* | *bucketregionerror* | *"incorrect region"* | *movedpermanently* | *"specified endpoint"* | *invalidregion* | *"status code: 301"* | *"statuscode: 301"*)
+            ERR_CODE=region_wrong
+            ERR_MSG="El bucket «$DEST_BUCKET» no está en la región «${DEST_REGION:-elegida}». Cambia la región por la que muestra $3." ;;
+        *quotaexceeded* | *"storage cap"* | *storagefull* | *"insufficient storage"* | *insufficientstorage*)
+            ERR_CODE=no_space
+            ERR_MSG="${3^} llegó a su tope de espacio." ;;
+        *objectlocked* | *"object is locked"*)
+            ERR_CODE=delete_denied
+            ERR_MSG="El bucket «$DEST_BUCKET» tiene un bloqueo que no deja borrar: las copias viejas no se podrían quitar." ;;
+        *accessdenied* | *"access denied"* | *forbidden* | *unauthorized* | *allaccessdisabled* | *"status code: 403"* | *"statuscode: 403"* | *"status code: 401"* | *"statuscode: 401"*)
+            case $2 in
+                read) ERR_CODE=read_denied ERR_MSG="La clave deja guardar en el bucket «$DEST_BUCKET», pero no ver ni leer lo guardado. Dale también permiso de leer y listar." ;;
+                delete) ERR_CODE=delete_denied ERR_MSG="La clave deja guardar en el bucket «$DEST_BUCKET», pero no borrar: las copias viejas no se podrían quitar. Dale también permiso de borrar." ;;
+                *) ERR_CODE=permission_denied ERR_MSG="La clave no tiene permiso para guardar en el bucket «$DEST_BUCKET». Revisa que las claves estén bien copiadas, que sean de ese bucket y que puedan leer y escribir." ;;
+            esac ;;
+        *"no such host"* | *"name or service not known"* | *"server misbehaving"* | *"name resolution"*)
+            ERR_CODE=host_not_found
+            if [ -n "$DEST_ENDPOINT" ]; then
+                ERR_MSG="No existe la dirección «$DEST_ENDPOINT». Revisa la región o el ID de la cuenta."
+            else
+                ERR_MSG="No existe la región «$DEST_REGION» en $3. Revísala en los datos del bucket."
+            fi ;;
+        *x509* | *"tls: "* | *"rest xml"* | *serializationerror* | *"deserialization failed"* | *"expected element type"* | *"server gave http response"*)
+            ERR_CODE=bad_endpoint
+            ERR_MSG="La dirección «$DEST_ENDPOINT» no responde como un servicio compatible con S3 por https. Cópiala de los datos del servicio." ;;
+    esac
+}
+
+# Motivos de Drive: https://developers.google.com/workspace/drive/api/guides/handle-errors
+explain_drive_error() { # explain_drive_error ERROR PASO ETIQUETA
+    case $1 in
+        *invalid_client* | *unauthorized_client* | *deleted_client*)
+            ERR_CODE=drive_app_invalid
+            ERR_MSG="La app de Google de la plataforma cambió o ya no es válida. Revísala en Plataforma → Ajustes → Google y vuelve a conectar Google Drive." ;;
+        *admin_policy_enforced* | *domainpolicy* | *"administrators have disabled drive apps"*)
+            ERR_CODE=drive_admin_policy
+            ERR_MSG="Quien administra ese Google Workspace no deja que esta app use Drive. Pídele que la permita o conecta otra cuenta." ;;
+        *accessnotconfigured* | *service_disabled* | *"has not been used in project"*)
+            ERR_CODE=drive_api_off
+            ERR_MSG="Falta activar «Google Drive API» en el proyecto de Google Cloud de la plataforma (APIs y servicios → Biblioteca). Actívala, espera unos minutos y prueba otra vez." ;;
+        *storagequotaexceeded* | *"storage quota has been exceeded"*)
+            ERR_CODE=no_space
+            ERR_MSG="La cuenta de Google Drive no tiene espacio. Libera espacio, amplía el plan o conserva menos días." ;;
+        *uploadlimitexceeded* | *dailylimitexceeded* | *ratelimitexceeded* | *"rate limit exceeded"*)
+            ERR_CODE=daily_limit
+            ERR_MSG="Google Drive llegó a su límite de subida (750 GB al día por cuenta). Se reintenta en la próxima copia." ;;
+        *insufficientfilepermissions* | *appnotauthorizedtofile*)
+            ERR_CODE=permission_denied
+            ERR_MSG="Google Drive no deja escribir en la carpeta «$DEST_PATH»: la creó otra app u otra cuenta. Usa otro nombre de carpeta." ;;
+        *invalid_grant* | *"expired or revoked"* | *"empty token"* | *autherror* | *"invalid credentials"* | *"error 401"* | *insufficientpermissions* | *scope_insufficient* | *"insufficient authentication scopes"*)
+            ERR_CODE=drive_reconnect
+            ERR_MSG="El permiso de Google Drive venció o lo quitaron. Vuelve a conectar la cuenta en Plataforma → Copias de seguridad." ;;
+    esac
+}
+
 # ── Lo que ve el panel (Plataforma → Copias de seguridad, docs/despliegue.md §6) ───────────────────────────
 
 # Configuración de rclone que escribe el panel (GROWTH_RCLONE_CONFIG en backup.conf, p. ej.
@@ -252,10 +457,13 @@ JOB_STARTED=""
 JOB_STEP=""
 JOB_CODE=""
 JOB_ERROR=""
+# El error del último rclone que falló, para decirle al panel por qué (0.80.0). Lo crea job_begin y se borra al terminar.
+RCLONE_ERR=""
 
 #   job_status ESTADO [CÓDIGO] [MENSAJE] [NOMBRE] [BYTES]        ESTADO: queued | running | succeeded | failed
 job_status() {
     local state=$1 code=${2:-} message=${3:-} name=${4:-} size=${5:-} file prev=null tmp
+    case $state in succeeded | failed) if [ -n "$RCLONE_ERR" ]; then rm -f "$RCLONE_ERR"; fi ;; esac
     if [ -z "$JOB_KIND" ] || [ ! -d "$GROWTH_STATE_DIR" ] || ! command -v jq >/dev/null 2>&1; then
         return 0
     fi
@@ -287,7 +495,22 @@ job_status() {
 job_begin() {
     JOB_KIND=$1
     JOB_STARTED=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+    RCLONE_ERR=$(mktemp 2>/dev/null) || RCLONE_ERR=""
     job_status running
+}
+
+# rclone dentro de una copia: igual que rclone, y si falla deja su error en $RCLONE_ERR (un archivo, para que también
+# sirva dentro de «$(…)»). El error sigue saliendo en el journal.
+rclone_job() {
+    local code=0
+    if [ -z "$RCLONE_ERR" ]; then
+        rclone "$@"
+        return
+    fi
+    rclone "$@" 2>"$RCLONE_ERR" || code=$?
+    cat "$RCLONE_ERR" >&2
+    if [ "$code" -eq 0 ]; then : >"$RCLONE_ERR"; fi
+    return "$code"
 }
 
 # Paso en curso: si un comando falla (set -e), el panel dice en qué paso.
@@ -299,7 +522,21 @@ job_step() {
 # La falla para el panel: el código de die_code (o el del paso) y el motivo (el de die, o el del paso).
 #   job_failed CÓDIGO_DE_SALIDA
 job_failed() {
-    local exit_code=$1 code=$JOB_CODE message=$JOB_ERROR
+    local exit_code=$1 code=$JOB_CODE message=$JOB_ERROR label reason=""
+    load_destination
+    label=$(dest_label)
+    # El motivo que dio el destino (sin espacio, permiso vencido, clave equivocada…) dice qué hacer; el paso, no.
+    if [ -z "$code$message" ] && [ -n "$RCLONE_ERR" ] && [ -s "$RCLONE_ERR" ]; then
+        case $JOB_STEP in
+            cleanup) explain_error "$RCLONE_ERR" delete ;;
+            download) explain_error "$RCLONE_ERR" read ;;
+            *) explain_error "$RCLONE_ERR" write ;;
+        esac
+        if [ "$ERR_CODE" != unknown ]; then
+            code=$ERR_CODE
+            reason=" $ERR_MSG"
+        fi
+    fi
     if [ -z "$code" ]; then
         code=${JOB_STEP:+${JOB_STEP}_failed}
         code=${code:-unknown}
@@ -308,13 +545,14 @@ job_failed() {
         case $JOB_STEP in
             dump) message="No se pudo sacar la copia de la base de datos." ;;
             compress) message="No se pudo comprimir la copia (¿falta espacio en el disco del servidor?)." ;;
-            upload) message="No se pudo subir la copia al Storage Box." ;;
-            files) message="La base se copió, pero no se pudieron subir los archivos de la app (fotos, documentos) al Storage Box." ;;
-            cleanup) message="La copia se subió, pero no se pudieron borrar las copias viejas del Storage Box." ;;
-            download) message="No se pudo bajar la copia del Storage Box." ;;
+            upload) message="No se pudo subir la copia a $label." ;;
+            files) message="La base se copió, pero no se pudieron subir los archivos de la app (fotos, documentos) a $label." ;;
+            cleanup) message="La copia se subió, pero no se pudieron borrar las copias viejas de $label." ;;
+            download) message="No se pudo bajar la copia de $label." ;;
             restore) message="No se pudo restaurar la copia en la instancia de prueba." ;;
             *) message="La tarea terminó con un error (código $exit_code)." ;;
         esac
+        message+=$reason
     fi
     job_status failed "$code" "$message"
 }

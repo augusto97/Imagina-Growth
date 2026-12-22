@@ -40,7 +40,9 @@ it('da los valores de Meta, Google y TikTok que usan las conexiones', function (
     expect($google['callback_url'])->toBe(ConnectionProvider::Google->callbackUrl())
         ->and($google['authorized_domain'])->toBe('imagina.cloud')
         ->and($google['scopes'])->toBe(['openid', 'email', 'https://www.googleapis.com/auth/adwords', 'https://www.googleapis.com/auth/datamanager',
-            'https://www.googleapis.com/auth/analytics.edit', 'https://www.googleapis.com/auth/calendar.events', 'https://www.googleapis.com/auth/calendar.freebusy'])
+            'https://www.googleapis.com/auth/analytics.edit', 'https://www.googleapis.com/auth/calendar.events', 'https://www.googleapis.com/auth/calendar.freebusy',
+            // Las copias de seguridad en Google Drive (0.80.0).
+            'https://www.googleapis.com/auth/drive.file'])
         ->and($google)->not->toHaveKey('legacy_callback_url');
 
     expect(guideOf($json, 'tiktok'))->toBe(['callback_url' => 'https://growth.imagina.cloud/oauth/tiktok/callback'])

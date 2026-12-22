@@ -4,15 +4,16 @@ declare(strict_types=1);
 
 namespace App\Domain\Backups\Http;
 
+use App\Domain\Backups\Drive\DriveAuthorization;
 use App\Domain\Backups\Support\BackupRules;
 use App\Domain\Backups\Support\BackupSchedule;
 use App\Domain\Backups\Support\BackupState;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\User;
+use App\Support\Net\SafeUrl;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -20,8 +21,9 @@ use Illuminate\Validation\ValidationException;
  *
  * El panel **no** toca el servidor: deja un pedido en `shared/state/backup-request.json` y lo atiende
  * `growth-backup-dispatch` (root), que vuelve a validar todo, guarda el destino en `/etc/growth` (0600) y publica el
- * estado sin secretos. La contraseña del Storage Box y la frase de cifrado solo pasan por el pedido: nunca se
- * guardan del lado de la app ni salen en las respuestas o en la auditoría.
+ * estado sin secretos. La contraseña del Storage Box, las claves de S3 y la frase de cifrado solo pasan por el pedido:
+ * nunca se guardan del lado de la app ni salen en las respuestas o en la auditoría. El permiso de Google Drive tampoco
+ * (`DriveAuthorization`, 0.80.0).
  */
 final class BackupController
 {
@@ -39,12 +41,29 @@ final class BackupController
     /** PUT /api/platform/backups/settings: destino, retención, heartbeats y secretos; pide la contraseña del panel. */
     public function saveSettings(Request $request, RecordAuditLog $audit): JsonResponse
     {
+        // Sin tipo es SFTP, como antes de la 0.80.0.
+        $type = $request->input('type') ?? 'sftp';
         $data = $request->validate([
-            'host' => ['required', 'string', 'max:253', 'regex:'.BackupRules::HOST],
-            'port' => ['required', 'integer', 'between:1,65535'],
-            'user' => ['required', 'string', 'max:64', 'regex:'.BackupRules::USER],
-            'path' => ['required', 'string', 'max:330', 'regex:'.BackupRules::PATH],
-            'auth' => ['required', 'string', 'in:key,password'],
+            'type' => ['nullable', 'string', 'in:'.implode(',', BackupRules::TYPES)],
+            ...match ($type) {
+                's3' => [
+                    'provider' => ['required', 'string', 'in:'.implode(',', array_keys(BackupRules::S3_PROVIDERS))],
+                    'bucket' => ['required', 'string', 'regex:'.BackupRules::BUCKET],
+                    'path' => ['required', 'string', 'max:330', 'regex:'.BackupRules::PATH],
+                    'region' => ['nullable', 'required_if:provider,'.implode(',', BackupRules::S3_WITH_REGION), 'string', 'regex:'.BackupRules::REGION],
+                    'endpoint' => ['nullable', 'string', 'max:253'],
+                    'access_key' => ['nullable', 'required_with:secret_key', 'string', 'regex:'.BackupRules::ACCESS_KEY],
+                    'secret_key' => ['nullable', 'required_with:access_key', 'string', 'regex:'.BackupRules::SECRET_KEY],
+                ],
+                'drive' => ['path' => ['required', 'string', 'max:330', 'regex:'.BackupRules::DRIVE_PATH]],
+                default => [
+                    'host' => ['required', 'string', 'max:253', 'regex:'.BackupRules::HOST],
+                    'port' => ['required', 'integer', 'between:1,65535'],
+                    'user' => ['required', 'string', 'max:64', 'regex:'.BackupRules::USER],
+                    'path' => ['required', 'string', 'max:330', 'regex:'.BackupRules::PATH],
+                    'auth' => ['required', 'string', 'in:key,password'],
+                ],
+            },
             'keep_days' => ['required', 'integer', 'between:1,365'],
             'heartbeats' => ['nullable', 'array:mariadb,clickhouse,verify'],
             'heartbeats.*' => ['nullable', 'string', 'max:300', 'regex:'.BackupRules::HEARTBEAT],
@@ -54,7 +73,7 @@ final class BackupController
         ]);
         // Los secretos se leen del cuerpo tal cual llegó: el recorte de espacios de Laravel cambiaría la frase de
         // cifrado sin avisar, y sin la frase exacta las copias no se pueden leer.
-        $password = $this->rawSecret($request, 'password');
+        $password = $type === 'sftp' ? $this->rawSecret($request, 'password') : null;
         $encryption = $this->rawSecret($request, 'encryption_password');
         $this->validateSecret('password', $password, 1);
         $this->validateSecret('encryption_password', $encryption, BackupRules::ENCRYPTION_MIN);
@@ -63,10 +82,13 @@ final class BackupController
         if ($user instanceof JsonResponse) {
             return $user;
         }
-        $stored = $this->state->status()['secrets'] ?? [];
-        if ($data['auth'] === 'password' && $password === null && ! (bool) ($stored['password'] ?? false)) {
-            throw ValidationException::withMessages(['password' => __('Escribe la contraseña del Storage Box.')]);
-        }
+        $status = $this->state->status();
+        $stored = $status['secrets'] ?? [];
+        [$config, $secrets] = match ($type) {
+            's3' => $this->s3($data, $status),
+            'drive' => $this->drive($data, $status),
+            default => $this->sftp($data, $status, $password),
+        };
         if ($encryption === null && ! (bool) ($stored['encryption'] ?? false)) {
             throw ValidationException::withMessages(['encryption_password' => __('Escribe una frase de cifrado para las copias y guárdala en un lugar seguro.')]);
         }
@@ -82,35 +104,99 @@ final class BackupController
             $heartbeats[$job] = in_array($job, $clear, true) ? '' : (is_string($url) && $url !== '' ? $url : null);
         }
 
-        $id = $this->send($user, 'configure', [
-            'config' => [
-                'host' => $data['host'],
-                'port' => (int) $data['port'],
-                'user' => $data['user'],
-                'path' => $data['path'],
-                'auth' => $data['auth'],
-                'keep_days' => (int) $data['keep_days'],
-                'heartbeats' => $heartbeats,
-            ],
-            'secrets' => [
-                'password' => $data['auth'] === 'password' ? $password : null,
-                'encryption_password' => $encryption,
-            ],
+        $config['keep_days'] = (int) $data['keep_days'];
+        $id = $this->state->send($user, 'configure', [
+            'config' => ['type' => $type, ...$config, 'heartbeats' => $heartbeats],
+            'secrets' => [...$secrets, 'encryption_password' => $encryption],
         ]);
         $audit->handle('platform.backups_configured', null, [
             'request' => $id,
-            'host' => $data['host'],
-            'port' => (int) $data['port'],
-            'user' => $data['user'],
-            'path' => $data['path'],
-            'auth' => $data['auth'],
-            'keep_days' => (int) $data['keep_days'],
-            'password_changed' => $data['auth'] === 'password' && $password !== null,
+            'type' => $type,
+            ...$config,
+            ...($type === 'sftp' ? ['password_changed' => $secrets['password'] !== null] : []),
+            ...($type === 's3' ? ['keys_changed' => $secrets['access_key'] !== null] : []),
             'encryption_changed' => $encryption !== null,
             'heartbeats' => array_map(fn (?string $v): string => $v === null ? 'keep' : ($v === '' ? 'removed' : 'set'), $heartbeats),
         ], null, null, (string) $user->getKey());
 
         return response()->json($this->payload(), 202);
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @param  array<string, mixed>|null  $status
+     * @return array{0: array<string, mixed>, 1: array<string, string|null>} la configuración y los secretos del pedido
+     */
+    private function sftp(array $data, ?array $status, ?string $password): array
+    {
+        if ($data['auth'] === 'password' && $password === null && ! (bool) ($status['secrets']['password'] ?? false)) {
+            throw ValidationException::withMessages(['password' => __('Escribe la contraseña del servidor de copias.')]);
+        }
+
+        return [
+            ['host' => $data['host'], 'port' => (int) $data['port'], 'user' => $data['user'], 'path' => $data['path'], 'auth' => $data['auth']],
+            ['password' => $data['auth'] === 'password' ? $password : null],
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @param  array<string, mixed>|null  $status
+     * @return array{0: array<string, mixed>, 1: array<string, string|null>}
+     */
+    private function s3(array $data, ?array $status): array
+    {
+        $provider = (string) $data['provider'];
+        $endpoint = $this->str($data['endpoint'] ?? null);
+        // «Otro» puede ser cualquier servidor: además del nombre, su dirección tiene que llevar a una IP pública.
+        if (! BackupRules::s3Endpoint($provider, $endpoint) || ($provider === 'other' && ! SafeUrl::resolvesPublic('https://'.$endpoint))) {
+            throw ValidationException::withMessages(['endpoint' => __('Escribe la dirección pública del servicio, sin https:// ni carpetas (por ejemplo, s3.ejemplo.com).')]);
+        }
+        $access = $this->str($data['access_key'] ?? null);
+        $secret = $this->str($data['secret_key'] ?? null);
+        // Las claves guardadas son de un servicio: con otro hay que escribir las suyas.
+        $saved = (bool) ($status['secrets']['s3'] ?? false) && ($status['destination']['provider'] ?? null) === $provider;
+        if ($access === null && ! $saved) {
+            throw ValidationException::withMessages(['access_key' => __('Escribe la clave de acceso y la clave secreta.')]);
+        }
+
+        return [
+            ['provider' => $provider, 'bucket' => $data['bucket'], 'path' => $data['path'], 'region' => $provider === 'r2' ? 'auto' : $this->str($data['region'] ?? null), 'endpoint' => $endpoint],
+            ['access_key' => $access, 'secret_key' => $secret],
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @param  array<string, mixed>|null  $status
+     * @return array{0: array<string, mixed>, 1: array<string, string|null>}
+     */
+    private function drive(array $data, ?array $status): array
+    {
+        if (! is_array($status['drive'] ?? null)) {
+            throw ValidationException::withMessages(['type' => __('Primero conecta tu cuenta de Google Drive.')]);
+        }
+
+        return [['path' => $data['path']], []];
+    }
+
+    /** POST /api/platform/backups/drive/connect {current_password, workspace?}: la dirección de Google para dar el permiso (0.80.0). */
+    public function connectDrive(Request $request, DriveAuthorization $drive): JsonResponse
+    {
+        // El negocio abierto en el panel: a ese vuelve después de Google.
+        $data = $request->validate(['current_password' => ['required', 'string', 'max:200'], 'workspace' => ['nullable', 'string', 'regex:/^ws_[0-9A-Z]{26}$/D']]);
+        $user = $this->confirmedAdmin($request, $data['current_password']);
+        if ($user instanceof JsonResponse) {
+            return $user;
+        }
+        if (! $drive->configured()) {
+            return response()->json(['error' => 'google_app_missing', 'message' => __('Falta la app de Google de la plataforma. Configúrala en Plataforma → Ajustes → Google.')], 422);
+        }
+        if ($this->state->busy()) {
+            return $this->busyResponse();
+        }
+
+        return response()->json(['url' => $drive->url($user, $this->str($data['workspace'] ?? null))]);
     }
 
     /** POST /api/platform/backups/test */
@@ -135,18 +221,18 @@ final class BackupController
         if ($this->state->busy()) {
             return $this->busyResponse();
         }
-        $this->send($user, 'refresh');
+        $this->state->send($user, 'refresh');
 
         return response()->json($this->payload(), 202);
     }
 
-    /** POST /api/platform/backups/install-key {password, current_password}: la contraseña del Storage Box, una vez. */
+    /** POST /api/platform/backups/install-key {password, current_password}: la contraseña del servidor SFTP, una vez. */
     public function installKey(Request $request, RecordAuditLog $audit): JsonResponse
     {
         $data = $request->validate(['current_password' => ['required', 'string', 'max:200']]);
         $password = $this->rawSecret($request, 'password');
         if ($password === null) {
-            throw ValidationException::withMessages(['password' => __('Escribe la contraseña del Storage Box.')]);
+            throw ValidationException::withMessages(['password' => __('Escribe la contraseña del servidor de copias.')]);
         }
         $this->validateSecret('password', $password, 1);
         $user = $this->confirmedAdmin($request, $data['current_password']);
@@ -157,13 +243,16 @@ final class BackupController
         if (! is_array($destination)) {
             return response()->json(['error' => 'not_configured', 'message' => __('Primero guarda el destino de las copias.')], 422);
         }
+        if (($destination['type'] ?? 'sftp') !== 'sftp') {
+            return response()->json(['error' => 'auth_not_key', 'message' => __('Este destino no usa llave SSH.')], 422);
+        }
         if (($destination['auth'] ?? null) !== 'key') {
             return response()->json(['error' => 'auth_not_key', 'message' => __('El destino entra con contraseña: cámbialo a llave SSH para instalarla.')], 422);
         }
         if ($this->state->busy()) {
             return $this->busyResponse();
         }
-        $id = $this->send($user, 'install_key', ['secrets' => ['password' => $password]]);
+        $id = $this->state->send($user, 'install_key', ['secrets' => ['password' => $password]]);
         $audit->handle('platform.backups_key_install_requested', null, ['request' => $id], null, null, (string) $user->getKey());
 
         return response()->json($this->payload(), 202);
@@ -181,25 +270,10 @@ final class BackupController
         if ($this->state->busy()) {
             return $this->busyResponse();
         }
-        $id = $this->send($user, $action);
+        $id = $this->state->send($user, $action);
         $audit->handle($auditAction, null, ['request' => $id], null, null, (string) $user->getKey());
 
         return response()->json($this->payload(), 202);
-    }
-
-    /** @param  array<string, mixed>  $extra */
-    private function send(User $user, string $action, array $extra = []): string
-    {
-        $id = 'bkp_'.Str::random(24);
-        $this->state->writeRequest([
-            'id' => $id,
-            'action' => $action,
-            'requested_by' => $user->publicId(),
-            'requested_at' => now()->toIso8601String(),
-            ...$extra,
-        ]);
-
-        return $id;
     }
 
     private function confirmedAdmin(Request $request, string $password): User|JsonResponse
@@ -263,6 +337,14 @@ final class BackupController
             'secrets' => [
                 'password' => (bool) ($status['secrets']['password'] ?? false),
                 'encryption' => (bool) ($status['secrets']['encryption'] ?? false),
+                's3' => (bool) ($status['secrets']['s3'] ?? false),
+            ],
+            // La cuenta de Google conectada (solo su correo) y si la plataforma tiene su app de Google (0.80.0).
+            'drive' => [
+                'app_configured' => app(DriveAuthorization::class)->configured(),
+                'connected' => is_array($status['drive'] ?? null),
+                'account' => $this->str($status['drive']['account'] ?? null),
+                'connected_at' => $this->str($status['drive']['connected_at'] ?? null),
             ],
             'heartbeats' => array_combine(BackupState::JOBS, array_map(
                 fn (string $job): bool => (bool) ($status['heartbeats'][$job] ?? false),
@@ -291,14 +373,20 @@ final class BackupController
             return null;
         }
 
-        return [
-            'host' => $this->str($d['host'] ?? null),
-            'port' => is_int($d['port'] ?? null) ? $d['port'] : null,
-            'user' => $this->str($d['user'] ?? null),
-            'path' => $this->str($d['path'] ?? null),
-            'auth' => ($d['auth'] ?? null) === 'password' ? 'password' : 'key',
-            'keep_days' => is_int($d['keep_days'] ?? null) ? $d['keep_days'] : null,
-        ];
+        $keep = is_int($d['keep_days'] ?? null) ? $d['keep_days'] : null;
+        $text = fn (string ...$keys): array => array_combine($keys, array_map(fn (string $k): ?string => $this->str($d[$k] ?? null), $keys));
+
+        return match ($d['type'] ?? 'sftp') {
+            's3' => ['type' => 's3', ...$text('provider', 'bucket', 'path', 'region', 'endpoint', 'access_key_hint'), 'keep_days' => $keep],
+            'drive' => ['type' => 'drive', ...$text('path'), 'keep_days' => $keep],
+            default => [
+                'type' => 'sftp',
+                ...$text('host', 'user', 'path'),
+                'port' => is_int($d['port'] ?? null) ? $d['port'] : null,
+                'auth' => ($d['auth'] ?? null) === 'password' ? 'password' : 'key',
+                'keep_days' => $keep,
+            ],
+        };
     }
 
     /** @return array<string, mixed>|null */

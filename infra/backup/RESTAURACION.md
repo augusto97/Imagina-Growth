@@ -23,11 +23,25 @@ Con el panel, los comandos de rclone de abajo van con `RCLONE_CONFIG=/etc/growth
 - **Simulacro:** un VPS temporal con Ubuntu 24.04 instalado con `install.sh` (otro dominio, otro `.env`, mismos
   remotos de rclone en **solo lectura**: copia `/root/.config/rclone/rclone.conf` y las dos contraseñas del
   remoto cifrado desde el gestor de contraseñas).
-- **Con el destino del panel:** en el servidor nuevo, Plataforma → Copias de seguridad con **el mismo Storage Box,
-  la misma carpeta y la misma frase de cifrado** (la del gestor de contraseñas) arma el mismo remoto
-  `growth-backup:growth`; no hagas «Copia ahora» antes de restaurar. Sin el panel, el mismo remoto a mano:
-  `rclone config create growth-storagebox sftp host=<servidor> user=<usuario> port=23 pass=<contraseña> --obscure` y
-  `rclone config create growth-backup crypt remote=growth-storagebox:<carpeta> filename_encryption=standard
+- **Con el destino del panel:** en el servidor nuevo, Plataforma → Copias de seguridad con **el mismo destino, la misma
+  carpeta y la misma frase de cifrado** (la del gestor de contraseñas) arma el mismo remoto `growth-backup:growth`, sea un
+  Storage Box, S3 o Google Drive: los pasos 2 a 4 son iguales. No hagas «Copia ahora» antes de restaurar y, para que la
+  copia de la noche no corra a la mitad, detén los timers: `systemctl stop growth-backup-{mariadb,clickhouse,verify}.timer`
+  (al terminar, `systemctl start` de los tres).
+  - **S3:** el mismo bucket y el mismo servicio; la clave puede ser nueva. Si alguien borró las copias y el bucket tiene
+    versiones, recupéralas antes en la consola del proveedor (en Amazon, *Show versions* y borra los *Delete marker*).
+  - **Google Drive:** la **misma app de Google** (el mismo ID de cliente, en Plataforma → Ajustes → Google) y la misma
+    cuenta. Con otra app, Google no le muestra esos archivos a la plataforma aunque estén en el Drive: en ese caso, descarga
+    la carpeta desde drive.google.com y pon el remoto `crypt` sobre la carpeta descargada.
+- **Sin el panel**, el mismo remoto a mano. Primero el del destino:
+  - SFTP: `rclone config create growth-storagebox sftp host=<servidor> user=<usuario> port=23 pass=<contraseña> --obscure`
+  - S3: `rclone config create growth-s3 s3 provider=Other access_key_id=<clave> secret_access_key=<secreta> region=<región>
+    endpoint=https://<dirección> no_check_bucket=true` (en Amazon, `provider=AWS` y sin `endpoint`)
+  - Google Drive: `rclone config create growth-drive drive client_id=<ID> client_secret=<secreto> scope=drive.file` (pide
+    abrir Google en un navegador; la app necesita además `http://127.0.0.1:53682/` como URI de redireccionamiento)
+
+  Y encima el cifrado, con `growth-storagebox:<carpeta>`, `growth-s3:<bucket>/<carpeta>` o `growth-drive:<carpeta>`:
+  `rclone config create growth-backup crypt remote=<lo de arriba> filename_encryption=standard
   directory_name_encryption=true password=<frase de cifrado> --obscure`.
 - **Desastre real:** el servidor nuevo instalado con `install.sh` y el `.env` original
   (`/opt/growth/shared/.env`) restaurado desde el gestor de contraseñas: **`APP_KEY` e `IGR_BLIND_INDEX_KEY`

@@ -12,7 +12,7 @@ completo (procesos, puertos, rutas, paquete, actualizador, copias y vigilancia) 
 | `bin/` | Scripts del servidor: `growth-update` (actualiza o instala una versión), `growth-update-dispatch` (atiende el pedido del panel con `systemd-run`), `growth-env` (lee y repara el `.env` sin `source`), `growth-system` (memoria, Redis, MariaDB, ClickHouse, prioridades, perfil de procesos y el despachador de las copias; lo aplican el instalador y cada actualización), `growth-web` (FrankenPHP con los hilos del perfil) y los envoltorios de los servicios |
 | `config/` | Plantillas de PHP, MariaDB, ClickHouse, Redis (colas, caché y sesiones) y el Caddyfile interno de FrankenPHP |
 | `caddy/Caddyfile` | Caddy de entrada: panel, ingesta (dos réplicas con reintento), Reverb y dominios de clientes con TLS bajo demanda; IP real detrás de Cloudflare y registros sin tokens. `install.sh` lo escribe si no existe y `growth-system` lo pone al día en cada actualización mientras nadie lo edite a mano (si no, deja `Caddyfile.growth.new`). `caddy/history/` guarda las plantillas anteriores para reconocerlo y `caddy/cloudflare-ips.txt` es la lista de respaldo |
-| `backup/` | Copias de MariaDB y ClickHouse al Storage Box, prueba semanal de restauración, `growth-backup-dispatch` (atiende los pedidos de Plataforma → Copias de seguridad como root: destino, llave SSH, prueba y copia ahora) y guías (`README.md`, `RESTAURACION.md`) |
+| `backup/` | Copias de MariaDB y ClickHouse a un Storage Box, S3 o Google Drive, prueba semanal de restauración, `growth-backup-dispatch` (atiende los pedidos de Plataforma → Copias de seguridad como root: destino, llave SSH, prueba y copia ahora) y guías (`README.md`, `RESTAURACION.md`) |
 | `release/` | Paquete de versión: `build.sh`, `sign.sh`, `verify.sh`, `keygen.sh` y `env.json` (las variables del `.env`) |
 | `dev/` | Desarrollo local sin Docker: `setup-local.sh` y su guía |
 | `tests/` | Pruebas de los scripts: `release/`, `updater/` (el «deployer falso»), `backup/` e `install/` (Ubuntu limpio en un contenedor desechable, solo para verificar) |
@@ -57,9 +57,9 @@ Después:
   mismo dominio, y los dominios propios de las agencias le apuntan con CNAME. El instalador avisa al final si el
   dominio todavía no tiene DNS.
 - Completar en `/opt/growth/shared/.env` lo que no se puede generar: correo (SES), Meta, Anthropic.
-- Configurar las copias desde el panel, **Plataforma → Copias de seguridad**: Storage Box de Hetzner (servidor,
-  usuario, puerto 23 y carpeta), llave SSH que genera el servidor o contraseña, frase de cifrado (guárdala en el
-  gestor de contraseñas), días a conservar y heartbeats de Better Stack; «Probar conexión» y «Hacer una copia
+- Configurar las copias desde el panel, **Plataforma → Copias de seguridad**: a dónde van (Storage Box de
+  Hetzner u otro SFTP, S3 y compatibles o Google Drive) y sus datos, frase de cifrado (guárdala en el gestor de
+  contraseñas), días a conservar y heartbeats de Better Stack; «Probar conexión» y «Hacer una copia
   ahora». Sin consola ([`backup/README.md`](backup/README.md)). Los monitores de Better Stack se crean en Better
   Stack.
 - Crear el primer administrador de la plataforma (`growth-php artisan tinker` como `growth`).

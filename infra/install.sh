@@ -768,4 +768,4 @@ if [ ${#MISSING_DNS[@]} -gt 0 ]; then
 fi
 info "Panel, ingesta y enlaces: https://$DOMAIN"
 info "Configuración: $ENV_FILE (de root; la app solo la lee) · actualizador: $ETC_DIR/updater.conf"
-info "Copias a la Storage Box: se configuran en el panel, Plataforma → Copias de seguridad (infra/backup/README.md)."
+info "Copias de seguridad: elige a dónde van (Storage Box, S3 o Google Drive) en el panel, Plataforma → Copias de seguridad (infra/backup/README.md)."

@@ -8,7 +8,10 @@ const base = '/api/platform/backups';
 
 export type BackupJobKey = 'mariadb' | 'clickhouse' | 'verify';
 export type BackupJobState = 'queued' | 'running' | 'succeeded' | 'failed';
-export type BackupAction = 'configure' | 'test' | 'backup_now' | 'install_key' | 'refresh';
+export type BackupAction = 'configure' | 'test' | 'backup_now' | 'install_key' | 'connect_drive' | 'refresh';
+/** A dónde van las copias (0.80.0). */
+export type BackupType = 'sftp' | 's3' | 'drive';
+export type S3Provider = 'aws' | 'r2' | 'b2' | 'wasabi' | 'spaces' | 'hetzner' | 'gcs' | 'other';
 
 export interface BackupJob {
     state: BackupJobState | null;
@@ -21,14 +24,15 @@ export interface BackupJob {
     last_success: { finished_at: string | null; name: string | null; size_bytes: number | null } | null;
 }
 
-export interface BackupDestination {
-    host: string | null;
-    port: number | null;
-    user: string | null;
+interface DestinationBase {
     path: string | null;
-    auth: 'key' | 'password';
     keep_days: number | null;
 }
+
+export type BackupDestination =
+    | (DestinationBase & { type: 'sftp'; host: string | null; port: number | null; user: string | null; auth: 'key' | 'password' })
+    | (DestinationBase & { type: 's3'; provider: S3Provider | null; bucket: string | null; region: string | null; endpoint: string | null; access_key_hint: string | null })
+    | (DestinationBase & { type: 'drive' });
 
 export interface BackupRequestState {
     id: string | null;
@@ -50,7 +54,9 @@ export interface BackupsPayload {
     managed: boolean;
     manual_remote: string | null;
     destination: BackupDestination | null;
-    secrets: { password: boolean; encryption: boolean };
+    secrets: { password: boolean; encryption: boolean; s3: boolean };
+    /** La cuenta de Google conectada para las copias y si la plataforma tiene su app de Google. */
+    drive: { app_configured: boolean; connected: boolean; account: string | null; connected_at: string | null };
     heartbeats: Record<BackupJobKey, boolean>;
     timers_enabled: boolean | null;
     ssh_key: { public: string; fingerprint: string | null; created_at: string | null } | null;
@@ -63,20 +69,19 @@ export interface BackupsPayload {
     busy: boolean;
 }
 
-export interface BackupSettingsInput {
-    host: string;
-    port: number;
-    user: string;
-    path: string;
-    auth: 'key' | 'password';
+export type BackupDestinationInput =
+    | { type: 'sftp'; host: string; port: number; user: string; path: string; auth: 'key' | 'password'; password?: string }
+    | { type: 's3'; provider: S3Provider; bucket: string; path: string; region: string | null; endpoint: string | null; access_key?: string; secret_key?: string }
+    | { type: 'drive'; path: string };
+
+export type BackupSettingsInput = BackupDestinationInput & {
     keep_days: number;
     /** Solo los que se cambian: los vacíos no se mandan (se conserva el guardado). */
     heartbeats: Partial<Record<BackupJobKey, string>>;
     clear_heartbeats: BackupJobKey[];
-    password?: string;
     encryption_password?: string;
     current_password: string;
-}
+};
 
 const key = ['platform', 'backups'] as const;
 
@@ -115,4 +120,9 @@ export function useRefreshBackups() {
 
 export function useInstallBackupKey() {
     return useBackupMutation((v: { password: string; current_password: string }) => api.post<BackupsPayload>(`${base}/install-key`, v));
+}
+
+/** Devuelve la dirección de Google para dar el permiso; Google vuelve a esta pantalla con `drive=ok|cancelado|error`. */
+export function useConnectDrive() {
+    return useMutation({ mutationFn: (v: { current_password: string; workspace: string }) => api.post<{ url: string }>(`${base}/drive/connect`, v) });
 }

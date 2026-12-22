@@ -5,19 +5,21 @@
 #
 # El pedido lo escribe la app (usuario growth) y es un dato NO confiable: se mueve primero a una carpeta solo de
 # root (mv no sigue symlinks), se valida cada campo con una lista blanca y nunca se copia tal cual a ningún lado.
-# Acciones: configure (guardar el destino), test (probar la conexión), backup_now (copia ahora), install_key
-# (instalar la llave SSH en el Storage Box con su contraseña, que no se guarda) y refresh (solo el estado).
+# Acciones: configure (guardar el destino: SFTP, S3 o Google Drive), test (probar la conexión), backup_now (copia
+# ahora), install_key (instalar la llave SSH en el Storage Box con su contraseña, que no se guarda), connect_drive
+# (guardar el permiso de Google Drive, 0.80.0) y refresh (solo el estado).
 # Sin pedido, solo vuelve a escribir el estado (lo corre growth-system al activarlo).
 #
 # Lo que escribe (todo con un temporal + rename):
 #   /etc/growth/backup.conf            0600  destino, retención y heartbeats (lo leen las copias)
-#   /etc/growth/backup-rclone.conf     0600  remotos de rclone: sftp al Storage Box y crypt encima
+#   /etc/growth/backup-rclone.conf     0600  remotos de rclone: el destino (sftp, s3 o drive) y crypt encima. Con Google
+#                                            Drive, rclone renueva el permiso y lo reescribe ahí: nunca se pisa
 #   /etc/growth/backup-ssh/            0700  llave SSH (se genera una sola vez) y known_hosts del Storage Box
 #   /var/lib/growth-backup/            0700  el pedido mientras se atiende, el candado y el estado interno
 #   shared/state/backup-status.json    0644  estado para el panel, sin secretos
 #   shared/state/backup-job-*.json     0644  «en cola» al pedir una copia ahora (después los escriben las copias)
-# Secretos (contraseña del Storage Box, frase de cifrado, heartbeats): solo en archivos 0600 de root; nunca en la
-# línea de comandos (rclone obscure los lee de la entrada), en los logs ni en shared/state.
+# Secretos (contraseña del Storage Box, claves de S3, permiso de Google, frase de cifrado, heartbeats): solo en archivos
+# 0600 de root; nunca en la línea de comandos (rclone obscure y jq los leen de la entrada), en los logs ni en shared/state.
 # shellcheck disable=SC2016  # los filtros de jq que recibe istate_update llevan $ literales
 set -Eeuo pipefail
 umask 077
@@ -47,6 +49,8 @@ PICKED=$WORK/request.json
 MAX_BYTES=32768
 # Nombres de los remotos que escribe el panel; las copias van a «growth-backup:growth» (cifradas).
 SFTP_REMOTE=growth-storagebox
+S3_REMOTE=growth-s3
+DRIVE_REMOTE=growth-drive
 CRYPT_REMOTE=growth-backup
 REMOTE_DIR=growth
 PANEL_REMOTE=$CRYPT_REMOTE:$REMOTE_DIR
@@ -61,6 +65,17 @@ RE_HEARTBEAT='^https://(uptime\.betterstack\.com|betteruptime\.com|uptime\.bette
 RE_ID='^bkp_[A-Za-z0-9]{6,40}$'
 RE_BY='^[A-Za-z0-9_]{1,64}$'
 RE_OBSCURED='^[A-Za-z0-9_-]{8,1024}$'
+RE_BUCKET='^[A-Za-z0-9][A-Za-z0-9._-]{1,61}[A-Za-z0-9]$'
+RE_REGION='^[a-z0-9][a-z0-9-]{1,39}$'
+RE_ACCESS_KEY='^[A-Za-z0-9][A-Za-z0-9._@+/=:-]{2,127}$'
+RE_SECRET_KEY='^[A-Za-z0-9+/=_.~-]{8,256}$'
+RE_GOOGLE_CLIENT='^[A-Za-z0-9-]{6,150}\.apps\.googleusercontent\.com$'
+RE_GOOGLE_SECRET='^[A-Za-z0-9_-]{8,200}$'
+RE_TOKEN='^[A-Za-z0-9._~+/=-]{8,4096}$'
+RE_EXPIRY='^20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$'
+RE_EMAIL='^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{3,190}$'
+# Carpeta de Google Drive (se ve en Drive: admite espacios, acentos y «–»). La revisa jq, que entiende UTF-8.
+RE_DRIVE_PATH='^[\p{L}\p{N}]([\p{L}\p{N} ._()–-]{0,62}[\p{L}\p{N}._)-])?(/[\p{L}\p{N}]([\p{L}\p{N} ._()–-]{0,62}[\p{L}\p{N}._)-])?){0,4}\z'
 
 now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 
@@ -92,6 +107,16 @@ rclone_get() {
 
 bconf() { dotenv_get "$GROWTH_BACKUP_CONF" "$1"; }
 
+# rclone_section SECCIÓN: la sección completa, tal como está; rclone_without SECCIÓN: el archivo sin ella.
+rclone_section() {
+    [[ -f $RCLONE_CONF ]] || return 0
+    awk -v s="[$1]" '/^\[/ { on = ($0 == s) } on && NF' "$RCLONE_CONF"
+}
+rclone_without() {
+    [[ -f $RCLONE_CONF ]] || return 0
+    awk -v s="[$1]" '/^\[/ { off = ($0 == s) } !off' "$RCLONE_CONF" | cat -s
+}
+
 # ¿Hay destino? Imprime managed (el del panel), manual (uno puesto a mano cuyo remoto existe en la configuración de
 # rclone) o none. La plantilla de backup.conf de las versiones anteriores traía un remoto de ejemplo
 # (storagebox-crypt:growth) que en un servidor sin configurar no existe: eso no cuenta como configurado.
@@ -100,7 +125,7 @@ destination_state() {
     remote=$(bconf GROWTH_BACKUP_REMOTE)
     if [[ -z $remote ]]; then
         echo none
-    elif [[ $remote == "$PANEL_REMOTE" && -f $RCLONE_CONF && -n $(bconf GROWTH_BACKUP_SFTP_HOST) ]]; then
+    elif [[ $remote == "$PANEL_REMOTE" && -f $RCLONE_CONF && -n $(bconf GROWTH_BACKUP_SFTP_HOST)$(bconf GROWTH_BACKUP_S3_BUCKET)$(bconf GROWTH_BACKUP_DRIVE_PATH) ]]; then
         echo managed
     else
         cfg=$(bconf GROWTH_RCLONE_CONFIG)
@@ -121,43 +146,51 @@ timers_enabled() {
 # El estado para el panel: lo que dice backup.conf (sin secretos: de los secretos, solo si están), la llave
 # pública, la huella del servidor y el último pedido y la última prueba. Temporal + rename en la carpeta sticky.
 publish_status() {
-    local remote host port user path auth keep managed=false configured=false pub="" keyfp="" hostfp="" tmp dest
+    local remote keep key_id managed=false configured=false pub="" keyfp="" hostfp="" tmp dest
     [[ -d $GROWTH_STATE_DIR ]] || return 0
     remote=$(bconf GROWTH_BACKUP_REMOTE)
-    host=$(bconf GROWTH_BACKUP_SFTP_HOST)
-    port=$(bconf GROWTH_BACKUP_SFTP_PORT)
-    user=$(bconf GROWTH_BACKUP_SFTP_USER)
-    path=$(bconf GROWTH_BACKUP_SFTP_PATH)
-    auth=$(bconf GROWTH_BACKUP_SFTP_AUTH)
+    load_destination
     keep=$(bconf GROWTH_BACKUP_KEEP_DAYS)
     dest=$(destination_state)
     [[ $dest != none ]] && configured=true
     [[ $dest == managed ]] && managed=true
-    [[ $port =~ ^[0-9]{1,5}$ ]] || port=""
+    [[ $DEST_PORT =~ ^[0-9]{1,5}$ ]] || DEST_PORT=""
     [[ $keep =~ ^[0-9]{1,4}$ ]] || keep=""
     if [[ -f $KEY.pub ]]; then
         pub=$(head -n 1 "$KEY.pub" | tr -cd '[:print:]')
         keyfp=$(fingerprint "$KEY.pub")
     fi
     [[ -s $KNOWN ]] && hostfp=$(fingerprint "$KNOWN")
+    # De la clave de S3 solo el final, para saber cuál está puesta.
+    key_id=$(rclone_get "$S3_REMOTE" access_key_id)
+    ((${#key_id} >= 12)) && key_id=${key_id: -4} || key_id=""
     tmp=$(mktemp "$GROWTH_STATE_DIR/.tmp.XXXXXX")
     jq -n --arg at "$(now)" --argjson configured "$configured" --argjson managed "$managed" --arg remote "$remote" \
-        --arg host "$host" --arg port "$port" --arg user "$user" --arg path "$path" --arg auth "$auth" --arg keep "$keep" \
+        --arg type "$DEST_TYPE" --arg host "$DEST_HOST" --arg port "$DEST_PORT" --arg user "$DEST_USER" --arg path "$DEST_PATH" \
+        --arg auth "$DEST_AUTH" --arg provider "$DEST_PROVIDER" --arg bucket "$DEST_BUCKET" --arg region "$DEST_REGION" \
+        --arg endpoint "$DEST_ENDPOINT" --arg key_id "$key_id" --arg keep "$keep" \
         --argjson has_pass "$([[ -n $(rclone_get "$SFTP_REMOTE" pass) ]] && echo true || echo false)" \
+        --argjson has_s3 "$([[ -n $(rclone_get "$S3_REMOTE" secret_access_key) ]] && echo true || echo false)" \
+        --argjson has_drive "$([[ -n $(rclone_get "$DRIVE_REMOTE" token) ]] && echo true || echo false)" \
         --argjson has_enc "$([[ -n $(rclone_get "$CRYPT_REMOTE" password) ]] && echo true || echo false)" \
         --argjson hb_m "$([[ -n $(bconf BETTERSTACK_HEARTBEAT_BACKUP_MARIADB) ]] && echo true || echo false)" \
         --argjson hb_c "$([[ -n $(bconf BETTERSTACK_HEARTBEAT_BACKUP_CLICKHOUSE) ]] && echo true || echo false)" \
         --argjson hb_v "$([[ -n $(bconf BETTERSTACK_HEARTBEAT_BACKUP_VERIFY) ]] && echo true || echo false)" \
         --argjson timers "$(timers_enabled)" --arg pub "$pub" --arg keyfp "$keyfp" --arg hostfp "$hostfp" \
         --argjson last_request "$(istate '.last_request // null')" --argjson last_test "$(istate '.last_test // null')" \
-        --argjson key_created "$(istate '.key_created_at // null')" '
+        --argjson key_created "$(istate '.key_created_at // null')" --argjson drive "$(istate '.drive // null')" '
         def nn: if . == "" then null else . end;
-        {version: 1, updated_at: $at, configured: $configured, managed: $managed,
+        ($keep | nn | if . == null then null else tonumber end) as $days
+        | {version: 1, updated_at: $at, configured: $configured, managed: $managed,
          manual_remote: (if $configured and ($managed | not) then $remote else null end),
-         destination: (if $managed then {host: $host, port: ($port | nn | if . == null then null else tonumber end), user: $user,
-                        path: $path, auth: (if $auth == "password" then "password" else "key" end),
-                        keep_days: ($keep | nn | if . == null then null else tonumber end)} else null end),
-         secrets: {password: $has_pass, encryption: $has_enc},
+         destination: (if $managed | not then null
+            elif $type == "s3" then {type: $type, provider: $provider, bucket: $bucket, path: $path, region: ($region | nn),
+                endpoint: ($endpoint | nn), access_key_hint: ($key_id | nn), keep_days: $days}
+            elif $type == "drive" then {type: $type, path: $path, keep_days: $days}
+            else {type: "sftp", host: $host, port: ($port | nn | if . == null then null else tonumber end), user: $user,
+                path: $path, auth: (if $auth == "password" then "password" else "key" end), keep_days: $days} end),
+         secrets: {password: $has_pass, encryption: $has_enc, s3: $has_s3},
+         drive: (if $has_drive then {account: $drive.account, connected_at: $drive.connected_at} else null end),
          heartbeats: {mariadb: $hb_m, clickhouse: $hb_c, verify: $hb_v},
          timers_enabled: $timers,
          ssh_key: (if $pub == "" then null else {public: $pub, fingerprint: ($keyfp | nn), created_at: $key_created} end),
@@ -204,15 +237,6 @@ jint() { jq -r --argjson p "$1" 'getpath($p) | if type == "number" and . == floo
 
 # ── Conexión ─────────────────────────────────────────────────────────────────────
 
-HOST="" PORT="" USER_NAME="" RPATH="" AUTH=""
-load_destination() {
-    HOST=$(bconf GROWTH_BACKUP_SFTP_HOST)
-    PORT=$(bconf GROWTH_BACKUP_SFTP_PORT)
-    USER_NAME=$(bconf GROWTH_BACKUP_SFTP_USER)
-    RPATH=$(bconf GROWTH_BACKUP_SFTP_PATH)
-    AUTH=$(bconf GROWTH_BACKUP_SFTP_AUTH)
-}
-
 RC_ERR=$WORK/rclone.err
 rc() { # rc <archivo de configuración o «-»> <argumentos…>: rclone con tiempos cortos; el error queda en $RC_ERR
     local cfg=$1
@@ -223,43 +247,10 @@ rc() { # rc <archivo de configuración o «-»> <argumentos…>: rclone con tiem
 }
 
 TEST_CODE="" TEST_MSG=""
-# El error de rclone o de ssh-keyscan en palabras, sin secretos (rclone no imprime contraseñas).
-classify() { # classify <archivo de error>
-    local err
-    err=$(tr '\n\r' '  ' <"$1" 2>/dev/null | tr -cd '[:print:]' | tail -c 1500)
-    case ${err,,} in
-        *"no such host"* | *"name or service not known"* | *"server misbehaving"* | *"name resolution"* | *"could not resolve"*)
-            TEST_CODE=host_not_found
-            TEST_MSG="No se encontró el servidor «$HOST». Revisa el nombre (en Hetzner: uXXXXXX.your-storagebox.de)." ;;
-        *"connection refused"*)
-            TEST_CODE=connection_refused
-            TEST_MSG="El servidor rechazó la conexión en el puerto $PORT. En el Storage Box, activa SSH y usa el puerto 23." ;;
-        *knownhosts* | *"key mismatch"* | *"host key"*)
-            TEST_CODE=host_key_changed
-            TEST_MSG="La identidad del servidor cambió desde que se guardó la configuración. Si cambiaste de Storage Box, guarda el destino otra vez." ;;
-        *"unable to authenticate"* | *"no supported methods remain"* | *"auth fail"* | *"authentication fail"*)
-            TEST_CODE=auth_failed
-            if [[ $AUTH == password ]]; then
-                TEST_MSG="El Storage Box no aceptó el usuario o la contraseña."
-            else
-                TEST_MSG="El Storage Box no aceptó la llave SSH. Agrégala al Storage Box (o instálala con su contraseña) y vuelve a probar."
-            fi ;;
-        *"i/o timeout"* | *"timed out"* | *"deadline exceeded"* | *"no route to host"* | *"network is unreachable"*)
-            TEST_CODE=timeout
-            TEST_MSG="El servidor no respondió a tiempo. Revisa el nombre, el puerto y que el Storage Box acepte conexiones de afuera." ;;
-        *"permission denied"*)
-            TEST_CODE=permission_denied
-            TEST_MSG="El Storage Box no deja escribir en la carpeta «$RPATH»." ;;
-        *quota* | *"no space"* | *"disk full"*)
-            TEST_CODE=no_space
-            TEST_MSG="El Storage Box está lleno." ;;
-        *"bad password"* | *"failed to authenticate decrypted"* | *"not an encrypted file"*)
-            TEST_CODE=encryption_mismatch
-            TEST_MSG="En esa carpeta hay copias cifradas con otra frase de cifrado. Usa otra carpeta o la frase de antes." ;;
-        *)
-            TEST_CODE=unknown
-            TEST_MSG="No se pudo conectar con el Storage Box.${err:+ Detalle: ${err:0:300}}" ;;
-    esac
+# El error en palabras (explain_error, growth-backup-lib.sh): classify ARCHIVO [write | read | delete]
+classify() {
+    explain_error "$@"
+    TEST_CODE=$ERR_CODE TEST_MSG=$ERR_MSG
 }
 
 # known_hosts del Storage Box (se confía en la primera conexión: al guardar el destino se vuelve a leer).
@@ -269,7 +260,7 @@ ensure_known_hosts() {
     [[ ${1:-} != force && -s $KNOWN ]] && return 0
     install -d -m 0700 "$SSH_DIR"
     tmp=$(mktemp "$SSH_DIR/.kh.XXXXXX")
-    if "$SSH_KEYSCAN" -T 10 -p "$PORT" -t ed25519,ecdsa,rsa "$HOST" >"$tmp" 2>"$WORK/keyscan.err" && grep -q '^[^#]' "$tmp"; then
+    if "$SSH_KEYSCAN" -T 10 -p "$DEST_PORT" -t ed25519,ecdsa,rsa "$DEST_HOST" >"$tmp" 2>"$WORK/keyscan.err" && grep -q '^[^#]' "$tmp"; then
         chmod 0600 "$tmp"
         mv -fT "$tmp" "$KNOWN"
         return 0
@@ -279,7 +270,7 @@ ensure_known_hosts() {
     # ssh-keyscan no dice nada cuando no hay respuesta.
     if [[ $TEST_CODE == unknown ]]; then
         TEST_CODE=timeout
-        TEST_MSG="El servidor «$HOST» no respondió en el puerto $PORT. Revisa el nombre, el puerto y que el Storage Box tenga SSH activado y acepte conexiones de afuera."
+        TEST_MSG="El servidor «$DEST_HOST» no respondió en el puerto $DEST_PORT. Revisa el nombre, el puerto y que tenga SSH activado y acepte conexiones de afuera."
     fi
     return 1
 }
@@ -303,16 +294,25 @@ ensure_key() {
     log "Llave SSH de las copias generada ($(fingerprint "$KEY.pub"))."
 }
 
-# Prueba de punta a punta: crea la carpeta, escribe un archivo pequeño (cifrado) y lo borra. Anota el resultado.
+# Prueba de punta a punta: crea la carpeta, escribe un archivo pequeño (cifrado) y lo borra. En S3 y Google Drive también
+# lo lista y lo lee: una clave limitada puede guardar sin poder leer, y así la copia no serviría. Anota el resultado.
 LAST_FREE=""
 connection_test() {
-    local target cfg probe ok=false
+    local target cfg probe text='Imagina Growth: prueba de conexión' reads=false free_of="" ok=false
     TEST_CODE="" TEST_MSG="" LAST_FREE=""
+    load_destination
     if [[ $(destination_state) == managed ]]; then
-        load_destination
         cfg=$RCLONE_CONF
         target=$PANEL_REMOTE
-        ensure_known_hosts || { record_test false; return 0; }
+        case $DEST_TYPE in
+            sftp) free_of=$SFTP_REMOTE: ;;
+            drive) free_of=$DRIVE_REMOTE: reads=true ;;
+            s3) reads=true ;;
+        esac
+        if [[ $DEST_TYPE == sftp ]] && ! ensure_known_hosts; then
+            record_test false
+            return 0
+        fi
     else
         # Configuración a mano (infra/backup/README.md): se prueba el remoto tal cual, con su rclone.conf.
         target=$(bconf GROWTH_BACKUP_REMOTE)
@@ -324,16 +324,25 @@ connection_test() {
     probe=$target/.prueba-de-conexion-$$
     if ! rc "$cfg" mkdir "$target"; then
         classify "$RC_ERR"
-    elif ! printf 'Imagina Growth: prueba de conexión\n' | rc "$cfg" rcat "$probe"; then
+    elif ! printf '%s\n' "$text" | rc "$cfg" rcat "$probe"; then
         classify "$RC_ERR"
+    elif [[ $reads == true ]] && { ! rc "$cfg" lsf "$target" --max-depth 1 >/dev/null || ! rc "$cfg" cat "$probe" >"$WORK/probe.out"; }; then
+        classify "$RC_ERR" read
+        rc "$cfg" deletefile "$probe" || true
+    elif [[ $reads == true && $(cat "$WORK/probe.out") != "$text" ]]; then
+        TEST_CODE=read_denied
+        TEST_MSG="Lo que se guardó en $(dest_label) no volvió igual al leerlo."
+        rc "$cfg" deletefile "$probe" || true
     elif ! rc "$cfg" deletefile "$probe"; then
-        classify "$RC_ERR"
+        classify "$RC_ERR" delete
     else
         ok=true
-        if [[ $cfg != - ]]; then
-            LAST_FREE=$(rc "$cfg" about "$SFTP_REMOTE:" --json 2>/dev/null | jq -r '.free // empty | numbers | floor' 2>/dev/null || true)
+        # S3 no dice cuánto espacio queda; el Storage Box y Google Drive, sí.
+        if [[ -n $free_of ]]; then
+            LAST_FREE=$(rc "$cfg" about "$free_of" --json 2>/dev/null | jq -r '.free // empty | numbers | floor' 2>/dev/null || true)
         fi
     fi
+    rm -f "$WORK/probe.out"
     record_test "$ok"
 }
 
@@ -370,26 +379,129 @@ dq() { # valor entre comillas dobles en formato dotenv (lo lee dotenv_get)
 
 # ── Acciones ─────────────────────────────────────────────────────────────────────
 
+# ¿Hay una copia o la prueba de restauración corriendo?
+job_running() {
+    local u state
+    for u in "${JOB_UNITS[@]}" "$@"; do
+        state=$("$SYSTEMCTL" show -p ActiveState --value "$u" 2>/dev/null || true)
+        if [[ $state == activating || $state == active || $state == reloading ]]; then return 0; fi
+    done
+    return 1
+}
+
+# Lo que identifica el destino cargado: si cambia, las copias empiezan en otro lado.
+destination_id() { printf '%s' "$DEST_TYPE|$DEST_HOST|$DEST_PORT|$DEST_USER|$DEST_PROVIDER|$DEST_ENDPOINT|$DEST_REGION|$DEST_BUCKET|$DEST_PATH"; }
+
+# ¿La versión instalada de rclone es al menos MAYOR.MENOR? (Ubuntu 24.04 trae la 1.60).
+rclone_at_least() {
+    local major=0 minor=0
+    read -r major minor < <("$RCLONE" version 2>/dev/null | sed -n '1s/^rclone v\([0-9]\{1,4\}\)\.\([0-9]\{1,4\}\).*/\1 \2/p') || true
+    ((10#${major:-0} > $1 || (10#${major:-0} == $1 && 10#${minor:-0} >= $2)))
+}
+
+# El servicio con el nombre que conoce rclone; si esta versión todavía no lo tiene, «Other» (https://rclone.org/changelog/).
+s3_provider_name() {
+    case $1 in
+        aws) echo AWS ;;
+        wasabi) echo Wasabi ;;
+        spaces) echo DigitalOcean ;;
+        r2) if rclone_at_least 1 59; then echo Cloudflare; else echo Other; fi ;;
+        gcs) if rclone_at_least 1 63; then echo GCS; else echo Other; fi ;;
+        hetzner) if rclone_at_least 1 72; then echo Hetzner; else echo Other; fi ;;
+        *) echo Other ;;
+    esac
+}
+
+# La dirección de S3 es solo un nombre público en minúsculas (se usa siempre con https): ni IP, ni nombres internos, y la
+# de un servicio conocido tiene que ser de ese servicio.
+s3_endpoint_ok() { # s3_endpoint_ok SERVICIO DIRECCIÓN
+    local last=${2##*.}
+    ((${#2} <= 253)) && [[ $2 =~ $RE_HOST && $2 == *.* && $2 != *[A-Z]* && $last == [a-z]* ]] || return 1
+    case $2 in *.localhost | *.local | *.internal | *.localdomain | *.home.arpa | *.lan) return 1 ;; esac
+    case $1 in
+        r2) [[ $2 =~ ^[a-f0-9]{32}(\.(eu|us|fedramp))?\.r2\.cloudflarestorage\.com$ ]] ;;
+        b2) [[ $2 =~ ^s3\.[a-z0-9-]+\.backblazeb2\.com$ ]] ;;
+        wasabi) [[ $2 =~ ^s3(\.[a-z0-9-]+)?\.wasabisys\.com$ ]] ;;
+        spaces) [[ $2 =~ ^[a-z0-9]+\.digitaloceanspaces\.com$ ]] ;;
+        hetzner) [[ $2 =~ ^[a-z0-9]+\.your-objectstorage\.com$ ]] ;;
+        gcs) [[ $2 == storage.googleapis.com ]] ;;
+        *) true ;;
+    esac
+}
+
+# Cada lector deja en DEST_* lo que pidió el panel, ya revisado. Si algo no sirve, termina el pedido y CONFIG_OK=false
+# (sin códigos de salida: dentro de un «||» bash dejaría de atrapar los errores inesperados).
+CONFIG_OK=true
+reject() { CONFIG_OK=false; fail_request "$1" "$2"; }
+
+read_sftp() {
+    DEST_HOST=$(jstr '["config","host"]') || { reject invalid_request "El servidor trae caracteres no permitidos."; return 0; }
+    DEST_PORT=$(jint '["config","port"]')
+    DEST_USER=$(jstr '["config","user"]') || { reject invalid_request "El usuario trae caracteres no permitidos."; return 0; }
+    DEST_PATH=$(jstr '["config","path"]') || { reject invalid_request "La carpeta trae caracteres no permitidos."; return 0; }
+    DEST_AUTH=$(jstr '["config","auth"]') || DEST_AUTH=""
+    if ! { ((${#DEST_HOST} <= 253)) && [[ $DEST_HOST =~ $RE_HOST ]]; }; then reject invalid_host "El servidor no es un nombre válido."; return 0; fi
+    if ! { [[ $DEST_PORT =~ ^[0-9]{1,5}$ ]] && ((10#$DEST_PORT >= 1 && 10#$DEST_PORT <= 65535)); }; then reject invalid_port "El puerto no es válido."; return 0; fi
+    DEST_PORT=$((10#$DEST_PORT))
+    [[ $DEST_USER =~ $RE_USER ]] || { reject invalid_user "El usuario no es válido."; return 0; }
+    [[ $DEST_PATH =~ $RE_PATH ]] || { reject invalid_path "La carpeta no es válida (solo letras, números, punto, guion y guion bajo)."; return 0; }
+    [[ $DEST_AUTH == key || $DEST_AUTH == password ]] || { reject invalid_auth "La forma de entrar no es válida."; return 0; }
+}
+
+read_s3() {
+    DEST_PROVIDER=$(jstr '["config","provider"]') || DEST_PROVIDER=""
+    DEST_BUCKET=$(jstr '["config","bucket"]') || { reject invalid_request "El bucket trae caracteres no permitidos."; return 0; }
+    DEST_PATH=$(jstr '["config","path"]') || { reject invalid_request "La carpeta trae caracteres no permitidos."; return 0; }
+    DEST_REGION=$(jstr '["config","region"]') || { reject invalid_request "La región trae caracteres no permitidos."; return 0; }
+    DEST_ENDPOINT=$(jstr '["config","endpoint"]') || { reject invalid_request "La dirección trae caracteres no permitidos."; return 0; }
+    case $DEST_PROVIDER in aws | r2 | b2 | wasabi | spaces | hetzner | gcs | other) ;; *) reject invalid_provider "El servicio de S3 no es válido."; return 0 ;; esac
+    if ! [[ $DEST_BUCKET =~ $RE_BUCKET && $DEST_BUCKET != *..* ]]; then reject invalid_bucket "El nombre del bucket no es válido."; return 0; fi
+    [[ $DEST_PATH =~ $RE_PATH ]] || { reject invalid_path "La carpeta no es válida (solo letras, números, punto, guion y guion bajo)."; return 0; }
+    [[ $DEST_PROVIDER == r2 ]] && DEST_REGION=auto
+    if [[ -z $DEST_REGION ]]; then
+        case $DEST_PROVIDER in aws | b2 | wasabi | spaces | hetzner) reject invalid_region "Falta la región del bucket."; return 0 ;; esac
+    elif ! [[ $DEST_REGION =~ $RE_REGION ]]; then
+        reject invalid_region "La región no es válida."
+        return 0
+    fi
+    if [[ $DEST_PROVIDER == aws ]]; then
+        [[ -z $DEST_ENDPOINT ]] || { reject invalid_endpoint "Amazon S3 no lleva dirección: basta la región."; return 0; }
+    elif ! s3_endpoint_ok "$DEST_PROVIDER" "$DEST_ENDPOINT"; then
+        reject invalid_endpoint "La dirección del servicio no es válida: es un nombre público, sin https:// ni carpetas."
+    fi
+}
+
+read_drive() {
+    DEST_PATH=$(jstr '["config","path"]') || { reject invalid_request "La carpeta trae caracteres no permitidos."; return 0; }
+    jq -e --arg re "$RE_DRIVE_PATH" '.config.path | type == "string" and test($re)' >/dev/null 2>&1 <<<"$JSON" \
+        || { reject invalid_path "La carpeta no es válida: usa letras, números, espacios, punto o guion."; return 0; }
+    [[ -n $(rclone_get "$DRIVE_REMOTE" token) ]] || reject drive_not_connected "Primero conecta tu cuenta de Google Drive."
+}
+
 action_configure() {
-    local host port user path auth keep pw enc t hb_type hb_val k var
+    local type keep pw="" enc t hb_type hb_val k var old_id="" old_provider
     local -A hb=()
-    host=$(jstr '["config","host"]') || { fail_request invalid_request "El servidor trae caracteres no permitidos."; return 0; }
-    port=$(jint '["config","port"]')
-    user=$(jstr '["config","user"]') || { fail_request invalid_request "El usuario trae caracteres no permitidos."; return 0; }
-    path=$(jstr '["config","path"]') || { fail_request invalid_request "La carpeta trae caracteres no permitidos."; return 0; }
-    auth=$(jstr '["config","auth"]') || auth=""
+    if [[ $(destination_state) != none ]]; then
+        load_destination
+        old_id=$(destination_id)
+    fi
+    old_provider=$(bconf GROWTH_BACKUP_S3_PROVIDER)
+    # Un pedido sin tipo es SFTP, como antes de la 0.80.0.
+    case $(jtype '["config","type"]') in null) type=sftp ;; *) type=$(jstr '["config","type"]') || type="" ;; esac
+    DEST_HOST="" DEST_PORT="" DEST_USER="" DEST_AUTH="" DEST_PROVIDER="" DEST_BUCKET="" DEST_REGION="" DEST_ENDPOINT="" DEST_PATH=""
+    CONFIG_OK=true
+    DEST_TYPE=$type
+    case $type in
+        sftp) read_sftp ;;
+        s3) read_s3 ;;
+        drive) read_drive ;;
+        *) reject invalid_type "El tipo de destino no es válido." ;;
+    esac
+    [[ $CONFIG_OK == true ]] || return 0
     keep=$(jint '["config","keep_days"]')
-    if ! { ((${#host} <= 253)) && [[ $host =~ $RE_HOST ]]; }; then fail_request invalid_host "El servidor no es un nombre válido."; return 0; fi
-    if ! { [[ $port =~ ^[0-9]{1,5}$ ]] && ((10#$port >= 1 && 10#$port <= 65535)); }; then fail_request invalid_port "El puerto no es válido."; return 0; fi
-    port=$((10#$port))
-    [[ $user =~ $RE_USER ]] || { fail_request invalid_user "El usuario no es válido."; return 0; }
-    [[ $path =~ $RE_PATH ]] || { fail_request invalid_path "La carpeta no es válida (solo letras, números, punto, guion y guion bajo)."; return 0; }
-    [[ $auth == key || $auth == password ]] || { fail_request invalid_auth "La forma de entrar no es válida."; return 0; }
     if ! { [[ $keep =~ ^[0-9]{1,3}$ ]] && ((10#$keep >= 1 && 10#$keep <= 365)); }; then fail_request invalid_keep_days "Los días a conservar van de 1 a 365."; return 0; fi
     keep=$((10#$keep))
-    pw=$(jstr '["secrets","password"]') || { fail_request invalid_password "La contraseña trae caracteres no permitidos."; return 0; }
     enc=$(jstr '["secrets","encryption_password"]') || { fail_request invalid_encryption "La frase de cifrado trae caracteres no permitidos."; return 0; }
-    if [[ -n $pw ]] && ((${#pw} > 256)); then fail_request invalid_password "La contraseña es demasiado larga."; return 0; fi
     if [[ -n $enc ]] && ((${#enc} < 12 || ${#enc} > 256)); then fail_request invalid_encryption "La frase de cifrado debe tener entre 12 y 256 caracteres."; return 0; fi
     # Heartbeats: una URL la pone, "" la quita y null (o nada) deja la que había.
     for k in mariadb clickhouse verify; do
@@ -407,19 +519,43 @@ action_configure() {
             *) fail_request invalid_heartbeat "El heartbeat de «$k» no es válido."; return 0 ;;
         esac
     done
+    # Cada paso de una copia vuelve a leer la configuración: cambiarla a mitad dejaría media copia en cada lado.
+    if [[ -n $old_id && $old_id != "$(destination_id)" ]] && job_running growth-backup-verify.service; then
+        fail_request already_running "Hay una copia en curso. Espera a que termine para cambiar de destino."
+        return 0
+    fi
 
     # Secretos: los nuevos se pasan a la forma de rclone; si no vienen, se conservan los que había.
-    local pass_obs="" enc_obs
-    if [[ $auth == password ]]; then
-        if [[ -n $pw ]]; then
-            pass_obs=$(printf '%s\n' "$pw" | obscure) || { fail_request internal "No se pudo guardar la contraseña (rclone)."; return 0; }
-        else
-            pass_obs=$(rclone_get "$SFTP_REMOTE" pass)
-            [[ $pass_obs =~ $RE_OBSCURED ]] || { fail_request password_required "Falta la contraseña del Storage Box."; return 0; }
-        fi
-    else
-        ensure_key
-    fi
+    local pass_obs="" enc_obs access="" secret="" drive_section="" base
+    case $type in
+        sftp)
+            pw=$(jstr '["secrets","password"]') || { fail_request invalid_password "La contraseña trae caracteres no permitidos."; return 0; }
+            if [[ -n $pw ]] && ((${#pw} > 256)); then fail_request invalid_password "La contraseña es demasiado larga."; return 0; fi
+            if [[ $DEST_AUTH == key ]]; then
+                ensure_key
+            elif [[ -n $pw ]]; then
+                pass_obs=$(printf '%s\n' "$pw" | obscure) || { fail_request internal "No se pudo guardar la contraseña (rclone)."; return 0; }
+            else
+                pass_obs=$(rclone_get "$SFTP_REMOTE" pass)
+                [[ $pass_obs =~ $RE_OBSCURED ]] || { fail_request password_required "Falta la contraseña del servidor de copias."; return 0; }
+            fi
+            base=$SFTP_REMOTE:$DEST_PATH ;;
+        s3)
+            access=$(jstr '["secrets","access_key"]') || { fail_request invalid_s3_keys "La clave de acceso trae caracteres no permitidos."; return 0; }
+            secret=$(jstr '["secrets","secret_key"]') || { fail_request invalid_s3_keys "La clave secreta trae caracteres no permitidos."; return 0; }
+            # Las dos van juntas; las guardadas solo sirven para el mismo servicio.
+            if [[ -z $access$secret && $old_provider == "$DEST_PROVIDER" ]]; then
+                access=$(rclone_get "$S3_REMOTE" access_key_id)
+                secret=$(rclone_get "$S3_REMOTE" secret_access_key)
+            fi
+            if [[ -z $access || -z $secret ]]; then fail_request s3_keys_required "Faltan la clave de acceso y la clave secreta."; return 0; fi
+            if ! [[ $access =~ $RE_ACCESS_KEY && $secret =~ $RE_SECRET_KEY ]]; then fail_request invalid_s3_keys "La clave de acceso o la clave secreta no son válidas. Cópialas otra vez, sin espacios."; return 0; fi
+            base=$S3_REMOTE:$DEST_BUCKET/$DEST_PATH ;;
+        drive)
+            # Tal como está: rclone renueva el permiso y lo reescribe en este mismo archivo.
+            drive_section=$(rclone_section "$DRIVE_REMOTE")
+            base=$DRIVE_REMOTE:$DEST_PATH ;;
+    esac
     if [[ -n $enc ]]; then
         enc_obs=$(printf '%s\n' "$enc" | obscure) || { fail_request internal "No se pudo guardar la frase de cifrado (rclone)."; return 0; }
     else
@@ -431,22 +567,40 @@ action_configure() {
     install -d -m 0700 "$SSH_DIR"
     {
         echo "# Lo escribe Plataforma → Copias de seguridad (growth-backup-dispatch). No lo edites a mano: se reemplaza."
-        echo "[$SFTP_REMOTE]"
-        echo "type = sftp"
-        echo "host = $host"
-        echo "user = $user"
-        echo "port = $port"
-        if [[ $auth == password ]]; then echo "pass = $pass_obs"; else echo "key_file = $KEY"; fi
-        echo "known_hosts_file = $KNOWN"
+        case $type in
+            sftp)
+                echo "[$SFTP_REMOTE]"
+                echo "type = sftp"
+                echo "host = $DEST_HOST"
+                echo "user = $DEST_USER"
+                echo "port = $DEST_PORT"
+                if [[ $DEST_AUTH == password ]]; then echo "pass = $pass_obs"; else echo "key_file = $KEY"; fi
+                echo "known_hosts_file = $KNOWN" ;;
+            s3)
+                echo "[$S3_REMOTE]"
+                echo "type = s3"
+                echo "provider = $(s3_provider_name "$DEST_PROVIDER")"
+                echo "access_key_id = $access"
+                echo "secret_access_key = $secret"
+                # En Spaces y Google la región no va en la firma: ya está en la dirección (o no hace falta).
+                if [[ -n $DEST_REGION && $DEST_PROVIDER != spaces && $DEST_PROVIDER != gcs ]]; then echo "region = $DEST_REGION"; fi
+                if [[ -n $DEST_ENDPOINT ]]; then echo "endpoint = https://$DEST_ENDPOINT"; fi
+                echo "acl = private"
+                # Sin revisar ni crear el bucket: así basta una clave limitada a él.
+                echo "no_check_bucket = true" ;;
+            drive) printf '%s\n' "$drive_section" ;;
+        esac
         echo
         echo "[$CRYPT_REMOTE]"
         echo "type = crypt"
-        echo "remote = $SFTP_REMOTE:$path"
+        echo "remote = $base"
         echo "filename_encryption = standard"
         echo "directory_name_encryption = true"
         echo "password = $enc_obs"
     } | put_secret "$RCLONE_CONF"
-    pass_obs="" enc_obs=""
+    pass_obs="" enc_obs="" access="" secret="" drive_section=""
+    # El permiso de Google que no se usa no se guarda.
+    [[ $type == drive ]] || istate_update '.drive = null'
 
     # backup.conf: lo que maneja el panel, más lo que se puso a mano y el panel no toca.
     local local_days verify_remote extra=()
@@ -463,11 +617,22 @@ action_configure() {
         echo "# Lo escribe Plataforma → Copias de seguridad; se reemplaza cada vez que se guarda el destino."
         echo "GROWTH_BACKUP_REMOTE=$PANEL_REMOTE"
         echo "GROWTH_RCLONE_CONFIG=$RCLONE_CONF"
-        echo "GROWTH_BACKUP_SFTP_HOST=$host"
-        echo "GROWTH_BACKUP_SFTP_PORT=$port"
-        echo "GROWTH_BACKUP_SFTP_USER=$user"
-        echo "GROWTH_BACKUP_SFTP_PATH=$path"
-        echo "GROWTH_BACKUP_SFTP_AUTH=$auth"
+        echo "GROWTH_BACKUP_TYPE=$type"
+        case $type in
+            sftp)
+                echo "GROWTH_BACKUP_SFTP_HOST=$DEST_HOST"
+                echo "GROWTH_BACKUP_SFTP_PORT=$DEST_PORT"
+                echo "GROWTH_BACKUP_SFTP_USER=$DEST_USER"
+                echo "GROWTH_BACKUP_SFTP_PATH=$DEST_PATH"
+                echo "GROWTH_BACKUP_SFTP_AUTH=$DEST_AUTH" ;;
+            s3)
+                echo "GROWTH_BACKUP_S3_PROVIDER=$DEST_PROVIDER"
+                echo "GROWTH_BACKUP_S3_BUCKET=$DEST_BUCKET"
+                echo "GROWTH_BACKUP_S3_PATH=$DEST_PATH"
+                echo "GROWTH_BACKUP_S3_REGION=$DEST_REGION"
+                echo "GROWTH_BACKUP_S3_ENDPOINT=$DEST_ENDPOINT" ;;
+            drive) echo "GROWTH_BACKUP_DRIVE_PATH=$(dq "$DEST_PATH")" ;;
+        esac
         echo "GROWTH_BACKUP_KEEP_DAYS=$keep"
         echo "GROWTH_BACKUP_LOCAL_DAYS=$local_days"
         echo "GROWTH_VERIFY_FROM_REMOTE=$verify_remote"
@@ -481,16 +646,69 @@ action_configure() {
     "$SYSTEMCTL" enable --now "${TIMERS[@]}" >/dev/null 2>&1 || log "No se pudieron encender los horarios de las copias."
 
     # Se confía en la identidad del servidor al guardar (primera conexión) y se prueba enseguida.
-    load_destination
     TEST_CODE="" TEST_MSG=""
-    if ensure_known_hosts force; then
+    if [[ $type != sftp ]] || ensure_known_hosts force; then
         connection_test
     else
         rm -f "$KNOWN"
         record_test false
     fi
-    log "Destino de las copias guardado: $user@$host:$port/$path ($auth)."
+    log "Destino de las copias guardado: $(destination_id)."
     done_request "Configuración guardada."
+}
+
+# El permiso de Google Drive que consiguió el panel (0.80.0). Queda en su sección de la configuración de rclone, que lo
+# renueva solo. No cambia el destino: eso es «configure». Si las copias ya iban a Drive, se prueban con el permiso nuevo.
+action_connect_drive() {
+    local client secret access refresh expires account token current=false
+    if [[ $(destination_state) == managed && $(bconf GROWTH_BACKUP_TYPE) == drive ]]; then current=true; fi
+    # Una copia en curso puede reescribir el permiso viejo encima del nuevo.
+    if [[ $current == true ]] && job_running growth-backup-verify.service; then
+        fail_request already_running "Hay una copia en curso. Espera a que termine y vuelve a conectar Google Drive."
+        return 0
+    fi
+    client=$(jstr '["config","client_id"]') || client=""
+    account=$(jstr '["config","account"]') || account=""
+    secret=$(jstr '["secrets","client_secret"]') || secret=""
+    access=$(jstr '["secrets","access_token"]') || access=""
+    refresh=$(jstr '["secrets","refresh_token"]') || refresh=""
+    expires=$(jstr '["secrets","expires_at"]') || expires=""
+    if ! [[ $client =~ $RE_GOOGLE_CLIENT && $secret =~ $RE_GOOGLE_SECRET && $access =~ $RE_TOKEN && $refresh =~ $RE_TOKEN && $expires =~ $RE_EXPIRY ]]; then
+        fail_request invalid_drive_token "El permiso de Google no llegó completo. Vuelve a conectar."
+        return 0
+    fi
+    [[ $account =~ $RE_EMAIL ]] || account=""
+    access="" refresh=""
+    token=$(jq -c '.secrets | {access_token, token_type: "Bearer", refresh_token, expiry: .expires_at}' <<<"$JSON")
+    {
+        rclone_without "$DRIVE_REMOTE"
+        echo
+        echo "[$DRIVE_REMOTE]"
+        echo "type = drive"
+        echo "scope = drive.file"
+        echo "client_id = $client"
+        echo "client_secret = $secret"
+        # Lo que se borra por antigüedad no se queda ocupando espacio en la papelera.
+        echo "use_trash = false"
+        printf 'token = %s\n' "$token"
+    } | put_secret "$RCLONE_CONF"
+    secret="" token=""
+    istate_update '.drive = {account: ($account | if . == "" then null else . end), connected_at: $at}' --arg account "$account" --arg at "$(now)"
+    log "Google Drive conectado."
+    if [[ $current == true ]]; then
+        connection_test
+        if [[ $(istate '.last_test.ok') != true ]]; then
+            fail_request "${TEST_CODE:-unknown}" "Google Drive quedó conectado, pero la prueba falló: $TEST_MSG"
+            return 0
+        fi
+    elif ! rc "$RCLONE_CONF" lsf "$DRIVE_REMOTE:" --max-depth 1 >/dev/null; then
+        # Sin destino en Drive todavía: basta con que Google responda (dice si falta activar la API).
+        DEST_TYPE=drive
+        classify "$RC_ERR" read
+        fail_request "$TEST_CODE" "Google Drive quedó conectado, pero no respondió bien: $TEST_MSG"
+        return 0
+    fi
+    done_request "Google Drive conectado."
 }
 
 action_test() {
@@ -507,18 +725,15 @@ action_test() {
 }
 
 action_backup_now() {
-    local u state
+    local u
     if [[ $(destination_state) == none ]]; then
         fail_request not_configured "Primero guarda el destino de las copias."
         return 0
     fi
-    for u in "${JOB_UNITS[@]}"; do
-        state=$("$SYSTEMCTL" show -p ActiveState --value "$u" 2>/dev/null || true)
-        if [[ $state == activating || $state == active || $state == reloading ]]; then
-            fail_request already_running "Ya hay una copia en curso."
-            return 0
-        fi
-    done
+    if job_running; then
+        fail_request already_running "Ya hay una copia en curso."
+        return 0
+    fi
     for u in mariadb clickhouse; do
         JOB_KIND=$u JOB_STARTED=""
         job_status queued
@@ -544,12 +759,12 @@ action_install_key() {
         fail_request not_configured "Primero guarda el destino de las copias."
         return 0
     fi
-    if [[ $AUTH != key ]]; then
-        fail_request auth_not_key "El destino está configurado con contraseña: cámbialo a llave SSH para instalarla."
+    if [[ $DEST_TYPE != sftp || $DEST_AUTH != key ]]; then
+        fail_request auth_not_key "El destino no entra con llave SSH: cámbialo a llave SSH para instalarla."
         return 0
     fi
     pw=$(jstr '["secrets","password"]') || { fail_request invalid_password "La contraseña trae caracteres no permitidos."; return 0; }
-    if [[ -z $pw ]] || ((${#pw} > 256)); then fail_request password_required "Falta la contraseña del Storage Box."; return 0; fi
+    if [[ -z $pw ]] || ((${#pw} > 256)); then fail_request password_required "Falta la contraseña del servidor de copias."; return 0; fi
     ensure_key
     if ! ensure_known_hosts; then
         record_test false
@@ -561,9 +776,9 @@ action_install_key() {
     # Configuración de un solo uso, con la contraseña, en la carpeta de root; se borra al terminar.
     tmpcfg=$(mktemp "$WORK/.install.XXXXXX")
     printf '[growth-install]\ntype = sftp\nhost = %s\nuser = %s\nport = %s\npass = %s\nknown_hosts_file = %s\n' \
-        "$HOST" "$USER_NAME" "$PORT" "$pass_obs" "$KNOWN" >"$tmpcfg"
+        "$DEST_HOST" "$DEST_USER" "$DEST_PORT" "$pass_obs" "$KNOWN" >"$tmpcfg"
     pass_obs=""
-    AUTH=password
+    DEST_AUTH=password
     if ! rc "$tmpcfg" lsf growth-install: --max-depth 1 >/dev/null; then
         classify "$RC_ERR"
         rm -f "$tmpcfg"
@@ -573,19 +788,18 @@ action_install_key() {
     existing=$(rc "$tmpcfg" cat growth-install:.ssh/authorized_keys 2>/dev/null | head -c 65536 || true)
     keyline=$(head -n 1 "$KEY.pub")
     if [[ $existing == *"$(cut -d' ' -f2 <<<"$keyline")"* ]]; then
-        log "La llave ya estaba en el Storage Box."
+        log "La llave ya estaba instalada."
     elif ! rc "$tmpcfg" mkdir growth-install:.ssh \
         || ! { if [[ -n $existing ]]; then printf '%s\n' "$existing"; fi; printf '%s\n' "$keyline"; } | rc "$tmpcfg" rcat growth-install:.ssh/authorized_keys; then
         classify "$RC_ERR"
         rm -f "$tmpcfg"
-        fail_request key_install_failed "No se pudo instalar la llave en el Storage Box. ${TEST_MSG}"
+        fail_request key_install_failed "No se pudo instalar la llave. ${TEST_MSG}"
         return 0
     fi
     rm -f "$tmpcfg"
-    AUTH=key
     connection_test
     if [[ $(istate '.last_test.ok') == true ]]; then
-        done_request "Llave instalada en el Storage Box; la contraseña no se guardó."
+        done_request "Llave instalada; la contraseña no se guardó."
     else
         fail_request "${TEST_CODE:-unknown}" "La llave se instaló, pero la prueba falló: $TEST_MSG"
     fi
@@ -628,15 +842,19 @@ process_one() {
     by=$(jstr '["requested_by"]') || by=""
     [[ $id =~ $RE_ID ]] && REQ_ID=$id
     [[ $by =~ $RE_BY ]] && REQ_BY=$by
-    case $action in configure | test | backup_now | install_key | refresh) REQ_ACTION=$action ;; esac
+    case $action in configure | test | backup_now | install_key | connect_drive | refresh) REQ_ACTION=$action ;; esac
     if [[ -z $REQ_ID ]]; then JSON=""; fail_request invalid_request "El pedido no trae un identificador válido."; return 0; fi
     if [[ -z $REQ_ACTION ]]; then JSON=""; fail_request invalid_request "Acción desconocida."; return 0; fi
     if [[ -z $REQ_BY ]]; then JSON=""; fail_request invalid_request "El pedido no dice quién lo hizo."; return 0; fi
     request_state running
     log "Pedido $REQ_ID: $REQ_ACTION (de $REQ_BY)."
-    local tool
+    local tool tools=("$RCLONE") type
     if [[ $REQ_ACTION != refresh ]]; then
-        for tool in "$RCLONE" "$SSH_KEYGEN" "$SSH_KEYSCAN"; do
+        # Las herramientas de SSH solo hacen falta con un destino SFTP (o a mano, que puede serlo).
+        type=$(bconf GROWTH_BACKUP_TYPE)
+        if [[ $REQ_ACTION == configure ]]; then type=$(jstr '["config","type"]') || type=""; fi
+        if [[ $REQ_ACTION != connect_drive && $type != s3 && $type != drive ]]; then tools+=("$SSH_KEYGEN" "$SSH_KEYSCAN"); fi
+        for tool in "${tools[@]}"; do
             if ! command -v "$tool" >/dev/null 2>&1; then
                 JSON=""
                 fail_request missing_tool "Falta el programa «${tool##*/}» en el servidor (paquetes rclone y openssh-client)."
@@ -649,6 +867,7 @@ process_one() {
         test) action_test ;;
         backup_now) action_backup_now ;;
         install_key) action_install_key ;;
+        connect_drive) action_connect_drive ;;
         refresh) done_request "Estado al día." ;;
     esac
     JSON=""

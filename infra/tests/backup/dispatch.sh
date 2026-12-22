@@ -27,7 +27,8 @@ make_fakes() {
     case ${FAKEBIN:-} in /tmp/growth-dispatch-test.?*/bin) ;; *) echo "FAKEBIN inválido" >&2; exit 2 ;; esac
     mkdir -p "$FAKEBIN"
     # rclone: anota cada llamada (nunca la entrada), el modo de su configuración, y simula el Storage Box en
-    # $FAKE_REMOTE (growth-backup:… y growth-install:…). FAKE_RCLONE_ERR hace fallar la conexión con ese mensaje.
+    # $FAKE_REMOTE (growth-backup:… y growth-install:…). FAKE_RCLONE_ERR hace fallar la conexión con ese mensaje
+    # (FAKE_RCLONE_ERR_CMD: solo ese comando) y FAKE_RCLONE_VERSION dice qué versión es.
     cat >"$FAKEBIN/rclone" <<'SH'
 #!/usr/bin/env bash
 cfg=""; args=()
@@ -47,10 +48,12 @@ if [ "${args[0]}" = obscure ]; then
   printf 'OBS%s\n' "$(printf '%s' "$line" | base64 -w0 | tr '+/' '-_' | tr -d '=')"
   exit 0
 fi
+if [ "${args[0]}" = version ]; then echo "rclone v${FAKE_RCLONE_VERSION:-1.60.1-DEV}"; echo "- os/version: ubuntu 24.04"; exit 0; fi
 # FAKE_RCLONE_ERR_CFG=install: solo falla con la configuración de un solo uso (la de la contraseña).
 if [ -n "${FAKE_RCLONE_ERR:-}" ]; then
   fail=1
   if [ "${FAKE_RCLONE_ERR_CFG:-}" = install ]; then case ${cfg##*/} in .install.*) ;; *) fail=0 ;; esac; fi
+  if [ -n "${FAKE_RCLONE_ERR_CMD:-}" ] && [ "${args[0]}" != "$FAKE_RCLONE_ERR_CMD" ]; then fail=0; fi
   if [ $fail = 1 ]; then echo "ERROR : $FAKE_RCLONE_ERR" >&2; exit 1; fi
 fi
 map() { case $1 in growth-backup:*) echo "$FAKE_REMOTE/crypt/${1#growth-backup:}" ;; growth-install:*|growth-storagebox:*) echo "$FAKE_REMOTE/sftp/${1#*:}" ;; *) echo "$FAKE_REMOTE/other/${1#*:}" ;; esac; }
@@ -112,7 +115,7 @@ SH
 
 setup() {
     printf '\n\033[1m%s\033[0m\n' "$1"
-    unset TMPDIR FAKE_RCLONE_ERR FAKE_RCLONE_ERR_CFG FAKE_KEYSCAN FAKE_KEYGEN_FAIL FAKE_START_FAIL
+    unset TMPDIR FAKE_RCLONE_ERR FAKE_RCLONE_ERR_CFG FAKE_RCLONE_ERR_CMD FAKE_RCLONE_VERSION FAKE_KEYSCAN FAKE_KEYGEN_FAIL FAKE_START_FAIL
     W=$(mktemp -d /tmp/growth-dispatch-test.XXXXXX) || exit 2
     case $W in /tmp/growth-dispatch-test.*) ;; *) exit 2 ;; esac
     export FAKEBIN=$W/bin CALLS=$W/calls.log FAKE_REMOTE=$W/remote FAKE_STATE=$W/fake
@@ -150,11 +153,32 @@ configure_json() { # configure_json [auth] [con frase] [heartbeats JSON]
           config: {host: "u123456.your-storagebox.de", port: 23, user: "u123456", path: "imagina-growth", auth: $auth,
                    keep_days: 30, heartbeats: $hb}, secrets: $secrets}'
 }
-no_secrets_in() { # no_secrets_in ARCHIVO…: ni la frase, ni la contraseña, ni los heartbeats, ni lo «obscured»
+# S3 y Google Drive (0.80.0). Los valores son de mentira.
+S3_KEY='AKIAEJEMPLO12345WXYZ'
+S3_SECRET='secretoS3/de+prueba0123456789abcdefXY'
+G_SECRET='GOCSPX-secretoDeLaApp123'
+G_ACCESS='ya29.permisoDeEntrada_123456'
+G_REFRESH='1//0gPermisoLargo-abcdef_123456'
+R2_HOST='0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com'
+s3_json() { # s3_json [filtro de jq]: Amazon S3 con claves y frase
+    configure_json key | jq --arg k "$S3_KEY" --arg s "$S3_SECRET" '.config = {type: "s3", provider: "aws", bucket: "copias-growth", path: "growth",
+        region: "us-east-1", endpoint: null, keep_days: 30, heartbeats: .config.heartbeats}
+        | .secrets += {access_key: $k, secret_key: $s}' | jq "${1:-.}"
+}
+drive_json() { # drive_json [filtro de jq]
+    configure_json key | jq '.config = {type: "drive", path: "Imagina Growth – Copias", keep_days: 30, heartbeats: .config.heartbeats}' | jq "${1:-.}"
+}
+connect_json() { # connect_json [filtro de jq]: el permiso que consiguió el panel
+    jq -n --arg s "$G_SECRET" --arg a "$G_ACCESS" --arg r "$G_REFRESH" '{id: "bkp_G1o2o3g4", action: "connect_drive", requested_by: "usr_01ABC",
+        config: {client_id: "123456-abc.apps.googleusercontent.com", account: "copias@imagina.test"},
+        secrets: {client_secret: $s, access_token: $a, refresh_token: $r, expires_at: "2026-12-22T10:00:00Z"}}' | jq "${1:-.}"
+}
+no_secrets_in() { # no_secrets_in ARCHIVO…: ni la frase, ni la contraseña, ni las claves, ni los heartbeats, ni lo «obscured»
     local f
     for f in "$@"; do
         [ -e "$f" ] || continue
-        if grep -qF -e "$ENC" -e "$PW" -e "HBmariadb12345" -e "HBclickhouse678" -e "OBS" -e "PRIVATE KEY" "$f"; then return 1; fi
+        if grep -qF -e "$ENC" -e "$PW" -e "HBmariadb12345" -e "HBclickhouse678" -e "OBS" -e "PRIVATE KEY" \
+            -e "$S3_KEY" -e "$S3_SECRET" -e "$G_SECRET" -e "$G_ACCESS" -e "$G_REFRESH" "$f"; then return 1; fi
     done
     return 0
 }
@@ -247,6 +271,8 @@ INVALID=(
     'heartbeat como número|.config.heartbeats.verify = 5|invalid_heartbeat'
     'contraseña con salto de línea|.secrets.encryption_password = "frase larga\npass = x"|invalid_encryption'
     'frase corta|.secrets.encryption_password = "corta"|invalid_encryption'
+    'tipo desconocido|.config.type = "ftp"|invalid_type'
+    'tipo que no es texto|.config.type = 3|invalid_type'
     'acción desconocida|.action = "rm"|invalid_request'
     'id inválido|.id = "../../etc/passwd"|invalid_request'
     'solicitante inválido|.requested_by = "usr_1 $(id)"|invalid_request'
@@ -428,6 +454,257 @@ export SSH_KEYSCAN=$W/no-existe/ssh-keyscan
 request "$(configure_json key)"
 dispatch >/dev/null
 check "missing_tool con el nombre del programa" '[ "$(st .last_request.code)" = missing_tool ] && st .last_request.message | grep -q "ssh-keyscan" && [ ! -e "$CONF" ]'
+teardown
+
+# ── S3 y compatibles (0.80.0) ────────────────────────────────────────────────────
+setup "Pedido sin tipo: SFTP, como antes de la 0.80.0"
+request "$(configure_json key)"
+dispatch >/dev/null
+check "queda como SFTP en la configuración y en el estado" 'grep -qx "GROWTH_BACKUP_TYPE=sftp" "$CONF" && [ "$(st .destination.type)" = sftp ] && [ "$(st .destination | jq -r keys_unsorted[0])" = type ]'
+# Una configuración escrita por la versión anterior no trae el tipo: sigue siendo SFTP del panel.
+sed -i '/^GROWTH_BACKUP_TYPE=/d' "$CONF"
+"$DISPATCH" >/dev/null 2>&1
+check "backup.conf sin tipo (de una versión anterior): sigue configurado" '[ "$(st .managed)" = true ] && [ "$(st .destination.type)" = sftp ] && [ "$(st .destination.host)" = u123456.your-storagebox.de ]'
+teardown
+
+setup "Amazon S3: configuración, prueba y estado sin secretos"
+request "$(s3_json)"
+code=$(dispatch)
+check "termina bien" '[ "$code" = 0 ] && [ "$(st .last_request.state)" = succeeded ] && [ "$(st .last_test.ok)" = true ]'
+check "rclone.conf 0600: s3 privado, sin crear el bucket, y crypt encima de la carpeta" '[ "$(mode "$RCONF")" = 600 ] && grep -qx "type = s3" "$RCONF" && grep -qx "provider = AWS" "$RCONF" && grep -qx "region = us-east-1" "$RCONF" && grep -qx "acl = private" "$RCONF" && grep -qx "no_check_bucket = true" "$RCONF" && ! grep -q "^endpoint" "$RCONF" && grep -qx "remote = growth-s3:copias-growth/growth" "$RCONF"'
+check "backup.conf 0600: el mismo remoto cifrado de siempre, con el tipo y sin claves" '[ "$(mode "$CONF")" = 600 ] && grep -qx "GROWTH_BACKUP_REMOTE=growth-backup:growth" "$CONF" && grep -qx "GROWTH_BACKUP_TYPE=s3" "$CONF" && grep -qx "GROWTH_BACKUP_S3_BUCKET=copias-growth" "$CONF" && ! grep -q SFTP "$CONF" && ! grep -qF -e "$S3_KEY" -e "$S3_SECRET" "$CONF"'
+check "la prueba escribe, lista, lee y borra" 'called "rclone rcat growth-backup:growth/.prueba-de-conexion-" && called "rclone lsf growth-backup:growth" && called "rclone cat growth-backup:growth/.prueba-de-conexion-" && called "rclone deletefile growth-backup:growth/.prueba-de-conexion-" && [ -z "$(ls -A "$FAKE_REMOTE/crypt/growth")" ]'
+check "sin llave SSH ni known_hosts, y sin preguntar el espacio (S3 no lo dice)" '[ ! -e "$GROWTH_ETC/backup-ssh/id_ed25519" ] && ! called ssh-keyscan && ! called "rclone about" && [ "$(st .last_test.free_bytes)" = null ]'
+check "estado: destino, y de la clave solo el final" '[ "$(st ".destination | [.type,.provider,.bucket,.path,.region,.endpoint,.access_key_hint,.keep_days] | map(tostring) | join(\" \")")" = "s3 aws copias-growth growth us-east-1 null WXYZ 30" ] && [ "$(st .secrets.s3)" = true ] && [ "$(st .drive)" = null ]'
+check "ningún secreto en el estado, la carpeta de trabajo, la salida ni las llamadas" 'no_secrets_in "$STATE"/* "$GROWTH_BACKUP_WORK"/* "$W/out.log" "$CALLS"'
+request "$(s3_json '.secrets = {} | .config.keep_days = 15')"
+dispatch >/dev/null
+check "sin claves nuevas se conservan las guardadas (mismo servicio)" '[ "$(st .last_request.state)" = succeeded ] && grep -qxF "access_key_id = $S3_KEY" "$RCONF" && grep -qxF "secret_access_key = $S3_SECRET" "$RCONF" && grep -q "^password = OBS" "$RCONF" && [ "$(st .destination.keep_days)" = 15 ]'
+BEFORE=$(cat "$RCONF")
+request "$(s3_json '.secrets = {} | .config += {provider: "r2", endpoint: "'"$R2_HOST"'"}')"
+dispatch >/dev/null
+check "otro servicio pide sus claves y no toca lo guardado" '[ "$(st .last_request.code)" = s3_keys_required ] && [ "$(cat "$RCONF")" = "$BEFORE" ] && [ "$(st .destination.provider)" = aws ]'
+teardown
+
+setup "Cada servicio de S3 con el nombre que conoce la versión de rclone"
+s3_case() { # s3_case SERVICIO DIRECCIÓN REGIÓN VERSIÓN NOMBRE LÍNEA_DE_REGIÓN
+    local svc=$1 host=$2 name=$5 region_line=$6
+    export FAKE_RCLONE_VERSION=$4
+    request "$(s3_json ".config += {provider: \"$1\", endpoint: \"$2\", region: $3}")"
+    dispatch >/dev/null
+    check "$1 con rclone $4: provider = $5" '[ "$(st .last_request.state)" = succeeded ] && grep -qx "provider = $name" "$RCONF" && grep -qxF "endpoint = https://$host" "$RCONF" && [ "$(grep "^region" "$RCONF")" = "$region_line" ] && [ "$(st .destination.provider)" = "$svc" ]'
+}
+s3_case r2 "$R2_HOST" null 1.60.1-DEV Cloudflare 'region = auto'
+s3_case r2 "${R2_HOST/.r2/.eu.r2}" null 1.58.0 Other 'region = auto'
+s3_case b2 s3.us-east-005.backblazeb2.com '"us-east-005"' 1.72.0 Other 'region = us-east-005'
+s3_case wasabi s3.us-east-1.wasabisys.com '"us-east-1"' 1.60.1-DEV Wasabi 'region = us-east-1'
+s3_case spaces nyc3.digitaloceanspaces.com '"nyc3"' 1.60.1-DEV DigitalOcean ''
+s3_case hetzner nbg1.your-objectstorage.com '"nbg1"' 1.60.1-DEV Other 'region = nbg1'
+s3_case hetzner nbg1.your-objectstorage.com '"nbg1"' 1.72.0 Hetzner 'region = nbg1'
+s3_case gcs storage.googleapis.com null 1.60.1-DEV Other ''
+s3_case gcs storage.googleapis.com null 1.63.1 GCS ''
+s3_case other minio.empresa.com.co '"us-east-1"' 1.60.1-DEV Other 'region = us-east-1'
+teardown
+
+S3_INVALID=(
+    'servicio desconocido|.config.provider = "dropbox"|invalid_provider'
+    'bucket con barra|.config.bucket = "copias/otra"|invalid_bucket'
+    'bucket con ..|.config.bucket = "copias..growth"|invalid_bucket'
+    'bucket que no es texto|.config.bucket = ["a"]|invalid_bucket'
+    'bucket con salto de línea|.config.bucket = "copias\n[otra]"|invalid_request'
+    'carpeta ..|.config.path = "../otra"|invalid_path'
+    'región con espacios|.config.region = "us east"|invalid_region'
+    'región con salto de línea|.config.region = "us-east-1\nacl = public-read"|invalid_request'
+    'sin región|.config.region = null|invalid_region'
+    'Amazon con dirección|.config.endpoint = "s3.amazonaws.com"|invalid_endpoint'
+    'otro sin dirección|.config += {provider: "other", endpoint: null}|invalid_endpoint'
+    'dirección con https|.config += {provider: "other", endpoint: "https://s3.ejemplo.com"}|invalid_endpoint'
+    'dirección con puerto|.config += {provider: "other", endpoint: "s3.ejemplo.com:9000"}|invalid_endpoint'
+    'dirección con carpeta|.config += {provider: "other", endpoint: "s3.ejemplo.com/a"}|invalid_endpoint'
+    'dirección con corchetes|.config += {provider: "other", endpoint: "[::1]"}|invalid_endpoint'
+    'dirección con salto de línea|.config += {provider: "other", endpoint: "s3.ejemplo.com\n[growth-backup]"}|invalid_request'
+    'IP privada|.config += {provider: "other", endpoint: "10.0.0.5"}|invalid_endpoint'
+    'IP pública|.config += {provider: "other", endpoint: "8.8.8.8"}|invalid_endpoint'
+    'IP en hexadecimal|.config += {provider: "other", endpoint: "0x7f.0.0.0x1"}|invalid_endpoint'
+    'localhost|.config += {provider: "other", endpoint: "localhost"}|invalid_endpoint'
+    'subdominio de localhost|.config += {provider: "other", endpoint: "s3.localhost"}|invalid_endpoint'
+    'nombre interno|.config += {provider: "other", endpoint: "metadata.google.internal"}|invalid_endpoint'
+    'R2 con dirección de otro|.config += {provider: "r2", endpoint: "s3.ejemplo.com"}|invalid_endpoint'
+    'Backblaze con dirección parecida|.config += {provider: "b2", endpoint: "s3.us-east-005.backblazeb2.com.ejemplo.com"}|invalid_endpoint'
+    'clave con salto de línea|.secrets.access_key = "AKIA1234\nendpoint = https://malo.example"|invalid_s3_keys'
+    'clave secreta con espacios|.secrets.secret_key = "con espacios adentro"|invalid_s3_keys'
+    'solo la clave de acceso|.secrets.secret_key = null|s3_keys_required'
+    'sin claves|.secrets.access_key = null \| .secrets.secret_key = null|s3_keys_required'
+    'sin frase de cifrado|.secrets.encryption_password = null|encryption_required'
+    'días 0|.config.keep_days = 0|invalid_keep_days'
+)
+setup "Pedidos inválidos de S3: no se guarda nada"
+for row in "${S3_INVALID[@]}"; do
+    label=${row%%|*} want=${row##*|}
+    filter=${row#*|} filter=${filter%|*} filter=${filter//\\|/|}
+    request "$(s3_json "$filter")"
+    code=$(dispatch)
+    check "$label → $want" '[ "$code" = 0 ] && [ "$(st .last_request.state)" = failed ] && [ "$(st .last_request.code)" = "$want" ] && [ ! -e "$CONF" ] && [ ! -e "$RCONF" ] && ! called "rclone rcat" && no_secrets_in "$W/out.log" "$STATE"/*'
+done
+teardown
+
+setup "S3: los errores de la prueba, en palabras y con el nombre del servicio"
+request "$(s3_json)"
+dispatch >/dev/null
+s3_error() { # s3_error COMANDO ERROR CÓDIGO PALABRAS
+    local want=$3 words=$4
+    export FAKE_RCLONE_ERR_CMD=$1 FAKE_RCLONE_ERR=$2
+    request '{"id":"bkp_T1e2s3t4","action":"test","requested_by":"usr_1"}'
+    dispatch >/dev/null
+    check "$1: «${2:0:45}…» → $3" '[ "$(st .last_request.state)" = failed ] && [ "$(st .last_test.ok)" = false ] && [ "$(st .last_test.code)" = "$want" ] && st .last_test.message | grep -qF -- "$words" && ! st .last_test.message | grep -q "Storage Box"'
+}
+s3_error rcat 'InvalidAccessKeyId: The AWS Access Key Id you provided does not exist in our records.' s3_key_invalid 'Amazon S3 no reconoce la clave de acceso'
+s3_error rcat 'SignatureDoesNotMatch: The request signature we calculated does not match the signature you provided.' s3_secret_invalid 'clave secreta no corresponde'
+s3_error rcat 'NoSuchBucket: The specified bucket does not exist' bucket_not_found 'No existe el bucket «copias-growth» en Amazon S3'
+s3_error rcat 'AccessDenied: Access Denied status code: 403' permission_denied 'no tiene permiso para guardar'
+s3_error cat 'AccessDenied: Access Denied status code: 403' read_denied 'no ver ni leer'
+s3_error lsf 'AccessDenied: Access Denied status code: 403' read_denied 'no ver ni leer'
+s3_error deletefile 'AccessDenied: Access Denied status code: 403' delete_denied 'pero no borrar'
+s3_error rcat "AuthorizationHeaderMalformed: The authorization header is malformed; the region 'us-east-1' is wrong; expecting 'us-west-2'" region_wrong 'no está en la región «us-east-1»'
+s3_error rcat 'PermanentRedirect: The bucket you are attempting to access must be addressed using the specified endpoint.' region_wrong 'Cambia la región'
+s3_error rcat 'RequestTimeTooSkewed: The difference between the request time and the current time is too large.' clock_skew 'reloj de este servidor'
+s3_error rcat 'RequestError: send request failed caused by: dial tcp: lookup s3.us-east-9.amazonaws.com: no such host' host_not_found 'No existe la región «us-east-1»'
+s3_error rcat 'dial tcp 1.2.3.4:443: i/o timeout' timeout 'Amazon S3 no respondió a tiempo'
+s3_error rcat "algo raro con $S3_SECRET adentro" unknown 'No se pudo conectar con Amazon S3'
+check "el error desconocido no muestra cadenas largas (podrían ser una clave)" 'no_secrets_in "$STATE"/* && st .last_test.message | grep -q "algo raro con"'
+unset FAKE_RCLONE_ERR FAKE_RCLONE_ERR_CMD
+teardown
+
+setup "Google Cloud Storage con un rclone viejo: guarda pero no puede leer, y lo dice"
+export FAKE_RCLONE_ERR_CMD=cat FAKE_RCLONE_ERR='SignatureDoesNotMatch: The request signature we calculated does not match'
+request "$(s3_json '.config += {provider: "gcs", endpoint: "storage.googleapis.com", region: null}')"
+dispatch >/dev/null
+check "gcs_rclone_old, con la versión que hace falta" '[ "$(st .last_test.code)" = gcs_rclone_old ] && st .last_test.message | grep -q "1.63"'
+check "no deja el archivo de prueba" 'called "rclone deletefile growth-backup:growth/.prueba-de-conexion-"'
+teardown
+
+setup "S3 sin las herramientas de SSH: no hacen falta"
+export SSH_KEYSCAN=$W/no-existe/ssh-keyscan
+request "$(s3_json)"
+dispatch >/dev/null
+check "guardado y probado" '[ "$(st .last_request.state)" = succeeded ] && [ "$(st .last_test.ok)" = true ]'
+teardown
+
+# ── Google Drive (0.80.0) ────────────────────────────────────────────────────────
+setup "Google Drive: conectar la cuenta y guardar el destino"
+request "$(drive_json)"
+dispatch >/dev/null
+check "sin cuenta conectada: lo dice y no guarda" '[ "$(st .last_request.code)" = drive_not_connected ] && [ ! -e "$CONF" ]'
+request "$(connect_json)"
+code=$(dispatch)
+check "la cuenta queda conectada" '[ "$code" = 0 ] && [ "$(st .last_request.state)" = succeeded ] && [ "$(st .drive.account)" = copias@imagina.test ] && [ "$(st .drive.connected_at)" != null ]'
+check "todavía no hay destino: conectar no cambia a dónde van las copias" '[ "$(st .configured)" = false ] && [ ! -e "$CONF" ]'
+check "rclone.conf 0600: solo ve lo que crea y no usa la papelera" '[ "$(mode "$RCONF")" = 600 ] && grep -qx "type = drive" "$RCONF" && grep -qx "scope = drive.file" "$RCONF" && grep -qx "use_trash = false" "$RCONF" && grep -qx "client_id = 123456-abc.apps.googleusercontent.com" "$RCONF" && grep -qxF "client_secret = $G_SECRET" "$RCONF"'
+check "el permiso con la forma que espera rclone" '[ "$(sed -n "s/^token = //p" "$RCONF" | jq -r "[.access_token,.token_type,.refresh_token,.expiry] | join(\" \")")" = "$G_ACCESS Bearer $G_REFRESH 2026-12-22T10:00:00Z" ]'
+check "comprobó que Google responde" 'called "rclone lsf growth-drive:"'
+check "ningún secreto en el estado, la carpeta de trabajo, la salida ni las llamadas" 'no_secrets_in "$STATE"/* "$GROWTH_BACKUP_WORK"/* "$W/out.log" "$CALLS"'
+request "$(drive_json)"
+dispatch >/dev/null
+check "guardado: crypt encima de la carpeta, con su nombre visible" '[ "$(st .last_request.state)" = succeeded ] && [ "$(st .last_test.ok)" = true ] && grep -qxF "remote = growth-drive:Imagina Growth – Copias" "$RCONF" && [ "$(mode "$RCONF")" = 600 ]'
+check "backup.conf se lee igual (espacios y guion largo)" '[ "$(dotenv_get "$CONF" GROWTH_BACKUP_DRIVE_PATH)" = "Imagina Growth – Copias" ] && grep -qx "GROWTH_BACKUP_TYPE=drive" "$CONF"'
+check "estado: destino, cuenta y espacio libre" '[ "$(st .destination.type)" = drive ] && [ "$(st .destination.path)" = "Imagina Growth – Copias" ] && [ "$(st .drive.account)" = copias@imagina.test ] && [ "$(st .last_test.free_bytes)" = 1099511626776 ] && called "rclone about growth-drive:"'
+# rclone renueva el permiso y reescribe el archivo: guardar otra vez no puede devolver el viejo.
+sed -i 's|^token = .*|token = {"access_token":"ya29.RENOVADO_por_rclone","token_type":"Bearer","refresh_token":"1//0gPermisoLargo-abcdef_123456","expiry":"2027-01-01T00:00:00Z"}|; s|^use_trash = false|use_trash = false\nroot_folder_id = 0ABCraiz|' "$RCONF"
+request "$(drive_json '.config.keep_days = 10 | .secrets = {}')"
+dispatch >/dev/null
+check "guardar otra vez conserva el permiso que renovó rclone" 'grep -q "^token = .*ya29.RENOVADO_por_rclone" "$RCONF" && grep -qx "root_folder_id = 0ABCraiz" "$RCONF" && [ "$(grep -c "^\[growth-drive\]" "$RCONF")" = 1 ] && [ "$(st .destination.keep_days)" = 10 ]'
+# Volver a conectar con el destino ya en Drive: cambia el permiso, conserva lo demás y prueba el destino.
+OBS1=$(grep '^password' "$RCONF")
+: >"$CALLS"
+request "$(connect_json '.secrets.refresh_token = "1//0gOtroPermiso-999999" | .config.account = "otra@imagina.test"')"
+dispatch >/dev/null
+check "reconectar: permiso y cuenta nuevos, el resto igual" 'grep -q "^token = .*OtroPermiso-999999" "$RCONF" && ! grep -q RENOVADO "$RCONF" && [ "$(grep "^password" "$RCONF")" = "$OBS1" ] && grep -qxF "remote = growth-drive:Imagina Growth – Copias" "$RCONF" && [ "$(st .drive.account)" = otra@imagina.test ]'
+check "y prueba las copias con el permiso nuevo" 'called "rclone rcat growth-backup:growth/.prueba-de-conexion-" && [ "$(st .last_test.ok)" = true ]'
+echo activating >"$FAKE_STATE/active-growth-backup-mariadb.service"
+request "$(connect_json)"
+dispatch >/dev/null
+check "con una copia en curso no se cambia el permiso (rclone podría pisarlo)" '[ "$(st .last_request.code)" = already_running ] && grep -q "OtroPermiso-999999" "$RCONF"'
+teardown
+
+setup "Google Drive: permisos incompletos y carpetas inválidas"
+for row in 'sin permiso largo|.secrets.refresh_token = null' 'client_id de otro lado|.config.client_id = "malo.example.com"' \
+    'secreto con salto de línea|.secrets.client_secret = "abcdefgh\nscope = drive"' 'permiso con comillas|.secrets.access_token = "ya29\",\"x\":\"1234"' \
+    'fecha rara|.secrets.expires_at = "mañana"'; do
+    request "$(connect_json "${row#*|}")"
+    dispatch >/dev/null
+    check "${row%%|*} → invalid_drive_token" '[ "$(st .last_request.code)" = invalid_drive_token ] && [ ! -e "$RCONF" ]'
+done
+request "$(connect_json '.config.account = "no es un correo"')"
+dispatch >/dev/null
+check "una cuenta que no es un correo no se muestra (pero conecta)" '[ "$(st .last_request.state)" = succeeded ] && [ "$(st .drive.account)" = null ]'
+for bad_path in '../otra' '/raiz' 'a//b' ' espacio' 'con [corchetes]' 'a: b' '#hoja' 'termina '; do
+    request "$(drive_json ".config.path = \"$bad_path\"")"
+    dispatch >/dev/null
+    check "carpeta «$bad_path» → invalid_path" '[ "$(st .last_request.code)" = invalid_path ] && [ ! -e "$CONF" ]'
+done
+request "$(drive_json '.config.path = "a\n[otra]"')"
+dispatch >/dev/null
+check "carpeta con salto de línea → invalid_request" '[ "$(st .last_request.code)" = invalid_request ] && [ ! -e "$CONF" ]'
+request "$(drive_json '.config.path = "Año 2026/Copias (tienda)"')"
+dispatch >/dev/null
+check "acentos, paréntesis y subcarpetas, sí" '[ "$(st .last_request.state)" = succeeded ] && [ "$(st .destination.path)" = "Año 2026/Copias (tienda)" ]'
+teardown
+
+setup "Google Drive: los errores en palabras"
+request "$(connect_json)"
+dispatch >/dev/null
+request "$(drive_json)"
+dispatch >/dev/null
+for row in "couldn't list directory: googleapi: Error 403: Google Drive API has not been used in project 123 before or it is disabled., accessNotConfigured|drive_api_off|Google Drive API" \
+    "googleapi: Error 403: The user's Drive storage quota has been exceeded., storageQuotaExceeded|no_space|no tiene espacio" \
+    'googleapi: Error 403: User rate limit exceeded., userRateLimitExceeded|daily_limit|750 GB' \
+    'googleapi: Error 403: The daily limit exceeded, uploadLimitExceeded|daily_limit|límite de subida' \
+    "couldn't fetch token - maybe it has expired? oauth2: cannot fetch token: 400 Bad Request Response: {error: invalid_grant, Token has been expired or revoked.}|drive_reconnect|Vuelve a conectar" \
+    'oauth2: cannot fetch token: 401 Unauthorized Response: {error: invalid_client}|drive_app_invalid|Ajustes → Google' \
+    'googleapi: Error 403: The user does not have sufficient permissions for this file., insufficientFilePermissions|permission_denied|otra cuenta' \
+    'dial tcp: lookup www.googleapis.com: no such host|host_not_found|Google Drive'; do
+    IFS='|' read -r err want words <<<"$row"
+    export FAKE_RCLONE_ERR=$err
+    request '{"id":"bkp_T1e2s3t4","action":"test","requested_by":"usr_1"}'
+    dispatch >/dev/null
+    check "«${err:0:50}…» → $want" '[ "$(st .last_test.ok)" = false ] && [ "$(st .last_test.code)" = "$want" ] && st .last_test.message | grep -q "$words" && ! st .last_test.message | grep -q "Storage Box"'
+done
+unset FAKE_RCLONE_ERR
+teardown
+
+setup "Conectar Google Drive con la API apagada: queda conectado y dice qué falta"
+export FAKE_RCLONE_ERR='googleapi: Error 403: Google Drive API has not been used in project 123 before or it is disabled., accessNotConfigured'
+request "$(connect_json)"
+dispatch >/dev/null
+check "la cuenta queda y el pedido dice qué activar" '[ "$(st .drive.account)" = copias@imagina.test ] && [ "$(st .last_request.state)" = failed ] && [ "$(st .last_request.code)" = drive_api_off ] && grep -q "^token = " "$RCONF"'
+teardown
+
+# ── Cambiar de destino ───────────────────────────────────────────────────────────
+setup "Cambiar de destino conserva la frase de cifrado y suelta los secretos del anterior"
+request "$(configure_json password)"
+dispatch >/dev/null
+OBS1=$(grep '^password' "$RCONF")
+echo active >"$FAKE_STATE/active-growth-backup-clickhouse.service"
+request "$(s3_json '.secrets.encryption_password = null')"
+dispatch >/dev/null
+check "con una copia en curso no cambia" '[ "$(st .last_request.code)" = already_running ] && [ "$(st .destination.type)" = sftp ] && grep -q "^type = sftp" "$RCONF"'
+request "$(configure_json password no | jq '.secrets.password = null | .config.keep_days = 7')"
+dispatch >/dev/null
+check "pero sí deja cambiar los días del mismo destino" '[ "$(st .last_request.state)" = succeeded ] && [ "$(st .destination.keep_days)" = 7 ]'
+rm "$FAKE_STATE/active-growth-backup-clickhouse.service"
+request "$(s3_json '.secrets.encryption_password = null')"
+dispatch >/dev/null
+check "de Storage Box a S3: misma frase, sin la contraseña del Storage Box" '[ "$(st .destination.type)" = s3 ] && [ "$(grep "^password" "$RCONF")" = "$OBS1" ] && ! grep -q "growth-storagebox" "$RCONF" "$CONF" && [ "$(st .secrets.password)" = false ]'
+check "no borra nada del destino anterior" '! called "rclone purge" && ! called "rclone delete "'
+request "$(connect_json)"
+dispatch >/dev/null
+check "conectar Google Drive con el destino en S3 no toca S3" '[ "$(st .destination.type)" = s3 ] && grep -qxF "secret_access_key = $S3_SECRET" "$RCONF" && [ "$(st .drive.account)" = copias@imagina.test ]'
+request "$(drive_json '.secrets.encryption_password = null')"
+dispatch >/dev/null
+check "de S3 a Google Drive: misma frase, sin las claves de S3" '[ "$(st .destination.type)" = drive ] && [ "$(grep "^password" "$RCONF")" = "$OBS1" ] && ! grep -q "growth-s3" "$RCONF" && [ "$(st .secrets.s3)" = false ]'
+request "$(configure_json key no)"
+dispatch >/dev/null
+check "de Google Drive al Storage Box: el permiso de Google no se queda guardado" '[ "$(st .destination.type)" = sftp ] && [ "$(grep "^password" "$RCONF")" = "$OBS1" ] && ! grep -q "token" "$RCONF" && [ "$(st .drive)" = null ]'
 teardown
 
 printf '\nDespachador: %d pruebas: %d bien, %d mal\n' $((PASS + FAIL)) "$PASS" "$FAIL"

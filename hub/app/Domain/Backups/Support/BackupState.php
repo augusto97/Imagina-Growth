@@ -5,13 +5,15 @@ declare(strict_types=1);
 namespace App\Domain\Backups\Support;
 
 use App\Domain\Updates\Support\UpdateState;
+use App\Domain\Workspaces\Models\User;
+use Illuminate\Support\Str;
 use RuntimeException;
 
 /**
  * Los archivos de las copias en `shared/state` (docs/despliegue.md §6), los mismos que comparte el actualizador:
  *
  * - `backup-request.json`: el pedido que deja el panel (0600, del usuario growth; puede traer de paso la contraseña
- *   del Storage Box o la frase de cifrado). Lo toma `growth-backup-dispatch` (root) en cuanto aparece y lo borra.
+ *   del Storage Box, las claves de S3, el permiso de Google Drive o la frase de cifrado). Lo toma `growth-backup-dispatch` (root) en cuanto aparece y lo borra.
  * - `backup-status.json`: lo que publica el despachador (destino, llave pública, último pedido y última prueba).
  *   Nunca trae secretos: de cada uno solo dice si está.
  * - `backup-job-{mariadb,clickhouse,verify}.json`: el resultado de cada copia y de la prueba de restauración.
@@ -110,6 +112,25 @@ final class BackupState
             @unlink($tmp);
             throw new RuntimeException('No se pudo guardar el pedido de las copias');
         }
+    }
+
+    /**
+     * Deja un pedido con su id y quién lo hizo. Devuelve el id.
+     *
+     * @param  array<string, mixed>  $extra
+     */
+    public function send(User $user, string $action, array $extra = []): string
+    {
+        $id = 'bkp_'.Str::random(24);
+        $this->writeRequest([
+            'id' => $id,
+            'action' => $action,
+            'requested_by' => $user->publicId(),
+            'requested_at' => now()->toIso8601String(),
+            ...$extra,
+        ]);
+
+        return $id;
     }
 
     private function staleMinutes(): int

@@ -23,6 +23,20 @@ de configuración). Sin URL, no avisa. Además deja su resultado para el panel e
 
 Plataforma → **Copias de seguridad** (superadmin con 2FA). Contrato: `docs/despliegue.md` §6.1.
 
+Desde la 0.80.0 se elige primero a dónde van las copias. Los tres destinos guardan lo mismo, cifrado con la misma frase:
+
+| Destino | Conviene si… |
+|---|---|
+| Storage Box de Hetzner u otro servidor SFTP | tu servidor ya está en Hetzner: es lo más simple |
+| Amazon S3 y compatibles | quieres que nadie pueda borrar las copias, ni entrando al servidor (versiones) |
+| Google Drive | ya pagas espacio en Google y quieres empezar sin abrir otra cuenta |
+
+Al cambiar de destino, las copias anteriores se quedan donde estaban (bórralas tú cuando ya no las necesites) y la primera
+en el nuevo va completa. Si las copias pasan a otro proveedor, revisa «Proveedor de los servidores» en Plataforma →
+Ajustes → Páginas legales: la política de privacidad nombra dónde se guardan los datos.
+
+### Storage Box de Hetzner u otro SFTP
+
 1. En la consola de Hetzner, en el Storage Box: activa **SSH** y el acceso desde afuera (*External reachability*) y,
    si quieres, crea una subcuenta solo para estas copias. Anota el servidor (`uXXXXXX.your-storagebox.de`) y el
    usuario (`uXXXXXX` o `uXXXXXX-subY`).
@@ -39,7 +53,7 @@ Plataforma → **Copias de seguridad** (superadmin con 2FA). Contrato: `docs/des
 5. «Hacer una copia ahora» corre la de MariaDB y después la de ClickHouse; la pantalla muestra el resultado de cada
    una, la última prueba de restauración y el próximo horario.
 
-**Que una intrusión no borre las copias (0.67.0, F12).** La llave del Storage Box vive en el servidor: quien tome root
+**Que una intrusión no borre las copias (Storage Box; 0.67.0, F12).** La llave del Storage Box vive en el servidor: quien tome root
 puede borrar lo que subió. En la consola de Hetzner, en el Storage Box:
 1. **Snapshots → Automatic snapshots:** encender, diario, conservar 14 a 30. Las instantáneas no se pueden borrar por
    SSH/SFTP, solo desde la consola de Hetzner.
@@ -47,8 +61,75 @@ puede borrar lo que subió. En la consola de Hetzner, en el Storage Box:
    WebDAV ni FTP; en el panel, el usuario `uXXXXXX-subY`.
 3. **Usage alert:** encender el aviso de uso (p. ej. al 80 %).
 
-Lo que queda en el servidor (todo de root): `/etc/growth/backup.conf` y `/etc/growth/backup-rclone.conf` (0600:
-remoto `growth-storagebox` sftp y `growth-backup` crypt, `GROWTH_BACKUP_REMOTE=growth-backup:growth`) y
+### Amazon S3 y compatibles (0.80.0)
+
+En los ocho servicios se crea **un bucket privado solo para las copias** y **una clave limitada a ese bucket**. En el panel
+van el servicio, el bucket, la carpeta, la región (o el ID de la cuenta, en R2) y las dos claves.
+
+**Amazon S3** (el que mejor protege las copias):
+1. **S3 → Create bucket:** nombre, región (p. ej. `us-east-1`), *Block all public access* encendido y
+   **Bucket Versioning → Enable**.
+2. **S3 → el bucket → Management → Create lifecycle rule**, para todo el bucket: borrar del todo las versiones que ya no son
+   la actual (*noncurrent versions*) a los **30 días** y las subidas a medias (*incomplete multipart uploads*) a los 7. Sin
+   esta regla, lo que la plataforma borra se queda guardado para siempre y se sigue pagando.
+3. **IAM → Users → Create user**, sin acceso a la consola, con esta política (cambia `MI-BUCKET`). No lleva
+   `s3:DeleteObjectVersion` ni permisos sobre la configuración del bucket: con esta clave se puede «borrar» una copia, pero
+   su versión queda 30 días y se recupera desde la consola de Amazon.
+   ```json
+   {"Version": "2012-10-17", "Statement": [
+     {"Effect": "Allow", "Action": ["s3:ListBucket"], "Resource": "arn:aws:s3:::MI-BUCKET"},
+     {"Effect": "Allow", "Action": ["s3:GetObject", "s3:PutObject", "s3:PutObjectAcl", "s3:DeleteObject",
+      "s3:AbortMultipartUpload"], "Resource": "arn:aws:s3:::MI-BUCKET/*"}]}
+   ```
+4. En el usuario, **Security credentials → Create access key**: la clave de acceso y la secreta van en el panel.
+
+No uses *Object Lock* con retención por defecto: Amazon exige entonces un `Content-MD5` en cada subida y el rclone 1.60 de
+Ubuntu 24.04 puede no mandarlo en los archivos grandes. Las versiones con esta clave dan la misma protección.
+
+**Cloudflare R2:**
+1. **R2 → Create bucket.** El **ID de la cuenta** está en la página de R2 (*Account Details*).
+2. **R2 → API Tokens → Manage → Create API token:** permiso **Object Read & Write**, limitado a ese bucket. Al crearlo salen
+   el *Access Key ID* y el *Secret Access Key*.
+3. R2 no guarda versiones. Tiene **Bucket locks** (Settings del bucket), que impiden borrar o cambiar por un tiempo, pero no
+   sirven sobre toda la carpeta: la prueba de conexión borra su archivo, la retención borra las copias viejas y los archivos
+   de la app se actualizan en `files/current`. Como los nombres van cifrados, tampoco es práctico elegir una parte. Si
+   quieres esa protección, usa un servicio con versiones.
+
+**Los demás:**
+- **Backblaze B2:** bucket *Private*; la región sale de su *Endpoint* (`s3.us-east-005.backblazeb2.com` → `us-east-005`).
+  *Application Keys*: una clave solo para ese bucket, *Read and Write*. La clave maestra no sirve para S3. B2 guarda las
+  versiones anteriores: en *Lifecycle Settings*, conserva las viejas 30 días.
+- **Wasabi:** bucket y su región; la clave, en *Access Keys*. Revisa su plazo mínimo de cobro por archivo antes de poner
+  pocos días de conservación.
+- **DigitalOcean Spaces:** la región está en la dirección (`nyc3`); *Access Keys* limitada a ese bucket, *Read/Write/Delete*.
+- **Hetzner Object Storage:** la ubicación (`fsn1`, `nbg1` o `hel1`); las claves, en las credenciales de S3 del proyecto.
+- **Google Cloud Storage:** *Settings → Interoperability*, clave HMAC para una cuenta de servicio con permiso sobre ese
+  bucket. Necesita rclone 1.63 o más nuevo (`rclone version`; Ubuntu 24.04 trae el 1.60).
+- **Otro compatible con S3:** su dirección pública por https y, si la usa, la región.
+
+### Google Drive (0.80.0)
+
+1. La app de Google de la plataforma tiene que estar en Plataforma → Ajustes → Google (la misma de Google Calendar y Google
+   Ads; `docs/guia-apps-oauth.md` §2). En Google Cloud: habilita **Google Drive API**, agrega el alcance `drive.file` y deja
+   la app **En producción**: en «Prueba» el permiso vence a los 7 días y las copias dejan de salir.
+2. En el panel, elige **Google Drive → Conectar Google Drive**, escribe tu contraseña del panel y elige la cuenta en Google.
+3. Al volver, revisa la carpeta (por defecto «Imagina Growth – Copias», en «Mi unidad») y **Guardar destino**.
+
+Ten en cuenta:
+- La plataforma solo ve lo que ella misma subió (`drive.file`). Los nombres de adentro van cifrados: no los cambies ni los
+  muevas.
+- El espacio es el de esa cuenta (compartido con Gmail y Fotos) y Google deja subir 750 GB al día.
+- **Protege menos que S3 con versiones o un Storage Box con instantáneas:** lo que la plataforma borra se borra del todo,
+  sin papelera, y quien entre al servidor puede hacer lo mismo.
+- No borres el cliente OAuth de la app: los archivos quedan atados a ese cliente y con otro no se ven (siguen en tu Drive,
+  pero la plataforma no los lee).
+- Para quitar el permiso: [myaccount.google.com/connections](https://myaccount.google.com/connections). Cambiar de destino en
+  el panel lo borra del servidor, pero no de la cuenta de Google.
+
+### Lo que queda en el servidor
+
+Todo de root: `/etc/growth/backup.conf` y `/etc/growth/backup-rclone.conf` (0600: el remoto del destino,
+`growth-storagebox`, `growth-s3` o `growth-drive`, y encima `growth-backup` crypt; `GROWTH_BACKUP_REMOTE=growth-backup:growth`) y
 `/etc/growth/backup-ssh/` (0700: `id_ed25519` y `known_hosts`). La app nunca puede leerlos.
 
 ## Storage Box de Hetzner con rclone, a mano (alternativa)
@@ -81,7 +162,9 @@ abajo son ejemplos; las contraseñas no van en el repositorio.
    journalctl -u growth-backup-mariadb -u growth-backup-clickhouse -u growth-backup-verify -n 100
    ```
 
-La configuración de rclone queda en `/root/.config/rclone/rclone.conf` (0600).
+La configuración de rclone queda en `/root/.config/rclone/rclone.conf` (0600). Para un remoto de Google Drive hecho a mano,
+en cambio, ponla en `/etc/growth` con `GROWTH_RCLONE_CONFIG`: las unidades ven `/root` en solo lectura y rclone no podría
+guardar el permiso renovado.
 
 ## Better Stack
 
@@ -110,5 +193,5 @@ fallas con aviso a `/fail` y sin basura, retención, la prueba de restauración 
 coincide o la instancia temporal no arranca), el resultado para el panel (sin secretos, sin seguir symlinks) y el
 lector de `.env` con valores raros. Al final corre `infra/tests/backup/dispatch.sh`: el despachador del panel con
 rclone, ssh-keygen, ssh-keyscan y systemctl falsos (pedidos válidos e inválidos, symlinks, carpetas y FIFO, archivos
-0600, la llave generada una sola vez, el estado sin secretos, los errores en palabras, copia ahora, instalar la llave
-y el candado). Corre en el CI (job `backup-scripts`) junto con shellcheck.
+0600, la llave generada una sola vez, los tres destinos, el estado sin secretos, los errores en palabras, copia ahora,
+instalar la llave y el candado). Corre en el CI (job `backup-scripts`) junto con shellcheck.

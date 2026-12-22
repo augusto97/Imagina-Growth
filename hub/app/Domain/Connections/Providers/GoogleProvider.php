@@ -22,6 +22,8 @@ use Illuminate\Support\Facades\Log;
  *   (`datamanager`, conversiones y Customer Match: https://developers.google.com/data-manager/api/get-started/set-up-access)
  *   y Analytics (`analytics.edit`, para listar propiedades y crear el secreto del Measurement Protocol).
  * - `calendar`: Google Calendar de una persona de la agenda (`calendar.events` y `calendar.freebusy`).
+ * - `backups`: las copias de seguridad de la plataforma en Google Drive (`drive.file`, 0.80.0). No es una conexión de un
+ *   espacio de trabajo: la pide y la recibe `App\Domain\Backups\Drive`, por eso no está en `purposes()`.
  *
  * La persona puede conceder solo algunos alcances (consentimiento granular): se guardan los que devolvió
  * Google y cada función revisa el suyo. Con la app en estado «Prueba», Google entrega refresh tokens que
@@ -67,7 +69,11 @@ final class GoogleProvider implements OAuthProvider
     public static function scopesFor(string $purpose): array
     {
         $scopes = (array) config('igr-connections.google.scopes');
-        $wanted = $purpose === 'calendar' ? ['identity', 'calendar'] : ['identity', 'ads', 'analytics'];
+        $wanted = match ($purpose) {
+            'calendar' => ['identity', 'calendar'],
+            'backups' => ['identity', 'backups'],
+            default => ['identity', 'ads', 'analytics'],
+        };
         $out = [];
         foreach ($wanted as $group) {
             foreach ((array) ($scopes[$group] ?? []) as $scope) {
@@ -88,8 +94,9 @@ final class GoogleProvider implements OAuthProvider
             'access_type' => 'offline',
             // Siempre la pantalla de consentimiento: así Google entrega un refresh token aunque ya se hubiera autorizado.
             // En el calendario de una persona además deja elegir la cuenta: es como se cambia por otro (0.77.0).
-            'prompt' => $purpose === 'calendar' ? 'select_account consent' : 'consent',
-            'include_granted_scopes' => 'true',
+            'prompt' => in_array($purpose, ['calendar', 'backups'], true) ? 'select_account consent' : 'consent',
+            // El permiso de las copias queda en el servidor: que no sume los que esa cuenta ya dio para otra cosa.
+            'include_granted_scopes' => $purpose === 'backups' ? null : 'true',
             'state' => $state,
             'code_challenge' => $codeChallenge,
             'code_challenge_method' => $codeChallenge !== null ? 'S256' : null,

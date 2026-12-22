@@ -372,7 +372,7 @@
                         "title": "Crea el proyecto y habilita las API",
                         "body": [
                             "En Google Cloud crea un proyecto, por ejemplo «Imagina Growth».",
-                            "En la Biblioteca de API habilita Google Ads API, Data Manager API, Google Analytics Admin API y Google Calendar API."
+                            "En la Biblioteca de API habilita Google Ads API, Data Manager API, Google Analytics Admin API y Google Calendar API. Si las copias de seguridad van a Google Drive, también Google Drive API."
                         ]
                     },
                     "branding": {

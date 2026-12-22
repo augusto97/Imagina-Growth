@@ -39,7 +39,7 @@ setup() {
     export GROWTH_STATE_DIR=$TMPROOT/state
     # Los archivos de la app (shared/storage/app): no existen salvo que la prueba los cree.
     export GROWTH_FILES_DIR=$TMPROOT/files
-    unset FAKE_FAIL FAKE_BINLOGS FAKE_RESTORED_COUNT_contacts FAKE_CH_RESTORED_EVENTS GROWTH_BACKUP_DOW FAKE_CURL_EXIT RCLONE_CONFIG
+    unset FAKE_FAIL FAKE_RCLONE_ERR FAKE_BINLOGS FAKE_RESTORED_COUNT_contacts FAKE_CH_RESTORED_EVENTS GROWTH_BACKUP_DOW FAKE_CURL_EXIT RCLONE_CONFIG
     make_fakes
     export PATH="$FAKEBIN:$ORIG_PATH"
     : >"$CALLS"
@@ -196,6 +196,29 @@ check "el panel ve en qué paso falló y por qué" \
     '[ "$(jq -r .state "$J")" = failed ] && [ "$(jq -r .code "$J")" = files_failed ] && jq -r .message "$J" | grep -q "archivos de la app"'
 check "avisa a /fail" 'called "/MARIADB/fail"'
 unset FAKE_FAIL
+teardown
+
+# 0.80.0: el motivo que da el destino llega al panel, con el nombre del destino.
+setup "La copia nocturna dice por qué falló el destino"
+J=$GROWTH_STATE_DIR/backup-job-mariadb.json
+why() { # why TIPO COMANDO ERROR CÓDIGO PALABRAS
+    local want=$4 words=$5
+    sed -i '/^GROWTH_BACKUP_TYPE\|^GROWTH_BACKUP_S3/d' "$GROWTH_BACKUP_CONF"
+    printf 'GROWTH_BACKUP_TYPE=%s\nGROWTH_BACKUP_S3_PROVIDER=aws\nGROWTH_BACKUP_S3_BUCKET=copias\n' "$1" >>"$GROWTH_BACKUP_CONF"
+    export FAKE_FAIL=rclone-$2 FAKE_RCLONE_ERR=$3
+    "$BACKUP/growth-backup-mariadb" >"$TMPROOT/out.log" 2>&1
+    check "$1, $2: ${3:0:40}… → $4" '[ "$(jq -r .state "$J")" = failed ] && [ "$(jq -r .code "$J")" = "$want" ] && jq -r .message "$J" | grep -qF -- "$words" && ! grep -q "Storage Box" "$J"'
+}
+why drive copy 'googleapi: Error 403: The user has exceeded their Drive storage quota, storageQuotaExceeded' no_space 'La cuenta de Google Drive no tiene espacio'
+why drive copy 'oauth2: cannot fetch token: 400 invalid_grant' drive_reconnect 'Vuelve a conectar la cuenta'
+why s3 copy 'AccessDenied: Access Denied status code: 403' permission_denied 'No se pudo subir la copia a Amazon S3.'
+why s3 delete 'AccessDenied: Access Denied status code: 403' delete_denied 'pero no borrar'
+why s3 copy 'algo que no se conoce' upload_failed 'No se pudo subir la copia a Amazon S3.'
+check "el error completo queda en el journal" 'grep -q "algo que no se conoce" "$TMPROOT/out.log"'
+check "sin archivos temporales con el error" '[ -z "$(ls -A "$TMPDIR")" ]'
+unset FAKE_FAIL FAKE_RCLONE_ERR
+"$BACKUP/growth-backup-mariadb" >"$TMPROOT/out.log" 2>&1
+check "y al volver el destino, la copia sale bien" '[ "$(jq -r .state "$J")" = succeeded ] && [ -z "$(ls -A "$TMPDIR")" ]'
 teardown
 
 setup "Archivos de la app: sin la carpeta (instalación nueva), la copia sigue bien"

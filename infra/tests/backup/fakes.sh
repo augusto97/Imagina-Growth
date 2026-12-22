@@ -127,7 +127,7 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
-[ "${FAKE_FAIL:-}" = "rclone-$cmd" ] && exit 5
+[ "${FAKE_FAIL:-}" = "rclone-$cmd" ] && { echo "ERROR : ${FAKE_RCLONE_ERR:-falla de prueba}" >&2; exit 5; }
 # --exclude '/carpeta/**' (anclado a la raíz del origen), como lo usa la copia de los archivos de la app.
 excluded() { local f=$1 p; for p in "${excludes[@]}"; do p=${p#/}; p=${p%/\*\*}; [[ $f == "$p"/* ]] && return 0; done; return 1; }
 matches() { local f=$1 p; [ ${#includes[@]} -eq 0 ] && return 0; for p in "${includes[@]}"; do

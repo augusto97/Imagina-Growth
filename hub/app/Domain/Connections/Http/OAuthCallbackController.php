@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain\Connections\Http;
 
+use App\Domain\Backups\Drive\DriveAuthorization;
+use App\Domain\Backups\Drive\DriveCallback;
 use App\Domain\Connections\Actions\CompleteAuthorization;
 use App\Domain\Connections\Actions\StartAuthorization;
 use App\Domain\Connections\Enums\ConnectionProvider;
@@ -35,6 +37,8 @@ use Symfony\Component\HttpFoundation\Response;
  * 5. Microsoft (0.69.7): la vuelta del enlace de aprobación del administrador (`MicrosoftProvider::ADMIN_CONSENT_STATE`)
  *    no es una conexión: muestra una página que dice si quedó aprobada, sin sesión y sin guardar nada. Si la empresa
  *    exige esa aprobación, la vuelta normal dice `admin_consent_required`.
+ * 6. Google (0.80.0): el permiso para guardar las copias de la plataforma en Google Drive usa la misma dirección de
+ *    vuelta; su `state` lleva otra firma y lo atiende `DriveCallback` (no es de un espacio de trabajo).
  * Siempre redirige al panel (APP_URL), sin el código ni tokens en la URL, salvo la página de la aprobación.
  */
 final class OAuthCallbackController
@@ -47,6 +51,9 @@ final class OAuthCallbackController
         abort_if($p === null || ! $p->usesRedirect(), 404);
         if ($p === ConnectionProvider::Microsoft && $request->query('state') === MicrosoftProvider::ADMIN_CONSENT_STATE) {
             return $this->adminConsent($request);
+        }
+        if ($p === ConnectionProvider::Google && OAuthStates::isFor((string) $request->query('state', ''), DriveAuthorization::STATE)) {
+            return app(DriveCallback::class)->handle($request);
         }
         /** @var User|null $user */
         $user = $request->user();

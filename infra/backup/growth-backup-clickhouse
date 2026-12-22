@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Copia diaria de ClickHouse (docs/despliegue.md §6) con el BACKUP nativo: completa los domingos (o si no
 # hay ninguna completa) e incremental los demás días, sobre la última completa. Se sube con rclone al
-# remoto cifrado del Storage Box y avisa al heartbeat de Better Stack (o a /fail si falla).
+# remoto cifrado del destino (Storage Box, S3 o Google Drive) y avisa al heartbeat de Better Stack (o a /fail si falla).
 #
 # Corre como root desde growth-backup-clickhouse.service (03:45 UTC). El disco `backups` de ClickHouse
 # apunta a $GROWTH_BACKUP_DIR/clickhouse (config.d del servidor). Credenciales: CLICKHOUSE_BACKUP_USER y
@@ -90,7 +90,7 @@ SIZE=$(stat -c %s "$BASE/$NAME")
 log "Copia lista: $NAME ($(du -h "$BASE/$NAME" | cut -f1))."
 
 job_step upload
-rclone copy "$BASE" "$REMOTE/clickhouse" --include "$NAME" --include "${NAME%.zip}.manifest.json" ${BASE_NAME:+--include "$BASE_NAME"}
+rclone_job copy "$BASE" "$REMOTE/clickhouse" --include "$NAME" --include "${NAME%.zip}.manifest.json" ${BASE_NAME:+--include "$BASE_NAME"}
 log "Subida a $REMOTE/clickhouse."
 
 # Retención local: incrementales de más de 8 días y completas de más de 15, pero nunca la última completa
@@ -101,8 +101,8 @@ find "$BASE" -maxdepth 1 -type f \( -name 'incr-*.zip' -o -name 'incr-*.manifest
 find "$BASE" -maxdepth 1 -type f \( -name 'full-*.zip' -o -name 'full-*.manifest.json' \) -mmin +$((15 * 1440)) \
     ! -name "$NEWEST_FULL" ! -name "${NEWEST_FULL%.zip}.manifest.json" -delete
 # En el remoto, las completas viven una semana más que las incrementales: una incremental necesita su base.
-rclone delete "$REMOTE/clickhouse" --min-age "${KEEP_DAYS}d" --include 'incr-*'
-rclone delete "$REMOTE/clickhouse" --min-age "$((KEEP_DAYS + 7))d" --include 'full-*'
+rclone_job delete "$REMOTE/clickhouse" --min-age "${KEEP_DAYS}d" --include 'incr-*'
+rclone_job delete "$REMOTE/clickhouse" --min-age "$((KEEP_DAYS + 7))d" --include 'full-*'
 
 job_status succeeded "" "" "$NAME" "$SIZE"
 heartbeat "$HEARTBEAT"

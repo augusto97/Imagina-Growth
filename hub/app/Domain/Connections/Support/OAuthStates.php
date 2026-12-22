@@ -71,6 +71,14 @@ final class OAuthStates
         return ['workspace_id' => (string) $row->workspace_id, 'user_id' => (string) $row->user_id, 'payload' => is_array($payload) ? $payload : []];
     }
 
+    /** ¿La firma del `state` es de ese flujo? No lo gasta: solo dice quién atiende la vuelta (0.80.0). */
+    public static function isFor(string $state, ConnectionProvider|string $provider): bool
+    {
+        $parts = explode('.', $state, 2);
+
+        return count($parts) === 2 && hash_equals(self::sign($parts[0], $provider), $parts[1]);
+    }
+
     /**
      * PKCE (RFC 7636): verificador aleatorio y su desafío S256.
      *

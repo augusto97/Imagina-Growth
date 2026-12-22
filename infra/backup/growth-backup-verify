@@ -109,10 +109,10 @@ chmod 0700 "$RC"
 # ── MariaDB ────────────────────────────────────────────────────────────────────
 job_step download
 if [ "$FROM_REMOTE" = "1" ]; then
-    ARCHIVE=$(rclone lsf "$REMOTE/mariadb" --include '*.tar.zst' | sort | tail -n 1)
+    ARCHIVE=$(rclone_job lsf "$REMOTE/mariadb" --include '*.tar.zst' | sort | tail -n 1)
     [ -n "$ARCHIVE" ] || die_code no_backups "no hay copias de MariaDB en el remoto"
-    rclone copyto "$REMOTE/mariadb/$ARCHIVE" "$RC/$ARCHIVE"
-    rclone copyto "$REMOTE/mariadb/${ARCHIVE%.tar.zst}.manifest.json" "$RC/${ARCHIVE%.tar.zst}.manifest.json"
+    rclone_job copyto "$REMOTE/mariadb/$ARCHIVE" "$RC/$ARCHIVE"
+    rclone_job copyto "$REMOTE/mariadb/${ARCHIVE%.tar.zst}.manifest.json" "$RC/${ARCHIVE%.tar.zst}.manifest.json"
     SRC=$RC
 else
     ARCHIVE=$(find "$MDB" -maxdepth 1 -type f -name '*.tar.zst' -printf '%f\n' | sort | tail -n 1)
@@ -178,13 +178,13 @@ ch() { "$CLIENT" --config-file "$CFG" --query "$1"; }
 fetch_ch() {
     local name=$1
     [ -f "$CDB/$name" ] && return 0
-    rclone copyto "$REMOTE/clickhouse/$name" "$CDB/$name"
+    rclone_job copyto "$REMOTE/clickhouse/$name" "$CDB/$name"
     DOWNLOADED+=("$CDB/$name")
     if [ "$CH_OWNER" != "-" ]; then chown "$CH_OWNER:$CH_OWNER" "$CDB/$name"; fi
 }
 job_step download
 if [ "$FROM_REMOTE" = "1" ]; then
-    LATEST=$(rclone lsf "$REMOTE/clickhouse" --include '*.zip' | newest)
+    LATEST=$(rclone_job lsf "$REMOTE/clickhouse" --include '*.zip' | newest)
 else
     LATEST=$(find "$CDB" -maxdepth 1 -type f -name '*.zip' -printf '%f\n' | newest)
 fi

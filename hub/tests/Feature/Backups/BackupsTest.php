@@ -83,6 +83,7 @@ it('guarda el destino: deja el pedido 0600 con los secretos tal cual y sin devol
         ->and($request['action'])->toBe('configure')
         ->and($request['requested_by'])->toBe($this->admin->publicId())
         ->and($request['config'])->toBe([
+            'type' => 'sftp', // sin tipo en el formulario: SFTP, como antes de la 0.80.0
             'host' => 'u123456.your-storagebox.de', 'port' => 23, 'user' => 'u123456', 'path' => 'imagina-growth', 'auth' => 'key', 'keep_days' => 30,
             'heartbeats' => ['mariadb' => 'https://uptime.betterstack.com/api/v1/heartbeat/HBmariadb12345', 'clickhouse' => null, 'verify' => ''],
         ])
@@ -224,6 +225,7 @@ it('muestra el estado de root y de cada copia, solo con los campos conocidos', f
     $response = $this->actingAs($this->admin)->getJson('/api/platform/backups')->assertOk()
         ->assertJsonPath('answered', true)
         ->assertJsonPath('managed', true)
+        ->assertJsonPath('destination.type', 'sftp') // un estado de la versión anterior no trae el tipo
         ->assertJsonPath('destination.host', 'u123456.your-storagebox.de')
         ->assertJsonPath('destination.auth', 'key')
         ->assertJsonPath('secrets.encryption', true)

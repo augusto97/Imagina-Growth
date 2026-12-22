@@ -58,6 +58,9 @@ return [
             'ads' => ['https://www.googleapis.com/auth/adwords', 'https://www.googleapis.com/auth/datamanager'],
             'analytics' => ['https://www.googleapis.com/auth/analytics.edit'],
             'calendar' => ['https://www.googleapis.com/auth/calendar.events', 'https://www.googleapis.com/auth/calendar.freebusy'],
+            // Copias de seguridad de la plataforma en Google Drive (0.80.0): solo los archivos que crea la app.
+            // Alcance no sensible: https://developers.google.com/workspace/drive/api/guides/api-specific-auth
+            'backups' => ['https://www.googleapis.com/auth/drive.file'],
         ],
     ],
 
