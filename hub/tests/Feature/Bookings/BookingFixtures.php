@@ -1,14 +1,18 @@
 <?php
 
+use App\Domain\Bookings\Models\BookingAccessLink;
 use App\Domain\Bookings\Models\BookingAvailability;
+use App\Domain\Bookings\Models\BookingHold;
 use App\Domain\Bookings\Models\BookingService;
 use App\Domain\Bookings\Models\BookingStaff;
+use App\Domain\Bookings\Support\ManageToken;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Services\Contracts\LeadIntake;
 use App\Domain\Services\Data\LeadIntakeInput;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Net\FormStamp;
 use App\Support\Tenancy\CurrentWorkspace;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
 
 /*
@@ -54,6 +58,38 @@ function bookingContact(Workspace $ws, array $attrs = []): Contact
     return app(CurrentWorkspace::class)->run($ws, fn () => Contact::query()->create($attrs + [
         'workspace_id' => $ws->id, 'first_name' => 'Ana', 'last_name' => 'Ruiz', 'email' => 'ana@example.com', 'phone' => '+573001234567',
     ]));
+}
+
+/**
+ * Una hora apartada que espera el pago (0.79.0): mañana a esta hora, con 30 minutos para pagar y 5 de margen.
+ *
+ * @param  array<string, mixed>  $attrs
+ */
+function bookingHold(Workspace $ws, Contact $contact, BookingService $service, array $attrs = []): BookingHold
+{
+    $start = CarbonImmutable::parse($attrs['starts_at'] ?? now()->addDay())->utc()->startOfMinute();
+
+    return app(CurrentWorkspace::class)->run($ws, fn () => BookingHold::query()->create($attrs + [
+        'workspace_id' => $ws->id, 'contact_id' => $contact->id, 'service_id' => $service->id, 'starts_at' => $start, 'ends_at' => $start->addMinutes($service->duration_min),
+        'status' => 'held', 'channel' => 'page', 'price' => (string) $service->price, 'currency' => 'COP', 'pay_until' => now()->addMinutes(30),
+        'held_until' => now()->addMinutes(35), 'manage_token' => ManageToken::generate(),
+    ]));
+}
+
+/**
+ * El enlace personal de alguien (0.79.0): el modelo y el token en claro.
+ *
+ * @param  array<string, mixed>  $attrs
+ * @return array{0: BookingAccessLink, 1: string}
+ */
+function bookingAccessLink(Workspace $ws, Contact $contact, array $attrs = []): array
+{
+    $token = Str::random(40);
+    $link = app(CurrentWorkspace::class)->run($ws, fn () => BookingAccessLink::query()->create($attrs + [
+        'workspace_id' => $ws->id, 'contact_id' => $contact->id, 'token_hash' => hash('sha256', $token), 'created_via' => 'team', 'expires_at' => now()->addDays(30),
+    ]));
+
+    return [$link, $token];
 }
 
 /** LeadIntake de prueba: guarda lo que recibe y devuelve un ld_… */

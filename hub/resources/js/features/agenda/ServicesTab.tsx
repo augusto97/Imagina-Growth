@@ -1,4 +1,4 @@
-import { CalendarPlus, Clock, ExternalLink, MapPin, MessageCircle, MoreHorizontal, Pencil, Phone, Plus, Trash2, Video } from 'lucide-react';
+import { CalendarPlus, Clock, ExternalLink, MapPin, MessageCircle, MoreHorizontal, Pencil, Phone, Plus, Trash2, TriangleAlert, UserSearch, Video } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Badge } from '@/components/ui/badge';
@@ -13,14 +13,17 @@ import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
 import { useAgendaMutations } from './api';
 import { colorFor, durationLabel, money } from './model';
+import { onPublicPage, ruleBadges } from './rules';
 import { ServiceEditor } from './ServiceEditor';
+import { ServiceTryOut } from './ServiceTryOut';
 import type { BookingOverview, Location, Service } from './types';
 
 const LOCATION_ICON: Record<Location, typeof MapPin> = { onsite: MapPin, online: Video, phone: Phone, whatsapp: MessageCircle };
 
 /**
  * Los servicios que se pueden reservar, como los tipos de evento de Cal.com: una fila por servicio con su color, la
- * duración, el precio, el lugar y quién atiende; prenderlo o apagarlo ahí mismo, copiar su enlace y abrir el editor.
+ * duración, el precio, el lugar y quién atiende; prenderlo o apagarlo ahí mismo, copiar su enlace y abrir el editor. Desde
+ * la 0.79.0, sus reglas en etiquetas, lo que hay que arreglar y «Probar con una persona».
  */
 export function ServicesTab({ data }: { data: BookingOverview }) {
     const { t } = useTranslation();
@@ -28,19 +31,29 @@ export function ServicesTab({ data }: { data: BookingOverview }) {
     const { deleteService, saveService } = useAgendaMutations(workspace.id);
     const [editing, setEditing] = useState<Service | 'new' | null>(null);
     const [removing, setRemoving] = useState<Service | null>(null);
+    const [trying, setTrying] = useState(false);
     const staffName = (id: string) => data.staff.find((s) => s.id === id)?.name ?? '—';
     const manage = data.can_manage;
+    const canTry = workspace.abilities.includes('useLeads') && data.services.some((s) => s.active);
 
     return (
         <div className="igr:space-y-3">
-            <div className="igr:flex igr:items-center igr:justify-between igr:gap-3">
+            <div className="igr:flex igr:items-center igr:justify-between igr:gap-3 igr:max-sm:flex-wrap">
                 <p className="igr:min-w-0 igr:truncate igr:text-support igr:text-muted-foreground">{t('agenda.services.help')}</p>
-                {manage && data.services.length > 0 ? (
-                    <Button size="sm" className="igr:shrink-0" onClick={() => setEditing('new')}>
-                        <Plus />
-                        {t('agenda.services.new')}
-                    </Button>
-                ) : null}
+                <div className="igr:flex igr:shrink-0 igr:items-center igr:gap-2">
+                    {canTry ? (
+                        <Button size="sm" variant="outline" onClick={() => setTrying(true)}>
+                            <UserSearch />
+                            {t('agenda.rules.try.open')}
+                        </Button>
+                    ) : null}
+                    {manage && data.services.length > 0 ? (
+                        <Button size="sm" onClick={() => setEditing('new')}>
+                            <Plus />
+                            {t('agenda.services.new')}
+                        </Button>
+                    ) : null}
+                </div>
             </div>
             {data.services.length === 0 ? (
                 <EmptyState
@@ -60,7 +73,8 @@ export function ServicesTab({ data }: { data: BookingOverview }) {
                 <ul className="igr:divide-y igr:overflow-hidden igr:rounded-xl igr:border igr:bg-card">
                     {data.services.map((s) => {
                         const Icon = LOCATION_ICON[s.location];
-                        const link = `${data.page_url}/${s.slug}`;
+                        const link = onPublicPage(s) ? `${data.page_url}/${s.slug}` : null;
+                        const badges = ruleBadges(s, t);
                         const who = s.staff_ids.length === 0 ? t('agenda.services.anyone') : s.staff_ids.map(staffName).join(', ');
                         return (
                             <li key={s.id} className="igr:group igr:relative igr:flex igr:items-center igr:gap-3 igr:px-4 igr:py-3 igr:transition-colors igr:hover:bg-accent/40">
@@ -99,6 +113,21 @@ export function ServicesTab({ data }: { data: BookingOverview }) {
                                             <span className="igr:shrink-0 igr:max-md:hidden">{t('agenda.services.questions', { count: s.questions.length })}</span>
                                         ) : null}
                                     </p>
+                                    {badges.length > 0 ? (
+                                        <p className="igr:mt-1.5 igr:flex igr:flex-wrap igr:gap-1">
+                                            {badges.map((b) => (
+                                                <Badge key={b} variant="secondary" className="igr:max-w-full">
+                                                    <span className="igr:truncate">{b}</span>
+                                                </Badge>
+                                            ))}
+                                        </p>
+                                    ) : null}
+                                    {s.issue ? (
+                                        <p className="igr:mt-1.5 igr:flex igr:items-start igr:gap-1.5 igr:text-caption igr:text-warning">
+                                            <TriangleAlert className="igr:mt-0.5 igr:size-3.5 igr:shrink-0" aria-hidden />
+                                            {t(`agenda.rules.issue.${s.issue}`)}
+                                        </p>
+                                    ) : null}
                                 </div>
                                 <div className="igr:relative igr:z-10 igr:flex igr:shrink-0 igr:items-center igr:gap-1">
                                     {manage ? (
@@ -119,7 +148,7 @@ export function ServicesTab({ data }: { data: BookingOverview }) {
                                             className="igr:mr-1"
                                         />
                                     ) : null}
-                                    <CopyButton value={link} label={t('agenda.services.copyLink')} variant="ghost" size="icon" className="igr:size-8 igr:max-sm:hidden" />
+                                    {link !== null ? <CopyButton value={link} label={t('agenda.services.copyLink')} variant="ghost" size="icon" className="igr:size-8 igr:max-sm:hidden" /> : null}
                                     {manage ? (
                                         <DropdownMenu>
                                             <DropdownMenuTrigger asChild>
@@ -132,12 +161,14 @@ export function ServicesTab({ data }: { data: BookingOverview }) {
                                                     <Pencil />
                                                     {t('agenda.edit')}
                                                 </DropdownMenuItem>
-                                                <DropdownMenuItem asChild>
-                                                    <a href={link} target="_blank" rel="noreferrer">
-                                                        <ExternalLink />
-                                                        {t('agenda.services.open')}
-                                                    </a>
-                                                </DropdownMenuItem>
+                                                {link !== null ? (
+                                                    <DropdownMenuItem asChild>
+                                                        <a href={link} target="_blank" rel="noreferrer">
+                                                            <ExternalLink />
+                                                            {t('agenda.services.open')}
+                                                        </a>
+                                                    </DropdownMenuItem>
+                                                ) : null}
                                                 <DropdownMenuSeparator />
                                                 <DropdownMenuItem onSelect={() => setRemoving(s)} className="igr:text-destructive">
                                                     <Trash2 />
@@ -153,6 +184,7 @@ export function ServicesTab({ data }: { data: BookingOverview }) {
                 </ul>
             )}
             {editing !== null ? <ServiceEditor data={data} service={editing === 'new' ? null : editing} onClose={() => setEditing(null)} /> : null}
+            {trying ? <ServiceTryOut onClose={() => setTrying(false)} /> : null}
             <ConfirmDialog
                 open={removing !== null}
                 onOpenChange={(open) => (!open ? setRemoving(null) : undefined)}

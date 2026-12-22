@@ -1,0 +1,145 @@
+{
+    "agenda": {
+        "rules": {
+            "title": "Para quién es y si se paga",
+            "who": {
+                "label": "Quién puede agendarlo",
+                "anyone": "Cualquiera",
+                "anyoneHelp": "Lo ofreces en tu página, en el chat o en los dos.",
+                "some": "Solo algunas personas",
+                "someHelp": "Las que tengan una etiqueta o estén en un grupo. A los demás no les sale en la página ni se lo ofrece el agente.",
+                "team": "Solo tu equipo",
+                "teamHelp": "No se le ofrece a nadie. Tu equipo lo agenda desde la agenda.",
+                "tags": "Tienen alguna de estas etiquetas",
+                "tagsPlaceholder": "VIP, Plan mensual",
+                "tagsHelp": "Sepáralas con comas. No importan las mayúsculas ni las tildes.",
+                "groups": "O están en alguno de estos grupos",
+                "addGroup": "Agregar un grupo…",
+                "noGroups": "Todavía no tienes grupos",
+                "removeGroup": "Quitar {{name}}",
+                "groupGone": "Un grupo que ya no existe"
+            },
+            "where": {
+                "label": "Dónde se ofrece",
+                "page": "Página de reservas",
+                "chat": "Chat (el agente y tus asesores)",
+                "someHelp": "No sale en la página pública. Esas personas lo agendan por el chat o con su enlace personal."
+            },
+            "offerWhen": {
+                "label": "Cuándo ofrecerlo",
+                "placeholder": "Es su primera vez y quiere saber si le sirve.",
+                "help": "Lo lee el agente para saber cuál ofrecer. El cliente no lo ve."
+            },
+            "max": {
+                "label": "Máximo por persona",
+                "none": "Sin límite",
+                "times_one": "{{count}} vez",
+                "times_other": "{{count}} veces",
+                "every": "Cada cuánto",
+                "total": "En total",
+                "days": "{{n}} días"
+            },
+            "pay": {
+                "label": "Se paga antes de confirmar",
+                "off": "Ahora no se cobra: el precio, si lo hay, solo se muestra.",
+                "on": "La cita queda confirmada cuando entra el pago.",
+                "needsPrice": "Pon un precio mayor que cero para cobrar esta cita.",
+                "needsAccount": "Conecta Mercado Pago o Wompi en Conexiones → Cobros para cobrar tus citas.",
+                "connect": "Conectar",
+                "otherCurrency": "Tu cuenta de {{provider}} cobra en {{theirs}} y tus precios están en {{yours}}. Usa una cuenta en la misma moneda.",
+                "hold": "Tiempo para pagar",
+                "holdHelp": "Mientras tanto la hora queda apartada y nadie más la puede tomar.",
+                "minutes": "{{n}} minutos",
+                "hours_one": "{{count}} hora",
+                "hours_other": "{{count}} horas",
+                "account": "Cobrar con",
+                "preferred": "La preferida ({{name}})",
+                "accountGone": "La que elegiste ya no está conectada",
+                "free": "No lo pagan",
+                "freeHelp": "Vale cuando sabemos quién es: por el chat o con su enlace personal. En la página pública paga todo el mundo.",
+                "cancel": "Si cancela",
+                "refundYes": "Se le devuelve si cancela con al menos",
+                "refundHours": "Horas de anticipación para devolver",
+                "hoursBefore": "horas",
+                "refundNo": "No se devuelve",
+                "cancelHelp": "Si cancelas tú, siempre se devuelve."
+            },
+            "summary": {
+                "team": "Solo lo agenda tu equipo.",
+                "some": "Lo agendan las personas que elegiste, por el chat o con su enlace personal.",
+                "someLink": "Lo agendan las personas que elegiste, con su enlace personal.",
+                "anyone": {
+                    "both": "Lo puede agendar cualquiera, por la página y el chat.",
+                    "page": "Lo puede agendar cualquiera, por la página.",
+                    "chat": "Lo puede agendar cualquiera, por el chat."
+                },
+                "maxTotal_one": "Una sola vez por persona.",
+                "maxTotal_other": "Máximo {{count}} veces por persona.",
+                "maxDays_one": "Una vez por persona cada {{days}} días.",
+                "maxDays_other": "Máximo {{count}} veces por persona cada {{days}} días.",
+                "paid": "Paga {{amount}} antes de confirmar y tiene {{time}} para hacerlo.",
+                "paidNoPrice": "Paga antes de confirmar y tiene {{time}} para hacerlo.",
+                "free": "Quienes elegiste no pagan.",
+                "refund_one": "Si cancela con {{count}} hora o más, se le devuelve.",
+                "refund_other": "Si cancela con {{count}} horas o más, se le devuelve.",
+                "refundAlways": "Si cancela antes de la cita, se le devuelve.",
+                "noRefund": "Si cancela, no se le devuelve."
+            },
+            "badge": {
+                "team": "Solo tu equipo",
+                "tag": "Solo «{{tag}}»",
+                "some": "Solo algunas personas",
+                "chat": "Solo por el chat",
+                "page": "Solo en la página",
+                "paid": "Se paga antes",
+                "max_one": "{{count}} por persona",
+                "max_other": "{{count}} por persona"
+            },
+            "issue": {
+                "payment_off": "No se puede agendar: conecta o revisa tu cuenta de cobros.",
+                "missing_rule": "Este servicio usa un grupo que ya no existe. Edítalo y elige a quién va."
+            },
+            "try": {
+                "open": "Probar con una persona",
+                "title": "Probar con una persona",
+                "description": "Busca a alguien y mira qué puede agendar, si lo paga y por qué.",
+                "person": "Persona",
+                "empty": "No hay servicios activos.",
+                "yes": "Lo puede agendar.",
+                "yesBecause": "Lo puede agendar: {{because}}.",
+                "pays": "Paga {{amount}} para agendarlo.",
+                "free": "No lo paga: {{because}}.",
+                "no": {
+                    "usedOn": "No: ya lo usó el {{date}}.",
+                    "max_reached": "No: ya llegó al máximo por persona.",
+                    "restricted": "No: no es de las personas que elegiste.",
+                    "payment_off": "No: falta conectar tu cuenta de cobros.",
+                    "plan": "No: tu plan no incluye la agenda.",
+                    "inactive": "No: el servicio está apagado.",
+                    "place": "No: ahí no se ofrece."
+                }
+            },
+            "link": {
+                "title": "Su enlace personal",
+                "help": "Con él agenda sin escribir sus datos y ve lo que le toca. Solo mándaselo a esa persona.",
+                "create": "Crear enlace",
+                "email": "Mandarlo a su correo",
+                "copy": "Copiar enlace",
+                "sent": "Listo: le mandamos su enlace al correo.",
+                "notSent": "No pudimos mandar el correo. Copia el enlace y envíaselo.",
+                "once": "Cópialo ahora: no se vuelve a mostrar. Sirve hasta el {{date}}.",
+                "active": "Enlaces que sirven",
+                "until": "Sirve hasta el {{date}}",
+                "unused": "sin usar",
+                "used": "usado el {{date}}",
+                "revoke": "Anular",
+                "revoked": "Enlace anulado: ya no sirve."
+            },
+            "ask": {
+                "title": "Para que pidan su enlace",
+                "help": "Tus clientes escriben su correo aquí y, si tienen acceso, les llega su enlace para agendar. También sale al final de tu página de reservas."
+            },
+            "previewHidden": "Ninguno de tus servicios sale en la página pública."
+        }
+    }
+}

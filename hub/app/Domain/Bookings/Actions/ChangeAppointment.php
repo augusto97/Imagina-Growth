@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Domain\Bookings\Actions;
 
+use App\Domain\Bookings\Exceptions\BookingBusy;
+use App\Domain\Bookings\Holds\AgendaLock;
+use App\Domain\Bookings\Holds\RefundPolicy;
 use App\Domain\Bookings\Jobs\SyncAppointmentCalendar;
 use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Bookings\Models\BookingService;
@@ -12,20 +15,25 @@ use App\Domain\Bookings\Support\AppointmentEvents;
 use App\Domain\Bookings\Support\SlotFinder;
 use App\Domain\Bookings\Support\SlotTaken;
 use App\Domain\Notices\Jobs\NotifyAppointmentTeam;
+use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\Workspace;
 use Carbon\CarbonImmutable;
-use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
 /**
  * Cambios de una cita (M18): reprogramar (con las mismas reglas que agendar),
  * cambiar quién atiende (0.78.0), cancelar y marcar cumplida o no asistida. Cada cambio emite su evento, mueve
- * el calendario de quien atiende (`AppointmentCalendar`) y avisa a la persona cuando corresponde.
+ * el calendario de quien atiende (`AppointmentCalendar`) y avisa a la persona cuando corresponde. Lo que ocupa otra hora
+ * pasa por el mismo candado que agendar (0.79.0, `AgendaLock`). Mover una cita pagada no la cobra otra vez.
  */
 final class ChangeAppointment
 {
-    public function __construct(private readonly SlotFinder $slots, private readonly AppointmentNotifier $notifier, private readonly AppointmentCalendar $calendar) {}
+    public function __construct(
+        private readonly SlotFinder $slots,
+        private readonly AppointmentNotifier $notifier,
+        private readonly AppointmentCalendar $calendar,
+        private readonly RecordAuditLog $audit,
+    ) {}
 
     /**
      * @param  'contact'|'staff'|'system'  $by
@@ -33,6 +41,10 @@ final class ChangeAppointment
      * @param  bool  $team  desde el panel (0.78.0): sin anticipación mínima ni tope del día; con `otherTime`, tampoco horario
      * @param  string|false|null  $staffId  quién atiende: `false`, la misma persona (o quien pueda si ya no atiende ese
      *                                      servicio); null, la misma si puede y si no, cualquiera; o esa persona
+     *
+     * @throws SlotTaken
+     * @throws BookingBusy
+     * @throws InvalidArgumentException ya se canceló o ya pasó
      */
     public function reschedule(Workspace $workspace, Appointment $appointment, CarbonImmutable $start, string $by, bool $confirmedInChat = false,
         bool $team = false, bool $otherTime = false, string|false|null $staffId = false): Appointment
@@ -45,33 +57,36 @@ final class ChangeAppointment
         $from = CarbonImmutable::instance($appointment->starts_at);
         $before = $appointment->staff_id;
         // Mientras se revisa, la cita no ocupa su propio horario.
-        $slots = ($team ? $this->slots->forTeam() : $this->slots)->ignoring($appointment);
+        $slots = ($team ? $this->slots->forTeam() : $this->slots)->ignoring($appointment)->askingOnce();
         $same = $slots->keeper($service, $before);
         $who = match (true) {
             is_string($staffId) => [$staffId],
             $staffId === null && $same !== null => [$same, null],
             default => [$same],
         };
-        $lock = Cache::lock('igr:booking:'.$workspace->id.':'.$service->id.':'.(count($who) === 1 && $who[0] !== null ? $who[0] : 'any'), 10);
-        $lock->block(5, function () use ($workspace, $service, $appointment, $start, $slots, $who, $team, $otherTime) {
-            DB::transaction(function () use ($workspace, $service, $appointment, $start, $slots, $who, $team, $otherTime) {
-                $any = $team && $otherTime;
-                $free = false;
-                foreach ($any && $start->isPast() ? [] : $who as $person) {
-                    $free = $any ? $slots->openAt($workspace, $service, $start, $person) : $slots->freeAt($workspace, $service, $start, $person);
-                    if ($free !== false) {
-                        break;
-                    }
+        $any = $team && $otherTime;
+        $find = function () use ($workspace, $service, $start, $slots, $who, $any): string|null|false {
+            foreach ($any && $start->isPast() ? [] : $who as $person) {
+                $free = $any ? $slots->openAt($workspace, $service, $start, $person) : $slots->freeAt($workspace, $service, $start, $person);
+                if ($free !== false) {
+                    return $free;
                 }
-                if ($free === false || $slots->clashes($service, $start, $free)) {
-                    throw $any ? SlotTaken::otherTime($start) : new SlotTaken(__('Ese horario ya no está disponible. Elige otro.'));
-                }
-                $appointment->forceFill([
-                    'starts_at' => $start, 'ends_at' => $start->addMinutes($service->duration_min), 'status' => 'rescheduled',
-                    // El aviso del cambio cuenta como el último: los recordatorios siguen desde aquí.
-                    'staff_id' => $free, 'reminders' => ['rescheduled' => CarbonImmutable::now()->toIso8601String()],
-                ])->save();
-            });
+            }
+
+            return false;
+        };
+        $find(); // los calendarios de Google y Outlook se consultan antes del candado
+        AgendaLock::run($workspace->id, function () use ($service, $appointment, $start, $slots, $find, $any): void {
+            $free = $find();
+            if ($free === false || $slots->clashes($service, $start, $free)) {
+                throw $any ? SlotTaken::otherTime($start) : new SlotTaken(__('Ese horario ya no está disponible. Elige otro.'));
+            }
+            $appointment->forceFill([
+                // Una pagada sigue confirmada con la hora nueva (0.79.0): no vuelve a «Pendiente» ni se le pide confirmar.
+                'starts_at' => $start, 'ends_at' => $start->addMinutes($service->duration_min), 'status' => RefundPolicy::paid($appointment) ? 'confirmed' : 'rescheduled',
+                // El aviso del cambio cuenta como el último: los recordatorios siguen desde aquí.
+                'staff_id' => $free, 'reminders' => ['rescheduled' => CarbonImmutable::now()->toIso8601String()],
+            ])->save();
         });
         if ($before !== null && $before !== $appointment->staff_id) {
             $this->calendar->leave($workspace->id, $appointment, $before);
@@ -96,20 +111,19 @@ final class ChangeAppointment
             return $appointment;
         }
         $service = BookingService::query()->findOrFail($appointment->service_id);
-        $slots = $this->slots->forTeam()->ignoring($appointment);
+        $slots = $this->slots->forTeam()->ignoring($appointment)->askingOnce();
         if ($slots->keeper($service, $to->id) === null) {
             throw new InvalidArgumentException(__(':name no atiende :service. Cámbialo en Servicios o elige a otra persona.', ['name' => $to->name, 'service' => $service->name]));
         }
         $start = CarbonImmutable::instance($appointment->starts_at);
         $before = $appointment->staff_id;
         $hadLink = $appointment->meeting_url !== null;
-        Cache::lock('igr:booking:'.$workspace->id.':'.$service->id.':'.$to->id, 10)->block(5, function () use ($workspace, $service, $appointment, $start, $slots, $to) {
-            DB::transaction(function () use ($workspace, $service, $appointment, $start, $slots, $to) {
-                if ($slots->openAt($workspace, $service, $start, $to->id) === false || $slots->clashes($service, $start, $to->id)) {
-                    throw new SlotTaken(__(':name ya tiene otra cita o un compromiso a esa hora. Elige a otra persona o cambia la hora.', ['name' => $to->name]));
-                }
-                $appointment->forceFill(['staff_id' => $to->id])->save();
-            });
+        $slots->openAt($workspace, $service, $start, $to->id); // su calendario se consulta antes del candado
+        AgendaLock::run($workspace->id, function () use ($workspace, $service, $appointment, $start, $slots, $to): void {
+            if ($slots->openAt($workspace, $service, $start, $to->id) === false || $slots->clashes($service, $start, $to->id)) {
+                throw new SlotTaken(__(':name ya tiene otra cita o un compromiso a esa hora. Elige a otra persona o cambia la hora.', ['name' => $to->name]));
+            }
+            $appointment->forceFill(['staff_id' => $to->id])->save();
         });
         if ($before !== null) {
             $this->calendar->leave($workspace->id, $appointment, $before);
@@ -133,8 +147,15 @@ final class ChangeAppointment
         }
     }
 
-    /** @param 'contact'|'staff'|'system' $by */
-    public function cancel(Workspace $workspace, Appointment $appointment, string $by, ?string $reason = null, bool $confirmedInChat = false): Appointment
+    /**
+     * Una cita pagada (0.79.0) queda «por devolver» (`refund_due`) si corresponde: cuando cancela el cliente, según la
+     * anticipación del servicio (`RefundPolicy`); cuando cancela el negocio, sí, salvo que diga que no. La devolución la hace
+     * una persona en la pasarela.
+     *
+     * @param  'contact'|'staff'|'system'  $by
+     * @param  bool|null  $refund  lo que respondió el equipo a «¿Le devuelves el pago?»; null: lo que corresponda
+     */
+    public function cancel(Workspace $workspace, Appointment $appointment, string $by, ?string $reason = null, bool $confirmedInChat = false, ?bool $refund = null): Appointment
     {
         if ($appointment->status === 'cancelled') {
             return $appointment;
@@ -142,7 +163,12 @@ final class ChangeAppointment
         if (! $appointment->isActive()) {
             throw new InvalidArgumentException(__('Esta cita ya no se puede cancelar.'));
         }
-        $appointment->forceFill(['status' => 'cancelled'])->save();
+        $service = BookingService::query()->find($appointment->service_id);
+        $due = RefundPolicy::paid($appointment) && ($by === 'contact' ? RefundPolicy::onCancel($appointment, $service) : ($refund ?? true));
+        $appointment->forceFill(['status' => 'cancelled'] + ($due ? ['payment_status' => 'refund_due'] : []))->save();
+        if ($due) {
+            $this->audit->handle('appointment.refund_due', $appointment, ['amount' => $appointment->price, 'currency' => $appointment->currency, 'by' => $by], $workspace->id);
+        }
         AppointmentEvents::cancelled($workspace, $appointment, $by, $reason !== null ? mb_substr($reason, 0, 120) : null);
         SyncAppointmentCalendar::dispatch($workspace->id, $appointment->id)->afterCommit();
         $this->notifier->send($workspace, $appointment, 'cancelled', whatsapp: ! $confirmedInChat);

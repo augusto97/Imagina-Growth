@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace App\Domain\Bookings\Actions;
 
 use App\Domain\Bookings\Calendars\MeetingLinks;
+use App\Domain\Bookings\Holds\RefundPolicy;
 use App\Domain\Bookings\Http\Public\PublicBooking;
 use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Bookings\Models\BookingService;
 use App\Domain\Bookings\Support\AppointmentNoticeLog;
 use App\Domain\Bookings\Support\BookingSettings;
+use App\Domain\Commerce\Support\OrderActions;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Messaging\Contracts\MessageDispatcher;
 use App\Domain\Messaging\Data\DispatchResult;
@@ -93,6 +95,7 @@ final class AppointmentNotifier
         $settings = BookingSettings::for($workspace);
         $messageKind = str_starts_with($kind, self::REMINDER) ? MessageKind::Utility : MessageKind::Transactional;
         $vars = self::vars($workspace, $appointment, $service);
+        $paid = self::payment($appointment, $service, $kind);
         $key = self::key($appointment, $kind);
         $templateKey = self::templateKey($kind);
         $waTemplate = ($settings['whatsapp_templates'][$templateKey] ?? null);
@@ -103,7 +106,7 @@ final class AppointmentNotifier
             // WhatsApp no oficial: no hay plantillas de Meta, el aviso va como texto (transaccional o de utilidad, nunca marketing).
             $result = $this->dispatcher->dispatch(new OutboundMessage(
                 workspaceId: $workspace->id, contactId: $contact->id, channel: Channel::WhatsApp, kind: $messageKind,
-                sourceType: 'system', sourceId: $appointment->publicId(), context: ['cita' => $vars, 'text' => self::whatsAppText($workspace, $kind, $vars, $service)],
+                sourceType: 'system', sourceId: $appointment->publicId(), context: ['cita' => $vars, 'text' => self::whatsAppText($workspace, $kind, $vars, $service, $paid, $appointment->status === 'confirmed')],
                 idempotencyKey: $key.':wa', channelAccountId: $waAccount->id,
             ));
             if ($result->sent()) {
@@ -121,7 +124,7 @@ final class AppointmentNotifier
         if ($contact->email === null) {
             return null;
         }
-        [$subject, $text, $html] = $this->email($workspace, $kind, $vars, $service, CarbonImmutable::instance($appointment->starts_at));
+        [$subject, $text, $html] = $this->email($workspace, $kind, $vars, $service, CarbonImmutable::instance($appointment->starts_at), $paid);
 
         return $this->dispatcher->dispatch(new OutboundMessage(
             workspaceId: $workspace->id, contactId: $contact->id, channel: Channel::Email, kind: $messageKind, sourceType: 'system',
@@ -132,26 +135,42 @@ final class AppointmentNotifier
 
     /**
      * El aviso por un WhatsApp no oficial, en texto: sin botones, los recordatorios piden responder «Confirmo» o
-     * «Reprogramar» (AppointmentReply entiende esas palabras).
+     * «Reprogramar» (AppointmentReply entiende esas palabras). A quien ya confirmó o pagó no se le vuelve a pedir (0.79.0).
      *
      * @param  array<string, string>  $v
+     * @param  string|null  $paid  lo que se dice de su pago (`payment`)
      */
-    public static function whatsAppText(Workspace $workspace, string $kind, array $v, BookingService $service): string
+    public static function whatsAppText(Workspace $workspace, string $kind, array $v, BookingService $service, ?string $paid = null, bool $confirmed = false): string
     {
+        $paid = $paid !== null ? $paid.' ' : '';
         $business = (string) ($workspace->getAttribute('legal_name') ?: $workspace->name);
         $when = __(':fecha a las :hora (:lugar)', ['fecha' => $v['fecha'], 'hora' => $v['hora'], 'lugar' => self::place($kind, $v, $service)]);
 
         return match (str_starts_with($kind, self::REMINDER) ? self::REMINDER : $kind) {
-            'confirmation' => __('¡Hola! Tu cita con :business quedó agendada: :servicio, el :when. Para verla, cambiarla o cancelarla: :url',
-                ['business' => $business, 'servicio' => $v['servicio'], 'when' => $when, 'url' => $v['enlace']]),
-            self::REMINDER => __('Te recordamos tu cita con :business: :servicio, el :when. Responde «Confirmo» para confirmarla o «Reprogramar» si necesitas otra hora.',
+            'confirmation' => __('¡Hola! :pagoTu cita con :business quedó agendada: :servicio, el :when. Para verla, cambiarla o cancelarla: :url',
+                ['pago' => $paid, 'business' => $business, 'servicio' => $v['servicio'], 'when' => $when, 'url' => $v['enlace']]),
+            self::REMINDER => __($confirmed ? 'Te recordamos tu cita con :business: :servicio, el :when. Responde «Reprogramar» si necesitas otra hora.'
+                : 'Te recordamos tu cita con :business: :servicio, el :when. Responde «Confirmo» para confirmarla o «Reprogramar» si necesitas otra hora.',
                 ['business' => $business, 'servicio' => $v['servicio'], 'when' => $when]),
             'rescheduled' => __('Tu cita con :business cambió de hora: :servicio, el :when. Para verla o cambiarla: :url',
                 ['business' => $business, 'servicio' => $v['servicio'], 'when' => $when, 'url' => $v['enlace']]),
             self::NEW_LINK => __('Tu cita con :business sigue a la misma hora: :servicio, el :when. El enlace que te enviamos antes ya no sirve; los datos de tu cita están aquí: :url',
                 ['business' => $business, 'servicio' => $v['servicio'], 'when' => $when, 'url' => $v['enlace']]),
-            default => __('Cancelamos tu cita con :business: :servicio, el :when. Si quieres agendar otra: :url',
-                ['business' => $business, 'servicio' => $v['servicio'], 'when' => $when, 'url' => BookingSettings::pageUrl($workspace, $service->slug)]),
+            default => __('Cancelamos tu cita con :business: :servicio, el :when. :pagoSi quieres agendar otra: :url',
+                ['pago' => $paid, 'business' => $business, 'servicio' => $v['servicio'], 'when' => $when, 'url' => BookingSettings::pageUrl($workspace, $service->slug)]),
+        };
+    }
+
+    /**
+     * Lo que el aviso dice del dinero (0.79.0): que el pago entró o, si se cancela, si se le devuelve. Con una plantilla de
+     * WhatsApp no cabe: su texto lo aprobó Meta.
+     */
+    private static function payment(Appointment $appointment, BookingService $service, string $kind): ?string
+    {
+        return match (true) {
+            $kind === 'cancelled' => RefundPolicy::told($appointment, $service),
+            $kind === 'confirmation' && RefundPolicy::paid($appointment) => (string) __('Recibimos tu pago de :amount.', ['amount' => OrderActions::money((string) $appointment->price, (string) $appointment->currency)]),
+            default => null,
         };
     }
 
@@ -209,7 +228,7 @@ final class AppointmentNotifier
      * @param  array<string, string>  $v
      * @return array{0: string, 1: string, 2: string}
      */
-    private function email(Workspace $workspace, string $kind, array $v, BookingService $service, CarbonImmutable $start): array
+    private function email(Workspace $workspace, string $kind, array $v, BookingService $service, CarbonImmutable $start, ?string $paid = null): array
     {
         $brand = $this->branding->for($workspace);
         $business = (string) ($workspace->getAttribute('legal_name') ?: $workspace->name);
@@ -222,13 +241,14 @@ final class AppointmentNotifier
         };
         $when = __(':fecha a las :hora (:lugar)', ['fecha' => $v['fecha'], 'hora' => $v['hora'], 'lugar' => self::place($kind, $v, $service)]);
         $action = $kind === 'cancelled' ? __('Agendar otra cita') : __('Ver, reprogramar o cancelar');
-        $text = $lead."\n\n".$v['servicio']."\n".$when."\n\n".$action.': '.$v['enlace']."\n\n".$business;
+        $text = $lead."\n\n".$v['servicio']."\n".$when."\n\n".($paid !== null ? $paid."\n\n" : '').$action.': '.$v['enlace']."\n\n".$business;
         $color = $brand->primaryColor;
         $html = '<div style="font-family:Inter,Arial,sans-serif;max-width:520px;margin:0 auto;padding:24px;color:#111827">'
             .'<p style="font-size:13px;color:#6B7280;margin:0 0 16px">'.e($business).'</p>'
             .'<h1 style="font-size:20px;margin:0 0 8px">'.e($lead).'</h1>'
             .'<p style="font-size:16px;font-weight:600;margin:16px 0 4px">'.e($v['servicio']).'</p>'
             .'<p style="font-size:15px;margin:0 0 20px">'.e($when).'</p>'
+            .($paid !== null ? '<p style="font-size:15px;margin:0 0 20px">'.e($paid).'</p>' : '')
             .'<p style="margin:24px 0"><a href="'.e($v['enlace']).'" style="background:'.e($color).';color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:600">'.e($action).'</a></p>'
             .($kind !== 'cancelled' ? '<p style="font-size:13px"><a href="'.e($v['calendario']).'">'.e(__('Agregar a mi calendario')).'</a></p>' : '')
             .'</div>';

@@ -33,8 +33,9 @@
                 @if ($settings['intro'])<p class="lead">{{ $settings['intro'] }}</p>@endif
                 @if (isset($errors['start']))<p class="alert" role="alert">@include('bookings._icon', ['name' => 'alert']){{ $errors['start'] }}</p>@endif
                 @include('bookings._picker')
+                @include('bookings._ask')
             @else
-                <div class="pane-head"><h2 id="pane-title">{{ __('Tus datos') }}</h2></div>
+                <div class="pane-head"><h2 id="pane-title">{{ $who ? __('Confirma tu cita') : __('Tus datos') }}</h2></div>
                 @if (isset($errors['form']))<p class="alert" role="alert">@include('bookings._icon', ['name' => 'alert']){{ $errors['form'] }}</p>@endif
                 @if (count($errors) > 0 && ! isset($errors['form']))<p class="alert" role="alert" tabindex="-1" id="form-errors">@include('bookings._icon', ['name' => 'alert']){{ __('Revisa los campos marcados.') }}</p>@endif
                 <form method="post" action="{{ $action }}" id="booking-form" class="form" novalidate data-once>
@@ -46,6 +47,9 @@
                     <input type="hidden" name="t" value="{{ $stamp }}">
                     <div class="sr" aria-hidden="true"><label for="website">{{ __('No llenes este campo') }}</label><input type="text" id="website" name="website" tabindex="-1" autocomplete="off"></div>
 
+                    @if ($who)
+                        <p class="info">@include('bookings._icon', ['name' => 'user'])<span>{{ __('La cita queda a nombre de :who.', ['who' => $who]) }}</span></p>
+                    @else
                     <label class="field" for="name">{{ __('Nombre') }}</label>
                     <input type="text" id="name" name="name" autocomplete="name" required maxlength="80" value="{{ $text('name') }}" {!! $invalid('name') !!}>
                     @if (isset($errors['name']))<p class="error" id="name-error">{{ $errors['name'] }}</p>@endif
@@ -65,6 +69,7 @@
                             </div>
                         @endif
                     </div>
+                    @endif
 
                     @foreach ($questions as $q)
                         @php($field = 'answers.'.$q['id'])
@@ -105,7 +110,8 @@
                     @if ($settings['policy'])<p class="policy">{{ $settings['policy'] }}</p>@endif
 
                     <div class="submit">
-                        <button type="submit" class="block" data-busy="{{ __('Agendando…') }}" @disabled($preview)>{{ __('Agendar cita') }}</button>
+                        <button type="submit" class="block" data-busy="{{ $payment ? __('Un momento…') : __('Agendando…') }}" @disabled($preview)>{{ $payment ? __('Continuar al pago') : __('Agendar cita') }}</button>
+                        @if ($payment)<p class="note">@include('bookings._icon', ['name' => 'clock'])<span>{{ $payment['hold'] }} {{ $payment['refund'] }}</span></p>@endif
                         <p class="note">@include('bookings._icon', ['name' => 'shield']){{ __('Te enviamos la confirmación y los recordatorios por WhatsApp o correo. Puedes reprogramar o cancelar desde el enlace que te llega.') }}</p>
                     </div>
                 </form>

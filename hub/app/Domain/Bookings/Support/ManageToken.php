@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Bookings\Support;
 
 use App\Domain\Bookings\Models\Appointment;
+use App\Domain\Bookings\Models\BookingHold;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
@@ -14,7 +15,8 @@ use Illuminate\Support\Str;
  * El token del enlace para reprogramar o cancelar una cita sin iniciar sesión (M18). En la base nunca queda en
  * claro (CLAUDE.md §3.9): `manage_token` va cifrado con la clave de la app —los avisos y el agente vuelven a armar
  * el enlace— y `manage_token_hash` (sha256) es lo único por lo que se busca. Una cita de antes que aún tenga el
- * token en claro y sin huella sigue funcionando (`find`, `reveal`).
+ * token en claro y sin huella sigue funcionando (`find`, `reveal`). Una hora apartada (0.79.0) usa el mismo token que
+ * tendrá su cita: primero se busca la cita y, si todavía no existe, el apartado (`findHold`).
  */
 final class ManageToken
 {
@@ -65,6 +67,13 @@ final class ManageToken
 
         return $query()->where('manage_token_hash', self::hash($token))->first()
             ?? $query()->whereNull('manage_token_hash')->where('manage_token', $token)->first();
+    }
+
+    /** La hora apartada de ese espacio de trabajo con ese token (0.79.0). Solo si `find` no encontró la cita. */
+    public static function findHold(string $workspaceId, string $token): ?BookingHold
+    {
+        return preg_match(self::PATTERN, $token) !== 1 ? null
+            : BookingHold::withoutWorkspaceScope()->where('workspace_id', $workspaceId)->where('manage_token_hash', self::hash($token))->first();
     }
 
     /**

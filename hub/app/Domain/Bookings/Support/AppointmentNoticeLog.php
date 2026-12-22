@@ -98,11 +98,12 @@ final class AppointmentNoticeLog
      * confirmación: `whatsapp`, `email` o null si no salió nada.
      *
      * @param  list<string>  $events
+     * @param  list<string>  $channels  los que se pueden nombrar (0.79.0, `TypedContact`)
      */
-    public static function deliveredVia(Appointment $appointment, array $events): ?string
+    public static function deliveredVia(Appointment $appointment, array $events, array $channels = ['whatsapp', 'email']): ?string
     {
         $row = NoticeLog::query()->where('subject_type', 'appointment')->where('subject_id', $appointment->id)->where('audience', 'customer')
-            ->whereIn('event', $events)->whereIn('status', ['queued', 'sent'])->whereIn('channel', ['whatsapp', 'email'])
+            ->whereIn('event', $events)->whereIn('status', ['queued', 'sent'])->whereIn('channel', $channels)
             ->where(fn ($q) => $q->whereNull('reason')->orWhere('reason', '!=', 'in_chat'))
             ->orderByDesc('created_at')->first(['channel']);
 

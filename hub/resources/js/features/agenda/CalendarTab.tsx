@@ -9,11 +9,12 @@ import { Sheet, SheetBody, SheetContent, SheetHeader, SheetTitle } from '@/compo
 import { Skeleton } from '@/components/ui/skeleton';
 import { PHONE_QUERY, useMedia } from '@/hooks/useMedia';
 import { useWorkspace } from '@/hooks/useWorkspace';
-import { useAppointments, useBookingMetrics } from './api';
+import { useAppointments, useBookingMetrics, usePaymentList } from './api';
 import { AppointmentList } from './AppointmentList';
 import { AppointmentPanel } from './AppointmentPanel';
 import { BookDialog } from './BookDialog';
 import { AgendaSummary, CalendarFilterPanel, MiniCalendar } from './CalendarSidebar';
+import { HoldPanel } from './HoldPanel';
 import { HourGrid } from './HourGrid';
 import {
     applyFilters,
@@ -21,7 +22,9 @@ import {
     DEFAULT_FILTERS,
     firstHour,
     groupByDay,
+    holdItem,
     localDate,
+    PAYMENT_FILTERS,
     STATUS_FILTERS,
     shiftDate,
     statusGroup,
@@ -32,7 +35,8 @@ import {
     type StatusFilter,
 } from './model';
 import { MonthGrid } from './MonthGrid';
-import type { Appointment, BookingOverview } from './types';
+import { PaymentFilters } from './PaymentParts';
+import type { Appointment, BookingOverview, PaymentCounts } from './types';
 
 const VIEW_KEY = 'igr:agenda:view';
 const COLOR_KEY = 'igr:agenda:color';
@@ -60,6 +64,8 @@ function remember(key: string, value: string) {
  * chico, los filtros por persona, servicio y estado y un resumen discreto; a la derecha la vista del día, la semana, el
  * mes o las próximas citas. En el celular, el día (con su tira de la semana), el mes con la lista del día o las
  * próximas, y los filtros en un cajón. `?fecha=AAAA-MM-DD&cita=ap_…` abre ese día y la cita con sus avisos.
+ *
+ * Las horas apartadas (0.79.0) se pintan entre las citas; `?pago=unplaced|refund_due|held` deja solo los pagos por resolver.
  */
 export function CalendarTab({ data, bookFor, onBookClosed }: { data: BookingOverview; bookFor: string | null; onBookClosed: () => void }) {
     const { t, i18n } = useTranslation();
@@ -68,7 +74,7 @@ export function CalendarTab({ data, bookFor, onBookClosed }: { data: BookingOver
     const tz = data.timezone || 'America/Bogota';
     const [now] = useState(() => Date.now());
     const today = localDate(new Date(now).toISOString(), tz);
-    const [params] = useSearchParams();
+    const [params, setParams] = useSearchParams();
     const asked = params.get('fecha') ?? '';
     const [date, setDate] = useState(/^\d{4}-\d{2}-\d{2}$/.test(asked) ? asked : today);
     const [chosenView, setChosenView] = useState<CalendarView>(() => stored(VIEW_KEY, VIEWS, 'week'));
@@ -87,10 +93,21 @@ export function CalendarTab({ data, bookFor, onBookClosed }: { data: BookingOver
     const listRange = view === 'list' ? range : monthRange;
     const list = useAppointments(workspace.id, listRange.from, listRange.to, '');
     const metrics = useBookingMetrics(workspace.id);
+    const askedPayment = params.get('pago');
+    const payment: keyof PaymentCounts | null = PAYMENT_FILTERS.find((k) => k === askedPayment) ?? null;
+    const setPayment = (next: keyof PaymentCounts | null) => {
+        const p = new URLSearchParams(params);
+        if (next === null) p.delete('pago');
+        else p.set('pago', next);
+        setParams(p, { replace: true });
+    };
+    const pending = usePaymentList(workspace.id, payment);
+    const pendingItems = useMemo(() => [...(pending.data?.holds ?? []).map(holdItem), ...(pending.data?.data ?? [])], [pending.data]);
     const all = useMemo(() => list.data?.data ?? [], [list.data]);
-    const visible = useMemo(() => applyFilters(all, filters), [all, filters]);
+    const withHolds = useMemo(() => [...all, ...(list.data?.holds ?? []).map(holdItem)], [all, list.data]);
+    const visible = useMemo(() => applyFilters(withHolds, filters), [withHolds, filters]);
     const byDay = useMemo(() => groupByDay(visible, tz), [visible, tz]);
-    const busy = useMemo(() => new Set(all.filter((a) => statusGroup(a.status) !== 'cancelled').map((a) => localDate(a.starts_at, tz))), [all, tz]);
+    const busy = useMemo(() => new Set(withHolds.filter((a) => statusGroup(a.status) !== 'cancelled').map((a) => localDate(a.starts_at, tz))), [withHolds, tz]);
     const counts = useMemo(() => {
         const inView = all.filter((a) => range.days.includes(localDate(a.starts_at, tz)));
         return Object.fromEntries(STATUS_FILTERS.map((s) => [s, inView.filter((a) => statusGroup(a.status) === s).length])) as Record<StatusFilter, number>;
@@ -99,9 +116,17 @@ export function CalendarTab({ data, bookFor, onBookClosed }: { data: BookingOver
     const canBook = data.services.some((s) => s.active);
     const staffName = (id: string | null) => data.staff.find((s) => s.id === id)?.name ?? null;
     const colorOf = (a: Appointment) => appointmentColor(a, colorBy, data.staff);
-    const opened = openId === null ? null : (all.find((a) => a.id === openId) ?? null);
+    // Si pagó mientras se miraba, la hora apartada ya es la cita con el mismo número: el panel sigue abierto con ella.
+    const known = [...pendingItems, ...withHolds];
+    const opened = openId === null ? null : (known.find((a) => a.id === openId) ?? known.find((a) => a.id === openId.replace(/^hd_/, 'ap_')) ?? null);
 
+    // Elegir un día o una vista vuelve al calendario.
+    const goTo = (d: string) => {
+        setDate(d);
+        if (payment !== null) setPayment(null);
+    };
     const setView = (v: CalendarView) => {
+        if (payment !== null) setPayment(null);
         setChosenView(v);
         remember(VIEW_KEY, v);
     };
@@ -109,7 +134,9 @@ export function CalendarTab({ data, bookFor, onBookClosed }: { data: BookingOver
     const first = range.days[0] ?? date;
     const last = range.days[range.days.length - 1] ?? date;
     const title =
-        view === 'day'
+        payment !== null
+            ? t(`agenda.pay.filters.${payment}`)
+            : view === 'day'
             ? fmt(date, { weekday: phone ? 'short' : 'long', day: 'numeric', month: phone ? 'short' : 'long' })
             : view === 'week'
               ? first.slice(0, 7) === last.slice(0, 7)
@@ -153,7 +180,35 @@ export function CalendarTab({ data, bookFor, onBookClosed }: { data: BookingOver
         </div>
     );
 
-    const body = list.isError ? (
+    const body = payment !== null ? (
+        pending.isError ? (
+            <div className="igr:p-4">
+                <ErrorState error={pending.error} onRetry={() => void pending.refetch()} />
+            </div>
+        ) : pending.isPending ? (
+            <Skeleton className="igr:m-4 igr:h-[calc(100%-2rem)] igr:rounded-lg" />
+        ) : (
+            <div className="igr:h-full igr:overflow-y-auto">
+                <AppointmentList
+                    days={Object.keys(groupByDay(pendingItems, tz)).sort()}
+                    byDay={groupByDay(pendingItems, tz)}
+                    tz={tz}
+                    today={today}
+                    colorOf={colorOf}
+                    staffName={staffName}
+                    onOpen={(a) => setOpenId(a.id)}
+                    empty={
+                        <div className="igr:flex igr:flex-col igr:items-center igr:gap-3 igr:px-6 igr:py-14 igr:text-center">
+                            <p className="igr:text-body igr:text-muted-foreground">{t('agenda.pay.filters.empty')}</p>
+                            <Button size="sm" variant="outline" onClick={() => setPayment(null)}>
+                                {t('agenda.pay.filters.back')}
+                            </Button>
+                        </div>
+                    }
+                />
+            </div>
+        )
+    ) : list.isError ? (
         <div className="igr:p-4">
             <ErrorState error={list.error} onRetry={() => void list.refetch()} />
         </div>
@@ -230,17 +285,17 @@ export function CalendarTab({ data, bookFor, onBookClosed }: { data: BookingOver
                     <Plus />
                     {t('agenda.calendar.new')}
                 </Button>
-                <MiniCalendar date={date} today={today} busy={busy} onPick={setDate} />
+                <MiniCalendar date={date} today={today} busy={busy} onPick={goTo} />
                 {filtersPanel}
                 <AgendaSummary metrics={metrics.data} />
             </aside>
 
             <section className="igr:flex igr:h-[calc(100dvh-12.5rem)] igr:min-h-[30rem] igr:flex-col igr:overflow-hidden igr:rounded-xl igr:border igr:bg-card igr:max-md:h-[calc(100dvh-11rem)]">
                 <div className="igr:flex igr:shrink-0 igr:flex-wrap igr:items-center igr:gap-2 igr:border-b igr:px-3 igr:py-2">
-                    <Button variant="outline" size="sm" onClick={() => setDate(today)} disabled={date === today && view !== 'list'}>
+                    <Button variant="outline" size="sm" onClick={() => goTo(today)} disabled={date === today && view !== 'list' && payment === null}>
                         {t('agenda.calendar.today')}
                     </Button>
-                    {view !== 'list' ? (
+                    {view !== 'list' && payment === null ? (
                         <div className="igr:flex">
                             <Button variant="ghost" size="icon" className="igr:size-8" aria-label={t('agenda.calendar.prev')} onClick={() => setDate(shiftDate(view, date, -1))}>
                                 <ChevronLeft />
@@ -262,7 +317,8 @@ export function CalendarTab({ data, bookFor, onBookClosed }: { data: BookingOver
                         <span className="igr:max-sm:hidden">{t('agenda.calendar.new')}</span>
                     </Button>
                 </div>
-                {view === 'day' && phone ? <WeekStrip date={date} today={today} busy={busy} onPick={setDate} /> : null}
+                <PaymentFilters counts={pending.data?.counts ?? list.data?.counts} value={payment} onChange={setPayment} />
+                {view === 'day' && phone && payment === null ? <WeekStrip date={date} today={today} busy={busy} onPick={setDate} /> : null}
                 <div className="igr:min-h-0 igr:flex-1">{body}</div>
             </section>
 
@@ -278,7 +334,7 @@ export function CalendarTab({ data, bookFor, onBookClosed }: { data: BookingOver
                                 today={today}
                                 busy={busy}
                                 onPick={(d) => {
-                                    setDate(d);
+                                    goTo(d);
                                     setFiltersOpen(false);
                                 }}
                             />
@@ -300,7 +356,9 @@ export function CalendarTab({ data, bookFor, onBookClosed }: { data: BookingOver
                     }}
                 />
             ) : null}
-            {opened ? (
+            {opened?.hold ? (
+                <HoldPanel key={opened.id} hold={opened.hold} tz={tz} today={today} color={colorOf(opened)} onClose={() => setOpenId(null)} />
+            ) : opened ? (
                 <AppointmentPanel
                     key={opened.id}
                     appointment={opened}

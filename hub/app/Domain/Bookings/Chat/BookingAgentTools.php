@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace App\Domain\Bookings\Chat;
 
 use App\Domain\Billing\Contracts\Entitlements;
+use App\Domain\Bookings\Holds\RefundPolicy;
 use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Bookings\Models\BookingService;
+use App\Domain\Bookings\Rules\BookingDecision;
+use App\Domain\Bookings\Rules\BookingRules;
 use App\Domain\Bookings\Support\BookingSettings;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentRun;
 use App\Domain\Intelligence\Ai\Data\AiTool;
@@ -14,7 +17,9 @@ use App\Domain\Messaging\Channels\DriverRegistry;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Support\WhatsAppInteractive;
+use App\Domain\Payments\Models\PaymentLink;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use InvalidArgumentException;
 
 /**
@@ -30,11 +35,16 @@ use InvalidArgumentException;
  * (NumberedOptions). En la prueba del panel (sin conversación real) dan el enlace de la página
  * de reservas o de la cita. Sin el módulo `bookings` o sin servicios activos, queda la
  * herramienta de antes que ofrece pasar con una persona.
+ *
+ * Desde la 0.79.0 cada herramienta trae solo lo que **esa** persona puede agendar y si se paga antes (`BookingRules`). El
+ * modelo nunca ve un servicio que no le corresponde ni por qué, no aparta horas y no crea enlaces de pago: eso pasa al
+ * tocar una opción. `my_appointments` trae también sus horas apartadas, así «¿ya entró mi pago?» se responde con un hecho.
  */
 final class BookingAgentTools
 {
     public function __construct(
         private readonly Entitlements $entitlements,
+        private readonly BookingRules $rules,
         private readonly ChatSlots $slots,
         private readonly DriverRegistry $drivers,
     ) {}
@@ -47,16 +57,63 @@ final class BookingAgentTools
                 fn (array $in) => ['available' => false, 'message' => 'Este negocio no agenda citas por aquí; ofrece pasar con una persona.'])];
         }
 
-        return [$this->services(), $this->offer($run), $this->mine($run), $this->reschedule($run), $this->cancel($run)];
+        return [$this->services($run), $this->offer($run), $this->mine($run), $this->reschedule($run), $this->cancel($run)];
     }
 
-    private function services(): AiTool
+    private function services(AgentRun $run): AiTool
     {
-        return new AiTool('list_booking_services', 'Servicios que se pueden agendar, con su duración, precio y lugar.', self::schema([]),
-            fn (array $in) => ['services' => BookingService::query()->where('active', true)->orderBy('name')->limit(20)->get()->map(fn (BookingService $s) => array_filter([
-                'service_id' => $s->publicId(), 'name' => $s->name, 'duration_min' => $s->duration_min, 'price' => $s->price,
-                'location' => __('booking.location.'.$s->location), 'description' => $s->description !== null ? mb_substr($s->description, 0, 300) : null,
-            ], fn ($v) => $v !== null))->values()->all()]);
+        return new AiTool('list_booking_services', 'Los servicios que esta persona puede agendar, con su duración, lugar y si se pagan antes.', self::schema([]),
+            function (array $in) use ($run): array {
+                $offered = array_slice(array_values(array_filter($this->rules->offered($run->workspace, $run->contact, self::identity($run), 'chat'),
+                    fn (array $o) => $o['decision']->allowed)), 0, 20);
+
+                return ['services' => array_map(fn (array $o) => self::present($o['service'], $o['decision']), $offered)]
+                    + ($offered === [] ? ['note' => 'No hay servicios que esta persona pueda agendar por aquí. No menciones otros ni digas por qué: sigue la conversación o pásala a una persona.'] : [])
+                    + $this->webNote($run);
+            });
+    }
+
+    /** @return array<string, mixed> */
+    private static function present(BookingService $s, BookingDecision $decision): array
+    {
+        return array_filter([
+            'service_id' => $s->publicId(), 'name' => $s->name, 'duration_min' => $s->duration_min,
+            'location' => __('booking.location.'.$s->location),
+            'offer_when' => $s->offer_when !== null && trim($s->offer_when) !== '' ? mb_substr(trim($s->offer_when), 0, 300) : null,
+            'description' => $s->description !== null ? mb_substr($s->description, 0, 300) : null,
+        ] + self::payment($s, $decision), fn ($v) => $v !== null);
+    }
+
+    /**
+     * Lo que paga esa persona: `none` (no se cobra al agendar; el precio va como información), `before` (paga antes) o `free`
+     * (se cobra, pero ella no lo paga: el precio no va).
+     *
+     * @return array<string, mixed>
+     */
+    private static function payment(BookingService $s, BookingDecision $decision): array
+    {
+        return match ($decision->payment) {
+            'before' => ['payment' => 'before', 'price' => $decision->amount, 'currency' => $decision->currency, 'pay_within_min' => $decision->holdMinutes],
+            'free' => ['payment' => 'free'],
+            default => ['payment' => 'none', 'price' => $s->price],
+        };
+    }
+
+    /**
+     * En el chat de la web no se sabe quién escribe: si dice que tiene un plan, pide su enlace personal, que le llega a los
+     * datos que ya tiene el negocio.
+     *
+     * @return array<string, string>
+     */
+    private function webNote(AgentRun $run): array
+    {
+        if (self::identity($run) !== 'typed' || ! BookingService::query()->where('active', true)
+            ->where(fn (Builder $q) => $q->where('access', '!=', 'public')->orWhereNotNull('free_rule'))->exists()) {
+            return [];
+        }
+
+        return ['personal_link_url' => BookingSettings::pageUrl($run->workspace, 'mi-enlace'),
+            'personal_link_note' => 'En el chat de la web no sabemos quién escribe. Si dice que ya es cliente o que tiene un plan, una membresía o un paquete, no se lo confirmes: ofrécele pedir su enlace personal en personal_link_url o pásala a una persona.'];
     }
 
     private function offer(AgentRun $run): AiTool
@@ -71,27 +128,74 @@ final class BookingAgentTools
             ]),
             function (array $in) use ($run): array {
                 $service = $this->service($in['service_id'] ?? null);
-                $starts = $this->slots->find($run->workspace, $service, self::str($in['date'] ?? null), self::part($in['part_of_day'] ?? null), self::str($in['time'] ?? null));
-                $url = BookingSettings::pageUrl($run->workspace, $service->slug);
-                if ($starts === []) {
-                    return ['available' => false, 'message' => 'No hay horarios libres con eso. Ofrece otro día o el enlace para ver todos.', 'booking_url' => $url];
+                $identity = self::identity($run);
+                $decision = $this->rules->decide($run->workspace, $service, $run->contact, $identity, 'chat');
+                $paid = $run->contact !== null ? ChatSlots::paidHold($run->contact->id, $service->id, $identity, $run->conversation?->id) : null;
+                if ($paid === null && ! $decision->allowed) {
+                    return $decision->reason === 'max_reached'
+                        ? ['available' => false, 'reason' => 'max_reached', 'message' => 'Esta persona ya agendó este servicio las veces que se puede. Si tiene una cita próxima, sale en my_appointments. No le ofrezcas otra.']
+                        : ['available' => false, 'reason' => 'not_available', 'message' => 'Esta persona no lo puede agendar por aquí. No digas por qué: ofrece lo que sale en list_booking_services o pásala a una persona.'];
                 }
+                // El enlace de la página, solo si ahí podría agendar lo mismo y pagando lo mismo.
+                $page = $this->rules->decide($run->workspace, $service, null, 'typed', 'page');
+                $extra = ['service' => $service->name] + ($paid !== null ? ['payment' => 'already_paid'] : self::payment($service, $decision))
+                    + ($paid === null && $page->allowed && $page->payment === $decision->payment ? ['booking_url' => BookingSettings::pageUrl($run->workspace, $service->slug)] : []);
+                $offer = $this->slots->offer($run->workspace, $service, $decision, self::str($in['date'] ?? null), self::part($in['part_of_day'] ?? null), self::str($in['time'] ?? null), paid: $paid);
+                if ($offer === null) {
+                    return ['available' => false, 'message' => 'No hay horarios libres con eso. Ofrece otro día'.(isset($extra['booking_url']) ? ' o el enlace para ver todos.' : '.')] + $extra;
+                }
+                $note = match ($extra['payment']) {
+                    'before' => ' Se paga antes: dile cuánto cuesta y que, al elegir la hora, se la guardamos '.$decision->holdMinutes.' minutos y le llega el enlace para pagarla.',
+                    'already_paid' => ' Su pago ya está hecho y sirve para la hora que elija: no le cobres otra vez.',
+                    default => '',
+                };
 
-                return $this->present($run, $starts, fn (CarbonImmutable $s) => ChatBookingIds::book($service->id, $s), $service, ['service' => $service->name, 'booking_url' => $url]);
+                return $this->options($run, $offer['interactive'], $offer['starts'], $extra, $note);
             });
     }
 
     private function mine(AgentRun $run): AiTool
     {
-        return new AiTool('my_appointments', 'Las próximas citas de la persona de este chat (solo las suyas).', self::schema([]),
-            fn (array $in) => ['appointments' => $run->contact === null ? [] : Appointment::query()->where('contact_id', $run->contact->id)
-                ->whereIn('status', Appointment::ACTIVE)->where('starts_at', '>', now())->orderBy('starts_at')->limit(5)->get()
-                ->map(fn (Appointment $a) => [
-                    'appointment_id' => $a->publicId(),
-                    'service' => (string) BookingService::query()->whereKey($a->service_id)->value('name'),
-                    'when' => ChatSlots::when($run->workspace, CarbonImmutable::instance($a->starts_at)),
-                    'confirmed' => $a->status === 'confirmed',
-                ])->values()->all()]);
+        return new AiTool('my_appointments', 'Las próximas citas de la persona de este chat (solo las suyas) y las horas que tiene apartadas mientras paga.', self::schema([]),
+            function (array $in) use ($run): array {
+                if ($run->contact === null) {
+                    return ['appointments' => []];
+                }
+                $held = $this->held($run, $run->contact->id);
+
+                return ['appointments' => Appointment::query()->where('contact_id', $run->contact->id)
+                    ->whereIn('status', Appointment::ACTIVE)->where('starts_at', '>', now())->orderBy('starts_at')->limit(5)->get()
+                    ->map(fn (Appointment $a) => [
+                        'appointment_id' => $a->publicId(),
+                        'service' => (string) BookingService::query()->whereKey($a->service_id)->value('name'),
+                        'when' => ChatSlots::when($run->workspace, CarbonImmutable::instance($a->starts_at)),
+                        'confirmed' => $a->status === 'confirmed',
+                    ] + ($a->payment_status === 'paid' ? ['paid' => true] : []))->values()->all()]
+                    + ($held !== [] ? ['held' => $held, 'held_note' => 'Horas apartadas que todavía no son citas. waiting: falta el pago; comparte payment_link si lo pide y dile hasta cuándo se la guardamos; si no la quiere, no tiene que hacer nada. '
+                        .'processing: la pasarela lo está procesando; le avisamos por aquí. paid_choose_time: ya pagó y su hora se ocupó; ofrécele horarios con offer_appointment_slots, sin cobrar otra vez.'] : []);
+            });
+    }
+
+    /** @return list<array<string, string|null>> */
+    private function held(AgentRun $run, string $contactId): array
+    {
+        $holds = ChatSlots::holdsOf($contactId, self::identity($run), $run->conversation?->id)
+            ->where(fn (Builder $q) => $q->where('status', 'unplaced')->orWhere(fn (Builder $l) => $l->live()))->orderBy('created_at')->limit(5)->get();
+        $out = [];
+        foreach ($holds as $hold) {
+            $service = BookingService::query()->find($hold->service_id);
+            $link = $hold->payment_link_id !== null ? PaymentLink::query()->find($hold->payment_link_id) : null;
+            $status = $hold->status === 'unplaced' ? 'paid_choose_time' : ($link?->processing_at !== null ? 'processing' : 'waiting');
+            $out[] = array_filter([
+                'service' => $service?->name, 'service_id' => $service?->publicId(), 'status' => $status,
+                'when' => $status !== 'paid_choose_time' ? ChatSlots::when($run->workspace, CarbonImmutable::instance($hold->starts_at)) : null,
+                'price' => $hold->price, 'currency' => $hold->currency,
+                'pay_before' => $status === 'waiting' ? ChatSlots::when($run->workspace, CarbonImmutable::instance($hold->pay_until)) : null,
+                'payment_link' => $status === 'waiting' && $link?->status === 'pending' && $hold->pay_until->isFuture() ? $link->url : null,
+            ], fn ($v) => $v !== null);
+        }
+
+        return $out;
     }
 
     private function reschedule(AgentRun $run): AiTool
@@ -112,7 +216,9 @@ final class BookingAgentTools
                     return ['available' => false, 'message' => 'No hay horarios libres con eso.', 'manage_url' => $url];
                 }
 
-                return $this->present($run, $starts, fn (CarbonImmutable $s) => ChatBookingIds::reschedule($appointment->id, $s), $service,
+                $interactive = ChatSlots::interactive($run->workspace, $service, $starts, fn (CarbonImmutable $s) => ChatBookingIds::reschedule($appointment->id, $s), __('Elige el horario que prefieras:'));
+
+                return $this->options($run, $interactive, $starts,
                     ['service' => $service->name, 'current' => ChatSlots::when($run->workspace, CarbonImmutable::instance($appointment->starts_at)), 'manage_url' => $url]);
             });
     }
@@ -125,47 +231,78 @@ final class BookingAgentTools
             function (array $in) use ($run): array {
                 $appointment = $this->appointment($run, $in['appointment_id'] ?? null);
                 $when = ChatSlots::when($run->workspace, CarbonImmutable::instance($appointment->starts_at));
-                $service = (string) BookingService::query()->whereKey($appointment->service_id)->value('name');
+                $booked = BookingService::query()->find($appointment->service_id);
+                $service = (string) $booked?->name;
+                // Una cita pagada (0.79.0): antes de confirmar sabe si se le devuelve.
+                $refund = self::refund($appointment, $booked);
                 $mode = $this->optionsMode($run);
                 if ($mode === null) {
                     return ['service' => $service, 'when' => $when, 'manage_url' => BookingSettings::manageUrl($run->workspace, (string) $appointment->manage_token),
-                        'note' => 'Este chat no muestra opciones: comparte manage_url para que la cancele ahí.'];
+                        'note' => 'Este chat no muestra opciones: comparte manage_url para que la cancele ahí.'] + ($refund !== null ? ['refund' => $refund] : []);
                 }
                 $run->interactive = WhatsAppInteractive::buttons(__('¿Confirmas que cancelamos tu cita?'), [
                     ['id' => ChatBookingIds::cancel($appointment->id), 'title' => __('Sí, cancelar')],
                     ['id' => ChatBookingIds::keep($appointment->id), 'title' => __('No, mantenerla')],
-                ]);
+                ], $refund);
 
-                return ['service' => $service, 'when' => $when, 'delivery' => $mode,
-                    'note' => $mode === 'buttons'
+                return ['service' => $service, 'when' => $when, 'delivery' => $mode] + ($refund !== null ? ['refund' => $refund] : []) + [
+                    'note' => ($refund !== null ? 'Dile lo de refund antes de que confirme. ' : '').($mode === 'buttons'
                         ? 'Los botones «Sí, cancelar» y «No, mantenerla» van con tu respuesta: pregúntale si confirma, sin decir que ya se canceló.'
-                        : 'Las opciones «1. Sí, cancelar» y «2. No, mantenerla» van numeradas con tu respuesta: pregúntale si confirma respondiendo el número, sin decir que ya se canceló ni repetir las opciones.'];
+                        : 'Las opciones «1. Sí, cancelar» y «2. No, mantenerla» van numeradas con tu respuesta: pregúntale si confirma respondiendo el número, sin decir que ya se canceló ni repetir las opciones.')];
             });
     }
 
+    /** Qué pasa con el pago si cancela ahora; null si la cita no está pagada. */
+    private static function refund(Appointment $appointment, ?BookingService $service): ?string
+    {
+        if (! RefundPolicy::paid($appointment)) {
+            return null;
+        }
+
+        return match (true) {
+            RefundPolicy::onCancel($appointment, $service) => __('Te devolvemos :amount.', ['amount' => ChatSlots::money($appointment->price, $appointment->currency)]),
+            $service?->refund_hours === null => __('El pago no se devuelve.'),
+            default => __('Faltan menos de :hours horas: el pago no se devuelve.', ['hours' => $service->refund_hours]),
+        };
+    }
+
     /**
+     * @param  array<string, mixed>  $interactive  las opciones ya armadas (`ChatSlots`)
      * @param  list<CarbonImmutable>  $starts
-     * @param  callable(CarbonImmutable): string  $ids
      * @param  array<string, mixed>  $extra
+     * @param  string  $also  lo que además debe decir (el pago)
      * @return array<string, mixed>
      */
-    private function present(AgentRun $run, array $starts, callable $ids, BookingService $service, array $extra): array
+    private function options(AgentRun $run, array $interactive, array $starts, array $extra, string $also = ''): array
     {
         $labels = ChatSlots::labels($run->workspace, $starts);
         $mode = $this->optionsMode($run);
         if ($mode === null) {
             return ['available' => true, 'options' => $labels, 'delivery' => 'link'] + $extra
-                + ['note' => 'Este chat no muestra opciones para elegir: menciona dos o tres horarios y comparte el enlace para reservar.'];
+                + ['note' => 'Este chat no muestra opciones para elegir: menciona dos o tres horarios'.(isset($extra['booking_url']) || isset($extra['manage_url']) ? ' y comparte el enlace para reservar.' : '.').$also
+                    // La prueba del panel no aparta horas ni crea enlaces de pago (0.79.0): dice qué habría pasado.
+                    .($run->isTest && ($extra['payment'] ?? null) === 'before' ? ' Es una prueba: no se aparta nada ni se crea el enlace; en un chat real, al elegir la hora se aparta y le llega.' : '')];
         }
-        $run->interactive = ChatSlots::interactive($run->workspace, $service, $starts, $ids, __('Elige el horario que prefieras:'));
+        $run->interactive = $interactive;
         unset($extra['booking_url'], $extra['manage_url']);
         if ($mode === 'numbered') {
             return ['available' => true, 'options' => $labels, 'delivery' => 'numbered'] + $extra
-                + ['note' => 'Los horarios van numerados con tu respuesta (este chat no muestra botones): escribe una frase corta invitándola a responder con el número de su horario, sin repetir la lista ni inventar otros. La cita queda cuando responda.'];
+                + ['note' => 'Los horarios van numerados con tu respuesta (este chat no muestra botones): escribe una frase corta invitándola a responder con el número de su horario, sin repetir la lista ni inventar otros. La cita queda cuando responda.'.$also];
         }
 
-        return ['available' => true, 'options' => $labels, 'delivery' => count($starts) <= WhatsAppInteractive::BUTTONS_MAX ? 'buttons' : 'list'] + $extra
-            + ['note' => 'Las opciones van con tu respuesta para que la persona toque una: escribe una frase corta invitándola a elegir, sin repetir la lista ni inventar otros horarios. La cita queda cuando toque su opción.'];
+        return ['available' => true, 'options' => $labels, 'delivery' => ($interactive['type'] ?? '') === 'list' ? 'list' : 'buttons'] + $extra
+            + ['note' => 'Las opciones van con tu respuesta para que la persona toque una: escribe una frase corta invitándola a elegir, sin repetir la lista ni inventar otros horarios. La cita queda cuando toque su opción.'.$also];
+    }
+
+    /**
+     * De dónde sabemos quién es (`BookingRules`): escribe desde su propio número o cuenta, salvo en el chat de la web, donde
+     * pudo dejar los datos de otra persona.
+     *
+     * @return 'chat'|'typed'
+     */
+    private static function identity(AgentRun $run): string
+    {
+        return $run->channel() === Channel::Web ? 'typed' : 'chat';
     }
 
     /**

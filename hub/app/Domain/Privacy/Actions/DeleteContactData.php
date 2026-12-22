@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Privacy\Actions;
 
 use App\Analytics\Ch;
+use App\Domain\Bookings\Holds\HoldTeamNotice;
 use App\Domain\Bookings\Jobs\RemoveCalendarEvent;
 use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Commerce\Models\Order;
@@ -17,6 +18,7 @@ use App\Domain\Measurement\Audiences\RemoveContactFromAudiences;
 use App\Domain\Messaging\Comments\Support\ContactComments;
 use App\Domain\Messaging\Models\Suppression;
 use App\Domain\Payments\Actions\CancelLinksAtGateway;
+use App\Domain\Payments\Models\PaymentLink;
 use App\Domain\Privacy\Jobs\EraseSiteLocalData;
 use App\Domain\Privacy\Models\DataRequest;
 use App\Domain\Sites\Models\Site;
@@ -83,6 +85,11 @@ final class DeleteContactData
         // Sus citas por venir se quitan del calendario de quien atiende cuando ya se borraron (0.78.0): allá está su nombre.
         $events = DB::table('appointments')->where('workspace_id', $workspace->id)->whereIn('contact_id', $ids)->whereIn('status', Appointment::ACTIVE)
             ->where('ends_at', '>', now())->whereNotNull('staff_id')->whereNotNull('external_calendar_event_id')->get(['staff_id', 'external_calendar_event_id']);
+        // Lo que pagó por una cita y el negocio todavía le debe (0.79.0): sin su ficha nadie lo vería en la agenda.
+        $owed = DB::table('payment_links')->where('workspace_id', $workspace->id)->whereIn('contact_id', $ids)->where('status', 'paid')->whereNotNull('booking_id')
+            ->where(fn ($q) => $q->whereIn('id', DB::table('booking_holds')->select('payment_link_id')->where('workspace_id', $workspace->id)->whereIn('contact_id', $ids)->where('status', 'unplaced'))
+                ->orWhereIn('id', DB::table('appointments')->select('payment_link_id')->where('workspace_id', $workspace->id)->whereIn('contact_id', $ids)->where('payment_status', 'refund_due')))
+            ->pluck('id')->all();
         $counts = DB::transaction(function () use ($workspace, $ids, $bidx, $anonymous, $webhookEventIds): array {
             $counts = [];
             foreach ($bidx as $row) {
@@ -260,6 +267,10 @@ final class DeleteContactData
             }
             $counts['leads'] = $ws('leads')->whereIn('contact_id', $ids)->delete();
             $counts['appointments'] = $ws('appointments')->whereIn('contact_id', $ids)->delete();
+            // Horas apartadas, acciones del chat (con lo que respondió, cifrado) y enlaces personales (0.79.0).
+            foreach (['booking_holds', 'chat_tasks', 'booking_access_links'] as $table) {
+                $counts[$table] = $ws($table)->whereIn('contact_id', $ids)->delete();
+            }
             $counts['quotes'] = $ws('quotes')->where(function ($q) use ($ids, $anonymous): void {
                 $q->whereIn('contact_id', $ids);
                 if ($anonymous !== []) {
@@ -286,6 +297,9 @@ final class DeleteContactData
             RemoveCalendarEvent::dispatch($workspace->id, (string) $event->staff_id, (string) $event->external_calendar_event_id);
         }
         $counts['calendar_events'] = $events->count();
+        foreach (PaymentLink::query()->whereIn('id', $owed)->get() as $link) {
+            HoldTeamNotice::orphan($workspace, $link);
+        }
         $counts['audiences'] = $audiences;
         $counts['sites_erase_queued'] = $this->eraseOnSites($workspace, $local, $customerRefs);
 

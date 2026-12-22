@@ -24,7 +24,8 @@
         "string",
         "null"
       ],
-      "maxLength": 120
+      "maxLength": 120,
+      "description": "Texto libre del equipo; `refunded` (v20): se devolvió el pago y la cita se canceló sola"
     }
   },
   "additionalProperties": false,
@@ -33,6 +34,11 @@
       "appointment_id": "ap_01JE",
       "by": "contact",
       "reason": null
+    },
+    {
+      "appointment_id": "ap_01JF",
+      "by": "system",
+      "reason": "refunded"
     }
   ],
   "x-invalid-examples": [

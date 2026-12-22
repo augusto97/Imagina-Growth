@@ -4,13 +4,19 @@ declare(strict_types=1);
 
 namespace App\Domain\Bookings\Chat;
 
+use App\Domain\Bookings\Actions\AppointmentNotifier;
+use App\Domain\Bookings\Calendars\MeetingLinks;
 use App\Domain\Bookings\Http\Public\PublicBooking;
 use App\Domain\Bookings\Models\Appointment;
+use App\Domain\Bookings\Models\BookingHold;
 use App\Domain\Bookings\Models\BookingService;
+use App\Domain\Bookings\Rules\BookingDecision;
 use App\Domain\Bookings\Support\SlotFinder;
+use App\Domain\Commerce\Support\OrderActions;
 use App\Domain\Messaging\Support\WhatsAppInteractive;
 use App\Domain\Workspaces\Models\Workspace;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 
 /**
  * Los horarios que el agente ofrece en el chat (M18, auditoría §5.1 función 4): salen de
@@ -22,20 +28,119 @@ use Carbon\CarbonImmutable;
  * Sin fecha: los próximos días, hasta 3 horarios por día y separados al menos una hora (o
  * lo que dura el servicio). Con fecha: hasta 10 de ese día. Con hora exacta: esa, si está
  * libre; si no, las más cercanas de ese día.
+ *
+ * Desde la 0.79.0 el mensaje para agendar (`offer`) termina siempre en «Ver otros días» (`bk1:m:`) y dice si se paga antes
+ * y cuánto, con lo que decidió `BookingRules`. Lo usan el agente, `ChatBookingReply` y las acciones del chat.
  */
 final class ChatSlots
 {
     public const PARTS = ['any', 'morning', 'afternoon', 'evening'];
 
+    /** Los horarios de un mensaje: la última fila de la lista es «Ver otros días» (0.79.0). */
+    public const PER_OFFER = WhatsAppInteractive::LIST_MAX_ROWS - 1;
+
     private const SEARCH_DAYS = 14;
+
+    /** «Ver otros días» busca más lejos: puede haber un cierre largo en medio (0.79.0). */
+    private const MORE_DAYS = 45;
 
     public function __construct(private readonly SlotFinder $finder) {}
 
     /**
+     * El mensaje con los horarios libres de un servicio para agendar (0.79.0): el texto, las opciones para tocar y las horas
+     * que lleva. Null si no hay ninguna con lo que se pidió. La última opción es «Ver otros días».
+     *
+     * @param  BookingDecision  $decision  lo que dijo `BookingRules` para esa persona: con `before`, el texto dice cuánto cuesta y que se paga antes
      * @param  'any'|'morning'|'afternoon'|'evening'  $part
+     * @param  CarbonImmutable|null  $after  solo horas después de esa («Ver otros días»)
+     * @param  BookingHold|null  $paid  su pago que se quedó sin hora (`paidHold`): las opciones lo usan y no se cobra otra vez
+     * @param  string|null  $intro  una frase antes («Ese horario se acaba de ocupar.»)
+     * @return array{text: string, interactive: array<string, mixed>, starts: list<CarbonImmutable>}|null
+     */
+    public function offer(Workspace $workspace, BookingService $service, BookingDecision $decision, ?string $date = null, string $part = 'any', ?string $time = null,
+        ?CarbonImmutable $after = null, ?BookingHold $paid = null, ?string $intro = null): ?array
+    {
+        // Lo que se paga antes empieza cuando ya se acabó el tiempo para pagar: si no, la hora llegaría sin el pago.
+        $earliest = $decision->payment === 'before' && $paid === null ? CarbonImmutable::now()->addMinutes($decision->holdMinutes) : null;
+        $after = $after !== null && $earliest !== null ? $after->max($earliest) : ($after ?? $earliest);
+        $starts = $this->find($workspace, $service, $date, $part, $time, max: self::PER_OFFER, after: $after);
+        if ($starts === []) {
+            return null;
+        }
+        $body = trim($intro.' '.self::intro($service, $decision, $paid !== null, count($starts) === 1 ? self::when($workspace, $starts[0]) : null));
+        $interactive = self::interactive($workspace, $service, $starts,
+            fn (CarbonImmutable $s) => $paid !== null ? ChatBookingIds::usePayment($paid->id, $s) : ChatBookingIds::book($service->id, $s),
+            $body, ChatBookingIds::more($service->id, $starts[count($starts) - 1]), $paid !== null ? __('ya está pagada') : self::about($service, $decision));
+
+        return ['text' => WhatsAppInteractive::asText($interactive), 'interactive' => $interactive, 'starts' => $starts];
+    }
+
+    /**
+     * «¿Qué necesitas agendar?» (0.79.0): los servicios que esa persona puede agendar, para tocar uno (`bk1:s:`). Null si
+     * no hay ninguno.
+     *
+     * @param  list<array{service: BookingService, decision: BookingDecision}>  $offered  de `BookingRules::offered`
+     * @return array{text: string, interactive: array<string, mixed>}|null
+     */
+    public static function services(array $offered, ?string $intro = null): ?array
+    {
+        $offered = array_slice(array_values(array_filter($offered, fn (array $o) => $o['decision']->allowed)), 0, WhatsAppInteractive::LIST_MAX_ROWS);
+        if ($offered === []) {
+            return null;
+        }
+        $body = trim($intro.' '.__('¿Qué necesitas agendar? Elige una opción:'));
+        $names = array_map(fn (array $o) => (string) $o['service']->name, $offered);
+        $fit = count($names) <= WhatsAppInteractive::BUTTONS_MAX && count(array_unique($names)) === count($names)
+            && max(array_map('mb_strlen', $names)) <= WhatsAppInteractive::BUTTON_TITLE;
+        // Con algo que se paga, siempre la lista: el botón no tiene dónde decir cuánto cuesta.
+        $interactive = $fit && ! in_array('before', array_map(fn (array $o) => $o['decision']->payment, $offered), true)
+            ? WhatsAppInteractive::buttons($body, array_map(fn (array $o) => ['id' => ChatBookingIds::service($o['service']->id), 'title' => (string) $o['service']->name], $offered))
+            : WhatsAppInteractive::list($body, __('Ver opciones'), [['rows' => array_map(function (array $o): array {
+                $name = (string) $o['service']->name;
+                $about = self::about($o['service'], $o['decision']);
+
+                return ['id' => ChatBookingIds::service($o['service']->id), 'title' => $name,
+                    'description' => mb_strlen($name) > WhatsAppInteractive::ROW_TITLE ? $about.' · '.$name : $about];
+            }, $offered)]]);
+
+        return ['text' => WhatsAppInteractive::asText($interactive), 'interactive' => $interactive];
+    }
+
+    /**
+     * El pago de esa persona por ese servicio que se quedó sin hora (0.79.0), o null: con él elige otra sin volver a pagar.
+     *
+     * @param  'chat'|'team'|'typed'  $identity  con `typed` (el chat de la web) solo vale el que nació en ese mismo chat
+     */
+    public static function paidHold(string $contactId, string $serviceId, string $identity, ?string $conversationId): ?BookingHold
+    {
+        return self::holdsOf($contactId, $identity, $conversationId)->where('service_id', $serviceId)->where('status', 'unplaced')->orderBy('created_at')->first();
+    }
+
+    /**
+     * Las horas apartadas que se le pueden mostrar a quien escribe (0.79.0). En el chat de la web pudo escribir el correo de
+     * otra persona: solo las de ese mismo chat.
+     *
+     * @param  'chat'|'team'|'typed'  $identity
+     * @return Builder<BookingHold>
+     */
+    public static function holdsOf(string $contactId, string $identity, ?string $conversationId): Builder
+    {
+        return BookingHold::query()->where('contact_id', $contactId)
+            ->when($identity === 'typed', fn (Builder $q) => $q->where('conversation_id', $conversationId ?? ''));
+    }
+
+    /** «$80.000»: el dinero como lo escribe el resto del chat. */
+    public static function money(?string $amount, ?string $currency): string
+    {
+        return OrderActions::money((string) $amount, (string) ($currency ?: 'COP'));
+    }
+
+    /**
+     * @param  'any'|'morning'|'afternoon'|'evening'  $part
+     * @param  CarbonImmutable|null  $after  solo inicios después de ese (0.79.0)
      * @return list<CarbonImmutable> inicios en UTC
      */
-    public function find(Workspace $workspace, BookingService $service, ?string $date = null, string $part = 'any', ?string $time = null, ?Appointment $moving = null, int $max = WhatsAppInteractive::LIST_MAX_ROWS, ?int $perDay = null): array
+    public function find(Workspace $workspace, BookingService $service, ?string $date = null, string $part = 'any', ?string $time = null, ?Appointment $moving = null, int $max = WhatsAppInteractive::LIST_MAX_ROWS, ?int $perDay = null, ?CarbonImmutable $after = null): array
     {
         $tz = self::timezone($workspace);
         $now = CarbonImmutable::now();
@@ -43,14 +148,14 @@ final class ChatSlots
         if ($day !== null && $day->lessThan($now->setTimezone($tz)->startOfDay())) {
             $day = null; // una fecha pasada: se buscan los próximos días
         }
-        $from = $day ?? $now->setTimezone($tz)->startOfDay();
+        $from = $day ?? ($after !== null ? $after->max($now) : $now)->setTimezone($tz)->startOfDay();
         $finder = $moving !== null ? $this->finder->ignoring($moving) : $this->finder;
-        $slots = $finder->slots($workspace, $service, $from, $day !== null ? 1 : self::SEARCH_DAYS, $moving !== null ? $this->finder->keeper($service, $moving->staff_id) : null, $now);
+        $slots = $finder->slots($workspace, $service, $from, $day !== null ? 1 : ($after !== null ? self::MORE_DAYS : self::SEARCH_DAYS), $moving !== null ? $this->finder->keeper($service, $moving->staff_id) : null, $now);
 
         $starts = [];
         foreach ($slots as $slot) {
             $local = $slot['start']->setTimezone($tz);
-            if (! self::inPart($local, $part)) {
+            if (! self::inPart($local, $part) || ($after !== null && ! $slot['start']->greaterThan($after))) {
                 continue;
             }
             $starts[$slot['start']->getTimestamp()] = $slot['start'];
@@ -99,23 +204,55 @@ final class ChatSlots
      *
      * @param  list<CarbonImmutable>  $starts
      * @param  callable(CarbonImmutable): string  $ids
+     * @param  string|null  $more  el ID de «Ver otros días», que va de última (0.79.0); null: sin esa opción
+     * @param  string|null  $about  lo que dice cada fila debajo de la hora («60 min · $80.000, se paga antes»); null: la duración
      * @return array<string, mixed>
      */
-    public static function interactive(Workspace $workspace, BookingService $service, array $starts, callable $ids, string $body): array
+    public static function interactive(Workspace $workspace, BookingService $service, array $starts, callable $ids, string $body, ?string $more = null, ?string $about = null): array
     {
+        $about ??= __(':min min', ['min' => $service->duration_min]);
         $tz = self::timezone($workspace);
-        if (count($starts) <= WhatsAppInteractive::BUTTONS_MAX) {
-            return WhatsAppInteractive::buttons($body, array_map(fn (CarbonImmutable $s) => ['id' => $ids($s), 'title' => self::short($s, $tz)], $starts));
+        if (count($starts) + ($more !== null ? 1 : 0) <= WhatsAppInteractive::BUTTONS_MAX) {
+            return WhatsAppInteractive::buttons($body, [...array_map(fn (CarbonImmutable $s) => ['id' => $ids($s), 'title' => self::short($s, $tz)], $starts),
+                ...($more !== null ? [['id' => $more, 'title' => __('Ver otros días')]] : [])]);
         }
+        $starts = $more !== null ? array_slice($starts, 0, self::PER_OFFER) : $starts;
         $sections = [];
         foreach ($starts as $s) {
             $local = PublicBooking::es($s->setTimezone($tz));
             $key = $local->toDateString();
             $sections[$key] ??= ['title' => $local->isoFormat('dddd D [de] MMM'), 'rows' => []];
-            $sections[$key]['rows'][] = ['id' => $ids($s), 'title' => self::time($s, $tz), 'description' => __(':service · :min min', ['service' => $service->name, 'min' => $service->duration_min])];
+            $sections[$key]['rows'][] = ['id' => $ids($s), 'title' => self::time($s, $tz), 'description' => $service->name.' · '.$about];
+        }
+
+        if ($more !== null) {
+            $sections[] = ['title' => __('Otros días'), 'rows' => [['id' => $more, 'title' => __('Ver otros días'), 'description' => __('Te muestro los horarios que siguen')]]];
         }
 
         return WhatsAppInteractive::list($body, __('Ver horarios'), array_values($sections));
+    }
+
+    /** El texto de los horarios (§5.1): qué es, cuánto dura y, si se paga antes, cuánto cuesta y cuándo llega el enlace. Con `$only` (la única hora), pregunta por esa. */
+    public static function intro(BookingService $service, BookingDecision $decision, bool $paid = false, ?string $only = null): string
+    {
+        $vars = ['service' => $service->name, 'min' => $service->duration_min, 'amount' => self::money($decision->amount, $decision->currency), 'when' => (string) $only];
+
+        return match (true) {
+            $only !== null && $paid => __('Tu pago de :service ya está hecho: no tienes que pagar otra vez. Tengo libre el :when. ¿Te la agendo?', $vars),
+            $only !== null && $decision->payment === 'before' => __('Tengo libre el :when para :service (:min min, :amount). Se paga antes: si te sirve, te mando el enlace.', $vars),
+            $only !== null => __('Tengo libre el :when para :service (:min min). ¿Te la agendo?', $vars),
+            $paid => __('Tu pago de :service ya está hecho: no tienes que pagar otra vez. Elige tu nueva hora:', $vars),
+            $decision->payment === 'before' => __('Estos son los horarios libres para :service (:min min, :amount). Se paga antes: al elegir te mando el enlace.', $vars),
+            default => __('Estos son los horarios libres para :service (:min min). Elige el que te sirva:', $vars),
+        };
+    }
+
+    /** «60 min · $80.000, se paga antes». */
+    private static function about(BookingService $service, BookingDecision $decision): string
+    {
+        return $decision->payment === 'before'
+            ? __(':min min · :amount, se paga antes', ['min' => $service->duration_min, 'amount' => self::money($decision->amount, $decision->currency)])
+            : __(':min min', ['min' => $service->duration_min]);
     }
 
     /**
@@ -142,6 +279,25 @@ final class ChatSlots
         $local = PublicBooking::es($start->setTimezone($tz));
 
         return __(':day a las :time', ['day' => $local->isoFormat('dddd D [de] MMMM'), 'time' => self::time($start, $tz)]);
+    }
+
+    /**
+     * Los datos de una cita para el chat: qué, cuándo, dónde, por dónde se entra y cómo se cambia. Con Meet o Teams (o el
+     * enlace fijo del servicio) lleva el enlace para entrar (0.79.0).
+     */
+    public static function details(Workspace $workspace, BookingService $service, Appointment $appointment): string
+    {
+        $vars = AppointmentNotifier::vars($workspace, $appointment, $service);
+        $detail = MeetingLinks::detail($appointment, $service);
+        $join = $service->location === 'online' && $detail !== null && preg_match('#^https?://#i', $detail) === 1 ? $detail : null;
+        $line = __(':service, el :when (:place).', [
+            'service' => $service->name,
+            'when' => self::when($workspace, CarbonImmutable::instance($appointment->starts_at)),
+            'place' => $vars['lugar'].($detail !== null && $join === null ? ': '.$detail : ''),
+        ]);
+
+        return $line.($join !== null ? ' '.__('Entra por aquí: :url', ['url' => $join]) : '')
+            .' '.__('Si necesitas cambiarla o cancelarla, escríbenos por aquí o entra a :url', ['url' => $vars['enlace']]);
     }
 
     /** Una opción del formulario de agendar (0.52.0, hasta 30): «mié 17 dic · 10:00 am». */

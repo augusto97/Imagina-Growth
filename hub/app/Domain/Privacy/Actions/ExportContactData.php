@@ -15,6 +15,7 @@ use App\Domain\Consent\Models\ContactConsent;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Models\ContactIdentity;
 use App\Domain\Contacts\Support\ContactFieldValues;
+use App\Domain\Inbox\Models\ChatTask;
 use App\Domain\Inbox\Models\MessageAttachment;
 use App\Domain\Inbox\Models\ScheduledInboxMessage;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentActionRun;
@@ -167,8 +168,18 @@ final class ExportContactData
                 ->get(['created_at', 'status', 'page_url', 'claimed_at', 'consent_asked_at', 'consent_granted_at'])->map(fn ($r) => (array) $r)->all(),
             'appointments' => DB::table('appointments as a')->leftJoin('booking_services as s', 's.id', '=', 'a.service_id')
                 ->where('a.workspace_id', $workspace->id)->whereIn('a.contact_id', $ids)->orderBy('a.starts_at')
-                ->get(['s.name as service', 'a.starts_at', 'a.ends_at', 'a.status', 'a.channel', 'a.created_at', 'a.answers'])
+                ->get(['s.name as service', 'a.starts_at', 'a.ends_at', 'a.status', 'a.channel', 'a.payment_status', 'a.price', 'a.currency', 'a.created_at', 'a.answers'])
                 ->map(fn ($r) => ['answers' => self::answers($r->answers)] + array_diff_key((array) $r, ['answers' => true]))->all(),
+            // Horas que apartó mientras pagaba (0.79.0); las que se confirmaron ya van en sus citas.
+            'held_times' => DB::table('booking_holds as h')->leftJoin('booking_services as s', 's.id', '=', 'h.service_id')
+                ->where('h.workspace_id', $workspace->id)->whereIn('h.contact_id', $ids)->where('h.status', '!=', 'booked')->orderBy('h.created_at')
+                ->get(['s.name as service', 'h.starts_at', 'h.status', 'h.channel', 'h.price', 'h.currency', 'h.pay_until', 'h.created_at', 'h.answers'])
+                ->map(fn ($r) => ['answers' => self::answers($r->answers)] + array_diff_key((array) $r, ['answers' => true]))->all(),
+            // Lo que respondió cuando el equipo le pidió datos por el chat (0.79.0).
+            'chat_questions' => ChatTask::query()->whereIn('contact_id', $ids)->where('kind', 'questions')->orderBy('created_at')->get()
+                ->map(fn (ChatTask $t) => ['name' => ((array) $t->data)['name'] ?? null, 'status' => $t->status, 'answers' => self::taskAnswers((array) $t->data), 'created_at' => $t->created_at?->toIso8601String()])->all(),
+            'personal_booking_links' => DB::table('booking_access_links')->where('workspace_id', $workspace->id)->whereIn('contact_id', $ids)->orderBy('created_at')
+                ->get(['created_via', 'uses', 'last_used_at', 'expires_at', 'revoked_at', 'created_at'])->map(fn ($r) => (array) $r)->all(),
             'quotes' => DB::table('quotes as q')->leftJoin('quote_calculators as c', 'c.id', '=', 'q.calculator_id')
                 ->where('q.workspace_id', $workspace->id)->where(function ($w) use ($ids, $anonymous): void {
                     $w->whereIn('q.contact_id', $ids);
@@ -254,6 +265,24 @@ final class ExportContactData
         foreach (self::decrypted($raw) ?? [] as $row) {
             if (is_array($row) && is_string($row['label'] ?? null) && is_string($row['value'] ?? null)) {
                 $out[$row['label']] = $row['value'];
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * @param  array<mixed>  $data  `chat_tasks.data`: las preguntas y lo que respondió a cada una
+     * @return array<string, string>
+     */
+    private static function taskAnswers(array $data): array
+    {
+        $answers = (array) ($data['answers'] ?? []);
+        $out = [];
+        foreach ((array) ($data['questions'] ?? []) as $q) {
+            $value = is_array($q) && is_string($q['id'] ?? null) ? ($answers[$q['id']] ?? null) : null;
+            if (is_string($value) && $value !== '') {
+                $out[(string) ($q['label'] ?? $q['text'] ?? $q['id'])] = $value;
             }
         }
 

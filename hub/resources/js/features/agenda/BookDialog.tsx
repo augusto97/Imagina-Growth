@@ -1,19 +1,25 @@
+import type { TFunction } from 'i18next';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
+import { Callout } from '@/components/ui/callout';
+import { ChoiceCard } from '@/components/ui/choice-card';
+import { CopyField } from '@/components/ui/copy-field';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Select, Textarea } from '@/components/ui/input';
+import { Input, Select, Textarea } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { wsPath } from '@/api/queries';
-import { useWorkspace } from '@/hooks/useWorkspace';
+import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { api } from '@/lib/api';
 import { toast } from '@/stores/toast';
 import { ContactPicker, type ContactHit } from '@/features/contacts/ContactPicker';
 import { errorMessage } from '@/features/contacts/errors';
 import { useAgendaMutations, useSlots } from './api';
-import { localDate, localTime } from './model';
+import { localDate, localTime, money, untilLabel } from './model';
+import { decisionText, holdLabel } from './rules';
+import { useServicesFor } from './rulesApi';
 import { SlotPicker } from './SlotPicker';
-import type { BookingOverview } from './types';
+import type { BookingHold, BookingOverview, Service, ServiceForContact } from './types';
 
 /** ¿El espacio libre empieza en la hora que se tocó o en la hora siguiente? */
 export function slotInHour(slot: string, at: string): boolean {
@@ -24,6 +30,9 @@ export function slotInHour(slot: string, at: string): boolean {
 /**
  * Nueva cita desde el panel: para quién (o una persona nueva ahí mismo), el servicio, quién atiende, el día y la hora
  * libres y una nota interna. Al tocar un espacio del calendario llega con esa hora elegida si está libre.
+ *
+ * Con las reglas del servicio (0.79.0, docs/diseno/acciones-chat-citas-pago.md §4.7): si se paga antes, aparta la hora y le
+ * manda el enlace; agendar sin cobrar o a quien no cumple la regla es del dueño y los administradores.
  */
 export function BookDialog({
     data,
@@ -53,6 +62,17 @@ export function BookDialog({
     const [notLoaded, setNotLoaded] = useState(false);
     const canAddPerson = workspace.abilities.includes('editContacts') || workspace.abilities.includes('useLeads');
     const [notes, setNotes] = useState('');
+    const canManage = useCan('manageServices');
+    const [waive, setWaive] = useState(false);
+    const [reason, setReason] = useState('');
+    // La hora quedó apartada, pero el enlace no salió: se muestra para copiarlo.
+    const [held, setHeld] = useState<BookingHold | null>(null);
+    const rules = useServicesFor(workspace.id, contact?.id ?? null);
+    const picked = active.find((s) => s.id === service) ?? null;
+    const rule = contact === null ? null : (rules.data?.data.find((r) => r.service.id === service) ?? null);
+    const blocked = rule !== null && !rule.decision.allowed ? rule : null;
+    const skip = blocked !== null && canManage && (blocked.decision.reason === 'restricted' || blocked.decision.reason === 'max_reached');
+    const paid = picked?.payment_mode === 'before' && rule?.decision.payment !== 'free' && (blocked === null || skip);
     const firstDate = initialStart === null ? today : localDate(initialStart, tz);
     const preferredSlots = useSlots(workspace.id, service, firstDate, staff, initialStart !== null);
     const preferred = initialStart === null ? null : (preferredSlots.data?.data.find((s) => slotInHour(s.start, initialStart)) ?? null);
@@ -88,16 +108,28 @@ export function BookDialog({
                 staff_id: other ? staff || null : chosenStaffId,
                 notes: notes.trim() === '' ? undefined : notes.trim(),
                 ...(other ? { other_time: true } : {}),
+                ...(skip ? { skip_rule: true } : {}),
+                ...(paid && waive ? { waive: true, waive_reason: reason.trim() } : {}),
             },
             {
-                onSuccess: () => {
-                    toast.success(t('agenda.book.done'));
+                onSuccess: (made) => {
+                    if ('hold' in made && made.hold !== undefined && 'sent_via' in made && made.sent_via === null) {
+                        setHeld(made.hold);
+                        return;
+                    }
+                    const via = 'sent_via' in made ? made.sent_via : null;
+                    toast.success(t(via === 'chat' ? 'agenda.pay.book.sentChat' : via === 'email' ? 'agenda.pay.book.sentEmail' : 'agenda.book.done'));
                     onClose();
                 },
-                onError: (e) => toast.error(errorMessage(e, t)),
+                onError: (e) => {
+                    toast.error(errorMessage(e, t));
+                    void rules.refetch(); // pudo cambiar la etiqueta, el máximo o el precio
+                },
             },
         );
     };
+
+    if (held !== null) return <LinkNotSent hold={held} tz={tz} onClose={onClose} />;
 
     return (
         <Dialog open onOpenChange={(o) => !o && onClose()}>
@@ -159,6 +191,16 @@ export function BookDialog({
                             </div>
                         ) : null}
                     </div>
+                    {blocked !== null && picked !== null ? (
+                        <Callout tone="warning">
+                            <p>{blockedText(blocked, picked, contact?.name ?? '', workspace, t)}</p>
+                            {!canManage && (blocked.decision.reason === 'restricted' || blocked.decision.reason === 'max_reached') ? <p className="igr:mt-1">{t('agenda.pay.book.onlyAdmins')}</p> : null}
+                        </Callout>
+                    ) : null}
+                    {picked?.payment_mode === 'before' && rule?.decision.allowed && rule.decision.payment === 'free' ? (
+                        <p className="igr:text-support igr:text-success">{t('agenda.pay.book.free', { because: rule.decision.because ?? '' })}</p>
+                    ) : null}
+                    {paid ? <PaidChoice service={picked} canWaive={canManage} waive={waive} onWaive={setWaive} reason={reason} onReason={setReason} /> : null}
                     <div>
                         <p className="igr:mb-1.5 igr:text-[13px] igr:font-medium">{t('agenda.book.when')}</p>
                         {busyHour ? <p className="igr:mb-2 igr:text-support igr:text-warning">{t('agenda.book.hourBusy', { time: localTime(initialStart, tz, i18n.language) })}</p> : null}
@@ -187,9 +229,79 @@ export function BookDialog({
                     <Button variant="outline" onClick={onClose}>
                         {t('common.cancel')}
                     </Button>
-                    <Button onClick={submit} loading={book.isPending} disabled={contact === null || chosenStart === ''}>
-                        {t('agenda.book.submit')}
+                    <Button
+                        onClick={submit}
+                        loading={book.isPending}
+                        disabled={contact === null || chosenStart === '' || (blocked !== null && !skip) || (paid && waive && reason.trim() === '')}
+                    >
+                        {t(skip ? 'agenda.pay.book.submitAnyway' : paid && !waive ? 'agenda.pay.book.submitHold' : 'agenda.book.submit')}
                     </Button>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
+    );
+}
+
+/** Por qué esa persona no puede agendar ese servicio, con la etiqueta que le falta si es una sola regla. */
+function blockedText(row: ServiceForContact, service: Service, fullName: string, ws: { timezone: string; locale: string }, t: TFunction): string {
+    if (row.decision.reason !== 'restricted') return decisionText(row, ws, t);
+    const name = fullName.trim().split(/\s+/)[0] || t('agenda.pay.book.someone');
+    const tags = service.access_rule?.tags ?? [];
+    if (tags.length > 0 && (service.access_rule?.segments ?? []).length === 0) return t('agenda.pay.book.noTag', { name, tags: tags.map((x) => `«${x}»`).join(', ') });
+    return t('agenda.pay.book.notAllowed', { name, service: service.name });
+}
+
+/** Un servicio que se paga antes: qué va a pasar y, para dueño y administradores, agendar sin cobrar con su motivo. */
+function PaidChoice({
+    service,
+    canWaive,
+    waive,
+    onWaive,
+    reason,
+    onReason,
+}: {
+    service: Service;
+    canWaive: boolean;
+    waive: boolean;
+    onWaive: (next: boolean) => void;
+    reason: string;
+    onReason: (next: string) => void;
+}) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const amount = money(service.price, workspace.currency, workspace.locale);
+    const time = holdLabel(service.hold_minutes ?? 30, t);
+    if (!canWaive) return <Callout tone="info" title={t('agenda.pay.book.title', { amount })}>{t('agenda.pay.book.info', { time })}</Callout>;
+    return (
+        <fieldset className="igr:space-y-2">
+            <legend className="igr:mb-2 igr:text-[13px] igr:font-medium">{t('agenda.pay.book.title', { amount })}</legend>
+            <ChoiceCard name="book-pay" size="sm" value="hold" checked={!waive} onChange={() => onWaive(false)} title={t('agenda.pay.book.hold')} description={t('agenda.pay.book.holdHelp', { time })} />
+            <ChoiceCard name="book-pay" size="sm" value="waive" checked={waive} onChange={() => onWaive(true)} title={t('agenda.pay.book.waive')} description={t('agenda.pay.book.waiveHelp')} />
+            {waive ? (
+                <div>
+                    <Label htmlFor="book-waive-reason">{t('agenda.pay.book.reason')}</Label>
+                    <Input id="book-waive-reason" className="igr:mt-1" maxLength={200} required value={reason} placeholder={t('agenda.pay.book.reasonPlaceholder')} onChange={(e) => onReason(e.target.value)} />
+                </div>
+            ) : null}
+        </fieldset>
+    );
+}
+
+/** La hora quedó apartada y el enlace no salió ni por el chat ni por correo: se copia y se manda a mano. */
+function LinkNotSent({ hold, tz, onClose }: { hold: BookingHold; tz: string; onClose: () => void }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const until = untilLabel(hold.pay_until, tz, workspace.locale);
+    return (
+        <Dialog open onOpenChange={(o) => !o && onClose()}>
+            <DialogContent className="igr:max-w-lg">
+                <DialogHeader>
+                    <DialogTitle>{t('agenda.pay.book.held')}</DialogTitle>
+                    <DialogDescription>{t(until.today ? 'agenda.pay.book.heldHelp' : 'agenda.pay.book.heldHelpDay', { time: until.time })}</DialogDescription>
+                </DialogHeader>
+                <CopyField label={t('agenda.pay.link')} value={hold.payment_url ?? ''} />
+                <DialogFooter>
+                    <Button onClick={onClose}>{t('agenda.pay.book.close')}</Button>
                 </DialogFooter>
             </DialogContent>
         </Dialog>

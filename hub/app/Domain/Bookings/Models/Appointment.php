@@ -15,7 +15,8 @@ use Illuminate\Database\Eloquent\Model;
  * Cita (M18). `reminders`: `{"reminder_24": ISO, "rescheduled": ISO}` (cuándo salió cada
  * recordatorio, por la hora elegida, y el aviso del último cambio de hora). `manage_token` firma el enlace para reprogramar o
  * cancelar sin iniciar sesión: se lee en claro, se guarda cifrado y se busca por
- * `manage_token_hash` (`ManageToken`).
+ * `manage_token_hash` (`ManageToken`). Una cita que nació de una hora apartada (0.79.0, `BookingHold`) comparte con ella el
+ * `id` y el `manage_token`; `price` y `currency` son lo que valía al agendar.
  *
  * @property string $id
  * @property string $workspace_id
@@ -34,6 +35,10 @@ use Illuminate\Database\Eloquent\Model;
  * @property array<string, string>|null $reminders
  * @property string|null $notes
  * @property list<array{id: string, label: string, value: string}>|null $answers respuestas a las preguntas del servicio (cifradas)
+ * @property string|null $payment_status null (no se cobraba antes) | waived | paid | refund_due | refunded (0.79.0)
+ * @property string|null $price
+ * @property string|null $currency
+ * @property string|null $payment_link_id
  */
 class Appointment extends Model
 {
@@ -46,14 +51,19 @@ class Appointment extends Model
 
     public const STATUSES = ['booked', 'confirmed', 'rescheduled', 'cancelled', 'completed', 'no_show'];
 
+    /** Estados del pago de una cita (0.79.0); null: no se cobraba antes. */
+    public const PAYMENT_STATUSES = ['waived', 'paid', 'refund_due', 'refunded'];
+
     protected $fillable = ['workspace_id', 'contact_id', 'service_id', 'staff_id', 'lead_id', 'starts_at', 'ends_at', 'status', 'channel',
-        'manage_token', 'external_calendar_event_id', 'meeting_url', 'meeting_provider', 'reminders', 'notes', 'answers'];
+        'manage_token', 'external_calendar_event_id', 'meeting_url', 'meeting_provider', 'reminders', 'notes', 'answers',
+        'payment_status', 'price', 'currency', 'payment_link_id'];
 
     protected $hidden = ['manage_token', 'manage_token_hash', 'notes', 'answers', 'meeting_url'];
 
     protected function casts(): array
     {
-        return ['starts_at' => 'datetime', 'ends_at' => 'datetime', 'reminders' => 'array', 'notes' => 'encrypted', 'answers' => 'encrypted:array', 'meeting_url' => 'encrypted'];
+        return ['starts_at' => 'datetime', 'ends_at' => 'datetime', 'reminders' => 'array', 'notes' => 'encrypted', 'answers' => 'encrypted:array', 'meeting_url' => 'encrypted',
+            'price' => 'decimal:2'];
     }
 
     /** @return Attribute<string|null, string|null> */

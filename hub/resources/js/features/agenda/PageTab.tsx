@@ -16,6 +16,7 @@ import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
 import { useAgendaMutations } from './api';
 import { NoticeSetupCard } from './NoticeSetupCard';
+import { onPublicPage, usesPersonalLinks } from './rules';
 import { pageSettingsPayload, emailMode, withEmailMode, type EmailMode } from './pageModel';
 import type { BookingOverview, BookingSettings, PageImages } from './types';
 
@@ -40,7 +41,9 @@ export function PageTab({ data }: { data: BookingOverview }) {
     const dirty = JSON.stringify(payload) !== JSON.stringify(pageSettingsPayload(saved));
     const disabled = !data.can_manage;
     const id = useId();
-    const firstSlug = data.services.find((s) => s.active)?.slug;
+    // Solo lo que sale en la página pública (0.79.0).
+    const firstSlug = data.services.find(onPublicPage)?.slug;
+    const askUrl = usesPersonalLinks(data.services) ? `${data.page_url}/mi-enlace` : null;
     const shortcode = firstSlug ? `[igr_booking service="${firstSlug}"]` : '[igr_booking]';
     const redirectInvalid = (form.redirect_url ?? '').trim() !== '' && !/^https:\/\/\S+\.\S+/.test((form.redirect_url ?? '').trim());
     const colorInvalid = form.color !== null && form.color !== '' && !HEX.test(form.color);
@@ -96,6 +99,16 @@ export function PageTab({ data }: { data: BookingOverview }) {
                                 </a>
                             </Button>
                         </div>
+                        {askUrl !== null ? (
+                            <div className="igr:space-y-1.5">
+                                <p className="igr:text-[13px] igr:font-medium">{t('agenda.rules.ask.title')}</p>
+                                <div className="igr:flex igr:items-center igr:gap-1.5">
+                                    <Input readOnly value={askUrl} aria-label={t('agenda.rules.ask.title')} onFocus={(e) => e.target.select()} className="igr:min-w-0 igr:flex-1 igr:font-mono igr:text-[12px]" />
+                                    <CopyButton value={askUrl} variant="outline" size="icon" className="igr:shrink-0" />
+                                </div>
+                                <p className="igr:text-caption igr:text-muted-foreground">{t('agenda.rules.ask.help')}</p>
+                            </div>
+                        ) : null}
                         <details className="igr:group igr:text-[13px]">
                             <summary className="igr:flex igr:cursor-pointer igr:items-center igr:gap-1.5 igr:text-muted-foreground igr:outline-none igr:hover:text-foreground igr:focus-visible:underline">
                                 <QrCode className="igr:size-3.5" aria-hidden />
@@ -497,7 +510,7 @@ function LivePreview({ data, payload, canPreview }: { data: BookingOverview; pay
                     <PagePreviewFrame key={src} device={device} title={t('agenda.page.preview')} src={src} height={height} sandbox="allow-same-origin" />
                 )}
             </DeviceFrame>
-            <p className="igr:text-caption igr:text-muted-foreground">{t(data.services.some((s) => s.active) ? 'agenda.page.previewHelp' : 'agenda.page.previewEmpty')}</p>
+            <p className="igr:text-caption igr:text-muted-foreground">{t(data.services.some(onPublicPage) ? 'agenda.page.previewHelp' : data.services.some((s) => s.active) ? 'agenda.rules.previewHidden' : 'agenda.page.previewEmpty')}</p>
         </aside>
     );
 }

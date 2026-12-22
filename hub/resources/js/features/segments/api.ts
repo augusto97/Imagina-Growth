@@ -137,7 +137,7 @@ export function useSaveSegment(ws: string, id?: string) {
 
 /** Dónde se usa un grupo (0.78.0): mientras se use, no se puede borrar. */
 export interface SegmentUse {
-    kind: 'campaign' | 'flow' | 'audience' | 'widget' | 'banner' | 'base' | 'segment';
+    kind: 'campaign' | 'flow' | 'audience' | 'widget' | 'banner' | 'base' | 'booking_service' | 'segment';
     /** null cuando no tiene página propia (una audiencia, un aviso, la conexión con Imagina Base). */
     id: string | null;
     name: string;
@@ -161,6 +161,7 @@ export function segmentUsePath(ws: string, use: SegmentUse): string {
         widget: `en-el-sitio/${use.id ?? ''}`,
         banner: 'en-el-sitio/banners',
         base: 'integraciones/imagina-base',
+        booking_service: 'agenda?pestana=servicios',
         segment: `segmentos/${use.id ?? ''}/editar`,
     };
     return `/w/${ws}/${paths[use.kind]}`;

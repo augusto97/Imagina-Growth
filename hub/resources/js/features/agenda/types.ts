@@ -18,6 +18,122 @@ export interface Question {
     options: string[];
 }
 
+/*
+ * Reglas, horas apartadas y pago de las citas (0.79.0, docs/diseno/acciones-chat-citas-pago.md §11). Lo que se suma a una
+ * respuesta que ya existía es opcional: un hub anterior no lo manda.
+ */
+
+/** Quién cumple una regla: basta con una etiqueta o un grupo (`sg_…`). */
+export interface ContactRule {
+    tags: string[];
+    segments: string[];
+}
+export type ServiceAccess = 'public' | 'restricted';
+export type PaymentMode = 'none' | 'before';
+/** Qué hay que arreglar en el servicio: no se puede cobrar o su regla usa un grupo o una etiqueta que ya no existe. */
+export type ServiceIssue = 'payment_off' | 'missing_rule';
+
+/** Por qué una persona no puede agendar un servicio (`BookingDecision` del hub). */
+export type BookingBlock = 'inactive' | 'plan' | 'restricted' | 'place' | 'max_reached' | 'payment_off';
+
+/** Si una persona puede agendar un servicio y si lo paga. */
+export interface BookingDecision {
+    allowed: boolean;
+    reason: BookingBlock | null;
+    /** `none` no se cobra, `before` paga antes, `free` se cobra pero esta persona no paga. */
+    payment: 'none' | 'before' | 'free';
+    amount: string | null;
+    currency: string | null;
+    hold_minutes: number;
+    /** La etiqueta o el grupo que le dio el acceso o la gratuidad. */
+    because: string | null;
+}
+
+/** Un servicio para una persona (`GET bookings/services/for/{contact}`, «Probar con una persona» y las acciones del chat). */
+export interface ServiceForContact {
+    service: { id: string; name: string; duration_min: number; location: Location; color: string | null };
+    decision: BookingDecision;
+    /** Con `max_reached`, cuándo lo usó. */
+    last_at?: string | null;
+}
+
+/** Un enlace personal vigente: su dirección no se vuelve a mostrar, solo se puede anular. */
+export interface ActiveAccessLink {
+    id: string;
+    created_via: string;
+    created_at: string | null;
+    expires_at: string;
+    last_used_at: string | null;
+}
+
+/**
+ * Una hora apartada: `held` espera el pago hasta `pay_until`, `unplaced` pagó y le falta hora. `booked` y `refunded` son
+ * finales.
+ */
+export type HoldStatus = 'held' | 'booked' | 'expired' | 'released' | 'unplaced' | 'refunded';
+
+export interface BookingHold {
+    /** `hd_…`; al confirmarse, la cita es `ap_` con lo mismo que sigue. */
+    id: string;
+    status: HoldStatus;
+    channel: string;
+    starts_at: string;
+    ends_at: string;
+    service: Appointment['service'];
+    staff_id: string | null;
+    contact: Appointment['contact'];
+    price: string;
+    currency: string;
+    pay_until: string;
+    /** La pasarela avisó que el pago está en proceso (un PSE). */
+    processing: boolean;
+    /** El enlace para pagarla; null si ya no se puede pagar. */
+    payment_url: string | null;
+    conversation_id: string | null;
+    /** Con `unplaced`, el pago que hizo: hace falta para devolverlo (solo en la agenda). */
+    payment?: AppointmentPayment | null;
+}
+
+/** null: la cita no se cobraba antes. */
+export type PaymentStatus = 'waived' | 'paid' | 'refund_due' | 'refunded';
+
+/** El pago de una cita, para su ficha. */
+export interface AppointmentPayment {
+    status: PaymentStatus;
+    amount: string | null;
+    currency: string | null;
+    provider: string | null;
+    method: string | null;
+    paid_at: string | null;
+    /** El número del pago en la pasarela, para buscarlo al devolverlo. */
+    payment_id: string | null;
+}
+
+/** Los tres filtros de la agenda: esperando pago, pagó y le falta hora, por devolver. */
+export interface PaymentCounts {
+    held: number;
+    unplaced: number;
+    refund_due: number;
+}
+
+/** `GET bookings/appointments` */
+export interface AppointmentsPage {
+    data: Appointment[];
+    holds?: BookingHold[];
+    counts?: PaymentCounts;
+}
+
+/** `POST bookings/appointments`: la cita o, si se paga antes, la hora apartada con su enlace. */
+export type BookResult = Appointment | { hold: BookingHold; sent_via: 'chat' | 'email' | null };
+
+/** `POST bookings/access-links`: `url` solo llega al crearlo. `sent_via` null: no salió, hay que copiarlo. */
+export interface AccessLink {
+    id: string;
+    url: string;
+    expires_at: string;
+    sent_via: 'chat' | 'email' | null;
+}
+
 export interface BookingSettings {
     enabled: boolean;
     page_title: string | null;
@@ -69,6 +185,24 @@ export interface Service {
     max_per_day: number | null;
     questions: Question[];
     active: boolean;
+    /** Reglas (0.79.0). `access_rule` cuenta con `restricted`; `free_rule`, con `before`: quién no lo paga. */
+    access?: ServiceAccess;
+    access_rule?: ContactRule | null;
+    on_page?: boolean;
+    on_chat?: boolean;
+    /** Cuándo ofrecerlo: lo lee el agente, el cliente no. */
+    offer_when?: string | null;
+    /** null = sin límite; `max_per_contact_days` null = una sola vez en total. */
+    max_per_contact?: number | null;
+    max_per_contact_days?: number | null;
+    payment_mode?: PaymentMode;
+    hold_minutes?: number;
+    free_rule?: ContactRule | null;
+    /** La cuenta de cobros (`pya_…`); null = la preferida. */
+    payment_account_id?: string | null;
+    /** Se devuelve si cancela con esas horas o más; null = no se devuelve. */
+    refund_hours?: number | null;
+    issue?: ServiceIssue | null;
 }
 
 export interface Staff {
@@ -150,6 +284,9 @@ export interface Appointment {
     } | null;
     lead_id: string | null;
     calendar_synced: boolean;
+    payment_status?: PaymentStatus | null;
+    /** Solo en el calendario: la hora apartada que se pinta entre las citas (`holdItem`). */
+    hold?: BookingHold;
 }
 
 /** El detalle de una cita (panel lateral): la nota, las respuestas, el lugar y el enlace de la persona. */
@@ -161,6 +298,7 @@ export interface AppointmentDetail extends Appointment {
     manage_url: string | null;
     meeting: { url: string; provider: MeetingProvider | null } | null;
     meeting_issue: MeetingIssue | null;
+    payment?: AppointmentPayment | null;
 }
 
 export interface Slot {
@@ -187,4 +325,6 @@ export interface BookingMetrics {
     no_show_rate: number | null;
     by_service: { service: string; count: number; no_show: number }[];
     by_channel: { channel: string; count: number }[];
+    /** Lo de las citas que se pagan antes (0.79.0); `collected` es null para quien no ve los tableros. */
+    payments?: { paid: number; collected: string | null; currency: string; unpaid: number };
 }

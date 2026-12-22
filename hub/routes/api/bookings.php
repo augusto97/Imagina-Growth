@@ -5,7 +5,8 @@ use App\Domain\Bookings\Http\BookingController;
 use Illuminate\Support\Facades\Route;
 
 /*
- * Agenda de citas (modulos.md M18). Dentro de /api/w/{workspace} (routes/api.php).
+ * Agenda de citas (modulos.md M18). Dentro de /api/w/{workspace} (routes/api.php). Los servicios van en
+ * routes/api/booking-services.php (0.79.0).
  */
 
 Route::get('bookings', [BookingController::class, 'overview']);
@@ -15,9 +16,6 @@ Route::post('bookings/page-preview', [BookingController::class, 'pagePreview'])-
 Route::post('bookings/page/images', [BookingController::class, 'uploadImage'])->middleware('throttle:20,1');
 Route::delete('bookings/page/images/{kind}', [BookingController::class, 'deleteImage'])->whereIn('kind', ['logo', 'cover']);
 Route::put('bookings/availability', [BookingController::class, 'availability']);
-Route::post('bookings/services', [BookingController::class, 'saveService'])->middleware(RequirePlanModule::class.':bookings');
-Route::patch('bookings/services/{service}', [BookingController::class, 'saveService']);
-Route::delete('bookings/services/{service}', [BookingController::class, 'deleteService']);
 Route::post('bookings/staff', [BookingController::class, 'saveStaff']);
 Route::patch('bookings/staff/{staff}', [BookingController::class, 'saveStaff']);
 Route::delete('bookings/staff/{staff}', [BookingController::class, 'deleteStaff']);

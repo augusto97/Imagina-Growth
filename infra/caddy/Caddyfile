@@ -62,14 +62,14 @@
 		# JSON (wrap json) y nunca IPs completas, cuerpos, cabeceras, cookies ni tokens (CLAUDE.md §3.9): las cabeceras
 		# de la petición no se guardan (F20); la consulta se borra entera (códigos de OAuth, carritos, correos del
 		# restablecimiento) y, en las rutas públicas con token (baja, preferencias, reseñas, invitaciones, restablecer,
-		# enlaces /c/, citas, confirmar el correo, el resultado de una cotización, archivos de la bandeja, portal de
+		# enlaces /c/, citas, el enlace personal de la agenda, confirmar el correo, el resultado de una cotización, archivos de la bandeja, portal de
 		# creadores y webhooks con token), todo lo que sigue queda ***.
 		format filter {
 			wrap json
 			fields {
 				request>remote_ip ip_mask 16 32
 				request>client_ip ip_mask 16 32
-				request>uri regexp "(/(?:u|preferencias|r/nps|r|invitacion|invitations|restablecer|c|cita|confirmar|m|creadores|webhooks/flows|webhooks/google/lead-forms|webhooks/infobip|webhooks/bulkgate|pagar)/)[^?]*|(\?).*" "$1$2***"
+				request>uri regexp "(/(?:u|preferencias|r/nps|r|invitacion|invitations|restablecer|c|cita|confirmar|m|creadores|webhooks/flows|webhooks/google/lead-forms|webhooks/infobip|webhooks/bulkgate|pagar|reservar/mi)/)[^?]*|(\?).*" "$1$2***"
 				request>headers delete
 				resp_headers>Set-Cookie delete
 				resp_headers>Location delete

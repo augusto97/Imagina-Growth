@@ -6,7 +6,11 @@ namespace App\Domain\Contacts\Actions;
 
 use App\Domain\Contacts\Support\ContactTables;
 use App\Domain\Inbox\Realtime\InboxUpdated;
+use App\Domain\Inbox\Tasks\ChatTasks;
+use App\Domain\Inbox\Tasks\EndChatTask;
 use App\Domain\Messaging\Models\Conversation;
+use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Support\Facades\DB;
 use stdClass;
 
@@ -27,6 +31,7 @@ final class JoinChats
     {
         $at = fn (stdClass $c): string => max((string) $c->last_message_at, (string) $c->last_inbound_at) ?: (string) $c->created_at;
         [$keep, $drop] = $at($chat) > $at($other) ? [$chat, $other] : [$other, $chat];
+        $drop = self::endTask($workspaceId, $drop);
         $children = [];
         foreach (ContactTables::CHATS as $table => $column) {
             $ids = DB::table($table)->where('workspace_id', $workspaceId)->where($column, $drop->id)->pluck('id')->map(fn ($v) => (string) $v)->all();
@@ -48,6 +53,29 @@ final class JoinChats
         event(new InboxUpdated($workspaceId, $prefix.$keep->id, 'merged', $keep->assignee_id));
 
         return ['kept' => (string) $keep->id, 'kept_contact' => (string) $keep->contact_id, 'dropped' => (array) $drop, 'children' => $children];
+    }
+
+    /**
+     * La acción que corría en el chat que desaparece (0.79.0) termina antes de unirlos: la persona sigue en el otro.
+     */
+    private static function endTask(string $workspaceId, stdClass $drop): stdClass
+    {
+        if (! DB::table('chat_tasks')->where('active_conversation_id', $drop->id)->exists()) {
+            return $drop;
+        }
+        app(CurrentWorkspace::class)->run(Workspace::query()->findOrFail($workspaceId), function () use ($drop): void {
+            $task = ChatTasks::live((string) $drop->id);
+            if ($task !== null) {
+                app(EndChatTask::class)->handle($task, 'merged');
+            }
+        });
+        $now = DB::table('conversations')->where('id', $drop->id)->first(['ai_mode', 'ai_hold', 'ai_resume_at']);
+        $drop = clone $drop;
+        foreach ((array) $now as $field => $value) {
+            $drop->{$field} = $value;
+        }
+
+        return $drop;
     }
 
     /**

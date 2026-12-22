@@ -12,7 +12,7 @@ use App\Support\Ids\PrefixedId;
 use Carbon\CarbonImmutable;
 use Ramsey\Uuid\Uuid;
 
-/** Eventos del hub de la agenda (eventos.md v5): `appointment.*`, sin datos personales. */
+/** Eventos del hub de la agenda (eventos.md v5; el pago, v20): `appointment.*`, sin datos personales. */
 final class AppointmentEvents
 {
     public static function booked(Workspace $workspace, Appointment $a, BookingService $service): void
@@ -23,7 +23,9 @@ final class AppointmentEvents
             'starts_at' => CarbonImmutable::instance($a->starts_at)->utc()->toIso8601ZuluString(),
             'duration_min' => $service->duration_min, 'location' => $service->location, 'channel' => $a->channel,
             'lead_id' => $a->lead_id !== null ? PrefixedId::encode('ld', $a->lead_id) : null,
-        ], $a->contact_id, BookingSettings::site($workspace), eventId: self::id($a, 'booked'));
+            // Lo que valía al agendar y si ya lo pagó (0.79.0); sin precio no van.
+        ] + ($a->price !== null ? ['paid' => $a->payment_status === 'paid', 'price' => (string) $a->price, 'currency' => $a->currency] : []),
+            $a->contact_id, BookingSettings::site($workspace), eventId: self::id($a, 'booked'));
     }
 
     public static function rescheduled(Workspace $workspace, Appointment $a, CarbonImmutable $from, string $by): void
@@ -34,6 +36,7 @@ final class AppointmentEvents
         ], $a->contact_id, BookingSettings::site($workspace));
     }
 
+    /** `reason` (texto libre del equipo); `refunded`: se devolvió el pago y la cita se canceló sola (0.79.0). */
     public static function cancelled(Workspace $workspace, Appointment $a, string $by, ?string $reason): void
     {
         app(HubEvents::class)->emit($workspace, 'appointment.cancelled', ['appointment_id' => $a->publicId(), 'by' => $by, 'reason' => $reason],

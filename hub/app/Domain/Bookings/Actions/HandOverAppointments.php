@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Domain\Bookings\Actions;
 
 use App\Domain\Bookings\Calendars\StaffCalendar;
+use App\Domain\Bookings\Exceptions\BookingBusy;
+use App\Domain\Bookings\Holds\AgendaLock;
 use App\Domain\Bookings\Jobs\FinishHandOver;
 use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Bookings\Models\BookingService;
@@ -16,7 +18,6 @@ use App\Domain\Workspaces\Models\Workspace;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
@@ -63,13 +64,7 @@ final class HandOverAppointments
                 $end = CarbonImmutable::instance($appointment->ends_at);
                 $event = $appointment->external_calendar_event_id;
                 $hadLink = $appointment->meeting_url !== null;
-                $free = ! SlotFinder::conflicts($taken, $start, $end, $service->before(), $service->after()) && DB::transaction(function () use ($finder, $service, $appointment, $start, $to): bool {
-                    if ($finder->clashes($service, $start, $to->id)) {
-                        return false;
-                    }
-
-                    return $appointment->forceFill(['staff_id' => $to->id, 'external_calendar_event_id' => null, 'meeting_url' => null, 'meeting_provider' => null])->save();
-                });
+                $free = ! SlotFinder::conflicts($taken, $start, $end, $service->before(), $service->after()) && self::give($workspace, $finder, $service, $appointment, $start, $to);
                 if (! $free) {
                     $left[] = ['appointment' => $appointment, 'reason' => 'busy'];
 
@@ -90,6 +85,17 @@ final class HandOverAppointments
         }
 
         return ['moved' => $moved, 'left' => $left];
+    }
+
+    /** Con el candado de la agenda (0.79.0); si otra reserva lo tiene ocupado, la cita se queda donde estaba y se dice. */
+    private static function give(Workspace $workspace, SlotFinder $finder, BookingService $service, Appointment $appointment, CarbonImmutable $start, BookingStaff $to): bool
+    {
+        try {
+            return AgendaLock::run($workspace->id, fn (): bool => ! $finder->clashes($service, $start, $to->id)
+                && $appointment->forceFill(['staff_id' => $to->id, 'external_calendar_event_id' => null, 'meeting_url' => null, 'meeting_provider' => null])->save());
+        } catch (BookingBusy) {
+            return false;
+        }
     }
 
     /**

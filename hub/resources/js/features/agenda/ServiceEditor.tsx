@@ -15,6 +15,8 @@ import { Avatar } from '@/components/ui/avatar';
 import { MoneyInput } from '@/components/ui/money-input';
 import { useAgendaMutations } from './api';
 import { cleanQuestions, colorFor, DURATIONS, INTERVALS, PALETTE, questionWithoutOptions } from './model';
+import { initialRules, rulesPayload, type RulesForm } from './rules';
+import { ServiceRules } from './ServiceRules';
 import { MEETING_CALENDAR, meetingChoices, meetingFor, meetingLabel, meetingWarnings, type MeetingWarning } from './meetings';
 import type { BookingOverview, Location, MeetingProvider, Question, QuestionType, Service } from './types';
 
@@ -72,7 +74,7 @@ const num = (v: string, min = 0) => (v === '' ? min : Math.max(min, Math.round(N
 
 /**
  * El editor de un servicio (0.59.0), en un cajón y por partes como en Cal.com: lo básico (nombre, duración, precio y
- * color), dónde es la cita, cuándo se puede reservar (tiempos libres, aviso, días hacia adelante, cada cuánto y tope
+ * color), para quién es y si se paga (0.79.0), dónde es la cita, cuándo se puede reservar (tiempos libres, aviso, días hacia adelante, cada cuánto y tope
  * por día), quién atiende y las preguntas propias al agendar.
  */
 export function ServiceEditor({ data, service, onClose }: { data: BookingOverview; service: Service | null; onClose: () => void }) {
@@ -80,6 +82,7 @@ export function ServiceEditor({ data, service, onClose }: { data: BookingOvervie
     const { workspace } = useWorkspace();
     const { saveService } = useAgendaMutations(workspace.id);
     const [form, setForm] = useState<Form>(() => initial(service));
+    const [rules, setRules] = useState<RulesForm>(() => initialRules(service));
     const [customDuration, setCustomDuration] = useState(() => !(DURATIONS as readonly number[]).includes(form.duration_min));
     const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm((f) => ({ ...f, [k]: v }));
     const id = useId();
@@ -113,6 +116,7 @@ export function ServiceEditor({ data, service, onClose }: { data: BookingOvervie
                     staff_ids: form.staff_ids,
                     questions: cleanQuestions(form.questions),
                     active: form.active,
+                    ...rulesPayload(rules, service),
                 },
             },
             {
@@ -198,6 +202,10 @@ export function ServiceEditor({ data, service, onClose }: { data: BookingOvervie
                                 <ColorPicker value={form.color} auto={auto} onChange={(c) => set('color', c)} />
                             </fieldset>
                         </div>
+                    </Section>
+
+                    <Section title={t('agenda.rules.title')}>
+                        <ServiceRules form={rules} price={form.price} onChange={setRules} />
                     </Section>
 
                     <Section title={t('agenda.editor.where')}>

@@ -3,12 +3,12 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/cn';
-import { localTime, statusGroup, statusTone } from './model';
+import { holdText, localTime, statusGroup, statusTone } from './model';
 import type { Appointment } from './types';
 
 /**
  * Las citas en lista, agrupadas por día (vista «Próximas» y la lista del día en el celular): hora, color, persona,
- * servicio y estado en una línea; tocar abre el detalle.
+ * servicio y estado en una línea; tocar abre el detalle. También los pagos por resolver (0.79.0).
  */
 export function AppointmentList({
     days,
@@ -67,12 +67,18 @@ export function AppointmentList({
                                             </span>
                                             <span className="igr:block igr:truncate igr:text-support igr:text-muted-foreground">
                                                 {a.service?.name ?? '—'}
-                                                {staff ? ` · ${staff}` : ''}
+                                                {a.hold ? ` · ${holdText(a.hold, tz, i18n.language, t)}` : staff ? ` · ${staff}` : ''}
                                             </span>
                                         </span>
-                                        <Badge variant={statusTone(a.status)} className="igr:shrink-0 igr:max-sm:hidden">
-                                            {t(`agenda.status.${a.status}`)}
-                                        </Badge>
+                                        {a.hold || a.payment_status === 'refund_due' ? (
+                                            <Badge variant="warning" className="igr:shrink-0 igr:max-sm:hidden">
+                                                {t(`agenda.pay.badge.${a.hold ? (a.hold.status === 'unplaced' ? 'unplaced' : a.hold.processing ? 'processing' : 'held') : 'refund_due'}`)}
+                                            </Badge>
+                                        ) : (
+                                            <Badge variant={statusTone(a.status)} className="igr:shrink-0 igr:max-sm:hidden">
+                                                {t(`agenda.status.${a.status}`)}
+                                            </Badge>
+                                        )}
                                         <ChevronRight className="igr:size-4 igr:shrink-0 igr:text-muted-foreground" aria-hidden />
                                     </button>
                                 </li>

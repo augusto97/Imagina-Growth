@@ -16,6 +16,9 @@ use Illuminate\Database\Eloquent\Model;
  * enlace de Google Meet o de Microsoft Teams en el calendario de quien atiende (`MeetingLinks`); el enlace fijo de
  * `location_detail` queda de respaldo.
  *
+ * Reglas (0.79.0, docs/diseno/acciones-chat-citas-pago.md §3.1 y §10): quién puede reservarlo, dónde se muestra, cuántas
+ * veces y si se paga antes. Solo las interpreta `Rules\BookingRules`; nadie más las lee para decidir.
+ *
  * @property string $id
  * @property string $workspace_id
  * @property string $name
@@ -36,6 +39,18 @@ use Illuminate\Database\Eloquent\Model;
  * @property int|null $max_per_day
  * @property list<array<string, mixed>>|null $questions
  * @property bool $active
+ * @property string $access public | restricted
+ * @property array{tags?: list<string>, segments?: list<string>}|null $access_rule quién puede si es `restricted` (basta con cumplir una)
+ * @property bool $on_page se muestra en la página de reservas
+ * @property bool $on_chat lo ofrecen el agente y las acciones del chat
+ * @property string|null $offer_when cuándo ofrecerlo (para el agente)
+ * @property int|null $max_per_contact
+ * @property int|null $max_per_contact_days null: el máximo es en total
+ * @property string $payment_mode none | before
+ * @property int $hold_minutes cuánto se guarda la hora mientras paga
+ * @property array{tags?: list<string>, segments?: list<string>}|null $free_rule quién no lo paga
+ * @property string|null $payment_account_id null: la cuenta de cobros preferida
+ * @property int|null $refund_hours se devuelve si cancela con esas horas o más; null: no se devuelve
  */
 class BookingService extends Model
 {
@@ -50,17 +65,38 @@ class BookingService extends Model
     /** Reuniones que se crean solas en cada cita en línea (0.60.0). */
     public const MEETING_PROVIDERS = ['google_meet', 'teams'];
 
+    /** Quién puede reservarlo (0.79.0): cualquiera o solo quien cumple `access_rule`. */
+    public const ACCESS = ['public', 'restricted'];
+
+    /** Cuándo se paga (0.79.0): no se cobra al agendar o se paga antes. */
+    public const PAYMENT_MODES = ['none', 'before'];
+
+    /** Minutos para pagar de fábrica (0.79.0). */
+    public const HOLD_MINUTES = 30;
+
+    /** Lo que se puede dar para pagar: de 15 minutos a un día (0.79.0). */
+    public const HOLD_OPTIONS = [15, 30, 60, 180, 1440];
+
+    /** Direcciones de la página que no son de un servicio (0.79.0): el enlace personal, pedirlo y las imágenes. */
+    public const RESERVED_SLUGS = ['mi', 'mi-enlace', 'i'];
+
     /** Intervalos de los horarios que se ofrecen en el panel (minutos). */
     public const INTERVALS = [5, 10, 15, 20, 30, 45, 60, 90, 120];
 
+    /** Lo mismo que la base: un servicio recién creado ya trae sus reglas de fábrica sin volver a leerlo. */
+    protected $attributes = ['access' => 'public', 'on_page' => true, 'on_chat' => true, 'payment_mode' => 'none', 'hold_minutes' => self::HOLD_MINUTES, 'refund_hours' => 24];
+
     protected $fillable = ['workspace_id', 'name', 'slug', 'description', 'duration_min', 'buffer_min', 'buffer_before_min', 'price', 'location', 'color',
-        'location_detail', 'meeting_provider', 'staff_ids', 'min_notice_hours', 'max_days_ahead', 'slot_interval_min', 'max_per_day', 'questions', 'active'];
+        'location_detail', 'meeting_provider', 'staff_ids', 'min_notice_hours', 'max_days_ahead', 'slot_interval_min', 'max_per_day', 'questions', 'active',
+        'access', 'access_rule', 'on_page', 'on_chat', 'offer_when', 'max_per_contact', 'max_per_contact_days', 'payment_mode', 'hold_minutes',
+        'free_rule', 'payment_account_id', 'refund_hours'];
 
     protected function casts(): array
     {
         return ['staff_ids' => 'array', 'questions' => 'array', 'active' => 'boolean', 'duration_min' => 'integer', 'buffer_min' => 'integer',
             'buffer_before_min' => 'integer', 'min_notice_hours' => 'integer', 'max_days_ahead' => 'integer', 'slot_interval_min' => 'integer',
-            'max_per_day' => 'integer', 'price' => 'decimal:2'];
+            'max_per_day' => 'integer', 'price' => 'decimal:2', 'access_rule' => 'array', 'on_page' => 'boolean', 'on_chat' => 'boolean',
+            'max_per_contact' => 'integer', 'max_per_contact_days' => 'integer', 'hold_minutes' => 'integer', 'free_rule' => 'array', 'refund_hours' => 'integer'];
     }
 
     /** Cada cuánto se ofrece un horario: el del servicio o el de la instalación (`IGR_BOOKING_STEP_MIN`, 15). */

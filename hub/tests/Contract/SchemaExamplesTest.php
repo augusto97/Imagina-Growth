@@ -274,3 +274,15 @@ it('v19: la foto de un pedido editado, el texto de una reseña y el motivo «el 
         ->and($check('review.updated', $review + ['body' => 'Muy buena', 'author_name' => 'Ana Ruiz']))->toBeNull()
         ->and($check('review.updated', ['product_id' => '88', 'rating' => 5, 'review_id' => '901']))->not->toBeNull('sin el estado no dice nada');
 });
+
+it('v20: una cita que se pagó antes y la que se cancela porque devolvieron el pago', function () {
+    $registry = app(SchemaRegistry::class);
+    $check = fn (string $event, array $props) => $registry->validateProperties($event, json_decode((string) json_encode($props)));
+    $booked = ['appointment_id' => 'ap_1', 'service_id' => 'bs_1', 'starts_at' => '2027-01-07T20:00:00Z', 'duration_min' => 60, 'location' => 'whatsapp', 'channel' => 'agent'];
+
+    expect($check('appointment.booked', $booked))->toBeNull('sin precio')
+        ->and($check('appointment.booked', $booked + ['paid' => true, 'price' => '80000.00', 'currency' => 'COP']))->toBeNull()
+        ->and($check('appointment.booked', $booked + ['paid' => 'sí']))->not->toBeNull()
+        ->and($check('appointment.booked', $booked + ['price' => '$80.000']))->not->toBeNull()
+        ->and($check('appointment.cancelled', ['appointment_id' => 'ap_1', 'by' => 'system', 'reason' => 'refunded']))->toBeNull();
+});

@@ -4,8 +4,9 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/input';
 import { SegmentedControl } from '@/components/ui/segmented';
+import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
-import { addMonths, colorFor, monthGrid, STATUS_FILTERS, toggle, type CalendarFilters, type ColorBy, type StatusFilter } from './model';
+import { addMonths, colorFor, money, monthGrid, STATUS_FILTERS, toggle, type CalendarFilters, type ColorBy, type StatusFilter } from './model';
 import type { BookingMetrics, BookingOverview } from './types';
 
 const DOT: Record<StatusFilter, string> = {
@@ -198,10 +199,21 @@ export function CalendarFilterPanel({
 /** Resumen discreto de los últimos 30 días: una línea por cifra, sin tarjetas grandes. */
 export function AgendaSummary({ metrics }: { metrics: BookingMetrics | undefined }) {
     const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    // Las citas que se pagan antes (0.79.0): solo si el negocio las usa.
+    const pay = metrics?.payments;
+    const usesPay = pay !== undefined && (pay.paid > 0 || pay.unpaid > 0);
     const rows = [
         { key: 'upcoming', value: metrics?.upcoming },
         { key: 'booked', value: metrics?.booked },
         { key: 'completed', value: metrics?.completed },
+        ...(usesPay
+            ? [
+                  { key: 'paid', value: pay.paid },
+                  ...(pay.collected !== null ? [{ key: 'collected', value: money(pay.collected, pay.currency, workspace.locale) }] : []),
+                  { key: 'unpaid', value: pay.unpaid },
+              ]
+            : []),
         { key: 'noShowRate', value: metrics ? (metrics.no_show_rate === null ? '—' : `${Math.round(metrics.no_show_rate * 100)} %`) : undefined },
     ];
     return (
@@ -210,7 +222,7 @@ export function AgendaSummary({ metrics }: { metrics: BookingMetrics | undefined
             <dl className="igr:space-y-1" role="group" aria-label={t('agenda.summary.label')}>
                 {rows.map((r) => (
                     <div key={r.key} className="igr:flex igr:items-baseline igr:justify-between igr:gap-2 igr:text-support">
-                        <dt className="igr:truncate igr:text-muted-foreground">{t(`agenda.summary.${r.key}`)}</dt>
+                        <dt className="igr:truncate igr:text-muted-foreground">{t(['paid', 'collected', 'unpaid'].includes(r.key) ? `agenda.pay.summary.${r.key}` : `agenda.summary.${r.key}`)}</dt>
                         <dd className="igr:font-semibold igr:tabular-nums">{r.value ?? '…'}</dd>
                     </div>
                 ))}

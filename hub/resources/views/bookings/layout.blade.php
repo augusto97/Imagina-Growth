@@ -163,11 +163,13 @@
         .solo { max-width: 520px; margin: 0 auto; text-align: center; padding: 32px 22px; }
         .solo .mark { width: 48px; height: 48px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; background: var(--hover); color: var(--muted); margin-bottom: 10px; }
         .solo h1 { font-size: 20px; margin-bottom: 6px; }
+        .solo .biz { justify-content: center; }
 
         /* Servicios */
         .services { display: grid; gap: 8px; }
         a.service { display: flex; gap: 12px; align-items: center; text-decoration: none; color: inherit; border: 1px solid var(--line); border-radius: 12px; padding: 13px 14px; transition: border-color .12s, background .12s; }
-        a.service:hover { border-color: var(--accent-line); background: var(--hover); }
+        a.service[aria-disabled="true"] { opacity: .7; }
+        a.service[href]:hover { border-color: var(--accent-line); background: var(--hover); }
         .service .bar { width: 4px; align-self: stretch; border-radius: 999px; background: var(--accent); flex: none; }
         .service .body { min-width: 0; flex: 1; }
         .service strong { display: block; font-size: 15.5px; }

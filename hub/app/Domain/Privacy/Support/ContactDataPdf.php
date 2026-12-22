@@ -81,6 +81,12 @@ final class ContactDataPdf
             self::section(__('Citas'), [__('Fecha'), __('Servicio'), __('Estado'), __('Lo que respondiste')], array_map(fn (array $a) => [
                 $time($a['starts_at'] ?? null), self::plain($a['service'] ?? ''), self::appointment($a['status'] ?? ''), self::answers($a['answers'] ?? []),
             ], $list('appointments'))),
+            self::section(__('Horas que apartaste sin confirmar'), [__('Fecha'), __('Servicio'), __('Valor'), __('Lo que respondiste')], array_map(fn (array $h) => [
+                $time($h['starts_at'] ?? null), self::plain($h['service'] ?? ''), $money($h['price'] ?? null, $h['currency'] ?? null), self::answers($h['answers'] ?? []),
+            ], $list('held_times'))),
+            self::section(__('Preguntas que respondiste por el chat'), [__('Fecha'), __('Preguntas'), __('Lo que respondiste')], array_map(fn (array $q) => [
+                $day($q['created_at'] ?? null), self::plain($q['name'] ?? ''), self::answers($q['answers'] ?? []),
+            ], $list('chat_questions'))),
             self::section(__('Solicitudes de información'), [__('Fecha'), __('Interés'), __('Por dónde'), __('Lo que contaste')], array_map(fn (array $l) => [
                 $day($l['created_at'] ?? null), self::plain($l['service'] ?? ''), self::label('origin', $l['origin'] ?? ''), self::answers((array) ($l['brief'] ?? []) + (array) ($l['qualification'] ?? [])),
             ], $list('leads'))),

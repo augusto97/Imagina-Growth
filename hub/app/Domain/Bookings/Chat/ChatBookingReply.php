@@ -4,35 +4,51 @@ declare(strict_types=1);
 
 namespace App\Domain\Bookings\Chat;
 
-use App\Domain\Billing\Contracts\Entitlements;
-use App\Domain\Bookings\Actions\BookAppointment;
 use App\Domain\Bookings\Actions\ChangeAppointment;
+use App\Domain\Bookings\Actions\ScheduleAppointment;
+use App\Domain\Bookings\Contracts\BookingChatMessages;
+use App\Domain\Bookings\Data\BookingRequest;
+use App\Domain\Bookings\Exceptions\BookingBusy;
+use App\Domain\Bookings\Exceptions\BookingNotAllowed;
+use App\Domain\Bookings\Exceptions\PaymentLinkFailed;
+use App\Domain\Bookings\Holds\PlacePaidHold;
 use App\Domain\Bookings\Models\Appointment;
+use App\Domain\Bookings\Models\BookingHold;
 use App\Domain\Bookings\Models\BookingService;
+use App\Domain\Bookings\Rules\BookingDecision;
+use App\Domain\Bookings\Rules\BookingRules;
 use App\Domain\Bookings\Support\BookingSettings;
 use App\Domain\Bookings\Support\SlotTaken;
+use App\Domain\Contacts\Models\Contact;
 use App\Domain\Inbox\Actions\UpdateConversation;
 use App\Domain\Inbox\Events\InboundMessageReceived;
+use App\Domain\Inbox\Models\ChatTask;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Realtime\InboxUpdated;
+use App\Domain\Inbox\Tasks\BookingTask;
+use App\Domain\Inbox\Tasks\ChatTasks;
+use App\Domain\Inbox\Tasks\EndChatTask;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Messaging\Contracts\MessageDispatcher;
 use App\Domain\Messaging\Data\OutboundMessage;
+use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Enums\MessageKind;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\Support\WhatsAppInteractive;
+use App\Domain\Services\Leads\Listeners\ChatLeadListener;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Ids\PrefixedId;
 use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use InvalidArgumentException;
+use LogicException;
 use Throwable;
 
 /**
  * El cliente tocó una opción de la agenda en WhatsApp (M18, auditoría §5.1 función 4):
- * agenda, mueve o cancela la cita con las reglas de la agenda (BookAppointment y
+ * agenda, mueve o cancela la cita con las reglas de la agenda (ScheduleAppointment y
  * ChangeAppointment: sin cruces, con el candado y la revisión dentro de la transacción,
  * en la zona del negocio) y le confirma en el chat. La cita queda en su lead (LeadIntake,
  * origen `booking`) y en Google Calendar si está conectado (en cola).
@@ -43,6 +59,13 @@ use Throwable;
  * (el agente no atiende estos toques). Corre en la cola `default`, fuera del webhook de Meta:
  * agendar crea el lead y lo puntúa, y el webhook debe responder rápido. Un reintento no
  * duplica nada (la cita ya agendada se reconoce y la respuesta lleva la clave del entrante).
+ *
+ * Desde la 0.79.0 quién puede agendar y si paga antes lo decide `BookingRules` en cada toque (un botón viejo no se salta
+ * nada). Lo que se paga queda apartado y sale el enlace (`HoldChatMessages`); con un pago que se quedó sin hora, la hora
+ * que toque lo usa y no se cobra otra vez. A quien no puede se le responde sin decirle la regla y sigue una persona. Si el
+ * toque responde a una acción que inició un asesor (`ChatTask`), el equipo responde por quién es y la acción termina.
+ *
+ * @phpstan-type Reply array{text?: string, interactive?: array<string, mixed>, booked?: string, ended?: 'booked'|'held', booking?: string, handoff?: true, why?: string}
  */
 final class ChatBookingReply implements ShouldQueue
 {
@@ -55,12 +78,16 @@ final class ChatBookingReply implements ShouldQueue
 
     public function __construct(
         private readonly CurrentWorkspace $current,
-        private readonly BookAppointment $book,
+        private readonly ScheduleAppointment $schedule,
         private readonly ChangeAppointment $change,
+        private readonly PlacePaidHold $place,
         private readonly ChatSlots $slots,
+        private readonly BookingRules $rules,
+        private readonly BookingChatMessages $holds,
         private readonly MessageDispatcher $dispatcher,
-        private readonly Entitlements $entitlements,
         private readonly UpdateConversation $update,
+        private readonly EndChatTask $endTask,
+        private readonly BookingTask $booking,
     ) {}
 
     /** Solo el toque de un horario (o su respuesta numerada) le sirve (0.42.0): con un texto no se encola. */
@@ -86,50 +113,171 @@ final class ChatBookingReply implements ShouldQueue
                 return;
             }
             $conversation = $event->conversationId !== null ? Conversation::query()->find($event->conversationId) : null;
+            $task = ChatTasks::booking($conversation?->id);
+            $identity = self::identity($message, $task);
+            $start = $choice['start'] ?? CarbonImmutable::now();
             try {
                 $reply = match ($choice['action']) {
-                    'book' => $this->bookSlot($workspace, $event->contactId, $choice['id'], $choice['start'] ?? CarbonImmutable::now()),
-                    'reschedule' => $this->move($workspace, $event->contactId, $choice['id'], $choice['start'] ?? CarbonImmutable::now()),
+                    'book' => $this->bookSlot($workspace, $event->contactId, $choice['id'], $start, $message, $conversation, $task),
+                    'use_payment' => $this->usePayment($workspace, $event->contactId, $choice['id'], $start, $identity, $conversation),
+                    'service', 'more' => $this->offerSlots($workspace, $event->contactId, $choice['id'], $choice['start'], $identity, $conversation, $task),
+                    'reschedule' => $this->move($workspace, $event->contactId, $choice['id'], $start),
                     'cancel' => $this->cancel($workspace, $event->contactId, $choice['id']),
                     'keep' => $this->keep($workspace, $event->contactId, $choice['id']),
                 };
             } catch (Throwable $e) {
                 report($e);
-                $reply = ['text' => __('No pude completar eso. Una persona del equipo te ayuda en breve.')];
+                $reply = ['text' => __('No pude completar eso. Una persona del equipo te ayuda en breve.'), 'handoff' => true];
             }
             $this->reply($workspace, $event->contactId, $message, $conversation, $reply);
-            // «Cuando agenda una cita, pásala a tu equipo» (0.8.0): la IA deja el chat con un resumen y avisa.
-            if (isset($reply['booked']) && $conversation !== null && $conversation->ai_mode !== 'off'
-                && ! empty(AgentSettings::current($workspace->id)->handoffRules()['on_booking'])) {
-                $this->update->handoff($conversation, 'booked', 'ai', $reply['booked']);
+            if ($conversation !== null) {
+                $this->after($workspace, $conversation, $task, $reply);
             }
         });
     }
 
-    /** @return array{text: string, interactive?: array<string, mixed>, booked?: string} */
-    private function bookSlot(Workspace $workspace, string $contactId, string $serviceId, CarbonImmutable $start): array
+    /**
+     * Lo que sigue en el chat después de responder.
+     *
+     * @param  Reply  $reply
+     */
+    private function after(Workspace $workspace, Conversation $conversation, ?ChatTask $task, array $reply): void
     {
-        $service = BookingService::query()->where('active', true)->find($serviceId);
-        if ($service === null || ! $this->entitlements->allows($workspace, 'bookings')) {
-            return ['text' => __('Ese servicio ya no se puede agendar por aquí. Una persona del equipo te ayuda en breve.')];
+        if (isset($reply['ended'], $reply['booking'])) {
+            $this->endTask->scheduled($conversation, $reply['ended'], $reply['booking']);
+        }
+        if (isset($reply['handoff']) && ($conversation->ai_mode !== 'off' || $conversation->ai_hold === 'task')) {
+            // Se le dijo que sigue una persona (0.79.0): el chat queda esperándola. Si ya la atiende alguien, no se toca.
+            $this->update->handoff($conversation, 'needs_person', 'ai', $reply['why'] ?? null);
+
+            return;
+        }
+        // «Cuando agenda una cita, pásala a tu equipo» (0.8.0): la IA deja el chat con un resumen y avisa. En una acción del
+        // chat, quién sigue ya lo eligió el asesor al iniciarla.
+        if (isset($reply['booked']) && $task === null && $conversation->ai_mode !== 'off' && ! empty(AgentSettings::current($workspace->id)->handoffRules()['on_booking'])) {
+            $this->update->handoff($conversation, 'booked', 'ai', $reply['booked']);
+        }
+    }
+
+    /**
+     * De dónde sabemos quién es (0.79.0, `BookingRules`): escribe desde su propio número o cuenta; en el chat de la web pudo
+     * escribir el correo de otra persona (`typed`); y en una acción que inició un asesor, responde el equipo.
+     *
+     * @return 'chat'|'team'|'typed'
+     */
+    private static function identity(Message $message, ?ChatTask $task): string
+    {
+        return $task !== null ? 'team' : ($message->channel === Channel::Web ? 'typed' : 'chat');
+    }
+
+    /** @return Reply */
+    private function bookSlot(Workspace $workspace, string $contactId, string $serviceId, CarbonImmutable $start, Message $message, ?Conversation $conversation, ?ChatTask $task): array
+    {
+        $service = BookingService::query()->find($serviceId);
+        $contact = Contact::withTrashed()->find($contactId);
+        if ($service === null || $contact === null) {
+            return self::notHere();
         }
         $same = Appointment::query()->where('contact_id', $contactId)->where('service_id', $service->id)->whereIn('status', Appointment::ACTIVE)
             ->where('starts_at', $start->utc())->first();
         if ($same !== null) {
-            return ['text' => $this->confirmation($workspace, $service, $same, __('Ya tienes esa cita agendada.'))];
+            return $this->already($workspace, $service, $same, __('Ya tienes esa cita agendada.'));
+        }
+        // Ya pagó por este servicio y se quedó sin hora (0.79.0): esa hora usa su pago, aunque toque un botón de antes.
+        $identity = self::identity($message, $task);
+        $paid = ChatSlots::paidHold($contactId, $service->id, $identity, $conversation?->id);
+        if ($paid !== null) {
+            return $this->usePayment($workspace, $contactId, $paid->id, $start, $identity, $conversation);
         }
         try {
-            $appointment = $this->book->handle($workspace, $service, $start, null, $contactId, 'agent', source: ['channel' => 'whatsapp'],
-                siteId: BookingSettings::site($workspace)?->id, confirmedInChat: true);
+            $outcome = $this->schedule->handle($workspace, $service, $start, $contact, new BookingRequest(
+                identity: $identity, channel: $task !== null ? 'inbox' : 'agent',
+                source: ['channel' => ChatLeadListener::originFor($message->channel->value) ?? $message->channel->value],
+                siteId: BookingSettings::site($workspace)?->id, conversation: $conversation, userId: $task?->started_by, confirmedInChat: true));
         } catch (SlotTaken) {
-            return $this->taken($workspace, $service, $start, fn (CarbonImmutable $s) => ChatBookingIds::book($service->id, $s), null);
+            return $this->taken($workspace, $service, $start, $this->rules->decide($workspace, $service, $contact, $identity, 'chat'));
+        } catch (BookingNotAllowed $e) {
+            return $this->notAllowed($workspace, $contactId, $service, $e->decision);
+        } catch (BookingBusy) {
+            return self::busy(ChatBookingIds::book($service->id, $start));
+        } catch (PaymentLinkFailed $e) {
+            // Quien sigue el chat ve qué quería y por qué no salió, sin preguntárselo.
+            return ['text' => __('No pudimos crear tu enlace de pago. Una persona del equipo te ayuda en breve.'), 'handoff' => true,
+                'why' => __('Quiso reservar :service para el :when y no salió el enlace de pago. :why', ['service' => $service->name, 'when' => ChatSlots::when($workspace, $start), 'why' => $e->getMessage()])];
+        }
+        if ($outcome->hold !== null && $outcome->link !== null) {
+            // Se paga antes (0.79.0): queda apartada y le llega el enlace. Tocar otra vez no crea otro ni repite el mensaje.
+            return ($this->holds->held($workspace, $outcome->hold, $outcome->link) ? [] : ['text' => HoldChatMessages::heldText($workspace, $outcome->hold, $outcome->link)])
+                + ['ended' => 'held', 'booking' => $outcome->hold->id];
         }
 
-        return ['text' => $this->confirmation($workspace, $service, $appointment, __('¡Listo! Tu cita quedó agendada.')),
-            'booked' => __('Agendó :service para el :when.', ['service' => $service->name, 'when' => ChatSlots::when($workspace, CarbonImmutable::instance($appointment->starts_at))])];
+        return $this->booked($workspace, $service, $outcome->appointment ?? throw new LogicException('booking_without_appointment'), __('¡Listo! Tu cita quedó agendada.'));
     }
 
-    /** @return array{text: string, interactive?: array<string, mixed>} */
+    /**
+     * Pone en esa hora un pago que se quedó sin hora (0.79.0): solo el de esta persona y una sola vez.
+     *
+     * @param  'chat'|'team'|'typed'  $identity
+     * @return Reply
+     */
+    private function usePayment(Workspace $workspace, string $contactId, string $holdId, CarbonImmutable $start, string $identity, ?Conversation $conversation): array
+    {
+        $hold = ChatSlots::holdsOf($contactId, $identity, $conversation?->id)->find($holdId);
+        $service = $hold !== null ? BookingService::query()->find($hold->service_id) : null;
+        if ($hold === null || $service === null) {
+            return self::notHere();
+        }
+        $appointment = $hold->status === 'booked' ? $this->own($contactId, $hold->id) : null;
+        if ($appointment !== null) {
+            return $this->already($workspace, $service, $appointment, __('Ya tienes tu cita.'));
+        }
+        if ($hold->status !== 'unplaced') {
+            return ['text' => __('Ese pago ya no se puede usar por aquí. Una persona del equipo te ayuda en breve.'), 'handoff' => true];
+        }
+        try {
+            $appointment = $this->place->handle($workspace, $hold, $start, confirmedInChat: true);
+        } catch (SlotTaken) {
+            // Lo que ya pagó no mira las reglas del servicio.
+            return $this->taken($workspace, $service, $start, new BookingDecision(allowed: true), $hold);
+        } catch (BookingBusy) {
+            return self::busy(ChatBookingIds::usePayment($hold->id, $start));
+        }
+
+        return $this->booked($workspace, $service, $appointment, __('¡Listo! Tu cita quedó confirmada.'));
+    }
+
+    /**
+     * Los horarios de un servicio (0.79.0): lo eligió de las opciones o tocó «Ver otros días» (`$after`, la última hora que vio).
+     * En una acción del chat, los primeros son para cuando eligió el asesor (`BookingTask::chosen`).
+     *
+     * @param  'chat'|'team'|'typed'  $identity
+     * @return Reply
+     */
+    private function offerSlots(Workspace $workspace, string $contactId, string $serviceId, ?CarbonImmutable $after, string $identity, ?Conversation $conversation, ?ChatTask $task): array
+    {
+        $service = BookingService::query()->find($serviceId);
+        $contact = Contact::withTrashed()->find($contactId);
+        if ($service === null || $contact === null) {
+            return self::notHere();
+        }
+        $decision = $this->rules->decide($workspace, $service, $contact, $identity, 'chat');
+        $paid = ChatSlots::paidHold($contactId, $service->id, $identity, $conversation?->id);
+        if ($paid === null && ! $decision->allowed) {
+            return $this->notAllowed($workspace, $contactId, $service, $decision);
+        }
+        $offer = ($after === null && $task !== null ? $this->booking->chosen($workspace, $contact, $service, $task) : null)
+            ?? $this->slots->offer($workspace, $service, $decision, after: $after, paid: $paid)
+            ?? ($after !== null ? $this->slots->offer($workspace, $service, $decision, paid: $paid, intro: __('No hay más horarios después de esos.')) : null);
+
+        if ($offer === null) {
+            return self::noSlots($service);
+        }
+        ChatTasks::offered($conversation?->id, $service->id, $offer['starts']);
+
+        return ['text' => $offer['text'], 'interactive' => $offer['interactive']];
+    }
+
+    /** @return Reply */
     private function move(Workspace $workspace, string $contactId, string $appointmentId, CarbonImmutable $start): array
     {
         $appointment = $this->own($contactId, $appointmentId);
@@ -143,7 +291,9 @@ final class ChatBookingReply implements ShouldQueue
         try {
             $this->change->reschedule($workspace, $appointment, $start, 'contact', confirmedInChat: true);
         } catch (SlotTaken) {
-            return $this->taken($workspace, $service, $start, fn (CarbonImmutable $s) => ChatBookingIds::reschedule($appointment->id, $s), $appointment);
+            return $this->takenMoving($workspace, $service, $start, $appointment);
+        } catch (BookingBusy) {
+            return self::busy(ChatBookingIds::reschedule($appointment->id, $start));
         } catch (InvalidArgumentException) {
             return ['text' => __('Esa cita ya no se puede cambiar. Si quieres, agendamos una nueva.')];
         }
@@ -151,7 +301,7 @@ final class ChatBookingReply implements ShouldQueue
         return ['text' => $this->confirmation($workspace, $service, $appointment->fresh() ?? $appointment, __('¡Listo! Movimos tu cita.'))];
     }
 
-    /** @return array{text: string} */
+    /** @return Reply */
     private function cancel(Workspace $workspace, string $contactId, string $appointmentId): array
     {
         $appointment = Appointment::query()->where('contact_id', $contactId)->find($appointmentId);
@@ -168,13 +318,22 @@ final class ChatBookingReply implements ShouldQueue
             return ['text' => __('Esa cita ya no se puede cancelar.')];
         }
 
-        return ['text' => __('Listo, cancelamos tu cita de :service del :when. Si quieres agendar otra, escríbenos por aquí.', [
+        $appointment = $appointment->fresh() ?? $appointment;
+
+        return ['text' => __('Listo, cancelamos tu cita de :service del :when.', [
             'service' => $service !== null ? $service->name : __('tu servicio'),
             'when' => ChatSlots::when($workspace, CarbonImmutable::instance($appointment->starts_at)),
-        ])];
+        ]).' '.match ($appointment->payment_status) {
+            // Lo que se devuelve lo decidió la agenda al cancelar (0.79.0); aquí solo se dice.
+            'refund_due', 'refunded' => __('Te devolvemos :amount; el equipo te confirma cuando salga.', ['amount' => ChatSlots::money($appointment->price, $appointment->currency)]),
+            'paid' => $service?->refund_hours !== null
+                ? __('Como faltaban menos de :hours horas, el pago no se devuelve.', ['hours' => $service->refund_hours])
+                : __('El pago no se devuelve.'),
+            default => __('Si quieres agendar otra, escríbenos por aquí.'),
+        }];
     }
 
-    /** @return array{text: string} */
+    /** @return Reply */
     private function keep(Workspace $workspace, string $contactId, string $appointmentId): array
     {
         $appointment = $this->own($contactId, $appointmentId);
@@ -187,33 +346,95 @@ final class ChatBookingReply implements ShouldQueue
     }
 
     /**
-     * El horario se ocupó mientras elegía: los que siguen libres ese día (o los próximos).
+     * El horario se ocupó mientras elegía: los que siguen libres ese día o, si no quedan, los próximos.
      *
-     * @param  callable(CarbonImmutable): string  $ids
-     * @return array{text: string, interactive?: array<string, mixed>}
+     * @return Reply
      */
-    private function taken(Workspace $workspace, BookingService $service, CarbonImmutable $start, callable $ids, ?Appointment $moving): array
+    private function taken(Workspace $workspace, BookingService $service, CarbonImmutable $start, BookingDecision $decision, ?BookingHold $paid = null): array
     {
-        $tz = ChatSlots::timezone($workspace);
-        $starts = $this->slots->find($workspace, $service, $start->setTimezone($tz)->toDateString(), moving: $moving)
-            ?: $this->slots->find($workspace, $service, moving: $moving);
+        $intro = __('Ese horario se acaba de ocupar.');
+        $offer = $this->slots->offer($workspace, $service, $decision, $start->setTimezone(ChatSlots::timezone($workspace))->toDateString(), paid: $paid, intro: $intro)
+            ?? $this->slots->offer($workspace, $service, $decision, paid: $paid, intro: $intro);
+
+        return $offer !== null ? ['text' => $offer['text'], 'interactive' => $offer['interactive']] : self::noSlots($service, $intro);
+    }
+
+    /**
+     * Lo mismo al mover una cita: los horarios mueven esa cita, y si no queda ninguno, el enlace para cambiarla.
+     *
+     * @return Reply
+     */
+    private function takenMoving(Workspace $workspace, BookingService $service, CarbonImmutable $start, Appointment $appointment): array
+    {
+        $starts = $this->slots->find($workspace, $service, $start->setTimezone(ChatSlots::timezone($workspace))->toDateString(), moving: $appointment)
+            ?: $this->slots->find($workspace, $service, moving: $appointment);
         $intro = __('Ese horario se acaba de ocupar.');
         if ($starts === []) {
-            return ['text' => $intro.' '.__('Elige otro aquí: :url', ['url' => BookingSettings::pageUrl($workspace, $service->slug)])];
+            return ['text' => $intro.' '.__('Elige otro aquí: :url', ['url' => BookingSettings::manageUrl($workspace, (string) $appointment->manage_token).'?reprogramar=1'])];
         }
-        $interactive = ChatSlots::interactive($workspace, $service, $starts, $ids, $intro.' '.__('Estos siguen libres:'));
+        $interactive = ChatSlots::interactive($workspace, $service, $starts, fn (CarbonImmutable $s) => ChatBookingIds::reschedule($appointment->id, $s), $intro.' '.__('Estos siguen libres:'));
 
         return ['text' => WhatsAppInteractive::asText($interactive), 'interactive' => $interactive];
     }
 
+    /**
+     * No puede agendar ese servicio (0.79.0). Si ya tiene su cita, se la recuerda; si no, sigue una persona. La regla no se le
+     * dice: ni que es para otros clientes ni qué le falta.
+     *
+     * @return Reply
+     */
+    private function notAllowed(Workspace $workspace, string $contactId, BookingService $service, BookingDecision $decision): array
+    {
+        $next = $decision->reason === 'max_reached' ? Appointment::query()->where('contact_id', $contactId)->where('service_id', $service->id)
+            ->whereIn('status', Appointment::ACTIVE)->where('starts_at', '>', now())->orderBy('starts_at')->first() : null;
+
+        return $next !== null ? $this->already($workspace, $service, $next, __('Ya tienes tu cita.')) : self::notHere();
+    }
+
+    /** @return Reply */
+    private static function notHere(): array
+    {
+        return ['text' => __('Ese servicio ya no se puede agendar por aquí. Una persona del equipo te ayuda en breve.'), 'handoff' => true];
+    }
+
+    /** @return Reply */
+    private static function noSlots(BookingService $service, ?string $intro = null): array
+    {
+        return ['text' => trim($intro.' '.__('Por ahora no hay más horarios libres para :service. Una persona del equipo te ayuda en breve.', ['service' => $service->name])), 'handoff' => true];
+    }
+
+    /**
+     * Otra reserva tenía la agenda en ese momento (0.79.0): un botón para intentar la misma hora.
+     *
+     * @return Reply
+     */
+    private static function busy(string $retry): array
+    {
+        $interactive = WhatsAppInteractive::buttons(__('Hay varias reservas a la vez. Inténtalo de nuevo.'), [['id' => $retry, 'title' => __('Intentar otra vez')]]);
+
+        return ['text' => WhatsAppInteractive::asText($interactive), 'interactive' => $interactive];
+    }
+
+    /**
+     * Ya tenía esa cita: se le recuerda. Si era lo que pedía una acción del chat, también termina.
+     *
+     * @return Reply
+     */
+    private function already(Workspace $workspace, BookingService $service, Appointment $appointment, string $lead): array
+    {
+        return ['text' => $this->confirmation($workspace, $service, $appointment, $lead), 'ended' => 'booked', 'booking' => $appointment->id];
+    }
+
+    /** @return Reply */
+    private function booked(Workspace $workspace, BookingService $service, Appointment $appointment, string $lead): array
+    {
+        return ['text' => $this->confirmation($workspace, $service, $appointment, $lead), 'ended' => 'booked', 'booking' => $appointment->id,
+            'booked' => __('Agendó :service para el :when.', ['service' => $service->name, 'when' => ChatSlots::when($workspace, CarbonImmutable::instance($appointment->starts_at))])];
+    }
+
     private function confirmation(Workspace $workspace, BookingService $service, Appointment $appointment, string $lead): string
     {
-        return $lead.' '.__(':service, el :when (:place). Si necesitas cambiarla o cancelarla, escríbenos por aquí o entra a :url', [
-            'service' => $service->name,
-            'when' => ChatSlots::when($workspace, CarbonImmutable::instance($appointment->starts_at)),
-            'place' => __('booking.location.'.$service->location),
-            'url' => BookingSettings::manageUrl($workspace, (string) $appointment->manage_token),
-        ]);
+        return $lead.' '.ChatSlots::details($workspace, $service, $appointment);
     }
 
     private function own(string $contactId, string $appointmentId): ?Appointment
@@ -223,9 +444,12 @@ final class ChatBookingReply implements ShouldQueue
         return $appointment !== null && $appointment->isActive() && $appointment->starts_at->isFuture() ? $appointment : null;
     }
 
-    /** @param array{text: string, interactive?: array<string, mixed>, booked?: string} $reply */
+    /** @param Reply $reply */
     private function reply(Workspace $workspace, string $contactId, Message $inbound, ?Conversation $conversation, array $reply): void
     {
+        if (! isset($reply['text'])) {
+            return; // ya salió («Aparté tu hora…»)
+        }
         // Por el mismo canal de la conversación (WhatsApp, Messenger o Instagram): sin botones, el despachador numera las opciones.
         $result = $this->dispatcher->dispatch(new OutboundMessage(
             workspaceId: $workspace->id, contactId: $contactId, channel: $inbound->channel,
@@ -236,7 +460,9 @@ final class ChatBookingReply implements ShouldQueue
         if ($conversation !== null && $result->sent() && $result->messageId !== null) {
             Message::query()->whereKey($result->messageId)->update(['conversation_id' => $conversation->id]);
             // Es la respuesta automática de la agenda del agente: en la bandeja sale como de la IA (0.8.0).
-            $conversation->forceFill(['last_outbound_at' => now(), 'last_message_at' => now(), 'awaiting_since' => null])->save();
+            $conversation->forceFill(['last_outbound_at' => now(), 'last_message_at' => now()]
+                // Si sigue una persona, el chat sigue esperando respuesta (0.79.0).
+                + (isset($reply['handoff']) ? [] : ['awaiting_since' => null]))->save();
             ConversationEvent::record($workspace->id, $conversation->id, 'message', 'ai', ['message' => PrefixedId::encode(Message::ID_PREFIX, $result->messageId), 'type' => 'text']);
             event(new InboxUpdated($workspace->id, $conversation->publicId(), 'outbound', $conversation->assignee_id));
         }

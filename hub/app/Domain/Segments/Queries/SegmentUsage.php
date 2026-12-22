@@ -44,6 +44,10 @@ final class SegmentUsage
             ...$rows(DB::table('onsite_widgets')->where('workspace_id', $ws)->where('status', '!=', 'archived')->where('targeting', 'like', $public), 'widget', 'wg'),
             ...$rows(DB::table('onsite_banners')->where('workspace_id', $ws)->where('segment_id', $segment->id), 'banner', null),
             ...$rows(DB::table('base_syncs')->where('workspace_id', $ws)->where('options', 'like', '%'.$segment->id.'%'), 'base', null, 'list_name'),
+            // Un servicio de la agenda que solo abre a ese grupo o no se lo cobra (0.79.0): borrarlo lo dejaría sin nadie que lo agende.
+            ...$rows(DB::table('booking_services')->where('workspace_id', $ws)->where(fn (Builder $w) => $w
+                ->where(fn (Builder $a) => $a->where('access', '!=', 'public')->where('access_rule', 'like', $public))
+                ->orWhere(fn (Builder $p) => $p->where('payment_mode', 'before')->where('free_rule', 'like', $public))), 'booking_service', 'bs'),
             ...$groups,
         ]);
     }

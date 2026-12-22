@@ -1,0 +1,158 @@
+import type { TFunction } from 'i18next';
+import { formatDate } from '@/lib/format';
+import { money } from './model';
+import type { ContactRule, Service, ServiceForContact } from './types';
+
+/*
+ * Las reglas de un servicio (0.79.0): lo que edita «Para quién es y si se paga», lo que se guarda y cómo se dice en
+ * palabras. Quién puede agendar lo decide el servidor (`BookingRules`); aquí no se decide nada.
+ */
+
+export const HOLD_OPTIONS = [15, 30, 60, 180, 1440] as const;
+export const MAX_OPTIONS = [1, 2, 3, 5] as const;
+export const MAX_DAYS = [30, 90, 365] as const;
+/** Etiquetas y grupos por regla: el mismo tope del servidor. */
+export const RULE_MAX = 10;
+const REFUND_HOURS = 24;
+
+export type Audience = 'anyone' | 'some' | 'team';
+
+export interface RulesForm {
+    audience: Audience;
+    access_rule: ContactRule;
+    on_page: boolean;
+    on_chat: boolean;
+    offer_when: string;
+    max_per_contact: number | null;
+    /** null: en total. */
+    max_per_contact_days: number | null;
+    paid: boolean;
+    hold_minutes: number;
+    payment_account_id: string | null;
+    free_rule: ContactRule;
+    refund: boolean;
+    refund_hours: number;
+}
+
+const rule = (r: ContactRule | null | undefined): ContactRule => ({ tags: r?.tags ?? [], segments: r?.segments ?? [] });
+const isEmpty = (r: ContactRule) => r.tags.length === 0 && r.segments.length === 0;
+
+/** Quién lo puede agendar. Sin página ni chat, un servicio abierto solo lo agenda el equipo. */
+export function audienceOf(s: Pick<Service, 'access' | 'on_page' | 'on_chat'>): Audience {
+    if (s.access === 'restricted') return 'some';
+    return s.on_page === false && s.on_chat === false ? 'team' : 'anyone';
+}
+
+export function initialRules(service: Service | null): RulesForm {
+    return {
+        audience: service === null ? 'anyone' : audienceOf(service),
+        access_rule: rule(service?.access_rule),
+        on_page: service?.on_page ?? true,
+        on_chat: service?.on_chat ?? true,
+        offer_when: service?.offer_when ?? '',
+        max_per_contact: service?.max_per_contact ?? null,
+        max_per_contact_days: service?.max_per_contact_days ?? null,
+        paid: service?.payment_mode === 'before',
+        hold_minutes: service?.hold_minutes ?? 30,
+        payment_account_id: service?.payment_account_id ?? null,
+        free_rule: rule(service?.free_rule),
+        refund: service?.refund_hours !== null,
+        refund_hours: service?.refund_hours ?? REFUND_HOURS,
+    };
+}
+
+/** Cambia para quién es: al dejar de ser «Solo tu equipo» vuelve a ofrecerse, para que no quede escondido sin querer. */
+export function withAudience(form: RulesForm, audience: Audience): RulesForm {
+    const hidden = !form.on_page && !form.on_chat;
+    return { ...form, audience, ...(audience !== 'team' && hidden ? { on_page: true, on_chat: true } : {}) };
+}
+
+/** Lo que se guarda. La cuenta de cobros solo va si cambió: una que se desconectó no impide guardar otra cosa. */
+export function rulesPayload(form: RulesForm, service: Service | null): Partial<Service> {
+    const team = form.audience === 'team';
+    return {
+        access: form.audience === 'some' ? 'restricted' : 'public',
+        access_rule: form.audience === 'some' && !isEmpty(form.access_rule) ? form.access_rule : null,
+        on_page: !team && form.on_page,
+        on_chat: !team && form.on_chat,
+        offer_when: form.offer_when.trim() || null,
+        max_per_contact: form.max_per_contact,
+        max_per_contact_days: form.max_per_contact === null ? null : form.max_per_contact_days,
+        payment_mode: form.paid ? 'before' : 'none',
+        hold_minutes: form.hold_minutes,
+        free_rule: form.paid && !isEmpty(form.free_rule) ? form.free_rule : null,
+        refund_hours: form.refund ? form.refund_hours : null,
+        ...(form.payment_account_id !== (service?.payment_account_id ?? null) ? { payment_account_id: form.payment_account_id } : {}),
+    };
+}
+
+/** «30 minutos», «1 hora», «24 horas». */
+export function holdLabel(minutes: number, t: TFunction): string {
+    return minutes % 60 === 0 ? t('agenda.rules.pay.hours', { count: minutes / 60 }) : t('agenda.rules.pay.minutes', { n: minutes });
+}
+
+/** El resumen que se escribe solo al final de la sección. */
+export function rulesSummary(form: RulesForm, price: string, ws: { currency: string; locale: string }, t: TFunction): string {
+    const where = form.on_page && form.on_chat ? 'both' : form.on_page ? 'page' : form.on_chat ? 'chat' : 'team';
+    const out = [
+        form.audience === 'team' || (form.audience === 'anyone' && where === 'team')
+            ? t('agenda.rules.summary.team')
+            : form.audience === 'some'
+              ? t(form.on_chat ? 'agenda.rules.summary.some' : 'agenda.rules.summary.someLink')
+              : t(`agenda.rules.summary.anyone.${where}`),
+    ];
+    if (form.max_per_contact !== null) {
+        out.push(
+            form.max_per_contact_days === null
+                ? t('agenda.rules.summary.maxTotal', { count: form.max_per_contact })
+                : t('agenda.rules.summary.maxDays', { count: form.max_per_contact, days: form.max_per_contact_days }),
+        );
+    }
+    if (form.paid) {
+        out.push(
+            Number(price) > 0
+                ? t('agenda.rules.summary.paid', { amount: money(price, ws.currency, ws.locale), time: holdLabel(form.hold_minutes, t) })
+                : t('agenda.rules.summary.paidNoPrice', { time: holdLabel(form.hold_minutes, t) }),
+        );
+        if (!isEmpty(form.free_rule)) out.push(t('agenda.rules.summary.free'));
+        out.push(!form.refund ? t('agenda.rules.summary.noRefund') : form.refund_hours === 0 ? t('agenda.rules.summary.refundAlways') : t('agenda.rules.summary.refund', { count: form.refund_hours }));
+    }
+    return out.join(' ');
+}
+
+/** Las reglas de un servicio en etiquetas cortas, para la lista. Uno de siempre (abierto y gratis) no lleva ninguna. */
+export function ruleBadges(s: Service, t: TFunction): string[] {
+    const out: string[] = [];
+    const audience = audienceOf(s);
+    if (audience === 'team') out.push(t('agenda.rules.badge.team'));
+    if (audience === 'some') {
+        const { tags, segments } = rule(s.access_rule);
+        out.push(tags.length === 1 && segments.length === 0 ? t('agenda.rules.badge.tag', { tag: tags[0] }) : t('agenda.rules.badge.some'));
+    }
+    if (audience === 'anyone' && s.on_page === false) out.push(t('agenda.rules.badge.chat'));
+    if (audience === 'anyone' && s.on_chat === false) out.push(t('agenda.rules.badge.page'));
+    if (s.payment_mode === 'before') out.push(t('agenda.rules.badge.paid'));
+    if (typeof s.max_per_contact === 'number') out.push(t('agenda.rules.badge.max', { count: s.max_per_contact }));
+    return out;
+}
+
+/** Si tiene su propia dirección en la página pública: solo entonces se puede copiar y abrir. */
+export function onPublicPage(s: Service): boolean {
+    return s.active && audienceOf(s) === 'anyone' && s.on_page !== false && s.issue !== 'payment_off';
+}
+
+/** Hay algo que solo abre un enlace personal: la página ofrece «Pide tu enlace» (como `BookingRules::usesLinks`). */
+export function usesPersonalLinks(services: Service[]): boolean {
+    return services.some((s) => s.active && (s.access === 'restricted' || (s.payment_mode === 'before' && s.on_page !== false && !isEmpty(rule(s.free_rule)))));
+}
+
+/** Qué le pasa a una persona con un servicio, en palabras: «Gratis: Plan de soporte», «No: ya lo usó el 12 dic 2026». */
+export function decisionText({ decision: d, last_at }: ServiceForContact, ws: { timezone: string; locale: string }, t: TFunction): string {
+    if (d.allowed) {
+        if (d.payment === 'before') return t('agenda.rules.try.pays', { amount: money(d.amount, d.currency ?? 'COP', ws.locale) });
+        if (d.payment === 'free') return t('agenda.rules.try.free', { because: d.because ?? '' });
+        return d.because === null ? t('agenda.rules.try.yes') : t('agenda.rules.try.yesBecause', { because: d.because });
+    }
+    if (d.reason === 'max_reached' && last_at) return t('agenda.rules.try.no.usedOn', { date: formatDate(last_at, ws.locale, ws.timezone) });
+    return t(`agenda.rules.try.no.${d.reason ?? 'restricted'}`);
+}

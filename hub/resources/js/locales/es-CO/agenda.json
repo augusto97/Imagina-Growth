@@ -214,7 +214,7 @@
             "priceLabel": "Precio ({{currency}})",
             "pricePlaceholder": "Sin precio",
             "location": "Dónde",
-            "anyone": "Cualquier persona",
+            "anyone": "Cualquiera del equipo",
             "whoAttends": "Quién atiende",
             "whoAttendsHelp": "Sin marcar, lo atiende cualquier persona activa.",
             "activeLabel": "Se puede reservar",

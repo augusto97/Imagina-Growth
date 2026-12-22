@@ -1,6 +1,7 @@
+import { Clock } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { cn } from '@/lib/cn';
-import { monthGrid, shortTime, statusGroup } from './model';
+import { holdText, monthGrid, shortTime, statusGroup } from './model';
 import type { Appointment } from './types';
 
 /**
@@ -50,7 +51,7 @@ export function MonthGrid({
                     const inMonth = d.slice(0, 7) === month;
                     const isToday = d === today;
                     const selected = compact && d === date;
-                    const label = `${fmt(d, { weekday: 'long', day: 'numeric', month: 'long' })}: ${items.length > 0 ? t('agenda.calendar.count', { count: items.length }) : t('agenda.calendar.free')}`;
+                    const label = `${fmt(d, { weekday: 'long', day: 'numeric', month: 'long' })}: ${items.length > 0 ? t('agenda.calendar.count', { count: items.filter((a) => a.hold === undefined).length }) : t('agenda.calendar.free')}`;
                     const number = (
                         <span
                             className={cn(
@@ -101,7 +102,11 @@ export function MonthGrid({
                                         statusGroup(a.status) === 'cancelled' && 'igr:text-muted-foreground igr:line-through',
                                     )}
                                 >
-                                    <span aria-hidden className="igr:size-1.5 igr:shrink-0 igr:rounded-full" style={{ background: colorOf(a) }} />
+                                    {a.hold ? (
+                                        <Clock role="img" aria-label={holdText(a.hold, tz, i18n.language, t)} className="igr:size-3 igr:shrink-0 igr:text-warning" />
+                                    ) : (
+                                        <span aria-hidden className="igr:size-1.5 igr:shrink-0 igr:rounded-full" style={{ background: colorOf(a) }} />
+                                    )}
                                     <span className="igr:shrink-0 igr:text-muted-foreground igr:tabular-nums">{shortTime(a.starts_at, tz)}</span>
                                     <span className="igr:truncate">{a.contact?.name ?? a.service?.name ?? '—'}</span>
                                 </button>

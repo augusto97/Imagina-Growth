@@ -1,0 +1,107 @@
+{
+    "agenda": {
+        "pay": {
+            "paid": "Pagó {{amount}}",
+            "with": "con {{provider}}",
+            "number": "Pago {{id}}",
+            "copyNumber": "Copiar el número del pago",
+            "link": "Enlace de pago",
+            "resend": "Reenviar el enlace",
+            "sent": {
+                "chat": "Listo: le enviamos el enlace de pago por el chat.",
+                "email": "Listo: le enviamos el enlace de pago a su correo."
+            },
+            "badge": {
+                "held": "Esperando pago",
+                "processing": "Pago en proceso",
+                "unplaced": "Le falta hora",
+                "paid": "Pagada",
+                "paidAmount": "Pagada {{amount}}",
+                "waived": "Sin cobro",
+                "refund_due": "Por devolver",
+                "refunded": "Pago devuelto"
+            },
+            "filters": {
+                "label": "Pagos por resolver",
+                "held": "Esperando pago",
+                "unplaced": "Pagó y le falta hora",
+                "refund_due": "Por devolver",
+                "empty": "No hay nada pendiente aquí.",
+                "back": "Ver el calendario"
+            },
+            "hold": {
+                "aria": "Apartada",
+                "short": "Espera el pago",
+                "waits": "Espera el pago hasta las {{time}}",
+                "waitsDay": "Espera el pago hasta el {{time}}",
+                "processing": "El pago está en proceso",
+                "unplaced": "Pagó {{amount}} y le falta hora",
+                "askedFor": "Pidió {{when}}",
+                "waitsHelp": "Son {{amount}}. Si no paga a tiempo, la hora se libera sola.",
+                "processingHelp": "Son {{amount}}. Apenas la pasarela lo apruebe, la cita queda confirmada.",
+                "unplacedHelp": "Su hora se ocupó mientras llegaba el pago. Dale otra: no se le vuelve a cobrar. Si prefiere el dinero, devuélveselo."
+            },
+            "place": {
+                "open": "Darle otra hora",
+                "title": "Otra hora para {{name}}",
+                "help": "Queda con el pago que ya hizo y le llega la confirmación.",
+                "done": "Listo: la cita quedó agendada con su pago."
+            },
+            "release": {
+                "open": "Soltar la hora",
+                "title": "¿Soltar la hora de {{name}}?",
+                "help": "Queda libre para otra persona y el enlace de pago deja de servir.",
+                "helpProcessing": "Tiene un pago en proceso. Si entra, buscamos su hora otra vez; si ya se ocupó, te avisamos para que le des otra.",
+                "done": "Soltamos la hora."
+            },
+            "refund": {
+                "due": "Hay que devolverle {{amount}}.",
+                "dueHow": "Devuélvelo en {{provider}} buscando el número del pago. Cuando {{provider}} nos avise, se marca sola.",
+                "returned": "Le devolvieron {{amount}}.",
+                "kept": "El pago no se devuelve: canceló fuera del plazo o así lo decidieron.",
+                "done": "Ya la devolví",
+                "title": "¿Ya le devolviste {{amount}} a {{name}}?",
+                "help": "Hazlo primero en {{provider}}, con el pago {{id}}. Aquí solo queda anotado y deja de contar como venta.",
+                "helpNoNumber": "Hazlo primero donde te pagó. Aquí solo queda anotado y deja de contar como venta.",
+                "confirm": "Sí, ya la devolví",
+                "saved": "Listo: quedó como devuelta y ya no cuenta como venta."
+            },
+            "waived": "Se agendó sin cobrar.",
+            "cancel": {
+                "ask": "Pagó {{amount}}. ¿Le devuelves el pago?",
+                "yes": "Sí, se lo devuelvo",
+                "yesHelp": "La cita queda en «Por devolver» y a la persona le decimos que le van a devolver el dinero.",
+                "no": "No se lo devuelvo",
+                "noHelp": "A la persona le decimos que el pago no se devuelve."
+            },
+            "book": {
+                "title": "Este servicio se paga antes: {{amount}}",
+                "info": "Le apartamos la hora por {{time}} y le enviamos el enlace de pago por el chat o al correo.",
+                "hold": "Apartar la hora y enviarle el enlace de pago",
+                "holdHelp": "Queda guardada por {{time}} y se confirma sola al pagar.",
+                "waive": "Agendar sin cobrar",
+                "waiveHelp": "La cita queda agendada ya. Queda anotado quién lo hizo y por qué.",
+                "reason": "Por qué no se cobra",
+                "reasonPlaceholder": "Garantía, cortesía, ya pagó por transferencia…",
+                "free": "No se le cobra: {{because}}.",
+                "submitHold": "Apartar y enviar el enlace",
+                "submitAnyway": "Agendar de todas formas",
+                "someone": "Esta persona",
+                "noTag": "{{name}} no tiene la etiqueta {{tags}}.",
+                "notAllowed": "{{name}} no está entre las personas que pueden agendar «{{service}}».",
+                "onlyAdmins": "Solo el dueño o un administrador puede agendarla de todas formas.",
+                "held": "La hora quedó apartada",
+                "heldHelp": "La guardamos hasta las {{time}}. No pudimos enviarle el enlace por el chat ni por correo: cópialo y mándaselo tú.",
+                "heldHelpDay": "La guardamos hasta el {{time}}. No pudimos enviarle el enlace por el chat ni por correo: cópialo y mándaselo tú.",
+                "sentChat": "Hora apartada. Le enviamos el enlace de pago por el chat.",
+                "sentEmail": "Hora apartada. Le enviamos el enlace de pago a su correo.",
+                "close": "Listo"
+            },
+            "summary": {
+                "paid": "Citas pagadas",
+                "collected": "Cobrado por citas",
+                "unpaid": "Apartadas que no pagaron"
+            }
+        }
+    }
+}

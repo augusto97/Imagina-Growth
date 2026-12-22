@@ -13,17 +13,18 @@
         @include('bookings._side')
 
         <section class="pane" aria-labelledby="pane-title">
-            @if ($ok === 'nueva' || $ok === 'confirmada' || $ok === 'reprogramada')
+            @if (in_array($ok, ['nueva', 'pagada', 'confirmada', 'reprogramada'], true))
                 <div class="hero" role="status">
                     <span class="mark">@include('bookings._icon', ['name' => 'check'])</span>
                     <div>
                         <h2 id="pane-title">
                             @if ($ok === 'nueva') {{ __('¡Listo! Tu cita quedó agendada.') }}
+                            @elseif ($ok === 'pagada') {{ __('¡Recibimos tu pago! Tu cita quedó confirmada.') }}
                             @elseif ($ok === 'confirmada') {{ __('Gracias, confirmaste tu cita.') }}
                             @else {{ __('Tu cita quedó en el nuevo horario.') }}
                             @endif
                         </h2>
-                        @if ($ok === 'nueva' && $settings['success_message'])
+                        @if (in_array($ok, ['nueva', 'pagada'], true) && $settings['success_message'])
                             <p>{{ $settings['success_message'] }}</p>
                         @endif
                         {{-- Solo se dice «te enviamos» por el canal que de verdad salió (lote 0.4.0). --}}
@@ -41,6 +42,7 @@
                     <span class="mark neutral">@include('bookings._icon', ['name' => 'calendar'])</span>
                     <div>
                         <h2 id="pane-title">{{ __('Tu cita quedó cancelada.') }}</h2>
+                        @if ($payment)<p>{{ $payment['told'] }}</p>@endif
                         @if ($bookUrl)<p><a href="{{ $bookUrl }}">{{ __('Agendar otra cita') }}</a></p>@endif
                     </div>
                 </div>
@@ -94,6 +96,9 @@
                             @case('no_show') <span class="badge off">{{ __('No asististe') }}</span> @break
                             @default <span class="badge">{{ __('Agendada') }}</span>
                         @endswitch
+                        @if ($payment)
+                            <span class="badge {{ $payment['status'] === 'paid' ? 'ok' : '' }}">{{ match ($payment['status']) { 'paid' => __('Pagaste :amount', ['amount' => $payment['amount']]), 'refund_due' => __('Te devolvemos :amount', ['amount' => $payment['amount']]), default => __('Te devolvimos :amount', ['amount' => $payment['amount']]) } }}</span>
+                        @endif
                     </div>
                 </div>
                 @if ($place && $status !== 'cancelled')
@@ -117,8 +122,13 @@
                             <form method="post" action="{{ $base }}/confirmar" data-once><button type="submit" @disabled($preview)>{{ __('Confirmo') }}</button></form>
                         @endif
                         <a class="btn secondary" href="{{ $live ? $base.'?reprogramar=1' : '#' }}">{{ __('Reprogramar') }}</a>
-                        <form method="post" action="{{ $base }}/cancelar" data-once data-confirm="{{ __('¿Seguro que quieres cancelar tu cita?') }}"><button type="submit" class="danger" @disabled($preview)>{{ __('Cancelar la cita') }}</button></form>
+                        @php
+                            // Si pagó, se le dice antes de cancelar si se le devuelve (0.79.0).
+                            $warning = ! $payment || $payment['status'] !== 'paid' ? null : ($payment['refundable'] ? __('Si la cancelas ahora, te devolvemos :amount.', ['amount' => $payment['amount']]) : __('Si la cancelas ahora, el pago no se devuelve.'));
+                        @endphp
+                        <form method="post" action="{{ $base }}/cancelar" data-once data-confirm="{{ trim(__('¿Seguro que quieres cancelar tu cita?').' '.$warning) }}">@if ($payment && $payment['refundable'])<input type="hidden" name="devuelve" value="1">@endif<button type="submit" class="danger" @disabled($preview)>{{ __('Cancelar la cita') }}</button></form>
                     </div>
+                    @if ($warning)<p class="small muted" style="margin:8px 0 0">{{ $warning }}</p>@endif
                     @if ($whatsappUrl)
                         <a class="btn wa block" style="margin-top:8px" href="{{ $live ? $whatsappUrl : '#' }}" target="_blank" rel="noopener noreferrer">@include('bookings._icon', ['name' => 'wa']){{ __('Escríbenos por WhatsApp') }}</a>
                     @endif

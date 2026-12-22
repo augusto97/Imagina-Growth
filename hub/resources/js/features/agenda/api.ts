@@ -1,16 +1,30 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { wsPath } from '@/api/queries';
 import { api } from '@/lib/api';
-import type { Appointment, AppointmentAction, AppointmentDetail, BookingMetrics, BookingOverview, BookingSettings, CalendarProvider, HandOverResult, PageImages, Service, Slot, Staff } from './types';
+import type { Appointment, AppointmentAction, AppointmentDetail, AppointmentsPage, BookingHold, BookingMetrics, BookingOverview, BookingSettings, BookResult, CalendarProvider, HandOverResult, PageImages, PaymentCounts, Service, Slot, Staff } from './types';
 
 export const agendaKeys = {
     all: (ws: string) => ['ws', ws, 'bookings'] as const,
     overview: (ws: string) => ['ws', ws, 'bookings', 'overview'] as const,
     appointments: (ws: string, from: string, to: string, staff: string) => ['ws', ws, 'bookings', 'appointments', from, to, staff] as const,
+    payment: (ws: string, filter: string) => ['ws', ws, 'bookings', 'payment', filter] as const,
     metrics: (ws: string, days: number) => ['ws', ws, 'bookings', 'metrics', days] as const,
     slots: (ws: string, service: string, date: string, staff: string, moving: string) => ['ws', ws, 'bookings', 'slots', service, date, staff, moving] as const,
     detail: (ws: string, id: string) => ['ws', ws, 'bookings', 'appointment', id] as const,
 };
+
+export interface BookPayload {
+    contact_id: string;
+    service_id: string;
+    start: string;
+    staff_id?: string | null;
+    notes?: string;
+    other_time?: boolean;
+    /** «Agendar de todas formas» y «Agendar sin cobrar» (0.79.0): de quien configura la agenda. */
+    skip_rule?: boolean;
+    waive?: boolean;
+    waive_reason?: string;
+}
 
 const base = (ws: string) => `${wsPath(ws)}/bookings`;
 
@@ -26,8 +40,18 @@ export function useAppointments(ws: string, from: string, to: string, staff: str
     if (staff !== '') qs.set('staff', staff);
     return useQuery({
         queryKey: agendaKeys.appointments(ws, from, to, staff),
-        queryFn: ({ signal }) => api.get<{ data: Appointment[] }>(`${base(ws)}/appointments?${qs.toString()}`, signal),
+        queryFn: ({ signal }) => api.get<AppointmentsPage>(`${base(ws)}/appointments?${qs.toString()}`, signal),
         placeholderData: keepPreviousData,
+        refetchInterval: 60_000,
+    });
+}
+
+/** Las horas y las citas con un pago por resolver (0.79.0), sin importar la fecha que se esté mirando. */
+export function usePaymentList(ws: string, filter: keyof PaymentCounts | null) {
+    return useQuery({
+        queryKey: agendaKeys.payment(ws, filter ?? ''),
+        queryFn: ({ signal }) => api.get<AppointmentsPage>(`${base(ws)}/appointments?payment=${filter ?? ''}`, signal),
+        enabled: filter !== null,
         refetchInterval: 60_000,
     });
 }
@@ -126,14 +150,31 @@ export function useAgendaMutations(ws: string) {
             },
         }),
         book: useMutation({
-            mutationFn: (data: { contact_id: string; service_id: string; start: string; staff_id?: string | null; notes?: string; other_time?: boolean }) =>
-                api.post<Appointment>(`${base(ws)}/appointments`, data),
+            mutationFn: (data: BookPayload) => api.post<BookResult>(`${base(ws)}/appointments`, data),
             onSuccess: done,
         }),
         change: useMutation({
-            mutationFn: ({ id, action, data }: { id: string; action: AppointmentAction; data?: { start: string; other_time?: boolean } | { staff_id: string } }) =>
+            mutationFn: ({ id, action, data }: { id: string; action: AppointmentAction; data?: { start: string; other_time?: boolean } | { staff_id: string } | { refund: boolean } }) =>
                 api.post<Appointment>(`${base(ws)}/appointments/${enc(id)}/${action}`, data ?? {}),
             onSuccess: done,
+        }),
+        /** Las horas apartadas (0.79.0). Al fallar también se refresca: casi siempre es que ya se pagó o se venció. */
+        resendHold: useMutation({
+            mutationFn: (id: string) => api.post<{ hold: BookingHold; sent_via: 'chat' | 'email' }>(`${base(ws)}/holds/${enc(id)}/resend`, {}),
+            onSettled: done,
+        }),
+        releaseHold: useMutation({
+            mutationFn: (id: string) => api.post<{ hold: BookingHold }>(`${base(ws)}/holds/${enc(id)}/release`, {}),
+            onSettled: done,
+        }),
+        placeHold: useMutation({
+            mutationFn: ({ id, ...data }: { id: string; start: string; staff_id?: string | null; other_time?: boolean }) => api.post<Appointment>(`${base(ws)}/holds/${enc(id)}/place`, data),
+            onSettled: done,
+        }),
+        /** «Ya la devolví»: de una cita (`ap_…`) o de un pago sin hora (`hd_…`). */
+        refunded: useMutation({
+            mutationFn: (id: string) => api.post<unknown>(`${base(ws)}/${id.startsWith('hd_') ? 'holds' : 'appointments'}/${enc(id)}/refunded`, {}),
+            onSettled: done,
         }),
     };
 }

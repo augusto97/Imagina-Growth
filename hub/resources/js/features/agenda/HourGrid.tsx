@@ -1,8 +1,8 @@
-import { Check, UserX } from 'lucide-react';
+import { Check, Clock, UserX } from 'lucide-react';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import { cn } from '@/lib/cn';
-import { clickMinutes, clockTime, HOUR_PX, localTime, localToUtc, minutesOfDay, minutesToHhmm, openRanges, placeDay, statusGroup, type PlacedAppointment } from './model';
+import { clickMinutes, clockTime, holdText, HOUR_PX, localTime, localToUtc, minutesOfDay, minutesToHhmm, openRanges, placeDay, statusGroup, type PlacedAppointment } from './model';
 import type { Appointment, AvailabilityRow } from './types';
 
 const HOURS = Array.from({ length: 24 }, (_, h) => h);
@@ -11,7 +11,8 @@ const HOURS = Array.from({ length: 24 }, (_, h) => h);
  * La rejilla por horas del día o de la semana (rediseño 0.59.0, como Google Calendar): las 24 horas con su línea,
  * lo que está fuera del horario de atención sombreado, la línea de «ahora» y cada cita con su alto según la duración y
  * su color (por servicio o por persona). Abre desplazada en la primera hora útil, pero se puede subir a una cita
- * temprana. Tocar un espacio libre crea la cita a esa hora (redondeada a 15 min); tocar una cita abre su detalle.
+ * temprana. Tocar un espacio libre crea la cita a esa hora (redondeada a 15 min); tocar una cita abre su detalle. Una hora
+ * apartada (0.79.0) va con borde punteado y un reloj: todavía no es una cita.
  */
 export function HourGrid({
     days,
@@ -85,7 +86,7 @@ export function HourGrid({
                 <span aria-hidden />
                 {days.map((d) => {
                     const isToday = d === today;
-                    const n = (byDay[d] ?? []).filter((a) => statusGroup(a.status) !== 'cancelled').length;
+                    const n = (byDay[d] ?? []).filter((a) => a.hold === undefined && statusGroup(a.status) !== 'cancelled').length;
                     const label = (
                         <>
                             <span className={cn('igr:text-caption igr:font-medium igr:uppercase igr:tracking-wide', isToday ? 'igr:text-primary' : 'igr:text-muted-foreground')}>
@@ -286,6 +287,8 @@ function Block({
     const { t, i18n } = useTranslation();
     const a = p.appointment;
     const group = statusGroup(a.status);
+    // Lo que falta para que sea una cita: «Espera el pago hasta las 10:45 a. m.».
+    const waiting = a.hold ? holdText(a.hold, tz, i18n.language, t) : null;
     const heightPx = Math.max(18, (p.height / 60) * HOUR_PX - 2);
     // Dos líneas (nombre y hora) desde 45 minutos; tres (con el servicio) desde una hora y cuarto.
     const tall = heightPx >= 32;
@@ -304,10 +307,12 @@ function Block({
         <button
             type="button"
             onClick={() => onOpen(a)}
-            aria-label={`${a.service?.name ?? '—'} · ${name} · ${t(`agenda.status.${a.status}`)} · ${localTime(a.starts_at, tz, i18n.language)}`}
+            aria-label={`${a.service?.name ?? '—'} · ${name} · ${waiting !== null ? `${t('agenda.pay.hold.aria')}, ${waiting}` : t(`agenda.status.${a.status}`)} · ${localTime(a.starts_at, tz, i18n.language)}`}
+            title={waiting ?? undefined}
             className={cn(
                 'igr:absolute igr:z-[2] igr:flex igr:flex-col igr:overflow-hidden igr:rounded-md igr:border igr:border-l-[3px] igr:px-1.5 igr:text-left igr:text-[12px]/4 igr:text-foreground igr:shadow-xs igr:transition-shadow igr:hover:z-[4] igr:hover:shadow-md igr:focus-visible:z-[4] igr:focus-visible:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring/60',
                 group === 'pending' && 'igr:border-dashed',
+                waiting !== null && 'igr:border-2 igr:border-l-[3px]',
                 tall ? (heightPx >= 44 ? 'igr:py-1' : 'igr:py-px igr:text-[11.5px]/[14px]') : 'igr:justify-center',
                 (group === 'cancelled' || group === 'no_show') && 'igr:text-muted-foreground',
                 past && group !== 'completed' && 'igr:opacity-80',
@@ -317,6 +322,7 @@ function Block({
             {tall ? (
                 <>
                     <span className="igr:flex igr:items-center igr:gap-1 igr:truncate igr:font-semibold">
+                        {waiting !== null ? <Clock className="igr:size-3 igr:shrink-0 igr:text-warning" aria-hidden /> : null}
                         {group === 'completed' ? <Check className="igr:size-3 igr:shrink-0 igr:text-success" aria-hidden /> : null}
                         {group === 'no_show' ? <UserX className="igr:size-3 igr:shrink-0" aria-hidden /> : null}
                         <span className={cn('igr:truncate', group === 'cancelled' && 'igr:line-through')}>{name}</span>
@@ -326,13 +332,14 @@ function Block({
                     </span>
                     {heightPx >= 56 ? (
                         <span className="igr:truncate igr:text-muted-foreground">
-                            {a.service?.name ?? '—'}
+                            {waiting !== null ? t(a.hold?.processing ? 'agenda.pay.badge.processing' : 'agenda.pay.hold.short') : (a.service?.name ?? '—')}
                             {staff && !compact ? ` · ${staff}` : ''}
                         </span>
                     ) : null}
                 </>
             ) : (
                 <span className="igr:truncate">
+                    {waiting !== null ? <Clock className="igr:mr-1 igr:inline igr:size-3 igr:text-warning" aria-hidden /> : null}
                     <span className="igr:font-semibold igr:tabular-nums">{clockTime(a.starts_at, tz, i18n.language)}</span>{' '}
                     <span className={cn(group === 'cancelled' && 'igr:line-through')}>{name}</span>
                 </span>

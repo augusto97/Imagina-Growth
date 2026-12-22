@@ -4,15 +4,21 @@ declare(strict_types=1);
 
 namespace App\Domain\Bookings\Http;
 
-use App\Domain\Bookings\Actions\BookAppointment;
 use App\Domain\Bookings\Actions\ChangeAppointment;
 use App\Domain\Bookings\Actions\HandOverAppointments;
+use App\Domain\Bookings\Actions\ScheduleAppointment;
 use App\Domain\Bookings\Calendars\MeetingLinks;
 use App\Domain\Bookings\Calendars\StaffCalendar;
+use App\Domain\Bookings\Data\BookingRequest;
+use App\Domain\Bookings\Exceptions\BookingBusy;
+use App\Domain\Bookings\Exceptions\BookingNotAllowed;
+use App\Domain\Bookings\Exceptions\PaymentLinkFailed;
 use App\Domain\Bookings\Google\BusyTimes;
 use App\Domain\Bookings\Google\GoogleCalendar;
+use App\Domain\Bookings\Holds\HoldPresenter;
 use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Bookings\Models\BookingAvailability;
+use App\Domain\Bookings\Models\BookingHold;
 use App\Domain\Bookings\Models\BookingService;
 use App\Domain\Bookings\Models\BookingStaff;
 use App\Domain\Bookings\Support\BookingImages;
@@ -24,27 +30,32 @@ use App\Domain\Connections\Providers\MicrosoftProvider;
 use App\Domain\Connections\Support\ConnectionError;
 use App\Domain\Contacts\Http\ContactAccess;
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\Payments\Models\PaymentLink;
+use App\Domain\Segments\Models\Segment;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Ids\PrefixedId;
+use App\Support\Money\Decimal;
 use App\Support\Tenancy\CurrentWorkspace;
 use BaconQrCode\Renderer\Image\SvgImageBackEnd;
 use BaconQrCode\Renderer\ImageRenderer;
 use BaconQrCode\Renderer\RendererStyle\RendererStyle;
 use BaconQrCode\Writer;
 use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 
 /**
  * Agenda de citas en el panel (M18). Ver la agenda y mover citas: `useLeads`;
- * configurar servicios, personas, horarios y ajustes: `manageServices`.
+ * configurar personas, horarios y ajustes: `manageServices`. Los servicios van en `BookingServiceController` (0.79.0).
  */
 final class BookingController
 {
@@ -72,7 +83,7 @@ final class BookingController
             'microsoft_admin_consent_url' => Gate::allows('ws.manageServices') ? MicrosoftProvider::adminConsentUrl() : null,
             'can_manage' => Gate::allows('ws.manageServices'),
             'timezone' => $ws->timezone,
-            'services' => BookingService::query()->orderBy('name')->get()->map(fn (BookingService $s) => self::service($s))->values(),
+            'services' => BookingService::query()->orderBy('name')->get()->map(fn (BookingService $s) => BookingServiceController::service($s))->values(),
             // `upcoming` (0.78.0): cuántas citas tiene por atender, para preguntar quién las recibe al quitarla.
             'staff' => BookingStaff::query()->orderBy('name')->get()->map(fn (BookingStaff $s) => self::staff($s) + ['upcoming' => (int) ($upcoming[$s->id] ?? 0)])->values(),
             'availability' => BookingAvailability::query()->orderBy('weekday')->orderBy('start_time')->get()->map(fn (BookingAvailability $a) => [
@@ -143,72 +154,6 @@ final class BookingController
         BookingSettings::save($ws, [$kind => null]);
 
         return response()->json(['settings' => BookingSettings::for($ws->refresh()), 'images' => self::images($ws)]);
-    }
-
-    /** POST bookings/services · PATCH bookings/services/{service} */
-    public function saveService(Request $request, ?string $service = null): JsonResponse
-    {
-        Gate::authorize('ws.manageServices');
-        $model = $service !== null ? (BookingService::findByPublicId($service) ?? abort(404)) : new BookingService;
-        $data = $request->validate([
-            'name' => [$model->exists ? 'sometimes' : 'required', 'string', 'max:160'],
-            'description' => ['sometimes', 'nullable', 'string', 'max:2000'],
-            'duration_min' => ['sometimes', 'integer', 'min:5', 'max:600'], 'buffer_min' => ['sometimes', 'integer', 'min:0', 'max:'.SlotFinder::MAX_BUFFER],
-            'buffer_before_min' => ['sometimes', 'integer', 'min:0', 'max:'.SlotFinder::MAX_BUFFER],
-            'price' => ['sometimes', 'nullable', 'numeric', 'min:0', 'max:999999999'], 'location' => ['sometimes', Rule::in(BookingService::LOCATIONS)],
-            'location_detail' => ['sometimes', 'nullable', 'string', 'max:500'],
-            'meeting_provider' => ['sometimes', 'nullable', Rule::in(BookingService::MEETING_PROVIDERS)], 'color' => ['sometimes', 'nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
-            'staff_ids' => ['sometimes', 'array'], 'staff_ids.*' => ['string'],
-            'min_notice_hours' => ['sometimes', 'integer', 'min:0', 'max:720'], 'max_days_ahead' => ['sometimes', 'integer', 'min:1', 'max:365'],
-            'slot_interval_min' => ['sometimes', 'nullable', 'integer', Rule::in(BookingService::INTERVALS)],
-            'max_per_day' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:200'],
-            'questions' => ['sometimes', 'nullable', 'array', 'max:10'], 'questions.*.id' => ['nullable', 'string', 'max:16'],
-            'questions.*.label' => ['required', 'string', 'max:160'], 'questions.*.type' => ['required', Rule::in(BookingService::QUESTION_TYPES)],
-            'questions.*.required' => ['sometimes', 'boolean'], 'questions.*.options' => ['sometimes', 'array', 'max:12'],
-            'questions.*.options.*' => ['nullable', 'string', 'max:80'],
-            'active' => ['sometimes', 'boolean'],
-        ]);
-        if (array_key_exists('questions', $data)) {
-            $data['questions'] = self::questions((array) ($data['questions'] ?? []));
-        }
-        if (array_key_exists('location_detail', $data)) {
-            $data['location_detail'] = trim((string) $data['location_detail']) ?: null;
-        }
-        // Meet o Teams solo en un servicio en línea.
-        if (($data['location'] ?? $model->location ?? 'onsite') !== 'online' && ($model->meeting_provider !== null || array_key_exists('meeting_provider', $data))) {
-            $data['meeting_provider'] = null;
-        }
-        if (array_key_exists('staff_ids', $data)) {
-            $data['staff_ids'] = array_values(array_filter(array_map(fn ($id) => BookingStaff::findByPublicId((string) $id)?->id, (array) $data['staff_ids'])));
-        }
-        if (! $model->exists) {
-            $base = Str::slug((string) $data['name']) ?: 'servicio';
-            $slug = $base;
-            for ($i = 2; BookingService::query()->where('slug', $slug)->exists(); $i++) {
-                $slug = $base.'-'.$i;
-            }
-            $data['slug'] = mb_substr($slug, 0, 80);
-            $data['workspace_id'] = $this->current->id();
-        }
-        $model->fill($data)->save();
-        $this->audit->handle($service === null ? 'booking_service.created' : 'booking_service.updated', $model, ['fields' => array_keys($data)], $this->current->id());
-
-        return response()->json(self::service($model->refresh()), $service === null ? 201 : 200);
-    }
-
-    /** DELETE bookings/services/{service} — con citas, se desactiva */
-    public function deleteService(string $service): JsonResponse
-    {
-        Gate::authorize('ws.manageServices');
-        $model = BookingService::findByPublicId($service) ?? abort(404);
-        if (Appointment::query()->where('service_id', $model->id)->exists()) {
-            $model->forceFill(['active' => false])->save();
-        } else {
-            $model->delete();
-        }
-        $this->audit->handle('booking_service.deleted', $model, [], $this->current->id());
-
-        return response()->json(null, 204);
     }
 
     /** POST bookings/staff · PATCH bookings/staff/{staff} */
@@ -370,30 +315,49 @@ final class BookingController
         ], $slots)]);
     }
 
-    /** GET bookings/appointments?from=&to=&staff=&status= */
+    /**
+     * GET bookings/appointments?from=&to=&staff=&status= — las citas y las horas apartadas de ese rango, y cuántas hay en
+     * cada filtro de pago (0.79.0). Con `payment` (`held` esperando pago, `unplaced` pagó y le falta hora, `refund_due` por
+     * devolver) trae todas las de ese filtro, sin importar la fecha.
+     */
     public function appointments(Request $request): JsonResponse
     {
         Gate::authorize('ws.useLeads');
-        $data = $request->validate(['from' => ['required', 'date'], 'to' => ['required', 'date', 'after:from'], 'staff' => ['nullable', 'string'], 'status' => ['nullable', 'string']]);
-        $query = Appointment::query()->where('starts_at', '>=', CarbonImmutable::parse((string) $data['from'])->utc())
-            ->where('starts_at', '<', CarbonImmutable::parse((string) $data['to'])->utc())->orderBy('starts_at')->limit(1000);
-        if (isset($data['staff'])) {
-            $query->where('staff_id', BookingStaff::findByPublicId((string) $data['staff'])->id ?? '-');
-        }
+        $data = $request->validate(['payment' => ['sometimes', 'nullable', Rule::in(['held', 'unplaced', 'refund_due'])],
+            'from' => ['required_without:payment', 'date'], 'to' => ['required_without:payment', 'date', 'after:from'], 'staff' => ['nullable', 'string'], 'status' => ['nullable', 'string']]);
+        $only = $data['payment'] ?? null;
+        $staff = isset($data['staff']) ? (BookingStaff::findByPublicId((string) $data['staff'])->id ?? '-') : null;
+        $from = CarbonImmutable::parse((string) ($data['from'] ?? 'now'))->utc();
+        $to = CarbonImmutable::parse((string) ($data['to'] ?? 'now'))->utc();
+
+        $query = self::visible(Appointment::query(), $staff)->orderBy('starts_at')->limit(1000);
         if (isset($data['status'])) {
             $query->whereIn('status', explode(',', (string) $data['status']));
         }
-        if (! Gate::allows('ws.viewAllContacts')) {
-            // El rol agente ve las citas de sus contactos (los de sus conversaciones asignadas).
-            $visible = Contact::query();
-            ContactAccess::scope($visible);
-            $query->whereIn('contact_id', $visible->select('contacts.id'));
-        }
-        $rows = $query->get();
+        $rows = match ($only) {
+            null => $query->where('starts_at', '>=', $from)->where('starts_at', '<', $to)->get(),
+            'refund_due' => $query->where('payment_status', 'refund_due')->get(),
+            default => $query->whereRaw('1 = 0')->get(),
+        };
+        $held = self::visible(BookingHold::query(), $staff)->orderBy('starts_at')->limit(500);
+        $holds = match ($only) {
+            null => $held->live()->where('starts_at', '>=', $from)->where('starts_at', '<', $to)->get(),
+            'held' => $held->live()->get(),
+            'unplaced' => $held->where('status', 'unplaced')->get(),
+            default => $held->whereRaw('1 = 0')->get(),
+        };
         $contacts = Contact::query()->whereIn('id', $rows->pluck('contact_id')->unique())->get()->keyBy('id');
         $services = BookingService::query()->whereIn('id', $rows->pluck('service_id')->unique())->get()->keyBy('id');
 
-        return response()->json(['data' => $rows->map(fn (Appointment $a) => self::appointment($a, $contacts->get($a->contact_id), $services->get($a->service_id)))->values()]);
+        return response()->json([
+            'data' => $rows->map(fn (Appointment $a) => self::appointment($a, $contacts->get($a->contact_id), $services->get($a->service_id)))->values(),
+            'holds' => HoldPresenter::many($holds),
+            'counts' => [
+                'held' => self::visible(BookingHold::query(), $staff)->live()->count(),
+                'unplaced' => self::visible(BookingHold::query(), $staff)->where('status', 'unplaced')->count(),
+                'refund_due' => self::visible(Appointment::query(), $staff)->where('payment_status', 'refund_due')->count(),
+            ],
+        ]);
     }
 
     /**
@@ -420,27 +384,82 @@ final class BookingController
             'meeting' => $model->meeting_url !== null ? ['url' => $model->meeting_url, 'provider' => $model->meeting_provider] : null,
             'meeting_issue' => $wanted !== null && $model->meeting_url === null && $model->isActive()
                 ? ($service !== null ? MeetingLinks::blocker($service, $staff) : null) ?? 'pending' : null,
+            'payment' => $model->payment_status === null ? null : HoldPresenter::payment($model->payment_status,
+                $model->payment_link_id !== null ? PaymentLink::query()->find($model->payment_link_id) : null, $model->price, $model->currency),
         ]);
     }
 
-    /** POST bookings/appointments {contact_id, service_id, start, staff_id?, notes?, other_time?} — cita agendada desde el panel; con `other_time` (0.78.0), a cualquier hora que no choque */
-    public function book(Request $request, BookAppointment $book): JsonResponse
+    /**
+     * POST bookings/appointments {contact_id, service_id, start, staff_id?, notes?, other_time?, skip_rule?, waive?, waive_reason?}
+     * — cita agendada desde el panel; con `other_time` (0.78.0), a cualquier hora que no choque. Un servicio que se paga antes
+     * (0.79.0) aparta la hora y le manda el enlace: responde `{hold, sent_via}`. «Agendar de todas formas» (`skip_rule`) y
+     * «Agendar sin cobrar» (`waive`, con el motivo) son de quien configura la agenda. Si no se puede, el 422 trae `reason`.
+     */
+    public function book(Request $request, ScheduleAppointment $schedule): JsonResponse
     {
         Gate::authorize('ws.useLeads');
         $data = $request->validate(['contact_id' => ['required', 'string'], 'service_id' => ['required', 'string'], 'start' => ['required', 'date'],
-            'staff_id' => ['nullable', 'string'], 'notes' => ['nullable', 'string', 'max:2000'], 'other_time' => ['sometimes', 'boolean']]);
+            'staff_id' => ['nullable', 'string'], 'notes' => ['nullable', 'string', 'max:2000'], 'other_time' => ['sometimes', 'boolean'],
+            'skip_rule' => ['sometimes', 'boolean'], 'waive' => ['sometimes', 'boolean'], 'waive_reason' => ['exclude_unless:waive,true', 'required', 'string', 'max:200']]);
+        $skip = (bool) ($data['skip_rule'] ?? false);
+        $waive = (bool) ($data['waive'] ?? false);
+        if ($skip || $waive) {
+            Gate::authorize('ws.manageServices');
+        }
         $contact = ContactAccess::find((string) $data['contact_id']);
         $service = BookingService::findByPublicId((string) $data['service_id']) ?? abort(404);
         $staff = isset($data['staff_id']) ? (BookingStaff::findByPublicId((string) $data['staff_id'])->id ?? abort(404)) : null;
         try {
-            $a = $book->handle($this->current->get(), $service, CarbonImmutable::parse((string) $data['start']), $staff, $contact->id, 'manual', $data['notes'] ?? null,
-                team: true, otherTime: (bool) ($data['other_time'] ?? false));
-        } catch (SlotTaken $e) {
+            $outcome = $schedule->handle($this->current->get(), $service, CarbonImmutable::parse((string) $data['start']), $contact, new BookingRequest(
+                identity: 'team', channel: 'manual', staffId: $staff, notes: $data['notes'] ?? null,
+                // El enlace de pago le llega al chat donde está escribiendo; si no hay, al correo.
+                conversation: $service->payment_mode === 'before' && ! $waive ? BookingHoldController::openChat($contact->id) : null,
+                userId: is_string($userId = $request->user()?->getAuthIdentifier()) ? $userId : null,
+                teamSlots: true, otherTime: (bool) ($data['other_time'] ?? false), skipRule: $skip, waive: $waive, waiveReason: $data['waive_reason'] ?? null));
+        } catch (SlotTaken|BookingBusy $e) {
             throw ValidationException::withMessages(['start' => $e->getMessage()]);
+        } catch (PaymentLinkFailed $e) {
+            throw ValidationException::withMessages(['payment' => $e->getMessage()]);
+        } catch (BookingNotAllowed $e) {
+            $message = self::whyNot($contact, $service, (string) $e->decision->reason);
+
+            return response()->json(['message' => $message, 'errors' => ['service_id' => [$message]], 'reason' => $e->decision->reason], 422);
         }
+        if ($outcome->hold !== null) {
+            return response()->json(['hold' => HoldPresenter::one($outcome->hold), 'sent_via' => $outcome->sentVia], 201);
+        }
+        $a = $outcome->appointment;
+        abort_if($a === null, 500);
         $this->audit->handle('appointment.created', $a, ['service' => $service->publicId()], $this->current->id());
 
         return response()->json(self::appointment($a, $contact, $service), 201);
+    }
+
+    /** Por qué esa persona no puede agendar ese servicio (0.79.0), en palabras para el equipo. */
+    private static function whyNot(Contact $contact, BookingService $service, string $reason): string
+    {
+        $name = trim((string) $contact->first_name) ?: __('Esta persona');
+        if ($reason === 'restricted') {
+            $quote = fn (array $names): string => implode(', ', array_map(fn (mixed $n) => '«'.$n.'»', $names));
+            $rule = (array) ($service->access_rule ?? []);
+            $tags = $quote((array) ($rule['tags'] ?? []));
+            $ids = array_map(fn (mixed $id) => PrefixedId::decode(Segment::ID_PREFIX, (string) $id) ?? '-', (array) ($rule['segments'] ?? []));
+            $groups = $ids === [] ? '' : $quote(Segment::query()->whereIn('id', $ids)->orderBy('name')->pluck('name')->all());
+
+            return match (true) {
+                $tags !== '' && $groups !== '' => __(':name no tiene la etiqueta :tags ni está en el grupo :groups.', ['name' => $name, 'tags' => $tags, 'groups' => $groups]),
+                $tags !== '' => __(':name no tiene la etiqueta :tags.', ['name' => $name, 'tags' => $tags]),
+                $groups !== '' => __(':name no está en el grupo :groups.', ['name' => $name, 'groups' => $groups]),
+                default => __(':name no cumple la regla de «:service».', ['name' => $name, 'service' => $service->name]),
+            };
+        }
+
+        return match ($reason) {
+            'max_reached' => __(':name ya llegó al máximo de citas de «:service».', ['name' => $name, 'service' => $service->name]),
+            'payment_off' => __('«:service» se paga antes, pero no se puede cobrar: revisa la cuenta de cobros y el precio en Servicios.', ['service' => $service->name]),
+            'plan' => __('Tu plan no incluye la agenda.'),
+            default => __('«:service» está apagado. Enciéndelo en Servicios.', ['service' => $service->name]),
+        };
     }
 
     /** POST bookings/appointments/{appointment}/{action} — confirmar, cumplida, no asistió, reprogramar, cancelar o cambiar quién atiende (`staff`, 0.78.0) */
@@ -455,19 +474,27 @@ final class BookingController
                 'confirm' => $change->mark($ws, $model, 'confirmed'),
                 'complete' => $change->mark($ws, $model, 'completed'),
                 'no-show' => $change->mark($ws, $model, 'no_show'),
-                'cancel' => $change->cancel($ws, $model, 'staff', $request->validate(['reason' => ['nullable', 'string', 'max:120']])['reason'] ?? null),
+                'cancel' => $this->cancel($request, $ws, $model, $change),
                 'reschedule' => $this->reschedule($request, $ws, $model, $change),
                 'staff' => $change->assign($ws, $model, BookingStaff::findByPublicId((string) $request->validate(['staff_id' => ['required', 'string', 'max:40']])['staff_id']) ?? abort(404),
                     is_string($userId = $request->user()?->getAuthIdentifier()) ? $userId : null),
                 default => abort(404),
             };
-        } catch (SlotTaken|InvalidArgumentException $e) {
+        } catch (SlotTaken|BookingBusy|InvalidArgumentException $e) {
             throw ValidationException::withMessages(['status' => $e->getMessage()]);
         }
         $this->audit->handle('appointment.'.$action, $model, [], $ws->id);
         $model->refresh();
 
         return response()->json(self::appointment($model, Contact::query()->find($model->contact_id), BookingService::query()->find($model->service_id)));
+    }
+
+    /** `refund` (0.79.0): lo que respondieron a «¿Le devuelves el pago?»; sin él, sí. */
+    private function cancel(Request $request, Workspace $workspace, Appointment $appointment, ChangeAppointment $change): Appointment
+    {
+        $data = $request->validate(['reason' => ['nullable', 'string', 'max:120'], 'refund' => ['sometimes', 'boolean']]);
+
+        return $change->cancel($workspace, $appointment, 'staff', $data['reason'] ?? null, refund: isset($data['refund']) ? (bool) $data['refund'] : null);
     }
 
     private function reschedule(Request $request, Workspace $workspace, Appointment $appointment, ChangeAppointment $change): Appointment
@@ -500,7 +527,49 @@ final class BookingController
             'by_service' => $rows->groupBy('service_id')->map(fn ($g, $id) => ['service' => (string) ($services[$id] ?? '—'), 'count' => $g->count(),
                 'no_show' => $g->where('status', 'no_show')->count()])->values(),
             'by_channel' => $rows->groupBy('channel')->map(fn ($g, $channel) => ['channel' => (string) $channel, 'count' => $g->count()])->values(),
+            'payments' => $this->paymentMetrics($since),
         ]);
+    }
+
+    /**
+     * «Citas pagadas», «Cobrado por citas» y «Apartadas que no pagaron» (0.79.0). Lo devuelto y lo pagado dos veces no cuenta;
+     * el dinero, solo para quien ve los tableros.
+     *
+     * @return array{paid: int, collected: string|null, currency: string, unpaid: int}
+     */
+    private function paymentMetrics(CarbonInterface $since): array
+    {
+        $currency = (string) $this->current->get()->currency;
+        $paid = PaymentLink::query()->whereNotNull('booking_id')->where('status', 'paid')->whereNotNull('counts_in')->where('currency', $currency)->where('paid_at', '>=', $since);
+
+        return [
+            'paid' => (clone $paid)->count(),
+            'collected' => Gate::allows('ws.viewDashboards') ? Decimal::of((string) $paid->sum('paid_amount')) : null, 'currency' => $currency,
+            'unpaid' => BookingHold::query()->whereIn('status', ['expired', 'released'])->where('created_at', '>=', $since)
+                ->where(fn ($q) => $q->whereNull('end_reason')->orWhereNotIn('end_reason', ['replaced', 'link_failed']))->count(),
+        ];
+    }
+
+    /**
+     * Las de esa persona del equipo y, para el rol agente, solo las de sus contactos (los de sus conversaciones asignadas).
+     *
+     * @template T of Model
+     *
+     * @param  Builder<T>  $query
+     * @return Builder<T>
+     */
+    private static function visible(Builder $query, ?string $staffId): Builder
+    {
+        if ($staffId !== null) {
+            $query->where('staff_id', $staffId);
+        }
+        if (! Gate::allows('ws.viewAllContacts')) {
+            $contacts = Contact::query();
+            ContactAccess::scope($contacts);
+            $query->whereIn('contact_id', $contacts->select('contacts.id'));
+        }
+
+        return $query;
     }
 
     /** Quien no ve todos los contactos solo ve y mueve las citas de las personas que ve (las mismas de la agenda, 0.42.0). */
@@ -527,55 +596,12 @@ final class BookingController
         return ['logo' => BookingImages::url($ws, $settings['logo']), 'cover' => BookingImages::url($ws, $settings['cover'])];
     }
 
-    /**
-     * Las preguntas propias de un servicio, limpias y con un ID estable (`q` + letras): el ID amarra la respuesta.
-     *
-     * @param  array<int, mixed>  $rows
-     * @return list<array{id: string, label: string, type: string, required: bool, options: list<string>}>
-     */
-    public static function questions(array $rows): array
-    {
-        $out = [];
-        $seen = [];
-        foreach ($rows as $row) {
-            if (! is_array($row)) {
-                continue;
-            }
-            $id = is_string($row['id'] ?? null) && preg_match('/^q[a-z0-9]{3,12}$/', $row['id']) === 1 && ! isset($seen[$row['id']])
-                ? $row['id'] : 'q'.Str::lower(Str::random(8));
-            $seen[$id] = true;
-            $type = in_array($row['type'] ?? '', BookingService::QUESTION_TYPES, true) ? (string) $row['type'] : 'text';
-            $options = array_values(array_unique(array_filter(array_map(fn ($o) => trim((string) $o), (array) ($row['options'] ?? [])), fn ($o) => $o !== '')));
-            if ($type === 'select' && $options === []) {
-                throw ValidationException::withMessages(['questions' => __('Una pregunta de opciones necesita al menos una opción.')]);
-            }
-            $out[] = ['id' => $id, 'label' => trim((string) ($row['label'] ?? '')), 'type' => $type, 'required' => (bool) ($row['required'] ?? false),
-                'options' => $type === 'select' ? $options : []];
-        }
-
-        return $out;
-    }
-
     /** QR del enlace de la página de reservas, para imprimir o compartir (data URI SVG). */
     private static function qr(string $url): string
     {
         $svg = (new Writer(new ImageRenderer(new RendererStyle(240, 1), new SvgImageBackEnd)))->writeString($url);
 
         return 'data:image/svg+xml;base64,'.base64_encode($svg);
-    }
-
-    /** @return array<string, mixed> */
-    public static function service(BookingService $s): array
-    {
-        return [
-            'id' => $s->publicId(), 'name' => $s->name, 'slug' => $s->slug, 'description' => $s->description,
-            'duration_min' => $s->duration_min, 'buffer_min' => $s->buffer_min, 'price' => $s->price !== null ? (string) $s->price : null,
-            'location' => $s->location, 'location_detail' => $s->location_detail, 'meeting_provider' => $s->meetingProvider(), 'color' => $s->color,
-            'buffer_before_min' => $s->before(), 'slot_interval_min' => $s->slot_interval_min, 'max_per_day' => $s->max_per_day,
-            'questions' => $s->questionList(),
-            'staff_ids' => array_map(fn ($id) => PrefixedId::encode('sf', (string) $id), array_values((array) $s->staff_ids)),
-            'min_notice_hours' => $s->min_notice_hours, 'max_days_ahead' => $s->max_days_ahead, 'active' => $s->active,
-        ];
     }
 
     /** @return array<string, mixed> */
@@ -610,6 +636,7 @@ final class BookingController
             ] : null,
             'lead_id' => $a->lead_id !== null ? PrefixedId::encode('ld', $a->lead_id) : null,
             'calendar_synced' => $a->external_calendar_event_id !== null,
+            'payment_status' => $a->payment_status,
         ];
     }
 }

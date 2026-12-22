@@ -1,6 +1,6 @@
 <?php
 
-use App\Domain\Bookings\Http\Public\BookingPageController;
+use App\Domain\Bookings\Http\Public\BookingPageParts;
 use App\Domain\Bookings\Jobs\SyncAppointmentCalendar;
 use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Bookings\Support\BookingSettings;
@@ -53,8 +53,8 @@ it('muestra el calendario del mes y agrupa las horas del día en mañana, tarde 
     // Sin JavaScript todo son enlaces: el día abre sus horas y la hora lleva a «Tus datos».
     expect($html)->toContain('mes=2026-11&amp;dia=2026-11-30#horarios')->toContain('hora=2026-11-30T14%3A00%3A00Z')
         ->not->toContain('name="start"');
-    expect(BookingPageController::period(11))->toBe('morning')->and(BookingPageController::period(12))->toBe('afternoon')
-        ->and(BookingPageController::period(17))->toBe('afternoon')->and(BookingPageController::period(18))->toBe('evening');
+    expect(BookingPageParts::period(11))->toBe('morning')->and(BookingPageParts::period(12))->toBe('afternoon')
+        ->and(BookingPageParts::period(17))->toBe('afternoon')->and(BookingPageParts::period(18))->toBe('evening');
 
     // El mes siguiente se abre con su enlace; antes de este mes no se puede ir.
     $this->get("{$this->base}/reservar/valoracion?mes=2026-12")->assertOk()->assertSee('Diciembre de 2026')

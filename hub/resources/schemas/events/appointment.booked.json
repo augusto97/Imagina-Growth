@@ -46,7 +46,8 @@
       "enum": [
         "onsite",
         "online",
-        "phone"
+        "phone",
+        "whatsapp"
       ]
     },
     "channel": {
@@ -64,6 +65,22 @@
         "null"
       ],
       "maxLength": 40
+    },
+    "paid": {
+      "type": "boolean",
+      "description": "v20: ya pagó la cita. Una hora apartada que espera el pago todavía no es una cita y no emite nada."
+    },
+    "price": {
+      "type": "string",
+      "pattern": "^\\d{1,12}(\\.\\d{1,2})?$",
+      "description": "v20: lo que valía el servicio al agendar"
+    },
+    "currency": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^[A-Z]{3}$"
     }
   },
   "additionalProperties": false,
@@ -78,6 +95,20 @@
       "location": "online",
       "channel": "page",
       "lead_id": null
+    },
+    {
+      "appointment_id": "ap_01JF",
+      "service_id": "bs_01JF",
+      "service_name": "Soporte por horas",
+      "staff_id": null,
+      "starts_at": "2027-01-07T20:00:00Z",
+      "duration_min": 60,
+      "location": "whatsapp",
+      "channel": "agent",
+      "lead_id": null,
+      "paid": true,
+      "price": "80000.00",
+      "currency": "COP"
     }
   ],
   "x-invalid-examples": [

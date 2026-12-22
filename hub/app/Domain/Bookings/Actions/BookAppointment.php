@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain\Bookings\Actions;
 
+use App\Domain\Bookings\Exceptions\BookingBusy;
+use App\Domain\Bookings\Holds\AgendaLock;
 use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Bookings\Models\BookingService;
 use App\Domain\Bookings\Support\AppointmentEvents;
@@ -14,13 +16,12 @@ use App\Domain\Services\Contracts\LeadIntake;
 use App\Domain\Services\Data\LeadIntakeInput;
 use App\Domain\Workspaces\Models\Workspace;
 use Carbon\CarbonImmutable;
-use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\DB;
+use Closure;
 
 /**
- * Agenda una cita sin doble reserva (M18): candado por persona en Redis y, dentro
- * de la transacción, se vuelve a revisar que el horario siga libre y dentro de la
- * disponibilidad. Después crea el lead (`LeadIntake`, origen booking), emite
+ * Agenda una cita sin doble reserva (M18): un candado por negocio (0.79.0, `AgendaLock`: dos servicios que
+ * atiende la misma persona no se cruzan) y, dentro de la transacción, se vuelve a revisar que el horario siga
+ * libre —citas y horas apartadas— y dentro de la disponibilidad. Después crea el lead (`LeadIntake`, origen booking), emite
  * `appointment.booked`, lleva la cita al calendario de quien atiende (`AppointmentCalendar`: con Meet o Teams, antes
  * del aviso para que lleve el enlace; si no, en cola) y manda la confirmación (con `confirmedInChat`, la del chat ya
  * salió: solo el correo). Con `team` (0.78.0, el panel) no pesan la anticipación mínima ni el tope del día, y con
@@ -38,34 +39,37 @@ final class BookAppointment
     /**
      * @param  array<string, mixed>  $source  canal o página de origen (para el lead)
      * @param  list<array{id: string, label: string, value: string}>  $answers  respuestas a las preguntas del servicio (página)
+     * @param  (Closure(): void)|null  $guard  lo que hay que volver a revisar dentro del candado (el máximo por persona, 0.79.0)
+     * @param  array{payment_status?: string, price?: string|null, currency?: string|null}  $payment  si se cobraba antes y no pagó (`waived`, 0.79.0)
      *
      * @throws SlotTaken
+     * @throws BookingBusy otra reserva no soltó la agenda a tiempo
      */
     public function handle(Workspace $workspace, BookingService $service, CarbonImmutable $start, ?string $staffId, string $contactId,
         string $channel = 'page', ?string $notes = null, array $source = [], ?string $siteId = null, bool $confirmedInChat = false, array $answers = [],
-        bool $team = false, bool $otherTime = false): Appointment
+        bool $team = false, bool $otherTime = false, ?Closure $guard = null, array $payment = []): Appointment
     {
         $start = $start->utc()->startOfMinute();
-        $slots = $team ? $this->slots->forTeam() : $this->slots;
-        $lock = Cache::lock('igr:booking:'.$workspace->id.':'.$service->id.':'.($staffId ?? 'any'), 10);
-        $all = $staffId === null ? Cache::lock('igr:booking:'.$workspace->id.':any', 10) : null;
-        $appointment = $lock->block(5, function () use ($all, $slots, $team, $otherTime, $workspace, $service, $start, $staffId, $contactId, $channel, $notes, $answers) {
-            $create = fn () => DB::transaction(function () use ($slots, $team, $otherTime, $workspace, $service, $start, $staffId, $contactId, $channel, $notes, $answers) {
-                $free = $team && $otherTime ? ($start->isPast() ? false : $slots->openAt($workspace, $service, $start, $staffId)) : $slots->freeAt($workspace, $service, $start, $staffId);
-                // Revisión final contra las citas que se acaban de crear en otra petición (con el tiempo libre de cada servicio).
-                if ($free === false || $slots->clashes($service, $start, $free)) {
-                    throw $team && $otherTime ? SlotTaken::otherTime($start) : new SlotTaken(__('Ese horario ya no está disponible. Elige otro.'));
-                }
+        $slots = ($team ? $this->slots->forTeam() : $this->slots)->askingOnce();
+        $any = $team && $otherTime;
+        $find = fn (): string|null|false => $any ? ($start->isPast() ? false : $slots->openAt($workspace, $service, $start, $staffId)) : $slots->freeAt($workspace, $service, $start, $staffId);
+        $find(); // los calendarios de Google y Outlook se consultan antes del candado
+        $appointment = AgendaLock::run($workspace->id, function () use ($find, $any, $slots, $workspace, $service, $start, $contactId, $channel, $notes, $answers, $guard, $payment): Appointment {
+            if ($guard !== null) {
+                $guard();
+            }
+            $free = $find();
+            // Revisión final contra las citas que se acaban de crear en otra petición (con el tiempo libre de cada servicio).
+            if ($free === false || $slots->clashes($service, $start, $free)) {
+                throw $any ? SlotTaken::otherTime($start) : new SlotTaken(__('Ese horario ya no está disponible. Elige otro.'));
+            }
 
-                return Appointment::query()->create([
-                    'workspace_id' => $workspace->id, 'contact_id' => $contactId, 'service_id' => $service->id, 'staff_id' => $free,
-                    'starts_at' => $start, 'ends_at' => $start->addMinutes($service->duration_min), 'status' => 'booked',
-                    'channel' => $channel, 'manage_token' => ManageToken::generate(), 'notes' => $notes, 'reminders' => [],
-                    'answers' => $answers !== [] ? $answers : null,
-                ]);
-            });
-
-            return $all !== null ? $all->block(5, $create) : $create();
+            return Appointment::query()->create($payment + [
+                'workspace_id' => $workspace->id, 'contact_id' => $contactId, 'service_id' => $service->id, 'staff_id' => $free,
+                'starts_at' => $start, 'ends_at' => $start->addMinutes($service->duration_min), 'status' => 'booked',
+                'channel' => $channel, 'manage_token' => ManageToken::generate(), 'notes' => $notes, 'reminders' => [],
+                'answers' => $answers !== [] ? $answers : null,
+            ]);
         });
 
         $leadId = $this->leads->capture(new LeadIntakeInput(

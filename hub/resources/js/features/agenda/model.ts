@@ -1,5 +1,6 @@
+import type { TFunction } from 'i18next';
 import { tightCurrency } from '@/lib/format';
-import type { Appointment, AppointmentAction, AppointmentStatus, AvailabilityException, AvailabilityRow, Question, Service, Staff } from './types';
+import type { Appointment, AppointmentAction, AppointmentPayment, AppointmentStatus, AvailabilityException, AvailabilityRow, BookingHold, PaymentCounts, Question, Service, Staff } from './types';
 
 /*
  * Lógica pura de la agenda (M18, rediseño 0.59.0): fechas en la zona del negocio, rangos de cada vista (día, semana,
@@ -312,6 +313,39 @@ export function applyFilters(items: Appointment[], f: CalendarFilters): Appointm
             (f.services.length === 0 || f.services.includes(a.service?.id ?? '')) &&
             f.statuses.includes(statusGroup(a.status)),
     );
+}
+
+/** Los filtros de los pagos por resolver (0.79.0), en el orden en que conviene atenderlos. */
+export const PAYMENT_FILTERS = ['unplaced', 'refund_due', 'held'] as const satisfies readonly (keyof PaymentCounts)[];
+
+/** Una hora apartada como la pinta el calendario: ocupa su espacio igual que una cita. */
+export function holdItem(h: BookingHold): Appointment {
+    return {
+        id: h.id, status: 'booked', channel: h.channel, starts_at: h.starts_at, ends_at: h.ends_at, service: h.service,
+        staff_id: h.staff_id, contact: h.contact, lead_id: null, calendar_synced: false, hold: h,
+    };
+}
+
+/** Hasta cuándo se guarda una hora: «10:45 a. m.» si es hoy, «7 ene, 10:45 a. m.» si es otro día. */
+export function untilLabel(iso: string, tz: string, locale: string, now: Date = new Date()): { today: boolean; time: string } {
+    const time = localTime(iso, tz, locale);
+    if (localDate(iso, tz) === localDate(now.toISOString(), tz)) return { today: true, time };
+    return { today: false, time: `${new Intl.DateTimeFormat(locale, { timeZone: tz, day: 'numeric', month: 'short' }).format(new Date(iso))}, ${time}` };
+}
+
+/** Cómo va el pago de una hora apartada, en palabras: «Espera el pago hasta las 10:45 a. m.». */
+export function holdText(h: BookingHold, tz: string, locale: string, t: TFunction): string {
+    if (h.status === 'unplaced') return t('agenda.pay.hold.unplaced', { amount: money(h.price, h.currency, locale) });
+    if (h.processing) return t('agenda.pay.hold.processing');
+    const { today, time } = untilLabel(h.pay_until, tz, locale);
+    return t(today ? 'agenda.pay.hold.waits' : 'agenda.pay.hold.waitsDay', { time });
+}
+
+/** «Pagó $80.000 con Mercado Pago (PSE)»: lo que se sepa del pago. */
+export function paidWith(p: AppointmentPayment, locale: string, t: TFunction): string {
+    const paid = t('agenda.pay.paid', { amount: money(p.amount, p.currency ?? 'COP', locale) });
+    if (p.provider === null) return paid;
+    return `${paid} ${t('agenda.pay.with', { provider: p.provider })}${p.method !== null ? ` (${p.method})` : ''}`;
 }
 
 /** Pone o quita un valor de una lista de filtro. */
