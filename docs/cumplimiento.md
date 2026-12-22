@@ -106,6 +106,8 @@ Requisitos que se convierten en funciones:
   Contactos → Importar («Historial importado por el plugin», `POST contacts/imports/history`) con la misma
   declaración; se registra con su evidencia (`scope: history`) solo para los contactos de los pedidos y clientes
   importados de ese sitio que tienen la dirección del canal, con las mismas exclusiones.
+- **Si cambia el correo o el teléfono (0.78.0):** el permiso de promociones que tenía en ese canal queda en «por pedir», con su constancia: lo dio para el dato
+  anterior. Las bajas se conservan.
 - **Cuántos te dejan escribirles (0.34.0, revisión de módulos M11):** arriba de Configuración → Consentimiento, por
   canal, cuántas personas tienen permiso de marketing (número y %), cuántas tienen el dato y nunca se les pidió, cómo
   cambia (altas y bajas de 30 días y ocho semanas) y de dónde llegan, más lo que puede hacer el negocio para subirlo:
@@ -149,8 +151,8 @@ La ley aplica a los mensajes **comerciales o publicitarios** por SMS, mensajerí
 
 | Tipo | Ejemplos | ¿Aplica la ventana? |
 |---|---|---|
-| `transactional` | confirmación de pedido, envío, factura, OTP, respuesta a una pregunta del cliente, confirmar contraentrega, recordatorio de una cita agendada por la persona | No (art. 8) **[validar el caso de la cita]** |
-| `marketing` | promociones, campañas, carrito abandonado, navegación abandonada, recuperación y reactivación de la base dormida (nodo «Reactivar con IA»), cumpleaños, puntos, reseñas, referidos | **Sí** |
+| `transactional` | confirmación de pedido, envío, factura, OTP, respuesta a una pregunta del cliente, confirmar contraentrega, recordatorio de una cita agendada por la persona, la copia de la cotización que pidió en el cotizador (0.78.0) | No (art. 8) **[validar el caso de la cita]** |
+| `marketing` | promociones, campañas, carrito abandonado, navegación abandonada, recuperación y reactivación de la base dormida (nodo «Reactivar con IA»), cumpleaños, puntos, reseñas, referidos, el cupón que la persona pidió en un formulario del sitio (0.78.0: en pantalla lo ve siempre) | **Sí** |
 | Ambiguo → **marketing por defecto** | recordatorio de pago pendiente, aviso de stock solicitado por la persona | Sí por defecto; el cliente puede reclasificarlo con una justificación (auditoría) **[validar]** |
 
 ### 4.2 Reglas del motor (`SendPolicy`)
@@ -276,8 +278,9 @@ Venezuela no tiene una ley general de protección de datos personales equivalent
 
 ## 9. Derechos de los titulares (habeas data / ARCO)
 
-- **Solicitudes:** formulario público por espacio de trabajo y registro manual (`data_requests`), con plazo visible (15 días hábiles en Colombia para consultas; los reclamos tienen sus propios plazos) **[validar los plazos por tipo y país]**.
-- **Acceso o exportación:** un JSON y un CSV con el perfil, los eventos, los pedidos espejo, los mensajes, los consentimientos y la fidelización.
+- **Solicitudes:** formulario público por espacio de trabajo (`/legal/datos/{ws_…}`, desde la 0.78.0; responde lo mismo exista o no la persona) y registro manual (`data_requests`), con plazo visible (15 días hábiles en Colombia para consultas; los reclamos tienen sus propios plazos) **[validar los plazos por tipo y país]**.
+  - **Que ninguna se venza (0.78.0):** la lista muestra quién la pidió, y el equipo recibe un aviso cuando llega y otro tres días antes del plazo (`igr:privacy:remind`). Antes de entregar o borrar, el negocio confirma que quien escribe es la persona: el formulario no lo comprueba.
+- **Acceso o exportación:** un JSON con el perfil, los eventos, los pedidos espejo, los mensajes con su texto, los consentimientos y la fidelización, y desde la 0.78.0 un PDF en español que la persona puede leer (`ContactDataPdf`; se arma al descargarlo, no se guarda otra copia).
 - **Supresión de punta a punta:**
   1. Marcar el contacto y bloquear envíos.
   2. Borrado físico en MariaDB (contacto, identidades, mensajes, consentimientos excepto la evidencia mínima de la revocación).
@@ -290,6 +293,7 @@ Venezuela no tiene una ley general de protección de datos personales equivalent
   y lo que la IA vio en sus fotos y PDF, con la fecha del mensaje); la supresión los borra con sus mensajes y archivos,
   junto con las notas de sus chats (también la del comprobante y las instrucciones para la IA), la historia de esos
   chats y los avisos al equipo sobre ellos.
+- **Después de borrar (0.78.0):** su correo y su teléfono quedan bloqueados **solo para promociones** (`suppressions.reason = erased`, sin guardar el dato): si vuelve a comprar, le llegan los avisos de su pedido. También se quitan sus citas futuras de Google Calendar y las copias de sus datos que se le habían entregado. Si la tienda edita uno de sus pedidos o reseñas de antes, el hub lo pone al día sin volver a crear a la persona ni traer su nombre.
 - **Revocación:** inmediata en todo el sistema (< 1 min).
 
 ---
@@ -299,12 +303,14 @@ Venezuela no tiene una ley general de protección de datos personales equivalent
 - **Cifrado:** TLS 1.2+ en todo. Correo, teléfono y nombres cifrados en reposo (Laravel encrypted casts con una clave por entorno) con índice ciego HMAC por espacio de trabajo. Lo que la persona respondió en un formulario va cifrado (0.75.0), no llega a la analítica ni a los registros, y el negocio elige por formulario qué no se guarda; contraseñas, tarjetas y documentos de identidad no se guardan nunca. Secretos de terceros cifrados. Copias de seguridad cifradas.
 - **Accesos:** 2FA obligatoria para los administradores, roles mínimos, sesiones revocables, acceso de soporte de la agencia auditado y datos enmascarados según el rol.
 - **Conexión de sitios:** HMAC con marca de tiempo (±300 s) y nonce contra repetición, rotación de secretos, IPs del hub publicadas para listas blancas.
+- **Los formularios del sitio no revelan quién es cliente (0.78.0):** cualquiera puede escribir el correo o el WhatsApp de otra persona, así que la respuesta es la misma haya comprado o no; las compras de alguien solo se usan o se mencionan si su navegador ya estaba unido a esa persona o si escribe por WhatsApp.
 - **Retención por defecto (configurable):**
 
 | Dato | Retención |
 |---|---|
 | Vistas de página crudas | 25 meses |
 | Mensajes | 24 meses (después, archivo agregado: `message_archive_daily`, sin datos personales; `igr:retention:purge`, `IGR_RETENTION_MESSAGES_DAYS`) |
+| Filas para corregir de una importación (0.78.0, cifradas) | 7 días |
 | Llamadas de WhatsApp (solo los datos, sin audio) | 24 meses, como los mensajes |
 | Pasos de flujos | 6 meses |
 | Evidencia de consentimiento | mientras exista la relación + el periodo que defina el abogado **[validar]** |

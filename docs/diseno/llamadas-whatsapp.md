@@ -220,7 +220,8 @@ Exportar y borrar los datos del contacto incluyen sus llamadas; al unir contacto
   siempre). Cifras en `CallStats` (`GET inbox/metrics` → `calls` y `GET analytics/summary` → `conversations.calls`).
 - **SPA:** `features/inbox/calls/` (`CallsHost` en la bandeja, perezoso, con la tarjeta que suena, la barra de la
   llamada, el tono, el aviso del navegador y la pregunta al salir; `webrtc.ts` sin STUN ni TURN, porque Meta es ICE
-  lite; `calls.ts` y `stats.ts` con la lógica pura; `CallsMetrics` en Métricas), la línea de la historia del chat
+  lite; `CallsElsewhere` (0.78.0) la hace sonar en las demás
+  pantallas del panel si la persona está «Disponible» y lleva al chat, donde se contesta; `calls.ts` y `stats.ts` con la lógica pura; `CallsMetrics` en Métricas), la línea de la historia del chat
   (`eventLine`), la línea de llamadas en Resultados y `features/channels/dialogs/CallingDialog.tsx` en Conexiones.
 - **Pruebas:** `tests/Feature/Messaging/WhatsAppCallsTest.php` (webhook firmado, idempotencia, carrera al contestar,
   `recording` y `transcription` siempre `DISABLED`, quien no tiene el permiso no recibe la señal, fuera de horario,

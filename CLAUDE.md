@@ -168,6 +168,7 @@ La orientación de `docs/estrategia.md` (§8) ordena lo que sigue, validada con 
 - **0.75.0 Nada se pierde:** los fallos graves de la auditoría de diciembre: mensajes, bajas, precios de la IA, perfiles unidos, respuestas de los formularios, pedidos enviados, pagos pendientes y ventas de los anuncios de WhatsApp (`docs/auditoria-2026-12.md`).
 - **0.76.0 Las cifras cuadran:** ventas por fecha de pago con los cobros por enlace y los clientes ganados, una sola regla para comparar en todas las pantallas, informes que no salen a medias, filtros de dispositivo y ciudad, y cambio de moneda que recalcula (`docs/auditoria-2026-12.md`).
 - **0.77.0 Conexiones firmes:** reconectar un número o una página sin perder sus chats ni sus ajustes, avisar cuando un canal, la IA o las copias fallan, campañas y mensajes automáticos que esperan a que el canal vuelva, y campañas que salen por el número de cada chat (`docs/auditoria-2026-12.md`).
+- **0.78.0 La tienda y los clientes al día:** pedidos editados o borrados que se corrigen solos, teléfono y correo que se pueden cambiar, importación que dice qué falló, enlace público para pedir o borrar los datos, bandeja sin tropiezos, agenda y embudos para el equipo, y campañas y automatizaciones que no repiten ni pierden mensajes (`docs/auditoria-2026-12.md`).
 **Métrica que guía:** ventas cerradas desde conversaciones en el mes.
 
 ---

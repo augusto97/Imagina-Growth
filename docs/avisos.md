@@ -18,8 +18,8 @@
 | Copias de seguridad, Horizon o colas con problemas (0.77.0) | `PlatformAlerts` (`growth:monitor --ping`) | correo, solo a quienes administran la plataforma | correo de la plataforma configurado | Nuevo: una vez por problema y otra al resolverse; sale sin pasar por las colas | — |
 | Clave de IA propia que dejó de servir, o ya funciona (0.77.0) | `ConnectionAlerts::aiKey` | correo de la plataforma y campana, a dueños y administradores | correo de la plataforma configurado | Nuevo: una vez por problema y otra al resolverse; nunca lleva la clave | — |
 | IA del mes al 80 % y al 100 % (0.77.0) | `UsageAlerts::ai` | correo de la plataforma y campana (aviso `ai.budget`) | correo de la plataforma configurado | Nuevo: una vez por umbral, mes y tope | — |
-| Resultado del cotizador, gracias de la landing | la página pública | se muestra en pantalla | — | Bien (no se envía mensaje) | Sin cambios |
-| Reseñas y NPS | `igr:reviews:send` (`ChannelCascade`) | correo, WhatsApp o SMS | canal y consentimiento | Bien (cascada por canal) | Sin cambios |
+| Resultado del cotizador, gracias de la landing | la página pública | se muestra en pantalla; la cotización, además, una copia por WhatsApp o correo (0.78.0, `SendQuoteCopy`) | WhatsApp no oficial, plantilla aprobada elegida o correo | La página ofrecía enviarla y no salía nada | Transaccional: es la respuesta a lo que pidió la persona |
+| Reseñas y NPS (también tras una cita cumplida o un lead ganado, 0.78.0) | `igr:reviews:send` (`ChannelCascade`) | correo, WhatsApp o SMS | canal y consentimiento | Bien (cascada por canal) | Sin cambios |
 | Referidos (premio, enlace de creador) | M14 | correo de la plataforma | correo de la plataforma | Bien | Sin cambios |
 | Plan, facturación, uso al 80/100 %, informe semanal y mensual | M21, `igr:report:weekly`, `igr:agency:monthly-reports` | correo de la plataforma | correo de la plataforma | Bien | Sin cambios |
 | Invitaciones y recuperar contraseña | `InviteToWorkspace`, Fortify | correo de la plataforma (y enlace copiable) | correo de la plataforma | Bien | Sin cambios |
@@ -97,6 +97,7 @@ Antes el aviso solo decía «Nuevo mensaje en la bandeja»: había que entrar a 
 | Pago recibido | Ana Gómez pagó $ 150.000 | «Diseño del logo»: Mercado Pago aprobó el pago. |
 | Pago devuelto | Devolvieron el pago de Ana Gómez por $ 150.000 | Qué pasó y si el lead volvió a otra etapa |
 | Comprobante | Ana Gómez mandó un comprobante de pago | Por $ 85.000, según la imagen. La IA no lo confirma… |
+| Comentarios por revisar (0.78.0) | Una queja en los comentarios de Facebook | Luz: Me estafaron, no llegó mi pedido |
 | Mensaje programado que no salió | No salió tu mensaje programado para Ana Gómez | El motivo |
 | Cita | Nueva cita: Valoración inicial | Ana Gómez agendó para el viernes 27… |
 | Lead | Lead nuevo: Ana Gómez | Bogotá, le interesa Asesoría laboral. Vino de Google Ads. Puntaje 72. |
@@ -107,11 +108,15 @@ Antes el aviso solo decía «Nuevo mensaje en la bandeja»: había que entrar a 
 - **Uno por chat:** cada mensaje actualiza el aviso de ese chat (`tag` `chat-cnv_…`) con lo último y cuántos van. **Suena como mucho una
   vez cada 2 minutos** por chat y persona (`ring`); entre tanto se actualiza en silencio. Citas y leads tienen su propia etiqueta; un pago,
   un comprobante o una calificación queda aparte, para que un mensaje nuevo no lo tape.
+- **Varios negocios en el mismo navegador (0.78.0):** se activan en cada uno, y si los recibe de más de uno el título termina con el
+  nombre del negocio («Ana Gómez · Pinturas del Valle»). Con la app abierta en segundo plano suena una sola vez: calla el aviso de la
+  página solo si este navegador recibe el push de ese negocio. Al cerrar sesión, el navegador deja de recibirlos.
 - **Una nota de voz** espera hasta 20 s a su transcripción para decir qué dijo; si no llega, sale «Nota de voz».
 - **Al tocarlo** se abre justo ese chat, cita o lead, en el negocio que es, sin recargar la app si ya está abierta. Al abrir un chat, sus
   avisos se quitan de la pantalla del celular.
 - **«Mostrar el mensaje en el aviso»** («Mis avisos» → Conversaciones, `conversations.preview`, encendido de fábrica): apagado, el aviso
-  dice «Mensaje nuevo de Ana Gómez» y cuántos van. Tampoco sale lo que dijo el cliente en los demás avisos; el nombre sí.
+  dice «Mensaje nuevo de Ana Gómez» y cuántos van. Tampoco sale lo que dijo el cliente en los demás avisos (los de comentarios
+  incluidos); el nombre sí.
 - **Privacidad:** el contenido viaja **cifrado de extremo a extremo** del hub al navegador de cada persona (Web Push, RFC 8291,
   `aes128gcm`): Google, Apple y Mozilla solo lo entregan, no lo pueden leer. No queda en los registros; en la cola, `PushInboundMessage`
   lleva solo los ID y los demás avisos van cifrados (`DeliverTeamNotice`). Lo último que escribió el cliente («…») va solo en el celular,

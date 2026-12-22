@@ -1,5 +1,109 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-22 — Versión 0.78.0: la tienda y los clientes al día
+
+Lo que cambia en tu tienda se ve bien aquí, y corregir los datos de una persona ya no exige rodeos. Se instala con el botón de
+actualizar. Trae el plugin de los sitios 0.1.27: actualiza primero la plataforma y después el plugin.
+
+**La tienda**
+- **Un pedido editado en WooCommerce se corrige aquí** en unos minutos, y cada noche se revisan los de los últimos 30 días. No le
+  agrega nada al pago.
+- **Un pedido borrado deja de contar** en ventas, puntos y comisiones; si lo restauras, vuelve. Un pedido cancelado, devuelto o
+  borrado detiene las automatizaciones que empezaron por él.
+- **Las reseñas de la tienda entran con su texto.** Antes ninguna entraba al momento. Si en WordPress la dejas pendiente o la borras,
+  sale de los widgets. «Editar respuesta» cambia la que ya está publicada.
+- **Al quitar una talla del carrito** se quita solo esa, y un producto que cambia y vuelve a como estaba queda bien enseguida.
+
+**Clientes**
+- **El WhatsApp y el correo de una persona se pueden cambiar** desde su perfil. Si son de otra persona, te ofrece unirlas. El permiso
+  de promociones se pide de nuevo; una baja se respeta.
+- **Importar dice qué falló, fila por fila,** y lo descargas para corregirlo. Entiende teléfonos de México, fechas y tus campos
+  propios, y repetir el archivo no duplica a nadie.
+- **Exportar no tiene tope,** y puedes poner etiquetas a varias personas de una vez. En los leads, también exportar y cambiar la
+  etapa o el vendedor de hasta 500.
+- **Los grupos se actualizan al momento** y se recalculan antes de enviar una campaña. Un grupo en uso no se puede borrar.
+- **Deshacer una unión** devuelve a cada persona lo suyo.
+- **Un asesor abre a la persona de su lead** y le agenda, aunque no vea a todos los clientes.
+
+**Datos personales**
+- **Un enlace público para pedir una copia de los datos o que se borren,** en Consentimiento → Solicitudes, para tu política de datos.
+  Te avisa al llegar y antes de que venza el plazo. Confirma siempre quién la hizo antes de responder.
+- **La copia se entrega en un PDF que se puede leer,** y al borrar a alguien también salen sus citas de Google Calendar.
+- **Quien pidió borrar sus datos y vuelve a comprar** recibe los avisos de su pedido, pero no promociones.
+
+**Bandeja**
+- **Buscar encuentra a cualquiera** por su nombre, correo, celular o los últimos 4 dígitos, también en chats cerrados.
+- **Manda varios archivos a la vez,** también pegados o arrastrados, y edita un mensaje programado.
+- **«Marcar como no leído».** Mirar el chat de otra persona ya no se lo quita de sus no leídos.
+- **Reenviar un mensaje que falló no lo repite,** y un cupón o un pedido se crean solo si el mensaje puede salir.
+- **Un corte de internet no borra la pantalla ni lo que escribías,** y al volver se pone al día sola.
+- **«Disponible» y las llamadas funcionan en toda la app,** no solo en la bandeja. Apágalo al terminar.
+- **Los comentarios que esperan respuesta avisan** y se cuentan en el menú.
+- **Los chats en espera, con un mensaje programado o con un «Recuérdame»** ya no se cierran solos.
+- **Los avisos del celular se activan por negocio,** dicen de cuál son si tienes varios, y se apagan al cerrar sesión.
+- **Los tableros se actualizan solos** y cada canal se puede renombrar.
+
+**Saldo, puntos y niveles**
+- **El saldo se suma a los cupones de la plataforma.** Los de uso individual que creaste tú se respetan: la tienda lo dice antes.
+  Si el saldo no se puede aplicar, vuelve al cliente enseguida, no a las 24 horas.
+- **Los cambios de ajustes llegan a la tienda en unos 2 minutos.**
+- **«Envío gratis» de un nivel VIP ahora se da de verdad** en el pago, a quien compra con su cuenta. Donde ya estaba puesto,
+  Niveles te pregunta antes de empezar: ese envío lo asume tu tienda. «Acceso anticipado» ya no se ofrece de fábrica.
+- **Quien se queda sin nivel** pierde también el rol y los precios VIP en la tienda.
+- **«Te faltan N puntos»** cuenta el mínimo para canjear, las campañas de puntos terminadas dejan de anunciarse y el producto de
+  una recompensa se elige por nombre.
+- **Referidos y comisiones:** si tu tienda nunca marca los pedidos como completados, cuentan a los 30 días del pago más el
+  periodo de devolución. Los que ya estaban trabados esperan en una lista para que los apruebes.
+
+**Captación en el sitio**
+- **Un solo cupón por persona:** si lo pide otra vez ve el mismo código, y le llega también por el canal que dejó, con permiso.
+- **Cupón solo para la primera compra:** quien ya compró no lo recibe y la tienda lo rechaza al pagar. El formulario nunca revela
+  si otra persona ya compró.
+- **«Avísame cuando vuelva»** sale también al elegir una talla o un color agotado.
+- **Elementor:** «Avísame», «Gana N puntos» y «Se compran juntos» en sus fichas, con widget o código corto.
+- **Los botones flotantes no tapan «Agregar al carrito»** y un aviso cerrado no vuelve por una semana.
+
+**Leads y agenda**
+- **El próximo paso de un lead cae en el día que elegiste.** Con solo la fecha queda a las 9 a. m.; antes salía un día antes.
+- **Los recordatorios de una cita salen hasta 72 horas antes,** y responder «Confirmo» sirve durante todo ese tiempo.
+- **Cerrar un día del negocio lo cierra para todo el equipo,** salvo quien tenga su propio horario especial ese día.
+- **Tu equipo puede agendar algo urgente** o a «Otra hora», siempre sin cruces. Tus clientes siguen con las reglas de siempre.
+- **Cambiar quién atiende una cita,** y al quitar a alguien del equipo, pasar sus citas a otra persona.
+- **La página de reservas funciona sin sitio web conectado.**
+- **Cada embudo dice qué leads recibe,** por servicio u origen. Los resultados ahora suman todos los embudos.
+- **Quien pide una cotización la recibe** por WhatsApp o correo, con su precio y el enlace. Con WhatsApp oficial, elige antes una
+  plantilla aprobada en el cotizador; mientras tanto sale por correo.
+- **Las encuestas de satisfacción sirven también sin tienda:** después de una cita cumplida o de ganar un lead.
+
+**Campañas y automatizaciones**
+- **«No enviar después de…»** para que un «solo hoy» no llegue mañana, y aviso si la campaña pasa el límite diario de tu número,
+  con la opción de repartirla en varios días.
+- **Cambiar el texto de una plantilla de WhatsApp aprobada ya no detiene los envíos:** sale el anterior hasta que Meta apruebe el nuevo.
+- **Ningún mensaje de promoción se manda dos veces** cuando el proveedor no responde.
+- **No se puede aprobar un correo sin asunto o vacío,** ni un SMS sin cómo darse de baja.
+- **La prueba A/B espera a que la muestra salga de verdad,** y un empate se dice como empate.
+- **En una automatización activa, cambiar cuándo empieza o a quién excluye espera a que publiques.** Al salir sin guardar, pregunta.
+- **Al volver a encender una automatización** eliges si siguen o terminan quienes quedaron a medias, y en las de tipo «cuando pase
+  de…» ves cuántas personas ya cumplen y cuánto costaría.
+- **Si la tienda no crea el cupón se reintenta,** y nunca sale un mensaje sin su código.
+- **Al desconectar un canal** te dice qué automatizaciones y campañas dejan de enviar.
+- **«Confirmar contraentrega» reconoce todos los métodos que marcaste como contraentrega,** no solo el de WooCommerce. Si ya la tienes
+  encendida y marcaste otros, desde esta versión preguntará también en esos pedidos.
+- **Dos personas editando lo mismo ya no se pisan:** la pantalla avisa y pregunta.
+
+**Agente con IA**
+- **Si la tienda no responde, el agente ya no dice que el pedido no existe:** avisa que no pudo revisarlo y pasa el chat a una persona.
+- **Con «Solo fuera de tu horario»,** lo que tu equipo dejó sin responder lo contesta la IA al cerrar.
+- **Ninguna respuesta cortada ni un «déjame revisar…» que no llega:** la termina o pide ayuda al equipo.
+- **Las páginas web que le diste se releen cada semana.** Si cambió un precio o una política, queda en «Por revisar» con el antes y
+  el después.
+- **En México los precios salen como se escriben allá:** «$1,250.50».
+- **Tope mensual opcional para tu propia clave de IA,** en Ajustes → IA, con aviso al 80 % y al 100 %. Nace sin tope.
+- **El enlace de pago y el envío de un pedido** se buscan por el número que ve el cliente, también con numeración propia.
+- **Con más de 25 casos de prueba** corren por turnos y la pantalla dice cuántos corrieron.
+- **El asistente conoce todas las pantallas del menú,** las preguntas fijadas siguen al calendario, y los grupos de Predicciones ya no
+  se crean vacíos ni repetidos.
+
 ## 2026-12-22 — Versión 0.77.0: conexiones firmes
 
 Lo que se cae avisa, y lo que se vuelve a conectar sigue donde iba. Se instala con el botón de actualizar. Trae el plugin de los

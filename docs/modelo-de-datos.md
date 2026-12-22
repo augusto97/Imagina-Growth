@@ -36,14 +36,14 @@ Convenciones para MariaDB:
 
 | Tabla | Columnas clave |
 |---|---|
-| `contacts` | id, workspace_id, email (cifrado), email_bidx, phone (cifrado), phone_bidx, first_name (cifrado), last_name (cifrado), name_prefix_bidx (json: índices ciegos de los prefijos del nombre, para la búsqueda por prefijo de M03), name_source? (0.36.3: `whatsapp_profile` = el nombre es el provisional del perfil de WhatsApp, que reemplaza un nombre de verdad; 0.36.4: `whatsapp_contacts` = el nombre con el que el negocio guardó a la persona en sus contactos de Imagina Whats, por encima del perfil y también reemplazable por uno de verdad; null = un nombre de verdad o ninguno), birthday?, renewal_at? (fecha de renovación del flujo 20, Fase 5; importación, API o perfil), city, region_code, country, locale, timezone, lifecycle_stage (`visitor`, `subscriber`, `lead`, `customer`, `repeat`, `vip`, `at_risk`, `lost`), first_seen_at, last_seen_at, first_source (json), first_order_source (json), hdyhau (respuesta a «¿cómo nos conociste?»), orders_count, revenue_total_ws, aov_ws, first_order_at, last_order_at, avg_days_between_orders, refunds_count, coupon_orders_ratio, rfm_r, rfm_f, rfm_m, rfm_segment, predicted_clv_12m_ws, churn_risk (0-1), churn_band, expected_next_order_at, engagement_score, lead_score, preferred_hour, preferred_channel, category_affinity (json top 5), price_band, points_balance, tier_id, wallet_balance_ws, referral_code, custom_attributes (json), tags (json), merged_into_id?, deleted_at |
+| `contacts` | id, workspace_id, email (cifrado), email_bidx, phone (cifrado), phone_bidx, phone_tail_bidx (0.78.0: índice ciego de los 4 últimos dígitos, para buscar en la bandeja), first_name (cifrado), last_name (cifrado), name_prefix_bidx (json: índices ciegos de los prefijos del nombre, para la búsqueda por prefijo de M03), name_source? (0.36.3: `whatsapp_profile` = el nombre es el provisional del perfil de WhatsApp, que reemplaza un nombre de verdad; 0.36.4: `whatsapp_contacts` = el nombre con el que el negocio guardó a la persona en sus contactos de Imagina Whats, por encima del perfil y también reemplazable por uno de verdad; null = un nombre de verdad o ninguno), birthday?, renewal_at? (fecha de renovación del flujo 20, Fase 5; importación, API o perfil), city, region_code, country, locale, timezone, lifecycle_stage (`visitor`, `subscriber`, `lead`, `customer`, `repeat`, `vip`, `at_risk`, `lost`), first_seen_at, last_seen_at, first_source (json), first_order_source (json), hdyhau (respuesta a «¿cómo nos conociste?»), orders_count, revenue_total_ws, aov_ws, first_order_at, last_order_at, avg_days_between_orders, refunds_count, coupon_orders_ratio, rfm_r, rfm_f, rfm_m, rfm_segment, predicted_clv_12m_ws, churn_risk (0-1), churn_band, expected_next_order_at, engagement_score, lead_score, preferred_hour, preferred_channel, category_affinity (json top 5), price_band, points_balance, tier_id, wallet_balance_ws, referral_code, custom_attributes (json), tags (json), merged_into_id?, deleted_at |
 | `contact_identities` | id, workspace_id, contact_id, type (`anonymous_id`, `customer_ref`, `email_hash`, `phone_hash`, `wa_id`, `wa_bsuid` (el BSUID que Meta da a cada cliente de WhatsApp; lote 4), `link_token`, `external`), value, site_id?, first_seen_at, last_seen_at. Único (workspace_id, type, value). **`email_hash` y `phone_hash` se guardan como HMAC con la clave del espacio de trabajo** (el mismo índice ciego de `contacts`), no como SHA-256 plano: un SHA-256 plano de un correo se puede revertir con un diccionario. El SHA-256 que piden Meta y Google se calcula al enviar, desde el dato cifrado |
 | `contact_merges` | id, workspace_id, winner_id, loser_id, reason, snapshot (json), reverted_at? |
 | `contact_not_duplicates` | id, workspace_id, contact_id, other_id (el par en orden, único), user_id?, created_at. «No es la misma persona» en los posibles duplicados del perfil (0.33.0, K15) |
 | `contact_notes` | id, workspace_id, contact_id, user_id, body, created_at |
 | `custom_attribute_defs` | id (`cfd_`), workspace_id, key, label, type (`text`, `number`, `date`, `bool`, `enum`), options (json), source, is_sensitive, ai_fill (el agente con IA lo puede llenar), ai_hint (qué guardar, hasta 200), position, created_by (0.24.0) |
 
-**Índices:** (workspace_id, email_bidx), (workspace_id, phone_bidx), (workspace_id, rfm_segment), (workspace_id, last_order_at), (workspace_id, expected_next_order_at), (workspace_id, lifecycle_stage).
+**Índices:** (workspace_id, email_bidx), (workspace_id, phone_bidx), (workspace_id, phone_tail_bidx), (workspace_id, rfm_segment), (workspace_id, last_order_at), (workspace_id, expected_next_order_at), (workspace_id, lifecycle_stage).
 
 ## 3. Consentimiento y supresión
 
@@ -52,7 +52,7 @@ Convenciones para MariaDB:
 | `contact_consents` | id, workspace_id, contact_id, channel (`email`, `whatsapp`, `sms`, `push`, `ads`), purpose (`marketing`, `transactional`), status (`granted`, `revoked`, `pending_double_optin`), source (`checkout`, `form:<id>`, `widget:<id>`, `import`, `whatsapp_reply`, `admin`, `api`), legal_text_version, granted_at, revoked_at. Único (workspace_id, contact_id, channel, purpose) |
 | `consent_events` | historial inmutable (solo inserción): id, workspace_id, contact_id, channel, purpose, action, source, legal_text_version, evidence (json: page_url, ip_hash, ua_hash, form_snapshot), occurred_at |
 | `legal_texts` | id, workspace_id, kind (`marketing_consent`, `privacy_notice`), version, body, published_at |
-| `suppressions` | id, workspace_id, channel, value_bidx, reason (`bounce`, `complaint`, `unsubscribe`, `rne`, `repep`, `manual`, `wa_block`), created_at |
+| `suppressions` | id, workspace_id, channel, value_bidx, reason (`bounce`, `complaint`, `unsubscribe`, `rne`, `repep`, `manual`, `wa_block`, `erased`: borrado a pedido de la persona, bloquea solo lo comercial, 0.78.0), created_at |
 | `excluded_registry_imports` | id, country (`CO`: RNE de la CRC; `MX`: REPEP), file_hash, rows, imported_at |
 
 ## 4. Comercio
@@ -75,11 +75,12 @@ Convenciones para MariaDB:
 | `segments` | id, workspace_id, name, description, definition (json AST, ver `hub/CLAUDE.md` §6), kind (`dynamic`, `static`), is_system, member_count, revenue_ws, last_computed_at, folder |
 | `segment_memberships` | segment_id, contact_id, workspace_id, entered_at. PK (segment_id, contact_id) |
 | `flows` | id, workspace_id, name, status (`draft`, `active`, `paused`, `archived`), trigger (json), current_version_id, template_key?, goal (json), reentry_policy (json), stats (json) |
-| `flow_versions` | id, flow_id, version, graph (json: nodos y aristas), published_at, published_by |
+| `flow_versions` | id, flow_id, version, graph (json: nodos y aristas), settings? (json: el disparador, la meta, la reentrada y las exclusiones que esperan en el borrador hasta publicar; 0.78.0, `2027_09_28_780702`), published_at, published_by |
+| `flow_threshold_skips` | id, workspace_id, flow_id, contact_id. Único (flow_id, contact_id). Quienes ya cumplían el umbral cuando se activó con «solo desde ahora»: no entran hasta que dejen de cumplirlo y vuelvan a llegar (0.78.0, `2027_09_28_780703`) |
 | `flow_runs` | id, workspace_id, flow_id, flow_version_id, contact_id, status (`active`, `waiting`, `completed`, `exited`, `failed`), current_node_id, next_run_at, context (json: datos del disparador), is_holdout, started_at, ended_at, exit_reason. Índice (status, next_run_at) |
 | `flow_run_steps` | id, run_id, node_id, outcome, details (json), executed_at. Particionada por mes; se purga a los 6 meses |
 | `campaigns` | id, workspace_id, name, channel, status (`draft`, `scheduled`, `sending`, `sent`, `cancelled`), audience (json: segmentos incluidos, excluidos y reglas), template_id, variants (json A/B), holdout_pct, coupon (json, 0.34.0: reglas del cupón único por persona `{kind, amount, expires_in_days, minimum_amount, prefix}`; null = sin cupón), send_at, send_mode (`now`, `scheduled`, `contact_timezone`, `best_time`), cost_estimate (json), compliance_check (json), stats (json; `coupon {failures, paused_until, paused_at}` mientras la tienda no crea los cupones) |
-| `templates` | id, workspace_id, channel, name, subject?, preheader?, body_mjml?, body_html?, body_text?, sms_allow_multipart (bool, por defecto `false`: el SMS no pasa de un mensaje; `true`, hasta 2 partes; solo el dueño lo cambia; `2026_12_01_300100`), wa_template_id?, variables (json), category (`marketing`, `utility`, `transactional`) |
+| `templates` | id, workspace_id, channel, name, subject?, preheader?, body_mjml?, body_html?, body_text?, sms_allow_multipart (bool, por defecto `false`: el SMS no pasa de un mensaje; `true`, hasta 2 partes; solo el dueño lo cambia; `2026_12_01_300100`), wa_template_id?, variables (json), wa_next_template_id? y wa_next_variables? (el cambio de una aprobada que Meta está revisando; 0.78.0, `2027_09_28_780704`), category (`marketing`, `utility`, `transactional`) |
 | `wa_rates` | country (el mercado de Meta: el país, o `LA` resto de América Latina, `NA` Norteamérica, `ZZ` otros), category (`marketing`, `utility`, `authentication`, `service`), rate_usd, effective_from, source_url. Se actualiza cada trimestre según la tabla de Meta |
 | `wa_templates` | id, workspace_id, channel_account_id, name, language, category, status, quality, components (json), meta_template_id, synced_at |
 | `channel_accounts` | id, workspace_id, channel (`email`, `whatsapp`, `sms`), provider (`ses`, `smtp`, `meta_cloud`, `zender`, `imagina_whats`, `infobip`, `twilio`), display_name, config (cifrado: tokens, waba_id, phone_number_id, dominio y estado de DKIM), quality_rating?, messaging_limit_tier?, is_default, status |
@@ -126,7 +127,7 @@ Convenciones para MariaDB:
 
 | Tabla | Columnas clave |
 |---|---|
-| `lead_pipelines` | id, workspace_id, stages (json), stage_rules (json, 0.46.0) |
+| `lead_pipelines` | id, workspace_id, stages (json), stage_rules (json, 0.46.0), intake (json, 0.78.0: `{services, origins}` de los leads nuevos que recibe) |
 | `leads` | id, workspace_id, contact_id, stage, value_ws?, owner_id?, source (json), score, last_activity_at, won_at?, lost_at?, lost_reason?, qualified_conversion_at? (0.46.0) |
 | `booking_services` | id, workspace_id, name, duration_min, buffer_min, price?, location (`onsite`, `online`), staff_ids (json) |
 | `booking_availability` | id, workspace_id, staff_id?, weekday, start_time, end_time, exceptions (json) |
@@ -262,10 +263,10 @@ Migración `2026_11_20_000100_create_phase2_tables`. Diferencias con §3 a §5, 
 - `flow_runs`: `trigger_key` única por flujo (el mismo evento nunca crea dos runs) y `waiting_for` (el evento que espera un nodo «esperar hasta»).
 - `flow_run_steps`: `attempt` (intento lógico) en la clave única (run_id, node_id, attempt). Sin partición mensual, por el mismo motivo que `messages`.
 - `flows`: `exclusions`, `holdout_pct`, `test_recipients` y `activated_at` como columnas propias en lugar de dentro de `trigger`.
-- `campaigns`: `ab_config`, `winner_variant`, `started_at` y `finished_at`. Desde la 0.77.0, `channel_account_id` (char 26, null = automático): el número de WhatsApp elegido para la campaña; migración `2027_09_21_770301_add_channel_account_to_campaigns`. En una automatización va en la configuración del paso (`flow_versions.graph`).
+- `campaigns`: `ab_config`, `winner_variant`, `started_at` y `finished_at`. Desde la 0.77.0, `channel_account_id` (char 26, null = automático): el número de WhatsApp elegido para la campaña; migración `2027_09_21_770301_add_channel_account_to_campaigns`. Desde la 0.78.0, `send_until` («No enviar después de…») y `daily_cap` (personas por día); migración `2027_09_28_780701_add_limits_to_campaigns`. En una automatización va en la configuración del paso (`flow_versions.graph`).
 - Nuevas:
-  - `campaign_recipients`: un destinatario por campaña, con variante, grupo de control, estado y mensaje. Sirve para el envío por lotes, la idempotencia y el incremento. Desde la 0.34.0 (revisión de módulos M13), `coupon_id` (char 26: el cupón de `coupons_issued` de esa persona, guardado antes de enviar para no crear dos) y `coupon_attempts` (cuántas veces la tienda no lo creó; con 4 el destinatario queda `failed` con `coupon_failed`); migración `2027_01_04_340101_add_coupon_to_campaigns`.
-  - `contact_preferences`: temas y frecuencia del centro de preferencias.
+  - `campaign_recipients`: un destinatario por campaña, con variante, grupo de control, estado y mensaje. Sirve para el envío por lotes, la idempotencia y el incremento. Desde la 0.34.0 (revisión de módulos M13), `coupon_id` (char 26: el cupón de `coupons_issued` de esa persona, guardado antes de enviar para no crear dos) y `coupon_attempts` (cuántas veces la tienda no lo creó; con 4 el destinatario queda `failed` con `coupon_failed`); migración `2027_01_04_340101_add_coupon_to_campaigns`. Desde la 0.78.0, `attempts`: cuántas veces falló algo inesperado al preparar su mensaje (con 3 queda `failed` con `dispatch_error`).
+  - `contact_preferences`: la frecuencia del centro de preferencias (y los temas que se eligieron hasta la 0.77.0; ya no se preguntan).
   - `holiday_overrides`: excepciones de festivos que edita el admin de la plataforma en Plataforma → Ajustes → Festivos (cumplimiento.md §4.2).
   - `conversations`: se adelanta de la Fase 4 porque la ventana de 24 h de WhatsApp la necesita SendPolicy.
 - `send_deferral_days` (`2027_01_04_340100`, 0.34.0, revisión de módulos M10, modulos.md M20): id, workspace_id, day (el día en la zona del negocio), reason (`outside_hours`, `sunday`, `holiday`, `frequency_day`, `frequency_week`, `frequency_channel_week`, `frequency_preference` o `account_cap`), n; única (`workspace_id`, `day`, `reason`). Cuenta cada aplazamiento del despachador y de `SendMessageJob` (sin las pruebas) para «Lo que se aplazó esta semana» de Reglas de envío: el mensaje aplazado por SendPolicy no crea fila en `messages` y el paso de una automatización se sobrescribe al reintentar, así que sin este conteo no queda historia. Sin datos de personas; se purga a los 180 días (`igr:retention:purge`).
@@ -300,7 +301,7 @@ La base es la migración `2026_11_21_000100_create_phase3_tables`; cada módulo 
   - Único (workspace_id, friend_contact_id): una persona solo puede ser referida una vez.
   - `2026_11_21_300100`: `site_id`, `ordered_at`, `order_amount_ws`, `qualifies_at` (pedido completado + días de devolución), `rewarded_at`, `reward` y `reward_cost_ws` (la recompensa entregada y su costo) y `rejected_reason`.
 - `affiliates`: `email` cifrado con índice ciego, para el enlace mágico del panel del creador; `material`, y `portal_nonce`/`portal_sent_at` (`2026_11_21_300100`: cambiar el nonce invalida los enlaces anteriores).
-- `affiliate_conversions`: `via` (cupón o enlace), `approved_at` y `paid_at`; `qualifies_at` y `void_reason` (`2026_11_21_300100`).
+- `affiliate_conversions`: `via` (cupón o enlace), `approved_at` y `paid_at`; `qualifies_at` y `void_reason` (`2026_11_21_300100`); `held_at` (`2027_09_28_780201`): `pending` de un pedido viejo que espera la aprobación del negocio (en `referrals`, `review_status = held`).
 - `contacts.referral_code`: único por espacio de trabajo (`2026_11_21_300100`). Se crea la primera vez que se pide.
 - `referral_fingerprints` (nueva, `2026_11_21_300100`): HMAC (con la clave del índice ciego) de la IP y del destinatario de envío de quienes refieren, para las señales de fraude. Nunca guarda el dato en claro.
 
@@ -314,7 +315,7 @@ La base es la migración `2026_11_21_000100_create_phase3_tables`; cada módulo 
 - `product_review_summaries` (nueva, 0.34.0, W10, `2027_01_04_340201`): «Lo que dicen los clientes» de un producto, uno por (`site_id`, `external_product_id`): `summary` (texto), `positives` y `negatives` (JSON, hasta 3 cada uno), `reviews_count`, `average`, `fingerprint` (cuántas publicadas y cuándo cambió la última: si no cambia, no se vuelve a llamar a la IA) y `generated_at`. Lo escribe `RefreshProductReviewSummaries`; la ficha lo lee sin llamar a la IA.
 - `products.gtin` (0.56.0, `2027_06_01_560100`): string 14, null; el GTIN, UPC, EAN o ISBN del producto (solo dígitos, de 8 a 14; eventos.md v15) para el feed de reseñas de Google Shopping. El feed vive en `workspaces.settings.reviews.google_feed` (`enabled`, `token` `grf_…`).
 - `product_questions` (nueva, 0.56.0, `2027_06_01_560110`, prefijo `pq_`, `BelongsToWorkspace`): las preguntas de la ficha de un producto. `site_id`, `product_id` (el `products.id` del hub), `question` (300), `answer` (1.000, null en un borrador), `status` (`draft`, `published`, `hidden`), `position`, `source` (`chat`, `manual`), `conversation_id` y `message_id` (null; de qué chat salió), `created_by` y fechas. Índices (`workspace_id`, `product_id`, `status`, `position`), (`workspace_id`, `status`, `updated_at`) y (`workspace_id`, `conversation_id`). Sin datos personales: borrar el contacto deja la pregunta y pone en null `conversation_id` y `message_id`.
-- `survey_requests` (nueva, `2026_11_21_400100`): los envíos de NPS y CSAT por pedido.
+- `survey_requests` (nueva, `2026_11_21_400100`): los envíos de NPS y CSAT por pedido o, desde la 0.78.0 (`2027_09_28_780603`), por cita cumplida (`appointment_id`) o lead ganado (`lead_id`), uno por encuesta y cada uno.
 - `survey_responses.comment` (`2026_11_21_400100`): el comentario libre del NPS, cifrado porque puede tener datos personales.
 
 **Comercio en el sitio y audiencias (M16 y M06)**
@@ -957,6 +958,15 @@ Un lead que sale con «No es un lead» o al marcar la relación se **borra** (`D
 `conversation_id` al unir dos perfiles: una tabla nueva tiene que entrar ahí (si no, falla `MergeContactsTest`). `contact_merges.snapshot` guarda
 los ids que pasaron (`moved`), las filas que sobraban (`dropped`) y los chats que se juntaron (`chats`), para deshacer.
 
+Desde la 0.78.0 guarda además lo que tomó del otro el perfil que queda (`winner_set`), lo que tenía (`winner_own`, cifrado), la memoria de la IA (`memory`),
+los registros de Imagina Base (`base_records`) y los referidos entre los dos (`referrals_between`).
+
+### Importaciones que siguen donde iban (0.78.0)
+
+`2027_09_28_780301`: `contact_imports.cursor` (última fila que entró, para seguir después de un corte) e `issue_parts` (los tramos del archivo cifrado
+con las filas para corregir, `ImportIssues`, 7 días). `2027_09_28_780302` marca como `erased` los bloqueos que dejó el borrado de una persona; los que
+no se distinguen de uno puesto a mano se quedan como estaban.
+
 ### Respuestas de los formularios del sitio (0.75.0)
 
 `2027_09_07_750302`:
@@ -966,3 +976,9 @@ los ids que pasaron (`moved`), las filas que sobraban (`dropped`) y los chats qu
 - `form_submissions` (prefijo `fs`): id, workspace_id, site_id, contact_id, lead_id?, event_id (único por espacio), form_plugin, form_id, form_name,
   page_path, data (**cifrado**: lista de `key`, `question` y `answer`), created_at. La supresión las borra y el acceso las exporta. Lo de los anuncios
   sigue en `lead_ad_leads.data` y lo de las páginas de captura en `landing_submissions`; `FormAnswers` junta las tres para mostrarlas.
+
+### Avisos del navegador del equipo, por negocio (0.78.0)
+
+`2027_09_28_780402`: `push_subscriptions` (la de la bandeja) es única por (`workspace_id`, `user_id`, `endpoint_hash`) en vez de (`user_id`,
+`endpoint_hash`): el mismo navegador recibe los avisos de cada negocio donde la persona los activó. Al activarlos otra persona en ese navegador se
+borran los de quien lo usaba antes.
