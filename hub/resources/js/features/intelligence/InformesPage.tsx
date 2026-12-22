@@ -1,16 +1,17 @@
 import { CalendarClock, CircleCheck, Download, FileChartColumn, Mail, RefreshCw, Send, Sparkles, Users } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Callout } from '@/components/ui/callout';
+import { DraftReportBadge, SendDraftDialog } from '@/components/ui/draft-report';
 import { ErrorState, PageHeader } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { clientReportPdfUrl, useGenerateClientReport, useResendClientReport } from '@/features/agency/api';
+import { type ReportSummary, clientReportPdfUrl, useGenerateClientReport, useResendClientReport } from '@/features/agency/api';
 import { makeFormatters, type Formatters } from '@/features/analytics/format';
 import { SeverityBadge } from '@/features/insights/severity';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
@@ -128,6 +129,20 @@ function AboutCard({ kind, recipients }: { kind: 'monthly' | 'weekly'; recipient
     );
 }
 
+/** En qué va un informe: borrador (se armó antes de terminar el mes), enviado o sin enviar. */
+function ReportStatus({ report }: { report: ReportSummary }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    if (report.data_until) {
+        return <DraftReportBadge until={report.data_until} locale={workspace.locale} />;
+    }
+    return (
+        <Badge variant={report.sent_at ? 'success' : 'outline'}>
+            {report.sent_at ? t('intelligence.hub.sentAt', { when: formatRelative(report.sent_at, workspace.locale) }) : t('intelligence.hub.notSent')}
+        </Badge>
+    );
+}
+
 function MonthlyTab() {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
@@ -139,9 +154,21 @@ function MonthlyTab() {
     const preview = useMonthlyPreview(workspace.id, index.isSuccess && reports.length === 0);
     const generate = useGenerateClientReport(workspace.id);
     const resend = useResendClientReport(workspace.id);
+    const [draftOpen, setDraftOpen] = useState(false);
     const canManage = index.data?.can_manage ?? false;
     const fmt = makeFormatters(workspace.locale, workspace.currency);
     const onError = (e: unknown) => toast.error(t('errors.title'), isApiError(e) ? e.message : undefined);
+    const send = (report: string, draft: boolean) =>
+        resend.mutate(
+            { report, draft },
+            {
+                onSuccess: (res) => {
+                    setDraftOpen(false);
+                    toast.success(t('intelligence.hub.sentOk', { count: res.sent.count }));
+                },
+                onError,
+            },
+        );
     const select = (id: string) => {
         const next = new URLSearchParams(search);
         next.set('informe', id);
@@ -198,13 +225,7 @@ function MonthlyTab() {
                             summary={report?.summary ?? null}
                             source={report?.summary_source ?? null}
                             status={
-                                report ? (
-                                    <Badge variant={report.sent_at ? 'success' : 'outline'}>
-                                        {report.sent_at ? t('intelligence.hub.sentAt', { when: formatRelative(report.sent_at, workspace.locale) }) : t('intelligence.hub.notSent')}
-                                    </Badge>
-                                ) : (
-                                    <Badge variant="brand">{t('intelligence.hub.draft')}</Badge>
-                                )
+                                report ? <ReportStatus report={report} /> : <Badge variant="brand">{t('intelligence.hub.draft')}</Badge>
                             }
                             actions={
                                 <>
@@ -220,15 +241,10 @@ function MonthlyTab() {
                                         <Button
                                             variant="outline"
                                             loading={resend.isPending}
-                                            onClick={() =>
-                                                resend.mutate(report.id, {
-                                                    onSuccess: (res) => toast.success(t('intelligence.hub.sentOk', { count: res.sent.count })),
-                                                    onError,
-                                                })
-                                            }
+                                            onClick={() => (report.in_progress ? setDraftOpen(true) : send(report.id, false))}
                                         >
                                             <Send aria-hidden />
-                                            {report.sent_at ? t('intelligence.hub.resend') : t('intelligence.hub.send')}
+                                            {report.sent_at && !report.data_until ? t('intelligence.hub.resend') : t('intelligence.hub.send')}
                                         </Button>
                                     ) : null}
                                     {report === undefined ? generateLast : null}
@@ -274,9 +290,7 @@ function MonthlyTab() {
                                         <TD className="igr:text-right igr:tabular-nums">{fmt.money(r.generated)}</TD>
                                         <TD className="igr:text-right igr:tabular-nums">{r.change_pct === null ? '—' : `${r.change_pct > 0 ? '+' : ''}${fmt.decimal(r.change_pct, 1)} %`}</TD>
                                         <TD>
-                                            <Badge variant={r.sent_at ? 'success' : 'outline'}>
-                                                {r.sent_at ? t('intelligence.hub.sentAt', { when: formatRelative(r.sent_at, workspace.locale) }) : t('intelligence.hub.notSent')}
-                                            </Badge>
+                                            <ReportStatus report={r} />
                                         </TD>
                                         <TD className="igr:text-right">
                                             {r.has_pdf ? (
@@ -295,6 +309,7 @@ function MonthlyTab() {
                     </Card>
                 </section>
             ) : null}
+            {report && draftOpen ? <SendDraftDialog month={report.month} loading={resend.isPending} onCancel={() => setDraftOpen(false)} onConfirm={() => send(report.id, true)} /> : null}
         </div>
     );
 }
@@ -317,6 +332,8 @@ function ReportDocument({
 }) {
     const { t } = useTranslation();
     const money = facts.dinero_generado;
+    // Un mes sin terminar se compara con los mismos días del mes anterior (0.76.0), y lo dice.
+    const draft = Boolean(facts.periodo.datos_hasta);
     const modules = [...money.por_modulo].sort((a, b) => b.ventas - a.ventas);
     const max = modules[0]?.ventas ?? 0;
     const can = useCan('viewDashboards');
@@ -338,7 +355,7 @@ function ReportDocument({
                             ? t('intelligence.hub.generatedStore', { count: money.pedidos, formatted: fmt.number(money.pedidos), share: fmt.percent(money.participacion_pct / 100, 1), sales: fmt.money(money.ventas_tienda) })
                             : t('intelligence.hub.generatedServices', { count: money.pedidos, formatted: fmt.number(money.pedidos), sales: fmt.money(money.ventas_tienda) })}{' '}
                         {money.cambio_vs_anterior_pct !== null
-                            ? t(money.cambio_vs_anterior_pct >= 0 ? 'intelligence.hub.up' : 'intelligence.hub.down', { change: `${fmt.decimal(Math.abs(money.cambio_vs_anterior_pct), 1)} %` })
+                            ? t(`intelligence.hub.${money.cambio_vs_anterior_pct >= 0 ? 'up' : 'down'}${draft ? 'SameDays' : ''}`, { change: `${fmt.decimal(Math.abs(money.cambio_vs_anterior_pct), 1)} %` })
                             : ''}
                     </p>
                 </div>
@@ -382,7 +399,7 @@ function ReportDocument({
                                 <dt className="igr:truncate igr:text-caption igr:text-muted-foreground">{k.nombre}</dt>
                                 <dd className="igr:text-[15px] igr:font-semibold igr:tabular-nums">{k.unidad === 'money' ? fmt.money(k.valor) : fmt.number(k.valor)}</dd>
                                 <dd className="igr:text-caption igr:text-muted-foreground igr:tabular-nums">
-                                    {k.cambio_pct === null ? '—' : `${k.cambio_pct > 0 ? '+' : ''}${fmt.decimal(k.cambio_pct, 1)} % ${t('intelligence.hub.vsPrevious')}`}
+                                    {k.cambio_pct === null ? '—' : `${k.cambio_pct > 0 ? '+' : ''}${fmt.decimal(k.cambio_pct, 1)} % ${t(draft ? 'intelligence.hub.vsSameDays' : 'intelligence.hub.vsPrevious')}`}
                                 </dd>
                             </div>
                         ))}

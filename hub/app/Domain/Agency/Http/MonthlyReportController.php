@@ -98,25 +98,28 @@ final class MonthlyReportController
         return $this->download($model);
     }
 
-    /** POST reports/generate {month: AAAA-MM, send?: bool} */
+    /** POST reports/generate {month: AAAA-MM, send?: bool, draft?: bool} — `draft` confirma mandar un mes sin terminar. */
     public function generate(Request $request): JsonResponse
     {
         $ws = $this->current->get();
         abort_unless($this->canManage($request->user(), $ws), 403);
-        $data = $request->validate(['month' => ['required', 'date_format:Y-m'], 'send' => ['sometimes', 'boolean']]);
-        $report = $this->reports->generate($ws, $this->month($ws, $data['month']), force: true);
-        $sent = ($data['send'] ?? false) ? $this->reports->send($ws, $report, force: true, userId: $this->userId($request)) : null;
+        $data = $request->validate(['month' => ['required', 'date_format:Y-m'], 'send' => ['sometimes', 'boolean'], 'draft' => ['sometimes', 'boolean']]);
+        $period = $this->month($ws, $data['month']);
+        $draft = ($data['send'] ?? false) && $this->confirmedDraft($request, $ws, $data['month']);
+        $report = $this->reports->generate($ws, $period, force: true);
+        $sent = ($data['send'] ?? false) ? $this->reports->send($ws, $report, force: true, userId: $this->userId($request), confirmedDraft: $draft) : null;
 
         return response()->json(['report' => self::present($report->refresh(), $ws, true), 'sent' => $sent], 201);
     }
 
-    /** POST reports/{report}/send — reenvía a los dueños. */
+    /** POST reports/{report}/send {draft?: bool} — reenvía a los dueños. */
     public function send(Request $request, string $report): JsonResponse
     {
         $ws = $this->current->get();
         abort_unless($this->canManage($request->user(), $ws), 403);
         $model = MonthlyReport::findByPublicId($report) ?? abort(404);
-        $result = $this->reports->send($ws, $model, force: true, userId: $this->userId($request));
+        $draft = $this->confirmedDraft($request, $ws, $model->period->format('Y-m'));
+        $result = $this->reports->send($ws, $model, force: true, userId: $this->userId($request), confirmedDraft: $draft);
 
         return response()->json(['report' => self::present($model->refresh(), $ws), 'sent' => $result]);
     }
@@ -172,14 +175,15 @@ final class MonthlyReportController
 
     /**
      * POST agency/reports/send-all {month} — «Enviar a todos» (0.29.0): encola el reporte de cada cliente (uno por
-     * cliente y mes: no reenvía lo enviado ni repite lo que está en cola) y devuelve en qué va cada uno.
+     * cliente y mes: no reenvía lo enviado ni repite lo que está en cola) y devuelve en qué va cada uno. Un mes sin
+     * terminar no sale en lote (`counts.draft`, 0.76.0).
      */
     public function agencySendAll(Request $request, MonthlyReportReviews $reviews): JsonResponse
     {
         $user = $this->agencyUser($request);
         $month = (string) $request->validate(['month' => ['required', 'date_format:Y-m']])['month'];
         $clients = Workspace::query()->whereIn('account_id', $this->agencyAccountIds($user))->orderBy('name')->get();
-        $counts = ['queued' => 0, 'already_sent' => 0, 'already_queued' => 0];
+        $counts = ['queued' => 0, 'already_sent' => 0, 'already_queued' => 0, 'draft' => 0];
         $rows = [];
         foreach ($clients as $ws) {
             $period = $this->month($ws, $month);
@@ -200,31 +204,37 @@ final class MonthlyReportController
             'workspace' => $ws->name,
             'period' => $period->format('Y-m'),
             'owners' => MonthlyReports::recipients($ws)->count(),
+            'in_progress' => MonthlyReports::inProgress($ws, $period->format('Y-m')),
             'report' => $report !== null ? self::present($report, $ws) : null,
-            'review' => MonthlyReportReviews::state($report, MonthlyReportReviews::review($ws, $period)),
+            'review' => MonthlyReportReviews::state($ws, $report, MonthlyReportReviews::review($ws, $period)),
         ];
     }
 
-    /** POST agency/reports/{client}/generate {month, send?} */
+    /** POST agency/reports/{client}/generate {month, send?, draft?} */
     public function agencyGenerate(Request $request, string $client): JsonResponse
     {
         $user = $this->agencyUser($request);
         $ws = $this->clientWorkspace($user, $client);
-        $data = $request->validate(['month' => ['required', 'date_format:Y-m'], 'send' => ['sometimes', 'boolean']]);
-        $report = $this->reports->generate($ws, $this->month($ws, $data['month']), force: true);
-        $sent = ($data['send'] ?? false) ? $this->reports->send($ws, $report, force: true, userId: $user->id) : null;
+        $data = $request->validate(['month' => ['required', 'date_format:Y-m'], 'send' => ['sometimes', 'boolean'], 'draft' => ['sometimes', 'boolean']]);
+        $period = $this->month($ws, $data['month']);
+        $draft = ($data['send'] ?? false) && $this->confirmedDraft($request, $ws, $data['month']);
+        $report = $this->reports->generate($ws, $period, force: true);
+        $sent = ($data['send'] ?? false) ? $this->reports->send($ws, $report, force: true, userId: $user->id, confirmedDraft: $draft) : null;
 
         return response()->json(['report' => self::present($report->refresh(), $ws, true), 'sent' => $sent], 201);
     }
 
-    /** POST agency/reports/{client}/{report}/send */
+    /** POST agency/reports/{client}/{report}/send {draft?: bool} */
     public function agencySend(Request $request, string $client, string $report): JsonResponse
     {
         $user = $this->agencyUser($request);
         $ws = $this->clientWorkspace($user, $client);
         $model = $this->agencyReport($ws, $report);
 
-        return response()->json(['report' => self::present($model, $ws), 'sent' => $this->reports->send($ws, $model, force: true, userId: $user->id)]);
+        $draft = $this->confirmedDraft($request, $ws, $model->period->format('Y-m'));
+        $result = $this->reports->send($ws, $model, force: true, userId: $user->id, confirmedDraft: $draft);
+
+        return response()->json(['report' => self::present($model->refresh(), $ws), 'sent' => $result]);
     }
 
     /** GET agency/reports/{client}/{report}/pdf */
@@ -265,7 +275,24 @@ final class MonthlyReportController
 
     private function month(Workspace $ws, string $month): CarbonImmutable
     {
-        return CarbonImmutable::createFromFormat('!Y-m-d', $month.'-01', (string) ($ws->timezone ?: 'America/Bogota')) ?: abort(422);
+        $start = MonthlyReports::start($ws, $month);
+        abort_if($start->isFuture(), 422, __('Ese mes todavía no empieza. Elige este mes o uno anterior.'));
+
+        return $start;
+    }
+
+    /**
+     * Mandar un mes sin terminar exige decirlo (`draft: true`, 0.76.0): así nadie le manda a un cliente un reporte a
+     * medias sin darse cuenta. Devuelve si es un borrador confirmado; sin confirmar, 422.
+     */
+    private function confirmedDraft(Request $request, Workspace $ws, string $month): bool
+    {
+        if (! MonthlyReports::inProgress($ws, $month)) {
+            return false;
+        }
+        abort_unless($request->boolean('draft'), 422, __('El mes todavía no termina: el reporte es un borrador con los datos de hasta hoy. Confirma si quieres enviarlo así.'));
+
+        return true;
     }
 
     /** @return array<string, mixed> */
@@ -281,6 +308,9 @@ final class MonthlyReportController
             'change_pct' => $facts['dinero_generado']['cambio_vs_anterior_pct'] ?? null,
             'summary_source' => $r->summary_source,
             'has_pdf' => is_string($r->pdf_path),
+            // Borrador (0.76.0): hasta qué día tiene datos si se armó antes de terminar el mes, y si el mes sigue corriendo.
+            'data_until' => MonthlyReports::dataUntil($r, $ws),
+            'in_progress' => MonthlyReports::inProgress($ws, $r->period->format('Y-m')),
             'sent_at' => $r->sent_at?->toIso8601String(),
             'recipients' => ['count' => (int) ($r->recipients['count'] ?? 0), 'masked' => array_values((array) ($r->recipients['masked'] ?? []))],
             'created_at' => $r->created_at?->toIso8601String(),

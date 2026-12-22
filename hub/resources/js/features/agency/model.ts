@@ -148,7 +148,26 @@ export function compareUrgency(a: AgencyClient, b: AgencyClient): number {
     return 0;
 }
 
+/** El mayor «Generado» de cada moneda: la barra de un cliente en pesos no se mide contra la de uno en dólares (0.76.0). */
+export function maxMoneyByCurrency(clients: AgencyClient[]): Record<string, number> {
+    const max: Record<string, number> = {};
+    for (const c of clients) {
+        max[c.money.currency] = Math.max(max[c.money.currency] ?? 0, Number(c.money.total));
+    }
+    return max;
+}
+
+/** Las monedas de los clientes, la más usada primero: al ordenar por dinero van juntas (sin tasa de cambio no se pueden mezclar). */
+function currencyOrder(clients: AgencyClient[]): string[] {
+    const count = new Map<string, number>();
+    for (const c of clients) {
+        count.set(c.money.currency, (count.get(c.money.currency) ?? 0) + 1);
+    }
+    return [...count].sort(([a, n], [b, m]) => m - n || a.localeCompare(b)).map(([currency]) => currency);
+}
+
 export function sortClients(clients: AgencyClient[], sort: ClientSort, dir: 'asc' | 'desc'): AgencyClient[] {
+    const currencies = sort === 'money' || sort === 'conversations' ? currencyOrder(clients) : [];
     const value = (c: AgencyClient): number | string => {
         switch (sort) {
             case 'name':
@@ -170,6 +189,10 @@ export function sortClients(clients: AgencyClient[], sort: ClientSort, dir: 'asc
         if (sort === 'urgency') {
             const cmp = compareUrgency(a, b);
             return cmp !== 0 ? cmp * sign : a.name.localeCompare(b.name, 'es');
+        }
+        const byCurrency = currencies.indexOf(a.money.currency) - currencies.indexOf(b.money.currency);
+        if (byCurrency !== 0) {
+            return byCurrency;
         }
         const va = value(a);
         const vb = value(b);
@@ -201,6 +224,11 @@ export function previousMonth(now: Date = new Date()): string {
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 }
 
+/** El mes de `now`, como AAAA-MM: el último del que se puede ver un reporte (0.76.0). */
+export function currentMonth(now: Date = new Date()): string {
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+}
+
 /** Normaliza lo que se escribe como dominio: sin esquema, ruta ni mayúsculas. */
 export function normalizeHost(input: string): string {
     return (input.trim().toLowerCase().replace(/^https?:\/\//, '').split('/')[0] ?? '').replace(/\.$/, '');
@@ -211,9 +239,9 @@ export function normalizeHost(input: string): string {
 /** El largo máximo de la nota de la agencia (`MonthlyReportReview::NOTE_MAX`). */
 export const REPORT_NOTE_MAX = 1500;
 
-export type ReviewBadge = { tone: 'success' | 'info' | 'destructive' | 'outline'; key: string };
+export type ReviewBadge = { tone: 'success' | 'info' | 'warning' | 'destructive' | 'outline'; key: string };
 
-/** La insignia del estado del reporte de un cliente: enviado, en cola, no salió, listo o sin generar. */
+/** La insignia del estado del reporte de un cliente: enviado, en cola, no salió, borrador, listo o sin generar. */
 export function reviewBadge(review: ReportReview | undefined): ReviewBadge {
     switch (review?.status) {
         case 'sent':
@@ -222,6 +250,8 @@ export function reviewBadge(review: ReportReview | undefined): ReviewBadge {
             return { tone: 'info', key: 'agency.monthly.status.queued' };
         case 'failed':
             return { tone: 'destructive', key: review.error === 'no_recipients' ? 'agency.monthly.status.failed_no_recipients' : 'agency.monthly.status.failed' };
+        case 'draft':
+            return { tone: 'warning', key: 'agency.monthly.status.draft' };
         case 'ready':
             return { tone: 'outline', key: 'agency.monthly.status.ready' };
         default:
@@ -229,9 +259,9 @@ export function reviewBadge(review: ReportReview | undefined): ReviewBadge {
     }
 }
 
-/** Lo que falta para enviar: clientes que no han recibido el reporte del mes y tienen a quién mandárselo. */
+/** Lo que falta para enviar: clientes que no han recibido el reporte de un mes ya terminado y tienen a quién mandárselo. */
 export function pendingSends(rows: AgencyReportRow[]): number {
-    return rows.filter((r) => r.review.status !== 'sent' && r.review.status !== 'queued' && r.owners > 0).length;
+    return rows.filter((r) => r.review.status !== 'sent' && r.review.status !== 'queued' && r.owners > 0 && !r.in_progress).length;
 }
 
 /** Caracteres que quedan para la nota (nunca negativo). */
@@ -251,6 +281,7 @@ export function sendAllParts(counts: SendAllCounts): { key: string; count: numbe
             { key: 'agency.monthly.sendAll.queued', count: counts.queued },
             { key: 'agency.monthly.sendAll.already_sent', count: counts.already_sent },
             { key: 'agency.monthly.sendAll.already_queued', count: counts.already_queued },
+            { key: 'agency.monthly.sendAll.draft', count: counts.draft },
         ] as const
     ).filter((p) => p.count > 0);
 }

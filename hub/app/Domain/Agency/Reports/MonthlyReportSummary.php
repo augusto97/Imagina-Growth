@@ -122,9 +122,11 @@ final class MonthlyReportSummary
                     : __('En :month la plataforma ayudó a generar :amount en :count pedidos, el :share del total de la tienda.', $params));
             $change = $money['cambio_vs_anterior_pct'] ?? null;
             if (is_numeric($change)) {
-                $line .= ' '.((float) $change >= 0
-                    ? __('Es :pct más que el mes anterior.', ['pct' => Money::percent(abs((float) $change) / 100)])
-                    : __('Es :pct menos que el mes anterior.', ['pct' => Money::percent(abs((float) $change) / 100)]));
+                $pct = ['pct' => Money::percent(abs((float) $change) / 100)];
+                // El borrador de un mes sin terminar se compara con los mismos días del mes anterior (0.76.0).
+                $line .= ' '.(is_string($facts['periodo']['datos_hasta'] ?? null)
+                    ? ((float) $change >= 0 ? __('Es :pct más que en los mismos días del mes anterior.', $pct) : __('Es :pct menos que en los mismos días del mes anterior.', $pct))
+                    : ((float) $change >= 0 ? __('Es :pct más que el mes anterior.', $pct) : __('Es :pct menos que el mes anterior.', $pct)));
             }
             $lines[] = $line;
             $top = $money['por_modulo'][0] ?? null;

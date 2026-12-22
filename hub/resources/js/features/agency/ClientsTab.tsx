@@ -27,6 +27,7 @@ import {
     formatDelta,
     healthChips,
     isOverLimit,
+    maxMoneyByCurrency,
     shareWidth,
     sortClients,
 } from './model';
@@ -34,7 +35,7 @@ import { rememberSupportOrigin } from './support';
 
 /*
  * Panel de clientes (M22). Cifras en tinta; la barra de «generado» es una sola
- * serie (un tono), relativa al cliente que más generó; los estados llevan ícono
+ * serie (un tono), relativa al cliente que más generó en su moneda; los estados llevan ícono
  * y texto, nunca solo color. Desde la 0.31.0 (A4) la lista abre por urgencia con
  * el estado de cada cliente en palabras: sus conversaciones primero.
  */
@@ -51,7 +52,7 @@ export function ClientsTab() {
 
     const rows = useMemo(() => sortClients(filterClients(overview.data?.clients ?? [], filter, search), sort, dir), [overview.data, filter, search, sort, dir]);
     const counts = useMemo(() => filterCounts(overview.data?.clients ?? []), [overview.data]);
-    const maxMoney = Math.max(0, ...rows.map((c) => Number(c.money.total)));
+    const maxMoney = useMemo(() => maxMoneyByCurrency(rows), [rows]);
 
     if (overview.isError) {
         return <ErrorState error={overview.error} onRetry={() => void overview.refetch()} />;
@@ -164,7 +165,7 @@ export function ClientsTab() {
                                         <div className="igr:flex igr:items-center igr:gap-2">
                                             <span className="igr:w-28 igr:shrink-0 igr:text-right igr:font-medium igr:tabular-nums">{formatMoney(c.money.total, c.money.currency, locale)}</span>
                                             <div className="igr:h-2 igr:flex-1 igr:min-w-16" title={t('agency.of_store', { pct: formatPercent(c.money.share_pct / 100, locale, 1) })}>
-                                                <div className="igr:h-2 igr:rounded-r igr:bg-primary" style={{ width: `${shareWidth(Number(c.money.total), maxMoney)}%` }} />
+                                                <div className="igr:h-2 igr:rounded-r igr:bg-primary" style={{ width: `${shareWidth(Number(c.money.total), maxMoney[c.money.currency] ?? 0)}%` }} />
                                             </div>
                                         </div>
                                         <div className="igr:text-xs igr:text-muted-foreground">

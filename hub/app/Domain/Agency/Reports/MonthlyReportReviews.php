@@ -42,16 +42,19 @@ final class MonthlyReportReviews
     }
 
     /**
-     * En qué va el reporte del cliente ese mes: `sent`, `queued`, `failed`, `ready` (generado, sin enviar) o `pending`.
+     * En qué va el reporte del cliente ese mes: `sent`, `queued`, `failed`, `draft` (se armó antes de terminar el mes),
+     * `ready` (generado, sin enviar) o `pending`.
      *
      * @return array{status: string, error: string|null, note: string|null, note_at: string|null, editable: bool}
      */
-    public static function state(?MonthlyReport $report, ?MonthlyReportReview $review): array
+    public static function state(Workspace $workspace, ?MonthlyReport $report, ?MonthlyReportReview $review): array
     {
+        $sent = MonthlyReports::delivered($report, $workspace);
         $status = match (true) {
-            $report?->sent_at !== null => 'sent',
+            $sent => 'sent',
             $review?->send_status === 'queued' => 'queued',
             $review?->send_status === 'failed' => 'failed',
+            $report !== null && MonthlyReports::dataUntil($report, $workspace) !== null => 'draft',
             $report !== null => 'ready',
             default => 'pending',
         };
@@ -61,7 +64,7 @@ final class MonthlyReportReviews
             'error' => $status === 'failed' ? ($review->send_error ?? 'error') : null,
             'note' => $review?->note,
             'note_at' => $review?->note_at?->toIso8601String(),
-            'editable' => $report?->sent_at === null,
+            'editable' => ! $sent,
         ];
     }
 
@@ -72,7 +75,7 @@ final class MonthlyReportReviews
     public function saveNote(Workspace $workspace, CarbonImmutable $period, ?string $note, string $userId): ?MonthlyReportReview
     {
         $report = self::report($workspace, $period);
-        if ($report?->sent_at !== null) {
+        if (MonthlyReports::delivered($report, $workspace)) {
             return null;
         }
         $note = trim((string) $note);
@@ -91,14 +94,14 @@ final class MonthlyReportReviews
     }
 
     /**
-     * El PDF sin guardar nada: el del reporte generado o, si todavía no existe, uno armado con los hechos de hoy y el
-     * resumen sin IA (no gasta la IA). Siempre con la nota de la agencia vigente.
+     * El PDF sin guardar nada: el del reporte generado o, si todavía no existe o se armó antes de terminar el mes, uno
+     * con los hechos de hoy y el resumen sin IA (no gasta la IA). Siempre con la nota de la agencia vigente.
      */
     public function preview(Workspace $workspace, CarbonImmutable $period): string
     {
         return $this->current->run($workspace, function () use ($workspace, $period): string {
             $report = self::report($workspace, $period);
-            if ($report === null) {
+            if ($report === null || MonthlyReports::dataUntil($report, $workspace) !== null) {
                 $facts = $this->facts->build($workspace, $period);
                 $report = new MonthlyReport(['workspace_id' => $workspace->id, 'period' => $period->toDateString(), 'facts' => $facts,
                     'summary' => MonthlyReportSummary::template($facts), 'summary_source' => 'fallback']);
@@ -109,11 +112,15 @@ final class MonthlyReportReviews
     }
 
     /**
-     * Encola el envío del reporte de un cliente: `queued`, `already_sent` o `already_queued`.
+     * Encola el envío del reporte de un cliente: `queued`, `already_sent`, `already_queued` o `draft` (el mes no ha
+     * terminado: no sale en lote).
      */
     public function queue(Workspace $workspace, CarbonImmutable $period, string $userId): string
     {
-        if (self::report($workspace, $period)?->sent_at !== null) {
+        if (MonthlyReports::inProgress($workspace, $period->format('Y-m'))) {
+            return 'draft';
+        }
+        if (MonthlyReports::delivered(self::report($workspace, $period), $workspace)) {
             return 'already_sent';
         }
         $result = DB::transaction(function () use ($workspace, $period, $userId): string {

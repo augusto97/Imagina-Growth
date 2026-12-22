@@ -38,7 +38,7 @@
             "client": "Cliente",
             "connection": "Conexión",
             "generated": "Generado este mes",
-            "change": "Frente al mes anterior",
+            "change": "Frente a los mismos días del mes pasado",
             "top_module": "Lo que más aportó",
             "critical": "Críticos",
             "usage": "Uso del plan",
@@ -123,8 +123,11 @@
             "copy_title": "Copiar directo a otros clientes"
         },
         "reports": {
-            "intro": "El día 1 de cada mes, a las 8:00 de cada cliente, se genera el reporte del mes anterior y se envía a sus dueños con tu marca.",
+            "intro": "El día 1 de cada mes, desde las 8:00 de cada cliente, se genera el reporte del mes anterior y se envía a sus dueños con tu marca.",
+            "in_progress": "Este mes todavía no termina: los reportes son borradores con los datos de hasta hoy. El completo sale solo cuando termine el mes.",
             "month": "Mes",
+            "generatedColumn": "Generado en el mes",
+            "changeColumn": "Frente al mes anterior",
             "owners": "Dueños",
             "status": "Estado",
             "not_generated": "Sin generar",
@@ -218,6 +221,7 @@
                 "queued": "En cola",
                 "failed": "No salió",
                 "failed_no_recipients": "No salió: sin dueños",
+                "draft": "Borrador",
                 "ready": "Listo, sin enviar",
                 "pending": "Sin generar"
             },
@@ -248,7 +252,9 @@
                 "already_sent_one": "{{count}} ya enviado",
                 "already_sent_other": "{{count}} ya enviados",
                 "already_queued_one": "{{count}} ya estaba en cola",
-                "already_queued_other": "{{count}} ya estaban en cola"
+                "already_queued_other": "{{count}} ya estaban en cola",
+                "draft_one": "{{count}} sin enviar: su mes no ha terminado",
+                "draft_other": "{{count}} sin enviar: su mes no ha terminado"
             }
         },
         "kits": {

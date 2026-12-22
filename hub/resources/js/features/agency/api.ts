@@ -112,6 +112,10 @@ export interface ReportSummary {
     change_pct: number | null;
     summary_source: 'ai' | 'fallback' | null;
     has_pdf: boolean;
+    /** Hasta qué día tiene datos si se armó antes de terminar el mes (borrador, AAAA-MM-DD); null si está completo. */
+    data_until: string | null;
+    /** El mes sigue corriendo: mandarlo pide confirmar (`draft: true`). */
+    in_progress: boolean;
     sent_at: string | null;
     recipients: { count: number; masked: string[] };
     created_at: string | null;
@@ -119,7 +123,7 @@ export interface ReportSummary {
 }
 
 /** En qué va el reporte de un cliente ese mes («Revisar antes de enviar», 0.29.0). */
-export type ReviewStatus = 'sent' | 'queued' | 'failed' | 'ready' | 'pending';
+export type ReviewStatus = 'sent' | 'queued' | 'failed' | 'draft' | 'ready' | 'pending';
 
 export interface ReportReview {
     status: ReviewStatus;
@@ -137,11 +141,13 @@ export interface AgencyReportRow {
     workspace: string;
     period: string;
     owners: number;
+    /** El mes todavía no termina en la zona horaria del cliente: no sale en lote. */
+    in_progress: boolean;
     report: ReportSummary | null;
     review: ReportReview;
 }
 
-export type SendAllCounts = { queued: number; already_sent: number; already_queued: number };
+export type SendAllCounts = { queued: number; already_sent: number; already_queued: number; draft: number };
 
 export interface DomainRecord {
     type: 'CNAME' | 'TXT';
@@ -411,8 +417,8 @@ export function useAgencyGenerateReport(ws: string, month: string) {
 export function useAgencySendReport(ws: string, month: string) {
     const qc = useQueryClient();
     return useMutation({
-        mutationFn: ({ client, report }: { client: string; report: string }) =>
-            api.post<{ sent: { status: string; count: number } }>(`${base(ws)}/reports/${encodeURIComponent(client)}/${encodeURIComponent(report)}/send`),
+        mutationFn: ({ client, report, draft = false }: { client: string; report: string; draft?: boolean }) =>
+            api.post<{ sent: { status: string; count: number } }>(`${base(ws)}/reports/${encodeURIComponent(client)}/${encodeURIComponent(report)}/send`, { draft }),
         onSuccess: () => void qc.invalidateQueries({ queryKey: keys.reports(ws, month) }),
     });
 }
@@ -504,7 +510,8 @@ export function useGenerateClientReport(ws: string) {
 export function useResendClientReport(ws: string) {
     const qc = useQueryClient();
     return useMutation({
-        mutationFn: (report: string) => api.post<{ sent: { status: string; count: number } }>(`${wsPath(ws)}/reports/${encodeURIComponent(report)}/send`),
+        mutationFn: ({ report, draft = false }: { report: string; draft?: boolean }) =>
+            api.post<{ sent: { status: string; count: number } }>(`${wsPath(ws)}/reports/${encodeURIComponent(report)}/send`, { draft }),
         onSuccess: () => void qc.invalidateQueries({ queryKey: keys.clientReports(ws) }),
     });
 }

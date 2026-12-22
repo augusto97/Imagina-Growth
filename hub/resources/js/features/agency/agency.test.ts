@@ -4,6 +4,7 @@ import { agencyClient } from './fixtures';
 import {
     filterClients,
     formatDelta,
+    maxMoneyByCurrency,
     needsAttention,
     normalizeHost,
     noteChanged,
@@ -35,6 +36,16 @@ describe('panel de agencia', () => {
         expect(sortClients([a, b, c], 'name', 'asc').map((x) => x.name)).toEqual(['Café', 'Pinturas', 'Tienda']);
     });
 
+    it('no mezcla monedas: ordena por dinero dentro de cada una y cada barra se mide con la suya (0.76.0)', () => {
+        const usd = (name: string, total: string) => client({ name, money: { ...client({ name: 'x' }).money, currency: 'USD', total } });
+        const list = [usd('Miami', '900'), a, usd('Orlando', '2500'), b, c];
+        // Primero la moneda con más clientes (pesos) y después los dólares, cada una de mayor a menor.
+        expect(sortClients(list, 'money', 'desc').map((x) => x.name)).toEqual(['Pinturas', 'Café', 'Tienda', 'Orlando', 'Miami']);
+        expect(sortClients(list, 'money', 'asc').map((x) => x.name)).toEqual(['Tienda', 'Café', 'Pinturas', 'Miami', 'Orlando']);
+        expect(maxMoneyByCurrency(list)).toEqual({ COP: 570000, USD: 2500 });
+        expect(shareWidth(2500, maxMoneyByCurrency(list).USD ?? 0)).toBe(100);
+    });
+
     it('filtra los que necesitan atención y busca por nombre', () => {
         expect(needsAttention(a)).toBe(false);
         expect(filterClients([a, b, c, d], 'attention', '').map((x) => x.name)).toEqual(['Café', 'Tienda', 'Moda']);
@@ -63,6 +74,7 @@ describe('revisar antes de enviar (0.29.0)', () => {
         workspace: name,
         period: '2026-11',
         owners,
+        in_progress: false,
         report: null,
         review: review(r),
     });
@@ -72,6 +84,7 @@ describe('revisar antes de enviar (0.29.0)', () => {
         expect(reviewBadge(review({ status: 'queued' })).tone).toBe('info');
         expect(reviewBadge(review({ status: 'failed', error: 'no_recipients' })).key).toBe('agency.monthly.status.failed_no_recipients');
         expect(reviewBadge(review({ status: 'failed', error: 'error' })).key).toBe('agency.monthly.status.failed');
+        expect(reviewBadge(review({ status: 'draft' }))).toEqual({ tone: 'warning', key: 'agency.monthly.status.draft' });
         expect(reviewBadge(review({ status: 'ready' })).key).toBe('agency.monthly.status.ready');
         expect(reviewBadge(undefined).key).toBe('agency.monthly.status.pending');
     });
@@ -80,6 +93,8 @@ describe('revisar antes de enviar (0.29.0)', () => {
         const rows = [row('A', { status: 'sent' }), row('B', { status: 'queued' }), row('C', { status: 'failed' }), row('D', { status: 'ready' }), row('E', { status: 'pending' }, 0)];
         expect(pendingSends(rows)).toBe(2);
         expect(pendingSends([])).toBe(0);
+        // Un mes sin terminar no se envía en lote (0.76.0).
+        expect(pendingSends(rows.map((r) => ({ ...r, in_progress: true })))).toBe(0);
     });
 
     it('la nota: lo que queda, si cambió y el aviso del envío', () => {
@@ -88,10 +103,10 @@ describe('revisar antes de enviar (0.29.0)', () => {
         expect(noteChanged(null, '   ')).toBe(false);
         expect(noteChanged('Hola', ' Hola ')).toBe(false);
         expect(noteChanged('Hola', '')).toBe(true);
-        expect(sendAllParts({ queued: 3, already_sent: 0, already_queued: 1 })).toEqual([
+        expect(sendAllParts({ queued: 3, already_sent: 0, already_queued: 1, draft: 0 })).toEqual([
             { key: 'agency.monthly.sendAll.queued', count: 3 },
             { key: 'agency.monthly.sendAll.already_queued', count: 1 },
         ]);
-        expect(sendAllParts({ queued: 0, already_sent: 0, already_queued: 0 })).toEqual([]);
+        expect(sendAllParts({ queued: 0, already_sent: 0, already_queued: 0, draft: 0 })).toEqual([]);
     });
 });

@@ -4,11 +4,16 @@ declare(strict_types=1);
 
 namespace App\Domain\Agency\Reports;
 
+use App\Analytics\Semantic\MetricQuery;
+use App\Analytics\Semantic\MetricQueryRunner;
+use App\Analytics\Semantic\Period;
 use App\Domain\Agency\Queries\MoneyGenerated;
 use App\Domain\Billing\Queries\PlatformReturn;
 use App\Domain\Intelligence\Insights\Queries\TopInsights;
 use App\Domain\Reports\Queries\ChatResults;
+use App\Domain\Strategies\Support\StrategyContext;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -19,10 +24,12 @@ use Illuminate\Support\Facades\Schema;
  * predicciones. Son los únicos números que puede citar el resumen con IA.
  * Sin datos personales: todo son agregados.
  *
- * `modo`: «tienda» si el espacio de trabajo tiene un sitio WooCommerce o pedidos; si no,
- * «servicios» (sitio corporativo): las ventas son los leads ganados, se habla de
- * negocios cerrados en lugar de pedidos y no van los indicadores de pedidos ni las
- * predicciones de recompra, que no aplican.
+ * `modo`: «servicios» o «tienda» (también la que vende y además ofrece servicios), con la misma regla que el informe
+ * semanal y el Inicio (`StrategyContext::businessType`, 0.76.0). En servicios las ventas son los leads ganados, se habla
+ * de negocios cerrados en lugar de pedidos y no van los indicadores de pedidos ni las predicciones de recompra.
+ *
+ * `periodo.datos_hasta` (0.76.0): el día en que se armó si el mes no ha terminado (es un borrador y se compara con los
+ * mismos días del mes anterior); null con el mes completo.
  *
  * `conversaciones` (0.29.0, R3): la métrica que guía, lo vendido desde los chats (la IA y el equipo), los chats, los que
  * atendió y resolvió sola la IA y el tiempo ahorrado, con el mes anterior (`ChatResults`, las cifras del Inicio). No va
@@ -38,6 +45,7 @@ final class MonthlyReportFacts
         private readonly MoneyGenerated $money,
         private readonly ChatResults $chats,
         private readonly PlatformReturn $return,
+        private readonly MetricQueryRunner $metrics,
     ) {}
 
     /** @return array<string, string> */
@@ -68,16 +76,19 @@ final class MonthlyReportFacts
     public function build(Workspace $workspace, CarbonImmutable $period): array
     {
         [$from, $to] = MoneyGenerated::month($workspace, $period);
-        [$prevFrom, $prevTo] = [$from->subMonth(), $from];
+        $now = CarbonImmutable::now($from->getTimezone());
+        $draft = $now->lt($to);
+        // Un mes a medias contra el anterior completo siempre salía en rojo: van los mismos días (0.76.0).
+        [$prevFrom, $prevTo] = $draft ? MoneyGenerated::sameStretchLastMonth($workspace, $now) : [$from->subMonth(), $from];
         $money = $this->money->forWorkspace($workspace, $from, $to);
         $previous = $this->money->forWorkspace($workspace, $prevFrom, $prevTo);
         $labels = self::moduleLabels();
 
         $mode = self::mode($workspace);
         $kpis = [];
-        $now = $this->kpis($workspace, $from, $to, $mode);
-        $before = $this->kpis($workspace, $prevFrom, $prevTo, $mode);
-        foreach ($now as $key => $kpi) {
+        $current = $this->kpis($workspace, $from, $to, $mode, $money['store_total']);
+        $before = $this->kpis($workspace, $prevFrom, $prevTo, $mode, $previous['store_total']);
+        foreach ($current as $key => $kpi) {
             if ($mode === 'tienda' && ($key === 'leads_nuevos' || $key === 'leads_ganados')) {
                 if ((float) $kpi['valor'] === 0.0 && (float) $before[$key]['valor'] === 0.0) {
                     continue; // no usa leads
@@ -105,7 +116,8 @@ final class MonthlyReportFacts
             'negocio' => $workspace->name,
             'modo' => $mode,
             'mes' => self::monthName($from),
-            'periodo' => ['desde' => $from->toDateString(), 'hasta' => $to->subDay()->toDateString(), 'mes' => $from->format('Y-m')],
+            'periodo' => ['desde' => $from->toDateString(), 'hasta' => $to->subDay()->toDateString(), 'mes' => $from->format('Y-m'),
+                'datos_hasta' => $draft ? $now->toDateString() : null],
             'moneda' => $money['currency'],
             'dinero_generado' => [
                 'total' => self::round($money['total']),
@@ -162,20 +174,31 @@ final class MonthlyReportFacts
         ];
     }
 
-    /** «tienda» con un sitio WooCommerce o algún pedido; si no, «servicios» (sitio corporativo). */
+    /** «servicios» o «tienda», como el informe semanal: lo que declaró el negocio y, si no, lo que dicen sus datos. */
     public static function mode(Workspace $workspace): string
     {
-        $store = DB::table('sites')->where('workspace_id', $workspace->id)->where('platform', 'woocommerce')->exists()
-            || DB::table('orders')->where('workspace_id', $workspace->id)->exists();
-
-        return $store ? 'tienda' : 'servicios';
+        return app(CurrentWorkspace::class)->run($workspace, fn (): string => StrategyContext::for($workspace)->businessType()) === 'services' ? 'servicios' : 'tienda';
     }
 
-    /** @return array<string, array{nombre: string, valor: float|int, unidad: string}> */
-    private function kpis(Workspace $workspace, CarbonImmutable $from, CarbonImmutable $to, string $mode = 'tienda'): array
+    /** «20 de diciembre» para una fecha AAAA-MM-DD. */
+    public static function dayName(string $date): string
+    {
+        $day = CarbonImmutable::parse($date)->locale('es');
+
+        return $day instanceof CarbonImmutable ? $day->translatedFormat('j \\d\\e F') : $date;
+    }
+
+    /**
+     * `$sales` es lo vendido en el periodo (`store_total` de `MoneyGenerated`): la misma cifra de la que sale el porcentaje
+     * del dinero generado y la de «Ventas» en Resultados y el Inicio (0.76.0). Pedidos, ticket y clientes nuevos también
+     * salen de la capa semántica, no de otra cuenta.
+     *
+     * @return array<string, array{nombre: string, valor: float|int, unidad: string}>
+     */
+    private function kpis(Workspace $workspace, CarbonImmutable $from, CarbonImmutable $to, string $mode, string $sales): array
     {
         if ($mode === 'servicios') {
-            $won = DB::table('leads')->where('workspace_id', $workspace->id)->where('stage', 'won')
+            $won = DB::table('leads')->where('workspace_id', $workspace->id)
                 ->where('won_at', '>=', $from->utc())->where('won_at', '<', $to->utc())
                 ->selectRaw('COUNT(*) AS n, COALESCE(SUM(value_ws), 0) AS revenue')->first();
             $n = (int) ($won->n ?? 0);
@@ -183,20 +206,14 @@ final class MonthlyReportFacts
             $new = DB::table('leads')->where('workspace_id', $workspace->id)->where('created_at', '>=', $from->utc())->where('created_at', '<', $to->utc())->count();
 
             return [
-                'ventas' => ['nombre' => __('Ventas (leads ganados)'), 'valor' => round($revenue, 0), 'unidad' => 'money'],
+                'ventas' => ['nombre' => __('Ventas'), 'valor' => self::round($sales), 'unidad' => 'money'],
                 'leads_nuevos' => ['nombre' => __('Leads nuevos'), 'valor' => $new, 'unidad' => 'count'],
                 'leads_ganados' => ['nombre' => __('Negocios cerrados'), 'valor' => $n, 'unidad' => 'count'],
                 'ticket_promedio' => ['nombre' => __('Valor promedio por negocio'), 'valor' => $n > 0 ? round($revenue / $n, 0) : 0, 'unidad' => 'money'],
             ];
         }
-        $orders = DB::table('orders')->where('workspace_id', $workspace->id)->where('is_paid', true)
-            ->whereNotIn('status', ['cancelled', 'failed', 'refunded'])
-            ->where('paid_at', '>=', $from->utc())->where('paid_at', '<', $to->utc())
-            ->selectRaw('COUNT(*) AS n, COALESCE(SUM(total_ws), 0) AS revenue, COUNT(DISTINCT contact_id) AS customers')->first();
-        $n = (int) ($orders->n ?? 0);
-        $revenue = (float) ($orders->revenue ?? 0);
-        $new = DB::table('contacts')->where('workspace_id', $workspace->id)->whereNull('merged_into_id')
-            ->where('first_order_at', '>=', $from->utc())->where('first_order_at', '<', $to->utc())->count();
+        $store = $this->metrics->run($workspace, new MetricQuery(['orders', 'aov', 'new_customers'], [], new Period($from, $to, $from->getTimezone()->getName(), 'month')))['totals'];
+        $customers = MoneyGenerated::paidOrders($workspace->id, $from, $to)->distinct()->count('contact_id');
         $leads = ['new' => 0, 'won' => 0];
         if (Schema::hasTable('leads')) {
             $leads['new'] = DB::table('leads')->where('workspace_id', $workspace->id)->where('created_at', '>=', $from->utc())->where('created_at', '<', $to->utc())->count();
@@ -204,11 +221,11 @@ final class MonthlyReportFacts
         }
 
         return [
-            'ventas' => ['nombre' => __('Ventas'), 'valor' => round($revenue, 0), 'unidad' => 'money'],
-            'pedidos' => ['nombre' => __('Pedidos'), 'valor' => $n, 'unidad' => 'count'],
-            'ticket_promedio' => ['nombre' => __('Ticket promedio'), 'valor' => $n > 0 ? round($revenue / $n, 0) : 0, 'unidad' => 'money'],
-            'clientes' => ['nombre' => __('Clientes que compraron'), 'valor' => (int) ($orders->customers ?? 0), 'unidad' => 'count'],
-            'clientes_nuevos' => ['nombre' => __('Clientes nuevos'), 'valor' => $new, 'unidad' => 'count'],
+            'ventas' => ['nombre' => __('Ventas'), 'valor' => self::round($sales), 'unidad' => 'money'],
+            'pedidos' => ['nombre' => __('Pedidos'), 'valor' => (int) $store['orders'], 'unidad' => 'count'],
+            'ticket_promedio' => ['nombre' => __('Ticket promedio'), 'valor' => round((float) $store['aov'], 0), 'unidad' => 'money'],
+            'clientes' => ['nombre' => __('Clientes que compraron'), 'valor' => $customers, 'unidad' => 'count'],
+            'clientes_nuevos' => ['nombre' => __('Clientes nuevos'), 'valor' => (int) $store['new_customers'], 'unidad' => 'count'],
             'leads_nuevos' => ['nombre' => __('Leads nuevos'), 'valor' => $leads['new'], 'unidad' => 'count'],
             'leads_ganados' => ['nombre' => __('Leads ganados'), 'valor' => $leads['won'], 'unidad' => 'count'],
         ];

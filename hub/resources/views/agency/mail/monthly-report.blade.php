@@ -15,7 +15,11 @@
 </td></tr>
 <tr><td style="padding:8px 28px 0;font-size:15px;line-height:1.55;">
     <p style="margin:0 0 12px;font-size:18px;font-weight:bold;">{{ __('Hola, :name', ['name' => explode(' ', $name)[0] ?? $name]) }}</p>
-    <p style="margin:0 0 12px;">{{ __('Este es el reporte de :month de :business.', ['month' => $month, 'business' => $business]) }}</p>
+    @if ($draftUntil)
+        <p style="margin:0 0 12px;">{{ __('Este es un avance de :month de :business, con datos hasta el :date. El reporte completo sale cuando termine el mes.', ['month' => $month, 'business' => $business, 'date' => $draftUntil]) }}</p>
+    @else
+        <p style="margin:0 0 12px;">{{ __('Este es el reporte de :month de :business.', ['month' => $month, 'business' => $business]) }}</p>
+    @endif
     <p style="margin:0 0 4px;color:#6b7280;font-size:13px;">{{ __('Dinero que generó la plataforma') }}</p>
     <p style="margin:0 0 16px;font-size:28px;font-weight:bold;">{{ $amount }}</p>
     @foreach (preg_split('/\n{2,}/', trim($summary)) as $paragraph)

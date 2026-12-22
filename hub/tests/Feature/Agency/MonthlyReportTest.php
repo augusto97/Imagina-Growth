@@ -4,10 +4,13 @@ use App\Domain\Agency\Console\MonthlyReportsCommand;
 use App\Domain\Agency\Mail\MonthlyReportMail;
 use App\Domain\Agency\Models\AccountBranding;
 use App\Domain\Agency\Models\MonthlyReport;
+use App\Domain\Agency\Reports\MonthlyReportFacts;
 use App\Domain\Agency\Reports\MonthlyReports;
 use App\Domain\Intelligence\Ai\Testing\FakeAiGateway;
+use App\Domain\Strategies\Support\StrategyContext;
 use App\Domain\Workspaces\Contracts\Branding;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
+use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
@@ -158,18 +161,47 @@ it('sin dominio verificado el correo sale con el remitente de la plataforma', fu
     expect($envelope->from->address)->not->toBe('reportes@imaginalaweb.co');
 });
 
-it('el comando genera y envía el día 1 a las 08:00 locales, una sola vez', function () {
+it('el comando genera y envía desde el día 1 a las 08:00 locales y hasta el día 3, una sola vez', function () {
     Mail::fake();
     FakeAiGateway::install()->failWith('provider');
+    $at = fn (string $when) => MonthlyReportsCommand::isDue('America/Bogota', CarbonImmutable::parse($when, 'America/Bogota'));
     expect(MonthlyReportsCommand::isDue('America/Bogota'))->toBeTrue()
         ->and(MonthlyReportsCommand::isDue('America/Mexico_City'))->toBeFalse()   // allá son las 07:30
-        ->and(MonthlyReportsCommand::isDue('America/Bogota', CarbonImmutable::parse('2026-12-02 08:30', 'America/Bogota')))->toBeFalse();
+        ->and($at('2026-12-01 21:17'))->toBeTrue()
+        ->and($at('2026-12-02 07:17'))->toBeFalse()
+        ->and($at('2026-12-03 23:17'))->toBeTrue()
+        ->and($at('2026-12-04 08:17'))->toBeFalse();
+    // El negocio que se creó después del mes no recibe un reporte vacío.
+    DB::table('workspaces')->update(['created_at' => CarbonImmutable::parse('2026-10-01 12:00', 'America/Bogota')]);
 
     $this->artisan('igr:agency:monthly-reports', ['--due' => true, '--sync' => true])->assertSuccessful();
     $this->artisan('igr:agency:monthly-reports', ['--due' => true, '--sync' => true])->assertSuccessful();
     expect(MonthlyReport::withoutWorkspaceScope()->where('workspace_id', $this->w->a->id)->count())->toBe(1);
     Mail::assertQueued(MonthlyReportMail::class, fn (MonthlyReportMail $m) => $m->hasTo($this->w->clientOwnerA->email));
     Mail::assertQueuedCount(3); // un dueño por cliente (A, B y C), una vez
+});
+
+it('si el servidor estuvo caído el día 1, el reporte sale el día 2 y no se repite', function () {
+    Mail::fake();
+    FakeAiGateway::install()->failWith('provider');
+    DB::table('workspaces')->update(['created_at' => CarbonImmutable::parse('2026-10-01 12:00', 'America/Bogota')]);
+    DB::table('workspaces')->where('id', $this->w->c->id)->update(['created_at' => now()]);   // se creó en diciembre
+    CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-02 15:17:00', 'America/Bogota'));
+    $this->artisan('igr:agency:monthly-reports', ['--due' => true, '--sync' => true])->assertSuccessful();
+    CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-03 09:17:00', 'America/Bogota'));
+    $this->artisan('igr:agency:monthly-reports', ['--due' => true, '--sync' => true])->assertSuccessful();
+
+    Mail::assertQueuedCount(2); // A y B, una vez cada uno
+    expect(MonthlyReport::withoutWorkspaceScope()->where('workspace_id', $this->w->c->id)->exists())->toBeFalse();
+});
+
+it('decide si es tienda o servicios con la misma regla que el informe semanal', function () {
+    // Una clínica con WooCommerce para vender cepillos: se declaró de servicios y los dos informes hablan de negocios cerrados.
+    $this->w->a->forceFill(['vertical' => 'health'])->save();
+    expect(MonthlyReportFacts::mode($this->w->a))->toBe('servicios')
+        ->and(app(CurrentWorkspace::class)->run($this->w->a, fn () => StrategyContext::for($this->w->a)->businessType()))->toBe('services');
+    $this->w->a->forceFill(['vertical' => 'store'])->save();
+    expect(MonthlyReportFacts::mode($this->w->a))->toBe('tienda');
 });
 
 it('el cliente ve y descarga sus reportes; generar y reenviar es del dueño o de la agencia', function () {

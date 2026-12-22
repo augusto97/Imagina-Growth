@@ -3,7 +3,9 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Callout } from '@/components/ui/callout';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { DraftReportBadge, SendDraftDialog } from '@/components/ui/draft-report';
 import { Input } from '@/components/ui/input';
 import { EmptyState, ErrorState } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -14,12 +16,13 @@ import { formatMoney, formatRelative } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import type { AgencyReportRow } from './api';
 import { agencyReportPdfUrl, agencyReportPreviewUrl, useAgencyGenerateReport, useAgencyReports, useAgencySendAll, useAgencySendReport } from './api';
-import { formatDelta, pendingSends, previousMonth, reviewBadge, sendAllParts } from './model';
+import { currentMonth, formatDelta, pendingSends, previousMonth, reviewBadge, sendAllParts } from './model';
 import { ReportNoteDialog } from './ReportNoteDialog';
 
 /*
  * Reportes mensuales de todos los clientes (M22), con «Revisar antes de enviar» (0.29.0): la vista previa del PDF de
- * cada cliente, la nota de la agencia para ese mes y «Enviar a todos» con el estado de cada uno.
+ * cada cliente, la nota de la agencia para ese mes y «Enviar a todos» con el estado de cada uno. El de un mes sin
+ * terminar es un borrador (0.76.0): dice hasta qué día tiene datos y mandarlo pide confirmar.
  */
 export function ReportsTab() {
     const { t, i18n } = useTranslation();
@@ -27,6 +30,7 @@ export function ReportsTab() {
     const [month, setMonth] = useState(previousMonth());
     const [noteFor, setNoteFor] = useState<AgencyReportRow | null>(null);
     const [confirmAll, setConfirmAll] = useState(false);
+    const [draftFor, setDraftFor] = useState<{ client: string; report: string; month: string } | null>(null);
     const reports = useAgencyReports(workspace.id, month);
     const generate = useAgencyGenerateReport(workspace.id, month);
     const send = useAgencySendReport(workspace.id, month);
@@ -34,6 +38,18 @@ export function ReportsTab() {
     const locale = i18n.language;
     const onError = (e: unknown) => toast.error(t('errors.title'), isApiError(e) ? e.message : undefined);
     const pending = reports.data ? pendingSends(reports.data.clients) : 0;
+
+    const runSend = (client: string, report: string, draft: boolean) =>
+        send.mutate(
+            { client, report, draft },
+            {
+                onSuccess: (res) => {
+                    setDraftFor(null);
+                    toast.success(t('agency.reports.sent_ok', { count: res.sent.count }));
+                },
+                onError,
+            },
+        );
 
     const runSendAll = () =>
         sendAll.mutate(undefined, {
@@ -55,7 +71,7 @@ export function ReportsTab() {
                 <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2">
                     <label className="igr:flex igr:items-center igr:gap-2 igr:text-[13px]">
                         {t('agency.reports.month')}
-                        <Input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} className="igr:w-40" />
+                        <Input type="month" value={month} max={currentMonth()} onChange={(e) => e.target.value && e.target.value <= currentMonth() && setMonth(e.target.value)} className="igr:w-40" />
                     </label>
                     <Button disabled={pending === 0} loading={sendAll.isPending} onClick={() => setConfirmAll(true)}>
                         <SendHorizontal aria-hidden />
@@ -63,6 +79,7 @@ export function ReportsTab() {
                     </Button>
                 </div>
             </div>
+            {reports.data?.clients.some((c) => c.in_progress) ? <Callout tone="warning">{t('agency.reports.in_progress')}</Callout> : null}
             {reports.isError ? (
                 <ErrorState error={reports.error} onRetry={() => void reports.refetch()} />
             ) : reports.isPending ? (
@@ -75,8 +92,8 @@ export function ReportsTab() {
                         <THead>
                             <TR>
                                 <TH>{t('agency.columns.client')}</TH>
-                                <TH className="igr:text-right">{t('agency.columns.generated')}</TH>
-                                <TH>{t('agency.columns.change')}</TH>
+                                <TH className="igr:text-right">{t('agency.reports.generatedColumn')}</TH>
+                                <TH>{t(month === currentMonth() ? 'agency.columns.change' : 'agency.reports.changeColumn')}</TH>
                                 <TH>{t('agency.reports.status')}</TH>
                                 <TH>{t('agency.reports.owners')}</TH>
                                 <TH />
@@ -96,9 +113,12 @@ export function ReportsTab() {
                                                 {r !== null ? (
                                                     <Badge variant="secondary">{t(r.summary_source === 'ai' ? 'agency.reports.generated_ai' : 'agency.reports.generated_fallback')}</Badge>
                                                 ) : null}
-                                                <Badge variant={reviewBadge(row.review).tone}>
-                                                    {r?.sent_at ? t('agency.reports.sent', { when: formatRelative(r.sent_at, locale) }) : t(reviewBadge(row.review).key)}
-                                                </Badge>
+                                                {r?.data_until ? <DraftReportBadge until={r.data_until} locale={locale} /> : null}
+                                                {r?.sent_at ? (
+                                                    <Badge variant={r.data_until ? 'outline' : 'success'}>{t('agency.reports.sent', { when: formatRelative(r.sent_at, locale) })}</Badge>
+                                                ) : row.review.status !== 'draft' ? (
+                                                    <Badge variant={reviewBadge(row.review).tone}>{t(reviewBadge(row.review).key)}</Badge>
+                                                ) : null}
                                                 {row.review.note ? <Badge variant="brand">{t('agency.monthly.note.badge')}</Badge> : null}
                                             </div>
                                         </TD>
@@ -138,14 +158,11 @@ export function ReportsTab() {
                                                         disabled={row.owners === 0}
                                                         loading={busy && send.isPending}
                                                         onClick={() =>
-                                                            send.mutate(
-                                                                { client: row.workspace_id, report: r.id },
-                                                                { onSuccess: (res) => toast.success(t('agency.reports.sent_ok', { count: res.sent.count })), onError },
-                                                            )
+                                                            r.in_progress ? setDraftFor({ client: row.workspace_id, report: r.id, month: r.month }) : runSend(row.workspace_id, r.id, false)
                                                         }
                                                     >
                                                         <Send aria-hidden />
-                                                        {r.sent_at ? t('agency.reports.resend') : t('agency.reports.send')}
+                                                        {r.sent_at && !r.data_until ? t('agency.reports.resend') : t('agency.reports.send')}
                                                     </Button>
                                                 ) : null}
                                             </div>
@@ -158,6 +175,9 @@ export function ReportsTab() {
                 </div>
             )}
             {noteFor ? <ReportNoteDialog ws={workspace.id} month={month} row={noteFor} onClose={() => setNoteFor(null)} /> : null}
+            {draftFor ? (
+                <SendDraftDialog month={draftFor.month} loading={send.isPending} onCancel={() => setDraftFor(null)} onConfirm={() => runSend(draftFor.client, draftFor.report, true)} />
+            ) : null}
             <ConfirmDialog
                 open={confirmAll}
                 onOpenChange={setConfirmAll}

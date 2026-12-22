@@ -130,7 +130,7 @@ it('«Enviar a todos» encola uno por cliente y mes, no repite y muestra en qué
     $url = $w->api($w->b, 'agency/reports/send-all');
 
     $first = $this->actingAs($w->member)->postJson($url, ['month' => '2026-11'])->assertOk();
-    expect($first->json('counts'))->toBe(['queued' => 2, 'already_sent' => 0, 'already_queued' => 0])
+    expect($first->json('counts'))->toBe(['queued' => 2, 'already_sent' => 0, 'already_queued' => 0, 'draft' => 0])
         ->and(collect($first->json('clients'))->pluck('review.status')->unique()->all())->toBe(['queued']);
     Queue::assertPushed(SendMonthlyReportJob::class, 2);
     Queue::assertPushed(SendMonthlyReportJob::class, fn (SendMonthlyReportJob $j) => $j->workspaceId === $w->a->id && $j->month === '2026-11');
@@ -138,7 +138,7 @@ it('«Enviar a todos» encola uno por cliente y mes, no repite y muestra en qué
 
     // Otra vez: no vuelve a encolar.
     $again = $this->actingAs($w->owner)->postJson($url, ['month' => '2026-11'])->assertOk();
-    expect($again->json('counts'))->toBe(['queued' => 0, 'already_sent' => 0, 'already_queued' => 2]);
+    expect($again->json('counts'))->toBe(['queued' => 0, 'already_sent' => 0, 'already_queued' => 2, 'draft' => 0]);
     Queue::assertPushed(SendMonthlyReportJob::class, 2);
 
     // El trabajo de A sale; el de B falla (sin dueños que reciban).
@@ -152,7 +152,7 @@ it('«Enviar a todos» encola uno por cliente y mes, no repite y muestra en qué
 
     // El enviado no se reenvía; el que falló se vuelve a encolar.
     $third = $this->actingAs($w->member)->postJson($url, ['month' => '2026-11'])->assertOk();
-    expect($third->json('counts'))->toBe(['queued' => 1, 'already_sent' => 1, 'already_queued' => 0]);
+    expect($third->json('counts'))->toBe(['queued' => 1, 'already_sent' => 1, 'already_queued' => 0, 'draft' => 0]);
     Queue::assertPushed(SendMonthlyReportJob::class, 3);
 
     // Un trabajo que se perdió (más de 30 minutos en cola) se puede volver a encolar.
@@ -161,8 +161,83 @@ it('«Enviar a todos» encola uno por cliente y mes, no repite y muestra en qué
 
     // El trabajo que falla del todo deja el error.
     (new SendMonthlyReportJob($w->b->id, '2026-11'))->failed(new RuntimeException('x'));
-    expect(MonthlyReportReviews::state(null, MonthlyReportReviews::review($w->b, MonthlyReports::lastMonth($w->b))))
+    expect(MonthlyReportReviews::state($w->b, null, MonthlyReportReviews::review($w->b, MonthlyReports::lastMonth($w->b))))
         ->toMatchArray(['status' => 'failed', 'error' => 'error']);
+});
+
+it('un mes sin terminar es un borrador: no sale en lote ni solo, y a mano solo si se confirma', function () {
+    CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-20 10:00:00', 'America/Bogota'));
+    $w = $this->w;
+    $dec = CarbonImmutable::parse('2026-12-05 12:00:00', 'America/Bogota');
+    AgencyWorld::order($w->a, 400000, ['attributed_flow_id' => strtoupper((string) Str::ulid()), 'paid_at' => $dec, 'created_at' => $dec]);
+    // Un pedido del 25 de noviembre: no entra en «los mismos días del mes anterior».
+    $late = CarbonImmutable::parse('2026-11-25 12:00:00', 'America/Bogota');
+    AgencyWorld::order($w->a, 900000, ['attributed_flow_id' => strtoupper((string) Str::ulid()), 'paid_at' => $late, 'created_at' => $late]);
+    $base = 'agency/reports/'.$w->a->publicId();
+
+    $gen = $this->actingAs($w->member)->postJson($w->api($w->b, "{$base}/generate"), ['month' => '2026-12'])->assertCreated();
+    expect($gen->json('report'))->toMatchArray(['data_until' => '2026-12-20', 'in_progress' => true, 'generated' => 400000.0, 'summary_source' => 'fallback'])
+        ->and($gen->json('report.facts.dinero_generado.mes_anterior'))->toEqual(300000)   // del 1 al 20 de noviembre
+        ->and($gen->json('report.summary'))->toContain('mismos días del mes anterior');
+    $id = $gen->json('report.id');
+    $row = fn (string $month) => collect($this->actingAs($w->member)->getJson($w->api($w->b, "agency/reports?month={$month}"))->assertOk()->json('clients'))->firstWhere('workspace_id', $w->a->publicId());
+    expect($row('2026-12'))->toMatchArray(['in_progress' => true])->and($row('2026-12')['review'])->toMatchArray(['status' => 'draft', 'editable' => true])
+        ->and($row('2026-11'))->toMatchArray(['in_progress' => false]);
+
+    // Ni en lote, ni con el trabajo, ni a mano sin decir que es un borrador.
+    expect($this->actingAs($w->member)->postJson($w->api($w->b, 'agency/reports/send-all'), ['month' => '2026-12'])->assertOk()->json('counts'))
+        ->toBe(['queued' => 0, 'already_sent' => 0, 'already_queued' => 0, 'draft' => 2]);
+    dispatch_sync(new SendMonthlyReportJob($w->a->id, '2026-12', true));
+    $this->actingAs($w->member)->postJson($w->api($w->b, "{$base}/{$id}/send"))->assertUnprocessable();
+    $this->actingAs($w->member)->postJson($w->api($w->b, "{$base}/generate"), ['month' => '2026-12', 'send' => true])->assertUnprocessable();
+    $this->actingAs($w->clientOwnerA)->postJson($w->api($w->a, "reports/{$id}/send"))->assertUnprocessable();
+    Mail::assertNothingQueued();
+
+    // Confirmado, sale diciendo que es un avance, con los datos de hoy; el cliente no lo cuenta como el del mes.
+    CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-21 10:00:00', 'America/Bogota'));
+    $this->actingAs($w->member)->postJson($w->api($w->b, "{$base}/{$id}/send"), ['draft' => true])->assertOk()
+        ->assertJsonPath('sent.status', 'sent')->assertJsonPath('report.data_until', '2026-12-21');
+    Mail::assertQueued(MonthlyReportMail::class, 1);
+    $report = MonthlyReport::withoutWorkspaceScope()->where('workspace_id', $w->a->id)->whereDate('period', '2026-12-01')->firstOrFail();
+    $mail = new MonthlyReportMail($w->a->id, $report->id, 'Carla');
+    expect($mail->envelope()->subject)->toContain('Avance de diciembre de 2026')->and($mail->render())->toContain('datos hasta el 21 de diciembre');
+    $html = view('agency.monthly-report-pdf', ['report' => $report, 'facts' => (array) $report->facts, 'brand' => app(Branding::class)->for($w->a), 'logo' => null, 'barColor' => '#4F46E5'])->render();
+    expect($html)->toContain('Borrador')->toContain('Datos hasta el 21 de diciembre')->toContain('Mismos días del mes anterior');
+    expect($row('2026-12')['review'])->toMatchArray(['status' => 'draft', 'editable' => true]);
+
+    // Un mes que no ha empezado no se genera.
+    $this->actingAs($w->member)->postJson($w->api($w->b, "{$base}/generate"), ['month' => '2027-01'])->assertUnprocessable();
+});
+
+it('terminado el mes, el envío automático rehace el que se armó a medias aunque se haya mandado', function () {
+    CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-20 10:00:00', 'America/Bogota'));
+    $w = $this->w;
+    $report = app(MonthlyReports::class)->generate($w->a, CarbonImmutable::now('America/Bogota'));
+    expect(app(MonthlyReports::class)->send($w->a, $report)['status'])->toBe('draft')
+        ->and(app(MonthlyReports::class)->send($w->a, $report, confirmedDraft: true)['status'])->toBe('sent');
+    // El de B es de antes de la 0.76.0: sin el día de corte en sus hechos.
+    $old = app(MonthlyReports::class)->generate($w->b, CarbonImmutable::now('America/Bogota'));
+    $facts = $old->facts;
+    unset($facts['periodo']['datos_hasta']);
+    $old->forceFill(['facts' => $facts, 'sent_at' => now()])->save();
+    foreach ([$w->a, $w->b] as $ws) {
+        $end = CarbonImmutable::parse('2026-12-28 12:00:00', 'America/Bogota');
+        AgencyWorld::order($ws, 700000, ['attributed_flow_id' => strtoupper((string) Str::ulid()), 'paid_at' => $end, 'created_at' => $end]);
+    }
+
+    CarbonImmutable::setTestNow(CarbonImmutable::parse('2027-01-01 08:17:00', 'America/Bogota'));
+    expect(MonthlyReportReviews::state($w->a, $report->refresh(), null))->toMatchArray(['status' => 'draft', 'editable' => true]);
+    $this->artisan('igr:agency:monthly-reports', ['--due' => true, '--sync' => true])->assertSuccessful();
+
+    foreach ([$w->a, $w->b] as $ws) {
+        $done = MonthlyReport::withoutWorkspaceScope()->where('workspace_id', $ws->id)->whereDate('period', '2026-12-01')->firstOrFail();
+        expect($done->facts['periodo']['datos_hasta'])->toBeNull()
+            ->and($done->facts['dinero_generado']['total'])->toEqual(700000)
+            ->and($done->facts['dinero_generado']['mes_anterior'])->toEqual($ws->is($w->a) ? 300000 : 0)
+            ->and($done->sent_at?->toDateString())->toBe('2027-01-01')
+            ->and(MonthlyReportReviews::state($ws, $done, null)['status'])->toBe('sent');
+    }
+    Mail::assertQueued(MonthlyReportMail::class, 4); // el avance de A y el completo de A, B y el de la otra agencia
 });
 
 it('solo las personas de la agencia revisan, anotan y envían', function () {

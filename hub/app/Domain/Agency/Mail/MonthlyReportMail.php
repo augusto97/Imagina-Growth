@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Agency\Mail;
 
 use App\Domain\Agency\Models\MonthlyReport;
+use App\Domain\Agency\Reports\MonthlyReportFacts;
 use App\Domain\Intelligence\Insights\Money;
 use App\Domain\Workspaces\Contracts\Branding;
 use App\Domain\Workspaces\Data\BrandingData;
@@ -20,7 +21,8 @@ use Illuminate\Mail\Mailables\Envelope;
 
 /**
  * El reporte mensual al dueño, con el PDF adjunto y la marca de la agencia: el
- * remitente propio solo si su dominio está verificado (ver AgencyBranding).
+ * remitente propio solo si su dominio está verificado (ver AgencyBranding). Si el
+ * mes no ha terminado (alguien confirmó mandar el borrador), el asunto y el texto lo dicen.
  */
 final class MonthlyReportMail extends Mailable implements ShouldBeEncrypted, ShouldQueue
 {
@@ -36,7 +38,7 @@ final class MonthlyReportMail extends Mailable implements ShouldBeEncrypted, Sho
         return new Envelope(
             from: new Address($brand->senderEmail, $brand->senderName),
             replyTo: $brand->supportEmail ? [new Address($brand->supportEmail, $brand->name)] : [],
-            subject: __(':business · Reporte de :month: :amount generados', [
+            subject: __(self::draftUntil($facts) === null ? ':business · Reporte de :month: :amount generados' : ':business · Avance de :month: :amount generados', [
                 'business' => $workspace->name,
                 'month' => (string) ($facts['mes'] ?? ''),
                 'amount' => Money::format($facts['dinero_generado']['total'] ?? 0, (string) ($facts['moneda'] ?? 'COP')),
@@ -55,10 +57,23 @@ final class MonthlyReportMail extends Mailable implements ShouldBeEncrypted, Sho
             'business' => $workspace->name,
             'month' => (string) ($facts['mes'] ?? ''),
             'amount' => Money::format($facts['dinero_generado']['total'] ?? 0, (string) ($facts['moneda'] ?? 'COP')),
+            'draftUntil' => self::draftUntil($facts),
             'summary' => (string) $report->summary,
             'brand' => $brand,
             'url' => $base.'/w/'.$workspace->publicId().'/reportes',
         ]);
+    }
+
+    /**
+     * «20 de diciembre» si el reporte es un borrador; null si el mes está completo.
+     *
+     * @param  array<string, mixed>  $facts
+     */
+    private static function draftUntil(array $facts): ?string
+    {
+        $until = ((array) ($facts['periodo'] ?? []))['datos_hasta'] ?? null;
+
+        return is_string($until) ? MonthlyReportFacts::dayName($until) : null;
     }
 
     /** @return list<Attachment> */

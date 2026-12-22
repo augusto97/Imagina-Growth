@@ -18,6 +18,9 @@
     $sales = fn (int $n) => $services
         ? ($n === 1 ? __('1 negocio cerrado') : __(':count negocios cerrados', ['count' => Money::number($n)]))
         : ($n === 1 ? __('1 pedido') : __(':count pedidos', ['count' => Money::number($n)]));
+    // Borrador (0.76.0): el mes no había terminado al armarlo; se compara con los mismos días del mes anterior.
+    $draftUntil = is_string($facts['periodo']['datos_hasta'] ?? null) ? $facts['periodo']['datos_hasta'] : null;
+    $versus = $draftUntil ? __('Frente a los mismos días del mes anterior') : __('Frente al mes anterior');
     $severity = ['critical' => __('Crítico'), 'warning' => __('Atención'), 'opportunity' => __('Oportunidad'), 'info' => __('Informativo')];
 @endphp
 <!DOCTYPE html>
@@ -68,8 +71,11 @@
             @endif
         </td>
         <td class="right">
-            <div style="font-size: 14px; font-weight: bold;">{{ __('Reporte mensual') }}</div>
+            <div style="font-size: 14px; font-weight: bold;">{{ $draftUntil ? __('Reporte mensual · Borrador') : __('Reporte mensual') }}</div>
             <div class="muted">{{ $facts['negocio'] ?? '' }} · {{ ucfirst((string) ($facts['mes'] ?? '')) }}</div>
+            @if ($draftUntil)
+                <div><strong>{{ __('Datos hasta el :date', ['date' => \App\Domain\Agency\Reports\MonthlyReportFacts::dayName($draftUntil)]) }}</strong></div>
+            @endif
         </td>
     </tr>
 </table>
@@ -85,7 +91,7 @@
                     : __(':share de las ventas de la tienda', ['share' => Money::percent((float) ($money['participacion_pct'] ?? 0) / 100)]) }}
             </div>
             <div style="margin-top: 3px;">
-                {{ __('Frente al mes anterior') }}: <strong>{{ $change($money['cambio_vs_anterior_pct'] ?? null) }}</strong>
+                {{ $versus }}: <strong>{{ $change($money['cambio_vs_anterior_pct'] ?? null) }}</strong>
                 <span class="muted">({{ Money::format($money['mes_anterior'] ?? 0, $currency) }})</span>
             </div>
         </td>
@@ -124,7 +130,7 @@
                 <div class="tile">
                     <div class="label">{{ __('Vendido desde los chats') }}</div>
                     <div class="value">{{ Money::format($chats['mes']['vendido'] ?? 0, $currency) }}</div>
-                    <div class="muted" style="font-size: 8.5px;">{{ __('Frente al mes anterior') }}: {{ $change($chats['cambio_vendido_pct'] ?? null) }} ({{ Money::format($chats['mes_anterior']['vendido'] ?? 0, $currency) }})</div>
+                    <div class="muted" style="font-size: 8.5px;">{{ $versus }}: {{ $change($chats['cambio_vendido_pct'] ?? null) }} ({{ Money::format($chats['mes_anterior']['vendido'] ?? 0, $currency) }})</div>
                 </div>
             </td>
             <td style="width: 33%; padding-right: 8px;">
@@ -152,10 +158,10 @@
     <div class="tile">
         @if (is_numeric($return['veces'] ?? null) && is_numeric($return['precio_plan'] ?? null))
             <div class="value">{{ __(':ratio veces lo que pagas', ['ratio' => \App\Domain\Agency\Reports\MonthlyReportSummary::times((float) $return['veces'])]) }}</div>
-            <div class="muted" style="font-size: 9px;">{{ __('Generó :generated; el plan cuesta :price al mes.', ['generated' => Money::format($return['generado'] ?? 0, $currency), 'price' => Money::format($return['precio_plan'], $currency)]) }}@if (is_numeric($return['mes_anterior']['veces'] ?? null)) {{ __('El mes anterior: :ratio veces.', ['ratio' => \App\Domain\Agency\Reports\MonthlyReportSummary::times((float) $return['mes_anterior']['veces'])]) }}@endif</div>
+            <div class="muted" style="font-size: 9px;">{{ __('Generó :generated; el plan cuesta :price al mes.', ['generated' => Money::format($return['generado'] ?? 0, $currency), 'price' => Money::format($return['precio_plan'], $currency)]) }}@if (is_numeric($return['mes_anterior']['veces'] ?? null)) {{ __($draftUntil ? 'En los mismos días del mes anterior: :ratio veces.' : 'El mes anterior: :ratio veces.', ['ratio' => \App\Domain\Agency\Reports\MonthlyReportSummary::times((float) $return['mes_anterior']['veces'])]) }}@endif</div>
         @else
             <div class="value">{{ Money::format($return['generado'] ?? 0, $currency) }}</div>
-            <div class="muted" style="font-size: 9px;">{{ __('Lo que generó la plataforma este mes. El mes anterior: :previous.', ['previous' => Money::format($return['mes_anterior']['generado'] ?? 0, $currency)]) }}</div>
+            <div class="muted" style="font-size: 9px;">{{ __($draftUntil ? 'Lo que generó la plataforma este mes. En los mismos días del mes anterior: :previous.' : 'Lo que generó la plataforma este mes. El mes anterior: :previous.', ['previous' => Money::format($return['mes_anterior']['generado'] ?? 0, $currency)]) }}</div>
         @endif
     </div>
 @endif
@@ -204,9 +210,9 @@
     </table>
 @endif
 
-<h2>{{ __('Indicadores frente al mes anterior') }}</h2>
+<h2>{{ $draftUntil ? __('Indicadores frente a los mismos días del mes anterior') : __('Indicadores frente al mes anterior') }}</h2>
 <table class="list">
-    <thead><tr><th>{{ __('Indicador') }}</th><th class="num">{{ __('Este mes') }}</th><th class="num">{{ __('Mes anterior') }}</th><th class="num">{{ __('Cambio') }}</th></tr></thead>
+    <thead><tr><th>{{ __('Indicador') }}</th><th class="num">{{ __('Este mes') }}</th><th class="num">{{ $draftUntil ? __('Mismos días del mes anterior') : __('Mes anterior') }}</th><th class="num">{{ __('Cambio') }}</th></tr></thead>
     <tbody>
     @foreach ((array) ($facts['kpis'] ?? []) as $k)
         <tr>

@@ -27,7 +27,8 @@ export interface MonthlyFacts {
     negocio: string;
     modo: 'tienda' | 'servicios';
     mes: string;
-    periodo: { desde: string; hasta: string; mes: string };
+    /** `datos_hasta`: el día en que se armó si el mes no había terminado (borrador); null con el mes completo. */
+    periodo: { desde: string; hasta: string; mes: string; datos_hasta?: string | null };
     moneda: string;
     dinero_generado: {
         total: number;
