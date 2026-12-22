@@ -18,7 +18,7 @@ Convenciones para MariaDB:
 
 | Tabla | Columnas clave |
 |---|---|
-| `accounts` | id, type (`agency`, `direct`), name, legal_name, tax_id, country, billing_email, plan_id, status |
+| `accounts` | id, type (`agency`, `direct`), name, legal_name, tax_id, country, billing_email, plan_id, billing_cycle (`monthly`, `annual`), status |
 | `workspaces` | id, ch_id, account_id, name, slug, country, timezone, currency, locale, industry, legal_name, privacy_policy_url, settings (json: estados pagados, ventanas de atribución, límites de frecuencia, captura temprana `early_capture` y quién la aceptó `early_capture_accepted`, modo de consentimiento), brand_kit (json: logo, colores, tono de voz), status (`active` o `closed`), closed_at, closed_by, purge_at («Cerrar este negocio», 0.34.0: 30 días para descargar o reabrir y borrado completo en `purge_at`, a los 60; `settings.closure.sites` guarda el estado de cada sitio para reabrirlo) |
 | `users` | id, name, email, password, two_factor_secret, locale, last_login_at, menu_notice_seen_at (0.20.0: cerró el aviso del menú nuevo, `diseno/enfoque-v3.md` §3.1), two_factor_exempt_until (0.44.1: cuenta para el revisor de Meta o Google, entra a su negocio sin la 2FA hasta esa fecha; nunca para quien administra la plataforma; `TwoFactorRequirement`) |
 | `workspace_user` | workspace_id, user_id, role (`owner`, `admin`, `marketing`, `agent`, `viewer`), notifications (json) |
@@ -410,9 +410,9 @@ La base es la migración `2026_11_23_000100_create_phase5_tables` (más `2026_11
 - `support_sessions` (nueva): cada entrada de soporte o de la agencia a un espacio de trabajo, con su motivo; además queda en `audit_logs`. Desde la 0.44.0 `kind` (`agency` por defecto, o `platform`: quien administra la plataforma entra desde Plataforma → Clientes) y `closed_at` («Salir del soporte»); índice `(user_id, kind, ended_at)`. Una entrada `platform` vale mientras no tenga `closed_at`, con `ended_at` (la última actividad) en la última hora y `started_at` en las últimas 8 horas.
 
 **Planes, uso y facturación (M21)**
-- `plans` (nueva): por pedidos al mes o contactos activos, con los módulos (Pennant) y los límites.
+- `plans` (nueva): por pedidos al mes o contactos activos, con los módulos (Pennant) y los límites. Desde la 0.72.0 (`2027_08_16_720100`, modulos.md M21) `metric` puede ser `either`, con `included_contacts`; `clients_included`, `extra_client_usd` y `extra_client_cop` son el precio de agencia y `ai_by_consumption` cobra la IA aparte.
 - `usage_counters`: además de §9, `api_requests`, `computed_at` y `alerts_sent` (avisos al 80 % y al 100 %).
-- `billing_invoices` (nueva): la facturación manual o con enlace de pago de la v1.
+- `billing_invoices` (nueva): la facturación manual o con enlace de pago de la v1. Desde la 0.72.0, `months` (1 o 12: cuántos meses del plan paga) y `businesses` (cuántos negocios cubre); `plan_change_requests.billing_cycle` es la forma de pago que se pidió.
 - `accounts.billing_status` (`trial`, `active`, `grace`, `suspended`), `trial_ends_at` y `grace_ends_at`: sin cortes bruscos.
 
 **API y webhooks (M19)**

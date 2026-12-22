@@ -448,6 +448,15 @@ function ComparePlans({ data }: { data: BillingOverview }) {
                                 {p.clients_included != null ? ` ${t('billing.plan.perClient')}` : ''}
                             </p>
                             {extra ? <p className="igr:mt-1 igr:text-support igr:text-muted-foreground">{t('billing.plan.extraClient', { count: p.clients_included ?? 0, price: formatMoney(extra.amount, extra.currency, workspace.locale) })}</p> : null}
+                            <p className="igr:mt-1 igr:text-support igr:text-muted-foreground">
+                                {[
+                                    p.limits.users ? t('billing.compare.short_users', { count: p.limits.users, n: n(p.limits.users) }) : null,
+                                    p.limits.emails ? t('billing.compare.short_emails', { count: p.limits.emails, n: n(p.limits.emails) }) : null,
+                                    p.limits.ai_budget_usd ? t('billing.compare.short_ai', { amount: formatMoney(p.limits.ai_budget_usd, 'USD', workspace.locale) }) : null,
+                                ]
+                                    .filter((x) => x !== null)
+                                    .join(' · ')}
+                            </p>
                             {p.ai_by_consumption ? <p className="igr:mt-1 igr:text-support igr:text-muted-foreground">{t('billing.plan.aiByConsumption')}</p> : null}
                             <div className="igr:mt-4 igr:flex-1 igr:border-t igr:pt-3">
                                 <p className="igr:text-caption igr:font-medium igr:text-muted-foreground">

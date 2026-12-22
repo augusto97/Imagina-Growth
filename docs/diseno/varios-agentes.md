@@ -109,7 +109,7 @@ la bandeja (`inbox.rules`).
 - Turnos: `ai_agent_turns.ai_agent_id`. Notas de calidad: `conversation_scores.ai_agent_id` (el agente del último turno
   calificado). Lo que envía la IA guarda `payload.ai_agent` (la clave, `main` para el principal) sin migrar `messages`.
 - Topes: `Entitlements::limit('ai_agents')` (agentes además del principal) o `igr-ai.agents.max` (10) como techo. Planes
-  de fábrica: Tienda · Crece 2, Tienda · Pro 5, Servicios · Pro 3, Agencia 10, Plataforma sin tope; los demás 0. El
+  de fábrica desde la 0.72.0: Crecimiento 2, Pro 5, Agencia 2 por negocio, Plataforma sin tope; los demás 0. El
   editor de planes de la plataforma suma el campo. Con el tope bajado, los agentes de más quedan en pausa (los más
   nuevos primero) y se avisa al dueño.
 

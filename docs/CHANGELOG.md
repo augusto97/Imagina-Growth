@@ -1,5 +1,41 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-22 — Versión 0.72.0: respuestas de la IA sin filas, chat de la web más liviano y planes nuevos
+
+Se instala con el botón de actualizar; trae una migración (los planes nuevos, el precio de agencia y el pago anual). No hay
+que cambiar de servidor: todo se ajusta solo al tamaño del que haya y crece cuando se amplía. El plugin pasa a la 0.1.24.
+
+- **La IA contesta sin hacer fila:** lo que espera un cliente en el chat (la respuesta del agente, las notas de voz) va
+  en su propia cola, con procesos propios según la memoria del servidor. Ya no espera detrás de resúmenes,
+  importaciones ni campañas.
+- **Reparto justo entre clientes:** cada negocio tiene un cupo de trabajos a la vez. Si uno manda una campaña grande o
+  importa su historial, los demás siguen a su ritmo.
+- **Chat de la web:** la página deja abierta una conexión y recibe la respuesta al instante (unos 50 ms en la prueba).
+  Preguntar si hay algo nuevo pasa de 12 consultas a la base a ninguna. Sirve también con el plugin anterior, por
+  consultas.
+- **Bandeja:** los conteos de la lista salen de una sola consulta y, con el tiempo real conectado, la consulta de
+  respaldo es una por minuto.
+- **Prueba de carga** con 100, 300, 500 y 1.000 negocios (`docs/rendimiento.md` §9): sin errores, tampoco con el servidor
+  lleno. Una guía dice cuándo ampliar y cómo hacerlo sin cortar el servicio a nadie (`docs/despliegue.md` §10).
+- **Plataforma → Instalación avisa cuando el servidor se queda corto** y dice qué ampliar: procesador, memoria o disco.
+- **Planes nuevos para cualquier negocio**, con tienda o sin ella: Inicio (149.000), Conversaciones (239.000),
+  Crecimiento (499.000) y Pro (990.000), en COP al mes.
+  - Crecimiento y Pro cuentan los pedidos si el negocio tiene tienda y los contactos activos si no.
+  - Agencia: 390.000 con 3 clientes y 99.000 por cada cliente más. La IA se cobra por lo que se use con la clave de la
+    plataforma, o la paga cada cliente con la suya.
+  - Pago anual con 20 % de descuento (se cambia en Plataforma → Ajustes → Facturación): una factura por los doce meses,
+    y el lote del mes no la vuelve a cobrar.
+  - Nadie cambia de plan ni de precio solo: los planes de antes quedan archivados y las cuentas que los tienen los
+    conservan. Uno que se haya editado en el panel no se toca.
+- **Arreglos:**
+  - Un «Sí» con tilde en un formulario de anuncios de Meta no quedaba como consentimiento en el servidor de producción,
+    y la ciudad con tilde no sumaba puntos al lead.
+  - Editar un plan en el panel borraba su límite de agentes de IA.
+  - «Comparar planes» ofrecía planes archivados.
+  - Los demás oyentes de cada trabajo en segundo plano no corrían después del de los ajustes de la plataforma.
+- **Documentos:** `docs/rendimiento.md` §9, `docs/despliegue.md` §10, `docs/modulos.md` M21, `docs/estrategia.md` §6 y
+  `docs/modelo-de-datos.md`.
+
 ## 2026-12-21 — Versión 0.71.1: el aviso de canales desconectados y los adjuntos de Instagram y Messenger
 
 Se instala con el botón de actualizar; trae una migración (la marca de los canales que quitó una persona), que también

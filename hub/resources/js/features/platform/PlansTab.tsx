@@ -40,8 +40,8 @@ export function PlansTab() {
 
     return (
         <div className="igr:space-y-3">
-            <div className="igr:flex igr:items-center igr:justify-between igr:gap-3">
-                <p className="igr:text-sm igr:text-muted-foreground">{t('platform.plans.help')}</p>
+            <div className="igr:flex igr:flex-wrap igr:items-center igr:justify-between igr:gap-3">
+                <p className="igr:min-w-64 igr:flex-1 igr:text-sm igr:text-muted-foreground">{t('platform.plans.help')}</p>
                 <div className="igr:flex igr:flex-wrap igr:gap-2">
                     <Button
                         variant="outline"
@@ -92,7 +92,9 @@ export function PlansTab() {
                                             </div>
                                         </TD>
                                         <TD>
-                                            {p.metric === 'either'
+                                            {p.included <= 0
+                                                ? t('platform.plans.noCap')
+                                                : p.metric === 'either'
                                                 ? t('platform.plans.metric.either', { orders: formatNumber(p.included), contacts: formatNumber(p.included_contacts ?? 0) })
                                                 : t(`platform.plans.metric.${p.metric}`, { count: p.included, value: formatNumber(p.included) })}
                                             {p.clients_included != null ? (

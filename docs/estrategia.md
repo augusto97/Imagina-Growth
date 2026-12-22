@@ -115,25 +115,27 @@ Cada versión debería mover la métrica principal o una de apoyo; si no, se cue
 
 ---
 
-## 6. Empaque y precios (propuesta a validar)
+## 6. Empaque y precios
 
 Los planes viven en la base y se editan en Plataforma → Planes (`hub/CLAUDE.md` §16): cambiar el empaque no requiere
 código.
 
 | Plan | Incluye | Compite con |
 |---|---|---|
-| **Conversaciones** (entrada) | WhatsApp oficial, bandeja con el equipo, agente con IA, clientes (personas, leads, agenda) y el resumen de lo que vendió | Leadsales, Treble, Kommo |
-| **Crecimiento** | Lo anterior + estrategias de venta (carritos, recompra, reactivación), correo, campañas y medición para anuncios | Omnisend, Klaviyo + una herramienta de WhatsApp |
-| **Pro** | Lo anterior + fidelización, referidos, reseñas, predicciones y el analista con IA | El stack completo (competencia.md §5) |
-| **Agencia** | Todos los clientes en un panel, reporte mensual con marca y alta de clientes | Nada equivalente en la región |
+| **Inicio** (entrada, 149.000) | Bandeja con el equipo, agente con IA y clientes, para empezar | Leadsales, Wati |
+| **Conversaciones** (239.000) | Lo anterior + leads y agenda, más personas, contactos e IA | Leadsales, Treble, Kommo |
+| **Crecimiento** (499.000) | Lo anterior + estrategias de venta (carritos, recompra, reactivación), correo, campañas, captación en la web, fidelización, referidos y reseñas | Omnisend, Klaviyo + una herramienta de WhatsApp |
+| **Pro** (990.000) | Lo anterior con volumen grande, más agentes, más IA y el servidor MCP | El stack completo (competencia.md §5) |
+| **Agencia** (390.000 con 3 clientes) | Todo para cada cliente en un panel, reporte mensual con marca y alta de clientes; cada cliente más, 99.000 | Nada equivalente en la región |
 
-Precio en moneda local, por pedidos al mes (tiendas) o contactos activos (servicios), como en competencia.md §5. Los
-mensajes de WhatsApp los sigue pagando cada cliente a Meta.
+Precios en COP al mes, desde la 0.72.0; con pago anual, 20 % menos. Son una propuesta para validar con 5 a 8 negocios
+reales antes de publicarlos ([`validacion-clientes.md`](validacion-clientes.md)). El precio va en moneda local, por
+pedidos al mes (tiendas) o contactos activos (negocios sin tienda), como en competencia.md §5; Inicio y Conversaciones
+se miden siempre por contactos activos, porque lo que crece en un negocio que vende conversando son las personas con las
+que habla, no los pedidos. Los mensajes de WhatsApp los sigue pagando cada cliente a Meta.
 
-**Conversaciones ya existe (0.26.1):** el plan `conversaciones` de `hub/config/igr-plans.php` (modulos.md M21). Es la
-excepción a la regla anterior: se mide por contactos activos también en las tiendas, porque lo que crece en un negocio
-que vende conversando son las personas con las que habla, no los pedidos. Crecimiento y Pro siguen como propuesta: hoy
-los cubren los planes Tienda · Crece / Pro y Servicios · Pro.
+**Ya existen en `hub/config/igr-plans.php`** (modulos.md M21): Conversaciones desde la 0.26.1 y los demás desde la 0.72.0,
+que reemplazan a los planes de tienda y de servicios. Las cuentas que ya los tenían los conservan.
 
 ---
 

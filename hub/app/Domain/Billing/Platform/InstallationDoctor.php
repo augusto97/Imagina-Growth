@@ -123,7 +123,7 @@ final class InstallationDoctor
         $checks[] = match ($reverb) {
             true => new DoctorCheck('services.realtime', 'services', DoctorCheck::OK, __('Tiempo real activo: la bandeja se actualiza al instante')),
             false => new DoctorCheck('services.realtime', 'services', DoctorCheck::ERROR, __('El tiempo real no responde (Reverb)'),
-                __('Los mensajes nuevos y los cambios de estado tardan hasta 30 segundos en verse en la bandeja. En el servidor: sudo systemctl restart growth-reverb.')),
+                __('Los mensajes nuevos y los cambios de estado tardan hasta un minuto en verse en la bandeja. En el servidor: sudo systemctl restart growth-reverb.')),
             null => new DoctorCheck('services.realtime', 'services', DoctorCheck::WARNING, __('La bandeja no está en tiempo real'),
                 __('Sin Reverb la bandeja revisa cada 5 segundos si hay mensajes nuevos. El instalador lo deja listo (servicio growth-reverb y BROADCAST_CONNECTION=reverb en el .env): vuelve a correrlo en el servidor.')),
         };

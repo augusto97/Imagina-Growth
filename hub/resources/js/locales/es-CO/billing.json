@@ -144,7 +144,12 @@
             "volume_orders_one": "{{n}} pedido",
             "volume_orders_other": "{{n}} pedidos",
             "volume_contacts_one": "{{n}} contacto activo",
-            "volume_contacts_other": "{{n}} contactos activos"
+            "volume_contacts_other": "{{n}} contactos activos",
+            "short_users_one": "{{n}} persona",
+            "short_users_other": "{{n}} personas",
+            "short_emails_one": "{{n}} correo",
+            "short_emails_other": "{{n}} correos",
+            "short_ai": "{{amount}} de IA"
         },
         "page": {
             "modulesCount": "{{on}} de {{total}} funciones activas",

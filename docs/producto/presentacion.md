@@ -109,11 +109,13 @@ celular en el mismo número). El correo se puede enviar por la plataforma o por 
 | Plan | Para quién | Incluye | Precio |
 |---|---|---|---|
 | Diagnóstico | Probar | Conectar la web, clientes, grupos, resultados y recomendaciones | Gratis |
-| Tienda · Inicio | Tiendas que empiezan | hasta 300 pedidos/mes, estrategias de mensajes, en tu web, reseñas, IA | 199.000 |
-| Tienda · Crece | Tiendas en crecimiento | hasta 1.500 pedidos/mes, + puntos, referidos, bandeja, agente con IA | 599.000 |
-| Tienda · Pro | Tiendas grandes | hasta 6.000 pedidos/mes, + servicios, agenda, cotizador, API | 1.399.000 |
-| Servicios · Inicio | Negocios de servicios | hasta 1.000 contactos, leads, agenda, cotizador, reseñas | 159.000 |
-| Servicios · Pro | Servicios con equipo | hasta 5.000 contactos, + bandeja y agente con IA | 519.000 |
+| Inicio | Negocios que empiezan a vender por chat | 3 personas, 500 contactos activos, bandeja y agente con IA | 149.000 |
+| Conversaciones | Equipos que atienden por WhatsApp | 5 personas, 1.000 contactos, + leads y agenda | 239.000 |
+| Crecimiento | Tiendas y negocios en crecimiento | 10 personas, 1.500 pedidos o 5.000 contactos, + correo, campañas, popups, puntos, referidos, reseñas y cotizador | 499.000 |
+| Pro | Negocios grandes | 25 personas, 6.000 pedidos o 20.000 contactos, 100.000 correos, más agentes y más IA | 990.000 |
+| Agencia | Agencias con varios clientes | Todo para su negocio y 3 clientes, reportes con su marca; cada cliente más, 99.000. La IA por consumo o con la clave de cada cliente | 390.000 |
+
+Pagando el año completo, 20 % menos.
 
 Los mensajes de WhatsApp los paga cada negocio directamente a Meta desde su propia cuenta (la plataforma muestra el
 costo estimado y el retorno de cada mensaje).

@@ -848,16 +848,16 @@ final class InboxQuery
      */
     private function openCounts(Builder $visible, string $userId): array
     {
-        $personal = ContactRelationship::nonBusinessIds()->toBase();
+        // `personal`: el contacto del chat si no es del negocio (familia, equipo…); null si es un cliente.
+        $personal = ContactRelationship::nonBusinessIds()->whereColumn('contacts.id', 'conversations.contact_id')->toBase();
         $open = $visible->where('status', 'open')->toBase()
             ->select(['assignee_id', 'unread_count', 'ai_hold', 'ai_review_turn_id'])
-            ->selectRaw('CASE WHEN contact_id IN ('.$personal->toSql().') THEN 1 ELSE 0 END AS personal', $personal->getBindings());
-        $holds = implode(',', array_fill(0, count(WaitingChats::HOLDS), '?'));
+            ->selectSub($personal, 'personal');
         $row = (array) DB::query()->fromSub($open, 'c')->selectRaw(
-            "SUM(personal = 0 AND assignee_id = ?) AS mine, SUM(personal = 0 AND assignee_id IS NULL) AS unassigned,
-             SUM(personal = 0 AND unread_count > 0) AS unread, SUM(personal = 0 AND ai_hold IN ({$holds})) AS needs_person,
-             SUM(personal = 0 AND ai_review_turn_id IS NOT NULL) AS ai_review, SUM(personal = 1 AND unread_count > 0) AS personal",
-            [$userId, ...WaitingChats::HOLDS])->first();
+            'SUM(personal IS NULL AND assignee_id = ?) AS mine, SUM(personal IS NULL AND assignee_id IS NULL) AS unassigned,
+             SUM(personal IS NULL AND unread_count > 0) AS unread, SUM(personal IS NULL AND FIND_IN_SET(ai_hold, ?) > 0) AS needs_person,
+             SUM(personal IS NULL AND ai_review_turn_id IS NOT NULL) AS ai_review, SUM(personal IS NOT NULL AND unread_count > 0) AS personal',
+            [$userId, implode(',', WaitingChats::HOLDS)])->first();
 
         return ['mine' => (int) ($row['mine'] ?? 0), 'unassigned' => (int) ($row['unassigned'] ?? 0), 'unread' => (int) ($row['unread'] ?? 0),
             'needs_person' => (int) ($row['needs_person'] ?? 0), 'ai_review' => (int) ($row['ai_review'] ?? 0), 'personal' => (int) ($row['personal'] ?? 0)];

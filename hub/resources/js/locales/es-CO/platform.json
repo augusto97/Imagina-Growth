@@ -362,7 +362,8 @@
             "agencyLine_one": "{{count}} cliente incluido; cada uno más, {{price}}",
             "agencyLine_other": "{{count}} clientes incluidos; cada uno más, {{price}}",
             "archivedCount_one": "{{count}} plan archivado",
-            "archivedCount_other": "{{count}} planes archivados"
+            "archivedCount_other": "{{count}} planes archivados",
+            "noCap": "Sin tope de pedidos ni contactos"
         },
         "mail": {
             "offTitle": "El correo de la plataforma no está configurado",
