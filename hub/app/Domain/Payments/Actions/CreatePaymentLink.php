@@ -6,6 +6,7 @@ namespace App\Domain\Payments\Actions;
 
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Messaging\Models\Conversation;
+use App\Domain\Payments\Exceptions\LinkNotCreated;
 use App\Domain\Payments\Exceptions\PaymentGatewayException;
 use App\Domain\Payments\Models\PaymentAccount;
 use App\Domain\Payments\Models\PaymentLink;
@@ -15,6 +16,7 @@ use App\Domain\Services\Leads\Brief\UpdateLeadBrief;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Support\Money\Decimal;
+use Carbon\CarbonInterface;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -23,6 +25,10 @@ use Illuminate\Validation\ValidationException;
  * anticipo) para que al pagarse lo gane o sume a su valor. Vence
  * a las `hours` horas (de 1 a 720; 72 si no se dice). Si la pasarela no lo crea, el enlace se borra y la falla sube con su
  * motivo: nunca queda un enlace a medias.
+ *
+ * El de una hora apartada (0.79.0, `via = booking`) vence justo cuando se acaba el tiempo para pagar (`expires_at`), dice de
+ * qué cita es (`booking_id`), vuelve a su página al terminar (`return_url`) y no busca lead (`lead: false`): solo lleva el que
+ * nació de esa cita.
  */
 final class CreatePaymentLink
 {
@@ -38,7 +44,7 @@ final class CreatePaymentLink
     public function __construct(private readonly Gateways $gateways, private readonly RecordAuditLog $audit) {}
 
     /**
-     * @param  array{kind?: string, concept: string, amount: string|int|float, hours?: int|null, account_id?: string|null}  $input
+     * @param  array{kind?: string, concept: string, amount: string|int|float, hours?: int|null, account_id?: string|null, expires_at?: CarbonInterface|null, booking_id?: string|null, return_url?: string|null, lead?: false}  $input
      */
     public function handle(Contact $contact, ?Conversation $conversation, ?Lead $lead, array $input, string $via, ?string $userId): PaymentLink
     {
@@ -53,22 +59,25 @@ final class CreatePaymentLink
         }
         $kind = in_array($input['kind'] ?? 'payment', PaymentLink::KINDS, true) ? (string) ($input['kind'] ?? 'payment') : 'payment';
         $hours = max(1, min(self::MAX_HOURS, (int) ($input['hours'] ?? self::DEFAULT_HOURS)));
-        $lead ??= UpdateLeadBrief::openLead($contact->id) ?? self::depositLead($contact);
+        if (($input['lead'] ?? null) !== false) {
+            $lead ??= UpdateLeadBrief::openLead($contact->id) ?? self::depositLead($contact);
+        }
 
         $link = PaymentLink::query()->create([
             'workspace_id' => $contact->workspace_id, 'payment_account_id' => $account->id, 'provider' => $account->provider,
             'contact_id' => $contact->id, 'conversation_id' => $conversation?->id, 'lead_id' => $lead?->id,
             'kind' => $kind, 'concept' => mb_substr($concept, 0, 120), 'amount' => $amount, 'currency' => $account->currency,
-            'status' => 'pending', 'expires_at' => now()->addHours($hours), 'created_via' => $via, 'created_by' => $userId,
+            'status' => 'pending', 'expires_at' => $input['expires_at'] ?? now()->addHours($hours), 'created_via' => $via, 'created_by' => $userId,
+            'booking_id' => $input['booking_id'] ?? null,
         ]);
         try {
-            $made = $this->gateways->for($account->provider)->createLink($account, $link, PaymentUrls::webhook($account));
+            $made = $this->gateways->for($account->provider)->createLink($account, $link, PaymentUrls::webhook($account), $input['return_url'] ?? null);
         } catch (PaymentGatewayException $e) {
             $link->delete();
             if ($e->reason === 'invalid_keys') {
                 $account->forceFill(['status' => 'error', 'last_error' => mb_substr($e->getMessage(), 0, 255)])->save();
             }
-            throw ValidationException::withMessages(['amount' => __(':provider no creó el enlace: :msg', ['provider' => self::providerName($account), 'msg' => $e->getMessage()])]);
+            throw LinkNotCreated::because($e, self::providerName($account));
         }
         $link->forceFill(['external_id' => mb_substr($made['external_id'], 0, 64), 'url' => mb_substr($made['url'], 0, 500)])->save();
         $this->audit->handle('payments.link_created', $link, [

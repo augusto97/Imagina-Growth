@@ -31,6 +31,10 @@ use Illuminate\Support\Facades\Log;
  * (`reversed`: reembolso, contracargo o anulación) deshace el enlace pagado (`ReversePaymentLink`) si lo que sigue
  * aprobado en la pasarela, sin ese pago, ya no cubre el enlace (devolver un pago repetido no lo deshace). Un enlace
  * devuelto (`refunded`) no se vuelve a marcar pagado.
+ *
+ * 0.79.0: otro pago aprobado de un enlace que ya estaba pagado, si lo aprobado en la pasarela supera su valor, es un pago
+ * repetido (`ReportDuplicatePayment`): no suma otra venta y el equipo sabe cuál devolver. En el enlace de una cita, un pago en
+ * proceso (un PSE) queda anotado en `processing_at` para guardarle la hora un poco más; si lo rechazan, se quita.
  */
 final class ApplyGatewayPayment
 {
@@ -42,6 +46,7 @@ final class ApplyGatewayPayment
         private readonly ReversePaymentLink $reverse,
         private readonly Gateways $gateways,
         private readonly RecordAuditLog $audit,
+        private readonly ReportDuplicatePayment $duplicate,
     ) {}
 
     /**
@@ -59,6 +64,17 @@ final class ApplyGatewayPayment
             if ($link->status === 'paid' && self::short($link, $this->approvedTotal($account, $link, null, $payment->id))) {
                 $this->reverse->handle($link, $payment);
                 $link->refresh();
+            }
+
+            return $link;
+        }
+        if ($link->booking_id !== null && ! in_array($link->status, ['paid', 'refunded'], true) && in_array($payment->status, ['pending', 'rejected'], true)) {
+            $link->forceFill(['processing_at' => $payment->status === 'pending' ? ($link->processing_at ?? now()) : null])->save();
+        }
+        if ($payment->approved() && $link->status === 'paid' && $payment->id !== $link->provider_payment_id) {
+            // Dos medios de pago son dos pagos y no es repetido: solo si juntos superan el valor.
+            if (self::exceeds($link, $this->approvedTotal($account, $link, $payment))) {
+                $this->duplicate->forLink($link, $payment);
             }
 
             return $link;
@@ -93,6 +109,12 @@ final class ApplyGatewayPayment
         }
 
         return $paid->plus(BigDecimal::of(self::TOLERANCE))->isLessThan(BigDecimal::of(Decimal::of((string) $link->amount)));
+    }
+
+    /** Si lo aprobado pasa el monto del enlace (con el mismo margen por el redondeo). */
+    private static function exceeds(PaymentLink $link, string $amount): bool
+    {
+        return BigDecimal::of(Decimal::of($amount))->isGreaterThan(BigDecimal::of(Decimal::of((string) $link->amount))->plus(BigDecimal::of(self::TOLERANCE)));
     }
 
     /**

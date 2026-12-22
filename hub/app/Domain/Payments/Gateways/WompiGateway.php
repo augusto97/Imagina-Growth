@@ -38,6 +38,9 @@ use Illuminate\Support\Facades\Http;
  *   fechas, `SEARCH_PAGE_SIZE` por página, hasta `SEARCH_PAGES` páginas) y toma la de ese enlace (`payment_link_id`).
  * - `cancel` desactiva el enlace (`PATCH /payment_links/{id}` con `{"active": false}`).
  * - Un 422 dice qué campo falló (`error.messages`).
+ *
+ * El enlace de una cita (0.79.0) vuelve a su página con `redirect_url`. La documentación no trae cómo quitar el efectivo de un
+ * enlace: si alguien paga así, el pago llega tarde y la agenda le busca hora (`ConfirmPaidHold`).
  */
 final class WompiGateway implements PaymentGateway
 {
@@ -100,7 +103,7 @@ final class WompiGateway implements PaymentGateway
         );
     }
 
-    public function createLink(PaymentAccount $account, PaymentLink $link, string $notifyUrl): array
+    public function createLink(PaymentAccount $account, PaymentLink $link, string $notifyUrl, ?string $returnUrl = null): array
     {
         $base = self::base($account);
         $private = $this->key($account, 'private_key');
@@ -113,7 +116,7 @@ final class WompiGateway implements PaymentGateway
             'amount_in_cents' => (int) round((float) $link->amount * 100),
             'expires_at' => ($link->expires_at ?? now()->addDays(3))->utc()->format('Y-m-d\TH:i:s\Z'),
             'sku' => $link->publicId(),
-        ]))['data'] ?? []);
+        ] + ($returnUrl !== null && str_starts_with($returnUrl, 'https://') ? ['redirect_url' => $returnUrl] : [])))['data'] ?? []);
         $id = $data['id'] ?? null;
         if (! is_string($id) || $id === '') {
             throw new PaymentGatewayException((string) __('Wompi no devolvió el enlace.'));
@@ -175,6 +178,28 @@ final class WompiGateway implements PaymentGateway
 
     public function approvedPayments(PaymentAccount $account, PaymentLink $link): array
     {
+        return array_values(array_filter($this->transactions($account, $link, 'APPROVED'), fn (GatewayPayment $p) => $p->approved()));
+    }
+
+    public function processing(PaymentAccount $account, PaymentLink $link): bool
+    {
+        foreach ($this->transactions($account, $link, 'PENDING') as $payment) {
+            if ($payment->status === 'pending') {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Las transacciones del enlace en ese estado.
+     *
+     * @param  'APPROVED'|'PENDING'  $status
+     * @return list<GatewayPayment>
+     */
+    private function transactions(PaymentAccount $account, PaymentLink $link, string $status): array
+    {
         if ($link->external_id === null || $link->external_id === '') {
             return [];
         }
@@ -189,12 +214,12 @@ final class WompiGateway implements PaymentGateway
             // Las fechas van sin hora: se toma desde el día anterior hasta el siguiente para no perder un pago por la zona.
             $data = $this->call(fn () => $this->http($private)->get($base.'/transactions', [
                 'from_date' => $created->subDay()->toDateString(), 'until_date' => $until->addDay()->toDateString(),
-                'status' => 'APPROVED', 'page' => $page, 'page_size' => self::SEARCH_PAGE_SIZE, 'order_by' => 'created_at', 'order' => 'DESC',
+                'status' => $status, 'page' => $page, 'page_size' => self::SEARCH_PAGE_SIZE, 'order_by' => 'created_at', 'order' => 'DESC',
             ]));
             $rows = is_array($data['data'] ?? null) ? array_values($data['data']) : [];
             foreach ($rows as $row) {
                 $payment = is_array($row) ? self::map($row) : null;
-                if ($payment !== null && $payment->approved() && $payment->linkExternalId === $link->external_id) {
+                if ($payment !== null && $payment->linkExternalId === $link->external_id) {
                     $found[$payment->id] = $payment;
                 }
             }

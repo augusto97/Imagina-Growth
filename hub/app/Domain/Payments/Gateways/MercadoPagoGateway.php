@@ -38,6 +38,11 @@ use Illuminate\Support\Facades\Http;
  * Devoluciones (0.69.9): `refunded` y `charged_back` son `reversed` (el enlace pagado se deshace en
  * `ApplyGatewayPayment`). Dos medios de pago: una compra puede tener varios pagos aprobados con la misma
  * `external_reference`; `approvedPayments` los trae todos para sumarlos.
+ *
+ * El enlace de una cita (0.79.0) quita el efectivo (`excluded_payment_types: ticket`: un pago en Efecty tarda más que la hora
+ * apartada) y vuelve a la página de la cita (`back_urls` con `auto_return`, solo https: con otra dirección Mercado Pago no
+ * acepta la vuelta automática). Avisa también cuando un pago queda pendiente («every time a payment is created or its status
+ * is modified (Pending, Rejected, or Approved)»).
  */
 final class MercadoPagoGateway implements PaymentGateway
 {
@@ -76,7 +81,7 @@ final class MercadoPagoGateway implements PaymentGateway
         );
     }
 
-    public function createLink(PaymentAccount $account, PaymentLink $link, string $notifyUrl): array
+    public function createLink(PaymentAccount $account, PaymentLink $link, string $notifyUrl, ?string $returnUrl = null): array
     {
         $price = in_array($link->currency, self::WHOLE, true) ? (int) round((float) $link->amount) : round((float) $link->amount, 2);
         $body = [
@@ -90,6 +95,12 @@ final class MercadoPagoGateway implements PaymentGateway
             'expiration_date_from' => now()->subMinute()->format('Y-m-d\TH:i:s.vP'),
             'expiration_date_to' => ($link->expires_at ?? now()->addDays(3))->format('Y-m-d\TH:i:s.vP'),
         ];
+        if ($link->booking_id !== null) {
+            $body['payment_methods'] = ['excluded_payment_types' => [['id' => 'ticket']]];
+        }
+        if ($returnUrl !== null && str_starts_with($returnUrl, 'https://')) {
+            $body += ['back_urls' => ['success' => $returnUrl, 'pending' => $returnUrl, 'failure' => $returnUrl], 'auto_return' => 'approved'];
+        }
         $token = $this->token($account);
         $data = $this->call(fn () => $this->http($token)->withHeaders(['X-Idempotency-Key' => $link->publicId()])
             ->post(self::BASE.'/checkout/preferences', $body));
@@ -148,6 +159,27 @@ final class MercadoPagoGateway implements PaymentGateway
 
     public function approvedPayments(PaymentAccount $account, PaymentLink $link): array
     {
+        return array_values(array_filter($this->payments($account, $link), fn (GatewayPayment $p) => $p->approved()));
+    }
+
+    public function processing(PaymentAccount $account, PaymentLink $link): bool
+    {
+        foreach ($this->payments($account, $link) as $payment) {
+            if ($payment->status === 'pending') {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Los pagos del enlace en cualquier estado, del más nuevo al más viejo.
+     *
+     * @return list<GatewayPayment>
+     */
+    private function payments(PaymentAccount $account, PaymentLink $link): array
+    {
         $token = $this->token($account);
         $data = $this->call(fn () => $this->http($token)->get(self::BASE.'/v1/payments/search', [
             'external_reference' => $link->publicId(), 'sort' => 'date_created', 'criteria' => 'desc',
@@ -156,7 +188,7 @@ final class MercadoPagoGateway implements PaymentGateway
         $found = [];
         foreach ((array) ($data['results'] ?? []) as $row) {
             $payment = is_array($row) ? self::map($row) : null;
-            if ($payment !== null && $payment->approved() && $payment->reference === $link->publicId()) {
+            if ($payment !== null && $payment->reference === $link->publicId()) {
                 $found[$payment->id] = $payment;
             }
         }

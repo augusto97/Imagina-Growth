@@ -14,6 +14,7 @@ use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Notices\Data\TeamNotice;
 use App\Domain\Notices\Jobs\DeliverTeamNotice;
 use App\Domain\Payments\Data\GatewayPayment;
+use App\Domain\Payments\Events\PaymentLinkReversed;
 use App\Domain\Payments\Models\PaymentLink;
 use App\Domain\Payments\Support\PaymentTexts;
 use App\Domain\Services\Leads\Actions\ChangeLeadStage;
@@ -40,6 +41,8 @@ use Illuminate\Support\Facades\DB;
  *   de antes (o a la primera) y deja de ser una venta. Un lead que ganó un pedido o que ya no está ganado no se toca.
  * - El chat recibe el evento `payment_link` con `status = refunded` (al cliente no se le escribe) y el equipo, el aviso
  *   `payment.refunded`. Auditoría `payments.link_refunded` con el motivo de la pasarela.
+ * - Si era de una cita (0.79.0), `PaymentLinkReversed` se lo dice a la agenda. `byTeam` es «Ya la devolví»: el equipo la
+ *   devolvió en la pasarela y el aviso no llegó.
  */
 final class ReversePaymentLink
 {
@@ -47,6 +50,18 @@ final class ReversePaymentLink
 
     /** @return bool si lo deshizo ahora (false: no estaba pagado) */
     public function handle(PaymentLink $link, GatewayPayment $payment): bool
+    {
+        return $this->reverse($link, self::reason($payment), null);
+    }
+
+    /** «Ya la devolví» (0.79.0): deja de contar como venta igual que si lo hubiera avisado la pasarela. */
+    public function byTeam(PaymentLink $link, string $userId): bool
+    {
+        return $this->reverse($link, 'team', $userId);
+    }
+
+    /** @param 'refunded'|'charged_back'|'voided'|'team' $reason */
+    private function reverse(PaymentLink $link, string $reason, ?string $userId): bool
     {
         $workspace = Workspace::query()->find($link->workspace_id);
         if ($workspace === null) {
@@ -73,17 +88,22 @@ final class ReversePaymentLink
             return false;
         }
 
-        $this->tell($workspace, $link, $payment, $reopened);
+        PaymentLinkReversed::dispatch($link->workspace_id, $link->id, $link->booking_id, $userId);
+        $this->tell($workspace, $link, $reason, $reopened);
         $this->audit->handle('payments.link_refunded', $link, [
             'link' => $link->publicId(), 'provider' => $link->provider, 'kind' => $link->kind, 'amount' => (string) $link->paid_amount,
-            'currency' => $link->currency, 'counts_in' => $link->counts_in, 'reason' => self::reason($payment),
+            'currency' => $link->currency, 'counts_in' => $link->counts_in, 'reason' => $reason,
             'lead_reopened' => $reopened !== null,
-        ], $link->workspace_id, null, null);
+        ], $link->workspace_id, null, $userId);
 
         return true;
     }
 
-    /** refunded | charged_back | voided: lo que dijo la pasarela, para la auditoría y el aviso. */
+    /**
+     * Lo que dijo la pasarela, para la auditoría y el aviso.
+     *
+     * @return 'refunded'|'charged_back'|'voided'
+     */
     public static function reason(GatewayPayment $payment): string
     {
         return match (strtolower((string) $payment->providerStatus)) {
@@ -133,7 +153,7 @@ final class ReversePaymentLink
     }
 
     /** La línea en el chat y el aviso al equipo (al cliente no se le escribe nada). */
-    private function tell(Workspace $workspace, PaymentLink $link, GatewayPayment $payment, ?string $reopened): void
+    private function tell(Workspace $workspace, PaymentLink $link, string $reason, ?string $reopened): void
     {
         $amount = OrderActions::money((string) ($link->paid_amount ?? $link->amount), $link->currency);
         $provider = PaymentTexts::provider($link->provider);
@@ -152,10 +172,11 @@ final class ReversePaymentLink
             ? InboxAlerts::targets($workspace, $conversation->assignee_id, $conversation->getAttribute('team_id'))
             : InboxAlerts::targets($workspace, is_string($owner) ? $owner : null);
         $targets = array_values(array_unique(array_filter([...$targets, $link->created_by], fn ($id) => is_string($id) && $id !== '')));
-        if ($targets === []) {
+        // Si lo marcó el equipo ya lo sabe.
+        if ($targets === [] || $reason === 'team') {
             return;
         }
-        $why = match (self::reason($payment)) {
+        $why = match ($reason) {
             'charged_back' => (string) __('el cliente desconoció el cobro con su banco (contracargo)'),
             'voided' => (string) __('se anuló la transacción'),
             default => (string) __('se le devolvió el dinero al cliente'),

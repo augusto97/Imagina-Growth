@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Payments\Actions;
 
+use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Commerce\Support\OrderActions;
 use App\Domain\Commerce\Support\OrderChat;
 use App\Domain\Contacts\Models\Contact;
@@ -17,6 +18,7 @@ use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Notices\Data\TeamNotice;
 use App\Domain\Notices\Jobs\DeliverTeamNotice;
 use App\Domain\Payments\Data\GatewayPayment;
+use App\Domain\Payments\Events\PaymentLinkSettled;
 use App\Domain\Payments\Models\PaymentLink;
 use App\Domain\Payments\Support\PaymentTexts;
 use App\Domain\Services\Leads\Actions\ChangeLeadStage;
@@ -48,6 +50,9 @@ use Illuminate\Support\Facades\DB;
  * - Un cobro que cuenta solo (`counts_in = charge`) de quien llegó por un anuncio de clic a WhatsApp se le avisa a Meta
  *   (`ChatConversions`, 0.75.0); el que gana un lead ya sale con ese lead (`SendLeadConversion`).
  * - Un enlace de una persona borrada (`contact_id` null, `DeleteContactData`) se registra igual, sin buscarle lead.
+ * - El de una cita (0.79.0, `booking_id`) solo cuenta en el lead que nació de ella: no busca otro. El cliente y el equipo no
+ *   reciben estos mensajes: la agenda manda uno solo con el pago y la cita (`PaymentLinkSettled`). Si esa cita ya se había
+ *   pagado con otro enlace, no cuenta como otra venta.
  */
 final class SettlePaymentLink
 {
@@ -86,7 +91,11 @@ final class SettlePaymentLink
                 ]);
                 $lead = $this->leadFor($link);
                 $link->lead_id = $lead !== null ? $lead->id : $link->lead_id;
-                $link->counts_in = $lead !== null && $lead->won_order_id === null ? 'lead' : 'charge';
+                $link->counts_in = match (true) {
+                    self::alreadyPaid($link) => null,
+                    $lead !== null && $lead->won_order_id === null => 'lead',
+                    default => 'charge',
+                };
                 $link->save();
                 if ($link->counts_in === 'lead' && $lead !== null) {
                     $this->win($workspace, $lead, $link);
@@ -99,6 +108,8 @@ final class SettlePaymentLink
             return false;
         }
 
+        // Primero la agenda: si algo de lo que sigue falla, la cita ya quedó en camino.
+        PaymentLinkSettled::dispatch($link->workspace_id, $link->id, $link->booking_id);
         $this->tell($workspace, $link);
         $this->audit->handle('payments.link_paid', $link, [
             'link' => $link->publicId(), 'provider' => $link->provider, 'kind' => $link->kind, 'amount' => (string) $link->paid_amount,
@@ -124,12 +135,18 @@ final class SettlePaymentLink
     {
         $lead = $link->lead_id !== null ? Lead::query()->find($link->lead_id) : null;
 
-        if ($lead !== null || $link->contact_id === null) {
+        if ($lead !== null || $link->contact_id === null || $link->booking_id !== null) {
             return $lead;
         }
 
         return UpdateLeadBrief::openLead($link->contact_id)
             ?? HandWonLead::for($link->contact_id, $link->paid_at ?? now(), (string) $link->paid_amount, $link->kind === 'deposit' ? 'deposit' : 'payment');
+    }
+
+    /** Es de una cita que ya se pagó con otro enlace: hay que devolverlo, no es otra venta (0.79.0). */
+    private static function alreadyPaid(PaymentLink $link): bool
+    {
+        return $link->booking_id !== null && Appointment::query()->whereKey($link->booking_id)->where('payment_link_id', '!=', $link->id)->exists();
     }
 
     /** Gana el lead con lo pagado por sus enlaces (o su valor, si es mayor). */
@@ -160,6 +177,15 @@ final class SettlePaymentLink
                 'kind' => $link->kind, 'provider' => $provider, 'concept' => $link->concept,
                 'method' => $link->payment_method !== null ? PaymentTexts::method($link->payment_method) : null,
             ], fn ($v) => $v !== null && $v !== ''));
+        }
+        if ($link->booking_id !== null) {
+            if ($conversation !== null) {
+                event(new InboxUpdated($conversation->workspace_id, $conversation->publicId(), 'note', $conversation->assignee_id));
+            }
+
+            return;
+        }
+        if ($conversation !== null) {
             $this->chat->say($conversation, $link->kind === 'deposit'
                 ? __('¡Recibimos tu anticipo de :amount por :concept! Gracias, seguimos con lo tuyo.', ['amount' => $amount, 'concept' => $link->concept])
                 : __('¡Recibimos tu pago de :amount por :concept! Gracias.', ['amount' => $amount, 'concept' => $link->concept]),

@@ -29,13 +29,15 @@ interface PaymentGateway
     public function verify(array $credentials, bool $checkMerchant = true): VerifiedAccount;
 
     /**
-     * Crea el enlace de pago en la pasarela.
+     * Crea el enlace de pago en la pasarela. El de una cita (`booking_id`, 0.79.0) no ofrece efectivo donde se puede quitar:
+     * tarda más que la hora apartada.
      *
+     * @param  string|null  $returnUrl  a dónde vuelve la persona al terminar (0.79.0). Lo que traiga esa dirección no prueba nada: el pago siempre se consulta
      * @return array{external_id: string, url: string}
      *
      * @throws PaymentGatewayException
      */
-    public function createLink(PaymentAccount $account, PaymentLink $link, string $notifyUrl): array;
+    public function createLink(PaymentAccount $account, PaymentLink $link, string $notifyUrl, ?string $returnUrl = null): array;
 
     /**
      * Si el aviso trae la firma de la pasarela (0.67.0, auditoría C5): Wompi con el secreto de eventos; Mercado Pago con
@@ -70,6 +72,14 @@ interface PaymentGateway
      * @throws PaymentGatewayException
      */
     public function approvedPayments(PaymentAccount $account, PaymentLink $link): array;
+
+    /**
+     * Si el enlace tiene un pago en proceso (0.79.0), como un PSE que el banco no ha terminado: la hora apartada se guarda un
+     * poco más.
+     *
+     * @throws PaymentGatewayException
+     */
+    public function processing(PaymentAccount $account, PaymentLink $link): bool;
 
     /**
      * Desactiva el enlace en la pasarela para que ya no se pueda pagar.

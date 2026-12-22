@@ -494,7 +494,8 @@ final class MoneyGenerated
 
     /**
      * Cobros sin lead (0.51.0, `counts_in = charge`): lo pagado por un enlace de Mercado Pago o Wompi a alguien sin lead
-     * abierto o cuyo lead ya se ganó con un pedido. Los que ganan un lead cuentan en el valor de ese lead.
+     * abierto o cuyo lead ya se ganó con un pedido, y la cita de alguien que ya tenía otro lead (0.79.0). Los que ganan un
+     * lead cuentan en el valor de ese lead.
      */
     public static function linkCharges(string $workspaceId, CarbonImmutable $from, CarbonImmutable $to, string $alias = 'payment_links'): Builder
     {
@@ -610,24 +611,40 @@ final class MoneyGenerated
         // Cobros (0.51.0): un lead que se ganó al pagar un enlace mandado por un chat es una venta desde conversaciones.
         $chargedInChat = $won->isEmpty() ? [] : array_flip(DB::table('payment_links')->where('workspace_id', $ws)->where('status', 'paid')
             ->whereNotNull('conversation_id')->whereIn('lead_id', $won->pluck('id')->all())->distinct()->pluck('lead_id')->map(fn ($id) => (string) $id)->all());
+        // Citas pagadas (0.79.0): la que apartó el agente en su chat la vendió la IA; la que inició un asesor, el equipo.
+        $booked = $won->isEmpty() ? [] : DB::table('payment_links as p')->join('conversations as c', 'c.id', '=', 'p.conversation_id')->where('p.workspace_id', $ws)->where('p.status', 'paid')
+            ->where('p.created_via', 'booking')->whereIn('p.lead_id', $won->pluck('id')->all())->get(['p.lead_id', 'p.created_by', 'c.ai_agent_id'])->keyBy('lead_id')->all();
         foreach ($won as $lead) {
+            $booking = $booked[(string) $lead->id] ?? null;
             yield ['kind' => 'lead', 'id' => (string) $lead->id, 'number' => null, 'contact_id' => $lead->contact_id !== null ? (string) $lead->contact_id : null,
                 'at' => self::iso($lead->won_at), 'amount' => Decimal::of((string) ($lead->value_ws ?? '0')),
                 'module' => self::LEAD_ORIGINS[(string) $lead->origin] ?? null, 'source' => null,
                 'channel' => self::LEAD_CHANNELS[(string) $lead->origin] ?? 'other',
-                'conversation' => in_array((string) $lead->origin, self::CHAT_ORIGINS, true) || isset($chargedInChat[(string) $lead->id]) ? 'leads' : null, 'agent' => null, 'message' => null];
+                'conversation' => match (true) {
+                    $booking !== null => $booking->created_by === null ? 'ai' : 'team',
+                    in_array((string) $lead->origin, self::CHAT_ORIGINS, true) || isset($chargedInChat[(string) $lead->id]) => 'leads',
+                    default => null,
+                },
+                'agent' => $booking !== null && $booking->created_by === null ? self::nonEmpty((string) $booking->ai_agent_id) : null, 'message' => null];
         }
 
         $charges = self::linkCharges($ws, $from, $to, 'p')
             ->leftJoin('conversations as c', 'c.id', '=', 'p.conversation_id')
             ->leftJoin('channel_accounts as a', 'a.id', '=', 'c.channel_account_id')
-            ->get(['p.id', 'p.contact_id', 'p.paid_at', 'p.paid_amount', 'p.amount', 'p.conversation_id', 'p.created_via', 'p.message_id', 'a.channel']);
+            ->get(['p.id', 'p.contact_id', 'p.paid_at', 'p.paid_amount', 'p.amount', 'p.conversation_id', 'p.created_via', 'p.created_by', 'p.message_id', 'a.channel', 'c.ai_agent_id']);
         foreach ($charges as $charge) {
+            $booking = $charge->created_via === 'booking';
+            $byAi = $booking && $charge->conversation_id !== null && $charge->created_by === null;
             yield ['kind' => 'charge', 'id' => (string) $charge->id, 'number' => null, 'contact_id' => $charge->contact_id !== null ? (string) $charge->contact_id : null,
                 'at' => self::iso($charge->paid_at), 'amount' => Decimal::of((string) ($charge->paid_amount ?? $charge->amount ?? '0')),
-                'module' => $charge->created_via === 'lead' ? 'leads' : 'inbox', 'source' => null,
-                'channel' => self::MESSAGE_CHANNELS[(string) ($charge->channel ?? '')] ?? 'other',
-                'conversation' => $charge->conversation_id !== null ? 'team' : null, 'agent' => null,
+                'module' => match ($charge->created_via) {
+                    'lead' => 'leads', 'booking' => 'bookings', default => 'inbox'
+                }, 'source' => null,
+                'channel' => $booking && $charge->conversation_id === null ? 'web' : (self::MESSAGE_CHANNELS[(string) ($charge->channel ?? '')] ?? 'other'),
+                'conversation' => match (true) {
+                    $charge->conversation_id === null => null, $byAi => 'ai', default => 'team'
+                },
+                'agent' => $byAi ? self::nonEmpty((string) $charge->ai_agent_id) : null,
                 'message' => $charge->message_id !== null ? (string) $charge->message_id : null];
         }
     }

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain\Payments\Http;
 
+use App\Domain\Bookings\Holds\ReleaseHold;
+use App\Domain\Bookings\Models\BookingHold;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Inbox\Actions\SendInboxMessage;
 use App\Domain\Inbox\Http\InboxController;
@@ -72,7 +74,7 @@ final class PaymentLinkController
     }
 
     /** POST payments/links/{link}/cancel */
-    public function cancel(Request $request, string $link, Gateways $gateways, RecordAuditLog $audit): JsonResponse
+    public function cancel(Request $request, string $link, Gateways $gateways, RecordAuditLog $audit, ReleaseHold $release): JsonResponse
     {
         $userId = (string) $request->user()?->getAuthIdentifier();
         $model = PaymentLink::findByPublicId($link);
@@ -92,6 +94,11 @@ final class PaymentLinkController
         }
         $model->forceFill(['status' => 'cancelled'])->save();
         $audit->handle('payments.link_cancelled', $model, ['link' => $model->publicId(), 'provider' => $model->provider], $model->workspace_id, null, $userId);
+        // El enlace de una hora apartada (0.79.0): sin cómo pagarla, se suelta. Si algo falla, se suelta sola al vencer.
+        $hold = $model->booking_id !== null ? BookingHold::query()->find($model->booking_id) : null;
+        if ($hold !== null) {
+            rescue(fn () => $release->handle($hold, 'team', $userId));
+        }
         $contact = Contact::query()->find($model->contact_id);
 
         return response()->json(['link' => PaymentLinks::present($model), 'links' => $contact !== null ? PaymentLinks::forContact($contact) : []]);
