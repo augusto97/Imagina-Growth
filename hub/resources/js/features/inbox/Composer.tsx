@@ -140,7 +140,7 @@ export function Composer({
     const suggestion = picked ?? (c.ai_suggestion && c.ai_suggestion.id !== dismissed ? c.ai_suggestion : null);
     const doneWith = (s: AiSuggestion) => (picked && s.id === picked.id ? onPickedDone?.() : setDismissed(s.id));
     // En pausa o desconectado no sale nada: el editor se cierra y dice por qué; las notas internas siguen (0.75.0).
-    const block = accountBlock(c.account);
+    const block = accountBlock(c.account, composerMode(c) === 'template');
     const mode = block === 'paused' || block === 'off' ? 'none' : composerMode(c);
     const open = mode === 'free';
     const canType = note || mode === 'free' || mode === 'human';
@@ -157,7 +157,7 @@ export function Composer({
     // «La IA sigue» solo tiene sentido si la IA está respondiendo sola en este chat.
     const offerKeepAi = agentOn && c.ai_mode === 'auto' && !note;
     // Fuera de la ventana de WhatsApp lo único que se puede enviar es una plantilla: se muestran sin abrir nada.
-    const templates = useInboxTemplates(workspace.id, mode === 'template' && !note);
+    const templates = useInboxTemplates(workspace.id, mode === 'template' && !note, c.id);
     const help = note || block ? null : mode === 'human' ? 'humanAgentHelp' : mode === 'none' ? `closedHelp_${c.channel}` : null;
     const query = note ? null : quickReplyQuery(text);
     const matches = query !== null ? matchQuickReplies(replies.data?.data ?? [], query) : [];
@@ -438,6 +438,7 @@ export function Composer({
                     key={templateId ?? 'todas'}
                     initialId={templateId}
                     account={c.account}
+                    conversationId={c.id}
                     open={dialog === 'template'}
                     onOpenChange={(v) => setDialog(v ? 'template' : null)}
                     onSend={(b) => send(b, () => setDialog(null))}
@@ -454,7 +455,7 @@ export function Composer({
     return (
         <div className="igr:border-t igr:bg-card igr:px-3 igr:pt-2 igr:pb-3 igr:md:px-4">
             <TypingNotice conversationId={c.id} me={me} />
-            {block && !note ? <AccountBlockNotice block={block} channel={c.channel} /> : null}
+            {block && !note ? <AccountBlockNotice block={block} channel={c.channel} message={c.account?.problem?.message} /> : null}
             {help ? (
                 <p className="igr:mb-2 igr:rounded-lg igr:bg-warning/10 igr:px-3 igr:py-2 igr:text-xs igr:text-warning">
                     {t(`inbox.window.${help}`, { until: c.human_agent_until ? formatDate(c.human_agent_until, workspace.locale, workspace.timezone) : '' })}
@@ -574,7 +575,7 @@ export function Composer({
                                 ? pending
                                     ? t(pending.upload.kind === 'audio' ? 'inbox.voice.afterPlaceholder' : 'inbox.composer.captionPlaceholder')
                                     : t('inbox.composer.placeholder')
-                                : t(block ? 'inbox.account.placeholder' : 'inbox.composer.placeholderNone')
+                                : t(block && block !== 'problem' ? 'inbox.account.placeholder' : 'inbox.composer.placeholderNone')
                     }
                     value={text}
                     onPaste={onPaste}
@@ -759,6 +760,7 @@ export function Composer({
                 key={templateId ?? 'todas'}
                 initialId={templateId}
                 account={c.account}
+                conversationId={c.id}
                 open={dialog === 'template'}
                 onOpenChange={(v) => {
                     setDialog(v ? 'template' : null);

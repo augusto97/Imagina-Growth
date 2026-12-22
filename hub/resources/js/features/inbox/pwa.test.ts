@@ -1,10 +1,11 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { INBOX_MANIFEST } from '@/lib/systemBars';
-import { installPwa } from './pwa';
+import { clearChatNotices, installPwa, showChatNotice } from './pwa';
 
 afterEach(() => {
     document.head.querySelectorAll('link[rel="manifest"]').forEach((m) => m.remove());
     document.documentElement.classList.remove('dark');
+    Reflect.deleteProperty(navigator, 'serviceWorker');
 });
 
 describe('PWA de la bandeja', () => {
@@ -30,5 +31,31 @@ describe('PWA de la bandeja', () => {
         installPwa();
         expect(document.querySelectorAll('link[rel="manifest"]')).toHaveLength(1);
         expect(link.getAttribute('href')).toBe(INBOX_MANIFEST);
+    });
+});
+
+describe('avisos de un chat con la app abierta (0.77.0)', () => {
+    it('los muestra el service worker con la etiqueta del push, y se quitan al abrir el chat', async () => {
+        const close = vi.fn();
+        const worker = { showNotification: vi.fn(() => Promise.resolve()), getNotifications: vi.fn(() => Promise.resolve([{ close }])) };
+        Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: { getRegistration: () => Promise.resolve(worker) } });
+
+        expect(await showChatNotice({ title: 'Ana', body: 'Hola', chat: 'cnv_1', url: '/w/ws_1/bandeja/cnv_1' })).toBe(true);
+        expect(worker.showNotification).toHaveBeenCalledWith('Ana', expect.objectContaining({ body: 'Hola', tag: 'chat-cnv_1', data: { url: '/w/ws_1/bandeja/cnv_1' } }));
+        await clearChatNotices('cnv_1');
+        expect(worker.getNotifications).toHaveBeenCalledWith({ tag: 'chat-cnv_1' });
+        expect(close).toHaveBeenCalledTimes(1);
+    });
+
+    it('si el navegador también recibe el push, el de la página sale en silencio', async () => {
+        const worker = { showNotification: vi.fn(() => Promise.resolve()), getNotifications: vi.fn(() => Promise.resolve([])), pushManager: { getSubscription: () => Promise.resolve({}) } };
+        Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: { getRegistration: () => Promise.resolve(worker) } });
+        await showChatNotice({ title: 'Ana', body: 'Hola', chat: 'cnv_1', url: '/w/ws_1/bandeja/cnv_1' });
+        expect(worker.showNotification).toHaveBeenCalledWith('Ana', expect.objectContaining({ silent: true }));
+    });
+
+    it('sin service worker dice que no pudo, sin fallar', async () => {
+        expect(await showChatNotice({ title: 'Ana', body: 'Hola', chat: null, url: '/w/ws_1/bandeja' })).toBe(false);
+        await expect(clearChatNotices('cnv_1')).resolves.toBeUndefined();
     });
 });

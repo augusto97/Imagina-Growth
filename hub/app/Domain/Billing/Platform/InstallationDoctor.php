@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Billing\Platform;
 
+use App\Domain\Backups\Support\BackupHealth;
 use App\Domain\Billing\Gateways\BillingGateway;
 use App\Domain\Billing\Gateways\BillingGateways;
 use App\Domain\Billing\Gateways\RejectedKeys;
@@ -46,7 +47,7 @@ final class InstallationDoctor
     /** Clave de caché que el scheduler renueva cada minuto. */
     public const SCHEDULER_HEARTBEAT = 'igr:scheduler:heartbeat';
 
-    public function __construct(private readonly SystemProbe $probe, private readonly SesClientFactory $ses) {}
+    public function __construct(private readonly SystemProbe $probe, private readonly SesClientFactory $ses, private readonly BackupHealth $backups) {}
 
     /** @return list<DoctorCheck> */
     public function run(): array
@@ -160,7 +161,29 @@ final class InstallationDoctor
                 : new DoctorCheck('services.ingest', 'services', DoctorCheck::OK, __('La ingesta de eventos está al día'));
         }
 
-        return [...$checks, ...self::capacity()];
+        return [...$checks, $this->backups(), ...self::capacity()];
+    }
+
+    /** Las copias de seguridad (0.77.0): sin ellas, o con la última buena de hace más de 48 horas, el servidor no está sano. */
+    private function backups(): DoctorCheck
+    {
+        $link = 'pestana=backups';
+        $problem = $this->backups->problem();
+        if ($problem !== null) {
+            $text = PlatformAlerts::backups($problem, $this->backups->lastGood());
+
+            return new DoctorCheck('services.backups', 'services', DoctorCheck::ERROR, $text['title'], $text['detail'], [], $link);
+        }
+        if (! $this->backups->configured()) {
+            return new DoctorCheck('services.backups', 'services', DoctorCheck::INFO, __('Aquí no se hacen copias de seguridad'), __('Es un entorno de desarrollo.'), [], $link);
+        }
+        $failed = $this->backups->failed();
+        if ($failed !== []) {
+            return new DoctorCheck('services.backups', 'services', DoctorCheck::WARNING, in_array('verify', $failed, true) ? __('La prueba de restauración falló') : __('La última copia de seguridad falló'),
+                __('La anterior sigue sirviendo. Revisa el motivo en Plataforma → Copias de seguridad.'), [], $link);
+        }
+
+        return new DoctorCheck('services.backups', 'services', DoctorCheck::OK, __('Copias de seguridad al día'), '', [], $link);
     }
 
     /**

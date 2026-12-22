@@ -2,6 +2,7 @@
 
 use App\Domain\Inbox\Models\PushSubscription;
 use App\Domain\Inbox\Push\LogPushNotifier;
+use App\Domain\Inbox\Push\PushMessage;
 use App\Domain\Inbox\Push\PushNotifier;
 use App\Domain\Inbox\Push\WebPushNotifier;
 use App\Support\Tenancy\CurrentWorkspace;
@@ -31,7 +32,7 @@ function pushTestSubscription($test, string $endpoint): PushSubscription
     ]));
 }
 
-it('envía el push con VAPID, sin el texto del mensaje, y borra las suscripciones vencidas', function () {
+it('envía el push con VAPID, cifrado (nada en claro para el servicio de push), y borra las suscripciones vencidas', function () {
     $keys = VAPID::createVapidKeys();
     config(['services.webpush.public_key' => $keys['publicKey'], 'services.webpush.private_key' => $keys['privateKey']]);
     $ok = pushTestSubscription($this, 'https://fcm.googleapis.com/fcm/send/ok');
@@ -50,9 +51,10 @@ it('envía el push con VAPID, sin el texto del mensaje, y borra las suscripcione
     };
     $client = new WebPush(['VAPID' => ['subject' => 'mailto:soporte@imagina.cloud', 'publicKey' => $keys['publicKey'], 'privateKey' => $keys['privateKey']]], [], $http, logger: app('log')->channel());
 
-    $sent = (new WebPushNotifier($client))->notify($this->ws->id, $this->owner->id, 'Nuevo mensaje', '/w/x/bandeja/cnv_1');
+    $sent = (new WebPushNotifier($client))->notify($this->ws->id, $this->owner->id, new PushMessage('Ana Gómez', '/w/x/bandeja/cnv_1', '¿Tienen la pintura azul?'));
     expect($sent)->toBe(1)
         ->and($http->requests)->toHaveCount(2)
+        ->and((string) $http->requests[0]->getBody())->not->toBe('')->not->toContain('Ana')->not->toContain('pintura')->not->toContain('bandeja')
         ->and($http->requests[0]->getHeaderLine('Authorization'))->toStartWith('vapid t=')
         ->and($http->requests[0]->getHeaderLine('Content-Encoding'))->toBe('aes128gcm')
         ->and(PushSubscription::withoutWorkspaceScope()->count())->toBe(1)
@@ -71,7 +73,7 @@ it('nunca llama a un host que no es un servicio de push ni con llaves malas: bor
     Http::fake(['fcm.googleapis.com/*' => Http::response('', 201)]);
 
     // Sin cliente propio: el de siempre, por `PushHttpClient` (SafeHttp).
-    $sent = (new WebPushNotifier)->notify($this->ws->id, $this->owner->id, 'Nuevo mensaje', '/w/x/bandeja/cnv_1');
+    $sent = (new WebPushNotifier)->notify($this->ws->id, $this->owner->id, new PushMessage('Nuevo mensaje', '/w/x/bandeja/cnv_1'));
     expect($sent)->toBe(1)
         ->and(Http::recorded())->toHaveCount(1)
         ->and(Http::recorded()[0][0]->url())->toBe('https://fcm.googleapis.com/fcm/send/ok')

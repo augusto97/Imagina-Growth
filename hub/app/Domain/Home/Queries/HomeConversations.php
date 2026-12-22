@@ -376,6 +376,7 @@ final class HomeConversations
                 'disabled' => ['key' => 'ai_off', 'to' => 'plataforma?pestana=ajustes&seccion=ai'],
                 'plan' => ['key' => 'ai_plan', 'to' => 'facturacion'],
                 'budget' => ['key' => 'ai_budget', 'to' => 'facturacion'],
+                'own_error' => ['key' => 'ai_own_error', 'to' => 'ia'],
                 default => null,
             };
             if ($alert !== null) {

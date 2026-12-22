@@ -23,7 +23,9 @@ use App\Domain\Intelligence\Ai\Exceptions\AiUnavailable;
 use App\Domain\Intelligence\Ai\Keys\Support\AiKeyStatus;
 use App\Domain\Intelligence\Ai\Keys\Support\AiPrices;
 use App\Domain\Intelligence\Ai\Keys\Support\AiProviders;
+use App\Domain\Intelligence\Ai\Support\AiDeadline;
 use App\Domain\Intelligence\Ai\Support\AiHealth;
+use App\Domain\Intelligence\Ai\Support\AiHttpClient;
 use App\Domain\Intelligence\Ai\Support\AiMeter;
 use App\Domain\Intelligence\Ai\Support\AiModels;
 use App\Domain\Intelligence\Ai\Support\AiProviderError;
@@ -56,7 +58,7 @@ final class AnthropicAiGateway implements AiGateway
 {
     private const FALLBACK_BETA = 'server-side-fallback-2026-07-01';
 
-    /** @var array<string, Client> un cliente por clave (su huella): la de la plataforma y las de los negocios */
+    /** @var array<string, Client> un cliente por clave (su huella) y tiempo máximo: la de la plataforma y las de los negocios */
     private array $clients = [];
 
     public function __construct(
@@ -226,7 +228,7 @@ final class AnthropicAiGateway implements AiGateway
                 // La clave del negocio: la falla queda en su clave (Ajustes → IA), no en la salud de la plataforma.
                 $detail = AiProviderError::scrub(str_replace($route->key, '***', $detail));
                 Log::warning('igr.ai.own_provider_error', ['feature' => $request->feature, 'provider' => $route->provider, 'model' => $model, 'code' => $code, 'detail' => $detail]);
-                AiKeyStatus::failure($request->workspaceId, $route->provider, $code, $detail);
+                AiKeyStatus::failure($request->workspaceId, $route->provider, $code, $detail, $model);
             } else {
                 Log::warning('igr.ai.provider_error', ['feature' => $request->feature, 'model' => $model, 'error' => class_basename($e), 'code' => $code, 'detail' => $detail]);
                 AiHealth::failure($request->feature, $model, $code, $detail);
@@ -243,7 +245,7 @@ final class AnthropicAiGateway implements AiGateway
     private function succeeded(string $workspaceId, AiRoute $route): void
     {
         if ($route->own) {
-            AiKeyStatus::success($workspaceId, $route->provider);
+            AiKeyStatus::success($workspaceId, $route->provider, $route->model);
         } else {
             AiHealth::success();
         }
@@ -266,7 +268,7 @@ final class AnthropicAiGateway implements AiGateway
         $tail = $definitions !== null && ! $relaxed ? ['type' => 'ephemeral'] : null;
         if (AiModels::serverFallbacks($model)) {
             // Los argumentos nulos no se mandan (el SDK los quita): «relajada», sin `fallbacks` ni la beta.
-            return $this->client($route->key)->beta->messages->create(
+            return $this->client($route->key, $params['maxTokens'])->beta->messages->create(
                 model: $params['model'],
                 maxTokens: $params['maxTokens'],
                 // @phpstan-ignore argument.type (bloques en forma de arreglo, como documenta el SDK)
@@ -282,7 +284,7 @@ final class AnthropicAiGateway implements AiGateway
             );
         }
 
-        return $this->client($route->key)->messages->create(
+        return $this->client($route->key, $params['maxTokens'])->messages->create(
             model: $params['model'],
             maxTokens: $params['maxTokens'],
             // @phpstan-ignore argument.type
@@ -311,11 +313,13 @@ final class AnthropicAiGateway implements AiGateway
         }
     }
 
-    private function client(string $key): Client
+    private function client(string $key, int $maxTokens): Client
     {
-        $id = sha1($key);
+        $seconds = AiDeadline::forTokens($maxTokens);
+        $id = sha1($key).':'.$seconds;
         if (! isset($this->clients[$id])) {
-            $options = ['timeout' => (float) config('igr-ai.timeout', 60), 'maxRetries' => (int) config('igr-ai.max_retries', 2)];
+            // El tiempo máximo lo pone el cliente HTTP (0.77.0, `AiHttpClient`): el `timeout` del SDK no corta nada.
+            $options = ['timeout' => $seconds, 'maxRetries' => (int) config('igr-ai.max_retries', 2), 'transporter' => new AiHttpClient($seconds)];
             // Las pruebas inyectan un cliente HTTP (PSR-18) que responde como la API.
             if (app()->bound('igr.ai.transporter')) {
                 $transporter = app('igr.ai.transporter');

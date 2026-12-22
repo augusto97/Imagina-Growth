@@ -110,7 +110,7 @@ it('en automático un reembolso no sale: espera la aprobación, el cliente recib
     expect($ai->requests[0]['tools'])->toContain('request_review')
         ->and($ai->requests[0]['request']->system)->toContain('Temas que revisa una persona')->toContain('- refund: Reembolso')->toContain('- legal: Tema legal');
     $notice = ($this->in)(fn () => Notice::query()->where('kind', 'agent.review')->sole());
-    expect($notice->title)->toBe('La IA espera tu aprobación: Reembolso')->and($notice->url)->toContain('bandeja/'.$c->publicId())->and($notice->subject_id)->toBe($c->id);
+    expect($notice->title)->toEndWith(': la IA espera tu aprobación (Reembolso)')->and($notice->url)->toContain('bandeja/'.$c->publicId())->and($notice->subject_id)->toBe($c->id);
     expect(collect($this->push->sent)->pluck('actions')->flatten(1)->pluck('action')->all())->toContain('review');
     // El evento lleva el tema; el título solo en los temas propios.
     expect(($this->in)(fn () => ConversationEvent::query()->where('kind', 'review_requested')->sole()->data))->toBe(['turn' => $turn->publicId(), 'topic' => 'refund']);
@@ -228,7 +228,7 @@ it('al vencer con «enviarla», sale la respuesta tal cual; si el cliente escrib
     $fresh = ($this->in)(fn () => $turn->fresh());
     expect($fresh->approval_status)->toBe('expired')->and($fresh->reply_message_id)->not->toBeNull()
         ->and(reviewConversation($this)->ai_hold)->toBeNull()
-        ->and(($this->in)(fn () => Notice::query()->where('kind', 'agent.review_expired')->sole()->title))->toBe('Venció la revisión: la IA envió su respuesta (Reembolso)');
+        ->and(($this->in)(fn () => Notice::query()->where('kind', 'agent.review_expired')->sole()->title))->toMatch('/^Venció la revisión: la IA le respondió a .+ \(Reembolso\)$/u');
 
     // Otra revisión, pero el cliente escribe mientras tanto: ya no contesta lo último y pasa el chat.
     $this->travel(31)->minutes();

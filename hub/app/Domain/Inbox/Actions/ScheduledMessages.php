@@ -9,6 +9,7 @@ use App\Domain\Inbox\Media\InboxMedia;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Models\ScheduledInboxMessage;
 use App\Domain\Inbox\Realtime\InboxUpdated;
+use App\Domain\Inbox\Support\ChatPreview;
 use App\Domain\Inbox\Support\LaterRefused;
 use App\Domain\Inbox\Support\LaterTimes;
 use App\Domain\Messaging\Channels\DriverRegistry;
@@ -287,7 +288,7 @@ final class ScheduledMessages
         ConversationEvent::record($workspace->id, $conversation->id, 'scheduled_failed', 'system', ['id' => $scheduled->publicId(), 'reason' => $reason]);
         event(new InboxUpdated($workspace->id, $conversation->publicId(), 'scheduled', $conversation->assignee_id));
         DeliverTeamNotice::for($workspace, new TeamNotice(
-            kind: 'conversation.scheduled_failed', group: 'conversations', title: __('No salió un mensaje programado'),
+            kind: 'conversation.scheduled_failed', group: 'conversations', title: __('No salió tu mensaje programado para :name', ['name' => ChatPreview::name($conversation)]),
             body: $words, path: 'bandeja/'.$conversation->publicId(),
             dedupe: 'scheduled:'.$scheduled->id.':failed', subjectType: 'conversation', subjectId: $conversation->id,
             userIds: [$scheduled->user_id], contactId: $conversation->contact_id,

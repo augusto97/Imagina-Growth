@@ -7,6 +7,7 @@ namespace App\Domain\Inbox\Actions;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Models\InboxTeam;
 use App\Domain\Inbox\Realtime\InboxUpdated;
+use App\Domain\Inbox\Support\ChatPreview;
 use App\Domain\Inbox\Support\InboxRouting;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Notices\Data\TeamNotice;
@@ -53,9 +54,9 @@ final class AssignConversation
             $workspace = Workspace::query()->find($conversation->workspace_id);
             if ($workspace !== null) {
                 DeliverTeamNotice::for($workspace, new TeamNotice(
-                    kind: 'conversation.assigned', group: 'conversations', title: __('Te asignaron una conversación'), body: null,
+                    kind: 'conversation.assigned', group: 'conversations', title: __('Te asignaron el chat de :name', ['name' => ChatPreview::name($conversation)]), body: null,
                     path: 'bandeja/'.$conversation->publicId(), dedupe: 'conversation:'.$conversation->id.':assigned:'.$userId.':'.now()->timestamp,
-                    userIds: [$userId],
+                    subjectType: 'conversation', subjectId: $conversation->id, userIds: [$userId], quoteChat: $conversation->id,
                 ));
             }
         }
@@ -305,9 +306,9 @@ final class AssignConversation
             return;
         }
         DeliverTeamNotice::for($workspace, new TeamNotice(
-            kind: 'conversation.team_queue', group: 'conversations', title: __('Un chat espera en :team', ['team' => $team->name]), body: null,
+            kind: 'conversation.team_queue', group: 'conversations', title: __('Un chat espera en :team: :name', ['team' => $team->name, 'name' => ChatPreview::name($conversation)]), body: null,
             path: 'bandeja/'.$conversation->publicId(), dedupe: 'conversation:'.$conversation->id.':team:'.$team->id.':'.now()->format('YmdHi'),
-            userIds: $members,
+            subjectType: 'conversation', subjectId: $conversation->id, userIds: $members, quoteChat: $conversation->id,
         ));
     }
 }

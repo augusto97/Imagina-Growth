@@ -6,6 +6,7 @@ namespace App\Domain\Intelligence\Ai\Agent\Actions;
 
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Realtime\InboxUpdated;
+use App\Domain\Inbox\Support\ChatPreview;
 use App\Domain\Inbox\Support\InboxAlerts;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentTurn;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentRun;
@@ -60,10 +61,10 @@ final class HoldAgentReply
         if ($targets !== []) {
             DeliverTeamNotice::for($run->workspace, new TeamNotice(
                 kind: 'agent.review', group: 'conversations',
-                title: __('La IA espera tu aprobación: :topic', ['topic' => ReviewTopics::title($run->settings, $topic)]),
+                title: __(':name: la IA espera tu aprobación (:topic)', ['name' => ChatPreview::name($conversation), 'topic' => ReviewTopics::title($run->settings, $topic)]),
                 body: $why, path: 'bandeja/'.$conversation->publicId(), dedupe: 'conversation:'.$conversation->id.':review:'.$turn->id,
                 subjectType: 'conversation', subjectId: $conversation->id, userIds: array_values($targets), contactId: $conversation->contact_id,
-                pushActions: [['action' => 'review', 'title' => __('Revisar')]],
+                pushActions: [['action' => 'review', 'title' => __('Revisar')]], quoteChat: $conversation->id, privateBody: true,
             ));
         }
     }

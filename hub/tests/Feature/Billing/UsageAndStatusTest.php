@@ -9,6 +9,11 @@ use App\Domain\Billing\Usage\ComputeUsage;
 use App\Domain\Billing\Usage\EvaluateBillingStatus;
 use App\Domain\Billing\Usage\UsageCalculator;
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
+use App\Domain\Intelligence\Ai\Keys\Models\AiProviderKey;
+use App\Domain\Intelligence\Ai\Support\AiMeter;
+use App\Domain\Intelligence\Ai\Support\AiRouter;
+use App\Domain\Notices\Models\Notice;
 use App\Domain\Workspaces\Models\Account;
 use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
@@ -130,4 +135,73 @@ it('los correos de aviso salen bien renderizados y con la marca', function () {
 
         return str_contains($html, '/facturacion') && str_contains($html, 'pedidos');
     });
+});
+
+/** Lo que ya gastó este mes la IA: la que paga la plataforma o la de la clave del negocio. */
+function billingAiSpent($ws, float $usd, string $source = 'platform'): void
+{
+    DB::table('ai_usage')->upsert([['workspace_id' => $ws->id, 'date' => now()->toDateString(), 'feature' => 'sales_agent', 'model' => 'm', 'source' => $source,
+        'provider' => 'anthropic', 'requests' => 1, 'tokens_in' => 1, 'tokens_out' => 1, 'cost_usd' => $usd]], ['workspace_id', 'date', 'feature', 'model', 'source', 'provider'], ['cost_usd']);
+}
+
+/** @return list<string> */
+function billingAiNotices($test): array
+{
+    return app(CurrentWorkspace::class)->run($test->ws, fn () => Notice::query()->where('kind', 'ai.budget')->where('user_id', $test->owner->id)->orderBy('id')->pluck('title')->all());
+}
+
+it('avisa al 80 % y al 100 % del cupo de IA, con lo que pasa con el agente, una vez por cupo', function () {
+    config(['igr-ai.enabled' => true, 'igr-ai.api_key' => 'sk-ant-plataforma-0000', 'igr-ai.billing' => 'mixed']);
+    app(CurrentWorkspace::class)->run($this->ws, fn () => AgentSettings::query()->create(['workspace_id' => $this->ws->id, 'enabled' => true, 'default_mode' => 'auto', 'max_steps' => 6]));
+    $limit = app(AiMeter::class)->budgetFor($this->ws);
+    expect($limit)->toBeGreaterThan(0.0);
+
+    billingAiSpent($this->ws, $limit * 0.79);
+    app(ComputeUsage::class)->handle($this->ws);
+    Mail::assertNotSent(UsageAlertMail::class);
+
+    billingAiSpent($this->ws, $limit * 0.8);
+    app(ComputeUsage::class)->handle($this->ws);
+    app(ComputeUsage::class)->handle($this->ws);
+    Mail::assertSent(UsageAlertMail::class, 2); // dueña + correo de cobro
+    Mail::assertSent(UsageAlertMail::class, function (UsageAlertMail $m) {
+        $html = $m->render();
+
+        return $m->metric === 'ai_cost_usd' && $m->threshold === 80 && str_contains($html, 'deja de contestar') && str_contains($html, 'Ajustes → IA') && ! str_contains($html, 'No cortamos nada');
+    });
+
+    billingAiSpent($this->ws, $limit * 1.01);
+    app(ComputeUsage::class)->handle($this->ws);
+    app(ComputeUsage::class)->handle($this->ws);
+    Mail::assertSent(UsageAlertMail::class, 4);
+    Mail::assertSent(UsageAlertMail::class, fn (UsageAlertMail $m) => $m->threshold === 100 && str_contains($m->render(), 'dejó de contestar'));
+    expect(billingAiNotices($this))->toBe(['Ya usaste el 80 % de tu cupo de IA de este mes', 'Se acabó tu cupo de IA de este mes']);
+
+    // Sube de plan: con el cupo nuevo se vuelve a avisar solo cuando se acerque.
+    DB::table('plans')->where('id', 'tienda_inicio')->update(['limits' => json_encode(['ai_budget_usd' => (int) ceil($limit * 10)])]);
+    app(PlanResolver::class)->refresh($this->ws);
+    app(ComputeUsage::class)->handle($this->ws);
+    Mail::assertSent(UsageAlertMail::class, 4);
+});
+
+it('lo que gasta la clave del negocio no cuenta para el cupo, y de golpe al 100 % es un solo aviso', function () {
+    config(['igr-ai.enabled' => true, 'igr-ai.api_key' => 'sk-ant-plataforma-0000', 'igr-ai.billing' => 'mixed']);
+    $limit = app(AiMeter::class)->budgetFor($this->ws);
+    billingAiSpent($this->ws, $limit * 5, 'own');
+    app(ComputeUsage::class)->handle($this->ws);
+    Mail::assertNotSent(UsageAlertMail::class);
+
+    // El agente va con la clave del negocio: sigue, y el correo lo dice.
+    app(CurrentWorkspace::class)->run($this->ws, function () {
+        AgentSettings::query()->create(['workspace_id' => $this->ws->id, 'enabled' => true, 'default_mode' => 'auto', 'max_steps' => 6]);
+        AiProviderKey::query()->create(['workspace_id' => $this->ws->id, 'provider' => 'openai', 'secret' => 'sk-proj-propia', 'hint' => 'opia', 'models' => ['m1'], 'status' => 'active']);
+    });
+    $settings = $this->ws->settings ?? [];
+    data_set($settings, 'ai.models', ['main' => ['provider' => 'openai', 'model' => 'm1', 'effort' => null], 'fast' => null, 'features' => []]);
+    $this->ws->forceFill(['settings' => $settings])->save();
+    AiRouter::forget($this->ws->id);
+    billingAiSpent($this->ws, $limit);
+    app(ComputeUsage::class)->handle($this->ws);
+    Mail::assertSent(UsageAlertMail::class, 2);
+    Mail::assertSent(UsageAlertMail::class, fn (UsageAlertMail $m) => $m->threshold === 100 && str_contains($m->render(), 'sigue contestando') && ! str_contains($m->render(), 'dejó de contestar'));
 });

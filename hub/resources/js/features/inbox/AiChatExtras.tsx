@@ -69,13 +69,14 @@ export function NoReplyNotice({ c, showTake = true }: { c: ConversationDetail; s
  * El número (o el chat de la web) de esta conversación está en pausa, desconectado o reconectándose (0.75.0): qué pasa y
  * dónde se arregla, sobre el editor. En pausa se sigue recibiendo; reconectándose, lo que se escriba sale solo al volver.
  */
-export function AccountBlockNotice({ block, channel }: { block: 'paused' | 'reconnecting' | 'off'; channel: InboxChannel }) {
+export function AccountBlockNotice({ block, channel, message }: { block: 'paused' | 'reconnecting' | 'off' | 'problem'; channel: InboxChannel; message?: string }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const canFix = useCan('manageWorkspace');
     return (
         <p className="igr:mb-2 igr:rounded-lg igr:bg-warning/10 igr:px-3 igr:py-2 igr:text-xs igr:text-warning" role="status">
-            {t(`inbox.account.${block}`)}{' '}
+            {/* Con problemas (0.77.0), el motivo lo dice el hub. */}
+            {block === 'problem' && message ? message : t(`inbox.account.${block}`)}{' '}
             {block === 'reconnecting' ? null : canFix ? (
                 <Link to={`/w/${workspace.id}/${channel === 'web' ? 'en-el-sitio' : `conexiones?tarjeta=${channel}`}`} className="igr:font-medium igr:underline igr:underline-offset-2">
                     {t(`inbox.account.fix_${block}`)}

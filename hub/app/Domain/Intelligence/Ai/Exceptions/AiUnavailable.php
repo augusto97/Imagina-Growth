@@ -26,6 +26,13 @@ final class AiUnavailable extends RuntimeException
         parent::__construct($message !== '' ? $message : $reason, 0, $previous);
     }
 
+    /** Una falla que suele pasar sola en minutos (saturación, red, tiempo), no algo que alguien tenga que arreglar (0.77.0). */
+    public function passing(): bool
+    {
+        return $this->reason === 'invalid'
+            || ($this->reason === 'provider' && in_array($this->errorCode, [null, 'rate_limit', 'overloaded', 'timeout', 'network', 'other'], true));
+    }
+
     /** @return array{reason: string, code: string|null, detail: string|null} lo que se guarda del fallo */
     public function toArray(): array
     {

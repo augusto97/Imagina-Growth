@@ -315,7 +315,7 @@ it('con «avísame cuando concrete», la IA avisa al equipo y sigue atendiendo (
         ->and($ai->requests[0]['request']->system)->toContain('Cuándo le avisas al equipo sin soltar el chat (notify_team)');
     // El aviso le llega a quien atiende el chat, sin el teléfono; el resumen queda como nota.
     $notice = ($this->in)(fn () => Notice::query()->where('kind', 'agent.notify')->sole());
-    expect($notice->user_id)->toBe($seller->id)->and($notice->title)->toBe('Un cliente decidió comprar (la IA sigue en el chat)')
+    expect($notice->user_id)->toBe($seller->id)->and($notice->title)->toEndWith(' decidió comprar (la IA sigue en el chat)')
         ->and($notice->body)->toContain('2 galones')->and($notice->body)->not->toContain('3001234567');
     $note = ($this->in)(fn () => ConversationNote::query()->where('conversation_id', $c->id)->sole());
     expect($note->user_id)->toBeNull()->and($note->body)->toContain('2 galones');

@@ -6,13 +6,19 @@ namespace App\Domain\Inbox\Jobs;
 
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Support\ContactRelationship;
+use App\Domain\Inbox\Actions\UpdateConversation;
 use App\Domain\Inbox\Contracts\ConversationAgent;
 use App\Domain\Inbox\Support\AutoReply;
 use App\Domain\Inbox\Understanding\MediaUnderstanding;
+use App\Domain\Intelligence\Ai\Agent\SalesAgent;
+use App\Domain\Intelligence\Ai\Agent\Support\InterruptedTurns;
+use App\Domain\Intelligence\Ai\Support\AiDeadline;
 use App\Domain\Messaging\Coexistence\BusinessAppMessages;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
+use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Tenancy\CurrentWorkspace;
 use App\Support\Tenancy\SetWorkspaceContext;
 use App\Support\Tenancy\WorkspaceAware;
 use Illuminate\Bus\Queueable;
@@ -22,6 +28,7 @@ use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Throwable;
 
 /**
  * El agente de IA atiende un chat (cola `ai:live`): responde, sugiere o pasa a una persona.
@@ -37,6 +44,10 @@ use Illuminate\Support\Facades\DB;
  *
  * Espera lo que se está entendiendo (0.16.0): mientras una nota de voz se transcribe o una foto se describe, se vuelve a
  * encolar cada `igr-ai.media.poll_seconds` (`waited` cuenta las vueltas) hasta `wait_seconds`.
+ *
+ * Nadie se queda sin respuesta por una falla (0.77.0): toda la espera a la IA cabe en `AI_SECONDS`, un turno que quedó a
+ * mitad se vuelve a intentar sin repetir lo que ya salió (`InterruptedTurns`) y, si se acaban los intentos, el chat pasa a
+ * una persona (`failed`).
  */
 final class RunConversationAgent implements ShouldQueue, WorkspaceAware
 {
@@ -45,6 +56,17 @@ final class RunConversationAgent implements ShouldQueue, WorkspaceAware
     public int $tries = 3;
 
     public int $timeout = 150;
+
+    public int $backoff = 10;
+
+    /** Lo que puede esperar a la IA, contando la espera del candado: menos que `timeout`, para alcanzar a pasar el chat. */
+    private const AI_SECONDS = 130;
+
+    /** El motivo del traspaso cuando se acaban los intentos. */
+    public const GAVE_UP = 'ai_failed';
+
+    /** Turnos que no atendieron el mensaje: pasó a otro agente, se cayó a mitad o la IA no estaba. */
+    private const NOT_ATTENDED = [InterruptedTurns::REASON, SalesAgent::UNAVAILABLE];
 
     public function __construct(public string $workspaceIdValue, public string $conversationId, public string $messageId, public int $waited = 0)
     {
@@ -65,11 +87,34 @@ final class RunConversationAgent implements ShouldQueue, WorkspaceAware
     public function handle(ConversationAgent $agent): void
     {
         try {
-            Cache::lock('igr-agent:conversation:'.$this->conversationId, 170)->block(30, fn () => $this->run($agent));
+            AiDeadline::within(self::AI_SECONDS, fn () => Cache::lock('igr-agent:conversation:'.$this->conversationId, 170)->block(30, fn () => $this->run($agent)));
         } catch (LockTimeoutException) {
-            // Otra respuesta de este chat está en curso: se vuelve a mirar en unos segundos.
-            $this->release(15);
+            // Otra respuesta de este chat está en curso: se vuelve a mirar en unos segundos, con un trabajo nuevo para que
+            // esperar no gaste los intentos (una respuesta puede tardar más que los tres juntos).
+            self::dispatch($this->workspaceIdValue, $this->conversationId, $this->messageId, $this->waited)->delay(15);
         }
+    }
+
+    /**
+     * Se acabaron los intentos (0.77.0): si el cliente sigue sin respuesta, el chat pasa a una persona y la IA sigue con los
+     * mensajes que lleguen. Corre sin el middleware del trabajo.
+     */
+    public function failed(?Throwable $e = null): void
+    {
+        $workspace = Workspace::query()->find($this->workspaceIdValue);
+        if ($workspace === null) {
+            return;
+        }
+        app(CurrentWorkspace::class)->run($workspace, function (): void {
+            $conversation = Conversation::query()->find($this->conversationId);
+            $latest = $conversation !== null ? $this->latest($conversation) : null;
+            // Con un mensaje más nuevo, lo atiende el trabajo de ese mensaje. Un chat ya pasado no se avisa dos veces.
+            if ($conversation === null || $latest === null || $latest->id !== $this->messageId || $conversation->ai_mode !== 'auto' || $conversation->ai_hold === 'handoff'
+                || InterruptedTurns::settle($conversation, $latest) || self::answered($conversation, $latest) || $this->attended($latest)) {
+                return;
+            }
+            app(UpdateConversation::class)->handoff($conversation, self::GAVE_UP, 'ai', keepAi: true);
+        });
     }
 
     private function run(ConversationAgent $agent): void
@@ -84,12 +129,9 @@ final class RunConversationAgent implements ShouldQueue, WorkspaceAware
         if ($conversation->intent === 'personal' || ! ContactRelationship::contactAiReplies(Contact::query()->find($conversation->contact_id))) {
             return;
         }
-        $latest = Message::query()->where('conversation_id', $conversation->id)->where('direction', 'in')->orderByDesc('id')->first()
-            ?? Message::query()->find($this->messageId);
-        // Un turno que pasó el chat a otro agente (0.23.0, `transferred`) no responde: si el proceso se cayó antes de que el
-        // agente nuevo contestara, este mensaje todavía espera respuesta.
-        if ($latest === null || self::answered($conversation, $latest)
-            || DB::table('ai_agent_turns')->where('inbound_message_id', $latest->id)->where('status', '!=', 'transferred')->exists()) {
+        $latest = $this->latest($conversation);
+        // Un intento anterior se cayó a mitad (0.77.0): si su respuesta alcanzó a salir, se cierra; si no, se vuelve a responder.
+        if ($latest === null || InterruptedTurns::settle($conversation, $latest) || self::answered($conversation, $latest) || $this->attended($latest)) {
             return;
         }
         // La persona sigue escribiendo: el trabajo de su último mensaje lo responde todo junto.
@@ -119,11 +161,28 @@ final class RunConversationAgent implements ShouldQueue, WorkspaceAware
         $agent->onInbound($conversation, $latest);
     }
 
+    private function latest(Conversation $conversation): ?Message
+    {
+        return Message::query()->where('conversation_id', $conversation->id)->where('direction', 'in')->orderByDesc('id')->first()
+            ?? Message::query()->find($this->messageId);
+    }
+
+    /**
+     * La IA ya atendió este mensaje, aunque no haya enviado nada (lo bloqueó, lo pasó, espera revisión). Un turno que pasó el
+     * chat a otro agente (0.23.0, `transferred`) no responde: si el proceso se cayó antes de que el agente nuevo contestara,
+     * el mensaje todavía espera respuesta.
+     */
+    private function attended(Message $inbound): bool
+    {
+        return DB::table('ai_agent_turns')->where('workspace_id', $inbound->workspace_id)->where('inbound_message_id', $inbound->id)->where('status', '!=', 'transferred')
+            ->where(fn ($q) => $q->whereNull('handoff_reason')->orWhereNotIn('handoff_reason', self::NOT_ATTENDED))->exists();
+    }
+
     /**
      * Alguien ya respondió este mensaje: una persona escribió después (desde la bandeja o el celular) o la IA respondió
      * este mensaje o uno más nuevo. «Después» por el ULID, que ordena en el tiempo con milisegundos (la hora del registro
      * solo tiene segundos). Lo que la IA envió para un mensaje anterior no cuenta (0.12.0): se armó antes de que este
-     * llegara y no lo contesta.
+     * llegara y no lo contesta. Tampoco el «en un momento te respondemos» de cuando la IA no estaba (0.77.0).
      */
     public static function answered(Conversation $conversation, Message $inbound): bool
     {
@@ -132,6 +191,6 @@ final class RunConversationAgent implements ShouldQueue, WorkspaceAware
             ->where(fn ($q) => $q->whereNull('idempotency_key')->orWhere(fn ($q) => $q->where('idempotency_key', 'not like', 'agent:%')->where('idempotency_key', 'not like', AutoReply::KEY_PREFIX.'%')))->exists();
 
         return $person || DB::table('ai_agent_turns')->where('conversation_id', $conversation->id)->where('inbound_message_id', '>=', $inbound->id)
-            ->whereNotNull('reply_message_id')->exists();
+            ->whereNotNull('reply_message_id')->where(fn ($q) => $q->whereNull('handoff_reason')->orWhere('handoff_reason', '!=', SalesAgent::UNAVAILABLE))->exists();
     }
 }

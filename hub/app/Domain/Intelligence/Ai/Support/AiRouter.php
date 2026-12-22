@@ -6,6 +6,7 @@ namespace App\Domain\Intelligence\Ai\Support;
 
 use App\Domain\Intelligence\Ai\Data\AiRoute;
 use App\Domain\Intelligence\Ai\Keys\Models\AiProviderKey;
+use App\Domain\Intelligence\Ai\Keys\Support\AiKeyStatus;
 use App\Domain\Intelligence\Ai\Keys\Support\AiProviders;
 use App\Domain\Intelligence\Ai\Keys\Support\AiRouting;
 use App\Domain\Workspaces\Models\Workspace;
@@ -85,6 +86,14 @@ final class AiRouter
         return $out;
     }
 
+    /** ¿La clave del negocio con la que se atiende esa función dejó de servir? (0.77.0: sin saldo, revocada, sin permiso). */
+    public function failing(string $workspaceId, AiRoute $route): bool
+    {
+        $key = $route->own ? (self::setup($workspaceId)['keys'][$route->provider] ?? null) : null;
+
+        return $key !== null && AiKeyStatus::stops($key['status'], $key['last_error'], $key['alert'], $route->model);
+    }
+
     /** Olvida lo leído en esta petición (al conectar, cambiar o quitar una clave o una elección). */
     public static function forget(string $workspaceId): void
     {
@@ -93,7 +102,7 @@ final class AiRouter
     }
 
     /**
-     * @param  array{secret: string, status: string, hint: string|null, last_error: string|null, models: list<string>}  $key
+     * @param  array{secret: string, status: string, hint: string|null, last_error: string|null, alert: string|null, models: list<string>}  $key
      * @param  array{model: string, effort: string|null, max_tokens: int, tier: string, source: string, cache_ttl: '1h'|null}  $platform
      */
     private static function own(string $provider, array $key, string $model, ?string $effort, array $platform): AiRoute
@@ -115,16 +124,16 @@ final class AiRouter
     }
 
     /**
-     * @return array{choices: array{main: array{provider: string, model: string, effort: string|null}|null, fast: array{provider: string, model: string, effort: string|null}|null, features: array<string, array{provider: string, model: string, effort: string|null}>}, keys: array<string, array{secret: string, status: string, hint: string|null, last_error: string|null, models: list<string>}>}
+     * @return array{choices: array{main: array{provider: string, model: string, effort: string|null}|null, fast: array{provider: string, model: string, effort: string|null}|null, features: array<string, array{provider: string, model: string, effort: string|null}>}, keys: array<string, array{secret: string, status: string, hint: string|null, last_error: string|null, alert: string|null, models: list<string>}>}
      */
     private static function setup(string $workspaceId): array
     {
-        /** @var array{choices: array{main: array{provider: string, model: string, effort: string|null}|null, fast: array{provider: string, model: string, effort: string|null}|null, features: array<string, array{provider: string, model: string, effort: string|null}>}, keys: array<string, array{secret: string, status: string, hint: string|null, last_error: string|null, models: list<string>}>} */
+        /** @var array{choices: array{main: array{provider: string, model: string, effort: string|null}|null, fast: array{provider: string, model: string, effort: string|null}|null, features: array<string, array{provider: string, model: string, effort: string|null}>}, keys: array<string, array{secret: string, status: string, hint: string|null, last_error: string|null, alert: string|null, models: list<string>}>} */
         return RequestMemo::current()->remember(self::MEMO_BUCKET, $workspaceId, fn (): array => self::load($workspaceId), 16);
     }
 
     /**
-     * @return array{choices: array{main: array{provider: string, model: string, effort: string|null}|null, fast: array{provider: string, model: string, effort: string|null}|null, features: array<string, array{provider: string, model: string, effort: string|null}>}, keys: array<string, array{secret: string, status: string, hint: string|null, last_error: string|null, models: list<string>}>}
+     * @return array{choices: array{main: array{provider: string, model: string, effort: string|null}|null, fast: array{provider: string, model: string, effort: string|null}|null, features: array<string, array{provider: string, model: string, effort: string|null}>}, keys: array<string, array{secret: string, status: string, hint: string|null, last_error: string|null, alert: string|null, models: list<string>}>}
      */
     private static function load(string $workspaceId): array
     {
@@ -137,7 +146,7 @@ final class AiRouter
                 if (! AiProviders::valid($row->provider) || trim($row->secret) === '') {
                     continue;
                 }
-                $keys[$row->provider] = ['secret' => $row->secret, 'status' => $row->status, 'hint' => $row->hint, 'last_error' => $row->last_error, 'models' => $row->modelIds()];
+                $keys[$row->provider] = ['secret' => $row->secret, 'status' => $row->status, 'hint' => $row->hint, 'last_error' => $row->last_error, 'alert' => $row->alert_state, 'models' => $row->modelIds()];
             }
         }
 

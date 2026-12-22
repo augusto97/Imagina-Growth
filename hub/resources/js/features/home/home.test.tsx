@@ -282,6 +282,7 @@ describe('el Inicio en el celular (0.29.0, R5)', () => {
         // Con el aviso rojo de la IA arriba, la estrategia del agente no dice lo mismo; otro problema sí sale.
         expect(visibleToday([agent, channel], false, [{ key: 'ai_off' }])).toEqual([channel]);
         expect(visibleToday([agent, channel], false, [{ key: 'ai_budget' }])).toEqual([channel]);
+        expect(visibleToday([agent, channel], false, [{ key: 'ai_own_error' }])).toEqual([channel]);
         expect(visibleToday([agent, channel], false, [{ key: 'whatsapp_down' }])).toEqual([agent, channel]);
         const night = { from: 'a', to: 'b', attended: 6, resolved_alone: 3, sales: { total: '0', orders: 0 }, minutes_saved: 3 };
         const away = { from: 'x', attended: 6, resolved_alone: 3, sales: { total: '0', orders: 0 }, waiting: 0, new_chats: 0 };

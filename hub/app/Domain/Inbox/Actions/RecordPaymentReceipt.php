@@ -9,6 +9,7 @@ use App\Domain\Contacts\Support\ContactRelationship;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Models\ConversationNote;
 use App\Domain\Inbox\Realtime\InboxUpdated;
+use App\Domain\Inbox\Support\ChatPreview;
 use App\Domain\Inbox\Support\InboxAlerts;
 use App\Domain\Inbox\Understanding\MediaUnderstanding;
 use App\Domain\Messaging\Models\Conversation;
@@ -69,13 +70,13 @@ final class RecordPaymentReceipt
         $targets = InboxAlerts::targets($workspace, $conversation->assignee_id, $conversation->team_id);
         if ($targets !== []) {
             DeliverTeamNotice::for($workspace, new TeamNotice(
-                kind: 'inbox.payment_receipt', group: 'conversations', title: __('Llegó un comprobante de pago'),
+                kind: 'inbox.payment_receipt', group: 'conversations', title: __(':name mandó un comprobante de pago', ['name' => ChatPreview::name($conversation)]),
                 body: $amount !== null
                     ? __('Por :amount, según la imagen. La IA no lo confirma: revísalo antes de despachar.', ['amount' => $amount])
                     : __('La IA no lo confirma: revísalo antes de despachar.'),
                 path: 'bandeja/'.$conversation->publicId(),
                 dedupe: 'message:'.$message->id.':receipt', subjectType: 'conversation', subjectId: $conversation->id,
-                userIds: array_values($targets), contactId: $conversation->contact_id,
+                userIds: array_values($targets), contactId: $conversation->contact_id, privateBody: true,
             ));
         }
 

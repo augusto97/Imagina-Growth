@@ -55,11 +55,13 @@ export function composerMode(
 
 /**
  * Por qué el número de este chat no deja enviar (0.75.0): `paused` y `off` cierran el editor (las notas internas siguen);
- * `reconnecting` sí deja escribir, y lo escrito sale solo cuando Meta termina de reconectarlo. Null: todo normal.
+ * `reconnecting` sí deja escribir, y lo escrito sale solo cuando Meta termina de reconectarlo. `problem` (0.77.0) también deja
+ * escribir: si ya lo arreglaron, ese mensaje lo prueba. Si Meta solo le prohibió iniciar conversaciones, cuenta únicamente
+ * cuando toca escribir con una plantilla (`withTemplate`). Null: todo normal.
  */
-export function accountBlock(account: Pick<ConversationAccount, 'status'> | null | undefined): 'paused' | 'reconnecting' | 'off' | null {
+export function accountBlock(account: Pick<ConversationAccount, 'status' | 'problem'> | null | undefined, withTemplate = false): 'paused' | 'reconnecting' | 'off' | 'problem' | null {
     const status = account?.status ?? 'active';
-    if (status === 'active') return null;
+    if (status === 'active') return account?.problem && (!account.problem.templates_only || withTemplate) ? 'problem' : null;
     return status === 'paused' || status === 'reconnecting' ? status : 'off';
 }
 
@@ -220,6 +222,8 @@ const HANDOFF_REASONS = [
     'empty_reply',
     'refusal',
     'ai_unavailable',
+    // 0.77.0: se cortó a mitad y los reintentos tampoco salieron.
+    'ai_failed',
     'window_closed',
     'rate_limit',
     'qualified_owner',
@@ -279,10 +283,13 @@ export function eventLine(e: ChatEvent): { key: string; values: Record<string, s
     switch (e.kind) {
         case 'handoff':
             return e.actor.kind === 'ai'
-                ? { key: e.data.ai_keeps ? 'inbox.timeline.handoffAiKeeps' : 'inbox.timeline.handoffAi', values: { reason: handoffReasonKey(e.data.reason) } }
+                ? {
+                      key: !e.data.ai_keeps ? 'inbox.timeline.handoffAi' : e.data.reason === 'ai_unavailable' ? 'inbox.timeline.handoffAiOutage' : 'inbox.timeline.handoffAiKeeps',
+                      values: { reason: handoffReasonKey(e.data.reason) },
+                  }
                 : { key: 'inbox.timeline.handoffUser', values: { name: who } };
         case 'ai_mode':
-            if (e.data.reason === 'team') return { key: e.actor.kind === 'phone' ? 'inbox.timeline.pausedPhone' : 'inbox.timeline.paused', values: { name: who } };
+            if (e.data.reason === 'team') return { key: e.actor.kind === 'phone' ? 'inbox.timeline.pausedPhone' : 'inbox.timeline.paused', values: { name: e.actor.name ?? '' } };
             if (e.data.reason === 'resumed') return { key: 'inbox.timeline.resumed', values: {} };
             if (e.actor.kind !== 'user') return null;
             return { key: `inbox.timeline.mode_${e.data.mode === 'auto' || e.data.mode === 'assist' ? e.data.mode : 'off'}`, values: { name: who } };

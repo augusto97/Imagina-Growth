@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router';
 import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
+import { fetchNoticePreferences, noticeKeys } from '@/features/notices/api';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { usePrivateChannel, useRealtimeConnected } from '@/lib/realtime';
@@ -12,6 +13,7 @@ import { createEventBatcher, fetchPeek, inboxKeys, useInboxBadge } from './api';
 import { ChannelBadge } from './ChannelIcon';
 import { alertFor, conversationInPath, type InboxRealtimeEvent, titleWithCount } from './lib';
 import { useChatPrefs } from './prefs';
+import { clearChatNotices, showChatNotice } from './pwa';
 import { playChime, unlockSound } from './sound';
 import type { InboxBadge, InboxPeek } from './types';
 
@@ -25,7 +27,7 @@ interface Card {
  * Los avisos de la bandeja con la app abierta, en cualquier pantalla (0.9.0): cuando llega un mensaje a un chat tuyo (o
  * sin dueño, si ves todos) o la IA te pasa un chat, suena (si lo dejaste encendido), aparece una tarjeta con el nombre y
  * el comienzo del mensaje para abrirlo y, con la pestaña en segundo plano, el aviso del sistema. La pestaña lleva el
- * número de chats sin leer. Con la app cerrada avisa el push del navegador (`InboxAlerts` en el hub).
+ * número de chats sin leer. Con la app cerrada avisa el push (`InboxAlerts` en el hub), con la misma etiqueta por chat.
  *
  * Sin tiempo real (Reverb), revisa los números cada 30 s y avisa si suben.
  */
@@ -91,19 +93,43 @@ export function InboxAlertsHost() {
             const title = kind === 'handoff' ? t('inbox.alerts.handoffTitle', { name }) : name;
             const background = document.visibilityState !== 'visible' || !document.hasFocus();
             if (background && p.desktop && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-                const n = new Notification(title, { body, tag: conversation ?? 'igr-inbox', icon: '/favicon.ico' });
-                n.onclick = () => {
-                    if (conversation) open(conversation);
-                    n.close();
-                };
-                return;
+                // «Mostrar el mensaje en el aviso» (0.77.0) vale también aquí: si no se pudo consultar, sale sin el texto.
+                const mine = await queryClient
+                    .query({ queryKey: noticeKeys.preferences(workspace.id), queryFn: () => fetchNoticePreferences(workspace.id), staleTime: 300_000 })
+                    .catch(() => null);
+                const shows = mine !== null && mine.settings.conversations.preview !== false;
+                const text = shows ? body : t('inbox.alerts.newMessage');
+                const url = `/w/${workspace.id}/bandeja${conversation ? `/${conversation}` : ''}`;
+                if (await showChatNotice({ title, body: text, chat: conversation, url })) return;
+                // Sin service worker (nunca abrió la bandeja en este navegador). En Android falla: queda la tarjeta de la app.
+                try {
+                    const n = new Notification(title, { body: text, tag: conversation ?? 'igr-inbox', icon: '/favicon.ico' });
+                    n.onclick = () => {
+                        if (conversation) open(conversation);
+                        n.close();
+                    };
+                    return;
+                } catch {
+                    // Sigue con la tarjeta.
+                }
             }
             const key = ++seq.current;
             setCards((list) => [...list.filter((c) => c.peek?.id === undefined || c.peek.id !== peek?.id), { key, kind, peek }].slice(-3));
             window.setTimeout(() => dismiss(key), kind === 'handoff' ? 15_000 : 8_000);
         },
-        [workspace.id, t, open, dismiss],
+        [workspace.id, queryClient, t, open, dismiss],
     );
+
+    // El chat que se está viendo no deja avisos en la pantalla del celular (0.77.0): al abrirlo y al volver a la app.
+    useEffect(() => {
+        if (viewing === null) return;
+        const clear = () => {
+            if (document.visibilityState === 'visible') void clearChatNotices(viewing);
+        };
+        clear();
+        document.addEventListener('visibilitychange', clear);
+        return () => document.removeEventListener('visibilitychange', clear);
+    }, [viewing]);
 
     // Los números (sin leer, por atender) se piden de nuevo con el mismo freno de la bandeja (0.42.0) y nunca por un
     // cambio de estado de un mensaje (`delivery`), que no los mueve.
@@ -122,6 +148,8 @@ export function InboxAlertsHost() {
             const visibleChat = document.visibilityState === 'visible' ? viewingRef.current : null;
             const kind = alertFor(e, me.user.id, seesAll, visibleChat);
             if (kind && e.conversation) void notify(kind, e.conversation);
+            // El push del mensaje que ya está viendo llega un momento después: se quita.
+            else if (e.reason === 'inbound' && e.conversation && e.conversation === visibleChat) window.setTimeout(() => void clearChatNotices(visibleChat), 3000);
         },
         [badgeBatch, me.user.id, seesAll, notify],
     );

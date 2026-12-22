@@ -81,6 +81,16 @@ describe('El editor con el número en pausa o reconectándose', () => {
         expect(screen.getByRole<HTMLTextAreaElement>('textbox').disabled).toBe(false);
     });
 
+    it('activo pero sin enviar (0.77.0): dice el motivo y deja escribir; si Meta solo no deja iniciar chats, lo dice con la plantilla', () => {
+        const problem = { message: 'Meta no puede cobrarte los mensajes.', templates_only: false };
+        show(chat('active', { account: { ...chat('active').account, problem } as ConversationDetail['account'] }));
+        expect(screen.getByText(/Meta no puede cobrarte los mensajes/)).toBeTruthy();
+        expect(screen.getByRole('link', { name: 'Revísalo' }).getAttribute('href')).toBe('/w/ws_1/conexiones?tarjeta=whatsapp');
+        expect(screen.getByRole<HTMLTextAreaElement>('textbox').disabled).toBe(false);
+        const only = { status: 'active' as const, problem: { ...problem, templates_only: true } };
+        expect([accountBlock({ status: 'active', problem }), accountBlock(only), accountBlock(only, true)]).toEqual(['problem', null, 'problem']);
+    });
+
     it('activo, o con un hub que todavía no manda el estado, todo sigue igual', () => {
         expect([accountBlock({ status: 'active' }), accountBlock({}), accountBlock(null), accountBlock({ status: 'error' }), accountBlock({ status: 'disconnected' })]).toEqual([null, null, null, 'off', 'off']);
         show(chat(undefined));

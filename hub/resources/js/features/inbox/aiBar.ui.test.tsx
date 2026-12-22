@@ -90,6 +90,15 @@ afterEach(() => {
 });
 
 describe('barra de la IA en una línea', () => {
+    it('la IA caída (0.77.0): dice que no está respondiendo y que vuelve sola, no que sigue respondiendo', async () => {
+        renderBar(chat({ ai_mode: 'auto', ai_hold: 'handoff', handoff_reason: 'ai_unavailable' }));
+        const bar = screen.getByRole('status');
+        expect(within(bar).getByText('La IA no está respondiendo ahora')).toBeTruthy();
+        await userEvent.click(within(bar).getByRole('button', { name: /^La IA no está respondiendo/ }));
+        expect(screen.getAllByText(/Cuando vuelva, contesta este chat/).length).toBeGreaterThan(0);
+        expect(screen.queryByText(/sigue respondiendo/)).toBeNull();
+    });
+
     it('traspaso: la frase corta, «Tomar el chat» a la vista y el resumen solo al desplegar', async () => {
         const user = userEvent.setup();
         renderBar(chat({ ai_mode: 'off', ai_hold: 'handoff', handoff_reason: 'asked_for_person', handoff_summary: 'Quiere cambiar la talla del pedido 1043.' }));

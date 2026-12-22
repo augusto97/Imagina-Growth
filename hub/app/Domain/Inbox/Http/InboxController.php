@@ -8,6 +8,7 @@ use App\Domain\Billing\Contracts\Entitlements;
 use App\Domain\Capture\Forms\FormAnswers;
 use App\Domain\Contacts\Http\ContactAccess;
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\Contacts\Support\ContactRelationship;
 use App\Domain\Flows\Support\TemplateRef;
 use App\Domain\Identity\IdentityResolver;
 use App\Domain\Inbox\Actions\AssignConversation;
@@ -24,6 +25,7 @@ use App\Domain\Inbox\Realtime\InboxUpdated;
 use App\Domain\Inbox\Support\ChatTaken;
 use App\Domain\Inbox\Support\InboxCursor;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentProfile;
+use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentTurn;
 use App\Domain\Intelligence\Ai\Agent\Models\ContactMemory;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentMemory;
@@ -35,6 +37,7 @@ use App\Domain\Messaging\Jobs\SyncImaginaWhatsReplies;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
+use App\Domain\Messaging\Support\WhatsAppSender;
 use App\Domain\Payments\Support\PaymentLinks;
 use App\Domain\Services\Leads\Brief\UpdateLeadBrief;
 use App\Domain\Services\Leads\Http\LeadController;
@@ -61,6 +64,9 @@ use InvalidArgumentException;
  */
 final class InboxController
 {
+    /** Chats que se le devuelven a la IA de una vez (0.77.0). */
+    private const MAX_GIVE_BACK = 50;
+
     public function __construct(private readonly CurrentWorkspace $current, private readonly InboxQuery $query) {}
 
     /** GET inbox/conversations */
@@ -357,6 +363,37 @@ final class InboxController
         return response()->json($this->query->detail($c->refresh()));
     }
 
+    /**
+     * POST inbox/conversations/give-back {conversations}: «Devolver a la IA» varios chats a la vez (0.77.0), con lo mismo que
+     * hacerlo en cada uno: solo los que la persona ve. Los cerrados, los que la IA ya atiende o a quienes no les responde
+     * (familia, equipo, proveedores) y los que esperan que alguien apruebe una respuesta se quedan como están.
+     */
+    public function giveBack(Request $request, UpdateConversation $update): JsonResponse
+    {
+        Gate::authorize('ws.useInbox');
+        $data = $request->validate([
+            'conversations' => ['required', 'array', 'min:1', 'max:'.self::MAX_GIVE_BACK],
+            'conversations.*' => ['string', 'max:40'],
+        ]);
+        if (! AgentSettings::current($this->current->id())->enabled) {
+            return response()->json(['message' => __('El agente con IA está apagado. Préndelo y vuelve a intentar.')], 422);
+        }
+        $ids = array_values(array_unique(array_filter(array_map(fn (string $id) => PrefixedId::decode(Conversation::ID_PREFIX, $id), $data['conversations']))));
+        $userId = $this->userId($request);
+        $returned = 0;
+        $chats = $this->query->visible(Conversation::query(), $userId, $this->seesAll())->whereIn('id', $ids)->where('status', '!=', 'closed')
+            ->orderBy('awaiting_since')->get();
+        foreach ($chats as $c) {
+            if ($c->ai_hold === 'review' || ($c->ai_mode === 'auto' && $c->ai_hold !== 'handoff') || ! ContactRelationship::contactAiReplies(Contact::query()->find($c->contact_id))) {
+                continue;
+            }
+            $update->aiMode($c, 'auto', $userId);
+            $returned++;
+        }
+
+        return response()->json(['returned' => $returned, 'skipped' => count($data['conversations']) - $returned]);
+    }
+
     /** POST inbox/conversations/{id}/handoff {reason} */
     public function handoff(Request $request, string $conversation, UpdateConversation $update): JsonResponse
     {
@@ -499,17 +536,20 @@ final class InboxController
         }
     }
 
-    /** GET inbox/templates: plantillas de WhatsApp listas */
-    public function templates(): JsonResponse
+    /** GET inbox/templates?conversation=: plantillas de WhatsApp listas; con el chat, solo las que se pueden enviar por su número (0.77.0) */
+    public function templates(Request $request): JsonResponse
     {
         Gate::authorize('ws.useInbox');
+        $data = $request->validate(['conversation' => ['sometimes', 'string', 'max:40']]);
+        $account = isset($data['conversation']) ? ChannelAccount::query()->find($this->find($request, (string) $data['conversation'])->channel_account_id) : null;
+        $sender = new WhatsAppSender($this->current->id());
         // La misma regla de las automatizaciones (0.59.0): lista, o enlazada con la que Meta aprobó. Las de la biblioteca
         // quedan en borrador con su aprobada y no salían en la bandeja («Todavía no tienes plantillas aprobadas»).
         // Sin las que leen datos de una automatización sin valor por defecto (el código del cupón, la fecha de la cita, el
         // enlace del carrito): desde el chat no hay de dónde sacarlos y el envío fallaba con «revisa sus variables».
         $rows = Template::query()->inLibrary()->where('channel', 'whatsapp')->where('status', '!=', 'archived')
             ->where(fn (EloquentBuilder $q) => TemplateRef::usableWhatsapp($q->getQuery()))->orderBy('name')->get()
-            ->filter(fn (Template $t) => self::fillableHere((array) ($t->variables ?? [])));
+            ->filter(fn (Template $t) => self::fillableHere((array) ($t->variables ?? [])) && ($account === null || $sender->sends($account, $t->id)));
 
         return response()->json(['data' => $rows->values()->map(fn (Template $t) => ['id' => $t->publicId(), 'name' => $t->name, 'category' => $t->category,
             'variables' => self::freeVariables((array) ($t->variables ?? []))])->all()]);
@@ -641,6 +681,7 @@ final class InboxController
             'unofficial_marketing' => __('Este número no oficial no puede enviar marketing.'),
             'no_address' => __('El contacto no tiene un número válido.'),
             'template_error' => __('La plantilla no se pudo armar: revisa sus variables.'),
+            'template_other_number' => __('Esa plantilla no está aprobada en el número de este chat: elige otra.'),
             default => __('No se pudo enviar el mensaje (:reason).', ['reason' => $reason]),
         };
     }

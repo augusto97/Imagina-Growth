@@ -11,6 +11,7 @@ use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Models\ConversationNote;
 use App\Domain\Inbox\Realtime\InboxUpdated;
 use App\Domain\Inbox\Support\ChatInstructions;
+use App\Domain\Inbox\Support\ChatPreview;
 use App\Domain\Inbox\Support\InboxAlerts;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentTurn;
@@ -141,7 +142,8 @@ final class UpdateConversation
      *                               (`handoff_assignees`); vacío = las reglas de la bandeja
      * @param  string|null  $agent  la clave del agente que lo pasa (0.23.0; va en el evento si no es el principal)
      * @param  bool  $keepAi  la IA lo pasó por una falla suya y sigue respondiendo mientras nadie del equipo escribe o toma
-     *                        el chat (0.24.1, `SalesAgent::OWN_FAILURES`): `ai_mode` no cambia y el evento lleva `ai_keeps`
+     *                        el chat (0.24.1, `SalesAgent::OWN_FAILURES`; también si la IA no estaba, 0.77.0): `ai_mode` no
+     *                        cambia y el evento lleva `ai_keeps`
      */
     public function handoff(Conversation $c, string $reason, string $actor, ?string $summary = null, array $among = [], ?string $agent = null, bool $keepAi = false): Conversation
     {
@@ -161,6 +163,26 @@ final class UpdateConversation
         }
 
         return $c;
+    }
+
+    /**
+     * La IA volvió y respondió un chat que esperaba a alguien porque ella no estaba (0.77.0): deja de esperar. Solo si nadie
+     * lo tomó mientras tanto (se revisa en la base, no en el modelo de quien llama).
+     */
+    public function aiBack(Conversation $c, string $reason): void
+    {
+        if ($c->ai_hold !== 'handoff' || $c->handoff_reason !== $reason) {
+            return;
+        }
+        // Una persona pudo haber puesto la IA a mano en este chat: el modo sigue fijo.
+        $follows = AgentAttention::settingsMode(AgentSettings::current($c->workspace_id), $c, Contact::query()->find($c->contact_id)) === $c->ai_mode;
+        $values = ['ai_hold' => $follows ? null : 'person', 'handoff_reason' => null, 'handoff_summary' => null];
+        if (Conversation::query()->whereKey($c->id)->where('ai_hold', 'handoff')->where('handoff_reason', $reason)->update($values) === 0) {
+            return;
+        }
+        $c->forceFill($values)->syncOriginalAttributes(array_keys($values));
+        ConversationEvent::record($c->workspace_id, $c->id, 'ai_mode', 'ai', ['mode' => (string) $c->ai_mode, 'reason' => 'resumed']);
+        event(new InboxUpdated($c->workspace_id, $c->publicId(), 'ai_mode', $c->assignee_id));
     }
 
     /**
@@ -223,8 +245,9 @@ final class UpdateConversation
             return;
         }
         DeliverTeamNotice::for($workspace, new TeamNotice(
-            kind: 'conversation.handoff', group: 'conversations', title: __('La IA te pasó un chat: :reason', ['reason' => self::reasonLabel($reason)]),
-            body: null, path: 'bandeja/'.$c->publicId(), dedupe: 'conversation:'.$c->id.':handoff:'.now()->timestamp, userIds: array_values($targets),
+            kind: 'conversation.handoff', group: 'conversations', title: __('La IA te pasó el chat de :name', ['name' => ChatPreview::name($c)]),
+            body: mb_ucfirst(self::reasonLabel($reason)).'.', path: 'bandeja/'.$c->publicId(), dedupe: 'conversation:'.$c->id.':handoff:'.now()->timestamp,
+            subjectType: 'conversation', subjectId: $c->id, userIds: array_values($targets), quoteChat: $c->id,
         ));
     }
 
@@ -241,6 +264,8 @@ final class UpdateConversation
             'action_failed' => __('no se pudo completar un cambio que el cliente confirmó'),
             'review_timeout' => __('nadie revisó a tiempo una respuesta delicada'),
             'unverified_numbers' => __('la IA no pudo confirmar un precio o una cifra'),
+            'ai_unavailable' => __('la IA no está respondiendo ahora'),
+            'ai_failed' => __('la IA no pudo terminar su respuesta'),
             default => __('necesita a una persona'),
         };
     }

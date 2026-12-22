@@ -187,6 +187,8 @@ describe('lógica de Ajustes → IA', () => {
         expect(statusNotice(sample())).toBeNull();
         expect(statusNotice(sample({ reason: 'own_key' }))?.key).toBe('ownKey');
         expect(statusNotice(sample({ reason: 'own_models' }))?.key).toBe('ownModels');
+        expect(statusNotice(sample({ reason: 'own_error' }))?.key).toBe('ownError');
+        expect(i18n.exists('aiSettings.status.ownError.title')).toBe(true);
         expect(statusNotice(sample({ reason: 'budget' }))?.key).toBe('budgetOwn');
         expect(statusNotice(sample({ reason: 'budget', access: { enabled: true, billing: 'platform', platform_pays: true, own_keys: false } }))?.key).toBe('budget');
         expect(statusNotice(sample({ access: { enabled: false, billing: 'mixed', platform_pays: false, own_keys: false }, reason: 'disabled' }))?.key).toBe('off');
@@ -253,7 +255,8 @@ describe('lógica de Ajustes → IA', () => {
         expect(aiUnavailableNotice('own_key', false)).toEqual({ body: 'agent.aiUnavailable.own_key', action: { to: 'ia', label: 'agent.aiUnavailable.goAiSettings' } });
         expect(aiUnavailableNotice('own_models', true).action?.to).toBe('ia');
         expect(askOffNotice({ available: false, reason: 'own_key' }, false)?.action?.to).toBe('ia');
-        for (const key of ['own_key', 'own_models']) {
+        expect(aiUnavailableNotice('own_error', false).action?.to).toBe('ia');
+        for (const key of ['own_key', 'own_models', 'own_error']) {
             expect(i18n.exists(`agent.aiUnavailable.${key}`)).toBe(true);
             expect(i18n.exists(`intelligence.ask.off.title_${key}`)).toBe(true);
             expect(i18n.exists(`intelligence.ask.off.body_${key}`)).toBe(true);

@@ -495,6 +495,8 @@ export interface AiStatus {
 export interface ConversationAccount {
     /** Si no está activo, el editor dice por qué no deja enviar (0.75.0). Sin llegar (un hub anterior), se toma por activo. */
     status?: InboxAccountStatus;
+    /** 0.77.0: activo, pero no está enviando, con el motivo en palabras. `templates_only`: Meta no deja iniciar chats, responder sí. */
+    problem?: { message: string; templates_only: boolean } | null;
     name: string;
     provider: string;
     official: boolean;

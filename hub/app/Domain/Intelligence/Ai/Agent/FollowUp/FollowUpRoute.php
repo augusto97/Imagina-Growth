@@ -16,6 +16,7 @@ use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Support\AdFreeWindow;
 use App\Domain\Messaging\Support\ConversationWindow;
+use App\Domain\Messaging\Support\WhatsAppSender;
 use App\Domain\Workspaces\Models\Workspace;
 use Carbon\CarbonImmutable;
 
@@ -96,7 +97,7 @@ final class FollowUpRoute
             || $this->account?->channel !== Channel::WhatsApp || $c->last_inbound_at === null || self::commercial($c, $at)) {
             return false;
         }
-        if (! $this->account->isUnofficial() && (! ($rules['paid_templates'] || AdFreeWindow::freeUntil($c, $at) !== null) || self::template($workspace->id) === null)) {
+        if (! $this->account->isUnofficial() && (! ($rules['paid_templates'] || AdFreeWindow::freeUntil($c, $at) !== null) || self::template($workspace->id, $this->account) === null)) {
             return false;
         }
         $ends = CarbonImmutable::instance($c->last_inbound_at)->addHours(self::SERVICE_HOURS);
@@ -111,10 +112,12 @@ final class FollowUpRoute
         return $c->last_inbound_at === null || $at->greaterThanOrEqualTo($c->last_inbound_at->copy()->addHours(self::SERVICE_HOURS));
     }
 
-    /** La plantilla fuera de las 24 h: la de reactivación aprobada (la misma de «Reactivar con IA»). */
-    public static function template(string $workspaceId): ?string
+    /** La plantilla fuera de las 24 h: la de reactivación aprobada (la misma de «Reactivar con IA») y, con `$account`, aprobada en ese número (0.77.0). */
+    public static function template(string $workspaceId, ?ChannelAccount $account = null): ?string
     {
-        return AiReactivateHandler::template($workspaceId, null);
+        $template = AiReactivateHandler::template($workspaceId, null);
+
+        return $template === null || $account === null || (new WhatsAppSender($workspaceId))->sends($account, $template) ? $template : null;
     }
 
     /**
@@ -138,7 +141,7 @@ final class FollowUpRoute
             return $out;
         }
         $phone = is_string($contact->phone_bidx) && $contact->phone_bidx !== '';
-        if ($phone && $account?->channel !== Channel::WhatsApp && ($wa = ChannelAccount::defaultFor(Channel::WhatsApp)) !== null && ! $wa->isUnofficial()) {
+        if ($phone && $account?->channel !== Channel::WhatsApp && ($wa = self::whatsappFor($c->workspace_id, $contact)) !== null && ! $wa->isUnofficial()) {
             $out = [...$out, ...self::whatsapp(null, $wa, $rules, $at, true)];
         }
         $mail = is_string($contact->email_bidx) && $contact->email_bidx !== '' ? ChannelAccount::defaultFor(Channel::Email) : null;
@@ -147,6 +150,14 @@ final class FollowUpRoute
         }
 
         return $out;
+    }
+
+    /** El WhatsApp para escribirle a quien escribió por otro canal: el de su último chat o el que tenga la plantilla (0.77.0). */
+    private static function whatsappFor(string $workspaceId, Contact $contact): ?ChannelAccount
+    {
+        $template = self::template($workspaceId);
+
+        return $template !== null ? (new WhatsAppSender($workspaceId))->pick($contact->id, $template, true) : ChannelAccount::defaultFor(Channel::WhatsApp);
     }
 
     /**
@@ -159,7 +170,7 @@ final class FollowUpRoute
         if (! $free && ! $rules['paid_templates']) {
             return [];
         }
-        $template = self::template($account->workspace_id);
+        $template = self::template($account->workspace_id, $account);
 
         return $template === null ? [] : [new self(self::TEMPLATE, $account, $template, MessageKind::Marketing, ! $free, $elsewhere)];
     }

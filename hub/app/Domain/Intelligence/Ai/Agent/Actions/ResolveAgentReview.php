@@ -8,6 +8,7 @@ use App\Domain\Inbox\Actions\SendInboxMessage;
 use App\Domain\Inbox\Actions\UpdateConversation;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Realtime\InboxUpdated;
+use App\Domain\Inbox\Support\ChatPreview;
 use App\Domain\Inbox\Support\InboxAlerts;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentTurn;
@@ -251,7 +252,7 @@ final class ResolveAgentReview
                 $t->forceFill(['reply_message_id' => $sent])->save();
                 $this->release($c, $t);
                 $this->resolved($c, $t, 'expired', 'ai', ['sent' => true]);
-                $this->notifyExpired($c, $t, __('Venció la revisión: la IA envió su respuesta (:topic)', ['topic' => $topic]));
+                $this->notifyExpired($c, $t, __('Venció la revisión: la IA le respondió a :name (:topic)', ['name' => ChatPreview::name($c), 'topic' => $topic]));
 
                 return 'sent';
             }
@@ -317,7 +318,7 @@ final class ResolveAgentReview
         DeliverTeamNotice::for($workspace, new TeamNotice(
             kind: 'agent.review_expired', group: 'conversations', title: $title, body: null, path: 'bandeja/'.$conversation->publicId(),
             dedupe: 'conversation:'.$conversation->id.':review-expired:'.$turn->id, subjectType: 'conversation', subjectId: $conversation->id,
-            userIds: array_values($targets), contactId: $conversation->contact_id,
+            userIds: array_values($targets), contactId: $conversation->contact_id, quoteChat: $conversation->id,
         ));
     }
 

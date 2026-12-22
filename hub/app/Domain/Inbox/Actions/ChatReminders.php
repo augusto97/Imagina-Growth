@@ -7,6 +7,7 @@ namespace App\Domain\Inbox\Actions;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Models\InboxReminder;
 use App\Domain\Inbox\Realtime\InboxUpdated;
+use App\Domain\Inbox\Support\ChatPreview;
 use App\Domain\Inbox\Support\LaterRefused;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Notices\Data\TeamNotice;
@@ -82,11 +83,11 @@ final class ChatReminders
         ConversationEvent::record($workspace->id, $conversation->id, 'reminder', $reminder->user_id, ['at' => $reminder->remind_at->toIso8601String()]);
         event(new InboxUpdated($workspace->id, $conversation->publicId(), 'reminder', $conversation->assignee_id));
         DeliverTeamNotice::for($workspace, new TeamNotice(
-            kind: 'conversation.reminder', group: 'conversations', title: __('Te pediste volver a este chat'),
+            kind: 'conversation.reminder', group: 'conversations', title: __('Vuelve al chat de :name', ['name' => ChatPreview::name($conversation)]),
             body: $reminder->note ?? __('Ya es la hora que elegiste: el chat está arriba en la bandeja.'),
             path: 'bandeja/'.$conversation->publicId(),
             dedupe: 'reminder:'.$reminder->id, subjectType: 'conversation', subjectId: $conversation->id,
-            userIds: [$reminder->user_id], contactId: $conversation->contact_id,
+            userIds: [$reminder->user_id], contactId: $conversation->contact_id, quoteChat: $conversation->id,
         ));
 
         return true;

@@ -94,7 +94,7 @@ final class AiConnectionTest
 
     private function client(string $key): Client
     {
-        $options = ['timeout' => (float) self::TIMEOUT, 'maxRetries' => 0];
+        $options = ['timeout' => (float) self::TIMEOUT, 'maxRetries' => 0, 'transporter' => new AiHttpClient((float) self::TIMEOUT)];
         // Las pruebas inyectan un cliente HTTP (PSR-18) que responde como la API.
         if (app()->bound('igr.ai.transporter')) {
             $transporter = app('igr.ai.transporter');

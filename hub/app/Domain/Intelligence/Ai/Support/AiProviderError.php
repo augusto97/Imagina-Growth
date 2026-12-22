@@ -66,7 +66,7 @@ final class AiProviderError
             $e instanceof BadRequestException => 'bad_request',
             $e instanceof RateLimitException => 'rate_limit',
             $e instanceof OverloadedException, $e instanceof ServiceUnavailableException, $e instanceof InternalServerException => 'overloaded',
-            $e instanceof APITimeoutException => 'timeout',
+            $e instanceof APITimeoutException, self::timedOut($e) => 'timeout',
             $e instanceof APIConnectionException => 'network',
             default => 'other',
         };
@@ -142,6 +142,14 @@ final class AiProviderError
         }
 
         return (string) strtok($e->getMessage(), "\n");
+    }
+
+    /** El SDK entrega el corte por tiempo del cliente HTTP como una falla de conexión: el motivo va en la excepción de adentro. */
+    private static function timedOut(APIException $e): bool
+    {
+        $previous = $e instanceof APIConnectionException ? $e->getPrevious() : null;
+
+        return $previous !== null && str_contains(mb_strtolower($previous->getMessage()), 'timed out');
     }
 
     /** @param list<string> $needles */

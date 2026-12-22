@@ -24,6 +24,8 @@ use Illuminate\Database\Eloquent\Model;
  * @property string|null $last_error
  * @property CarbonInterface|null $checked_at
  * @property CarbonInterface|null $failed_at
+ * @property string|null $alert_state problema que ya se avisó, `código|modelo` (0.77.0, AiKeyStatus)
+ * @property CarbonInterface|null $alert_sent_at
  * @property string|null $created_by
  * @property CarbonInterface|null $created_at
  * @property CarbonInterface|null $updated_at
@@ -47,6 +49,7 @@ class AiProviderKey extends Model
             'models' => 'array',
             'checked_at' => 'datetime',
             'failed_at' => 'datetime',
+            'alert_sent_at' => 'datetime',
         ];
     }
 

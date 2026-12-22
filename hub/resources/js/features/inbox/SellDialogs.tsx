@@ -25,10 +25,18 @@ interface DialogProps {
 }
 
 /** Plantilla aprobada de WhatsApp (sirve fuera de la ventana de 24 h), con las variables que llena el agente. */
-export function TemplateDialog({ open, onOpenChange, onSend, busy, initialId, account }: DialogProps & { initialId?: string | null; account?: ConversationAccount | null }) {
+export function TemplateDialog({
+    open,
+    onOpenChange,
+    onSend,
+    busy,
+    initialId,
+    account,
+    conversationId,
+}: DialogProps & { initialId?: string | null; account?: ConversationAccount | null; conversationId?: string }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
-    const templates = useInboxTemplates(workspace.id, open);
+    const templates = useInboxTemplates(workspace.id, open, conversationId);
     const [picked, setId] = useState('');
     // Elegida desde los atajos del editor (ventana cerrada): se abre con esa plantilla.
     const id = picked !== '' ? picked : (initialId ?? '');

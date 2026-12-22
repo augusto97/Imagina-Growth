@@ -9,7 +9,7 @@ export type AiSource = 'ai' | 'fallback';
 export interface AiUsage {
     available: boolean;
     /** Por qué no está disponible (AiAvailability): apagada, fuera del plan o sin cupo; null si lo está. */
-    reason?: 'disabled' | 'plan' | 'budget' | 'own_key' | 'own_models' | null;
+    reason?: 'disabled' | 'plan' | 'budget' | 'own_key' | 'own_models' | 'own_error' | null;
     configured: boolean;
     spent_usd: number;
     budget_usd: number;

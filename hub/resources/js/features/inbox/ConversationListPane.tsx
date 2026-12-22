@@ -1,5 +1,5 @@
 import { Bot, Check, ChevronDown, CircleDashed, Contact, EyeOff, FileText, Hand, Hourglass, ImageIcon, ListFilter, Loader2, MapPin, MessageSquare, Mic, Pause, Repeat2, Search, Smile, Sparkles, UserRoundCheck, Users, Video, X } from 'lucide-react';
-import { type Dispatch, memo, type RefObject, type SetStateAction, useEffect, useRef, useState } from 'react';
+import { type Dispatch, memo, type RefObject, type SetStateAction, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { Badge } from '@/components/ui/badge';
@@ -22,6 +22,7 @@ import { ReviewFilterChip, ReviewRowMarker } from './AiReview';
 import { type ConversationListQuery, type ListFilters, useInboxLabels } from './api';
 import { activeFilterCount, filterChoices, INTENT_OPTIONS, type KeptRow, keepOpened, narrowed, offeredViews, showChannelFilter, withKept } from './calm';
 import { ChannelIcon } from './ChannelIcon';
+import { GiveBackBar } from './GiveBackBar';
 import { type RowExtras, RowViewers, SwipeRow } from './ListRowExtras';
 import { inboxAgentLabel, inboxAgentOptions } from './aiAgents';
 import { INBOX_CHANNELS, initials, previewKind, waitingMinutes } from './lib';
@@ -164,6 +165,11 @@ export function ConversationListPane({
     const nextKept = keepOpened(kept, list.data?.data, selected, filters.unread);
     if (nextKept !== kept) setKept(nextKept);
     const rows = list.data ? withKept(list.data.data, nextKept) : [];
+    // «Devolver varios a la IA» (0.77.0): los que ella pasó y siguen esperando; tocar una fila la elige en vez de abrirla.
+    const [picks, setPicks] = useState<string[] | null>(null);
+    const eligible = filters.view === 'needs_person' ? rows.filter((c) => c.ai_hold === 'handoff').map((c) => c.id) : [];
+    const picking = picks !== null && eligible.length > 0;
+    const togglePick = useCallback((id: string) => setPicks((prev) => (prev?.includes(id) ? prev.filter((x) => x !== id) : [...(prev ?? []), id])), []);
     const unreadOn = filters.unread === true;
     const unreadCount = counts?.unread_view ?? 0;
     // Varios agentes (0.23.0): el filtro «Agente» solo aparece si hay agentes además del principal.
@@ -489,6 +495,7 @@ export function ConversationListPane({
                     {filterTail}
                 </div>
             )}
+            {eligible.length > 1 || picking ? <GiveBackBar eligible={eligible} picks={picking ? picks : null} onPicks={setPicks} /> : null}
             <div ref={listRef} className="igr:min-h-0 igr:flex-1 igr:overflow-y-auto">
                 {list.isError ? (
                     <div className="igr:p-3">
@@ -517,9 +524,13 @@ export function ConversationListPane({
                     />
                 ) : (
                     <ul aria-label={t('inbox.list.title')} className="igr:divide-y">
-                        {rows.map((c) => (
-                            <ListItem key={c.id} c={c} selected={selected === c.id} onSelect={onSelect} extras={extras} />
-                        ))}
+                        {rows.map((c) =>
+                            picking && eligible.includes(c.id) ? (
+                                <ListItem key={c.id} c={c} selected={false} onSelect={togglePick} extras={NO_EXTRAS} checked={picks.includes(c.id)} />
+                            ) : (
+                                <ListItem key={c.id} c={c} selected={selected === c.id} onSelect={onSelect} extras={extras} />
+                            ),
+                        )}
                     </ul>
                 )}
                 {list.data && list.data.data.length > 0 && list.hasNextPage && list.fetchNextPage ? (
@@ -588,18 +599,18 @@ const NO_EXTRAS: RowExtras = {};
  * cambiaron. `content-visibility: auto` deja sin pintar las filas fuera de la vista (el tamaño de cada una se recuerda
  * con `contain-intrinsic-size: auto`), sin cambiar el foco, el lector de pantalla ni la búsqueda del navegador.
  */
-const ListItem = memo(function ListItem({ c, selected, onSelect, extras }: { c: ConversationSummary; selected: boolean; onSelect: (id: string) => void; extras: RowExtras }) {
+const ListItem = memo(function ListItem({ c, selected, onSelect, extras, checked }: { c: ConversationSummary; selected: boolean; onSelect: (id: string) => void; extras: RowExtras; checked?: boolean }) {
     return (
         <li className="igr:[content-visibility:auto] igr:[contain-intrinsic-size:auto_72px]">
             <SwipeRow c={c} extras={extras}>
-                <Row c={c} selected={selected} onSelect={onSelect} />
+                <Row c={c} selected={selected} onSelect={onSelect} checked={checked} />
             </SwipeRow>
         </li>
     );
 });
 
-/** Una conversación: avatar con el canal, nombre, cuándo, el último mensaje y lo que pide atención. */
-function Row({ c, selected, onSelect }: { c: ConversationSummary; selected: boolean; onSelect: (id: string) => void }) {
+/** Una conversación: avatar con el canal, nombre, cuándo, el último mensaje y lo que pide atención. Con `checked`, se elige. */
+function Row({ c, selected, onSelect, checked }: { c: ConversationSummary; selected: boolean; onSelect: (id: string) => void; checked?: boolean }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const unread = c.unread_count > 0;
@@ -616,12 +627,25 @@ function Row({ c, selected, onSelect }: { c: ConversationSummary; selected: bool
             type="button"
             data-conversation={c.id}
             onClick={() => onSelect(c.id)}
+            role={checked === undefined ? undefined : 'checkbox'}
+            aria-checked={checked}
             aria-current={selected ? 'true' : undefined}
             className={cn(
                 'igr:relative igr:flex igr:w-full igr:gap-2.5 igr:px-3 igr:py-2.5 igr:text-left igr:outline-none igr:transition-colors igr:hover:bg-accent/60 igr:focus-visible:bg-accent',
-                selected && 'igr:bg-brand-soft/60 igr:hover:bg-brand-soft/70',
+                (selected || checked) && 'igr:bg-brand-soft/60 igr:hover:bg-brand-soft/70',
             )}
         >
+            {checked !== undefined ? (
+                <span
+                    aria-hidden
+                    className={cn(
+                        'igr:mt-3 igr:flex igr:size-4.5 igr:shrink-0 igr:items-center igr:justify-center igr:rounded igr:border',
+                        checked ? 'igr:border-primary igr:bg-primary igr:text-primary-foreground' : 'igr:border-input igr:bg-card',
+                    )}
+                >
+                    {checked ? <Check className="igr:size-3" /> : null}
+                </span>
+            ) : null}
             {selected ? <span aria-hidden className="igr:absolute igr:inset-y-2 igr:left-0 igr:w-0.5 igr:rounded-full igr:bg-primary" /> : null}
             <span aria-hidden className="igr:relative igr:mt-0.5 igr:flex igr:size-9 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-full igr:bg-muted igr:text-xs igr:font-semibold igr:text-muted-foreground">
                 {initials(c.contact?.name)}

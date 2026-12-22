@@ -347,6 +347,11 @@
                 "title": "Tu agente con IA llegó al tope del mes",
                 "body": "Tu equipo responde todo hasta que subas el tope o empiece el mes siguiente.",
                 "cta": "Ver tu plan"
+            },
+            "ai_own_error": {
+                "title": "Tu agente con IA no puede responder",
+                "body": "Tu clave de IA dejó de funcionar (sin saldo, vencida o sin permiso). Mientras tanto, tu equipo responde todo.",
+                "cta": "Ir a Ajustes → IA"
             }
         },
         "detail": {

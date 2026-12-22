@@ -53,8 +53,8 @@ export function chartUnit(unit: 'money' | 'count' | 'percent' | undefined): 'mon
     return unit === 'percent' ? 'ratio' : unit === 'money' ? 'money' : 'count';
 }
 
-/** Por qué la IA no está disponible (`AiAvailability` del hub; `own_key` y `own_models` desde la 0.70.0). */
-export type AiOffReason = 'disabled' | 'plan' | 'budget' | 'own_key' | 'own_models';
+/** Por qué la IA no está disponible (`AiAvailability` del hub; `own_key` y `own_models` desde la 0.70.0, `own_error` desde la 0.77.0). */
+export type AiOffReason = 'disabled' | 'plan' | 'budget' | 'own_key' | 'own_models' | 'own_error';
 
 /**
  * Lo que dice «Pregúntale a tus datos» antes de preguntar cuando la IA no está disponible (0.59.0): en lugar de dejar
@@ -74,7 +74,7 @@ export function askOffNotice(
             ? { reason, body: 'intelligence.ask.off.bodyAdmin', action: { to: 'plataforma?pestana=ajustes&seccion=ai', label: 'intelligence.ask.off.turnOn' } }
             : { reason, body: 'intelligence.ask.off.body', action: null };
     }
-    if (reason === 'own_key' || reason === 'own_models') {
+    if (reason === 'own_key' || reason === 'own_models' || reason === 'own_error') {
         return { reason, body: `intelligence.ask.off.body_${reason}`, action: { to: 'ia', label: 'intelligence.ask.off.aiSettings' } };
     }
     return { reason, body: `intelligence.ask.off.body_${reason}`, action: { to: 'facturacion', label: 'intelligence.ask.off.plan' } };

@@ -9,6 +9,7 @@ use App\Domain\Intelligence\Ai\Keys\Jobs\SyncAiModelPricesJob;
 use App\Domain\Intelligence\Ai\Keys\Models\AiProviderKey;
 use App\Domain\Intelligence\Ai\Keys\Support\AiKeyCheck;
 use App\Domain\Intelligence\Ai\Keys\Support\AiKeyMessages;
+use App\Domain\Intelligence\Ai\Keys\Support\AiKeyStatus;
 use App\Domain\Intelligence\Ai\Keys\Support\AiPrices;
 use App\Domain\Intelligence\Ai\Keys\Support\AiProviders;
 use App\Domain\Intelligence\Ai\Keys\Support\AiRouting;
@@ -91,7 +92,7 @@ final class AiSettingsController
         $key = AiProviderKey::query()->where('provider', $provider)->first() ?? abort(404);
         $result = $check->check($key->provider, $key->secret);
         $key->forceFill($result['ok']
-            ? ['status' => 'active', 'last_error' => null, 'models' => $result['models'], 'checked_at' => now()]
+            ? ['status' => 'active', 'last_error' => null, 'models' => $result['models'], 'checked_at' => now(), 'failed_at' => null]
             : ['status' => 'error', 'last_error' => mb_substr((string) $result['code'].' · '.($result['detail'] ?? $result['message']), 0, 400), 'checked_at' => now(), 'failed_at' => now()]
         )->save();
         AiRouter::forget($key->workspace_id);
@@ -146,6 +147,7 @@ final class AiSettingsController
         }
         $this->saveChoices($workspace, $clean);
         AiRouter::forget($workspace->id);
+        $this->forgetUnusedModels($workspace->id);
         $audit->handle('ai.models_updated', $workspace, [
             'main' => self::label($clean['main']), 'fast' => self::label($clean['fast']),
             'features' => array_map(fn (array $c) => self::label($c), $clean['features']),
@@ -189,6 +191,25 @@ final class AiSettingsController
         }
 
         return $choice;
+    }
+
+    /** El problema era de un modelo que ya nadie usa: se quita el error y la próxima respuesta avisa que quedó resuelto (0.77.0). */
+    private function forgetUnusedModels(string $workspaceId): void
+    {
+        $used = [];
+        foreach (array_keys(AiModels::features()) as $feature) {
+            $route = $this->router->route($workspaceId, $feature);
+            if ($route !== null && $route->own) {
+                $used[$route->provider.'|'.$route->model] = true;
+            }
+        }
+        foreach (AiProviderKey::query()->where('status', 'error')->get() as $key) {
+            $problem = AiKeyStatus::problem($key->alert_state);
+            if ($problem !== null && in_array($problem['code'], AiKeyStatus::MODEL_SIDE, true) && ! isset($used[$key->provider.'|'.$problem['model']])) {
+                $key->forceFill(['status' => 'active', 'last_error' => null, 'failed_at' => null])->save();
+                AiRouter::forget($workspaceId);
+            }
+        }
     }
 
     /** @param array{main: array<string, mixed>|null, fast: array<string, mixed>|null, features: array<string, array<string, mixed>>} $choices */

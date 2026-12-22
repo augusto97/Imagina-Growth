@@ -12,7 +12,7 @@ import type { HealthNotice } from './types';
  * Avisos de salud compactos (docs/diseno/rediseno-v2.md §5.6): solo si hay algo. Los sitios que no están al día (con
  * su causa principal y adónde ir a resolverla) y las conexiones por vencer o caídas, con «Reconectar».
  */
-export function HealthNotices({ health, base }: { health: HealthNotice[]; base: string }) {
+export function HealthNotices({ health, base, hideAi = false }: { health: HealthNotice[]; base: string; hideAi?: boolean }) {
     const { t } = useTranslation();
     return (
         <div className="igr:space-y-2">
@@ -36,7 +36,7 @@ export function HealthNotices({ health, base }: { health: HealthNotice[]; base: 
                     </Callout>
                 );
             })}
-            <ConnectionAlertsNotice />
+            <ConnectionAlertsNotice hideAi={hideAi} />
         </div>
     );
 }

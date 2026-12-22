@@ -14,6 +14,7 @@ use App\Domain\Intelligence\Ai\Keys\Support\AiKeyStatus;
 use App\Domain\Intelligence\Ai\Keys\Support\AiPrices;
 use App\Domain\Intelligence\Ai\Keys\Support\AiProviders;
 use App\Domain\Intelligence\Ai\Keys\Support\ChatError;
+use App\Domain\Intelligence\Ai\Support\AiDeadline;
 use App\Domain\Intelligence\Ai\Support\AiMeter;
 use App\Domain\Workspaces\Models\Workspace;
 use Closure;
@@ -144,7 +145,7 @@ final class ChatCompletionsGateway
             Log::warning('igr.ai.own_relaxed_retry', ['feature' => $request->feature, 'provider' => $route->provider, 'model' => $route->model, 'code' => $e->errorCode]);
             $response = $this->send($request->workspaceId, $route, self::body($request, $route, $messages, $tools, true));
         }
-        AiKeyStatus::success($request->workspaceId, $route->provider);
+        AiKeyStatus::success($request->workspaceId, $route->provider, $route->model);
 
         return $response;
     }
@@ -156,9 +157,14 @@ final class ChatCompletionsGateway
     private function send(string $workspaceId, AiRoute $route, array $body): array
     {
         $url = AiProviders::baseUrl($route->provider).'/chat/completions';
+        // Lo que quede del plazo del trabajo (0.77.0, `AiDeadline`): 0 en Guzzle sería «sin límite».
+        $seconds = AiDeadline::clamp((float) config('igr-ai.timeout', 60));
+        if ($seconds < 1) {
+            throw new AiUnavailable('provider', 'timeout', null, 'timeout', AiProviders::label($route->provider).' · timeout');
+        }
         try {
             $response = Http::withToken($route->key)->acceptJson()->asJson()
-                ->timeout((int) ceil((float) config('igr-ai.timeout', 60)))
+                ->timeout((int) ceil($seconds))
                 ->post($url, $body);
         } catch (ConnectionException $e) {
             $code = str_contains(mb_strtolower($e->getMessage()), 'timed out') ? 'timeout' : 'network';
@@ -171,7 +177,7 @@ final class ChatCompletionsGateway
             $detail = ChatError::detail($response->status(), $body, $route->key);
             Log::warning('igr.ai.own_provider_error', ['provider' => $route->provider, 'model' => $route->model, 'code' => $code, 'detail' => $detail]);
             if (! in_array($code, ['schema', 'bad_request'], true)) {
-                AiKeyStatus::failure($workspaceId, $route->provider, $code, $detail);
+                AiKeyStatus::failure($workspaceId, $route->provider, $code, $detail, $route->model);
             }
 
             throw new AiUnavailable('provider', $code, null, $code, $detail);

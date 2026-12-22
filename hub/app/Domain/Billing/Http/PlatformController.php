@@ -16,6 +16,7 @@ use App\Domain\Billing\Plans\AssignPlan;
 use App\Domain\Billing\Plans\PlanCatalog;
 use App\Domain\Billing\Plans\PlanPricing;
 use App\Domain\Billing\Plans\PlanResolver;
+use App\Domain\Billing\Platform\PlatformAlerts;
 use App\Domain\Billing\Platform\PlatformHealth;
 use App\Domain\Billing\Queries\PlatformSummary;
 use App\Domain\Billing\Subscriptions\SettleSubscription;
@@ -48,7 +49,7 @@ final class PlatformController
     public function __construct(private readonly PlanResolver $plans, private readonly RecordAuditLog $audit) {}
 
     /** GET /api/platform/overview */
-    public function overview(UsageSummary $usage): JsonResponse
+    public function overview(UsageSummary $usage, PlatformAlerts $alerts): JsonResponse
     {
         $accounts = Account::query()->orderBy('name')->limit(300)->get();
         $workspaces = Workspace::query()->whereIn('account_id', $accounts->pluck('id'))->orderBy('name')->get()->groupBy('account_id');
@@ -95,6 +96,8 @@ final class PlatformController
         $names = Account::query()->whereIn('id', $requests->pluck('account_id')->merge($invoiceRows->pluck('account_id'))->unique())->get()->keyBy('id');
 
         return response()->json([
+            // Copias, colas u Horizon con un problema (0.77.0): el punto rojo de «Instalación».
+            'alerts' => $alerts->current(),
             'accounts' => $rows,
             'annual_discount_pct' => PlanPricing::annualDiscountPct(),
             'plans' => Plan::query()->orderByRaw('archived_at IS NOT NULL')->orderBy('price_usd')->get()->map(fn (Plan $p) => $p->toPublicArray() + ['public' => $p->public])->all(),

@@ -30,6 +30,7 @@ use App\Domain\Intelligence\Ai\Agent\Actions\TransferConversationAgent;
 use App\Domain\Intelligence\Ai\Agent\FollowUp\FollowUpNudge;
 use App\Domain\Intelligence\Ai\Agent\FollowUp\FollowUpPlan;
 use App\Domain\Intelligence\Ai\Agent\FollowUp\FollowUpRoute;
+use App\Domain\Intelligence\Ai\Agent\Jobs\RecoverAiChats;
 use App\Domain\Intelligence\Ai\Agent\Jobs\RememberConversation;
 use App\Domain\Intelligence\Ai\Agent\Listeners\ActionConfirmationReply;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentProcedure;
@@ -143,6 +144,9 @@ final class SalesAgent implements ConversationAgent
      * equipo lo atiende (`handoff`).
      */
     public const OWN_FAILURES = ['unverified_numbers', 'empty_reply', 'refusal'];
+
+    /** La IA no estaba (caída, sin cupo o apagada, 0.77.0): el chat espera a una persona o a que la IA vuelva (`RecoverAiChats`). */
+    public const UNAVAILABLE = 'ai_unavailable';
 
     public function __construct(
         private readonly AiGateway $ai,
@@ -579,7 +583,7 @@ final class SalesAgent implements ConversationAgent
                 'tokens_cached' => $usage['cached'], 'cost_usd' => $usage['cost'] > 0 ? $usage['cost'] : null]);
 
             // Un seguimiento que no se pudo escribir se intenta más tarde: el cliente no preguntó nada, no hay qué pasar.
-            return $this->finish($turn, $started, $mode === 'auto' && ! $followUp ? $this->handoff($run, $turn, $mode, 'ai_unavailable') : 'failed');
+            return $this->finish($turn, $started, $mode === 'auto' && ! $followUp ? $this->unavailable($run, $turn, $e) : 'failed');
         }
 
         // La persona escribió otra vez mientras se preparaba la respuesta: esta ya no contesta todo lo que dijo. No sale; el
@@ -631,6 +635,9 @@ final class SalesAgent implements ConversationAgent
         $sent = $this->send($run, $turn, $reply);
         if ($sent) {
             $this->sendPhotos($run, $turn);
+            if ($run->conversation !== null) {
+                $this->update->aiBack($run->conversation, self::UNAVAILABLE);
+            }
         }
         $status = $sent ? null : $this->handoff($run, $turn, $mode, 'send_denied');
         $this->organized($run, $turn, $sent);
@@ -694,7 +701,9 @@ final class SalesAgent implements ConversationAgent
             return 'blocked';
         }
         if ($run->conversation !== null) {
+            // Los intentos con la IA caída no cuentan (0.77.0): si no, al volver el chat ya estaría en su tope.
             $recent = AgentTurn::query()->where('conversation_id', $run->conversation->id)->where('id', '!=', $turn->id)
+                ->where(fn ($q) => $q->whereNull('handoff_reason')->orWhere('handoff_reason', '!=', self::UNAVAILABLE))
                 ->where('created_at', '>=', now()->subHour())->count();
             if ($recent >= self::MAX_TURNS_PER_HOUR || self::webRepliesExhausted($run->conversation)) {
                 return $this->handoff($run, $turn, $mode, 'rate_limit');
@@ -841,7 +850,7 @@ final class SalesAgent implements ConversationAgent
      * Por una falla suya (0.24.1, `OWN_FAILURES`: una cifra que no pudo respaldar, una respuesta vacía o un rechazo del
      * modelo) en automático, la IA no se apaga: avisa y asigna igual, pero sigue respondiendo lo que puede mientras nadie
      * del equipo escribe o toma el chat (`UpdateConversation::pauseForTeam`). Si vuelve a fallar en ese mismo traspaso,
-     * lo pasa del todo.
+     * lo pasa del todo. Que la IA no estuviera (0.77.0, `unavailable`) nunca la apaga ni cuenta como una falla suya.
      */
     private function handoff(AgentRun $run, AgentTurn $turn, string $mode, string $reason, ?string $closing = null): string
     {
@@ -854,12 +863,17 @@ final class SalesAgent implements ConversationAgent
 
             return 'handoff';
         }
-        $keepAi = $mode === 'auto' && in_array($reason, self::OWN_FAILURES, true) && $run->conversation->ai_hold !== 'handoff';
+        $outage = $reason === self::UNAVAILABLE;
+        $first = $run->conversation->ai_hold !== 'handoff' || $run->conversation->handoff_reason === self::UNAVAILABLE;
+        $keepAi = $mode === 'auto' && ($outage || (in_array($reason, self::OWN_FAILURES, true) && $first));
         $open = self::windowOpen($run->conversation);
-        if ($mode === 'auto' && $open && ! in_array($reason, ['optout', 'rate_limit', 'window_closed'], true)) {
+        // «En un momento te respondemos» va una vez por mensaje: también si alguien le devuelve el chat y la IA sigue caída.
+        $told = $outage && AgentTurn::query()->where('conversation_id', $run->conversation->id)->where('inbound_message_id', $turn->inbound_message_id)
+            ->where('handoff_reason', self::UNAVAILABLE)->whereNotNull('reply_message_id')->exists();
+        if ($mode === 'auto' && $open && ! $told && ! in_array($reason, ['optout', 'rate_limit', 'window_closed'], true)) {
             $this->send($run, $turn, $closing ?? match (true) {
                 $keepAi && $reason === 'unverified_numbers' => __('Déjame confirmar ese dato con una persona de nuestro equipo y te escribimos. Mientras tanto, sigo aquí para lo que necesites.'),
-                $keepAi => __('Déjame revisarlo con una persona de nuestro equipo y te escribimos. Mientras tanto, sigo aquí para lo que necesites.'),
+                $keepAi && ! $outage => __('Déjame revisarlo con una persona de nuestro equipo y te escribimos. Mientras tanto, sigo aquí para lo que necesites.'),
                 default => __('Te comunico con una persona de nuestro equipo; en breve te responde.'),
             }, ':handoff');
         }
@@ -868,6 +882,24 @@ final class SalesAgent implements ConversationAgent
             $run->multiAgent ? $run->agentKey() : null, $keepAi);
 
         return 'handoff';
+    }
+
+    /**
+     * La IA no está (0.77.0). El equipo se entera y puede tomar el chat, pero la IA no se apaga en él: cuando vuelve,
+     * `RecoverAiChats` le pide que responda los que nadie tomó. En una caída corta el cliente recibe un «en un momento te
+     * respondemos» (quien responda después puede ser la IA o una persona), y solo la primera vez: si el chat ya espera a
+     * alguien, ni el cliente ni el equipo reciben otro aviso por lo mismo.
+     */
+    private function unavailable(AgentRun $run, AgentTurn $turn, AiUnavailable $e): string
+    {
+        RecoverAiChats::schedule($run->workspace->id);
+        if ($run->conversation?->ai_hold === 'handoff') {
+            $turn->forceFill(['handoff_reason' => self::UNAVAILABLE]);
+
+            return 'failed';
+        }
+
+        return $this->handoff($run, $turn, 'auto', self::UNAVAILABLE, $e->passing() ? (string) __('Recibimos tu mensaje. En un momento te respondemos.') : null);
     }
 
     /**

@@ -54,7 +54,8 @@ final class AiNoReply
         }
         $turn = AgentTurn::query()->where('conversation_id', $c->id)->where('inbound_message_id', $last->id)->where('is_test', false)->latest('id')->first();
         $reason = self::reason(
-            turnStatus: $turn?->status,
+            // Un turno sin terminar (0.77.0) sigue en curso: todavía no hay falla que contar.
+            turnStatus: $turn?->latency_ms === null ? null : $turn->status,
             turnReason: $turn?->handoff_reason,
             error: is_array($turn?->validation) ? ($turn->validation['error'] ?? null) : null,
             teamHours: $status['team_hours'],

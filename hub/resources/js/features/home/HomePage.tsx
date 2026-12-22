@@ -152,7 +152,9 @@ function HomeContent() {
 
     const name = data.greeting.name ?? me.user.name.split(' ')[0] ?? '';
     const greeting = t(`home.greeting.${greetingKey(hourIn(data.workspace.timezone))}`, { name });
-    const showHealth = data.health.length > 0 || (alerts.data?.data.length ?? 0) > 0;
+    // La clave de IA caída va una sola vez: arriba, si frena al agente, o aquí.
+    const hideAi = data.alerts.some((alert) => alert.key === 'ai_own_error');
+    const showHealth = data.health.length > 0 || (alerts.data?.data ?? []).some((alert) => !(hideAi && alert.kind === 'ai'));
     // Con las conversaciones en marcha, en el celular la franja reemplaza al saludo y sus dos botones (R5).
     const conv = conversationsMode(data.conversations) === 'live' ? data.conversations : null;
 
@@ -204,7 +206,7 @@ function HomeContent() {
 
             {showHealth ? (
                 <section aria-label={t('home.health.title')} className="igr:mt-8">
-                    <HealthNotices health={data.health} base={base} />
+                    <HealthNotices health={data.health} base={base} hideAi={hideAi} />
                 </section>
             ) : null}
 

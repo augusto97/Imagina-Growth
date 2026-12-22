@@ -659,12 +659,14 @@ export function AiBar({ c, agentOn, aiAgents }: { c: ConversationDetail; agentOn
     }
     const tone = BAR_TONE[state];
     const keeps = aiKeepsAfterHandoff(c);
+    // La IA caída (0.77.0): ni «sigue respondiendo» ni es del cliente; vuelve sola.
+    const outage = keeps && c.handoff_reason === 'ai_unavailable';
     const why = t(`inbox.handoff.reasons.${handoffReasonKey(c.handoff_reason)}`, { defaultValue: t('inbox.handoff.reasons.other') });
     // Lo que se lee en la línea: corto, para que quepa con el botón en un celular.
     const line = (() => {
         switch (state) {
             case 'handoff':
-                return t(keeps ? 'inbox.aiBar.line.handoffKeeps' : 'inbox.aiBar.handoff');
+                return t(outage ? 'inbox.aiBar.line.outage' : keeps ? 'inbox.aiBar.line.handoffKeeps' : 'inbox.aiBar.handoff');
             case 'team':
                 return c.ai_resume_at ? t('inbox.aiBar.line.teamBack', { time: time(c.ai_resume_at) }) : t('inbox.aiBar.line.teamBackOnClose');
             case 'auto':
@@ -682,6 +684,7 @@ export function AiBar({ c, agentOn, aiAgents }: { c: ConversationDetail; agentOn
             case 'handoff':
                 // 0.24.1: por una falla suya, la IA sigue respondiendo mientras alguien del equipo lo toma. El motivo es un
                 // fragmento («necesita a una persona»): aquí va solo, como frase.
+                if (outage) return t('inbox.aiBar.outage');
                 return keeps ? `${sentence(why)}. ${t('inbox.aiBar.handoffKeeps')}` : sentence(why);
             case 'team':
                 return c.ai_resume_at ? t('inbox.aiBar.teamBack', { time: time(c.ai_resume_at) }) : t('inbox.aiBar.teamBackOnClose');
@@ -736,7 +739,7 @@ export function AiBar({ c, agentOn, aiAgents }: { c: ConversationDetail; agentOn
                 >
                     <span className="igr:min-w-0 igr:truncate">
                         <span className="igr:font-medium igr:text-foreground">{line}</span>
-                        <span className="igr:text-muted-foreground igr:@max-4xl:hidden"> · {state === 'handoff' ? why : detail}</span>
+                        <span className="igr:text-muted-foreground igr:@max-4xl:hidden"> · {state === 'handoff' && !outage ? why : detail}</span>
                     </span>
                     {summary ? <span className="igr:shrink-0 igr:font-medium igr:text-primary igr:@max-2xl:hidden">{t('inbox.aiBar.seeSummary')}</span> : null}
                     <ChevronDown className={cn('igr:size-3.5 igr:shrink-0 igr:text-muted-foreground igr:transition-transform', open && 'igr:rotate-180')} aria-hidden />

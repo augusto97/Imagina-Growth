@@ -15,7 +15,7 @@ uses(MessagingFixtures::class);
 
 /*
  * Bandeja 0.9.0: a quién se le avisa de un chat. Push con la app cerrada a quien lo tiene o, sin dueño, a quien eligió
- * «de todo el negocio» (como mucho uno por chat y persona cada 2 minutos, sin el texto); el traspaso de la IA por el
+ * «de todo el negocio» (con el texto desde la 0.77.0: `PushContentTest`; suena como mucho cada 2 minutos); el traspaso de la IA por el
  * centro de avisos con los canales de cada uno; y los números y el vistazo para el aviso con la app abierta.
  */
 beforeEach(function () {
@@ -46,31 +46,32 @@ function alertsChat($test): Conversation
     return app(CurrentWorkspace::class)->run($test->ws, fn () => Conversation::query()->where('contact_id', $test->contact->id)->firstOrFail());
 }
 
-it('push a quien tiene el chat o, sin dueño, a quien escucha todos; uno cada 2 minutos y sin el texto', function () {
+it('push a quien tiene el chat o, sin dueño, a quien escucha todos; suena como mucho cada 2 minutos', function () {
     // Sin nadie disponible el chat queda sin dueño: avisa al dueño del negocio (por defecto, «de todo el negocio»), no
     // al agente (por defecto, «solo las mías»).
     alertsInbound($this, '¿Tienen la pintura azul?')->assertOk();
     expect(array_column($this->push->sent, 'user'))->toBe([$this->owner->id])
-        ->and($this->push->sent[0]['title'])->not->toContain('azul')
+        ->and($this->push->sent[0]['ring'])->toBeTrue()
         ->and($this->push->sent[0]['url'])->toContain('/bandeja/'.alertsChat($this)->publicId());
 
+    // Dentro de los 2 minutos el aviso se actualiza con lo último, sin sonar (0.77.0; antes ese mensaje no se avisaba).
     alertsInbound($this, '¿Hola?')->assertOk();
-    expect($this->push->sent)->toHaveCount(1);
+    expect($this->push->sent)->toHaveCount(2)->and($this->push->sent[1]['ring'])->toBeFalse();
     $this->travel(3)->minutes();
     alertsInbound($this, '¿Siguen ahí?')->assertOk();
-    expect($this->push->sent)->toHaveCount(2);
+    expect($this->push->sent)->toHaveCount(3)->and($this->push->sent[2]['ring'])->toBeTrue();
 
     // Con dueño, solo a esa persona; si apaga el push de los chats en «Mis avisos», nada.
     $c = alertsChat($this);
     app(CurrentWorkspace::class)->run($this->ws, fn () => $c->forceFill(['assignee_id' => $this->agent->id])->save());
     $this->travel(3)->minutes();
     alertsInbound($this, 'Necesito el precio')->assertOk();
-    expect(end($this->push->sent)['user'])->toBe($this->agent->id)->and($this->push->sent)->toHaveCount(3);
+    expect(end($this->push->sent)['user'])->toBe($this->agent->id)->and($this->push->sent)->toHaveCount(4);
 
     $this->actingAs($this->agent)->putJson("{$this->api}/notices/preferences", ['settings' => ['conversations' => ['push' => false]]])->assertOk();
     $this->travel(3)->minutes();
     alertsInbound($this, '¿?')->assertOk();
-    expect($this->push->sent)->toHaveCount(3);
+    expect($this->push->sent)->toHaveCount(4);
 });
 
 it('los chats sin dueño: a quien eligió «de todo el negocio»; un agente, que solo ve los suyos, nunca', function () {
@@ -98,7 +99,8 @@ it('cuando la IA pasa el chat, avisa en la app a quien lo atiende con el motivo'
 
     $notice = app(CurrentWorkspace::class)->run($this->ws, fn () => Notice::query()->where('kind', 'conversation.handoff')->sole());
     expect($notice->user_id)->toBe($this->owner->id)
-        ->and($notice->title)->toContain('pide hablar con alguien')
+        ->and($notice->title)->toBe('La IA te pasó el chat de Ana')->and($notice->body)->toBe('El cliente pide hablar con alguien.')
+        ->and($notice->subject_id)->toBe($c->id) // al borrar los datos de la persona se borra también el aviso
         ->and($notice->url)->toBe('/w/'.$this->ws->publicId().'/bandeja/'.$c->publicId());
 });
 

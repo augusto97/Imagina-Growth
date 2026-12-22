@@ -7,6 +7,7 @@ namespace App\Domain\Intelligence\Ai\Agent\Actions;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Models\ConversationNote;
 use App\Domain\Inbox\Realtime\InboxUpdated;
+use App\Domain\Inbox\Support\ChatPreview;
 use App\Domain\Inbox\Support\InboxAlerts;
 use App\Domain\Intelligence\Ai\Support\PiiScrubber;
 use App\Domain\Messaging\Models\Conversation;
@@ -48,20 +49,21 @@ final class NotifyTeamFromChat
         }
         $body = $summary !== '' ? (string) PiiScrubber::scrub($summary) : null;
         DeliverTeamNotice::for($workspace, new TeamNotice(
-            kind: 'agent.notify', group: 'conversations', title: self::title($what), body: $body, path: 'bandeja/'.$conversation->publicId(),
-            dedupe: $dedupe, userIds: array_values($targets),
+            kind: 'agent.notify', group: 'conversations', title: self::title($what, ChatPreview::name($conversation)), body: $body, path: 'bandeja/'.$conversation->publicId(),
+            dedupe: $dedupe, subjectType: 'conversation', subjectId: $conversation->id, userIds: array_values($targets), contactId: $conversation->contact_id,
+            quoteChat: $body === null ? $conversation->id : null, privateBody: true,
         ));
 
         return true;
     }
 
-    public static function title(string $what): string
+    public static function title(string $what, string $name): string
     {
         return match ($what) {
-            'sale' => __('Un cliente decidió comprar (la IA sigue en el chat)'),
-            'order_details' => __('Un cliente dejó los datos de su pedido'),
-            'callback' => __('Un cliente pide que lo contacten'),
-            default => __('La IA te avisa de un chat'),
+            'sale' => __(':name decidió comprar (la IA sigue en el chat)', ['name' => $name]),
+            'order_details' => __(':name dejó los datos de su pedido', ['name' => $name]),
+            'callback' => __(':name pide que alguien le escriba o le llame', ['name' => $name]),
+            default => __('La IA te avisa del chat de :name', ['name' => $name]),
         };
     }
 }

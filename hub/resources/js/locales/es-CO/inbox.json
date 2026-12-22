@@ -168,6 +168,7 @@
                 "empty_reply": "la IA no logró escribir una respuesta",
                 "refusal": "la IA no quiso responder ese mensaje",
                 "ai_unavailable": "la IA no estaba disponible",
+                "ai_failed": "la IA no pudo terminar su respuesta",
                 "rate_limit": "la conversación tuvo demasiados mensajes seguidos",
                 "qualified_owner": "el cliente ya está calificado",
                 "qualified_seller": "el cliente ya está calificado",
@@ -197,7 +198,6 @@
             "openAttachment": "Ver adjunto",
             "openPost": "Ver publicación",
             "openStory": "Ver historia",
-            "fromPhone": "Desde la app de WhatsApp",
             "revoked": "Se eliminó este mensaje desde la app de WhatsApp.",
             "historyMedia": "Archivo de la app de WhatsApp Business (no se copió).",
             "edited": "Editado ·",
@@ -312,7 +312,10 @@
                 "outside_hours": "Es fuera del horario permitido para mensajes comerciales.",
                 "sunday": "Los domingos no salen mensajes comerciales.",
                 "holiday": "Hoy es festivo: no salen mensajes comerciales.",
-                "channel_reconnecting": "Meta está reconectando este número. Sale solo cuando vuelva."
+                "channel_reconnecting": "Meta está reconectando este número. Sale solo cuando vuelva.",
+                "channel_problem": "El número no está enviando. Sale solo cuando se arregle.",
+                "channel_restricted": "Meta no deja iniciar conversaciones por ahora. Sale solo cuando quite la restricción.",
+                "channel_unavailable": "El número está desconectado. Sale solo cuando vuelva."
             }
         },
         "notes": {
@@ -727,9 +730,24 @@
             },
             "youCan": "Tú sí puedes escribirle."
         },
+        "giveBack": {
+            "offer": "Devolver varios a la IA",
+            "pick": "Toca los chats que quieres que la IA vuelva a atender.",
+            "all": "Elegir todos",
+            "clear": "Quitar la selección",
+            "submit_one": "Devolver {{count}} chat a la IA",
+            "submit_other": "Devolver {{count}} chats a la IA",
+            "cancel": "Cancelar",
+            "done_one": "La IA vuelve a atender {{count}} chat",
+            "done_other": "La IA vuelve a atender {{count}} chats",
+            "none": "No se devolvió ningún chat",
+            "skipped_one": "{{count}} se quedó como estaba: ya lo atiende la IA, está cerrado, espera tu aprobación o no es un cliente.",
+            "skipped_other": "{{count}} se quedaron como estaban: ya los atiende la IA, están cerrados, esperan tu aprobación o no son clientes."
+        },
         "aiBar": {
             "handoff": "La IA te pasó este chat",
             "handoffKeeps": "La IA sigue respondiendo lo que puede hasta que alguien de tu equipo escriba o tome el chat.",
+            "outage": "La IA no está respondiendo ahora. Cuando vuelva, contesta este chat si nadie del equipo lo ha hecho.",
             "team": "Tu equipo atiende este chat · la IA está en pausa",
             "auto": "La IA atiende este chat",
             "assist": "La IA te sugiere respuestas en este chat",
@@ -765,6 +783,7 @@
             },
             "line": {
                 "handoffKeeps": "La IA pidió ayuda y sigue respondiendo",
+                "outage": "La IA no está respondiendo ahora",
                 "teamBack": "IA en pausa · vuelve {{time}}",
                 "teamBackOnClose": "IA en pausa hasta que cierres el chat",
                 "auto": "La IA atiende este chat",
@@ -776,9 +795,10 @@
         "timeline": {
             "handoffAi": "La IA pasó el chat a tu equipo: {{reason}}",
             "handoffAiKeeps": "La IA pidió ayuda a tu equipo: {{reason}}. Sigue respondiendo mientras alguien lo toma",
+            "handoffAiOutage": "La IA no está respondiendo y el chat espera a tu equipo. Si vuelve antes, lo contesta ella",
             "handoffUser": "{{name}} pasó el chat a una persona",
             "paused": "La IA se pausó: escribió {{name}}",
-            "pausedPhone": "La IA se pausó: respondieron desde la app de WhatsApp",
+            "pausedPhone": "La IA se pausó: respondieron desde {{name}}",
             "resumed": "La IA volvió a atender el chat",
             "mode_auto": "{{name}} le dio el chat a la IA",
             "mode_assist": "{{name}} dejó a la IA solo sugiriendo",
@@ -980,7 +1000,7 @@
             "desktopDenied": "El navegador bloqueó los avisos de esta página. Actívalos en el candado de la barra de direcciones › Notificaciones.",
             "desktopUnsupported": "Este navegador no muestra avisos del sistema.",
             "push": "Con la app cerrada",
-            "pushHelp": "Un aviso en este navegador o en el celular aunque no tengas la app abierta (en el celular, instala la bandeja como app).",
+            "pushHelp": "Un aviso en este navegador o en el celular con quién te escribió y qué dijo, aunque no tengas la app abierta (en el celular, instala la bandeja como app). Para ocultar el mensaje, entra a «Mis avisos».",
             "pushActive": "Activo en este navegador",
             "titleCount": "Número en la pestaña",
             "titleCountHelp": "La pestaña del navegador muestra cuántos chats tienen mensajes sin leer, por ejemplo «(3) Imagina Growth».",
@@ -1111,7 +1131,10 @@
             "placeholder": "Por ahora no puedes responder. Puedes dejar una nota interna.",
             "short_paused": "En pausa: solo recibes",
             "short_reconnecting": "Reconectando con Meta",
-            "short_off": "Canal desconectado"
+            "short_off": "Canal desconectado",
+            "problem": "Este número no está enviando.",
+            "fix_problem": "Revísalo",
+            "short_problem": "Con problemas: no está enviando"
         },
         "instructions": {
             "listLabel": "Instrucciones para la IA en este chat",

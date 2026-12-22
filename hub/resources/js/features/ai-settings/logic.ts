@@ -75,6 +75,8 @@ export function statusNotice(data: Pick<AiSettingsData, 'access' | 'reason' | 'p
             return { key: 'ownKey', tone: 'warning' };
         case 'own_models':
             return { key: 'ownModels', tone: 'warning' };
+        case 'own_error':
+            return { key: 'ownError', tone: 'warning' };
         case 'plan':
             return { key: 'plan', tone: 'warning' };
         case 'budget':

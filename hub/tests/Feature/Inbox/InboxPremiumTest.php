@@ -6,7 +6,7 @@ use App\Domain\Contacts\Models\ContactIdentity;
 use App\Domain\Inbox\Premium\ChatRecap;
 use App\Domain\Inbox\Premium\ContactRecap;
 use App\Domain\Inbox\Push\FakePushNotifier;
-use App\Domain\Inbox\Push\WebPushNotifier;
+use App\Domain\Inbox\Push\PushMessage;
 use App\Domain\Inbox\Support\ChatInstructions;
 use App\Domain\Inbox\Support\InboxAlerts;
 use App\Domain\Intelligence\Ai\Features\Summaries\ProfileSummary;
@@ -350,15 +350,16 @@ it('deshacer un cierre devuelve las instrucciones para la IA que quitó el cierr
 
 // --- Aviso push con botones (#24) y presencia (#23) ---
 
-it('el aviso push de un mensaje nuevo trae «Tomar» y «Responder», sin el texto', function () {
+it('el aviso push de un mensaje nuevo trae «Tomar» y «Responder»', function () {
     $push = FakePushNotifier::install();
     ($this->in)(fn () => app(InboxAlerts::class)->inbound($this->ws, $this->conversation, $this->owner->id));
 
     expect($push->sent)->toHaveCount(1)
         ->and(array_column($push->sent[0]['actions'], 'action'))->toBe(['take', 'reply'])
-        ->and(json_decode(WebPushNotifier::payload('Nuevo mensaje', '/w/x/bandeja/cnv_1', $push->sent[0]['actions']), true))
-        ->toBe(['title' => 'Nuevo mensaje', 'url' => '/w/x/bandeja/cnv_1', 'actions' => [['action' => 'take', 'title' => 'Tomar'], ['action' => 'reply', 'title' => 'Responder']]])
-        ->and(json_decode(WebPushNotifier::payload('Aviso', '/w/x'), true))->toBe(['title' => 'Aviso', 'url' => '/w/x']);
+        ->and(json_decode((new PushMessage('Ana', '/w/x/bandeja/cnv_1', 'Hola', 'chat-cnv_1', false, $push->sent[0]['actions']))->payload(), true))
+        ->toEqual(['title' => 'Ana', 'body' => 'Hola', 'url' => '/w/x/bandeja/cnv_1', 'tag' => 'chat-cnv_1', 'ring' => false,
+            'actions' => [['action' => 'take', 'title' => 'Tomar'], ['action' => 'reply', 'title' => 'Responder']]])
+        ->and(json_decode((new PushMessage('Aviso', '/w/x'))->payload(), true))->toEqual(['title' => 'Aviso', 'url' => '/w/x', 'ring' => true]);
 });
 
 it('el canal de presencia de la bandeja es solo para quien la usa en ese espacio de trabajo y solo da id y nombre', function () {

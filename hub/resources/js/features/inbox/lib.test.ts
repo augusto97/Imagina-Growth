@@ -158,6 +158,9 @@ describe('la IA en el chat (0.8.0)', () => {
         expect(eventLine(event({ data: { reason: 'upset' } }))).toEqual({ key: 'inbox.timeline.handoffAi', values: { reason: 'upset' } });
         // 0.24.1: por una falla suya, la IA pide ayuda y sigue respondiendo.
         expect(eventLine(event({ data: { reason: 'unverified_numbers', ai_keeps: 1 } }))).toEqual({ key: 'inbox.timeline.handoffAiKeeps', values: { reason: 'unverified_numbers' } });
+        // 0.77.0: con la IA caída no «sigue respondiendo».
+        expect(eventLine(event({ data: { reason: 'ai_unavailable', ai_keeps: 1 } }))?.key).toBe('inbox.timeline.handoffAiOutage');
+        expect(handoffReasonKey('ai_failed')).toBe('ai_failed');
         expect(eventLine(event({ kind: 'ai_mode', actor: { kind: 'user', name: 'Laura' }, data: { mode: 'off', reason: 'team' } }))).toEqual({ key: 'inbox.timeline.paused', values: { name: 'Laura' } });
         expect(eventLine(event({ kind: 'ai_mode', actor: { kind: 'phone', name: null }, data: { mode: 'off', reason: 'team' } }))?.key).toBe('inbox.timeline.pausedPhone');
         expect(eventLine(event({ kind: 'ai_mode', actor: { kind: 'system', name: null }, data: { mode: 'auto', reason: 'resumed' } }))?.key).toBe('inbox.timeline.resumed');

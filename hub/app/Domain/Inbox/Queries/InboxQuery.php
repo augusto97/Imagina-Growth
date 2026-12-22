@@ -48,6 +48,7 @@ use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\Support\AdFreeWindow;
+use App\Domain\Messaging\Support\ChannelHealth;
 use App\Domain\Messaging\Support\ConversationWindow;
 use App\Domain\Messaging\WebChat\WebChatPresence;
 use App\Domain\Messaging\WebChat\WebChatRich;
@@ -308,6 +309,8 @@ final class InboxQuery
             'account' => $account === null || $caps === null ? null : [
                 // 0.75.0: si no está activa, el editor dice por qué no se puede enviar (en pausa, desconectada, reconectando).
                 'status' => $account->status,
+                // 0.77.0: activa, pero no está enviando (la clave, el saldo, el celular) o Meta la restringió.
+                'problem' => ChannelHealth::notice($account, (string) ($this->workspaceOf($c)->timezone ?: 'America/Bogota')),
                 'name' => (string) $account->display_name, 'provider' => (string) $account->provider, 'official' => $caps->official,
                 'templates' => $caps->templates, 'buttons' => $caps->buttons, 'media' => $caps->media !== [], 'media_types' => $caps->media, 'options_as' => $caps->optionsAs(), 'replies' => $caps->replies,
                 // 0.52.0: formularios de WhatsApp (agendar, cotizar, calificar) y carrusel de productos.
@@ -417,7 +420,7 @@ final class InboxQuery
                 'template' => is_array($payload['wa'] ?? null) ? (string) ($payload['wa']['name'] ?? '') : null,
                 'status' => $m->status,
                 'author' => match (true) {
-                    $fromPhone => ['kind' => 'phone', 'name' => __('Desde la app de WhatsApp')],
+                    $fromPhone => ['kind' => 'phone', 'name' => __('Desde :app', ['app' => self::phoneApp($m->channel)])],
                     // Comentarios al chat (0.32.0, C12): el mensaje privado automático a quien comentó una palabra.
                     $author === null && $m->source_type === ReplyToComment::SOURCE => ['kind' => 'user', 'name' => __('Respuesta automática a un comentario')],
                     $author === null => null,
@@ -666,6 +669,12 @@ final class InboxQuery
         return array_filter(['status' => $state['status'], 'reason' => $state['reason'] ?? null] + array_intersect_key($state, array_flip($keys)), fn ($v) => $v !== null);
     }
 
+    /** Desde dónde respondió el equipo por fuera de Imagina Growth: en Instagram y Messenger también puede ser Meta Business Suite (0.77.0). */
+    private static function phoneApp(?Channel $channel): string
+    {
+        return $channel !== null && $channel->isSocial() ? $channel->label() : (string) __('la app de WhatsApp');
+    }
+
     /**
      * La historia del chat entre los mensajes (0.8.0): quién lo tomó, cuándo la IA lo pasó a una persona o se pausó, y
      * cuándo se cerró o reabrió. Sin datos personales: actor, tipo y motivo.
@@ -706,7 +715,7 @@ final class InboxQuery
         }
         $names = $this->userNames(array_values(array_unique($people)));
 
-        return array_values($rows->map(function (ConversationEvent $e) use ($names): array {
+        return array_values($rows->map(function (ConversationEvent $e) use ($names, $c): array {
             $data = (array) ($e->data ?? []);
             $user = PrefixedId::decode(User::ID_PREFIX, (string) ($data['user'] ?? ''));
 
@@ -717,7 +726,7 @@ final class InboxQuery
                 'actor' => match ($e->actor) {
                     'ai' => ['kind' => 'ai', 'name' => null],
                     'system' => ['kind' => 'system', 'name' => null],
-                    BusinessAppMessages::ACTOR => ['kind' => 'phone', 'name' => null],
+                    BusinessAppMessages::ACTOR => ['kind' => 'phone', 'name' => self::phoneApp($this->accountChannel($c->channel_account_id))],
                     'contact' => ['kind' => 'contact', 'name' => null],
                     default => ['kind' => 'user', 'name' => $names[$e->actor] ?? null],
                 },
@@ -873,7 +882,8 @@ final class InboxQuery
 
     /**
      * Lo justo para el aviso de un mensaje nuevo con la app abierta (0.9.0): nombre del contacto, canal y el comienzo del
-     * último mensaje del cliente. Se pide desde el navegador de quien ve el chat; nunca va en el push.
+     * último mensaje del cliente. Se pide desde el navegador de quien ve el chat; el push
+     * arma el suyo con `ChatPreview`.
      *
      * @return array{id: string, name: string, channel: string, preview: string|null, type: string, assignee: string|null, ai_hold: string|null}
      */
