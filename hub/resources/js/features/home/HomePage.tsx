@@ -197,11 +197,10 @@ function HomeContent() {
                     </div>
                 ) : null}
                 <Blocks data={data} base={base} />
+                <div className="igr:mt-8">
+                    <BusinessKpis home={data} base={base} />
+                </div>
             </DetailOpenerProvider>
-
-            <div className="igr:mt-8">
-                <BusinessKpis home={data} base={base} />
-            </div>
 
             {showHealth ? (
                 <section aria-label={t('home.health.title')} className="igr:mt-8">

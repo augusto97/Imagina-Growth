@@ -32,6 +32,13 @@ export function useLabels() {
     };
 }
 
+/** La columna «Tienda» de las tablas de productos, solo si el negocio tiene más de una (0.76.0). */
+export function useStoreColumn() {
+    const { t } = useTranslation();
+    return <T extends { store?: string | null }>(rows: T[]): Column<T>[] =>
+        rows.some((r) => r.store) ? [{ key: 'store', label: t('analytics.col.store'), render: (r) => r.store ?? '—', value: (r) => r.store ?? '' }] : [];
+}
+
 /** Exporta una tabla con el nombre del tablero y el rango de fechas. */
 export function useExporter(response: DashboardResponse<unknown>) {
     const { t } = useTranslation();

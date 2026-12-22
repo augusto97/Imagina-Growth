@@ -7,6 +7,9 @@
         "none": "(sin dato)",
         "withoutRate_one": "{{n}} pedido en otra moneda no suma todavía: falta la tasa de cambio de ese día para pasarlo a {{currency}}. Se agrega solo cuando la tengamos.",
         "withoutRate_other": "{{n}} pedidos en otra moneda no suman todavía: falta la tasa de cambio de esos días para pasarlos a {{currency}}. Se agregan solos cuando la tengamos.",
+        "withoutDevice_one": "{{n}} pedido no dice desde qué dispositivo se compró, así que no entra en este filtro. Pasa con los pedidos creados a mano o cuando la tienda no guardó ese dato.",
+        "withoutDevice_other": "{{n}} pedidos no dicen desde qué dispositivo se compró, así que no entran en este filtro. Pasa con los pedidos creados a mano o cuando la tienda no guardó ese dato.",
+        "cityApproximate": "Los pedidos de {{city}} salen de la dirección de envío. Las visitas son aproximadas: la ciudad se calcula por la conexión a internet y a veces no se sabe.",
         "dashboards": {
             "overview": "Ventas",
             "funnel": "Embudo",
@@ -68,6 +71,7 @@
             "points": "{{value}} pp",
             "howCalculated": "¿Cómo se calcula?",
             "vs": {
+                "month": "vs. mismos días del mes pasado",
                 "previous": "vs. periodo anterior",
                 "year": "vs. año anterior",
                 "none": ""
@@ -87,7 +91,13 @@
             "device": "Dispositivo",
             "allDevices": "Todos los dispositivos",
             "city": "Ciudad",
-            "cityPlaceholder": "Ciudad",
+            "allCities": "Todas las ciudades",
+            "citySearch": "Busca una ciudad",
+            "cityOrders_one": "{{n}} pedido",
+            "cityOrders_other": "{{n}} pedidos",
+            "cityNone": "Ninguna ciudad con pedidos se llama así.",
+            "cityError": "No pudimos cargar las ciudades. Inténtalo de nuevo.",
+            "cityNote": "Solo salen ciudades con pedidos. Las visitas por ciudad son aproximadas.",
             "clear_one": "Quitar filtro",
             "clear_other": "Quitar {{count}} filtros",
             "vs": "vs.",
@@ -108,9 +118,11 @@
             "custom": "Personalizado"
         },
         "compare": {
+            "month": "Mismos días del mes pasado",
             "previous": "Periodo anterior",
             "year": "Mismo periodo del año pasado",
             "none": "Sin comparar",
+            "monthShort": "vs. mes pasado",
             "previousShort": "vs. anterior",
             "yearShort": "vs. año pasado",
             "noneShort": "Sin comparar"
@@ -149,6 +161,9 @@
         },
         "metric": {
             "revenue": "Ventas",
+            "orders_revenue": "Vendido en pedidos",
+            "links_revenue": "Cobrado por enlace",
+            "won_revenue": "Clientes ganados sin pedido",
             "orders": "Pedidos",
             "aov": "Ticket promedio",
             "new_customers": "Clientes nuevos",
@@ -185,7 +200,8 @@
             "conversion": "Conversión",
             "paymentMethod": "Método de pago",
             "customers": "Clientes",
-            "product": "Producto"
+            "product": "Producto",
+            "store": "Tienda"
         },
         "overview": {
             "codPending_one": "{{count}} pedido contraentrega por confirmar ({{amount}}). Cuenta como venta cuando se entrega y se cobra.",
@@ -528,9 +544,9 @@
             "views": "Vistas",
             "formRate": "Tasa de formulario",
             "leadsTitle": "Contactos por fuente",
-            "leadsDescription": "Cuántos llegaron de cada fuente y cuántos se ganaron.",
+            "leadsDescription": "Cuántos llegaron de cada fuente y cuántos se ganaron en el periodo, aunque hubieran llegado antes.",
             "firstResponse": "Primera respuesta",
-            "firstResponseHelp": "La mediana de lo que tardó tu equipo en responder a los contactos del periodo.",
+            "firstResponseHelp": "La mediana de lo que esperó cada contacto del periodo hasta la primera respuesta, de tu equipo o de la IA.",
             "leads": "Contactos nuevos",
             "webTitle": "Lo que pasa en tu web",
             "callsHint_one": "{{count}} clic para llamar o escribir",
@@ -556,11 +572,11 @@
             "emptyHelp": "Activa la encuesta «¿Cómo nos conociste?» en la página de gracias del pedido. Las respuestas aparecen aquí y en el perfil de cada cliente.",
             "responses": "Respuestas",
             "rate": "Tasa de respuesta",
-            "rateHelp": "Respuestas ÷ pedidos pagados del periodo.",
+            "rateHelp": "De los pedidos hechos en tu web en el periodo, pagados o no, en cuántos respondieron la encuesta.",
             "answersTitle": "Respuestas",
             "answer": "Respuesta",
             "share": "Participación",
-            "revenue": "Ventas de quienes respondieron",
+            "revenue": "Ventas pagadas de quienes respondieron",
             "detail": "{{share}} de las respuestas · {{revenue}} en ventas",
             "matrixTitle": "Lo que dicen frente a lo que mide el sitio",
             "matrixDescription": "Cada fila es una respuesta; cada columna, el canal de último clic registrado en el pedido."
@@ -648,14 +664,20 @@
             "seeStrategies": "Ver tus estrategias",
             "share": "De tus ventas",
             "salesHelped": "Ventas con ayuda",
+            "against": {
+                "month": "en los mismos días del mes pasado",
+                "previous": "en el periodo anterior",
+                "year": "en las mismas fechas del año pasado",
+                "none": ""
+            },
             "before": {
                 "previous": "Periodo anterior",
                 "year": "Hace un año",
                 "none": ""
             },
             "help": {
-                "revenue": "Lo que suman los pedidos pagados del periodo (sin cancelados ni reembolsos), igual que en WooCommerce.",
-                "aov": "Ventas ÷ pedidos pagados.",
+                "revenue": "Todo lo que te pagaron en el periodo: pedidos (por la fecha en que se pagaron, no en la que se hicieron), cobros por enlace y clientes ganados sin pedido. No cuenta lo cancelado ni lo reembolsado completo; una devolución parcial no se descuenta aquí. Tócala para ver de qué está hecha.",
+                "aov": "Lo vendido en pedidos ÷ pedidos pagados. No incluye los cobros por enlace.",
                 "newCustomers": "Personas cuya primera compra pagada fue en el periodo."
             },
             "byStrategy": "Por estrategia",
@@ -718,16 +740,16 @@
             "same": "Igual",
             "say": {
                 "sales": "Vendiste {{amount}} en este periodo.",
-                "salesUp": "Vendiste {{amount}}, {{change}} más que en el periodo anterior.",
-                "salesDown": "Vendiste {{amount}}, {{change}} menos que en el periodo anterior.",
-                "salesFlat": "Vendiste {{amount}}, casi lo mismo que en el periodo anterior.",
+                "salesUp": "Vendiste {{amount}}, {{change}} más que {{against}}.",
+                "salesDown": "Vendiste {{amount}}, {{change}} menos que {{against}}.",
+                "salesFlat": "Vendiste {{amount}}, casi lo mismo que {{against}}.",
                 "generatedNone": "La plataforma todavía no ayudó a cerrar ventas en este periodo: prende una estrategia para que empiece a vender por ti.",
                 "generated": "La plataforma ayudó a vender {{amount}} ({{share}} de tus ventas).",
                 "topChannel": "En este periodo, el canal que más generó fue {{channel}} ({{amount}}).",
                 "top": "Lo que más aportó fue «{{name}}» ({{amount}}).",
-                "generatedUp": "Es {{change}} más que en el periodo anterior.",
-                "generatedDown": "Es {{change}} menos que en el periodo anterior.",
-                "generatedFlat": "Es casi lo mismo que en el periodo anterior.",
+                "generatedUp": "Es {{change}} más que {{against}}.",
+                "generatedDown": "Es {{change}} menos que {{against}}.",
+                "generatedFlat": "Es casi lo mismo que {{against}}.",
                 "leads_one": "Llegó {{formatted}} contacto nuevo.",
                 "leads_other": "Llegaron {{formatted}} contactos nuevos.",
                 "leadsUp_one": "Llegó {{formatted}} contacto nuevo, {{change}} más que antes.",
@@ -745,11 +767,11 @@
                 "wonNone": "Todavía no cerraste ningún negocio en este periodo.",
                 "platform": "La plataforma trajo {{amount}} de eso.",
                 "platformVia": "La plataforma trajo {{amount}} de eso, sobre todo por {{source}}.",
-                "servicesDrop": "Donde más se quedan: de «{{from}}» a «{{to}}» solo sigue el {{rate}}."
+                "servicesDrop": "Donde más se quedan: de «{{from}}» a «{{to}}» solo sigue el {{rate}}.",
+                "servicesStuck": "De los que llegaron en este periodo, nadie ha pasado todavía de «{{from}}» a «{{to}}»."
             },
             "services": {
                 "heroEyebrow": "Lo que ganaste gracias a la plataforma",
-                "wonTotal": "Valor ganado",
                 "wonCount": "Clientes ganados",
                 "wonCount_health": "Pacientes ganados",
                 "wonCount_education": "Estudiantes inscritos",
@@ -765,7 +787,7 @@
                 },
                 "kpiHelp": {
                     "leads": "Personas que dejaron sus datos o te escribieron por primera vez en el periodo.",
-                    "first_response_minutes": "Lo que tardó tu equipo en responder a los contactos del periodo (la mediana). Menos es mejor.",
+                    "first_response_minutes": "Lo que esperó cada contacto del periodo hasta la primera respuesta, de tu equipo o de la IA (la mediana). Menos es mejor.",
                     "appointments_booked": "Citas que se agendaron en el periodo.",
                     "appointments_attended": "Citas del periodo a las que la persona llegó.",
                     "close_rate": "De los contactos que se cerraron en el periodo, cuántos se ganaron.",
@@ -775,15 +797,18 @@
                 "minutes_other": "{{formatted}} min",
                 "funnel": "Embudo «{{name}}»",
                 "funnelEmpty": "Todavía no hay contactos en el embudo",
+                "funnelCohort": "Solo los contactos que llegaron en este periodo. Los que ganaste pueden haber llegado antes.",
                 "lost_one": "{{count}} contacto pasó a «{{label}}».",
                 "lost_other": "{{count}} contactos pasaron a «{{label}}».",
                 "attribution": "De dónde salió lo ganado",
                 "attributionTop": "{{source}} trajo {{amount}}",
                 "attributionEmpty": "Todavía no hay negocios ganados",
-                "attributionHelp": "Cada negocio ganado cuenta una vez: un mensaje con clic o respuesta en los {{days}} días antes, o si no, por dónde llegó.",
+                "attributionHelp": "Cada venta cuenta una vez: un mensaje con clic o respuesta en los {{days}} días antes, o si no, por dónde llegó. Todo menos «Otros» suma lo que generó la plataforma.",
                 "attributionNone": "Cuando ganes un negocio, aquí verás si lo trajo una automatización, una campaña, un formulario o un chat.",
                 "wonN_one": "{{formatted}} ganado",
                 "wonN_other": "{{formatted}} ganados",
+                "chargesN_one": "{{formatted}} cobro",
+                "chargesN_other": "{{formatted}} cobros",
                 "appointments": "Citas",
                 "attendance_one": "Llegó el {{rate}} de las citas; {{noShow}} persona no asistió",
                 "attendance_other": "Llegó el {{rate}} de las citas; {{noShow}} personas no asistieron",
@@ -810,7 +835,7 @@
                 "sources": "Contactos por fuente",
                 "sourcesTop_one": "{{source}} trajo más contactos ({{count}})",
                 "sourcesTop_other": "{{source}} trajo más contactos ({{count}})",
-                "sourcesHelp": "Cuántos llegaron de cada fuente, cuántos se ganaron y con qué tasa.",
+                "sourcesHelp": "Cuántos llegaron de cada fuente y cuántos se ganaron en el periodo, aunque hubieran llegado antes.",
                 "sourceCol": "Fuente",
                 "leadsCol": "Contactos",
                 "wonCol": "Ganados",
@@ -822,7 +847,7 @@
                     "unknown": "Sin dato"
                 },
                 "sourceDetail": "{{won}} ganados · {{value}} · cierre {{rate}}",
-                "platformShare": "de lo ganado vino de la plataforma"
+                "platformShare": "de tus ventas vino de la plataforma"
             },
             "recommendations": "Qué hacer ahora",
             "recommendationsHelp": "Las recomendaciones con más dinero en juego, para pasar de ver a hacer.",
@@ -850,7 +875,7 @@
             "servicesPurpose": "Cuántos contactos llegaron, cuántos se volvieron clientes y cuánto trajo la plataforma",
             "money": {
                 "newPeriod": "Nuevo en este periodo",
-                "newHelp": "En el periodo anterior todavía no había ventas con ayuda de la plataforma.",
+                "newHelp": "En las fechas de antes todavía no había ventas con ayuda de la plataforma.",
                 "against": "vs. {{from}} – {{to}}",
                 "layer": {
                     "chats": "Desde tus chats",

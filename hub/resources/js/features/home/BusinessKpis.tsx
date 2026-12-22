@@ -11,6 +11,7 @@ import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { formatMoney, formatNumber, formatPercent } from '@/lib/format';
 import { kpiBetter, kpiSeries } from './api';
+import { Figure } from './Figure';
 import { stretchLabel } from './greeting';
 import type { Home, KpiKey, KpiUnit } from './types';
 
@@ -106,12 +107,22 @@ export function BusinessKpis({ home, base }: { home: Pick<Home, 'kpis' | 'worksp
                             const metric = k.metrics[key];
                             if (!def) return null;
                             const change = metric?.change_pct ?? null;
+                            const value = formatKpi(metric?.value ?? null, def.unit, home.workspace.currency, workspace.locale, t);
                             return (
                                 <StatCard
                                     key={key}
                                     label={def.label}
                                     help={def.help}
-                                    value={formatKpi(metric?.value ?? null, def.unit, home.workspace.currency, workspace.locale, t)}
+                                    // «Ventas» se abre: pedidos, cobros por enlace y clientes ganados (0.76.0).
+                                    value={
+                                        key === 'revenue' && (metric?.value ?? 0) > 0 ? (
+                                            <Figure metric="sales" period="month" label={t('home.detail.open.sales')}>
+                                                {value}
+                                            </Figure>
+                                        ) : (
+                                            value
+                                        )
+                                    }
                                     change={change === null ? null : change / 100}
                                     changeLabel={change === null ? undefined : `${change > 0 ? '+' : change < 0 ? '−' : ''}${formatPercent(Math.abs(change) / 100, workspace.locale, 0)}`}
                                     compareLabel={k.period.compare ? t('home.kpis.vsPeriod', { period: stretchLabel(k.period.compare.from, k.period.compare.to, workspace.locale) }) : t('home.kpis.vsPrevious')}

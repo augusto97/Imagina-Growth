@@ -1,9 +1,13 @@
 import { ArrowRight, Lightbulb, Truck } from 'lucide-react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { DetailSheet } from '@/features/home/DetailSheet';
+import { DetailOpenerProvider } from '@/features/home/Figure';
+import type { DetailMetric } from '@/features/home/types';
+import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { SeverityBadge } from '@/features/insights/severity';
 import type { MetricUnit, OverviewData } from '../api';
@@ -43,6 +47,13 @@ type SeriesRow = OverviewData['series'][number];
 
 export function OverviewDashboard({ response, data, fmt, base, catalog, noTracking = false }: DashboardProps<'overview'>) {
     const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const canChats = useCan('useInbox');
+    const seeNames = useCan('viewAllContacts');
+    const [detail, setDetail] = useState<DetailMetric | null>(null);
+    const opener = useMemo(() => ({ open: (m: DetailMetric) => setDetail(m), canChats }), [canChats]);
+    // Con filtros, «Ventas» cuenta solo los pedidos que cumplen: la lista completa no sumaría lo mismo.
+    const filtered = Object.values(response.filters).some((v) => v !== null && v !== '');
     const labels = useLabels();
     const exporter = useExporter(response);
     const [metric, setMetric] = useState<(typeof TREND_METRICS)[number]>(TREND_METRICS[0] ?? { key: 'revenue', unit: 'money' });
@@ -100,28 +111,31 @@ export function OverviewDashboard({ response, data, fmt, base, catalog, noTracki
 
     return (
         <div className="igr:space-y-4">
-            <TileGrid>
-                {OVERVIEW_TILES.map((tile) => {
-                    const blank = trafficTileBlank(tile.key, gap);
-                    return (
-                        <StatTile
-                            key={tile.key}
-                            label={labels.metric(tile.key)}
-                            value={data.kpis[tile.key]}
-                            previous={blank ? undefined : data.compare?.[tile.key]}
-                            compareMode={blank ? null : mode}
-                            unit={tile.unit}
-                            fmt={fmt}
-                            help={catalog?.[tile.key]?.definition}
-                            better={tile.better}
-                            display={blank ? '—' : undefined}
-                            hint={blank ? t(gap === 'tracking' ? 'analytics.noTracking' : 'analytics.noVisits') : undefined}
-                            // La minigráfica de las cifras que tienen serie día a día (0.61.0), como en el Resumen.
-                            trend={!blank && isTrendKey(tile.key) && data.series.length > 1 ? data.series.map((r) => r[tile.key as TrendKey]) : undefined}
-                        />
-                    );
-                })}
-            </TileGrid>
+            <DetailOpenerProvider value={filtered ? null : opener}>
+                <TileGrid>
+                    {OVERVIEW_TILES.map((tile) => {
+                        const blank = trafficTileBlank(tile.key, gap);
+                        return (
+                            <StatTile
+                                key={tile.key}
+                                label={labels.metric(tile.key)}
+                                value={data.kpis[tile.key]}
+                                previous={blank ? undefined : data.compare?.[tile.key]}
+                                compareMode={blank ? null : mode}
+                                unit={tile.unit}
+                                fmt={fmt}
+                                help={catalog?.[tile.key]?.definition}
+                                better={tile.better}
+                                detail={tile.key === 'revenue' ? { metric: 'sales', label: t('home.detail.open.results_all_sales') } : undefined}
+                                display={blank ? '—' : undefined}
+                                hint={blank ? t(gap === 'tracking' ? 'analytics.noTracking' : 'analytics.noVisits') : undefined}
+                                // La minigráfica de las cifras que tienen serie día a día (0.61.0), como en el Resumen.
+                                trend={!blank && isTrendKey(tile.key) && data.series.length > 1 ? data.series.map((r) => r[tile.key as TrendKey]) : undefined}
+                            />
+                        );
+                    })}
+                </TileGrid>
+            </DetailOpenerProvider>
 
             {(data.kpis.cod_pending_orders ?? 0) > 0 ? (
                 <Notice icon={Truck}>
@@ -209,8 +223,17 @@ export function OverviewDashboard({ response, data, fmt, base, catalog, noTracki
                         )}
                     </CardContent>
                 </Card>
-                <MoneyGeneratedCard data={data.attributed} money={(v) => fmt.money(v)} base={base} />
+                <MoneyGeneratedCard data={data.attributed} money={(v) => fmt.money(v)} base={base} filtered={filtered} />
             </div>
+            <DetailSheet
+                ws={workspace.id}
+                base={base}
+                metric={detail}
+                period="range"
+                range={{ from: response.period.from, to: response.period.to }}
+                can={{ open_chats: canChats, open_sales: true, see_names: seeNames, manage_agent: false }}
+                onClose={() => setDetail(null)}
+            />
         </div>
     );
 }

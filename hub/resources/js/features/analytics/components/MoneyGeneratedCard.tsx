@@ -11,7 +11,7 @@ import type { AttributedRevenue } from '../api';
  * «Todo módulo muestra el dinero que generó» (CLAUDE.md §3.7): lo que vendieron los flujos, campañas, la bandeja, el
  * agente, los widgets y los referidos en el periodo, con la misma regla que el reporte mensual de la agencia.
  */
-export function MoneyGeneratedCard({ data, money, base }: { data: AttributedRevenue | undefined; money: (v: number) => string; base: string }) {
+export function MoneyGeneratedCard({ data, money, base, filtered = false }: { data: AttributedRevenue | undefined; money: (v: number) => string; base: string; filtered?: boolean }) {
     const { t, i18n } = useTranslation();
 
     return (
@@ -28,6 +28,8 @@ export function MoneyGeneratedCard({ data, money, base }: { data: AttributedReve
                 ) : (
                     <>
                         <p className="igr:text-2xl igr:font-semibold igr:tabular-nums">{money(data.revenue)}</p>
+                        {/* El dinero generado no se parte por canal, ciudad, dispositivo ni tienda: se dice, para que no parezca que no cuadra. */}
+                        {filtered ? <p className="igr:mt-1 igr:text-xs igr:font-medium">{t('home.attributedUnfiltered')}</p> : null}
                         {data.orders > 0 ? (
                             <>
                                 <p className="igr:mt-1 igr:text-xs igr:text-muted-foreground">

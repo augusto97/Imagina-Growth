@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Onsite\Queries;
 
 use App\Analytics\Ch;
+use App\Analytics\Semantic\OrderMoney;
 use App\Domain\Onsite\Models\OnsiteWidget;
 use App\Domain\Workspaces\Models\Workspace;
 use Carbon\CarbonImmutable;
@@ -143,9 +144,10 @@ final class WidgetStats
             $out[(string) $row->widget_id][$v]['new_contacts'] = (int) $row->fresh;
             $out[(string) $row->widget_id][$v]['known_contacts'] = (int) $row->n - (int) $row->fresh;
         }
+        // Por la fecha de pago, como «Ventas» y «Dinero generado» (0.76.0).
         $orders = DB::table('orders')->where('workspace_id', $workspace->id)->whereIn('attributed_widget_id', $widgetIds)
-            ->where('is_paid', true)->whereBetween('created_at', [$from, $to])->groupBy('attributed_widget_id', 'attributed_widget_variant')
-            ->selectRaw('attributed_widget_id AS widget_id, attributed_widget_variant AS variant, COUNT(*) AS n, COUNT(DISTINCT contact_id) AS buyers, COALESCE(SUM(COALESCE(total_ws, total) - refunded), 0) AS revenue')->get();
+            ->where('is_paid', true)->whereBetween('paid_at', [$from, $to])->groupBy('attributed_widget_id', 'attributed_widget_variant')
+            ->selectRaw('attributed_widget_id AS widget_id, attributed_widget_variant AS variant, COUNT(*) AS n, COUNT(DISTINCT contact_id) AS buyers, COALESCE(SUM('.OrderMoney::sql('(orders.total - orders.refunded)').'), 0) AS revenue')->get();
         foreach ($orders as $row) {
             $v = $slot((string) $row->widget_id, $row->variant !== null ? (string) $row->variant : null);
             $out[(string) $row->widget_id][$v]['orders'] = (int) $row->n;

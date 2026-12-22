@@ -7,6 +7,7 @@ namespace App\Analytics\Dashboards;
 use App\Analytics\Ch;
 use App\Analytics\Semantic\Filters;
 use App\Analytics\Semantic\MetricQueryRunner;
+use App\Analytics\Semantic\OrderMoney;
 use App\Analytics\Semantic\Period;
 use App\Domain\Workspaces\Models\Workspace;
 use Carbon\CarbonImmutable;
@@ -16,43 +17,48 @@ use Illuminate\Support\Facades\DB;
  * 5. Productos: vistos frente a vendidos, conversión vista → compra, abandono
  * en el carrito, productos de entrada (primera compra de los clientes con
  * mayor LTV), comprados juntos (soporte, confianza, lift) e inventario frente
- * a días restantes.
+ * a días restantes. Un producto es el de su tienda (0.76.0): el mismo número en
+ * dos sitios de WooCommerce son dos productos distintos.
  */
 final class ProductsDashboard extends Dashboard
 {
     public function handle(Workspace $workspace, Period $period, Filters $filters): array
     {
+        $sites = DB::table('sites')->where('workspace_id', $workspace->id)->pluck('id', 'ch_id');
+        $stores = $this->stores($workspace);
         [$fsql, $params] = $filters->eventsSql();
         $behavior = Ch::forWorkspace($workspace)->select(
-            "SELECT product_id, countIf(event = 'product.viewed') AS views, countIf(event = 'cart.item_added') AS carts
+            "SELECT site_id, product_id, countIf(event = 'product.viewed') AS views, countIf(event = 'cart.item_added') AS carts
              FROM events WHERE workspace_id = {workspace_id:UInt32} AND event IN ('product.viewed', 'cart.item_added') AND product_id != ''
                AND occurred_at >= {from:DateTime64(3)} AND occurred_at < {to:DateTime64(3)}{$fsql}
-             GROUP BY product_id",
+             GROUP BY site_id, product_id",
             $params + self::chRange($period),
         );
         $byProduct = [];
         foreach ($behavior as $b) {
-            $byProduct[(string) $b['product_id']] = ['views' => (int) $b['views'], 'carts' => (int) $b['carts']];
+            $byProduct[self::productKey($sites[(int) $b['site_id']] ?? '', $b['product_id'])] = ['views' => (int) $b['views'], 'carts' => (int) $b['carts']];
         }
 
         $sales = $this->paidOrders($workspace, $period, $filters, 'o')->join('order_items as i', 'i.order_id', '=', 'o.id')
-            ->groupBy('i.external_product_id')
-            ->selectRaw('i.external_product_id AS pid, MAX(i.name) AS name, COUNT(DISTINCT o.id) AS orders, SUM(i.qty) AS units, SUM(i.line_total) AS revenue')
-            ->get()->keyBy('pid');
+            ->groupBy('o.site_id', 'i.external_product_id')
+            ->selectRaw('o.site_id, i.external_product_id AS pid, MAX(i.name) AS name, COUNT(DISTINCT o.id) AS orders, SUM(i.qty) AS units, SUM('.OrderMoney::sql('i.line_total', 'o').') AS revenue')
+            ->get()->keyBy(fn ($r) => self::productKey($r->site_id, $r->pid));
         $catalog = DB::table('products')->where('workspace_id', $workspace->id)->whereNull('deleted_at')
-            ->get(['external_id', 'name', 'stock_qty', 'stock_status', 'price'])->keyBy('external_id');
+            ->get(['site_id', 'external_id', 'name', 'stock_qty'])->keyBy(fn ($r) => self::productKey($r->site_id, $r->external_id));
         $daily = $this->dailyUnits($workspace);
 
-        $ids = array_unique(array_merge(array_keys($byProduct), $sales->keys()->map(fn ($k) => (string) $k)->all()));
+        $keys = array_unique(array_merge(array_keys($byProduct), $sales->keys()->all()));
         $rows = [];
-        foreach ($ids as $pid) {
-            $s = $sales->get($pid);
-            $b = $byProduct[$pid] ?? ['views' => 0, 'carts' => 0];
-            $p = $catalog->get($pid);
+        foreach ($keys as $key) {
+            [$siteId, $pid] = explode(':', (string) $key, 2);
+            $s = $sales->get($key);
+            $b = $byProduct[$key] ?? ['views' => 0, 'carts' => 0];
+            $p = $catalog->get($key);
             $orders = (int) ($s->orders ?? 0);
-            $perDay = $daily[$pid] ?? 0.0;
+            $perDay = $daily[$key] ?? 0.0;
             $rows[] = [
-                'product_id' => (string) $pid,
+                'product_id' => $pid,
+                'store' => $stores[$siteId] ?? null,
                 'name' => (string) ($s->name ?? $p->name ?? $pid),
                 'views' => $b['views'],
                 'add_to_carts' => $b['carts'],
@@ -83,13 +89,18 @@ final class ProductsDashboard extends Dashboard
         ];
     }
 
-    /** @return array<string, float> unidades por día en los últimos 30 días */
+    private static function productKey(mixed $siteId, mixed $externalId): string
+    {
+        return $siteId.':'.$externalId;
+    }
+
+    /** @return array<string, float> unidades por día en los últimos 30 días, por `productKey` */
     private function dailyUnits(Workspace $workspace): array
     {
         return DB::table('order_items as i')->join('orders as o', 'o.id', '=', 'i.order_id')
             ->where('o.workspace_id', $workspace->id)->where('o.is_paid', true)->where('o.created_at', '>=', CarbonImmutable::now()->subDays(30))
-            ->groupBy('i.external_product_id')->selectRaw('i.external_product_id AS pid, SUM(i.qty) / 30 AS per_day')
-            ->pluck('per_day', 'pid')->map(fn ($v) => (float) $v)->all();
+            ->groupBy('o.site_id', 'i.external_product_id')->selectRaw('o.site_id, i.external_product_id AS pid, SUM(i.qty) / 30 AS per_day')
+            ->get()->mapWithKeys(fn ($r) => [self::productKey($r->site_id, $r->pid) => (float) $r->per_day])->all();
     }
 
     /**
@@ -100,13 +111,15 @@ final class ProductsDashboard extends Dashboard
      */
     private function entryProducts(Workspace $workspace): array
     {
+        $stores = $this->stores($workspace);
+
         return array_values(DB::table('orders as o')->join('order_items as i', 'i.order_id', '=', 'o.id')->join('contacts as c', 'c.id', '=', 'o.contact_id')
             ->where('o.workspace_id', $workspace->id)->where('o.is_first_order', true)->where('o.is_paid', true)
-            ->groupBy('i.external_product_id')
+            ->groupBy('o.site_id', 'i.external_product_id')
             ->havingRaw('COUNT(DISTINCT o.contact_id) >= 5')
-            ->selectRaw('i.external_product_id AS product_id, MAX(i.name) AS name, COUNT(DISTINCT o.contact_id) AS customers, AVG(c.revenue_total_ws) AS avg_ltv, AVG(c.orders_count) AS avg_orders')
+            ->selectRaw('o.site_id, i.external_product_id AS product_id, MAX(i.name) AS name, COUNT(DISTINCT o.contact_id) AS customers, AVG(c.revenue_total_ws) AS avg_ltv, AVG(c.orders_count) AS avg_orders')
             ->orderByDesc('avg_ltv')->limit(10)->get()
-            ->map(fn ($r) => ['product_id' => (string) $r->product_id, 'name' => (string) $r->name, 'customers' => (int) $r->customers,
+            ->map(fn ($r) => ['product_id' => (string) $r->product_id, 'store' => $stores[$r->site_id] ?? null, 'name' => (string) $r->name, 'customers' => (int) $r->customers,
                 'avg_ltv' => round((float) $r->avg_ltv, 2), 'avg_orders' => round((float) $r->avg_orders, 2)])->all());
     }
 
@@ -124,21 +137,22 @@ final class ProductsDashboard extends Dashboard
         if ($orders === 0) {
             return [];
         }
-        $single = (clone $base)->groupBy('i.external_product_id')->selectRaw('i.external_product_id AS pid, MAX(i.name) AS name, COUNT(DISTINCT o.id) AS n')
-            ->get()->keyBy('pid');
+        $stores = $this->stores($workspace);
+        $single = (clone $base)->groupBy('o.site_id', 'i.external_product_id')->selectRaw('o.site_id, i.external_product_id AS pid, MAX(i.name) AS name, COUNT(DISTINCT o.id) AS n')
+            ->get()->keyBy(fn ($r) => self::productKey($r->site_id, $r->pid));
         $pairs = DB::table('order_items as a')->join('order_items as b', function ($j): void {
             $j->on('a.order_id', '=', 'b.order_id')->whereColumn('a.external_product_id', '<', 'b.external_product_id');
         })->join('orders as o', 'o.id', '=', 'a.order_id')
             ->where('o.workspace_id', $workspace->id)->where('o.is_paid', true)->where('o.created_at', '>=', $since)
-            ->groupBy('a.external_product_id', 'b.external_product_id')
+            ->groupBy('o.site_id', 'a.external_product_id', 'b.external_product_id')
             ->havingRaw('COUNT(DISTINCT a.order_id) >= 3')
-            ->selectRaw('a.external_product_id AS pa, b.external_product_id AS pb, COUNT(DISTINCT a.order_id) AS n')
+            ->selectRaw('o.site_id, a.external_product_id AS pa, b.external_product_id AS pb, COUNT(DISTINCT a.order_id) AS n')
             ->orderByDesc('n')->limit(200)->get();
 
         $out = [];
         foreach ($pairs as $p) {
-            $sa = $single->get($p->pa);
-            $sb = $single->get($p->pb);
+            $sa = $single->get(self::productKey($p->site_id, $p->pa));
+            $sb = $single->get(self::productKey($p->site_id, $p->pb));
             $na = (int) ($sa->n ?? 0);
             $nb = (int) ($sb->n ?? 0);
             if ($sa === null || $sb === null || $na === 0 || $nb === 0) {
@@ -148,6 +162,7 @@ final class ProductsDashboard extends Dashboard
             $out[] = [
                 'a' => ['product_id' => (string) $p->pa, 'name' => (string) $sa->name],
                 'b' => ['product_id' => (string) $p->pb, 'name' => (string) $sb->name],
+                'store' => $stores[$p->site_id] ?? null,
                 'orders' => (int) $p->n,
                 'support' => round($support, 5),
                 'confidence' => round((int) $p->n / $na, 4),

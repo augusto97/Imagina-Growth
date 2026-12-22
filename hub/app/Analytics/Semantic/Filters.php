@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Analytics\Semantic;
 
 use App\Domain\Sites\Models\Site;
+use App\Domain\Workspaces\Models\Workspace;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Request;
 
 /** Filtros comunes de los tableros (M05): sitio, canal, dispositivo y ciudad. */
@@ -43,6 +45,25 @@ final class Filters
     }
 
     /**
+     * Las mismas condiciones sobre `orders` en MariaDB. El dispositivo es el que anota WooCommerce en el pedido
+     * (`wc_attribution.device_type`); un pedido que no lo trae no entra en el filtro (0.76.0, `ordersWithoutDevice`).
+     */
+    public function applyToOrders(Builder $query, Workspace $workspace, string $alias = 'orders'): Builder
+    {
+        return $query
+            ->when($this->site, fn (Builder $q, Site $site) => $q->where("{$alias}.site_id", $site->id))
+            ->when($this->channel, fn (Builder $q, string $channel) => $q->where("{$alias}.channel_last", $channel))
+            ->when($this->device, fn (Builder $q, string $device) => $q->whereIn("{$alias}.wc_attribution->device_type", [ucfirst($device), $device]))
+            ->when($this->city, fn (Builder $q, string $city) => $q->whereIn("{$alias}.shipping_city", City::spellings($workspace, $city)));
+    }
+
+    /** Lo mismo sin el dispositivo (para contar los pedidos que no dicen cuál fue). */
+    public function withoutDevice(): self
+    {
+        return new self($this->site, $this->channel, null, $this->city);
+    }
+
+    /**
      * Condiciones para `sessions` en ClickHouse con parámetros enlazados.
      *
      * @return array{0: string, 1: array<string, scalar>}
@@ -65,8 +86,9 @@ final class Filters
             $params['f_device'] = $this->device;
         }
         if ($this->city !== null) {
-            $sql .= " AND {$p}city = {f_city:String}";
-            $params['f_city'] = $this->city;
+            // Sin distinguir tildes, mayúsculas ni «D.C.» (0.76.0): es la ciudad aproximada de la conexión.
+            $sql .= ' AND '.City::clickhouseKey($p.'city').' = {f_city:String}';
+            $params['f_city'] = City::key($this->city);
         }
 
         return [$sql, $params];

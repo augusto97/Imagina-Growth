@@ -48,6 +48,7 @@ describe('contactos y formularios sin actividad de la web', () => {
     it('los cuadros de servicios muestran solo los indicadores pedidos', () => {
         const kpi = (value: number | null, previous: number | null = null) => ({ value, previous, change_pct: null });
         const results = {
+            period: { compare: { mode: 'month', from: '2026-10-01', to: '2026-10-17' } },
             units: { leads: 'count', first_response_minutes: 'minutes', appointments_booked: 'count', appointments_attended: 'count', close_rate: 'percent', won_value: 'money' },
             kpis: { leads: kpi(12, 27), first_response_minutes: kpi(13), appointments_booked: kpi(4), appointments_attended: kpi(3), close_rate: kpi(8.3), won_value: kpi(9290000) },
         } as unknown as ServicesResults;

@@ -172,6 +172,7 @@
         "attributedHelp": "Lo que vendieron las automatizaciones, las campañas, la bandeja, el agente, los widgets y los referidos de Imagina Growth.",
         "attributedSummary_one": "{{count}} venta · {{share}} de tus ventas del periodo",
         "attributedSummary_other": "{{count}} ventas · {{share}} de tus ventas del periodo",
+        "attributedUnfiltered": "De todo el negocio: aquí no aplican los filtros.",
         "attributedEmpty": "Todavía no hay ventas atribuidas en este periodo. Activa la automatización de carrito abandonado: es la que primero recupera ventas.",
         "attributedStart": "Ver automatizaciones",
         "conv": {
@@ -357,6 +358,8 @@
                 "resolved_away": "Ver los chats que la IA resolvió sola mientras no estabas",
                 "sales_away": "Ver las ventas desde conversaciones mientras no estabas",
                 "conversation_sales": "Ver las ventas desde conversaciones",
+                "sales": "Ver de qué están hechas tus ventas del mes",
+                "results_all_sales": "Ver de qué están hechas tus ventas del periodo",
                 "ai_sales": "Ver las ventas que cerró la IA",
                 "team_sales": "Ver las ventas que cerró tu equipo",
                 "lead_sales": "Ver los clientes ganados por chat",
@@ -387,6 +390,7 @@
                 "attended": "Chats que atendió la IA",
                 "resolved_alone": "Chats que la IA resolvió sola",
                 "conversation_sales": "Ventas desde conversaciones",
+                "sales": "Tus ventas",
                 "ai_sales": "Ventas que cerró la IA",
                 "team_sales": "Ventas que cerró tu equipo",
                 "lead_sales": "Clientes ganados por chat",
@@ -429,7 +433,16 @@
                 "recommendations": "Recomendación",
                 "banners": "Banner",
                 "bookings": "Cita",
-                "quotes": "Cotización"
+                "quotes": "Cotización",
+                "direct": "Directa"
+            },
+            "parts": {
+                "order_one": "{{formatted}} pedido",
+                "order_other": "{{formatted}} pedidos",
+                "charge_one": "{{formatted}} cobro por enlace",
+                "charge_other": "{{formatted}} cobros por enlace",
+                "lead_one": "{{formatted}} cliente ganado sin pedido",
+                "lead_other": "{{formatted}} clientes ganados sin pedido"
             }
         }
     }

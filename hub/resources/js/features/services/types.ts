@@ -2,14 +2,15 @@
  * Resultados de un negocio sin tienda (modulos.md M18 «Resultados de servicios»): GET /api/w/{ws}/services/results.
  * Los montos llegan como texto decimal ("2400000.00") en la moneda del espacio de trabajo.
  */
+import type { CompareMode } from '@/features/analytics/api';
 
 export type ResultsDays = 7 | 30 | 90 | 365;
 export type ResultsGranularity = 'day' | 'week' | 'month';
 export type KpiUnit = 'count' | 'minutes' | 'percent' | 'money';
 export type ServicesKpiKey = 'leads' | 'first_response_minutes' | 'appointments_booked' | 'appointments_attended' | 'close_rate' | 'won_value';
-export type AttributionGroupKey = 'flows' | 'campaigns' | 'forms' | 'chats' | 'bookings' | 'quotes' | 'other';
+export type AttributionGroupKey = 'flows' | 'campaigns' | 'forms' | 'ads' | 'chats' | 'bookings' | 'quotes' | 'charges' | 'other';
 
-/** Los mismos indicadores del Inicio de servicios, frente al periodo anterior del mismo largo. */
+/** Los mismos indicadores del Inicio de servicios, frente al periodo con el que se compara. */
 export interface ServicesKpi {
     value: number | null;
     previous: number | null;
@@ -21,21 +22,25 @@ export interface ResultsPeriod {
     to: string;
     timezone: string;
     granularity: ResultsGranularity;
-    compare: { mode: string; from: string; to: string } | null;
+    compare: { mode: CompareMode; from: string; to: string } | null;
 }
 
 export interface LeadSourceRow {
     /** Canal de la fuente (paid_social, organic_search, whatsapp…) o `unknown`. */
     channel: string;
     label: string;
+    /** Los que llegaron en el periodo. */
     leads: number;
+    /** Los que se ganaron en el periodo, aunque hubieran llegado antes: suman lo mismo que `won`. */
     won: number;
     won_value: string;
     conversion_rate: number | null;
+    /** De los que se cerraron en el periodo, cuántos se ganaron (la misma «Tasa de cierre» de arriba). */
+    close_rate: number | null;
 }
 
 export interface LeadOriginRow {
-    /** form, whatsapp, instagram, messenger, booking, quote, manual, api… */
+    /** form, whatsapp, instagram, messenger, web_chat, booking, quote, manual, api… */
     origin: string;
     label: string;
     count: number;
@@ -101,7 +106,7 @@ export interface ServicesResults {
     attribution: {
         window_days: number;
         won: number;
-        /** Lo ganado por lo que pasó por la plataforma (todos los grupos menos «otros»: manuales y de la API). */
+        /** Todos los grupos menos «otros» (manuales y de la API): el mismo dinero generado del Inicio (0.76.0). */
         platform_value: string;
         groups: Array<{ key: AttributionGroupKey; label: string; count: number; value: string }>;
         flows: Array<{ id: string; name: string; count: number; value: string }>;
@@ -110,4 +115,4 @@ export interface ServicesResults {
 }
 
 /** Un periodo fijo (`days`) o uno propio (`from` y `to`, Y-m-d, hasta 400 días). */
-export type ResultsRange = { days: ResultsDays } | { from: string; to: string };
+export type ResultsRange = { days: ResultsDays } | { from: string; to: string; compare?: CompareMode };

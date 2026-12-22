@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Services\Queries;
 
 use App\Analytics\Semantic\Period;
+use App\Domain\Agency\Queries\MoneyGenerated;
 use App\Domain\Campaigns\Models\Campaign;
 use App\Domain\Flows\Models\Flow;
 use App\Domain\Services\Leads\Models\LeadPipeline;
@@ -25,10 +26,12 @@ use Illuminate\Support\Facades\DB;
  *   canceladas y pendientes, la tasa de asistencia (cumplidas ÷ cumplidas + no asistidas) y las próximas desde hoy.
  * - `quotes`: cotizaciones enviadas en el periodo (las del cotizador con contacto y las propuestas: un lead que entró a
  *   una etapa de cotización) y cuántas se aceptaron (su lead se ganó), con el valor.
- * - `attribution`: los leads ganados del periodo con su valor por lo que los trajo, una sola vez cada uno en este
+ * - `attribution`: el desglose del dinero generado, no otra cuenta (0.76.0): las mismas ventas de `MoneyGenerated`
+ *   (leads ganados que no son ya un pedido, y cobros por enlace que no ganaron un lead), una sola vez cada una en este
  *   orden: un mensaje de un flujo o de una campaña con clic o respuesta en los 5 días antes de ganarse (la regla de
- *   los pedidos, hub/CLAUDE.md §9), y si no, su origen (formulario, chat, agenda o cotizador); los manuales y de la API
- *   cuentan como «otros». Con el detalle por flujo y campaña.
+ *   los pedidos, hub/CLAUDE.md §9), y si no, su origen (formulario, anuncio, chat, agenda o cotizador). Los manuales y
+ *   de la API son «otros» aunque les haya llegado un mensaje: la plataforma no los trajo. `platform_value` es la suma de
+ *   todo menos «otros»: lo mismo que el dinero generado del Inicio. Con el detalle por flujo y campaña.
  *
  * Todo sale de MariaDB y siempre filtrado por `workspace_id`.
  */
@@ -38,9 +41,10 @@ final class ServicesResults
     public const ATTRIBUTION_DAYS = 5;
 
     /** Origen del lead → grupo de la atribución cuando ningún mensaje lo explica. */
-    private const ORIGIN_GROUPS = ['form' => 'forms', 'whatsapp' => 'chats', 'messenger' => 'chats', 'instagram' => 'chats', 'booking' => 'bookings', 'quote' => 'quotes'];
+    private const ORIGIN_GROUPS = ['form' => 'forms', 'whatsapp' => 'chats', 'messenger' => 'chats', 'instagram' => 'chats', 'web_chat' => 'chats', 'booking' => 'bookings', 'quote' => 'quotes',
+        'landing' => 'forms', 'meta_lead_ads' => 'ads', 'google_lead_form' => 'ads', 'linkedin_lead_form' => 'ads'];
 
-    public const ATTRIBUTION_GROUPS = ['flows', 'campaigns', 'forms', 'chats', 'bookings', 'quotes', 'other'];
+    public const ATTRIBUTION_GROUPS = ['flows', 'campaigns', 'forms', 'ads', 'chats', 'bookings', 'quotes', 'charges', 'other'];
 
     public function __construct(private readonly LeadKpis $leadKpis) {}
 
@@ -75,9 +79,19 @@ final class ServicesResults
             ],
             'appointments' => $this->appointments($ws, $period),
             'quotes' => $this->quotes($ws, $period, $pipeline),
-            'won' => $leads['won'],
+            // De todos los embudos, como «Valor ganado» (LeadKpis solo mira el principal).
+            'won' => $this->won($ws, $period),
             'attribution' => $this->attribution($ws, $period),
         ];
+    }
+
+    /** @return array{count: int, value: string} */
+    private function won(string $ws, Period $period): array
+    {
+        $row = DB::table('leads')->where('workspace_id', $ws)->whereBetween('won_at', [$period->from->utc(), $period->to->utc()])
+            ->selectRaw('COUNT(*) AS n, COALESCE(SUM(value_ws), 0) AS v')->first();
+
+        return ['count' => (int) ($row->n ?? 0), 'value' => number_format((float) ($row->v ?? 0), 2, '.', '')];
     }
 
     /** @return list<array{date: string, leads: int, won: int, won_value: string}> por día, semana o mes según el periodo */
@@ -176,12 +190,11 @@ final class ServicesResults
     {
         $days = self::ATTRIBUTION_DAYS;
         $touch = "SELECT CONCAT(m.source_type, ':', COALESCE(m.flow_id, m.campaign_id, '')) FROM messages m
-            WHERE m.workspace_id = l.workspace_id AND m.contact_id = l.contact_id AND m.direction = 'out' AND m.source_type IN ('flow', 'campaign')
+            WHERE m.workspace_id = leads.workspace_id AND m.contact_id = leads.contact_id AND m.direction = 'out' AND m.source_type IN ('flow', 'campaign')
               AND COALESCE(m.clicked_at, m.replied_at) IS NOT NULL
-              AND COALESCE(m.clicked_at, m.replied_at) BETWEEN DATE_SUB(l.won_at, INTERVAL {$days} DAY) AND l.won_at
+              AND COALESCE(m.clicked_at, m.replied_at) BETWEEN DATE_SUB(leads.won_at, INTERVAL {$days} DAY) AND leads.won_at
             ORDER BY COALESCE(m.clicked_at, m.replied_at) DESC LIMIT 1";
-        $rows = DB::table('leads as l')->where('l.workspace_id', $ws)->whereBetween('l.won_at', [$period->from->utc(), $period->to->utc()])
-            ->selectRaw("l.origin, l.value_ws, ({$touch}) AS touch")->limit(20000)->get();
+        $rows = MoneyGenerated::wonLeads($ws, $period->from, $period->to)->selectRaw("leads.origin, leads.value_ws, ({$touch}) AS touch")->get();
         $groups = array_fill_keys(self::ATTRIBUTION_GROUPS, ['count' => 0, 'value' => 0.0]);
         $byFlow = [];
         $byCampaign = [];
@@ -189,9 +202,10 @@ final class ServicesResults
             $value = (float) ($r->value_ws ?? 0);
             $touch = is_string($r->touch) ? explode(':', $r->touch, 2) : null;
             $group = match (true) {
+                ! isset(MoneyGenerated::LEAD_ORIGINS[(string) $r->origin]) => 'other',
                 $touch !== null && $touch[0] === 'flow' => 'flows',
                 $touch !== null && $touch[0] === 'campaign' => 'campaigns',
-                default => self::ORIGIN_GROUPS[(string) $r->origin] ?? 'other',
+                default => self::ORIGIN_GROUPS[(string) $r->origin],
             };
             $groups[$group]['count']++;
             $groups[$group]['value'] += $value;
@@ -202,11 +216,13 @@ final class ServicesResults
                 $byCampaign[$id] = ['count' => ($byCampaign[$id]['count'] ?? 0) + 1, 'value' => ($byCampaign[$id]['value'] ?? 0.0) + $value];
             }
         }
-        $platform = $groups['flows']['value'] + $groups['campaigns']['value'] + $groups['forms']['value'] + $groups['chats']['value'] + $groups['bookings']['value'] + $groups['quotes']['value'];
+        $charges = MoneyGenerated::linkCharges($ws, $period->from, $period->to)->selectRaw('COUNT(*) AS n, COALESCE(SUM(COALESCE(paid_amount, amount)), 0) AS v')->first();
+        $groups['charges'] = ['count' => (int) ($charges->n ?? 0), 'value' => (float) ($charges->v ?? 0)];
+        $platform = array_sum(array_column($groups, 'value')) - $groups['other']['value'];
 
         return [
             'window_days' => $days,
-            'won' => $rows->count(),
+            'won' => $rows->count() + $groups['charges']['count'],
             'platform_value' => number_format($platform, 2, '.', ''),
             'groups' => array_map(fn (string $key) => ['key' => $key, 'label' => (string) __('services.attribution.'.$key), 'count' => $groups[$key]['count'],
                 'value' => number_format($groups[$key]['value'], 2, '.', '')], self::ATTRIBUTION_GROUPS),

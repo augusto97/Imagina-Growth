@@ -26,15 +26,18 @@ function direction(change: number): 'Up' | 'Down' | 'Flat' {
     return Math.abs(change) < FLAT ? 'Flat' : change > 0 ? 'Up' : 'Down';
 }
 
-/** Tienda: cuánto vendió, cuánto generó la plataforma, qué estrategia y por qué canal. */
-export function storeNarrative(data: SummaryData, fmt: Formatters, channelName: (channel: string) => string): Conclusion[] {
+/**
+ * Tienda: cuánto vendió, cuánto generó la plataforma, qué estrategia y por qué canal. `against` dice con qué se compara
+ * («en los mismos días del mes pasado», `analytics.summary.against.<modo>`).
+ */
+export function storeNarrative(data: SummaryData, fmt: Formatters, channelName: (channel: string) => string, against: string): Conclusion[] {
     const out: Conclusion[] = [];
     const revenue = data.sales.totals.revenue ?? 0;
     const salesChange = changeOf(revenue, data.sales.compare?.revenue);
     out.push(
         salesChange === null
             ? { key: 'sales', values: { amount: fmt.money(revenue) } }
-            : { key: `sales${direction(salesChange)}`, values: { amount: fmt.money(revenue), change: fmt.percent(Math.abs(salesChange), 1) } },
+            : { key: `sales${direction(salesChange)}`, values: { amount: fmt.money(revenue), change: fmt.percent(Math.abs(salesChange), 1), against } },
     );
 
     const g = data.generated;
@@ -55,7 +58,7 @@ export function storeNarrative(data: SummaryData, fmt: Formatters, channelName: 
     }
     const generatedChange = changeOf(g.total, g.previous?.total);
     if (generatedChange !== null) {
-        out.push({ key: `generated${direction(generatedChange)}`, values: { change: fmt.percent(Math.abs(generatedChange), 1) } });
+        out.push({ key: `generated${direction(generatedChange)}`, values: { change: fmt.percent(Math.abs(generatedChange), 1), against } });
     }
     return out;
 }
@@ -75,7 +78,13 @@ export function servicesDrop(stages: ServicesResults['leads']['funnel']['stages'
             worst = { from: before.label, to: stage.label, rate };
         }
     }
-    return worst === null ? null : { key: 'servicesDrop', values: { from: worst.from, to: worst.to, rate: fmt.percent(worst.rate, 0) } };
+    if (worst === null) {
+        return null;
+    }
+    // «Solo sigue el 0 %» junto a «ganaste 2» parecía un error: los ganados pueden haber llegado antes del periodo.
+    return worst.rate === 0
+        ? { key: 'servicesStuck', values: { from: worst.from, to: worst.to } }
+        : { key: 'servicesDrop', values: { from: worst.from, to: worst.to, rate: fmt.percent(worst.rate, 0) } };
 }
 
 /** Solo la primera letra en minúscula: «Chats (WhatsApp, Messenger e Instagram)» no pierde las mayúsculas de las marcas. */
@@ -83,8 +92,11 @@ function lowerFirst(label: string): string {
     return label.charAt(0).toLocaleLowerCase('es') + label.slice(1);
 }
 
-/** Servicios: cuántos contactos llegaron, cuántos se ganaron y cuánto trajo la plataforma (y por dónde). */
-export function servicesNarrative(r: ServicesResults, fmt: Formatters): Conclusion[] {
+/**
+ * Servicios: cuántos contactos llegaron, cuántos se ganaron y cuánto trajo la plataforma (y por dónde). `platform` es el
+ * dinero generado de la tarjeta (`generated.total`), el mismo del Inicio y del informe.
+ */
+export function servicesNarrative(r: ServicesResults, fmt: Formatters, platform: number): Conclusion[] {
     const out: Conclusion[] = [];
     const leads = r.kpis.leads;
     const leadsChange = changeOf(leads.value ?? 0, leads.previous);
@@ -95,9 +107,8 @@ export function servicesNarrative(r: ServicesResults, fmt: Formatters): Conclusi
     );
     const wonValue = Number(r.won.value);
     out.push(r.won.count > 0 ? { key: 'won', values: { count: r.won.count, formatted: fmt.number(r.won.count), amount: fmt.money(wonValue) } } : { key: 'wonNone', values: {} });
-    const platform = Number(r.attribution.platform_value);
     if (platform > 0) {
-        const top = [...r.attribution.groups].filter((g) => g.key !== 'other').sort((a, b) => Number(b.value) - Number(a.value))[0];
+        const top = [...r.attribution.groups].filter((g) => g.key !== 'other' && Number(g.value) > 0).sort((a, b) => Number(b.value) - Number(a.value))[0];
         out.push(top ? { key: 'platformVia', values: { amount: fmt.money(platform), source: lowerFirst(top.label) } } : { key: 'platform', values: { amount: fmt.money(platform) } });
     }
     const drop = servicesDrop(r.leads.funnel.stages, fmt);

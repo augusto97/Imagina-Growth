@@ -6,6 +6,7 @@ namespace App\Domain\Agency\Queries;
 
 use App\Domain\Agency\Support\ClientHealth;
 use App\Domain\Billing\Contracts\Entitlements;
+use App\Domain\Commerce\Support\CurrencyChange;
 use App\Domain\Workspaces\Models\Account;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Tenancy\RedisKey;
@@ -78,10 +79,12 @@ final class AgencyOverview
     private function client(Workspace $ws, ?Account $account): array
     {
         [$from, $to] = MoneyGenerated::month($ws);
-        [$prevFrom, $prevTo] = MoneyGenerated::month($ws, $from->subDay());
-        $cacheKey = RedisKey::for($ws->id, 'agency:money:'.$from->format('Y-m'));
+        // Contra los mismos días del mes pasado, como el Inicio del cliente (0.76.0): con el mes pasado completo todos salían
+        // en rojo a principio de mes.
+        [$prevFrom, $prevTo] = MoneyGenerated::sameStretchLastMonth($ws);
+        $cacheKey = RedisKey::for($ws->id, 'agency:money:'.CurrencyChange::stamp($ws).$from->format('Y-m'));
         $now = Cache::remember($cacheKey, now()->addMinutes(10), fn () => $this->money->forWorkspace($ws, $from, $to));
-        $prev = Cache::remember(RedisKey::for($ws->id, 'agency:money:'.$prevFrom->format('Y-m')), now()->addHour(), fn () => $this->money->forWorkspace($ws, $prevFrom, $prevTo));
+        $prev = Cache::remember(RedisKey::for($ws->id, 'agency:money:'.CurrencyChange::stamp($ws).MoneyGenerated::stretchKey($prevFrom, $prevTo)), now()->addHour(), fn () => $this->money->forWorkspace($ws, $prevFrom, $prevTo));
         $delta = (float) $prev['total'] > 0 ? round(((float) $now['total'] - (float) $prev['total']) / (float) $prev['total'] * 100, 1) : null;
 
         return [

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Analytics\Dashboards;
 
 use App\Analytics\Semantic\Filters;
+use App\Analytics\Semantic\OrderMoney;
 use App\Analytics\Semantic\Period;
 use App\Domain\Measurement\Queries\AdSpendInCurrency;
 use App\Domain\Workspaces\Models\Workspace;
@@ -26,7 +27,7 @@ final class ProfitabilityDashboard extends Dashboard
             return ['available' => false, 'reason' => 'no_costs', 'orders' => $orders];
         }
         $totals = $this->paidOrders($workspace, $period, $filters)->whereNotNull('cost_ws')
-            ->selectRaw('COALESCE(SUM(total_ws), 0) AS revenue, COALESCE(SUM(cost_ws), 0) AS cost, COALESCE(SUM(shipping), 0) AS shipping, COALESCE(SUM(tax), 0) AS tax, COUNT(*) AS n')
+            ->selectRaw('COALESCE(SUM(total_ws), 0) AS revenue, COALESCE(SUM(cost_ws), 0) AS cost, COALESCE(SUM('.OrderMoney::sql('shipping').'), 0) AS shipping, COALESCE(SUM('.OrderMoney::sql('tax').'), 0) AS tax, COUNT(*) AS n')
             ->first();
         if ($totals === null) {
             return ['available' => false, 'reason' => 'no_costs', 'orders' => $orders];
@@ -35,12 +36,13 @@ final class ProfitabilityDashboard extends Dashboard
         $cost = (float) $totals->cost;
         $netSales = $revenue - (float) $totals->shipping - (float) $totals->tax;
 
+        $stores = $this->stores($workspace);
         $products = $this->paidOrders($workspace, $period, $filters, 'o')->join('order_items as i', 'i.order_id', '=', 'o.id')
             ->whereNotNull('i.cost')
-            ->groupBy('i.external_product_id')
-            ->selectRaw('i.external_product_id AS pid, MAX(i.name) AS name, SUM(i.qty) AS units, SUM(i.line_total) AS revenue, SUM(i.cost * i.qty) AS cost')
+            ->groupBy('o.site_id', 'i.external_product_id')
+            ->selectRaw('o.site_id, i.external_product_id AS pid, MAX(i.name) AS name, SUM(i.qty) AS units, SUM('.OrderMoney::sql('i.line_total', 'o').') AS revenue, SUM('.OrderMoney::sql('i.cost * i.qty', 'o').') AS cost')
             ->get()
-            ->map(fn ($r) => ['product_id' => (string) $r->pid, 'name' => (string) $r->name, 'units' => round((float) $r->units, 2),
+            ->map(fn ($r) => ['product_id' => (string) $r->pid, 'store' => $stores[$r->site_id] ?? null, 'name' => (string) $r->name, 'units' => round((float) $r->units, 2),
                 'revenue' => round((float) $r->revenue, 2), 'cost' => round((float) $r->cost, 2), 'margin' => round((float) $r->revenue - (float) $r->cost, 2),
                 'margin_rate' => self::ratio((float) $r->revenue - (float) $r->cost, (float) $r->revenue)])
             ->sortByDesc('margin')->values()->take(50)->all();
@@ -75,7 +77,7 @@ final class ProfitabilityDashboard extends Dashboard
     private function roas(Workspace $workspace, Period $period, Filters $filters, array $spend): array
     {
         $orders = $this->paidOrders($workspace, $period, $filters)->selectRaw('contact_id, UNIX_TIMESTAMP(created_at) AS ts, total_ws, channel_last')->get();
-        $models = (new Attribution)->load($workspace, $period->from, $period->to)->attribute($orders);
+        $models = (new Attribution)->loadFor($workspace, $period, $orders)->attribute($orders);
         $map = ['meta' => 'paid_meta', 'google' => 'paid_google', 'tiktok' => 'paid_tiktok'];
         $out = [];
         foreach ($spend as $platform => $amount) {

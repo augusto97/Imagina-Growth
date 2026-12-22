@@ -90,7 +90,7 @@ final class DemoBrowsingGenerator
      *
      * @param  array<string, mixed>  $buyer
      * @param  array<string, mixed>  $order
-     * @return array{identity: array<string, string>, context: array<string, mixed>}
+     * @return array{identity: array<string, string>, context: array<string, mixed>, device: string}
      */
     public function purchaseSession(array $buyer, array $order, CarbonImmutable $createdAt): array
     {
@@ -130,6 +130,7 @@ final class DemoBrowsingGenerator
         return [
             'identity' => ['anonymous_id' => $aid, 'session_id' => $sid],
             'context' => ['page_type' => 'checkout', 'last_touch' => $touch['last_touch'], 'user_agent' => self::DEVICES[$device][0], 'currency' => 'COP', 'locale' => 'es-CO'],
+            'device' => ['android' => 'Mobile', 'iphone' => 'Mobile', 'ipad' => 'Tablet'][$device] ?? 'Desktop',
         ];
     }
 

@@ -25,12 +25,12 @@ final class QuickQuestions
     public const ALL = [
         'sales_30d' => ['audience' => 'store', 'metrics' => ['revenue', 'orders', 'aov'], 'dimensions' => ['date'], 'range' => 'days', 'days' => 30, 'compare' => 'previous'],
         'sales_by_channel' => ['audience' => 'store', 'metrics' => ['revenue', 'orders'], 'dimensions' => ['channel'], 'range' => 'month', 'compare' => 'none', 'limit' => 12],
-        'chat_sales' => ['audience' => 'store', 'metrics' => ['chat_sales', 'chat_orders', 'chats'], 'dimensions' => ['date'], 'range' => 'month', 'compare' => 'previous'],
+        'chat_sales' => ['audience' => 'store', 'metrics' => ['chat_sales', 'chat_orders', 'chats'], 'dimensions' => ['date'], 'range' => 'month', 'compare' => 'month'],
         'sales_by_city' => ['audience' => 'store', 'metrics' => ['revenue', 'orders'], 'dimensions' => ['city'], 'range' => 'days', 'days' => 90, 'compare' => 'none', 'limit' => 10],
         'payment_methods' => ['audience' => 'store', 'metrics' => ['orders', 'revenue'], 'dimensions' => ['payment_method'], 'range' => 'days', 'days' => 90, 'compare' => 'none', 'limit' => 10],
         'leads_30d' => ['audience' => 'services', 'metrics' => ['leads_new', 'leads_won', 'leads_won_value'], 'dimensions' => ['date'], 'range' => 'days', 'days' => 30, 'compare' => 'previous'],
         'appointments_30d' => ['audience' => 'services', 'metrics' => ['appointments_booked', 'appointments_completed', 'appointments_no_show'], 'dimensions' => ['date'], 'range' => 'days', 'days' => 30, 'compare' => 'previous'],
-        'chats_month' => ['audience' => 'services', 'metrics' => ['chats', 'chat_sales'], 'dimensions' => ['date'], 'range' => 'month', 'compare' => 'previous'],
+        'chats_month' => ['audience' => 'services', 'metrics' => ['chats', 'chat_sales'], 'dimensions' => ['date'], 'range' => 'month', 'compare' => 'month'],
         'visits_by_channel' => ['audience' => 'services', 'metrics' => ['sessions', 'users'], 'dimensions' => ['channel'], 'range' => 'days', 'days' => 30, 'compare' => 'none', 'limit' => 12],
     ];
 

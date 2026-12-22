@@ -57,7 +57,7 @@
             "watches": "Avisa a quien lo pidió cuando un producto vuelve o baja de precio.",
             "banners": "Un mensaje distinto arriba de tu tienda según quién la visita.",
             "quotes": "Calculadoras de precio para tu sitio: cada cotización llega como un lead.",
-            "analytics": "Tus ventas, pedidos, visitas y productos, comparados con el periodo anterior.",
+            "analytics": "Tus ventas, pedidos, visitas y productos, comparados con los de antes.",
             "reports": "El informe de cada mes con el dinero que generó la plataforma, listo para compartir.",
             "insights": "Problemas y oportunidades que encontramos en tus datos, con el dinero en juego y qué hacer.",
             "predictions": "Quién va a volver a comprar, quién está por irse y cuánto valdrá cada cliente.",
@@ -77,7 +77,7 @@
             "whatsappLinks": "Un QR para tu local o un enlace con mensaje listo: cada chat llega con su origen y como lead.",
             "leadAds": "Los formularios de tus anuncios de Facebook, Instagram, Google y LinkedIn llegan solos como leads.",
             "contacts_services": "Cada persona que te escribió, agendó o te dejó sus datos, con todo lo que ha pasado con ella.",
-            "analytics_services": "Tus ventas, visitas y contactos, comparados con el periodo anterior.",
+            "analytics_services": "Tus ventas, visitas y contactos, comparados con los de antes.",
             "lostSales_services": "Los chats en los que alguien quería contratar o agendar y no lo hizo: cuánto valían, por qué se quedaron y a quién escribirle para recuperarlos."
         },
         "unlocks": {
@@ -87,7 +87,7 @@
             "reviews": "Pide reseñas con foto después de cada entrega, modéralas y publícalas en tu tienda. También mide la satisfacción con NPS.",
             "loyalty": "Tus clientes ganan puntos con cada compra, suben de nivel y los cambian por recompensas. Así vuelven a comprarte a ti.",
             "referrals": "Cada cliente recibe su enlace para recomendarte; su amigo compra con descuento y los dos ganan.",
-            "analytics": "Apenas conectes tu web verás tus ventas, pedidos, clientes y productos del último año, comparados con el periodo anterior.",
+            "analytics": "Apenas conectes tu web verás tus ventas, pedidos, clientes y productos del último año, comparados con los de antes.",
             "reports": "Cada mes, un informe con el dinero que generó la plataforma y cómo te fue frente al mes anterior.",
             "insights": "Revisamos tus datos todos los días y te decimos qué problema u oportunidad encontramos, cuánto dinero hay en juego y qué hacer.",
             "predictions": "Con tu historial de pedidos calculamos quién va a volver, quién está por irse y cuánto valdrá cada cliente.",
@@ -101,7 +101,7 @@
             "today": "Cada mañana, la lista de personas a las que conviene escribirles hoy con el mensaje sugerido.",
             "leads": "Cada persona que pidió algo, con su origen, su interés y quién la atiende, en un tablero.",
             "agenda": "Tus clientes reservan solos en tu página de citas y reciben recordatorios por WhatsApp.",
-            "analytics_services": "Apenas conectes tu web verás tus visitas, contactos y ventas del último año, comparados con el periodo anterior.",
+            "analytics_services": "Apenas conectes tu web verás tus visitas, contactos y ventas del último año, comparados con los de antes.",
             "reviews_services": "Pide reseñas con foto después de cada cita o servicio, modéralas y publícalas en tu web. También mide la satisfacción con NPS.",
             "intelligence_services": "Pregunta en español cosas como «¿qué servicio piden más los viernes?» y recibe la respuesta con tus datos."
         },

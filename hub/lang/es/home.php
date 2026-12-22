@@ -26,8 +26,8 @@ return [
 
     // Los KPI de «Tu negocio»: nombre y cómo se calcula (la ayuda «?»).
     'kpis' => [
-        'revenue' => ['label' => 'Ventas', 'help' => 'Lo que suman los pedidos pagados del mes.'],
-        'orders' => ['label' => 'Pedidos', 'help' => 'Pedidos pagados del mes.'],
+        'revenue' => ['label' => 'Ventas', 'help' => 'Todo lo que te pagaron este mes: pedidos (por la fecha en que se pagaron), cobros por enlace y clientes ganados sin pedido.'],
+        'orders' => ['label' => 'Pedidos', 'help' => 'Pedidos que se pagaron este mes, aunque los hayan hecho antes.'],
         'new_customers' => ['label' => 'Clientes nuevos', 'help' => 'Personas cuya primera compra pagada fue este mes.'],
         'returning_customers' => ['label' => 'Volvieron a comprar', 'help' => 'Personas que ya te habían comprado y volvieron este mes.'],
         'leads' => ['label' => 'Contactos nuevos', 'help' => 'Personas que dejaron sus datos o te escribieron por primera vez este mes.'],
@@ -44,8 +44,13 @@ return [
         'whatsapp' => 'WhatsApp',
         'messenger' => 'Messenger',
         'instagram' => 'Instagram',
+        'web_chat' => 'Chat de la web',
         'booking' => 'Página de reservas',
         'quote' => 'Cotizador',
+        'landing' => 'Páginas de captura',
+        'meta_lead_ads' => 'Formularios de Facebook e Instagram',
+        'google_lead_form' => 'Formularios de Google Ads',
+        'linkedin_lead_form' => 'Formularios de LinkedIn',
         'api' => 'Integraciones',
         'manual' => 'Creados a mano',
         'other' => 'Otros',

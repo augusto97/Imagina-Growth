@@ -10,7 +10,7 @@ export const servicesKeys = {
 };
 
 function query(range: ResultsRange): string {
-    return 'days' in range ? `days=${range.days}` : `from=${encodeURIComponent(range.from)}&to=${encodeURIComponent(range.to)}`;
+    return 'days' in range ? `days=${range.days}` : `from=${encodeURIComponent(range.from)}&to=${encodeURIComponent(range.to)}${range.compare ? `&compare=${range.compare}` : ''}`;
 }
 
 /** Permiso `viewDashboards`. Sin periodo, los últimos 30 días. */

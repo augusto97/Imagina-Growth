@@ -2,10 +2,13 @@
 
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Identity\SiteToken;
+use App\Domain\Surveys\Actions\HdyhauSurvey;
 use App\Domain\Surveys\Jobs\AttachSurveyResponse;
 use App\Domain\Surveys\Models\SurveyResponse;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Support\Tenancy\CurrentWorkspace;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 beforeEach(function () {
     $this->useIngestInfrastructure();
@@ -91,4 +94,39 @@ it('el panel configura las opciones sin romper las claves existentes', function 
     ])->assertOk()->assertJsonPath('questions.options.1.key', 'feria_de_manizales')->assertJsonPath('questions.options.0.key', 'instagram');
     $viewer = $this->addMember($this->ws, WorkspaceRole::Viewer);
     $this->actingAs($viewer)->putJson($url, [])->assertForbidden();
+});
+
+it('el tablero suma solo lo pagado y la tasa va sobre los pedidos en los que se mostró, con los mismos filtros', function () {
+    config(['igr.analytics.cache' => false]);
+    $survey = app(CurrentWorkspace::class)->run($this->ws, fn () => app(HdyhauSurvey::class)->for($this->ws));
+    DB::table('survey_definitions')->where('id', $survey->id)->update(['created_at' => now()->subDays(10)]);
+    $order = function (array $attrs, ?string $answer = null) use ($survey): void {
+        $id = (string) Str::ulid();
+        DB::table('orders')->insert($attrs + ['id' => $id, 'workspace_id' => $this->ws->id, 'site_id' => $this->site->id, 'external_id' => $id, 'status' => 'processing',
+            'is_paid' => true, 'paid_at' => now()->subDays(2), 'currency' => 'COP', 'total' => 100000, 'total_ws' => 100000, 'created_via' => 'checkout', 'channel_last' => 'paid_social',
+            'shipping_city' => 'Cali', 'created_at' => now()->subDays(2), 'updated_at' => now()]);
+        if ($answer !== null) {
+            DB::table('survey_responses')->insert(['id' => (string) Str::ulid(), 'workspace_id' => $this->ws->id, 'survey_id' => $survey->id, 'site_id' => $this->site->id, 'order_id' => $id,
+                'external_order_id' => $id, 'answer' => $answer, 'answers' => json_encode(['answer' => $answer]), 'created_at' => now()->subDays(2)]);
+        }
+    };
+    // Uno pagado, dos sin pagar (transferencia y contraentrega) que también respondieron, y uno que no respondió.
+    $order([], 'instagram');
+    $order(['is_paid' => false, 'paid_at' => null, 'status' => 'on-hold'], 'instagram');
+    $order(['is_paid' => false, 'paid_at' => null, 'channel_last' => 'organic_search'], 'google');
+    $order(['created_via' => 'store-api']);
+    // No vieron la encuesta: el que creó el equipo a mano y el del historial, de antes de que existiera.
+    $order(['created_via' => 'admin']);
+    $order(['created_at' => now()->subDays(15), 'paid_at' => now()->subDays(15)]);
+
+    $url = "/api/w/{$this->ws->publicId()}/analytics/hdyhau?from=".now()->subDays(20)->toDateString().'&to='.now()->toDateString();
+    $data = $this->actingAs($this->owner)->getJson($url)->assertOk()->json('data');
+    expect($data['responses'])->toBe(3)
+        ->and($data['response_rate'])->toEqual(0.75)
+        ->and(collect($data['answers'])->pluck('revenue', 'answer')->all())->toEqual(['instagram' => 100000, 'google' => 0]);
+
+    $social = $this->actingAs($this->owner)->getJson($url.'&channel=paid_social')->assertOk()->json('data');
+    expect($social['responses'])->toBe(2)->and($social['response_rate'])->toEqual(0.6667)
+        ->and(array_column($social['answers'], 'answer'))->toBe(['instagram']);
+    expect($this->actingAs($this->owner)->getJson($url.'&channel=email')->assertOk()->json('data'))->toMatchArray(['responses' => 0, 'response_rate' => null]);
 });

@@ -37,7 +37,7 @@ final class PushStats
                 SUM(CASE WHEN clicked_at IS NOT NULL THEN 1 ELSE 0 END) AS clicked")->first();
         $sales = DB::table('orders as o')->join('messages as m', function ($j) use ($workspace) {
             $j->on('m.id', '=', 'o.attributed_message_id')->where('m.workspace_id', $workspace->id)->where('m.channel', 'push');
-        })->where('o.workspace_id', $workspace->id)->where('o.is_paid', true)->where('o.created_at', '>=', $from)
+        })->where('o.workspace_id', $workspace->id)->where('o.is_paid', true)->where('o.paid_at', '>=', $from)
             ->selectRaw('COUNT(*) AS n, COALESCE(SUM(o.total_ws), 0) AS amount')->first();
 
         return [

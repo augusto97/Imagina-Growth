@@ -13,6 +13,7 @@ import { cn } from '@/lib/cn';
 import { useDashboard, useMetricCatalog } from './api';
 import type { DashboardDataMap, DashboardResponse, DashboardSlug, MetricDefinition } from './api';
 import { FilterBar } from './components/FilterBar';
+import { FilterNotes } from './components/FilterNotes';
 import { OrdersWithoutRate } from './components/OrdersWithoutRate';
 import { DashboardSkeleton } from './components/StatTile';
 import { ChannelsDashboard } from './dashboards/ChannelsDashboard';
@@ -34,7 +35,7 @@ const TILES: Partial<Record<DashboardSlug, number>> = { overview: 8, funnel: 4, 
 function isEmpty(slug: DashboardSlug, data: unknown): boolean {
     if (slug === 'overview') {
         const d = data as DashboardDataMap['overview'];
-        return (d.kpis.sessions ?? 0) === 0 && (d.kpis.orders ?? 0) === 0 && (d.kpis.cod_pending_orders ?? 0) === 0;
+        return (d.kpis.sessions ?? 0) === 0 && (d.kpis.orders ?? 0) === 0 && (d.kpis.revenue ?? 0) === 0 && (d.kpis.cod_pending_orders ?? 0) === 0;
     }
     if (slug === 'funnel') {
         return ((data as DashboardDataMap['funnel']).steps[0]?.value ?? 0) === 0;
@@ -225,6 +226,7 @@ export function AnalyticsPage() {
             <FilterBar params={params} update={update} period={result.data?.period} fmt={fmt} periodOnly={slug === 'messaging'} />
             {TRAFFIC_PARTIAL.includes(slug) && response !== undefined ? <SitesHealthNotice sites={noTracker} base={base} className="igr:mb-4" /> : null}
             {response !== undefined ? <OrdersWithoutRate count={response.orders_without_rate} className="igr:mb-4" /> : null}
+            {response !== undefined && slug !== 'messaging' ? <FilterNotes city={params.city} ordersWithoutDevice={response.orders_without_device} className="igr:mb-4" /> : null}
             {result.isError ? (
                 <ErrorState error={result.error} onRetry={() => void result.refetch()} />
             ) : response === undefined ? (

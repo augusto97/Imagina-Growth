@@ -8,7 +8,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { formatDate, formatDateTime, formatMoney, formatNumber, formatRelative } from '@/lib/format';
 import { useHomeDetail } from './api';
-import type { DetailChatRow, DetailMetric, DetailPeriod, DetailRange, DetailSaleRow, HomeCan } from './types';
+import type { DetailChatRow, DetailMetric, DetailPeriod, DetailRange, DetailSalePart, DetailSaleRow, HomeCan } from './types';
 
 /*
  * «Abrir cada número» (0.15.0, investigación de competencia #2): la hoja lateral con los chats o las ventas que forman
@@ -95,6 +95,22 @@ function SaleRow({ row, base, currency, can }: { row: DetailSaleRow; base: strin
     );
 }
 
+/** De qué está hecha la cifra «Ventas» (0.76.0): pedidos, cobros por enlace y clientes ganados, cada uno con su total. */
+function SaleParts({ parts, currency }: { parts: DetailSalePart[]; currency: string }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    return (
+        <dl className="igr:space-y-1.5 igr:border-b igr:bg-muted/40 igr:px-4 igr:py-3">
+            {parts.map((p) => (
+                <div key={p.kind} className="igr:flex igr:items-baseline igr:justify-between igr:gap-3 igr:text-support">
+                    <dt className="igr:text-muted-foreground">{t(`home.detail.parts.${p.kind}`, { count: p.count, formatted: formatNumber(p.count, workspace.locale) })}</dt>
+                    <dd className="igr:font-semibold igr:text-foreground igr:tabular-nums">{formatMoney(p.total, currency, workspace.locale)}</dd>
+                </div>
+            ))}
+        </dl>
+    );
+}
+
 function fromLabel(from: string | undefined, locale: string): string {
     return from ? formatRelative(from, locale) : '';
 }
@@ -145,6 +161,7 @@ export function DetailSheet({
                     </SheetDescription>
                 </SheetHeader>
                 <SheetBody className="igr:p-0">
+                    {data?.kind === 'sales' && data.parts && data.parts.length > 0 ? <SaleParts parts={data.parts} currency={data.currency} /> : null}
                     {detail.isError ? (
                         <div className="igr:p-4">
                             <ErrorState error={detail.error} onRetry={() => void detail.refetch()} />

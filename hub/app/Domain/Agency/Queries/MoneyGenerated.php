@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Agency\Queries;
 
+use App\Analytics\Semantic\Period;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentProfile;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Workspaces\Models\Workspace;
@@ -12,6 +13,7 @@ use App\Support\Ids\PrefixedId;
 use App\Support\Money\Decimal;
 use Brick\Math\BigDecimal;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -69,16 +71,16 @@ final class MoneyGenerated
     /** Canales del dinero generado (`byChannel`), en el orden en que se muestran. */
     public const CHANNELS = ['whatsapp', 'email', 'sms', 'social', 'chats', 'web', 'referrals', 'ads', 'other'];
 
-    /** Origen del lead (leads.origin) → módulo que lo captó. */
-    private const LEAD_ORIGINS = ['form' => 'leads', 'whatsapp' => 'leads', 'messenger' => 'leads', 'instagram' => 'leads', 'landing' => 'leads',
+    /** Origen del lead (leads.origin) → módulo que lo captó. Los que no están (a mano, API) son ventas, no dinero generado. */
+    public const LEAD_ORIGINS = ['form' => 'leads', 'whatsapp' => 'leads', 'messenger' => 'leads', 'instagram' => 'leads', 'web_chat' => 'leads', 'landing' => 'leads',
         'meta_lead_ads' => 'leads', 'google_lead_form' => 'leads', 'linkedin_lead_form' => 'leads', 'booking' => 'bookings', 'quote' => 'quotes'];
 
     /** Origen del lead → canal por el que llegó (`byChannel`). */
-    private const LEAD_CHANNELS = ['form' => 'web', 'landing' => 'web', 'booking' => 'web', 'quote' => 'web', 'whatsapp' => 'whatsapp',
+    private const LEAD_CHANNELS = ['form' => 'web', 'landing' => 'web', 'web_chat' => 'web', 'booking' => 'web', 'quote' => 'web', 'whatsapp' => 'whatsapp',
         'messenger' => 'social', 'instagram' => 'social', 'meta_lead_ads' => 'ads', 'google_lead_form' => 'ads', 'linkedin_lead_form' => 'ads'];
 
     /** Leads que llegaron por un chat (cuentan en las ventas desde conversaciones). */
-    private const CHAT_ORIGINS = ['whatsapp', 'messenger', 'instagram'];
+    private const CHAT_ORIGINS = ['whatsapp', 'messenger', 'instagram', 'web_chat'];
 
     /** La lista de ventas de un periodo en la memoria de la petición (`RequestMemo`): hasta cuántas ventas y cuántos periodos. */
     public const MEMO_BUCKET = 'money.sales';
@@ -432,6 +434,7 @@ final class MoneyGenerated
      * Las ventas que forman una cifra del Inicio (0.15.0, «abrir cada número»): las de conversaciones (`conversations`,
      * o solo las de la IA `ai` o del equipo `team`), todo el dinero generado (`generated`) o una parte de `parts()`
      * (`flows`, `campaigns`, `other`; 0.29.0), de la más reciente a la más vieja, hasta `limit`. Cada una dice qué la explica (`by`: ai | team | leads, o el módulo) y de quién es.
+     * `sales` (0.76.0) da todas las ventas del negocio, las que forman `store_total` (`by` = `direct` si la plataforma no ayudó).
      *
      * `message` es el ID interno del mensaje que se atribuyó el pedido (las métricas de la bandeja lo reparten por persona).
      * `module` y `source` (0.34.0, A7) dicen qué la explica en `bySource`: con ellos StrategyResults sabe de qué estrategia es.
@@ -443,6 +446,7 @@ final class MoneyGenerated
         $rows = [];
         foreach ($this->sales($workspace, $from, $to) as $sale) {
             $by = match ($scope) {
+                'sales' => $sale['module'] ?? 'direct',
                 'generated' => $sale['module'],
                 'conversations' => $sale['conversation'],
                 'flows', 'campaigns', 'other' => self::partOf($sale['module'], $sale['conversation']) === $scope ? $sale['module'] : null,
@@ -467,8 +471,40 @@ final class MoneyGenerated
         return max(1, (int) ($settings['click_days'] ?? self::DEFAULT_CLICK_DAYS));
     }
 
+    /*
+     * Las tres partes de «Ventas» (0.76.0), por la fecha en que entró el dinero: de aquí salen el dinero generado de esta
+     * clase y las métricas de ventas de la capa semántica (`MetricQueryRunner`), así el porcentaje siempre sale de la
+     * cifra que se muestra. Cada venta está en una sola parte.
+     */
+
+    /** Los pedidos pagados en el periodo (por fecha de pago), sin cancelados, fallidos ni reembolsados. */
+    public static function paidOrders(string $workspaceId, CarbonImmutable $from, CarbonImmutable $to, string $alias = 'orders'): Builder
+    {
+        return DB::table('orders as '.$alias)->where($alias.'.workspace_id', $workspaceId)->where($alias.'.is_paid', true)
+            ->whereNotIn($alias.'.status', self::NOT_SALES)
+            ->where($alias.'.paid_at', '>=', $from->utc())->where($alias.'.paid_at', '<', $to->utc());
+    }
+
+    /** Los leads ganados en el periodo. El que ganó un pedido pagado (0.41.0, `won_order_id`) ya cuenta como ese pedido. */
+    public static function wonLeads(string $workspaceId, CarbonImmutable $from, CarbonImmutable $to): Builder
+    {
+        return DB::table('leads')->where('workspace_id', $workspaceId)->whereNull('won_order_id')
+            ->where('won_at', '>=', $from->utc())->where('won_at', '<', $to->utc());
+    }
+
     /**
-     * Cada venta del periodo (pedidos pagados y leads ganados) con el módulo que la explica (null si ninguno), el canal
+     * Cobros sin lead (0.51.0, `counts_in = charge`): lo pagado por un enlace de Mercado Pago o Wompi a alguien sin lead
+     * abierto o cuyo lead ya se ganó con un pedido. Los que ganan un lead cuentan en el valor de ese lead.
+     */
+    public static function linkCharges(string $workspaceId, CarbonImmutable $from, CarbonImmutable $to, string $alias = 'payment_links'): Builder
+    {
+        return DB::table('payment_links as '.$alias)->where($alias.'.workspace_id', $workspaceId)->where($alias.'.status', 'paid')
+            ->where($alias.'.counts_in', 'charge')
+            ->where($alias.'.paid_at', '>=', $from->utc())->where($alias.'.paid_at', '<', $to->utc());
+    }
+
+    /**
+     * Cada venta del periodo (pedidos pagados, leads ganados y cobros por enlace) con el módulo que la explica (null si ninguno), el canal
      * por el que llegó (`byChannel`), en flujos, campañas y widgets el ID interno de esa fuente (en recomendaciones el tipo
      * y en banners el ID interno del banner), si salió de una
      * conversación (`conversation`: ai | team | leads, o null) y, en las de la IA, el agente (`agent`: el ID interno del
@@ -512,11 +548,8 @@ final class MoneyGenerated
     private function computeSales(Workspace $workspace, CarbonImmutable $from, CarbonImmutable $to): \Generator
     {
         $ws = $workspace->id;
-        $rows = DB::table('orders as o')
+        $rows = self::paidOrders($ws, $from, $to, 'o')
             ->leftJoin('messages as m', 'm.id', '=', 'o.attributed_message_id')
-            ->where('o.workspace_id', $ws)->where('o.is_paid', true)
-            ->whereNotIn('o.status', self::NOT_SALES)
-            ->where('o.paid_at', '>=', $from->utc())->where('o.paid_at', '<', $to->utc())
             ->get(['o.id', 'o.number', 'o.contact_id', 'o.paid_at', 'o.total_ws', 'o.attributed_affiliate_id', 'o.attributed_referral_id', 'o.attributed_flow_id', 'o.attributed_campaign_id',
                 'o.attributed_widget_id', 'o.attributed_message_id', 'o.attributed_reco_kind', 'o.attributed_banner_id', 'm.source_type as msg_source', 'm.channel as msg_channel']);
         // Solo los carritos de los pedidos del periodo (antes se leían todos los del espacio de trabajo en cada llamada).
@@ -524,6 +557,10 @@ final class MoneyGenerated
         // Los mensajes de la bandeja que escribió la IA (0.26.1): un pedido por su enlace lo cerró la IA, no el equipo.
         $aiMessages = self::aiMessages($ws, array_values($rows->filter(fn ($r) => $r->attributed_message_id !== null && $r->msg_source === 'inbox')
             ->map(fn ($r) => (string) $r->attributed_message_id)->unique()->all()));
+        // El pedido que pagó un lead ganado antes a mano (0.76.0) sigue siendo la venta de ese lead si nada más la explica.
+        $handWon = DB::table('leads as l')->join('orders as o', 'o.id', '=', 'l.won_order_id')->where('l.workspace_id', $ws)
+            ->where('o.paid_at', '>=', $from->utc())->where('o.paid_at', '<', $to->utc())->whereColumn('l.won_at', '<', 'o.paid_at')
+            ->pluck('l.origin', 'l.won_order_id')->map(fn ($origin) => (string) $origin)->all();
         foreach ($rows as $r) {
             $message = $r->attributed_message_id !== null ? (string) $r->attributed_message_id : null;
             $byAiMessage = $message !== null && $r->msg_source === 'inbox' && isset($aiMessages[$message]);
@@ -555,20 +592,21 @@ final class MoneyGenerated
                 'widgets', 'recovered_carts', 'recommendations', 'banners' => 'web',
                 default => self::MESSAGE_CHANNELS[(string) ($r->msg_channel ?? '')] ?? 'other',
             };
+            $origin = $key === null ? ($handWon[(string) $r->id] ?? null) : null;
+            if ($origin !== null) {
+                [$key, $channel] = [self::LEAD_ORIGINS[$origin] ?? null, self::LEAD_CHANNELS[$origin] ?? 'other'];
+            }
             yield ['kind' => 'order', 'id' => (string) $r->id, 'number' => $r->number !== null ? (string) $r->number : null,
                 'contact_id' => $r->contact_id !== null ? (string) $r->contact_id : null, 'at' => self::iso($r->paid_at),
                 'amount' => Decimal::of((string) ($r->total_ws ?? '0')), 'module' => $key, 'source' => $source, 'channel' => $channel,
                 'conversation' => match ($key) {
-                    'ai_agent' => 'ai', 'inbox' => 'team', default => null,
+                    'ai_agent' => 'ai', 'inbox' => 'team', default => $origin !== null && in_array($origin, self::CHAT_ORIGINS, true) ? 'leads' : null,
                 },
                 'agent' => $key === 'ai_agent' ? self::nonEmpty($agentOrders[(string) $r->id] ?? ($byAiMessage ? $aiMessages[(string) $message] : null)) : null,
                 'message' => $message];
         }
 
-        // Un lead que ganó un pedido pagado (0.41.0, `won_order_id`) ya cuenta arriba como ese pedido.
-        $won = DB::table('leads')->where('workspace_id', $ws)->where('stage', 'won')->whereNotNull('won_at')->whereNull('won_order_id')
-            ->where('won_at', '>=', $from->utc())->where('won_at', '<', $to->utc())
-            ->get(['id', 'contact_id', 'won_at', 'origin', 'value_ws']);
+        $won = self::wonLeads($ws, $from, $to)->get(['id', 'contact_id', 'won_at', 'origin', 'value_ws']);
         // Cobros (0.51.0): un lead que se ganó al pagar un enlace mandado por un chat es una venta desde conversaciones.
         $chargedInChat = $won->isEmpty() ? [] : array_flip(DB::table('payment_links')->where('workspace_id', $ws)->where('status', 'paid')
             ->whereNotNull('conversation_id')->whereIn('lead_id', $won->pluck('id')->all())->distinct()->pluck('lead_id')->map(fn ($id) => (string) $id)->all());
@@ -580,13 +618,9 @@ final class MoneyGenerated
                 'conversation' => in_array((string) $lead->origin, self::CHAT_ORIGINS, true) || isset($chargedInChat[(string) $lead->id]) ? 'leads' : null, 'agent' => null, 'message' => null];
         }
 
-        // Cobros sin lead (0.51.0, `counts_in = charge`): lo pagado por un enlace de Mercado Pago o Wompi a alguien sin lead
-        // abierto o cuyo lead ya se ganó con un pedido. Los que ganan un lead cuentan arriba, en el valor del lead.
-        $charges = DB::table('payment_links as p')
+        $charges = self::linkCharges($ws, $from, $to, 'p')
             ->leftJoin('conversations as c', 'c.id', '=', 'p.conversation_id')
             ->leftJoin('channel_accounts as a', 'a.id', '=', 'c.channel_account_id')
-            ->where('p.workspace_id', $ws)->where('p.status', 'paid')->where('p.counts_in', 'charge')
-            ->where('p.paid_at', '>=', $from->utc())->where('p.paid_at', '<', $to->utc())
             ->get(['p.id', 'p.contact_id', 'p.paid_at', 'p.paid_amount', 'p.amount', 'p.conversation_id', 'p.created_via', 'p.message_id', 'a.channel']);
         foreach ($charges as $charge) {
             yield ['kind' => 'charge', 'id' => (string) $charge->id, 'number' => null, 'contact_id' => $charge->contact_id !== null ? (string) $charge->contact_id : null,
@@ -725,10 +759,9 @@ final class MoneyGenerated
         $tz = (string) ($workspace->timezone ?: 'America/Bogota');
         $now = ($now ?? CarbonImmutable::now($tz))->setTimezone($tz);
         $start = $now->startOfMonth();
-        $from = $start->subMonthNoOverflow();
-        $hours = max(1, (int) floor($start->diffInHours($now)));
 
-        return [$from, $from->addHours($hours)->min($start)];
+        // El mismo corte de Resultados, la API y los informes (0.76.0).
+        return Period::sameDaysLastMonth($start, $start->addMonth(), $now);
     }
 
     /** La clave de caché de un tramo (a la hora: el tramo del mes anterior cambia cada hora). */

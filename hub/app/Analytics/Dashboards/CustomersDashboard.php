@@ -145,9 +145,9 @@ final class CustomersDashboard extends Dashboard
         $offset = $period->offsetSeconds();
         // El desfase va como parámetro (cada «?» es la zona en segundos).
         $bucket = match ($period->granularity) {
-            'week' => 'DATE(DATE_SUB(DATE_ADD(created_at, INTERVAL ? SECOND), INTERVAL WEEKDAY(DATE_ADD(created_at, INTERVAL ? SECOND)) DAY))',
-            'month' => "DATE_FORMAT(DATE_ADD(created_at, INTERVAL ? SECOND), '%Y-%m-01')",
-            default => 'DATE(DATE_ADD(created_at, INTERVAL ? SECOND))',
+            'week' => 'DATE(DATE_SUB(DATE_ADD(paid_at, INTERVAL ? SECOND), INTERVAL WEEKDAY(DATE_ADD(paid_at, INTERVAL ? SECOND)) DAY))',
+            'month' => "DATE_FORMAT(DATE_ADD(paid_at, INTERVAL ? SECOND), '%Y-%m-01')",
+            default => 'DATE(DATE_ADD(paid_at, INTERVAL ? SECOND))',
         };
         $rows = $this->paidOrders($workspace, $period, $filters)->groupByRaw('d')
             ->selectRaw("{$bucket} AS d, SUM(is_first_order = 1) AS new_orders, SUM(order_index > 1) AS returning_orders,

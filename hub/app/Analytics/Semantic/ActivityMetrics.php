@@ -58,7 +58,7 @@ final class ActivityMetrics
                 $put($bucket, 'leads_new', (int) $n);
             }
         }
-        $won = fn () => $this->between($leads()->where('stage', 'won')->whereNotNull('won_at'), 'won_at', $period);
+        $won = fn () => $this->between($leads()->whereNotNull('won_at'), 'won_at', $period);
         if (in_array('leads_won', $metrics, true)) {
             foreach ($this->grouped($won(), 'won_at', $period, $byDate, 'COUNT(*)') as $bucket => $n) {
                 $put($bucket, 'leads_won', (int) $n);

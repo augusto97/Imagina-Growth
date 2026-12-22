@@ -6,7 +6,7 @@ import type { Column } from '../components/DataTable';
 import { Section } from '../components/Section';
 import { STATUS } from '../theme';
 import { entryTop, pairsTop, productsTop, viewedNotSold } from '../conclusions';
-import { useConclusion, useExporter } from './shared';
+import { useConclusion, useExporter, useStoreColumn } from './shared';
 import type { DashboardProps } from './shared';
 
 /** Días de inventario por debajo de este umbral se marcan (detector #6 usa 14). */
@@ -19,9 +19,11 @@ export function ProductsDashboard({ response, data, fmt }: DashboardProps<'produ
     const { t } = useTranslation();
     const exporter = useExporter(response);
     const conclude = useConclusion();
+    const store = useStoreColumn();
 
     const productColumns: Column<ProductRow>[] = [
         { key: 'name', label: t('analytics.col.product'), render: (r) => <span className="igr:line-clamp-1 igr:max-w-72">{r.name}</span>, value: (r) => r.name },
+        ...store(data.products),
         { key: 'views', label: t('analytics.products.views'), align: 'right', render: (r) => fmt.number(r.views), value: (r) => r.views },
         { key: 'add_to_carts', label: t('analytics.products.carts'), align: 'right', render: (r) => fmt.number(r.add_to_carts), value: (r) => r.add_to_carts },
         { key: 'orders', label: t('analytics.metric.orders'), align: 'right', render: (r) => fmt.number(r.orders), value: (r) => r.orders },
@@ -49,9 +51,10 @@ export function ProductsDashboard({ response, data, fmt }: DashboardProps<'produ
             value: (r) => r.days_of_stock,
         },
     ];
-    const notSoldColumns = productColumns.filter((c) => ['name', 'views', 'add_to_carts', 'orders', 'view_to_purchase'].includes(c.key));
+    const notSoldColumns = productColumns.filter((c) => ['name', 'store', 'views', 'add_to_carts', 'orders', 'view_to_purchase'].includes(c.key));
     const entryColumns: Column<Entry>[] = [
         { key: 'name', label: t('analytics.col.product'), render: (r) => r.name, value: (r) => r.name },
+        ...store(data.entry_products),
         { key: 'customers', label: t('analytics.products.firstBuyers'), align: 'right', render: (r) => fmt.number(r.customers), value: (r) => r.customers },
         { key: 'avg_ltv', label: t('analytics.products.avgLtv'), help: t('analytics.products.avgLtvHelp'), align: 'right', render: (r) => fmt.money(r.avg_ltv), value: (r) => r.avg_ltv },
         { key: 'avg_orders', label: t('analytics.products.avgOrders'), align: 'right', render: (r) => fmt.decimal(r.avg_orders, 1), value: (r) => r.avg_orders },
@@ -59,6 +62,7 @@ export function ProductsDashboard({ response, data, fmt }: DashboardProps<'produ
     const pairColumns: Column<Pair>[] = [
         { key: 'a', label: t('analytics.products.productA'), render: (r) => r.a.name, value: (r) => r.a.name },
         { key: 'b', label: t('analytics.products.productB'), render: (r) => r.b.name, value: (r) => r.b.name },
+        ...store(data.bought_together),
         { key: 'orders', label: t('analytics.products.together'), align: 'right', render: (r) => fmt.number(r.orders), value: (r) => r.orders },
         { key: 'confidence', label: t('analytics.products.confidence'), help: t('analytics.products.confidenceHelp'), align: 'right', render: (r) => fmt.percent(r.confidence, 0), value: (r) => r.confidence },
         { key: 'lift', label: t('analytics.products.lift'), help: t('analytics.products.liftHelp'), align: 'right', render: (r) => `${fmt.decimal(r.lift, 1)}×`, value: (r) => r.lift },
@@ -70,7 +74,7 @@ export function ProductsDashboard({ response, data, fmt }: DashboardProps<'produ
                 kicker={t('analytics.products.title')}
                 title={conclude(productsTop(data.products, fmt), t('analytics.products.title'))}
                 description={t('analytics.products.description')} onExport={exporter(t('analytics.products.title'), productColumns, data.products)} flush>
-                <DataTable columns={productColumns} rows={data.products} rowKey={(r) => r.product_id} limit={20} initialSort={{ key: 'revenue', dir: 'desc' }} />
+                <DataTable columns={productColumns} rows={data.products} rowKey={(r) => `${r.store ?? ''}-${r.product_id}`} limit={20} initialSort={{ key: 'revenue', dir: 'desc' }} />
             </Section>
             <div className="igr:grid igr:gap-4 igr:xl:grid-cols-2">
                 <Section
@@ -80,7 +84,7 @@ export function ProductsDashboard({ response, data, fmt }: DashboardProps<'produ
                     onExport={exporter(t('analytics.products.notSoldTitle'), notSoldColumns, data.viewed_not_sold)}
                     flush
                 >
-                    <DataTable columns={notSoldColumns} rows={data.viewed_not_sold} rowKey={(r) => r.product_id} limit={10} />
+                    <DataTable columns={notSoldColumns} rows={data.viewed_not_sold} rowKey={(r) => `${r.store ?? ''}-${r.product_id}`} limit={10} />
                 </Section>
                 <Section
                     kicker={t('analytics.products.entryTitle')}
@@ -89,7 +93,7 @@ export function ProductsDashboard({ response, data, fmt }: DashboardProps<'produ
                     onExport={exporter(t('analytics.products.entryTitle'), entryColumns, data.entry_products)}
                     flush
                 >
-                    <DataTable columns={entryColumns} rows={data.entry_products} rowKey={(r) => r.product_id} limit={10} />
+                    <DataTable columns={entryColumns} rows={data.entry_products} rowKey={(r) => `${r.store ?? ''}-${r.product_id}`} limit={10} />
                 </Section>
             </div>
             <Section
@@ -99,7 +103,7 @@ export function ProductsDashboard({ response, data, fmt }: DashboardProps<'produ
                 onExport={exporter(t('analytics.products.pairsTitle'), pairColumns, data.bought_together)}
                 flush
             >
-                <DataTable columns={pairColumns} rows={data.bought_together} rowKey={(r) => `${r.a.product_id}-${r.b.product_id}`} limit={15} />
+                <DataTable columns={pairColumns} rows={data.bought_together} rowKey={(r) => `${r.store ?? ''}-${r.a.product_id}-${r.b.product_id}`} limit={15} />
             </Section>
         </div>
     );

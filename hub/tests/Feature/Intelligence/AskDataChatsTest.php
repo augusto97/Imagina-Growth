@@ -153,7 +153,8 @@ it('se parte por día en la zona del negocio y se puede pedir junto con las vent
         ->and($byDay['2026-11-10'])->toBe(['date' => '2026-11-10', 'revenue' => 70000.0, 'chat_sales' => 70000.0, 'chats' => 1, 'leads_new' => 1])
         // La venta de las 11:30 de la noche del jueves es del jueves, aunque en UTC ya sea viernes.
         ->and($byDay['2026-11-12'])->toMatchArray(['chat_sales' => 50000.0, 'chats' => 1])
-        ->and($byDay['2026-11-13'])->toMatchArray(['revenue' => 900000.0, 'chat_sales' => 40000.0, 'chats' => 0])
+        // Las ventas del negocio incluyen al cliente ganado sin pedido, igual que «Dinero generado» (0.76.0).
+        ->and($byDay['2026-11-13'])->toMatchArray(['revenue' => 940000.0, 'chat_sales' => 40000.0, 'chats' => 0])
         ->and($byDay['2026-11-15'])->toMatchArray(['leads_new' => 1, 'chat_sales' => 0.0])
         ->and($res['totals'])->toMatchArray(['chat_sales' => 160000.0, 'chats' => 3, 'leads_new' => 2]);
 

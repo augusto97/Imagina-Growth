@@ -1,5 +1,7 @@
 <?php
 
+use App\Domain\Agency\Reports\MonthlyReportFacts;
+use App\Domain\Intelligence\Ai\Testing\FakeAiGateway;
 use App\Domain\Services\Leads\Actions\ChangeLeadStage;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Services\Leads\Support\Pipelines;
@@ -109,6 +111,65 @@ it('arma el embudo y las métricas del periodo con lo que trajo cada lead ganado
             ->and(array_sum(array_column($long['leads']['series'], 'leads')))->toBe(4)
             ->and(array_sum(array_column($long['leads']['series'], 'won')))->toBe(2);
     }
+});
+
+it('por fuente cuenta los ganados del periodo aunque hubieran llegado antes: suman lo mismo que el encabezado', function () {
+    // Llegó hace 60 días y se ganó hoy; otro del mismo canal llegó y sigue abierto; uno de formulario se perdió.
+    $old = resultsLead($this, 'whatsapp', ['created_at' => now()->subDays(60)]);
+    resultsLead($this, 'whatsapp', ['created_at' => now()->subDays(2)]);
+    $lost = resultsLead($this, 'form', ['created_at' => now()->subDays(4)]);
+    resultsWin($this, $old, '900000');
+    app(CurrentWorkspace::class)->run($this->ws, fn () => app(ChangeLeadStage::class)->handle($this->ws, $lost, 'lost', 'user', null, null, 'Muy caro'));
+
+    $res = $this->actingAs($this->owner)->getJson("/api/w/{$this->ws->publicId()}/services/results?days=30")->assertOk()->json();
+    $sources = collect($res['leads']['by_source'])->keyBy('channel');
+    expect($res['won'])->toBe(['count' => 1, 'value' => '900000.00'])
+        ->and($sources->sum('won'))->toBe($res['won']['count'])
+        ->and($sources->sum(fn ($s) => (float) $s['won_value']))->toEqual((float) $res['won']['value'])
+        ->and($sources['whatsapp'])->toMatchArray(['leads' => 1, 'won' => 1, 'won_value' => '900000.00', 'close_rate' => 1.0])
+        ->and($sources['paid_social'])->toMatchArray(['leads' => 1, 'won' => 0, 'close_rate' => 0.0]);
+});
+
+it('lo que generó la plataforma es la misma cifra en Resultados, el Inicio y el informe mensual (0.76.0)', function () {
+    $this->useIngestInfrastructure();
+    FakeAiGateway::install();
+    $win = function (string $origin, int $value, array $extra = []): Lead {
+        return resultsLead($this, $origin, $extra + ['stage' => 'won', 'value_ws' => $value, 'won_at' => now()->subDays(2), 'created_at' => now()->subDays(9)]);
+    };
+    $win('landing', 100000);
+    $win('meta_lead_ads', 200000);
+    $win('google_lead_form', 300000);
+    $win('linkedin_lead_form', 400000);
+    // Creado a mano: es una venta, pero la plataforma no lo trajo aunque después le haya llegado una campaña con clic.
+    $manual = $win('manual', 5000000);
+    $campaign = (string) Str::ulid();
+    DB::table('campaigns')->insert(['id' => $campaign, 'workspace_id' => $this->ws->id, 'name' => 'Promo', 'channel' => 'whatsapp', 'status' => 'sent', 'audience' => '[]', 'created_at' => now(), 'updated_at' => now()]);
+    DB::table('messages')->insert(['id' => (string) Str::ulid(), 'workspace_id' => $this->ws->id, 'contact_id' => $manual->contact_id, 'channel' => 'whatsapp', 'direction' => 'out', 'kind' => 'marketing',
+        'source_type' => 'campaign', 'source_id' => $campaign, 'campaign_id' => $campaign, 'status' => 'read', 'sent_at' => now()->subDays(3), 'clicked_at' => now()->subDays(3), 'created_at' => now()->subDays(3), 'updated_at' => now()]);
+    // Un cobro por enlace que no ganó un lead también es una venta que trajo la plataforma.
+    DB::table('payment_links')->insert(['id' => (string) Str::ulid(), 'workspace_id' => $this->ws->id, 'payment_account_id' => (string) Str::ulid(), 'provider' => 'wompi', 'concept' => 'Consulta', 'amount' => 50000,
+        'paid_amount' => 50000, 'currency' => 'COP', 'status' => 'paid', 'paid_at' => now()->subDay(), 'counts_in' => 'charge', 'created_via' => 'inbox', 'created_at' => now()->subDay(), 'updated_at' => now()]);
+
+    $w = "/api/w/{$this->ws->publicId()}";
+    $results = $this->actingAs($this->owner)->getJson("{$w}/services/results?from=2026-11-01&to=2026-11-20")->assertOk()->json();
+    $summary = $this->actingAs($this->owner)->getJson("{$w}/analytics/summary?from=2026-11-01&to=2026-11-20")->assertOk()->json('data');
+    $home = $this->actingAs($this->owner)->getJson("{$w}/home")->assertOk()->json();
+    $report = app(MonthlyReportFacts::class)->build($this->ws, CarbonImmutable::now('America/Bogota'));
+
+    expect($report['modo'])->toBe('servicios')
+        ->and((float) $results['attribution']['platform_value'])->toBe(1050000.0)
+        ->and((float) $summary['generated']['total'])->toBe(1050000.0)
+        ->and((float) $home['money']['total'])->toBe(1050000.0)
+        ->and((float) $report['dinero_generado']['total'])->toBe(1050000.0)
+        ->and((float) $summary['generated']['store_total'])->toBe(6050000.0)
+        ->and((float) collect($report['kpis'])->firstWhere('clave', 'ventas')['valor'])->toBe(6050000.0);
+    // La tabla es el desglose de esa cifra: suma lo mismo.
+    $groups = collect($results['attribution']['groups'])->pluck('value', 'key');
+    expect($groups->only(['campaigns', 'forms', 'ads', 'charges', 'other'])->all())->toEqual(['campaigns' => '0.00', 'forms' => '100000.00', 'ads' => '900000.00', 'charges' => '50000.00', 'other' => '5000000.00'])
+        ->and((float) $groups->except('other')->sum(fn ($v) => (float) $v))->toBe(1050000.0);
+    // Los cuatro orígenes tienen su nombre, no «Otros».
+    expect(collect($results['leads']['by_origin'])->pluck('label', 'origin')->only(['landing', 'meta_lead_ads', 'google_lead_form', 'linkedin_lead_form'])->all())
+        ->toEqualCanonicalizing(['landing' => 'Páginas de captura', 'meta_lead_ads' => 'Formularios de Facebook e Instagram', 'google_lead_form' => 'Formularios de Google Ads', 'linkedin_lead_form' => 'Formularios de LinkedIn']);
 });
 
 it('va en caché corta y responde rápido', function () {

@@ -8,11 +8,17 @@ import type { CompareMode } from './api';
  *
  * Sin `range` en la URL, Resultados abre en el último periodo que la persona eligió en ese espacio de trabajo (guardado en
  * el navegador) o, si nunca eligió, en «Este mes» (0.29.0, R2): la misma cifra del mes que el Inicio.
+ *
+ * Sin `compare`, «Este mes» y «Mes pasado» se comparan con los mismos días del mes de antes, como el Inicio (0.76.0: la misma
+ * cifra subía en el Inicio y bajaba aquí); los demás periodos, con el periodo anterior.
  */
 
 export const RANGE_PRESETS = ['7d', '30d', '90d', '12m', 'month', 'last_month', 'custom'] as const;
 export type RangePreset = (typeof RANGE_PRESETS)[number];
-export const COMPARE_MODES: CompareMode[] = ['previous', 'year', 'none'];
+export const COMPARE_MODES: CompareMode[] = ['month', 'previous', 'year', 'none'];
+
+/** Los «mismos días del mes pasado» solo existen si el periodo cabe en un mes (Period::MONTH_MAX_DAYS). */
+const MONTH_MAX_DAYS = 31;
 
 /** El periodo con el que abre Resultados si la persona nunca eligió otro: «Este mes», como el Inicio. */
 export const DEFAULT_RANGE: Exclude<RangePreset, 'custom'> = 'month';
@@ -112,6 +118,21 @@ export function presetRange(preset: Exclude<RangePreset, 'custom'>, timeZone: st
     }
 }
 
+/** Cuántos días tiene un rango, con los dos extremos. */
+function days(from: string, to: string): number {
+    return Math.round((Date.parse(`${to}T12:00:00Z`) - Date.parse(`${from}T12:00:00Z`)) / 86_400_000) + 1;
+}
+
+/** Con qué se compara un periodo si la persona no elige otra cosa. */
+export function defaultCompare(range: RangePreset): CompareMode {
+    return range === 'month' || range === 'last_month' ? 'month' : 'previous';
+}
+
+/** Las comparaciones que aplican al periodo, en el orden del desplegable. */
+export function compareOptions(p: Pick<AnalyticsParams, 'from' | 'to'>): CompareMode[] {
+    return days(p.from, p.to) <= MONTH_MAX_DAYS ? COMPARE_MODES : COMPARE_MODES.filter((c) => c !== 'month');
+}
+
 const isYmd = (v: string | null): v is string => v !== null && /^\d{4}-\d{2}-\d{2}$/.test(v);
 
 export function readParams(search: URLSearchParams, timeZone: string, now: Date = new Date(), fallback: Exclude<RangePreset, 'custom'> = DEFAULT_RANGE): AnalyticsParams {
@@ -122,11 +143,12 @@ export function readParams(search: URLSearchParams, timeZone: string, now: Date 
     const range: RangePreset =
         rawRange === 'custom' ? (custom ? 'custom' : fallback) : (RANGE_PRESETS as readonly string[]).includes(rawRange ?? '') ? (rawRange as RangePreset) : custom ? 'custom' : fallback;
     const dates = range === 'custom' && custom ? { from, to } : presetRange(range === 'custom' ? fallback : range, timeZone, now);
-    const compare = search.get('compare');
+    const asked = search.get('compare') as CompareMode | null;
+    const compare = asked !== null && COMPARE_MODES.includes(asked) ? asked : defaultCompare(range);
     return {
         range,
         ...dates,
-        compare: compare === 'year' || compare === 'none' ? compare : 'previous',
+        compare: compareOptions(dates).includes(compare) ? compare : 'previous',
         site: search.get('site') ?? '',
         channel: search.get('channel') ?? '',
         device: (DEVICES as readonly string[]).includes(search.get('device') ?? '') ? (search.get('device') ?? '') : '',
@@ -175,10 +197,11 @@ export function useAnalyticsParams(timeZone: string, workspaceId?: string) {
                         next.delete('from');
                         next.delete('to');
                     }
+                    const range = patch.range ?? readParams(next, timeZone, new Date(), fallback).range;
                     if (next.get('range') === DEFAULT_RANGE) {
                         next.delete('range');
                     }
-                    if (next.get('compare') === 'previous') {
+                    if (next.get('compare') === defaultCompare(range)) {
                         next.delete('compare');
                     }
                     return next;
@@ -186,7 +209,7 @@ export function useAnalyticsParams(timeZone: string, workspaceId?: string) {
                 { replace: true },
             );
         },
-        [setSearch, workspaceId],
+        [setSearch, workspaceId, timeZone, fallback],
     );
     return { params, update, query: apiQuery(params), search: search.toString() };
 }

@@ -34,6 +34,7 @@ final class ServicesResultsController
             'days' => ['nullable', 'integer', 'in:7,30,90,365'],
             'from' => ['nullable', 'date_format:Y-m-d', 'required_with:to'],
             'to' => ['nullable', 'date_format:Y-m-d', 'required_with:from', 'after_or_equal:from'],
+            'compare' => ['nullable', 'in:previous,month,year,none'],
         ]);
         $ws = $this->current->get();
         $tz = (string) ($ws->timezone ?: 'America/Bogota');
@@ -41,12 +42,12 @@ final class ServicesResultsController
             if (CarbonImmutable::parse($data['from'])->diffInDays(CarbonImmutable::parse($data['to'])) > 400) {
                 throw ValidationException::withMessages(['from' => __('El periodo puede ser de hasta 400 días.')]);
             }
-            $period = Period::make($tz, $data['from'], $data['to']);
+            $period = Period::make($tz, $data['from'], $data['to'], $data['compare'] ?? null);
         } else {
             $today = CarbonImmutable::now($tz)->toDateString();
-            $period = Period::make($tz, CarbonImmutable::now($tz)->subDays((int) ($data['days'] ?? 30) - 1)->toDateString(), $today);
+            $period = Period::make($tz, CarbonImmutable::now($tz)->subDays((int) ($data['days'] ?? 30) - 1)->toDateString(), $today, $data['compare'] ?? null);
         }
-        $key = RedisKey::for($ws->id, 'services:results:'.$period->from->toDateString().':'.$period->to->toDateString().':'.app()->getLocale());
+        $key = RedisKey::for($ws->id, 'services:results:'.$period->from->toDateString().':'.$period->to->toDateString().':'.$period->compareMode.':'.app()->getLocale());
 
         return response()->json(Cache::remember($key, self::CACHE_SECONDS, fn () => $results->handle($ws, $period)));
     }

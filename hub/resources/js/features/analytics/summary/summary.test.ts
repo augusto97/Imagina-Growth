@@ -27,13 +27,25 @@ function summary(patch: Partial<SummaryData> = {}): SummaryData {
 
 describe('Resumen de Resultados: la frase que lo explica', () => {
     it('dice cuánto vendiste frente al periodo anterior, cuánto generó la plataforma y con qué', () => {
-        const items = storeNarrative(summary(), fmt, (c) => t(`analytics.summary.channels.${c}`));
+        const items = storeNarrative(summary(), fmt, (c) => t(`analytics.summary.channels.${c}`), t('analytics.summary.against.previous'));
         expect(items.map((i) => i.key)).toEqual(['salesDown', 'generated', 'top', 'topChannel']);
         const text = items.map((i) => t(`analytics.summary.say.${i.key}`, i.values)).join(' ');
         expect(text).toContain('menos que en el periodo anterior');
         expect(text).toContain('«Recupera carritos abandonados»');
         expect(text).toContain('WhatsApp');
         expect(text).not.toMatch(/analytics\./);
+    });
+
+    it('dice con qué se compara: el mes pasado, el periodo anterior o el año pasado (0.76.0)', () => {
+        const generated = { ...summary().generated, previous: { total: 882_450, orders: 1, share_pct: 1 } };
+        const text = (mode: string) =>
+            storeNarrative(summary({ generated }), fmt, (c) => c, t(`analytics.summary.against.${mode}`))
+                .map((i) => t(`analytics.summary.say.${i.key}`, i.values))
+                .join(' ');
+        expect(text('month')).toContain('menos que en los mismos días del mes pasado');
+        expect(text('month')).toContain('más que en los mismos días del mes pasado');
+        expect(text('year')).toContain('más que en las mismas fechas del año pasado');
+        expect(text('year')).not.toContain('periodo anterior');
     });
 
     it('E19: el canal que más generó va en su propia frase, sin atribuírselo a la estrategia de arriba', () => {
@@ -44,7 +56,7 @@ describe('Resumen de Resultados: la frase que lo explica', () => {
                 { channel: 'whatsapp', revenue: 1_364_900, orders: 2, previous: 0 },
             ],
         });
-        const items = storeNarrative(data, fmt, (c) => t(`analytics.summary.channels.${c}`));
+        const items = storeNarrative(data, fmt, (c) => t(`analytics.summary.channels.${c}`), t('analytics.summary.against.previous'));
         const text = items.map((i) => t(`analytics.summary.say.${i.key}`, i.values)).join(' ');
         expect(text).toContain('Lo que más aportó fue «Bienvenida por correo»');
         expect(text).not.toContain('sobre todo por');
@@ -52,7 +64,7 @@ describe('Resumen de Resultados: la frase que lo explica', () => {
     });
 
     it('sin dinero generado invita a prender una estrategia y sin comparación no inventa el cambio', () => {
-        const items = storeNarrative(summary({ sales: { totals: { revenue: 1000 }, compare: null }, generated: { ...summary().generated, total: 0, previous: null } }), fmt, (c) => c);
+        const items = storeNarrative(summary({ sales: { totals: { revenue: 1000 }, compare: null }, generated: { ...summary().generated, total: 0, previous: null } }), fmt, (c) => c, '');
         expect(items.map((i) => i.key)).toEqual(['sales', 'generatedNone']);
     });
 
@@ -72,15 +84,19 @@ describe('Resumen de Resultados: la frase que lo explica', () => {
                 },
             },
         } as unknown as ServicesResults;
-        const items = servicesNarrative(results, fmt);
+        const items = servicesNarrative(results, fmt, 1_230_000);
         expect(items.map((i) => i.key)).toEqual(['leadsUp', 'won', 'platformVia', 'servicesDrop']);
         const won = items[1];
         expect(t(`analytics.summary.say.${won?.key}`, { ...won?.values, context: 'health' })).toContain('paciente');
         expect(servicesDrop(results.leads.funnel.stages, fmt)?.values).toMatchObject({ from: 'Asistió', to: 'Paciente' });
+        // Nadie llegó al final: se dice que es de los que llegaron ahora, no «0 %» junto a los que sí se ganaron.
+        const stuck = servicesDrop(results.leads.funnel.stages.map((s) => (s.kind === 'won' ? { ...s, leads: 0 } : s)), fmt);
+        expect(stuck?.key).toBe('servicesStuck');
+        expect(t(`analytics.summary.say.${stuck?.key}`, { ...stuck?.values })).toContain('nadie ha pasado todavía de «Asistió» a «Paciente»');
         expect(items[2]?.values).toMatchObject({ source: 'formularios' });
         // Las marcas conservan sus mayúsculas: solo baja la primera letra.
         const chats = { ...results, attribution: { platform_value: '1230000.00', groups: [{ key: 'chats', label: 'Chats (WhatsApp, Messenger e Instagram)', count: 1, value: '1230000.00' }] } };
-        expect(servicesNarrative(chats as unknown as ServicesResults, fmt)[2]?.values).toMatchObject({ source: 'chats (WhatsApp, Messenger e Instagram)' });
+        expect(servicesNarrative(chats as unknown as ServicesResults, fmt, 1_230_000)[2]?.values).toMatchObject({ source: 'chats (WhatsApp, Messenger e Instagram)' });
     });
 
     it('el nombre de una fuente de contactos usa el del servidor y si llega la clave cruda, el nuestro', () => {

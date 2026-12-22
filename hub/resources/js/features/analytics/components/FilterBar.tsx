@@ -1,18 +1,18 @@
 import { CalendarRange, SlidersHorizontal, X } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSites } from '@/api/queries';
 import { Button } from '@/components/ui/button';
 import { Input, Select } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
-import { useDebounced } from '@/hooks/useDebounced';
 import { PHONE_QUERY, useMedia } from '@/hooks/useMedia';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import type { CompareMode, PeriodInfo } from '../api';
 import type { Formatters } from '../format';
-import { activeFilterCount, CHANNELS, COMPARE_MODES, DEVICES, RANGE_PRESETS } from '../params';
+import { activeFilterCount, CHANNELS, compareOptions, DEVICES, RANGE_PRESETS } from '../params';
 import type { AnalyticsParams, RangePreset } from '../params';
+import { CityFilter } from './CityFilter';
 
 type Update = (patch: Partial<AnalyticsParams>) => void;
 
@@ -44,7 +44,7 @@ export function FilterBar({
         <div className="igr:mb-4">
             <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2" role="toolbar" aria-label={t('analytics.filters.label')}>
                 <div className="igr:flex igr:min-w-0 igr:items-center igr:gap-1.5 igr:max-md:flex-1">
-                    <CalendarRange className="igr:size-4 igr:shrink-0 igr:text-muted-foreground" aria-hidden />
+                    <CalendarRange className="igr:size-4 igr:shrink-0 igr:text-muted-foreground igr:max-md:hidden" aria-hidden />
                     <Select aria-label={t('analytics.filters.range')} className="igr:w-auto igr:max-md:flex-1" value={params.range} onChange={(e) => update({ range: e.target.value as RangePreset })}>
                         {RANGE_PRESETS.map((r) => (
                             <option key={r} value={r}>
@@ -59,7 +59,7 @@ export function FilterBar({
                     value={params.compare}
                     onChange={(e) => update({ compare: e.target.value as CompareMode })}
                 >
-                    {COMPARE_MODES.map((c) => (
+                    {compareOptions(params).map((c) => (
                         <option key={c} value={c}>
                             {t(`analytics.compare.${phone ? `${c}Short` : c}`)}
                         </option>
@@ -67,9 +67,10 @@ export function FilterBar({
                 </Select>
                 {params.range === 'custom' ? <CustomRange params={params} update={update} /> : null}
                 {periodOnly ? null : phone ? (
-                    <Button variant="outline" onClick={() => setOpen(true)} aria-haspopup="dialog">
+                    // Solo el icono (y cuántos hay): con el texto, «Este mes» y la comparación salían cortados.
+                    <Button variant="outline" className="igr:px-2.5" onClick={() => setOpen(true)} aria-haspopup="dialog" aria-label={filters > 0 ? t('analytics.filters.openCount', { count: filters }) : t('analytics.filters.open')}>
                         <SlidersHorizontal aria-hidden />
-                        {filters > 0 ? t('analytics.filters.openCount', { count: filters }) : t('analytics.filters.open')}
+                        {filters > 0 ? filters : null}
                     </Button>
                 ) : (
                     <MoreFilters params={params} update={update} />
@@ -145,25 +146,6 @@ function MoreFilters({ params, update, stacked = false }: { params: AnalyticsPar
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const sites = useSites(workspace.id);
-    const [city, setCity] = useState(params.city);
-    const debouncedCity = useDebounced(city, 400);
-
-    useEffect(() => {
-        if (debouncedCity.trim() !== params.city) {
-            update({ city: debouncedCity.trim() });
-        }
-        // Solo reacciona al texto ya estabilizado.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [debouncedCity]);
-
-    // Si la URL cambia por fuera (p. ej. «Quitar filtros»), el campo se sincroniza.
-    const [syncedCity, setSyncedCity] = useState(params.city);
-    if (params.city !== syncedCity) {
-        setSyncedCity(params.city);
-        if (params.city !== debouncedCity.trim()) {
-            setCity(params.city);
-        }
-    }
     const siteList = sites.data ?? [];
     const field = (id: string, label: string, control: ReactNode) =>
         stacked ? (
@@ -218,14 +200,7 @@ function MoreFilters({ params, update, stacked = false }: { params: AnalyticsPar
             {field(
                 'flt-city',
                 t('analytics.filters.city'),
-                <Input
-                    id="flt-city"
-                    aria-label={t('analytics.filters.city')}
-                    placeholder={t('analytics.filters.cityPlaceholder')}
-                    className={stacked ? undefined : 'igr:w-36'}
-                    value={city}
-                    onChange={(e) => setCity(e.target.value)}
-                />,
+                <CityFilter id="flt-city" value={params.city} onChange={(city) => update({ city })} stacked={stacked} />,
             )}
         </>
     );

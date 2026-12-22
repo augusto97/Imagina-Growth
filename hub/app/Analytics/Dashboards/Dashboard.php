@@ -6,6 +6,7 @@ namespace App\Analytics\Dashboards;
 
 use App\Analytics\Semantic\Filters;
 use App\Analytics\Semantic\Period;
+use App\Domain\Agency\Queries\MoneyGenerated;
 use App\Domain\Workspaces\Models\Workspace;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
@@ -19,27 +20,31 @@ abstract class Dashboard
     /** @return array<string, mixed> */
     abstract public function handle(Workspace $workspace, Period $period, Filters $filters): array;
 
-    /** Pedidos válidos (inteligencia.md §1) del periodo, con los filtros que aplican a pedidos. */
+    /** Pedidos pagados en el periodo, por fecha de pago (inteligencia.md §1): los mismos de «Ventas» y del dinero generado (0.76.0). */
     protected function paidOrders(Workspace $workspace, Period $period, Filters $filters, string $alias = 'orders'): Builder
     {
-        return $this->orders($workspace, $period, $filters, $alias)->where("{$alias}.is_paid", true);
+        return $filters->applyToOrders(MoneyGenerated::paidOrders($workspace->id, $period->from, $period->to, $alias), $workspace, $alias);
     }
 
+    /** Pedidos hechos en el periodo, pagados o no (cuántos terminan pagándose, a cuántos se les mostró la encuesta). */
     protected function orders(Workspace $workspace, Period $period, Filters $filters, string $alias = 'orders'): Builder
     {
         $q = DB::table("orders as {$alias}")->where("{$alias}.workspace_id", $workspace->id)
             ->where("{$alias}.created_at", '>=', $period->fromUtc())->where("{$alias}.created_at", '<', $period->toUtc());
-        if ($filters->site !== null) {
-            $q->where("{$alias}.site_id", $filters->site->id);
-        }
-        if ($filters->channel !== null) {
-            $q->where("{$alias}.channel_last", $filters->channel);
-        }
-        if ($filters->city !== null) {
-            $q->where("{$alias}.shipping_city", $filters->city);
-        }
 
-        return $q;
+        return $filters->applyToOrders($q, $workspace, $alias);
+    }
+
+    /**
+     * La tienda de cada producto, para distinguirlas cuando el negocio tiene varias (0.76.0); vacío si solo hay una.
+     *
+     * @return array<string, string> sitio => dirección
+     */
+    protected function stores(Workspace $workspace): array
+    {
+        $sites = DB::table('sites')->where('workspace_id', $workspace->id)->pluck('host', 'id')->all();
+
+        return count($sites) > 1 ? array_map(strval(...), $sites) : [];
     }
 
     protected static function ratio(float|int $num, float|int $den, int $digits = 4): float

@@ -32,14 +32,14 @@ import { lockResolution } from '@/components/layout/LockedPage';
 import { navContext, SECTIONS, sectionLock, sectionName, sectionPurpose } from '@/components/layout/nav';
 import { useIntentPrefetch } from '@/app/prefetch';
 import { DetailSheet } from '@/features/home/DetailSheet';
-import { DetailOpenerProvider } from '@/features/home/Figure';
+import { DetailOpenerProvider, Figure } from '@/features/home/Figure';
 import type { DetailMetric } from '@/features/home/types';
 import { SeverityBadge } from '@/features/insights/severity';
 import { useServicesResults } from '@/features/services/api';
 import type { ServicesResults } from '@/features/services/types';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
-import { useSummary, type DashboardSlug, type PeriodInfo, type SummaryData } from '../api';
+import { useSummary, type CompareMode, type DashboardSlug, type PeriodInfo, type SummaryData } from '../api';
 import { dashboardHref } from '../paths';
 import { BarList, TrendChart } from '../components/charts';
 import { DataTable, type Column } from '../components/DataTable';
@@ -81,7 +81,7 @@ export function ResultsSummaryPage() {
     const lock = section ? sectionLock(section, navContext(workspace)) : null;
     const { params, update, search } = useAnalyticsParams(workspace.timezone, workspace.id);
     const summary = useSummary(workspace.id, `from=${params.from}&to=${params.to}&compare=${params.compare}`, canView && lock === null);
-    const services = useServicesResults(workspace.id, { from: params.from, to: params.to }, canView && lock === null && audience.services);
+    const services = useServicesResults(workspace.id, { from: params.from, to: params.to, compare: params.compare }, canView && lock === null && audience.services);
     const base = `/w/${workspace.id}`;
     const fmt = makeFormatters(workspace.locale, summary.data?.currency ?? workspace.currency);
     const dashboards = visibleDashboards(audience);
@@ -252,7 +252,7 @@ function BarRow({ name, value, ratio, detail, change, to }: { name: ReactNode; v
     );
 }
 
-function StoreSummary({ data, period, fmt, base, compare, chats }: { data: SummaryData; period: PeriodInfo; fmt: Formatters; base: string; compare: string; chats: ReactNode }) {
+function StoreSummary({ data, period, fmt, base, compare, chats }: { data: SummaryData; period: PeriodInfo; fmt: Formatters; base: string; compare: CompareMode; chats: ReactNode }) {
     const { t } = useTranslation();
     const labels = useLabels();
     const conclude = useConclusion();
@@ -262,7 +262,7 @@ function StoreSummary({ data, period, fmt, base, compare, chats }: { data: Summa
     const g = data.generated;
     const totals = data.sales.totals;
     const prev = data.sales.compare;
-    const mode = compare === 'none' ? null : (compare as 'previous' | 'year');
+    const mode = compare === 'none' ? null : compare;
     const strategies = [...data.by_strategy].filter((r) => r.revenue > 0).sort((a, b) => b.revenue - a.revenue);
     const channels = [...data.by_channel].filter((r) => r.revenue > 0).sort((a, b) => b.revenue - a.revenue);
     const maxStrategy = strategies[0]?.revenue ?? 0;
@@ -325,7 +325,7 @@ function StoreSummary({ data, period, fmt, base, compare, chats }: { data: Summa
                 granularity={granularity}
                 fmt={fmt}
                 eyebrow={t('analytics.summary.heroEyebrow')}
-                narrative={<Sentences items={storeNarrative(data, fmt, channelName)} />}
+                narrative={<Sentences items={storeNarrative(data, fmt, channelName, t(`analytics.summary.against.${compare}`))} />}
                 actions={<SeeStrategiesButton base={base} />}
                 emptyAction={canManage ? <StartStrategyButton base={base} /> : null}
             />
@@ -341,6 +341,7 @@ function StoreSummary({ data, period, fmt, base, compare, chats }: { data: Summa
                     compareMode={mode}
                     fmt={fmt}
                     help={t('analytics.summary.help.revenue')}
+                    detail={{ metric: 'sales', label: t('home.detail.open.results_all_sales') }}
                     trend={data.series.map((r) => r.revenue)}
                 />
                 <StatTile label={labels.metric('orders')} unit="count" value={totals.orders} previous={prev?.orders} compareMode={mode} fmt={fmt} trend={data.series.map((r) => r.orders)} />
@@ -467,11 +468,9 @@ function ServicesSummary({
 }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
-    const platform = Number(results.attribution.platform_value);
-    const wonValue = Number(results.won.value);
-    // La gráfica va con la serie del dinero generado solo si suma lo mismo que la cifra de arriba (la misma regla).
-    const seriesTotal = (summary.generated_series ?? []).reduce((acc, r) => acc + r.total, 0);
-    const chartMatches = Math.abs(seriesTotal - platform) < 1;
+    const labels = useLabels();
+    // La cifra grande es la del Inicio y la del informe (0.76.0); «De dónde salió lo ganado» es su desglose.
+    const generated = summary.generated;
     const groups = results.attribution.groups.filter((g) => g.count > 0).sort((a, b) => Number(b.value) - Number(a.value));
     const maxGroup = Number(groups[0]?.value ?? 0);
     const stages = results.leads.funnel.stages.filter((s) => s.kind !== 'lost');
@@ -487,7 +486,7 @@ function ServicesSummary({
         { key: 'leads', label: t('analytics.summary.services.leadsCol'), align: 'right', render: (r) => fmt.number(r.leads), value: (r) => r.leads },
         { key: 'won', label: t('analytics.summary.services.wonCol'), align: 'right', render: (r) => fmt.number(r.won), value: (r) => r.won },
         { key: 'won_value', label: t('analytics.summary.services.valueCol'), align: 'right', render: (r) => fmt.money(Number(r.won_value)), value: (r) => Number(r.won_value) },
-        { key: 'conversion_rate', label: t('analytics.summary.services.rateCol'), align: 'right', render: (r) => fmt.percent(r.conversion_rate, 1), value: (r) => r.conversion_rate },
+        { key: 'close_rate', label: t('analytics.summary.services.rateCol'), align: 'right', render: (r) => fmt.percent(r.close_rate, 1), value: (r) => r.close_rate },
     ];
     const bestSource = [...results.leads.by_source].sort((a, b) => b.leads - a.leads)[0];
     const drop = servicesDrop(results.leads.funnel.stages, fmt);
@@ -497,22 +496,29 @@ function ServicesSummary({
             {standalone ? (
                 <>
                     <GeneratedHero
-                        total={platform}
-                        orders={results.won.count}
-                        sharePct={wonValue > 0 ? (platform / wonValue) * 100 : null}
-                        previousTotal={chartMatches ? (summary.generated.previous?.total ?? null) : null}
-                        series={chartMatches ? summary.generated_series : null}
-                        previousSeries={chartMatches ? summary.generated_previous : null}
+                        total={generated.total}
+                        orders={generated.orders}
+                        sharePct={generated.store_total > 0 ? generated.share_pct : null}
+                        previousTotal={generated.previous?.total ?? null}
+                        series={summary.generated_series}
+                        previousSeries={summary.generated_previous}
                         period={period}
                         granularity={period.granularity}
                         fmt={fmt}
                         layers={false}
                         eyebrow={t('analytics.summary.services.heroEyebrow')}
-                        narrative={<Sentences items={servicesNarrative(results, fmt)} context={workspace.vertical} />}
+                        narrative={<Sentences items={servicesNarrative(results, fmt, generated.total)} context={workspace.vertical} />}
                         facts={[
-                            { value: fmt.money(wonValue), label: t('analytics.summary.services.wonTotal') },
+                            {
+                                value: (
+                                    <Figure metric="sales" period="range" label={t('home.detail.open.results_all_sales')}>
+                                        {fmt.money(generated.store_total)}
+                                    </Figure>
+                                ),
+                                label: labels.metric('revenue'),
+                            },
                             { value: fmt.number(results.won.count), label: t('analytics.summary.services.wonCount', { context: workspace.vertical ?? undefined }) },
-                            ...(wonValue > 0 ? [{ value: fmt.percent(platform / wonValue, 0), label: t('analytics.summary.services.platformShare') }] : []),
+                            ...(generated.store_total > 0 ? [{ value: fmt.percent(generated.share_pct / 100, 0), label: t('analytics.summary.services.platformShare') }] : []),
                         ]}
                         actions={
                             <Button asChild variant="outline" className="igr:bg-card/80">
@@ -536,6 +542,7 @@ function ServicesSummary({
                     <CardHeader>
                         <p className="igr:text-caption igr:font-medium igr:text-muted-foreground">{t('analytics.summary.services.funnel', { name: results.leads.funnel.pipeline.name })}</p>
                         <CardTitle>{drop ? t(`analytics.summary.say.${drop.key}`, drop.values) : t('analytics.summary.services.funnelEmpty')}</CardTitle>
+                        {drop ? <CardDescription>{t('analytics.summary.services.funnelCohort')}</CardDescription> : null}
                     </CardHeader>
                     <CardContent>
                         <ol className="igr:space-y-3">
@@ -578,7 +585,7 @@ function ServicesSummary({
                                         name={g.label}
                                         value={fmt.money(Number(g.value))}
                                         ratio={maxGroup > 0 ? Number(g.value) / maxGroup : 0}
-                                        detail={t('analytics.summary.services.wonN', { count: g.count, formatted: fmt.number(g.count) })}
+                                        detail={t(`analytics.summary.services.${g.key === 'charges' ? 'chargesN' : 'wonN'}`, { count: g.count, formatted: fmt.number(g.count) })}
                                     />
                                 ))}
                             </ul>
@@ -665,7 +672,7 @@ function ServicesSummary({
                         label={sourceName}
                         value={(r) => r.leads}
                         format={(v) => fmt.number(v)}
-                        detail={(r) => t('analytics.summary.services.sourceDetail', { won: fmt.number(r.won), value: fmt.money(Number(r.won_value)), rate: fmt.percent(r.conversion_rate, 0) })}
+                        detail={(r) => t('analytics.summary.services.sourceDetail', { won: fmt.number(r.won), value: fmt.money(Number(r.won_value)), rate: fmt.percent(r.close_rate, 0) })}
                     />
                 }
                 table={<DataTable columns={sourceColumns} rows={results.leads.by_source} rowKey={(r) => r.channel} />}

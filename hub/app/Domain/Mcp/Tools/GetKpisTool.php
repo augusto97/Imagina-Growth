@@ -14,7 +14,7 @@ use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
-#[Description('Indicadores del negocio en un periodo (ventas, pedidos, ticket promedio, sesiones, conversión, clientes nuevos y recurrentes, contraentrega pendiente) con la comparación al periodo anterior. Por mes (month=AAAA-MM) o por rango (from y to, AAAA-MM-DD); sin nada, los últimos 30 días.')]
+#[Description('Indicadores del negocio en un periodo (ventas, pedidos, ticket promedio, sesiones, conversión, clientes nuevos y recurrentes, contraentrega pendiente) con su comparación: un mes, contra los mismos días del mes pasado; otro rango, contra el periodo anterior. Por mes (month=AAAA-MM) o por rango (from y to, AAAA-MM-DD); sin nada, los últimos 30 días. Las ventas van por fecha de pago e incluyen los cobros por enlace y los clientes ganados sin pedido.')]
 #[IsReadOnly]
 final class GetKpisTool extends Tool
 {

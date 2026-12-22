@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Analytics\Dashboards;
 
 use App\Analytics\Ch;
+use App\Analytics\Semantic\Period;
 use App\Domain\Workspaces\Models\Workspace;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
@@ -23,6 +24,21 @@ final class Attribution
 
     /** @var array<string, list<array{0: int, 1: string}>> contacto => [[ts, canal], …] */
     private array $touches = [];
+
+    /**
+     * Los toques de estos pedidos pagados en el periodo: una contraentrega o una transferencia se pudo pedir antes (0.76.0),
+     * así que se leen desde el pedido más viejo, hasta WINDOW_DAYS antes del periodo.
+     *
+     * @param  Collection<int, \stdClass>  $orders  filas con ts (cuándo se hizo el pedido)
+     */
+    public function loadFor(Workspace $workspace, Period $period, Collection $orders): self
+    {
+        $oldest = $orders->min('ts');
+        $from = $oldest === null ? $period->from
+            : CarbonImmutable::createFromTimestampUTC((int) $oldest)->min($period->from)->max($period->from->subDays(self::WINDOW_DAYS));
+
+        return $this->load($workspace, $from, $period->to);
+    }
 
     public function load(Workspace $workspace, CarbonImmutable $from, CarbonImmutable $to): self
     {

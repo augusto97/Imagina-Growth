@@ -4,6 +4,8 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { StatCard, StatCardSkeleton, StatGrid, StatList, StatRow } from '@/components/ui/stat-card';
 import { PHONE_QUERY, useMedia } from '@/hooks/useMedia';
 import { cn } from '@/lib/cn';
+import { Figure } from '@/features/home/Figure';
+import type { DetailMetric } from '@/features/home/types';
 import type { CompareMode, MetricUnit } from '../api';
 import { delta } from '../format';
 import type { Formatters } from '../format';
@@ -28,6 +30,7 @@ export function StatTile({
     better = 'up',
     display,
     trend,
+    detail,
 }: {
     label: string;
     value: number | null | undefined;
@@ -42,6 +45,8 @@ export function StatTile({
     display?: string;
     /** Serie para la minigráfica de la tarjeta (en la lista del celular no va). */
     trend?: readonly (number | null | undefined)[];
+    /** La cifra abre lo que la forma (`GET home/detail` con las fechas del periodo), si la pantalla tiene la hoja. */
+    detail?: { metric: DetailMetric; label: string };
 }) {
     const { t } = useTranslation();
     const asList = useContext(AsList);
@@ -53,12 +58,22 @@ export function StatTile({
               ? t('analytics.tile.points', { value: `${change > 0 ? '+' : ''}${fmt.decimal(change * 100, 2)}` })
               : `${change > 0 ? '+' : ''}${fmt.percent(change, 1)}`;
 
+    const text = display ?? fmt.byUnit(unit, value);
+    const shown =
+        detail && (value ?? 0) !== 0 ? (
+            <Figure metric={detail.metric} period="range" label={detail.label}>
+                {text}
+            </Figure>
+        ) : (
+            text
+        );
+
     // La tarjeta del sistema v2 (components/ui/stat-card.tsx); aquí solo se calcula la variación con la unidad de la métrica.
     if (asList) {
         return (
             <StatRow
                 label={label}
-                value={display ?? fmt.byUnit(unit, value)}
+                value={shown}
                 help={help}
                 helpLabel={help ? `${t('analytics.tile.howCalculated')} ${label}` : undefined}
                 change={change}
@@ -72,7 +87,7 @@ export function StatTile({
     return (
         <StatCard
             label={label}
-            value={display ?? fmt.byUnit(unit, value)}
+            value={shown}
             help={help}
             helpLabel={help ? `${t('analytics.tile.howCalculated')} ${label}` : undefined}
             change={change}

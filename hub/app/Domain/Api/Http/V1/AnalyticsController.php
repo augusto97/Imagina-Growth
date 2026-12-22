@@ -45,14 +45,17 @@ final class AnalyticsController
      * Consultar métricas
      *
      * `metrics` (1 a 4), `dimensions` (hasta 2), `from` y `to` (AAAA-MM-DD, en la zona del negocio),
-     * y opcionales `compare` (previous, year, none), `granularity`, `channel`, `device`, `city` y
-     * `limit`. Requiere `analytics:read`.
+     * y opcionales `compare`, `granularity`, `channel`, `device`, `city` y `limit`. `compare` es
+     * `month` (los mismos días del mes pasado), `previous` (el periodo anterior), `year` (el año
+     * pasado) o `none`; sin decirlo, `month` si es un mes y `previous` si no. Requiere `analytics:read`.
      */
     public function query(Request $request): JsonResponse
     {
         try {
             $query = MetricQueryTool::normalize($request->all());
-            $result = $this->runner->run($this->current->get(), MetricQueryTool::toMetricQuery($this->current->get(), $query));
+            $metricQuery = MetricQueryTool::toMetricQuery($this->current->get(), $query);
+            $query['compare'] = $metricQuery->period->compareMode;
+            $result = $this->runner->run($this->current->get(), $metricQuery);
         } catch (InvalidArgumentException $e) {
             return ApiError::make(422, 'invalid_query', $e->getMessage());
         }
@@ -71,9 +74,11 @@ final class AnalyticsController
      * Indicadores del periodo
      *
      * Los KPI del tablero (ventas, pedidos, ticket promedio, sesiones, conversión, clientes nuevos y
-     * recurrentes, contraentrega pendiente) con la comparación al periodo anterior. Por mes con
-     * `month=AAAA-MM` (para el reporte mensual de Imagina Reports) o por rango con `from` y `to`;
-     * sin nada, los últimos 30 días. Requiere `analytics:read`.
+     * recurrentes, contraentrega pendiente) con su comparación. Las ventas van por fecha de pago e
+     * incluyen los cobros por enlace y los clientes ganados sin pedido. Por mes con `month=AAAA-MM`
+     * (para el reporte mensual de Imagina Reports), que se compara con los mismos días del mes pasado,
+     * o por rango con `from` y `to`, contra el periodo anterior; sin nada, los últimos 30 días.
+     * Requiere `analytics:read`.
      */
     public function kpis(Request $request): JsonResponse
     {
@@ -99,7 +104,7 @@ final class AnalyticsController
             $from = $start->format('Y-m-d');
             $to = $start->endOfMonth()->format('Y-m-d');
         }
-        $period = Period::make($tz, is_string($from) ? $from : null, is_string($to) ? $to : null, 'previous');
+        $period = Period::make($tz, is_string($from) ? $from : null, is_string($to) ? $to : null);
         $result = $runner->run($workspace, new MetricQuery(OverviewDashboard::KPIS, [], $period));
 
         return [
@@ -107,6 +112,8 @@ final class AnalyticsController
             'currency' => $workspace->currency,
             'kpis' => $result['totals'],
             'compare' => $result['compare_totals'] ?? null,
+            // Contra qué fechas (0.76.0): un mes a medias, contra los mismos días del mes pasado.
+            'compare_period' => $period->toArray()['compare'],
             'units' => array_combine(OverviewDashboard::KPIS, array_map(fn (string $m) => Catalog::METRICS[$m]['unit'], OverviewDashboard::KPIS)),
         ];
     }

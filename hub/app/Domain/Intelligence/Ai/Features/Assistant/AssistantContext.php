@@ -174,7 +174,7 @@ final class AssistantContext
         $open = $base()->whereNotIn('stage', ['won', 'lost'])->selectRaw('stage, COUNT(*) AS n')->groupBy('stage')->pluck('n', 'stage')->map(fn ($n) => (int) $n)->all();
         $hot = (int) $base()->whereNotIn('stage', ['won', 'lost'])->where('temperature', 'hot')->count();
         $month = now()->startOfMonth();
-        $won = $base()->where('stage', 'won')->where('won_at', '>=', $month)->selectRaw('COUNT(*) AS n, COALESCE(SUM(value_ws), 0) AS v')->first();
+        $won = $base()->where('won_at', '>=', $month)->selectRaw('COUNT(*) AS n, COALESCE(SUM(value_ws), 0) AS v')->first();
 
         return [
             'leads_abiertos_por_etapa' => $open,

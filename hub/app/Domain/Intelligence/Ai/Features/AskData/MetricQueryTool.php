@@ -26,6 +26,9 @@ final class MetricQueryTool
 
     public const MAX_ROWS_FOR_MODEL = 40;
 
+    /** Con qué se puede comparar (`Period::make`). */
+    public const COMPARE = ['month', 'previous', 'year', 'none'];
+
     /** @var array<string, mixed>|null la última consulta válida (normalizada) */
     public ?array $lastQuery = null;
 
@@ -51,7 +54,7 @@ final class MetricQueryTool
                 'dimensions' => ['type' => 'array', 'items' => ['type' => 'string', 'enum' => array_keys(Catalog::DIMENSIONS)], 'description' => 'Hasta 2 dimensiones; vacío para solo totales.'],
                 'from' => ['type' => 'string', 'description' => 'Primer día, AAAA-MM-DD (en la zona del negocio).'],
                 'to' => ['type' => 'string', 'description' => 'Último día incluido, AAAA-MM-DD.'],
-                'compare' => ['type' => 'string', 'enum' => ['previous', 'year', 'none'], 'description' => 'Comparar con el periodo anterior, el mismo del año pasado o nada.'],
+                'compare' => ['type' => 'string', 'enum' => self::COMPARE, 'description' => 'Con qué comparar: month (los mismos días del mes pasado; úsalo cuando el periodo es este mes o un mes completo), previous (el periodo anterior, de la misma duración), year (el mismo del año pasado) o none (nada).'],
                 'granularity' => ['type' => 'string', 'enum' => ['day', 'week', 'month', 'auto'], 'description' => 'Agrupación de la dimensión fecha.'],
                 'channel' => $nullable(['type' => 'string', 'description' => 'Filtrar por canal (p. ej. paid_social, organic_search, email, whatsapp).']),
                 'device' => $nullable(['type' => 'string', 'enum' => ['mobile', 'tablet', 'desktop']]),
@@ -71,12 +74,15 @@ final class MetricQueryTool
     {
         $query = self::normalize($input);
         $metricQuery = self::toMetricQuery($this->workspace, $query);
+        $query['compare'] = $metricQuery->period->compareMode;
         $result = $this->runner->run($this->workspace, $metricQuery);
+        $compare = $metricQuery->period->toArray()['compare'];
         $this->lastQuery = $query;
         $this->lastResult = $result;
 
         return [
-            'periodo' => ['desde' => $query['from'], 'hasta' => $query['to'], 'comparacion' => $query['compare']],
+            'periodo' => ['desde' => $query['from'], 'hasta' => $query['to'], 'comparacion' => $query['compare']]
+                + ($compare === null ? [] : ['comparacion_desde' => $compare['from'], 'comparacion_hasta' => $compare['to']]),
             'moneda' => (string) $this->workspace->currency,
             'unidades' => array_map(fn (string $m) => Catalog::METRICS[$m]['unit'], array_combine($query['metrics'], $query['metrics'])),
             'totales' => $result['totals'],
@@ -90,7 +96,7 @@ final class MetricQueryTool
      * Valida la entrada del modelo y la deja lista para guardar y repetir.
      *
      * @param  array<string, mixed>  $input
-     * @return array{metrics: list<string>, dimensions: list<string>, from: string, to: string, compare: string, granularity: string, channel: string|null, device: string|null, city: string|null, limit: int}
+     * @return array{metrics: list<string>, dimensions: list<string>, from: string, to: string, compare: string|null, granularity: string, channel: string|null, device: string|null, city: string|null, limit: int}
      */
     public static function normalize(array $input): array
     {
@@ -126,7 +132,8 @@ final class MetricQueryTool
             'dimensions' => $dimensions,
             'from' => $date($input['from'] ?? null),
             'to' => $date($input['to'] ?? null),
-            'compare' => in_array($input['compare'] ?? null, ['previous', 'year', 'none'], true) ? (string) $input['compare'] : 'previous',
+            // Sin decirlo decide `Period::make`: «este mes» contra los mismos días del mes pasado (0.76.0).
+            'compare' => in_array($input['compare'] ?? null, self::COMPARE, true) ? (string) $input['compare'] : null,
             'granularity' => in_array($input['granularity'] ?? null, ['day', 'week', 'month'], true) ? (string) $input['granularity'] : 'auto',
             // Los filtros de los tableros no aplican a chats, leads y citas: se ignoran en lugar de fallar.
             'channel' => $byDateOnly === [] ? $str($input['channel'] ?? null) : null,
@@ -137,7 +144,7 @@ final class MetricQueryTool
     }
 
     /**
-     * @param  array{metrics: list<string>, dimensions: list<string>, from: string, to: string, compare: string, granularity: string, channel: string|null, device: string|null, city: string|null, limit: int}  $query
+     * @param  array{metrics: list<string>, dimensions: list<string>, from: string, to: string, compare: string|null, granularity: string, channel: string|null, device: string|null, city: string|null, limit: int}  $query
      */
     public static function toMetricQuery(Workspace $workspace, array $query): MetricQuery
     {

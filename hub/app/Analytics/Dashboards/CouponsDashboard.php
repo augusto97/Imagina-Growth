@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Analytics\Dashboards;
 
 use App\Analytics\Semantic\Filters;
+use App\Analytics\Semantic\OrderMoney;
 use App\Analytics\Semantic\Period;
 use App\Domain\Workspaces\Models\Workspace;
 use Carbon\CarbonImmutable;
@@ -19,9 +20,10 @@ final class CouponsDashboard extends Dashboard
 {
     public function handle(Workspace $workspace, Period $period, Filters $filters): array
     {
+        $discount = OrderMoney::sql('orders.discount');
         $totals = $this->paidOrders($workspace, $period, $filters)
             ->selectRaw("COUNT(*) AS orders, SUM(JSON_LENGTH(COALESCE(coupon_codes, '[]')) > 0) AS with_coupon,
-                COALESCE(SUM(discount), 0) AS discount, COALESCE(SUM(CASE WHEN JSON_LENGTH(COALESCE(coupon_codes, '[]')) > 0 THEN total_ws END), 0) AS revenue_with_coupon,
+                COALESCE(SUM({$discount}), 0) AS discount, COALESCE(SUM(CASE WHEN JSON_LENGTH(COALESCE(coupon_codes, '[]')) > 0 THEN total_ws END), 0) AS revenue_with_coupon,
                 COALESCE(AVG(CASE WHEN JSON_LENGTH(COALESCE(coupon_codes, '[]')) > 0 THEN total_ws END), 0) AS aov_with,
                 COALESCE(AVG(CASE WHEN JSON_LENGTH(COALESCE(coupon_codes, '[]')) = 0 THEN total_ws END), 0) AS aov_without")
             ->first();
@@ -29,16 +31,16 @@ final class CouponsDashboard extends Dashboard
         $codes = $this->paidOrders($workspace, $period, $filters, 'o')
             ->join(DB::raw("JSON_TABLE(o.coupon_codes, '$[*]' COLUMNS (code VARCHAR(100) PATH '$')) AS jt"), DB::raw('1'), '=', DB::raw('1'))
             ->groupBy('jt.code')
-            ->selectRaw('UPPER(jt.code) AS code, COUNT(*) AS orders, COALESCE(SUM(o.discount), 0) AS discount, COALESCE(SUM(o.total_ws), 0) AS revenue')
+            ->selectRaw('UPPER(jt.code) AS code, COUNT(*) AS orders, COALESCE(SUM('.OrderMoney::sql('o.discount', 'o').'), 0) AS discount, COALESCE(SUM(o.total_ws), 0) AS revenue')
             ->orderByDesc('orders')->limit(20)->get()
             ->map(fn ($r) => ['code' => (string) $r->code, 'orders' => (int) $r->orders, 'discount' => round((float) $r->discount, 2), 'revenue' => round((float) $r->revenue, 2)])->all();
 
         $start = CarbonImmutable::now($period->timezone)->startOfMonth()->subMonths(11);
         $offset = $period->offsetSeconds();
-        $trend = DB::table('orders')->where('workspace_id', $workspace->id)->where('is_paid', true)->where('created_at', '>=', $start->utc())
+        $trend = DB::table('orders')->where('workspace_id', $workspace->id)->where('is_paid', true)->where('paid_at', '>=', $start->utc())
             ->groupByRaw('m')
-            ->selectRaw("DATE_FORMAT(DATE_ADD(created_at, INTERVAL ? SECOND), '%Y-%m') AS m, COUNT(*) AS orders,
-                SUM(JSON_LENGTH(COALESCE(coupon_codes, '[]')) > 0) AS with_coupon, COALESCE(SUM(discount), 0) AS discount", [$offset])
+            ->selectRaw("DATE_FORMAT(DATE_ADD(paid_at, INTERVAL ? SECOND), '%Y-%m') AS m, COUNT(*) AS orders,
+                SUM(JSON_LENGTH(COALESCE(coupon_codes, '[]')) > 0) AS with_coupon, COALESCE(SUM({$discount}), 0) AS discount", [$offset])
             ->orderBy('m')->get()
             ->map(fn ($r) => ['month' => (string) $r->m, 'orders' => (int) $r->orders, 'coupon_share' => self::ratio((int) $r->with_coupon, (int) $r->orders), 'discount' => round((float) $r->discount, 2)])->all();
 

@@ -40,7 +40,7 @@ final class ChannelsDashboard extends Dashboard
         $orders = $this->paidOrders($workspace, $period, $filters)
             ->selectRaw('contact_id, UNIX_TIMESTAMP(created_at) AS ts, total_ws, channel_last, is_first_order')
             ->get();
-        $attribution = (new Attribution)->load($workspace, $period->from, $period->to);
+        $attribution = (new Attribution)->loadFor($workspace, $period, $orders);
         $models = $attribution->attribute($orders);
         $newByChannel = [];
         foreach ($orders as $o) {

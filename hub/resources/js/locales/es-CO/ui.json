@@ -88,6 +88,12 @@
             "stale": "La tasa no se ha actualizado en los últimos días.",
             "attribution": "Tasas de Exchange Rate API"
         },
+        "draftReport": {
+            "badge": "Borrador · datos hasta el {{date}}",
+            "title": "¿Enviar el borrador de {{month}}?",
+            "body": "El mes todavía no termina: el reporte sale con los datos de hasta hoy y dice que es un avance. El completo sale solo cuando termine el mes.",
+            "confirm": "Enviar el borrador"
+        },
         "spendNote": {
             "since": "{{platform}}: gasto desde el {{date}}.",
             "until": "{{platform}}: gasto hasta el {{date}}.",

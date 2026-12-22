@@ -110,6 +110,9 @@ final class DemoStoreGenerator
 
             // Con navegación: el pedido lleva el visitante, la sesión y el último contacto (cookies del connector).
             $session = $this->browsing?->covers($createdAt) ? $this->browsing->purchaseSession($buyer, $order, $createdAt) : null;
+            if ($session !== null) {
+                $order['wc_attribution'] = ['device_type' => $session['device']];
+            }
 
             yield $this->envelope('order.created', "order:{$orderId}:created", $createdAt, ['order' => $order], $session);
             if ($order['paid_at'] !== null) {

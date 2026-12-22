@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Analytics\Semantic;
 
 use App\Analytics\Ch;
+use App\Domain\Agency\Queries\MoneyGenerated;
+use App\Domain\Commerce\Support\CurrencyChange;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Cache\RequestMemo;
@@ -13,7 +15,9 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Ejecuta una MetricQuery (hub/CLAUDE.md §10):
- * - métricas de ventas desde `orders` en MariaDB (pedido válido = mismo dato que WooCommerce);
+ * - métricas de ventas desde MariaDB por **fecha de pago** (0.76.0): los pedidos pagados y, en «Ventas», también los
+ *   cobros por enlace y los clientes ganados sin pedido, con las consultas de `MoneyGenerated` (la misma cifra del
+ *   dinero generado y sus porcentajes);
  * - tráfico desde `kpi_daily` cuando alcanza (fecha, canal, dispositivo) y si no desde `sessions`;
  * - chats, leads y citas con `ActivityMetrics` (solo por fecha; las cifras del Inicio y los informes);
  * - siempre filtrado por el espacio de trabajo; caché de 5 minutos que se
@@ -25,6 +29,9 @@ final class MetricQueryRunner
 
     /** Lo calculado a meses (rememberHourly): una hora y un poco más, para que la versión de la hora siguiente lo releve. */
     public const HOURLY_CACHE_SECONDS = 3900;
+
+    /** Las que miran el pedido el día en que se hizo: todavía no se pagó o ya se devolvió, así que no tiene fecha de pago. */
+    private const BY_ORDER_DATE = ['cod_pending_orders', 'cod_pending_revenue', 'refunded'];
 
     /**
      * @return array{rows: list<array<string, mixed>>, totals: array<string, float|int>, compare_totals: array<string, float|int>|null}
@@ -63,7 +70,7 @@ final class MetricQueryRunner
         $last = self::lastEventAt($workspace);
         $version = $last === null ? '0' : (string) intdiv((int) strtotime((string) $last), 60);
 
-        return Cache::remember('ws:'.$workspace->id.':analytics:'.$key.':'.$version, self::CACHE_SECONDS, fn () => $compute());
+        return Cache::remember('ws:'.$workspace->id.':analytics:'.$key.':'.$version.CurrencyChange::stamp($workspace), self::CACHE_SECONDS, fn () => $compute());
     }
 
     /**
@@ -85,7 +92,7 @@ final class MetricQueryRunner
         $last = self::lastEventAt($workspace);
         $version = $last === null ? '0' : (string) intdiv((int) strtotime((string) $last), 3600);
 
-        return Cache::remember('ws:'.$workspace->id.':analytics:hourly:'.$key.':'.$version, self::HOURLY_CACHE_SECONDS, fn () => $compute());
+        return Cache::remember('ws:'.$workspace->id.':analytics:hourly:'.$key.':'.$version.CurrencyChange::stamp($workspace), self::HOURLY_CACHE_SECONDS, fn () => $compute());
     }
 
     /**
@@ -105,14 +112,28 @@ final class MetricQueryRunner
         $trafficMetrics = array_values(array_filter($q->metrics, fn ($m) => Catalog::source($m) === 'traffic'));
         $needsRevenue = in_array('revenue_per_visitor', $q->metrics, true);
         if ($needsRevenue) {
-            $orderMetrics[] = 'revenue';
+            // Solo los pedidos: un cobro por enlace del chat no lo hizo un visitante de la web.
+            $orderMetrics[] = 'orders_revenue';
             $trafficMetrics[] = 'users';
         }
 
         $byKey = [];
         if ($orderMetrics !== []) {
-            foreach ($this->orderRows($workspace, $q, $period, array_values(array_unique($orderMetrics))) as $row) {
-                $byKey[$this->rowKey($row, $q->dimensions)] = $row;
+            $orderMetrics = array_values(array_unique($orderMetrics));
+            $fromOrders = array_values(array_intersect($orderMetrics, array_keys(self::orderSql())));
+            foreach ([true, false] as $paid) {
+                $some = array_values($paid ? array_diff($fromOrders, self::BY_ORDER_DATE) : array_intersect($fromOrders, self::BY_ORDER_DATE));
+                foreach ($some === [] ? [] : $this->orderRows($workspace, $q, $period, $some, $paid) as $row) {
+                    $k = $this->rowKey($row, $q->dimensions);
+                    $byKey[$k] = ($byKey[$k] ?? []) + $row;
+                }
+            }
+            foreach ($this->otherSales($workspace, $q, $period, $orderMetrics) as $row) {
+                $k = $this->rowKey($row, $q->dimensions);
+                if (in_array('revenue', $orderMetrics, true)) {
+                    $row['revenue'] = round((float) ($byKey[$k]['revenue'] ?? 0) + (float) ($row['links_revenue'] ?? 0) + (float) ($row['won_revenue'] ?? 0), 2);
+                }
+                $byKey[$k] = $row + ($byKey[$k] ?? []);
             }
         }
         if ($trafficMetrics !== []) {
@@ -135,7 +156,7 @@ final class MetricQueryRunner
                 $row[$m] ??= 0;
             }
             if ($needsRevenue) {
-                $row['revenue_per_visitor'] = ($row['users'] ?? 0) > 0 ? round((float) $row['revenue'] / (float) $row['users'], 2) : 0;
+                $row['revenue_per_visitor'] = ($row['users'] ?? 0) > 0 ? round((float) ($row['orders_revenue'] ?? 0) / (float) $row['users'], 2) : 0;
             }
         }
         unset($row);
@@ -160,13 +181,14 @@ final class MetricQueryRunner
     }
 
     /**
+     * Las métricas de pedidos: de los pagados por su fecha de pago (`$paid`), o las que miran el pedido el día en que se
+     * hizo (`BY_ORDER_DATE`).
+     *
      * @param  list<string>  $metrics
      * @return list<array<string, mixed>>
      */
-    private function orderRows(Workspace $workspace, MetricQuery $q, Period $period, array $metrics): array
+    private function orderRows(Workspace $workspace, MetricQuery $q, Period $period, array $metrics, bool $paid): array
     {
-        // El desfase de la zona va como parámetro: cada «?» del SELECT es ese desfase en segundos.
-        $local = 'DATE_ADD(created_at, INTERVAL ? SECOND)';
         $select = [];
         $group = [];
         // Se recorre el catálogo (no la consulta) para que los alias salgan de nombres fijos.
@@ -174,49 +196,18 @@ final class MetricQueryRunner
             if (! in_array($dim, $q->dimensions, true)) {
                 continue;
             }
-            $expr = $definition['orders'];
-            if ($expr === null) {
-                $expr = "''";
-            }
-            if ($dim === 'date') {
-                $expr = match ($period->granularity) {
-                    'week' => "DATE(DATE_SUB({$local}, INTERVAL WEEKDAY({$local}) DAY))",
-                    'month' => "DATE_FORMAT({$local}, '%Y-%m-01')",
-                    default => "DATE({$local})",
-                };
-            }
+            $expr = $dim === 'date' ? self::bucketSql($paid ? 'paid_at' : 'created_at', $period) : $definition['orders'];
             $select[] = "{$expr} AS `{$dim}`";
             $group[] = "`{$dim}`";
         }
-        $paid = 'is_paid = 1';
-        $exprs = [
-            'revenue' => "COALESCE(SUM(CASE WHEN {$paid} THEN total_ws END), 0)",
-            'orders' => "SUM({$paid})",
-            'aov' => "COALESCE(SUM(CASE WHEN {$paid} THEN total_ws END) / NULLIF(SUM({$paid}), 0), 0)",
-            'new_customers' => "COUNT(DISTINCT CASE WHEN {$paid} AND is_first_order = 1 THEN contact_id END)",
-            'returning_customers' => "COUNT(DISTINCT CASE WHEN {$paid} AND order_index > 1 THEN contact_id END)",
-            'cod_pending_orders' => "SUM(is_cod = 1 AND is_paid = 0 AND status NOT IN ('cancelled','failed','refunded','trash'))",
-            'cod_pending_revenue' => "COALESCE(SUM(CASE WHEN is_cod = 1 AND is_paid = 0 AND status NOT IN ('cancelled','failed','refunded','trash') THEN total_ws END), 0)",
-            'refunded' => 'COALESCE(SUM(refunded), 0)',
-            'discount' => "COALESCE(SUM(CASE WHEN {$paid} THEN discount END), 0)",
-            'net_revenue' => "COALESCE(SUM(CASE WHEN {$paid} THEN net_ws END), 0)",
-        ];
-        foreach ($exprs as $m => $expr) {
+        foreach (self::orderSql() as $m => $expr) {
             if (in_array($m, $metrics, true)) {
                 $select[] = $expr." AS `{$m}`";
             }
         }
-        $query = DB::table('orders')->where('workspace_id', $workspace->id)
-            ->where('created_at', '>=', $period->fromUtc())->where('created_at', '<', $period->toUtc());
-        if ($q->filters->site !== null) {
-            $query->where('site_id', $q->filters->site->id);
-        }
-        if ($q->filters->channel !== null) {
-            $query->where('channel_last', $q->filters->channel);
-        }
-        if ($q->filters->city !== null) {
-            $query->where('shipping_city', $q->filters->city);
-        }
+        $query = $paid ? MoneyGenerated::paidOrders($workspace->id, $period->from, $period->to)
+            : DB::table('orders')->where('workspace_id', $workspace->id)->where('created_at', '>=', $period->fromUtc())->where('created_at', '<', $period->toUtc());
+        $q->filters->applyToOrders($query, $workspace);
         $selectSql = implode(', ', $select);
         $query->selectRaw($selectSql, array_fill(0, substr_count($selectSql, '?'), $period->offsetSeconds()));
         if ($group !== []) {
@@ -237,13 +228,100 @@ final class MetricQueryRunner
     }
 
     /**
+     * El agregado de cada métrica de pedidos; las que no son de `BY_ORDER_DATE` ya vienen solo con los pagados.
+     *
+     * @return array<literal-string, literal-string>
+     */
+    private static function orderSql(): array
+    {
+        $codPending = "is_cod = 1 AND is_paid = 0 AND status NOT IN ('cancelled','failed','refunded','trash')";
+
+        return [
+            'revenue' => 'COALESCE(SUM(total_ws), 0)',
+            'orders_revenue' => 'COALESCE(SUM(total_ws), 0)',
+            'orders' => 'COUNT(*)',
+            'aov' => 'COALESCE(SUM(total_ws) / NULLIF(COUNT(*), 0), 0)',
+            'new_customers' => 'COUNT(DISTINCT CASE WHEN is_first_order = 1 THEN contact_id END)',
+            'returning_customers' => 'COUNT(DISTINCT CASE WHEN order_index > 1 THEN contact_id END)',
+            'cod_pending_orders' => "COALESCE(SUM({$codPending}), 0)",
+            'cod_pending_revenue' => "COALESCE(SUM(CASE WHEN {$codPending} THEN total_ws END), 0)",
+            'refunded' => 'COALESCE(SUM('.OrderMoney::sql('orders.refunded').'), 0)',
+            'discount' => 'COALESCE(SUM('.OrderMoney::sql('orders.discount').'), 0)',
+            'net_revenue' => 'COALESCE(SUM(net_ws), 0)',
+        ];
+    }
+
+    /**
+     * Lo que se vendió sin un pedido (0.76.0): los cobros por enlace y los clientes ganados, que también son «Ventas». No
+     * tienen canal, ciudad, método de pago ni sitio: al partir por uno de esos van en la fila sin dato (así las filas suman
+     * el total) y con un filtro no cuentan.
+     *
+     * @param  list<string>  $metrics
+     * @return list<array<string, mixed>>
+     */
+    private function otherSales(Workspace $workspace, MetricQuery $q, Period $period, array $metrics): array
+    {
+        $wanted = in_array('revenue', $metrics, true) ? ['links_revenue', 'won_revenue'] : array_values(array_intersect(['links_revenue', 'won_revenue'], $metrics));
+        if (! $q->filters->isEmpty()) {
+            return [];
+        }
+        /** @var array<string, array<string, mixed>> $out */
+        $out = [];
+        foreach ($wanted as $metric) {
+            $query = $metric === 'links_revenue' ? MoneyGenerated::linkCharges($workspace->id, $period->from, $period->to)
+                : MoneyGenerated::wonLeads($workspace->id, $period->from, $period->to);
+            $sum = $metric === 'links_revenue' ? 'COALESCE(SUM(COALESCE(paid_amount, amount)), 0)' : 'COALESCE(SUM(value_ws), 0)';
+            if (in_array('date', $q->dimensions, true)) {
+                $bucket = self::bucketSql($metric === 'links_revenue' ? 'paid_at' : 'won_at', $period);
+                $rows = $query->selectRaw("{$bucket} AS d, {$sum} AS v", array_fill(0, substr_count($bucket, '?'), $period->offsetSeconds()))->groupByRaw('d')->get();
+            } else {
+                $rows = $query->selectRaw("'' AS d, {$sum} AS v")->get();
+            }
+            foreach ($rows as $r) {
+                $value = round((float) $r->v, 2);
+                if ($value === 0.0) {
+                    continue;
+                }
+                $row = $out[(string) $r->d] ?? [];
+                foreach ($q->dimensions as $dim) {
+                    $row[$dim] = $dim === 'date' ? (string) $r->d : ($dim === 'channel' ? 'unknown' : '');
+                }
+                $row[$metric] = $value;
+                $out[(string) $r->d] = $row;
+            }
+        }
+
+        return array_values($out);
+    }
+
+    /**
+     * El inicio del día, la semana (lunes) o el mes de una columna de fecha en la zona del negocio. El desfase de la zona
+     * va como parámetro: cada «?» es ese desfase en segundos.
+     *
+     * @param  literal-string  $column
+     * @return literal-string
+     */
+    private static function bucketSql(string $column, Period $period): string
+    {
+        $local = "DATE_ADD({$column}, INTERVAL ? SECOND)";
+
+        return match ($period->granularity) {
+            'week' => "DATE(DATE_SUB({$local}, INTERVAL WEEKDAY({$local}) DAY))",
+            'month' => "DATE_FORMAT({$local}, '%Y-%m-01')",
+            default => "DATE({$local})",
+        };
+    }
+
+    /**
      * @param  list<string>  $metrics
      * @return list<array<string, mixed>>
      */
     private function trafficRows(Workspace $workspace, MetricQuery $q, Period $period, array $metrics): array
     {
         $kpiDims = array_diff($q->dimensions, ['date', 'channel', 'device']) === [];
-        $useKpi = $kpiDims && $q->filters->site === null && $q->filters->city === null && ! in_array('users', $metrics, true);
+        // `kpi_daily` va por días enteros: el tramo del mes pasado que corta a una hora (0.76.0) sale de las sesiones.
+        $wholeDays = $period->to->equalTo($period->to->startOfDay());
+        $useKpi = $kpiDims && $wholeDays && $q->filters->site === null && $q->filters->city === null && ! in_array('users', $metrics, true);
         $tz = $period->timezone;
         $select = [];
         $group = [];

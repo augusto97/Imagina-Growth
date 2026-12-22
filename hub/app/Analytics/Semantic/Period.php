@@ -13,6 +13,9 @@ use InvalidArgumentException;
  */
 final class Period
 {
+    /** Hasta cuántos días tiene sentido «los mismos días del mes pasado»: un periodo más largo se compara con el anterior. */
+    private const MONTH_MAX_DAYS = 31;
+
     public function __construct(
         public readonly CarbonImmutable $from,   // inicio del primer día (zona del espacio de trabajo)
         public readonly CarbonImmutable $to,     // inicio del día siguiente al último
@@ -22,7 +25,12 @@ final class Period
         public readonly string $compareMode = 'previous',
     ) {}
 
-    public static function make(string $timezone, ?string $from, ?string $to, string $compare = 'previous', ?string $granularity = null): self
+    /**
+     * `$compare`: previous | year | month | none. Sin decirlo (0.76.0), un mes del calendario (este mes o uno cerrado) se
+     * compara con los mismos días del mes pasado y lo demás con el periodo anterior: la misma regla en el Inicio,
+     * Resultados, la API y las preguntas a los datos.
+     */
+    public static function make(string $timezone, ?string $from, ?string $to, ?string $compare = null, ?string $granularity = null): self
     {
         $tz = in_array($timezone, timezone_identifiers_list(), true) ? $timezone : 'UTC';
         $end = $to !== null && $to !== '' ? CarbonImmutable::parse($to, $tz)->startOfDay()->addDay() : CarbonImmutable::now($tz)->startOfDay()->addDay();
@@ -36,16 +44,40 @@ final class Period
         $days = (int) round($start->diffInDays($end));
         $gran = in_array($granularity, ['day', 'week', 'month'], true) ? $granularity : ($days <= 62 ? 'day' : ($days <= 190 ? 'week' : 'month'));
 
+        $monthEnd = $start->addMonth();
+        $compare ??= $start->day === 1 && $end <= $monthEnd && ($end->equalTo($monthEnd) || CarbonImmutable::now($tz) < $end) ? 'month' : 'previous';
+        if ($compare === 'month' && $days > self::MONTH_MAX_DAYS) {
+            $compare = 'previous';
+        }
         $cmp = match ($compare) {
             'previous' => new self($start->subDays($days), $start, $tz, $gran),
             'year' => new self($start->subYear(), $end->subYear(), $tz, $gran),
-            // Los mismos días del mes anterior (del 1 al 10 de diciembre contra del 1 al 10 de noviembre), sin pisar el
-            // periodo: el 31 de marzo se compara con todo febrero.
-            'month' => new self($start->subMonthNoOverflow(), $start->subMonthNoOverflow()->addDays($days)->min($start), $tz, $gran),
+            'month' => new self(...[...self::sameDaysLastMonth($start, $end), $tz, $gran]),
             default => null,
         };
 
         return new self($start, $end, $tz, $gran, $cmp, $compare);
+    }
+
+    /**
+     * Los mismos días del mes anterior, sin pisar el periodo (el 31 de marzo se compara con todo febrero). Si el periodo
+     * todavía corre, se corta en la hora cerrada que va (0.76.0): el 10 de diciembre a las 14:37, hasta el 10 de noviembre a
+     * las 14:00. Un mes completo se compara con el mes anterior completo, aunque tenga más días. `from` incluido y `to`
+     * excluido. Es el tramo de `MoneyGenerated::sameStretchLastMonth`.
+     *
+     * @return array{0: CarbonImmutable, 1: CarbonImmutable}
+     */
+    public static function sameDaysLastMonth(CarbonImmutable $start, CarbonImmutable $end, ?CarbonImmutable $now = null): array
+    {
+        $now ??= CarbonImmutable::now($start->getTimezone());
+        $from = $start->subMonthNoOverflow();
+        $to = match (true) {
+            $now >= $start && $now < $end => $from->addHours(max(1, (int) floor($start->diffInHours($now)))),
+            $start->day === 1 && $end->equalTo($start->addMonth()) => $start,
+            default => $from->addDays((int) round($start->diffInDays($end))),
+        };
+
+        return [$from, $to->min($start)];
     }
 
     public function fromUtc(): string
@@ -106,7 +138,8 @@ final class Period
             'compare' => $this->compare === null ? null : [
                 'mode' => $this->compareMode,
                 'from' => $this->compare->from->toDateString(),
-                'to' => $this->compare->to->subDay()->toDateString(),
+                // El tramo del mes pasado puede cortar a mitad de un día: ese día también cuenta.
+                'to' => $this->compare->to->subSecond()->toDateString(),
             ],
         ];
     }

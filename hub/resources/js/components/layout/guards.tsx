@@ -4,6 +4,7 @@ import { SupportBanner } from '@/features/agency/SupportBanner';
 import { ImpersonationFrame, useImpersonationEndedNotice } from '@/features/platform/ImpersonationBar';
 import { BillingBanner } from '@/features/billing/BillingBanner';
 import { ClosedBusinessScreen } from '@/features/settings/ClosedBusinessScreen';
+import { CurrencyChangeBanner } from '@/features/settings/CurrencyChange';
 import { isClosed, landingWorkspace } from '@/features/settings/closure';
 import { Link, Navigate, Outlet, useLocation, useMatches, useNavigate, useParams } from 'react-router';
 import { Compass } from 'lucide-react';
@@ -225,6 +226,7 @@ export function WorkspaceLayout() {
                             {/* 0.34.0 (A14): «Estás como soporte en X · Volver a la agencia». */}
                             <SupportBanner />
                             <BillingBanner />
+                            <CurrencyChangeBanner />
                             <PageContext.Provider value={page}>
                                 <SectionFrame page={page} layout={frame} nav={nav} lock={lock} abilities={workspace.abilities} sidebarCollapsed={sidebarCollapsed} />
                             </PageContext.Provider>

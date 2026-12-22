@@ -19,10 +19,12 @@ use App\Analytics\Dashboards\SearchesDashboard;
 use App\Analytics\Dashboards\ServicesDashboard;
 use App\Analytics\Dashboards\SummaryDashboard;
 use App\Analytics\Semantic\Catalog;
+use App\Analytics\Semantic\City;
 use App\Analytics\Semantic\Filters;
 use App\Analytics\Semantic\MetricQuery;
 use App\Analytics\Semantic\MetricQueryRunner;
 use App\Analytics\Semantic\Period;
+use App\Domain\Agency\Queries\MoneyGenerated;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Http\JsonResponse;
@@ -77,6 +79,7 @@ final class AnalyticsController
             'currency' => $workspace->currency,
             'data' => $data,
             'orders_without_rate' => $this->ordersWithoutRate($workspace, $period),
+            'orders_without_device' => $this->ordersWithoutDevice($workspace, $period, $filters),
             'took_ms' => (int) round((microtime(true) - $started) * 1000),
         ]);
     }
@@ -86,7 +89,28 @@ final class AnalyticsController
     {
         return (int) MetricQueryRunner::remember($workspace, 'orders:norate:'.$period->fromUtc().$period->toUtc(), fn () => DB::table('orders')
             ->where('workspace_id', $workspace->id)->where('is_paid', true)->whereNull('total_ws')->where('currency', '<>', (string) $workspace->currency)
-            ->where('created_at', '>=', $period->fromUtc())->where('created_at', '<', $period->toUtc())->count());
+            ->where('paid_at', '>=', $period->fromUtc())->where('paid_at', '<', $period->toUtc())->count());
+    }
+
+    /** Con el filtro de dispositivo, los pedidos pagados que no dicen desde cuál se compró y por eso quedan por fuera (0.76.0). */
+    private function ordersWithoutDevice(Workspace $workspace, Period $period, Filters $filters): int
+    {
+        if ($filters->device === null) {
+            return 0;
+        }
+        $rest = $filters->withoutDevice();
+
+        return (int) MetricQueryRunner::remember($workspace, 'orders:nodevice:'.md5((string) json_encode([$period->fromUtc(), $period->toUtc(), $rest->toArray()])),
+            fn () => $rest->applyToOrders(MoneyGenerated::paidOrders($workspace->id, $period->from, $period->to), $workspace)->whereNull('orders.wc_attribution->device_type')->count());
+    }
+
+    /** GET /api/w/{ws}/analytics/cities?search= — ciudades con pedidos, para el filtro (0.76.0). */
+    public function cities(Request $request): JsonResponse
+    {
+        Gate::authorize('ws.viewDashboards');
+        $search = $request->validate(['search' => ['nullable', 'string', 'max:120']])['search'] ?? '';
+
+        return response()->json(['data' => City::withOrders($this->current->get(), (string) $search)]);
     }
 
     /** GET /api/w/{ws}/analytics/metrics — catálogo con las definiciones («¿Cómo se calcula?»). */
@@ -116,11 +140,11 @@ final class AnalyticsController
         $data = $request->validate([
             'from' => ['nullable', 'date_format:Y-m-d'],
             'to' => ['nullable', 'date_format:Y-m-d'],
-            'compare' => ['nullable', 'in:previous,year,none'],
+            'compare' => ['nullable', 'in:previous,month,year,none'],
             'granularity' => ['nullable', 'in:day,week,month'],
         ]);
         try {
-            return Period::make($this->current->get()->timezone, $data['from'] ?? null, $data['to'] ?? null, $data['compare'] ?? 'previous', $data['granularity'] ?? null);
+            return Period::make($this->current->get()->timezone, $data['from'] ?? null, $data['to'] ?? null, $data['compare'] ?? null, $data['granularity'] ?? null);
         } catch (InvalidArgumentException $e) {
             abort(422, $e->getMessage());
         }

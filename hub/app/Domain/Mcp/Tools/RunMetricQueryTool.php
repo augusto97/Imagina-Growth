@@ -30,7 +30,9 @@ final class RunMetricQueryTool extends Tool
         $workspace = McpContext::workspace();
         try {
             $query = MetricQueryTool::normalize($request->all());
-            $result = $runner->run($workspace, MetricQueryTool::toMetricQuery($workspace, $query));
+            $metricQuery = MetricQueryTool::toMetricQuery($workspace, $query);
+            $query['compare'] = $metricQuery->period->compareMode;
+            $result = $runner->run($workspace, $metricQuery);
         } catch (InvalidArgumentException $e) {
             return Response::error($e->getMessage());
         }
@@ -53,7 +55,7 @@ final class RunMetricQueryTool extends Tool
             'dimensions' => $schema->array()->items($schema->string()->enum(array_keys(Catalog::DIMENSIONS)))->max(2)->description('Hasta 2 dimensiones; vacío para solo totales.'),
             'from' => $schema->string()->description('Primer día AAAA-MM-DD (zona del negocio).')->required(),
             'to' => $schema->string()->description('Último día incluido AAAA-MM-DD.')->required(),
-            'compare' => $schema->string()->enum(['previous', 'year', 'none'])->description('Comparar con el periodo anterior, el mismo del año pasado o nada.'),
+            'compare' => $schema->string()->enum(MetricQueryTool::COMPARE)->description('Con qué comparar: los mismos días del mes pasado (month), el periodo anterior (previous), el mismo del año pasado (year) o nada (none). Sin decirlo: month si es un mes, previous si no.'),
             'granularity' => $schema->string()->enum(['day', 'week', 'month', 'auto'])->description('Agrupación de la dimensión fecha.'),
             'channel' => $schema->string()->description('Filtrar por canal (paid_social, organic_search, email, whatsapp…).'),
             'device' => $schema->string()->enum(['mobile', 'tablet', 'desktop']),

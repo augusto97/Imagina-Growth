@@ -163,6 +163,23 @@ function server(data: Home) {
         const method = init?.method ?? 'GET';
         calls.push({ url, method, body: typeof init?.body === 'string' ? JSON.parse(init.body) : undefined });
         if (url.includes('csrf-cookie')) return Promise.resolve(new Response(null, { status: 204 }));
+        if (url.includes('/home/detail?metric=sales')) {
+            return Promise.resolve(
+                json({
+                    kind: 'sales',
+                    metric: 'sales',
+                    period: 'month',
+                    from: '2026-12-01T05:00:00Z',
+                    currency: 'COP',
+                    total: 3,
+                    parts: [
+                        { kind: 'order', total: '300000.00', count: 2 },
+                        { kind: 'charge', total: '80000.00', count: 1 },
+                    ],
+                    rows: [{ kind: 'order', id: 'ord_1', number: '1001', amount: '300000.00', at: '2026-12-03T15:00:00Z', by: 'direct', contact: null, conversation_id: null }],
+                }),
+            );
+        }
         if (url.includes('/home/detail')) {
             return Promise.resolve(
                 json({
@@ -385,6 +402,28 @@ describe('el Inicio (enfoque v3 §4)', () => {
         const sheet = await screen.findByRole('dialog', { name: 'Chats que atendió la IA' });
         expect(calls.some((c) => c.url.includes('/home/detail?metric=attended&period=today'))).toBe(true);
         expect(await within(sheet).findByRole('link', { name: /Pedro Lara/ })).toHaveAttribute('href', '/w/ws_1/bandeja/cnv_9');
+    });
+
+    it('«Ventas» de «Tu negocio» se abre y dice de qué está hecha: pedidos y cobros por enlace (0.76.0)', async () => {
+        const user = userEvent.setup();
+        const calls = server(
+            home({
+                kpis: {
+                    ...home().kpis,
+                    applicable: ['revenue'],
+                    definitions: { revenue: { label: 'Ventas', help: 'Todo lo que te pagaron este mes.', unit: 'money' } },
+                    metrics: { revenue: { value: 380000, previous: 250000, change_pct: 52 } },
+                },
+            }),
+        );
+        render(wrap(<HomePage />));
+
+        await user.click(await screen.findByRole('button', { name: /380\.000.*Ver de qué están hechas tus ventas del mes/ }));
+        const sheet = await screen.findByRole('dialog', { name: 'Tus ventas' });
+        expect(calls.some((c) => c.url.includes('/home/detail?metric=sales&period=month'))).toBe(true);
+        expect((await within(sheet).findByText('2 pedidos')).closest('div')).toHaveTextContent('300.000');
+        expect(within(sheet).getByText('1 cobro por enlace').closest('div')).toHaveTextContent('80.000');
+        expect(within(sheet).getByText('Directa')).toBeInTheDocument();
     });
 
     it('sin la bandeja la cifra de chats no se abre, pero la de ventas sí', async () => {

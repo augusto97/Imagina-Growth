@@ -42,7 +42,7 @@ function agencySeedMoney(AgencyWorld $w): void
     AgencyWorld::order($ws, 500000);                                                       // la tienda sola
     AgencyWorld::order($ws, 999, ['is_paid' => false, 'paid_at' => null, 'attributed_flow_id' => agencyUlid()]);
     AgencyWorld::order($ws, 888, ['status' => 'cancelled', 'attributed_flow_id' => agencyUlid()]);
-    AgencyWorld::order($ws, 100000, ['attributed_flow_id' => agencyUlid(), 'paid_at' => now()->subMonth()]); // octubre
+    AgencyWorld::order($ws, 100000, ['attributed_flow_id' => agencyUlid(), 'paid_at' => now()->subMonth()->subHour()]); // octubre
     AgencyWorld::order($w->b, 777777, ['attributed_flow_id' => agencyUlid()]);             // otro cliente
 }
 
@@ -165,6 +165,9 @@ it('el panel muestra dinero, cambio, salud, hallazgos críticos y facturación p
         ['id' => agencyUlid(), 'workspace_id' => $w->a->id, 'detector_key' => 'y', 'severity' => 'critical', 'title' => 'Descartado', 'facts' => '{}', 'status' => 'dismissed', 'created_at' => now(), 'updated_at' => now()],
         ['id' => agencyUlid(), 'workspace_id' => $w->c->id, 'detector_key' => 'z', 'severity' => 'critical', 'title' => 'Ajeno', 'facts' => '{}', 'status' => 'new', 'created_at' => now(), 'updated_at' => now()],
     ]);
+
+    // Después del 18 de octubre a la misma hora: no entra en la comparación (0.76.0: los mismos días del mes pasado).
+    AgencyWorld::order($w->a, 900000, ['attributed_flow_id' => agencyUlid(), 'paid_at' => CarbonImmutable::parse('2026-10-25 12:00', 'America/Bogota')->utc()]);
 
     $res = $this->actingAs($w->owner)->getJson($w->api($w->a, 'agency/overview'))->assertOk();
     $a = collect($res->json('clients'))->firstWhere('id', $w->a->publicId());

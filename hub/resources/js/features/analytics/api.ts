@@ -39,7 +39,7 @@ export function isDashboard(value: string | undefined): value is DashboardSlug {
     return value !== undefined && (DASHBOARDS as readonly string[]).includes(value);
 }
 
-export type CompareMode = 'previous' | 'year' | 'none';
+export type CompareMode = 'previous' | 'month' | 'year' | 'none';
 export type Granularity = 'day' | 'week' | 'month';
 
 export interface PeriodInfo {
@@ -58,6 +58,8 @@ export interface DashboardResponse<T> {
     data: T;
     /** Pedidos pagados en otra moneda que aún no suman: no había tasa de cambio ese día (0.75.0). */
     orders_without_rate?: number;
+    /** Con el filtro de dispositivo: pedidos pagados que no dicen desde cuál se compró y quedan por fuera (0.76.0). */
+    orders_without_device?: number;
     took_ms: number;
 }
 
@@ -189,6 +191,8 @@ export interface CustomersData {
 /* 5. Productos */
 export interface ProductRow {
     product_id: string;
+    /** La tienda, solo si el negocio tiene más de una (0.76.0): el mismo número en dos tiendas son dos productos. */
+    store?: string | null;
     name: string;
     views: number;
     add_to_carts: number;
@@ -203,8 +207,8 @@ export interface ProductRow {
 export interface ProductsData {
     products: ProductRow[];
     viewed_not_sold: ProductRow[];
-    entry_products: { product_id: string; name: string; customers: number; avg_ltv: number; avg_orders: number }[];
-    bought_together: { a: { product_id: string; name: string }; b: { product_id: string; name: string }; orders: number; support: number; confidence: number; lift: number }[];
+    entry_products: { product_id: string; store?: string | null; name: string; customers: number; avg_ltv: number; avg_orders: number }[];
+    bought_together: { a: { product_id: string; name: string }; b: { product_id: string; name: string }; store?: string | null; orders: number; support: number; confidence: number; lift: number }[];
 }
 
 /* 6. Búsquedas */
@@ -260,7 +264,7 @@ export type ProfitabilityData =
           gross_margin: number;
           gross_margin_rate: number;
           avg_margin_per_order: number;
-          products: { product_id: string; name: string; units: number; revenue: number; cost: number; margin: number; margin_rate: number }[];
+          products: { product_id: string; store?: string | null; name: string; units: number; revenue: number; cost: number; margin: number; margin_rate: number }[];
           /** null si falta la tasa de cambio de algún día. */
           ad_spend: Record<string, number | null>;
           ad_spend_state: AdSpendState;
@@ -280,7 +284,8 @@ export interface ServicesData {
 /* 12. ¿Cómo nos conociste? */
 export interface HdyhauData {
     responses: number;
-    response_rate: number;
+    /** Respondidos ÷ pedidos en los que se mostró la encuesta; null si no hubo pedidos en la web. */
+    response_rate: number | null;
     answers: { answer: string; responses: number; share: number; revenue: number }[];
     matrix: { answer: string; channel: string; responses: number }[];
 }
@@ -404,6 +409,18 @@ export function summaryQuery(ws: string, query: string) {
 
 export function useSummary(ws: string, query: string, enabled = true) {
     return useQuery({ ...summaryQuery(ws, query), placeholderData: keepPreviousData, enabled });
+}
+
+/** Ciudades con pedidos, de más a menos, para el filtro (`search` sin distinguir tildes ni mayúsculas). */
+export function useCities(ws: string, search: string, enabled: boolean) {
+    return useQuery({
+        queryKey: ['ws', ws, 'analytics', 'cities', search],
+        queryFn: ({ signal }) => api.get<{ data: { city: string; orders: number }[] }>(`${wsPath(ws)}/analytics/cities?${new URLSearchParams({ search }).toString()}`, signal),
+        select: (r) => r.data,
+        placeholderData: keepPreviousData,
+        staleTime: 5 * 60_000,
+        enabled,
+    });
 }
 
 export function useMetricCatalog(ws: string) {

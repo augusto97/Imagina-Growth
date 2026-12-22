@@ -225,6 +225,8 @@ export type DetailMetric =
     | 'replied'
     | 'linked'
     | 'conversation_sales'
+    // Todas las ventas del negocio (0.76.0): «Ventas» de «Tu negocio» y de Resultados, con de qué está hecha (`parts`).
+    | 'sales'
     | 'ai_sales'
     | 'team_sales'
     | 'lead_sales'
@@ -275,7 +277,14 @@ interface DetailBase {
     total: number;
 }
 
-export type HomeDetail = (DetailBase & { kind: 'conversations'; rows: DetailChatRow[] }) | (DetailBase & { kind: 'sales'; rows: DetailSaleRow[] });
+export type HomeDetail = (DetailBase & { kind: 'conversations'; rows: DetailChatRow[] }) | (DetailBase & { kind: 'sales'; rows: DetailSaleRow[]; parts?: DetailSalePart[] });
+
+/** De qué está hecha «Ventas» (`metric=sales`): pedidos, cobros por enlace y clientes ganados sin pedido; solo lo que hubo. */
+export interface DetailSalePart {
+    kind: DetailSaleRow['kind'];
+    total: string;
+    count: number;
+}
 
 export interface KpiValue {
     /** null cuando no hay con qué calcularlo (p. ej. tiempo de primera respuesta sin contactos respondidos). */

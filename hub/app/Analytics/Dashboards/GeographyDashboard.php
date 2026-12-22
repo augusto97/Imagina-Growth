@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Analytics\Dashboards;
 
 use App\Analytics\Ch;
+use App\Analytics\Semantic\City;
 use App\Analytics\Semantic\Filters;
 use App\Analytics\Semantic\Period;
 use App\Domain\Workspaces\Models\Workspace;
@@ -50,7 +51,7 @@ final class GeographyDashboard extends Dashboard
             $n = (int) $v['sessions'];
             $allSessions += $n;
             $allPurchases += (int) $v['purchases'];
-            $key = self::cityKey((string) $v['city']);
+            $key = City::key((string) $v['city']);
             if ($key === '') {
                 $withoutCity += $n;
 
@@ -66,7 +67,7 @@ final class GeographyDashboard extends Dashboard
         $unlinked = $allPurchases === 0 && $sales->isNotEmpty();
         $cities = [];
         foreach ($sales as $s) {
-            $key = self::cityKey((string) $s->city);
+            $key = City::key((string) $s->city);
             if (isset($cities[$key.'|'.$s->region])) {
                 $cities[$key.'|'.$s->region]['orders'] += (int) $s->orders;
                 $cities[$key.'|'.$s->region]['revenue'] = round($cities[$key.'|'.$s->region]['revenue'] + (float) $s->revenue, 2);
@@ -92,15 +93,5 @@ final class GeographyDashboard extends Dashboard
             'min_sessions' => self::MIN_SESSIONS,
             'conversion_unavailable' => $unlinked,
         ];
-    }
-
-    /** La ciudad para comparar: minúsculas, sin tildes, sin «D.C.» ni signos («Bogotá D.C.» = «bogota»). */
-    public static function cityKey(string $city): string
-    {
-        $c = mb_strtolower(trim($city));
-        $c = (string) preg_replace('/\p{Mn}/u', '', \Normalizer::normalize($c, \Normalizer::FORM_D) ?: $c);
-        $c = (string) preg_replace('/\b(d\.?\s?c\.?|distrito capital)$/u', '', $c);
-
-        return trim((string) preg_replace('/[^a-z0-9]+/', ' ', $c));
     }
 }

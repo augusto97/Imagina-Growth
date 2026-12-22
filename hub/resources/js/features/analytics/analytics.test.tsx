@@ -1,5 +1,6 @@
-import { render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { DetailOpenerProvider } from '@/features/home/Figure';
 import i18n from '@/lib/i18n';
 import texts from '@/locales/es-CO/analytics.json';
 import { ATTRIBUTION_MODELS, DASHBOARDS, RFM_SEGMENTS } from './api';
@@ -7,7 +8,9 @@ import { slugFromPath, DASHBOARD_PATHS } from './paths';
 import { StatTile } from './components/StatTile';
 import { cell, csvFilename, toCsv } from './csv';
 import { delta, makeFormatters } from './format';
-import { apiQuery, CHANNELS, COMPARE_MODES, DEFAULT_RANGE, DEVICES, presetRange, RANGE_PRESETS, readParams, saveRange, savedRange } from './params';
+import { apiQuery, CHANNELS, COMPARE_MODES, compareOptions, DEFAULT_RANGE, DEVICES, presetRange, RANGE_PRESETS, readParams, saveRange, savedRange } from './params';
+
+afterEach(cleanup);
 
 type Tree = { [key: string]: string | Tree };
 
@@ -24,7 +27,7 @@ function has(path: string): boolean {
 
 /** Métricas del catálogo del hub (App\Analytics\Semantic\Catalog::METRICS). */
 const CATALOG_METRICS = [
-    'revenue', 'orders', 'aov', 'new_customers', 'returning_customers', 'cod_pending_orders', 'cod_pending_revenue', 'refunded', 'discount',
+    'revenue', 'orders_revenue', 'links_revenue', 'won_revenue', 'orders', 'aov', 'new_customers', 'returning_customers', 'cod_pending_orders', 'cod_pending_revenue', 'refunded', 'discount',
     'net_revenue', 'sessions', 'users', 'product_views', 'add_to_carts', 'checkouts', 'purchase_sessions', 'conversion_rate', 'revenue_per_visitor',
     'chats', 'chat_sales', 'chat_orders', 'ai_chat_sales', 'team_chat_sales', 'leads_new', 'leads_won', 'leads_won_value',
     'appointments_booked', 'appointments_completed', 'appointments_no_show',
@@ -43,7 +46,13 @@ describe('Analítica: textos de las claves dinámicas', () => {
         CHANNELS.forEach((c) => need(`analytics.channel.${c}`));
         DEVICES.forEach((d) => need(`analytics.device.${d}`));
         RANGE_PRESETS.forEach((r) => need(`analytics.range.${r}`));
-        COMPARE_MODES.forEach((c) => need(`analytics.compare.${c}`));
+        COMPARE_MODES.forEach((c) => {
+            need(`analytics.compare.${c}`);
+            need(`analytics.compare.${c}Short`);
+            need(`analytics.tile.vs.${c}`);
+            need(`analytics.chart.previous.${c}`);
+            need(`analytics.summary.against.${c}`);
+        });
         CATALOG_METRICS.forEach((m) => need(`analytics.metric.${m}`));
         ATTRIBUTION_MODELS.forEach((m) => {
             need(`analytics.channels.model.${m}`);
@@ -106,6 +115,31 @@ describe('Analítica: rango de fechas en la zona del negocio', () => {
     });
 });
 
+describe('Analítica: con qué se compara (0.76.0)', () => {
+    const now = new Date('2026-11-18T03:00:00Z');
+    const read = (query: string, fallback?: 'month' | '30d') => readParams(new URLSearchParams(query), 'America/Bogota', now, fallback);
+
+    it('«Este mes» y «Mes pasado» abren contra los mismos días del mes de antes, como el Inicio; 7, 30 y 90 días, contra el periodo anterior', () => {
+        expect(read('').compare).toBe('month');
+        expect(apiQuery(read(''))).toBe('from=2026-11-01&to=2026-11-17&compare=month');
+        expect(read('range=last_month').compare).toBe('month');
+        for (const range of ['7d', '30d', '90d', '12m']) {
+            expect(read(`range=${range}`).compare).toBe('previous');
+        }
+        expect(read('', '30d').compare).toBe('previous');
+        // Lo que elige la persona gana.
+        expect(read('compare=previous').compare).toBe('previous');
+        expect(read('compare=none').compare).toBe('none');
+        expect(read('range=30d&compare=month').compare).toBe('month');
+    });
+
+    it('los mismos días del mes pasado solo se ofrecen si el periodo cabe en un mes', () => {
+        expect(compareOptions(read(''))).toEqual(['month', 'previous', 'year', 'none']);
+        expect(compareOptions(read('range=90d'))).toEqual(['previous', 'year', 'none']);
+        expect(read('range=90d&compare=month').compare).toBe('previous');
+    });
+});
+
 describe('Analítica: CSV para Excel en español', () => {
     it('usa punto y coma, coma decimal, BOM y escapa comillas', () => {
         const csv = toCsv(
@@ -160,5 +194,18 @@ describe('Analítica: cifras y comparación', () => {
         expect(screen.getByText(/1\.250\.000/)).toBeTruthy();
         expect(screen.getByText(/^\+25\s?%$/)).toBeTruthy();
         expect(screen.getByText('vs. periodo anterior')).toBeTruthy();
+    });
+
+    it('dice con qué se compara y la cifra que tiene detalle se abre (0.76.0)', () => {
+        const fmt = makeFormatters('es-CO', 'COP');
+        const open = vi.fn();
+        const tile = <StatTile label="Ventas" value={380000} previous={250000} compareMode="month" unit="money" fmt={fmt} detail={{ metric: 'sales', label: 'Ver de qué están hechas' }} />;
+        const { rerender } = render(<DetailOpenerProvider value={{ open, canChats: false }}>{tile}</DetailOpenerProvider>);
+        expect(screen.getByText('vs. mismos días del mes pasado')).toBeTruthy();
+        fireEvent.click(screen.getByRole('button', { name: /380\.000.*Ver de qué están hechas/ }));
+        expect(open).toHaveBeenCalledWith('sales', 'range');
+        // Con filtros la lista completa no sumaría lo mismo: la cifra es solo texto.
+        rerender(<DetailOpenerProvider value={null}>{tile}</DetailOpenerProvider>);
+        expect(screen.queryByRole('button', { name: /380\.000/ })).toBeNull();
     });
 });

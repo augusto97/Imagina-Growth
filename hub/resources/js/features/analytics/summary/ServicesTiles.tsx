@@ -11,6 +11,7 @@ export const SERVICES_TILES: readonly ServicesKpiKey[] = ['leads', 'first_respon
 export function ServicesTiles({ results, fmt, keys = SERVICES_TILES, className = 'igr:lg:grid-cols-3' }: { results: ServicesResults; fmt: Formatters; keys?: readonly ServicesKpiKey[]; className?: string }) {
     const { t } = useTranslation();
     const k = results.kpis;
+    const against = results.period.compare?.mode ?? null;
     const tile = (key: keyof ServicesResults['kpis']): ReactNode => {
         const kpi = k[key];
         const unit = results.units[key];
@@ -26,7 +27,7 @@ export function ServicesTiles({ results, fmt, keys = SERVICES_TILES, className =
                     unit="count"
                     value={value}
                     previous={previous}
-                    compareMode={previous !== null ? 'previous' : null}
+                    compareMode={previous !== null ? against : null}
                     better="down"
                     fmt={fmt}
                     help={help}
@@ -42,7 +43,7 @@ export function ServicesTiles({ results, fmt, keys = SERVICES_TILES, className =
                     unit="ratio"
                     value={value === null ? null : value / 100}
                     previous={previous === null ? null : previous / 100}
-                    compareMode={previous !== null ? 'previous' : null}
+                    compareMode={previous !== null ? against : null}
                     fmt={fmt}
                     help={help}
                     display={value === null ? '—' : fmt.percent(value / 100, 1)}
@@ -56,7 +57,7 @@ export function ServicesTiles({ results, fmt, keys = SERVICES_TILES, className =
                 unit={unit === 'money' ? 'money' : 'count'}
                 value={value}
                 previous={previous}
-                compareMode={previous !== null ? 'previous' : null}
+                compareMode={previous !== null ? against : null}
                 fmt={fmt}
                 help={help}
             />

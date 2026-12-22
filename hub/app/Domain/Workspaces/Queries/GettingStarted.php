@@ -28,7 +28,7 @@ final class GettingStarted
     public const SERVICES_FLOW = 'service_lead';
 
     /** Origen de los leads que captó la plataforma (MoneyGenerated::LEAD_ORIGINS). */
-    private const PLATFORM_LEAD_ORIGINS = ['form', 'whatsapp', 'booking', 'quote'];
+    private const PLATFORM_LEAD_ORIGINS = ['form', 'whatsapp', 'web_chat', 'booking', 'quote'];
 
     /** @return array<string, mixed> */
     public function handle(Workspace $workspace): array
@@ -111,7 +111,7 @@ final class GettingStarted
     /** @return array{count: int, revenue: string, first_at: string|null, first_revenue: string|null} */
     private function wonLeads(string $ws): array
     {
-        $base = DB::table('leads')->where('workspace_id', $ws)->where('stage', 'won')->whereNotNull('won_at')->whereNull('won_order_id')
+        $base = DB::table('leads')->where('workspace_id', $ws)->whereNotNull('won_at')->whereNull('won_order_id')
             ->whereIn('origin', self::PLATFORM_LEAD_ORIGINS);
         $totals = (clone $base)->selectRaw('COUNT(*) AS n, COALESCE(SUM(value_ws), 0) AS revenue')->first();
         $first = (clone $base)->orderBy('won_at')->first(['won_at', 'value_ws']);

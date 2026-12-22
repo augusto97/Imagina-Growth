@@ -16,7 +16,7 @@ import { ServicesTiles } from '../summary/ServicesTiles';
 import { WebActivityEmpty } from './WebActivityEmpty';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cityTop, couponsShare, couponsTop, hdyhauTop, regionTop, searchesZero, servicesTopForm, servicesTopPage, zeroTop } from '../conclusions';
-import { useConclusion, useExporter, useLabels } from './shared';
+import { useConclusion, useExporter, useLabels, useStoreColumn } from './shared';
 import type { DashboardProps } from './shared';
 
 /* 6. Búsquedas */
@@ -95,7 +95,7 @@ export function GeographyDashboard({ response, data, fmt }: DashboardProps<'geog
         },
     ];
     return (
-        <div className="igr:grid igr:gap-4 igr:xl:grid-cols-[1fr_1.4fr]">
+        <div className="igr:grid igr:gap-4 igr:xl:grid-cols-[1fr_1.8fr]">
             <Section
                 kicker={t('analytics.geo.regionsTitle')}
                 title={conclude(
@@ -189,12 +189,14 @@ export function ProfitabilityDashboard({ response, data, fmt }: DashboardProps<'
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const exporter = useExporter(response);
+    const store = useStoreColumn();
     if (!data.available) {
         return <EmptyState icon={Wallet} title={t('analytics.profit.noCosts')} description={t('analytics.profit.noCostsHelp')} />;
     }
     type Product = (typeof data.products)[number];
     const columns: Column<Product>[] = [
         { key: 'name', label: t('analytics.col.product'), render: (r) => r.name, value: (r) => r.name },
+        ...store(data.products),
         { key: 'units', label: t('analytics.products.units'), align: 'right', render: (r) => fmt.decimal(r.units, 0), value: (r) => r.units },
         { key: 'revenue', label: t('analytics.metric.revenue'), align: 'right', render: (r) => fmt.money(r.revenue), value: (r) => r.revenue },
         { key: 'cost', label: t('analytics.profit.cost'), align: 'right', render: (r) => fmt.money(r.cost), value: (r) => r.cost },
@@ -235,7 +237,7 @@ export function ProfitabilityDashboard({ response, data, fmt }: DashboardProps<'
                 )}
             </Section>
             <Section title={t('analytics.profit.productsTitle')} onExport={exporter(t('analytics.profit.productsTitle'), columns, data.products)} flush>
-                <DataTable columns={columns} rows={data.products} rowKey={(r) => r.product_id} limit={20} />
+                <DataTable columns={columns} rows={data.products} rowKey={(r) => `${r.store ?? ''}-${r.product_id}`} limit={20} />
             </Section>
         </div>
     );
@@ -254,7 +256,7 @@ export function ServicesDashboard({ response, data, fmt }: DashboardProps<'servi
     type Page = ServicesData['pages'][number];
     const { workspace } = useWorkspace();
     // Los contactos (leads) con su fuente y la primera respuesta salen del mismo cálculo del Resumen (GET services/results).
-    const results = useServicesResults(workspace.id, { from: response.period.from, to: response.period.to });
+    const results = useServicesResults(workspace.id, { from: response.period.from, to: response.period.to, compare: response.period.compare?.mode ?? 'none' });
     const submissions = data.forms.reduce((sum, f) => sum + f.submissions, 0);
     const clicks = (kind: string) => data.cta_clicks.filter((c) => c.kind === kind).reduce((sum, c) => sum + c.clicks, 0);
     const web = submissions > 0 || data.cta_clicks.length > 0 || data.pages.length > 0;
@@ -267,7 +269,7 @@ export function ServicesDashboard({ response, data, fmt }: DashboardProps<'servi
         { key: 'leads', label: t('analytics.summary.services.leadsCol'), align: 'right', render: (row) => fmt.number(row.leads), value: (row) => row.leads },
         { key: 'won', label: t('analytics.summary.services.wonCol'), align: 'right', render: (row) => fmt.number(row.won), value: (row) => row.won },
         { key: 'won_value', label: t('analytics.summary.services.valueCol'), align: 'right', render: (row) => fmt.money(Number(row.won_value)), value: (row) => Number(row.won_value) },
-        { key: 'conversion_rate', label: t('analytics.summary.services.rateCol'), align: 'right', render: (row) => fmt.percent(row.conversion_rate, 1), value: (row) => row.conversion_rate },
+        { key: 'close_rate', label: t('analytics.summary.services.rateCol'), align: 'right', render: (row) => fmt.percent(row.close_rate, 1), value: (row) => row.close_rate },
     ];
     const bestSource = r ? [...r.leads.by_source].sort((a, b) => b.leads - a.leads)[0] : undefined;
     const minutes = r?.kpis.first_response_minutes.value ?? null;

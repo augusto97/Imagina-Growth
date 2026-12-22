@@ -12,11 +12,13 @@ use App\Domain\Contacts\Models\Contact;
 use App\Domain\Home\Support\NightShift;
 use App\Domain\Intelligence\Ai\Agent\Queries\AgentPerformance;
 use App\Domain\Messaging\Models\Conversation;
+use App\Domain\Payments\Models\PaymentLink;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Strategies\Queries\StrategyCatalog;
 use App\Domain\Strategies\Support\StrategyContext;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Money\Decimal;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
@@ -30,6 +32,8 @@ use Illuminate\Support\Facades\DB;
  * - Ventas: `conversation_sales`, `ai_sales`, `team_sales` y `lead_sales` (desde conversaciones) y `generated` (todo el
  *   dinero que generó la plataforma). `strategy_sales` con `strategy` (0.34.0, A7): las que forman el dinero de una
  *   estrategia («Ver los pedidos» de «Tus estrategias»), con la misma regla de dueño que su cifra.
+ *   `sales` (0.76.0): todas las ventas del negocio, las de la cifra «Ventas», con cuánto vino de pedidos, de cobros por
+ *   enlace y de clientes ganados sin pedido (`parts`).
  * - Periodo: `month` (el mes en curso), `today`, `away` («Mientras no estabas», desde la visita anterior), `night`
  *   («Mientras dormías», el último tramo fuera del horario del equipo, 0.33.0, R10) o `range` (0.33.0, R6: las fechas de
  *   Resultados, `from` y `to` en Y-m-d con el día final incluido). Con `range` los chats salen del embudo de Resultados
@@ -42,12 +46,12 @@ final class HomeDetail
     public const CHAT_METRICS = ['waiting', 'chats', 'attended', 'resolved_alone', 'replied', 'linked'];
 
     /** Desde la 0.29.0 (R2) también cada parte de «Tu dinero del mes»: automatizaciones, campañas y lo demás. */
-    public const SALES_METRICS = ['conversation_sales', 'ai_sales', 'team_sales', 'lead_sales', 'generated', 'flow_sales', 'campaign_sales', 'other_sales', 'strategy_sales'];
+    public const SALES_METRICS = ['conversation_sales', 'ai_sales', 'team_sales', 'lead_sales', 'generated', 'flow_sales', 'campaign_sales', 'other_sales', 'strategy_sales', 'sales'];
 
     public const PERIODS = ['month', 'today', 'away', 'night', 'range'];
 
     private const SALES_SCOPE = ['conversation_sales' => 'conversations', 'ai_sales' => 'ai', 'team_sales' => 'team', 'lead_sales' => 'leads', 'generated' => 'generated',
-        'flow_sales' => 'flows', 'campaign_sales' => 'campaigns', 'other_sales' => 'other'];
+        'flow_sales' => 'flows', 'campaign_sales' => 'campaigns', 'other_sales' => 'other', 'sales' => 'sales'];
 
     public function __construct(private readonly MoneyGenerated $money, private readonly AgentPerformance $performance, private readonly StrategyCatalog $strategies) {}
 
@@ -66,7 +70,9 @@ final class HomeDetail
         }
         $list = $metric === 'strategy_sales'
             ? $this->strategies->salesOf(StrategyContext::for($workspace), (string) $strategy, $from, $to, self::LIMIT)
-            : $this->money->listSales($workspace, $from, $to, self::SALES_SCOPE[$metric] ?? 'conversations', self::LIMIT);
+            : $this->money->listSales($workspace, $from, $to, self::SALES_SCOPE[$metric] ?? 'conversations', $metric === 'sales' ? PHP_INT_MAX : self::LIMIT);
+        $parts = $metric === 'sales' ? ['parts' => self::salesParts($list['rows'])] : [];
+        $list['rows'] = array_slice($list['rows'], 0, self::LIMIT);
         $contactIds = array_values(array_unique(array_filter(array_map(fn (array $r) => $r['contact_id'], $list['rows']))));
         $names = $showNames ? HomeConversations::contactNames($contactIds) : [];
         $chats = $this->lastConversations($workspace->id, $contactIds);
@@ -75,7 +81,9 @@ final class HomeDetail
             $contact = $row['contact_id'];
             $rows[] = [
                 'kind' => $row['kind'],
-                'id' => ($row['kind'] === 'lead' ? Lead::ID_PREFIX : Order::ID_PREFIX).'_'.$row['id'],
+                'id' => match ($row['kind']) {
+                    'lead' => Lead::ID_PREFIX, 'charge' => PaymentLink::ID_PREFIX, default => Order::ID_PREFIX,
+                }.'_'.$row['id'],
                 'number' => $row['number'],
                 'amount' => $row['amount'],
                 'at' => $row['at'],
@@ -85,7 +93,26 @@ final class HomeDetail
             ];
         }
 
-        return $base + ['kind' => 'sales', 'total' => $list['total'], 'rows' => $rows] + ($metric === 'strategy_sales' ? ['strategy' => $strategy] : []);
+        return $base + ['kind' => 'sales', 'total' => $list['total'], 'rows' => $rows] + $parts + ($metric === 'strategy_sales' ? ['strategy' => $strategy] : []);
+    }
+
+    /**
+     * De qué está hecha la cifra «Ventas»: pedidos, cobros por enlace y clientes ganados sin pedido (solo lo que hubo).
+     *
+     * @param  list<array<string, mixed>>  $rows
+     * @return list<array{kind: string, total: string, count: int}>
+     */
+    private static function salesParts(array $rows): array
+    {
+        $parts = [];
+        foreach (['order', 'charge', 'lead'] as $kind) {
+            $some = array_filter($rows, fn (array $r) => $r['kind'] === $kind);
+            if ($some !== []) {
+                $parts[] = ['kind' => $kind, 'total' => array_reduce($some, fn (string $sum, array $r) => Decimal::add($sum, (string) $r['amount']), '0.00'), 'count' => count($some)];
+            }
+        }
+
+        return $parts;
     }
 
     /**

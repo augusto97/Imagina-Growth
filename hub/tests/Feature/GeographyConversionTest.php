@@ -2,6 +2,7 @@
 
 use App\Analytics\Ch;
 use App\Analytics\Dashboards\GeographyDashboard;
+use App\Analytics\Semantic\City;
 use Illuminate\Support\Str;
 
 /*
@@ -10,11 +11,11 @@ use Illuminate\Support\Str;
  */
 
 it('compara las ciudades sin tildes ni «D.C.»', function () {
-    expect(GeographyDashboard::cityKey('Bogotá D.C.'))->toBe('bogota')
-        ->and(GeographyDashboard::cityKey('BOGOTA'))->toBe('bogota')
-        ->and(GeographyDashboard::cityKey('Bogotá, Distrito Capital'))->toBe('bogota')
-        ->and(GeographyDashboard::cityKey('Medellín'))->toBe('medellin')
-        ->and(GeographyDashboard::cityKey('  '))->toBe('');
+    expect(City::key('Bogotá D.C.'))->toBe('bogota')
+        ->and(City::key('BOGOTA'))->toBe('bogota')
+        ->and(City::key('Bogotá, Distrito Capital'))->toBe('bogota')
+        ->and(City::key('Medellín'))->toBe('medellin')
+        ->and(City::key('  '))->toBe('');
 });
 
 it('muestra la conversión solo con visitas suficientes y cuenta las visitas sin ciudad', function () {
