@@ -436,6 +436,20 @@
             "newRoute": {
                 "creating": "Creando la plantilla…",
                 "noPermission": "Tu rol no puede crear plantillas. Pídeselo a quien administra el negocio."
+            },
+            "number": {
+                "label": "¿Desde qué número sale?",
+                "auto": "Automático: el del último chat con cada persona",
+                "autoHelp": "A quien no te ha escrito le llega desde «{{name}}». Nunca sale por un número donde la plantilla no esté aprobada.",
+                "chosenHelp": "Todos salen desde este número y cuentan en sus límites de Meta.",
+                "gone": "Un número que ya no está conectado",
+                "goneHelp": "El número que elegiste ya no está conectado: elige otro o déjalo en automático.",
+                "state": {
+                    "approved": "Meta ya aprobó la plantilla para «{{name}}».",
+                    "pending": "Meta la está revisando para «{{name}}»: suele tardar minutos.",
+                    "missing": "La plantilla no está aprobada en «{{name}}»: envíala a revisión con este número, elige otra o cambia el número."
+                },
+                "submit": "Enviar a revisión con este número"
             }
         },
         "blocks": {

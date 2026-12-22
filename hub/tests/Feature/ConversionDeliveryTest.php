@@ -3,6 +3,7 @@
 use App\Analytics\Ch;
 use App\Domain\Measurement\Enums\Platform;
 use App\Domain\Measurement\Jobs\DeliverConversion;
+use App\Domain\Measurement\Models\AdDestination;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -12,7 +13,7 @@ uses(MeasurementFixtures::class);
 
 beforeEach(function () {
     $this->useIngestInfrastructure();
-    $this->ws = $this->workspaceFor($this->userWith2fa());
+    $this->ws = $this->workspaceFor($this->owner = $this->userWith2fa());
     $this->meta = $this->destination($this->ws, Platform::Meta, ['test_event_code' => 'TEST123']);
 });
 
@@ -109,4 +110,44 @@ it('entiende los errores de TikTok (200 con code distinto de 0) y de Google', fu
     ]));
     Http::assertSent(fn ($r) => str_contains($r->url(), 'datamanager.googleapis.com') && $r->hasHeader('Authorization', 'Bearer ya29.x'));
     expect(measurementFresh($this, $google)->last_error)->toContain('no tiene acceso');
+});
+
+it('0.77.0: cada envío guarda su propio error: lo que llega a Analytics no tapa que Google Ads falla, ni que falla el gasto', function () {
+    $google = $this->destination($this->ws, Platform::Google);
+    $denied = true;
+    Http::fake([
+        'oauth2.googleapis.com/*' => Http::response(['access_token' => 'ya29.x', 'expires_in' => 3600]),
+        'www.google-analytics.com/*' => Http::response('', 204),
+        'datamanager.googleapis.com/*' => function () use (&$denied) {
+            return $denied ? Http::response(['error' => ['code' => 403, 'status' => 'PERMISSION_DENIED', 'message' => 'denied']], 403) : Http::response(['requestId' => 'r1']);
+        },
+    ]);
+    $send = function (string $target) use ($google): AdDestination {
+        $payload = $target === 'ga4' ? ['client_id' => '1.2', 'events' => [['name' => 'purchase', 'params' => []]]]
+            : ['events' => [['userData' => ['userIdentifiers' => [['emailAddress' => hash('sha256', 'ana@ejemplo.com')]]]]]];
+        measurementHandle($this, new DeliverConversion($this->ws->id, $google->id, $target, $payload, [
+            'source_event_id' => 'z', 'source_event' => 'order.paid', 'conversion' => 'purchase', 'contact_id' => null, 'match_keys' => [], 'first_attempt_at' => time(), 'attempt' => 1,
+        ]));
+
+        return measurementFresh($this, $google);
+    };
+    $parts = fn () => collect($this->getJson("/api/w/{$this->ws->publicId()}/measurement/destinations")->assertOk()->json('destinations'))->firstWhere('id', $google->publicId())['parts'];
+    $this->actingAs($this->owner);
+
+    $send('google_data_manager');
+    $both = $send('ga4');
+    expect($both->last_error)->toContain('no tiene acceso')->and($both->last_delivered_at)->not->toBeNull()
+        ->and(collect($parts())->keyBy('key')->map(fn ($p) => [$p['error'] !== null, $p['delivered_at'] !== null])->all())
+        ->toBe(['ga4' => [false, true], 'google_data_manager' => [true, false], 'spend' => [false, false]]);
+
+    // El gasto que falla después no reemplaza el error de Google Ads, y al arreglarse Google Ads queda el del gasto.
+    app(CurrentWorkspace::class)->run($this->ws, fn () => $google->fresh()->forceFill(['spend_error' => 'Google no entregó el gasto'])->save());
+    expect($send('ga4')->last_error)->toContain('no tiene acceso');
+    $denied = false;
+    expect($send('google_data_manager')->last_error)->toBe('Google no entregó el gasto')
+        ->and(collect($parts())->pluck('error', 'key')->all())->toBe(['ga4' => null, 'google_data_manager' => null, 'spend' => 'Google no entregó el gasto']);
+
+    // Al volver a conectar o a elegir las cuentas se empieza sin errores, sin olvidar lo que ya llegó.
+    $clean = app(CurrentWorkspace::class)->run($this->ws, fn () => tap($google->fresh()->forgetErrors())->save());
+    expect($clean->last_error)->toBeNull()->and($clean->spend_error)->toBeNull()->and($clean->deliveries['ga4']['delivered_at'])->not->toBeNull();
 });

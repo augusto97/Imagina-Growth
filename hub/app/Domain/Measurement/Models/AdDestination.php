@@ -13,6 +13,7 @@ use App\Support\Tenancy\BelongsToWorkspace;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Destino de conversiones (modelo-de-datos.md §7). `config` va cifrado: tokens,
@@ -35,6 +36,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $status
  * @property string|null $last_error
  * @property CarbonInterface|null $last_delivered_at
+ * @property array<string, array{delivered_at?: string|null, error?: string|null, error_at?: string|null}>|null $deliveries
  * @property string|null $spend_account
  * @property CarbonImmutable|null $spend_from
  * @property CarbonImmutable|null $spend_through
@@ -74,6 +76,8 @@ class AdDestination extends Model
             'config' => 'encrypted:array',
             'events_enabled' => 'array',
             'last_delivered_at' => 'datetime',
+            // Cada envío (Analytics, Google Ads…) con su última entrega y su error (0.77.0).
+            'deliveries' => 'array',
             // Los días de gasto que ya hay, sin huecos (0.75.0, SpendHistory).
             'spend_from' => 'immutable_date',
             'spend_through' => 'immutable_date',
@@ -118,6 +122,51 @@ class AdDestination extends Model
         }
 
         return in_array($event, $this->events_enabled, true);
+    }
+
+    /**
+     * Anota cómo le fue a un envío (`$error` null: llegó) sin tocar los demás (0.77.0). Con la fila tomada, porque
+     * Analytics y Google Ads entregan a la vez. `last_error` queda con lo que siga fallando de cualquiera.
+     */
+    public function recordDelivery(string $target, ?string $error): void
+    {
+        DB::transaction(function () use ($target, $error): void {
+            $row = self::query()->lockForUpdate()->find($this->id);
+            if ($row === null) {
+                return;
+            }
+            $now = now()->toIso8601String();
+            $row->deliveries = array_replace($row->deliveries ?? [], [$target => $error === null
+                ? ['delivered_at' => $now, 'error' => null, 'error_at' => null]
+                : ['delivered_at' => $row->deliveries[$target]['delivered_at'] ?? null, 'error' => $error, 'error_at' => $now]]);
+            $row->last_error = $row->deliveryError() ?? $row->spend_error;
+            if ($error === null) {
+                $row->last_delivered_at = now();
+            }
+            $row->save();
+        });
+    }
+
+    /** El error de algún envío que sigue sin arreglarse, o null. */
+    public function deliveryError(): ?string
+    {
+        foreach ($this->deliveries ?? [] as $delivery) {
+            if (($delivery['error'] ?? null) !== null) {
+                return $delivery['error'];
+            }
+        }
+
+        return null;
+    }
+
+    /** Al volver a conectar o a elegir las cuentas se empieza sin errores; lo que ya llegó se conserva. */
+    public function forgetErrors(): static
+    {
+        return $this->forceFill([
+            'last_error' => null,
+            'spend_error' => null,
+            'deliveries' => $this->deliveries === null ? null : array_map(fn (array $d) => ['delivered_at' => $d['delivered_at'] ?? null, 'error' => null, 'error_at' => null], $this->deliveries),
+        ]);
     }
 
     public function credential(string $key): ?string

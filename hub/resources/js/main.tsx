@@ -8,6 +8,7 @@ import { queryClient } from '@/app/queryClient';
 import { router } from '@/app/router';
 import { Toaster } from '@/components/ui/toaster';
 import { installDeployRecovery } from '@/lib/deployRecovery';
+import { listenNoticeClicks } from '@/lib/noticeClicks';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { applyTheme, effectiveTheme, useEffectiveTheme, useUi } from '@/stores/ui';
 
@@ -28,6 +29,9 @@ function ThemeSync() {
 
 // Pestañas abiertas durante una actualización: recargar una vez si falta un archivo de la versión anterior.
 installDeployRecovery();
+
+// Tocar un aviso con la app abierta lleva al chat sin recargar.
+listenNoticeClicks((path) => void router.navigate(path));
 
 // El tema se aplica antes del primer render para no mostrar un destello claro en modo oscuro.
 applyTheme(effectiveTheme(useUi.getState()));

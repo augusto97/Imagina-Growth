@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
+use App\Domain\Billing\Platform\PlatformAlerts;
 use App\Support\Monitor\ServerLoad;
 use App\Support\Monitor\SystemProbe;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /**
@@ -16,15 +18,18 @@ use Throwable;
  * heartbeats de Better Stack **solo de lo que está bien**: si algo falla no avisa, y Better Stack alerta
  * cuando el heartbeat deja de llegar (así también alerta si el servidor entero se cae).
  *
+ * También avisa por correo a quienes administran la plataforma si las copias, Horizon o las colas tienen un problema
+ * (0.77.0, `PlatformAlerts`): una vez cuando aparece y otra cuando se resuelve.
+ *
  * Corre cada minuto desde growth-monitor.timer: growth-php artisan growth:monitor --ping
  */
 final class GrowthMonitorCommand extends Command
 {
-    protected $signature = 'growth:monitor {--ping : Avisa a los heartbeats de Better Stack de lo que está bien}';
+    protected $signature = 'growth:monitor {--ping : Avisa a los heartbeats de Better Stack de lo que está bien y escribe a quienes administran la plataforma si hay un problema}';
 
     protected $description = 'Revisa dependencias, streams de ingesta y colas, y avisa a Better Stack';
 
-    public function handle(SystemProbe $probe, ServerLoad $load): int
+    public function handle(SystemProbe $probe, ServerLoad $load, PlatformAlerts $alerts): int
     {
         $load->sample();
         $deps = $probe->dependencies();
@@ -59,6 +64,12 @@ final class GrowthMonitorCommand extends Command
                 } catch (Throwable) {
                     // Sin red hacia Better Stack: el heartbeat no llega y Better Stack alerta solo.
                 }
+            }
+            try {
+                $alerts->watch();
+            } catch (Throwable $e) {
+                // Sin base de datos, o en medio de una actualización: la vigilancia sigue.
+                Log::warning('igr.platform.alerts_skipped', ['error' => $e::class]);
             }
         }
 

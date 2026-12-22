@@ -7,6 +7,7 @@ namespace App\Domain\Bookings\Microsoft;
 use App\Domain\Bookings\Calendars\BusyLookupFailed;
 use App\Domain\Bookings\Calendars\CalendarDriver;
 use App\Domain\Bookings\Calendars\CalendarEvent;
+use App\Domain\Bookings\Calendars\EventPool;
 use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Bookings\Models\BookingService;
 use App\Domain\Bookings\Models\BookingStaff;
@@ -105,7 +106,9 @@ final class OutlookCalendar implements CalendarDriver
         $wantsTeams = $meeting === 'teams' && ($appointment->meeting_url === null || $appointment->meeting_provider !== 'teams');
         $withTeams = $wantsTeams ? $body + ['isOnlineMeeting' => true, 'onlineMeetingProvider' => 'teamsForBusiness'] : $body;
 
-        $res = $this->write($staff, $appointment, $withTeams);
+        // Un evento nuevo de una cita que ya tenía enlace (p. ej. al cambiar de calendario) lo lleva a la vista (0.77.0).
+        $link = ! $wantsTeams && $appointment->meeting_url !== null ? ['location' => ['displayName' => $appointment->meeting_url]] : [];
+        $res = $this->write($staff, $appointment, $withTeams, $link);
         $error = null;
         if ($wantsTeams && $res->status() === 400 && self::aboutOnlineMeeting($res)) {
             Log::notice('igr.bookings.teams_not_allowed', ['staff' => $staff->id, 'appointment' => $appointment->publicId()]);
@@ -141,6 +144,11 @@ final class OutlookCalendar implements CalendarDriver
         }
     }
 
+    public function deleteMany(BookingStaff $staff, array $eventIds): int
+    {
+        return EventPool::delete($this->token($staff), array_map(fn (string $id) => self::api('/me/events/'.rawurlencode($id)), $eventIds));
+    }
+
     /**
      * Lo que se revisa al conectar, antes de guardar la conexión (0.69.7), con una sola llamada a `GET /me/calendar`:
      * - `mailbox`: false si la cuenta no tiene un buzón de Exchange Online (Graph responde 401, 403 o 404: una cuenta
@@ -171,31 +179,39 @@ final class OutlookCalendar implements CalendarDriver
 
     /**
      * POST del evento nuevo con `transactionId` (un reintento no lo duplica) o PATCH del que existe; si ya no está
-     * (lo borraron o era de otro calendario), se crea otro.
+     * (lo borraron o era de otro calendario), se crea otro. El texto (`body`) no va en el PATCH: siempre es el mismo y
+     * reemplazarlo borra los datos de la reunión de Teams (https://learn.microsoft.com/graph/api/event-update, 0.77.0).
      *
      * @param  array<string, mixed>  $body
+     * @param  array<string, mixed>  $onCreate  lo que solo va en un evento nuevo
      */
-    private function write(BookingStaff $staff, Appointment $appointment, array $body): Response
+    private function write(BookingStaff $staff, Appointment $appointment, array $body, array $onCreate = []): Response
     {
         $id = $appointment->external_calendar_event_id;
         if ($id !== null) {
-            $res = $this->http($staff)->patch(self::api('/me/events/'.rawurlencode($id)), $body);
+            $res = $this->http($staff)->patch(self::api('/me/events/'.rawurlencode($id)), array_diff_key($body, ['body' => true]));
             // 400 ErrorInvalidIdMalformed: el ID es de otro calendario (p. ej. de Google, antes de cambiar a Outlook).
             if ($res->status() !== 404 && $res->status() !== 410 && ! ($res->status() === 400 && self::graphCode($res) === 'ErrorInvalidIdMalformed')) {
                 return $res;
             }
         }
 
-        return $this->http($staff)->post(self::api('/me/events'), $body + [
-            'transactionId' => 'igr-'.substr(hash('sha256', $appointment->id.':'.$staff->id.':'.($id ?? '')), 0, 32),
+        // Con la fecha de la conexión: si la cita se quitó de este calendario y la persona vuelve a él, no es un reintento.
+        $connected = (string) ($staff->calendar['connected_at'] ?? '');
+
+        return $this->http($staff)->post(self::api('/me/events'), $body + $onCreate + [
+            'transactionId' => 'igr-'.substr(hash('sha256', $appointment->id.':'.$staff->id.':'.($id ?? '').':'.$connected), 0, 32),
         ]);
     }
 
     private function http(BookingStaff $staff): PendingRequest
     {
-        $connection = $this->connection($staff) ?? throw ConnectionError::reconnect('Microsoft');
+        return Http::withToken($this->token($staff))->acceptJson()->timeout(8);
+    }
 
-        return Http::withToken(app(ConnectionTokens::class)->accessToken($connection))->acceptJson()->timeout(8);
+    private function token(BookingStaff $staff): string
+    {
+        return app(ConnectionTokens::class)->accessToken($this->connection($staff) ?? throw ConnectionError::reconnect('Microsoft'));
     }
 
     private function connection(BookingStaff $staff): ?OAuthConnection

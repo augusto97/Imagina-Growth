@@ -851,6 +851,7 @@
                 "meta_marketing_limit": "Meta le frenó una promoción hace poco: espera 24 horas para la siguiente.",
                 "channel_unavailable": "No hay una cuenta activa de este canal.",
                 "quality_low": "La calidad del número de WhatsApp bajó: por ahora no se envían mensajes de marketing.",
+                "template_other_number": "La plantilla no está aprobada en tu número de WhatsApp: envíala a revisión en Plantillas.",
                 "unofficial_marketing": "La conexión no oficial de WhatsApp no permite mensajes de marketing.",
                 "channel_no_marketing": "Este canal no permite mensajes de marketing.",
                 "outside_human_agent_window": "Pasó el plazo para responderle por este canal.",

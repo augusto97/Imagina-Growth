@@ -233,6 +233,7 @@
                 "retry": "Revisar de nuevo"
             },
             "fixMessage": "Corregir el mensaje",
+            "fixNumber": "Ver el número",
             "warmupTitle_one": "Tardará {{count}} día en salir completa",
             "warmupTitle_other": "Tardará unos {{count}} días en salir completa",
             "warmupHelp": "Tu dominio de correo es nuevo y sube de a poco cuántos envía por día, para no caer en spam. El primer día salen unos {{first}} y terminaría el {{date}}. Puedes pausarla cuando quieras."
@@ -326,7 +327,8 @@
             "short": "Van {{sent}} de {{total}}",
             "paused": "En pausa: no sale ninguno más hasta que la reanudes.",
             "next": "Los que faltan siguen saliendo desde el {{when}}.",
-            "nextCap": "Hoy ya salieron los que tu cuenta permite por día. Los que faltan siguen saliendo desde el {{when}}."
+            "nextCap": "Hoy ya salieron los que tu cuenta permite por día. Los que faltan siguen saliendo desde el {{when}}.",
+            "held": "En pausa: los que faltan salen cuando se arregle."
         },
         "recipientStatus": {
             "queued": "En la fila",
@@ -357,6 +359,7 @@
             "meta_marketing_limit": "Meta frenó hace poco una promoción a esta persona: espera 24 horas",
             "channel_unavailable": "Sin cuenta activa del canal",
             "quality_low": "Calidad baja del número de WhatsApp",
+            "template_other_number": "La plantilla no está aprobada en el número que envía",
             "unofficial_marketing": "La conexión no oficial no permite marketing",
             "sms_too_long": "El SMS no cabe en un mensaje (ni sin tildes)",
             "holdout": "Grupo de control",
@@ -368,7 +371,9 @@
             "workspace_closed": "El negocio está cerrado",
             "template_error": "La plantilla tiene un error",
             "coupon_failed": "La tienda no creó su cupón",
-            "merged": "Se unió con otro perfil que ya la recibe"
+            "merged": "Se unió con otro perfil que ya la recibe",
+            "channel_problem": "El canal no estaba enviando",
+            "channel_restricted": "Meta restringió la cuenta"
         },
         "window": {
             "at": "{{day}} a las {{time}}",
@@ -720,6 +725,21 @@
             "confirm": "Guardar en Plantillas",
             "saved": "«{{name}}» quedó en Plantillas",
             "open": "Ver en Plantillas"
+        },
+        "number": {
+            "label": "Número",
+            "auto": "Automático: el del último chat con cada persona",
+            "gone": "Ya no está conectado: elige otro"
+        },
+        "hold": {
+            "title": "La campaña quedó en pausa",
+            "auto": "Los que faltan siguen pendientes y la campaña sigue sola cuando se arregle. Nadie la recibe dos veces.",
+            "manual": "Los que faltan siguen pendientes: cuando lo arregles, reanúdala. Nadie la recibe dos veces.",
+            "readyTitle": "Ya puedes reanudar la campaña",
+            "ready": "Lo que la detenía ya se arregló. Como pasó más de un día, revisa que siga vigente y reanúdala: solo la reciben los que faltan.",
+            "goTemplates": "Ver las plantillas",
+            "goBilling": "Ver el plan",
+            "goChannel": "Revisar el canal"
         }
     }
 }

@@ -31,6 +31,14 @@ interface CalendarDriver
     /** Borra el evento; si ya no existe, no es error. */
     public function delete(BookingStaff $staff, string $eventId): void;
 
+    /**
+     * Borra varios eventos a la vez, al cambiar de calendario (0.77.0). Lanza solo si el acceso ya no sirve.
+     *
+     * @param  list<string>  $eventIds
+     * @return int cuántos ya no están
+     */
+    public function deleteMany(BookingStaff $staff, array $eventIds): int;
+
     /** Quita el calendario de la persona (y la conexión común, si la hay). */
     public function disconnect(BookingStaff $staff): void;
 }

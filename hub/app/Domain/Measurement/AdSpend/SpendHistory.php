@@ -62,7 +62,8 @@ final class SpendHistory
             }
         } catch (Throwable $e) {
             $message = mb_substr(Pii::scrub($e->getMessage()), 0, 500);
-            $destination->forceFill(['spend_error' => $message, 'last_error' => $message])->save();
+            // El error de un envío manda en el resumen: el del gasto se ve en su propia línea (0.77.0).
+            $destination->forceFill(['spend_error' => $message, 'last_error' => $destination->fresh()?->deliveryError() ?? $message])->save();
 
             throw $e;
         }
@@ -102,8 +103,8 @@ final class SpendHistory
         }
         $old = $destination->spend_error;
         $destination->forceFill(['spend_from' => $from->toDateString(), 'spend_through' => $to->toDateString(), 'spend_error' => null]
-            // El aviso rojo del destino era de este gasto: ya se arregló.
-            + ($old !== null && $destination->last_error === $old ? ['last_error' => null] : []))->save();
+            // El aviso rojo del destino era de este gasto: ya se arregló (queda el de un envío, si lo hay).
+            + ($old !== null && $destination->last_error === $old ? ['last_error' => $destination->fresh()?->deliveryError()] : []))->save();
     }
 
     /** Otra cuenta de anuncios en el mismo destino: su historia se trae de nuevo. */

@@ -1,11 +1,13 @@
-import { Building2, CalendarSync, Copy, MoreHorizontal, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { ArrowLeftRight, Building2, CalendarSync, CalendarX2, Copy, MoreHorizontal, Pencil, Plus, RefreshCw, Trash2, X } from 'lucide-react';
 import { useId, useMemo, useState, type ReactNode } from 'react';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { Avatar } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Callout } from '@/components/ui/callout';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Input, Select } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -65,7 +67,9 @@ export function StaffTab({ data }: { data: BookingOverview }) {
                         }
                         title={s.name}
                         badge={
-                            s.calendar_connected ? (
+                            s.calendar_status === 'reconnect' ? (
+                                <CalendarSync className="igr:size-3.5 igr:shrink-0 igr:text-warning" role="img" aria-label={t('agenda.staff.reconnect.short')} />
+                            ) : s.calendar_connected ? (
                                 <CalendarSync className="igr:size-3.5 igr:shrink-0 igr:text-success" aria-label={t(`agenda.staff.calendarOn.${s.calendar_provider ?? 'google'}`)} />
                             ) : null
                         }
@@ -158,6 +162,9 @@ function HoursEditor({ data, staff, onEdit, onRemoved }: { data: BookingOverview
     const { saveAvailability, deleteStaff, connectCalendar, disconnectCalendar } = useAgendaMutations(workspace.id);
     const choices = calendarChoices(data.calendars);
     const provider = staff?.calendar_connected ? (staff.calendar_provider ?? 'google') : null;
+    // Google o Microsoft dejaron de aceptar el acceso, o no deja leer lo ocupado: las dos cosas se arreglan al volver a conectarlo.
+    const broken = staff?.calendar_status === 'reconnect';
+    const [changing, setChanging] = useState(false);
     const connect = (id: string, to: CalendarProvider) =>
         connectCalendar.mutate({ id, provider: to }, { onSuccess: (res) => window.location.assign(res.url), onError: (e) => toast.error(errorMessage(e, t)) });
     const staffId = staff?.id ?? null;
@@ -243,7 +250,7 @@ function HoursEditor({ data, staff, onEdit, onRemoved }: { data: BookingOverview
                 </div>
                 {staff && manage ? (
                     <div className="igr:flex igr:shrink-0 igr:items-center igr:gap-1">
-                        {provider !== null ? (
+                        {broken ? null : provider !== null ? (
                             <Badge variant="success" className="igr:max-sm:hidden" title={staff.calendar_email ?? undefined}>
                                 <CalendarSync className="igr:mr-1 igr:size-3" aria-hidden />
                                 {t(`agenda.staff.calendarOn.${provider}`)}
@@ -270,11 +277,6 @@ function HoursEditor({ data, staff, onEdit, onRemoved }: { data: BookingOverview
                                 </DropdownMenuContent>
                             </DropdownMenu>
                         ) : null}
-                        {staff.busy_problem === 'permission' ? (
-                            <Badge variant="warning" className="igr:max-sm:hidden" title={t('agenda.staff.noBusyHelp')}>
-                                {t('agenda.staff.noBusy')}
-                            </Badge>
-                        ) : null}
                         {provider === 'microsoft' && staff.teams === false ? (
                             <Badge variant="warning" className="igr:max-sm:hidden" title={t('agenda.staff.noTeamsHelp')}>
                                 {t('agenda.staff.noTeams')}
@@ -292,17 +294,31 @@ function HoursEditor({ data, staff, onEdit, onRemoved }: { data: BookingOverview
                                     {t('agenda.staff.edit')}
                                 </DropdownMenuItem>
                                 {provider !== null ? (
-                                    <DropdownMenuItem
-                                        onSelect={() =>
-                                            disconnectCalendar.mutate(staff.id, {
-                                                onSuccess: () => toast.success(t('agenda.staff.calendarDisconnected', { name: t(`agenda.staff.provider.${provider}`) })),
-                                                onError: (e) => toast.error(errorMessage(e, t)),
-                                            })
-                                        }
-                                    >
-                                        <CalendarSync />
-                                        {t(`agenda.staff.disconnectProvider.${provider}`)}
-                                    </DropdownMenuItem>
+                                    <>
+                                        {choices.includes(provider) ? (
+                                            <DropdownMenuItem onSelect={() => connect(staff.id, provider)}>
+                                                <RefreshCw />
+                                                {t('agenda.staff.reconnect.action')}
+                                            </DropdownMenuItem>
+                                        ) : null}
+                                        {choices.length > 0 ? (
+                                            <DropdownMenuItem onSelect={() => setChanging(true)}>
+                                                <ArrowLeftRight />
+                                                {t('agenda.staff.change.action')}
+                                            </DropdownMenuItem>
+                                        ) : null}
+                                        <DropdownMenuItem
+                                            onSelect={() =>
+                                                disconnectCalendar.mutate(staff.id, {
+                                                    onSuccess: () => toast.success(t('agenda.staff.calendarDisconnected', { name: t(`agenda.staff.provider.${provider}`) })),
+                                                    onError: (e) => toast.error(errorMessage(e, t)),
+                                                })
+                                            }
+                                        >
+                                            <CalendarX2 />
+                                            {t(`agenda.staff.disconnectProvider.${provider}`)}
+                                        </DropdownMenuItem>
+                                    </>
                                 ) : (
                                     choices.map((p) => (
                                         <DropdownMenuItem key={p} className="igr:sm:hidden" onSelect={() => connect(staff.id, p)}>
@@ -323,6 +339,21 @@ function HoursEditor({ data, staff, onEdit, onRemoved }: { data: BookingOverview
             </header>
 
             <div className="igr:space-y-5 igr:p-4">
+                {staff && provider !== null && (broken || staff.busy_problem === 'permission') ? (
+                    <Callout
+                        tone="warning"
+                        title={broken ? t('agenda.staff.reconnect.title', { name: t(`agenda.staff.provider.${provider}`) }) : t('agenda.staff.noBusy')}
+                        action={
+                            manage && choices.includes(provider) ? (
+                                <Button size="sm" loading={connectCalendar.isPending} onClick={() => connect(staff.id, provider)}>
+                                    {t('agenda.staff.reconnect.action')}
+                                </Button>
+                            ) : undefined
+                        }
+                    >
+                        {broken ? t('agenda.staff.reconnect.body') : t('agenda.staff.noBusyHelp')}
+                    </Callout>
+                ) : null}
                 {staff ? (
                     <SegmentedControl
                         size="sm"
@@ -388,6 +419,18 @@ function HoursEditor({ data, staff, onEdit, onRemoved }: { data: BookingOverview
                     </Button>
                 </footer>
             ) : null}
+            {staff && provider !== null ? (
+                <ChangeCalendarDialog
+                    open={changing}
+                    onOpenChange={setChanging}
+                    name={staff.name}
+                    current={provider}
+                    broken={broken}
+                    choices={choices}
+                    loading={connectCalendar.isPending}
+                    onPick={(to) => connect(staff.id, to)}
+                />
+            ) : null}
             {staff ? (
                 <ConfirmDialog
                     open={removing}
@@ -410,6 +453,48 @@ function HoursEditor({ data, staff, onEdit, onRemoved }: { data: BookingOverview
                 />
             ) : null}
         </section>
+    );
+}
+
+/** Cambiar el calendario de una persona por otro o por el de otra cuenta (0.77.0): dice qué pasa con sus citas antes de ir a Google o Microsoft. */
+function ChangeCalendarDialog({
+    open,
+    onOpenChange,
+    name,
+    current,
+    broken,
+    choices,
+    loading,
+    onPick,
+}: {
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+    name: string;
+    current: CalendarProvider;
+    broken: boolean;
+    choices: CalendarProvider[];
+    loading: boolean;
+    onPick: (to: CalendarProvider) => void;
+}) {
+    const { t } = useTranslation();
+    return (
+        <Dialog open={open} onOpenChange={onOpenChange}>
+            <DialogContent className="igr:max-w-md">
+                <DialogHeader>
+                    <DialogTitle>{t('agenda.staff.change.title', { name })}</DialogTitle>
+                    <DialogDescription>{t(broken ? 'agenda.staff.change.bodyBroken' : 'agenda.staff.change.body')}</DialogDescription>
+                </DialogHeader>
+                <p className="igr:text-support igr:text-muted-foreground">{t('agenda.staff.change.links')}</p>
+                <div className="igr:mt-4 igr:grid igr:gap-2">
+                    {choices.map((p) => (
+                        <Button key={p} type="button" variant="outline" className="igr:justify-start" disabled={loading} onClick={() => onPick(p)}>
+                            <CalendarSync />
+                            {p === current ? t('agenda.staff.change.other', { name: t(`agenda.staff.provider.${p}`) }) : t(`agenda.staff.provider.${p}`)}
+                        </Button>
+                    ))}
+                </div>
+            </DialogContent>
+        </Dialog>
     );
 }
 

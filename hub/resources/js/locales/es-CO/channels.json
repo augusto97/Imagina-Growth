@@ -34,7 +34,8 @@
             "reconnecting": "Reconectando con Meta",
             "paused": "Pausado",
             "error": "Con error",
-            "disconnected": "Desconectado"
+            "disconnected": "Desconectado",
+            "problem": "Con problemas"
         },
         "statusHelp": {
             "paused": "Pausado: recibes los mensajes, pero no se envía nada ni contesta la IA.",
@@ -98,7 +99,8 @@
             "makeDefault": "Usar por defecto",
             "pause": "Pausar",
             "resume": "Reanudar",
-            "sync": "Sincronizar calidad y plantillas",
+            "sync": "Comprobar conexión y plantillas",
+            "changeToken": "Cambiar token",
             "verifyDns": "Ver y verificar DNS",
             "disconnect": "Desconectar",
             "templates": "Plantillas de WhatsApp",
@@ -112,7 +114,9 @@
             "iceBreakers": "Preguntas sugeridas",
             "calling": "Llamadas de WhatsApp",
             "callingOn": "Llamadas de WhatsApp (encendidas)",
-            "rotateWebhook": "Regenerar la URL del webhook"
+            "rotateWebhook": "Regenerar la URL del webhook",
+            "reconnect": "Volver a conectar",
+            "relink": "Vincular otra vez"
         },
         "rotateWebhook": {
             "title": "¿Regenerar la URL del webhook?",
@@ -123,15 +127,28 @@
         "toast": {
             "connected": "Canal conectado",
             "updated": "Canal actualizado",
+            "failed": "No se pudo hacer",
+            "checkedProblem": "Hay algo por arreglar",
             "disconnected": "Canal desconectado",
-            "synced": "Sincronizado: {{count}} plantillas",
+            "synced": "Conexión comprobada: {{count}} plantillas",
             "testQueued": "Mensaje de prueba enviado",
             "testNot": "La prueba no salió: {{reason}}",
             "checked": "Conexión comprobada"
         },
+        "changeToken": {
+            "title": "Cambiar el token de {{name}}",
+            "description": "Lo probamos con Meta antes de guardarlo. Tus chats y ajustes siguen igual.",
+            "label": "Token nuevo",
+            "helpWhatsApp": "En Meta Business Suite: Configuración → Usuarios del sistema → Generar token, sin vencimiento y con los permisos whatsapp_business_messaging y whatsapp_business_management.",
+            "helpPage": "El token permanente de la página o el de un usuario del sistema que la administre, con la misma app de Meta con la que la conectaste.",
+            "save": "Probar y guardar",
+            "saved": "Token cambiado: la conexión funciona",
+            "savedProblem": "Token guardado, pero falta algo"
+        },
         "disconnect": {
             "title": "¿Desconectar {{name}}?",
             "description": "Se borran sus credenciales y deja de enviar. El historial de mensajes se conserva.",
+            "comesBack": "Si vuelves a conectar el mismo número o la misma página, sigue donde iba.",
             "confirm": "Desconectar"
         },
         "email": {
@@ -361,12 +378,16 @@
             "authorizedChecking": "Revisando la cuenta que autorizaste en Imagina Whats…",
             "authorizedExpiredTitle": "La autorización venció",
             "authorizedExpired": "Vuelve a conectar con Imagina Whats o pega la clave de API.",
-            "optional": "Opcional, para ver en la bandeja el nombre con el que guardaste a cada persona:",
+            "optional": "Opcionales:",
             "namesTitle": "Sin los nombres de tus contactos",
             "names": "A esta clave le falta el permiso {{ability}}. Puedes conectar igual: en la bandeja verás el nombre que cada persona puso en su WhatsApp, no el que tú le pusiste. Para verlo, agrégale ese permiso en Imagina Whats y vuelve a verificar.",
             "namesCard": {
                 "permission": "No vemos los nombres con los que guardaste a tus contactos: a la clave le falta el permiso {{ability}}. Agrégalo en Imagina Whats y vuelve a conectar el número (o conéctalo con «Conectar con Imagina Whats»).",
                 "plan": "Tu plan de Imagina Whats no incluye los contactos: en la bandeja verás el nombre que cada persona puso en su WhatsApp."
+            },
+            "optionalUse": {
+                "contacts_view": "para ver en la bandeja el nombre con el que guardaste a cada persona.",
+                "wa_accounts_manage": "para volver a vincular tu celular desde aquí si se desconecta."
             }
         },
         "sms": {
@@ -787,6 +808,26 @@
             "infobip": "En Infobip: «Channels and numbers → Numbers → My numbers» → tu número → «SMS» → «Inbound configuration»: acción «Forward to HTTP», pega la URL y elige el formato «MO_JSON_2». Por ahí llegan las respuestas; las entregas llegan solas.",
             "bulkgate": "En BulkGate: tu API → «Settings → Web hooks» → «Delivery reports»: pega la URL y guarda. Por ahí llegan las entregas y las respuestas.",
             "resend": "En Resend: «Webhooks» → «Add Webhook»: pega la URL, marca email.delivered, email.bounced, email.complained, email.opened, email.failed y email.suppressed, y pega aquí abajo su «Signing secret»."
+        },
+        "problemAskAdmin": "Pídele a quien administra el espacio de trabajo que lo revise.",
+        "relink": {
+            "title": "Vincular otra vez {{name}}",
+            "description": "Tu WhatsApp se desconectó de Imagina Whats. Vincúlalo con tu celular y lo que te escribieron mientras tanto entra a la bandeja.",
+            "withQr": "Mostrar el código QR",
+            "withCode": "Usar un código de 8 letras",
+            "choose": "¿Tienes abierta esta página en el mismo celular? Usa el código de 8 letras.",
+            "step1": "Abre WhatsApp en el celular de este número.",
+            "step2": "Entra a Ajustes → Dispositivos vinculados → Vincular un dispositivo.",
+            "step3Qr": "Escanea este código.",
+            "step3Code": "Toca «Vincular con el número de teléfono» y escribe este código.",
+            "qrAlt": "Código QR para vincular WhatsApp",
+            "loading": "Pidiendo el código a Imagina Whats…",
+            "newQr": "Pedir otro QR",
+            "newCode": "Pedir otro código",
+            "failed": "No se pudo vincular. Pide otro código e inténtalo de nuevo.",
+            "done": "Listo: tu WhatsApp quedó vinculado. Lo que estaba esperando sale en unos minutos.",
+            "noPermissionTitle": "Vincúlalo en Imagina Whats",
+            "noPermission": "Tu clave de Imagina Whats no deja vincular el número desde aquí. Entra a Imagina Whats, abre este número y vincúlalo otra vez con el QR. Aquí se activa solo en unos minutos."
         }
     }
 }

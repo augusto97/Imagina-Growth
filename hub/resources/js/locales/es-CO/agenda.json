@@ -169,6 +169,7 @@
                 "no_staff": "Sin enlace: la cita no tiene quién la atienda.",
                 "no_calendar": "Sin enlace: quien atiende no tiene conectado el calendario.",
                 "other_calendar": "Sin enlace: quien atiende conectó otro calendario (Meet necesita Google y Teams, Microsoft).",
+                "reconnect": "Sin enlace: hay que volver a conectar el calendario de quien atiende.",
                 "teams_unavailable": "Sin enlace: la cuenta de Microsoft de quien atiende no crea reuniones de Teams."
             }
         },
@@ -293,6 +294,7 @@
                     "no_staff": "Agrega en Horarios a la persona que atiende: la reunión la crea su calendario.",
                     "no_calendar": "Sin {{calendar}} conectado: {{names}}. Sus citas irán sin enlace.",
                     "other_calendar": "{{meeting}} necesita {{calendar}} y {{names}} conectó otro calendario.",
+                    "reconnect": "Hay que volver a conectar el calendario de {{names}}, en Horarios. Mientras tanto sus citas irán sin enlace.",
                     "teams_unavailable": "La cuenta de Microsoft de {{names}} no crea reuniones de Teams."
                 }
             }
@@ -346,7 +348,21 @@
             "noTeams": "Sin Teams",
             "noTeamsHelp": "Su cuenta de Microsoft no crea reuniones de Teams (las cuentas personales no tienen). Sus citas en línea con Teams van sin enlace.",
             "noBusy": "No ve su disponibilidad",
-            "noBusyHelp": "Su calendario no deja leer los horarios ocupados, así que la agenda puede ofrecer horas encima de sus reuniones. Vuelve a conectar el calendario y deja marcadas todas las casillas."
+            "noBusyHelp": "Su calendario no deja leer los horarios ocupados, así que la agenda puede ofrecer horas encima de sus reuniones. Vuelve a conectar el calendario y deja marcadas todas las casillas.",
+            "reconnect": {
+                "action": "Volver a conectar",
+                "short": "Hay que volver a conectar su calendario",
+                "title": "Hay que volver a conectar {{name}}",
+                "body": "El calendario dejó de aceptar el acceso. Por ahora no copiamos allí las citas ni vemos sus horas ocupadas, así que la agenda puede ofrecer horas encima de sus reuniones. Al volver a conectarlo, sus citas futuras quedan al día."
+            },
+            "change": {
+                "action": "Cambiar de calendario",
+                "title": "Cambiar el calendario de {{name}}",
+                "body": "Elige el calendario nuevo y entra con esa cuenta. Las citas futuras pasan al nuevo y se quitan del anterior.",
+                "bodyBroken": "Elige el calendario nuevo y entra con esa cuenta. Las citas futuras pasan al nuevo. Del anterior no las podemos quitar porque ya no acepta el acceso.",
+                "links": "El enlace de Meet o Teams que ya tienen tus clientes no cambia. Esas citas quedan también en el calendario anterior, porque el enlace es de allá.",
+                "other": "Otra cuenta de {{name}}"
+            }
         },
         "hours": {
             "title": "Horario · {{name}}",

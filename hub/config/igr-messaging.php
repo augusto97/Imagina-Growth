@@ -97,7 +97,10 @@ return [
         'abilities' => ['account.view', 'wa.send', 'wa.read', 'wa.accounts.view', 'webhooks.view', 'webhooks.manage'],
         // Permisos opcionales (0.36.4): sin ellos se conecta igual. `contacts.view` deja leer el nombre con el que el
         // negocio guardó a cada persona en sus contactos de WhatsApp (ImaginaWhatsContactNames). Van en la autorización.
-        'optional_abilities' => ['contacts.view'],
+        // `wa.accounts.manage` (0.77.0) deja volver a vincular el número desde aquí con el QR o el código.
+        'optional_abilities' => ['contacts.view', 'wa.accounts.manage'],
+        // Minutos desde que lo escribieron para que un mensaje entre sin despertar a la IA ni a las automatizaciones (0.77.0).
+        'old_after_minutes' => 60,
         // Eventos del webhook que escucha el hub.
         'events' => ['wa.message.received', 'wa.message.sent', 'wa.message.delivered', 'wa.message.read', 'wa.message.failed', 'wa.message.canceled', 'contact.unsubscribed'],
         'timeout' => 20,
@@ -144,6 +147,9 @@ return [
         'resend' => ['api_url' => 'https://api.resend.com', 'rate_per_second' => 5],
         'sendgrid' => ['api_url' => ['us' => 'https://api.sendgrid.com', 'eu' => 'https://api.eu.sendgrid.com'], 'rate_per_second' => 10],
     ],
+    // Una cuenta con problemas (0.77.0, `ChannelHealth`): cada cuántos minutos sale un mensaje de prueba, cada cuántos vuelven a
+    // intentar los demás y cuántas horas se guarda un mensaje automático antes de darlo por perdido.
+    'health' => ['probe_minutes' => 5, 'retry_minutes' => 15, 'hold_hours' => 24],
     // Un mensaje con más de estos minutos en `sending` se da por trabado (F9, igr:messages:stuck cada 5 min).
     'stuck_sending_minutes' => (int) env('IGR_MESSAGES_STUCK_MINUTES', 15),
     // Calentamiento de un dominio nuevo: tope diario por día desde que se verificó (después, sin tope).

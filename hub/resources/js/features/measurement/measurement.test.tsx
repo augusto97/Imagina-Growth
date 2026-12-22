@@ -61,7 +61,7 @@ describe('Medición: textos de las claves dinámicas', () => {
 });
 
 describe('Anuncios y conversiones: estado en palabras y clics que valen', () => {
-    const base = { status: 'active' as const, last_error: null, endpoints: { meta_capi: true }, test_event_code: null, last_delivered_at: null };
+    const base = { status: 'active' as const, last_error: null, endpoints: { meta_capi: true }, spend_import: false, test_event_code: null, last_delivered_at: null };
 
     it('el estado de cada plataforma, de lo que más urge a lo que menos', () => {
         expect(destinationState({ ...base, status: 'paused', last_error: 'x' })).toBe('paused');
@@ -70,7 +70,9 @@ describe('Anuncios y conversiones: estado en palabras y clics que valen', () => 
         expect(destinationState({ ...base, test_event_code: 'TEST1' })).toBe('test');
         expect(destinationState({ ...base, last_delivered_at: '2026-11-26T08:00:00Z' })).toBe('sending');
         expect(destinationState(base)).toBe('waiting');
-        for (const state of ['paused', 'error', 'missing', 'test', 'sending', 'waiting']) {
+        // Una cuenta publicitaria sin píxel (0.77.0) no es una falla: trae el gasto.
+        expect(destinationState({ ...base, endpoints: { meta_capi: false }, spend_import: true })).toBe('spend');
+        for (const state of ['paused', 'error', 'missing', 'spend', 'test', 'sending', 'waiting']) {
             expect(has(`measurement.state.${state}.title`)).toBe(true);
         }
     });

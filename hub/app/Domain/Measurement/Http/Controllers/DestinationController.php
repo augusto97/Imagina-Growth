@@ -12,12 +12,14 @@ use App\Domain\Measurement\Enums\Platform;
 use App\Domain\Measurement\Models\AdDestination;
 use App\Domain\Measurement\Support\DestinationFields;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
+use App\Support\Pii\Pii;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use RuntimeException;
 
 /**
  * Destinos de conversiones (M06). Ver: viewDashboards. Crear, cambiar o
@@ -111,17 +113,26 @@ final class DestinationController
     }
 
     /** POST /api/w/{ws}/measurement/destinations/{destination}/test — «probar conexión» sin registrar conversiones reales. */
-    public function test(string $destination, TargetRegistry $targets): JsonResponse
+    public function test(string $destination, TargetRegistry $targets, ImportAdSpend $spend): JsonResponse
     {
         Gate::authorize('ws.manageWorkspace');
         $model = $this->find($destination);
         $results = [];
         foreach ($targets->all() as $target) {
-            if ($target->platform() !== $model->platform || ! $this->configured($target->key(), $model)) {
+            if ($target->platform() !== $model->platform || ! self::configured($target->key(), $model)) {
                 continue;
             }
             $result = $target->test($model);
             $results[] = ['target' => $target->key(), 'ok' => $result->isDelivered(), 'message' => $result->isDelivered() ? ($result->message !== '' ? $result->message : __('Conexión correcta.')) : $result->message];
+        }
+        if ($results === [] && $spend->supports($model)) {
+            // La cuenta publicitaria sin píxel (0.77.0): lo que se prueba es que entregue el gasto.
+            try {
+                $spend->check($model);
+                $results[] = ['target' => 'spend', 'ok' => true, 'message' => __('Conexión correcta.')];
+            } catch (RuntimeException $e) {
+                $results[] = ['target' => 'spend', 'ok' => false, 'message' => Pii::scrub($e->getMessage())];
+            }
         }
         if ($results === []) {
             $results[] = ['target' => null, 'ok' => false, 'message' => __('Faltan credenciales para probar este destino.')];
@@ -168,6 +179,7 @@ final class DestinationController
             'status' => $d->status,
             'last_error' => $d->last_error,
             'last_delivered_at' => $d->last_delivered_at?->toIso8601String(),
+            'parts' => self::parts($d, $targets, $spend),
             'credentials' => DestinationFields::present($d->platform, $d->config ?? []),
             'connection' => ($c = $d->linkedConnection()) !== null
                 ? ['id' => $c->publicId(), 'provider' => $c->provider->value, 'status' => $c->status, 'account_name' => $c->account_name]
@@ -178,6 +190,28 @@ final class DestinationController
             'linkedin' => $d->platform === Platform::LinkedIn ? ['slots' => LinkedInRulesController::slots($d)] : null,
             'created_at' => $d->getAttribute('created_at')?->toIso8601String(),
         ];
+    }
+
+    /**
+     * Cada envío del destino por separado (0.77.0): su última entrega y lo que falla, y al final el gasto, con el último
+     * día que ya se trajo. Así se ve que Google Ads no recibe nada aunque Analytics sí.
+     *
+     * @return list<array{key: string, error: string|null, delivered_at: string|null, until: string|null}>
+     */
+    private static function parts(AdDestination $d, TargetRegistry $targets, ImportAdSpend $spend): array
+    {
+        $parts = [];
+        foreach ($targets->all() as $target) {
+            $delivery = $d->deliveries[$target->key()] ?? [];
+            if ($target->platform() === $d->platform && (self::configured($target->key(), $d) || ($delivery['error'] ?? null) !== null)) {
+                $parts[] = ['key' => $target->key(), 'error' => $delivery['error'] ?? null, 'delivered_at' => $delivery['delivered_at'] ?? null, 'until' => null];
+            }
+        }
+        if ($spend->supports($d) || $d->spend_error !== null) {
+            $parts[] = ['key' => 'spend', 'error' => $d->spend_error, 'delivered_at' => null, 'until' => $d->spend_through?->toDateString()];
+        }
+
+        return $parts;
     }
 
     /** @return array<string, mixed> */
@@ -231,7 +265,7 @@ final class DestinationController
             return;  // los tokens salen de la conexión; los IDs se eligieron al conectar
         }
         $missing = match ($platform) {
-            Platform::Meta => array_diff(['dataset_id', 'access_token'], array_keys($config)),
+            Platform::Meta => self::missingForMeta($config),
             Platform::TikTok => array_diff(['pixel_code', 'access_token'], array_keys($config)),
             Platform::Google => (isset($config['measurement_id'], $config['api_secret']) || isset($config['ads_customer_id'], $config['oauth_refresh_token'])) ? [] : ['measurement_id', 'api_secret'],
             // LinkedIn no tiene token para pegar: se conecta en Conexiones (0.66.0).
@@ -242,7 +276,24 @@ final class DestinationController
         }
     }
 
-    private function configured(string $targetKey, AdDestination $destination): bool
+    /**
+     * Meta con el píxel (ventas de la web), la cuenta publicitaria (gasto y audiencias) o los dos (0.77.0), y su token.
+     *
+     * @param  array<string, string>  $config
+     * @return list<string>
+     */
+    private static function missingForMeta(array $config): array
+    {
+        $account = ! isset($config['dataset_id']) && isset($config['ad_account_id']);
+        $missing = isset($config['dataset_id']) || $account ? [] : ['dataset_id'];
+        if (! isset($config['access_token']) && ! ($account && isset($config['ads_access_token']))) {
+            $missing[] = 'access_token';
+        }
+
+        return $missing;
+    }
+
+    private static function configured(string $targetKey, AdDestination $destination): bool
     {
         return match ($targetKey) {
             'meta_capi' => $destination->credential('dataset_id') !== null && $destination->credential('access_token') !== null,

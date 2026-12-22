@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Bookings\Models;
 
+use App\Domain\Connections\Models\OAuthConnection;
 use App\Support\Ids\HasPrefixedUlid;
 use App\Support\Tenancy\BelongsToWorkspace;
 use Illuminate\Database\Eloquent\Model;
@@ -43,6 +44,24 @@ class BookingStaff extends Model
     public function calendarConnected(): bool
     {
         return is_array($this->calendar) && (($this->calendar['refresh_token'] ?? '') !== '' || ($this->calendar['connection_id'] ?? '') !== '');
+    }
+
+    /**
+     * El estado real de su calendario (0.77.0): `ok`, `reconnect` si Google o Microsoft dejaron de aceptar el acceso (ni
+     * se copian las citas ni se ve lo ocupado hasta volver a conectarlo) o null si no conectó ninguno.
+     */
+    public function calendarStatus(): ?string
+    {
+        if (! $this->calendarConnected()) {
+            return null;
+        }
+        $id = (string) ($this->calendar['connection_id'] ?? '');
+        if ($id === '') {
+            return ($this->calendar['reconnect'] ?? false) === true ? 'reconnect' : 'ok';
+        }
+        $status = OAuthConnection::withoutWorkspaceScope()->where('workspace_id', $this->workspace_id)->whereKey($id)->value('status');
+
+        return $status === null || $status === OAuthConnection::ACTIVE ? 'ok' : 'reconnect';
     }
 
     /** `google` o `microsoft` (0.60.0); las conexiones de antes no guardaban el proveedor y son de Google. */

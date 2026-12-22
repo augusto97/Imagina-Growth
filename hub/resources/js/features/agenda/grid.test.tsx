@@ -338,6 +338,36 @@ describe('Meet y Teams en la agenda (0.60.0)', () => {
         expect(screen.getByText('Sin Teams')).toBeInTheDocument();
     });
 
+    it('un calendario que dejó de aceptar el acceso se ve y se vuelve a conectar; con uno conectado se puede cambiar (0.77.0)', async () => {
+        const user = userEvent.setup();
+        mockApi();
+        const post = vi.spyOn(api, 'post').mockResolvedValue({ url: 'https://accounts.google.com/o/oauth2/v2/auth?x=1' });
+        const assign = vi.fn();
+        vi.stubGlobal('location', { href: window.location.href, origin: window.location.origin, pathname: window.location.pathname, search: window.location.search, hash: window.location.hash, assign });
+        const beto = { ...laura, id: 'sf_3', name: 'Beto Díaz', calendar_connected: true, calendar_provider: 'google' as const, calendar_status: 'reconnect' as const, calendar_email: 'b***@gmail.com' };
+        const ana = { ...beto, id: 'sf_2', name: 'Ana Ríos', calendar_status: 'ok' as const };
+        render(wrap(<StaffTab data={{ ...both, staff: [ana, beto] }} />));
+
+        await user.click(screen.getByRole('button', { name: /Beto Díaz/ }));
+        expect(screen.getAllByRole('img', { name: 'Hay que volver a conectar su calendario' })).toHaveLength(1);
+        expect(screen.getByText('Hay que volver a conectar Google Calendar')).toBeInTheDocument();
+        await user.click(screen.getByRole('button', { name: 'Volver a conectar' }));
+        expect(post).toHaveBeenLastCalledWith('/api/w/ws_1/bookings/staff/sf_3/calendar/google', {});
+        expect(assign).toHaveBeenCalledWith('https://accounts.google.com/o/oauth2/v2/auth?x=1');
+
+        await user.click(screen.getByRole('button', { name: /Ana Ríos/ }));
+        expect(screen.queryByText('Hay que volver a conectar Google Calendar')).toBeNull();
+        await user.click(screen.getByRole('button', { name: 'Más acciones de Ana Ríos' }));
+        expect(await screen.findByRole('menuitem', { name: 'Volver a conectar' })).toBeInTheDocument();
+        await user.click(screen.getByRole('menuitem', { name: 'Cambiar de calendario' }));
+        const dialog = await screen.findByRole('dialog', { name: 'Cambiar el calendario de Ana Ríos' });
+        expect(within(dialog).getByText(/se quitan del anterior/)).toBeInTheDocument();
+        expect(within(dialog).getByText(/El enlace de Meet o Teams que ya tienen tus clientes no cambia/)).toBeInTheDocument();
+        expect(within(dialog).getByRole('button', { name: 'Otra cuenta de Google Calendar' })).toBeInTheDocument();
+        await user.click(within(dialog).getByRole('button', { name: 'Outlook (Microsoft 365)' }));
+        expect(post).toHaveBeenLastCalledWith('/api/w/ws_1/bookings/staff/sf_2/calendar/microsoft', {});
+    });
+
     it('la cita muestra «Unirse» con el enlace de Teams', async () => {
         mockApi();
         const teams = { ...detail, service: { ...defined(appointment.service), location: 'online' as const }, location_detail: 'https://teams.microsoft.com/l/meetup-join/abc', meeting: { url: 'https://teams.microsoft.com/l/meetup-join/abc', provider: 'teams' as const } };

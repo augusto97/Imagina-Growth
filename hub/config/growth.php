@@ -29,5 +29,7 @@ return [
         ],
         // Un pedido que root no tomó en este tiempo (el servidor no tiene el despachador) ya no bloquea uno nuevo.
         'stale_after_minutes' => (int) env('GROWTH_BACKUP_STALE_MINUTES', 10),
+        // Con la última copia buena más vieja que esto se avisa a quienes administran la plataforma (0.77.0).
+        'max_age_hours' => 48,
     ],
 ];

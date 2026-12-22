@@ -3,6 +3,8 @@
 use App\Analytics\Ch;
 use App\Domain\Measurement\Enums\Platform;
 use App\Domain\Measurement\Models\AdSpendDaily;
+use App\Domain\Strategies\Blocks\AdConversionsBlock;
+use App\Domain\Strategies\Support\StrategyContext;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
@@ -49,6 +51,30 @@ it('exige las credenciales mínimas de cada plataforma', function () {
     $this->actingAs($this->owner)->postJson("{$this->base}/destinations", ['platform' => 'google', 'credentials' => ['measurement_id' => 'G-1']])
         ->assertUnprocessable();
     $this->actingAs($this->owner)->postJson("{$this->base}/destinations", ['platform' => 'pinterest'])->assertUnprocessable();
+});
+
+it('0.77.0: Meta sirve con la cuenta publicitaria sin píxel; «Probar conexión» revisa que entregue el gasto', function () {
+    $url = "{$this->base}/destinations";
+    $this->actingAs($this->owner)->postJson($url, ['platform' => 'meta', 'credentials' => ['access_token' => 't']])->assertUnprocessable()->assertJsonValidationErrors('credentials.dataset_id');
+    $this->postJson($url, ['platform' => 'meta', 'credentials' => ['ad_account_id' => '998877']])->assertUnprocessable()->assertJsonValidationErrors('credentials.access_token');
+    $this->postJson($url, ['platform' => 'meta', 'credentials' => ['dataset_id' => '111', 'ads_access_token' => 't']])->assertUnprocessable()->assertJsonValidationErrors('credentials.access_token');
+
+    $down = true;
+    Http::fake(['graph.facebook.com/*/act_998877/insights*' => function () use (&$down) {
+        return $down ? Http::response(['error' => ['message' => '(#200) Ad account owner has NOT grant ads_read permission']], 403) : Http::response(['data' => []]);
+    }]);
+    $d = $this->postJson($url, ['platform' => 'meta', 'mode' => 'full', 'credentials' => ['ad_account_id' => '998877', 'ads_access_token' => 'EAAB-informes']])->assertCreated()->json();
+    expect($d)->toMatchArray(['pixel_id' => null, 'spend_import' => true, 'endpoints' => ['meta_capi' => false]]);
+
+    $failed = $this->postJson("{$url}/{$d['id']}/test")->assertOk()->assertJsonPath('ok', false)->assertJsonPath('results.0.target', 'spend');
+    expect($failed->json('results.0.message'))->toContain('ads_read');
+    $down = false;
+    $this->postJson("{$url}/{$d['id']}/test")->assertOk()->assertJsonPath('ok', true);
+    expect(DB::table('ad_spend_daily')->count())->toBe(0);
+
+    // La estrategia de los anuncios no se da por lista: el gasto llega, las ventas no se envían.
+    $ctx = fn () => app(CurrentWorkspace::class)->run($this->ws, fn () => app(AdConversionsBlock::class)->state(StrategyContext::for($this->ws)));
+    expect($ctx()->problems)->toContain('no_pixel');
 });
 
 it('marketing ve la medición pero no cambia destinos; agent no la ve', function () {

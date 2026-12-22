@@ -24,4 +24,7 @@ return [
     'max_queue_backlog' => (int) env('GROWTH_MONITOR_MAX_QUEUE_BACKLOG', 10000),
     // Porcentaje de `maxmemory` del Redis de colas: lleno, deja de aceptar eventos y trabajos (aviso de «streams»).
     'max_redis_memory_pct' => (int) env('GROWTH_MONITOR_MAX_REDIS_MEMORY_PCT', 85),
+    // Minutos seguidos con el problema antes de escribirle a quien administra la plataforma (0.77.0): reiniciar Horizon o un
+    // pico de trabajo no es un problema.
+    'alert_after_minutes' => ['horizon' => 5, 'queues' => 15],
 ];

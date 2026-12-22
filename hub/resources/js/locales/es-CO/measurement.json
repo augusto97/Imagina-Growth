@@ -152,8 +152,8 @@
                 "spend": "Importar el gasto (opcional)"
             },
             "groupHelp": {
-                "meta_conversions": "ID del conjunto de datos (píxel) y un token de usuario del sistema del Administrador de eventos.",
-                "meta_spend": "Cuenta publicitaria y un token con permiso ads_read para traer el gasto diario.",
+                "meta_conversions": "Activa las ventas de tu web. ID del conjunto de datos (píxel) y un token de usuario del sistema del Administrador de eventos.",
+                "meta_spend": "Activa el gasto diario y las audiencias. Cuenta publicitaria y un token con permiso ads_read; para las audiencias, también ads_management. Puedes dejar solo esto, sin píxel.",
                 "google_conversions": "ID de medición de GA4 (G-…) y un secreto de la API del Measurement Protocol.",
                 "google_google_ads": "Cuenta de Google Ads, acciones de conversión y la autorización OAuth para la Data Manager API.",
                 "google_spend": "Token de desarrollador de Google Ads para traer el gasto diario.",
@@ -263,11 +263,15 @@
             },
             "error": {
                 "title": "Con errores:",
-                "body": ""
+                "body": "esto es lo que falla y qué hacer."
             },
             "paused": {
                 "title": "En pausa.",
                 "body": "No se envía nada hasta que la reanudes."
+            },
+            "spend": {
+                "title": "Trae el gasto y sirve para audiencias.",
+                "body": ""
             }
         },
         "cta": {

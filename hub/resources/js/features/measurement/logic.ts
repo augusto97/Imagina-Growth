@@ -8,10 +8,40 @@ import type { Destination, LinkedInRule, LinkedInSlot, WhatsAppAds } from './api
 /** El evento de los clics en WhatsApp, llamar o escribir. */
 export const CTA_EVENT = 'cta.clicked';
 
-export type DestinationState = 'paused' | 'error' | 'missing' | 'test' | 'sending' | 'waiting';
+export type DestinationState = 'paused' | 'error' | 'missing' | 'spend' | 'test' | 'sending' | 'waiting';
 
-/** El estado de un destino, de lo que más urge a lo que menos: pausado, con error, sin datos, en prueba, enviando o esperando. */
-export function destinationState(d: Pick<Destination, 'status' | 'last_error' | 'endpoints' | 'test_event_code' | 'last_delivered_at'>): DestinationState {
+/** ¿Trae el gasto pero no envía ventas? Una cuenta publicitaria sin píxel (0.77.0): es una elección, no una falla. */
+export function onlySpend(d: Pick<Destination, 'endpoints' | 'spend_import'>): boolean {
+    return d.spend_import && !Object.values(d.endpoints).some(Boolean);
+}
+
+/** El ID de la cuenta de anuncios de cada plataforma: de ahí salen el gasto y las audiencias. */
+const AD_ACCOUNT: Partial<Record<Destination['platform'], string>> = { meta: 'ad_account_id', google: 'ads_customer_id', tiktok: 'advertiser_id' };
+
+/** Lo que falta elegir: las ventas de la web (`sales`), el gasto y las audiencias (`spend`) o nada. */
+export function missingHalf(d: Pick<Destination, 'platform' | 'status' | 'endpoints' | 'spend_import' | 'credentials'>): 'sales' | 'spend' | null {
+    const account = AD_ACCOUNT[d.platform];
+    if (d.status !== 'active' || account === undefined) return null;
+    if (onlySpend(d)) return 'sales';
+    return Object.values(d.endpoints).some(Boolean) && !d.credentials[account] ? 'spend' : null;
+}
+
+/** Lo que falla, con la parte si se sabe (0.77.0); un error de antes de la actualización no la trae. */
+export function destinationErrors(d: Pick<Destination, 'last_error' | 'parts'>): { part: string | null; message: string }[] {
+    const parts = d.parts.flatMap((p) => (p.error !== null ? [{ part: p.key, message: p.error }] : []));
+    return parts.length > 0 || d.last_error === null ? parts : [{ part: null, message: d.last_error }];
+}
+
+/** ¿Hace falta el detalle por envío? Con más de una parte, o si algo falla y se sabe qué. En pausa no se envía nada. */
+export function showsParts(d: Pick<Destination, 'status' | 'last_error' | 'parts'>): boolean {
+    return d.status === 'active' && (d.parts.length > 1 || destinationErrors(d).some((e) => e.part !== null));
+}
+
+/**
+ * El estado de un destino, de lo que más urge a lo que menos: pausado, con error, sin datos, solo con el gasto, en prueba,
+ * enviando o esperando.
+ */
+export function destinationState(d: Pick<Destination, 'status' | 'last_error' | 'endpoints' | 'spend_import' | 'test_event_code' | 'last_delivered_at'>): DestinationState {
     if (d.status === 'paused') {
         return 'paused';
     }
@@ -19,7 +49,7 @@ export function destinationState(d: Pick<Destination, 'status' | 'last_error' | 
         return 'error';
     }
     if (!Object.values(d.endpoints).some(Boolean)) {
-        return 'missing';
+        return onlySpend(d) ? 'spend' : 'missing';
     }
     if (d.test_event_code) {
         return 'test';

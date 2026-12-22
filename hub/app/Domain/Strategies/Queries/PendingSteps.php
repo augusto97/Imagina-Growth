@@ -61,6 +61,7 @@ final class PendingSteps
         'site_down' => 'sitios',
         'ai_unavailable' => 'ia',
         'destination_error' => 'medicion',
+        'no_pixel' => 'conexiones',
         'plugin_outdated' => 'sitios',
     ];
 

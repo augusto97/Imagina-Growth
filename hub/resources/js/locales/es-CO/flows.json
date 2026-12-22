@@ -394,6 +394,7 @@
                     "utility": "Utilidad",
                     "transactional": "Transaccional"
                 },
+                "number": "Desde «{{name}}»",
                 "exitIfNo": "Si no se cumple, sale de la automatización",
                 "filters_one": "Con {{count}} filtro",
                 "filters_other": "Con {{count}} filtros",
@@ -875,7 +876,8 @@
                 "already_bought": "ya compró",
                 "expired": "venció antes de poder salir",
                 "no_address": "sin teléfono o correo",
-                "channel_unavailable": "sin cuenta activa del canal"
+                "channel_unavailable": "sin cuenta activa del canal",
+                "template_other_number": "la plantilla no está aprobada en el número que envía"
             }
         },
         "analytics": {

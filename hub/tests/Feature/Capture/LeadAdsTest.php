@@ -140,7 +140,7 @@ it('suscribe la página a leadgen sin quitarle los campos de Messenger y mapea l
     $source = captureMetaPage($this);
     // La lista completa de la página (0.69.4), unida a lo que ya tenía: Meta reemplaza la lista en cada POST.
     Http::assertSent(fn (Request $r) => $r->method() === 'POST' && str_ends_with($r->url(), '5555555/subscribed_apps')
-        && $r['subscribed_fields'] === 'messages,messaging_postbacks,message_deliveries,message_reads,messaging_referrals,message_reactions,standby,messaging_handovers,feed,leadgen'
+        && $r['subscribed_fields'] === 'messages,messaging_postbacks,message_deliveries,message_reads,messaging_referrals,message_reactions,message_echoes,standby,messaging_handovers,feed,leadgen'
         && $r->hasHeader('Authorization', 'Bearer EAApagina-secreta'));
     $model = LeadAdSource::withoutWorkspaceScope()->sole();
     expect($model->status)->toBe('active')->and($model->secret)->toBe('EAApagina-secreta')

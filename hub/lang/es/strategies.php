@@ -534,6 +534,7 @@ return [
         'site_down' => 'Tu web está desconectada: lo que esta estrategia muestra en el sitio no se está viendo.',
         'ai_unavailable' => 'La IA no está disponible: el agente no está respondiendo.',
         'destination_error' => 'La última entrega a la plataforma de anuncios falló.',
+        'no_pixel' => 'Meta trae el gasto, pero todavía no recibe tus ventas: falta elegir el píxel.',
         'plugin_outdated' => 'Actualiza el plugin del sitio a la 0.1.6: con una versión anterior el chat no aparece en tu web.',
     ],
 
@@ -546,6 +547,7 @@ return [
             'site_down' => 'Revisar tu web',
             'ai_unavailable' => 'Ver la IA',
             'destination_error' => 'Ver el error',
+            'no_pixel' => 'Elegir el píxel',
             'plugin_outdated' => 'Actualizar el plugin',
         ],
         'part' => '«:name» todavía no está prendida.',

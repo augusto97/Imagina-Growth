@@ -6,6 +6,7 @@ use App\Domain\Bookings\Models\BookingStaff;
 use App\Domain\Inbox\Models\InboxTeam;
 use App\Domain\Inbox\Models\PushSubscription;
 use App\Domain\Inbox\Push\FakePushNotifier;
+use App\Domain\Inbox\Push\PushMessage;
 use App\Domain\Inbox\Push\WebPushNotifier;
 use App\Domain\Inbox\Support\InboxAlerts;
 use App\Domain\Messaging\Models\ChannelAccount;
@@ -147,7 +148,7 @@ it('los avisos de un chat, del navegador y de una cita comprueban que siga en el
     ($this->in)(function () {
         app(InboxAlerts::class)->inbound($this->ws, $this->chat->fresh(), $this->carlos->id);
         expect(InboxAlerts::targets($this->ws, $this->carlos->id))->toBe([$this->owner->id])
-            ->and(app(WebPushNotifier::class)->notify($this->ws->id, $this->carlos->id, 'Hola', '/w'))->toBe(0);
+            ->and(app(WebPushNotifier::class)->notify($this->ws->id, $this->carlos->id, new PushMessage('Hola', '/w')))->toBe(0);
         $service = BookingService::query()->create(['workspace_id' => $this->ws->id, 'name' => 'Asesoría', 'slug' => 'asesoria', 'duration_min' => 30]);
         $appointment = Appointment::query()->create(['workspace_id' => $this->ws->id, 'contact_id' => $this->contact->id, 'service_id' => $service->id, 'staff_id' => $this->staff->id,
             'starts_at' => now()->addDay(), 'ends_at' => now()->addDay()->addMinutes(30), 'status' => 'confirmed', 'channel' => 'manual']);

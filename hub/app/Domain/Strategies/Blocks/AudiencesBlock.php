@@ -6,6 +6,7 @@ namespace App\Domain\Strategies\Blocks;
 
 use App\Domain\Measurement\Audiences\Actions\CreateAudienceSync;
 use App\Domain\Measurement\Audiences\Models\AudienceSync;
+use App\Domain\Measurement\Audiences\Platforms\AudiencePlatforms;
 use App\Domain\Measurement\Models\AdDestination;
 use App\Domain\Strategies\Support\Previews;
 use App\Domain\Strategies\Support\StrategyContext;
@@ -57,7 +58,11 @@ final class AudiencesBlock implements StrategyBlock
 
             return [];
         }
-        $destination = AdDestination::query()->where('status', 'active')->orderBy('created_at')->first()
+        // La primera que puede crear audiencias (0.77.0: un píxel sin cuenta publicitaria no puede); si ninguna puede, la
+        // audiencia de la primera dice qué le falta.
+        $destinations = AdDestination::query()->where('status', 'active')->orderBy('created_at')->get();
+        $platforms = app(AudiencePlatforms::class);
+        $destination = $destinations->first(fn (AdDestination $d) => $platforms->for($d->platform)->missing($d) === null) ?? $destinations->first()
             ?? throw new StrategyNotReady(__('strategies.requirements.ad_destination.missing'), [], [], 'medicion');
         $create = app(CreateAudienceSync::class);
         $user = $userId !== null ? User::query()->find($userId) : null;

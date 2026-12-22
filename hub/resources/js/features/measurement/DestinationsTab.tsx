@@ -19,7 +19,8 @@ import { ModeBadge, PlatformMark, PlatformName } from './bits';
 import { DestinationDialog } from './DestinationDialog';
 import { LinkedInRules } from './LinkedInRules';
 import { MeasurementEmpty } from './MeasurementEmpty';
-import { CTA_EVENT, destinationState, withCta, type DestinationState } from './logic';
+import { DestinationParts, MissingHalf } from './DestinationParts';
+import { CTA_EVENT, destinationErrors, destinationState, missingHalf, showsParts, withCta, type DestinationState } from './logic';
 import { WhatsAppAdsCard } from './WhatsAppAdsCard';
 
 const STATE_TONE: Record<DestinationState, 'success' | 'warning' | 'destructive' | 'muted' | 'info'> = {
@@ -27,6 +28,7 @@ const STATE_TONE: Record<DestinationState, 'success' | 'warning' | 'destructive'
     waiting: 'info',
     test: 'warning',
     missing: 'warning',
+    spend: 'success',
     error: 'destructive',
     paused: 'muted',
 };
@@ -197,9 +199,13 @@ function DestinationCard({
                             <span className="igr:min-w-0">
                                 <span className="igr:font-medium">{t(`measurement.state.${state}.title`)}</span>{' '}
                                 <span className="igr:text-muted-foreground">
-                                    {state === 'error'
-                                        ? d.last_error
-                                        : t(`measurement.state.${state}.body`, { when: d.last_delivered_at ? formatRelative(d.last_delivered_at, workspace.locale) : '' })}
+                                    {state === 'error' && destinationErrors(d)[0]?.part === null ? (
+                                        d.last_error
+                                    ) : state === 'spend' ? (
+                                        <MissingHalf destination={d} />
+                                    ) : (
+                                        t(`measurement.state.${state}.body`, { when: d.last_delivered_at ? formatRelative(d.last_delivered_at, workspace.locale) : '' })
+                                    )}
                                 </span>
                             </span>
                         </p>
@@ -219,10 +225,11 @@ function DestinationCard({
                         </div>
                     ) : null}
                 </div>
+                {showsParts(d) ? <DestinationParts parts={d.parts} /> : null}
                 {/* LinkedIn dice lo que envía en sus reglas (cada evento con su regla), sin repetirlo aquí. */}
                 {d.platform === 'linkedin' ? (
                     <LinkedInRules destination={d} canManage={canManage} />
-                ) : (
+                ) : state === 'spend' ? null : (
                     <div>
                         <p className="igr:text-caption igr:font-medium igr:text-muted-foreground">{t('measurement.destinations.whatWeSend')}</p>
                         {sent.length > 0 ? (
@@ -236,10 +243,12 @@ function DestinationCard({
                         ) : (
                             <p className="igr:mt-1 igr:text-support igr:text-muted-foreground">{t('measurement.destinations.nothing')}</p>
                         )}
-                        {d.spend_import ? <p className="igr:mt-1.5 igr:text-caption igr:text-muted-foreground">{t('measurement.destinations.spendOnLong')}</p> : null}
+                        {d.spend_import || missingHalf(d) === 'spend' ? (
+                            <p className="igr:mt-1.5 igr:text-caption igr:text-muted-foreground">{d.spend_import ? t('measurement.destinations.spendOnLong') : <MissingHalf destination={d} />}</p>
+                        ) : null}
                     </div>
                 )}
-                {ctaAvailable ? (
+                {ctaAvailable && state !== 'spend' ? (
                     <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-3 igr:rounded-lg igr:border igr:bg-muted/30 igr:p-3">
                         <MousePointerClick className="igr:size-4 igr:shrink-0 igr:text-primary" aria-hidden />
                         <div className="igr:min-w-0 igr:flex-1 igr:basis-56">

@@ -21,8 +21,8 @@ final class MeetingLinks
     /**
      * Por qué la cita de esa persona no tendría su reunión, o null si se puede crear (o el servicio no la pide):
      * `no_staff` (la cita no tiene quien atiende), `no_calendar` (la persona no conectó un calendario o su app no está
-     * configurada), `other_calendar` (Meet con Outlook o Teams con Google) o `teams_unavailable` (su cuenta de Microsoft
-     * no tiene Teams).
+     * configurada), `other_calendar` (Meet con Outlook o Teams con Google), `reconnect` (su calendario dejó de aceptar el
+     * acceso, 0.77.0) o `teams_unavailable` (su cuenta de Microsoft no tiene Teams).
      */
     public static function blocker(BookingService $service, ?BookingStaff $staff): ?string
     {
@@ -39,6 +39,9 @@ final class MeetingLinks
         }
         if ($provider !== self::CALENDAR[$meeting]) {
             return 'other_calendar';
+        }
+        if ($staff->calendarStatus() === 'reconnect') {
+            return 'reconnect';
         }
         if ($meeting === 'teams' && ($staff->calendar['teams'] ?? null) === false) {
             return 'teams_unavailable';

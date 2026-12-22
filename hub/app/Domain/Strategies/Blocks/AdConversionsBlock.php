@@ -33,7 +33,10 @@ final class AdConversionsBlock implements StrategyBlock
         $rows = $this->destinations($ctx);
         $active = $rows->where('status', 'active');
         if ($active->isNotEmpty()) {
-            return BlockState::on('medicion', $active->contains(fn ($d) => $d->last_error !== null) ? ['destination_error'] : []);
+            return BlockState::on('medicion', array_values(array_filter([
+                $active->contains(fn ($d) => $d->last_error !== null) ? 'destination_error' : null,
+                self::onlySpend($active) ? 'no_pixel' : null,
+            ])));
         }
 
         return $rows->isNotEmpty() ? BlockState::paused('medicion') : BlockState::off('medicion');
@@ -63,10 +66,21 @@ final class AdConversionsBlock implements StrategyBlock
         ]);
     }
 
+    /**
+     * ¿Lo único activo es una cuenta publicitaria de Meta sin píxel (0.77.0)? Trae el gasto, pero no envía ninguna venta.
+     *
+     * @param  Collection<int, \stdClass>  $active
+     */
+    private static function onlySpend(Collection $active): bool
+    {
+        return $active->every(fn ($d) => $d->platform === 'meta' && $d->pixel_id === null
+            && AdDestination::query()->find((string) $d->id)?->credential('dataset_id') === null);
+    }
+
     /** @return Collection<int, \stdClass> */
     private function destinations(StrategyContext $ctx): Collection
     {
-        return $ctx->remember('ad_destinations', fn () => DB::table('ad_destinations')->where('workspace_id', $ctx->id())->get(['id', 'platform', 'status', 'last_error']));
+        return $ctx->remember('ad_destinations', fn () => DB::table('ad_destinations')->where('workspace_id', $ctx->id())->get(['id', 'platform', 'status', 'last_error', 'pixel_id']));
     }
 
     private function set(StrategyContext $ctx, string $from, string $to, ?string $userId): void

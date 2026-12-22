@@ -7,6 +7,9 @@ namespace App\Domain\Bookings\Google;
 use App\Domain\Bookings\Calendars\BusyLookupFailed;
 use App\Domain\Bookings\Calendars\CalendarDriver;
 use App\Domain\Bookings\Calendars\CalendarEvent;
+use App\Domain\Bookings\Calendars\CalendarSwitch;
+use App\Domain\Bookings\Calendars\EventPool;
+use App\Domain\Bookings\Calendars\StaffCalendar;
 use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Bookings\Models\BookingService;
 use App\Domain\Bookings\Models\BookingStaff;
@@ -84,7 +87,7 @@ final class GoogleCalendar implements CalendarDriver
             'response_type' => 'code',
             'scope' => config('igr-bookings.google.scope'),
             'access_type' => 'offline',
-            'prompt' => 'consent',
+            'prompt' => 'select_account consent',
             'state' => $state,
             'code_challenge' => $challenge,
             'code_challenge_method' => 'S256',
@@ -101,6 +104,10 @@ final class GoogleCalendar implements CalendarDriver
         if (! $res->successful() || ! is_string($res->json('access_token'))) {
             throw new ConnectionError(__('Google no aceptó la conexión del calendario.'), 'exchange', false, ConnectionError::code($res->json('error')));
         }
+        if ($staff->calendarProvider() === 'microsoft') {
+            app(CalendarSwitch::class)->leave($staff);
+            app(StaffCalendar::class)->disconnect($staff);
+        }
         $staff->forceFill(['calendar' => [
             'access_token' => (string) $res->json('access_token'),
             'refresh_token' => (string) ($res->json('refresh_token') ?? ($staff->calendar['refresh_token'] ?? '')),
@@ -108,6 +115,7 @@ final class GoogleCalendar implements CalendarDriver
             'calendar_id' => 'primary',
             'connected_at' => now()->toIso8601String(),
         ]])->save();
+        app(CalendarSwitch::class)->arrive($staff);
     }
 
     public function disconnect(BookingStaff $staff): void
@@ -164,7 +172,9 @@ final class GoogleCalendar implements CalendarDriver
         ]]] : $body;
 
         $eventId = self::eventId($appointment, $staff);
-        $res = $this->write($staff, $calendar, $appointment->external_calendar_event_id, $eventId, $withMeet, $wantsMeet);
+        // Un evento nuevo de una cita que ya tenía enlace (p. ej. al cambiar de calendario) lo lleva a la vista (0.77.0).
+        $link = ! $wantsMeet && $appointment->meeting_url !== null ? ['location' => $appointment->meeting_url] : [];
+        $res = $this->write($staff, $calendar, $appointment->external_calendar_event_id, $eventId, $withMeet, $wantsMeet, $link);
         $error = null;
         if ($wantsMeet && $res->status() === 400 && self::aboutConference($res)) {
             // La cuenta no deja crear reuniones de Meet (o no las tiene): el evento va sin ella.
@@ -194,13 +204,14 @@ final class GoogleCalendar implements CalendarDriver
      * PATCH del evento que ya existe; si ya no está (lo borraron o era de otro calendario), se crea otro.
      *
      * @param  array<string, mixed>  $body
+     * @param  array<string, mixed>  $onCreate  lo que solo va en un evento nuevo
      */
-    private function write(BookingStaff $staff, string $calendar, ?string $id, string $newId, array $body, bool $conference): Response
+    private function write(BookingStaff $staff, string $calendar, ?string $id, string $newId, array $body, bool $conference, array $onCreate = []): Response
     {
         $query = $conference ? '?conferenceDataVersion=1' : '';
         // Un evento que la persona borró en Google queda «cancelled» y un PATCH no lo devuelve: se confirma (0.69.8).
         $body += ['status' => 'confirmed'];
-        if ($id !== null) {
+        if ($id !== null && ! self::foreign($id)) {
             $res = Http::withToken($this->token($staff))->timeout(8)->patch(self::api("/calendars/{$calendar}/events/".rawurlencode($id).$query), $body);
             if ($res->status() !== 404 && $res->status() !== 410) {
                 return $res;
@@ -208,7 +219,7 @@ final class GoogleCalendar implements CalendarDriver
         }
         // Con un ID fijo por cita y persona: si un reintento repite el alta, Google responde 409 y se actualiza ese
         // mismo evento en vez de crear otro (y otra reunión de Meet).
-        $res = Http::withToken($this->token($staff))->timeout(8)->post(self::api("/calendars/{$calendar}/events".$query), ['id' => $newId] + $body);
+        $res = Http::withToken($this->token($staff))->timeout(8)->post(self::api("/calendars/{$calendar}/events".$query), ['id' => $newId] + $body + $onCreate);
         if ($res->status() === 409 && $newId !== $id) {
             return Http::withToken($this->token($staff))->timeout(8)->patch(self::api("/calendars/{$calendar}/events/".rawurlencode($newId).$query), $body);
         }
@@ -223,6 +234,12 @@ final class GoogleCalendar implements CalendarDriver
     public static function eventId(Appointment $appointment, BookingStaff $staff): string
     {
         return 'igr'.substr(hash('sha256', 'event:'.$appointment->id.':'.$staff->id), 0, 40);
+    }
+
+    /** ¿El ID es de un evento de Outlook? Los de Google no llevan mayúsculas (base32hex) y los de Graph sí. */
+    private static function foreign(string $eventId): bool
+    {
+        return preg_match('/[A-Z]/', $eventId) === 1;
     }
 
     /** El enlace de Meet de un evento ya creado (la reunión puede tardar unos segundos), o null. */
@@ -267,11 +284,21 @@ final class GoogleCalendar implements CalendarDriver
 
     public function delete(BookingStaff $staff, string $eventId): void
     {
+        if (self::foreign($eventId)) {
+            return;
+        }
         $calendar = rawurlencode((string) ($staff->calendar['calendar_id'] ?? 'primary'));
         $res = Http::withToken($this->token($staff))->timeout(8)->delete(self::api("/calendars/{$calendar}/events/".rawurlencode($eventId)));
         if (! $res->successful() && $res->status() !== 404 && $res->status() !== 410) {
             throw new RuntimeException('delete '.$res->status());
         }
+    }
+
+    public function deleteMany(BookingStaff $staff, array $eventIds): int
+    {
+        $calendar = rawurlencode((string) ($staff->calendar['calendar_id'] ?? 'primary'));
+
+        return EventPool::delete($this->token($staff), array_map(fn (string $id) => self::api("/calendars/{$calendar}/events/".rawurlencode($id)), $eventIds));
     }
 
     private function token(BookingStaff $staff): string
@@ -284,12 +311,19 @@ final class GoogleCalendar implements CalendarDriver
         if ((string) ($cal['access_token'] ?? '') !== '' && (int) ($cal['expires_at'] ?? 0) > now()->getTimestamp()) {
             return (string) $cal['access_token'];
         }
+        if ((string) ($cal['refresh_token'] ?? '') === '' || ($cal['reconnect'] ?? false) === true) {
+            throw new RuntimeException(__('Hay que volver a conectar el calendario de Google.'));
+        }
         $res = Http::asForm()->timeout(10)->post((string) config('igr-bookings.google.token_url'), [
             'client_id' => config('igr-bookings.google.client_id'), 'client_secret' => config('igr-bookings.google.client_secret'),
             'refresh_token' => (string) ($cal['refresh_token'] ?? ''), 'grant_type' => 'refresh_token',
         ]);
         if (! $res->successful() || ! is_string($res->json('access_token'))) {
             Log::warning('igr.bookings.google_refresh_failed', ['staff' => $staff->id, 'status' => $res->status()]);
+            if ($res->json('error') === 'invalid_grant') {
+                // La persona quitó el acceso o venció: la agenda lo dice hasta que lo vuelva a conectar (0.77.0).
+                $staff->forceFill(['calendar' => ['reconnect' => true] + $cal])->save();
+            }
 
             throw new RuntimeException(__('Hay que volver a conectar el calendario de Google.'));
         }

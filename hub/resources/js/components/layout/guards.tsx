@@ -98,7 +98,8 @@ export function RequireAuth({ children }: { children?: React.ReactNode }) {
 }
 
 /** Lleva / al último espacio de trabajo usado o al onboarding. */
-export function RootRedirect() {
+/** @param to dentro del último negocio: el aviso sin datos del celular abre su bandeja (`/bandeja`, 0.77.0). */
+export function RootRedirect({ to }: { to?: string }) {
     const { data: me } = useMe();
     const last = useUi((s) => s.lastWorkspaceId);
     if (!me) {
@@ -109,7 +110,7 @@ export function RootRedirect() {
     }
     // Un negocio cerrado (0.34.0, A14) solo si no queda otro abierto.
     const target = landingWorkspace(me, last);
-    return <Navigate to={`/w/${target?.id ?? ''}`} replace />;
+    return <Navigate to={`/w/${target?.id ?? ''}${to ? `/${to}` : ''}`} replace />;
 }
 
 export function needsTwoFactor(me: Me, workspaceRequires: boolean): boolean {

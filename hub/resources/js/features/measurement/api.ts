@@ -22,6 +22,8 @@ export interface Destination {
     status: 'active' | 'paused';
     last_error: string | null;
     last_delivered_at: string | null;
+    /** Cada envío por separado, y al final el gasto (0.77.0). */
+    parts: DestinationPart[];
     credentials: Record<string, string | null>;
     endpoints: Record<string, boolean>;
     spend_import: boolean;
@@ -30,6 +32,15 @@ export interface Destination {
     /** LinkedIn (0.66.0): la regla de conversión elegida para cada evento (null si falta). */
     linkedin?: { slots: LinkedInSlot[] } | null;
     created_at: string | null;
+}
+
+export interface DestinationPart {
+    /** El envío (`ga4`, `google_data_manager`, `meta_capi`…) o `spend`, el gasto que se trae. */
+    key: string;
+    error: string | null;
+    delivered_at: string | null;
+    /** El último día de gasto que ya se trajo (AAAA-MM-DD). */
+    until: string | null;
 }
 
 /** Un evento de LinkedIn: su tipo, los eventos de Imagina Growth que lo envían y el ID de la regla elegida. */
@@ -296,7 +307,8 @@ export function useTestDestination(ws: string) {
 /** Campos de credenciales por plataforma; `secret` = no vuelve del servidor. */
 export const CREDENTIAL_FIELDS: Record<Platform, { key: string; secret: boolean; required?: boolean; group: 'conversions' | 'google_ads' | 'spend' }[]> = {
     meta: [
-        { key: 'dataset_id', secret: false, required: true, group: 'conversions' },
+        // Con el píxel o con la cuenta publicitaria alcanza (0.77.0): el hub dice cuál falta si no va ninguno.
+        { key: 'dataset_id', secret: false, group: 'conversions' },
         { key: 'access_token', secret: true, required: true, group: 'conversions' },
         { key: 'ad_account_id', secret: false, group: 'spend' },
         { key: 'ads_access_token', secret: true, group: 'spend' },

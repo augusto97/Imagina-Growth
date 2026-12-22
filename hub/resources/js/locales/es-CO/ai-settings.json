@@ -15,6 +15,10 @@
                 "title": "Falta elegir qué modelo usa tu clave",
                 "body": "Elige abajo el modelo principal y el rápido. Mientras tanto, la IA no responde."
             },
+            "ownError": {
+                "title": "Tu clave de IA dejó de funcionar y el agente no responde",
+                "body": "Abajo, en tu proveedor, dice qué pasó. Al arreglarlo, toca «Probar»: la IA retoma los chats recientes que nadie haya tomado."
+            },
             "plan": {
                 "title": "Tu plan no incluye la IA",
                 "body": "Mejora tu plan para usarla, incluso con tu propia clave."

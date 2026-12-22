@@ -546,6 +546,8 @@ final class BookingController
             'calendar_provider' => $s->calendarProvider(),
             'calendar_email' => $s->calendarConnected() && is_string($s->calendar['email'] ?? null) ? ContactAccess::email((string) $s->calendar['email']) : null,
             'teams' => $s->calendarProvider() === 'microsoft' && is_bool($s->calendar['teams'] ?? null) ? $s->calendar['teams'] : null,
+            // `reconnect`: Google o Microsoft dejaron de aceptar el acceso (0.77.0).
+            'calendar_status' => $s->calendarStatus(),
             // 0.69.8: el calendario no deja leer su disponibilidad (la agenda no puede evitar sus reuniones).
             'busy_problem' => BusyTimes::problem($s),
         ];

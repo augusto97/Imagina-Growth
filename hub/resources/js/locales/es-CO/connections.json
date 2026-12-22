@@ -145,15 +145,21 @@
                 "noImportAction": "No hay acciones de tipo «Importar clics». Crea una en Google Ads → Objetivos → Conversiones → «+ Nueva acción de conversión» → «Importar» → «Clics».",
                 "ackTitle": "Google pide una confirmación",
                 "ackWhy": "Antes de crear la clave, Google Analytics pide confirmar una vez el aviso de recolección de datos de esta propiedad. Marca la casilla y guarda otra vez.",
-                "ackText": "Confirmo que tengo los avisos de privacidad y el permiso de mis clientes para recolectar y tratar sus datos, y unirlos a las visitas que Google Analytics registra en mi sitio (aviso de Google, en inglés: «User Data Collection Acknowledgement»)."
+                "ackText": "Confirmo que tengo los avisos de privacidad y el permiso de mis clientes para recolectar y tratar sus datos, y unirlos a las visitas que Google Analytics registra en mi sitio (aviso de Google, en inglés: «User Data Collection Acknowledgement»).",
+                "adsProblem": "Google no entregó tus cuentas de Google Ads",
+                "analyticsProblem": "Google no entregó tus propiedades de Analytics",
+                "adsProblemHelp": "Mientras tanto puedes elegir Analytics y guardar.",
+                "analyticsProblemHelp": "Mientras tanto puedes elegir Google Ads y guardar.",
+                "actionsProblem": "No pudimos leer las acciones de conversión de esta cuenta",
+                "streamsProblem": "No pudimos leer los sitios web de esta propiedad"
             },
             "meta": {
                 "ads": "Anuncios (ventas, audiencias y gasto)",
                 "dataset": "Conjunto de datos (píxel)",
-                "datasetHelp": "Es el mismo píxel que tienes en tu sitio: así Meta no cuenta dos veces la misma venta.",
-                "noDatasets": "No encontramos píxeles en las cuentas que autorizaste.",
+                "datasetHelp": "Activa las ventas de tu web: le contamos a Meta cada compra. Es el mismo píxel de tu sitio, así Meta no cuenta dos veces la misma venta.",
+                "noDatasets": "No encontramos píxeles en las cuentas que autorizaste. Puedes guardar solo la cuenta publicitaria.",
                 "adAccount": "Cuenta publicitaria",
-                "adAccountHelp": "Para las audiencias y el gasto en anuncios.",
+                "adAccountHelp": "Activa el gasto en anuncios y las audiencias.",
                 "pages": "Messenger e Instagram",
                 "noPages": "No autorizaste ninguna página de Facebook.",
                 "useMessenger": "Usar en Messenger",
@@ -173,7 +179,10 @@
                 "adsAccess": "Meta respondió: {{message}}",
                 "adsScopeAdmin": "Si Meta no pregunta por los anuncios: en developers.facebook.com → tu app → Facebook Login for Business → Configuraciones, edita la configuración que usa la plataforma y agrega ads_management, ads_read y business_management.",
                 "adsAccessAdmin": "A la app de Meta le falta el acceso a los anuncios: en developers.facebook.com → tu app → Casos de uso, agrega «Crear y administrar anuncios con la API de marketing» y deja ads_read y ads_management listos para usar.",
-                "noInstagram": "Ninguna página tiene una cuenta profesional de Instagram vinculada. Vincúlala en Meta Business Suite → Configuración → Cuentas de Instagram y vuelve a abrir esta ventana."
+                "noInstagram": "Ninguna página tiene una cuenta profesional de Instagram vinculada. Vincúlala en Meta Business Suite → Configuración → Cuentas de Instagram y vuelve a abrir esta ventana.",
+                "oneIsEnough": "Elige las dos o solo una; la otra la agregas cuando quieras.",
+                "onlyAccount": "Con solo la cuenta publicitaria traemos el gasto y puedes crear audiencias. Las ventas de tu web no se envían a Meta hasta que elijas el píxel.",
+                "onlyPixel": "Con solo el píxel enviamos las ventas de tu web. Sin la cuenta publicitaria no traemos el gasto ni puedes crear audiencias."
             },
             "tiktok": {
                 "advertiser": "Cuenta de anuncios",
@@ -200,11 +209,35 @@
             "go": "Ir a Conexiones"
         },
         "destination": {
-            "connected": "Conectado con {{account}}"
+            "connected": "Conectado con {{account}}",
+            "part": {
+                "name": {
+                    "meta_capi": "Ventas y contactos",
+                    "ga4": "Google Analytics",
+                    "google_data_manager": "Google Ads",
+                    "tiktok_events": "Ventas y contactos",
+                    "linkedin_capi": "Ventas y leads",
+                    "spend": "Gasto en anuncios"
+                },
+                "delivered": "lo último llegó {{when}}.",
+                "none": "todavía no hay envíos.",
+                "until": "al día hasta el {{date}}.",
+                "filling": "todavía no llega; se trae cada noche."
+            },
+            "missing": {
+                "sales_meta": "Para enviar también tus ventas de la web, elige el píxel en Conexiones.",
+                "sales_google": "Para enviar también tus ventas, elige en Conexiones una acción de conversión de Google Ads o tu propiedad de Analytics.",
+                "sales_tiktok": "Para enviar también tus ventas de la web, elige el píxel en Conexiones.",
+                "spend_meta": "Para traer el gasto y crear audiencias, elige también la cuenta publicitaria en Conexiones.",
+                "spend_google": "Para traer el gasto y crear audiencias, elige también la cuenta de Google Ads en Conexiones.",
+                "spend_tiktok": "Para traer el gasto y crear audiencias, elige también la cuenta de anuncios en Conexiones."
+            }
         },
         "expiresAt": "El acceso vence el {{date}}: vuelve a conectar antes para no cortar los envíos.",
         "alerts": {
             "reconnect": "Reconectar",
+            "goAi": "Ir a Ajustes → IA",
+            "askAdminAi": "Pídele a quien administra el espacio de trabajo que la revise en Ajustes → IA.",
             "askAdmin": "Pídele a quien administra el espacio de trabajo que lo vuelva a conectar.",
             "calendar": "Google Calendar de la agenda",
             "calendarMicrosoft": "Calendario de Microsoft de la agenda",
@@ -213,15 +246,23 @@
                 "expires_1d": "{{provider}} vence mañana",
                 "expired": "Hay que volver a conectar {{provider}}",
                 "disconnected": "Tu {{provider}} {{name}} se desconectó",
-                "reconnecting": "Tu {{provider}} {{name}} lleva horas reconectándose con Meta"
+                "reconnecting": "Tu {{provider}} {{name}} lleva horas reconectándose con Meta",
+                "ai_key": "Tu clave de IA de {{provider}} dejó de funcionar",
+                "problem": "Tu {{provider}} {{name}} dejó de enviar",
+                "restricted": "Meta restringió tu {{provider}} {{name}}"
             },
             "body": {
                 "expires_7d": "Vuelve a conectarlo antes para no cortar los envíos. Toma un minuto.",
                 "expires_1d": "Vuelve a conectarlo hoy: mañana deja de funcionar lo que depende de esta conexión.",
                 "expired": "Mientras no lo vuelvas a conectar, lo que depende de esta conexión no funciona.",
                 "disconnected": "Mientras no lo vuelvas a conectar, no salen mensajes por ese número.",
-                "reconnecting": "Sigues recibiendo, pero lo que envías está esperando. Abre WhatsApp Business en tu celular; si no vuelve, reconéctalo aquí."
-            }
+                "reconnecting": "Sigues recibiendo, pero lo que envías está esperando. Abre WhatsApp Business en tu celular; si no vuelve, reconéctalo aquí.",
+                "ai_key": "Mientras tanto, los chats que atendía la IA esperan a tu equipo.",
+                "problem": "Los mensajes automáticos y las campañas esperan a que lo arregles.",
+                "restricted": "Entra a la tarjeta del canal para ver qué no puede hacer por ahora."
+            },
+            "fix": "Revisar",
+            "askAdminFix": "Pídele a quien administra el espacio de trabajo que lo revise."
         },
         "hub": {
             "description": "Tu web, WhatsApp, correo, redes y anuncios. Toca una tarjeta para ver su estado o conectarla.",
@@ -419,6 +460,8 @@
                 "sendingManual": "Enviando (datos a mano)",
                 "calendarOn_one": "{{count}} persona conectada",
                 "calendarOn_other": "{{count}} personas conectadas",
+                "calendarReconnect_one": "{{count}} persona debe volver a conectar",
+                "calendarReconnect_other": "{{count}} personas deben volver a conectar",
                 "shippingOn": "Avisando a tus clientes",
                 "shippingOff": "Avisos apagados",
                 "paymentsOn": "Listo para cobrar",
@@ -427,7 +470,10 @@
                 "paymentsError": "Revisa las llaves",
                 "linkedinOn": "Conectado",
                 "linkedinMissing_one": "Falta {{count}} producto en la app de LinkedIn",
-                "linkedinMissing_other": "Faltan {{count}} productos en la app de LinkedIn"
+                "linkedinMissing_other": "Faltan {{count}} productos en la app de LinkedIn",
+                "spendOnly": "Trae el gasto, sin enviar ventas",
+                "problem": "Con problemas: no está enviando",
+                "restricted": "Meta le puso una restricción"
             },
             "actions": {
                 "connect": "Conectar",
@@ -537,14 +583,18 @@
                     "deliveries": "Ver entregas y calidad",
                     "audiences": "Audiencias",
                     "manualConnected": "Conectada con los datos pegados a mano (píxel {{id}}).",
-                    "editManual": "Cambiar los datos"
+                    "editManual": "Cambiar los datos",
+                    "spendOnly": "Trae el gasto"
                 },
                 "calendar": {
                     "who": "Tu equipo",
                     "count_one": "{{count}} persona conectó su calendario.",
                     "count_other": "{{count}} personas conectaron su calendario.",
                     "none": "Nadie ha conectado su calendario todavía.",
-                    "go": "Conectar mi calendario"
+                    "go": "Conectar mi calendario",
+                    "goReconnect": "Volver a conectar",
+                    "reconnect_one": "Hay que volver a conectar el calendario de {{count}} persona.",
+                    "reconnect_other": "Hay que volver a conectar el calendario de {{count}} personas."
                 },
                 "linkedin": {
                     "connect": "Conectar con LinkedIn",

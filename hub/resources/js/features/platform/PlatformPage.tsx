@@ -84,7 +84,10 @@ export function PlatformPage() {
                     <TabsTrigger value="plans">{t('platform.tabs.plans')}</TabsTrigger>
                     <TabsTrigger value="health">{t('platform.tabs.health')}</TabsTrigger>
                     <TabsTrigger value="ia">{t('platform.tabs.ai')}</TabsTrigger>
-                    <TabsTrigger value="doctor">{t('platform.tabs.doctor')}</TabsTrigger>
+                    <TabsTrigger value="doctor">
+                        {t('platform.tabs.doctor')}
+                        <AlertsDot alerts={overview.data?.alerts} />
+                    </TabsTrigger>
                     <TabsTrigger value="ajustes">{t('platform.tabs.settings')}</TabsTrigger>
                     <TabsTrigger value="marca">{t('platform.tabs.brand')}</TabsTrigger>
                     <TabsTrigger value="updates">{t('platform.tabs.updates')}</TabsTrigger>
@@ -150,6 +153,18 @@ export function PlatformPage() {
                 )}
             </Tabs>
         </div>
+    );
+}
+
+/** El punto rojo de «Instalación» (0.77.0): copias de seguridad, colas u Horizon con un problema. */
+export function AlertsDot({ alerts }: { alerts: PlatformOverview['alerts'] }) {
+    if (!alerts || alerts.length === 0) return null;
+    const label = alerts.map((a) => a.title).join('. ');
+    return (
+        <span className="igr:ml-1.5 igr:inline-flex igr:items-center" title={label}>
+            <span className="igr:size-2 igr:rounded-full igr:bg-destructive" aria-hidden />
+            <span className="igr:sr-only">{label}</span>
+        </span>
     );
 }
 

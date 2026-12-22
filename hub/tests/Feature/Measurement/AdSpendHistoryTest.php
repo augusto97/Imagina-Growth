@@ -199,3 +199,24 @@ describe('el retorno', function () {
             ->and(($this->get30)('analytics/channels')->json('data.ad_spend.notes.0.until'))->toBe('2026-12-15');
     });
 });
+
+it('que falle el gasto no tapa el error de un envío, ni arreglarlo lo borra (0.77.0)', function () {
+    Queue::fake();
+    $meta = $this->destination($this->ws, Platform::Meta);
+    $fresh = fn () => spendIn($this, fn () => $meta->fresh());
+    $spend = fn () => spendIn($this, fn () => app()->call([new BackfillAdSpend($this->ws->id, $meta->id, failures: 3, days: 1), 'handle']));
+    spendIn($this, fn () => $meta->recordDelivery('meta_capi', 'El token venció.'));
+
+    $this->failWhen = fn () => true;
+    $spend();
+    expect($fresh())->last_error->toBe('El token venció.')->spend_error->toContain('Please reduce the amount of data');
+
+    // El píxel vuelve a recibir: queda a la vista lo que todavía falla.
+    spendIn($this, fn () => $fresh()->recordDelivery('meta_capi', null));
+    expect($fresh()->last_error)->toContain('Please reduce the amount of data');
+
+    spendIn($this, fn () => $fresh()->recordDelivery('meta_capi', 'El token venció.'));
+    $this->failWhen = fn () => false;
+    $spend();
+    expect($fresh())->last_error->toBe('El token venció.')->spend_error->toBeNull();
+});

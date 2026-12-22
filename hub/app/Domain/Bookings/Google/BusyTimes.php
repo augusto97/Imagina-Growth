@@ -37,7 +37,15 @@ final class BusyTimes
 
     private static function problemKey(BookingStaff $staff): string
     {
-        return RedisKey::for($staff->workspace_id, 'busyproblem:'.$staff->id);
+        return RedisKey::for($staff->workspace_id, 'busyproblem:'.$staff->id.self::mark($staff));
+    }
+
+    /** Lo guardado es del calendario conectado: al reconectarlo o cambiarlo (0.77.0) no se usa lo del anterior. */
+    private static function mark(BookingStaff $staff): string
+    {
+        $at = $staff->calendar['connected_at'] ?? null;
+
+        return is_string($at) ? ':'.substr(sha1($at), 0, 8) : '';
     }
 
     /** @return list<array{0: CarbonImmutable, 1: CarbonImmutable}> */
@@ -47,7 +55,7 @@ final class BusyTimes
         if ($driver === null) {
             return [];
         }
-        $key = RedisKey::for($staff->workspace_id, 'busy:'.$staff->id.':'.$from->getTimestamp().':'.$to->getTimestamp());
+        $key = RedisKey::for($staff->workspace_id, 'busy:'.$staff->id.self::mark($staff).':'.$from->getTimestamp().':'.$to->getTimestamp());
         try {
             $rows = Cache::remember($key, 300, fn () => array_map(fn (array $b) => [$b[0]->toIso8601String(), $b[1]->toIso8601String()],
                 $driver->busy($staff, $from, $to)));

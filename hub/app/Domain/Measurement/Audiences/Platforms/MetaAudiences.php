@@ -40,7 +40,7 @@ final class MetaAudiences implements AudiencePlatform, DeletesAudiences
     public function missing(AdDestination $destination): ?string
     {
         if ($destination->credential('ad_account_id') === null || $this->token($destination) === null) {
-            return __('Para audiencias de Meta falta el ID de la cuenta publicitaria y un token con permiso ads_management en el destino.');
+            return __('Para audiencias de Meta falta la cuenta publicitaria: elígela en Conexiones → Meta, o pega su ID y un token con permiso ads_management en el destino.');
         }
 
         return null;

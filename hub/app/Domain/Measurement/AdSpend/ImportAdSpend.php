@@ -7,6 +7,7 @@ namespace App\Domain\Measurement\AdSpend;
 use App\Domain\Measurement\Models\AdDestination;
 use App\Domain\Measurement\Models\AdSpendDaily;
 use Carbon\CarbonImmutable;
+use RuntimeException;
 
 /** Importa y guarda el gasto de un destino (upsert idempotente por día, campaña, conjunto y anuncio). */
 final class ImportAdSpend
@@ -28,6 +29,20 @@ final class ImportAdSpend
         }
 
         return false;
+    }
+
+    /**
+     * Pide el gasto de ayer sin guardarlo, para «Probar conexión» de una cuenta que solo trae el gasto (0.77.0).
+     *
+     * @throws RuntimeException el motivo de la plataforma, para el dueño del negocio
+     */
+    public function check(AdDestination $destination): void
+    {
+        foreach ($this->importers as $importer) {
+            if ($importer->supports($destination)) {
+                $importer->fetch($destination, CarbonImmutable::yesterday(), CarbonImmutable::yesterday());
+            }
+        }
     }
 
     public function handle(AdDestination $destination, CarbonImmutable $from, CarbonImmutable $to): int

@@ -231,7 +231,8 @@ final class ChatConversions
             return false;
         }
 
-        return $this->metaDestinations($workspace)->contains(fn (AdDestination $d) => $d->mode !== DestinationMode::ServerOnly);
+        // Una cuenta publicitaria sin píxel (0.77.0) no avisa nada desde la web.
+        return $this->metaDestinations($workspace)->contains(fn (AdDestination $d) => $d->mode !== DestinationMode::ServerOnly && $d->credential('dataset_id') !== null);
     }
 
     /** @return Collection<int, AdDestination> */

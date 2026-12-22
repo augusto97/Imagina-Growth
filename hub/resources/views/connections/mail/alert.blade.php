@@ -13,18 +13,46 @@
 {{ __('Cambiaste de celular o reinstalaste WhatsApp Business y Meta lleva varias horas reconectando :account en :workspace. Mientras tanto, lo que escribas desde Imagina Growth espera y la IA no contesta.', ['account' => $account ?? $provider, 'workspace' => $workspaceName]) }}
 
 {{ __('Abre WhatsApp Business en tu celular y déjalo un momento con internet. Si no vuelve, conéctalo otra vez en Conexiones: no se pierde ningún chat.') }}
+@elseif ($state === 'problem')
+# {{ __('Tu :provider dejó de enviar', ['provider' => $provider]) }}
+
+{{ $detail }}
+
+{{ __('Mientras tanto, las campañas de :workspace por :account quedan en pausa y los mensajes automáticos esperan hasta un día. Cuando lo arregles salen solos y nadie recibe el mismo mensaje dos veces.', ['workspace' => $workspaceName, 'account' => $account ?? $provider]) }}
+@elseif ($state === 'problem_ok')
+# {{ __('Tu :provider ya funciona otra vez', ['provider' => $provider]) }}
+
+{{ __('Los mensajes de :workspace vuelven a salir por :account. No tienes que hacer nada más.', ['workspace' => $workspaceName, 'account' => $account ?? $provider]) }}
+@elseif ($state === 'restricted')
+# {{ __('Meta restringió tu :provider', ['provider' => $provider]) }}
+
+{{ $detail }}
+@elseif ($state === 'restricted_ok')
+# {{ __('Meta quitó la restricción de tu :provider', ['provider' => $provider]) }}
+
+{{ __('Los mensajes de :workspace vuelven a salir por :account. Las campañas que esperaban siguen solas.', ['workspace' => $workspaceName, 'account' => $account ?? $provider]) }}
+@elseif ($state === 'ai_key')
+# {{ __('Tu clave de IA de :provider dejó de funcionar', ['provider' => $provider]) }}
+
+{{ $detail }}
+
+{{ __('Mientras tanto, los chats que la IA de :workspace atendía con esa clave esperan a tu equipo. Cuando lo arregles, la IA vuelve sola y contesta los chats recientes que nadie haya tomado.', ['workspace' => $workspaceName]) }}
+@elseif ($state === 'ai_key_ok')
+# {{ __('Tu clave de IA de :provider ya funciona otra vez', ['provider' => $provider]) }}
+
+{{ __('La IA de :workspace volvió a responder con tu clave. No tienes que hacer nada más.', ['workspace' => $workspaceName]) }}
 @else
 # {{ __('Hay que volver a conectar :provider', ['provider' => $provider]) }}
 
 {{ __('La conexión de :workspace con :provider:account se cerró o venció. Mientras no la vuelvas a conectar, no podemos usarla: no salen las ventas hacia tus anuncios, los mensajes de ese canal ni lo que dependa de ella.', ['workspace' => $workspaceName, 'provider' => $provider, 'account' => $account !== null ? ' ('.$account.')' : '']) }}
 @endif
 
-@if ($detail !== null && $detail !== '')
+@if ($detail !== null && $detail !== '' && ! in_array($state, ['ai_key', 'problem', 'restricted'], true))
 {{ __('Detalle: :detail', ['detail' => $detail]) }}
 @endif
 
 <x-mail::button :url="$url">
-{{ __('Reconectar') }}
+{{ match (true) { str_starts_with($state, 'ai_key') => __('Ir a Ajustes → IA'), str_starts_with($state, 'problem'), str_starts_with($state, 'restricted') => __('Ir a Conexiones'), default => __('Reconectar') } }}
 </x-mail::button>
 
 {{ __('Te avisamos una sola vez por cada cambio. Si ya lo resolviste, ignora este correo.') }}

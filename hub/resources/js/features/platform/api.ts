@@ -39,6 +39,8 @@ export interface PlatformAccount {
 }
 
 export interface PlatformOverview {
+    /** 0.77.0: copias, colas u Horizon con un problema (el punto rojo de «Instalación»). */
+    alerts?: { key: 'backups' | 'horizon' | 'queues'; reason: string; title: string; detail: string; tab: string }[];
     accounts: PlatformAccount[];
     plans: PlatformPlan[];
     modules: string[];

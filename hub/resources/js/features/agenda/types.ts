@@ -7,7 +7,7 @@ export type CalendarProvider = 'google' | 'microsoft';
 /** La reunión que crea una cita en línea: Meet con Google, Teams con Microsoft (0.60.0). */
 export type MeetingProvider = 'google_meet' | 'teams';
 /** Por qué una cita que pide reunión no la tiene: `pending` = se está creando. */
-export type MeetingIssue = 'no_staff' | 'no_calendar' | 'other_calendar' | 'teams_unavailable' | 'pending';
+export type MeetingIssue = 'no_staff' | 'no_calendar' | 'other_calendar' | 'reconnect' | 'teams_unavailable' | 'pending';
 
 /** Una pregunta propia del servicio al agendar (0.59.0). El `id` amarra las respuestas: se conserva al editarla. */
 export interface Question {
@@ -85,6 +85,8 @@ export interface Staff {
     calendar_email: string | null;
     /** Solo Microsoft: si su cuenta puede crear reuniones de Teams; null = no se sabe. */
     teams: boolean | null;
+    /** El estado real de su calendario (0.77.0): `reconnect` = dejó de aceptar el acceso; null = no conectó ninguno. */
+    calendar_status?: 'ok' | 'reconnect' | null;
     /** 0.69.8: su calendario no deja leer lo ocupado (falta el permiso); null = sin problema conocido. */
     busy_problem?: 'permission' | null;
 }

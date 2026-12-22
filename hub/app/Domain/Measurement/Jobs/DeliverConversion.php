@@ -91,7 +91,7 @@ final class DeliverConversion implements ShouldBeEncrypted, ShouldQueue, Workspa
 
         if ($result->isDelivered()) {
             $log->record($logMeta, $result, true);
-            $this->remember($destination, ['last_delivered_at' => now(), 'last_error' => null]);
+            $this->remember($destination, null);
             $this->emit($hubEvents, $workspace, $target->platform()->value, 'delivered');
 
             return;
@@ -114,7 +114,7 @@ final class DeliverConversion implements ShouldBeEncrypted, ShouldQueue, Workspa
             ? new DeliveryResult(DeliveryResult::FAILED, $result->httpStatus, $result->errorCode, __('Se agotaron los reintentos durante :h h. Último error: :msg', ['h' => config('igr-measurement.give_up_after_hours'), 'msg' => $result->message]))
             : $result;
         $log->record($logMeta, $final, true);
-        $this->remember($destination, ['last_error' => $final->message]);
+        $this->remember($destination, $final->message);
         $this->emit($hubEvents, $workspace, $target->platform()->value, 'failed');
     }
 
@@ -127,11 +127,10 @@ final class DeliverConversion implements ShouldBeEncrypted, ShouldQueue, Workspa
         return $delays[min($this->meta['attempt'] - 1, count($delays) - 1)];
     }
 
-    /** @param  array<string, mixed>  $state */
-    private function remember(AdDestination $destination, array $state): void
+    private function remember(AdDestination $destination, ?string $error): void
     {
         if ($destination->exists) {
-            $destination->forceFill($state)->save();
+            $destination->recordDelivery($this->target, $error);
         }
     }
 

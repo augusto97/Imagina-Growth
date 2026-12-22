@@ -33,12 +33,13 @@ export function staffCalendar(staff: Pick<Staff, 'calendar_connected' | 'calenda
 /** Por qué esa persona no crearía la reunión (o null si sí puede). */
 export function staffBlocker(
     meeting: MeetingProvider,
-    staff: Pick<Staff, 'calendar_connected' | 'calendar_provider' | 'teams'>,
+    staff: Pick<Staff, 'calendar_connected' | 'calendar_provider' | 'calendar_status' | 'teams'>,
     calendars?: Partial<Record<CalendarProvider, boolean>>,
 ): Exclude<MeetingIssue, 'pending' | 'no_staff'> | null {
     const provider = staffCalendar(staff, calendars);
     if (provider === null) return 'no_calendar';
     if (provider !== MEETING_CALENDAR[meeting]) return 'other_calendar';
+    if (staff.calendar_status === 'reconnect') return 'reconnect';
     if (meeting === 'teams' && staff.teams === false) return 'teams_unavailable';
     return null;
 }
@@ -56,7 +57,7 @@ export interface MeetingWarning {
 export function meetingWarnings(
     meeting: MeetingProvider | null,
     staffIds: string[],
-    staff: Pick<Staff, 'id' | 'name' | 'active' | 'calendar_connected' | 'calendar_provider' | 'teams'>[],
+    staff: Pick<Staff, 'id' | 'name' | 'active' | 'calendar_connected' | 'calendar_provider' | 'calendar_status' | 'teams'>[],
     calendars?: Partial<Record<CalendarProvider, boolean>>,
 ): MeetingWarning[] {
     if (meeting === null) return [];

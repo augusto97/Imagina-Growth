@@ -32,6 +32,9 @@ describe('reuniones de la agenda (espejo de MeetingLinks::blocker)', () => {
         expect(staffBlocker('google_meet', person({ calendar_connected: true, calendar_provider: 'microsoft' }), both)).toBe('other_calendar');
         expect(staffBlocker('teams', person({ calendar_connected: true, calendar_provider: 'microsoft', teams: false }), both)).toBe('teams_unavailable');
         expect(staffBlocker('teams', person({ calendar_connected: true, calendar_provider: 'microsoft', teams: null }), both)).toBeNull();
+        // Google o Microsoft dejaron de aceptar el acceso (0.77.0); si además es el otro calendario, eso va primero.
+        expect(staffBlocker('google_meet', person({ calendar_connected: true, calendar_provider: 'google', calendar_status: 'reconnect' }), both)).toBe('reconnect');
+        expect(staffBlocker('teams', person({ calendar_connected: true, calendar_provider: 'google', calendar_status: 'reconnect' }), both)).toBe('other_calendar');
         // Una conexión de antes no tiene proveedor: es Google.
         expect(staffBlocker('google_meet', person({ calendar_connected: true, calendar_provider: null }), both)).toBeNull();
         // Si la plataforma ya no tiene la app configurada, es como no tenerlo.
