@@ -7,6 +7,7 @@ namespace App\Domain\Referrals\Models;
 use App\Support\Ids\HasPrefixedUlid;
 use App\Support\Tenancy\BelongsToWorkspace;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
 /**
@@ -14,7 +15,8 @@ use Illuminate\Database\Eloquent\Model;
  * código) → `ordered` (primera compra atribuida) → `qualified` (completada y pasó el
  * periodo de devolución) → `rewarded` (quien refiere recibió su premio), o
  * `rejected` con `rejected_reason`. Los casos con señales de fraude quedan con
- * `review_status = pending_review` hasta que alguien del equipo decide.
+ * `review_status = pending_review` hasta que alguien del equipo decide; los de pedidos
+ * viejos que cumplieron el plazo nuevo al actualizar, con `held` (QualifyDueReferrals).
  *
  * @property string $id
  * @property string $workspace_id
@@ -58,6 +60,8 @@ class Referral extends Model
 
     public const PENDING_REVIEW = 'pending_review';
 
+    public const HELD = 'held';
+
     protected $fillable = [
         'workspace_id', 'site_id', 'referrer_contact_id', 'code', 'friend_contact_id', 'status', 'order_id', 'ordered_at', 'order_amount_ws',
         'qualifies_at', 'rewarded_at', 'friend_coupon_id', 'reward_ledger_id', 'reward', 'reward_cost_ws', 'fraud_signals', 'review_status', 'rejected_reason',
@@ -96,6 +100,16 @@ class Referral extends Model
             }
         }
         $this->fraud_signals = $current;
+    }
+
+    /**
+     * Los que esperan que el negocio los apruebe porque ya habían cumplido el plazo al actualizar (0.78.0).
+     *
+     * @return Builder<Referral>
+     */
+    public static function held(): Builder
+    {
+        return self::query()->where('review_status', self::HELD)->where('status', self::ORDERED);
     }
 
     public function isOpen(): bool

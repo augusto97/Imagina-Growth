@@ -2,10 +2,14 @@
 
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Loyalty\Actions\EvaluateTier;
+use App\Domain\Loyalty\Actions\ProfileRewards;
 use App\Domain\Loyalty\Actions\RecalculateAllTiers;
+use App\Domain\Loyalty\Jobs\SyncTierToSite;
+use App\Ingest\HubEvents;
 use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 
 require_once __DIR__.'/LoyaltyFixtures.php';
@@ -91,5 +95,84 @@ it('recalcula los niveles de todos por lotes con el mismo resultado que uno por 
     // La vuelta siguiente no cambia a nadie y no escribe.
     $queries = [];
     $again = app(CurrentWorkspace::class)->run($this->ws, fn () => app(RecalculateAllTiers::class)->handle($program, $now));
-    expect($again)->toBe(0)->and($count('update `contacts` set `tier_id`'))->toBe(1);   // solo la limpieza de niveles borrados
+    expect($again)->toBe(0)->and($count('update `contacts` set `tier_id`'))->toBe(0);
+});
+
+/** Una cuenta de la tienda («wc:77») de un contacto. */
+function loyaltyStoreAccount($test, Contact $contact, string $ref): void
+{
+    DB::table('contact_identities')->insert(['id' => strtoupper((string) Str::ulid()), 'workspace_id' => $test->ws->id, 'contact_id' => $contact->id, 'type' => 'customer_ref', 'value' => $test->site->id.':'.$ref]);
+}
+
+/** @return list<array<string, mixed>> lo que recibió la tienda con `customer.set_tier` */
+function loyaltyTierCommands(): array
+{
+    return array_values(Http::recorded()->map(fn ($pair) => $pair[0]->data())->where('command', 'customer.set_tier')->map(fn ($d) => (array) $d['args'])->all());
+}
+
+it('quien baja y queda sin nivel pierde el rol en la tienda, igual que cuando se borran los niveles', function () {
+    [$this->site] = $this->connectedSite($this->ws);
+    loyaltyFakeSite();
+    [$bronce, $plata, $oro] = $this->tiers;
+    $run = fn (callable $fn) => app(CurrentWorkspace::class)->run($this->ws, $fn);
+    // Plata es ahora el nivel más bajo: sin compras en el año no queda ninguno.
+    $run(fn () => $bronce->delete());
+    $ana = loyaltyContact($this->ws);
+    loyaltyStoreAccount($this, $ana, 'wc:77');
+    DB::table('contacts')->where('id', $ana->id)->update(['tier_id' => $plata->id]);
+    $run(fn () => app(RecalculateAllTiers::class)->handle($this->program->fresh()));
+    expect(DB::table('contacts')->where('id', $ana->id)->value('tier_id'))->toBeNull()
+        ->and(loyaltyTierCommands())->toBe([['customer_ref' => 'wc:77']]);
+
+    // El dueño borra los dos niveles que quedan: a cada quien se le quita el suyo, una vez.
+    $beto = loyaltyContact($this->ws);
+    loyaltyStoreAccount($this, $beto, 'wc:78');
+    DB::table('contacts')->where('id', $beto->id)->update(['tier_id' => $oro->id]);
+    $run(fn () => [$plata->delete(), $oro->delete()]);
+    expect($run(fn () => app(RecalculateAllTiers::class)->handle($this->program->fresh())))->toBe(1)
+        ->and(loyaltyTierCommands())->toBe([['customer_ref' => 'wc:77'], ['customer_ref' => 'wc:78']]);
+});
+
+it('un aviso atrasado no vuelve a poner un nivel que el cliente ya no tiene', function () {
+    [$this->site] = $this->connectedSite($this->ws);
+    loyaltyFakeSite();
+    $ana = loyaltyContact($this->ws);
+    loyaltyStoreAccount($this, $ana, 'wc:77');
+    $send = fn (?string $tier) => SyncTierToSite::dispatchSync($this->ws->id, $this->site->id, 'wc:77', $tier);
+    $send($this->tiers[2]->id);
+    expect(loyaltyTierCommands())->toBe([]);
+    DB::table('contacts')->where('id', $ana->id)->update(['tier_id' => $this->tiers[1]->id]);
+    $send(null);
+    expect(loyaltyTierCommands())->toBe([]);
+    $send($this->tiers[1]->id);
+    expect(loyaltyTierCommands())->toBe([['customer_ref' => 'wc:77', 'tier_key' => $this->tiers[1]->publicId(), 'tier_name' => 'Plata', 'role' => 'cliente_plata']]);
+});
+
+it('quien ya había quedado sin nivel antes de la 0.78.0 también pierde el rol, una sola vez', function () {
+    [$this->site] = $this->connectedSite($this->ws);
+    loyaltyFakeSite();
+    $ana = loyaltyContact($this->ws);
+    $beto = loyaltyContact($this->ws);
+    loyaltyStoreAccount($this, $ana, 'wc:77');
+    loyaltyStoreAccount($this, $beto, 'wc:78');
+    app(CurrentWorkspace::class)->run($this->ws, function () use ($ana) {
+        app(HubEvents::class)->emit($this->ws, 'tier.changed', ['from' => null, 'to' => $this->tiers[2]->publicId(), 'from_name' => null, 'to_name' => 'Oro', 'direction' => 'up'], $ana->id);
+        $this->program->forceFill(['status' => 'paused'])->save();
+    });
+    $this->artisan('igr:loyalty:nightly')->assertSuccessful();
+    $this->artisan('igr:loyalty:nightly')->assertSuccessful();
+    expect(loyaltyTierCommands())->toBe([['customer_ref' => 'wc:77']]);
+});
+
+it('quien ya tenía nivel y crea su cuenta en la tienda recibe allí su nivel', function () {
+    [$this->site] = $this->connectedSite($this->ws);
+    loyaltyFakeSite();
+    $ana = loyaltyContact($this->ws);
+    DB::table('contacts')->where('id', $ana->id)->update(['tier_id' => $this->tiers[1]->id]);
+    loyaltyStoreAccount($this, $ana, 'wc:77');
+    app(CurrentWorkspace::class)->run($this->ws, function () use ($ana) {
+        app(ProfileRewards::class)->handle($ana->id, 'profile.updated');
+        app(ProfileRewards::class)->handle($ana->id, 'customer.registered');
+    });
+    expect(array_column(loyaltyTierCommands(), 'tier_key'))->toBe([$this->tiers[1]->publicId()]);
 });

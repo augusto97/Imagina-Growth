@@ -8,6 +8,7 @@ use App\Domain\Loyalty\Models\LoyaltyProgram;
 use App\Domain\Loyalty\Models\LoyaltyTier;
 use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Throwable;
 
@@ -33,11 +34,12 @@ final class RecalculateAllTiers
         $base = DB::table('contacts')->where('workspace_id', $this->current->id())->whereNull('merged_into_id')->whereNull('deleted_at');
         if ($tierList->isEmpty()) {
             // Sin niveles: nadie queda con uno viejo.
-            return $base->whereNotNull('tier_id')->update(['tier_id' => null]);
+            return $this->clear($base->whereNotNull('tier_id'));
         }
-        // Un nivel borrado deja de existir para sus contactos.
-        (clone $base)->whereNotNull('tier_id')->whereNotIn('tier_id', $tierList->pluck('id')->all())->update(['tier_id' => null]);
         if (! $program->isActive()) {
+            // Un nivel borrado deja de existir para sus contactos (con el programa activo, la vuelta de abajo les pone el suyo).
+            $this->clear($base->whereNotNull('tier_id')->whereNotIn('tier_id', $tierList->pluck('id')->all()));
+
             return 0;
         }
         $since = $now->subMonths(12);
@@ -69,5 +71,19 @@ final class RecalculateAllTiers
             });
 
         return $changed;
+    }
+
+    /** Los deja sin nivel y le avisa a la tienda (0.78.0): antes se borraba solo en el hub y conservaban los precios VIP. */
+    private function clear(Builder $stale): int
+    {
+        $cleared = 0;
+        $stale->select(['id'])->chunkById(self::CHUNK, function ($rows) use (&$cleared): void {
+            $ids = array_values($rows->map(fn ($row): string => (string) $row->id)->all());
+            DB::table('contacts')->where('workspace_id', $this->current->id())->whereIn('id', $ids)->update(['tier_id' => null]);
+            $this->tiers->tellSites($ids, null);
+            $cleared += count($ids);
+        });
+
+        return $cleared;
     }
 }

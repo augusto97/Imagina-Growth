@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace App\Domain\Referrals\Http;
 
+use App\Domain\Commerce\Models\Order;
 use App\Domain\Loyalty\Contracts\LoyaltyLedger;
 use App\Domain\Recommendations\Queries\OnsiteCommerceStats;
 use App\Domain\Referrals\Actions\SaveReferralProgram;
+use App\Domain\Referrals\Models\AffiliateConversion;
+use App\Domain\Referrals\Models\Referral;
 use App\Domain\Referrals\Models\ReferralProgram;
 use App\Domain\Referrals\Support\ProgramSettings;
 use App\Domain\Referrals\Support\ReferralCodes;
@@ -117,8 +120,21 @@ final class ReferralProgramController
             ],
             'loyalty_active' => $ledger->isActive(),
             'currency' => $this->current->get()->currency,
+            // Con «Cuenta desde que se completa», una tienda que no completa pedidos hace esperar 30 días más (0.78.0).
+            'rarely_completes' => self::rarelyCompletes(),
+            // De pedidos que ya habían cumplido ese plazo al actualizar: no se pagan hasta que el negocio las apruebe.
+            'held' => ['referrals' => Referral::held()->count(), 'conversions' => AffiliateConversion::held()->count()],
             // W7: la invitación de la página de gracias del pedido necesita el plugin 0.1.12 (sus paquetes del navegador).
             'plugin' => OnsiteCommerceStats::plugin(PluginRelease::STORE_WIDGETS_V3),
         ];
+    }
+
+    /** ¿La tienda deja casi todos sus pedidos pagados sin marcar «Completado»? Con los de hace 2 semanas a 3 meses y al menos 10. */
+    private static function rarelyCompletes(): bool
+    {
+        $paid = Order::query()->where('is_paid', true)->whereBetween('paid_at', [now()->subDays(90), now()->subDays(14)])
+            ->toBase()->selectRaw("COUNT(*) AS n, COALESCE(SUM(status = 'completed'), 0) AS completed")->first();
+
+        return $paid !== null && (int) $paid->n >= 10 && (int) $paid->completed < (int) $paid->n * 0.2;
     }
 }

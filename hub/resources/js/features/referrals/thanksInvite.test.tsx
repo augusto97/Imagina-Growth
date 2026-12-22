@@ -100,6 +100,16 @@ describe('Invitar a referir en la página de gracias', () => {
         expect(screen.queryByRole('radio', { name: 'Después de comprar' })).toBeNull();
     });
 
+    it('avisa si la tienda casi nunca completa sus pedidos, y no si cuenta desde el pago (0.78.0)', async () => {
+        const user = userEvent.setup();
+        current = program({ rarely_completes: true });
+        show();
+        await screen.findByTestId('share-bubble');
+        expect(screen.getByText(/llegan 45 días después del pago/)).toBeTruthy();
+        await user.selectOptions(screen.getByLabelText('Cuenta desde que el pedido'), 'paid');
+        expect(screen.queryByText(/días después del pago\. Marca/)).toBeNull();
+    });
+
     it('sin sitios con un plugin anterior no avisa', async () => {
         current = program({ plugin: { version: '0.1.12', old_sites: [] } });
         show();

@@ -21,6 +21,7 @@ use App\Domain\Loyalty\Support\ProgramExplainer;
 use App\Domain\Loyalty\Support\ProgramRules;
 use App\Domain\Loyalty\Support\Storefront;
 use App\Domain\Recommendations\Queries\OnsiteCommerceStats;
+use App\Domain\Sites\Support\PluginRelease;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Support\Ids\PrefixedId;
 use App\Support\Money\Decimal;
@@ -72,6 +73,8 @@ final class LoyaltyController
             // W6: el botón de recompensas en la tienda y los sitios con un plugin que aún no lo muestra.
             'storefront' => Storefront::of($program),
             'plugin' => OnsiteCommerceStats::plugin(),
+            // Los que aún no dan el envío gratis del nivel en el pago (0.78.0).
+            'vip_shipping' => OnsiteCommerceStats::plugin(PluginRelease::VIP_SHIPPING),
         ]);
     }
 
@@ -186,6 +189,17 @@ final class LoyaltyController
             $previous = (float) $t['threshold'];
         }
         $save->saveTiers($program, $data['tiers'], fn (?string $id) => PrefixedId::decode(LoyaltyTier::ID_PREFIX, $id));
+
+        return $this->show();
+    }
+
+    /** POST loyalty/tiers/free-shipping {give}: que la tienda dé en el pago el envío gratis que los niveles ya prometían, o quitarlo (0.78.0). */
+    public function resolveFreeShipping(Request $request, SaveLoyaltyProgram $save): JsonResponse
+    {
+        Gate::authorize('ws.manageMarketing');
+        $give = (bool) $request->validate(['give' => ['required', 'boolean']])['give'];
+        $program = LoyaltyProgram::query()->first() ?? abort(404);
+        $save->resolveFreeShipping($program, $give);
 
         return $this->show();
     }

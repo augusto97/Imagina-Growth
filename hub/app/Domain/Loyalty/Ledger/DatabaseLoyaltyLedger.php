@@ -232,6 +232,12 @@ final class DatabaseLoyaltyLedger implements LoyaltyLedger
         return $entry;
     }
 
+    /** Vuelven los puntos que quitó el pedido al borrarse, si la tienda lo restaura (0.78.0): confirmados, sin evento de ganancia. */
+    public function restorePoints(string $contactId, int $points, string $idempotencyKey, string $orderId): void
+    {
+        $this->post($contactId, 'points', (string) $points, 'confirmed', 'refund', $idempotencyKey, 'order', $orderId, expiresAt: $this->program()?->rules()->expiresAt(now()));
+    }
+
     /** Devuelve puntos de un canje que no se completó (confirmados, sin evento de ganancia). */
     public function earnBack(string $contactId, int $points, string $idempotencyKey, string $parentId): void
     {

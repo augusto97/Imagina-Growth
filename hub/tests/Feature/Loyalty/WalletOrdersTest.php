@@ -191,3 +191,28 @@ it('la limpieza no se queda atascada con los cupones ya cerrados', function () {
     expect(walletBalanceOf($this))->toBe('35000.00')->and($code)->toStartWith('saldo-');
     $this->travelBack();
 });
+
+it('los cupones que esperan un pedido sin pagar no les quitan el turno a los demás', function () {
+    app(CurrentWorkspace::class)->run($this->ws, function () {
+        $coupons = $ledger = $orders = [];
+        foreach (range(1, 505) as $i) {
+            $id = strtoupper((string) Str::ulid());
+            $at = now()->subDays(3);
+            $coupons[] = ['id' => $id, 'workspace_id' => $this->ws->id, 'site_id' => $this->site->id, 'code' => 'SALDO-VIEJO'.$i, 'contact_id' => $this->contact->id, 'source_type' => 'wallet', 'kind' => 'fixed_cart', 'amount' => 1, 'status' => 'active', 'expires_at' => $at->addDay(), 'created_at' => $at, 'updated_at' => $at];
+            $ledger[] = ['id' => strtoupper((string) Str::ulid()), 'workspace_id' => $this->ws->id, 'contact_id' => $this->contact->id, 'kind' => 'wallet', 'currency' => 'COP', 'reason' => 'order', 'ref_type' => 'coupon', 'ref_id' => $id, 'balance_after' => 0, 'created_at' => $at, 'delta' => -1, 'status' => 'pending', 'idempotency_key' => 'wallet-redeem:'.$id];
+            $orders[] = ['id' => strtoupper((string) Str::ulid()), 'workspace_id' => $this->ws->id, 'site_id' => $this->site->id, 'external_id' => 'v'.$i, 'contact_id' => $this->contact->id, 'status' => 'on-hold', 'is_paid' => false, 'currency' => 'COP', 'total' => 1, 'total_ws' => 1, 'coupon_codes' => json_encode(['saldo-viejo'.$i]), 'created_at' => $at, 'updated_at' => $at];
+        }
+        foreach (['coupons_issued' => $coupons, 'loyalty_ledger' => $ledger, 'orders' => $orders] as $table => $rows) {
+            foreach (array_chunk($rows, 200) as $chunk) {
+                DB::table($table)->insert($chunk);
+            }
+        }
+    });
+    $this->travelTo(now()->addSecond());
+    $code = walletCoupon($this);
+    $this->travelTo(now()->addHours(25));
+    $this->artisan('igr:loyalty:settle')->assertSuccessful();
+    $status = app(CurrentWorkspace::class)->run($this->ws, fn () => CouponIssued::query()->where('code', strtoupper($code))->value('status'));
+    expect($status)->toBe('expired')->and(walletCommands('coupon.disable'))->toBe(1);
+    $this->travelBack();
+});

@@ -19,6 +19,8 @@ export interface PreviewReward {
     name: string;
     kind: RewardKind;
     points: number;
+    /** Lo que hay que tener para canjearla si el mínimo del programa pide más de lo que cuesta (0.78.0). */
+    needed?: number;
 }
 
 export interface PreviewProgram {
@@ -38,15 +40,21 @@ const num = (v: unknown, fallback = 0): number => {
 export function previewProgram(input: {
     points_per: string;
     amount_per: string;
+    min_points?: string;
     fixed?: Partial<Record<FixedReason, string>>;
     rewards?: { name: string; kind: RewardKind; points_cost: string | number }[];
     tiers?: { name: string; threshold: string | number; multiplier: string | number; free_shipping: boolean; early_access: boolean; gifts: string }[];
 }): PreviewProgram {
+    const min = Math.round(num(input.min_points));
+    const reward = (r: { name: string; kind: RewardKind; points_cost: string | number }): PreviewReward => {
+        const points = Math.round(num(r.points_cost));
+        return { name: r.name.trim(), kind: r.kind, points, ...(min > points ? { needed: min } : {}) };
+    };
     return {
         pointsPer: Math.max(0, Math.round(num(input.points_per))),
         amountPer: num(input.amount_per),
         fixed: Object.fromEntries(FIXED_REASONS.map((r) => [r, Math.max(0, Math.round(num(input.fixed?.[r])))])),
-        rewards: (input.rewards ?? []).filter((r) => r.name.trim() !== '' && num(r.points_cost) > 0).map((r) => ({ name: r.name.trim(), kind: r.kind, points: Math.round(num(r.points_cost)) })),
+        rewards: (input.rewards ?? []).filter((r) => r.name.trim() !== '' && num(r.points_cost) > 0).map(reward),
         tiers: (input.tiers ?? [])
             .filter((t) => t.name.trim() !== '')
             .map((t) => ({ name: t.name.trim(), threshold: num(t.threshold), multiplier: num(t.multiplier, 1), free_shipping: t.free_shipping, early_access: t.early_access, gifts: t.gifts.trim() })),
@@ -64,7 +72,7 @@ export function purchasePoints(amount: number, program: Pick<PreviewProgram, 'po
  */
 export function sampleBalance(rewards: PreviewReward[]): number {
     const costs = rewards
-        .map((r) => r.points)
+        .map((r) => r.needed ?? r.points)
         .filter((p) => p > 0)
         .sort((a, b) => a - b);
     const [first, second] = costs;
@@ -124,7 +132,7 @@ export function earnWays(program: PreviewProgram): EarnWay[] {
 
 /** Las recompensas del panel, de la más barata a la más cara, con cuánto le falta al cliente para cada una. */
 export function rewardRows(rewards: PreviewReward[], balance: number): (PreviewReward & { short: number })[] {
-    return [...rewards].sort((a, b) => a.points - b.points).map((r) => ({ ...r, short: Math.max(0, r.points - balance) }));
+    return [...rewards].sort((a, b) => a.points - b.points).map((r) => ({ ...r, short: Math.max(0, (r.needed ?? r.points) - balance) }));
 }
 
 /** Colores de medalla por posición (de abajo hacia arriba): bronce, plata, oro y, si hay más, platino y diamante. */

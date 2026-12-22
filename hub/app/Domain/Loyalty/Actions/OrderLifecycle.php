@@ -33,11 +33,16 @@ use Carbon\CarbonImmutable;
  *   saldo aún reservado (0.75.0): el cliente suele pagar en el segundo intento.
  * - Un pedido que vuelve a estar pagado después de cancelarse recupera sus
  *   puntos y vuelve a cobrar el saldo que usó.
+ * - Un pedido que la tienda borra (0.78.0) quita lo mismo que un reembolso
+ *   total; si lo restaura, vuelve todo.
  */
 final class OrderLifecycle
 {
     /** Días de respaldo si la tienda nunca marca el pedido como completado. */
     public const FALLBACK_DAYS = 30;
+
+    /** Así empieza la referencia de lo que se resta al borrar un pedido. */
+    private const TRASH = 'trash:';
 
     public function __construct(
         private readonly DatabaseLoyaltyLedger $ledger,
@@ -173,6 +178,41 @@ final class OrderLifecycle
         $contactId = $order->contact_id;
         if ($contactId !== null) {
             $this->tiers->handle($contactId);
+        }
+    }
+
+    /** La tienda borró el pedido o lo mandó a la papelera: ya no dio puntos ni cashback, y el saldo que usó vuelve. */
+    public function deleted(Order $order, CarbonImmutable $at): void
+    {
+        if ($order->status === 'trash') { // si ya lo restauró, el aviso de borrado llegó tarde
+            $this->refunded($order, self::TRASH.$at->getTimestamp(), (string) $order->total, false);
+        }
+    }
+
+    /** Volvió de la papelera: `paid` da otra vez los puntos anulados y cobra el saldo; lo que se había restado, se devuelve. */
+    public function restored(Order $order): void
+    {
+        if ($order->status === 'trash') {
+            return;
+        }
+        $this->paid($order);
+        if (! $order->is_paid) {
+            return;
+        }
+        // La clave de lo devuelto empieza igual que la de lo restado: la suma dice lo que falta, también si lo borran otra vez.
+        $moves = fn (string $prefix) => LedgerEntry::query()->where('idempotency_key', 'like', $prefix.$order->id.':'.self::TRASH.'%');
+        $points = $moves('refund:')->orderByDesc('id')->first();
+        $taken = -(int) $moves('refund:')->sum('delta');
+        if ($points !== null && $points->kind === 'points' && $taken > 0) {
+            $this->ledger->restorePoints($points->contact_id, $taken, $points->idempotency_key.':back', $order->id);
+        }
+        $cashback = $moves('cashback-refund:')->orderByDesc('id')->first();
+        $credit = Decimal::sub('0', (string) $moves('cashback-refund:')->sum('delta'));
+        if ($cashback !== null && (float) $credit > 0) {
+            $this->ledger->creditWallet($cashback->contact_id, $credit, 'refund', $cashback->idempotency_key.':back', 'order', $order->id);
+        }
+        if ($order->contact_id !== null) {
+            $this->tiers->handle($order->contact_id);
         }
     }
 

@@ -51,10 +51,12 @@ final class LoyaltyPresenter
             'threshold' => (string) $tier->threshold,
             'benefits' => [
                 'multiplier' => (float) ($b['multiplier'] ?? 1),
-                'free_shipping' => (bool) ($b['free_shipping'] ?? false),
+                'free_shipping' => $tier->promisesFreeShipping(),
                 'early_access' => (bool) ($b['early_access'] ?? false),
                 'gifts' => (string) ($b['gifts'] ?? ''),
             ],
+            // Guardado antes de la 0.78.0: la tienda no lo da en el pago hasta que el negocio lo confirme.
+            'free_shipping_pending' => $tier->promisesFreeShipping() && ! $tier->givesFreeShipping(),
             'wc_role' => $tier->wc_role,
             'members' => $members,
         ];

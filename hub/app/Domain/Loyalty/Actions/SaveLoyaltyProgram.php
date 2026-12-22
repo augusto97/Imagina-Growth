@@ -104,6 +104,9 @@ final class SaveLoyaltyProgram
             foreach (array_values($tiers) as $i => $t) {
                 $id = $decodeId($t['id'] ?? null);
                 $tier = $id !== null ? $existing->get($id) : null;
+                $shipping = (bool) ($t['benefits']['free_shipping'] ?? false);
+                // Encenderlo es aceptar su costo; guardar otra cosa de un nivel que ya lo traía de antes, no (0.78.0).
+                $confirmed = $shipping && ($tier === null || ! $tier->promisesFreeShipping() || $tier->givesFreeShipping());
                 $attrs = [
                     'name' => trim($t['name']),
                     'rank' => $i + 1,
@@ -111,7 +114,8 @@ final class SaveLoyaltyProgram
                     'threshold' => number_format((float) $t['threshold'], 2, '.', ''),
                     'benefits' => [
                         'multiplier' => (float) ($t['benefits']['multiplier'] ?? 1),
-                        'free_shipping' => (bool) ($t['benefits']['free_shipping'] ?? false),
+                        'free_shipping' => $shipping,
+                        'free_shipping_confirmed' => $confirmed,
                         'early_access' => (bool) ($t['benefits']['early_access'] ?? false),
                         'gifts' => trim((string) ($t['benefits']['gifts'] ?? '')),
                     ],
@@ -130,6 +134,33 @@ final class SaveLoyaltyProgram
         if ($program->isActive()) {
             RecalculateTiersJob::dispatch($this->current->id());
         }
+    }
+
+    /**
+     * Los niveles con «Envío gratis» de antes de la 0.78.0: la tienda empieza a darlo en el pago, o se les quita. Lo ya
+     * confirmado no se toca. Devuelve los nombres de los que cambiaron.
+     *
+     * @return list<string>
+     */
+    public function resolveFreeShipping(LoyaltyProgram $program, bool $give): array
+    {
+        $names = DB::transaction(function () use ($program, $give): array {
+            $names = [];
+            foreach (LoyaltyTier::query()->where('program_id', $program->id)->orderBy('rank')->lockForUpdate()->get() as $tier) {
+                if (! $tier->promisesFreeShipping() || $tier->givesFreeShipping()) {
+                    continue;
+                }
+                $tier->forceFill(['benefits' => ['free_shipping' => $give, 'free_shipping_confirmed' => $give] + (array) $tier->benefits])->save();
+                $names[] = $tier->name;
+            }
+
+            return $names;
+        });
+        if ($names !== []) {
+            $this->audit->handle($give ? 'loyalty.free_shipping_confirmed' : 'loyalty.free_shipping_removed', $program, ['tiers' => $names], $this->current->id());
+        }
+
+        return $names;
     }
 
     /** @param array{name: string, kind: string, points_cost: int, value: string, config: array<string, mixed>|null} $data */

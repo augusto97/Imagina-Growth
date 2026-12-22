@@ -131,7 +131,7 @@ export function toTierDrafts(tiers: Tier[]): TierDraft[] {
         }));
 }
 
-/** Niveles sugeridos según cómo se miden (Bronce desde 0, Plata y Oro). */
+/** Niveles sugeridos según cómo se miden (Bronce desde 0, Plata y Oro). Sin «Acceso anticipado»: la plataforma no lo da por ti (0.78.0). */
 export function presetTiers(type: ThresholdType, names: [string, string, string]): TierDraft[] {
     const thresholds: Record<ThresholdType, [string, string, string]> = {
         spend_12m: ['0', '500000', '2000000'],
@@ -141,8 +141,8 @@ export function presetTiers(type: ThresholdType, names: [string, string, string]
     const [a, b, c] = thresholds[type];
     return [
         { uid: uid(), id: null, name: names[0], threshold: a, multiplier: '1', free_shipping: false, early_access: false, gifts: '', wc_role: '' },
-        { uid: uid(), id: null, name: names[1], threshold: b, multiplier: '1.25', free_shipping: false, early_access: true, gifts: '', wc_role: '' },
-        { uid: uid(), id: null, name: names[2], threshold: c, multiplier: '1.5', free_shipping: true, early_access: true, gifts: '', wc_role: '' },
+        { uid: uid(), id: null, name: names[1], threshold: b, multiplier: '1.25', free_shipping: false, early_access: false, gifts: '', wc_role: '' },
+        { uid: uid(), id: null, name: names[2], threshold: c, multiplier: '1.5', free_shipping: false, early_access: false, gifts: '', wc_role: '' },
     ];
 }
 

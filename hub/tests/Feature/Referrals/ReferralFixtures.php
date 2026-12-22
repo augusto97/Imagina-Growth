@@ -123,7 +123,7 @@ trait ReferralFixtures
      * @param  array<string, mixed>  $order  se fusiona sobre orderSnapshot()
      * @param  array<string, mixed>  $context
      */
-    public function referralOrder(string $event, array $order, array $context = [], ?string $anon = null, ?string $at = null): void
+    public function referralOrder(string $event, array $order, array $context = [], ?string $anon = null, ?string $at = null, array $extra = []): void
     {
         $overrides = ['schema_version' => 4, 'context' => $context + ['ip' => '181.50.10.20']];
         if ($at !== null) {
@@ -133,7 +133,7 @@ trait ReferralFixtures
             $overrides['identity'] = ['anonymous_id' => $anon];
         }
         $snapshot = $this->orderSnapshot($order);
-        $props = ['order' => $snapshot];
+        $props = ['order' => $snapshot] + $extra;
         if (! in_array($event, ['order.paid', 'order.created'], true)) {
             $props['order_id'] = $snapshot['order_id'];
         }

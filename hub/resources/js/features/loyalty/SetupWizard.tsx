@@ -355,8 +355,6 @@ export function SetupWizard({ data }: { data: LoyaltyOverview }) {
                                         </div>
                                         <ul className="igr:mt-3 igr:flex igr:flex-wrap igr:gap-1">
                                             <Perk>{t('loyalty.wizard.tierMultiplier', { m: new Intl.NumberFormat(workspace.locale).format(Number(tier.multiplier)) })}</Perk>
-                                            {tier.early_access ? <Perk>{t('loyalty.tiers.earlyAccess')}</Perk> : null}
-                                            {tier.free_shipping ? <Perk>{t('loyalty.tiers.freeShipping')}</Perk> : null}
                                         </ul>
                                     </li>
                                 ))}

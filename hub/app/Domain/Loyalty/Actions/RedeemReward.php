@@ -10,6 +10,8 @@ use App\Domain\Commerce\Exceptions\CouponIssueException;
 use App\Domain\Commerce\Models\CouponIssued;
 use App\Domain\Loyalty\Ledger\DatabaseLoyaltyLedger;
 use App\Domain\Loyalty\Models\LoyaltyReward;
+use App\Domain\Loyalty\Support\MoneyText;
+use App\Domain\Loyalty\Support\PointsName;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use RuntimeException;
@@ -42,8 +44,11 @@ final class RedeemReward
         }
         try {
             $balance = $this->ledger->pointsBalance($contactId);
-            if ($balance < max($reward->points_cost, $rules->minRedeemPoints)) {
+            if ($balance < $reward->points_cost) {
                 throw new RuntimeException(__('No tienes puntos suficientes.'));
+            }
+            if ($balance < $rules->minRedeemPoints) {
+                throw new RuntimeException(__('Puedes canjear cuando tengas :points :name o más.', ['points' => MoneyText::points($rules->minRedeemPoints), 'name' => PointsName::of($program, $rules->minRedeemPoints)]));
             }
             $debit = $this->ledger->debitPoints($contactId, $reward->points_cost, 'redeem', 'redeem:'.Str::ulid(), 'reward', $reward->id);
 

@@ -1,8 +1,10 @@
 import { CheckCheck, ChevronLeft, ChevronRight, CircleCheck, Download, HandCoins, Hourglass, Receipt, ShoppingBag, Wallet } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useSearchParams } from 'react-router';
 import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
+import { Callout } from '@/components/ui/callout';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Chip, ChipGroup } from '@/components/ui/chip';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -11,28 +13,45 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { StatCard, StatCardSkeleton, StatGrid } from '@/components/ui/stat-card';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
+import { isApiError } from '@/lib/api';
 import { formatMoney, formatNumber } from '@/lib/format';
 import { toast } from '@/stores/toast';
-import { payoutsCsvUrl, useAffiliates, useConversions, useMarkPaid, usePayouts } from './api';
+import { payoutsCsvUrl, useAffiliates, useConversions, useDecideConversion, useMarkPaid, usePayouts } from './api';
+import { ApproveHeldButton } from './ApproveHeldButton';
 import { ConversionsTable } from './ConversionsTable';
 import { commissionTotals } from './preview';
-import type { ConversionStatus, Payout } from './types';
+import type { Conversion, ConversionStatus, Payout } from './types';
 
 /** Comisiones de afiliados: pagos por hacer (exportar y marcar pagadas) y el historial. */
 export function ConversionsTab() {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const canPay = useCan('viewPaymentData');
+    const canManage = useCan('manageMarketing');
     const [status, setStatus] = useState<ConversionStatus | ''>('');
     const [page, setPage] = useState(1);
-    const conversions = useConversions(workspace.id, status, page);
+    // Las de pedidos anteriores que esperan aprobación (0.78.0); el aviso del programa abre la lista ya filtrada.
+    const [params] = useSearchParams();
+    const [heldOnly, setHeldOnly] = useState(params.get('revision') === 'anteriores');
+    const conversions = useConversions(workspace.id, status, page, heldOnly);
+    const held = conversions.data?.held ?? 0;
+    const decide = useDecideConversion(workspace.id);
     const affiliates = useAffiliates(workspace.id);
     const totals = commissionTotals(affiliates.data ?? []);
     const money = (v: number) => formatMoney(v, workspace.currency, workspace.locale);
-    const pick = (s: ConversionStatus | '') => {
+    const pick = (s: ConversionStatus | '', onlyHeld = false) => {
         setStatus(s);
+        setHeldOnly(onlyHeld);
         setPage(1);
     };
+    const onDecide = (c: Conversion, decision: 'approve' | 'reject') =>
+        decide.mutate(
+            { id: c.id, decision },
+            {
+                onSuccess: () => toast.success(t(decision === 'approve' ? 'referrals.held.approved.one' : 'referrals.held.rejected')),
+                onError: (error) => toast.error(t('referrals.review.failed'), isApiError(error) ? error.message : undefined),
+            },
+        );
 
     return (
         <div className="igr:space-y-4">
@@ -63,7 +82,7 @@ export function ConversionsTab() {
                     {t('referrals.conversions.title')}
                 </h2>
                 <ChipGroup label={t('referrals.conversions.statusLabel')} scroll>
-                    <Chip pressed={status === ''} onClick={() => pick('')}>
+                    <Chip pressed={status === '' && !heldOnly} onClick={() => pick('')}>
                         {t('referrals.list.all')}
                     </Chip>
                     {(['pending', 'approved', 'paid', 'void'] as const).map((s) => (
@@ -71,17 +90,28 @@ export function ConversionsTab() {
                             {t(`referrals.conversions.status.${s}`)}
                         </Chip>
                     ))}
+                    {held > 0 || heldOnly ? (
+                        <Chip pressed={heldOnly} onClick={() => pick('', true)} count={formatNumber(held, workspace.locale)}>
+                            <Hourglass className="igr:size-3.5 igr:text-warning" aria-hidden />
+                            {t('referrals.held.filter')}
+                        </Chip>
+                    ) : null}
                 </ChipGroup>
             </div>
+            {held > 0 ? (
+                <Callout tone="info" action={canManage ? <ApproveHeldButton kind="affiliate-conversions" count={held} /> : undefined}>
+                    {t('referrals.held.conversionsHelp')}
+                </Callout>
+            ) : null}
             {conversions.isPending ? (
                 <Skeleton className="igr:h-64 igr:rounded-xl" />
             ) : conversions.isError ? (
                 <ErrorState error={conversions.error} onRetry={() => void conversions.refetch()} />
             ) : conversions.data.data.length === 0 ? (
-                <EmptyState icon={Receipt} title={status === '' ? t('referrals.conversions.emptyTitle') : t('referrals.conversions.emptyStatus')} description={status === '' ? t('referrals.conversions.emptyDescription') : undefined} />
+                <EmptyState icon={Receipt} title={heldOnly ? t('referrals.held.empty') : status === '' ? t('referrals.conversions.emptyTitle') : t('referrals.conversions.emptyStatus')} description={status === '' && !heldOnly ? t('referrals.conversions.emptyDescription') : undefined} />
             ) : (
                 <Card className="igr:overflow-hidden">
-                    <ConversionsTable rows={conversions.data.data} />
+                    <ConversionsTable rows={conversions.data.data} onDecide={canManage ? onDecide : undefined} deciding={decide.isPending} />
                 </Card>
             )}
             {conversions.data && conversions.data.meta.last_page > 1 ? (

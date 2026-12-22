@@ -21,11 +21,11 @@ export function ReferralsPage() {
     const [params, setParams] = useSearchParams();
     const raw = params.get('tab');
     const tab: Tab = (TABS as readonly string[]).includes(raw ?? '') ? (raw as Tab) : 'resumen';
-    const setTab = (next: string, review = false) => {
+    const setTab = (next: string, revision?: '1' | 'anteriores') => {
         const p = new URLSearchParams(params);
         p.set('tab', next);
-        // «Revisar ahora» del resumen abre la lista con el filtro de revisión puesto.
-        if (review) p.set('revision', '1');
+        // «Revisar ahora» del resumen y el aviso del programa abren la lista con su filtro puesto.
+        if (revision) p.set('revision', revision);
         else p.delete('revision');
         setParams(p, { replace: true });
     };
@@ -49,7 +49,7 @@ export function ReferralsPage() {
                     ))}
                 </TabsList>
                 <TabsContent value="resumen">
-                    <ReportTab onConfigure={() => setTab('programa')} onReview={() => setTab('referidos', true)} />
+                    <ReportTab onConfigure={() => setTab('programa')} onReview={() => setTab('referidos', '1')} />
                 </TabsContent>
                 <TabsContent value="referidos">
                     <ReferralsTab key={params.get('revision') ?? 'todos'} />
@@ -61,7 +61,7 @@ export function ReferralsPage() {
                     <ConversionsTab />
                 </TabsContent>
                 <TabsContent value="programa">
-                    <ProgramTab />
+                    <ProgramTab onShowHeld={(where) => setTab(where, 'anteriores')} />
                 </TabsContent>
             </Tabs>
         </>

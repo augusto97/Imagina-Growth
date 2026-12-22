@@ -41,6 +41,10 @@ export interface Program {
     labels: { friend_reward: string; referrer_reward: string; share_preview: string; example_link: string };
     loyalty_active: boolean;
     currency: string;
+    /** La tienda casi nunca marca «Completado» sus pedidos: con «se completa», la espera suma 30 días (0.78.0). */
+    rarely_completes?: boolean;
+    /** De pedidos que ya habían cumplido ese plazo al actualizar: esperan a que el negocio las apruebe (0.78.0). */
+    held?: { referrals: number; conversions: number };
     /** Sitios con un plugin anterior a la 0.1.12: la invitación de la página de gracias del pedido no sale ahí (W7). */
     plugin?: { version: string; old_sites: { id: string; name: string; plugin_version: string | null }[] };
 }
@@ -64,7 +68,7 @@ export interface PersonRef {
 export interface Referral {
     id: string;
     status: ReferralStatus;
-    review_status: 'pending_review' | 'approved' | 'rejected' | null;
+    review_status: 'pending_review' | 'held' | 'approved' | 'rejected' | null;
     rejected_reason: string | null;
     code: string;
     referrer: PersonRef | null;
@@ -89,6 +93,7 @@ export interface Paginated<T> {
 export interface ReferralList extends Paginated<Referral> {
     counts: Partial<Record<ReferralStatus, number>>;
     pending_review: number;
+    held?: number;
 }
 
 export type AffiliateKind = 'influencer' | 'affiliate' | 'partner';
@@ -170,11 +175,17 @@ export interface Conversion {
     amount_ws: string;
     commission_ws: string;
     status: ConversionStatus;
+    /** De un pedido anterior a la 0.78.0: espera a que el negocio la apruebe. */
+    held?: boolean;
     void_reason: string | null;
     qualifies_at: string | null;
     approved_at: string | null;
     paid_at: string | null;
     created_at: string | null;
+}
+
+export interface ConversionList extends Paginated<Conversion> {
+    held?: number;
 }
 
 export interface AffiliateDetail extends Affiliate {

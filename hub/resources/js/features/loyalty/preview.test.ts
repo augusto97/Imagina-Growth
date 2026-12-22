@@ -38,6 +38,9 @@ describe('vista previa del widget de puntos', () => {
 
     it('el cliente de ejemplo alcanza la recompensa más barata y no la siguiente', () => {
         expect(sampleBalance([])).toBe(340);
+        // Con un mínimo para canjear mayor que lo que cuesta, falta lo que pide el mínimo (0.78.0).
+        const { rewards } = previewProgram({ points_per: '1', amount_per: '1000', min_points: '500', rewards: [{ name: 'a', kind: 'coupon_fixed', points_cost: '200' }] });
+        expect(rewardRows(rewards, 300)[0]?.short).toBe(200);
         expect(sampleBalance([{ name: 'a', kind: 'coupon_fixed', points: 500 }])).toBe(340);
         const balance = sampleBalance([
             { name: 'b', kind: 'wallet', points: 1200 },

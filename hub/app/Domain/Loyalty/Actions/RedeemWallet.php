@@ -48,7 +48,7 @@ final class RedeemWallet
         if (! is_string($contactId)) {
             return null;
         }
-        $lock = Cache::lock('igr:loyalty:wallet:'.$contactId, 20);
+        $lock = Cache::lock(self::lockKey($contactId), 20);
         if (! $lock->get()) {
             throw new RuntimeException('busy');
         }
@@ -92,6 +92,12 @@ final class RedeemWallet
         } finally {
             $lock->release();
         }
+    }
+
+    /** El turno de un cliente para pedir o soltar su cupón de saldo. */
+    public static function lockKey(string $contactId): string
+    {
+        return 'igr:loyalty:wallet:'.$contactId;
     }
 
     /** @return array{coupon: CouponIssued, amount: string, expires_at: CarbonImmutable, balance: string}|null */

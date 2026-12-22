@@ -5,9 +5,12 @@ declare(strict_types=1);
 namespace App\Domain\Referrals\Http;
 
 use App\Domain\Commerce\Models\Order;
+use App\Domain\Referrals\Actions\QualifyDueReferrals;
 use App\Domain\Referrals\Actions\RewardReferrer;
 use App\Domain\Referrals\Models\Referral;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
+use App\Support\Tenancy\CurrentWorkspace;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -16,20 +19,21 @@ use Illuminate\Validation\Rule;
 
 /**
  * Referidos (modulos.md M14): lista con estados y señales de fraude, y la cola de
- * revisión manual. Ver: viewDashboards; aprobar o rechazar: manageMarketing.
+ * revisión manual, con los de pedidos viejos que esperan aprobación (0.78.0). Ver:
+ * viewDashboards; aprobar o rechazar: manageMarketing.
  */
 final class ReferralController
 {
-    /** GET referrals?status=&review=pending&page= */
+    /** GET referrals?status=&review=pending|held&page= */
     public function index(Request $request): JsonResponse
     {
         Gate::authorize('ws.viewDashboards');
         $request->validate([
             'status' => ['nullable', Rule::in(Referral::STATUSES)],
-            'review' => ['nullable', Rule::in(['pending'])],
+            'review' => ['nullable', Rule::in(['pending', 'held'])],
             'page' => ['nullable', 'integer', 'min:1', 'max:10000'],
         ]);
-        $query = Referral::query()
+        $query = ($request->input('review') === 'held' ? Referral::held() : Referral::query())
             ->when($request->filled('status'), fn ($q) => $q->where('status', $request->string('status')->toString()))
             ->when($request->input('review') === 'pending', fn ($q) => $q->where('review_status', Referral::PENDING_REVIEW))
             ->orderByDesc('created_at');
@@ -49,23 +53,40 @@ final class ReferralController
             'meta' => ['page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total()],
             'counts' => $counts,
             'pending_review' => Referral::query()->where('review_status', Referral::PENDING_REVIEW)->count(),
+            'held' => Referral::held()->count(),
         ]);
     }
 
     /** POST referrals/{referral}/approve */
-    public function approve(string $referral, RewardReferrer $reward, RecordAuditLog $audit): JsonResponse
+    public function approve(string $referral, QualifyDueReferrals $qualify, RewardReferrer $reward, RecordAuditLog $audit): JsonResponse
     {
         Gate::authorize('ws.manageMarketing');
         $model = $this->find($referral);
-        abort_unless($model->review_status === Referral::PENDING_REVIEW, 409, __('Este referido no está en revisión.'));
+        abort_unless(in_array($model->review_status, [Referral::PENDING_REVIEW, Referral::HELD], true), 409, __('Este referido no está en revisión.'));
         $model->forceFill(['review_status' => 'approved'])->save();
         $audit->handle('referrals.review_approved', $model, ['signals' => $model->signals()], $model->workspace_id);
+        // Si ya cumplió el plazo, se entrega en el acto en vez de esperar la siguiente pasada.
+        if ($model->status === Referral::ORDERED && $model->qualifies_at !== null) {
+            $qualify->qualify($model, CarbonImmutable::now());
+        }
         if ($model->status === Referral::QUALIFIED) {
             $reward->handle($model);
             $model->refresh();
         }
 
         return response()->json(self::present($model, ContactNames::for([$model->referrer_contact_id, (string) $model->friend_contact_id]), $model->order_id !== null ? Order::query()->find($model->order_id) : null));
+    }
+
+    /** POST referrals/approve-held: todos los de pedidos viejos de una vez; la tarea de cada hora entrega las recompensas. */
+    public function approveHeld(RecordAuditLog $audit, CurrentWorkspace $current): JsonResponse
+    {
+        Gate::authorize('ws.manageMarketing');
+        $approved = Referral::held()->update(['review_status' => 'approved', 'updated_at' => now()]);
+        if ($approved > 0) {
+            $audit->handle('referrals.held_approved', null, ['count' => $approved], $current->id());
+        }
+
+        return response()->json(['approved' => $approved]);
     }
 
     /** POST referrals/{referral}/reject */

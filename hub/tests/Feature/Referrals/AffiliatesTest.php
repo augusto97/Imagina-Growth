@@ -65,6 +65,67 @@ it('atribuye el pedido con el cupón del afiliado, calcula su comisión y la apr
     expect(referralConversion($this, '4001')->status)->toBe('paid');
 });
 
+it('aprueba la comisión aunque la tienda nunca marque el pedido como completado, una vez pasan los 30 días y la devolución', function () {
+    $this->referralAffiliate();
+    $this->referralOrder('order.paid', ['order_id' => '4051', 'customer_ref' => 'wc:405', 'paid_at' => now()->toIso8601String(), 'coupons' => ['laura15'], 'billing' => $this->referralBilling('Juan', 'juan@ejemplo.com', '300 555 0808')]);
+    $this->artisan('igr:referrals:qualify', ['--at' => now()->addDays(44)->toIso8601String()])->assertSuccessful();
+    expect(referralConversion($this, '4051')->status)->toBe('pending');
+    $this->artisan('igr:referrals:qualify', ['--at' => now()->addDays(46)->toIso8601String()])->assertSuccessful();
+    expect(referralConversion($this, '4051')->status)->toBe('approved');
+});
+
+it('las comisiones que ya habían cumplido el plazo al actualizar esperan al negocio, que las aprueba o las anula (0.78.0)', function () {
+    $this->referralAffiliate();
+    $now = CarbonImmutable::now();
+    foreach (['4061' => 60, '4062' => 50, '4063' => 46, '4064' => 47, '4065' => 20] as $id => $days) {
+        $this->referralOrder('order.paid', ['order_id' => (string) $id, 'customer_ref' => 'wc:'.$id, 'paid_at' => $now->subDays($days)->toIso8601String(), 'coupons' => ['laura15'], 'billing' => $this->referralBilling('Juan', 'juan'.$id.'@ejemplo.com', '300 555 '.$id)]);
+    }
+    $this->inWs(fn () => AffiliateConversion::query()->update(['qualifies_at' => null]));
+    $this->artisan('igr:referrals:qualify')->assertSuccessful();
+    $this->artisan('igr:referrals:qualify', ['--at' => $now->addDay()->toIso8601String()])->assertSuccessful();
+    $list = $this->actingAs($this->owner)->getJson($this->referralApi('/affiliate-conversions?held=1'))->assertOk()->assertJsonPath('held', 4)->assertJsonCount(4, 'data')->assertJsonPath('data.0.held', true);
+    expect(array_unique(array_column($list->json('data'), 'status')))->toBe(['pending']);
+    $this->actingAs($this->owner)->getJson($this->referralApi('/referrals/program'))->assertJsonPath('held.conversions', 4);
+
+    $viewer = $this->addMember($this->ws, WorkspaceRole::Viewer);
+    $url = fn (string $id, string $decision) => $this->referralApi('/affiliate-conversions/'.referralConversion($this, $id)->publicId().'/'.$decision);
+    $this->actingAs($viewer)->postJson($url('4061', 'approve'))->assertForbidden();
+    $this->actingAs($viewer)->postJson($this->referralApi('/affiliate-conversions/approve-held'))->assertForbidden();
+    $this->actingAs($this->owner)->postJson($url('4061', 'approve'))->assertOk()->assertJsonPath('status', 'approved')->assertJsonPath('held', false);
+    $this->actingAs($this->owner)->postJson($url('4061', 'approve'))->assertStatus(409);
+    $this->actingAs($this->owner)->postJson($url('4062', 'reject'))->assertOk()->assertJsonPath('status', 'void')->assertJsonPath('void_reason', 'manual_review');
+    // Una que sigue en su plazo no se aprueba a mano.
+    $this->actingAs($this->owner)->postJson($url('4065', 'approve'))->assertStatus(409);
+    // La tienda completa una: vuelve al camino de siempre, con su periodo de devolución.
+    $this->referralOrder('order.completed', ['order_id' => '4064', 'customer_ref' => 'wc:4064', 'paid_at' => $now->subDays(47)->toIso8601String(), 'status' => 'completed', 'modified_at' => now()->toIso8601String(), 'coupons' => ['laura15'], 'billing' => $this->referralBilling('Juan', 'juan4064@ejemplo.com', '300 555 4064')]);
+    expect(referralConversion($this, '4064')->held_at)->toBeNull()->and(referralConversion($this, '4064')->qualifies_at?->toDateString())->toBe($now->addDays(15)->toDateString());
+    $this->actingAs($this->owner)->postJson($this->referralApi('/affiliate-conversions/approve-held'))->assertOk()->assertJsonPath('approved', 1);
+    expect(referralConversion($this, '4063')->status)->toBe('approved')->and(referralConversion($this, '4065')->status)->toBe('pending')
+        ->and(DB::table('audit_logs')->whereIn('action', ['affiliates.commissions_approved', 'affiliates.commission_rejected'])->count())->toBe(3);
+
+    // La que se cumple después de actualizar se aprueba sola.
+    $this->artisan('igr:referrals:qualify', ['--at' => $now->addDays(26)->toIso8601String()])->assertSuccessful();
+    expect(referralConversion($this, '4065')->status)->toBe('approved');
+});
+
+it('la comisión sigue al pedido: se recalcula al editarlo, se anula al borrarlo y vuelve al restaurarlo', function () {
+    $this->referralAffiliate();
+    $order = ['order_id' => '4061', 'customer_ref' => 'wc:406', 'coupons' => ['laura15'], 'billing' => $this->referralBilling('Juan', 'juan@ejemplo.com', '300 555 0808')];
+    $this->referralOrder('order.paid', $order);
+    expect(referralConversion($this, '4061')->commission_ws)->toBe('27000.00');
+
+    $order['totals'] = ['total' => '112000.00'];
+    $this->referralOrder('order.updated', $order + ['modified_at' => now()->addMinute()->toIso8601String()], extra: ['reason' => 'edited']);
+    expect(referralConversion($this, '4061')->commission_ws)->toBe('10000.00');
+
+    $this->referralOrder('order.status_changed', $order + ['status' => 'trash', 'modified_at' => now()->addMinutes(2)->toIso8601String()], extra: ['from' => 'processing', 'to' => 'trash']);
+    expect(referralConversion($this, '4061'))->status->toBe('void')->void_reason->toBe('order_deleted');
+
+    $this->travel(5)->minutes();
+    $this->referralOrder('order.status_changed', $order + ['modified_at' => now()->toIso8601String()], extra: ['from' => 'trash', 'to' => 'processing']);
+    expect(referralConversion($this, '4061'))->status->toBe('pending')->void_reason->toBeNull()->qualifies_at->not->toBeNull();
+});
+
 it('atribuye por el enlace del afiliado, usa comisión fija o sobre el total y la anula si se cancela', function () {
     $this->referralAffiliate(['name' => 'Tienda Aliada', 'kind' => 'partner', 'link_code' => 'ALIADA', 'coupon_codes' => null, 'commission' => ['type' => 'fixed', 'value' => '15000.00']]);
     $order = ['order_id' => '4101', 'customer_ref' => 'wc:411', 'coupons' => [], 'billing' => $this->referralBilling('Kata', 'kata@ejemplo.com', '300 555 0909')];

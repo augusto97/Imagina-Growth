@@ -21,7 +21,8 @@ use Throwable;
  * Nivel VIP de un contacto (modulos.md M13): el de mayor rango cuyo umbral
  * alcanza en los últimos 12 meses (gasto neto de reembolsos, puntos ganados o
  * pedidos pagados). Si cambia: guarda `contacts.tier_id`, emite `tier.changed`
- * y manda `customer.set_tier` a cada sitio donde el contacto tiene cuenta.
+ * y manda `customer.set_tier` a cada sitio donde el contacto tiene cuenta. Quien
+ * se queda sin nivel no emite el evento, pero la tienda sí se entera (0.78.0).
  */
 final class EvaluateTier
 {
@@ -80,10 +81,9 @@ final class EvaluateTier
             } catch (Throwable $e) {
                 report($e);
             }
-            foreach (self::customerRefs($contactId) as [$siteId, $ref]) {
-                SyncTierToSite::dispatch($this->current->id(), $siteId, $ref, $next->id);
-            }
         }
+        // También cuando se queda sin nivel (0.78.0): la tienda le quita el rol, y con él los precios VIP.
+        $this->tellSites([$contactId], $next?->id);
 
         return ['changed' => true, 'tier' => $next];
     }
@@ -140,11 +140,26 @@ final class EvaluateTier
         return $out;
     }
 
-    /** @return list<array{0: string, 1: string}> sitio y customer_ref («wc:77») de cada cuenta del contacto */
-    public static function customerRefs(string $contactId): array
+    /**
+     * Avisa a cada tienda donde estas personas tienen cuenta cuál es su nivel (null = ninguno).
+     *
+     * @param  list<string>  $contactIds
+     */
+    public function tellSites(array $contactIds, ?string $tierId): void
+    {
+        foreach (self::customerRefs($contactIds) as [$siteId, $ref]) {
+            SyncTierToSite::dispatch($this->current->id(), $siteId, $ref, $tierId);
+        }
+    }
+
+    /**
+     * @param  list<string>  $contactIds
+     * @return list<array{0: string, 1: string}> sitio y customer_ref («wc:77») de cada cuenta de los contactos
+     */
+    private static function customerRefs(array $contactIds): array
     {
         $out = [];
-        foreach (ContactIdentity::query()->where('contact_id', $contactId)->where('type', 'customer_ref')->pluck('value') as $value) {
+        foreach (ContactIdentity::query()->whereIn('contact_id', $contactIds)->where('type', 'customer_ref')->pluck('value') as $value) {
             $parts = explode(':', (string) $value, 2);
             if (count($parts) === 2 && $parts[1] !== '') {
                 $out[] = [$parts[0], $parts[1]];

@@ -109,7 +109,8 @@ const REWARD_ICON: Record<ReferrerRewardType, typeof Gift> = { wallet: Wallet, p
 const VARIABLES = ['{regalo}', '{tienda}', '{enlace}', '{codigo}'] as const;
 
 /** Configuración del programa de referidos: regalo del amigo, recompensa, reglas antifraude y texto para compartir, con lo que ve el amigo al lado. */
-export function ProgramTab() {
+export function ProgramTab({ onShowHeld }: { onShowHeld?: (tab: 'referidos' | 'comisiones') => void }) {
+    const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const program = useProgram(workspace.id);
 
@@ -125,7 +126,36 @@ export function ProgramTab() {
         return <ErrorState error={program.error} onRetry={() => void program.refetch()} />;
     }
 
-    return <ProgramForm program={program.data} />;
+    const { referrals = 0, conversions = 0 } = program.data.held ?? {};
+    const waiting = [referrals > 0 ? t('referrals.held.referrals', { count: referrals }) : null, conversions > 0 ? t('referrals.held.conversions', { count: conversions }) : null].filter((x) => x !== null);
+
+    return (
+        <div className="igr:space-y-4">
+            {waiting.length > 0 ? (
+                <Callout
+                    tone="warning"
+                    title={t('referrals.held.title', { what: waiting.join(t('referrals.held.and')) })}
+                    action={
+                        <>
+                            {referrals > 0 ? (
+                                <Button size="sm" variant="outline" onClick={() => onShowHeld?.('referidos')}>
+                                    {t('referrals.held.seeReferrals')}
+                                </Button>
+                            ) : null}
+                            {conversions > 0 ? (
+                                <Button size="sm" variant="outline" onClick={() => onShowHeld?.('comisiones')}>
+                                    {t('referrals.held.seeConversions')}
+                                </Button>
+                            ) : null}
+                        </>
+                    }
+                >
+                    {t('referrals.held.body')}
+                </Callout>
+            ) : null}
+            <ProgramForm program={program.data} />
+        </div>
+    );
 }
 
 function ProgramForm({ program: p }: { program: Program }) {
@@ -327,6 +357,7 @@ function ProgramForm({ program: p }: { program: Program }) {
                                 <Input id="rp-return" type="number" min={0} max={90} value={form.returnDays} onChange={(e) => set('returnDays', e.target.value)} />
                             </Field>
                         </div>
+                        {form.qualifyOn === 'completed' && p.rarely_completes ? <Callout tone="warning">{t('referrals.program.rarelyCompletes', { count: 30 + (Number(form.returnDays) || 0) })}</Callout> : null}
                         <label className="igr:flex igr:items-start igr:gap-2 igr:text-[13px]">
                             <input type="checkbox" className="igr:mt-0.5" checked={form.reviewSuspicious} onChange={(e) => set('reviewSuspicious', e.target.checked)} />
                             <span>

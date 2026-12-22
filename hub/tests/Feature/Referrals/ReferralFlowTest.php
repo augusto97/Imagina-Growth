@@ -9,7 +9,9 @@ use App\Domain\Referrals\Models\Referral;
 use App\Domain\Referrals\Models\ReferralProgram;
 use App\Domain\Referrals\Support\Fingerprints;
 use App\Domain\Referrals\Support\ReferralCodes;
+use App\Domain\Workspaces\Enums\WorkspaceRole;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
 use Tests\Feature\Referrals\ReferralFixtures;
 
 /*
@@ -138,7 +140,8 @@ it('sigue al amigo hasta la recompensa: compra con su cupón, se completa, pasa 
         ->and($referral->order_id)->toBe($projected->id)
         ->and($referral->order_amount_ws)->toBe('282000.00')
         ->and($projected->getAttribute('attributed_referral_id'))->toBe($referral->id)
-        ->and($referral->qualifies_at)->toBeNull();   // todavía no se entrega
+        // Aún no se entrega: si la tienda nunca lo completa, cuenta a los 30 días del pago más los 15 de devolución (0.78.0).
+        ->and($referral->qualifies_at?->toDateString())->toBe($projected->paid_at?->addDays(45)->toDateString());
 
     $this->travel(2)->days();
     $this->referralOrder('order.completed', $order + ['status' => 'completed', 'modified_at' => now()->toIso8601String()]);
@@ -165,6 +168,108 @@ it('sigue al amigo hasta la recompensa: compra con su cupón, se completa, pasa 
     // Correr otra vez no paga dos veces.
     $this->artisan('igr:referrals:qualify', ['--at' => now()->addDays(17)->toIso8601String()])->assertSuccessful();
     expect($this->ledgerCalls)->toHaveCount(1);
+});
+
+it('si la tienda nunca completa los pedidos, la recompensa llega a los 30 días más la devolución; reembolsado antes, no se paga', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-11-23 10:00:00', 'America/Bogota'));
+    $this->referralProgram(['rules' => ['return_days' => 15]]);
+    $ana = $this->referralContact('Ana');
+    $code = referralCodeFor($this, $ana);
+    $buy = function (string $id, string $name) use ($code): array {
+        $friend = $this->referralContact($name, strtolower($name).'@ejemplo.com');
+        $coupon = referralCapture($this, $friend, $code);
+        $order = ['order_id' => $id, 'customer_ref' => 'wc:'.$id, 'paid_at' => now()->toIso8601String(), 'coupons' => [strtolower($coupon->code)], 'billing' => $this->referralBilling($name, strtolower($name).'@ejemplo.com', '300 555 '.$id)];
+        $this->referralOrder('order.paid', $order);
+
+        return [$friend, $order];
+    };
+    [$beto] = $buy('2201', 'Beto');
+    [$carla, $returned] = $buy('2202', 'Carla');
+    // Un referido de antes de la 0.78.0, sin fecha: la tarea se la pone sola.
+    $this->inWs(fn () => Referral::query()->where('friend_contact_id', $beto->id)->update(['qualifies_at' => null]));
+    $this->artisan('igr:referrals:qualify')->assertSuccessful();
+    expect(referralOf($this, $beto)->qualifies_at?->toDateString())->toBe('2027-01-07');
+
+    $this->travel(20)->days();
+    $this->referralOrder('order.refunded', $returned + ['status' => 'refunded', 'modified_at' => now()->toIso8601String(), 'totals' => ['refunded' => '282000.00']]);
+    $this->artisan('igr:referrals:qualify', ['--at' => '2027-01-06T10:00:00-05:00'])->assertSuccessful();
+    expect($this->ledgerCalls)->toBe([])->and(referralOf($this, $carla)->status)->toBe('rejected');
+
+    foreach (['2027-01-08', '2027-01-09'] as $day) {
+        $this->artisan('igr:referrals:qualify', ['--at' => $day.'T10:00:00-05:00'])->assertSuccessful();
+    }
+    expect(referralOf($this, $beto)->status)->toBe('rewarded')
+        ->and(array_column($this->ledgerCalls, 'key'))->toBe(['referral:'.referralOf($this, $beto)->id]);
+});
+
+it('las recompensas que ya habían cumplido el plazo al actualizar esperan al negocio; las que se cumplen después llegan solas (0.78.0)', function () {
+    $this->referralProgram(['rules' => ['return_days' => 15]]);
+    $ana = $this->referralContact('Ana');
+    $code = referralCodeFor($this, $ana);
+    $orders = [];
+    $buy = function (string $id, string $name) use ($code, &$orders) {
+        $friend = $this->referralContact($name, strtolower($name).'@ejemplo.com');
+        $coupon = referralCapture($this, $friend, $code);
+        $orders[$name] = ['order_id' => $id, 'customer_ref' => 'wc:'.$id, 'paid_at' => now()->toIso8601String(), 'coupons' => [strtolower($coupon->code)], 'billing' => $this->referralBilling($name, strtolower($name).'@ejemplo.com', '300 555 '.$id)];
+        $this->referralOrder('order.paid', $orders[$name]);
+
+        return $friend;
+    };
+    $this->travelTo(CarbonImmutable::parse('2026-10-01 10:00:00', 'America/Bogota'));
+    [$beto, $carla, $diana, $elsa] = [$buy('2301', 'Beto'), $buy('2302', 'Carla'), $buy('2303', 'Diana'), $buy('2304', 'Elsa')];
+    $this->travelTo(CarbonImmutable::parse('2026-11-10 10:00:00', 'America/Bogota'));
+    $felipe = $buy('2305', 'Felipe');
+    // Como estaban antes de actualizar: sin fecha, porque la tienda nunca completó los pedidos.
+    $this->inWs(fn () => Referral::query()->update(['qualifies_at' => null]));
+
+    $this->travelTo(CarbonImmutable::parse('2026-11-23 10:00:00', 'America/Bogota'));
+    $this->artisan('igr:referrals:qualify')->assertSuccessful();
+    $this->artisan('igr:referrals:qualify', ['--at' => '2026-11-24T10:00:00-05:00'])->assertSuccessful();
+    $program = fn () => $this->actingAs($this->owner)->getJson($this->referralApi('/referrals/program'))->assertOk()->json('held');
+    expect($this->ledgerCalls)->toBe([])->and($program())->toBe(['referrals' => 4, 'conversions' => 0])
+        ->and(referralOf($this, $beto)->status)->toBe('ordered')->and(referralOf($this, $felipe)->review_status)->toBeNull();
+
+    // Mientras espera, el pedido sigue mandando: reembolsado se rechaza; completado sigue el camino de siempre.
+    $later = ['modified_at' => now()->toIso8601String()];
+    $this->referralOrder('order.refunded', $orders['Diana'] + $later + ['status' => 'refunded', 'totals' => ['refunded' => '282000.00']]);
+    $this->referralOrder('order.completed', $orders['Elsa'] + $later + ['status' => 'completed']);
+    expect(referralOf($this, $diana)->status)->toBe('rejected')->and(referralOf($this, $elsa)->qualifies_at?->toDateString())->toBe('2026-12-08')
+        ->and($program()['referrals'])->toBe(2);
+
+    // Uno por uno: se entrega en el acto. Quien solo ve los tableros no puede.
+    $list = $this->actingAs($this->owner)->getJson($this->referralApi('/referrals?review=held'))->assertOk()->assertJsonPath('held', 2)->assertJsonPath('pending_review', 0);
+    expect(array_column($list->json('data'), 'id'))->toEqualCanonicalizing([referralOf($this, $beto)->publicId(), referralOf($this, $carla)->publicId()]);
+    $viewer = $this->addMember($this->ws, WorkspaceRole::Viewer);
+    $this->actingAs($viewer)->postJson($this->referralApi('/referrals/approve-held'))->assertForbidden();
+    $this->actingAs($this->owner)->postJson($this->referralApi('/referrals/'.referralOf($this, $beto)->publicId().'/approve'))->assertOk()->assertJsonPath('status', 'rewarded');
+    $paid = fn () => array_map(fn (string $key) => substr($key, 9), array_column($this->ledgerCalls, 'key'));
+    expect($paid())->toBe([referralOf($this, $beto)->id]);
+
+    // Todas: la siguiente pasada las entrega, una sola vez.
+    $this->actingAs($this->owner)->postJson($this->referralApi('/referrals/approve-held'))->assertOk()->assertJsonPath('approved', 1);
+    $this->actingAs($this->owner)->postJson($this->referralApi('/referrals/approve-held'))->assertOk()->assertJsonPath('approved', 0);
+    foreach (['2026-11-25', '2026-11-26'] as $day) {
+        $this->artisan('igr:referrals:qualify', ['--at' => $day.'T10:00:00-05:00'])->assertSuccessful();
+    }
+    expect($paid())->toBe([referralOf($this, $beto)->id, referralOf($this, $carla)->id])->and($program()['referrals'])->toBe(0)
+        ->and(DB::table('audit_logs')->where('action', 'referrals.held_approved')->pluck('changes')->map(fn ($c) => json_decode($c, true)['count'])->all())->toBe([1]);
+
+    // Desde la actualización, solas: Elsa a los 15 días de completarse y Felipe a los 45 de pagar.
+    $this->artisan('igr:referrals:qualify', ['--at' => '2026-12-26T10:00:00-05:00'])->assertSuccessful();
+    expect(array_slice($paid(), 2))->toEqualCanonicalizing([referralOf($this, $elsa)->id, referralOf($this, $felipe)->id]);
+});
+
+it('un pedido que deja de estar pagado antes de los 30 días vuelve a esperar y no se recompensa', function () {
+    $this->referralProgram(['rules' => ['return_days' => 0]]);
+    $ana = $this->referralContact('Ana');
+    $beto = $this->referralContact('Beto', 'beto@ejemplo.com');
+    $coupon = referralCapture($this, $beto, referralCodeFor($this, $ana));
+    $order = ['order_id' => '2301', 'customer_ref' => 'wc:231', 'paid_at' => now()->toIso8601String(), 'coupons' => [strtolower($coupon->code)], 'billing' => $this->referralBilling('Beto', 'beto@ejemplo.com', '300 555 2301')];
+    $this->referralOrder('order.paid', $order);
+    expect(referralOf($this, $beto)->qualifies_at)->not->toBeNull();
+    $this->inWs(fn () => Order::query()->where('external_id', '2301')->update(['is_paid' => false, 'status' => 'on-hold']));
+    $this->artisan('igr:referrals:qualify', ['--at' => now()->addDays(40)->toIso8601String()])->assertSuccessful();
+    expect($this->ledgerCalls)->toBe([])->and(referralOf($this, $beto)->status)->toBe('ordered')->and(referralOf($this, $beto)->qualifies_at)->toBeNull();
 });
 
 it('rechaza el referido si el pedido se reembolsa antes de calificar o si no llega a la compra mínima', function () {

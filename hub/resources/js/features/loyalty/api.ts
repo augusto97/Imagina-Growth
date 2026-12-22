@@ -54,6 +54,7 @@ export function useLoyaltyMutations(ws: string) {
     return {
         saveProgram: useMutation({ mutationFn: (data: unknown) => api.put<LoyaltyOverview>(`${base(ws)}/program`, data), onSuccess: done }),
         saveTiers: useMutation({ mutationFn: (tiers: unknown[]) => api.put<LoyaltyOverview>(`${base(ws)}/tiers`, { tiers }), onSuccess: done }),
+        resolveFreeShipping: useMutation({ mutationFn: (give: boolean) => api.post<LoyaltyOverview>(`${base(ws)}/tiers/free-shipping`, { give }), onSuccess: done }),
         createReward: useMutation({ mutationFn: (data: unknown) => api.post<Reward>(`${base(ws)}/rewards`, data), onSuccess: () => done() }),
         updateReward: useMutation({ mutationFn: ({ id, data }: { id: string; data: unknown }) => api.patch<Reward>(`${base(ws)}/rewards/${encodeURIComponent(id)}`, data), onSuccess: () => done() }),
         archiveReward: useMutation({ mutationFn: (id: string) => api.delete<{ ok: boolean }>(`${base(ws)}/rewards/${encodeURIComponent(id)}`), onSuccess: () => done() }),

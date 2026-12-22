@@ -63,7 +63,7 @@ final class ProgramStats
         $redemptions = (int) $ledger()->where('kind', 'points')->where('reason', 'redeem')->where('created_at', '>=', $since30)->count();
         $couponRevenue = (string) DB::table('coupons_issued as c')->join('orders as o', 'o.id', '=', 'c.redeemed_order_id')
             ->where('c.workspace_id', $workspace->id)->where('c.source_type', 'loyalty')->where('c.redeemed_at', '>=', $since30)
-            ->sum('o.total_ws');
+            ->where('o.status', '<>', 'trash')->sum('o.total_ws');
 
         return [
             'members' => $members,

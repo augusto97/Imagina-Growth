@@ -117,3 +117,54 @@ it('si la tienda no puede crear el cupón, el saldo queda intacto', function () 
     loyaltyRedeemWallet($this)->assertStatus(502)->assertJsonPath('error.code', 'coupon_failed');
     loyaltyIn($this->ws, fn ($ledger) => expect($ledger->walletBalance($this->contact->id))->toBe('35000.00'));
 });
+
+function loyaltyReleaseWallet($test, array $body): TestResponse
+{
+    return $test->signedJson('POST', '/v1/s/wallet/release', $test->site, $test->secret, $body);
+}
+
+it('si la tienda no pudo aplicar el cupón y ya lo apagó, el saldo vuelve al instante y una sola vez', function () {
+    $code = loyaltyRedeemWallet($this)->json('coupon.code');
+    // WooCommerce guarda el código en minúsculas.
+    loyaltyReleaseWallet($this, ['code' => strtolower($code)])->assertOk()->assertJsonPath('released', true);
+    loyaltyReleaseWallet($this, ['code' => $code])->assertOk();
+    loyaltyIn($this->ws, fn ($ledger) => expect($ledger->walletBalance($this->contact->id))->toBe('35000.00'));
+    expect(collect(loyaltyCouponCommands())->where('command', 'coupon.disable'))->toBeEmpty()
+        ->and(app(CurrentWorkspace::class)->run($this->ws, fn () => CouponIssued::query()->where('code', $code)->value('status')))->toBe('expired');
+
+    // El mismo carrito puede volver a usar su saldo, con un cupón nuevo.
+    $again = loyaltyRedeemWallet($this)->assertOk()->json('coupon.code');
+    expect($again)->not->toBe($code);
+    // Y la limpieza de las 24 horas no devuelve otra vez el primero.
+    $this->travelTo(now()->addHours(25));
+    $this->artisan('igr:loyalty:settle')->assertSuccessful();
+    $this->artisan('igr:loyalty:settle')->assertSuccessful();
+    loyaltyIn($this->ws, fn ($ledger) => expect($ledger->walletBalance($this->contact->id))->toBe('35000.00'));
+    $this->travelBack();
+});
+
+it('no devuelve el saldo si un pedido usa el cupón, y no toca los cupones de otra tienda ni los que no son de saldo', function () {
+    $code = loyaltyRedeemWallet($this)->json('coupon.code');
+    [$other, $secret] = $this->connectedSite($this->workspaceFor($this->userWith2fa()), 'otra.co');
+    $this->signedJson('POST', '/v1/s/wallet/release', $other, $secret, ['code' => $code])->assertStatus(404);
+    $this->call('POST', '/v1/s/wallet/release', [], [], [], ['CONTENT_TYPE' => 'application/json'], json_encode(['code' => $code]))->assertStatus(401);
+    loyaltyReleaseWallet($this, ['customer_ref' => 'wc:77'])->assertStatus(422);
+
+    $this->postSigned($this->site, $this->secret, [$this->envelope($this->site, 'order.created', ['order' => $this->orderSnapshot(['order_id' => '102', 'status' => 'on-hold', 'paid_at' => null, 'coupons' => [strtolower($code)]])])]);
+    $this->runWorker();
+    loyaltyReleaseWallet($this, ['code' => $code])->assertStatus(409)->assertJsonPath('error.code', 'in_use');
+    loyaltyIn($this->ws, fn ($ledger) => expect($ledger->walletBalance($this->contact->id))->toBe('0.00'));
+
+    app(CurrentWorkspace::class)->run($this->ws, fn () => CouponIssued::query()->where('code', $code)->update(['source_type' => 'flow']));
+    loyaltyReleaseWallet($this, ['code' => $code])->assertStatus(404);
+});
+
+it('si la tienda no alcanzó a recibir el cupón, el hub lo busca por el carrito, lo apaga y devuelve el saldo', function () {
+    $code = loyaltyRedeemWallet($this)->json('coupon.code');
+    loyaltyReleaseWallet($this, ['customer_ref' => 'wc:77', 'cart_token' => 'c_otro'])->assertStatus(202);
+    loyaltyIn($this->ws, fn ($ledger) => expect($ledger->walletBalance($this->contact->id))->toBe('0.00'));
+
+    loyaltyReleaseWallet($this, ['customer_ref' => 'wc:77', 'cart_token' => 'c_8f2a9d'])->assertStatus(202);
+    loyaltyIn($this->ws, fn ($ledger) => expect($ledger->walletBalance($this->contact->id))->toBe('35000.00'));
+    expect(collect(loyaltyCouponCommands())->firstWhere('command', 'coupon.disable')['args']['code'] ?? null)->toBe($code);
+});

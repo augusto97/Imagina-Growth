@@ -1,4 +1,4 @@
-import { ArrowRight, Check, ChevronLeft, ChevronRight, ShieldAlert, Users, X } from 'lucide-react';
+import { ArrowRight, Check, ChevronLeft, ChevronRight, Hourglass, ShieldAlert, Users, X } from 'lucide-react';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -16,7 +16,8 @@ import { isApiError } from '@/lib/api';
 import { formatDate, formatMoney, formatNumber } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { type ReferralFilter, useReferrals, useReviewReferral } from './api';
-import { ReferralStatusBadge, SignalBadges } from './labels';
+import { ApproveHeldButton } from './ApproveHeldButton';
+import { isHeld, ReferralStatusBadge, SignalBadges } from './labels';
 import type { PersonRef, Referral, ReferralStatus } from './types';
 
 const STATUSES: ReferralStatus[] = ['signed_up', 'ordered', 'qualified', 'rewarded', 'rejected'];
@@ -27,7 +28,7 @@ export function ReferralsTab() {
     const { workspace } = useWorkspace();
     const canManage = useCan('manageMarketing');
     const [params] = useSearchParams();
-    const [filter, setFilter] = useState<ReferralFilter>(() => ({ status: '', review: params.get('revision') === '1', page: 1 }));
+    const [filter, setFilter] = useState<ReferralFilter>(() => ({ status: '', review: params.get('revision') === '1', held: params.get('revision') === 'anteriores', page: 1 }));
     const list = useReferrals(workspace.id, filter);
     const review = useReviewReferral(workspace.id);
     const counts = list.data?.counts ?? {};
@@ -42,25 +43,38 @@ export function ReferralsTab() {
                 onError: (error) => toast.error(t('referrals.review.failed'), isApiError(error) ? error.message : undefined),
             },
         );
-    const showDecision = canManage && (filter.review || (list.data?.data.some((r) => r.review_status === 'pending_review') ?? false));
+    const needsDecision = (r: Referral) => r.review_status === 'pending_review' || isHeld(r);
+    const showDecision = canManage && (filter.review || (list.data?.data.some(needsDecision) ?? false));
+    const held = list.data?.held ?? 0;
 
     return (
         <div className="igr:space-y-3">
             <ChipGroup label={t('referrals.list.statusFilter')} scroll>
-                <Chip pressed={!filter.review && filter.status === ''} onClick={() => setFilter({ status: '', review: false, page: 1 })} count={total > 0 ? n(total) : undefined}>
+                <Chip pressed={!filter.review && !filter.held && filter.status === ''} onClick={() => setFilter({ status: '', review: false, page: 1 })} count={total > 0 ? n(total) : undefined}>
                     {t('referrals.list.all')}
                 </Chip>
                 <Chip pressed={filter.review} onClick={() => setFilter({ status: '', review: true, page: 1 })} count={n(list.data?.pending_review ?? 0)}>
                     <ShieldAlert className="igr:size-3.5 igr:text-warning" aria-hidden />
                     {t('referrals.list.toReview')}
                 </Chip>
+                {held > 0 || filter.held ? (
+                    <Chip pressed={filter.held === true} onClick={() => setFilter({ status: '', review: false, held: true, page: 1 })} count={n(held)}>
+                        <Hourglass className="igr:size-3.5 igr:text-warning" aria-hidden />
+                        {t('referrals.held.filter')}
+                    </Chip>
+                ) : null}
                 {STATUSES.map((s) => (
-                    <Chip key={s} pressed={!filter.review && filter.status === s} onClick={() => setFilter({ status: s, review: false, page: 1 })} count={n(counts[s] ?? 0)}>
+                    <Chip key={s} pressed={!filter.review && !filter.held && filter.status === s} onClick={() => setFilter({ status: s, review: false, page: 1 })} count={n(counts[s] ?? 0)}>
                         {t(`referrals.status.${s}`)}
                     </Chip>
                 ))}
             </ChipGroup>
             {filter.review ? <Callout tone="info">{t('referrals.review.explainer')}</Callout> : null}
+            {filter.held && held > 0 ? (
+                <Callout tone="info" action={canManage ? <ApproveHeldButton kind="referrals" count={held} /> : undefined}>
+                    {t('referrals.held.referralsHelp')}
+                </Callout>
+            ) : null}
             {list.isPending ? (
                 <Card className="igr:divide-y igr:overflow-hidden">
                     {[0, 1, 2, 3, 4, 5].map((i) => (
@@ -77,8 +91,8 @@ export function ReferralsTab() {
             ) : list.data.data.length === 0 ? (
                 <EmptyState
                     icon={filter.review ? ShieldAlert : Users}
-                    title={filter.review ? t('referrals.list.emptyReview') : filter.status !== '' ? t('referrals.list.emptyStatus') : t('referrals.list.emptyTitle')}
-                    description={filter.review ? t('referrals.list.emptyReviewHelp') : filter.status !== '' ? undefined : t('referrals.list.emptyDescription')}
+                    title={filter.held ? t('referrals.held.empty') : filter.review ? t('referrals.list.emptyReview') : filter.status !== '' ? t('referrals.list.emptyStatus') : t('referrals.list.emptyTitle')}
+                    description={filter.held ? undefined : filter.review ? t('referrals.list.emptyReviewHelp') : filter.status !== '' ? undefined : t('referrals.list.emptyDescription')}
                 />
             ) : (
                 <Card className="igr:overflow-hidden">
@@ -96,7 +110,7 @@ export function ReferralsTab() {
                         </THead>
                         <TBody>
                             {list.data.data.map((r) => (
-                                <TR key={r.id} className={r.review_status === 'pending_review' ? 'igr:bg-warning/5' : undefined}>
+                                <TR key={r.id} className={needsDecision(r) ? 'igr:bg-warning/5' : undefined}>
                                     <TD className="igr:whitespace-nowrap igr:text-muted-foreground">{formatDate(r.created_at, workspace.locale, workspace.timezone)}</TD>
                                     <TD>
                                         <span className="igr:flex igr:items-center igr:gap-2">
@@ -108,7 +122,7 @@ export function ReferralsTab() {
                                     <TD>
                                         <ReferralStatusBadge referral={r} />
                                         {r.rejected_reason ? <span className="igr:mt-1 igr:block igr:text-[11px] igr:text-muted-foreground">{t(`referrals.rejectedReason.${r.rejected_reason}`)}</span> : null}
-                                        {r.status === 'ordered' && r.qualifies_at ? (
+                                        {r.status === 'ordered' && r.qualifies_at && !isHeld(r) ? (
                                             <span className="igr:mt-1 igr:block igr:text-[11px] igr:text-muted-foreground">{t('referrals.list.qualifiesOn', { date: formatDate(r.qualifies_at, workspace.locale, workspace.timezone) })}</span>
                                         ) : null}
                                     </TD>
@@ -136,7 +150,7 @@ export function ReferralsTab() {
                                     </TD>
                                     {showDecision ? (
                                         <TD className="igr:text-right">
-                                            {r.review_status === 'pending_review' ? (
+                                            {needsDecision(r) ? (
                                                 <div className="igr:inline-flex igr:gap-1.5">
                                                     <Button
                                                         size="icon"

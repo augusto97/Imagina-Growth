@@ -52,7 +52,7 @@ final class RewardReferrer
         $claimed = DB::transaction(function () use ($referral, $settings, $type, $now): bool {
             /** @var Referral|null $locked */
             $locked = Referral::query()->whereKey($referral->id)->lockForUpdate()->first();
-            if ($locked === null || $locked->status !== Referral::QUALIFIED || $locked->review_status === Referral::PENDING_REVIEW || $locked->review_status === 'rejected') {
+            if ($locked === null || $locked->status !== Referral::QUALIFIED || in_array($locked->review_status, [Referral::PENDING_REVIEW, Referral::HELD, 'rejected'], true)) {
                 return false;
             }
             if (($locked->reward['state'] ?? null) !== 'issuing' && $this->overMonthlyLimit($locked, $settings, $now)) {

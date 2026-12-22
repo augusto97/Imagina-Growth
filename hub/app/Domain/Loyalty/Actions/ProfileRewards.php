@@ -14,7 +14,7 @@ use App\Domain\Loyalty\Contracts\LoyaltyLedger;
  */
 final class ProfileRewards
 {
-    public function __construct(private readonly LoyaltyLedger $ledger) {}
+    public function __construct(private readonly LoyaltyLedger $ledger, private readonly EvaluateTier $tiers) {}
 
     public function handle(string $contactId, string $event): void
     {
@@ -25,6 +25,11 @@ final class ProfileRewards
             $this->ledger->earnPoints($contactId, 0, 'signup', 'signup:'.$contactId, 'contact', $contactId);
         }
         $contact = Contact::query()->whereKey($contactId)->first();
+        // Ya tenía nivel por compras sin cuenta: al crearla, la tienda le da su rol y su envío gratis (0.78.0).
+        $tierId = $contact?->getAttribute('tier_id');
+        if ($event === 'customer.registered' && is_string($tierId)) {
+            $this->tiers->tellSites([$contactId], $tierId);
+        }
         if ($contact !== null && self::isComplete($contact)) {
             $this->ledger->earnPoints($contactId, 0, 'profile', 'profile:'.$contactId, 'contact', $contactId);
         }

@@ -8,6 +8,7 @@ use App\Domain\Loyalty\Models\LoyaltyProgram;
 use App\Domain\Loyalty\Models\LoyaltyReward;
 use App\Domain\Loyalty\Models\LoyaltyTier;
 use App\Domain\Workspaces\Models\Workspace;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 
 /**
@@ -60,6 +61,10 @@ final class ProgramExplainer
         $conditions[] = $rules->expiryMonths > 0
             ? __('Tus :name vencen :months meses después de ganados. Te avisaremos antes.', ['name' => $name, 'months' => $rules->expiryMonths])
             : __('Tus :name no vencen.', ['name' => $name]);
+        $cheapest = $rewards->where('status', 'active')->min('points_cost');
+        if ($cheapest !== null && $rules->minRedeemPoints > (int) $cheapest) {
+            $conditions[] = __('Puedes canjear cuando tengas :points :name o más.', ['points' => $pts($rules->minRedeemPoints), 'name' => $unit($rules->minRedeemPoints)]);
+        }
         $conditions[] = __('Cada canje te da un cupón de un solo uso para tu próxima compra.');
 
         $wallet = [];
@@ -112,8 +117,15 @@ final class ProgramExplainer
                 $earn[] = strtr($text, [':points' => $pts($rules->fixedPoints($reason)), ':name' => $unit($rules->fixedPoints($reason))]);
             }
         }
+        // Las que siguen en pie o vienen (0.78.0): una que ya terminó le promete al cliente puntos que no va a recibir.
+        $today = CarbonImmutable::now($workspace->timezone ?: 'America/Bogota')->toDateString();
+        $day = fn (string $date): string => CarbonImmutable::parse($date)->isoFormat('D [de] MMMM');
         foreach ($rules->campaigns as $c) {
-            $earn[] = __(':name: puntos x:m del :from al :to.', ['name' => $c['name'] !== '' ? $c['name'] : __('Puntos extra'), 'm' => rtrim(rtrim(number_format($c['multiplier'], 2, ',', ''), '0'), ','), 'from' => $c['starts_on'], 'to' => $c['ends_on']]);
+            if ($c['ends_on'] < $today) {
+                continue;
+            }
+            $campaign = ['name' => $c['name'] !== '' ? $c['name'] : __('Puntos extra'), 'm' => rtrim(rtrim(number_format($c['multiplier'], 2, ',', ''), '0'), ','), 'from' => $day($c['starts_on']), 'to' => $day($c['ends_on'])];
+            $earn[] = $c['starts_on'] === $c['ends_on'] ? __(':name: puntos x:m solo el :from.', $campaign) : __(':name: puntos x:m del :from al :to.', $campaign);
         }
 
         return $earn;

@@ -15,6 +15,7 @@ Route::get('referrals/program', [ReferralProgramController::class, 'show']);
 Route::put('referrals/program', [ReferralProgramController::class, 'update']);
 Route::get('referrals/report', ReferralReportController::class);
 Route::get('referrals', [ReferralController::class, 'index']);
+Route::post('referrals/approve-held', [ReferralController::class, 'approveHeld']);
 Route::post('referrals/{referral}/approve', [ReferralController::class, 'approve']);
 Route::post('referrals/{referral}/reject', [ReferralController::class, 'reject']);
 
@@ -30,3 +31,6 @@ Route::get('affiliate-conversions', [AffiliateConversionController::class, 'inde
 Route::get('affiliate-conversions/payouts', [AffiliateConversionController::class, 'payouts']);
 Route::get('affiliate-conversions/payouts.csv', [AffiliateConversionController::class, 'export']);
 Route::post('affiliate-conversions/mark-paid', [AffiliateConversionController::class, 'markPaid']);
+Route::post('affiliate-conversions/approve-held', [AffiliateConversionController::class, 'approveHeld']);
+Route::post('affiliate-conversions/{conversion}/approve', [AffiliateConversionController::class, 'approve']);
+Route::post('affiliate-conversions/{conversion}/reject', [AffiliateConversionController::class, 'reject']);

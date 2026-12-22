@@ -2,6 +2,7 @@ import { ArrowDown, ArrowUp, Check, Crown, Gift as GiftIcon, type LucideIcon, Pl
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
+import { Callout } from '@/components/ui/callout';
 import { Input, Select } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { EmptyState } from '@/components/ui/misc';
@@ -11,6 +12,7 @@ import { cn } from '@/lib/cn';
 import { formatNumber, formatPercent } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
+import { PluginDownloadButton } from '@/features/sites/PluginDownload';
 import { useLoyaltyMutations } from './api';
 import { singularOf } from './pointsName';
 import { previewProgram } from './preview';
@@ -30,12 +32,18 @@ export function TiersTab({ data }: { data: LoyaltyOverview }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const canEdit = useCan('manageMarketing');
-    const { saveTiers } = useLoyaltyMutations(workspace.id);
+    const { saveTiers, resolveFreeShipping } = useLoyaltyMutations(workspace.id);
     const type0: ThresholdType = data.tiers[0]?.threshold_type ?? 'spend_12m';
     const [type, setType] = useState<ThresholdType>(type0);
     const [drafts, setDrafts] = useState<TierDraft[]>(() => toTierDrafts(data.tiers));
     const [showErrors, setShowErrors] = useState(false);
     const bad = tierProblems(drafts);
+    // «Acceso anticipado» ya no se ofrece: solo se ve donde ya estaba guardado, y dice que lo aplica el dueño (0.78.0).
+    const early = new Set(data.tiers.filter((x) => x.benefits.early_access).map((x) => x.id));
+    // «Envío gratis» de antes de la 0.78.0: ahora la tienda puede darlo en el pago, pero lo decide el dueño porque lo paga él.
+    const pending = data.tiers.filter((x) => x.free_shipping_pending);
+    const isPending = (d: TierDraft) => pending.some((x) => x.id === d.id);
+    const givesShipping = drafts.some((d) => d.free_shipping && !isPending(d));
     const members = new Map(data.tiers.map((x) => [x.id, x.members ?? 0]));
     const readOnly = !canEdit;
     const update = (i: number, patch: Partial<TierDraft>) => setDrafts(drafts.map((d, j) => (j === i ? { ...d, ...patch } : d)));
@@ -60,6 +68,16 @@ export function TiersTab({ data }: { data: LoyaltyOverview }) {
             onError: (error) => toast.error(errorMessage(error, t)),
         });
     };
+
+    const decideShipping = (give: boolean) =>
+        resolveFreeShipping.mutate(give, {
+            onSuccess: () => {
+                // Lo que se esté editando sigue ahí: solo cambia el envío de esos niveles.
+                if (!give) setDrafts((now) => now.map((d) => (isPending(d) ? { ...d, free_shipping: false } : d)));
+                toast.success(t(give ? 'loyalty.tiers.shippingPending.given' : 'loyalty.tiers.shippingPending.removed'));
+            },
+            onError: (error) => toast.error(errorMessage(error, t)),
+        });
 
     // Sin `uid` (solo sirve de llave en la lista): JSON.stringify omite lo que vale undefined.
     const initial = JSON.stringify([type0, toTierDrafts(data.tiers).map((d) => ({ ...d, uid: undefined }))]);
@@ -87,6 +105,25 @@ export function TiersTab({ data }: { data: LoyaltyOverview }) {
                     </div>
                 </div>
                 <div className="igr:space-y-3 igr:px-4 igr:py-4 igr:sm:px-5">
+                    {canEdit && pending.length > 0 ? (
+                        <Callout
+                            tone="warning"
+                            icon={Truck}
+                            title={t('loyalty.tiers.shippingPending.title')}
+                            action={
+                                <>
+                                    <Button size="sm" disabled={resolveFreeShipping.isPending} onClick={() => decideShipping(true)}>
+                                        {t('loyalty.tiers.shippingPending.give')}
+                                    </Button>
+                                    <Button size="sm" variant="outline" disabled={resolveFreeShipping.isPending} onClick={() => decideShipping(false)}>
+                                        {t('loyalty.tiers.shippingPending.remove')}
+                                    </Button>
+                                </>
+                            }
+                        >
+                            {t('loyalty.tiers.shippingPending.body', { count: pending.length, tiers: pending.map((x) => x.name).join(', ') })}
+                        </Callout>
+                    ) : null}
                     {drafts.length === 0 ? (
                         <EmptyState
                             icon={Crown}
@@ -199,13 +236,15 @@ export function TiersTab({ data }: { data: LoyaltyOverview }) {
                                                 icon={Truck}
                                                 label={t('loyalty.tiers.freeShipping')}
                                             />
-                                            <PerkToggle
-                                                checked={d.early_access}
-                                                disabled={readOnly}
-                                                onChange={(v) => update(i, { early_access: v })}
-                                                icon={Zap}
-                                                label={t('loyalty.tiers.earlyAccess')}
-                                            />
+                                            {d.id && early.has(d.id) ? (
+                                                <PerkToggle
+                                                    checked={d.early_access}
+                                                    disabled={readOnly}
+                                                    onChange={(v) => update(i, { early_access: v })}
+                                                    icon={Zap}
+                                                    label={t('loyalty.tiers.earlyAccess')}
+                                                />
+                                            ) : null}
                                             <div className="igr:relative igr:min-w-48 igr:flex-1">
                                                 <GiftIcon
                                                     className="igr:pointer-events-none igr:absolute igr:top-1/2 igr:left-2.5 igr:size-3.5 igr:-translate-y-1/2 igr:text-muted-foreground"
@@ -228,6 +267,12 @@ export function TiersTab({ data }: { data: LoyaltyOverview }) {
                         </ol>
                     )}
                     {showErrors && bad.length > 0 ? <p className="igr:text-xs igr:text-destructive">{t('loyalty.tiers.errors')}</p> : null}
+                    {givesShipping ? <p className="igr:text-xs igr:text-muted-foreground">{t('loyalty.tiers.shippingHelp')}</p> : null}
+                    {givesShipping && data.vip_shipping.old_sites.length > 0 ? (
+                        <Callout tone="warning" action={<PluginDownloadButton size="sm" />}>
+                            {t('loyalty.tiers.shippingOldPlugin', { version: data.vip_shipping.version, sites: data.vip_shipping.old_sites.map((s) => s.name).join(', ') })}
+                        </Callout>
+                    ) : null}
                     {drafts.length > 0 ? <p className="igr:text-xs igr:text-muted-foreground">{t('loyalty.tiers.roleHelp')}</p> : null}
                     {canEdit && drafts.length > 0 ? (
                         <Button

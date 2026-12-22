@@ -20,10 +20,45 @@
             "rewarded": "Recompensado",
             "rejected": "Rechazado"
         },
+        "held": {
+            "title": "Por aprobar: {{what}} de pedidos anteriores",
+            "referrals_one": "{{count}} recompensa",
+            "referrals_other": "{{count}} recompensas",
+            "conversions_one": "{{count}} comisión",
+            "conversions_other": "{{count}} comisiones",
+            "and": " y ",
+            "body": "Tu tienda no marcó esos pedidos como completados, así que no se habían pagado. Aprueba las que quieras; las que se cumplan desde ahora se aprueban solas.",
+            "seeReferrals": "Ver recompensas",
+            "seeConversions": "Ver comisiones",
+            "filter": "Pedidos anteriores",
+            "waiting": "Espera tu aprobación",
+            "empty": "No queda nada por aprobar",
+            "referralsHelp": "Recompensas de pedidos que tu tienda no marcó como completados. Se entregan solo si las apruebas; las que se cumplan desde ahora se aprueban solas.",
+            "conversionsHelp": "Hay comisiones de pedidos que tu tienda no marcó como completados. Pasan a «Por pagar» solo si las apruebas; las que se cumplan desde ahora se aprueban solas.",
+            "approveAll": "Aprobar todas",
+            "approveOne": "Aprobar la comisión del pedido {{number}}",
+            "rejectOne": "No pagar la comisión del pedido {{number}}",
+            "reject": "No pagar",
+            "rejected": "Comisión anulada. No se paga.",
+            "approved": {
+                "referrals": "Aprobadas. Se entregan en la próxima hora.",
+                "conversions": "Aprobadas. Ya están en «Por pagar».",
+                "one": "Comisión aprobada. Ya está en «Por pagar»."
+            },
+            "confirm": {
+                "referrals_one": "¿Aprobar {{count}} recompensa?",
+                "referrals_other": "¿Aprobar {{count}} recompensas?",
+                "referralsHelp": "Quien refirió recibe su recompensa en la próxima hora y no se puede deshacer. El límite de recompensas al mes por cliente también cuenta para estas.",
+                "conversions_one": "¿Aprobar {{count}} comisión?",
+                "conversions_other": "¿Aprobar {{count}} comisiones?",
+                "conversionsHelp": "Pasan a «Por pagar». Tú decides cuándo pagarlas y las marcas como pagadas."
+            }
+        },
         "rejectedReason": {
             "order_cancelled": "El pedido se canceló",
             "order_failed": "El pago falló",
             "order_refunded": "El pedido se reembolsó",
+            "order_deleted": "El pedido se borró en la tienda",
             "below_minimum": "No llegó a la compra mínima",
             "monthly_limit": "Quien refiere llegó al límite del mes",
             "manual_review": "Rechazado en la revisión",
@@ -216,7 +251,9 @@
                 "paid": "se paga"
             },
             "returnDays": "Periodo de devolución (días)",
-            "returnDaysHelp": "Se espera este tiempo antes de recompensar. También aprueba las comisiones de afiliados.",
+            "returnDaysHelp": "Se espera este tiempo antes de recompensar. También aprueba las comisiones de afiliados. Si la tienda nunca marca el pedido como «Completado», cuenta 30 días después del pago.",
+            "rarelyCompletes_one": "Tu tienda casi nunca marca sus pedidos como «Completado». Así, las recompensas y comisiones llegan {{count}} día después del pago. Marca los pedidos entregados como «Completado» o elige «se paga» para que lleguen antes.",
+            "rarelyCompletes_other": "Tu tienda casi nunca marca sus pedidos como «Completado». Así, las recompensas y comisiones llegan {{count}} días después del pago. Marca los pedidos entregados como «Completado» o elige «se paga» para que lleguen antes.",
             "reviewSuspicious": "Mandar a revisión los casos sospechosos",
             "reviewSuspiciousHelp": "Mismo correo, teléfono, dispositivo, conexión o destinatario que quien refiere. El amigo recibe su regalo; tú decides la recompensa.",
             "shareTitle": "Mensaje para compartir",

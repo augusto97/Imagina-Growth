@@ -12,6 +12,9 @@ const REFERRAL_TONE: Record<ReferralStatus, 'outline' | 'default' | 'secondary' 
     rejected: 'destructive',
 };
 
+/** De un pedido anterior a la 0.78.0, espera a que el negocio apruebe su recompensa. */
+export const isHeld = (r: Referral): boolean => r.review_status === 'held' && r.status === 'ordered';
+
 export function ReferralStatusBadge({ referral }: { referral: Referral }) {
     const { t } = useTranslation();
     return (
@@ -23,6 +26,7 @@ export function ReferralStatusBadge({ referral }: { referral: Referral }) {
                     {t('referrals.review.pending')}
                 </Badge>
             ) : null}
+            {isHeld(referral) ? <Badge variant="warning">{t('referrals.held.waiting')}</Badge> : null}
         </span>
     );
 }

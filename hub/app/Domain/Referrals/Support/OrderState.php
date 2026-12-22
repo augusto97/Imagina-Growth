@@ -13,6 +13,9 @@ final class OrderState
 {
     public const VOID_STATUSES = ['cancelled', 'failed', 'refunded', 'trash'];
 
+    /** La tienda borró el pedido (0.78.0). Es el único motivo que se deshace: si lo restauran, vuelve a contar. */
+    public const DELETED = 'order_deleted';
+
     /** Cancelado, fallido o reembolsado del todo. */
     public static function isVoid(Order $order): bool
     {
@@ -29,6 +32,7 @@ final class OrderState
         return match (true) {
             $order->status === 'cancelled' => 'order_cancelled',
             $order->status === 'failed' => 'order_failed',
+            $order->status === 'trash' => self::DELETED,
             default => 'order_refunded',
         };
     }

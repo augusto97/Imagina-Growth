@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain\Loyalty\Console;
 
+use App\Analytics\Ch;
+use App\Domain\Loyalty\Actions\EvaluateTier;
 use App\Domain\Loyalty\Actions\RecalculateAllTiers;
 use App\Domain\Loyalty\Ledger\DatabaseLoyaltyLedger;
 use App\Domain\Loyalty\Models\LoyaltyProgram;
@@ -22,6 +24,8 @@ use Throwable;
  */
 final class LoyaltyNightlyCommand extends Command
 {
+    private const ROLES_CLEARED = 'old_tier_roles_cleared_at';
+
     protected $signature = 'igr:loyalty:nightly {--now= : Fecha y hora de referencia (pruebas)} {--workspace= : Solo este espacio de trabajo}';
 
     protected $description = 'Vencimiento de puntos, cumpleaños, fusiones y niveles VIP';
@@ -51,6 +55,7 @@ final class LoyaltyNightlyCommand extends Command
                     $this->safely(fn () => $ledger->absorbMerged((string) $winner));
                     $out['merged']++;
                 }
+                $this->safely(fn () => $this->clearOldRoles($workspace));
                 if (! $program->isActive()) {
                     return $out;
                 }
@@ -80,6 +85,26 @@ final class LoyaltyNightlyCommand extends Command
         }
 
         return self::SUCCESS;
+    }
+
+    /**
+     * Una sola vez por espacio de trabajo (0.78.0): antes, quien se quedaba sin nivel conservaba su rol y sus precios VIP en
+     * la tienda. A quien tuvo un nivel y hoy no tiene se le avisa a la tienda para que se los quite.
+     */
+    private function clearOldRoles(Workspace $workspace): bool
+    {
+        if ($workspace->setting(self::ROLES_CLEARED) !== null) {
+            return false;
+        }
+        $had = array_column(Ch::forWorkspace($workspace)->select("SELECT DISTINCT contact_id FROM events WHERE workspace_id = {workspace_id:UInt32} AND event = 'tier.changed' AND contact_id != ''"), 'contact_id');
+        foreach (array_chunk(array_map(strval(...), $had), 1000) as $ids) {
+            $none = DB::table('contacts')->where('workspace_id', $workspace->id)->whereIn('id', $ids)->whereNull('tier_id')->whereNull('merged_into_id')->pluck('id')->all();
+            app(EvaluateTier::class)->tellSites(array_values(array_map(strval(...), $none)), null);
+        }
+        // Solo esta clave, sin pisar los demás ajustes que alguien guarde al mismo tiempo.
+        DB::update("UPDATE workspaces SET settings = JSON_SET(COALESCE(settings, '{}'), '$.".self::ROLES_CLEARED."', ?) WHERE id = ?", [now()->toIso8601String(), $workspace->id]);
+
+        return true;
     }
 
     /**

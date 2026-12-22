@@ -51,6 +51,8 @@ export interface Tier {
     threshold_type: ThresholdType;
     threshold: string;
     benefits: TierBenefits;
+    /** «Envío gratis» guardado antes de la 0.78.0: la tienda no lo da en el pago hasta que el negocio lo confirme. */
+    free_shipping_pending?: boolean;
     wc_role: string | null;
     members: number | null;
 }
@@ -95,6 +97,8 @@ export interface LoyaltyOverview {
     explainer: Explainer | null;
     storefront: Storefront;
     plugin: StorePlugin;
+    /** Los sitios cuyo plugin aún no da el envío gratis del nivel en el pago (`PluginRelease::VIP_SHIPPING`, 0.78.0). */
+    vip_shipping: StorePlugin;
 }
 
 export interface MonthlyStat {

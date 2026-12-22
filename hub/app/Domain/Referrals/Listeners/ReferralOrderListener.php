@@ -27,7 +27,8 @@ use Throwable;
  */
 final class ReferralOrderListener
 {
-    private const STATUS_EVENTS = ['order.status_changed', 'order.completed', 'order.cancelled', 'order.failed', 'order.refunded'];
+    /** Con `order.updated` (0.78.0) la comisión sigue al total nuevo del pedido. */
+    private const STATUS_EVENTS = ['order.status_changed', 'order.updated', 'order.completed', 'order.cancelled', 'order.failed', 'order.refunded'];
 
     public function __construct(private readonly Fingerprints $fingerprints, private readonly FlagReferralSignals $signals, private readonly CurrentWorkspace $current) {}
 

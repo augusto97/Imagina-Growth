@@ -75,6 +75,8 @@ final class ProcessLoyaltyEvent implements ShouldQueue, WorkspaceAware
                 'order.refunded' => $orders->refunded($order, (string) ($this->data['refund_id'] ?? $at->getTimestamp()), (string) ($this->data['amount'] ?? $order->refunded), (bool) ($this->data['is_partial'] ?? false)),
                 'order.cancelled' => $orders->cancelled($order),
                 'order.failed' => $orders->cancelled($order, failed: true),
+                'order.deleted' => $orders->deleted($order, $at),
+                'order.restored' => $orders->restored($order),
                 default => null,
             };
         });

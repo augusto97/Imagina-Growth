@@ -61,6 +61,18 @@ it('configura el programa: valores por defecto, validación, puntos solo con fid
         ->and(DB::table('audit_logs')->where('action', 'referrals.program_saved')->exists())->toBeTrue();
 });
 
+it('avisa si la tienda casi nunca completa sus pedidos', function () {
+    $rows = fn (int $n, string $status) => array_map(fn (int $i) => ['id' => strtoupper((string) Str::ulid()), 'workspace_id' => $this->ws->id, 'site_id' => $this->site->id, 'external_id' => $status.$i,
+        'status' => $status, 'is_paid' => true, 'paid_at' => now()->subDays(20), 'currency' => 'COP', 'total' => 1000, 'total_ws' => 1000, 'created_at' => now(), 'updated_at' => now()], range(1, $n));
+    $warned = fn () => $this->actingAs($this->owner)->getJson($this->referralApi('/referrals/program'))->assertOk()->json('rarely_completes');
+    DB::table('orders')->insert($rows(9, 'processing'));
+    expect($warned())->toBeFalse();
+    DB::table('orders')->insert($rows(1, 'completed'));
+    expect($warned())->toBeTrue();
+    DB::table('orders')->where('external_id', 'like', 'processing%')->limit(4)->update(['status' => 'completed']);
+    expect($warned())->toBeFalse();
+});
+
 it('lista los referidos con su estado y señales, y la cola de revisión aprueba (y recompensa) o rechaza', function () {
     $this->referralProgram();
     $marketing = $this->addMember($this->ws, WorkspaceRole::Marketing);
@@ -164,7 +176,17 @@ it('aísla referidos, afiliados y comisiones por espacio de trabajo', function (
     $this->actingAs($otherOwner)->postJson($api('/referrals/'.$referral->publicId().'/approve'))->assertNotFound();
     $this->actingAs($otherOwner)->getJson($api('/affiliates'))->assertOk()->assertJsonCount(0, 'data');
     $this->actingAs($otherOwner)->getJson($api('/affiliates/'.$laura->publicId()))->assertNotFound();
-    $this->actingAs($otherOwner)->getJson($api('/referrals/program'))->assertOk()->assertJsonPath('exists', false);
+    // «Aprobar todas» solo toca lo propio (0.78.0).
+    $commission = $this->inWs(function () use ($referral, $laura) {
+        $referral->forceFill(['status' => 'ordered', 'review_status' => 'held'])->save();
+
+        return AffiliateConversion::query()->create(['affiliate_id' => $laura->id, 'order_id' => strtoupper((string) Str::ulid()), 'via' => 'link', 'amount_ws' => '1000.00', 'commission_ws' => '100.00', 'status' => 'pending', 'held_at' => now()]);
+    });
+    $this->actingAs($otherOwner)->postJson($api('/referrals/approve-held'))->assertOk()->assertJsonPath('approved', 0);
+    $this->actingAs($otherOwner)->postJson($api('/affiliate-conversions/approve-held'))->assertOk()->assertJsonPath('approved', 0);
+    $this->actingAs($otherOwner)->postJson($api('/affiliate-conversions/'.$commission->publicId().'/approve'))->assertNotFound();
+    expect($this->inWs(fn () => [Referral::held()->count(), AffiliateConversion::held()->count()]))->toBe([1, 1]);
+    $this->actingAs($otherOwner)->getJson($api('/referrals/program'))->assertOk()->assertJsonPath('exists', false)->assertJsonPath('held', ['referrals' => 0, 'conversions' => 0]);
     // Tampoco por el código: el de Ana no existe en el otro espacio.
     expect(app(CurrentWorkspace::class)->run($other, fn () => app(ReferralCodes::class)->contactFor('ANA7K2')))->toBeNull()
         ->and(app(CurrentWorkspace::class)->run($other, fn () => Affiliate::query()->count()))->toBe(0);

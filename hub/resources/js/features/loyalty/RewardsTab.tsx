@@ -19,6 +19,8 @@ import { readableOn } from '@/lib/brand';
 import { formatMoney, formatNumber, formatPercent } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
+import { useCatalogSearch } from '@/features/recommendations/api';
+import { ProductPicker } from '@/features/recommendations/ProductPicker';
 import { useLoyaltyMutations } from './api';
 import { unitOf } from './pointsName';
 import { type RewardDraft, rewardReturn, toProgramDraft, toRewardDraft, toRewardPayload } from './program';
@@ -186,6 +188,26 @@ export function rewardValue(t: TFunction, r: Pick<Reward, 'kind' | 'value'>, cur
     }
 }
 
+/** El producto se busca por nombre; de uno ya guardado solo se tiene su ID, así que el nombre sale del catálogo (0.78.0). */
+function RewardProduct({ id, onChange }: { id: string; onChange: (id: string) => void }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const saved = useCatalogSearch(workspace.id, null, id);
+    const [picked, setPicked] = useState<{ id: string; name: string } | null>(null);
+    const name = (picked?.id === id ? picked : saved.data?.data.find((p) => p.id === id))?.name ?? t('loyalty.rewards.productSaved');
+    return (
+        <ProductPicker
+            site={null}
+            value={id === '' ? null : { id, name }}
+            onChange={(p) => {
+                setPicked(p);
+                onChange(p?.id ?? '');
+            }}
+            label={t('loyalty.rewards.product')}
+        />
+    );
+}
+
 function RewardDialog({ reward, initial, data, onClose }: { reward: Reward | null; initial?: RewardDraft; data: LoyaltyOverview; onClose: () => void }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
@@ -244,9 +266,9 @@ function RewardDialog({ reward, initial, data, onClose }: { reward: Reward | nul
                             </div>
                         ) : null}
                         {draft.kind === 'free_product' ? (
-                            <div className="igr:space-y-1">
-                                <Label htmlFor="rw-product">{t('loyalty.rewards.productId')}</Label>
-                                <Input id="rw-product" maxLength={64} value={draft.product_id} onChange={(e) => set({ product_id: e.target.value.trim() })} />
+                            <div className="igr:col-span-2 igr:space-y-1">
+                                <p className="igr:text-[13px] igr:font-medium">{t('loyalty.rewards.product')}</p>
+                                <RewardProduct id={draft.product_id} onChange={(product_id) => set({ product_id })} />
                                 <FieldError message={server['config.product_id']} />
                             </div>
                         ) : null}

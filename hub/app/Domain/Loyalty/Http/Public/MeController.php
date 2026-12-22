@@ -215,14 +215,16 @@ final class MeController
 
     /**
      * Las recompensas activas con lo que dan en palabras (`label`) y su compra mínima (`min_order`, texto de dinero o
-     * null), 0.56.0: el canje en el checkout las muestra sin armar textos de dinero en el navegador.
+     * null), 0.56.0: el canje en el checkout las muestra sin armar textos de dinero en el navegador. `needed` (0.78.0) son
+     * los puntos que hay que tener: el costo o el mínimo para canjear del programa, el mayor; con menos, el canje dice que no.
      *
-     * @return list<array{id: string, name: string, points: int, kind: string, affordable: bool, label: string, min_order: string|null}>
+     * @return list<array{id: string, name: string, points: int, needed: int, kind: string, affordable: bool, label: string, min_order: string|null}>
      */
     private function rewards(LoyaltyProgram $program, Site $site, Workspace $workspace, int $points): array
     {
         $rewards = LoyaltyReward::query()->where('program_id', $program->id)->where('status', 'active')->orderBy('points_cost')->get();
         $locale = $workspace->locale ?: 'es-CO';
+        $minimum = $program->rules()->minRedeemPoints;
         // El nombre del producto de las recompensas «producto gratis», en una consulta.
         $productOf = fn (LoyaltyReward $r): string => $r->kind === 'free_product' ? (string) (((array) ($r->config ?? []))['product_id'] ?? '') : '';
         $productIds = array_values(array_unique(array_filter($rewards->map($productOf)->all())));
@@ -233,8 +235,9 @@ final class MeController
             'id' => $r->publicId(),
             'name' => $r->name,
             'points' => $r->points_cost,
+            'needed' => max((int) $r->points_cost, $minimum),
             'kind' => $r->kind,
-            'affordable' => $points >= $r->points_cost,
+            'affordable' => $points >= max((int) $r->points_cost, $minimum),
             'label' => RewardLabel::for($r, $workspace->currency, $locale, isset($names[$productOf($r)]) ? (string) $names[$productOf($r)] : null),
             'min_order' => RewardLabel::minOrder($r, $workspace->currency, $locale),
         ])->all());

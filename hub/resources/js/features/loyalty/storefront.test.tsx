@@ -50,6 +50,7 @@ const overview = (over: Partial<LoyaltyOverview> = {}): LoyaltyOverview =>
         explainer: null,
         storefront: { launcher: false, position: 'left' },
         plugin: { version: '0.1.10', old_sites: [] },
+        vip_shipping: { version: '0.1.27', old_sites: [] },
         ...over,
     });
 

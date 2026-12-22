@@ -37,6 +37,21 @@ class LoyaltyTier extends Model
         return ['benefits' => 'array', 'rank' => 'integer', 'threshold' => 'decimal:2'];
     }
 
+    /** Promete envío gratis, lo dé ya la tienda en el pago o todavía no. */
+    public function promisesFreeShipping(): bool
+    {
+        return (bool) ($this->benefits['free_shipping'] ?? false);
+    }
+
+    /**
+     * Alguien del negocio aceptó que la tienda dé ese envío gratis en el pago, que es quien lo asume (0.78.0). Los
+     * niveles guardados antes no lo tienen: siguen como estaban hasta que lo confirmen (`SaveLoyaltyProgram::resolveFreeShipping`).
+     */
+    public function givesFreeShipping(): bool
+    {
+        return $this->promisesFreeShipping() && (bool) ($this->benefits['free_shipping_confirmed'] ?? false);
+    }
+
     public function multiplier(): float
     {
         $m = (float) ($this->benefits['multiplier'] ?? 1);

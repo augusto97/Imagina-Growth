@@ -190,3 +190,35 @@ it('sirve la página explicativa del programa', function () {
         ->and($res->json('explainer.sections.0.items.0'))->toBe('Gana 1 Punto Pintor por cada $1.000 en tus compras.')
         ->and($res->json('tiers.1.benefits'))->toContain('Envío gratis');
 });
+
+it('con menos puntos que el mínimo para canjear dice cuántos hacen falta, y el canje lo repite', function () {
+    $this->program->forceFill(['redeem_rules' => ['min_points' => 1000, 'coupon_expiry_days' => 30]])->save();
+    app(DatabaseLoyaltyLedger::class)->forgetProgram();
+    $me = fn () => $this->getJson("/p/{$this->site->public_key}/me?token={$this->token}")->assertOk();
+    // La recompensa cuesta 500 y tiene 700, pero el programa pide 1.000 para canjear.
+    expect($me()->json('rewards.0'))->toMatchArray(['points' => 500, 'needed' => 1000, 'affordable' => false]);
+    loyaltyPost($this, 'me/redeem', ['token' => $this->token, 'reward_id' => $this->reward->publicId()])->assertStatus(422)
+        ->assertJsonPath('error.message', 'Puedes canjear cuando tengas 1.000 Puntos Pintor o más.');
+    expect(collect($this->getJson("/p/{$this->site->public_key}/program")->json('explainer.sections'))->firstWhere('key', 'conditions')['items'])
+        ->toContain('Puedes canjear cuando tengas 1.000 Puntos Pintor o más.');
+
+    loyaltyIn($this->ws, fn ($ledger) => $ledger->earnPoints($this->contact->id, 300, 'campaign', 'bono2'));
+    expect($me()->json('rewards.0.affordable'))->toBeTrue();
+    loyaltyPost($this, 'me/redeem', ['token' => $this->token, 'reward_id' => $this->reward->publicId()])->assertOk()->assertJsonPath('balance', 500);
+});
+
+it('las campañas de puntos dobles se anuncian con la fecha en palabras y desaparecen cuando terminan', function () {
+    $this->travelTo(now()->setDate(2026, 11, 21)->setTime(15, 0));
+    $rules = $this->program->earn_rules;
+    $rules['campaigns'] = [
+        ['name' => 'Aniversario', 'multiplier' => 3, 'starts_on' => '2026-11-10', 'ends_on' => '2026-11-20'],
+        ['name' => 'Black Friday', 'multiplier' => 2, 'starts_on' => '2026-11-20', 'ends_on' => '2026-11-22'],
+        ['name' => '', 'multiplier' => 1.5, 'starts_on' => '2026-12-08', 'ends_on' => '2026-12-08'],
+    ];
+    $this->program->forceFill(['earn_rules' => $rules])->save();
+    $ways = $this->getJson("/p/{$this->site->public_key}/program")->json('explainer.sections.0.items');
+    expect($ways)->toContain('Black Friday: puntos x2 del 20 de noviembre al 22 de noviembre.')
+        ->toContain('Puntos extra: puntos x1,5 solo el 8 de diciembre.')
+        ->and(implode(' ', $ways))->not->toContain('Aniversario');
+    $this->travelBack();
+});

@@ -93,7 +93,10 @@ describe('niveles', () => {
         const [bronce, plata] = drafts;
         if (!bronce || !plata) throw new Error('faltan niveles');
         expect(tierProblems([{ ...bronce, name: '' }, { ...plata, wc_role: 'Cliente VIP' }])).toEqual([0, 1]);
-        expect(presetTiers('orders_12m', ['A', 'B', 'C']).map((d) => d.threshold)).toEqual(['0', '3', '8']);
+        const preset = presetTiers('orders_12m', ['A', 'B', 'C']);
+        expect(preset.map((d) => d.threshold)).toEqual(['0', '3', '8']);
+        // No se promete de fábrica algo que la plataforma no da ni algo que le cuesta a la tienda (0.78.0).
+        expect(preset.some((d) => d.early_access || d.free_shipping)).toBe(false);
     });
 });
 

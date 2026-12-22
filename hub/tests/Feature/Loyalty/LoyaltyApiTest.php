@@ -10,6 +10,9 @@ use App\Domain\Flows\Models\FlowRunStep;
 use App\Domain\Loyalty\Models\LedgerEntry;
 use App\Domain\Loyalty\Models\LoyaltyProgram;
 use App\Domain\Loyalty\Models\LoyaltyReward;
+use App\Domain\Loyalty\Models\LoyaltyTier;
+use App\Domain\Sites\Models\Site;
+use App\Domain\Sites\Support\SiteConfig;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Support\Facades\DB;
@@ -78,6 +81,48 @@ it('guarda los niveles en orden, valida los umbrales y conserva los IDs', functi
     $this->actingAs($this->owner)->putJson("{$this->base}/tiers", ['tiers' => [$tiers[1], $tiers[0]]])->assertStatus(422)->assertJsonValidationErrors('tiers.1.threshold');
     $this->actingAs($this->owner)->putJson("{$this->base}/tiers", ['tiers' => [$tiers[0], ['name' => 'X', 'threshold_type' => 'orders_12m', 'threshold' => 3]]])->assertStatus(422);
     $this->actingAs($this->owner)->putJson("{$this->base}/tiers", ['tiers' => [$tiers[0], ['name' => 'X', 'threshold_type' => 'spend_12m', 'threshold' => 3, 'wc_role' => 'Rol Con Espacios']]])->assertStatus(422);
+});
+
+it('el envío gratis de los niveles guardados antes de actualizar no llega a la tienda hasta que el negocio lo confirma (0.78.0)', function () {
+    loyaltyTiers($this->ws, loyaltyProgram($this->ws)); // Plata lo trae como se guardaba antes: sin confirmar.
+    $given = fn () => app(CurrentWorkspace::class)->run($this->ws, fn () => app(SiteConfig::class)->for(Site::query()->firstOrFail(), $this->ws->fresh())['loyalty']['free_shipping_tiers']);
+    $this->connectedSite($this->ws);
+    $overview = $this->actingAs($this->owner)->getJson($this->base)->assertOk();
+    expect($overview->json('tiers.*.free_shipping_pending'))->toBe([false, true, false])->and($given())->toBe([]);
+    $plata = $overview->json('tiers.1.id');
+
+    // Guardar otra cosa del nivel no es confirmarlo.
+    $tiers = array_map(fn (array $t) => ['threshold' => (float) $t['threshold']] + $t, $overview->json('tiers'));
+    $tiers[1]['name'] = 'Plata especial';
+    $this->actingAs($this->owner)->putJson("{$this->base}/tiers", ['tiers' => $tiers])->assertOk()->assertJsonPath('tiers.1.free_shipping_pending', true);
+    expect($given())->toBe([]);
+
+    $viewer = $this->addMember($this->ws, WorkspaceRole::Viewer);
+    $this->actingAs($viewer)->postJson("{$this->base}/tiers/free-shipping", ['give' => true])->assertForbidden();
+    $this->actingAs($this->owner)->postJson("{$this->base}/tiers/free-shipping", ['give' => true])->assertOk()->assertJsonPath('tiers.1.free_shipping_pending', false);
+    expect($given())->toBe([$plata])
+        ->and(json_decode((string) DB::table('audit_logs')->where('action', 'loyalty.free_shipping_confirmed')->value('changes'), true)['tiers'])->toBe(['Plata especial']);
+
+    // Ya confirmado: guardar no lo pierde, y «quitarlo» solo toca lo que falta por decidir.
+    $this->actingAs($this->owner)->putJson("{$this->base}/tiers", ['tiers' => $tiers])->assertOk();
+    $this->actingAs($this->owner)->postJson("{$this->base}/tiers/free-shipping", ['give' => false])->assertOk()->assertJsonPath('tiers.1.benefits.free_shipping', true);
+    expect($given())->toBe([$plata])->and(DB::table('audit_logs')->where('action', 'loyalty.free_shipping_removed')->count())->toBe(0);
+
+    // Apagarlo y encenderlo a mano sí cuenta: la pantalla ya dice quién lo paga.
+    app(CurrentWorkspace::class)->run($this->ws, fn () => LoyaltyTier::query()->where('name', 'Plata especial')->firstOrFail()->forceFill(['benefits' => ['multiplier' => 1.5, 'free_shipping' => true]])->save());
+    $tiers[1]['benefits']['free_shipping'] = false;
+    $this->actingAs($this->owner)->putJson("{$this->base}/tiers", ['tiers' => $tiers])->assertOk();
+    $tiers[1]['benefits']['free_shipping'] = true;
+    $this->actingAs($this->owner)->putJson("{$this->base}/tiers", ['tiers' => $tiers])->assertOk()->assertJsonPath('tiers.1.free_shipping_pending', false);
+    expect($given())->toBe([$plata]);
+});
+
+it('quitar el envío gratis que falta por confirmar lo apaga en los niveles y queda en la auditoría (0.78.0)', function () {
+    loyaltyTiers($this->ws, loyaltyProgram($this->ws));
+    $res = $this->actingAs($this->owner)->postJson("{$this->base}/tiers/free-shipping", ['give' => false])->assertOk();
+    expect($res->json('tiers.*.benefits.free_shipping'))->toBe([false, false, false])->and($res->json('tiers.*.free_shipping_pending'))->toBe([false, false, false])
+        ->and($res->json('tiers.1.benefits.multiplier'))->toBe(1.5)
+        ->and(DB::table('audit_logs')->where('action', 'loyalty.free_shipping_removed')->count())->toBe(1);
 });
 
 it('crea, edita y archiva recompensas', function () {

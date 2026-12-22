@@ -21,20 +21,21 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Comisiones de afiliados (modulos.md M14): lista, pagos por hacer (aprobadas por
- * afiliado), exportación para pagar a mano y «marcar pagadas». Ver la lista:
- * viewDashboards; pagos y exportación (llevan datos de pago): viewPaymentData.
+ * afiliado), exportación para pagar a mano y «marcar pagadas», y las de pedidos viejos
+ * que esperan aprobación (0.78.0). Ver la lista: viewDashboards; aprobar o anular esas:
+ * manageMarketing; pagos y exportación (llevan datos de pago): viewPaymentData.
  */
 final class AffiliateConversionController
 {
     public function __construct(private readonly CurrentWorkspace $current) {}
 
-    /** GET affiliate-conversions?status=&affiliate=&page= */
+    /** GET affiliate-conversions?status=&held=1&affiliate=&page= */
     public function index(Request $request): JsonResponse
     {
         Gate::authorize('ws.viewDashboards');
-        $request->validate(['status' => ['nullable', Rule::in(AffiliateConversion::STATUSES)], 'affiliate' => ['nullable', 'string', 'max:40'], 'page' => ['nullable', 'integer', 'min:1']]);
+        $request->validate(['status' => ['nullable', Rule::in(AffiliateConversion::STATUSES)], 'held' => ['nullable', 'boolean'], 'affiliate' => ['nullable', 'string', 'max:40'], 'page' => ['nullable', 'integer', 'min:1']]);
         $affiliateId = PrefixedId::decode(Affiliate::ID_PREFIX, $request->string('affiliate')->toString());
-        $page = AffiliateConversion::query()
+        $page = ($request->boolean('held') ? AffiliateConversion::held() : AffiliateConversion::query())
             ->when($request->filled('status'), fn ($q) => $q->where('status', $request->string('status')->toString()))
             ->when($affiliateId !== null, fn ($q) => $q->where('affiliate_id', $affiliateId))
             ->orderByDesc('created_at')->paginate(50);
@@ -46,7 +47,54 @@ final class AffiliateConversionController
         return response()->json([
             'data' => array_map(fn (AffiliateConversion $c) => self::present($c, $affiliates->get($c->affiliate_id), $orders->get($c->order_id)), $items),
             'meta' => ['page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total()],
+            'held' => AffiliateConversion::held()->count(),
         ]);
+    }
+
+    /** POST affiliate-conversions/approve-held: todas las de pedidos viejos pasan a «por pagar». */
+    public function approveHeld(RecordAuditLog $audit): JsonResponse
+    {
+        Gate::authorize('ws.manageMarketing');
+        $approved = AffiliateConversion::held()->update(['status' => 'approved', 'approved_at' => now(), 'held_at' => null, 'updated_at' => now()]);
+        if ($approved > 0) {
+            $audit->handle('affiliates.commissions_approved', null, ['count' => $approved], $this->current->id());
+        }
+
+        return response()->json(['approved' => $approved]);
+    }
+
+    /** POST affiliate-conversions/{conversion}/approve: una de esas pasa a «por pagar». */
+    public function approve(string $conversion, RecordAuditLog $audit): JsonResponse
+    {
+        $model = $this->decide($conversion, ['status' => 'approved', 'approved_at' => now()]);
+        $audit->handle('affiliates.commissions_approved', $model, ['count' => 1], $model->workspace_id);
+
+        return $this->one($model);
+    }
+
+    /** POST affiliate-conversions/{conversion}/reject: una de esas no se paga. */
+    public function reject(string $conversion, RecordAuditLog $audit): JsonResponse
+    {
+        $model = $this->decide($conversion, ['status' => 'void', 'void_reason' => 'manual_review', 'qualifies_at' => null]);
+        $audit->handle('affiliates.commission_rejected', $model, [], $model->workspace_id);
+
+        return $this->one($model);
+    }
+
+    /** @param array<string, mixed> $changes */
+    private function decide(string $publicId, array $changes): AffiliateConversion
+    {
+        Gate::authorize('ws.manageMarketing');
+        $model = AffiliateConversion::findByPublicId($publicId) ?? abort(404);
+        // Con la condición en el UPDATE: dos personas a la vez, o el pedido que se cancela, no la aprueban dos veces.
+        abort_unless(AffiliateConversion::held()->whereKey($model->id)->update($changes + ['held_at' => null, 'updated_at' => now()]) === 1, 409, __('Esta comisión ya no espera aprobación.'));
+
+        return $model->refresh();
+    }
+
+    private function one(AffiliateConversion $model): JsonResponse
+    {
+        return response()->json(self::present($model, Affiliate::query()->find($model->affiliate_id), Order::query()->find($model->order_id)));
     }
 
     /** GET affiliate-conversions/payouts: comisiones aprobadas por pagar, por afiliado. */
@@ -134,6 +182,7 @@ final class AffiliateConversionController
             'amount_ws' => Decimal::of((string) $c->amount_ws),
             'commission_ws' => Decimal::of((string) $c->commission_ws),
             'status' => $c->status,
+            'held' => $c->status === 'pending' && $c->held_at !== null,
             'void_reason' => $c->void_reason,
             'qualifies_at' => $c->qualifies_at?->toIso8601String(),
             'approved_at' => $c->approved_at?->toIso8601String(),
