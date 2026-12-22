@@ -18,6 +18,7 @@ use App\Domain\Notices\Realtime\NoticeCreated;
 use App\Domain\Notices\Support\NoticeLogger;
 use App\Domain\Notices\Support\NoticePreferences;
 use App\Domain\Notices\Support\PlatformMail;
+use App\Domain\Notices\Support\TeamPush;
 use App\Domain\Workspaces\Contracts\Branding;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Domain\Workspaces\Models\User;
@@ -75,7 +76,7 @@ final class NotifyTeam
                 $reached = $this->email($workspace, $notice, (string) $user->email, $label, $user->id, $url) || $reached;
             }
             if (in_array('push', $channels, true) && ($prefs['push'] ?? false) === true) {
-                $reached = $this->pushTo($workspace, $notice, $user->id, $label, $url) || $reached;
+                $reached = $this->pushTo($workspace, $notice, $user->id, $label) || $reached;
             }
             if (in_array('whatsapp', $channels, true) && ($prefs['whatsapp'] ?? false) === true) {
                 $reached = $this->whatsapp($workspace, $notice, NoticePreferences::phone($user->id, $saved->get($user->id)), $label, $user->id, $url) || $reached;
@@ -146,10 +147,10 @@ final class NotifyTeam
         return true;
     }
 
-    private function pushTo(Workspace $workspace, TeamNotice $notice, string $userId, string $label, string $url): bool
+    private function pushTo(Workspace $workspace, TeamNotice $notice, string $userId, string $label): bool
     {
         try {
-            $sent = $this->push->notify($workspace->id, $userId, $notice->title, $url, $notice->pushActions);
+            $sent = $this->push->notify($workspace->id, $userId, TeamPush::for($workspace, $notice, $userId));
         } catch (Throwable $e) {
             report($e);
 

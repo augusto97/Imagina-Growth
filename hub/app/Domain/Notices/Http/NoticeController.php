@@ -80,7 +80,7 @@ final class NoticeController extends Controller
         return response()->json($this->presentPreferences($userId, $saved));
     }
 
-    /** PUT notices/preferences {settings: {grupo: {canal: bool, scope?}}, phone?} */
+    /** PUT notices/preferences {settings: {grupo: {canal: bool, scope?, preview?}}, phone?} */
     public function savePreferences(Request $request): JsonResponse
     {
         Gate::authorize('ws.viewWorkspace');
@@ -92,6 +92,7 @@ final class NoticeController extends Controller
             'settings.*.email' => ['sometimes', 'boolean'],
             'settings.*.push' => ['sometimes', 'boolean'],
             'settings.*.whatsapp' => ['sometimes', 'boolean'],
+            'settings.*.preview' => ['sometimes', 'boolean'],
             'phone' => ['sometimes', 'nullable', 'string', 'max:30', 'regex:/^\+?[0-9 ()\-]{7,30}$/'],
         ], ['phone.regex' => __('Escribe el WhatsApp con el código de país, por ejemplo +57 300 123 4567.')]);
         $userId = $this->userId($request);

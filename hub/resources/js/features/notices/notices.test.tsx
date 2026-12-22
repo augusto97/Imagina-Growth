@@ -234,6 +234,39 @@ describe('Avisos: pantallas', () => {
         expect(body.settings.daily_summary).toEqual({ email: true, whatsapp: true });
     });
 
+    it('«Mis avisos»: el mensaje se ve en el aviso de entrada y se puede apagar (0.77.0)', async () => {
+        const prefs: NoticePreferencesData = {
+            settings: {
+                appointments: { in_app: true, push: true, scope: 'mine' },
+                leads: { in_app: true, scope: 'mine' },
+                conversations: { in_app: true, push: true, scope: 'mine', preview: true },
+                connections: { in_app: false },
+                daily_summary: { email: false },
+            },
+            channels: { appointments: ['in_app', 'push'], leads: ['in_app'], conversations: ['in_app', 'push'], connections: ['in_app'], daily_summary: ['email'] },
+            can_choose_scope: false,
+            phone: null,
+            phone_hint: null,
+            manager: false,
+        };
+        const fetchMock = vi.fn().mockResolvedValueOnce(json(prefs)).mockResolvedValueOnce(json(prefs));
+        vi.stubGlobal('fetch', fetchMock);
+        render(wrap(<NoticePreferencesForm />));
+
+        const show = await screen.findByRole('switch', { name: 'Mostrar el mensaje en el aviso' });
+        expect(show).toBeChecked();
+        // Solo tiene sentido con los avisos del celular encendidos.
+        const push = within(show.closest('fieldset') as HTMLElement).getByRole('switch', { name: 'Celular o navegador' });
+        fireEvent.click(push);
+        expect(screen.queryByRole('switch', { name: 'Mostrar el mensaje en el aviso' })).toBeNull();
+        fireEvent.click(push);
+        fireEvent.click(screen.getByRole('switch', { name: 'Mostrar el mensaje en el aviso' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Guardar mis avisos' }));
+        await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+        const body = JSON.parse((fetchMock.mock.calls[1]?.[1] as RequestInit).body as string) as { settings: NoticePreferencesData['settings'] };
+        expect(body.settings.conversations).toMatchObject({ push: true, preview: false });
+    });
+
     it('«Así avisamos» avisa si al cliente no le llega nada y ofrece arreglarlo', async () => {
         const setup: BookingNoticeSetup = {
             customer: {

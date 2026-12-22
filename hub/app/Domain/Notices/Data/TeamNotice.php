@@ -11,7 +11,7 @@ namespace App\Domain\Notices\Data;
 final class TeamNotice
 {
     /**
-     * @param  string  $kind  appointment.booked | appointment.rescheduled | appointment.cancelled | appointment.confirmed | lead.new | lead.hot | lead.qualified | lead.ai_stage (0.46.0) | conversation.assigned | conversation.handoff | connection.alert | agent.questions | agent.knowledge | agent.notify | inbox.payment_receipt | conversation.no_reply | agent.review | agent.review_expired (0.22.0) | conversation.reminder | conversation.scheduled_failed (0.32.0) | conversation.team_queue (0.39.0) | order.action_failed (0.48.0) | payment.received (0.51.0) | payment.refunded (0.69.9)
+     * @param  string  $kind  appointment.booked | appointment.rescheduled | appointment.cancelled | appointment.confirmed | lead.new | lead.hot | lead.qualified | lead.ai_stage (0.46.0) | conversation.assigned | conversation.handoff | connection.alert | agent.questions | agent.knowledge | agent.notify | inbox.payment_receipt | conversation.no_reply | agent.review | agent.review_expired (0.22.0) | conversation.reminder | conversation.scheduled_failed (0.32.0) | conversation.team_queue (0.39.0) | order.action_failed (0.48.0) | payment.received (0.51.0) | payment.refunded (0.69.9) | ai.budget (0.77.0) | campaign.held | campaign.ready (0.77.0)
      * @param  string  $group  appointments | leads | conversations | connections (NoticePreferences::GROUPS)
      * @param  string|null  $path  ruta dentro del espacio de trabajo (sin `/w/ws_…/`), p. ej. `agenda?fecha=2026-11-27&cita=ap_…`
      * @param  string  $dedupe  clave única del aviso: una persona lo recibe una sola vez aunque el trabajo se repita
@@ -19,6 +19,10 @@ final class TeamNotice
      * @param  list<string>  $userIds  personas a las que les toca por asignación (siempre se consideran)
      * @param  list<array{name: string, email: string}>  $emails  personas sin usuario del panel (solo correo)
      * @param  list<array{action: string, title: string}>  $pushActions  botones del aviso del navegador (0.22.0: «Revisar»)
+     * @param  string|null  $quoteChat  el chat (`conversations.id`) del que el aviso del celular agrega lo último que escribió el
+     *                                  cliente (0.77.0). Se lee al entregarlo: ni se guarda en la campana ni va en el correo
+     * @param  bool  $privateBody  el cuerpo repite algo que dijo o mandó el cliente: no sale en el celular de quien apagó
+     *                             «Mostrar el mensaje en el aviso»
      */
     public function __construct(
         public readonly string $kind,
@@ -35,6 +39,8 @@ final class TeamNotice
         public readonly ?string $excludeUserId = null,
         public readonly ?string $contactId = null,
         public readonly array $pushActions = [],
+        public readonly ?string $quoteChat = null,
+        public readonly bool $privateBody = false,
     ) {}
 
     /** @return array<string, mixed> */
@@ -62,6 +68,8 @@ final class TeamNotice
                 fn ($b) => is_array($b) && isset($b['action'], $b['title']) ? ['action' => (string) $b['action'], 'title' => (string) $b['title']] : null,
                 (array) ($a['pushActions'] ?? []),
             ))),
+            quoteChat: isset($a['quoteChat']) ? (string) $a['quoteChat'] : null,
+            privateBody: ($a['privateBody'] ?? false) === true,
         );
     }
 }

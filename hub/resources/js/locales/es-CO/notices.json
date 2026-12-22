@@ -40,8 +40,12 @@
             "channels": {
                 "in_app": "En la app",
                 "email": "Correo",
-                "push": "Navegador",
+                "push": "Celular o navegador",
                 "whatsapp": "WhatsApp"
+            },
+            "preview": {
+                "label": "Mostrar el mensaje en el aviso",
+                "help": "Lees quién te escribió y qué dijo sin abrir la app. Si lo apagas, el aviso dice de quién es, sin el mensaje."
             },
             "scope": {
                 "label": "¿Cuáles?",
@@ -54,7 +58,7 @@
                 "placeholder": "+57 300 123 4567",
                 "fromSeller": "Si lo dejas vacío usamos el de tu ficha de vendedor ({{phone}})."
             },
-            "pushHelp": "Los avisos del navegador llegan si los activaste en este navegador desde la bandeja.",
+            "pushHelp": "Los avisos en el celular o el navegador llegan donde los activaste, desde la bandeja.",
             "save": "Guardar mis avisos",
             "saved": "Guardamos tus avisos."
         },
@@ -110,6 +114,7 @@
                 "unsubscribed": "El cliente se dio de baja de este canal.",
                 "no_address": "No hay a dónde enviarlo.",
                 "template_error": "La plantilla tiene un error.",
+                "template_other_number": "La plantilla no está aprobada en el número de WhatsApp que envía.",
                 "outside_24h_window": "Fuera de la ventana de 24 h de WhatsApp: hace falta una plantilla aprobada.",
                 "driver_error": "Error inesperado al enviar.",
                 "billing_suspended": "La cuenta está suspendida por facturación.",

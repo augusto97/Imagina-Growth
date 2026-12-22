@@ -6,6 +6,7 @@ namespace App\Domain\Inbox\Jobs;
 
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Support\ContactRelationship;
+use App\Domain\Inbox\Support\ChatPreview;
 use App\Domain\Inbox\Support\InboxAlerts;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Support\AiNoReply;
@@ -25,7 +26,8 @@ use Illuminate\Queue\InteractsWithQueue;
  * «La IA no respondió» (0.16.0): un rato después de cada mensaje que la IA debía contestar sola
  * (`igr-ai.agent.no_reply_notice_seconds`, 90 s por defecto; 0 lo apaga), revisa si el cliente sigue sin respuesta y,
  * si `AiNoReply` dice por qué, avisa al equipo (`conversation.no_reply`, una vez por mensaje) para que alguien tome el
- * chat. Si ya llegó otro mensaje, no hace nada: el trabajo de ese mensaje es el que mira.
+ * chat. Si ya llegó otro mensaje, no hace nada: el trabajo de ese mensaje es el que mira. El rato se cuenta desde que le
+ * toca a la IA (0.77.0): si espera unos minutos al equipo, antes de eso no hay nada que avisar.
  */
 final class WatchUnansweredChat implements ShouldQueue, WorkspaceAware
 {
@@ -40,12 +42,16 @@ final class WatchUnansweredChat implements ShouldQueue, WorkspaceAware
         $this->onQueue('default');
     }
 
-    /** Lo programa `OnInboundMessage` cuando la IA va a atender el chat sola; no hace nada con el aviso apagado. */
-    public static function schedule(Conversation $conversation, Message $message): void
+    /**
+     * Lo programa `OnInboundMessage` cuando la IA va a atender el chat sola; no hace nada con el aviso apagado.
+     *
+     * @param  int  $aiDelay  los segundos que la IA espera antes de responder (`AgentAttention::delay`)
+     */
+    public static function schedule(Conversation $conversation, Message $message, int $aiDelay = 0): void
     {
         $seconds = (int) config('igr-ai.agent.no_reply_notice_seconds', 90);
         if ($seconds > 0 && $conversation->ai_mode === 'auto') {
-            self::dispatch($conversation->workspace_id, $conversation->id, $message->id)->delay($seconds);
+            self::dispatch($conversation->workspace_id, $conversation->id, $message->id)->delay($aiDelay + $seconds);
         }
     }
 
@@ -85,11 +91,11 @@ final class WatchUnansweredChat implements ShouldQueue, WorkspaceAware
             return;
         }
         DeliverTeamNotice::for($workspace, new TeamNotice(
-            kind: 'conversation.no_reply', group: 'conversations', title: __('Un cliente espera respuesta'),
+            kind: 'conversation.no_reply', group: 'conversations', title: __(':name espera respuesta', ['name' => ChatPreview::name($conversation)]),
             body: self::reasonText($noReply['reason']),
             path: 'bandeja/'.$conversation->publicId(),
             dedupe: 'message:'.$this->messageId.':no_reply', subjectType: 'conversation', subjectId: $conversation->id,
-            userIds: array_values($targets), contactId: $conversation->contact_id,
+            userIds: array_values($targets), contactId: $conversation->contact_id, quoteChat: $conversation->id,
         ));
     }
 

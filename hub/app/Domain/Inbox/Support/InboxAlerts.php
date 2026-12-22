@@ -6,6 +6,7 @@ namespace App\Domain\Inbox\Support;
 
 use App\Domain\Inbox\Actions\AssignConversation;
 use App\Domain\Inbox\Models\InboxTeam;
+use App\Domain\Inbox\Push\PushMessage;
 use App\Domain\Inbox\Push\PushNotifier;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Notices\Models\NoticePreference;
@@ -13,6 +14,7 @@ use App\Domain\Notices\Support\NoticePreferences;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Domain\Workspaces\Support\TeamMembership;
+use App\Support\Ids\PrefixedId;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
@@ -22,7 +24,9 @@ use Illuminate\Support\Facades\DB;
  *
  * - Un mensaje nuevo: a quien tiene el chat; sin dueño, a quienes ven todos los chats y eligieron «de todo el negocio»
  *   (`scope = all`; solo dueños y administradores lo eligen; si nadie, a todos los que ven todos los chats). Push
- *   del navegador (`push`), como mucho uno por chat y persona cada 2 minutos, sin texto del mensaje ni datos del cliente.
+ *   del celular o del navegador (`push`) con el nombre de la persona y el comienzo de lo que escribió (0.77.0), como
+ *   WhatsApp. El aviso de cada chat es uno solo y se actualiza con cada mensaje; suena como mucho una vez cada 2 minutos.
+ *   Con «Mostrar el mensaje en el aviso» apagado sale solo el nombre.
  * - Un chat que la IA pasó a una persona (`UpdateConversation::handoff`): a quien lo tiene o, sin dueño, a los mismos
  *   (`targets`); ese aviso sale por el centro de avisos con los canales que eligió cada uno (push, correo, WhatsApp).
  *
@@ -31,25 +35,60 @@ use Illuminate\Support\Facades\DB;
  */
 final class InboxAlerts
 {
-    private const THROTTLE_SECONDS = 120;
+    /** Cada cuánto suena, como mucho, el aviso de un mismo chat; entre tanto se actualiza en silencio. */
+    private const RING_SECONDS = 120;
 
     public function __construct(private readonly PushNotifier $push) {}
 
+    /** Avisa del último mensaje del cliente (cola `messages:push`, `PushInboundMessage`). */
     public function inbound(Workspace $workspace, Conversation $conversation, ?string $assignee): int
     {
+        $last = ChatPreview::last($conversation);
+        $channel = ChatPreview::channel($conversation);
+        $unread = (int) $conversation->unread_count;
         $sent = 0;
         foreach (self::targets($workspace, $assignee, $conversation->team_id) as $userId) {
-            if (! self::wants($workspace, $userId, 'push') || ! Cache::add('ws:'.$workspace->id.':inbox-push:'.$conversation->id.':'.$userId, 1, self::THROTTLE_SECONDS)) {
+            $role = self::role($workspace, $userId);
+            if ($role?->can('useInbox') !== true || ! self::wants($workspace, $userId, 'push')
+                // Varios mensajes seguidos son varios trabajos: el primero que corre ya lleva el último texto.
+                || ($last !== null && ! Cache::add('ws:'.$workspace->id.':inbox-pushed:'.$last->id.':'.$userId, 1, 3600))) {
                 continue;
             }
-            // Botones del aviso (0.19.0): «Tomar» (te lo asigna y pausa la IA) y «Responder»; los hace la bandeja al abrir.
-            $sent += $this->push->notify($workspace->id, $userId, __('Nuevo mensaje en la bandeja'), '/w/'.$workspace->publicId().'/bandeja/'.$conversation->publicId(), [
-                ['action' => 'take', 'title' => __('Tomar')],
-                ['action' => 'reply', 'title' => __('Responder')],
-            ]);
+            $who = ChatPreview::who($conversation, $role->can('exportContacts'));
+            $line = $last !== null && self::showsMessage($workspace, $userId) ? ChatPreview::line((array) $last->payload) : null;
+            $sent += $this->push->notify($workspace->id, $userId, new PushMessage(
+                title: ($line !== null ? $who : __('Mensaje nuevo de :name', ['name' => $who])).($channel !== null ? ' · '.$channel : ''),
+                url: self::path($workspace, $conversation),
+                body: match (true) {
+                    $line === null => $unread > 1 ? (string) __(':n mensajes sin leer', ['n' => $unread]) : null,
+                    $unread > 1 => (string) __(':n mensajes · :text', ['n' => $unread, 'text' => $line]),
+                    default => $line,
+                },
+                tag: self::tag($conversation->id),
+                ring: Cache::add('ws:'.$workspace->id.':inbox-push:'.$conversation->id.':'.$userId, 1, self::RING_SECONDS),
+                // Botones del aviso (0.19.0): «Tomar» (te lo asigna y pausa la IA) y «Responder»; los hace la bandeja al abrir.
+                actions: [['action' => 'take', 'title' => __('Tomar')], ['action' => 'reply', 'title' => __('Responder')]],
+            ));
         }
 
         return $sent;
+    }
+
+    /** La etiqueta de los avisos de un chat: el nuevo reemplaza al anterior del mismo chat y no tapa los de otros. */
+    public static function tag(string $conversationId): string
+    {
+        return 'chat-'.PrefixedId::encode(Conversation::ID_PREFIX, $conversationId);
+    }
+
+    public static function path(Workspace $workspace, Conversation $conversation): string
+    {
+        return '/w/'.$workspace->publicId().'/bandeja/'.$conversation->publicId();
+    }
+
+    /** ¿La persona deja ver en el aviso lo que escribió el cliente? («Mis avisos» → «Mostrar el mensaje en el aviso»). */
+    public static function showsMessage(Workspace $workspace, string $userId): bool
+    {
+        return (bool) (self::prefs($workspace, $userId)['preview'] ?? true);
     }
 
     /**
@@ -78,6 +117,18 @@ final class InboxAlerts
         $watchers = array_values(array_filter($seeAll, fn (string $userId) => self::scope($workspace, $userId) === 'all'));
 
         return $watchers !== [] ? $watchers : $seeAll;
+    }
+
+    /** ¿Puede abrir ese chat? (la misma regla de la lista, `InboxQuery::visible`): si no, un aviso nunca le muestra lo que dice. */
+    public static function canSee(Workspace $workspace, Conversation $conversation, string $userId): bool
+    {
+        $role = self::role($workspace, $userId);
+        if ($role?->can('useInbox') !== true) {
+            return false;
+        }
+
+        return $role->can('viewAllContacts') || $conversation->assignee_id === $userId
+            || ($conversation->assignee_id === null && $conversation->team_id !== null && in_array($conversation->team_id, InboxTeam::idsOf($userId), true));
     }
 
     /** ¿La persona quiere los avisos de chats por ese canal (`in_app`, `push`, `email`, `whatsapp`)? */

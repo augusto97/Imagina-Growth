@@ -33,7 +33,7 @@ final class LeadTeamNotices
             kind: 'lead.'.$reason,
             group: 'leads',
             title: $title,
-            body: LeadFacts::alertText($lead, $contact, $reason),
+            body: LeadFacts::noticeText($lead, $contact),
             path: 'leads?lead='.$lead->publicId(),
             dedupe: 'lead:'.$lead->id.':'.$reason,
             subjectType: 'lead',

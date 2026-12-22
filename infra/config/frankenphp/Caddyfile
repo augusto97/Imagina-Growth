@@ -49,6 +49,8 @@ http://:{$GROWTH_PORT} {
 		file
 	}
 	header @build_assets Cache-Control "public, max-age=31536000, immutable"
+	# El service worker de los avisos: sin caché en Cloudflare, para que cada celular reciba el nuevo al actualizar (0.77.0).
+	header /inbox-sw.js Cache-Control "no-cache"
 	# Solo se ejecuta public/index.php: un .php en otra parte (public/storage la escribe la app) da 404 (0.67.0).
 	@stray_php {
 		path_regexp (?i)\.php(/|$)

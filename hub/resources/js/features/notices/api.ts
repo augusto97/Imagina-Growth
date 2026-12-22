@@ -18,8 +18,14 @@ export interface NoticeItem {
 export type NoticeGroup = 'appointments' | 'leads' | 'conversations' | 'connections' | 'daily_summary';
 export type NoticeChannel = 'in_app' | 'email' | 'push' | 'whatsapp';
 
+export type NoticeGroupSettings = Partial<Record<NoticeChannel, boolean>> & {
+    scope?: 'all' | 'mine';
+    /** Solo en conversaciones: lo que escribió el cliente sale en el aviso del celular (0.77.0). */
+    preview?: boolean;
+};
+
 export interface NoticePreferencesData {
-    settings: Record<NoticeGroup, Partial<Record<NoticeChannel, boolean>> & { scope?: 'all' | 'mine' }>;
+    settings: Record<NoticeGroup, NoticeGroupSettings>;
     channels: Record<NoticeGroup, NoticeChannel[]>;
     can_choose_scope: boolean;
     phone: string | null;
@@ -103,10 +109,14 @@ export function useMarkNoticesRead(ws: string) {
     });
 }
 
+export function fetchNoticePreferences(ws: string, signal?: AbortSignal): Promise<NoticePreferencesData> {
+    return api.get<NoticePreferencesData>(`${wsPath(ws)}/notices/preferences`, signal);
+}
+
 export function useNoticePreferences(ws: string, enabled = true) {
     return useQuery({
         queryKey: noticeKeys.preferences(ws),
-        queryFn: ({ signal }) => api.get<NoticePreferencesData>(`${wsPath(ws)}/notices/preferences`, signal),
+        queryFn: ({ signal }) => fetchNoticePreferences(ws, signal),
         enabled,
     });
 }

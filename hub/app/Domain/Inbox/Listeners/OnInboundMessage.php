@@ -11,6 +11,7 @@ use App\Domain\Inbox\Actions\AssignConversation;
 use App\Domain\Inbox\Actions\ChatReminders;
 use App\Domain\Inbox\Data\ClassificationContext;
 use App\Domain\Inbox\Events\InboundMessageReceived;
+use App\Domain\Inbox\Jobs\PushInboundMessage;
 use App\Domain\Inbox\Jobs\RunConversationAgent;
 use App\Domain\Inbox\Jobs\SendAutoReply;
 use App\Domain\Inbox\Jobs\StoreInboundMedia;
@@ -22,7 +23,6 @@ use App\Domain\Inbox\Realtime\InboxUpdated;
 use App\Domain\Inbox\Support\AutoReply;
 use App\Domain\Inbox\Support\ChatRating;
 use App\Domain\Inbox\Support\HeuristicInboundClassifier;
-use App\Domain\Inbox\Support\InboxAlerts;
 use App\Domain\Inbox\Understanding\MediaUnderstanding;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentAttention;
@@ -35,7 +35,7 @@ use App\Support\Tenancy\CurrentWorkspace;
 /**
  * Cada entrante en la bandeja (M11): no leídos, reabre el ciclo si estaba
  * cerrada, intención del mensaje, adjuntos (y su descarga, `StoreInboundMedia`), asignación automática, aviso en
- * tiempo real, push a quien la atiende o, sin dueño, a quien escucha todos los chats (InboxAlerts, 0.9.0) y el
+ * tiempo real, push a quien la atiende o, sin dueño, a quien escucha todos los chats (`PushInboundMessage`) y el
  * agente de IA (cola `ai`). Si la IA no va a responder, la bienvenida o la ausencia (0.32.0, `AutoReply`).
  *
  * La IA (0.8.0, `AgentAttention`): el chat toma el modo de los ajustes del agente (a todos o solo a contactos nuevos)
@@ -56,7 +56,6 @@ final class OnInboundMessage
         private readonly CurrentWorkspace $current,
         private readonly HeuristicInboundClassifier $classifier,
         private readonly AssignConversation $assign,
-        private readonly InboxAlerts $alerts,
     ) {}
 
     public function handle(InboundMessageReceived $event): void
@@ -153,7 +152,7 @@ final class OnInboundMessage
             $assignee = $relation['alerts'] ? $this->assign->auto($conversation, [], ! $wasOpen) : null;
             event(new InboxUpdated($workspace->id, $conversation->publicId(), 'inbound', $assignee));
             if ($relation['alerts'] && ! $quiet) {
-                $this->alerts->inbound($workspace, $conversation, $assignee);
+                PushInboundMessage::dispatch($workspace->id, $conversation->id)->afterCommit();
                 // Tiempo de respuesta (0.47.0, `ServiceLevel`): desde el primer mensaje sin respuesta.
                 if (! $wasAwaiting && ! $standby && ! $held) {
                     WatchResponseTime::schedule($workspace, $conversation, $settings);
@@ -164,7 +163,7 @@ final class OnInboundMessage
                 RunConversationAgent::dispatch($workspace->id, $conversation->id, $message->id)->delay($delay);
                 // «La IA no respondió» (0.16.0): si en un rato el cliente sigue sin respuesta, avisa al equipo.
                 if ($relation['alerts']) {
-                    WatchUnansweredChat::schedule($conversation, $message);
+                    WatchUnansweredChat::schedule($conversation, $message, $delay);
                 }
             }
             // Bienvenida y ausencia sin IA (0.32.0, C10): si la IA no va a responder, el cliente sabe cuándo le responden.

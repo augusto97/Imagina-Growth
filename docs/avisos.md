@@ -13,6 +13,11 @@
 | Lead nuevo / caliente / calificado | `CaptureLead`, `LeadWriter`, `ApplyQualificationRoute` → `AlertSeller` | WhatsApp `team_alert` al vendedor o correo por el canal de correo del negocio | reglas de avisos encendidas y canal | Sin canal de correo no salía; con la regla «lead nuevo» apagada, nada | Además la **campana** (aunque la regla esté apagada); el correo de `AlertSeller` ya tiene el respaldo de la plataforma (es de utilidad). Queda en `notice_log` |
 | Conversación asignada | `AssignConversation` | navegador (Web Push si hay llaves VAPID) | VAPID + suscripción del navegador | Sin VAPID (`LogPushNotifier`) nadie se enteraba | Además la **campana** |
 | Conexión por vencer, vencida o desconectada | `ConnectionAlerts` | correo de la plataforma a dueños y administradores | correo de la plataforma configurado | Bien (ya usaba el correo de la plataforma) | Además la **campana** |
+| Canal que dejó de enviar o que Meta restringió, y cuando ya funciona (0.77.0) | `ConnectionAlerts::channelProblem`, `channelRestricted` | correo de la plataforma y campana, a dueños y administradores | correo de la plataforma configurado | Nuevo: una vez por problema y otra al resolverse | — |
+| Campaña en pausa porque algo no la deja salir, o ya lista para reanudar (0.77.0) | `HoldCampaign` | campana (`campaign.held`, `campaign.ready`) | — | Nuevo: antes los que faltaban se perdían | — |
+| Copias de seguridad, Horizon o colas con problemas (0.77.0) | `PlatformAlerts` (`growth:monitor --ping`) | correo, solo a quienes administran la plataforma | correo de la plataforma configurado | Nuevo: una vez por problema y otra al resolverse; sale sin pasar por las colas | — |
+| Clave de IA propia que dejó de servir, o ya funciona (0.77.0) | `ConnectionAlerts::aiKey` | correo de la plataforma y campana, a dueños y administradores | correo de la plataforma configurado | Nuevo: una vez por problema y otra al resolverse; nunca lleva la clave | — |
+| IA del mes al 80 % y al 100 % (0.77.0) | `UsageAlerts::ai` | correo de la plataforma y campana (aviso `ai.budget`) | correo de la plataforma configurado | Nuevo: una vez por umbral, mes y tope | — |
 | Resultado del cotizador, gracias de la landing | la página pública | se muestra en pantalla | — | Bien (no se envía mensaje) | Sin cambios |
 | Reseñas y NPS | `igr:reviews:send` (`ChannelCascade`) | correo, WhatsApp o SMS | canal y consentimiento | Bien (cascada por canal) | Sin cambios |
 | Referidos (premio, enlace de creador) | M14 | correo de la plataforma | correo de la plataforma | Bien | Sin cambios |
@@ -26,13 +31,13 @@
 - Tiempo real con Reverb por `workspace.{ws_…}.notices.{usr_…}` (`NoticeCreated`, solo el ID); sin Reverb, consulta cada minuto.
 - «Mis avisos» por persona (`notice_preferences`): citas (en la app, correo, navegador, WhatsApp; de todo el negocio o solo las mías),
   leads (en la app, navegador; todo o solo los míos), conversaciones (en la app, navegador, correo y WhatsApp; de todo el negocio o solo
-  las mías, 0.9.0) y conexiones (en la app, solo dueños y administradores).
+  las mías, 0.9.0; y «Mostrar el mensaje en el aviso», 0.77.0) y conexiones (en la app, solo dueños y administradores).
   De fábrica: dueños y administradores reciben todo; los demás, solo lo suyo. WhatsApp al equipo necesita un WhatsApp oficial y la
   plantilla `team_alert` aprobada; el número es el de «Mis avisos» o el de la ficha de vendedor.
 - Una persona recibe cada aviso una sola vez (`dedupe` en la caché) y nunca el que provocó ella misma desde el panel.
 - Conversaciones (0.9.0, modulos.md M11): un mensaje nuevo avisa por push al dueño del chat o, sin dueño, a quien ve todos los chats y
-  eligió «De todo el negocio» (si nadie, a todos los que ven todos los chats), como mucho uno por chat y persona cada 2 minutos y sin el
-  texto; el chat que la IA pasa a una persona llega por el centro de avisos con los canales que eligió cada uno. Con la app abierta,
+  eligió «De todo el negocio» (si nadie, a todos los que ven todos los chats), con quién escribió y qué dijo («Lo que dice el aviso del
+  celular», más abajo); el chat que la IA pasa a una persona llega por el centro de avisos con los canales que eligió cada uno. Con la app abierta,
   la bandeja avisa por su cuenta en cualquier pantalla (sonido, tarjeta, aviso del sistema y el número en la pestaña); «Sonido y
   avisos» en la bandeja lleva directo a «Mis avisos».
 - Preguntas del agente con IA (0.13.0, inteligencia.md §6.10): cuando el agente tiene preguntas nuevas para el negocio, avisa a
@@ -44,8 +49,8 @@
   `agent.knowledge`, «Tu agente con IA ordenó lo que sabe: N cambios para revisar», con el título de la primera); lleva a «Por
   revisar» → «Para ordenar». Como mucho uno por hora y por espacio de trabajo.
 - La IA concretó algo en un chat (0.14.0, «Te avisa y sigue atendiendo»): cuando el cliente decide comprar o contratar, deja los
-  datos del pedido o pide que lo contacten, la IA sigue en el chat y avisa (aviso `agent.notify`, «Un cliente decidió comprar (la
-  IA sigue en el chat)», «Un cliente dejó los datos de su pedido» o «Un cliente pide que lo contacten», con el resumen sin correos
+  datos del pedido o pide que lo contacten, la IA sigue en el chat y avisa (aviso `agent.notify`, «Ana Gómez decidió comprar (la
+  IA sigue en el chat)», «… dejó los datos de su pedido» o «… pide que alguien le escriba o le llame», con el resumen sin correos
   ni teléfonos) a quien atiende el chat o, sin dueño, a quienes ven todos los chats y eligieron «De todo el negocio», por los
   canales de Conversaciones; lleva al chat. Una vez por chat, motivo y día.
 - Resumen de cada mañana (0.15.0, grupo `daily_summary` de «Mis avisos», `Home\Support\DailySummary`): desde las 7:00 en la
@@ -55,21 +60,70 @@
   (plantilla de utilidad `team_alert`, si lo elige y tiene su número). Solo hechos calculados y sin datos de clientes; si no
   pasó nada, no sale.
 - Llegó un comprobante de pago (0.16.0, inteligencia.md §6.13): cuando la IA ve un comprobante en una foto o un PDF del
-  cliente, avisa (aviso `inbox.payment_receipt`, «Llegó un comprobante de pago», con lo visible: monto, banco y
+  cliente, avisa (aviso `inbox.payment_receipt`, «Ana Gómez mandó un comprobante de pago», con lo visible: monto, banco y
   referencia, siempre «sin verificar») a quien atiende el chat o, sin dueño, a quienes ven todos los chats y eligieron
   «De todo el negocio», por los canales de Conversaciones; lleva al chat. Una vez por mensaje, también con «avisar al
   concretar» apagado: verificar un pago es del equipo.
 - La IA no respondió (0.16.0): si la IA debía responder sola y el cliente lleva 90 s sin respuesta
-  (`igr-ai.agent.no_reply_notice_seconds`, 0 lo apaga), avisa (aviso `conversation.no_reply`, «Un cliente espera
+  (`igr-ai.agent.no_reply_notice_seconds`, 0 lo apaga), avisa (aviso `conversation.no_reply`, «Ana Gómez espera
   respuesta», con el motivo en palabras: sin saldo de IA, IA apagada, horario del equipo, no pudo leer el archivo…) a
   quien atiende el chat o, sin dueño, a quienes ven todos los chats, por los canales de Conversaciones; lleva al chat
   con «Tomar el chat». Una vez por mensaje; si el cliente escribe otra vez, mira el último.
+  Desde la 0.77.0 los 90 s cuentan desde que le toca a la IA (si espera a que responda el equipo, después de esa espera).
 
 - No se pudo cambiar un pedido (0.48.0, modulos.md M11 «Pedidos desde el chat»): el cliente confirmó en el chat cancelar,
   cambiar la dirección o pagar ya y la tienda dijo que no (se despachó mientras tanto, ya estaba pagado, el sitio no
-  respondió…). Avisa (aviso `order.action_failed`, «No se pudo cambiar el pedido #…», con qué pidió el cliente y por qué
+  respondió…). Avisa (aviso `order.action_failed`, «No se pudo cambiar el pedido #… de Ana Gómez», con qué pidió el cliente y por qué
   no se pudo) a quien atiende el chat o a su equipo, por los canales de Conversaciones; lleva al chat, que queda esperando
   a una persona. Una vez por acción.
+
+### Lo que dice el aviso del celular (0.77.0)
+
+Antes el aviso solo decía «Nuevo mensaje en la bandeja»: había que entrar a ciegas. Ahora dice de qué se trata, como WhatsApp.
+
+| Aviso | Título | Texto |
+|---|---|---|
+| Mensaje nuevo | Ana Gómez · Instagram | ¿Tienen la pintura azul? |
+| Varios seguidos | Ana Gómez | 3 mensajes · La necesito para el viernes |
+| Sin texto | Ana Gómez | «Foto: así quedó», «Nota de voz: quería saber…», «Documento: cotización.pdf», «Ubicación: Parque 93», «Sticker», «Video», «Contacto: Luis Pérez» |
+| La IA pasó el chat | La IA te pasó el chat de Ana Gómez | El cliente pide hablar con alguien. · «Quiero un asesor» |
+| Te asignaron un chat | Te asignaron el chat de Ana Gómez | «Lo último que escribió» |
+| Espera en un equipo | Un chat espera en Ventas: Ana Gómez | «Lo último que escribió» |
+| Espera respuesta | Ana Gómez espera respuesta | Por qué la IA no respondió · «lo último que escribió» |
+| Pasó el tiempo máximo | Ana Gómez lleva mucho esperando | Pasó el tiempo máximo de respuesta (15 min). Respóndele ya. · «…» |
+| Espera tu aprobación | Ana Gómez: la IA espera tu aprobación (Reembolso) | Por qué · «…» (botón «Revisar») |
+| «Recuérdame» | Vuelve al chat de Ana Gómez | Tu nota · «…» |
+| Calificación mala | Ana Gómez calificó mal la atención | Revisa el chat y escríbele si hace falta. |
+| Pago recibido | Ana Gómez pagó $ 150.000 | «Diseño del logo»: Mercado Pago aprobó el pago. |
+| Pago devuelto | Devolvieron el pago de Ana Gómez por $ 150.000 | Qué pasó y si el lead volvió a otra etapa |
+| Comprobante | Ana Gómez mandó un comprobante de pago | Por $ 85.000, según la imagen. La IA no lo confirma… |
+| Mensaje programado que no salió | No salió tu mensaje programado para Ana Gómez | El motivo |
+| Cita | Nueva cita: Valoración inicial | Ana Gómez agendó para el viernes 27… |
+| Lead | Lead nuevo: Ana Gómez | Bogotá, le interesa Asesoría laboral. Vino de Google Ads. Puntaje 72. |
+
+- **Quién y por dónde:** el nombre; si no tiene, el teléfono (completo solo para dueños y administradores; los demás lo ven enmascarado,
+  como en la lista). El canal, o el nombre del número, solo si el negocio atiende por más de uno. Lo arma `Inbox\Support\ChatPreview`,
+  que solo mira los mensajes **del cliente**: una nota interna o una respuesta del equipo nunca sale en un aviso.
+- **Uno por chat:** cada mensaje actualiza el aviso de ese chat (`tag` `chat-cnv_…`) con lo último y cuántos van. **Suena como mucho una
+  vez cada 2 minutos** por chat y persona (`ring`); entre tanto se actualiza en silencio. Citas y leads tienen su propia etiqueta; un pago,
+  un comprobante o una calificación queda aparte, para que un mensaje nuevo no lo tape.
+- **Una nota de voz** espera hasta 20 s a su transcripción para decir qué dijo; si no llega, sale «Nota de voz».
+- **Al tocarlo** se abre justo ese chat, cita o lead, en el negocio que es, sin recargar la app si ya está abierta. Al abrir un chat, sus
+  avisos se quitan de la pantalla del celular.
+- **«Mostrar el mensaje en el aviso»** («Mis avisos» → Conversaciones, `conversations.preview`, encendido de fábrica): apagado, el aviso
+  dice «Mensaje nuevo de Ana Gómez» y cuántos van. Tampoco sale lo que dijo el cliente en los demás avisos; el nombre sí.
+- **Privacidad:** el contenido viaja **cifrado de extremo a extremo** del hub al navegador de cada persona (Web Push, RFC 8291,
+  `aes128gcm`): Google, Apple y Mozilla solo lo entregan, no lo pueden leer. No queda en los registros; en la cola, `PushInboundMessage`
+  lleva solo los ID y los demás avisos van cifrados (`DeliverTeamNotice`). Lo último que escribió el cliente («…») va solo en el celular,
+  no en la campana ni en el correo. A quien no puede abrir el chat no le llega (`InboxAlerts::targets`, `canSee`). Ver cumplimiento.md §10.9.
+- **Topes:** título de 80 caracteres y texto de 240 (140 de lo que escribió el cliente), sin partir palabras ni emojis; el contenido queda
+  siempre por debajo de 2.8 KB (el límite de Apple es 4 KB). `PushMessage` nunca lo manda vacío.
+- **Si el push llega sin datos o no se puede leer,** el celular muestra «Tienes mensajes sin leer en Conversaciones» y abre la bandeja.
+  `inbox-sw.js` muestra **siempre** un aviso por cada push: Safari le quita el permiso a la app que no lo hace.
+- **iPhone:** Safari no reemplaza un aviso por su etiqueta (WebKit 258922), así que el service worker cierra el anterior del mismo chat
+  antes de mostrar el nuevo. No tiene botones («Tomar», «Responder») en el aviso; en Android y el computador sí.
+- **La versión nueva del service worker** se instala sola: el navegador la busca al abrir la app y, si pasó un día, al llegar un push
+  (`skipWaiting` y `clients.claim`). `/inbox-sw.js` sale con `Cache-Control: no-cache` para que Cloudflare no entregue la anterior.
 
 ## 3. Correo transaccional de respaldo
 

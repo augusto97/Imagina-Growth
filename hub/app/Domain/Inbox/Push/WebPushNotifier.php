@@ -16,8 +16,9 @@ use Throwable;
 /**
  * Web Push real (`minishlink/web-push`) con las llaves VAPID del hub
  * (`config/services.php` → `webpush`: `IGR_PUSH_VAPID_PUBLIC_KEY`,
- * `IGR_PUSH_VAPID_PRIVATE_KEY`, generadas con `igr:push:vapid`). El cuerpo solo lleva el título y el enlace (sin texto del
- * mensaje ni datos del contacto). Las suscripciones vencidas (404/410) se borran.
+ * `IGR_PUSH_VAPID_PRIVATE_KEY`, generadas con `igr:push:vapid`). El contenido (`PushMessage`) va cifrado de extremo a extremo
+ * con las llaves de cada navegador (`aes128gcm`, RFC 8291): ni Google, ni Apple, ni Mozilla pueden leerlo, y aquí no se
+ * registra. Las suscripciones vencidas (404/410) se borran.
  *
  * Como en la tienda (`WebPushDriver`, revisión 2026-12): solo se llama a los servicios de push de los navegadores
  * (`PushEndpoint::allowed`) y con llaves válidas; una suscripción guardada antes con otro host o llaves malas se borra
@@ -27,7 +28,7 @@ final class WebPushNotifier implements PushNotifier
 {
     public function __construct(private readonly ?WebPush $client = null) {}
 
-    public function notify(string $workspaceId, string $userId, string $title, string $url, array $actions = []): int
+    public function notify(string $workspaceId, string $userId, PushMessage $message): int
     {
         if (! TeamMembership::has($workspaceId, $userId)) {
             return 0; // salió del equipo (0.75.0)
@@ -43,7 +44,7 @@ final class WebPushNotifier implements PushNotifier
 
             return 0;
         }
-        $payload = self::payload($title, $url, $actions);
+        $payload = $message->payload();
         $byEndpoint = [];
         foreach ($subs as $sub) {
             $keys = (array) $sub->keys;
@@ -92,18 +93,5 @@ final class WebPushNotifier implements PushNotifier
             'publicKey' => (string) config('services.webpush.public_key'),
             'privateKey' => (string) config('services.webpush.private_key'),
         ]], ['TTL' => 3600], new PushHttpClient, logger: app('log')->channel());
-    }
-
-    /**
-     * Lo que va cifrado al navegador: el título, el enlace y hasta dos botones (0.19.0), nunca el texto ni datos del
-     * cliente.
-     *
-     * @param  list<array{action: string, title: string}>  $actions
-     */
-    public static function payload(string $title, string $url, array $actions = []): string
-    {
-        $buttons = array_map(fn (array $a) => ['action' => $a['action'], 'title' => mb_substr($a['title'], 0, 24)], array_slice($actions, 0, 2));
-
-        return (string) json_encode(array_filter(['title' => mb_substr($title, 0, 80), 'url' => $url, 'actions' => $buttons]), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     }
 }

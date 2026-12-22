@@ -1,57 +1,109 @@
 /*
- * Service worker de la bandeja (PWA de M11). Solo notificaciones push: no guarda
- * páginas ni respuestas de la API en caché (los mensajes son datos personales).
- * El aviso no trae el texto del mensaje: solo el título y el enlace a la conversación.
- * Botones del aviso (0.19.0): «Tomar» y «Responder» abren el chat con `?accion=tomar` o `?accion=responder`; la
- * bandeja hace la acción con la sesión de la persona (el service worker no llama a la API). Desde la 0.22.0, «Revisar»
- * abre el chat con `?accion=revisar` (la respuesta que espera aprobación).
+ * Service worker de la bandeja (PWA de M11). Solo notificaciones push: no guarda páginas ni respuestas de la API en caché
+ * (los mensajes son datos personales).
+ *
+ * El aviso dice de qué se trata (0.77.0): `title` y `body` (quién escribió y qué, una cita, un pago…). El contenido llega
+ * cifrado de extremo a extremo (RFC 8291) y lo descifra el navegador: Google, Apple y Mozilla no lo ven. Con «Mostrar el
+ * mensaje en el aviso» apagado, el hub no manda lo que escribió el cliente.
+ *
+ * Un aviso por chat (`tag`): el nuevo reemplaza al anterior. Suena si `ring` no es falso; el hub lo decide (como mucho una
+ * vez cada 2 minutos por chat). **Siempre se muestra un aviso por cada push**, aunque falle algo: si no, iOS le quita el
+ * permiso a la app y Chrome pone uno genérico.
+ *
+ * Botones (0.19.0): «Tomar» y «Responder» abren el chat con `?accion=tomar` o `?accion=responder`; la bandeja hace la
+ * acción con la sesión de la persona (el service worker no llama a la API). Desde la 0.22.0, «Revisar» abre el chat con
+ * `?accion=revisar` (la respuesta que espera aprobación).
  */
 const ACTIONS = { take: 'tomar', reply: 'responder', review: 'revisar' };
+const ICON = '/inbox-icon-192.png';
+// Si el push llega sin datos o no se puede leer: qué hacer, y a la bandeja del último negocio (`/bandeja` en la SPA).
+const FALLBACK = { title: 'Tienes mensajes sin leer en Conversaciones', url: '/bandeja' };
+
+// La versión nueva se instala y toma el control sin esperar a que se cierre la app.
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
 // Sin manejador de `fetch` (0.42.0, docs/rendimiento.md): uno vacío hacía pasar cada petición por el service worker
 // (Chrome lo salta con un aviso en la consola; Safari y Firefox no). Chrome ofrece instalar la app sin él desde la 108
 // en Android y la 112 en escritorio; todo responde desde la red, como antes.
 
-self.addEventListener('push', (event) => {
-    let data = {};
+const text = (value) => (typeof value === 'string' ? value.trim() : '');
+
+/** La ruta de la app que abre el aviso: nunca otro sitio, aunque el enlace venga completo. */
+function appPath(value) {
     try {
-        data = event.data ? event.data.json() : {};
-    } catch (e) {
-        data = {};
+        const url = new URL(text(value) || FALLBACK.url, self.location.origin);
+        return url.origin === self.location.origin ? url.pathname + url.search + url.hash : FALLBACK.url;
+    } catch {
+        return FALLBACK.url;
     }
-    const title = typeof data.title === 'string' ? data.title : 'Nuevo mensaje en la bandeja';
-    const actions = Array.isArray(data.actions)
-        ? data.actions
-              .filter((a) => a && typeof a.action === 'string' && ACTIONS[a.action] && typeof a.title === 'string')
-              .slice(0, 2)
-              .map((a) => ({ action: a.action, title: a.title }))
-        : [];
-    event.waitUntil(
-        self.registration.showNotification(title, {
-            icon: '/inbox-icon-192.png',
-            badge: '/inbox-icon-192.png',
-            tag: typeof data.tag === 'string' ? data.tag : 'igr-inbox',
-            actions,
-            data: { url: typeof data.url === 'string' && data.url.startsWith('/') ? data.url : '/' },
-        }),
-    );
+}
+
+/** Safari guarda `tag` pero no reemplaza el aviso anterior (WebKit 258922): se cierra antes, sin esperar más de un segundo. */
+function closeSame(tag) {
+    const close = self.registration.getNotifications({ tag }).then((list) => list.forEach((n) => n.close()));
+    return Promise.race([close, new Promise((done) => setTimeout(done, 1000))]).catch(() => undefined);
+}
+
+async function show(data) {
+    const title = text(data.title) || FALLBACK.title;
+    const basic = { body: text(data.body), icon: ICON, badge: ICON, tag: text(data.tag) || 'igr-inbox', data: { url: appPath(data.url) } };
+    const options = {
+        ...basic,
+        actions: (Array.isArray(data.actions) ? data.actions : [])
+            .filter((a) => a && ACTIONS[a.action] && text(a.title))
+            .slice(0, 2)
+            .map((a) => ({ action: a.action, title: a.title })),
+    };
+    const ring = data.ring !== false;
+    const renotifies = typeof Notification !== 'undefined' && 'renotify' in Notification.prototype;
+    if (ring && renotifies) options.renotify = true;
+    if (!ring) options.silent = true;
+    try {
+        if (!renotifies) await closeSame(basic.tag);
+        await self.registration.showNotification(title, options);
+    } catch {
+        await self.registration.showNotification(title, basic);
+    }
+}
+
+self.addEventListener('push', (event) => {
+    let data = null;
+    try {
+        data = event.data ? event.data.json() : null;
+    } catch {
+        data = null;
+    }
+    event.waitUntil(show(data && typeof data === 'object' ? data : {}));
 });
+
+/** Le pide a la app abierta que vaya al chat sin recargarse; falso si no contesta (una pestaña vieja o dormida). */
+function ask(client, url) {
+    return new Promise((done) => {
+        const channel = new MessageChannel();
+        const timer = setTimeout(() => done(false), 1200);
+        channel.port1.onmessage = () => {
+            clearTimeout(timer);
+            done(true);
+        };
+        client.postMessage({ type: 'igr:open', url }, [channel.port2]);
+    });
+}
+
+async function open(url) {
+    const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    // Solo ventanas de la app: una página pública del mismo dominio (una reserva, un pago) no se toca.
+    const app = windows.filter((c) => /^\/(w\/|bandeja|seguridad|login|$)/.test(new URL(c.url).pathname));
+    const client = app.find((c) => c.focused) || app.find((c) => c.visibilityState === 'visible') || app[0];
+    if (!client) return self.clients.openWindow(url);
+    await client.focus().catch(() => undefined);
+    if (await ask(client, url)) return undefined;
+    // `navigate` falla si este service worker no controla la ventana.
+    return client.navigate(url).catch(() => self.clients.openWindow(url));
+}
 
 self.addEventListener('notificationclick', (event) => {
     event.notification.close();
-    const base = event.notification.data && event.notification.data.url ? event.notification.data.url : '/';
-    const param = event.action ? ACTIONS[event.action] : null;
-    const url = param ? base + (base.includes('?') ? '&' : '?') + 'accion=' + param : base;
-    event.waitUntil(
-        self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
-            for (const client of list) {
-                if ('focus' in client) {
-                    client.navigate(url);
-                    return client.focus();
-                }
-            }
-            return self.clients.openWindow(url);
-        }),
-    );
+    const url = new URL(appPath(event.notification.data && event.notification.data.url), self.location.origin);
+    if (ACTIONS[event.action]) url.searchParams.set('accion', ACTIONS[event.action]);
+    event.waitUntil(open(url.pathname + url.search + url.hash));
 });

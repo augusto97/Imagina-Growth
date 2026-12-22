@@ -196,7 +196,7 @@ final class ChatRating
             $targets = $user !== null ? [$user] : InboxAlerts::targets($workspace, $conversation->assignee_id, $conversation->team_id);
             if ($targets !== []) {
                 DeliverTeamNotice::for($workspace, new TeamNotice(
-                    kind: 'conversation.bad_rating', group: 'conversations', title: __('Un cliente calificó mal la atención'),
+                    kind: 'conversation.bad_rating', group: 'conversations', title: __(':name calificó mal la atención', ['name' => ChatPreview::name($conversation)]),
                     body: __('Revisa el chat y escríbele si hace falta.'), path: 'bandeja/'.$conversation->publicId(),
                     dedupe: 'conversation:'.$conversation->id.':rating:'.$rated->id, subjectType: 'conversation', subjectId: $conversation->id,
                     userIds: array_values($targets), contactId: $conversation->contact_id,

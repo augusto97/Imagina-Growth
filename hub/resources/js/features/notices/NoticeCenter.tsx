@@ -17,8 +17,8 @@ import { cn } from '@/lib/cn';
 import { formatRelative } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import {
-    type NoticeChannel,
     type NoticeGroup,
+    type NoticeGroupSettings,
     type NoticeItem,
     type NoticePreferencesData,
     useMarkNoticesRead,
@@ -170,7 +170,7 @@ function PreferencesFields({ data }: { data: NoticePreferencesData }) {
     const save = useSaveNoticePreferences(workspace.id);
     const [draft, setDraft] = useState<NoticePreferencesData['settings']>(data.settings);
     const [phone, setPhone] = useState(data.phone ?? '');
-    const set = (group: NoticeGroup, patch: Partial<Record<NoticeChannel, boolean>> & { scope?: 'all' | 'mine' }) => setDraft({ ...draft, [group]: { ...draft[group], ...patch } });
+    const set = (group: NoticeGroup, patch: NoticeGroupSettings) => setDraft({ ...draft, [group]: { ...draft[group], ...patch } });
     const wantsWhatsapp = GROUPS.some((g) => draft[g].whatsapp === true);
     const phoneError = isApiError(save.error) ? save.error.fieldErrors.phone : undefined;
 
@@ -202,6 +202,15 @@ function PreferencesFields({ data }: { data: NoticePreferencesData }) {
                                 />
                             ))}
                         </div>
+                        {group === 'conversations' && draft.conversations.push === true ? (
+                            <Switch
+                                size="sm"
+                                checked={draft.conversations.preview !== false}
+                                onCheckedChange={(checked) => set('conversations', { preview: checked })}
+                                label={t('notices.prefs.preview.label')}
+                                description={t('notices.prefs.preview.help')}
+                            />
+                        ) : null}
                         {scoped ? (
                             <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-3 igr:pt-1">
                                 <span className="igr:text-caption igr:text-muted-foreground">{t('notices.prefs.scope.label')}</span>

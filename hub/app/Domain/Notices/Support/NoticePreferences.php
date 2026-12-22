@@ -19,6 +19,8 @@ use App\Domain\Workspaces\Models\Workspace;
  *   navegador, si la plataforma tiene las llaves) y `whatsapp` (plantilla `team_alert` aprobada).
  * - `scope` (solo citas y leads): `all` = de todo el negocio (dueños y administradores), `mine` = solo lo asignado a
  *   la persona. Un rol que no es dueño ni administrador siempre recibe solo lo suyo.
+ * - `preview` (solo chats, 0.77.0): «Mostrar el mensaje en el aviso» del celular; encendido de fábrica. Apagado, el aviso
+ *   dice de quién es y qué pasó, sin lo que escribió el cliente.
  * - `daily_summary` (0.15.0): el resumen de cada mañana de tus conversaciones («Mientras no estabas»: lo que atendió
  *   la IA, lo que resolvió sola, las ventas y quién espera), por correo o WhatsApp (Home\Support\DailySummary). Llega
  *   a dueños y administradores; por correo, encendido de fábrica.
@@ -50,7 +52,7 @@ final class NoticePreferences
             'appointments' => ['in_app' => true, 'email' => true, 'push' => true, 'whatsapp' => false, 'scope' => $manager ? 'all' : 'mine'],
             'leads' => ['in_app' => true, 'push' => false, 'scope' => $manager ? 'all' : 'mine'],
             // `all`: también los chats sin asignar (los mensajes nuevos y los que la IA pasa sin dueño).
-            'conversations' => ['in_app' => true, 'push' => true, 'email' => false, 'whatsapp' => false, 'scope' => $manager ? 'all' : 'mine'],
+            'conversations' => ['in_app' => true, 'push' => true, 'email' => false, 'whatsapp' => false, 'scope' => $manager ? 'all' : 'mine', 'preview' => true],
             'connections' => ['in_app' => $manager],
             'daily_summary' => ['email' => $manager, 'whatsapp' => false],
         ];
@@ -87,6 +89,9 @@ final class NoticePreferences
                 if (array_key_exists($channel, $given)) {
                     $base[$group][$channel] = (bool) $given[$channel];
                 }
+            }
+            if (isset($base[$group]['preview']) && array_key_exists('preview', $given)) {
+                $base[$group]['preview'] = (bool) $given['preview'];
             }
             if (in_array($group, self::SCOPED, true)) {
                 $scope = $given['scope'] ?? $base[$group]['scope'];

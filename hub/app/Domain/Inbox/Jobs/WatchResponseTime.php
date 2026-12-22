@@ -9,6 +9,7 @@ use App\Domain\Contacts\Support\ContactRelationship;
 use App\Domain\Inbox\Actions\AssignConversation;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Realtime\InboxUpdated;
+use App\Domain\Inbox\Support\ChatPreview;
 use App\Domain\Inbox\Support\InboxAlerts;
 use App\Domain\Inbox\Support\ServiceLevel;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
@@ -106,13 +107,13 @@ final class WatchResponseTime implements ShouldQueue, WorkspaceAware
         $targets = array_values(array_unique(array_filter([...InboxAlerts::targets($workspace, $before, $conversation->team_id), $moved])));
         if ($targets !== []) {
             DeliverTeamNotice::for($workspace, new TeamNotice(
-                kind: 'conversation.response_late', group: 'conversations', title: __('Un cliente lleva mucho esperando'),
+                kind: 'conversation.response_late', group: 'conversations', title: __(':name lleva mucho esperando', ['name' => ChatPreview::name($conversation)]),
                 body: $moved !== null
                     ? __('Pasó el tiempo máximo de respuesta (:minutes min) y el chat se pasó a otra persona.', ['minutes' => $response['minutes']])
                     : __('Pasó el tiempo máximo de respuesta (:minutes min). Respóndele ya.', ['minutes' => $response['minutes']]),
                 path: 'bandeja/'.$conversation->publicId(),
                 dedupe: 'conversation:'.$conversation->id.':late:'.$this->since, subjectType: 'conversation', subjectId: $conversation->id,
-                userIds: $targets, contactId: $conversation->contact_id,
+                userIds: $targets, contactId: $conversation->contact_id, quoteChat: $conversation->id,
             ));
         }
         event(new InboxUpdated($workspace->id, $conversation->publicId(), 'late', $conversation->assignee_id));
