@@ -19,8 +19,8 @@ use Carbon\CarbonInterface;
  *
  * La ventana de 24 h para escribir texto libre sigue igual (`ConversationWindow`): pasadas las 24 h, solo plantillas,
  * que en esta ventana tampoco cuestan. La guardan `conversations.ad_entry_at` (`entered`, desde `InboundHandler`) y
- * `ad_free_until` (`replied`, desde `SendMessageJob` cuando la primera respuesta sale). **[verificar]** la duración con
- * Meta (`igr-messaging.meta.free_entry_hours`).
+ * `ad_free_until` (`replied`, desde `SendMessageJob` cuando la primera respuesta sale). Meta la deja abierta **hasta** 7
+ * días (`igr-messaging.meta.free_entry_hours`); si cobra un mensaje que aquí salía gratis, su aviso la cierra (`charged`).
  */
 final class AdFreeWindow
 {
@@ -30,7 +30,7 @@ final class AdFreeWindow
 
     public static function hours(): int
     {
-        return max(self::REPLY_HOURS, min(24 * 7, (int) config('igr-messaging.meta.free_entry_hours', 72)));
+        return max(self::REPLY_HOURS, min(24 * 7, (int) config('igr-messaging.meta.free_entry_hours', 168)));
     }
 
     /** ¿Se aplica a este número? Solo WhatsApp oficial. */
@@ -69,6 +69,20 @@ final class AdFreeWindow
             return;
         }
         $conversation->forceFill(['ad_free_until' => $at->addHours(self::hours())])->save();
+    }
+
+    /**
+     * Meta cobró un mensaje que contábamos como gratis (0.73.0, `pricing.type = regular` en su estado): la ventana ya no
+     * está abierta. Se cierra ahí, para no prometer «gratis» en el chat ni mandar otra plantilla que sí cuesta.
+     */
+    public static function charged(Message $message): void
+    {
+        if ($message->direction !== 'out' || $message->provider !== self::PROVIDER || $message->contact_id === null) {
+            return;
+        }
+        $at = CarbonImmutable::instance($message->sent_at ?? $message->created_at ?? now());
+        Conversation::query()->where('workspace_id', $message->workspace_id)->where('channel_account_id', $message->channel_account_id)
+            ->where('contact_id', $message->contact_id)->where('ad_free_until', '>', $at)->update(['ad_free_until' => $at]);
     }
 
     /** ¿Un mensaje que sale ahora en este chat es gratis por el anuncio? (también la primera respuesta, que la abre) */

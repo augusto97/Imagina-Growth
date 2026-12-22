@@ -33,8 +33,9 @@ return [
         'rate_per_second' => (int) env('IGR_META_RATE', 50),
         // Ventana gratis de los anuncios de clic a WhatsApp (0.45.0, `Messaging\Support\AdFreeWindow`): si el negocio
         // responde dentro de las 24 h a quien llegó de un anuncio, Meta no cobra los mensajes por estas horas desde esa
-        // respuesta. **[verificar]** con la tabla de precios de Meta vigente (72 h; hay quien habla de 7 días).
-        'free_entry_hours' => (int) env('IGR_META_FREE_ENTRY_HOURS', 72),
+        // respuesta. Son 7 días desde la 0.73.0 (antes 72 h), como dice su página de precios:
+        // https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing
+        'free_entry_hours' => (int) env('IGR_META_FREE_ENTRY_HOURS', 168),
         // Llamadas de WhatsApp (0.35.0, docs/diseno/llamadas-whatsapp.md): solo por la API oficial, una persona contesta
         // desde la bandeja, sin grabación, sin transcripción y sin IA por voz. Apagado: no se ofrece nada de llamadas.
         // Se enciende en Plataforma → Ajustes → Meta («Llamadas de WhatsApp (en prueba)»; respaldo IGR_WHATSAPP_CALLS).

@@ -17,6 +17,7 @@ use App\Domain\Messaging\Calls\Actions\TrackOutboundCall;
 use App\Domain\Messaging\Calls\Support\CallingAccount;
 use App\Domain\Messaging\Channels\Data\StatusUpdate;
 use App\Domain\Messaging\Channels\Data\WebhookBatch;
+use App\Domain\Messaging\Channels\DriverRegistry;
 use App\Domain\Messaging\Coexistence\BusinessAppMessages;
 use App\Domain\Messaging\Coexistence\ImportBusinessAppHistory;
 use App\Domain\Messaging\Coexistence\RecordBusinessAppEcho;
@@ -29,6 +30,7 @@ use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\Models\Suppression;
 use App\Domain\Messaging\Models\WaTemplate;
+use App\Domain\Messaging\Support\AdFreeWindow;
 use App\Domain\Messaging\Support\HeldStatuses;
 use App\Domain\Messaging\Support\MessageEvents;
 use App\Domain\Messaging\Support\MetaMarketingLimit;
@@ -70,6 +72,7 @@ final class WebhookProcessor
         private readonly RecordCallPermissionReply $permissionReply,
         private readonly MetaMarketingPreference $preferences,
         private readonly TwilioOptOut $twilioOptOut,
+        private readonly DriverRegistry $drivers,
     ) {}
 
     /** @param list<string> $providers proveedores de este webhook (para buscar la cuenta) */
@@ -358,10 +361,22 @@ final class WebhookProcessor
 
     /**
      * El precio que dice Meta en el estado (0.69.9): un mensaje gratis (`free_customer_service`, o `free_entry_point` en
-     * la ventana de un anuncio) cuesta 0 aunque el estimado al encolarlo dijera otra cosa.
+     * la ventana de un anuncio) cuesta 0 aunque el estimado al encolarlo dijera otra cosa. Y al revés (0.73.0): si cobró
+     * uno que salió como gratis por un anuncio, se cuenta lo que vale y la ventana se cierra (`AdFreeWindow::charged`).
      */
-    private function pricing(Message $message, ?string $pricing): void
+    private function pricing(Workspace $workspace, Message $message, ?string $pricing): void
     {
+        if ($pricing === 'regular' && ! empty(((array) $message->payload)['free_entry'])) {
+            $account = ChannelAccount::query()->find($message->channel_account_id);
+            $contact = Contact::query()->find($message->contact_id);
+            $country = strtoupper((string) ($contact?->getAttribute('country') ?: $workspace->country ?: 'CO'));
+            $payload = array_diff_key((array) $message->payload, ['free_entry' => true]);
+            $message->forceFill(['cost_estimated' => $account !== null ? $this->drivers->for($account->provider)->estimateCost($account, $country, $message->kind) : null,
+                'payload' => ['pricing' => $pricing] + $payload])->save();
+            AdFreeWindow::charged($message);
+
+            return;
+        }
         if ($pricing === null || ! str_starts_with($pricing, 'free_')) {
             return;
         }
@@ -376,7 +391,7 @@ final class WebhookProcessor
     private function applyStatus(Workspace $workspace, Message $message, StatusUpdate $update): void
     {
         $at = $update->at;
-        $this->pricing($message, $update->pricing);
+        $this->pricing($workspace, $message, $update->pricing);
         switch ($update->status) {
             case 'sent':
                 if (in_array($message->status, ['queued', 'sending'], true)) {
