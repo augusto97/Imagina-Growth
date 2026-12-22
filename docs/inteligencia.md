@@ -10,9 +10,10 @@
 | Métrica | Definición |
 |---|---|
 | Pedido válido | pedido en estado pagado (configurable por sitio, ver `eventos.md` §5); excluye `failed`, `cancelled`, `pending` y `on-hold` hasta que se paga |
+| **Ventas** (0.76.0, `revenue`) | todo lo que le pagaron al negocio en el periodo, **por la fecha del pago** (no la del pedido): Σ `total` de los pedidos válidos (`orders_revenue`) + los cobros por enlace que no cuentan ya en un pedido ni en un lead (`links_revenue`, `counts_in = charge`) + los clientes ganados sin pedido (`won_revenue`). Es el mismo total de `MoneyGenerated` en el Inicio, Resultados, Estrategias, los informes, la agencia, la API, el MCP y «Pregúntale a tus datos», y al tocar la cifra se ve de qué está hecha. Con filtros (canal, dispositivo, ciudad o tienda) solo cuentan los pedidos. Una devolución parcial no la baja |
 | Ingresos brutos | Σ `total` de los pedidos válidos |
 | Ingresos netos | brutos − reembolsos − envío − impuestos (el informe aclara cuál se muestra) |
-| Ticket promedio (AOV) | ingresos brutos ÷ pedidos válidos |
+| Ticket promedio (AOV) | ingresos brutos ÷ pedidos válidos (los cobros por enlace no entran) |
 | Cliente | persona única (por contacto resuelto, también invitados) con ≥ 1 pedido válido |
 | Cliente nuevo en el periodo | su primer pedido válido cae dentro del periodo |
 | Tasa de recompra | clientes con ≥ 2 pedidos ÷ clientes con ≥ 1 pedido (ventana de 12 meses por defecto) |
@@ -32,6 +33,8 @@
 | Resueltos solos | chats atendidos por la IA que la IA no pasó a una persona en el periodo |
 | Tiempo ahorrado por la IA | respuestas que envió la IA × lo que tarda **tu** equipo en responder (0.33.0, R10; `Home\Support\TimeSaved`, `HomeConversations::timeSaved`): la mediana, en los últimos 90 días, del tiempo entre el mensaje anterior del chat y cada respuesta de una persona desde la bandeja (el evento `message` lo firmó alguien del equipo: sin la IA, el sistema ni la bienvenida o la ausencia automáticas, ni envíos fallidos), solo cuando ese tiempo es de 15 minutos o menos (la persona estaba atendiendo), acotada entre 0,5 y 5 minutos. Con menos de 20 respuestas medidas, el supuesto de 1 minuto y se dice que es un supuesto. La misma cifra en el Inicio, los informes y la agencia (`ChatResults::figures`) |
 | Mientras dormías | lo que atendió y resolvió sola la IA y lo que vendió (la parte de la IA de las ventas desde conversaciones) en el último tramo fuera del horario del equipo (`Home\Support\NightShift`: el horario de Tu negocio o, sin él, el del agente; los festivos del país fuera de horario todo el día): en horario, del cierre anterior a la apertura de hoy; fuera de horario, del último cierre hasta ahora; hasta 7 días atrás (0.33.0, R10) |
+
+**Con qué se compara (0.76.0, `Period`):** «Este mes» y un mes cerrado, con los mismos días del mes pasado (en curso, hasta la misma hora); 7, 30 y 90 días, con el periodo anterior. Quien mira puede elegir otra comparación. La fecha del pedido solo se usa para «visitas que terminan en compra», que cruza el pedido con su visita.
 
 **Contraentrega:** la venta se cuenta como «por confirmar» hasta que se cobra (ver `eventos.md` §5).
 

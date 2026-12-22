@@ -97,8 +97,10 @@ Los eventos además son idempotentes por `event_id`.
 | `PATCH leads/{ld_…}` | `leads:write` | `stage` (+ `lost_reason`), `value`, `next_step`, `next_step_at`, `external_crm_id` |
 | `GET analytics/catalog` | `analytics:read` | Métricas y dimensiones con su definición |
 | `POST analytics/query` | `analytics:read` | `metrics` (1–4), `dimensions` (0–2), `from`, `to`, `compare`, `granularity`, `channel`, `device`, `city`, `limit` |
-| `GET analytics/kpis` | `analytics:read` | KPI del tablero por `month=AAAA-MM` o `from`/`to`, con comparación |
+| `GET analytics/kpis` | `analytics:read` | KPI del tablero por `month=AAAA-MM` o `from`/`to`, con comparación (`compare_period` dice con qué fechas) |
 | `GET/POST webhooks` · `DELETE webhooks/{whk_…}` | `webhooks:manage` | Suscripciones REST hooks (§10) |
+
+**Comparación (0.76.0):** `compare` es `month` (los mismos días del mes pasado), `previous` (el periodo anterior), `year` o `none`. Sin mandarlo, un mes del calendario se compara con los mismos días del mes pasado y cualquier otro rango con el periodo anterior, como en el panel; la respuesta trae el modo que se usó. `revenue` son todas las ventas del negocio por su fecha de pago (`orders_revenue` + `links_revenue` + `won_revenue`, inteligencia.md §1).
 
 ### Contactos y consentimiento
 

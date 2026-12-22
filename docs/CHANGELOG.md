@@ -1,5 +1,47 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-22 — Versión 0.76.0: las cifras cuadran
+
+La misma cifra dice lo mismo en el Inicio, Resultados, los informes, el panel de agencia, la API y las preguntas a la IA. Se
+instala con el botón de actualizar; trae dos migraciones cortas. El plugin de los sitios no cambia (sigue en la 0.1.25).
+
+**Ventas**
+- **Cuentan el día en que se pagaron,** como en WooCommerce. Un pedido hecho en octubre y pagado en noviembre cuenta en
+  noviembre. La fecha del pedido solo se usa para saber cuántas visitas terminan en compra.
+- **Incluyen todo:** pedidos pagados, cobros por enlace y clientes ganados sin pedido. Toca la cifra para ver de qué está
+  hecha. El ticket promedio usa solo pedidos, y con un filtro de canal, ciudad, dispositivo o tienda se ven solo pedidos.
+- **«Este mes» se compara con los mismos días del mes pasado** en todas partes, también en el panel de agencia. 7, 30 y 90
+  días se comparan con el periodo anterior.
+- **Una venta no cuenta dos veces** si ganas el lead a mano y después se paga el pedido.
+- **Servicios:** el dinero generado es el mismo del Inicio, con el detalle de dónde vino cada venta.
+
+**Informes**
+- **El informe de un mes sin terminar es un borrador:** dice hasta qué día tiene datos y no se le manda solo al cliente.
+- **El informe mensual se reintenta** hasta el día 3 si algo falló el día 1.
+- **Un negocio de servicios** recibe el informe de servicios aunque tenga WooCommerce instalado.
+
+**Resultados**
+- **Filtro de dispositivo:** ahora también filtra las ventas, y dice cuántos pedidos no traen ese dato.
+- **Filtro de ciudad:** una lista con buscador de las ciudades donde ya vendes.
+- **En el celular,** el periodo y la comparación se leen completos.
+- **Otras monedas:** descuentos, devoluciones, envíos, costos y ventas por producto se pasan a la moneda del negocio.
+- **Dos tiendas en un negocio:** los productos se ven por tienda.
+- **«¿Cómo nos conociste?»** suma solo pedidos pagados.
+- **Google Analytics** deja de recibir dos veces las vistas de los sitios con el píxel completo: verás menos, y son las reales.
+
+**Conversaciones y automatizaciones**
+- **Automatizaciones:** cuentan a quien compra hasta 5 días después de terminarlas, igual que en el grupo de control.
+- **Primera respuesta:** la del equipo se mide desde que el cliente espera a una persona; la de cada asesor, desde que el chat
+  es suyo y sin las horas en que el negocio está cerrado. La de la IA va aparte.
+- **Chat de la web:** los clientes que llegan por ahí tienen su propio origen y cuentan como ventas desde conversaciones.
+
+**Cambiar la moneda del negocio** ahora recalcula pedidos, carritos y totales de cada cliente con la tasa de su día. Si hay
+montos que no se pueden pasar solos, lo dice antes y no deja cambiar.
+
+**Por saber:** las ventas de meses pasados pueden moverse un poco, y «Ventas» subir donde se cobra por enlace. En la API, un mes
+se compara con los mismos días del mes pasado si no se manda `compare`. Un negocio que cambió de moneda antes de esta versión no
+se corrige solo: hay que volver a la anterior y cambiarla otra vez.
+
 ## 2026-12-22 — Versión 0.75.0: nada se pierde
 
 Corrige los 22 fallos graves de la auditoría (`docs/auditoria-2026-12.md`) y cuatro más; de uno, el envío dentro del enlace

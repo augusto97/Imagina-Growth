@@ -166,6 +166,7 @@ La orientación de `docs/estrategia.md` (§8) ordena lo que sigue, validada con 
 - **0.73.0 Seguimiento completo:** el agente retoma a quien deja de responder con varios mensajes en varios días, también si respondió un asesor, a la mejor hora y por el canal que se pueda, y se detiene si responde o compra (`docs/modulos.md` M11).
 - **0.74.0 Cobros en línea:** los planes de la plataforma se pagan solos cada mes o año, y las facturas en línea, con Mercado Pago (pesos) y PayPal (dólares), sin cobrar dos veces y con los pagos por revisar a la vista (`docs/modulos.md` M21).
 - **0.75.0 Nada se pierde:** los fallos graves de la auditoría de diciembre: mensajes, bajas, precios de la IA, perfiles unidos, respuestas de los formularios, pedidos enviados, pagos pendientes y ventas de los anuncios de WhatsApp (`docs/auditoria-2026-12.md`).
+- **0.76.0 Las cifras cuadran:** ventas por fecha de pago con los cobros por enlace y los clientes ganados, una sola regla para comparar en todas las pantallas, informes que no salen a medias, filtros de dispositivo y ciudad, y cambio de moneda que recalcula (`docs/auditoria-2026-12.md`).
 **Métrica que guía:** ventas cerradas desde conversaciones en el mes.
 
 ---
