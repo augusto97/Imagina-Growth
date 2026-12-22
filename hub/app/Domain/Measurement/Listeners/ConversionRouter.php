@@ -7,7 +7,9 @@ namespace App\Domain\Measurement\Listeners;
 use App\Domain\Consent\Support\ConsentMode;
 use App\Domain\Measurement\AdChats\ChatConversions;
 use App\Domain\Measurement\Conversions\ConversionInputFactory;
+use App\Domain\Measurement\Conversions\Platforms\Ga4Target;
 use App\Domain\Measurement\Conversions\TargetRegistry;
+use App\Domain\Measurement\Enums\Platform;
 use App\Domain\Measurement\Jobs\DeliverConversion;
 use App\Domain\Measurement\Models\AdDestination;
 use App\Domain\Measurement\Support\DestinationEvents;
@@ -36,6 +38,8 @@ use Illuminate\Support\Facades\Cache;
  *    solo si el destino lo encendió (apagado por defecto) y solo esos tipos.
  *  - Un pedido hecho en el chat de un anuncio de clic a WhatsApp se le cuenta a Meta por el chat (`ChatConversions`,
  *    0.75.0) y entonces no va también por el servidor de la web; a las demás plataformas, igual que siempre.
+ *  - En modo «completo», GA4 no recibe desde el servidor las vistas que ya mandó el navegador (0.76.0): Meta y TikTok
+ *    descartan el repetido por el event_id; GA4 solo lo hace con las compras y las contaría dos veces.
  *  - Antes de cargar nada pregunta a `DestinationEvents` (en la caché) si algún
  *    destino activo envía el evento.
  */
@@ -77,16 +81,20 @@ final class ConversionRouter
             $make = fn () => $this->inputs->make($event, $workspace, $event->siteId !== '' ? Site::query()->find($event->siteId) : null);
             $input = $chatOrder ? $make() : null;
             $byChat = $input !== null && $this->chats->order($workspace, $event, $input);
-            $destinations = AdDestination::query()->where('status', 'active')->get()
-                ->filter(fn (AdDestination $d) => $d->sends($event->event));
+            $active = AdDestination::query()->where('status', 'active')->orderBy('id')->get();
+            $destinations = $active->filter(fn (AdDestination $d) => $d->sends($event->event));
             if ($destinations->isEmpty() || ! $this->consentAllows($workspace, $event)) {
                 return;
             }
             $input ??= $make();
+            $inBrowser = self::sentByPixel($event, AdDestination::sitePixels($active));
 
             foreach ($destinations as $destination) {
                 foreach ($this->targets->all() as $target) {
                     if (! $target->supports($destination, $event->event) || ($byChat && $target->key() === 'meta_capi')) {
+                        continue;
+                    }
+                    if ($target->key() === 'ga4' && $inBrowser !== null && $inBrowser === $destination->credential('measurement_id')) {
                         continue;
                     }
                     $guard = RedisKey::for($workspace->id, "conv:{$destination->id}:{$target->key()}:{$event->eventId}");
@@ -106,6 +114,20 @@ final class ConversionRouter
                 }
             }
         });
+    }
+
+    /**
+     * El GA4 al que el píxel del sitio (`tracker/src/pixels.ts`) ya le contó esta vista, o null. Solo con el marketing
+     * aceptado: sin ese permiso el navegador no carga el píxel.
+     *
+     * @param  array<string, string>  $pixels
+     */
+    private static function sentByPixel(EventIngested $event, array $pixels): ?string
+    {
+        return in_array($event->event, Ga4Target::FROM_BROWSER, true)
+            && ($event->envelope['source']['type'] ?? null) === 'browser'
+            && ($event->envelope['context']['consent']['marketing'] ?? null) === true
+            ? ($pixels[Platform::Google->value] ?? null) : null;
     }
 
     private function consentAllows(Workspace $workspace, EventIngested $event): bool

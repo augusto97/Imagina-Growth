@@ -87,6 +87,24 @@ class AdDestination extends Model
         return $this->status === 'active';
     }
 
+    /**
+     * El píxel que carga el sitio por plataforma (modo «completo», `/v1/s/config`): si dos lo piden, el del último.
+     *
+     * @param  iterable<self>  $active  los destinos activos, por ID
+     * @return array<string, string>
+     */
+    public static function sitePixels(iterable $active): array
+    {
+        $pixels = [];
+        foreach ($active as $destination) {
+            if ($destination->mode === DestinationMode::Full && $destination->pixel_id !== null) {
+                $pixels[$destination->platform->value] = $destination->pixel_id;
+            }
+        }
+
+        return $pixels;
+    }
+
     /** ¿Este destino envía el evento del catálogo de Imagina Growth? */
     public function sends(string $event): bool
     {

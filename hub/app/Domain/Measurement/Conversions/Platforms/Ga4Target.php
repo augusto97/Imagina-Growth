@@ -25,6 +25,9 @@ final class Ga4Target implements ConversionTarget
     /** Lo más viejo que acepta el Measurement Protocol en `timestamp_micros`. */
     public const MAX_AGE_HOURS = 72;
 
+    /** Los eventos que en modo «completo» ya manda el navegador (`tracker/src/pixels.ts`): GA4 no los deduplica (0.76.0). */
+    public const FROM_BROWSER = ['page.viewed', 'product.viewed'];
+
     public function key(): string
     {
         return 'ga4';

@@ -11,6 +11,7 @@ use App\Domain\Consent\Actions\ConsentTexts;
 use App\Domain\Consent\Support\ConsentMode;
 use App\Domain\Loyalty\Models\LoyaltyProgram;
 use App\Domain\Loyalty\Models\LoyaltyReward;
+use App\Domain\Measurement\Models\AdDestination;
 use App\Domain\Messaging\Push\ShopperPush;
 use App\Domain\Recommendations\Models\CommerceSettings;
 use App\Domain\Referrals\Support\UniqueCodes;
@@ -24,7 +25,6 @@ use App\Ingest\Schema\SchemaRegistry;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
 /**
  * Endpoints firmados del sitio (api-connector.md §5). VerifySiteSignature ya
@@ -118,16 +118,7 @@ final class SiteApiController
      */
     private function measurement(): array
     {
-        $rows = DB::table('ad_destinations')
-            ->where('workspace_id', $this->current->id())
-            ->where('status', 'active')
-            ->where('mode', 'full')
-            ->whereNotNull('pixel_id')
-            ->get(['platform', 'pixel_id']);
-        $pixels = [];
-        foreach ($rows as $row) {
-            $pixels[(string) $row->platform] = (string) $row->pixel_id;
-        }
+        $pixels = AdDestination::sitePixels(AdDestination::query()->where('status', 'active')->orderBy('id')->get(['id', 'platform', 'mode', 'pixel_id']));
 
         return ['mode' => $pixels === [] ? 'server_only' : 'full', 'pixels' => $pixels];
     }

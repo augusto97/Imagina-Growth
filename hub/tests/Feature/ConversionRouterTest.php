@@ -1,10 +1,13 @@
 <?php
 
+use App\Domain\Measurement\Enums\DestinationMode;
 use App\Domain\Measurement\Enums\Platform;
 use App\Domain\Measurement\Jobs\AttributeOrder;
 use App\Domain\Measurement\Jobs\DeliverConversion;
 use App\Domain\Measurement\Listeners\ConversionRouter;
+use App\Domain\Measurement\Models\AdDestination;
 use App\Domain\Measurement\Support\DestinationEvents;
+use App\Ingest\Events\EventIngested;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Support\Facades\DB;
@@ -169,4 +172,43 @@ it('al crear, apagar o cambiar los eventos de un destino se renueva la lista (0.
     expect(DestinationEvents::of($this->ws->id))->toContain('order.paid');
     app(CurrentWorkspace::class)->run($this->ws, fn () => $destination->delete());
     expect(DestinationEvents::of($this->ws->id))->toBe([]);
+});
+
+it('en modo completo GA4 no recibe otra vez la vista que ya mandó el navegador; en los demás modos la manda el servidor (0.76.0)', function () {
+    $view = fn (string $event, array $consent) => new EventIngested($this->ws->id, $this->site->id, $event, (string) Str::uuid7(), null, [
+        'event' => $event, 'event_id' => 'x', 'occurred_at' => now()->toIso8601String(), 'source' => ['type' => 'browser'],
+        'identity' => ['anonymous_id' => 'anon-1'], 'context' => ['consent' => $consent],
+        'properties' => $event === 'product.viewed' ? ['product_id' => '88', 'name' => 'Pintura', 'price' => '150000', 'currency' => 'COP'] : ['page_type' => 'home'],
+    ]);
+    $sent = function (array $mode, string $platform = 'google') use ($view) {
+        $consent = ['analytics' => true, 'marketing' => true, 'source' => 'complianz'];
+        Queue::fake();
+        app(CurrentWorkspace::class)->run($this->ws, function () use ($mode, $platform) {
+            AdDestination::query()->delete();
+            $this->destination($this->ws, Platform::from($platform), $mode + ['events_enabled' => ['page.viewed', 'product.viewed', 'order.paid']]);
+        });
+        foreach (['page.viewed', 'product.viewed'] as $event) {
+            app(ConversionRouter::class)->handle($view($event, $consent));
+        }
+
+        return Queue::pushed(DeliverConversion::class)->map(fn (DeliverConversion $j) => $j->payload['events'][0]['name'] ?? $j->payload['event_name'])->all();
+    };
+    $full = ['mode' => DestinationMode::Full, 'pixel_id' => 'G-ABC123'];
+
+    expect($sent($full))->toBe([])
+        // El píxel del sitio es de otro GA4, o no lo hay: el servidor es el único que la cuenta.
+        ->and($sent(['pixel_id' => 'G-OTRO'] + $full))->toBe(['page_view', 'view_item'])
+        ->and($sent(['mode' => DestinationMode::ServerOnly] + $full))->toBe(['page_view', 'view_item'])
+        ->and($sent(['mode' => DestinationMode::WithPixel] + $full))->toBe(['page_view', 'view_item'])
+        // Meta descarta el repetido por el event_id: sigue saliendo por los dos lados.
+        ->and($sent(['mode' => DestinationMode::Full, 'pixel_id' => '123456789012345'], 'meta'))->toBe(['PageView', 'ViewContent']);
+
+    // La compra sigue saliendo por el servidor: GA4 la deduplica por el número del pedido.
+    Queue::fake();
+    app(CurrentWorkspace::class)->run($this->ws, function () use ($full) {
+        AdDestination::query()->delete();
+        $this->destination($this->ws, Platform::Google, $full);
+    });
+    app(ConversionRouter::class)->handle($this->paidEvent($this->ws, $this->site->id));
+    Queue::assertPushed(DeliverConversion::class, fn (DeliverConversion $j) => ($j->payload['events'][0]['name'] ?? null) === 'purchase');
 });
