@@ -4,13 +4,17 @@ declare(strict_types=1);
 
 namespace App\Domain\Privacy\Http;
 
+use App\Domain\Contacts\Http\ContactAccess;
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\Contacts\Queries\ProfileQuery;
 use App\Domain\Privacy\Actions\CreateDataRequest;
 use App\Domain\Privacy\Actions\DeleteContactData;
 use App\Domain\Privacy\Actions\ExportContactData;
 use App\Domain\Privacy\Models\DataRequest;
+use App\Domain\Privacy\Support\ContactDataPdf;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\User;
+use App\Support\Pii\Pii;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -30,7 +34,11 @@ final class DataRequestController
     {
         Gate::authorize('ws.exportContacts');
 
-        return response()->json(['data' => DataRequest::query()->orderByDesc('created_at')->limit(200)->get()->map(fn (DataRequest $r) => $this->present($r))]);
+        return response()->json([
+            'data' => DataRequest::query()->orderByDesc('created_at')->limit(200)->get()->map(fn (DataRequest $r) => $this->present($r)),
+            // El formulario del negocio para compartir en su política de datos (0.78.0).
+            'form_url' => url('legal/datos/'.$this->current->get()->publicId()),
+        ]);
     }
 
     /** POST /api/w/{workspace}/contacts/{contact}/data-requests {kind: access|delete} */
@@ -54,7 +62,10 @@ final class DataRequestController
         if ($model->status === 'completed') {
             throw ValidationException::withMessages(['request' => __('La solicitud ya se completó.')]);
         }
-        $contact = $model->contact_id !== null ? Contact::query()->find($model->contact_id) : null;
+        $contact = $model->contact_id !== null ? Contact::query()->whereKey($model->contact_id)->first() : null;
+        // Pidió antes de estar en la base, o su perfil se unió a otro después: se busca otra vez por lo que escribió (0.78.0).
+        $contact = $contact !== null ? (ProfileQuery::survivor($contact) ?? $contact)
+            : Contact::query()->whereKey(CreateDataRequest::contactFor($this->current->get(), $model->requester) ?? '')->first();
         if ($contact === null) {
             $model->forceFill(['status' => 'completed', 'completed_at' => now(), 'evidence' => ($model->evidence ?? []) + ['result' => 'sin datos de esa persona']])->save();
 
@@ -79,8 +90,8 @@ final class DataRequestController
         return response()->json($this->present($model));
     }
 
-    /** GET /api/w/{workspace}/data-requests/{request}/download */
-    public function download(string $dataRequest, RecordAuditLog $audit): Response
+    /** GET /api/w/{workspace}/data-requests/{request}/download?formato=pdf — el archivo técnico (JSON) o el que la persona puede leer (PDF, 0.78.0) */
+    public function download(Request $request, string $dataRequest, RecordAuditLog $audit, ContactDataPdf $pdf): Response
     {
         Gate::authorize('ws.exportContacts');
         $model = DataRequest::findByPublicId($dataRequest) ?? abort(404);
@@ -88,13 +99,36 @@ final class DataRequestController
         if ($model->kind !== 'access' || ! is_string($path) || ! Storage::disk('local')->exists($path)) {
             abort(404);
         }
-        $audit->handle('data_request.downloaded', $model, [], $model->workspace_id);
+        $readable = $request->query('formato') === 'pdf';
+        $audit->handle('data_request.downloaded', $model, ['format' => $readable ? 'pdf' : 'json'], $model->workspace_id);
+        $json = Crypt::decryptString((string) Storage::disk('local')->get($path));
+        if ($readable) {
+            return response($pdf->bytes($this->current->get(), (array) json_decode($json, true)), 200, [
+                'Content-Type' => 'application/pdf',
+                'Content-Disposition' => 'attachment; filename="datos-'.$model->publicId().'.pdf"',
+                'Cache-Control' => 'no-store',
+            ]);
+        }
 
-        return response(Crypt::decryptString((string) Storage::disk('local')->get($path)), 200, [
+        return response($json, 200, [
             'Content-Type' => 'application/json; charset=utf-8',
             'Content-Disposition' => 'attachment; filename="datos-'.$model->publicId().'.json"',
             'Cache-Control' => 'no-store',
         ]);
+    }
+
+    /** Tapado para quien no ve esos datos y, borrada la persona, para todos: queda solo como constancia. */
+    private static function requester(DataRequest $r): ?string
+    {
+        $value = $r->requester;
+        if ($value === null || $value === '') {
+            return null;
+        }
+        if (ContactAccess::canSeePii() && ! ($r->kind === 'delete' && $r->status === 'completed')) {
+            return $value;
+        }
+
+        return str_contains($value, '@') ? Pii::maskEmail($value) : Pii::maskPhone($value);
     }
 
     /** @return array<string, mixed> */
@@ -106,6 +140,8 @@ final class DataRequestController
             'status' => $r->status,
             'contact_id' => $r->contact_id ? 'ct_'.$r->contact_id : null,
             'origin' => $r->evidence['origin'] ?? null,
+            // Quién la pidió: el correo o el teléfono que escribió, tapado para quien no ve esos datos (0.78.0).
+            'requester' => self::requester($r),
             'due_at' => $r->due_at?->toIso8601String(),
             'completed_at' => $r->completed_at?->toIso8601String(),
             'created_at' => $r->getAttribute('created_at')?->toIso8601String(),

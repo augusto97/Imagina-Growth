@@ -1,7 +1,7 @@
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { wsPath } from '@/api/queries';
 import type { Paginated } from '@/api/types';
-import { ApiError, api, ensureCsrf, toApiError } from '@/lib/api';
+import { ApiError, api, ensureCsrf, isApiError, toApiError } from '@/lib/api';
 import type { ContactPush } from '@/features/onsite/push/push';
 import type { Relationship } from './relationship';
 import type { ProfileField } from './fields';
@@ -275,6 +275,9 @@ export interface ContactNote {
 }
 
 export interface ContactUpdate {
+    /** 0.78.0: se mandan solo si cambiaron; null los quita. Si ya son de otra persona, `addressConflict` dice de quién. */
+    phone?: string | null;
+    email?: string | null;
     first_name?: string | null;
     last_name?: string | null;
     city?: string | null;
@@ -283,6 +286,17 @@ export interface ContactUpdate {
     renewal_at?: string | null;
     tags?: string[];
     custom_attributes?: Record<string, unknown>;
+}
+
+/** El 422 de un teléfono o un correo que ya es de otra persona; `contact` viene solo para quien puede unir perfiles. */
+export interface AddressConflict {
+    field: 'phone' | 'email';
+    contact: ContactListRow | null;
+}
+
+export function addressConflict(error: unknown): AddressConflict | null {
+    const body = isApiError(error) ? (error.body as { conflict?: AddressConflict } | null) : null;
+    return body?.conflict ?? null;
 }
 
 const contact = (ws: string, id: string) => `${wsPath(ws)}/contacts/${encodeURIComponent(id)}`;
@@ -350,15 +364,30 @@ export function contactsExportUrl(ws: string, selection: ContactSelection): stri
     return `${wsPath(ws)}/contacts/export?${selectionParams(selection).toString()}`;
 }
 
+/** Las personas de una acción masiva en el cuerpo de un POST. */
+function selectionBody(selection: ContactSelection): Record<string, unknown> {
+    return 'ids' in selection ? { ids: selection.ids } : { ...Object.fromEntries(selectionParams(selection).entries()), all: true };
+}
+
+/** Pone o quita etiquetas a varias personas (0.78.0). `full`: las que ya tienen el máximo de etiquetas. */
+export function useBulkTags(ws: string) {
+    const qc = useQueryClient();
+    return useMutation({
+        mutationFn: ({ selection, add, remove }: { selection: ContactSelection; add?: string[]; remove?: string[] }) =>
+            api.post<{ changed: number; selected: number; full: number }>(`${wsPath(ws)}/contacts/tags`, { ...selectionBody(selection), add, remove }),
+        onSuccess: () => {
+            void qc.invalidateQueries({ queryKey: contactKeys.all(ws) });
+        },
+    });
+}
+
 /** Agrega personas a un grupo fijo que ya existe (`segment_id`) o a uno nuevo (`name`). */
 export function useAddToGroup(ws: string) {
     const qc = useQueryClient();
     return useMutation({
         mutationFn: ({ selection, segment_id, name }: { selection: ContactSelection; segment_id?: string; name?: string }) => {
-            const body: Record<string, unknown> =
-                'ids' in selection ? { ids: selection.ids } : { ...Object.fromEntries(selectionParams(selection).entries()), all: true };
             return api.post<{ segment: { id: string; name: string; member_count: number }; added: number; selected: number }>(`${wsPath(ws)}/contacts/group`, {
-                ...body,
+                ...selectionBody(selection),
                 ...(segment_id ? { segment_id } : { name }),
             });
         },
@@ -615,6 +644,14 @@ export type ImportField =
     | 'ignore'
     | `custom:${string}`;
 
+/** Cómo se leyeron las fechas de una columna (0.78.0): la primera, su orden y cuántas no se entienden. */
+export interface DateColumn {
+    raw: string;
+    value: string;
+    order: 'dmy' | 'mdy';
+    unread: number;
+}
+
 export interface ImportPreview {
     headers: string[];
     rows: string[][];
@@ -626,6 +663,8 @@ export interface ImportPreview {
     dropped?: number;
     /** El archivo pasó del tope de filas: se importan las primeras. */
     truncated?: boolean;
+    /** Por encabezado, solo las columnas que traen fechas. */
+    dates?: Record<string, DateColumn>;
 }
 
 /** Cómo se obtuvo la autorización (ConsentDeclaration::LEGAL_BASES del hub, cumplimiento.md §3.1). */
@@ -645,8 +684,11 @@ export interface ContactImport {
     kind?: 'csv' | 'history';
     status: 'queued' | 'running' | 'completed' | 'failed' | (string & {});
     filename: string;
-    totals: { rows: number; created: number; updated: number; skipped: number; invalid: number; consents?: number };
-    errors: { row: number; message: string }[];
+    totals: { rows: number; created: number; updated: number; skipped: number; invalid: number; incomplete?: number; consents?: number };
+    /** Las primeras filas de cada clase; `kind` no viene en las importaciones de antes de la 0.78.0. */
+    errors: { row: number; message: string; kind?: 'rejected' | 'incomplete' | 'stopped' }[];
+    /** Hay un archivo con todas las filas con problemas (7 días) y quien mira lo puede bajar. */
+    issues_file?: boolean;
     consent: ImportConsent | null;
     created_at: string | null;
     finished_at: string | null;
@@ -733,6 +775,11 @@ export function useImport(ws: string, id: string) {
         },
         refetchInterval: (query) => (query.state.data && ['completed', 'failed'].includes(query.state.data.status) ? false : 1500),
     });
+}
+
+/** CSV con las filas que no entraron o entraron incompletas, para corregirlas y subirlas otra vez (0.78.0). */
+export function importIssuesUrl(ws: string, id: string): string {
+    return `${wsPath(ws)}/contacts/imports/${encodeURIComponent(id)}/issues`;
 }
 
 /** Consentimiento del historial que importó el plugin de un sitio (auditoría F7). */

@@ -36,6 +36,7 @@ final class ContactTables
     public const MOVE_UNLESS = [
         'call_permissions' => ['by' => ['channel_account_id'], 'drop' => true],
         'contact_board_cards' => ['by' => ['board_id'], 'drop' => true],
+        'flow_threshold_skips' => ['by' => ['flow_id'], 'drop' => true],
         'referral_fingerprints' => ['by' => ['kind', 'hash'], 'drop' => true],
         'campaign_recipients' => ['by' => ['campaign_id'], 'drop' => false],
         'widget_captures' => ['by' => ['widget_id'], 'drop' => false],

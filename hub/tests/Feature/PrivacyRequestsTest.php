@@ -1,20 +1,27 @@
 <?php
 
+use App\Domain\Bookings\Models\BookingStaff;
 use App\Domain\Commerce\Models\Order;
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\Contacts\Models\ContactField;
 use App\Domain\Measurement\Audiences\Models\AudienceMember;
 use App\Domain\Measurement\Audiences\Models\AudienceSync;
 use App\Domain\Measurement\Enums\DestinationMode;
 use App\Domain\Measurement\Enums\Platform;
 use App\Domain\Measurement\Models\AdDestination;
+use App\Domain\Messaging\Models\Message;
+use App\Domain\Notices\Models\Notice;
 use App\Domain\Privacy\Jobs\EraseSiteLocalData;
 use App\Domain\Privacy\Models\DataRequest;
+use App\Domain\Privacy\Support\ContactDataPdf;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
+use App\Support\Pii\BlindIndex;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Ramsey\Uuid\Uuid;
 
@@ -59,7 +66,7 @@ it('borra de punta a punta: MariaDB, ClickHouse y caché, conservando pedidos y 
             ->and(Order::query()->value('contact_id'))->toBeNull()
             ->and(DB::table('contact_identities')->count())->toBe(0)
             ->and(DB::table('contact_consents')->count())->toBe(0)
-            ->and(DB::table('suppressions')->where('workspace_id', $this->ws->id)->count())->toBe(3);
+            ->and(DB::table('suppressions')->where('workspace_id', $this->ws->id)->pluck('reason')->all())->toBe(['erased', 'erased', 'erased']);
     });
     $left = $this->chRows($this->ws, "SELECT count() AS c FROM events WHERE workspace_id = {workspace_id:UInt32} AND (contact_id != '' OR anonymous_id = 'anon-ana')");
     expect((int) $left[0]['c'])->toBe(0)
@@ -202,4 +209,131 @@ it('0.45.0: pide a los sitios con el plugin 0.1.15 borrar lo que guardan de la p
         ->and($commands[0]['args']['customer_refs'])->toBe(['wc:77']);
     // El job va cifrado: el correo no queda legible en la cola.
     expect((new ReflectionClass(EraseSiteLocalData::class))->implementsInterface(ShouldBeEncrypted::class))->toBeTrue();
+});
+
+it('0.78.0: al borrar a una persona, su cita por venir se quita del calendario de quien atiende', function () {
+    config(['igr-bookings.google.client_id' => 'cid', 'igr-bookings.google.client_secret' => 'secret']);
+    $ws = $this->ws->id;
+    $staff = app(CurrentWorkspace::class)->run($this->ws, fn () => BookingStaff::query()->create(['workspace_id' => $ws, 'name' => 'Laura', 'timezone' => 'America/Bogota', 'active' => true,
+        'calendar' => ['access_token' => 'tok', 'refresh_token' => 'ref', 'expires_at' => now()->getTimestamp() + 3600, 'calendar_id' => 'primary']]));
+    $service = (string) Str::ulid();
+    DB::table('booking_services')->insert(['id' => $service, 'workspace_id' => $ws, 'name' => 'Valoración', 'slug' => 'valoracion', 'created_at' => now(), 'updated_at' => now()]);
+    foreach ([['evtfuturo', 2, 'booked'], ['evtcancelada', 3, 'cancelled'], ['evtpasada', -5, 'completed']] as [$event, $days, $status]) {
+        DB::table('appointments')->insert(['id' => (string) Str::ulid(), 'workspace_id' => $ws, 'contact_id' => $this->contact->id, 'service_id' => $service, 'staff_id' => $staff->id,
+            'starts_at' => now()->addDays($days), 'ends_at' => now()->addDays($days)->addMinutes(30), 'status' => $status, 'channel' => 'page', 'manage_token' => 'tok-'.$event,
+            'external_calendar_event_id' => $event, 'created_at' => now(), 'updated_at' => now()]);
+    }
+    Http::fake(['www.googleapis.com/*' => Http::response('', 204)]);
+
+    $del = $this->actingAs($this->owner)->postJson("{$this->api}/contacts/{$this->contact->publicId()}/data-requests", ['kind' => 'delete'])->assertCreated();
+    $this->actingAs($this->owner)->postJson("{$this->api}/data-requests/{$del->json('id')}/execute", ['confirm' => 'BORRAR'])->assertOk()
+        ->assertJsonPath('result.deleted.appointments', 3)->assertJsonPath('result.deleted.calendar_events', 1);
+    $deleted = Http::recorded(fn (Request $r) => $r->method() === 'DELETE' && str_contains($r->url(), 'googleapis.com'))->map(fn ($pair) => basename((string) parse_url($pair[0]->url(), PHP_URL_PATH)))->values()->all();
+    expect($deleted)->toBe(['evtfuturo']);
+});
+
+it('0.78.0: la migración pasa a «borró sus datos» solo los bloqueos que dejó un borrado', function () {
+    $ws = $this->ws->id;
+    $block = fn (string $channel, string $value, $at) => DB::table('suppressions')->insert(['workspace_id' => $ws, 'channel' => $channel, 'value_bidx' => str_pad($value, 64, '0'), 'reason' => 'manual', 'created_at' => $at]);
+    $log = fn (string $action, array $changes, $at) => DB::table('audit_logs')->insert(['workspace_id' => $ws, 'action' => $action, 'changes' => json_encode($changes), 'created_at' => $at]);
+    $day = now()->subDays(20)->startOfSecond();
+    foreach (['email', 'whatsapp', 'sms'] as $channel) {
+        $block($channel, 'a', $day);
+    }
+    $log('contact.deleted', [], $day->copy()->addSeconds(4));
+    $block('email', 'b', $day->copy()->subDays(3));             // a mano, otro día
+    $log('suppression.added', ['channel' => 'email', 'value' => 'b**'], $day->copy()->subDays(3));
+    $block('whatsapp', 'c', $day->copy()->addSecond());         // a mano, mientras se borraba otra persona
+    $log('suppression.added', ['channel' => 'whatsapp', 'value' => '+57***'], $day->copy()->addSecond());
+
+    $migration = require database_path('migrations/2027_09_28_780302_mark_erased_suppressions.php');
+    $migration->up();
+    $erased = DB::table('suppressions')->where('reason', 'erased')->get()->map(fn ($r) => $r->channel.$r->value_bidx[0])->all();
+    expect($erased)->toEqualCanonicalizing(['emaila', 'smsa'])->and(DB::table('suppressions')->where('reason', 'manual')->count())->toBe(3);
+    $migration->down();
+    expect(DB::table('suppressions')->where('reason', 'manual')->count())->toBe(5);
+});
+
+it('0.78.0: la copia trae el texto de los mensajes y se descarga también en un PDF que la persona puede leer', function () {
+    app(CurrentWorkspace::class)->run($this->ws, function () {
+        $message = fn (string $direction, array $payload, int $minute) => Message::query()->create(['workspace_id' => $this->ws->id, 'contact_id' => $this->contact->id, 'channel' => 'whatsapp', 'provider' => 'meta_cloud',
+            'direction' => $direction, 'kind' => 'service', 'source_type' => 'inbox', 'status' => 'sent', 'payload' => $payload, 'queued_at' => now()])->forceFill(['created_at' => now()->subHour()->addMinutes($minute)])->save();
+        $message('in', ['type' => 'text', 'text' => '¿Tienen la talla M?'], 1);
+        $message('out', ['wa' => ['name' => 'pedido_listo', 'components' => [['type' => 'body', 'parameters' => [['type' => 'text', 'text' => 'Ana']]]]]], 2);
+        $message('in', ['type' => 'image'], 3);
+        $this->contact->forceFill(['birthday' => '1990-05-02', 'custom_attributes' => ['talla' => 'M']])->save();
+        ContactField::query()->create(['workspace_id' => $this->ws->id, 'key' => 'talla', 'label' => 'Talla', 'type' => 'text']);
+    });
+    $req = $this->actingAs($this->owner)->postJson("{$this->api}/contacts/{$this->contact->publicId()}/data-requests", ['kind' => 'access'])->assertCreated();
+    $this->actingAs($this->owner)->postJson("{$this->api}/data-requests/{$req->json('id')}/execute")->assertOk();
+    $url = "{$this->api}/data-requests/{$req->json('id')}/download";
+    $data = json_decode($this->actingAs($this->owner)->get($url)->assertOk()->getContent(), true);
+    expect(array_column($data['messages'], 'text'))->toBe(['¿Tienen la talla M?', '[Plantilla: pedido listo] Ana', '[Foto]']);
+
+    $pdf = $this->actingAs($this->owner)->get($url.'?formato=pdf')->assertOk()->assertHeader('Content-Type', 'application/pdf');
+    expect(substr((string) $pdf->getContent(), 0, 5))->toBe('%PDF-');
+    $view = app(CurrentWorkspace::class)->run($this->ws, fn () => ContactDataPdf::view($this->ws, $data));
+    $html = view('privacy.contact-data-pdf', $view)->render();
+    expect(collect($view['facts'])->pluck(1, 0)->all())->toMatchArray(['Correo' => 'ana@ejemplo.com', 'Talla' => 'M', 'Cumpleaños' => '2 may. 1990'])
+        ->and(array_column($view['sections'], 'title'))->toContain('Permisos para escribirte', 'Pedidos')
+        ->and($view['messages'][0])->toMatchArray(['who' => 'Tú · WhatsApp', 'text' => '¿Tienen la talla M?'])
+        ->and($html)->toContain('Aceptaste')->not->toContain('granted')->not->toContain('(índice cifrado)');
+
+    // Al borrar a la persona, la copia que se le entregó tampoco se queda guardada.
+    $file = app(CurrentWorkspace::class)->run($this->ws, fn () => DataRequest::findByPublicId($req->json('id'))->evidence['export']);
+    expect(Storage::disk('local')->exists($file))->toBeTrue();
+    $del = $this->actingAs($this->owner)->postJson("{$this->api}/contacts/{$this->contact->publicId()}/data-requests", ['kind' => 'delete'])->assertCreated();
+    $this->actingAs($this->owner)->postJson("{$this->api}/data-requests/{$del->json('id')}/execute", ['confirm' => 'BORRAR'])->assertOk();
+    expect(Storage::disk('local')->exists($file))->toBeFalse();
+    $this->actingAs($this->owner)->get($url)->assertNotFound();
+});
+
+it('0.78.0: el formulario público deja la solicitud sin decir si la persona existe, avisa al dueño y no la repite', function () {
+    $url = '/legal/datos/'.$this->ws->publicId();
+    $stamp = function () use ($url): string {
+        $html = $this->get($url)->assertOk()->assertSee('Que borren mis datos')->getContent();
+        preg_match('/name="t" value="([^"]+)"/', (string) $html, $m);
+        $this->travel(20)->seconds();
+
+        return $m[1];
+    };
+    $known = $this->post($url, ['kind' => 'delete', 'who' => '300 123 4567', 't' => $stamp()])->assertOk()->assertSee('Recibimos tu solicitud');
+    $unknown = $this->post($url, ['kind' => 'delete', 'who' => 'nadie@ejemplo.com', 't' => $stamp()])->assertOk();
+    expect($known->getContent())->toBe($unknown->getContent());
+    $this->post($url, ['kind' => 'delete', 'who' => '+57 300 1234567', 't' => $stamp()])->assertOk(); // la misma, repetida
+    $this->post($url, ['kind' => 'access', 'who' => 'no es un correo', 't' => $stamp()])->assertStatus(422)->assertSee('Escribe el correo completo');
+    $this->post($url, ['kind' => 'access', 'who' => 'robot@ejemplo.com', 'website' => 'x', 't' => $stamp()])->assertOk();
+    $this->post($url, ['kind' => 'access', 'who' => 'robot@ejemplo.com'])->assertStatus(422);
+    $this->get('/legal/datos/ws_01JDZZZZZZZZZZZZZZZZZZZZZZ')->assertNotFound();
+
+    $list = $this->actingAs($this->owner)->getJson("{$this->api}/data-requests")->assertOk()->assertJsonCount(2, 'data')->assertJsonPath('form_url', url($url));
+    $rows = collect($list->json('data'))->keyBy('requester');
+    expect($rows['+573001234567']['contact_id'])->toBe($this->contact->publicId())->and($rows['nadie@ejemplo.com']['contact_id'])->toBeNull()
+        ->and($rows['nadie@ejemplo.com']['origin'])->toBe('public_form');
+    // Ya borrada, de quien la pidió queda solo la constancia, tapada.
+    $done = $this->actingAs($this->owner)->postJson("{$this->api}/data-requests/{$rows['+573001234567']['id']}/execute", ['confirm' => 'BORRAR'])->assertOk()->json('requester');
+    expect($done)->not->toBeNull()->not->toContain('3001234567');
+    $notices = app(CurrentWorkspace::class)->run($this->ws, fn () => Notice::query()->where('kind', 'data_request.received')->where('user_id', $this->owner->id)->get());
+    expect($notices)->toHaveCount(2)->and($notices[0]->body)->toContain('Alguien pidió que borres sus datos')
+        ->and($notices->toJson())->not->toContain('300123')->not->toContain('nadie@');
+    expect((string) DB::table('audit_logs')->where('action', 'data_request.created')->get()->toJson())->not->toContain('nadie@')->not->toContain('3001234567');
+});
+
+it('0.78.0: avisa una sola vez cuando quedan tres días de plazo', function () {
+    $this->signedJson('POST', '/v1/s/privacy/requests', $this->site, $this->secret, ['kind' => 'access', 'email' => 'nadie@ejemplo.com'])->assertStatus(202);
+    $due = DB::table('notices')->where('kind', 'data_request.due');
+    $this->artisan('igr:privacy:remind')->assertSuccessful();
+    expect($due->count())->toBe(0);
+    DB::table('data_requests')->update(['due_at' => now()->addDays(2)]);
+    $this->artisan('igr:privacy:remind')->assertSuccessful();
+    $this->travel(25)->hours();
+    $this->artisan('igr:privacy:remind')->assertSuccessful();
+    expect($due->where('user_id', $this->owner->id)->count())->toBe(1);
+});
+
+it('0.78.0: una solicitud que llegó antes que la persona se atiende con lo que hay de ella', function () {
+    $this->signedJson('POST', '/v1/s/privacy/requests', $this->site, $this->secret, ['kind' => 'access', 'email' => 'nueva@ejemplo.com'])->assertStatus(202);
+    app(CurrentWorkspace::class)->run($this->ws, fn () => Contact::query()->create(['workspace_id' => $this->ws->id, 'first_name' => 'Nueva', 'email' => 'nueva@ejemplo.com', 'email_bidx' => BlindIndex::email($this->ws->id, 'nueva@ejemplo.com')]));
+    $id = $this->actingAs($this->owner)->getJson("{$this->api}/data-requests")->json('data.0.id');
+    $this->actingAs($this->owner)->postJson("{$this->api}/data-requests/{$id}/execute")->assertOk()->assertJsonPath('downloadable', true);
 });

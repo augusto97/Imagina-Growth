@@ -12,8 +12,8 @@ use Illuminate\Support\Facades\Gate;
 
 /**
  * Reglas de acceso a contactos por rol (modulos.md M01): owner, admin y
- * marketing ven todos; agent solo los asignados (conversaciones, Fase 4: hoy
- * ninguno). Los datos de contacto se enmascaran salvo para quien puede exportar.
+ * marketing ven todos; agent solo los asignados (sus conversaciones, sus leads y
+ * las personas que agregó). Los datos de contacto se enmascaran salvo para quien puede exportar.
  */
 final class ContactAccess
 {
@@ -23,17 +23,21 @@ final class ContactAccess
         if (Gate::allows('ws.viewAllContacts')) {
             return;
         }
-        // Rol agente (M01, M11): solo los contactos con una conversación de la bandeja asignada a la persona.
+        // Rol agente (M01, M11): los contactos con una conversación de la bandeja asignada a la persona, los de un lead suyo
+        // (0.78.0: veía el lead en el embudo, pero no podía abrir a la persona ni agendarle una cita)…
         $userId = auth()->id();
         if ($userId === null) {
             $query->whereRaw('1 = 0');
 
             return;
         }
-        // …y las personas que agregó a mano (K1: «Nueva persona», «Nueva cita», «Nuevo lead»).
+        // …y las que agregó a mano (K1: «Nueva persona», «Nueva cita», «Nuevo lead»).
         $query->where(fn (Builder $w) => $w->whereExists(fn ($q) => $q->selectRaw('1')->from('conversations')
             ->whereColumn('conversations.contact_id', 'contacts.id')
             ->where('conversations.assignee_id', (string) $userId))
+            ->orWhereExists(fn ($q) => $q->selectRaw('1')->from('leads')
+                ->whereColumn('leads.workspace_id', 'contacts.workspace_id')->whereColumn('leads.contact_id', 'contacts.id')
+                ->where('leads.owner_id', (string) $userId))
             ->orWhereRaw('JSON_VALUE(contacts.first_source, \'$.by\') = ?', ['usr_'.$userId]));
     }
 

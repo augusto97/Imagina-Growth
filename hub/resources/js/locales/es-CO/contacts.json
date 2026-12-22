@@ -410,7 +410,15 @@
             "country": "País",
             "birthday": "Cumpleaños",
             "renewalAt": "Fecha de renovación",
-            "identifiersHelp": "El correo y el teléfono vienen de la tienda o de los formularios y no se editan aquí: así no se rompe la identidad del contacto.",
+            "identifiersHelp": "Si cambias el teléfono o el correo, los mensajes salen al dato nuevo y ese canal queda sin permiso de promociones hasta que la persona vuelva a aceptar. Si también está mal en tu tienda, corrígelo allá.",
+            "taken": {
+                "phone": "Ese teléfono ya es de otra persona",
+                "email": "Ese correo ya es de otra persona",
+                "who": "Lo tiene",
+                "help": "Si es la misma persona, une los dos perfiles y queda con el dato que escribiste.",
+                "askAdmin": "Si es la misma persona, pide a un administrador que una los dos perfiles.",
+                "merge": "Unir perfiles"
+            },
             "custom": "Otros datos",
             "customHelp": "Datos sueltos que llegaron de la tienda, de un formulario o de una importación. Si lo usas seguido, mejor créalo como campo.",
             "noCustom": "Sin atributos personalizados.",
@@ -456,7 +464,7 @@
             "revert": "Revertir",
             "notRevertible": "Ya no se puede revertir",
             "revertTitle": "¿Revertir esta fusión?",
-            "revertDescription": "El otro perfil vuelve a existir con sus identidades y sus eventos. Los pedidos y los consentimientos regresan a quien pertenecían.",
+            "revertDescription": "El otro perfil vuelve a existir con todo lo suyo: pedidos, chats, consentimientos y lo que la IA sabía de cada uno. Lo que pasó o corregiste después de unirlos se queda en este.",
             "reverted": "Fusión revertida"
         },
         "merge": {
@@ -472,7 +480,7 @@
             "keeps": "Se conserva",
             "point1": "Los pedidos, los eventos, las identidades y los consentimientos pasan a este perfil.",
             "point2": "Los datos que falten en este perfil se completan con los del otro.",
-            "point3": "Queda en la auditoría y puedes revertirlo desde Identidades.",
+            "point3": "Puedes deshacerlo durante 30 días desde Identidades: cada perfil vuelve con lo suyo.",
             "confirm": "Fusionar",
             "done": "Contactos fusionados"
         },
@@ -513,6 +521,7 @@
                     "prompt": "Avisos del navegador (invitación)",
                     "off": "Avisos del navegador (desactivados)"
                 },
+                "address_changed": "Cambió su teléfono o su correo",
                 "other": "{{source}}"
             },
             "textVersion": "texto {{version}}",
@@ -566,7 +575,12 @@
                 "needsIdentifier": "Asigna al menos la columna de correo o la de teléfono.",
                 "duplicate": "«{{field}}» está en varias columnas: {{headers}}. Deja solo una.",
                 "invalidCustom": "El atributo de la columna «{{header}}» necesita un nombre (minúsculas, números y _).",
-                "phoneHelp": "Los teléfonos se normalizan al formato internacional; si no traen indicativo, se asume {{country}}.",
+                "phoneHelp": "Un teléfono sin indicativo se lee con el país de su fila, si hay una columna de país, o como de {{country}}.",
+                "dateRead": "{{raw}} se guarda como {{date}}",
+                "monthFirst": "En este archivo el mes va primero.",
+                "datesUnread": "No entendemos las fechas de esta columna. Escríbelas como día/mes/año, por ejemplo 05/03/1990.",
+                "datesSkipped_one": "No entendemos {{formatted}} fecha: esa persona entra sin ella.",
+                "datesSkipped_other": "No entendemos {{formatted}} fechas: esas personas entran sin ella.",
                 "dropped_one": "{{count}} contacto del archivo no tiene teléfono ni correo: no se importa.",
                 "dropped_other": "{{count}} contactos del archivo no tienen teléfono ni correo: no se importan.",
                 "truncated": "El archivo tiene más filas de las que se importan de una vez: entran las primeras 100.000. Pon el resto en otro archivo."
@@ -583,6 +597,7 @@
                 "birthday": "Cumpleaños",
                 "renewal_at": "Fecha de renovación",
                 "tags": "Etiquetas",
+                "own": "Tus campos",
                 "custom": "Atributo personalizado…",
                 "customNamed": "Atributo «{{key}}»",
                 "consent_email": "Aceptó correo (sí/no)",
@@ -654,8 +669,16 @@
                 "consentNone": "Sin consentimiento declarado: estos contactos solo recibirán mensajes transaccionales.",
                 "viewContacts": "Ver contactos",
                 "another": "Importar otro archivo",
-                "errors": "Filas con problemas",
-                "errorsHelp": "Estas filas no se importaron. Corrígelas en tu archivo y súbelo de nuevo: las demás no se duplican.",
+                "rejected_one": "No entró {{formatted}} fila",
+                "rejected_other": "No entraron {{formatted}} filas",
+                "rejectedHelp": "Estas personas no se guardaron.",
+                "incomplete_one": "{{formatted}} fila entró incompleta",
+                "incomplete_other": "{{formatted}} filas entraron incompletas",
+                "incompleteHelp": "Estas personas sí quedaron guardadas, pero sin el dato que se indica.",
+                "firstRows": "Aquí ves las primeras {{shown}}; el archivo para corregir las trae todas.",
+                "fixTitle": "Corrige solo lo que faltó",
+                "fixHelp": "Descarga esas filas con lo que pasó en cada una, corrígelas y sube el archivo otra vez: no se duplica a nadie. Está disponible 7 días.",
+                "fixDownload": "Descargar filas para corregir",
                 "row": "Fila",
                 "problem": "Problema"
             },
@@ -663,8 +686,9 @@
                 "rows": "Filas",
                 "created": "Nuevos",
                 "updated": "Actualizados",
-                "skipped": "Omitidos",
-                "invalid": "Con errores",
+                "skipped": "Sin cambios",
+                "invalid": "No entraron",
+                "incomplete": "Incompletos",
                 "consents": "Consentimientos"
             },
             "history": {
@@ -775,6 +799,24 @@
             "export": "Exportar",
             "exporting": "Tu archivo se está descargando.",
             "clear": "Quitar la selección"
+        },
+        "bulkTags": {
+            "open": "Etiquetas",
+            "title": "Cambiar etiquetas",
+            "description_one": "Se cambia en {{formatted}} persona. Sus otras etiquetas quedan igual.",
+            "description_other": "Se cambia en {{formatted}} personas. Sus otras etiquetas quedan igual.",
+            "what": "Qué hacer",
+            "add": "Poner",
+            "remove": "Quitar",
+            "tags": "Etiquetas",
+            "placeholder": "Ej.: mayorista",
+            "help": "Para varias, sepáralas con comas.",
+            "submitAdd": "Poner etiquetas",
+            "submitRemove": "Quitar etiquetas",
+            "done_one": "Cambió {{formatted}} persona.",
+            "done_other": "Cambiaron {{formatted}} personas.",
+            "full_one": "{{formatted}} ya tiene el máximo de 50 etiquetas y quedó igual.",
+            "full_other": "{{formatted}} ya tienen el máximo de 50 etiquetas y quedaron igual."
         },
         "group": {
             "title": "Agregar a un grupo de clientes",
@@ -1185,13 +1227,14 @@
             "lead": {
                 "open": "Nuevo lead",
                 "title": "Nuevo lead",
-                "description": "Elige a la persona o agrégala aquí mismo. Entra al embudo en la primera etapa.",
+                "description": "Elige a la persona o agrégala aquí mismo para que entre al embudo.",
                 "person": "Persona",
                 "service": "Servicio (opcional)",
                 "servicePlaceholder": "Asesoría, limpieza dental…",
                 "value": "Valor estimado en {{currency}} (opcional)",
                 "submit": "Crear lead",
-                "done": "Lead creado"
+                "done": "Lead creado",
+                "already": "Esta persona ya tenía un lead abierto: lo actualizamos."
             }
         },
         "highlightsEmpty": {

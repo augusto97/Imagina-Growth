@@ -317,7 +317,8 @@ export function ProfilePage() {
                         </TabsContent>
                     ) : null}
                     <TabsContent value="datos">
-                        <DataTab key={p.id} profile={p} />
+                        {/* Al unir otro perfil los datos cambian: el formulario se arma de nuevo para no pisarlos al guardar. */}
+                        <DataTab key={`${p.id}:${p.merged_count}`} profile={p} />
                     </TabsContent>
                     <TabsContent value="identidades">
                         <IdentitiesTab contactId={p.id} />

@@ -95,7 +95,7 @@ final class DependencyIndex
     /** @param array{id: string, events: list<string>, kinds: list<string>} $entry */
     private static function dependsOn(array $entry, string $event): bool
     {
-        if (in_array($event, $entry['events'], true)) {
+        if ($event === SegmentSignals::PROFILE_MERGED || in_array($event, $entry['events'], true)) {
             return true;
         }
         $kinds = $entry['kinds'];
@@ -104,6 +104,8 @@ final class DependencyIndex
             // Un pedido también saca a alguien de «preguntó por comprar y no compró» (chat).
             str_starts_with($event, 'order.') => array_intersect($kinds, ['purchase', 'attribute', 'cart', 'chat']) !== [],
             $event === SegmentSignals::CHAT_CHANGED => in_array('chat', $kinds, true),
+            // Cambiar el correo o el teléfono también mueve quién tiene permiso del canal.
+            $event === SegmentSignals::PROFILE_CHANGED => array_intersect($kinds, ['attribute', 'consent']) !== [],
             str_starts_with($event, 'cart.') || str_starts_with($event, 'checkout.') => in_array('cart', $kinds, true)
                 || (in_array($event, self::PROFILE_EVENTS, true) && in_array('attribute', $kinds, true)),
             in_array($event, self::PROFILE_EVENTS, true) => in_array('attribute', $kinds, true),

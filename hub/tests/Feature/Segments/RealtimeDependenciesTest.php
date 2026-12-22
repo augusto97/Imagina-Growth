@@ -1,15 +1,24 @@
 <?php
 
+use App\Domain\Contacts\Actions\SetContactRelationship;
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\Flows\Engine\Handlers\TagHandler;
+use App\Domain\Flows\Engine\RunState;
+use App\Domain\Flows\Graph\Graph;
+use App\Domain\Flows\Models\Flow;
+use App\Domain\Flows\Models\FlowRun;
 use App\Domain\Segments\Actions\EvaluateContactSegments;
 use App\Domain\Segments\Actions\RecomputeSegment;
 use App\Domain\Segments\Jobs\EvaluateContactSegmentsJob;
+use App\Domain\Segments\Jobs\RecomputeSegmentJob;
 use App\Domain\Segments\Listeners\QueueSegmentEvaluation;
 use App\Domain\Segments\Models\Segment;
 use App\Domain\Segments\Support\DependencyIndex;
 use App\Domain\Segments\Support\PendingSegmentEvaluation;
+use App\Domain\Segments\Support\SegmentSignals;
 use App\Ingest\Events\EventIngested;
 use App\Support\Tenancy\CurrentWorkspace;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Redis;
@@ -112,4 +121,32 @@ it('aislamiento: lo anotado de un contacto vive bajo el prefijo de su espacio de
     PendingSegmentEvaluation::add($other->id, $this->ana->id, ['SEGMENTO_DE_OTRO']);
     expect(PendingSegmentEvaluation::take($this->ws->id, $this->ana->id))->toBe([])
         ->and(PendingSegmentEvaluation::take($other->id, $this->ana->id))->toBe(['SEGMENTO_DE_OTRO']);
+});
+
+it('0.78.0: los datos y etiquetas que cambia el equipo, un flujo o la API avisan a los grupos', function () {
+    Queue::fake([EvaluateContactSegmentsJob::class]);
+    $vip = ($this->seg)('VIP', ['type' => 'attribute', 'field' => 'tags', 'operator' => 'contains_any', 'value' => ['vip']]);
+    DependencyIndex::forget($this->ws->id);
+    $clear = fn () => Redis::connection()->command('del', [PendingSegmentEvaluation::key($this->ws->id, $this->ana->id)]);
+    $in = fn (callable $fn) => app(CurrentWorkspace::class)->run($this->ws, $fn);
+    $state = fn (Contact $contact) => new RunState($this->ws, new Flow, new FlowRun, Graph::fromArray(['nodes' => [], 'edges' => []]), $contact, 1, null, CarbonImmutable::now());
+
+    $in(fn () => app(TagHandler::class)->handle($state($this->ana), ['config' => ['add' => ['vip']]]));
+    expect(pendingFor($this))->toContain($vip->id, $this->city->id)->not->toContain($this->visits->id);
+
+    $clear();
+    // Sin cambios no se vuelve a calcular nada.
+    $in(fn () => app(TagHandler::class)->handle($state($this->ana->fresh()), ['config' => ['add' => ['vip']]]));
+    expect(pendingFor($this))->toBe([]);
+
+    $in(fn () => app(SetContactRelationship::class)->handle($this->ana, 'supplier'));
+    expect(pendingFor($this))->toContain($vip->id);
+});
+
+it('0.78.0: con muchas personas a la vez se calculan completos los grupos que miran esos datos', function () {
+    Queue::fake([EvaluateContactSegmentsJob::class, RecomputeSegmentJob::class]);
+    app(CurrentWorkspace::class)->run($this->ws, fn () => SegmentSignals::profilesChanged($this->ws->id, array_map(fn () => (string) Str::ulid(), range(1, 101))));
+    Queue::assertNotPushed(EvaluateContactSegmentsJob::class);
+    Queue::assertPushed(RecomputeSegmentJob::class, fn (RecomputeSegmentJob $j) => $j->segmentId === $this->city->id);
+    Queue::assertNotPushed(RecomputeSegmentJob::class, fn (RecomputeSegmentJob $j) => $j->segmentId === $this->visits->id);
 });

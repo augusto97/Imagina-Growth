@@ -81,8 +81,8 @@ final class ExportContactData
             // Lo que el agente con IA recuerda de la persona por lo que ella escribió (0.12.0).
             'ai_memory' => ContactMemory::query()->whereIn('contact_id', $ids)->get()
                 ->map(fn (ContactMemory $m) => ['facts' => $m->texts(), 'pending' => $m->pending, 'updated_at' => $m->updated_at?->toIso8601String()])->all(),
-            'messages' => DB::table('messages')->where('workspace_id', $workspace->id)->whereIn('contact_id', $ids)->orderBy('created_at')
-                ->get(['channel', 'direction', 'kind', 'status', 'sent_at', 'delivered_at', 'opened_at', 'clicked_at', 'created_at'])->map(fn ($r) => (array) $r)->all(),
+            // Sus mensajes y los que recibió, con el texto (0.78.0).
+            'messages' => self::messages($ids),
             // Acciones propias del agente (0.22.0): lo que se consultó o cambió en los sistemas del negocio con sus datos.
             'ai_agent_actions' => AgentActionRun::query()->where('is_test', false)->where(fn ($q) => $q->whereIn('contact_id', $ids)
                 ->orWhereIn('conversation_id', DB::table('conversations')->where('workspace_id', $workspace->id)->whereIn('contact_id', $ids)->select('id')))
@@ -336,6 +336,50 @@ final class ExportContactData
             });
 
         return $rows;
+    }
+
+    /**
+     * @param  list<string>  $ids
+     * @return list<array<string, mixed>>
+     */
+    private static function messages(array $ids): array
+    {
+        $rows = [];
+        foreach (Message::query()->whereIn('contact_id', $ids)->orderBy('created_at')->orderBy('id')
+            ->select(['id', 'channel', 'direction', 'kind', 'status', 'payload', 'sent_at', 'delivered_at', 'opened_at', 'clicked_at', 'created_at'])->lazy(500) as $m) {
+            $rows[] = ['channel' => $m->channel->value, 'direction' => $m->direction, 'kind' => $m->getRawOriginal('kind'), 'status' => $m->getRawOriginal('status'),
+                'text' => self::messageText((array) $m->payload)]
+                + array_map(fn ($at) => $at instanceof \DateTimeInterface ? $at->format('Y-m-d H:i:s') : $at, $m->only(['sent_at', 'delivered_at', 'opened_at', 'clicked_at', 'created_at']));
+        }
+
+        return $rows;
+    }
+
+    /**
+     * Lo que decía el mensaje: el texto; si no, lo que compartió, el asunto del correo o la plantilla con sus datos.
+     *
+     * @param  array<string, mixed>  $payload
+     */
+    private static function messageText(array $payload): string
+    {
+        $text = SharedContent::describe($payload);
+        $subject = is_string($payload['subject'] ?? null) ? trim($payload['subject']) : '';
+        if ($text === '' && is_array($payload['wa'] ?? null)) {
+            $values = [];
+            array_walk_recursive($payload['wa'], function ($value, $key) use (&$values): void {
+                if ($key === 'text' && is_scalar($value) && trim((string) $value) !== '') {
+                    $values[] = trim((string) $value);
+                }
+            });
+            $text = '['.__('Plantilla').': '.str_replace('_', ' ', (string) ($payload['wa']['name'] ?? '')).']'.($values !== [] ? ' '.implode(' · ', $values) : '');
+        }
+        if ($text === '' && $subject === '' && is_string($payload['type'] ?? null) && $payload['type'] !== 'text') {
+            $text = '['.match ($payload['type']) {
+                'image' => __('Foto'), 'audio', 'voice' => __('Audio'), 'video' => __('Video'), 'document' => __('Documento'), 'sticker' => __('Sticker'), default => __('Archivo'),
+            }.']';
+        }
+
+        return trim($subject.($subject !== '' && $text !== '' ? "\n" : '').$text);
     }
 
     /**

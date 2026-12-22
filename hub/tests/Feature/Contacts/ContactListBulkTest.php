@@ -5,8 +5,11 @@ require_once __DIR__.'/../Bookings/BookingFixtures.php';
 
 use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\Contacts\Models\ContactField;
 use App\Domain\Contacts\Models\ContactIdentity;
+use App\Domain\Segments\Actions\RecomputeSegment;
 use App\Domain\Segments\Models\Segment;
+use App\Domain\Segments\Support\DependencyIndex;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Support\Pii\BlindIndex;
@@ -145,4 +148,48 @@ it('lo de servicios de una persona: leads con su etapa, citas (próximas primero
     $stranger = app(CurrentWorkspace::class)->run($other, fn () => Contact::query()->create(['workspace_id' => $other->id, 'email' => 'x@y.co',
         'email_bidx' => BlindIndex::email($other->id, 'x@y.co')]));
     $this->actingAs($this->owner)->getJson("/api/w/{$this->ws->publicId()}/services/contacts/{$stranger->publicId()}")->assertNotFound();
+});
+
+it('0.78.0: el archivo trae los campos propios, los permisos, el cumpleaños, el país y quién es', function () {
+    leadsRun($this, function () {
+        ContactField::query()->create(['workspace_id' => $this->ws->id, 'key' => 'talla', 'label' => 'Talla', 'type' => 'text', 'position' => 1]);
+        $this->ana->forceFill(['birthday' => '1990-05-02', 'relationship' => 'supplier', 'custom_attributes' => ['talla' => '=M']])->save();
+        DB::table('contact_consents')->insert(['id' => strtoupper((string) Str::ulid()), 'workspace_id' => $this->ws->id, 'contact_id' => $this->luis->id, 'channel' => 'email',
+            'purpose' => 'marketing', 'status' => 'revoked', 'source' => 'unsubscribe', 'revoked_at' => now(), 'created_at' => now(), 'updated_at' => now()]);
+    });
+    $csv = ltrim($this->actingAs($this->owner)->get($this->base.'/export?all=1')->assertOk()->streamedContent(), "\xEF\xBB\xBF");
+    $lines = array_map(fn (string $l) => str_getcsv($l, ',', '"', ''), explode("\n", trim($csv)));
+    $head = array_shift($lines);
+    $rows = collect($lines)->map(fn (array $l) => array_combine($head, $l))->keyBy('nombre');
+    expect($rows['Ana'])->toMatchArray(['pais' => 'CO', 'cumpleanos' => '1990-05-02', 'quien_es' => 'Proveedor', 'acepta_whatsapp' => 'sí', 'acepta_correo' => '', 'Talla' => "'=M"])
+        ->and($rows['Luis'])->toMatchArray(['acepta_correo' => 'baja', 'acepta_whatsapp' => '', 'Talla' => '']);
+});
+
+it('0.78.0: pone y quita etiquetas a las elegidas o a todas las que cumplen los filtros, sin tocar las demás', function () {
+    leadsRun($this, fn () => $this->ana->forceFill(['tags' => ['vip', 'mayorista']])->save());
+    $other = $this->workspaceFor($this->userWith2fa(), 'Otra');
+    $theirs = app(CurrentWorkspace::class)->run($other, fn () => Contact::query()->create(['workspace_id' => $other->id, 'first_name' => 'Ajena']));
+    $tags = fn (Contact $c): array => (array) (DB::table('contacts')->where('id', $c->id)->value('tags') !== null ? json_decode((string) DB::table('contacts')->where('id', $c->id)->value('tags'), true) : []);
+
+    $this->actingAs($this->owner)->postJson($this->base.'/tags', ['ids' => [$this->ana->publicId(), $this->luis->publicId(), $theirs->publicId()], 'add' => [' navidad ', 'VIP'], 'remove' => ['Mayorista']])
+        ->assertOk()->assertExactJson(['changed' => 2, 'selected' => 2, 'full' => 0]);
+    expect($tags($this->ana))->toBe(['vip', 'navidad'])->and($tags($this->luis))->toBe(['navidad', 'VIP'])->and($tags($theirs))->toBe([]);
+
+    // Con filtros, y repetirlo no cambia a nadie.
+    $this->actingAs($this->owner)->postJson($this->base.'/tags', ['all' => true, 'city' => 'Cali', 'remove' => ['navidad']])->assertOk()->assertJsonPath('changed', 1);
+    $this->actingAs($this->owner)->postJson($this->base.'/tags', ['all' => true, 'city' => 'Cali', 'remove' => ['navidad']])->assertOk()->assertJsonPath('changed', 0);
+    expect($tags($this->luis))->toBe(['VIP'])->and($tags($this->ana))->toBe(['vip', 'navidad'])
+        ->and(DB::table('audit_logs')->where('workspace_id', $this->ws->id)->where('action', 'contacts.tagged')->count())->toBe(2);
+
+    $this->actingAs($this->owner)->postJson($this->base.'/tags', ['ids' => [$this->ana->publicId()]])->assertUnprocessable()->assertJsonValidationErrors('add');
+    $this->actingAs($this->addMember($this->ws, WorkspaceRole::Viewer))->postJson($this->base.'/tags', ['ids' => [$this->ana->publicId()], 'add' => ['x']])->assertForbidden();
+});
+
+it('0.78.0: etiquetar en lote mete a las personas en los grupos que miran esa etiqueta', function () {
+    $segment = leadsRun($this, fn () => Segment::query()->create(['workspace_id' => $this->ws->id, 'name' => 'Navidad', 'kind' => Segment::KIND_DYNAMIC, 'is_system' => false,
+        'definition' => ['op' => 'and', 'conditions' => [['type' => 'attribute', 'field' => 'tags', 'operator' => 'contains_any', 'value' => ['navidad']]]]]));
+    leadsRun($this, fn () => app(RecomputeSegment::class)->handle($segment, false));
+    DependencyIndex::forget($this->ws->id);
+    $this->actingAs($this->owner)->postJson($this->base.'/tags', ['ids' => [$this->ana->publicId()], 'add' => ['navidad']])->assertOk();
+    expect(DB::table('segment_memberships')->where('segment_id', $segment->id)->pluck('contact_id')->all())->toBe([$this->ana->id]);
 });

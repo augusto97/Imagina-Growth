@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Domain\Privacy\Http;
 
-use App\Domain\Contacts\Models\Contact;
 use App\Domain\Privacy\Actions\CreateDataRequest;
 use App\Domain\Sites\Models\Site;
 use App\Support\Pii\BlindIndex;
@@ -29,8 +28,8 @@ final class SitePrivacyController
         /** @var Site $site */
         $site = $request->attributes->get('igr_site');
         $workspace = $current->get();
-        $contactId = Contact::query()->where('email_bidx', BlindIndex::email($workspace->id, (string) $data['email']))->whereNull('merged_into_id')->value('id');
-        $dataRequest = $create->handle($workspace, is_string($contactId) ? $contactId : null, $data['kind'], BlindIndex::normalizeEmail((string) $data['email']), 'wordpress', null, [
+        $email = BlindIndex::normalizeEmail((string) $data['email']);
+        $dataRequest = $create->handle($workspace, CreateDataRequest::contactFor($workspace, $email), $data['kind'], $email, 'wordpress', null, [
             'site' => $site->publicId(), 'wp_request_id' => $data['wp_request_id'] ?? null,
         ]);
 

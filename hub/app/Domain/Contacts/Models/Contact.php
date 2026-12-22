@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Contacts\Models;
 
 use App\Support\Ids\HasPrefixedUlid;
+use App\Support\Pii\BlindIndex;
 use App\Support\Tenancy\BelongsToWorkspace;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Model;
@@ -21,6 +22,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * @property string|null $email_bidx
  * @property string|null $phone
  * @property string|null $phone_bidx
+ * @property string|null $phone_tail_bidx índice ciego de los cuatro últimos dígitos (0.78.0)
  * @property string|null $first_name
  * @property string|null $last_name
  * @property list<string>|null $name_prefix_bidx
@@ -36,7 +38,19 @@ class Contact extends Model
 
     protected $guarded = [];
 
-    protected $hidden = ['email', 'phone', 'first_name', 'last_name', 'email_bidx', 'phone_bidx', 'name_prefix_bidx'];
+    protected $hidden = ['email', 'phone', 'first_name', 'last_name', 'email_bidx', 'phone_bidx', 'phone_tail_bidx', 'name_prefix_bidx'];
+
+    protected static function booted(): void
+    {
+        // El teléfono se guarda desde muchos sitios (mensajes, importación, formularios, la ficha): su cola se calcula aquí.
+        $tail = function (self $contact): void {
+            if ($contact->isDirty('phone')) {
+                $contact->setAttribute('phone_tail_bidx', BlindIndex::phoneTail($contact->workspace_id, $contact->phone));
+            }
+        };
+        static::creating($tail);
+        static::updating($tail);
+    }
 
     protected function casts(): array
     {

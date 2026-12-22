@@ -7,6 +7,7 @@ namespace App\Domain\Contacts\Actions;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Support\ContactRelationship;
 use App\Domain\Messaging\Models\Conversation;
+use App\Domain\Segments\Support\SegmentSignals;
 use App\Domain\Services\Leads\Actions\DismissLead;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
@@ -47,6 +48,7 @@ final class SetContactRelationship
         if ($before !== $relationship) {
             $this->audit->handle('contact.relationship_changed', $contact, ['from' => $before, 'to' => $relationship, 'dismissed_leads' => $dismissed],
                 $contact->workspace_id, null, $userId);
+            SegmentSignals::profileChanged($contact->workspace_id, $contact->id);
         }
 
         return ['relationship' => $relationship, 'dismissed_leads' => $dismissed];

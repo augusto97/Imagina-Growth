@@ -10,11 +10,12 @@
         },
         "origin": {
             "panel": "Desde el panel",
-            "wordpress": "Desde el sitio"
+            "wordpress": "Desde el sitio",
+            "public_form": "Formulario público"
         },
         "requests": {
             "emptyTitle": "Sin solicitudes",
-            "emptyDescription": "Cuando alguien pida sus datos o que los borres, aparece aquí con su plazo legal. Puedes crearlas desde el perfil del contacto o desde el formulario de privacidad del sitio.",
+            "emptyDescription": "Cuando alguien pida sus datos o que los borres, aparece aquí con su plazo legal. Llegan por tu formulario, por el sitio o las creas desde el perfil del contacto.",
             "kind": "Solicitud",
             "status": "Estado",
             "origin": "Origen",
@@ -25,7 +26,8 @@
             "actions": "Acciones",
             "viewProfile": "Ver perfil",
             "erased": "Datos borrados",
-            "unknownPerson": "Sin contacto asociado",
+            "unknownPerson": "No está entre tus clientes",
+            "askedBy": "La pidió {{who}}",
             "doneOn": "Atendida el {{date}}",
             "dueOn": "Vence el {{date}}",
             "overdue": "vencida",
@@ -34,13 +36,14 @@
             "deletedRows": "{{formatted}} registros borrados",
             "executeExport": "Exportar",
             "executeDelete": "Borrar",
-            "download": "Descargar JSON",
+            "downloadPdf": "Descargar PDF",
+            "download": "Archivo técnico",
             "exportedToast": "Exportación lista para descargar",
             "deletedToast": "Datos borrados"
         },
         "export": {
             "title": "Exportar los datos de esta persona",
-            "description": "Genera un archivo JSON con su perfil, pedidos, eventos, consentimientos y notas, para entregárselo cuando ejerce su derecho de acceso.",
+            "description": "Genera la copia de sus datos para entregársela cuando la pida: un PDF fácil de leer con su perfil, pedidos, permisos y mensajes, y un archivo técnico con todo.",
             "audit": "La exportación queda en la auditoría con tu nombre. Entrega el archivo solo a la persona titular.",
             "generate": "Generar exportación",
             "ready": "La exportación está lista",
@@ -52,7 +55,7 @@
             "description": "Supresión definitiva por solicitud de la persona. No se puede deshacer.",
             "point1": "Se borran su perfil, sus identificadores, sus notas y sus eventos.",
             "point2": "Los pedidos se conservan sin datos personales para que tus reportes de ventas no cambien.",
-            "point3": "Queda una constancia sin datos personales, y su correo y su teléfono se bloquean para no volver a escribirle si llegan en una importación.",
+            "point3": "Queda una constancia sin datos personales, y su correo y su teléfono no vuelven a recibir campañas aunque lleguen en una importación. Si vuelve a escribirte o a comprarte, sí podrás responderle.",
             "typeToConfirm": "Escribe {{word}} para confirmar",
             "confirm": "Borrar definitivamente"
         }

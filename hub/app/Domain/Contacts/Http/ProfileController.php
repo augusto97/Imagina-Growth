@@ -8,17 +8,20 @@ use App\Analytics\Ch;
 use App\Domain\Consent\Actions\RecordConsent;
 use App\Domain\Consent\Models\ConsentEvent;
 use App\Domain\Consent\Models\ContactConsent;
+use App\Domain\Contacts\Actions\ChangeContactAddress;
 use App\Domain\Contacts\Actions\MergeContacts;
 use App\Domain\Contacts\Actions\RevertContactMerge;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Models\ContactField;
 use App\Domain\Contacts\Models\ContactMerge;
 use App\Domain\Contacts\Models\ContactNote;
+use App\Domain\Contacts\Queries\ContactList;
 use App\Domain\Contacts\Queries\ProfileQuery;
 use App\Domain\Contacts\Support\ContactFieldValues;
 use App\Domain\Identity\IdentityResolver;
 use App\Domain\Privacy\Actions\ExportContactData;
 use App\Domain\Privacy\Models\DataRequest;
+use App\Domain\Segments\Support\SegmentSignals;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\User;
 use App\Support\Tenancy\CurrentWorkspace;
@@ -103,12 +106,17 @@ final class ProfileController
         ]);
     }
 
-    /** PATCH contacts/{contact} — rectificación de datos y etiquetas. */
-    public function update(Request $request, string $contact, RecordAuditLog $audit): JsonResponse
+    /**
+     * PATCH contacts/{contact} — rectificación de datos y etiquetas. Desde la 0.78.0 también el teléfono y el correo
+     * (`ChangeContactAddress`): si ya son de otra persona responde 422 con `conflict`, para ofrecer unirlas.
+     */
+    public function update(Request $request, string $contact, RecordAuditLog $audit, ChangeContactAddress $address): JsonResponse
     {
         Gate::authorize('ws.editContacts');
         $model = ContactAccess::find($contact);
         $data = $request->validate([
+            'phone' => ['sometimes', 'nullable', 'string', 'max:40'],
+            'email' => ['sometimes', 'nullable', 'string', 'max:190'],
             'first_name' => ['sometimes', 'nullable', 'string', 'max:120'],
             'last_name' => ['sometimes', 'nullable', 'string', 'max:120'],
             'city' => ['sometimes', 'nullable', 'string', 'max:120'],
@@ -125,16 +133,69 @@ final class ProfileController
         if (isset($data['custom_attributes'])) {
             $data['custom_attributes'] = self::customAttributes((array) $data['custom_attributes']);
         }
+        $addresses = $this->addresses($data);
+        unset($data['phone'], $data['email']);
+        foreach ($addresses as $field => $value) {
+            $owner = $value !== null ? ChangeContactAddress::owner($model, $field, $value) : null;
+            if ($owner !== null) {
+                return $this->addressTaken($field, $owner);
+            }
+        }
+        foreach ($addresses as $field => $value) {
+            $address->handle($this->current->get(), $model, $field, $value, (string) auth()->id());
+        }
         $model->fill($data);
         if ($model->isDirty('first_name') || $model->isDirty('last_name')) {
             $model->setAttribute('name_source', null); // lo escribió el equipo: deja de ser el provisional de WhatsApp (0.36.3)
             $model->setAttribute('name_prefix_bidx', IdentityResolver::namePrefixes($model->workspace_id, ($model->first_name ?? '').' '.($model->last_name ?? '')));
         }
         $changed = array_keys($model->getDirty());
-        $model->save();
-        $audit->handle('contact.updated', $model, ['fields' => $changed], $model->workspace_id);
+        if ($changed !== []) {
+            $model->save();
+            $audit->handle('contact.updated', $model, ['fields' => $changed], $model->workspace_id);
+            SegmentSignals::profileChanged($model->workspace_id, $model->id); // los grupos por etiqueta o dato se enteran ya, no de madrugada
+        }
 
         return $this->show($contact);
+    }
+
+    /**
+     * El teléfono y el correo que llegaron, ya normalizados (null: quitarlo).
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<'phone'|'email', string|null>
+     */
+    private function addresses(array $data): array
+    {
+        $out = [];
+        $errors = [];
+        foreach ([ChangeContactAddress::PHONE, ChangeContactAddress::EMAIL] as $field) {
+            if (! array_key_exists($field, $data)) {
+                continue;
+            }
+            $raw = trim((string) $data[$field]);
+            $out[$field] = $raw === '' ? null : ChangeContactAddress::normalize($this->current->get(), $field, $raw);
+            if ($raw !== '' && $out[$field] === null) {
+                $errors[$field] = $field === ChangeContactAddress::PHONE
+                    ? __('Escribe el WhatsApp con el indicativo del país, por ejemplo +57 300 123 4567.')
+                    : __('Escribe un correo válido, por ejemplo ana@correo.com.');
+            }
+        }
+        if ($errors !== []) {
+            throw ValidationException::withMessages($errors);
+        }
+
+        return $out;
+    }
+
+    /** El dato ya es de otra persona. A quien puede unirlas se le dice cuál es; a los demás, a quién pedírselo. */
+    private function addressTaken(string $field, Contact $owner): JsonResponse
+    {
+        $row = Gate::allows('ws.mergeContacts') ? ContactList::rows($this->current->get(), collect([$owner]))[0] : null;
+        $what = $field === ChangeContactAddress::PHONE ? __('Ese teléfono ya es de otra persona.') : __('Ese correo ya es de otra persona.');
+        $message = $what.' '.($row !== null ? __('Si es la misma, une los dos perfiles.') : __('Si es la misma, pide a un administrador que una los dos perfiles.'));
+
+        return response()->json(['message' => $message, 'errors' => [$field => [$message]], 'conflict' => ['field' => $field, 'contact' => $row]], 422);
     }
 
     /**

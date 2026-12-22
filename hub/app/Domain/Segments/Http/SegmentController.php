@@ -17,6 +17,7 @@ use App\Domain\Segments\Models\Segment;
 use App\Domain\Segments\Queries\ContactRow;
 use App\Domain\Segments\Queries\SegmentPreview;
 use App\Domain\Segments\Queries\SegmentTrends;
+use App\Domain\Segments\Queries\SegmentUsage;
 use App\Domain\Segments\Support\DependencyIndex;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\User;
@@ -83,6 +84,14 @@ final class SegmentController
         return response()->json(SegmentPresenter::make($save->handle($model, $data, $user), withDefinition: true));
     }
 
+    /** GET segments/{segment}/usage — dónde se usa: mientras se use, no se puede borrar. */
+    public function usage(string $segment): JsonResponse
+    {
+        Gate::authorize('ws.viewAllContacts');
+
+        return response()->json(['data' => SegmentUsage::of($this->find($segment))]);
+    }
+
     /** DELETE segments/{segment} */
     public function destroy(string $segment, RecordAuditLog $audit): JsonResponse
     {
@@ -90,6 +99,11 @@ final class SegmentController
         $model = $this->find($segment);
         if ($model->is_system) {
             return response()->json(['message' => __('Los segmentos del sistema no se pueden borrar.')], 422);
+        }
+        // En uso no se borra (0.78.0): `usage` dice dónde, para quitarlo de ahí primero.
+        $usage = SegmentUsage::of($model);
+        if ($usage !== []) {
+            return response()->json(['error' => 'segment_in_use', 'message' => __('Este grupo está en uso. Quítalo primero de donde se usa.'), 'usage' => $usage], 422);
         }
         DB::table('segment_memberships')->where('workspace_id', $this->current->id())->where('segment_id', $model->id)->delete();
         DB::table('segment_daily_counts')->where('workspace_id', $this->current->id())->where('segment_id', $model->id)->delete();

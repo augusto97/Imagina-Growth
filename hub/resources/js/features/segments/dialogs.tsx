@@ -1,7 +1,7 @@
 import { FileUp, Library, Sparkles } from 'lucide-react';
 import { type ChangeEvent, type SyntheticEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -13,7 +13,7 @@ import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { formatNumber } from '@/lib/format';
 import { toast } from '@/stores/toast';
-import { useCreateStatic, useFromTemplate, useLibrary, useSegmentAction } from './api';
+import { useCreateStatic, useFromTemplate, useLibrary, useSegmentAction, useSegmentUsage, segmentUsePath } from './api';
 import { CatalogPicker } from './builder/inputs';
 import type { LibraryResponse, SegmentSummary } from './types';
 
@@ -315,33 +315,61 @@ export function DeleteSegmentDialog({ segment, open, onClose }: { segment: Segme
     const { workspace } = useWorkspace();
     const navigate = useNavigate();
     const { remove } = useSegmentAction(workspace.id, segment.id);
+    const usage = useSegmentUsage(workspace.id, segment.id, open);
+    const uses = usage.data ?? [];
 
     return (
         <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
             <DialogContent>
                 <DialogHeader>
-                    <DialogTitle>{t('segments.delete.title', { name: segment.name })}</DialogTitle>
-                    <DialogDescription>{t('segments.delete.description')}</DialogDescription>
+                    <DialogTitle>{uses.length > 0 ? t('segments.delete.inUseTitle', { name: segment.name }) : t('segments.delete.title', { name: segment.name })}</DialogTitle>
+                    <DialogDescription>{uses.length > 0 ? t('segments.delete.inUse') : usage.isSuccess ? t('segments.delete.description') : t('segments.delete.checking')}</DialogDescription>
                 </DialogHeader>
+                {usage.isPending ? <Skeleton className="igr:h-10" /> : null}
+                {uses.length > 0 ? (
+                    <ul className="igr:max-h-72 igr:divide-y igr:overflow-y-auto igr:rounded-lg igr:border" aria-label={t('segments.delete.where')}>
+                        {uses.map((use, i) => (
+                            <li key={`${use.kind}-${use.id ?? i}`} className="igr:flex igr:items-center igr:justify-between igr:gap-3 igr:px-3 igr:py-2.5">
+                                <div className="igr:min-w-0">
+                                    <p className="igr:truncate igr:text-body igr:font-medium">{use.name || t(`segments.delete.kinds.${use.kind}`)}</p>
+                                    <p className="igr:text-caption igr:text-muted-foreground">{t(`segments.delete.kinds.${use.kind}`)}</p>
+                                </div>
+                                <Link
+                                    to={segmentUsePath(workspace.id, use)}
+                                    aria-label={t('segments.delete.goTo', { name: use.name || t(`segments.delete.kinds.${use.kind}`) })}
+                                    className="igr:shrink-0 igr:text-support igr:font-medium igr:text-primary igr:hover:underline"
+                                >
+                                    {t('segments.delete.go')}
+                                </Link>
+                            </li>
+                        ))}
+                    </ul>
+                ) : null}
                 <DialogFooter>
                     <Button variant="ghost" onClick={onClose}>
-                        {t('common.cancel')}
+                        {uses.length > 0 ? t('common.close') : t('common.cancel')}
                     </Button>
-                    <Button
-                        variant="destructive"
-                        loading={remove.isPending}
-                        onClick={() =>
-                            remove.mutate(undefined, {
-                                onSuccess: () => {
-                                    toast.success(t('segments.delete.done'));
-                                    void navigate(`/w/${workspace.id}/segmentos`);
-                                },
-                                onError: (error) => toast.error(t('segments.delete.failed'), isApiError(error) ? error.message : undefined),
-                            })
-                        }
-                    >
-                        {t('segments.delete.confirm')}
-                    </Button>
+                    {uses.length === 0 ? (
+                        <Button
+                            variant="destructive"
+                            loading={remove.isPending}
+                            disabled={usage.isPending}
+                            onClick={() =>
+                                remove.mutate(undefined, {
+                                    onSuccess: () => {
+                                        toast.success(t('segments.delete.done'));
+                                        void navigate(`/w/${workspace.id}/segmentos`);
+                                    },
+                                    onError: (error) => {
+                                        toast.error(t('segments.delete.failed'), isApiError(error) ? error.message : undefined);
+                                        void usage.refetch(); // alguien lo empezó a usar mientras tanto
+                                    },
+                                })
+                            }
+                        >
+                            {t('segments.delete.confirm')}
+                        </Button>
+                    ) : null}
                 </DialogFooter>
             </DialogContent>
         </Dialog>

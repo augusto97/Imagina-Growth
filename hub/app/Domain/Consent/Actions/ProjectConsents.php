@@ -97,7 +97,10 @@ final class ProjectConsents
             return;
         }
 
-        $at = CarbonImmutable::parse((string) $envelope['occurred_at'])->utc();
+        // La casilla del checkout vale desde que se hizo el pedido: un cambio de estado o una edición de días después no
+        // revierte la baja que la persona pidió en el medio (0.78.0).
+        $checkout = $source === 'checkout' ? ($props['order']['created_at'] ?? null) : null;
+        $at = CarbonImmutable::parse(is_string($checkout) && $checkout !== '' ? $checkout : (string) $envelope['occurred_at'])->utc();
         $form = $event === 'form.submitted';
         foreach (self::KEYS as $key => $channel) {
             if ($form && in_array($channel === 'email' ? 'email_hash' : 'phone_hash', $foreign, true)) {

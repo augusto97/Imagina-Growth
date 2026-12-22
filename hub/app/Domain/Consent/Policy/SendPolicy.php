@@ -10,6 +10,7 @@ use App\Domain\Contacts\Support\ContactRelationship;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Enums\MessageKind;
 use App\Domain\Messaging\Models\ChannelAccount;
+use App\Domain\Messaging\Models\Suppression;
 use App\Domain\Messaging\Push\Models\ShopperPushSubscription;
 use App\Domain\Messaging\Push\PushCaps;
 use App\Domain\Messaging\Push\ShopperPush;
@@ -54,7 +55,7 @@ use Illuminate\Support\Facades\Redis;
  */
 final class SendPolicy
 {
-    private const HARD_SUPPRESSIONS = ['bounce', 'complaint', 'wa_block', 'manual'];
+    private const HARD_SUPPRESSIONS = Suppression::HARD;
 
     /**
      * Revisa los contadores de frecuencia y, si `reserve` = 1, los incrementa en
@@ -226,6 +227,9 @@ final class SendPolicy
             if (in_array('unsubscribe', $suppressions, true)) {
                 return PolicyDecision::deny(PolicyDecision::UNSUBSCRIBED);
             }
+            if (in_array(Suppression::ERASED, $suppressions, true)) {
+                return PolicyDecision::deny(PolicyDecision::SUPPRESSED);
+            }
             if (array_intersect($suppressions, ['rne', 'repep']) !== []) {
                 return PolicyDecision::deny(PolicyDecision::EXCLUDED_REGISTRY);
             }
@@ -383,6 +387,9 @@ final class SendPolicy
         }
         if ($commercial && in_array('unsubscribe', $suppressions, true)) {
             return PolicyDecision::UNSUBSCRIBED;
+        }
+        if ($commercial && in_array(Suppression::ERASED, $suppressions, true)) {
+            return PolicyDecision::SUPPRESSED; // pidió borrar sus datos (0.78.0): si vuelve, se le responde, pero sin marketing
         }
         if ($commercial && array_intersect($suppressions, ['rne', 'repep']) !== []) {
             return PolicyDecision::EXCLUDED_REGISTRY;

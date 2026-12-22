@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { BookmarkPlus, ChevronLeft, ChevronRight, Download, FileUp, Globe, Phone, Search, SlidersHorizontal, UserPlus, UserRoundSearch, UsersRound, Workflow, X } from 'lucide-react';
+import { BookmarkPlus, ChevronLeft, ChevronRight, Download, FileUp, Globe, Phone, Search, SlidersHorizontal, Tag, UserPlus, UserRoundSearch, UsersRound, Workflow, X } from 'lucide-react';
 import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useSearchParams } from 'react-router';
@@ -38,6 +38,7 @@ import {
     writeFilters,
 } from './filters';
 import { AddToGroupDialog } from './list/AddToGroupDialog';
+import { BulkTagsDialog } from './list/BulkTagsDialog';
 import { ContactFiltersSheet } from './list/ContactFiltersSheet';
 import { ContactRows } from './list/ContactRows';
 import { SaveAsGroupDialog } from './list/SaveAsGroupDialog';
@@ -54,7 +55,7 @@ const SERVICE_SORTS: ContactSort[] = ['last_seen', 'created', 'lead_score'];
 /**
  * Clientes → Personas (modulos.md M03): búsqueda al instante, filtros rápidos a la vista y el resto en «Filtros», las
  * columnas que importan según el negocio (compras en una tienda; lead y cita en servicios), y acciones masivas
- * claras: agregar a un grupo y exportar, para las elegidas o para todas las que cumplen los filtros.
+ * claras: agregar a un grupo, poner o quitar etiquetas (0.78.0) y exportar, para las elegidas o para todas las que cumplen los filtros.
  */
 export function ContactsPage() {
     const { t } = useTranslation();
@@ -78,6 +79,7 @@ export function ContactsPage() {
     const [sheet, setSheet] = useState(false);
     const [groupDialog, setGroupDialog] = useState(false);
     const [saveGroup, setSaveGroup] = useState(false);
+    const [tagging, setTagging] = useState(false);
     const [enrolling, setEnrolling] = useState(false);
     const relationshipTypes = useRelationshipTypes(workspace.id);
     const contactFields = useContactFields(workspace.id, filters.field !== '');
@@ -385,6 +387,12 @@ export function ContactsPage() {
                                 </a>
                             </Button>
                         ) : null}
+                        {can.edit ? (
+                            <Button variant="outline" size="sm" onClick={() => setTagging(true)} aria-haspopup="dialog">
+                                <Tag />
+                                {t('contacts.bulkTags.open')}
+                            </Button>
+                        ) : null}
                         {can.relationship ? (
                             <Button
                                 variant="outline"
@@ -439,6 +447,9 @@ export function ContactsPage() {
             ) : null}
             {groupDialog ? (
                 <AddToGroupDialog open onOpenChange={setGroupDialog} selection={bulkSelection} count={selectedCount} groups={staticGroups} onDone={clearSelection} />
+            ) : null}
+            {tagging ? (
+                <BulkTagsDialog open onOpenChange={setTagging} selection={bulkSelection} count={selectedCount} known={[...new Set(rows.flatMap((r) => r.tags))].sort()} onDone={clearSelection} />
             ) : null}
             {saveGroup ? (
                 <SaveAsGroupDialog

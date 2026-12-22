@@ -119,7 +119,7 @@ export function PrivacyTab({ contactId, onExport, onDelete }: { contactId: strin
                             {evidence.map((e, i) => (
                                 <li key={i} className="igr:flex igr:gap-3 igr:text-[13px]">
                                     <Badge variant={e.action === 'granted' ? 'success' : 'outline'} className="igr:mt-0.5 igr:shrink-0">
-                                        {e.action === 'granted' ? t('contacts.consent.status.granted') : t('contacts.consent.status.revoked')}
+                                        {e.action === 'granted' ? t('contacts.consent.status.granted') : e.action === 'reset' ? t('contacts.consent.status.none') : t('contacts.consent.status.revoked')}
                                     </Badge>
                                     <div className="igr:min-w-0">
                                         <p>

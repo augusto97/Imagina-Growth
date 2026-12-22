@@ -87,6 +87,9 @@ final class PolicyDecision
     /** Recordatorio de carrito o de pago: la persona ya compró mientras el mensaje esperaba. */
     public const ALREADY_BOUGHT = 'already_bought';
 
+    /** El pedido por el que empezó la automatización se canceló, se reembolsó o se borró (0.78.0, `TriggerOrder`). */
+    public const ORDER_CLOSED = 'order_closed';
+
     /** Esperó más de lo que vale (un aviso del navegador, o un día entero en la fila). */
     public const EXPIRED = 'expired';
 
@@ -107,6 +110,9 @@ final class PolicyDecision
 
     /** Meta restringió la cuenta de WhatsApp: espera lo que esa restricción impide (0.77.0, `WhatsAppRestriction`). */
     public const CHANNEL_RESTRICTED = 'channel_restricted';
+
+    /** Se pasó el «No enviar después de…» de su campaña (0.78.0). */
+    public const TOO_LATE = 'too_late';
 
     private function __construct(
         public readonly string $decision,
@@ -169,8 +175,10 @@ final class PolicyDecision
             self::WORKSPACE_CLOSED => __('El negocio está cerrado'),
             self::PUSH_NOT_SUBSCRIBED => __('No tiene los avisos del navegador activos'),
             self::ALREADY_BOUGHT => __('Ya compró'),
+            self::ORDER_CLOSED => __('El pedido se canceló o se borró'),
             self::EXPIRED => __('Venció antes de poder salir'),
             self::CANCELLED => __('Se canceló la campaña'),
+            self::TOO_LATE => __('No alcanzó a salir antes de la hora límite que pusiste'),
             self::CAMPAIGN_PAUSED => __('La campaña está en pausa'),
             self::CHANNEL_RECONNECTING => __('Meta está reconectando tu número: sale solo cuando vuelva'),
             self::TEMPLATE_OTHER_NUMBER => __('La plantilla no está aprobada en el número que envía'),

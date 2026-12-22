@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Domain\Privacy\Actions;
 
 use App\Analytics\Ch;
+use App\Domain\Bookings\Jobs\RemoveCalendarEvent;
+use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Commerce\Models\Order;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Models\ContactIdentity;
@@ -13,22 +15,26 @@ use App\Domain\Inbox\Media\InboxMedia;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentQuestion;
 use App\Domain\Measurement\Audiences\RemoveContactFromAudiences;
 use App\Domain\Messaging\Comments\Support\ContactComments;
+use App\Domain\Messaging\Models\Suppression;
 use App\Domain\Payments\Actions\CancelLinksAtGateway;
 use App\Domain\Privacy\Jobs\EraseSiteLocalData;
+use App\Domain\Privacy\Models\DataRequest;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Tenancy\RedisKey;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Ramsey\Uuid\Uuid;
 
 /**
  * Supresión de punta a punta (cumplimiento.md §9): bloquea envíos, borra en
  * MariaDB y en ClickHouse por contact_id y sus anonymous_id, y deja solo la
  * evidencia mínima: las revocaciones en consent_events y el índice ciego del
- * correo y el teléfono en suppressions, para no volver a escribirle si sus
- * datos regresan en una importación [validar con abogado]. Los pedidos se
+ * correo y el teléfono en suppressions, para no volver a hacerle marketing si sus
+ * datos regresan en una importación (si es ella quien vuelve a escribir o a
+ * comprar, sí se le responde, 0.78.0) [validar con abogado]. Los pedidos se
  * conservan sin el vínculo a la persona (registro contable del negocio).
  * Fase 5: leads con su historia, citas y cotizaciones se borran (son de la persona,
  * no un registro contable), y también los registros de webhooks salientes de sus
@@ -73,12 +79,16 @@ final class DeleteContactData
         // Cobros (0.69.9): los enlaces pendientes se desactivan también en la pasarela, antes de soltarlos; si no responde,
         // el borrado sigue igual.
         $this->cancelLinks->forContacts($workspace->id, $ids);
+        $exports = DataRequest::query()->where('kind', 'access')->whereIn('contact_id', $ids)->get()->filter(fn (DataRequest $r) => isset($r->evidence['export']));
+        // Sus citas por venir se quitan del calendario de quien atiende cuando ya se borraron (0.78.0): allá está su nombre.
+        $events = DB::table('appointments')->where('workspace_id', $workspace->id)->whereIn('contact_id', $ids)->whereIn('status', Appointment::ACTIVE)
+            ->where('ends_at', '>', now())->whereNotNull('staff_id')->whereNotNull('external_calendar_event_id')->get(['staff_id', 'external_calendar_event_id']);
         $counts = DB::transaction(function () use ($workspace, $ids, $bidx, $anonymous, $webhookEventIds): array {
             $counts = [];
             foreach ($bidx as $row) {
                 foreach (['email' => $row->getAttribute('email_bidx'), 'whatsapp' => $row->getAttribute('phone_bidx'), 'sms' => $row->getAttribute('phone_bidx')] as $channel => $value) {
                     if (is_string($value) && $value !== '') {
-                        DB::table('suppressions')->insertOrIgnore(['workspace_id' => $workspace->id, 'channel' => $channel, 'value_bidx' => $value, 'reason' => 'manual', 'created_at' => now()]);
+                        DB::table('suppressions')->insertOrIgnore(['workspace_id' => $workspace->id, 'channel' => $channel, 'value_bidx' => $value, 'reason' => Suppression::ERASED, 'created_at' => now()]);
                     }
                 }
             }
@@ -181,6 +191,7 @@ final class DeleteContactData
                 DB::table('flow_run_steps')->whereIn('run_id', $chunk)->delete();
             }
             $counts['flow_runs'] = $ws('flow_runs')->whereIn('contact_id', $ids)->delete();
+            $ws('flow_threshold_skips')->whereIn('contact_id', $ids)->delete();
             $counts['campaign_recipients'] = $ws('campaign_recipients')->whereIn('contact_id', $ids)->delete();
             $ws('contact_preferences')->whereIn('contact_id', $ids)->delete();
             $counts['carts_unlinked'] = $ws('carts')->whereIn('contact_id', $ids)->update(['contact_id' => null, 'anonymous_id' => null]);
@@ -264,6 +275,17 @@ final class DeleteContactData
             return $counts;
         });
 
+        // Las copias de sus datos que se le entregaron antes (0.78.0): quedaban en el disco con todo lo suyo.
+        foreach ($exports as $export) {
+            $evidence = $export->evidence ?? [];
+            Storage::disk('local')->delete((string) ($evidence['export'] ?? ''));
+            unset($evidence['export']);
+            $export->forceFill(['contact_id' => null, 'requester' => null, 'evidence' => $evidence])->save();
+        }
+        foreach ($events as $event) {
+            RemoveCalendarEvent::dispatch($workspace->id, (string) $event->staff_id, (string) $event->external_calendar_event_id);
+        }
+        $counts['calendar_events'] = $events->count();
         $counts['audiences'] = $audiences;
         $counts['sites_erase_queued'] = $this->eraseOnSites($workspace, $local, $customerRefs);
 

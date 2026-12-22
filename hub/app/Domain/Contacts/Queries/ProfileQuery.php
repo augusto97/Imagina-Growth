@@ -301,7 +301,7 @@ final class ProfileQuery
     public function orders(Contact $contact, int $page = 1): array
     {
         $paginator = Order::query()->whereIn('contact_id', ExportContactData::contactIds($contact))->with('items')
-            ->orderByDesc('created_at')->paginate(20, ['*'], 'page', $page);
+            ->where('status', '<>', 'trash')->orderByDesc('created_at')->paginate(20, ['*'], 'page', $page);
 
         return [
             'data' => collect($paginator->items())->map(fn (Order $o) => [
@@ -393,8 +393,9 @@ final class ProfileQuery
         return array_values(ContactIdentity::query()->whereIn('contact_id', ExportContactData::contactIds($contact))->orderBy('type')->get()->map(function (ContactIdentity $i) use ($sites, $labels, $contact): array {
             $display = match ($i->type) {
                 'customer_ref' => explode(':', $i->value, 2)[1] ?? $i->value,
-                'email_hash' => ContactAccess::email($contact->email) ?? '•••',
-                'phone_hash' => ContactAccess::phone($contact->phone) ?? '•••',
+                // Solo el vigente se puede mostrar: de los demás (unió otro perfil, cambió de número) solo se guarda el índice.
+                'email_hash' => $i->value === $contact->email_bidx ? (ContactAccess::email($contact->email) ?? '•••') : __('Otro correo suyo'),
+                'phone_hash' => $i->value === $contact->phone_bidx ? (ContactAccess::phone($contact->phone) ?? '•••') : __('Otro número suyo'),
                 'anonymous_id' => mb_substr($i->value, 0, 8).'…',
                 default => '•••',
             };

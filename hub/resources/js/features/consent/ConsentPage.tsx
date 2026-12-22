@@ -8,6 +8,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
+import { CopyField } from '@/components/ui/copy-field';
 import { Input, Textarea } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ErrorState, FieldError, PageHeader } from '@/components/ui/misc';
@@ -71,7 +72,7 @@ export function ConsentPage() {
             },
             { replace: true },
         );
-    const pending = (requests.data ?? []).filter((r) => r.status === 'pending').length;
+    const pending = (requests.data?.data ?? []).filter((r) => r.status === 'pending').length;
 
     return (
         <>
@@ -145,9 +146,14 @@ export function ConsentPage() {
                                     <Skeleton className="igr:h-24" />
                                 </CardContent>
                             ) : (
-                                <div className={requests.data.length === 0 ? 'igr:p-4 igr:pt-0' : undefined}>
-                                    <DataRequestsTable requests={requests.data} canExport={canExport} canDelete={canDelete} />
-                                </div>
+                                <>
+                                    <CardContent>
+                                        <CopyField value={requests.data.form_url} label={t('consent.requests.form')} hint={t('consent.requests.formHelp')} />
+                                    </CardContent>
+                                    <div className={requests.data.data.length === 0 ? 'igr:p-4 igr:pt-0' : undefined}>
+                                        <DataRequestsTable requests={requests.data.data} canExport={canExport} canDelete={canDelete} />
+                                    </div>
+                                </>
                             )}
                         </Card>
                     </TabsContent>

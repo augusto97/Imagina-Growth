@@ -1,4 +1,4 @@
-import { Download, FileSearch, Play } from 'lucide-react';
+import { FileSearch, Play } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -11,7 +11,8 @@ import { formatDate, formatNumber, parseApiDate } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
 import { ConfirmDeleteDialog } from './ConfirmDeleteDialog';
-import { type DataRequest, downloadUrl, useExecuteDataRequest } from './api';
+import { DownloadLinks } from './DownloadLinks';
+import { type DataRequest, useExecuteDataRequest } from './api';
 
 /** ¿Vence en menos de 3 días o ya venció? (el plazo legal corre en días hábiles, cumplimiento.md §9). */
 export function dueTone(request: Pick<DataRequest, 'status' | 'due_at'>, now: Date): 'overdue' | 'soon' | 'ok' | null {
@@ -83,6 +84,7 @@ export function DataRequestsTable({ requests, canExport, canDelete }: { requests
                                     ) : (
                                         <span className="igr:text-muted-foreground">{r.kind === 'delete' && r.status === 'completed' ? t('privacy.requests.erased') : t('privacy.requests.unknownPerson')}</span>
                                     )}
+                                    {r.requester ? <p className="igr:text-caption igr:break-all igr:text-muted-foreground">{t('privacy.requests.askedBy', { who: r.requester })}</p> : null}
                                 </TD>
                                 <TD className="igr:text-muted-foreground">{formatDate(r.created_at, workspace.locale, workspace.timezone)}</TD>
                                 <TD>
@@ -110,12 +112,7 @@ export function DataRequestsTable({ requests, canExport, canDelete }: { requests
                                 </TD>
                                 <TD className="igr:text-right">
                                     {r.downloadable && canExport ? (
-                                        <Button variant="outline" size="sm" asChild>
-                                            <a href={downloadUrl(workspace.id, r.id)} download>
-                                                <Download />
-                                                {t('privacy.requests.download')}
-                                            </a>
-                                        </Button>
+                                        <DownloadLinks ws={workspace.id} id={r.id} />
                                     ) : r.status !== 'completed' && allowed ? (
                                         <Button
                                             variant={r.kind === 'delete' ? 'destructive' : 'outline'}

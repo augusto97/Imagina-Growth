@@ -12,6 +12,8 @@ export interface DataRequest {
     status: 'pending' | 'completed' | (string & {});
     contact_id: string | null;
     origin: string | null;
+    /** El correo o el teléfono de quien la pidió (tapado para quien no ve esos datos); null si la creó el equipo. */
+    requester: string | null;
     due_at: string | null;
     completed_at: string | null;
     created_at: string | null;
@@ -24,16 +26,23 @@ export const DELETE_CONFIRMATION = 'BORRAR';
 
 const listKey = (ws: string) => ['ws', ws, 'data-requests'] as const;
 
+export interface DataRequestList {
+    data: DataRequest[];
+    /** El formulario público del negocio para pedir los datos o que los borren (0.78.0). */
+    form_url: string;
+}
+
 export function useDataRequests(ws: string, enabled = true) {
     return useQuery({
         queryKey: listKey(ws),
-        queryFn: async ({ signal }) => (await api.get<{ data: DataRequest[] }>(`${wsPath(ws)}/data-requests`, signal)).data,
+        queryFn: ({ signal }) => api.get<DataRequestList>(`${wsPath(ws)}/data-requests`, signal),
         enabled,
     });
 }
 
-export function downloadUrl(ws: string, id: string): string {
-    return `${wsPath(ws)}/data-requests/${encodeURIComponent(id)}/download`;
+/** `pdf` es la copia que la persona puede leer (0.78.0); `json`, el archivo técnico completo. */
+export function downloadUrl(ws: string, id: string, format: 'pdf' | 'json' = 'pdf'): string {
+    return `${wsPath(ws)}/data-requests/${encodeURIComponent(id)}/download?formato=${format}`;
 }
 
 function useInvalidate(ws: string) {

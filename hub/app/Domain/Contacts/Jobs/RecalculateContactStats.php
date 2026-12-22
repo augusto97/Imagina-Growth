@@ -107,7 +107,9 @@ final class RecalculateContactStats implements ShouldBeUniqueUntilProcessing, Sh
                 'lifecycle_stage' => match (true) {
                     $count >= 2 => 'repeat',
                     $count === 1 => 'customer',
-                    default => $contact->lifecycle_stage === 'visitor' ? 'lead' : $contact->lifecycle_stage,
+                    // Sin ninguna venta en pie (se canceló o se borró la única, 0.78.0) vuelve a ser un posible cliente.
+                    $contact->lifecycle_stage === 'visitor', (int) $contact->orders_count > 0 && in_array($contact->lifecycle_stage, ['customer', 'repeat'], true) => 'lead',
+                    default => $contact->lifecycle_stage,
                 },
             ])->save();
         });

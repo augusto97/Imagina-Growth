@@ -61,7 +61,7 @@ final class ConsentDeclaration
             ->pluck('channel')->map(fn ($c) => (string) $c)->all();
         foreach (['email' => $emailBidx, 'whatsapp' => $phoneBidx, 'sms' => $phoneBidx] as $channel => $bidx) {
             if ($bidx !== null && $bidx !== '' && DB::table('suppressions')->where('workspace_id', $workspaceId)->where('channel', $channel)
-                ->where('value_bidx', $bidx)->whereIn('reason', ['unsubscribe', 'complaint', 'bounce', 'wa_block', 'manual'])->exists()) {
+                ->where('value_bidx', $bidx)->whereIn('reason', ['unsubscribe', 'complaint', 'bounce', 'wa_block', 'manual', 'erased'])->exists()) {
                 $blocked[] = $channel;
             }
         }

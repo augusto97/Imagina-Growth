@@ -135,6 +135,37 @@ export function useSaveSegment(ws: string, id?: string) {
     });
 }
 
+/** Dónde se usa un grupo (0.78.0): mientras se use, no se puede borrar. */
+export interface SegmentUse {
+    kind: 'campaign' | 'flow' | 'audience' | 'widget' | 'banner' | 'base' | 'segment';
+    /** null cuando no tiene página propia (una audiencia, un aviso, la conexión con Imagina Base). */
+    id: string | null;
+    name: string;
+}
+
+export function useSegmentUsage(ws: string, id: string, enabled: boolean) {
+    return useQuery({
+        queryKey: [...segmentKeys.one(ws, id), 'usage'],
+        queryFn: async ({ signal }) => (await api.get<{ data: SegmentUse[] }>(`${base(ws)}/${id}/usage`, signal)).data,
+        enabled,
+        staleTime: 0,
+    });
+}
+
+/** La página donde se cambia: ahí se quita el grupo. */
+export function segmentUsePath(ws: string, use: SegmentUse): string {
+    const paths: Record<SegmentUse['kind'], string> = {
+        campaign: `campanas/${use.id ?? ''}`,
+        flow: `flujos/${use.id ?? ''}`,
+        audience: 'medicion?tab=audiencias',
+        widget: `en-el-sitio/${use.id ?? ''}`,
+        banner: 'en-el-sitio/banners',
+        base: 'integraciones/imagina-base',
+        segment: `segmentos/${use.id ?? ''}/editar`,
+    };
+    return `/w/${ws}/${paths[use.kind]}`;
+}
+
 export function useSegmentAction(ws: string, id: string) {
     const qc = useQueryClient();
     const refresh = () => {

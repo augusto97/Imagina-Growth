@@ -20,7 +20,9 @@ use Illuminate\Database\Eloquent\Model;
  * @property array{channels: list<string>, source: string, date: string, legal_basis?: string}|null $consent
  * @property string $status
  * @property array<string, int>|null $totals
- * @property list<array{row: int, message: string}>|null $errors
+ * @property int $cursor última línea del archivo que ya se procesó
+ * @property list<array{row: int, message: string, kind?: string}>|null $errors las primeras filas con problemas (`kind`: rejected, incomplete o stopped)
+ * @property int $issue_parts partes del archivo de filas para corregir (`ImportIssues`)
  * @property CarbonInterface|null $finished_at
  */
 class ContactImport extends Model
@@ -33,6 +35,6 @@ class ContactImport extends Model
 
     protected function casts(): array
     {
-        return ['mapping' => 'array', 'consent' => 'array', 'totals' => 'array', 'errors' => 'array', 'finished_at' => 'datetime'];
+        return ['mapping' => 'array', 'consent' => 'array', 'totals' => 'array', 'errors' => 'array', 'cursor' => 'integer', 'issue_parts' => 'integer', 'finished_at' => 'datetime'];
     }
 }

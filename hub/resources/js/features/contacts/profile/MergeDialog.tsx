@@ -24,11 +24,13 @@ export function MergeDialog({
     open,
     onOpenChange,
     preset = null,
+    onMerged,
 }: {
     profile: ContactProfile;
     open: boolean;
     onOpenChange: (open: boolean) => void;
     preset?: ContactListRow | null;
+    onMerged?: () => void;
 }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
@@ -139,6 +141,7 @@ export function MergeDialog({
                                         onSuccess: () => {
                                             toast.success(t('contacts.merge.done'));
                                             close();
+                                            onMerged?.();
                                         },
                                     })
                                 }

@@ -1,6 +1,10 @@
 <?php
 
+use App\Domain\Contacts\Models\Contact;
+use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
+use App\Support\Tenancy\CurrentWorkspace;
+use Illuminate\Support\Facades\DB;
 
 beforeEach(function () {
     $this->useIngestInfrastructure();
@@ -15,6 +19,22 @@ it('un agent no ve por la API contactos que no tiene asignados (M01)', function 
     $agent = $this->addMember($this->ws, WorkspaceRole::Agent);
     $this->actingAs($agent)->getJson("/api/w/{$this->ws->publicId()}/contacts")->assertOk()->assertJsonCount(0, 'data')->assertJsonPath('meta.total', 0);
     $this->actingAs($agent)->getJson("/api/w/{$this->ws->publicId()}/overview")->assertForbidden();
+});
+
+it('un agent abre a la persona de un lead que es suyo, y deja de verla si el lead pasa a otro (0.78.0)', function () {
+    $agent = $this->addMember($this->ws, WorkspaceRole::Agent);
+    [$person, $lead] = app(CurrentWorkspace::class)->run($this->ws, function () use ($agent) {
+        $person = Contact::query()->sole();
+
+        return [$person->publicId(), Lead::query()->create(['workspace_id' => $this->ws->id, 'contact_id' => $person->id, 'owner_id' => $agent->id, 'stage' => 'new', 'origin' => 'manual'])];
+    });
+    $url = "/api/w/{$this->ws->publicId()}/contacts";
+    $this->actingAs($agent)->getJson("{$url}/{$person}")->assertOk()->assertJsonPath('email', 'a**@e******.com');
+    $this->actingAs($agent)->getJson("/api/w/{$this->ws->publicId()}/services/contacts/{$person}")->assertOk();
+    $this->actingAs($agent)->getJson($url)->assertOk()->assertJsonPath('meta.total', 1);
+
+    DB::table('leads')->where('id', $lead->id)->update(['owner_id' => $this->owner->id]);
+    $this->actingAs($agent)->getJson("{$url}/{$person}")->assertNotFound();
 });
 
 it('marketing ve los contactos enmascarados; el dueño, completos', function () {

@@ -99,7 +99,7 @@ final class DeclareHistoryConsent implements ShouldQueue, WorkspaceAware
         } catch (Throwable $e) {
             report($e);
             $status = 'failed';
-            $errors[] = ['row' => 0, 'message' => __('La declaración se detuvo: :msg', ['msg' => mb_substr($e->getMessage(), 0, 200)])];
+            $errors[] = ['row' => 0, 'message' => __('La declaración se detuvo antes de terminar. Vuelve a intentarlo: lo que ya quedó registrado no se repite.'), 'kind' => 'stopped'];
         }
 
         $import->forceFill(['status' => $status, 'totals' => $totals, 'errors' => $errors, 'finished_at' => now()])->save();

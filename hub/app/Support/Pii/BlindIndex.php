@@ -28,6 +28,14 @@ final class BlindIndex
         return self::hmac($workspaceId, 'phone', $e164);
     }
 
+    /** Los cuatro últimos dígitos de un teléfono (0.78.0), para buscar a una persona sin escribir el número completo. */
+    public static function phoneTail(string $workspaceId, ?string $phone): ?string
+    {
+        $digits = (string) preg_replace('/\D/', '', (string) $phone);
+
+        return strlen($digits) >= 4 ? substr(self::hmac($workspaceId, 'phone_tail', substr($digits, -4)), 0, 16) : null;
+    }
+
     public static function value(string $workspaceId, string $purpose, string $value): string
     {
         return self::hmac($workspaceId, $purpose, $value);

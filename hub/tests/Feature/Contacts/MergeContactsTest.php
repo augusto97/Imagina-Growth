@@ -5,6 +5,7 @@ use App\Domain\Contacts\Actions\RevertContactMerge;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Models\ContactMerge;
 use App\Domain\Contacts\Support\ContactTables;
+use App\Domain\Intelligence\Ai\Agent\Models\ContactMemory;
 use App\Domain\Loyalty\Ledger\DatabaseLoyaltyLedger;
 use App\Domain\Messaging\Channels\Data\InboundMessage;
 use App\Domain\Messaging\Inbound\InboundHandler;
@@ -12,10 +13,15 @@ use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Privacy\Actions\ExportContactData;
+use App\Domain\Segments\Jobs\EvaluateContactSegmentsJob;
+use App\Domain\Segments\Models\Segment;
+use App\Domain\Segments\Support\DependencyIndex;
+use App\Domain\Segments\Support\PendingSegmentEvaluation;
 use App\Support\Pii\BlindIndex;
 use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
@@ -285,5 +291,73 @@ it('lo de una persona unida dos veces entra en su copia y en su borrado', functi
         ($this->merge)();
         app(MergeContacts::class)->handle($last, $this->winner->fresh(), 'manual');
         expect(ExportContactData::contactIds($last->fresh()))->toEqualCanonicalizing([$last->id, $this->winner->id, $this->loser->id]);
+    });
+});
+
+it('al deshacer, cada quien vuelve con lo suyo y no se pierde lo que se corrigió después (0.78.0)', function () {
+    ($this->in)(function () {
+        $memory = fn (Contact $c, array $texts, ?string $pending = null) => ContactMemory::query()->create(['workspace_id' => $this->ws->id, 'contact_id' => $c->id,
+            'facts' => array_map(fn (string $t) => ['text' => $t, 'quote' => $t], $texts), 'pending' => $pending]);
+        $memory($this->winner, ['Usa talla M'], 'Enviarle el catálogo');
+        $this->travel(1)->minutes();
+        $memory($this->loser, ['Es alérgica al níquel'], 'Confirmar la cita');
+        $this->winner->forceFill(['tags' => ['vip'], 'custom_attributes' => ['talla' => 'M']])->save();
+        $this->loser->forceFill(['tags' => ['mayorista'], 'custom_attributes' => ['zona' => 'Norte'], 'city' => 'Cali', 'region_code' => 'CO-VAC'])->save();
+        $sync = mergeRow($this, 'base_syncs', null, ['source' => 'contacts', 'list_name' => 'Clientes', 'options' => '{}']);
+        foreach ([[$this->winner, 10], [$this->loser, 11]] as [$who, $id]) {
+            mergeRow($this, 'base_records', null, ['sync_id' => $sync, 'source_id' => $who->id, 'record_id' => $id]);
+        }
+        $referral = mergeRow($this, 'referrals', null, ['referrer_contact_id' => $this->winner->id, 'friend_contact_id' => $this->loser->id, 'status' => 'ordered', 'qualifies_at' => now()->addDays(5)]);
+
+        $merge = ($this->merge)();
+        expect(DB::table('referrals')->where('id', $referral)->value('status'))->toBe('rejected')
+            ->and((string) json_encode($merge->fresh()->snapshot))->not->toContain('níquel')->not->toContain('3001110001');
+
+        // Después de unir: la IA aprende algo más y el equipo corrige la ciudad y agrega una etiqueta y un campo.
+        $winner = $this->winner->fresh();
+        $winner->forceFill(['city' => 'Palmira', 'tags' => [...(array) $winner->tags, 'feria'], 'custom_attributes' => (array) $winner->custom_attributes + ['color' => 'Rojo']])->save();
+        $now = ContactMemory::query()->where('contact_id', $winner->id)->sole();
+        $now->forceFill(['facts' => [...$now->facts, ['text' => 'Prefiere la mañana', 'quote' => 'x']]])->save();
+        app(RevertContactMerge::class)->handle($merge->fresh());
+
+        [$winner, $loser] = [$this->winner->fresh(), $this->loser->fresh()];
+        $texts = fn (Contact $c) => ContactMemory::query()->where('contact_id', $c->id)->sole()->texts();
+        expect($texts($winner))->toBe(['Usa talla M', 'Prefiere la mañana'])->and($texts($loser))->toBe(['Es alérgica al níquel'])
+            ->and(ContactMemory::query()->where('contact_id', $winner->id)->sole()->pending)->toBe('Enviarle el catálogo')
+            ->and($winner->city)->toBe('Palmira')->and($winner->region_code)->toBeNull()
+            ->and($winner->tags)->toBe(['vip', 'feria'])->and($winner->custom_attributes)->toBe(['talla' => 'M', 'color' => 'Rojo'])
+            ->and($loser->custom_attributes)->toBe(['zona' => 'Norte'])
+            ->and(DB::table('base_records')->orderBy('record_id')->pluck('source_id', 'record_id')->all())->toBe([10 => $winner->id, 11 => $loser->id])
+            ->and(DB::table('referrals')->where('id', $referral)->value('status'))->toBe('ordered')
+            ->and(DB::table('referrals')->where('id', $referral)->value('rejected_reason'))->toBeNull();
+    });
+});
+
+it('al deshacer, los dos no quedan con el mismo teléfono y el que se corrigió después se respeta (0.78.0)', function (string $after, string $expected) {
+    ($this->in)(function () use ($after, $expected) {
+        // Solo el absorbido estaba en la lista de Imagina Base: su registro pasa y vuelve con él.
+        $record = mergeRow($this, 'base_records', null, ['source_id' => $this->loser->id, 'record_id' => 7,
+            'sync_id' => mergeRow($this, 'base_syncs', null, ['source' => 'contacts', 'list_name' => 'Clientes', 'options' => '{}'])]);
+        $merge = ($this->merge)();
+        expect(DB::table('base_records')->where('id', $record)->value('source_id'))->toBe($this->winner->id);
+        $this->winner->fresh()->forceFill(['phone' => $after, 'phone_bidx' => BlindIndex::phone($this->ws->id, $after)])->save();
+        app(RevertContactMerge::class)->handle($merge->fresh());
+        expect($this->winner->fresh()->phone)->toBe($expected)->and($this->winner->fresh()->phone_bidx)->toBe(BlindIndex::phone($this->ws->id, $expected))
+            ->and($this->loser->fresh()->phone_bidx)->toBe(BlindIndex::phone($this->ws->id, '+573001110002'))
+            ->and(DB::table('base_records')->where('id', $record)->value('source_id'))->toBe($this->loser->id);
+    });
+})->with(['otro número' => ['+573009990000', '+573009990000'], 'el que era del otro' => ['+573001110002', '+573001110001']]);
+
+it('al unir y al separar, los grupos de los dos se revisan (0.78.0)', function () {
+    Queue::fake([EvaluateContactSegmentsJob::class]);
+    ($this->in)(function () {
+        $segment = Segment::query()->create(['workspace_id' => $this->ws->id, 'name' => 'Con compras', 'kind' => 'dynamic', 'last_computed_at' => now(),
+            'definition' => ['op' => 'and', 'conditions' => [['type' => 'purchase', 'field' => 'orders_count', 'operator' => 'gte', 'value' => 1]]]]);
+        DependencyIndex::forget($this->ws->id);
+        $merge = ($this->merge)();
+        expect(PendingSegmentEvaluation::take($this->ws->id, $this->winner->id))->toContain($segment->id);
+        app(RevertContactMerge::class)->handle($merge->fresh());
+        expect(PendingSegmentEvaluation::take($this->ws->id, $this->winner->id))->toContain($segment->id)
+            ->and(PendingSegmentEvaluation::take($this->ws->id, $this->loser->id))->toContain($segment->id);
     });
 });

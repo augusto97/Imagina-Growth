@@ -1,8 +1,10 @@
-import { Plus, Settings2, Sparkles, Trash2 } from 'lucide-react';
+import { GitMerge, Plus, Settings2, Sparkles, Trash2 } from 'lucide-react';
 import { lazy, Suspense, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Callout } from '@/components/ui/callout';
 import { Card, CardContent, CardFooter, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Input, Select } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -12,9 +14,10 @@ import { useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { toast } from '@/stores/toast';
 import { useContactAbilities } from '../abilities';
-import { type ContactProfile, type ContactUpdate, useUpdateContact } from '../api';
+import { addressConflict, type ContactProfile, type ContactUpdate, useUpdateContact } from '../api';
 import { errorMessage } from '../errors';
 import { fieldInput, fieldValue, type ProfileField } from '../fields';
+import { MergeDialog } from './MergeDialog';
 
 const ContactFieldsDialog = lazy(() => import('../ContactFieldsDialog'));
 
@@ -78,6 +81,8 @@ export function DataTab({ profile }: { profile: ContactProfile }) {
     const initial = {
         first_name: profile.first_name ?? '',
         last_name: profile.last_name ?? '',
+        phone: profile.phone ?? '',
+        email: profile.email ?? '',
         city: profile.city ?? '',
         region_code: profile.region_code ?? '',
         birthday: profile.birthday ?? '',
@@ -94,8 +99,34 @@ export function DataTab({ profile }: { profile: ContactProfile }) {
     );
     const [attrError, setAttrError] = useState<string | null>(null);
     const [managing, setManaging] = useState(false);
+    const [merging, setMerging] = useState(false);
     const fieldErrors = isApiError(update.error) ? update.error.fieldErrors : {};
+    const conflict = addressConflict(update.error);
     const readOnly = !can.edit;
+
+    /** El teléfono y el correo, solo si cambiaron: quien los ve tapados no manda los asteriscos al guardar lo demás. */
+    const addresses = (): ContactUpdate => ({
+        ...(fields.phone.trim() !== initial.phone ? { phone: fields.phone.trim() || null } : {}),
+        ...(fields.email.trim() !== initial.email ? { email: fields.email.trim() || null } : {}),
+    });
+
+    const send = (data: ContactUpdate) =>
+        update.mutate(data, {
+            onSuccess: (saved) => {
+                setFields((f) => ({ ...f, phone: saved.phone ?? '', email: saved.email ?? '' }));
+                toast.success(t('contacts.data.saved'));
+            },
+            onError: (error) => toast.error(errorMessage(error, t)),
+        });
+
+    /** Ya unidos, el dato es de esta persona: se guarda lo que había quedado a medias (sin tocar lo que trajo el otro perfil). */
+    const saveAfterMerge = () => {
+        const pending: Record<string, string | null> = {};
+        for (const key of ['first_name', 'last_name', 'city', 'region_code', 'birthday', 'renewal_at'] as const) {
+            if (fields[key].trim() !== initial[key]) pending[key] = fields[key].trim() || null;
+        }
+        send({ ...pending, ...addresses() });
+    };
 
     const save = () => {
         const { attributes, invalid } = buildAttributes(rows, definedKeys);
@@ -104,7 +135,8 @@ export function DataTab({ profile }: { profile: ContactProfile }) {
             return;
         }
         setAttrError(null);
-        const data: ContactUpdate = {
+        send({
+            ...addresses(),
             first_name: fields.first_name.trim() || null,
             last_name: fields.last_name.trim() || null,
             city: fields.city.trim() || null,
@@ -112,19 +144,17 @@ export function DataTab({ profile }: { profile: ContactProfile }) {
             birthday: fields.birthday || null,
             renewal_at: fields.renewal_at || null,
             custom_attributes: { ...attributes, ...definedAttributes(fieldsDefined, values) },
-        };
-        update.mutate(data, {
-            onSuccess: () => toast.success(t('contacts.data.saved')),
-            onError: (error) => toast.error(errorMessage(error, t)),
         });
     };
 
-    const text = (name: keyof typeof initial, label: string, type = 'text') => (
+    const text = (name: keyof typeof initial, label: string, type = 'text', inputMode?: 'tel' | 'email') => (
         <div className="igr:space-y-1.5">
             <Label htmlFor={`contact-${name}`}>{label}</Label>
             <Input
                 id={`contact-${name}`}
                 type={type}
+                inputMode={inputMode}
+                autoComplete="off"
                 value={fields[name]}
                 readOnly={readOnly}
                 aria-invalid={fieldErrors[name] ? true : undefined}
@@ -150,14 +180,37 @@ export function DataTab({ profile }: { profile: ContactProfile }) {
                 <CardContent className="igr:grid igr:gap-3 igr:sm:grid-cols-2">
                     {text('first_name', t('contacts.data.firstName'))}
                     {text('last_name', t('contacts.data.lastName'))}
-                    <div className="igr:space-y-1.5">
-                        <Label htmlFor="contact-email">{t('contacts.data.email')}</Label>
-                        <Input id="contact-email" value={profile.email ?? '—'} readOnly disabled />
-                    </div>
-                    <div className="igr:space-y-1.5">
-                        <Label htmlFor="contact-phone">{t('contacts.data.phone')}</Label>
-                        <Input id="contact-phone" value={profile.phone ?? '—'} readOnly disabled />
-                    </div>
+                    {/* `inputMode` y no `type="email"`: a quien ve el correo tapado, el navegador le daría por inválidos los asteriscos. */}
+                    {text('phone', t('contacts.data.phone'), 'text', 'tel')}
+                    {text('email', t('contacts.data.email'), 'text', 'email')}
+                    {conflict ? (
+                        <Callout
+                            tone="warning"
+                            className="igr:sm:col-span-2"
+                            title={t(`contacts.data.taken.${conflict.field}`)}
+                            action={
+                                conflict.contact ? (
+                                    <Button type="button" size="sm" variant="outline" onClick={() => setMerging(true)}>
+                                        <GitMerge aria-hidden />
+                                        {t('contacts.data.taken.merge')}
+                                    </Button>
+                                ) : undefined
+                            }
+                        >
+                            {conflict.contact ? (
+                                <p>
+                                    {t('contacts.data.taken.who')}{' '}
+                                    <Link to={`/w/${workspace.id}/contactos/${conflict.contact.id}`} className="igr:font-medium igr:text-foreground igr:hover:underline">
+                                        {conflict.contact.name || t('contacts.noName')}
+                                    </Link>
+                                    {'. '}
+                                    {t('contacts.data.taken.help')}
+                                </p>
+                            ) : (
+                                <p>{t('contacts.data.taken.askAdmin')}</p>
+                            )}
+                        </Callout>
+                    ) : null}
                     {text('city', t('contacts.data.city'))}
                     {text('region_code', t('contacts.data.region'))}
                     <div className="igr:space-y-1.5">
@@ -251,6 +304,9 @@ export function DataTab({ profile }: { profile: ContactProfile }) {
                     </CardFooter>
                 )}
             </Card>
+            {merging && conflict?.contact ? (
+                <MergeDialog profile={profile} open preset={conflict.contact} onOpenChange={(open) => !open && setMerging(false)} onMerged={saveAfterMerge} />
+            ) : null}
             {managing ? (
                 <Suspense fallback={null}>
                     <ContactFieldsDialog onClose={() => setManaging(false)} />

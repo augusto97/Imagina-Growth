@@ -175,7 +175,12 @@ export function addTag(tags: readonly string[], raw: string): string[] {
     return [...tags, tag];
 }
 
-const KNOWN_SOURCES = ['checkout', 'import', 'admin', 'popup', 'whatsapp', 'widget'] as const;
+/** «vip, mayorista» → las etiquetas, sin repetir. */
+export function splitTags(raw: string): string[] {
+    return raw.split(',').reduce<string[]>(addTag, []);
+}
+
+const KNOWN_SOURCES = ['checkout', 'import', 'admin', 'popup', 'whatsapp', 'widget', 'address_changed'] as const;
 /** Avisos del navegador (0.57.0): `push:cart`, `push:watch`, `push:prompt` y `push:off` (baja). */
 const PUSH_SOURCES = ['cart', 'watch', 'prompt', 'off'] as const;
 

@@ -1,4 +1,4 @@
-import { CircleAlert, FileUp, ShieldAlert, ShieldCheck, Users } from 'lucide-react';
+import { CircleAlert, Download, FileUp, ShieldAlert, ShieldCheck, Users } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router';
 import { Button } from '@/components/ui/button';
@@ -10,7 +10,7 @@ import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { formatDate, formatDateTime, formatNumber } from '@/lib/format';
 import { isApiError } from '@/lib/api';
-import { useImport } from '../api';
+import { type ContactImport, importIssuesUrl, useImport } from '../api';
 import { ImportStatusBadge } from './StatusBadge';
 import { Breadcrumbs, useAutoCrumbs } from '@/components/ui/page-header';
 
@@ -70,10 +70,10 @@ export function ImportStatusPage() {
                     {imp.status === 'failed' && (
                         <p className="igr:flex igr:items-center igr:gap-2 igr:text-[13px] igr:text-destructive">
                             <CircleAlert className="igr:size-4" />
-                            {t('contacts.import.status.failed')}
+                            {imp.errors.find((e) => e.kind === 'stopped')?.message ?? t('contacts.import.status.failed')}
                         </p>
                     )}
-                    <dl className="igr:grid igr:grid-cols-2 igr:gap-px igr:overflow-hidden igr:rounded-lg igr:border igr:bg-border igr:sm:grid-cols-3 igr:lg:grid-cols-6">
+                    <dl className="igr:grid igr:grid-cols-2 igr:gap-px igr:overflow-hidden igr:rounded-lg igr:border igr:bg-border igr:sm:grid-cols-3 igr:lg:grid-cols-7">
                         {(
                             [
                                 ['rows', totals.rows],
@@ -81,6 +81,7 @@ export function ImportStatusPage() {
                                 ['updated', totals.updated],
                                 ['skipped', totals.skipped],
                                 ['invalid', totals.invalid],
+                                ['incomplete', totals.incomplete],
                                 ['consents', totals.consents],
                             ] as const
                         ).map(([key, value]) => (
@@ -126,30 +127,61 @@ export function ImportStatusPage() {
                 </CardContent>
             </Card>
 
-            {imp.errors.length > 0 && (
-                <Card>
-                    <CardHeader>
-                        <CardTitle>{t('contacts.import.status.errors')}</CardTitle>
-                        <CardDescription>{t('contacts.import.status.errorsHelp')}</CardDescription>
-                    </CardHeader>
-                    <Table>
-                        <THead>
-                            <TR className="igr:hover:bg-transparent">
-                                <TH className="igr:w-24">{t('contacts.import.status.row')}</TH>
-                                <TH>{t('contacts.import.status.problem')}</TH>
-                            </TR>
-                        </THead>
-                        <TBody>
-                            {imp.errors.map((e, i) => (
-                                <TR key={`${e.row}-${i}`}>
-                                    <TD className="igr:tabular-nums igr:text-muted-foreground">{e.row}</TD>
-                                    <TD>{e.message}</TD>
-                                </TR>
-                            ))}
-                        </TBody>
-                    </Table>
+            {finished && imp.issues_file ? (
+                <Card className="igr:mb-4">
+                    <CardContent className="igr:flex igr:flex-wrap igr:items-center igr:justify-between igr:gap-3 igr:p-4">
+                        <div className="igr:min-w-0 igr:flex-1 igr:basis-64">
+                            <p className="igr:text-[13px] igr:font-medium">{t('contacts.import.status.fixTitle')}</p>
+                            <p className="igr:mt-0.5 igr:text-xs igr:text-muted-foreground">{t('contacts.import.status.fixHelp')}</p>
+                        </div>
+                        <Button variant="outline" asChild>
+                            <a href={importIssuesUrl(workspace.id, imp.id)} download>
+                                <Download />
+                                {t('contacts.import.status.fixDownload')}
+                            </a>
+                        </Button>
+                    </CardContent>
                 </Card>
-            )}
+            ) : null}
+            <ProblemRows kind="rejected" rows={imp.errors.filter((e) => e.kind === undefined || e.kind === 'rejected')} total={totals.invalid} />
+            <ProblemRows kind="incomplete" rows={imp.errors.filter((e) => e.kind === 'incomplete')} total={totals.incomplete ?? 0} />
         </>
+    );
+}
+
+/** Las filas de una clase (no entraron o entraron incompletas), con su total: la lista muestra solo las primeras. */
+function ProblemRows({ kind, rows, total }: { kind: 'rejected' | 'incomplete'; rows: ContactImport['errors']; total: number }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    if (rows.length === 0) {
+        return null;
+    }
+    const count = Math.max(total, rows.length);
+    return (
+        <Card className="igr:mb-4">
+            <CardHeader>
+                <CardTitle>{t(`contacts.import.status.${kind}`, { count, formatted: formatNumber(count, workspace.locale) })}</CardTitle>
+                <CardDescription>
+                    {t(`contacts.import.status.${kind}Help`)}
+                    {count > rows.length ? ` ${t('contacts.import.status.firstRows', { shown: formatNumber(rows.length, workspace.locale) })}` : null}
+                </CardDescription>
+            </CardHeader>
+            <Table>
+                <THead>
+                    <TR className="igr:hover:bg-transparent">
+                        <TH className="igr:w-24">{t('contacts.import.status.row')}</TH>
+                        <TH>{t('contacts.import.status.problem')}</TH>
+                    </TR>
+                </THead>
+                <TBody>
+                    {rows.map((e, i) => (
+                        <TR key={`${e.row}-${i}`}>
+                            <TD className="igr:tabular-nums igr:text-muted-foreground">{e.row}</TD>
+                            <TD>{e.message}</TD>
+                        </TR>
+                    ))}
+                </TBody>
+            </Table>
+        </Card>
     );
 }

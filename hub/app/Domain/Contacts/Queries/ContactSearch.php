@@ -11,9 +11,10 @@ use App\Support\Pii\BlindIndex;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
- * Búsqueda de contactos con el índice ciego (CLAUDE.md §3.9): correo y teléfono exactos, y el nombre por el comienzo
- * de la primera palabra. Las llaves del índice son del espacio de trabajo, así que un mismo correo nunca encuentra
- * contactos de otro espacio. La usan la lista de contactos y la paleta ⌘K.
+ * Búsqueda de contactos con el índice ciego (CLAUDE.md §3.9): el correo exacto, el teléfono completo o sus últimos
+ * dígitos (0.78.0, desde cuatro) y el nombre por el comienzo de cada palabra. Las llaves del índice son del espacio de
+ * trabajo, así que un mismo correo nunca encuentra contactos de otro espacio. La usan la lista de contactos, la paleta ⌘K
+ * y, desde la 0.78.0, la bandeja.
  */
 final class ContactSearch
 {
@@ -34,6 +35,13 @@ final class ContactSearch
                     $w->orWhere('phone_bidx', BlindIndex::phone($wsId, $e164));
                 }
             }
+            // «4567» o «123 4567»: el final del teléfono, si solo se escribieron números.
+            $tail = preg_match('/^[\d\s().+-]+$/', $q) === 1 ? ltrim($digits, '+') : '';
+            if (strlen($tail) === 4) {
+                $w->orWhere('phone_tail_bidx', BlindIndex::phoneTail($wsId, $tail));
+            } elseif (strlen($tail) > 4) {
+                $w->orWhereIn('id', self::phonesEndingIn($wsId, $tail));
+            }
             $prefixes = self::namePrefixes($wsId, $q);
             if ($prefixes !== []) {
                 // Cada palabra escrita debe estar al comienzo de alguna palabra del nombre («ana ru» → Ana Ruiz).
@@ -44,6 +52,19 @@ final class ContactSearch
                 });
             }
         });
+    }
+
+    /**
+     * Las personas cuyo teléfono termina en esos dígitos: el índice deja las que comparten los cuatro últimos (una de cada
+     * diez mil) y el resto se compara con el número ya descifrado.
+     *
+     * @return list<string>
+     */
+    private static function phonesEndingIn(string $workspaceId, string $digits): array
+    {
+        return array_values(Contact::withoutWorkspaceScope()->where('workspace_id', $workspaceId)->where('phone_tail_bidx', BlindIndex::phoneTail($workspaceId, $digits))
+            ->limit(500)->get(['id', 'phone'])->filter(fn (Contact $c): bool => str_ends_with((string) $c->phone, $digits))
+            ->map(fn (Contact $c): string => $c->id)->all());
     }
 
     /**

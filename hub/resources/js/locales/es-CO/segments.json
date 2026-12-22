@@ -67,7 +67,22 @@
         },
         "delete": {
             "title": "¿Borrar «{{name}}»?",
-            "description": "Las automatizaciones, campañas o audiencias que lo usen dejarán de recibir personas de este grupo.",
+            "description": "No se usa en ninguna campaña, automatización ni audiencia. Las personas no se borran.",
+            "checking": "Antes de borrarlo revisamos si se usa en alguna parte.",
+            "inUseTitle": "«{{name}}» está en uso",
+            "inUse": "Quítalo primero de estos lugares: si lo borras, podrían escribirle a quien no deben o dejar de funcionar.",
+            "where": "Dónde se usa",
+            "go": "Ir",
+            "goTo": "Ir a «{{name}}»",
+            "kinds": {
+                "campaign": "Campaña",
+                "flow": "Automatización",
+                "audience": "Audiencia de anuncios",
+                "widget": "Formulario o ventana en tu sitio",
+                "banner": "Aviso en tu tienda",
+                "base": "Conexión con Imagina Base",
+                "segment": "Grupo de clientes"
+            },
             "confirm": "Borrar grupo",
             "done": "Grupo borrado",
             "failed": "No pudimos borrar el grupo"
@@ -129,7 +144,7 @@
             "reachEmail": "Con correo de marketing",
             "value": "Venta histórica",
             "computing": "Estamos viendo quiénes entran por primera vez. La cifra y las personas aparecen aquí solas en unos segundos.",
-            "lastComputed": "Calculado: {{when}} · se actualiza en tiempo real con cada evento y por completo cada noche.",
+            "lastComputed": "Calculado: {{when}} · se actualiza solo cuando cambian sus datos, sus etiquetas o su actividad, y completo cada noche.",
             "staticHelp": "Lista fija: sus miembros solo cambian si los agregas o quitas.",
             "definition": "Condiciones",
             "showConditions": "Ver detalle",

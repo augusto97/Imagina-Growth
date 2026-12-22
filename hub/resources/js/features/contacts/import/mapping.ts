@@ -1,4 +1,5 @@
 import type { ConsentChannel, ImportConsent, ImportField, LegalBasis } from '../api';
+import type { ContactField } from '../fields';
 
 /* Reglas del asistente de importación (ImportController::store las vuelve a validar en el servidor). */
 
@@ -33,6 +34,11 @@ export function customKey(raw: string): string {
 
 export function isCustom(field: string): field is `custom:${string}` {
     return field.startsWith('custom:');
+}
+
+/** ¿La columna se guarda como una fecha? (cumpleaños, renovación o un campo propio de fecha) */
+export function isDateField(field: string, own: readonly Pick<ContactField, 'key' | 'type'>[]): boolean {
+    return field === 'birthday' || field === 'renewal_at' || own.some((f) => f.type === 'date' && field === `custom:${f.key}`);
 }
 
 export type MappingProblem = { code: 'needsIdentifier' } | { code: 'duplicate'; field: string; headers: string[] } | { code: 'invalidCustom'; header: string };

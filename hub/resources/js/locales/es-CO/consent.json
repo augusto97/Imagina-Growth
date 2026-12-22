@@ -44,7 +44,9 @@
         },
         "requests": {
             "title": "Solicitudes de los titulares",
-            "description": "Pedidos de acceso o de borrado de datos (habeas data). Atiéndelos antes del plazo legal: en Colombia, 15 días hábiles."
+            "description": "Pedidos de acceso o de borrado de datos (habeas data). Atiéndelos antes del plazo legal: en Colombia, 15 días hábiles. Te avisamos cuando llega uno y tres días antes de que venza.",
+            "form": "Tu formulario para pedir los datos",
+            "formHelp": "Ponlo en tu política de datos o mándaselo a quien te lo pida. Antes de entregar o borrar algo, confirma que quien escribe es la persona."
         },
         "earlyCapture": {
             "title": "Captura temprana del checkout",

@@ -12,6 +12,7 @@ use App\Domain\Contacts\Queries\ProfileQuery;
 use App\Domain\Contacts\Support\ContactName;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentMemory;
 use App\Domain\Messaging\Models\ContactPreference;
+use App\Domain\Segments\Support\SegmentSignals;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
@@ -54,25 +55,34 @@ final class MergeContacts
             if ($merged->filter()->isNotEmpty()) {
                 throw new InvalidArgumentException('Uno de los contactos ya está fusionado.');
             }
+            // Un referido entre los dos se rechaza por ser la misma persona: si se separan, sigue como iba (0.78.0).
+            $referrals = DB::table('referrals')->where('workspace_id', $winner->workspace_id)->whereIn('referrer_contact_id', [$winner->id, $loser->id])
+                ->whereIn('friend_contact_id', [$winner->id, $loser->id])->get(['id', 'status', 'qualifies_at'])->map(fn ($r) => (array) $r)->all();
             // Antes de mover los chats: de cuál de los dos números escribió la persona por última vez.
             $writesFromLoser = $this->writesFromLoser($winner, $loser, $loser->phone_bidx);
             // Todo lo que tenía el absorbido pasa aquí, tabla por tabla (0.75.0, `ContactTables`).
             $data = $this->move->handle($winner->workspace_id, $winner->id, $loser->id);
             // Imagina Base (0.64.0): el registro del perdedor pasa al ganador si el ganador no tenía uno en esa lista; si ya
             // tenía, se olvida (el registro del perdedor se queda en Base, ya sin cambios de Growth).
+            $base = ['moved' => [], 'dropped' => []];
             $contactSyncs = DB::table('base_syncs')->where('workspace_id', $winner->workspace_id)->where('source', 'contacts')->pluck('id')->all();
             if ($contactSyncs !== []) {
                 $linked = DB::table('base_records')->where('workspace_id', $winner->workspace_id)->whereIn('sync_id', $contactSyncs)->where('source_id', $winner->id)->pluck('sync_id')->all();
-                DB::table('base_records')->where('workspace_id', $winner->workspace_id)->whereIn('sync_id', $contactSyncs)->where('source_id', $loser->id)
-                    ->whereNotIn('sync_id', $linked)->update(['source_id' => $winner->id]);
-                DB::table('base_records')->where('workspace_id', $winner->workspace_id)->whereIn('sync_id', $contactSyncs)->where('source_id', $loser->id)->delete();
+                $theirs = DB::table('base_records')->where('workspace_id', $winner->workspace_id)->whereIn('sync_id', $contactSyncs)->where('source_id', $loser->id)->get();
+                $base = [
+                    'moved' => $theirs->reject(fn ($r) => in_array($r->sync_id, $linked, true))->pluck('id')->all(),
+                    'dropped' => $theirs->filter(fn ($r) => in_array($r->sync_id, $linked, true))->map(fn ($r) => (array) $r)->values()->all(),
+                ];
+                DB::table('base_records')->whereIn('id', $base['moved'])->update(['source_id' => $winner->id]);
+                DB::table('base_records')->whereIn('id', array_column($base['dropped'], 'id'))->delete();
             }
             $preferences = $this->mergePreferences($winner, $loser);
             $consents = $this->mergeConsents($winner, $loser);
             // Lo que la IA recordaba del perdedor pasa al ganador (0.12.0).
-            AgentMemory::merge($winner->workspace_id, $winner->id, $loser->id);
+            $memory = AgentMemory::merge($winner->workspace_id, $winner->id, $loser->id);
 
             // El ganador completa los datos que no tenía.
+            $own = $winner->only(['email', 'email_bidx', 'phone', 'phone_bidx']);
             $previous = [];
             // Un nombre mejor del perdedor reemplaza al provisional de WhatsApp del ganador (0.36.3): uno de verdad, o el
             // de los contactos del negocio frente al del perfil (0.36.4, `ContactName::rank`).
@@ -129,7 +139,13 @@ final class MergeContacts
                     'consents' => $consents,
                     'preferences' => $preferences,
                     'winner_previous' => $this->encryptPrevious($previous),
+                    // Lo que puso la unión y el correo y el teléfono que ya tenía: al deshacer no se pisa lo corregido después (0.78.0).
+                    'winner_set' => $this->encryptPrevious(self::values($winner, array_keys($previous))),
+                    'winner_own' => encrypt($own),
                     'loser_bidx' => $loserBidx,
+                    'memory' => $memory,
+                    'base_records' => $base,
+                    'referrals_between' => $referrals,
                 ],
                 'data_moved_at' => now(),
             ]);
@@ -140,6 +156,8 @@ final class MergeContacts
         });
 
         RecalculateContactStats::debounce($winner->workspace_id, $winner->id);
+        // Con lo del otro puede entrar o salir de cualquier grupo (0.78.0).
+        SegmentSignals::profileMerged($winner->workspace_id, $winner->id);
         $this->audit->handle('contact.merged', $result['merge'], ['winner' => $winner->publicId(), 'loser' => $loser->publicId(), 'reason' => $reason], $winner->workspace_id, null, $userId);
 
         return $result;
@@ -196,6 +214,9 @@ final class MergeContacts
                 $snapshot['preferences'] ??= $preferences;
                 $before = is_string($snapshot['winner_previous'] ?? null) ? (array) decrypt($snapshot['winner_previous']) : [];
                 $snapshot['winner_previous'] = $this->encryptPrevious($before + $previous);
+                if (is_string($snapshot['winner_set'] ?? null)) {
+                    $snapshot['winner_set'] = $this->encryptPrevious(self::values($winner, array_keys($previous)) + (array) decrypt($snapshot['winner_set']));
+                }
                 $merge->forceFill(['snapshot' => $snapshot]);
             }
             $merge->forceFill(['data_moved_at' => $merge->data_moved_at ?? now()])->save();
@@ -340,5 +361,22 @@ final class MergeContacts
     private function encryptPrevious(array $previous): ?string
     {
         return $previous === [] ? null : encrypt($previous);
+    }
+
+    /**
+     * Los valores de estos campos, comparables después de guardarse (las fechas como texto).
+     *
+     * @param  list<string>  $fields
+     * @return array<string, mixed>
+     */
+    public static function values(Contact $contact, array $fields): array
+    {
+        $out = [];
+        foreach ($fields as $field) {
+            $value = $contact->getAttribute($field);
+            $out[$field] = $value instanceof \DateTimeInterface ? $value->format('Y-m-d H:i:s') : $value;
+        }
+
+        return $out;
     }
 }

@@ -19,6 +19,7 @@ import { useContactAbilities } from '../abilities';
 import { useSites } from '@/api/queries';
 import {
     type ConsentChannel,
+    type DateColumn,
     type ImportField,
     type ImportPreview,
     LEGAL_BASES,
@@ -29,8 +30,9 @@ import {
     useStartImport,
 } from '../api';
 import { errorMessage } from '../errors';
+import { type ContactField, useContactFields } from '../fields';
 import { CONSENT_CHANNELS } from '../labels';
-import { type ConsentDraft, STANDARD_FIELDS, consentPayload, consentProblems, customKey, initialMapping, isCustom, mappingProblems, perRowConsentFields, toCsv } from './mapping';
+import { type ConsentDraft, STANDARD_FIELDS, consentPayload, consentProblems, customKey, initialMapping, isCustom, mappingProblems, isDateField, perRowConsentFields, toCsv } from './mapping';
 import { ImportStatusBadge } from './StatusBadge';
 
 /** CSV, Excel y contactos del celular (0.33.0, K15): el hub convierte los dos últimos a CSV. */
@@ -47,6 +49,7 @@ export function ImportPage() {
     const navigate = useNavigate();
     const preview = usePreviewImport(workspace.id);
     const start = useStartImport(workspace.id);
+    const own = useContactFields(workspace.id, can.edit).data?.data ?? [];
     const [step, setStep] = useState<Step>('upload');
     const [file, setFile] = useState<File | null>(null);
     const [data, setData] = useState<ImportPreview | null>(null);
@@ -154,7 +157,8 @@ export function ImportPage() {
                                             .join(' · ') || '—'}
                                     </TD>
                                     <TD>
-                                        <FieldPicker header={header} value={mapping[header] ?? 'ignore'} onChange={(field) => setMapping({ ...mapping, [header]: field })} />
+                                        <FieldPicker header={header} own={own} value={mapping[header] ?? 'ignore'} onChange={(field) => setMapping({ ...mapping, [header]: field })} />
+                                        {isDateField(mapping[header] ?? 'ignore', own) && data.dates ? <DateReading reading={data.dates[header]} /> : null}
                                     </TD>
                                 </TR>
                             ))}
@@ -169,7 +173,7 @@ export function ImportPage() {
                                         p.code === 'needsIdentifier'
                                             ? t('contacts.import.map.needsIdentifier')
                                             : p.code === 'duplicate'
-                                              ? t('contacts.import.map.duplicate', { field: fieldLabel(p.field, t), headers: p.headers.join(', ') })
+                                              ? t('contacts.import.map.duplicate', { field: fieldLabel(p.field, t, own), headers: p.headers.join(', ') })
                                               : t('contacts.import.map.invalidCustom', { header: p.header })
                                     }
                                 />
@@ -215,7 +219,7 @@ export function ImportPage() {
                                     .filter(([, f]) => f !== 'ignore')
                                     .map(([header, f]) => (
                                         <Badge key={header} variant="secondary">
-                                            {header} → {fieldLabel(f, t)}
+                                            {header} → {fieldLabel(f, t, own)}
                                         </Badge>
                                     ))}
                             </div>
@@ -260,8 +264,33 @@ export function ImportPage() {
     );
 }
 
-function fieldLabel(field: string, t: TFunction): string {
-    return isCustom(field) ? t('contacts.import.fields.customNamed', { key: field.slice('custom:'.length) }) : t(`contacts.import.fields.${field}`);
+function fieldLabel(field: string, t: TFunction, own: readonly ContactField[]): string {
+    if (!isCustom(field)) {
+        return t(`contacts.import.fields.${field}`);
+    }
+    const key = field.slice('custom:'.length);
+    return own.find((f) => f.key === key)?.label ?? t('contacts.import.fields.customNamed', { key });
+}
+
+/** Cómo se leyó la primera fecha de la columna (0.78.0): un «05/03/1990» mal entendido se ve antes de importar. */
+function DateReading({ reading }: { reading: DateColumn | undefined }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    if (!reading) {
+        return <p className="igr:mt-1.5 igr:text-xs igr:text-destructive">{t('contacts.import.map.datesUnread')}</p>;
+    }
+    return (
+        <div className="igr:mt-1.5 igr:space-y-0.5 igr:text-xs igr:text-muted-foreground">
+            <p>
+                {t('contacts.import.map.dateRead', {
+                    raw: reading.raw,
+                    date: new Intl.DateTimeFormat(workspace.locale, { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(`${reading.value}T00:00:00Z`)),
+                })}
+            </p>
+            {reading.order === 'mdy' ? <p>{t('contacts.import.map.monthFirst')}</p> : null}
+            {reading.unread > 0 ? <p className="igr:text-destructive">{t('contacts.import.map.datesSkipped', { count: reading.unread, formatted: formatNumber(reading.unread, workspace.locale) })}</p> : null}
+        </div>
+    );
 }
 
 function Summary({ label, children }: { label: string; children: ReactNode }) {
@@ -432,9 +461,10 @@ function FileNotes({ preview }: { preview: ImportPreview }) {
     );
 }
 
-function FieldPicker({ header, value, onChange }: { header: string; value: ImportField; onChange: (field: ImportField) => void }) {
+function FieldPicker({ header, own, value, onChange }: { header: string; own: readonly ContactField[]; value: ImportField; onChange: (field: ImportField) => void }) {
     const { t } = useTranslation();
-    const custom = isCustom(value);
+    // Un campo propio del negocio se elige por su nombre; «Otro dato» es uno que todavía no existe y pide su clave.
+    const custom = isCustom(value) && !own.some((f) => `custom:${f.key}` === value);
     return (
         <div className="igr:flex igr:gap-2">
             <Select
@@ -449,6 +479,15 @@ function FieldPicker({ header, value, onChange }: { header: string; value: Impor
                         {t(`contacts.import.fields.${f}`)}
                     </option>
                 ))}
+                {own.length > 0 ? (
+                    <optgroup label={t('contacts.import.fields.own')}>
+                        {own.map((f) => (
+                            <option key={f.id} value={`custom:${f.key}`}>
+                                {f.label}
+                            </option>
+                        ))}
+                    </optgroup>
+                ) : null}
                 <option value="__custom">{t('contacts.import.fields.custom')}</option>
             </Select>
             {custom && (
