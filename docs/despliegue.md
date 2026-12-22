@@ -319,6 +319,9 @@ la última; 409 si ya hay un pedido o una actualización en curso).
   (y a `/fail` si fallan). Los heartbeats de las copias los guarda el panel en `/etc/growth/backup.conf` (§6.1); los
   de `growth:monitor` (salud, streams y colas) y sus umbrales, en Plataforma → Ajustes → Monitoreo (§9; de respaldo,
   `shared/.env`). Nunca en el repo.
+  Además (0.77.0), escribe a quienes administran la plataforma cuando no hay una copia buena en 48 horas, Horizon
+  lleva 5 minutos detenido o las colas llevan 15 atrasadas: un correo por problema y otro al resolverse, con un punto
+  rojo en Plataforma → Instalación mientras dura. El correo sale directo, sin pasar por las colas.
 - **Better Stack:** monitores de uptime sobre `https://<dominio>/health/ready` y `/health` (ingesta), y seis
   heartbeats: salud, streams y colas (cada minuto), copia de MariaDB y de ClickHouse (diarias) y verificación
   (semanal). Pasos en `infra/backup/README.md`.

@@ -1,5 +1,90 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-22 — Versión 0.77.0: conexiones firmes
+
+Lo que se cae avisa, y lo que se vuelve a conectar sigue donde iba. Se instala con el botón de actualizar. Trae el plugin de los
+sitios 0.1.26, que solo corrige el error al actualizarlo.
+
+**Volver a conectar Meta**
+- **El mismo número o la misma página vuelven a su cuenta de antes,** con sus chats, reglas, llamadas y respuestas a
+  comentarios. Los que ya se habían partido en dos se unen solos en la primera hora.
+- **Volver a conectar Meta** renueva también Messenger, Instagram y los formularios de clientes potenciales. Si una página se
+  quedó sin permiso, su tarjeta lo dice.
+- **«Cambiar token»** en las conexiones hechas a mano: el nuevo se prueba antes de guardarlo.
+- **«Comprobar conexión»** revisa que los mensajes lleguen y solo quita el aviso si de verdad quedó bien.
+
+**Canales que avisan**
+- **Un canal que deja de enviar se ve «Con problemas»,** con el motivo en palabras y el botón que lo arregla. Avisa en la app y
+  por correo, una vez al caerse y otra al volver.
+- **Los mensajes automáticos esperan** hasta 24 horas a que el canal vuelva, y salen una sola vez. Lo que escribe una persona en
+  el chat falla al momento y dice por qué.
+- **Una campaña a la que se le cae el canal queda en pausa** en vez de «Enviada». Sigue sola si se arregla en menos de 24 horas;
+  después te avisa para que la revises y la reanudes. También se detiene si Meta pausa la plantilla.
+- **Si Meta restringe o suspende tu cuenta de WhatsApp,** lo ves con la fecha en que termina. Si solo prohíbe iniciar
+  conversaciones, puedes seguir respondiendo.
+
+**Imagina Whats**
+- **Si el celular se desvincula, te enteras en unos 10 minutos** y lo vuelves a vincular con el código QR desde Conexiones.
+- **Los mensajes que llegaron durante la caída entran al chat** con su hora real. La IA no contesta los de hace más de una hora.
+
+**Para quien administra la plataforma**
+- **Aviso por correo y punto rojo en «Instalación»** si no hay copias de seguridad, si fallan o si las colas se detienen o se
+  atrasan. Tus clientes no lo ven.
+
+**La IA**
+- **Una llamada que se queda colgada se corta** y el mensaje se vuelve a intentar, sin responder dos veces. Si no se puede, el
+  chat pasa a una persona.
+- **Una caída corta ya no apaga la IA en esos chats:** el cliente recibe un solo «En un momento te respondemos» y la IA
+  contesta cuando vuelve, si nadie tomó el chat y no han pasado más de 2 horas.
+- **«Devolver a la IA» varios chats de una vez,** en «Necesitan a una persona».
+- **Avisos nuevos:** cuando tu clave de IA deja de servir y cuando vuelve, y al 80 % y al 100 % del cupo de IA del mes.
+
+**Google, calendarios y anuncios**
+- **La tarjeta de Google dice qué envío falla** (compras, clientes o Analytics), y no se borra hasta que ese vuelva a salir.
+- **Un calendario desconectado se ve en la agenda,** con «Volver a conectar».
+- **Al cambiar de calendario,** las citas pendientes pasan al nuevo.
+- **Google Analytics sin Google Ads,** y la cuenta de anuncios de Meta sin píxel, ya se pueden conectar.
+
+**El borrador del agente**
+- **Guardar una sección ya no borra los cambios sin publicar de otra.** La pantalla cargaba siempre lo publicado y al guardar
+  mandaba todos los ajustes, con lo que pisaba el borrador. Ahora muestra el borrador, también después de guardar y al recargar,
+  y manda solo lo que cambiaste.
+- **Dos personas (o dos pestañas) no se pisan.** Si cambiaron cosas distintas, quedan las dos; si cambiaron lo mismo, pregunta
+  con cuál quedarse. Vale también para la ficha del negocio, las reglas de reparto, los agentes y los procedimientos.
+- **«Ver cambios» usa los nombres de la pantalla** y ya no muestra un texto de espera que nadie tocó. «Cómo aprende» dice que se
+  aplica al guardar, sin «Publicar».
+- **«Por qué pasó chats a tu equipo»** suma en una sola fila los que salían varias veces como «otro motivo».
+
+**Los avisos del celular**
+- **Dicen quién escribió y qué dijo,** como WhatsApp: el texto, «Foto», «Nota de voz» con lo que dijo, el nombre del documento o la
+  ubicación. Los del equipo (la IA pasó el chat, alguien espera, un comprobante, un pago, una aprobación) también dicen de quién y
+  qué pasó.
+- **Un aviso por chat,** que se actualiza con lo último y cuántos mensajes van. Suena como mucho una vez cada 2 minutos por chat.
+- **Al tocarlo se abre ese chat,** cita o lead. Varios abrían el inicio.
+- **«Mostrar el mensaje en el aviso»** en Mis avisos → Conversaciones: apagado, sale solo el nombre. El contenido viaja cifrado
+  hasta tu celular.
+
+**Varios números de WhatsApp**
+- **A cada persona le escribe el número del último chat que tuvo contigo,** si la plantilla está aprobada allí; si no, el
+  principal. Antes salía todo por el principal. En campañas y automatizaciones puedes elegir el número.
+- **Una plantilla nunca sale por una cuenta donde no existe,** y en el chat solo se ofrecen las que sirven en ese número.
+
+**Instagram y Messenger**
+- **Lo que tu equipo responde desde Instagram, Messenger o Meta Business Suite se ve en el chat** y pausa a la IA. Una
+  respuesta automática de Meta se marca como tal y no la pausa.
+
+**El plugin de los sitios (0.1.26)**
+- **Actualizarlo ya no puede terminar en un error fatal.** Pasaba en tiendas con WooCommerce al subir una versión nueva encima
+  de una anterior (por ejemplo, de la 0.1.2 a la 0.1.25): el sitio seguía bien, pero esa petición moría. Ahora no genera eventos
+  mientras se reemplaza, y el cambio de versión se anota después. Se prueba desde todas las versiones publicadas.
+
+**Al actualizar**
+- **Un paso a mano en Meta,** solo para ver lo que se responde desde Messenger: en tu app de Meta, Webhooks → objeto **Page** →
+  suscribe `message_echoes`. Instagram no lo necesita.
+- **El código QR dentro de Imagina Growth** pide que tu clave de Imagina Whats tenga el permiso `wa.accounts.manage`.
+- **Si el servidor no tiene copias de seguridad,** el correo llega apenas actualices.
+- Trae seis migraciones cortas. Nada de esto se ha probado todavía con cuentas reales de Meta, Google o Imagina Whats.
+
 ## 2026-12-22 — Versión 0.76.0: las cifras cuadran
 
 La misma cifra dice lo mismo en el Inicio, Resultados, los informes, el panel de agencia, la API y las preguntas a la IA. Se

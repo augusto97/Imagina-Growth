@@ -212,6 +212,7 @@ La ley aplica a los mensajes **comerciales o publicitarios** por SMS, mensajerí
 - **Botones y listas (lote 4):** los horarios que ofrece el agente para agendar, mover o cancelar una cita son mensajes interactivos de **servicio**: solo salen dentro de la ventana de 24 h de una conversación que abrió la persona (SendPolicy), con los límites de Meta verificados (`WhatsAppInteractive`). La reactivación con IA es **marketing**: consentimiento del canal, ventana legal y frecuencia, y fuera de las 24 h solo con una plantilla de marketing aprobada con la personalización en sus variables.
 - **IA en WhatsApp:** desde el 15 de enero de 2026 Meta prohíbe los asistentes de IA de propósito general en la plataforma empresarial. Los agentes limitados a la operación del negocio (ventas, soporte, citas, pedidos) están permitidos. El agente de M11 debe quedarse **siempre dentro del alcance del negocio**, por diseño y por prompt.
 - **Calidad del número:** se monitorea. Si baja a «media», se frenan las campañas de marketing de ese número y se avisa.
+- **Restricciones de Meta (0.77.0, `RestrictWhatsAppAccount`):** los avisos `account_update` y «Comprobar conexión» guardan qué prohibió Meta (iniciar conversaciones, responder, llamar) y hasta cuándo. Se detiene solo eso: con las conversaciones iniciadas por la empresa restringidas esperan las campañas y las plantillas, y se sigue respondiendo dentro de las 24 horas. Se quita al vencer o cuando Meta avisa, y el dueño recibe un aviso al empezar y otro al terminar.
 
 ### 5.1.1 Messenger e Instagram Direct (Fase 5)
 - **Solo conversaciones.** Meta no permite mensajes promocionales por Messenger ni por Instagram Direct desde la plataforma de mensajería: `SendPolicy` niega todo marketing en estos canales (`channel_no_marketing`) y no hay plantillas.
@@ -394,6 +395,15 @@ Los avisos del navegador (push web, modulos.md M07) son un canal de **marketing*
 - **Baja en un toque:** cada aviso trae «No más avisos» (`/p/{clave}/push/off` con un token firmado del sitio). La baja revoca solo el consentimiento `push` y solo si a la persona no le queda otra suscripción activa; los demás canales no se tocan. Quitar el permiso en el navegador vence la suscripción (404/410) sin registrar una baja.
 - **Qué se guarda:** el endpoint y las llaves del navegador **cifrados** (y un HMAC del endpoint para encontrarlo), la familia del navegador y del sistema (el user agent no se guarda), el `anonymous_id` del tracker y, si lo hay, el contacto. El hub solo llama a los servicios de push de los navegadores (FCM, Mozilla, Windows, Apple; solo https), nunca a otro host. Exportar la incluye sin el endpoint ni las llaves, borrar a la persona borra las suyas y las de sus navegadores con sus «avísame», fusionar las pasa al contacto que queda (§9), y las vencidas o dadas de baja se borran a los 30 días (`igr:retention:purge`).
 - **iPhone queda para después:** en iOS el push solo funciona con el sitio instalado en la pantalla de inicio; la tarjeta no sale ahí.
+
+### 10.9 Avisos del celular al equipo (0.77.0)
+
+Los avisos que recibe el equipo en la app instalada (docs/avisos.md §2) muestran quién escribió y el comienzo del mensaje:
+
+- **Cifrado de extremo a extremo:** el contenido se cifra en el hub con las llaves de cada navegador (Web Push, RFC 8291) y se descifra en el celular. Google, Apple y Mozilla lo entregan sin poder leerlo; ven la hora, el tamaño (igual en todos) y a qué navegador va.
+- **Solo a quien puede ver ese chat**, con las mismas reglas de la bandeja, y a quien sigue en el equipo. El teléfono completo solo lo ven dueños y administradores. Las notas internas nunca salen.
+- **Qué se guarda:** ni el nombre ni el texto quedan en los registros (logs). El aviso de un mensaje nuevo no se guarda; los demás quedan cifrados en la campana, sin lo último que escribió el cliente, y se borran al borrar los datos de la persona.
+- **En la pantalla bloqueada:** cada persona puede apagar «Mostrar el mensaje en el aviso»; el sistema del celular también permite ocultar el contenido con la pantalla bloqueada. Si el negocio trata datos sensibles (salud, por ejemplo), conviene pedirle al equipo que lo apague.
 
 ## 11. Documentos legales a preparar (con abogado)
 
