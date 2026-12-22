@@ -1,5 +1,28 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-22 — Versión 0.74.1: revisión de los cobros en línea
+
+Se instala con el botón de actualizar; trae una migración corta. Se revisaron los cobros de la 0.74.0 contra la guía de
+integración de Mercado Pago y su documentación. **Por hacer:** en los webhooks de Mercado Pago marca también
+«Contracargos». Las llaves no cambian.
+
+- **Cobros que podían perderse:** hay cuentas en las que Mercado Pago responde con error al pedir la lista de cobros de una
+  suscripción. Ahora se pide de otra forma y, si tampoco responde, se usan los pagos. El mismo cobro nunca se cuenta dos
+  veces.
+- **Un pago aprobado solo lo cambia una devolución o un contracargo.** Una disputa abierta o un aviso que llega tarde ya
+  no lo tocan.
+- **Devoluciones que no se veían:** las de una parte se avisan y la factura sigue pagada; las de cobros viejos y las que
+  llegan sin aviso se encuentran dos veces al día. También se atienden los contracargos.
+- **Dos pagos de la misma factura:** si devuelves uno, la factura sigue pagada con el otro, sea cual sea.
+- **Los enlaces de Mercado Pago vencen a los tres días** y se cierran al pagar o anular la factura, o al abrir uno nuevo.
+- **Suscripción activa sin su cobro:** si pasan cinco días de la fecha y la pasarela no cobró ni dijo que falló, llega un
+  correo a la plataforma y se ve en Cobros y en Instalación.
+- **Llaves que dejan de servir:** correo a la plataforma, una vez al día, y error en Instalación.
+- **Por qué no pasó un pago:** el cliente lee el motivo (sin cupo, datos mal escritos, el banco pide autorizarlo) en el
+  correo, en Plan y facturación y en la página de pago.
+- **Extracto de la tarjeta:** el pago de una factura sale con el nombre de la plataforma.
+- **Probado** con el Mercado Pago simulado de la guía, de principio a fin. Falta el pago con las cuentas de prueba reales.
+
 ## 2026-12-22 — Versión 0.74.0: los planes se cobran solos con Mercado Pago y PayPal
 
 Se instala con el botón de actualizar; trae una migración corta. No hay que tocar el plugin ni el servidor. Mientras no
