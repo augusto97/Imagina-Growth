@@ -1,5 +1,60 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-22 — Versión 0.75.0: nada se pierde
+
+Corrige los 22 fallos graves de la auditoría (`docs/auditoria-2026-12.md`) y cuatro más; de uno, el envío dentro del enlace
+de pago, falta la segunda parte (0.79.0). Se instala con el botón de
+actualizar; trae migraciones cortas. **Actualiza también el plugin de cada sitio a la 0.1.25**: sin él, las tiendas y los
+formularios siguen como antes y el enlace de pago directo del chat no sale.
+
+**Mensajes**
+- **Dos mensajes a la vez de alguien nuevo** ya no se pierden ni parten el chat. Los que quedaron sin chat aparecen en la
+  bandeja, sin que la IA responda lo viejo.
+- **Un número en pausa sigue recibiendo.** Se guarda todo; solo se detienen los envíos y la IA.
+- **Cambio de celular:** el número queda en «Reconectando con Meta», recibe, y vuelve solo. Los envíos esperan. Si pasan
+  seis horas, le avisa al dueño.
+- **Bajas:** solo las da una frase clara («BAJA», «STOP», «no me escriban más»). Con «no más», «para» o «cancelar» la IA
+  pregunta y al equipo le queda una nota.
+- **Quien se da de baja no recibe** lo que ya estaba en la fila, y quien ya compró no recibe el recordatorio del carrito.
+- **Una campaña con dominio nuevo** dice «Enviando» hasta que sale todo, avisa cuántos días toma y se puede detener.
+- **Una nota interna a medias** se guarda como nota: ya no puede salirle al cliente.
+- **Los avisos del navegador** a compradores salen de verdad. Los viejos acumulados se descartan.
+- **Imagina Whats:** lo que llega a otro de tus números ya no entra al chat equivocado.
+
+**IA**
+- **Precios exactos:** no dice un precio redondeado, no acepta un regateo y reconoce «2x1» y los montos en letras.
+
+**Clientes y formularios**
+- **Unir dos perfiles** lleva el chat, los leads, las citas, los puntos y todo lo demás. Lo que uniones anteriores dejaron
+  atrás se repara solo. Si uno de los dos se había dado de baja, gana la baja.
+- **Todas las respuestas del formulario**, con su pregunta, en el lead, el perfil, el chat y la IA; también las de los
+  anuncios. En Ajustes de leads eliges qué no se guarda. Nunca se guardan contraseñas, tarjetas ni documentos.
+- **«20.000» son veinte mil** en leads, cupones, descuentos y automatizaciones. Lo que ya se guardó mal no se corrige solo.
+- **Quien sale del equipo sale de todo:** no recibe avisos y sus chats, leads y tareas pasan a otra persona.
+- **Copiar una automatización a otro cliente** ya no lleva los correos, teléfonos ni direcciones del original.
+
+**Tienda**
+- **Un pedido enviado sigue siendo una venta.** Las que se habían dejado de contar se recuperan solas, sin avisarle otra
+  vez a Meta ni a Google. En la tienda, pestaña «Ventas y pagos», eliges qué cuenta.
+- **«Pago pendiente» con cualquier pasarela:** el primer recordatorio sale a los 35 minutos, con el enlace o los datos de tu
+  cuenta. Las automatizaciones que ya tienes solo cambian la hora: para mandar los datos de la cuenta, créala de nuevo.
+- **Saldo y cashback:** una devolución no los resta dos veces, un pago fallido no deja gastar el saldo dos veces y «Usar
+  saldo» descuenta solo lo que rebajó.
+- **Enlace de pago del chat:** solo para lo que no se envía. Con productos físicos se manda el carrito listo, que sí cobra el
+  envío y pide la dirección.
+
+**Anuncios y resultados**
+- **Gasto y ventas en la misma moneda**, con la tasa de cada día. Los pedidos en otra moneda ya no cuentan $0.
+- **Al conectar una cuenta se traen 90 días de gasto.** Mientras faltan días, se dice desde cuándo hay datos y no se muestra
+  el retorno. El retorno puede bajar: antes faltaba gasto.
+- **Ventas de los anuncios de WhatsApp:** Meta recibe el lead, el lead calificado y la compra que se cierra en el chat. Se
+  apaga en Anuncios y conversiones.
+- **Una estrategia solo cuenta lo que generó encendida.**
+
+**Por saber:** las ventas de meses anteriores pueden subir y el retorno de los anuncios bajar. Si pagas los anuncios en
+dólares y vendes en pesos, los días anteriores a la primera tasa guardada salen sin tasa: agrégala en Plataforma → Tasas de
+cambio. No se probó con cuentas ni tiendas reales.
+
 ## 2026-12-22 — Auditoría de módulos e integraciones
 
 No cambia la aplicación: es la lista de trabajo que sigue. Se revisó cada módulo e integración sobre la 0.74.1 y se

@@ -8,7 +8,7 @@ Convenciones para MariaDB:
 - IDs ULID con prefijo legible en la API (`ct_`, `ws_`, `st_`…). En la base son `CHAR(26)`.
 - `workspaces` y `sites` tienen además un `ch_id` numérico (`INT UNSIGNED`, autoincremental y único) que es el `workspace_id` y `site_id` de ClickHouse.
 - Toda tabla de negocio lleva `workspace_id` (índice compuesto como primera columna) y el trait `BelongsToWorkspace`.
-- Montos en `DECIMAL(18,2)` con su `currency`. Cuando hace falta comparar se agrega `*_ws` (convertido a la moneda del espacio de trabajo con la tasa del día, tabla `fx_rates`).
+- Montos en `DECIMAL(18,2)` con su `currency`. Cuando hace falta comparar se agrega `*_ws` (convertido a la moneda del espacio de trabajo con la tasa del día o la última anterior, tabla `fx_rates`; sin tasa queda en 0 y `igr:fx:fill-missing` lo corrige cuando la hay).
 - PII cifrada con los casts `encrypted` de Laravel más un **índice ciego** (`*_bidx` = HMAC-SHA256 con una clave por espacio de trabajo) para buscar por igualdad.
 - Fechas en UTC; la zona horaria del espacio de trabajo y la del contacto se guardan aparte.
 
@@ -59,7 +59,7 @@ Convenciones para MariaDB:
 
 | Tabla | Columnas clave |
 |---|---|
-| `orders` | id, workspace_id, site_id, external_id, number, contact_id?, status, is_paid, is_cod (contraentrega: «venta por confirmar» hasta cobrarse), paid_at, currency, subtotal, discount, shipping, tax, total, refunded, total_ws, net_ws, cost_ws?, payment_method_id, payment_method_title, is_offline_payment, shipping_city, shipping_region_code, shipping_country, coupon_codes (json), items_count, is_first_order, order_index (n.º de compra del contacto), created_via, channel_first, channel_last, utm_last (json), wc_attribution (json), attributed_message_id?, attributed_flow_id?, attributed_campaign_id?, attributed_referral_id?, attributed_affiliate_id?, customer_ref?, created_at y updated_at (**fechas de la tienda**: creación y última modificación del pedido), projected_at (cuándo lo escribió el hub), snapshot_hash (hash de la última foto aplicada: la misma foto no se reescribe), pay_url? (0.16.0: el enlace «pagar este pedido» de WooCommerce de `order.payment_pending`, cifrado, solo HTTPS; se borra al pagarse) |
+| `orders` | id, workspace_id, site_id, external_id, number, contact_id?, status, is_paid, is_cod (contraentrega: «venta por confirmar» hasta cobrarse), paid_at, currency, subtotal, discount, shipping, tax, total, refunded, total_ws, net_ws, cost_ws?, payment_method_id, payment_method_title, is_offline_payment, shipping_city, shipping_region_code, shipping_country, coupon_codes (json), coupon_discounts? (json: lo que rebajó cada cupón, 0.75.0), items_count, is_first_order, order_index (n.º de compra del contacto), created_via, channel_first, channel_last, utm_last (json), wc_attribution (json), attributed_message_id?, attributed_flow_id?, attributed_campaign_id?, attributed_referral_id?, attributed_affiliate_id?, customer_ref?, created_at y updated_at (**fechas de la tienda**: creación y última modificación del pedido), projected_at (cuándo lo escribió el hub), snapshot_hash (hash de la última foto aplicada: la misma foto no se reescribe), pay_url? (0.16.0: el enlace «pagar este pedido» de WooCommerce de `order.payment_pending`, cifrado, solo HTTPS; se borra al pagarse) |
 | `order_items` | id, workspace_id, order_id, product_id (interno), external_product_id, external_variation_id?, sku, name, category_ids (json), qty, unit_price, line_total, cost? |
 | `products` | id, workspace_id, site_id, external_id, parent_external_id?, type, sku, name, slug, permalink, image_url, brand?, gtin? (0.56.0), price, regular_price, sale_price?, stock_status, stock_qty?, rating_avg, rating_count, cost?, status, content_hash, views_30d, purchases_30d, view_to_purchase_30d, updated_at |
 | `product_categories` | id, workspace_id, site_id, external_id, parent_external_id?, name, slug |
@@ -241,6 +241,8 @@ Se agregaron en `2026_11_19_000100_create_phase1_tables` junto con las tablas de
 | `legal_texts` | `channel` | el texto de consentimiento es por canal (WhatsApp, correo) |
 | `segments` | `system_key`, `channel_counts`, `created_by`, `deleted_at` | segmentos de la biblioteca, conteo por canal disponible y borrado lógico |
 | `ad_destinations` | `name`, `mode` (`server_only`, `with_pixel`, `full`), `test_event_code`, `last_delivered_at` | modos de M06 y modo de prueba de Meta |
+| `ad_destinations` | `spend_account`, `spend_from`, `spend_through`, `spend_tried_at`, `spend_filled_at`, `spend_error` | qué días de gasto ya se trajeron de esa cuenta publicitaria y si los 90 días de historia terminaron (0.75.0, `2027_09_07_750500`); sin cubrir el periodo no hay retorno |
+| `workspaces.settings` | `measurement.whatsapp_ads` (bool, opcional) | el interruptor de los avisos a Meta de los chats de anuncios de WhatsApp (0.75.0); sin valor sigue a los destinos de Meta |
 | `insights` | `fingerprint`, `dismissed_at` | no repetir un hallazgo descartado durante 30 días salvo que empeore (`inteligencia.md` §5) |
 | `report_deliveries` (nueva) | id, workspace_id, kind (`weekly`, `monthly`), period_start, period_end, facts, recipients, delivered_at | registro de los informes enviados al dueño (M05) |
 
@@ -249,10 +251,10 @@ Se agregaron en `2026_11_19_000100_create_phase1_tables` junto con las tablas de
 Migración `2026_11_20_000100_create_phase2_tables`. Diferencias con §3 a §5, con su motivo:
 - `carts`: `order_id` (el pedido que lo cerró, convertido o recuperado) además de `recovered_order_id` (solo si se recuperó tras abandonarse), `items_count` y `subtotal_ws` (moneda del espacio de trabajo, para sumar entre sitios), y `restored_from_id`: el enlace de restauración arma un carrito nuevo en el sitio (otro `cart_token`) y esta columna lo une al abandonado, que queda recuperado cuando llega el pedido.
 - `coupons_issued`: `rules` (mínimo, productos, categorías, uso individual), `redeemed_at` y `last_error`; estado `pending` mientras el sitio lo crea y `failed` si no pudo.
-- `channel_accounts`: `identity` (dominio o número visible, no secreto), `last_error` y `risk_accepted_at`/`risk_accepted_by` (Zender e Imagina Whats: el `owner` aceptó el aviso de riesgo, cumplimiento.md §5.2; Imagina Whats guarda en `config` la clave de API, el número elegido `wa_account_id` y el `webhook_id` y `webhook_secret` de su webhook). En coexistencia, `config` guarda además `synced` y `sync_requests` (la copia pedida a Meta y su `request_id`), `history` (fase, `progress`, mensajes copiados y `declined`) y `contacts` (creados y actualizados desde la libreta). `alert_state`/`alert_sent_at` (lote 4): `disconnected` cuando Meta sacó el número y ya se avisó.
+- `channel_accounts`: `identity` (dominio o número visible, no secreto), `last_error` y `risk_accepted_at`/`risk_accepted_by` (Zender e Imagina Whats: el `owner` aceptó el aviso de riesgo, cumplimiento.md §5.2; Imagina Whats guarda en `config` la clave de API, el número elegido `wa_account_id` y el `webhook_id` y `webhook_secret` de su webhook). En coexistencia, `config` guarda además `synced` y `sync_requests` (la copia pedida a Meta y su `request_id`), `history` (fase, `progress`, mensajes copiados y `declined`) y `contacts` (creados y actualizados desde la libreta). `alert_state`/`alert_sent_at` (lote 4): `disconnected` cuando Meta sacó el número y ya se avisó, `reconnecting` cuando lleva horas sin volver (0.75.0). `status`: `pending`, `active`, `reconnecting` (0.75.0: Meta lo pasa a otro celular; recibe y los envíos esperan; `config.reconnect` guarda desde cuándo), `paused` (recibe, no envía), `error` o `disconnected` (no recibe ni envía).
 - `templates`: `editor_state` (el proyecto de GrapesJS para volver a editar), `library_key`, `status` y `created_by`.
 - `wa_templates`: `rejected_reason`.
-- `messages`: `flow_id` y `campaign_id` (para la atribución sin unir con `source_id`), `idempotency_key` única por espacio de trabajo (un reintento nunca reenvía), `policy_reason` y `deferred_until` (lo que dijo SendPolicy), `error_code` y `payload` cifrado (asunto y vista previa para auditoría). **Sin partición mensual por ahora**: MariaDB exige la clave de partición en cada clave única y aquí son ULID; la purga a los 24 meses la hace `igr:retention:purge` (§18).
+- `messages`: `flow_id` y `campaign_id` (para la atribución sin unir con `source_id`), `idempotency_key` única por espacio de trabajo (un reintento nunca reenvía), índice (`workspace_id`, `campaign_id`, `status`) para pausar y contar lo que espera de una campaña (`2027_09_07_750201`, 0.75.0), `policy_reason` y `deferred_until` (lo que dijo SendPolicy), `error_code` y `payload` cifrado (asunto y vista previa para auditoría). **Sin partición mensual por ahora**: MariaDB exige la clave de partición en cada clave única y aquí son ULID; la purga a los 24 meses la hace `igr:retention:purge` (§18).
 - `flow_runs`: `trigger_key` única por flujo (el mismo evento nunca crea dos runs) y `waiting_for` (el evento que espera un nodo «esperar hasta»).
 - `flow_run_steps`: `attempt` (intento lógico) en la clave única (run_id, node_id, attempt). Sin partición mensual, por el mismo motivo que `messages`.
 - `flows`: `exclusions`, `holdout_pct`, `test_recipients` y `activated_at` como columnas propias en lugar de dentro de `trigger`.
@@ -943,3 +945,20 @@ Un lead que sale con «No es un lead» o al marcar la relación se **borra** (`D
   `provider`, `model`, `reason`, `at`), `vision` (`status`, `kind`, `description`, `receipt {amount, currency, reference,
   date, bank}`, `reason`, `at`) y, en los salientes, `sell` (`kind`: `cart`, `payment` o `pending_payment`; `order` con
   el pedido pendiente).
+
+### Unir perfiles sin dejar nada atrás (0.75.0)
+
+`2027_09_07_750301`: `contact_merges.data_moved_at` (con índice): cuándo pasó todo lo del absorbido; vacío en las uniones de antes, que repara
+`igr:contacts:repair-merges`. `App\Domain\Contacts\Support\ContactTables` es **la** lista de qué pasa con cada tabla que tiene `contact_id` o
+`conversation_id` al unir dos perfiles: una tabla nueva tiene que entrar ahí (si no, falla `MergeContactsTest`). `contact_merges.snapshot` guarda
+los ids que pasaron (`moved`), las filas que sobraban (`dropped`) y los chats que se juntaron (`chats`), para deshacer.
+
+### Respuestas de los formularios del sitio (0.75.0)
+
+`2027_09_07_750302`:
+
+- `site_forms` (prefijo `sf`): id, workspace_id, site_id, form_plugin, form_id, name, questions (JSON: `key` y `label`, hasta 60), skip (JSON: las
+  claves que no se guardan), last_at. Único por (sitio, plugin, formulario); hasta 200 por sitio. Solo preguntas, ninguna respuesta.
+- `form_submissions` (prefijo `fs`): id, workspace_id, site_id, contact_id, lead_id?, event_id (único por espacio), form_plugin, form_id, form_name,
+  page_path, data (**cifrado**: lista de `key`, `question` y `answer`), created_at. La supresión las borra y el acceso las exporta. Lo de los anuncios
+  sigue en `lead_ad_leads.data` y lo de las páginas de captura en `landing_submissions`; `FormAnswers` junta las tres para mostrarlas.

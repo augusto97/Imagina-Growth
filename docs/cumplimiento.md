@@ -61,7 +61,7 @@ Requisitos que se convierten en funciones:
 | Prueba de la autorización | `consent_events` (solo inserción): fecha, fuente, versión del texto, URL, IP y user agent con hash, y copia del formulario |
 | Informar finalidades y derechos | aviso corto junto a la casilla, con enlace a la política de privacidad del cliente (generador de cláusulas, §11) |
 | Derechos del titular: conocer, actualizar, rectificar, suprimir, revocar | centro de preferencias + `data_requests` con plazos (§9) |
-| Revocar en cualquier momento | enlace de baja en cada mensaje, palabras clave en WhatsApp, centro de preferencias |
+| Revocar en cualquier momento | enlace de baja en cada mensaje, frases claras de baja en WhatsApp y SMS (§5.1), centro de preferencias. La baja vale también para lo que ya estaba en la fila o aplazado: el permiso, las bajas y las exclusiones se revisan otra vez justo antes de enviar (0.75.0). Al unir dos perfiles de la misma persona, la baja de cualquiera de los dos gana (0.75.0) |
 | Seguridad | §10 |
 | Datos sensibles | **no se recogen.** Si un atributo personalizado se marca como sensible, se bloquea su uso en segmentos de marketing |
 
@@ -203,6 +203,10 @@ La ley aplica a los mensajes **comerciales o publicitarios** por SMS, mensajerí
   - Dentro de la ventana gratuita que abre un anuncio de clic a WhatsApp los mensajes no se cobran. Desde la 0.45.0 el estimado la distingue: si el negocio responde en las primeras 24 h, lo que sale durante los 7 días siguientes ([Meta](https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing); 72 h hasta la 0.72.0) queda en 0 y marcado como gratis. Si Meta dice que lo cobró, manda lo que diga Meta.
   - **Seguimiento automático (0.73.0):** dentro de las 24 horas desde lo último que escribió la persona es respuesta a su consulta (servicio). Pasadas las 24 horas se trata como mensaje comercial en todos los canales, también en un WhatsApp no oficial: consentimiento registrado, horario legal, domingos y festivos, límite de frecuencia y baja (`SendPolicy::followUp`).
 - **Límites de frecuencia de Meta por usuario** para marketing: si un mensaje no se entrega por ese motivo (código 131049), se registra con su código, no se reintenta y el próximo marketing por WhatsApp a esa persona espera 24 h **[verificar]** (0.45.0). Si en un día pasa con 5 personas o más, el dueño recibe un aviso. El servicio y la utilidad no se frenan.
+- **Qué escrito da de baja (0.75.0, decisión del dueño):** solo una frase clara: «baja», «quiero darme de baja», «stop», «unsubscribe», «no quiero más mensajes», «no me escriban», «no me envíen más», «cancelar suscripción» y sus variantes, solas o dentro de un mensaje corto («hola, quiero darme de baja»). Se registra y se confirma al instante, como siempre.
+  - **Las dudosas no dan de baja:** «no más», «para», «parar», «cancelar», «eliminarme» o «borrarme» sueltas, y «no más, gracias». Las responde la IA o una persona. Si lo último que se le envió por ese canal fue una promoción, la IA le pregunta con naturalidad si quiere dejar de recibirlas y le dice que basta con escribir BAJA; al equipo le queda una nota interna en el chat (una cada 12 horas). Por SMS, donde no hay chat, sale un solo mensaje que dice cómo darse de baja.
+  - **Una palabra suelta en otra frase no cuenta:** «talla baja», «baja velocidad», «cancelar mi cita».
+  - **La lectura con IA** sigue registrando la baja cuando la persona la pide con claridad en sus propias palabras (confianza de 0,8 o más), nunca con una dudosa suelta. **[validar con el abogado]**
 - **La persona detiene el marketing desde WhatsApp** (código 131050, o «Detener» en el webhook `user_preferences`): se revoca el consentimiento de marketing de WhatsApp de ese contacto, como una baja, con la evidencia de Meta. Los mensajes transaccionales siguen. Si después toca «Reanudar», el permiso vuelve solo si lo había quitado ese «Detener»; una baja escrita («BAJA») o una revocación de otro origen no se deshacen así, y «Reanudar» nunca crea un permiso que no existía.
 - **Marketing Messages API:** se usa para el marketing por su entrega optimizada y sus métricas. La Cloud API queda para servicio, utilidad y conversaciones.
 - **Botones y listas (lote 4):** los horarios que ofrece el agente para agendar, mover o cancelar una cita son mensajes interactivos de **servicio**: solo salen dentro de la ventana de 24 h de una conversación que abrió la persona (SendPolicy), con los límites de Meta verificados (`WhatsAppInteractive`). La reactivación con IA es **marketing**: consentimiento del canal, ventana legal y frecuencia, y fuera de las 24 h solo con una plantilla de marketing aprobada con la personalización en sus variables.
@@ -214,7 +218,7 @@ La ley aplica a los mensajes **comerciales o publicitarios** por SMS, mensajerí
 - **Ventana de 24 h** desde el último mensaje del cliente para responder **[verificar]** la política vigente de Meta.
 - **Messenger, etiqueta `HUMAN_AGENT`:** entre 24 h y 7 días después del último mensaje, solo una persona del equipo puede responder un asunto del cliente. La IA y los envíos automáticos nunca la usan; la bandeja la pone sola cuando escribe una persona **[verificar]** que la app tenga aprobada la función de agente humano.
 - **Instagram:** fuera de la ventana no sale nada hasta que el cliente vuelva a escribir (la bandeja muestra «Ventana cerrada»).
-- Estos mensajes no tienen costo de Meta. Las palabras de baja («baja», «STOP») se procesan igual que en WhatsApp.
+- Estos mensajes no tienen costo de Meta. Las frases claras de baja («baja», «STOP») se procesan igual que en WhatsApp.
 
 ### 5.1.2 Llamadas de WhatsApp (0.35.0: contestar; 0.36.0: devolver la llamada)
 - Solo por la Cloud API oficial (`docs/diseno/llamadas-whatsapp.md`). Las llamadas que hace el cliente son gratis; las que hace el negocio las cobra Meta por minuto en la cuenta del negocio, como los mensajes.
@@ -230,7 +234,7 @@ La ley aplica a los mensajes **comerciales o publicitarios** por SMS, mensajerí
 - Usa WhatsApp Web, que **no está autorizado** por los términos de WhatsApp para automatizar, así que el número puede ser **bloqueado**.
 - En el producto queda limitado a conversaciones 1:1 y mensajes transaccionales de bajo volumen, con topes fijos por hora y por día (30 y 200, definidos por la plataforma en `config/igr-messaging.php`; el cliente no los puede subir), y **sin campañas ni flujos masivos de marketing** (el driver rechaza todo mensaje de marketing). Desde la 0.10.3, **las respuestas del chat** (la bandeja y el agente con IA) a un cliente que le escribió a ese número en las últimas 24 h **no cuentan** para esos topes (`SendCaps::exempt`): responderle a quien escribió es lo de menor riesgo de bloqueo, e Imagina Whats mantiene su propio ritmo; antes, un equipo que respondía más de 30 mensajes en una hora veía sus respuestas aplazadas hasta la hora siguiente. Lo automático (flujos, recordatorios, avisos) sigue contando.
 - La activación exige que el `owner` acepte un aviso de riesgo (auditoría).
-- Imagina Whats aplica además su propio calentamiento, ritmo humanizado y horas silenciosas, que no se apagan por API; el hub respeta su tope diario aplazando el envío, y una baja en Imagina Whats (`contact.unsubscribed`) revoca el marketing de WhatsApp en el hub.
+- Imagina Whats aplica además su propio calentamiento, ritmo humanizado y horas silenciosas, que no se apagan por API; el hub respeta su tope diario aplazando el envío, y una baja en Imagina Whats (`contact.unsubscribed`) revoca el marketing de WhatsApp en el hub. Como un mismo Imagina Whats puede atender a varios negocios, la baja solo se aplica a quien ya habló por esa conexión (o si ese Imagina Whats tiene un solo número) (0.75.0).
 - No se implementan técnicas para evadir la detección de WhatsApp.
 - La plataforma puede dejar de ofrecerlo (0.67.0): «Ofrecer WhatsApp no oficial» en Plataforma → Ajustes → Meta (`IGR_UNOFFICIAL_WHATSAPP`). Apagado, no se muestra ni se conecta ningún número nuevo por esta vía; los conectados siguen. Para ser proveedor de tecnología de Meta conviene tenerlo apagado.
 
@@ -291,7 +295,7 @@ Venezuela no tiene una ley general de protección de datos personales equivalent
 
 ## 10. Seguridad y retención
 
-- **Cifrado:** TLS 1.2+ en todo. Correo, teléfono y nombres cifrados en reposo (Laravel encrypted casts con una clave por entorno) con índice ciego HMAC por espacio de trabajo. Secretos de terceros cifrados. Copias de seguridad cifradas.
+- **Cifrado:** TLS 1.2+ en todo. Correo, teléfono y nombres cifrados en reposo (Laravel encrypted casts con una clave por entorno) con índice ciego HMAC por espacio de trabajo. Lo que la persona respondió en un formulario va cifrado (0.75.0), no llega a la analítica ni a los registros, y el negocio elige por formulario qué no se guarda; contraseñas, tarjetas y documentos de identidad no se guardan nunca. Secretos de terceros cifrados. Copias de seguridad cifradas.
 - **Accesos:** 2FA obligatoria para los administradores, roles mínimos, sesiones revocables, acceso de soporte de la agencia auditado y datos enmascarados según el rol.
 - **Conexión de sitios:** HMAC con marca de tiempo (±300 s) y nonce contra repetición, rotación de secretos, IPs del hub publicadas para listas blancas.
 - **Retención por defecto (configurable):**
