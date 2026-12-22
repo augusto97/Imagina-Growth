@@ -67,7 +67,7 @@ export function CollectionsTab() {
                                             {formatMoney(p.amount, p.currency, workspace.locale)} · {p.account ?? '—'}
                                             {p.invoice ? <span className="igr:font-normal igr:text-muted-foreground"> · {p.invoice}</span> : null}
                                         </p>
-                                        <p className="igr:text-muted-foreground">{p.review ? t(`platform.collections.review.${p.review}`) : null}</p>
+                                        <p className="igr:text-muted-foreground">{p.review ? t(`platform.collections.review.${p.review}`, { refunded: formatMoney(p.refunded ?? 0, p.currency, workspace.locale) }) : null}</p>
                                         <p className="igr:text-xs igr:break-all igr:text-muted-foreground">
                                             {t('platform.collections.reference', { provider: t(`billing.gateway.${p.provider}`), id: p.reference })}
                                         </p>
@@ -152,7 +152,12 @@ export function CollectionsTab() {
                                         <TD className="igr:whitespace-nowrap">{formatDateTime(p.paid_at ?? p.created_at, workspace.locale, workspace.timezone)}</TD>
                                         <TD className="igr:font-medium">{p.account ?? '—'}</TD>
                                         <TD>{p.invoice ?? '—'}</TD>
-                                        <TD className="igr:text-right igr:tabular-nums">{formatMoney(p.amount, p.currency, workspace.locale)}</TD>
+                                        <TD className="igr:text-right igr:tabular-nums">
+                                            {formatMoney(p.amount, p.currency, workspace.locale)}
+                                            {p.refunded && p.status === 'approved' ? (
+                                                <div className="igr:text-xs igr:text-muted-foreground">{t('platform.collections.refunded', { amount: formatMoney(p.refunded, p.currency, workspace.locale) })}</div>
+                                            ) : null}
+                                        </TD>
                                         <TD>
                                             {t(`billing.gateway.${p.provider}`)}
                                             {p.kind === 'charge' ? <span className="igr:text-muted-foreground"> · {t('platform.collections.auto')}</span> : null}
@@ -217,7 +222,8 @@ function SubscriptionRow({ s, locale, syncing, onSync, onCancel }: { s: Platform
                 <Badge variant={view === 'failed' ? 'destructive' : view === 'retrying' || view === 'pending' ? 'warning' : live ? 'success' : 'outline'}>{t(`billing.auto.badge.${status}`)}</Badge>
                 {s.test ? <Badge variant="warning" className="igr:ml-1.5">{t('billing.subscribe.test')}</Badge> : null}
                 {s.stopping ? <div className="igr:mt-0.5 igr:text-xs igr:text-warning">{t('platform.collections.stopping')}</div> : null}
-                {s.failed_at && live && s.status === 'past_due' ? <div className="igr:mt-0.5 igr:text-xs igr:text-muted-foreground">{t('platform.collections.failedAt', { date: formatDate(s.failed_at, locale) })}</div> : null}
+                {s.missing_since ? <div className="igr:mt-0.5 igr:text-xs igr:text-destructive">{t('platform.collections.missing', { date: formatDate(s.missing_since, locale) })}</div> : null}
+                {s.failed_at && live && s.status === 'past_due' ? <div className="igr:mt-0.5 igr:text-xs igr:text-muted-foreground">{t('platform.collections.failedAt', { date: formatDate(s.failed_at, locale) })}{s.failed_reason ? `: ${s.failed_reason}` : ''}</div> : null}
             </TD>
             <TD className="igr:whitespace-nowrap">{live ? formatDate(s.next_charge_at, locale) : s.status === 'cancelled' && s.ends_at ? t('platform.collections.paidUntil', { date: formatDate(s.ends_at, locale) }) : '—'}</TD>
             <TD>

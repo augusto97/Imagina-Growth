@@ -653,7 +653,7 @@
                     "mpWebhook": {
                         "title": "Activa los avisos de Mercado Pago",
                         "body": [
-                            "En la aplicación abre «Webhooks» → «Configurar notificaciones», pega esta URL en «URL modo producción» y marca estos eventos. Las dos casillas de «Planes y suscripciones» van marcadas.",
+                            "En la aplicación abre «Webhooks» → «Configurar notificaciones», pega esta URL en «URL modo producción» y marca estos eventos. Las dos casillas de «Planes y suscripciones» van marcadas. «Contracargos» avisa cuando el banco reversa un pago.",
                             "Guarda. Mercado Pago genera la clave secreta: muéstrala, cópiala y pégala aquí abajo en «Clave secreta de los avisos de Mercado Pago»."
                         ]
                     },

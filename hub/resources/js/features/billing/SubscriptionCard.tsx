@@ -71,6 +71,7 @@ export function SubscriptionCard({ data, onSubscribe }: { data: BillingOverview;
                         {s?.test && TONE[view] ? <Badge variant="warning">{t('billing.subscribe.test')}</Badge> : null}
                     </h2>
                     <p className="igr:mt-1 igr:text-support igr:text-muted-foreground">{t(`billing.auto.${view}`, vars)}</p>
+                    {s?.failed_reason && (view === 'failed' || view === 'retrying') ? <p className="igr:mt-1 igr:text-support igr:text-muted-foreground">{t('billing.auto.reason', { reason: s.failed_reason })}</p> : null}
                     {subscriptionLive(s) ? <p className="igr:mt-1 igr:text-support igr:font-medium igr:tabular-nums">{t(`billing.auto.amount_${s.cycle}`, vars)}</p> : null}
                     {later ? <p className="igr:mt-1 igr:text-support igr:text-muted-foreground">{t('billing.auto.later', { ...vars, current: data.plan?.name ?? '' })}</p> : null}
                 </div>

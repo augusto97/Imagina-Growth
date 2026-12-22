@@ -22,7 +22,7 @@ const GROW = plan('crecimiento', 'Crecimiento', '145', '499000');
 function sub(over: Partial<Subscription> = {}): Subscription {
     return {
         id: 'bsub_1', provider: 'mercadopago', test: false, status: 'active', plan_id: 'conversaciones', cycle: 'monthly', currency: 'COP', amount: '239000.00', businesses: 1,
-        start_at: null, apply_at: null, next_charge_at: '2027-04-10T15:00:00Z', last_charge_at: '2027-03-10T15:00:00Z', failed_at: null, retrying: false,
+        start_at: null, apply_at: null, next_charge_at: '2027-04-10T15:00:00Z', last_charge_at: '2027-03-10T15:00:00Z', failed_at: null, retrying: false, failed_reason: null,
         cancel_mode: null, cancel_reason: null, cancelled_at: null, ends_at: null, created_at: '2027-03-10T15:00:00Z', ...over,
     };
 }
@@ -177,8 +177,9 @@ describe('el cobro automático activo', () => {
     });
 
     it('si el cobro falló lo dice y ofrece cambiar el medio de pago', async () => {
-        show(overview({ subscription: sub({ status: 'past_due', failed_at: '2027-03-09T15:00:00Z' }) }));
+        show(overview({ subscription: sub({ status: 'past_due', failed_at: '2027-03-09T15:00:00Z', failed_reason: 'no tenía cupo o saldo suficiente' }) }));
         expect(await screen.findByText('No se pudo cobrar')).toBeTruthy();
+        expect(screen.getByText('Motivo: no tenía cupo o saldo suficiente.')).toBeTruthy();
         expect(screen.getByRole('button', { name: 'Cambiar medio de pago' })).toBeTruthy();
     });
 

@@ -14,10 +14,12 @@ export interface PlatformSubscription extends Subscription {
     plan: string;
     /** La pasarela todavía no confirma que dejó de cobrar: la revisión de cada hora insiste. */
     stopping: boolean;
+    /** Activa, pero la pasarela no trajo el cobro que tocaba en esa fecha. */
+    missing_since: string | null;
     last_synced_at: string | null;
 }
 
-export type PaymentReview = 'duplicate' | 'unapplied' | 'after_cancel' | 'mismatch' | 'reversed';
+export type PaymentReview = 'duplicate' | 'unapplied' | 'after_cancel' | 'mismatch' | 'reversed' | 'partial';
 
 export interface PlatformPayment {
     id: string;
@@ -25,6 +27,8 @@ export interface PlatformPayment {
     kind: 'checkout' | 'payment' | 'charge';
     status: 'pending' | 'approved' | 'rejected' | 'reversed';
     amount: string;
+    /** Cuánto se ha devuelto. */
+    refunded: string | null;
     currency: string;
     method: string | null;
     review: PaymentReview | null;

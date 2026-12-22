@@ -234,6 +234,7 @@
             "active": "Tu plan {{plan}} se renueva solo con {{provider}}. El próximo cobro es el {{next}}.",
             "retrying": "{{provider}} no pudo cobrar el {{failed}} y lo va a intentar otra vez. Revisa que tu tarjeta tenga cupo o cambia el medio de pago.",
             "failed": "{{provider}} no pudo cobrar el {{failed}}. Cambia el medio de pago o paga la factura pendiente aquí abajo para que tu cuenta siga activa.",
+            "reason": "Motivo: {{reason}}.",
             "ending_plan": "Ya no se cobra más. Sigues con el plan {{plan}} hasta el {{end}} y ese día pasas al plan gratuito.",
             "to_invoices": "Ya no se cobra más. Tu plan {{plan}} está pagado hasta el {{end}}; desde ahí te llega cada factura para pagarla.",
             "amount_monthly": "{{amount}} cada mes",

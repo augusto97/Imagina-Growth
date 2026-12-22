@@ -562,7 +562,8 @@
                 "unapplied": "No había nada por pagar cuando llegó: el dinero quedó sin aplicar.",
                 "after_cancel": "La pasarela cobró después de que se canceló el cobro automático.",
                 "mismatch": "El valor o la moneda no son los de la factura.",
-                "reversed": "El pago se devolvió o el banco lo reversó: la factura quedó sin pagar."
+                "reversed": "El pago se devolvió o el banco lo reversó: la factura quedó sin pagar.",
+                "partial": "Se devolvieron {{refunded}}. La factura sigue pagada."
             },
             "reference": "{{provider}}, referencia {{id}}",
             "subscriptions": "Cobros automáticos",
@@ -572,6 +573,8 @@
             "next": "Próximo cobro",
             "paidUntil": "Pagado hasta el {{date}}",
             "failedAt": "Falló el {{date}}",
+            "missing": "No llegó el cobro del {{date}}: míralo en la pasarela",
+            "refunded": "{{amount}} devueltos",
             "stopping": "Confirmando con la pasarela que no cobre más",
             "sync": "Consultar",
             "synced": "Quedó al día con la pasarela",

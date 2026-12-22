@@ -14,11 +14,11 @@ import type { SettingField, SettingsSection } from './settings-api';
 
 const sub = (over: Partial<PlatformSubscription> = {}): PlatformSubscription => ({
     id: 'bsub_1', provider: 'mercadopago', test: false, status: 'active', plan_id: 'conversaciones', cycle: 'monthly', currency: 'COP', amount: '239000.00', businesses: 1,
-    start_at: null, apply_at: null, next_charge_at: '2027-04-10T15:00:00Z', last_charge_at: '2027-03-10T15:00:00Z', failed_at: null, retrying: false, cancel_mode: null, cancel_reason: null,
+    start_at: null, apply_at: null, next_charge_at: '2027-04-10T15:00:00Z', last_charge_at: '2027-03-10T15:00:00Z', failed_at: null, retrying: false, failed_reason: null, missing_since: null, cancel_mode: null, cancel_reason: null,
     cancelled_at: null, ends_at: null, created_at: null, account_id: 'acc_1', account: 'Pinturas', plan: 'Conversaciones', stopping: false, last_synced_at: null, ...over,
 });
 const payment = (over: Partial<PlatformPayment> = {}): PlatformPayment => ({
-    id: 'bpay_1', provider: 'paypal', kind: 'payment', status: 'approved', amount: '59.00', currency: 'USD', method: null, review: null, test: false, reference: '3C67', paid_at: '2027-03-10T15:00:00Z',
+    id: 'bpay_1', provider: 'paypal', kind: 'payment', status: 'approved', amount: '59.00', refunded: null, currency: 'USD', method: null, review: null, test: false, reference: '3C67', paid_at: '2027-03-10T15:00:00Z',
     created_at: null, account_id: 'acc_1', account: 'Pinturas', invoice: 'IGR-2027-0001', ...over,
 });
 
@@ -71,6 +71,19 @@ describe('Plataforma → Cobros', () => {
         expect(within(dialog).getByText('¿Cancelar el cobro automático de Pinturas?')).toBeTruthy();
         fireEvent.click(within(dialog).getByRole('button', { name: 'Cancelar el cobro' }));
         await waitFor(() => expect(post).toHaveBeenCalledWith('/api/platform/subscriptions/bsub_1/cancel'));
+    });
+
+    it('dice qué cobro no llegó, por qué falló otro y cuánto se devolvió', async () => {
+        vi.spyOn(api, 'get').mockResolvedValue({
+            gateways: [{ key: 'mercadopago', label: 'Mercado Pago', test: false }],
+            subscriptions: [sub({ missing_since: '2027-04-10T15:00:00Z' }), sub({ id: 'bsub_2', status: 'past_due', failed_at: '2027-04-10T15:00:00Z', failed_reason: 'no tenía cupo o saldo suficiente' })],
+            review: [payment({ id: 'bpay_9', review: 'partial', refunded: '10.00' })], payments: [payment({ refunded: '10.00' })],
+        } satisfies CollectionsData);
+        wrap(<CollectionsTab />);
+        expect(await screen.findByText(/No llegó el cobro del .*: míralo en la pasarela/)).toBeTruthy();
+        expect(screen.getByText(/Falló el .*: no tenía cupo o saldo suficiente/)).toBeTruthy();
+        expect(screen.getByText(/Se devolvieron .*10.*La factura sigue pagada/)).toBeTruthy();
+        expect(screen.getByText(/10.* devueltos/)).toBeTruthy();
     });
 });
 

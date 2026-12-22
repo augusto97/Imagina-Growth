@@ -137,6 +137,8 @@ export interface Subscription {
     failed_at: string | null;
     /** La pasarela vuelve a intentar sola el cobro que falló. */
     retrying: boolean;
+    /** Por qué lo rechazó el banco, si la pasarela lo dice. */
+    failed_reason: string | null;
     cancel_mode: CancelMode | null;
     cancel_reason: string | null;
     cancelled_at: string | null;
