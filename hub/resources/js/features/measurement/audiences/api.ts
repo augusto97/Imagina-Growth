@@ -20,6 +20,9 @@ export interface Audience {
     platform_audience_id: string | null;
     members_count: number;
     matched_count: number | null;
+    /** Qué parte de lo enviado reconoció Google, en % (0.80.0); `match_supported` es false donde no se sabe. */
+    match_rate: number | null;
+    match_supported: boolean;
     last_added: number;
     last_removed: number;
     skipped_no_consent: number;
@@ -71,16 +74,23 @@ export function useSyncAudience(ws: string) {
     return useMutation({ mutationFn: (id: string) => api.post<{ queued: boolean }>(`${base(ws)}/${encodeURIComponent(id)}/sync`, {}), onSuccess: () => qc.invalidateQueries({ queryKey: audienceKeys.list(ws) }) });
 }
 
-/** Respuesta de borrar: `platform_deleted` es null donde la audiencia sigue en la plataforma (todas menos Meta). */
+/** Respuesta de borrar: `platform_deleted` es null si no había nada que borrar en la plataforma. */
 export interface DeleteAudienceResponse {
     deleted: boolean;
     platform_deleted: boolean | null;
     message: string | null;
 }
 
-/** En Meta, borrar en el hub también la borra allá (0.69.9); en las demás, la audiencia sigue en la plataforma. */
-export function deleteConfirmKey(platform: Platform | null): string {
-    return platform === 'meta' ? 'audiences.table.deleteConfirmMeta' : 'audiences.table.deleteConfirm';
+/** Borrar en el hub también la borra en la plataforma (Meta 0.69.9; Google y TikTok 0.80.0), si alcanzó a crearse. */
+export function deleteConfirmKey(a: Pick<Audience, 'platform' | 'platform_audience_id'>): string {
+    if (a.platform_audience_id === null) return 'audiences.table.deleteConfirmNew';
+    return a.platform !== null ? 'audiences.table.deleteConfirmPlatform' : 'audiences.table.deleteConfirm';
+}
+
+/** Lo que dice de cuánta gente reconoció Google (0.80.0). Un 0 es «aún no lo sabe»: tarda hasta 48 horas en contarlo. */
+export function matchKey(a: Pick<Audience, 'match_rate' | 'match_supported' | 'last_synced_at'>): 'match' | 'matchPending' | null {
+    if (!a.match_supported || a.last_synced_at === null) return null;
+    return a.match_rate ? 'match' : 'matchPending';
 }
 
 export function useDeleteAudience(ws: string) {

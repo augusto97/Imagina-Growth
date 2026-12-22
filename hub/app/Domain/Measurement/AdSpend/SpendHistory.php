@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Domain\Measurement\AdSpend;
 
-use App\Domain\Measurement\Enums\Platform;
 use App\Domain\Measurement\Jobs\BackfillAdSpend;
 use App\Domain\Measurement\Models\AdDestination;
 use App\Domain\Measurement\Models\AdSpendDaily;
@@ -110,12 +109,7 @@ final class SpendHistory
     /** Otra cuenta de anuncios en el mismo destino: su historia se trae de nuevo. */
     private function checkAccount(AdDestination $destination): void
     {
-        $id = $destination->credential(match ($destination->platform) {
-            Platform::Google => 'ads_customer_id',
-            Platform::TikTok => 'advertiser_id',
-            default => 'ad_account_id',
-        });
-        $account = mb_substr((string) preg_replace('/\D/', '', (string) $id), 0, 64);
+        $account = (string) $destination->adAccount();
         if ($destination->spend_account !== $account) {
             $destination->forceFill(['spend_account' => $account, 'spend_from' => null, 'spend_through' => null, 'spend_tried_at' => null, 'spend_filled_at' => null, 'spend_error' => null])->save();
         }

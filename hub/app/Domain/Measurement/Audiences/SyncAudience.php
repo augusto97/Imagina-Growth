@@ -11,6 +11,7 @@ use App\Domain\Measurement\Audiences\Platforms\AudiencePlatform;
 use App\Domain\Measurement\Audiences\Platforms\AudiencePlatforms;
 use App\Domain\Measurement\Audiences\Platforms\CreatesWithMembers;
 use App\Domain\Measurement\Audiences\Platforms\RefreshesMembers;
+use App\Domain\Measurement\Audiences\Platforms\ReportsMatchRate;
 use App\Domain\Measurement\Conversions\DeliveryResult;
 use App\Domain\Measurement\Models\AdDestination;
 use App\Domain\Workspaces\Models\Workspace;
@@ -36,11 +37,18 @@ use Illuminate\Support\Facades\Log;
  * vuelta, quien iba a salir sigue guardado y el error queda en la audiencia. Si
  * la plataforma dice que la audiencia ya no existe (`AudiencePlatform::GONE`),
  * se olvida lo enviado y se crea otra vez en la misma vuelta (una sola vez).
+ *
+ * 0.80.0: la lista vive en la cuenta donde se creó. Si el destino cambió de cuenta, se suelta (queda allá, sin
+ * cambios) y se crea en la nueva. Una vez al día se le pregunta a la plataforma cuánta gente reconoció
+ * (`ReportsMatchRate`), y si responde que la lista ya no está, también se crea otra vez.
  */
 final class SyncAudience
 {
     /** Miembros ya enviados que se leen (y descifran) por vuelta al comparar (`igr-audiences.compare_page`). */
     public const PAGE = 1000;
+
+    /** Cada cuánto se pregunta qué parte reconoció la plataforma: una vez al día, aunque se sincronice dos veces. */
+    public const MATCH_RATE_HOURS = 20;
 
     public function __construct(private readonly AudiencePlatforms $platforms, private readonly CurrentWorkspace $current) {}
 
@@ -63,6 +71,11 @@ final class SyncAudience
         if (($missing = $platform->missing($destination)) !== null) {
             return $this->fail($sync, $missing);
         }
+        if ($sync->inOtherAccount($destination)) {
+            Log::info('igr.audiences.account_changed', ['audience' => $sync->id]);
+            $this->forget($sync);
+        }
+        $sync->forceFill(['platform_account' => $destination->adAccount()])->save();
         // TikTok (0.69.7) no crea audiencias vacías: la crea el primer lote de altas, más abajo.
         $withMembers = $platform instanceof CreatesWithMembers ? $platform : null;
         if ($sync->platform_audience_id === null && $withMembers === null) {
@@ -70,7 +83,8 @@ final class SyncAudience
             if (! $result->isDelivered() || $audienceId === null) {
                 return $this->fail($sync, $result->message !== '' ? $result->message : __('La plataforma no creó la audiencia.'), $result);
             }
-            $sync->forceFill(['platform_audience_id' => $audienceId])->save();
+            // Recién creada no hay a quién reconocer: se pregunta al otro día.
+            $sync->forceFill(['platform_audience_id' => $audienceId, 'match_checked_at' => $now])->save();
         }
         $audienceId = $sync->platform_audience_id !== null ? (string) $sync->platform_audience_id : null;
 
@@ -195,6 +209,18 @@ final class SyncAudience
             return $this->fail($sync, $removeError->message, $removeError, $members, $added, $removed, $skipped);
         }
 
+        if ($platform instanceof ReportsMatchRate && ($sync->match_checked_at === null || $sync->match_checked_at->lte($now->subHours(self::MATCH_RATE_HOURS)))) {
+            $answer = $platform->matchRate($destination, (string) $audienceId);
+            // La borraron allá y hoy no había altas ni bajas que lo mostraran.
+            if ($answer !== null && ! $answer['found'] && $mayRecreate) {
+                return $this->recreate($sync, $now);
+            }
+            // Sin respuesta se conserva el dato anterior: falla otra cosa, no la lista.
+            if ($answer !== null && $answer['found']) {
+                $sync->forceFill(['match_rate' => $answer['rate'], 'match_checked_at' => $now]);
+            }
+        }
+
         $sync->forceFill([
             'status' => $sync->status === 'paused' ? 'paused' : 'active',
             'members_count' => $members, 'last_added' => $added, 'last_removed' => $removed, 'skipped_no_consent' => $skipped,
@@ -215,12 +241,18 @@ final class SyncAudience
     private function recreate(AudienceSync $sync, CarbonImmutable $now): array
     {
         Log::warning('igr.audiences.recreated', ['audience' => $sync->id]);
-        DB::transaction(function () use ($sync): void {
-            AudienceMember::query()->where('audience_sync_id', $sync->id)->delete();
-            $sync->forceFill(['platform_audience_id' => null, 'members_count' => 0, 'matched_count' => null])->save();
-        });
+        $this->forget($sync);
 
         return $this->run($sync, $now, false);
+    }
+
+    /** Olvida la lista de la plataforma y a quién se le había enviado. */
+    private function forget(AudienceSync $sync): void
+    {
+        DB::transaction(function () use ($sync): void {
+            AudienceMember::query()->where('audience_sync_id', $sync->id)->delete();
+            $sync->forceFill(['platform_audience_id' => null, 'platform_account' => null, 'members_count' => 0, 'matched_count' => null, 'match_rate' => null, 'match_checked_at' => null])->save();
+        });
     }
 
     /**

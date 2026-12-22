@@ -23,7 +23,11 @@ final class ConversionLog
      */
     public function record(array $meta, DeliveryResult|string $result, bool $final): void
     {
-        $status = $result instanceof DeliveryResult ? ($result->isDelivered() ? 'delivered' : ($final ? 'failed' : 'retrying')) : $result;
+        $status = match (true) {
+            is_string($result) => $result,
+            in_array($result->status, [DeliveryResult::DELIVERED, DeliveryResult::PROCESSING, DeliveryResult::NOT_COUNTED], true) => $result->status,
+            default => $final ? 'failed' : 'retrying',
+        };
         try {
             $this->ch->insert('conversion_deliveries', [[
                 'workspace_id' => $meta['workspace_ch'],

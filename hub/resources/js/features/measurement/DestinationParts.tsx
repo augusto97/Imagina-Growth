@@ -18,6 +18,8 @@ export function DestinationParts({ parts }: { parts: readonly DestinationPart[] 
     const text = (p: DestinationPart) => {
         if (p.error !== null) return p.error;
         if (p.key === 'spend') return p.until !== null ? t('connections.destination.part.until', { date: spendDay(p.until, workspace.locale) }) : t('connections.destination.part.filling');
+        // Google recibe primero y confirma después (0.80.0): hasta que confirme no se dice que llegó.
+        if (p.sent_at && (p.delivered_at === null || p.sent_at > p.delivered_at)) return t('connections.destination.part.received', { when: formatRelative(p.sent_at, workspace.locale) });
         return p.delivered_at !== null ? t('connections.destination.part.delivered', { when: formatRelative(p.delivered_at, workspace.locale) }) : t('connections.destination.part.none');
     };
     return (
@@ -25,7 +27,7 @@ export function DestinationParts({ parts }: { parts: readonly DestinationPart[] 
             {parts.map((p) => (
                 <li key={p.key} className="igr:flex igr:items-start igr:gap-1.5">
                     <span className="igr:mt-1.5 igr:inline-flex igr:shrink-0">
-                        <StatusDot tone={p.error !== null ? 'destructive' : p.delivered_at !== null || p.until !== null ? 'success' : 'muted'} />
+                        <StatusDot tone={p.error !== null ? 'destructive' : p.delivered_at !== null || p.until !== null ? 'success' : p.sent_at ? 'info' : 'muted'} />
                     </span>
                     <span className="igr:min-w-0 igr:break-words">
                         <span className="igr:font-medium">{t(`connections.destination.part.name.${p.key}`)}:</span>{' '}

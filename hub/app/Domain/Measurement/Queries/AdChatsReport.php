@@ -6,6 +6,7 @@ namespace App\Domain\Measurement\Queries;
 
 use App\Analytics\Semantic\MetricQueryRunner;
 use App\Domain\Agency\Queries\MoneyGenerated;
+use App\Domain\Measurement\AdChats\AdChatOrigin;
 use App\Domain\Measurement\Models\AdChatArrival;
 use App\Domain\Measurement\Models\AdSpendDaily;
 use App\Domain\Workspaces\Models\Workspace;
@@ -53,13 +54,16 @@ final class AdChatsReport
         $arrivals = AdChatArrival::query()->where('workspace_id', $workspace->id)
             ->where('arrived_at', '>=', $from->subDays($days)->utc())->where('arrived_at', '<', $to->utc())
             ->orderBy('arrived_at')->orderBy('id')
-            ->get(['contact_id', 'conversation_id', 'ad_id', 'arrived_at']);
+            ->get(['contact_id', 'conversation_id', 'message_id', 'ad_id', 'arrived_at']);
         /** @var array<string, array<string, true>> $chats anuncio → chats (conversación o persona) */
         $chats = [];
         /** @var array<string, list<array{at: int, ad: string}>> $byContact */
         $byContact = [];
+        /** @var array<string, string> $lastMessage anuncio → el último mensaje que lo trajo */
+        $lastMessage = [];
         foreach ($arrivals as $a) {
             $ad = (string) ($a->ad_id ?? self::UNKNOWN);
+            $lastMessage[$ad] = $a->message_id;
             $at = $a->arrived_at->getTimestamp();
             $byContact[$a->contact_id][] = ['at' => $at, 'ad' => $ad];
             if ($at >= $from->getTimestamp()) {
@@ -102,6 +106,12 @@ final class AdChatsReport
                 $names['ad'][(string) $r->ad_id] ??= $r->getAttribute('ad_name') !== null ? (string) $r->getAttribute('ad_name') : null;
                 $names['campaign'][(string) $r->getAttribute('campaign_id')] ??= $r->getAttribute('campaign_name') !== null ? (string) $r->getAttribute('campaign_name') : null;
             }
+        }
+
+        // Sin el nombre que da la cuenta publicitaria (no está conectada o aún no importa), el título que la persona vio (0.80.0).
+        $unnamed = array_filter($lastMessage, fn (string $ad) => $ad !== self::UNKNOWN && ($names['ad'][$ad] ?? null) === null, ARRAY_FILTER_USE_KEY);
+        foreach (AdChatOrigin::titles($workspace->id, $unnamed) as $ad => $title) {
+            $names['ad'][$ad] = $title;
         }
 
         // Sin el gasto de todos los días el retorno saldría más alto: no se calcula (0.75.0).

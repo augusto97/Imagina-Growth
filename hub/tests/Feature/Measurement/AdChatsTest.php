@@ -3,6 +3,7 @@
 use App\Domain\Agency\Queries\MoneyGenerated;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Measurement\Models\AdChatArrival;
+use App\Domain\Measurement\Queries\AdChatsReport;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
@@ -100,6 +101,23 @@ it('la primera noche cuenta solos los chats de antes de cada negocio y después 
     // El programador lo corre cada noche.
     $events = collect(app(Schedule::class)->events())->map(fn ($e) => (string) $e->command);
     expect($events->contains(fn (string $c) => str_contains($c, 'igr:ads:chat-arrivals --pending')))->toBeTrue();
+});
+
+it('sin la cuenta de anuncios conectada, el anuncio se llama con el título que la persona vio (0.80.0)', function () {
+    $this->setUpMessaging();
+    Http::fake(['graph.test/*' => Http::response(['messages' => [['id' => 'wamid.OK']]])]);
+    adChatsWebhook($this, ['source_type' => 'ad', 'source_id' => '120208', 'ctwa_clid' => 'A1', 'headline' => 'Consulta sin costo', 'body' => 'Escríbenos'], 'wamid.T1');
+    adChatsWebhook($this, ['source_type' => 'ad', 'source_id' => '120209', 'ctwa_clid' => 'A2'], 'wamid.T2');
+
+    $report = app(CurrentWorkspace::class)->run($this->ws, fn () => app(AdChatsReport::class)->handle($this->ws, CarbonImmutable::now()->subDays(7), CarbonImmutable::now()->addHour()));
+    $names = collect($report['campaigns'][0]['ads'])->pluck('name', 'id')->all();
+    expect($names['120208'])->toBe('Consulta sin costo')->and($names['120209'])->toBeNull();
+
+    // El nombre que da la cuenta publicitaria manda.
+    app(CurrentWorkspace::class)->run($this->ws, fn () => DB::table('ad_spend_daily')->insert(['workspace_id' => $this->ws->id, 'platform' => 'meta', 'date' => now()->toDateString(),
+        'campaign_id' => 'c1', 'campaign_name' => 'Campaña', 'ad_id' => '120208', 'ad_name' => 'Video 1', 'currency' => 'COP', 'spend' => 1000]));
+    $report = app(CurrentWorkspace::class)->run($this->ws, fn () => app(AdChatsReport::class)->handle($this->ws, CarbonImmutable::now()->subDays(7), CarbonImmutable::now()->addHour()));
+    expect(collect($report['campaigns'])->flatMap(fn ($c) => $c['ads'])->pluck('name', 'id')->all()['120208'])->toBe('Video 1');
 });
 
 describe('la tabla del anuncio a la venta', function () {

@@ -11,6 +11,8 @@ use App\Domain\Measurement\Audiences\Models\AudienceMember;
 use App\Domain\Measurement\Audiences\Models\AudienceSync;
 use App\Domain\Measurement\Audiences\Platforms\AudiencePlatforms;
 use App\Domain\Measurement\Audiences\Platforms\DeletesAudiences;
+use App\Domain\Measurement\Conversions\DeliveryResult;
+use App\Domain\Measurement\Enums\Platform;
 use App\Domain\Measurement\Models\AdDestination;
 use App\Domain\Segments\Models\Segment;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
@@ -127,10 +129,10 @@ final class AudienceController
     }
 
     /**
-     * DELETE /api/w/{ws}/measurement/audiences/{audience}: deja de sincronizar y, en Meta (0.69.9), borra también la
-     * audiencia allá, para que no siga con las personas que ya no deben estar. Si Meta no la borra, en el hub se borra
-     * igual, queda en el log y en la auditoría con su ID, y la respuesta lo dice (`platform_deleted: false`). En las
-     * demás plataformas la audiencia sigue allá (`platform_deleted: null`).
+     * DELETE /api/w/{ws}/measurement/audiences/{audience}: deja de sincronizar y borra también la audiencia en la
+     * plataforma (Meta 0.69.9; Google y TikTok 0.80.0), para que no siga con las personas que ya no deben estar. Si la
+     * plataforma no la borra, o quedó en la cuenta de anuncios de antes, en el hub se borra igual, queda en el log y en
+     * la auditoría con su ID, y la respuesta lo dice (`platform_deleted: false`). Sin audiencia creada allá, null.
      */
     public function destroy(AudiencePlatforms $platforms, string $audience): JsonResponse
     {
@@ -141,7 +143,9 @@ final class AudienceController
         $destination = AdDestination::query()->find($sync->destination_id);
         $platform = $destination !== null ? $platforms->for($destination->platform) : null;
         if ($destination !== null && $platform instanceof DeletesAudiences && $sync->platform_audience_id !== null) {
-            $result = $platform->delete($destination, (string) $sync->platform_audience_id);
+            $result = $sync->inOtherAccount($destination)
+                ? new DeliveryResult(DeliveryResult::FAILED, 0, 'other_account', (string) __('La audiencia quedó en la cuenta de anuncios que usabas antes.'))
+                : $platform->delete($destination, (string) $sync->platform_audience_id);
             $platformDeleted = $result->isDelivered();
             if (! $platformDeleted) {
                 $message = $result->message;
@@ -155,7 +159,7 @@ final class AudienceController
         $this->audit->handle('measurement.audience_deleted', $sync, array_filter([
             'name' => $sync->name,
             'platform_deleted' => $platformDeleted,
-            // Con el ID, quien administra la cuenta puede borrarla a mano si Meta no la borró.
+            // Con el ID, quien administra la cuenta puede borrarla a mano si la plataforma no la borró.
             'platform_audience_id' => $platformDeleted === false ? $sync->platform_audience_id : null,
         ], fn ($v) => $v !== null), $this->current->id());
 
@@ -176,6 +180,9 @@ final class AudienceController
             'platform_audience_id' => $s->platform_audience_id,
             'members_count' => $s->members_count,
             'matched_count' => $s->matched_count,
+            // Qué parte reconoció la plataforma (0.80.0); `match_supported` dice si esa plataforma lo cuenta.
+            'match_rate' => $s->match_rate,
+            'match_supported' => $destination?->platform === Platform::Google && $s->platform_audience_id !== null,
             'last_added' => $s->last_added,
             'last_removed' => $s->last_removed,
             'skipped_no_consent' => $s->skipped_no_consent,

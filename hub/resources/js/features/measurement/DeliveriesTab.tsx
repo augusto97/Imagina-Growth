@@ -36,7 +36,7 @@ export function DeliveriesTab() {
                 </Select>
                 <Select aria-label={t('measurement.filters.status')} className="igr:w-auto" value={filters.status} onChange={(e) => set({ status: e.target.value as DeliveryStatus | '' })}>
                     <option value="">{t('measurement.filters.allStatuses')}</option>
-                    {(['delivered', 'retrying', 'failed', 'skipped'] as const).map((s) => (
+                    {(['delivered', 'processing', 'not_counted', 'retrying', 'failed', 'skipped'] as const).map((s) => (
                         <option key={s} value={s}>
                             {t(`measurement.status.${s}`)}
                         </option>
@@ -104,7 +104,7 @@ export function DeliveriesTab() {
                                                 <span className={row.status === 'failed' ? 'igr:text-destructive' : 'igr:text-muted-foreground'}>{row.error}</span>
                                             </Tooltip>
                                         ) : (
-                                            <span className="igr:text-muted-foreground">{row.http_status > 0 ? `HTTP ${String(row.http_status)}` : '—'}</span>
+                                            <span className="igr:text-muted-foreground">{row.status === 'processing' ? t('measurement.deliveries.processing') : row.http_status > 0 ? `HTTP ${String(row.http_status)}` : '—'}</span>
                                         )}
                                     </TD>
                                 </TR>

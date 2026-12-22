@@ -25,6 +25,7 @@ use Illuminate\Support\Facades\Http;
  *  2. `dmp/custom_audience/create/` con `file_paths` crea la audiencia (`custom_audience_id`). No hay audiencias
  *     vacías: por eso implementa `CreatesWithMembers`.
  *  3. `dmp/custom_audience/update/` con `action` = `APPEND` o `REMOVE` agrega o quita.
+ *  4. `dmp/custom_audience/delete/` la borra, y `dmp/custom_audience/list/` dice si sigue en la cuenta (0.80.0).
  *
  * Límites de TikTok: 24 cambios por audiencia en 24 horas, de a uno (mientras procesa, responde 40002 «not
  * editable» y se reintenta en la próxima vuelta), hasta 48 horas para procesar, al menos 1.000 personas reconocidas y
@@ -32,7 +33,7 @@ use Illuminate\Support\Facades\Http;
  * El token es el de la API de marketing (conexión de TikTok o `ads_access_token`): el del Administrador de eventos
  * solo sirve para los eventos del píxel.
  */
-final class TikTokAudiences implements AudiencePlatform, CreatesWithMembers
+final class TikTokAudiences implements AudiencePlatform, CreatesWithMembers, DeletesAudiences
 {
     /** Mínimo de TikTok para que una audiencia de archivo se pueda usar y cambiar. */
     public const MIN_MEMBERS = 1000;
@@ -88,6 +89,23 @@ final class TikTokAudiences implements AudiencePlatform, CreatesWithMembers
         }
 
         return [ErrorTranslator::tiktok($response), null];
+    }
+
+    /** Una audiencia que ya no está en la cuenta cuenta como borrada. */
+    public function delete(AdDestination $destination, string $audienceId): DeliveryResult
+    {
+        $response = $this->post($destination, 'dmp/custom_audience/delete/', [
+            'advertiser_id' => (string) $destination->credential('advertiser_id'),
+            'custom_audience_ids' => [$audienceId],
+        ]);
+        if ($response instanceof DeliveryResult) {
+            return $response;
+        }
+        if (self::ok($response) || $this->gone($destination, $audienceId)) {
+            return DeliveryResult::delivered($response->status());
+        }
+
+        return ErrorTranslator::tiktok($response);
     }
 
     public function add(AdDestination $destination, string $audienceId, array $members): DeliveryResult
@@ -157,7 +175,31 @@ final class TikTokAudiences implements AudiencePlatform, CreatesWithMembers
             return $response;
         }
 
-        return self::ok($response) ? DeliveryResult::delivered($response->status()) : ErrorTranslator::tiktok($response);
+        if (self::ok($response)) {
+            return DeliveryResult::delivered($response->status());
+        }
+        $error = ErrorTranslator::tiktok($response);
+        // TikTok no dice claro que la audiencia ya no existe: se busca en la cuenta antes de crearla otra vez (0.80.0).
+        if ($error->status === DeliveryResult::FAILED && $this->gone($destination, $audienceId)) {
+            return new DeliveryResult(DeliveryResult::FAILED, $response->status(), AudiencePlatform::GONE, (string) __('La audiencia ya no existe en TikTok. Se crea otra vez con las personas del grupo.'));
+        }
+
+        return $error;
+    }
+
+    /** TikTok contesta por la cuenta y la audiencia no está en la lista. Si no contesta, no se puede decir que se borró. */
+    private function gone(AdDestination $destination, string $audienceId): bool
+    {
+        try {
+            $response = Http::timeout(15)->withHeaders(['Access-Token' => (string) $this->token($destination)])->get($this->url('dmp/custom_audience/list/'), [
+                'advertiser_id' => (string) $destination->credential('advertiser_id'),
+                'custom_audience_ids' => json_encode([$audienceId]),
+            ]);
+        } catch (ConnectionException) {
+            return false;
+        }
+
+        return self::ok($response) && $response->json('data.list') === [];
     }
 
     /**

@@ -43,7 +43,9 @@ final class Ga4Target implements ConversionTarget
         return $destination->platform === Platform::Google
             && $destination->credential('measurement_id') !== null
             && $destination->credential('api_secret') !== null
-            && isset(config('igr-measurement.events')[$event]['google']);
+            && isset(config('igr-measurement.events')[$event]['google'])
+            // Las del embudo de leads (offline) solo van a Google Ads (0.80.0: antes la pantalla decía que Analytics las recibía).
+            && ! (config('igr-measurement.events')[$event]['offline'] ?? false);
     }
 
     public function build(ConversionInput $input, AdDestination $destination): array

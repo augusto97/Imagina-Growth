@@ -4,7 +4,7 @@ import i18n from '@/lib/i18n';
 import texts from '@/locales/es-CO/measurement.json';
 import { CREDENTIAL_FIELDS, type DeliveryStatus } from './api';
 import { DeliveryBadge, ModeBadge } from './bits';
-import { CTA_EVENT, destinationState, measurementTab, visibleMeasurementTabs, withCta } from './logic';
+import { credentialChanges, CTA_EVENT, destinationState, measurementTab, typeCredential, visibleMeasurementTabs, withCta } from './logic';
 
 type Tree = { [key: string]: string | Tree };
 
@@ -34,7 +34,7 @@ describe('Medición: textos de las claves dinámicas', () => {
                 if (!has(`measurement.mode.${mode}.${part}`)) missing.push(`mode.${mode}.${part}`);
             }
         }
-        for (const s of ['delivered', 'retrying', 'failed', 'skipped']) if (!has(`measurement.status.${s}`)) missing.push(`status.${s}`);
+        for (const s of ['delivered', 'processing', 'not_counted', 'retrying', 'failed', 'skipped']) if (!has(`measurement.status.${s}`)) missing.push(`status.${s}`);
         for (const e of ['meta_capi', 'ga4', 'google_data_manager', 'tiktok_events']) if (!has(`measurement.endpoint.${e}`)) missing.push(`endpoint.${e}`);
         for (const e of ['page.viewed', 'product.viewed', 'cart.item_added', 'checkout.started', 'order.paid', 'form.submitted', 'customer.registered']) {
             if (!has(`measurement.events.${e.replace('.', '_')}`)) missing.push(`events.${e}`);
@@ -109,5 +109,25 @@ describe('Anuncios y conversiones sin pestañas vacías (0.33.0, R13)', () => {
         expect(measurementTab('gasto', ['destinos', 'audiencias'])).toBe('destinos');
         expect(measurementTab('audiencias', ['destinos', 'audiencias'])).toBe('audiencias');
         expect(measurementTab(null, ['ventas', 'destinos'])).toBe('ventas');
+    });
+});
+
+describe('Editar las claves de un destino (0.80.0)', () => {
+    const saved = { ads_customer_id: '1234567890', ads_login_customer_id: '111', conversion_action_purchase: '55', conversion_action_lead: null, api_secret: '••••cret' };
+
+    it('un dato público que se deja vacío se quita; un secreto vacío se conserva', () => {
+        expect(credentialChanges(CREDENTIAL_FIELDS.google, saved, { ads_customer_id: '1234567890', conversion_action_purchase: ' ', conversion_action_lead: '', api_secret: '' })).toEqual({
+            credentials: { ads_customer_id: '1234567890' },
+            clear: ['conversion_action_purchase'],
+        });
+    });
+
+    it('otra cuenta de Google Ads vacía lo de la anterior, sin tocar lo que ya se escribió para la nueva', () => {
+        const typed = { ads_customer_id: '1234567890', ads_login_customer_id: '111', conversion_action_purchase: '55' };
+        const other = typeCredential(typed, saved, 'ads_customer_id', '999');
+        expect(other).toMatchObject({ ads_customer_id: '999', ads_login_customer_id: '', conversion_action_purchase: '' });
+        expect(typeCredential({ ...other, conversion_action_purchase: '77' }, saved, 'ads_customer_id', '9998')).toMatchObject({ conversion_action_purchase: '77' });
+        // Si se arrepiente y vuelve a la guardada, vuelve lo suyo.
+        expect(typeCredential(other, saved, 'ads_customer_id', '1234567890')).toMatchObject(typed);
     });
 });

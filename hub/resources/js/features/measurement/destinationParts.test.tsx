@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Workspace } from '@/api/types';
@@ -19,7 +19,7 @@ const me = { user: { id: 'usr_1', name: 'Ana', email: 'ana@example.com', locale:
 
 const part = (key: string, over: Partial<DestinationPart> = {}): DestinationPart => ({ key, error: null, delivered_at: null, until: null, ...over });
 const google = (over: Partial<Destination> = {}): Destination => ({
-    id: 'dst_1', platform: 'google', name: 'Google', mode: 'server_only', pixel_id: 'G-1', events_enabled: ['order.paid'], test_event_code: null, status: 'active',
+    id: 'dst_1', platform: 'google', name: 'Google', mode: 'server_only', pixel_id: 'G-1', events_enabled: ['order.paid'], events_sent: ['order.paid'], events_missing: [], test_event_code: null, status: 'active',
     last_error: null, last_delivered_at: null, parts: [], credentials: { ads_customer_id: '123' }, endpoints: { ga4: true, google_data_manager: true }, spend_import: true,
     connection: null, linkedin: null, created_at: null, ...over,
 });
@@ -49,6 +49,29 @@ afterEach(() => {
 });
 
 describe('Anuncios: qué parte falla', () => {
+    it('«Qué se envía» muestra solo lo que sale y dice a qué le falta su acción (0.80.0)', async () => {
+        const events = [{ event: 'order.paid', default: true, google: 'purchase' }, { event: 'form.submitted', default: true, google: 'generate_lead' }, { event: 'lead.won', default: true, google: 'close_convert_lead' }];
+        const d = google({ events_enabled: ['order.paid', 'form.submitted', 'lead.won', 'page.viewed'], events_sent: ['order.paid'], events_missing: ['form.submitted', 'lead.won'] });
+        vi.spyOn(api, 'get').mockImplementation((path: string) => (path.endsWith('/destinations') ? Promise.resolve({ destinations: [d], events }) : Promise.reject(new Error('x'))));
+        mount(<DestinationsTab />);
+        expect(await screen.findByText('Compra → purchase')).toBeTruthy();
+        expect(screen.queryByText(/^Vista de página/)).toBeNull();
+        expect(screen.queryByText(/generate_lead/)).toBeNull();
+        expect(screen.getByText('Falta elegir la acción de conversión para: Formulario enviado (lead), Contacto ganado.')).toBeTruthy();
+    });
+
+    it('lo que Google recibió y todavía no confirma no se muestra como entregado (0.80.0)', async () => {
+        const now = Date.now();
+        const d = google({
+            parts: [part('ga4', { delivered_at: new Date(now).toISOString() }), part('google_data_manager', { delivered_at: new Date(now - 864e5).toISOString(), sent_at: new Date(now - 3e5).toISOString() })],
+        });
+        vi.spyOn(api, 'get').mockImplementation((path: string) => (path.endsWith('/destinations') ? Promise.resolve({ destinations: [d], events: [] }) : Promise.reject(new Error('x'))));
+        mount(<DestinationsTab />);
+        const row = (await screen.findByText('Google Ads:')).closest('li') as HTMLElement;
+        expect(row.textContent).toContain('Google recibió lo último');
+        expect(row.textContent).not.toContain('lo último llegó');
+    });
+
     it('la tarjeta dice que Google Ads falla aunque Analytics reciba todo', async () => {
         vi.spyOn(api, 'get').mockImplementation((path: string) => (path.endsWith('/destinations') ? Promise.resolve({ destinations: [failing], events: [] }) : Promise.reject(new Error('x'))));
         mount(<DestinationsTab />);
@@ -92,5 +115,25 @@ describe('Anuncios: una cuenta sin la otra', () => {
         expect(screen.getByText('Para enviar también tus ventas de la web, elige el píxel en Conexiones.')).toBeTruthy();
         expect(screen.queryByText('Qué se envía')).toBeNull();
         expect(adsStatus(undefined, onlyAccount)).toMatchObject({ tone: 'on', label: 'spendOnly' });
+    });
+});
+
+describe('LinkedIn: quitar una regla (0.80.0)', () => {
+    it('«Sin regla» la quita y ese evento deja de enviarse', async () => {
+        const slots = [{ key: 'purchase', type: 'PURCHASE', label: 'Compra', rule: '104', events: ['order.paid'] }];
+        const d = google({ platform: 'linkedin', name: 'LinkedIn', credentials: { ad_account_id: '507', conversion_rule_purchase: '104' }, connection: { id: 'oac_1', provider: 'linkedin', status: 'active', account_name: 'Ana' }, linkedin: { slots }, endpoints: { linkedin_capi: true } });
+        vi.spyOn(api, 'get').mockImplementation((path: string) =>
+            path.endsWith('/linkedin-rules')
+                ? Promise.resolve({ data: [{ id: '104', urn: 'urn:lla:llaPartnerConversion:104', name: 'Compra web', type: 'PURCHASE', enabled: true }], slots })
+                : path.endsWith('/destinations')
+                  ? Promise.resolve({ destinations: [d], events: [] })
+                  : Promise.reject(new Error('x')),
+        );
+        const patch = vi.spyOn(api, 'patch').mockResolvedValue(d);
+        mount(<DestinationsTab />);
+        const select = await screen.findByLabelText<HTMLSelectElement>('Regla para Compra');
+        expect(select.value).toBe('104');
+        fireEvent.change(select, { target: { value: '' } });
+        await waitFor(() => expect(patch).toHaveBeenCalledWith('/api/w/ws_1/measurement/destinations/dst_1', { clear: ['conversion_rule_purchase'] }));
     });
 });

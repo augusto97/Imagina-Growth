@@ -63,6 +63,42 @@ export function withCta(events: readonly string[], on: boolean): string[] {
     return on ? [...rest, CTA_EVENT] : rest;
 }
 
+/**
+ * Lo que se manda al editar las claves de un destino (0.80.0): lo escrito, y en `clear` los datos públicos que la persona
+ * dejó vacíos. Un secreto vacío se conserva: nunca se vuelve a mostrar.
+ */
+export function credentialChanges(
+    fields: readonly { key: string; secret: boolean }[],
+    saved: Record<string, string | null>,
+    typed: Record<string, string>,
+): { credentials: Record<string, string>; clear: string[] } {
+    const credentials: Record<string, string> = {};
+    const clear: string[] = [];
+    for (const { key, secret } of fields) {
+        const value = typed[key]?.trim();
+        if (value === undefined) continue;
+        if (value !== '') credentials[key] = value;
+        if (value === '' && !secret && saved[key]) clear.push(key);
+    }
+    return { credentials, clear };
+}
+
+/** Los datos que son de una cuenta de Google Ads: con otra cuenta no sirven. */
+const OF_ADS_ACCOUNT = ['ads_login_customer_id', 'conversion_action_purchase', 'conversion_action_lead', 'conversion_action_lead_qualified', 'conversion_action_lead_won', 'conversion_action_contact'];
+
+/** Escribir otra cuenta de Google Ads vacía lo de la anterior (0.80.0); volver a la guardada lo recupera. */
+export function typeCredential(typed: Record<string, string>, saved: Record<string, string | null>, key: string, value: string): Record<string, string> {
+    const next = { ...typed, [key]: value };
+    const account = saved.ads_customer_id;
+    if (key !== 'ads_customer_id' || !account) return next;
+    for (const field of OF_ADS_ACCOUNT) {
+        const before = saved[field] ?? '';
+        if (value === account && next[field] === '') next[field] = before;
+        else if (value !== account && next[field] === before) next[field] = '';
+    }
+    return next;
+}
+
 /** Las pestañas de Anuncios y conversiones, en orden. */
 export const MEASUREMENT_TABS = ['ventas', 'destinos', 'entregas', 'calidad', 'audiencias', 'gasto'] as const;
 export type MeasurementTab = (typeof MEASUREMENT_TABS)[number];
@@ -74,11 +110,11 @@ export type MeasurementTab = (typeof MEASUREMENT_TABS)[number];
  * anuncios» si alguna importa el gasto.
  */
 export function visibleMeasurementTabs(
-    destinations: readonly Pick<Destination, 'platform' | 'last_delivered_at' | 'last_error' | 'spend_import'>[],
+    destinations: readonly (Pick<Destination, 'platform' | 'last_delivered_at' | 'last_error' | 'spend_import'> & Partial<Pick<Destination, 'parts'>>)[],
     adChats: number | undefined,
 ): MeasurementTab[] {
     const metaSpend = destinations.some((d) => d.platform === 'meta' && d.spend_import);
-    const sent = destinations.some((d) => d.last_delivered_at !== null || d.last_error !== null);
+    const sent = destinations.some((d) => d.last_delivered_at !== null || d.last_error !== null || d.parts?.some((p) => p.sent_at) === true);
     const spend = destinations.some((d) => d.spend_import);
     return MEASUREMENT_TABS.filter((tab) => {
         switch (tab) {

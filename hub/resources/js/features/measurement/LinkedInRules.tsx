@@ -25,11 +25,12 @@ export function LinkedInRules({ destination, canManage }: { destination: Destina
     const rows = linkedinRows(destination.linkedin?.slots ?? [], destination.events_enabled);
     const list = rules.data?.data ?? [];
 
+    // «Sin regla» la quita (0.80.0): ese evento deja de enviarse.
     const choose = (slot: string, rule: string) =>
         save.mutate(
-            { id: destination.id, input: { credentials: { [`conversion_rule_${slot}`]: rule } } },
+            { id: destination.id, input: rule !== '' ? { credentials: { [`conversion_rule_${slot}`]: rule } } : { clear: [`conversion_rule_${slot}`] } },
             {
-                onSuccess: () => toast.success(t('measurement.linkedin.chosen')),
+                onSuccess: () => toast.success(t(rule !== '' ? 'measurement.linkedin.chosen' : 'measurement.linkedin.cleared')),
                 onError: (e) => toast.error(t('measurement.linkedin.error'), isApiError(e) ? e.message : undefined),
             },
         );
@@ -78,7 +79,7 @@ export function LinkedInRules({ destination, canManage }: { destination: Destina
                                             className="igr:min-w-0 igr:flex-1"
                                             value={row.rule ?? ''}
                                             disabled={save.isPending}
-                                            onChange={(e) => e.target.value !== '' && choose(row.key, e.target.value)}
+                                            onChange={(e) => choose(row.key, e.target.value)}
                                         >
                                             <option value="">{t('measurement.linkedin.noRule')}</option>
                                             {!known && row.rule !== null ? <option value={row.rule}>{t('measurement.linkedin.unknown', { id: row.rule })}</option> : null}

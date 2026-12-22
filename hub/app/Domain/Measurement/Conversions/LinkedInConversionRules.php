@@ -28,6 +28,8 @@ class LinkedInConversionRules
         'start_checkout' => 'START_CHECKOUT',
         'view_content' => 'VIEW_CONTENT',
         'contact' => 'CONTACT',
+        // «Identified lead as a qualified lead» (0.80.0): https://learn.microsoft.com/linkedin/marketing/integrations/ads-reporting/conversions-api-schema
+        'lead_qualified' => 'QUALIFIED_LEAD',
         // Lead ganado (venta cerrada fuera de la tienda) [verificar si conviene SALES_QUALIFIED_LEAD].
         'lead_won' => 'PURCHASE',
     ];

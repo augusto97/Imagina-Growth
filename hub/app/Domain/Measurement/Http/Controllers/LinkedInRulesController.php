@@ -94,6 +94,7 @@ final class LinkedInRulesController
             'start_checkout' => __('Inicio de pago'),
             'view_content' => __('Vista de producto'),
             'contact' => __('Contacto'),
+            'lead_qualified' => __('Lead calificado'),
             'lead_won' => __('Lead ganado'),
             default => $slot,
         };

@@ -26,7 +26,7 @@ final class MeasurementReportController
         Gate::authorize('ws.viewDashboards');
         $data = $request->validate([
             'destination' => ['nullable', 'string', 'max:40'],
-            'status' => ['nullable', 'in:delivered,retrying,failed,skipped'],
+            'status' => ['nullable', 'in:delivered,processing,not_counted,retrying,failed,skipped'],
             'platform' => ['nullable', 'in:meta,google,tiktok,linkedin'],
             'days' => ['nullable', 'integer', 'min:1', 'max:90'],
             'page' => ['nullable', 'integer', 'min:1'],

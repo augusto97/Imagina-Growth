@@ -5,6 +5,7 @@ use App\Domain\Contacts\Models\Contact;
 use App\Domain\Measurement\Audiences\Jobs\SyncAudienceJob;
 use App\Domain\Measurement\Audiences\Models\AudienceMember;
 use App\Domain\Measurement\Audiences\Models\AudienceSync;
+use App\Domain\Measurement\Audiences\SyncAudience;
 use App\Domain\Measurement\Conversions\ErrorTranslator;
 use App\Domain\Measurement\Enums\DestinationMode;
 use App\Domain\Measurement\Enums\Platform;
@@ -12,6 +13,7 @@ use App\Domain\Measurement\Models\AdDestination;
 use App\Domain\Segments\Models\Segment;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Support\Tenancy\CurrentWorkspace;
+use Illuminate\Http\Client\Factory as HttpFactory;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
@@ -527,4 +529,213 @@ it('Meta (0.69.9): borrar la audiencia en el hub la borra en Meta y, si Meta no 
         ->assertJsonPath('deleted', true)->assertJsonPath('platform_deleted', false);
     expect($res->json('message'))->toContain('cuenta publicitaria')
         ->and(($this->in)(fn () => AudienceSync::query()->count()))->toBe(0);
+});
+
+/** @return array<string, string> una cuenta de Google Ads con acceso propio */
+function audiencesGoogle(string $customer = '123-456-7890'): array
+{
+    return ['ads_customer_id' => $customer, 'ads_developer_token' => 'dev', 'oauth_client_id' => 'cid', 'oauth_client_secret' => 'sec', 'oauth_refresh_token' => 'ref'];
+}
+
+/**
+ * Google Ads y la Data Manager con lo que hay en la cuenta: `$lists` es [cuenta => [id de lista => % reconocido]] y se crea y se borra ahí.
+ *
+ * @param  array<string, array<string, int|null>>  $lists
+ */
+function audiencesGoogleFake(array &$lists): void
+{
+    $next = 800;
+    Http::fake(function (HttpRequest $r) use (&$lists, &$next) {
+        if (str_contains($r->url(), 'oauth2.googleapis.com')) {
+            return Http::response(['access_token' => 'ya29', 'expires_in' => 3600]);
+        }
+        if (str_contains($r->url(), 'datamanager.googleapis.com')) {
+            $to = $r->data()['destinations'][0];
+            $exists = array_key_exists((string) $to['productDestinationId'], $lists[$to['operatingAccount']['accountId']] ?? []);
+
+            return $exists ? Http::response(['requestId' => 'r1']) : Http::response(['error' => ['code' => 400, 'status' => 'INVALID_ARGUMENT', 'message' => 'x', 'details' => [['reason' => 'INVALID_DESTINATION']]]], 400);
+        }
+        if (preg_match('#googleads\.googleapis\.com/.+/customers/(\d+)/#', $r->url(), $m) !== 1) {
+            return null; // la bitácora de eventos (ClickHouse) también va por HTTP
+        }
+        $customer = $m[1];
+        if (str_contains($r->url(), 'googleAds:search')) {
+            preg_match('/user_list\.id = (\d+)/', (string) $r->data()['query'], $q);
+
+            return array_key_exists($q[1], $lists[$customer] ?? [])
+                ? Http::response(['results' => [['userList' => ['resourceName' => "customers/{$customer}/userLists/{$q[1]}", 'id' => $q[1]] + ($lists[$customer][$q[1]] !== null ? ['matchRatePercentage' => $lists[$customer][$q[1]]] : [])]]])
+                : Http::response([]);
+        }
+        $op = $r->data()['operations'][0];
+        if (isset($op['remove'])) {
+            $id = basename((string) $op['remove']);
+            if (! array_key_exists($id, $lists[$customer] ?? [])) {
+                return Http::response(['error' => ['code' => 404, 'status' => 'NOT_FOUND', 'message' => 'x']], 404);
+            }
+            unset($lists[$customer][$id]);
+
+            return Http::response(['results' => [['resourceName' => $op['remove']]]]);
+        }
+        $lists[$customer][(string) ++$next] = null;
+
+        return Http::response(['results' => [['resourceName' => "customers/{$customer}/userLists/{$next}"]]]);
+    });
+}
+
+it('Google y TikTok (0.80.0): borrar la audiencia también la borra allá; si no se pudo, lo dice', function () {
+    $lists = ['1234567890' => ['555' => 40]];
+    audiencesGoogleFake($lists);
+    $google = audiencesDestination($this, Platform::Google, audiencesGoogle());
+    $made = function (AdDestination $d, string $id, ?string $account = null): AudienceSync {
+        $sync = audiencesSync($this, $d);
+        ($this->in)(fn () => $sync->forceFill(['platform_audience_id' => $id, 'platform_account' => $account, 'status' => 'active'])->save());
+
+        return $sync;
+    };
+    $delete = fn (AudienceSync $sync) => $this->actingAs($this->owner)->deleteJson("{$this->api}/{$sync->publicId()}")->assertOk()->assertJsonPath('deleted', true);
+
+    $delete($made($google, '555'))->assertJsonPath('platform_deleted', true);
+    expect($lists['1234567890'])->toBe([]);
+    Http::assertSent(fn (HttpRequest $r) => str_contains($r->url(), 'userLists:mutate') && $r->data()['operations'] === [['remove' => 'customers/1234567890/userLists/555']]);
+    // Ya la habían borrado en Google Ads: cuenta como borrada.
+    $delete($made($google, '556'))->assertJsonPath('platform_deleted', true);
+    // La que quedó en la cuenta de antes no se busca en la de ahora.
+    $before = count(Http::recorded());
+    $res = $delete($made($google, '557', '9998887777'))->assertJsonPath('platform_deleted', false);
+    expect($res->json('message'))->toContain('cuenta de anuncios que usabas antes')->and(count(Http::recorded()))->toBe($before);
+
+    Http::swap(new HttpFactory(app('events')));
+    Http::fake([
+        '*/dmp/custom_audience/delete/' => Http::sequence()->push(['code' => 0, 'message' => 'OK'])->push(['code' => 40001, 'message' => 'No permission'])->push(['code' => 40002, 'message' => 'x']),
+        '*/dmp/custom_audience/list/*' => Http::sequence()->push(['code' => 40001, 'message' => 'No permission'])->push(['code' => 0, 'data' => ['list' => []]]),
+    ]);
+    $tiktok = audiencesDestination($this, Platform::TikTok, ['advertiser_id' => '700', 'ads_access_token' => 'tt']);
+    $delete($made($tiktok, '9001'))->assertJsonPath('platform_deleted', true);
+    Http::assertSent(fn (HttpRequest $r) => str_ends_with($r->url(), '/custom_audience/delete/') && $r->data() === ['advertiser_id' => '700', 'custom_audience_ids' => ['9001']] && $r->header('Access-Token') === ['tt']);
+    $delete($made($tiktok, '9002'))->assertJsonPath('platform_deleted', false);
+    $delete($made($tiktok, '9003'))->assertJsonPath('platform_deleted', true); // ya no estaba en la cuenta
+});
+
+it('Google (0.80.0): una lista borrada en Google Ads se crea otra vez con todo el grupo, aunque ese día no haya cambios', function () {
+    audiencesMember($this, ['email' => 'ana@ejemplo.com']);
+    $sync = audiencesSync($this, audiencesDestination($this, Platform::Google, audiencesGoogle()));
+    $lists = [];
+    audiencesGoogleFake($lists);
+    $run = function () use ($sync): AudienceSync {
+        $this->artisan('igr:audiences:sync', ['--sync' => true])->assertSuccessful();
+
+        return $sync->refresh();
+    };
+    expect($run()->platform_audience_id)->toBe('801')->and($sync->platform_account)->toBe('1234567890');
+
+    // La borran allá y entra una persona: Google rechaza el lote y en la misma vuelta se crea otra vez, con las dos.
+    $lists = ['1234567890' => []];
+    audiencesMember($this, ['email' => 'eva@ejemplo.com']);
+    expect($run()->platform_audience_id)->toBe('802')->and($sync->status)->toBe('active')->and($sync->last_error)->toBeNull()->and($sync->members_count)->toBe(2);
+
+    // Sin altas ni bajas se nota al otro día, con la consulta diaria.
+    $lists = ['1234567890' => []];
+    expect($run()->platform_audience_id)->toBe('802');
+    $this->travel(1)->days();
+    expect($run()->platform_audience_id)->toBe('803')->and($sync->members_count)->toBe(2);
+
+    // Otro rechazo con la lista en su sitio no la vuelve a crear.
+    expect(count($lists['1234567890']))->toBe(1);
+});
+
+it('TikTok (0.80.0): una audiencia borrada allá se crea otra vez; si TikTok no contesta por la lista, no', function () {
+    config(['igr-audiences.tiktok.min_members' => 1]);
+    audiencesMember($this, ['email' => 'ana@ejemplo.com']);
+    $sync = audiencesSync($this, audiencesDestination($this, Platform::TikTok, ['advertiser_id' => '700', 'ads_access_token' => 'tt']));
+    ($this->in)(fn () => $sync->forceFill(['platform_audience_id' => '9001', 'status' => 'active'])->save());
+    Http::fake([
+        '*/file/upload/' => Http::response(['code' => 0, 'data' => ['file_path' => 'fp']]),
+        '*/custom_audience/update/' => Http::response(['code' => 40002, 'message' => 'custom audience does not exist']),
+        '*/custom_audience/list/*' => Http::sequence()->push(['code' => 50000, 'message' => 'System error'], 500)->push(['code' => 0, 'data' => ['list' => []]]),
+        '*/custom_audience/create/' => Http::response(['code' => 0, 'data' => ['custom_audience_id' => '9100']]),
+    ]);
+    $this->artisan('igr:audiences:sync', ['--sync' => true])->assertSuccessful();
+    expect($sync->refresh()->platform_audience_id)->toBe('9001')->and($sync->status)->toBe('error');
+
+    $this->artisan('igr:audiences:sync', ['--sync' => true])->assertSuccessful();
+    expect($sync->refresh()->platform_audience_id)->toBe('9100')->and($sync->status)->toBe('active')->and($sync->members_count)->toBe(1)->and($sync->last_error)->toBeNull();
+});
+
+it('Google (0.80.0): con otra cuenta la audiencia suelta la lista de antes, se crea en la nueva y sale enseguida', function () {
+    audiencesMember($this, ['email' => 'ana@ejemplo.com']);
+    $destination = audiencesDestination($this, Platform::Google, audiencesGoogle());
+    $sync = audiencesSync($this, $destination);
+    $lists = [];
+    audiencesGoogleFake($lists);
+    $this->artisan('igr:audiences:sync', ['--sync' => true])->assertSuccessful();
+    expect($sync->refresh()->platform_audience_id)->toBe('801');
+
+    Bus::fake([SyncAudienceJob::class]);
+    $path = "/api/w/{$this->ws->publicId()}/measurement/destinations/{$destination->publicId()}";
+    // El mismo número con otros guiones no es otra cuenta.
+    $this->actingAs($this->owner)->patchJson($path, ['credentials' => ['ads_customer_id' => '1234567890']])->assertOk();
+    Bus::assertNotDispatched(SyncAudienceJob::class);
+    $this->actingAs($this->owner)->patchJson($path, ['credentials' => ['ads_customer_id' => '555-000-1111']])->assertOk();
+    Bus::assertDispatchedTimes(SyncAudienceJob::class, 1);
+
+    ($this->in)(fn () => app(SyncAudience::class)->handle($sync->refresh()));
+    expect($sync->refresh()->platform_audience_id)->toBe('802')->and($sync->platform_account)->toBe('5550001111')->and($sync->members_count)->toBe(1)
+        // La de antes queda allá, sin tocarla.
+        ->and(array_map(fn ($l) => array_map('strval', array_keys($l)), $lists))->toBe(['1234567890' => ['801'], '5550001111' => ['802']]);
+});
+
+it('Google (0.80.0): lee una vez al día cuántas personas reconoció y lo muestra; el dato no se pierde si Google no contesta', function () {
+    audiencesMember($this, ['email' => 'ana@ejemplo.com']);
+    $sync = audiencesSync($this, audiencesDestination($this, Platform::Google, audiencesGoogle()));
+    $lists = [];
+    audiencesGoogleFake($lists);
+    $run = fn () => $this->artisan('igr:audiences:sync', ['--sync' => true])->assertSuccessful();
+    $asked = fn () => Http::recorded(fn (HttpRequest $r) => str_contains($r->url(), 'googleAds:search'))->count();
+    $shown = fn () => $this->actingAs($this->owner)->getJson($this->api)->assertOk()->json('data.0');
+    $run();
+    expect($asked())->toBe(0)->and($shown())->toMatchArray(['match_rate' => null, 'match_supported' => true]);
+
+    $lists['1234567890']['801'] = 25;
+    $this->travel(1)->days();
+    $run();
+    $run();
+    expect($asked())->toBe(1)->and($shown())->toMatchArray(['match_rate' => 25, 'members_count' => 1]);
+
+    Http::swap(new HttpFactory(app('events')));
+    Http::fake(['oauth2.googleapis.com/*' => Http::response(['access_token' => 'ya29', 'expires_in' => 3600]), '*' => Http::response(['error' => ['code' => 503]], 503)]);
+    $this->travel(1)->days();
+    $run();
+    expect($shown())->toMatchArray(['match_rate' => 25, 'status' => 'active', 'platform_audience_id' => '801']);
+
+    // En Meta y TikTok no se sabe: no se promete un dato que no llega.
+    ($this->in)(fn () => $sync->forceFill(['destination_id' => audiencesDestination($this, Platform::Meta, audiencesMeta())->id])->save());
+    expect($shown())->toMatchArray(['match_supported' => false]);
+});
+
+it('Google (0.80.0): si en la cuenta ya hay una lista con ese nombre, la crea con la fecha', function () {
+    audiencesMember($this, ['email' => 'ana@ejemplo.com']);
+    $sync = audiencesSync($this, audiencesDestination($this, Platform::Google, audiencesGoogle()));
+    Http::fake([
+        'oauth2.googleapis.com/token' => Http::response(['access_token' => 'ya29', 'expires_in' => 3600]),
+        'googleads.googleapis.com/*/userLists:mutate' => Http::sequence()
+            ->push(['error' => ['code' => 400, 'status' => 'INVALID_ARGUMENT', 'message' => 'x', 'details' => [['errors' => [['errorCode' => ['userListError' => 'NAME_ALREADY_USED'], 'message' => 'The given user list name is already used.']]]]]], 400)
+            ->push(['results' => [['resourceName' => 'customers/1234567890/userLists/900']]]),
+        'datamanager.googleapis.com/*' => Http::response(['requestId' => 'r1']),
+    ]);
+    $this->artisan('igr:audiences:sync', ['--sync' => true])->assertSuccessful();
+    $names = Http::recorded(fn (HttpRequest $r) => str_contains($r->url(), 'userLists:mutate'))->map(fn ($p) => $p[0]->data()['operations'][0]['create']['name'])->values();
+    expect($sync->refresh()->platform_audience_id)->toBe('900')->and($names[0])->toBe('IG · Clientes VIP')->and($names[1])->toStartWith('IG · Clientes VIP · 20');
+});
+
+it('la persona que retira su permiso no se busca en la cuenta de anuncios de antes (0.80.0)', function () {
+    $this->useIngestInfrastructure();
+    $ana = audiencesMember($this, ['email' => 'ana@ejemplo.com']);
+    $sync = audiencesSync($this, audiencesDestination($this, Platform::Google, audiencesGoogle()));
+    $lists = [];
+    audiencesGoogleFake($lists);
+    $this->artisan('igr:audiences:sync', ['--sync' => true])->assertSuccessful();
+    ($this->in)(fn () => $sync->refresh()->forceFill(['platform_account' => '9998887777'])->save());
+    audiencesConsent($this, $ana, 'revoked');
+    Http::assertNotSent(fn (HttpRequest $r) => str_contains($r->url(), 'audienceMembers:remove'));
+    expect(DB::table('audience_members')->count())->toBe(0);
 });

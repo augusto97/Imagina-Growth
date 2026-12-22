@@ -29,6 +29,9 @@ use Illuminate\Queue\InteractsWithQueue;
  * intento queda en conversion_deliveries; el resultado final, además, como
  * evento del hub conversion.delivered.
  *
+ * Google Ads (0.80.0) primero recibe el envío y más tarde dice si lo cuenta: queda «recibida» y CheckGoogleDelivery le
+ * pregunta después; el resultado final es el que Google conteste.
+ *
  * Los avisos de los chats de WhatsApp (`MetaMessagingTarget`, 0.75.0) no tienen un destino guardado: van al conjunto de
  * datos del número, dependen de su propio interruptor (`ChatConversions`) y su estado sale de la bitácora.
  */
@@ -88,6 +91,14 @@ final class DeliverConversion implements ShouldBeEncrypted, ShouldQueue, Workspa
         }
 
         $result = $target->send($destination, $this->payload);
+
+        if ($result->isDelivered() && $result->requestId !== '') {
+            $log->record($logMeta, new DeliveryResult(DeliveryResult::PROCESSING, $result->httpStatus), false);
+            $destination->recordReceived($this->target);
+            CheckGoogleDelivery::start($destination, $result->requestId, $this->meta);
+
+            return;
+        }
 
         if ($result->isDelivered()) {
             $log->record($logMeta, $result, true);

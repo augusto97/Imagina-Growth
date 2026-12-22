@@ -81,10 +81,13 @@
             "queued": "Sincronización en curso",
             "pause": "Pausar",
             "resume": "Reanudar",
-            "delete": "Dejar de sincronizar",
+            "match": "Google reconoció {{rate}}",
+            "matchPending": "Google aún no dice a cuántas reconoce",
+            "delete": "Borrar audiencia",
             "deleteConfirm": "¿Dejar de sincronizar «{{name}}»? La audiencia sigue en la plataforma con sus miembros actuales.",
-            "deleteConfirmMeta": "¿Borrar «{{name}}»? También se borra en Meta y los anuncios que la usan dejan de tenerla.",
-            "deletePlatformFailed": "La audiencia se borró aquí, pero Meta no la borró. Bórrala en el Administrador de anuncios → Públicos."
+            "deleteConfirmNew": "¿Borrar «{{name}}»? Todavía no se había creado en tu cuenta de anuncios.",
+            "deleteConfirmPlatform": "¿Borrar «{{name}}»? También se borra en {{platform}} y los anuncios que la usan dejan de tenerla.",
+            "deletePlatformFailed": "La audiencia se borró aquí, pero en {{platform}} no. Entra a tu cuenta de anuncios y bórrala en Públicos."
         }
     }
 }

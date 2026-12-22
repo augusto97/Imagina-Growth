@@ -1,16 +1,34 @@
 import { describe, expect, it } from 'vitest';
 import texts from '@/locales/es-CO/audiences.json';
-import { deleteConfirmKey } from './api';
+import { deleteConfirmKey, matchKey } from './api';
+
+const table: Record<string, string> = texts.audiences.table;
 
 describe('Audiencias: borrar (0.69.9)', () => {
-    it('en Meta avisa que también se borra allá; en las demás, que sigue en la plataforma', () => {
-        expect(deleteConfirmKey('meta')).toBe('audiences.table.deleteConfirmMeta');
-        expect(deleteConfirmKey('google')).toBe('audiences.table.deleteConfirm');
-        expect(deleteConfirmKey(null)).toBe('audiences.table.deleteConfirm');
+    it('en las tres plataformas avisa que también se borra allá (0.80.0); sin cuenta de anuncios, que sigue en la plataforma', () => {
+        for (const platform of ['meta', 'google', 'tiktok'] as const) {
+            expect(deleteConfirmKey({ platform, platform_audience_id: '1' })).toBe('audiences.table.deleteConfirmPlatform');
+        }
+        expect(deleteConfirmKey({ platform: 'google', platform_audience_id: null })).toBe('audiences.table.deleteConfirmNew');
+        expect(deleteConfirmKey({ platform: null, platform_audience_id: '1' })).toBe('audiences.table.deleteConfirm');
     });
 
-    it('los textos existen', () => {
-        expect(texts.audiences.table.deleteConfirmMeta).toContain('{{name}}');
-        expect(texts.audiences.table.deletePlatformFailed).toContain('Meta');
+    it('los textos existen y nombran la plataforma', () => {
+        for (const key of ['deleteConfirm', 'deleteConfirmNew', 'deleteConfirmPlatform']) expect(table[key]).toContain('{{name}}');
+        expect(table.deleteConfirmPlatform).toContain('{{platform}}');
+        expect(table.deletePlatformFailed).toContain('{{platform}}');
+    });
+});
+
+describe('Audiencias: a cuántas personas reconoció Google (0.80.0)', () => {
+    it('dice el porcentaje cuando Google lo da y no muestra un 0 % mientras lo cuenta', () => {
+        const a = { match_supported: true, match_rate: 25, last_synced_at: '2026-12-22T10:00:00Z' };
+        expect(matchKey(a)).toBe('match');
+        expect(matchKey({ ...a, match_rate: 0 })).toBe('matchPending');
+        expect(matchKey({ ...a, match_rate: null })).toBe('matchPending');
+        expect(matchKey({ ...a, last_synced_at: null })).toBeNull();
+        expect(matchKey({ ...a, match_supported: false, match_rate: null })).toBeNull();
+        expect(table.match).toContain('{{rate}}');
+        expect(table.matchPending).toBeTruthy();
     });
 });

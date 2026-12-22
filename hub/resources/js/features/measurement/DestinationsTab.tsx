@@ -149,7 +149,8 @@ function DestinationCard({
     const state = destinationState(d);
     const ctaOn = d.events_enabled.includes(CTA_EVENT);
     const ctaAvailable = events.some((e) => e.event === CTA_EVENT);
-    const sent = d.events_enabled.filter((e) => e !== CTA_EVENT);
+    const sent = d.events_sent.filter((e) => e !== CTA_EVENT);
+    const missing = d.events_missing.map((e) => t(`measurement.events.${e.replace('.', '_')}`, { defaultValue: e }));
     const runTest = () => {
         test.mutate(d.id, {
             onSuccess: (result) => {
@@ -243,6 +244,7 @@ function DestinationCard({
                         ) : (
                             <p className="igr:mt-1 igr:text-support igr:text-muted-foreground">{t('measurement.destinations.nothing')}</p>
                         )}
+                        {missing.length > 0 ? <p className="igr:mt-1.5 igr:text-caption igr:text-warning">{t('measurement.destinations.missingAction', { events: missing.join(', ') })}</p> : null}
                         {d.spend_import || missingHalf(d) === 'spend' ? (
                             <p className="igr:mt-1.5 igr:text-caption igr:text-muted-foreground">{d.spend_import ? t('measurement.destinations.spendOnLong') : <MissingHalf destination={d} />}</p>
                         ) : null}

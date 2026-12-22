@@ -9,12 +9,16 @@ import { useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { toast } from '@/stores/toast';
+import { credentialChanges, typeCredential } from './logic';
 import { CREDENTIAL_FIELDS, type CatalogEvent, type Destination, type DestinationInput, type DestinationMode, type Platform, useSaveDestination } from './api';
 
 const MODES: DestinationMode[] = ['server_only', 'with_pixel', 'full'];
 const GROUPS = ['conversions', 'google_ads', 'spend'] as const;
 
-/** Alta y edición de un destino. Los secretos guardados nunca vuelven: un campo vacío los conserva. */
+/** Las cuentas de las que dependen otros datos: al cambiarlas hay que volver a ponerlos (0.80.0). */
+const ACCOUNT_FIELDS: readonly string[] = ['ads_customer_id', 'measurement_id'];
+
+/** Alta y edición de un destino. Los secretos guardados nunca vuelven: un campo vacío los conserva; un dato público vacío se quita. */
 export function DestinationDialog({ destination, events, onClose }: { destination: Destination | null; events: CatalogEvent[]; onClose: () => void }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
@@ -25,7 +29,10 @@ export function DestinationDialog({ destination, events, onClose }: { destinatio
     const [testCode, setTestCode] = useState(destination?.test_event_code ?? '');
     const [paused, setPaused] = useState(destination?.status === 'paused');
     const [selected, setSelected] = useState<string[]>(destination?.events_enabled ?? events.filter((e) => e.default).map((e) => e.event));
-    const [credentials, setCredentials] = useState<Record<string, string>>({});
+    const saved = destination?.credentials ?? {};
+    const [credentials, setCredentials] = useState<Record<string, string>>(() =>
+        Object.fromEntries(CREDENTIAL_FIELDS[platform].flatMap((f) => (!f.secret && saved[f.key] ? [[f.key, saved[f.key] ?? '']] : []))),
+    );
     const [errors, setErrors] = useState<Record<string, string>>({});
     const [formError, setFormError] = useState<string | undefined>();
 
@@ -35,13 +42,15 @@ export function DestinationDialog({ destination, events, onClose }: { destinatio
         e.preventDefault();
         setErrors({});
         setFormError(undefined);
+        const changes = credentialChanges(CREDENTIAL_FIELDS[platform], saved, credentials);
         const input: DestinationInput = {
             name: name.trim() === '' ? null : name.trim(),
             mode,
             events_enabled: selected,
             test_event_code: testCode.trim() === '' ? null : testCode.trim(),
             status: paused ? 'paused' : 'active',
-            credentials: Object.fromEntries(Object.entries(credentials).filter(([, v]) => v.trim() !== '')),
+            credentials: changes.credentials,
+            ...(changes.clear.length > 0 ? { clear: changes.clear } : {}),
         };
         if (destination === null) {
             input.platform = platform;
@@ -114,7 +123,8 @@ export function DestinationDialog({ destination, events, onClose }: { destinatio
                                 <p className="igr:text-xs igr:text-muted-foreground">{t(`measurement.form.groupHelp.${platform}_${group}`)}</p>
                                 <div className="igr:grid igr:gap-3 igr:sm:grid-cols-2">
                                     {fields.map((field) => {
-                                        const saved = destination?.credentials[field.key] ?? null;
+                                        const secret = field.secret ? (saved[field.key] ?? null) : null;
+                                        const changed = ACCOUNT_FIELDS.includes(field.key) && Boolean(saved[field.key]) && credentials[field.key]?.trim() !== saved[field.key];
                                         const errorKey = `credentials.${field.key}`;
                                         return (
                                             <div key={field.key} className="igr:space-y-1.5">
@@ -127,10 +137,11 @@ export function DestinationDialog({ destination, events, onClose }: { destinatio
                                                     type={field.secret ? 'password' : 'text'}
                                                     autoComplete="off"
                                                     value={credentials[field.key] ?? ''}
-                                                    placeholder={saved !== null ? (field.secret ? t('measurement.form.keepSecret', { masked: saved }) : saved) : ''}
+                                                    placeholder={secret !== null ? t('measurement.form.keepSecret', { masked: secret }) : ''}
                                                     aria-invalid={errors[errorKey] ? true : undefined}
-                                                    onChange={(e) => setCredentials((c) => ({ ...c, [field.key]: e.target.value }))}
+                                                    onChange={(e) => setCredentials((c) => typeCredential(c, saved, field.key, e.target.value))}
                                                 />
+                                                {changed ? <p className="igr:text-xs igr:text-muted-foreground">{t(`measurement.form.changed.${field.key}`)}</p> : null}
                                                 <FieldError message={errors[errorKey]} />
                                             </div>
                                         );
@@ -143,11 +154,11 @@ export function DestinationDialog({ destination, events, onClose }: { destinatio
                     <fieldset className="igr:space-y-2">
                         <legend className="igr:text-[13px] igr:font-medium">{t('measurement.form.events')}</legend>
                         <div className="igr:grid igr:gap-1.5 igr:sm:grid-cols-2">
-                            {events.map((e) => (
+                            {events.filter((e) => e[platform]).map((e) => (
                                 <label key={e.event} className="igr:flex igr:items-center igr:gap-2 igr:text-[13px]">
                                     <input type="checkbox" checked={selected.includes(e.event)} onChange={() => toggleEvent(e.event)} />
                                     <span>{t(`measurement.events.${e.event.replace('.', '_')}`)}</span>
-                                    <span className="igr:text-xs igr:text-muted-foreground">→ {e[platform] ?? '—'}</span>
+                                    <span className="igr:text-xs igr:text-muted-foreground">→ {e[platform]}</span>
                                 </label>
                             ))}
                         </div>

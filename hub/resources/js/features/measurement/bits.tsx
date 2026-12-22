@@ -14,7 +14,7 @@ export function ModeBadge({ mode }: { mode: DestinationMode }) {
 
 export function DeliveryBadge({ status }: { status: DeliveryStatus }) {
     const { t } = useTranslation();
-    const variant = status === 'delivered' ? 'success' : status === 'failed' ? 'destructive' : status === 'retrying' ? 'warning' : 'outline';
+    const variant = status === 'delivered' ? 'success' : status === 'failed' ? 'destructive' : status === 'retrying' ? 'warning' : status === 'processing' ? 'secondary' : 'outline';
     return <Badge variant={variant}>{t(`measurement.status.${status}`)}</Badge>;
 }
 

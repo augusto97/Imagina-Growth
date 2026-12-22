@@ -11,10 +11,10 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
-import { formatNumber, formatRelative } from '@/lib/format';
+import { formatNumber, formatPercent, formatRelative } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { PlatformMark } from '../bits';
-import { type Audience, type AudiencePreset, type AudiencePurpose, type AudiencesResponse, deleteConfirmKey, useAudiences, useCreateAudience, useDeleteAudience, useSyncAudience, useUpdateAudience } from './api';
+import { type Audience, type AudiencePreset, type AudiencePurpose, type AudiencesResponse, deleteConfirmKey, matchKey, useAudiences, useCreateAudience, useDeleteAudience, useSyncAudience, useUpdateAudience } from './api';
 
 const PURPOSES: AudiencePurpose[] = ['target', 'exclusion', 'lookalike_seed'];
 
@@ -182,6 +182,7 @@ function AudienceTable({ data }: { data: AudiencesResponse }) {
     const update = useUpdateAudience(workspace.id);
     const remove = useDeleteAudience(workspace.id);
     const onError = (e: unknown) => toast.error(t('errors.title'), isApiError(e) ? (Object.values(e.fieldErrors)[0] ?? e.message) : undefined);
+    const platformName = (p: Audience['platform']) => (p !== null ? t(`measurement.platform.${p}`) : '');
 
     return (
         <Card>
@@ -216,6 +217,9 @@ function AudienceTable({ data }: { data: AudiencesResponse }) {
                                 </TD>
                                 <TD className="igr:text-right igr:whitespace-nowrap igr:tabular-nums">
                                     {formatNumber(a.members_count, workspace.locale)}
+                                    {matchKey(a) !== null ? (
+                                        <span className="igr:block igr:text-[11px] igr:text-muted-foreground">{t(`audiences.table.${matchKey(a) ?? ''}`, { rate: formatPercent((a.match_rate ?? 0) / 100, workspace.locale) })}</span>
+                                    ) : null}
                                     <span className="igr:block igr:text-[11px] igr:text-muted-foreground">
                                         {a.last_synced_at ? t('audiences.table.delta', { added: a.last_added, removed: a.last_removed }) : null}
                                     </span>
@@ -245,12 +249,12 @@ function AudienceTable({ data }: { data: AudiencesResponse }) {
                                                 size="icon"
                                                 aria-label={t('audiences.table.delete')}
                                                 onClick={() => {
-                                                    if (window.confirm(t(deleteConfirmKey(a.platform), { name: a.name }))) {
+                                                    if (window.confirm(t(deleteConfirmKey(a), { name: a.name, platform: platformName(a.platform) }))) {
                                                         remove.mutate(a.id, {
                                                             onError,
                                                             onSuccess: (res) => {
                                                                 if (res.platform_deleted === false) {
-                                                                    toast.error(t('audiences.table.deletePlatformFailed'), res.message ?? undefined);
+                                                                    toast.error(t('audiences.table.deletePlatformFailed', { platform: platformName(a.platform) }), res.message ?? undefined);
                                                                 }
                                                             },
                                                         });

@@ -35,7 +35,8 @@ final class RemoveContactFromAudiences
                 continue;
             }
             $identifiers = (array) $member->identifiers;
-            $result = $identifiers === [] ? null : $this->platforms->for($destination->platform)->remove($destination, (string) $sync->platform_audience_id, [$identifiers]);
+            // La lista quedó en la cuenta de antes (0.80.0): aquí solo se olvida; la nueva nace sin esta persona.
+            $result = $identifiers === [] || $sync->inOtherAccount($destination) ? null : $this->platforms->for($destination->platform)->remove($destination, (string) $sync->platform_audience_id, [$identifiers]);
             if ($result !== null && ! $result->isDelivered()) {
                 Log::warning('igr.audiences.remove_failed', ['audience' => $sync->id, 'code' => $result->errorCode]);
 

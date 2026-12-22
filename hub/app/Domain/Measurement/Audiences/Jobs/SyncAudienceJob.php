@@ -6,6 +6,7 @@ namespace App\Domain\Measurement\Audiences\Jobs;
 
 use App\Domain\Measurement\Audiences\Models\AudienceSync;
 use App\Domain\Measurement\Audiences\SyncAudience;
+use App\Domain\Measurement\Models\AdDestination;
 use App\Support\Tenancy\SetWorkspaceContext;
 use App\Support\Tenancy\WorkspaceAware;
 use Illuminate\Bus\Queueable;
@@ -28,6 +29,16 @@ final class SyncAudienceJob implements ShouldBeUnique, ShouldQueue, WorkspaceAwa
     public function __construct(public string $workspaceIdValue, public string $audienceSyncId)
     {
         $this->onQueue('analytics');
+    }
+
+    /** Si el destino cambió de cuenta de anuncios (0.80.0), sus audiencias se crean en la nueva sin esperar la próxima corrida. */
+    public static function afterAccountChange(AdDestination $destination, ?string $previous): void
+    {
+        if ($destination->adAccount() === null || $destination->adAccount() === $previous) {
+            return;
+        }
+        AudienceSync::query()->where('destination_id', $destination->id)->where('status', '!=', 'paused')->pluck('id')
+            ->each(fn (string $id) => self::dispatch($destination->workspace_id, $id)->afterCommit());
     }
 
     public function uniqueId(): string

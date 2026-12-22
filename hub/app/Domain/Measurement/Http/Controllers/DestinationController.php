@@ -6,6 +6,8 @@ namespace App\Domain\Measurement\Http\Controllers;
 
 use App\Domain\Measurement\AdSpend\ImportAdSpend;
 use App\Domain\Measurement\AdSpend\SpendHistory;
+use App\Domain\Measurement\Audiences\Jobs\SyncAudienceJob;
+use App\Domain\Measurement\Conversions\NeedsAction;
 use App\Domain\Measurement\Conversions\TargetRegistry;
 use App\Domain\Measurement\Enums\DestinationMode;
 use App\Domain\Measurement\Enums\Platform;
@@ -48,7 +50,7 @@ final class DestinationController
         Gate::authorize('ws.manageWorkspace');
         $data = $this->validated($request, null);
         $platform = Platform::from($data['platform']);
-        $config = $this->credentials($platform, $data['credentials'] ?? [], []);
+        $config = $this->credentials($platform, $data['credentials'] ?? [], [], []);
         $this->assertComplete($platform, $config);
 
         $destination = AdDestination::query()->create([
@@ -74,14 +76,11 @@ final class DestinationController
         Gate::authorize('ws.manageWorkspace');
         $model = $this->find($destination);
         $data = $this->validated($request, $model);
-        $config = $this->credentials($model->platform, $data['credentials'] ?? [], $model->config);
+        $config = $this->credentials($model->platform, $data['credentials'] ?? [], $data['clear'] ?? [], $model->config);
         $this->assertComplete($model->platform, $config, $model);
 
-        $model->fill([
-            'name' => $data['name'] ?? $model->name,
-            'config' => $config,
-            'pixel_id' => DestinationFields::pixelId($model->platform, $config),
-        ]);
+        $previousAccount = $model->adAccount();
+        $model->useConfig($config)->fill(['name' => $data['name'] ?? $model->name]);
         foreach (['events_enabled', 'test_event_code', 'status'] as $field) {
             if (array_key_exists($field, $data)) {
                 $model->setAttribute($field, $data[$field]);
@@ -92,11 +91,12 @@ final class DestinationController
         }
         $model->save();
         $this->audit->handle('measurement.destination_updated', $model, [
-            'fields' => array_values(array_diff(array_keys($data), ['credentials'])),
+            'fields' => array_values(array_diff(array_keys($data), ['credentials', 'clear'])),
             'credentials' => array_keys(array_filter((array) ($data['credentials'] ?? []), fn ($v) => is_string($v) && $v !== '')),
-        ], $this->current->id());
+        ] + (($data['clear'] ?? []) !== [] ? ['cleared' => array_values($data['clear'])] : []), $this->current->id());
         // Si agregó o cambió la cuenta de anuncios, su gasto se trae desde ya (0.75.0).
         $history->start($model);
+        SyncAudienceJob::afterAccountChange($model, $previousAccount);
 
         return response()->json(self::present($model, $targets, $spend));
     }
@@ -162,9 +162,15 @@ final class DestinationController
         $names = array_map(fn (array $e) => (string) $e['event'], self::eventCatalog());
         $events = array_values(array_filter($names, fn (string $event) => $d->sends($event)));
         $endpoints = [];
+        $sent = [];
+        $missing = [];
         foreach ($targets->all() as $target) {
             if ($target->platform() === $d->platform) {
                 $endpoints[$target->key()] = array_filter($names, fn (string $e) => $target->supports($d, $e)) !== [];
+                $sent = [...$sent, ...array_filter($events, fn (string $e) => $target->supports($d, $e))];
+                if ($target instanceof NeedsAction && self::configured($target->key(), $d)) {
+                    $missing = [...$missing, ...array_filter($events, fn (string $e) => $target->lacksAction($d, $e))];
+                }
             }
         }
 
@@ -175,6 +181,9 @@ final class DestinationController
             'mode' => $d->mode->value,
             'pixel_id' => $d->pixel_id,
             'events_enabled' => $events,
+            // Lo que de verdad sale con lo que hay configurado y a lo que le falta su acción o su regla (0.80.0).
+            'events_sent' => array_values(array_intersect($events, $sent)),
+            'events_missing' => array_values(array_intersect($events, $missing)),
             'test_event_code' => $d->test_event_code,
             'status' => $d->status,
             'last_error' => $d->last_error,
@@ -196,7 +205,9 @@ final class DestinationController
      * Cada envío del destino por separado (0.77.0): su última entrega y lo que falla, y al final el gasto, con el último
      * día que ya se trajo. Así se ve que Google Ads no recibe nada aunque Analytics sí.
      *
-     * @return list<array{key: string, error: string|null, delivered_at: string|null, until: string|null}>
+     * `sent_at` (0.80.0): lo último que Google recibió, aunque todavía no diga si lo cuenta.
+     *
+     * @return list<array{key: string, error: string|null, delivered_at: string|null, sent_at: string|null, until: string|null}>
      */
     private static function parts(AdDestination $d, TargetRegistry $targets, ImportAdSpend $spend): array
     {
@@ -204,11 +215,11 @@ final class DestinationController
         foreach ($targets->all() as $target) {
             $delivery = $d->deliveries[$target->key()] ?? [];
             if ($target->platform() === $d->platform && (self::configured($target->key(), $d) || ($delivery['error'] ?? null) !== null)) {
-                $parts[] = ['key' => $target->key(), 'error' => $delivery['error'] ?? null, 'delivered_at' => $delivery['delivered_at'] ?? null, 'until' => null];
+                $parts[] = ['key' => $target->key(), 'error' => $delivery['error'] ?? null, 'delivered_at' => $delivery['delivered_at'] ?? null, 'sent_at' => $delivery['sent_at'] ?? null, 'until' => null];
             }
         }
         if ($spend->supports($d) || $d->spend_error !== null) {
-            $parts[] = ['key' => 'spend', 'error' => $d->spend_error, 'delivered_at' => null, 'until' => $d->spend_through?->toDateString()];
+            $parts[] = ['key' => 'spend', 'error' => $d->spend_error, 'delivered_at' => null, 'sent_at' => null, 'until' => $d->spend_through?->toDateString()];
         }
 
         return $parts;
@@ -218,7 +229,8 @@ final class DestinationController
     private function validated(Request $request, ?AdDestination $existing): array
     {
         $platform = $existing?->platform->value ?? (string) $request->input('platform');
-        $fields = Platform::tryFrom($platform) !== null ? array_keys(DestinationFields::for(Platform::from($platform))) : [];
+        $secrets = Platform::tryFrom($platform) !== null ? DestinationFields::for(Platform::from($platform)) : [];
+        $fields = array_keys($secrets);
         $rules = [
             'platform' => $existing === null ? ['required', Rule::enum(Platform::class)] : ['prohibited'],
             'name' => ['sometimes', 'nullable', 'string', 'max:120'],
@@ -228,6 +240,9 @@ final class DestinationController
             'test_event_code' => ['sometimes', 'nullable', 'string', 'max:64'],
             'status' => ['sometimes', 'in:active,paused'],
             'credentials' => ['sometimes', 'array'],
+            // Los datos que se quitan (0.80.0): vacío en `credentials` conserva lo guardado, porque un secreto no se vuelve a mostrar.
+            'clear' => ['sometimes', 'array'],
+            'clear.*' => ['string', Rule::in(array_keys(array_filter($secrets, fn (bool $secret) => ! $secret)))],
         ];
         foreach ($fields as $field) {
             $rules['credentials.'.$field] = ['nullable', 'string', 'max:2048'];
@@ -237,25 +252,29 @@ final class DestinationController
     }
 
     /**
-     * Mezcla las credenciales nuevas sobre las guardadas: un campo vacío o ausente conserva el valor.
+     * Mezcla las credenciales nuevas sobre las guardadas: un campo vacío o ausente conserva el valor, y los de `clear`
+     * se quitan. Al cambiar de cuenta se va lo que era de la anterior (0.80.0).
      *
      * @param  array<string, mixed>  $input
+     * @param  list<string>  $clear
      * @param  array<string, mixed>  $current
      * @return array<string, string>
      */
-    private function credentials(Platform $platform, array $input, array $current): array
+    private function credentials(Platform $platform, array $input, array $clear, array $current): array
     {
-        $out = [];
+        $new = array_fill_keys($clear, null);
         foreach (array_keys(DestinationFields::for($platform)) as $field) {
             $value = $input[$field] ?? null;
             if (is_string($value) && trim($value) !== '') {
-                $out[$field] = trim($value);
-            } elseif (is_string($current[$field] ?? null) && $current[$field] !== '') {
-                $out[$field] = $current[$field];
+                $new[$field] = trim($value);
             }
         }
+        $config = DestinationFields::merge($platform, $current, $new);
+        if ($platform === Platform::Google && isset($current['api_secret'], $config['measurement_id']) && ! isset($config['api_secret'])) {
+            throw ValidationException::withMessages(['credentials.api_secret' => __('Pega el secreto de la API de esa propiedad: el que había es de la anterior.')]);
+        }
 
-        return $out;
+        return array_filter($config, fn ($v) => is_string($v) && $v !== '');
     }
 
     /** @param array<string, string> $config */

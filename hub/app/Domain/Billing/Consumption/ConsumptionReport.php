@@ -15,6 +15,7 @@ use App\Domain\Messaging\Calls\Support\CallingAccount;
 use App\Domain\Messaging\Coexistence\BusinessAppMessages;
 use App\Domain\Messaging\Http\Api\ChannelAccountPresenter;
 use App\Domain\Messaging\Models\ChannelAccount;
+use App\Domain\Messaging\Models\WaMetaCost;
 use App\Domain\Messaging\Queries\MessageCosts;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
@@ -36,6 +37,8 @@ use Illuminate\Support\Facades\DB;
  * - **Mensajes:** `MessageCosts` (lo que cobra el proveedor: en WhatsApp los entregados; en los demás, los enviados) del
  *   mes en la zona del negocio, con lo archivado (`message_archive_daily`). Sin los ecos ni el historial de la app de
  *   WhatsApp Business (`BusinessAppMessages::SOURCES`), que Meta no cobra. Todo es estimado.
+ * - **Según Meta (0.80.0):** `wa_meta_costs`, lo que Meta dice que cobra por los mensajes, que `igr:whatsapp:costs` trae cada
+ *   noche. Va junto al estimado y no lo reemplaza: el de hoy solo lo tiene el estimado.
  * - **Proyección:** solo en el mes en curso y desde el día `PROJECT_FROM_DAY`: lo gastado ÷ días que van × días del mes.
  *
  * Lo de cada persona solo lo ve quien puede administrar el equipo (`$everyone`); los demás ven lo suyo, lo de los demás
@@ -131,7 +134,7 @@ final class ConsumptionReport
             'days' => ['elapsed' => $elapsed, 'total' => $days],
             'currency' => $currency,
             'ai' => $ai,
-            'whatsapp' => $messaging['whatsapp'],
+            'whatsapp' => $this->withMeta($messaging['whatsapp'], $workspace, $month, $currency),
             'channels' => array_values($messaging['channels']),
             'calls' => $calls,
             'history' => $this->history($workspace, $start, $currency),
@@ -317,6 +320,35 @@ final class ConsumptionReport
                 ],
             ];
         });
+    }
+
+    /**
+     * Lo que Meta dice que cobra por los mensajes del mes, junto (`by_meta`) y en cada número (`meta`), en la moneda del
+     * negocio. `missing`: `cost` si Meta no muestra el costo y `rate` si falta la tasa de cambio. null si no se ha traído.
+     *
+     * @param  array<string, mixed>  $whatsapp
+     * @return array<string, mixed>
+     */
+    private function withMeta(array $whatsapp, Workspace $workspace, string $month, string $currency): array
+    {
+        $rate = min($month.'-28', CarbonImmutable::now()->toDateString()); // la tasa del cierre del mes, o la de hoy
+        $rows = [];
+        $total = null;
+        foreach (WaMetaCost::query()->withoutGlobalScopes()->where('workspace_id', $workspace->id)->where('month', $month)->get() as $row) {
+            $cost = $row->cost === null || $row->currency === null ? null : $this->fx->convert($row->cost, $row->currency, $currency, $rate);
+            $missing = $cost !== null ? null : ($row->cost === null || $row->currency === null ? 'cost' : 'rate');
+            $rows[$row->phone] = ['cost' => $cost === null ? null : round($cost, 2), 'messages' => $row->messages];
+            $total = [
+                'cost' => $cost === null || ($total !== null && $total['cost'] === null) ? null : round(($total['cost'] ?? 0.0) + $cost, 2),
+                'messages' => ($total['messages'] ?? 0) + $row->messages,
+                'missing' => $total['missing'] ?? $missing,
+                'synced_at' => max($total['synced_at'] ?? '', $row->synced_at->toIso8601String()),
+            ];
+        }
+        $whatsapp['by_meta'] = $total;
+        $whatsapp['numbers'] = array_map(fn (array $n): array => $n + ['meta' => $n['official'] ? ($rows[ChannelAccount::digits($n['identity']) ?? ''] ?? null) : null], $whatsapp['numbers']);
+
+        return $whatsapp;
     }
 
     /**

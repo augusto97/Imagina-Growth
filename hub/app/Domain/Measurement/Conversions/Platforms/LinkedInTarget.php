@@ -11,6 +11,7 @@ use App\Domain\Measurement\Conversions\ConversionTarget;
 use App\Domain\Measurement\Conversions\DeliveryResult;
 use App\Domain\Measurement\Conversions\ErrorTranslator;
 use App\Domain\Measurement\Conversions\LinkedInConversionRules;
+use App\Domain\Measurement\Conversions\NeedsAction;
 use App\Domain\Measurement\Enums\Platform;
 use App\Domain\Measurement\Models\AdDestination;
 use App\Domain\Measurement\Support\UserDataHasher as H;
@@ -31,7 +32,7 @@ use App\Domain\Measurement\Support\UserDataHasher as H;
  * LinkedIn no tiene modo de prueba: «Probar conexión» revisa que cada regla elegida exista, esté prendida y sea de la
  * Conversions API, sin mandar conversiones.
  */
-final class LinkedInTarget implements ConversionTarget
+final class LinkedInTarget implements ConversionTarget, NeedsAction
 {
     public function __construct(private readonly LinkedInApi $api, private readonly LinkedInConversionRules $rules) {}
 
@@ -53,6 +54,13 @@ final class LinkedInTarget implements ConversionTarget
             && is_string($slot)
             && self::rule($destination, $slot) !== null
             && $destination->linkedConnection()?->isActive() === true;
+    }
+
+    public function lacksAction(AdDestination $destination, string $event): bool
+    {
+        $slot = config('igr-measurement.events')[$event]['linkedin'] ?? null;
+
+        return is_string($slot) && self::rule($destination, $slot) === null;
     }
 
     /** El ID de la regla elegida para una clave de evento (`purchase`, `lead`…), o null. */

@@ -32,10 +32,11 @@ return [
         // Google Ads por Data Manager (acción «lead ganado», eventSource OTHER). [verificar] nombres.
         // En LinkedIn, a la regla `lead_won` con el li_fat_id o la respuesta del formulario de LinkedIn.
         'lead.won' => ['meta' => 'Purchase', 'google' => 'close_convert_lead', 'linkedin' => 'lead_won', 'default' => true, 'offline' => true, 'meta_action_source' => 'system_generated', 'google_event_source' => 'OTHER'],
-        // Lead calificado (0.46.0): la envía SendQualifiedLead cuando el lead entra a la etapa calificada del embudo. Solo
-        // Meta (`QualifiedLead`): por el chat del anuncio de clic a WhatsApp (business_messaging), por el formulario de un
-        // anuncio (integración de leads de un CRM) o por el fbclid. [verificar] nombres y requisitos con Meta.
-        'lead.qualified' => ['meta' => 'QualifiedLead', 'default' => true, 'offline' => true, 'meta_action_source' => 'system_generated'],
+        // Lead calificado (0.46.0): la envía SendQualifiedLead cuando el lead entra a la etapa calificada del embudo. A
+        // Meta (`QualifiedLead`), por el chat del anuncio de clic a WhatsApp (business_messaging), por el formulario de un
+        // anuncio (integración de leads de un CRM) o por el fbclid. [verificar] nombres y requisitos con Meta. Desde la
+        // 0.80.0 también a Google Ads y a LinkedIn, igual que el lead ganado y solo con su acción o su regla elegida.
+        'lead.qualified' => ['meta' => 'QualifiedLead', 'google' => 'qualify_lead', 'linkedin' => 'lead_qualified', 'default' => true, 'offline' => true, 'meta_action_source' => 'system_generated', 'google_event_source' => 'OTHER'],
     ],
 
     // Conversions API for Business Messaging solo acepta estos nombres [verificar con la lista vigente de Meta].

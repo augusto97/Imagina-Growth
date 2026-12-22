@@ -18,7 +18,7 @@ final class ErrorTranslator
 {
     /** Motivos de Data Manager con un texto propio, en orden de prioridad. */
     private const GOOGLE_REASONS = ['DESTINATION_ACCOUNT_ENHANCED_CONVERSIONS_TERMS_NOT_SIGNED', 'TERMS_AND_CONDITIONS_NOT_SIGNED',
-        'CONVERSION_ACTION_TOO_RECENTLY_CREATED', 'INVALID_CONVERSION_ACTION_TYPE', 'NO_IDENTIFIERS_PROVIDED'];
+        'CONVERSION_ACTION_TOO_RECENTLY_CREATED', 'INVALID_CONVERSION_ACTION_TYPE', 'NO_IDENTIFIERS_PROVIDED', 'NAME_ALREADY_USED'];
 
     /**
      * Límites de peticiones de Meta: de la app (4, 341), del usuario (17), de la página (32), de la API (613) y por caso
@@ -152,7 +152,7 @@ final class ErrorTranslator
             $specific === 'DESTINATION_ACCOUNT_ENHANCED_CONVERSIONS_TERMS_NOT_SIGNED' => __('La cuenta de Google Ads no aceptó los términos de los datos de clientes de las conversiones mejoradas. Acéptalos en Google Ads → Objetivos → Configuración → «Conversiones mejoradas».'),
             $specific === 'TERMS_AND_CONDITIONS_NOT_SIGNED' => __('La cuenta de Google Ads no aceptó los términos de Customer Match o de las conversiones mejoradas. Acéptalos en Google Ads (Herramientas → «Administrador de públicos», u Objetivos → Configuración).'),
             $specific === 'CONVERSION_ACTION_TOO_RECENTLY_CREATED' => __('La acción de conversión es muy nueva y Google todavía no la acepta. Se reintenta solo.'),
-            $specific === 'INVALID_CONVERSION_ACTION_TYPE' => __('Esa acción de conversión no es del tipo que Google acepta aquí. En Medición elige una acción de «Sitio web» (o de «Importación de clics» para el lead ganado).'),
+            $specific === 'INVALID_CONVERSION_ACTION_TYPE' => __('Esa acción de conversión no es del tipo que Google acepta aquí. En Medición elige una acción de «Sitio web» (o de «Importación de clics» para el lead calificado y el ganado).'),
             $specific === 'NO_IDENTIFIERS_PROVIDED' => __('El evento no tenía con qué reconocer a la persona en Google (correo, teléfono o clic del anuncio).'),
             $response->status() === 401 || $status === 'UNAUTHENTICATED' => __('Google rechazó las credenciales (:api). Vuelve a autorizar la cuenta en el destino.', ['api' => $api]),
             $response->status() === 403 || $status === 'PERMISSION_DENIED' => __('La cuenta autorizada no tiene acceso a esa cuenta de Google Ads o a esa acción de conversión (:api). Si la cuenta está bajo una cuenta de administrador (MCC), elígela desde ahí.', ['api' => $api]),
@@ -164,6 +164,47 @@ final class ErrorTranslator
         $code = $specific ?? ($info === 'SERVICE_DISABLED' || $info === 'ACCESS_TOKEN_SCOPE_INSUFFICIENT' ? $info : ($status !== '' ? $status : (string) $response->status()));
 
         return new DeliveryResult($retry ? DeliveryResult::RETRY : DeliveryResult::FAILED, $response->status(), 'google:'.$code, $message);
+    }
+
+    /** Google leyó bien el envío, pero no hay un clic en los anuncios al que sumarlo. */
+    private const GOOGLE_NO_CLICK = ['CLICK_NOT_FOUND', 'INVALID_CLICK', 'EXPIRED_CLICK', 'CONVERSION_PRECEDES_CLICK'];
+
+    /** Google ya había contado esa misma conversión: llegó. */
+    private const GOOGLE_DUPLICATED = ['DUPLICATE_TRANSACTION_ID', 'DUPLICATE_GCLID'];
+
+    /**
+     * Por qué Google no contó un envío que ya había recibido (0.80.0), con los motivos de `errorInfo.errorCounts[].reason`:
+     * https://developers.google.com/data-manager/api/reference/rest/v1/requestStatus/retrieve. No encontrar el clic no es
+     * una falla: «Treat this error as a warning unless it occurs with the majority of your conversions»
+     * (https://developers.google.com/google-ads/api/docs/conversions/upload-offline).
+     *
+     * @param  list<string>  $reasons
+     */
+    public static function googleProcessing(array $reasons): DeliveryResult
+    {
+        $reasons = array_values(array_unique(array_map(fn (string $r) => (string) preg_replace('/^PROCESSING_ERROR_(REASON_)?/', '', $r), $reasons)));
+        $rejected = array_values(array_diff($reasons, self::GOOGLE_NO_CLICK, self::GOOGLE_DUPLICATED));
+        $reason = $rejected[0] ?? array_values(array_intersect($reasons, self::GOOGLE_NO_CLICK))[0] ?? $reasons[0] ?? 'UNSPECIFIED';
+        if ($rejected === [] && $reasons !== []) {
+            return in_array($reason, self::GOOGLE_NO_CLICK, true)
+                ? new DeliveryResult(DeliveryResult::NOT_COUNTED, 200, 'google:'.$reason, __('Google la recibió, pero no la contó: no encontró un clic reciente de esa persona en tus anuncios. Es normal si no llegó por un anuncio.'))
+                : new DeliveryResult(DeliveryResult::DELIVERED, 200, 'google:'.$reason, __('Google ya la tenía contada.'));
+        }
+        $why = match ($reason) {
+            'EVENT_TOO_OLD' => __('pasó hace más tiempo del que acepta esa acción de conversión.'),
+            'DESTINATION_ACCOUNT_ENHANCED_CONVERSIONS_TERMS_NOT_SIGNED' => __('la cuenta no aceptó los términos de los datos de clientes. Acéptalos en Google Ads → Objetivos → Configuración → «Conversiones mejoradas».'),
+            'DENIED_CONSENT', 'NO_CONSENT', 'UNKNOWN_CONSENT' => __('la cuenta de Google Ads no tiene permiso para usar datos de personas. Revisa el consentimiento en la configuración de la cuenta.'),
+            'INVALID_OPERATING_ACCOUNT_FOR_CLICK', 'OPERATING_ACCOUNT_MISMATCH_FOR_AD_IDENTIFIER' => __('el clic es de otra cuenta de Google Ads. Revisa en Conexiones que la cuenta elegida sea la de tus anuncios.'),
+            'INVALID_GCLID', 'INVALID_GBRAID', 'INVALID_WBRAID', 'INVALID_AD_IDENTIFIERS' => __('no pudo leer el clic del anuncio.'),
+            'ONE_PER_CLICK_CONVERSION_ACTION_NOT_PERMITTED_WITH_BRAID' => __('la acción de conversión cuenta «Una» por clic y ese anuncio no lo permite. En Google Ads, cambia el recuento de la acción a «Todas».'),
+            'DESTINATION_TOO_RECENTLY_CREATED' => __('la acción de conversión es muy nueva. Las próximas sí deberían contar.'),
+            'TOO_RECENT_CLICK' => __('el clic del anuncio era muy reciente.'),
+            'INTERNAL_ERROR' => __('tuvo un problema al procesarla.'),
+            'UNSPECIFIED' => __('no dijo el motivo.'),
+            default => __('motivo :reason.', ['reason' => $reason]),
+        };
+
+        return new DeliveryResult(DeliveryResult::FAILED, 200, 'google:'.$reason, __('Rechazado por Google: :why', ['why' => $why]));
     }
 
     /**

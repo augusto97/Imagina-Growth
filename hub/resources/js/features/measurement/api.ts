@@ -9,7 +9,8 @@ import { api } from '@/lib/api';
 
 export type Platform = 'meta' | 'google' | 'tiktok' | 'linkedin';
 export type DestinationMode = 'server_only' | 'with_pixel' | 'full';
-export type DeliveryStatus = 'delivered' | 'retrying' | 'failed' | 'skipped';
+/** `processing`: Google la recibió y aún no dice si la cuenta; `not_counted`: la leyó y no venía de un anuncio (0.80.0). */
+export type DeliveryStatus = 'delivered' | 'processing' | 'not_counted' | 'retrying' | 'failed' | 'skipped';
 
 export interface Destination {
     id: string;
@@ -18,6 +19,9 @@ export interface Destination {
     mode: DestinationMode;
     pixel_id: string | null;
     events_enabled: string[];
+    /** Lo que de verdad sale con lo que hay configurado, y a lo que le falta su acción o su regla (0.80.0). */
+    events_sent: string[];
+    events_missing: string[];
     test_event_code: string | null;
     status: 'active' | 'paused';
     last_error: string | null;
@@ -39,6 +43,8 @@ export interface DestinationPart {
     key: string;
     error: string | null;
     delivered_at: string | null;
+    /** Lo último que Google recibió, aunque todavía no diga si lo cuenta (0.80.0). */
+    sent_at?: string | null;
     /** El último día de gasto que ya se trajo (AAAA-MM-DD). */
     until: string | null;
 }
@@ -63,8 +69,8 @@ export interface LinkedInRule {
 
 export interface CatalogEvent {
     event: string;
-    meta: string;
-    google: string;
+    meta?: string;
+    google?: string;
     tiktok?: string;
     linkedin?: string;
     default: boolean;
@@ -105,6 +111,9 @@ export interface QualityStats {
     delivered: number;
     failed: number;
     retrying: number;
+    /** Las recibidas que Google no ha confirmado y las que no venían de un anuncio (0.80.0). */
+    waiting: number;
+    not_counted: number;
     email_rate: number | null;
     phone_rate: number | null;
     click_id_rate: number | null;
@@ -183,6 +192,8 @@ export interface DestinationInput {
     test_event_code?: string | null;
     status?: 'active' | 'paused';
     credentials?: Record<string, string>;
+    /** Los datos públicos que se quitan (0.80.0): vacío en `credentials` conserva lo guardado. */
+    clear?: string[];
 }
 
 export interface TestResponse {
@@ -320,7 +331,9 @@ export const CREDENTIAL_FIELDS: Record<Platform, { key: string; secret: boolean;
         { key: 'ads_login_customer_id', secret: false, group: 'google_ads' },
         { key: 'conversion_action_purchase', secret: false, group: 'google_ads' },
         { key: 'conversion_action_lead', secret: false, group: 'google_ads' },
+        { key: 'conversion_action_lead_qualified', secret: false, group: 'google_ads' },
         { key: 'conversion_action_lead_won', secret: false, group: 'google_ads' },
+        { key: 'conversion_action_contact', secret: false, group: 'google_ads' },
         { key: 'oauth_client_id', secret: false, group: 'google_ads' },
         { key: 'oauth_client_secret', secret: true, group: 'google_ads' },
         { key: 'oauth_refresh_token', secret: true, group: 'google_ads' },

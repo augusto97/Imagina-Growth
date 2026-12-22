@@ -53,14 +53,17 @@ export function QualityTab() {
                                     <CardTitle className="igr:text-sm">{d.name ?? t(`measurement.platform.${d.platform}`)}</CardTitle>
                                 </CardHeader>
                                 <CardContent className="igr:space-y-3">
-                                    {stats === undefined || stats.total + stats.retrying === 0 ? (
+                                    {stats === undefined || stats.total + stats.retrying + stats.waiting === 0 ? (
                                         <p className="igr:text-xs igr:text-muted-foreground">{t('measurement.quality.noData')}</p>
                                     ) : (
                                         <>
-                                            <div className="igr:grid igr:grid-cols-3 igr:gap-2 igr:text-center">
+                                            <div className="igr:grid igr:grid-cols-[repeat(auto-fit,minmax(5.5rem,1fr))] igr:gap-2 igr:text-center">
                                                 <Stat label={t('measurement.status.delivered')} value={formatNumber(stats.delivered, workspace.locale)} tone="success" />
                                                 <Stat label={t('measurement.status.failed')} value={formatNumber(stats.failed, workspace.locale)} tone={stats.failed > 0 ? 'destructive' : undefined} />
                                                 <Stat label={t('measurement.status.retrying')} value={formatNumber(stats.retrying, workspace.locale)} />
+                                                {(['waiting', 'not_counted'] as const).map((k) =>
+                                                    stats[k] > 0 ? <Stat key={k} label={t(`measurement.status.${k === 'waiting' ? 'processing' : k}`)} value={formatNumber(stats[k], workspace.locale)} /> : null,
+                                                )}
                                             </div>
                                             <div className="igr:space-y-2">
                                                 {RATES.map((rate) => (

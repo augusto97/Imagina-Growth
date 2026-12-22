@@ -34,6 +34,8 @@
         },
         "status": {
             "delivered": "Entregada",
+            "processing": "Recibida",
+            "not_counted": "No contada",
             "retrying": "Reintentando",
             "failed": "Falló",
             "skipped": "No se envió"
@@ -109,6 +111,7 @@
             "deleted": "Plataforma quitada",
             "connectionsHelp": "Conecta o cambia tus cuentas de anuncios con un clic, sin pegar claves.",
             "whatWeSend": "Qué se envía",
+            "missingAction": "Falta elegir la acción de conversión para: {{events}}.",
             "nothing": "Nada todavía: edita la plataforma y elige qué enviar.",
             "spendOnLong": "También traemos el gasto diario de tus campañas para calcular el retorno."
         },
@@ -130,7 +133,7 @@
             "customer_registered": "Registro de cliente",
             "cta_clicked": "Clic en WhatsApp, llamar o escribir",
             "lead_won": "Contacto ganado",
-            "lead_qualified": "Lead calificado (QualifiedLead)"
+            "lead_qualified": "Lead calificado"
         },
         "test": {
             "action": "Probar conexión",
@@ -161,6 +164,10 @@
                 "tiktok_spend": "ID del anunciante y un token con acceso a los informes."
             },
             "keepSecret": "{{masked}} (déjalo vacío para conservarlo)",
+            "changed": {
+                "ads_customer_id": "Con otra cuenta, escribe también su cuenta administradora y sus acciones de conversión.",
+                "measurement_id": "Con otro ID de medición, escribe también su secreto de la API."
+            },
             "events": "Eventos que se envían",
             "testCode": "Código de prueba",
             "testCodeHelp": "Con un código de prueba (Meta y TikTok) los eventos aparecen en «Probar eventos» y en Google se validan sin registrarse.",
@@ -178,7 +185,9 @@
             "ads_login_customer_id": "ID de la cuenta administradora (MCC)",
             "conversion_action_purchase": "Acción de conversión: compra",
             "conversion_action_lead": "Acción de conversión: lead",
+            "conversion_action_lead_qualified": "Acción de conversión: lead calificado",
             "conversion_action_lead_won": "Acción de conversión: lead ganado",
+            "conversion_action_contact": "Acción de conversión: clics que valen",
             "oauth_client_id": "ID de cliente OAuth",
             "oauth_client_secret": "Secreto de cliente OAuth",
             "oauth_refresh_token": "Token de actualización OAuth",
@@ -206,7 +215,8 @@
             "status": "Estado",
             "signal": "Datos para reconocer a la persona",
             "detail": "Detalle",
-            "attempt": "Intento {{n}}"
+            "attempt": "Intento {{n}}",
+            "processing": "Google la recibió. En unas horas sabremos si la cuenta."
         },
         "matchKey": {
             "email": "correo",
@@ -373,6 +383,7 @@
             "title": "Reglas de conversión de LinkedIn",
             "help": "Cada evento va a su regla de la Conversions API. Sin regla, ese evento no se envía.",
             "chosen": "Listo: la regla quedó elegida.",
+            "cleared": "Listo: quitamos la regla. Ese evento ya no se envía a LinkedIn.",
             "created": "Listo: creamos la regla «{{name}}» y quedó elegida.",
             "error": "No se pudo guardar la regla.",
             "reconnect": "La conexión con LinkedIn no está activa: vuelve a conectarla en Conexiones para elegir o crear reglas.",
