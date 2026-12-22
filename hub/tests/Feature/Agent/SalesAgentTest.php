@@ -107,6 +107,7 @@ it('pregunta el precio: consulta la tienda en vivo y responde con la cifra de la
 });
 
 it('la primera respuesta de la IA en cada conversación queda medida aparte de la del equipo (0.76.0)', function () {
+    $this->freezeSecond(); // se comparan segundos exactos: sin esto, un cambio de segundo a mitad de la prueba la tumba
     FakeAiGateway::install()->reply('¡Hola, Ana! ¿Qué estás buscando?')->reply('Con gusto te ayudo.');
     $this->conversation->forceFill(['opened_at' => now()->subSeconds(15), 'awaiting_since' => now()->subSeconds(15)])->save();
     expect(agentRun($this, 'Hola')->status)->toBe('replied');
