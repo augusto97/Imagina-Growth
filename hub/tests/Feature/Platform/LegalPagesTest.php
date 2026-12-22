@@ -57,7 +57,7 @@ it('nombra al proveedor de los servidores de la configuración, dice dónde est�
         'Nuestros servidores y las copias de seguridad están en la Unión Europea (Alemania).',
         'Algunos de nuestros proveedores están en los Estados Unidos',
         'Vigente desde el 15 de enero de 2027.',
-        'Última actualización: 19 de diciembre de 2026.',
+        'Última actualización: 22 de diciembre de 2026.',
     )->and(LegalPages::hosting())->toBe(['provider' => 'netcup', 'country' => 'Alemania', 'where' => 'la Unión Europea (Alemania)']);
     foreach (['/legal/privacidad', '/legal/terminos', '/legal/borrado-de-datos'] as $page) {
         expect($this->get($page)->assertOk()->getContent())->not->toContain('Hetzner');

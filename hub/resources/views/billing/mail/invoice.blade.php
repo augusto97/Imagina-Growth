@@ -7,8 +7,8 @@
 {{ __('Vence el :date.', ['date' => $invoice->due_at->locale('es')->isoFormat('D [de] MMMM [de] YYYY')]) }}
 @endif
 
-@if ($invoice->payment_url)
-<x-mail::button :url="$invoice->payment_url">
+@if ($payUrl)
+<x-mail::button :url="$payUrl">
 {{ __('Pagar en línea') }}
 </x-mail::button>
 @endif

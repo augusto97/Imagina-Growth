@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Domain\Platform\Settings;
 
+use App\Domain\Billing\Gateways\BillingGateway;
+use App\Domain\Billing\Gateways\BillingGateways;
+use App\Domain\Billing\Gateways\BillingUrls;
 use App\Domain\Billing\Models\Plan;
 use App\Domain\Billing\Platform\InstallationDoctor;
 use App\Domain\Bookings\Google\GoogleCalendar;
@@ -17,6 +20,8 @@ use App\Domain\Messaging\Support\SesEventSetup;
 use App\Domain\Platform\Legal\Support\LegalPages;
 use App\Domain\Sites\Support\SiteSignatures;
 use App\Support\Hmac\RequestSignature;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Cache;
 use Throwable;
 
 /**
@@ -131,6 +136,7 @@ final class PlatformSettingsPresenter
             'linkedin' => ['configured' => $this->providers->configured(ConnectionProvider::LinkedIn), 'callback_url' => ConnectionProvider::LinkedIn->callbackUrl(), 'webhook_url' => $panel.'/webhooks/linkedin/leads'],
             'microsoft' => ['configured' => $this->providers->configured(ConnectionProvider::Microsoft), 'callback_url' => ConnectionProvider::Microsoft->callbackUrl()],
             'ai' => ['configured' => (bool) config('igr-ai.enabled') && (string) config('igr-ai.api_key') !== ''] + self::aiInfo(),
+            'payments' => self::payments(),
             'security' => [
                 'plans' => $this->plans(),
                 'signature_v1_accepted' => SiteSignatures::acceptsV1(),
@@ -184,6 +190,23 @@ final class PlatformSettingsPresenter
         } catch (Throwable) {
             return [];
         }
+    }
+
+    /** @return array<string, mixed> cómo está cada pasarela y cuándo llegó su último aviso */
+    private static function payments(): array
+    {
+        $gateways = app(BillingGateways::class);
+        $rows = [];
+        foreach (BillingGateway::ALL as $name) {
+            $gateway = $gateways->get($name);
+            $at = Cache::get('igr:billing:webhook:'.$name);
+            $rows[$name] = [
+                'configured' => $gateway->configured(), 'test' => $gateway->test(), 'webhook_url' => BillingUrls::webhook($name),
+                'last_webhook_at' => is_int($at) ? CarbonImmutable::createFromTimestamp($at)->toIso8601String() : null,
+            ];
+        }
+
+        return ['configured' => $gateways->configured() !== [], 'gateways' => $rows];
     }
 
     /** @param callable(): int $query */

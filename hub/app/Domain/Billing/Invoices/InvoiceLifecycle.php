@@ -17,7 +17,8 @@ use InvalidArgumentException;
 use Throwable;
 
 /**
- * Estados de la factura: draft → sent → paid | overdue → paid; draft|sent|overdue → void.
+ * Estados de la factura: draft → sent → paid | overdue → paid; draft|sent|overdue → void; paid → refunded (0.74.0: se
+ * devolvió el pago en línea).
  * Pagar o anular una vencida reevalúa el estado de cobro de la cuenta (puede volver a activa).
  */
 final class InvoiceLifecycle
@@ -62,10 +63,20 @@ final class InvoiceLifecycle
 
     public function void(BillingInvoice $invoice): void
     {
-        if ($invoice->status === 'paid') {
+        if (in_array($invoice->status, ['paid', 'refunded'], true)) {
             throw new InvalidArgumentException('status');
         }
         $invoice->forceFill(['status' => 'void'])->save();
+        $this->status->handle($this->account($invoice));
+    }
+
+    /** El pago se devolvió: deja de estar pagada y ya no cubre su periodo. */
+    public function refund(BillingInvoice $invoice): void
+    {
+        if ($invoice->status !== 'paid') {
+            throw new InvalidArgumentException('status');
+        }
+        $invoice->forceFill(['status' => 'refunded'])->save();
         $this->status->handle($this->account($invoice));
     }
 

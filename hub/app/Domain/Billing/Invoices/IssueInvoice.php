@@ -25,8 +25,9 @@ final class IssueInvoice
      * @param  list<array{concept: string, quantity: int|float, unit_price: int|float|string}>  $lines
      * @param  int  $months  meses del plan que paga (12: el año completo, `InvoiceSuggestion::coverage`)
      * @param  int|null  $businesses  negocios que cubre
+     * @param  array<string, mixed>  $origin  de una suscripción (0.74.0): `source`, `subscription_id`, `charge_id` y con qué estado nace
      */
-    public function handle(Account $account, string $period, array $lines, ?string $currency = null, ?CarbonImmutable $dueAt = null, ?string $notes = null, ?User $issuer = null, int $months = 1, ?int $businesses = null): BillingInvoice
+    public function handle(Account $account, string $period, array $lines, ?string $currency = null, ?CarbonImmutable $dueAt = null, ?string $notes = null, ?User $issuer = null, int $months = 1, ?int $businesses = null, array $origin = []): BillingInvoice
     {
         if (preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $period) !== 1) {
             throw new InvalidArgumentException('period');
@@ -49,7 +50,7 @@ final class IssueInvoice
         $currency = strtoupper($currency ?? self::currencyFor($account));
         $dueAt ??= CarbonImmutable::now()->addDays((int) config('igr-plans.invoices.due_days', 15))->endOfDay();
 
-        $invoice = $this->create($account, [
+        $invoice = $this->create($account, $origin + [
             'period' => $period.'-01', 'months' => max(1, min(12, $months)), 'businesses' => $businesses, 'lines' => $normalized, 'total' => number_format($total, 2, '.', ''), 'currency' => $currency,
             'status' => 'draft', 'due_at' => $dueAt, 'notes' => $notes !== null ? mb_substr($notes, 0, 500) : null, 'issued_by' => $issuer?->id,
         ]);

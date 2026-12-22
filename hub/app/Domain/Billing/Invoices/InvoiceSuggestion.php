@@ -7,6 +7,7 @@ namespace App\Domain\Billing\Invoices;
 use App\Domain\Billing\Models\BillingInvoice;
 use App\Domain\Billing\Models\Plan;
 use App\Domain\Billing\Plans\PlanPricing;
+use App\Domain\Billing\Subscriptions\SubscriptionCoverage;
 use App\Domain\Workspaces\Models\Account;
 use App\Domain\Workspaces\Support\WorkspaceClosure;
 use App\Support\Money\Decimal;
@@ -23,6 +24,8 @@ use Illuminate\Support\Facades\DB;
  * - **Pago anual (0.72.0):** doce meses de una vez con el descuento, y la factura dice cuántos negocios cubre. Mientras
  *   una factura anual que no está anulada cubra el mes, el plan no se vuelve a cobrar; sí los negocios que se abrieron
  *   después y lo que se cobra mes a mes (clientes adicionales de una agencia, IA por consumo).
+ * - **Suscripción (0.74.0):** lo que ya cobra Mercado Pago o PayPal no se factura otra vez (`SubscriptionCoverage`). Quedan los
+ *   negocios que se abrieron después de suscribirse, la IA por consumo y, si se canceló a mitad del mes, los días que faltan.
  * - **IA por consumo:** lo que gastó cada negocio el mes anterior con la clave de la plataforma (`ai_usage`), al costo.
  *   Lo que usa con su propia clave lo paga él en su proveedor. Sin tasa de cambio guardada la línea no sale
  *   (Plataforma → Instalación avisa).
@@ -42,6 +45,8 @@ final readonly class InvoiceSuggestion
         /** El último mes ya pagado con una factura anual (Y-m), si cubre este. */
         public ?string $paidUntil,
         public ?Plan $plan,
+        /** El plan lo cobra una suscripción. */
+        public bool $subscribed = false,
     ) {}
 
     /** @param string $period Y-m */
@@ -57,7 +62,8 @@ final readonly class InvoiceSuggestion
         $cycle = (string) ($row->billing_cycle ?? PlanPricing::MONTHLY);
         $price = PlanPricing::for($plan, $country, $open, $cycle);
         $paid = self::coverage($account->id, $period);
-        $annual = $paid === null && $price->cycle === PlanPricing::ANNUAL && ! Decimal::equals($price->unit, '0');
+        $subscription = SubscriptionCoverage::for($account->id, $period);
+        $annual = $paid === null && $subscription === null && $price->cycle === PlanPricing::ANNUAL && ! Decimal::equals($price->unit, '0');
 
         $lines = [];
         $name = __('Plan :plan', ['plan' => $plan->name]);
@@ -65,14 +71,22 @@ final readonly class InvoiceSuggestion
             $lines[] = self::line(__(':plan, pago anual de :from a :to', ['plan' => $name, 'from' => self::month($period), 'to' => self::month(self::end($period, 12))])
                 .(PlanPricing::annualDiscountPct() > 0 ? ' '.__('(:pct % de descuento)', ['pct' => PlanPricing::annualDiscountPct()]) : ''),
                 $price->quantity, PlanPricing::annual($price->unit));
-        } elseif ($paid === null) {
+        } elseif ($paid === null && $subscription === null) {
             $lines[] = self::line($name, $price->quantity, $price->unit);
-        } elseif ($plan->clients_included === null && $price->businesses > $paid['businesses']) {
-            // Se abrieron después de pagar el año: van mes a mes hasta la próxima factura anual.
-            $lines[] = self::line(__(':plan, negocios nuevos', ['plan' => $name]), $price->businesses - $paid['businesses'], $price->unit);
+        } elseif ($paid === null && $subscription->uncoveredFrom !== null && $price->cycle === PlanPricing::MONTHLY) {
+            // Dejó el cobro automático a mitad del mes: solo los días que no alcanzó a pagar.
+            $days = Decimal::of(round((float) $price->unit * $subscription->uncovered(), $price->currency === 'COP' ? 0 : 2));
+            $lines[] = self::line(__(':plan, del :from al :to', [
+                'plan' => $name, 'from' => $subscription->uncoveredFrom->day, 'to' => $subscription->uncoveredFrom->endOfMonth()->settings(['locale' => 'es'])->isoFormat('D [de] MMMM'),
+            ]), $price->quantity, $days);
+        } elseif ($plan->clients_included === null && $price->businesses > ($paid['businesses'] ?? $subscription->businesses ?? 0)) {
+            // Se abrieron después de pagar el año o de suscribirse: van mes a mes hasta la próxima factura anual o hasta que
+            // actualice la suscripción.
+            $lines[] = self::line(__(':plan, negocios nuevos', ['plan' => $name]), $price->businesses - ($paid['businesses'] ?? $subscription->businesses ?? 0), $price->unit);
         }
-        if ($price->extras > 0 && ! Decimal::equals($price->extraUnit, '0')) {
-            $lines[] = self::line(__('Clientes adicionales'), $price->extras, $price->extraUnit);
+        $extras = max(0, $price->extras - ($subscription->extras ?? 0));
+        if ($extras > 0 && ! Decimal::equals($price->extraUnit, '0')) {
+            $lines[] = self::line(__('Clientes adicionales'), $extras, $price->extraUnit);
         }
         if ($plan->ai_by_consumption) {
             $ai = self::aiConsumption($account->id, $period, $price->currency);
@@ -81,7 +95,7 @@ final readonly class InvoiceSuggestion
             }
         }
 
-        return new self($lines, $price->currency, $annual ? 12 : 1, $price->businesses, $paid['until'] ?? null, $plan);
+        return new self($lines, $price->currency, $annual ? 12 : 1, $price->businesses, $paid['until'] ?? null, $plan, $subscription !== null);
     }
 
     /** El total de las líneas. */
@@ -91,13 +105,13 @@ final readonly class InvoiceSuggestion
     }
 
     /**
-     * La factura anual que cubre ese mes, si hay una sin anular.
+     * La factura anual que cubre ese mes, si hay una sin anular (las de una suscripción anual van por `SubscriptionCoverage`).
      *
      * @return array{until: string, businesses: int}|null
      */
     public static function coverage(string $accountId, string $period): ?array
     {
-        $invoice = BillingInvoice::query()->where('account_id', $accountId)->where('status', '!=', 'void')->where('months', '>', 1)
+        $invoice = BillingInvoice::query()->where('account_id', $accountId)->whereNotIn('status', BillingInvoice::CLOSED_UNPAID)->where('source', BillingInvoice::MANUAL)->where('months', '>', 1)
             ->where('period', '<=', $period.'-01')->orderByDesc('period')->first();
 
         return $invoice === null || $invoice->paidUntil() < $period ? null : ['until' => $invoice->paidUntil(), 'businesses' => max(1, (int) $invoice->businesses)];

@@ -107,34 +107,18 @@ final class MercadoPagoGateway implements PaymentGateway
         $secret = $account->credential('webhook_secret');
         // Sin la clave entra todo (el pago se consulta otra vez); con ella, la copia IPN no trae firma que se pueda revisar
         // y no se procesa (`fromWebhook`): pasa para responderle 200 y que Mercado Pago no la reintente por días.
-        if ($secret === null || self::isIpn($request)) {
+        if ($secret === null || MercadoPagoSignature::isIpn($request)) {
             return true;
         }
-        $parts = [];
-        foreach (explode(',', (string) $request->header('x-signature', '')) as $part) {
-            [$key, $value] = array_pad(explode('=', $part, 2), 2, '');
-            $parts[strtolower(trim($key))] = trim($value);
-        }
-        $ts = $parts['ts'] ?? '';
-        $v1 = strtolower($parts['v1'] ?? '');
-        if (! ctype_digit($ts) || preg_match('/^[0-9a-f]{64}$/', $v1) !== 1) {
-            return false;
-        }
-        $dataId = (string) ($request->query('data_id') ?? '');
-        if (ctype_alnum($dataId)) {
-            $dataId = strtolower($dataId);
-        }
-        $requestId = trim((string) $request->header('x-request-id', ''));
-        $manifest = ($dataId !== '' ? 'id:'.$dataId.';' : '').($requestId !== '' ? 'request-id:'.$requestId.';' : '').'ts:'.$ts.';';
 
-        return hash_equals(hash_hmac('sha256', $manifest, $secret), $v1);
+        return MercadoPagoSignature::valid($request, $secret);
     }
 
     public function fromWebhook(PaymentAccount $account, Request $request): ?GatewayPayment
     {
         // El aviso: `?data.id=…&type=payment` (PHP lo lee como `data_id`) con `{"type":"payment","data":{"id":…}}`, o el
         // aviso viejo `?topic=payment&id=…` (IPN), que solo se consulta si la cuenta no tiene la clave secreta.
-        if (self::isIpn($request) && $account->credential('webhook_secret') !== null) {
+        if (MercadoPagoSignature::isIpn($request) && $account->credential('webhook_secret') !== null) {
             return null;
         }
         $type = (string) ($request->query('type') ?? $request->input('type') ?? $request->query('topic') ?? '');
@@ -226,16 +210,6 @@ final class MercadoPagoGateway implements PaymentGateway
             reference: is_string($row['external_reference'] ?? null) ? (string) $row['external_reference'] : null,
             providerStatus: $raw !== '' ? mb_substr($raw, 0, 20) : null,
         );
-    }
-
-    /**
-     * El formato IPN (`?topic=…&id=…`, sin `data.id`): la copia que manda `notification_url` además del Webhook. La
-     * documentación dice que no se puede validar con la clave secreta.
-     */
-    private static function isIpn(Request $request): bool
-    {
-        return $request->query('topic') !== null && $request->query('id') !== null
-            && $request->query('data_id') === null && $request->input('data.id') === null;
     }
 
     private function token(PaymentAccount $account): string

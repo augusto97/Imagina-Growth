@@ -38,7 +38,7 @@
         <li>{{ __('De tu cuenta: nombre, correo, contraseña (guardada con un hash, nunca en claro), la verificación en dos pasos, el idioma y tus preferencias.') }}</li>
         <li>{{ __('Del uso y la seguridad: registros de acceso y de actividad, con la dirección IP guardada con hash o recortada, el navegador y el dispositivo.') }}</li>
         <li>{{ __('De las cuentas que conectas en Meta, Google o TikTok: tu identificador en esa plataforma, tu nombre, los permisos que autorizaste, los identificadores y nombres de las cuentas, páginas, números de WhatsApp o cuentas publicitarias que elegiste, y un token de acceso que guardamos cifrado.') }}</li>
-        <li>{{ __('De la facturación: el plan, las facturas y los pagos.') }}</li>
+        <li>{{ __('De la facturación: el plan, las facturas y los pagos. Si pagas en línea, los datos de tu tarjeta los escribes en la página de Mercado Pago o PayPal: no los recibimos ni los guardamos.') }}</li>
         <li>{{ __('Por cuenta de cada negocio: sus contactos, los mensajes de WhatsApp, Messenger, Instagram, correo y el chat de su sitio, sus pedidos, la actividad en su sitio y los consentimientos. Los correos, teléfonos y nombres se guardan cifrados.') }}</li>
     </ul>
     <p>{{ __('No pedimos números de documento de identidad ni datos sensibles.') }}</p>
@@ -75,6 +75,7 @@
         <li>{{ __('Anthropic: la inteligencia artificial.') }}</li>
         <li>{{ __('Cloudflare: la seguridad y la entrega del panel.') }}</li>
         <li>{{ __('Meta, Google y TikTok: solo cuando conectas tus cuentas y para lo que autorizaste.') }}</li>
+        <li>{{ __('Mercado Pago y PayPal: los pagos en línea de tu plan, solo si pagas con ellos.') }}</li>
         <li>{{ __('Twilio (SMS), Imagina Whats o Zender: solo si el negocio los usa.') }}</li>
     </ul>
     <p>{{ __('También los entregamos a una autoridad cuando la ley lo exige.') }}</p>

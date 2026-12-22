@@ -20,5 +20,6 @@ return [
         'paid' => 'Pagada',
         'overdue' => 'Vencida',
         'void' => 'Anulada',
+        'refunded' => 'Devuelta',
     ],
 ];

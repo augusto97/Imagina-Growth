@@ -7,7 +7,9 @@ namespace App\Domain\Billing;
 use App\Domain\Billing\Console\BillingStatusCommand;
 use App\Domain\Billing\Console\BillingUsageCommand;
 use App\Domain\Billing\Console\PlansSyncCommand;
+use App\Domain\Billing\Console\SubscriptionsCommand;
 use App\Domain\Billing\Contracts\Entitlements;
+use App\Domain\Billing\Gateways\BillingGateways;
 use App\Domain\Billing\Http\EnsurePlatformAdmin;
 use App\Domain\Billing\Invoices\FakePaymentLinkProvider;
 use App\Domain\Billing\Invoices\ManualPaymentLinkProvider;
@@ -34,6 +36,7 @@ final class ModuleServiceProvider extends ServiceProvider
     {
         // El plan se guarda en memoria por petición o trabajo, nunca entre trabajos.
         $this->app->scoped(PlanResolver::class);
+        $this->app->scoped(BillingGateways::class);
         $this->app->bind(Entitlements::class, PlanEntitlements::class);
         $this->app->bind(PaymentLinkProvider::class, fn () => match (config('igr-plans.invoices.payment_link_provider')) {
             'fake' => new FakePaymentLinkProvider,
@@ -56,7 +59,7 @@ final class ModuleServiceProvider extends ServiceProvider
         if (! $this->app->runningInConsole()) {
             return;
         }
-        $this->commands([PlansSyncCommand::class, BillingUsageCommand::class, BillingStatusCommand::class]);
+        $this->commands([PlansSyncCommand::class, BillingUsageCommand::class, BillingStatusCommand::class, SubscriptionsCommand::class]);
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
             // Latido del programador: igr:doctor avisa si deja de renovarse (las tareas programadas no corren).
             $schedule->call(fn () => Cache::put(InstallationDoctor::SCHEDULER_HEARTBEAT, now()->getTimestamp(), 3600))
@@ -65,6 +68,8 @@ final class ModuleServiceProvider extends ServiceProvider
             $schedule->command('igr:billing:usage --changed')->everyFiveMinutes()->withoutOverlapping()->onOneServer();
             $schedule->command('igr:billing:usage')->hourlyAt(7)->withoutOverlapping()->onOneServer();
             $schedule->command('igr:billing:status')->hourlyAt(23)->withoutOverlapping()->onOneServer();
+            // Los cobros en línea (0.74.0): lo que un aviso de Mercado Pago o PayPal no haya traído.
+            $schedule->command('igr:billing:subscriptions')->hourlyAt(41)->withoutOverlapping()->onOneServer();
         });
     }
 }

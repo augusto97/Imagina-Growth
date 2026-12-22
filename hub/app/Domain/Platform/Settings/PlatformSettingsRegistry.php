@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Platform\Settings;
 
+use App\Domain\Billing\Gateways\PayPalBilling;
 use App\Domain\Billing\Models\Plan;
 use App\Domain\Intelligence\Ai\Support\AiAccess;
 use App\Domain\Intelligence\Ai\Support\AiModels;
@@ -24,7 +25,7 @@ use Closure;
 final class PlatformSettingsRegistry
 {
     /** Orden de las secciones en el panel. */
-    public const SECTIONS = ['mail', 'ses', 'meta', 'google', 'tiktok', 'linkedin', 'microsoft', 'ai', 'security', 'push', 'billing', 'legal', 'monitor', 'retention', 'fx'];
+    public const SECTIONS = ['mail', 'ses', 'meta', 'google', 'tiktok', 'linkedin', 'microsoft', 'ai', 'security', 'push', 'billing', 'payments', 'legal', 'monitor', 'retention', 'fx'];
 
     private const HOST = '/^(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9-]{0,62}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,62}[A-Za-z0-9])?)*$/';
 
@@ -184,6 +185,14 @@ final class PlatformSettingsRegistry
             new SettingDefinition('billing.invoice_prefix', 'text', ['igr-plans.invoices.number_prefix'], 'IGR_INVOICE_PREFIX', ['regex:/^[A-Z0-9]{1,10}$/']),
             new SettingDefinition('billing.annual_discount_pct', 'int', ['igr-plans.annual_discount_pct'], 'IGR_ANNUAL_DISCOUNT_PCT', min: 0, max: 50),
             new SettingDefinition('billing.payment_url', 'text', ['igr-plans.invoices.manual_payment_url'], 'IGR_PAYMENT_MANUAL_URL', ['max:500', self::paymentUrl()]),
+
+            // ── Cobros en línea (0.74.0): con qué cobra la plataforma sus planes y facturas ──
+            new SettingDefinition('payments.mercadopago_access_token', 'secret', ['igr-plans.gateways.mercadopago.access_token'], 'IGR_BILLING_MP_ACCESS_TOKEN', ['max:200', 'regex:/^(APP_USR|TEST)-[A-Za-z0-9-]{10,190}$/']),
+            new SettingDefinition('payments.mercadopago_webhook_secret', 'secret', ['igr-plans.gateways.mercadopago.webhook_secret'], 'IGR_BILLING_MP_WEBHOOK_SECRET', ['regex:/^[A-Za-z0-9]{16,128}$/']),
+            new SettingDefinition('payments.paypal_mode', 'enum', ['igr-plans.gateways.paypal.mode'], 'IGR_BILLING_PAYPAL_MODE', options: [PayPalBilling::LIVE, PayPalBilling::SANDBOX]),
+            new SettingDefinition('payments.paypal_client_id', 'text', ['igr-plans.gateways.paypal.client_id'], 'IGR_BILLING_PAYPAL_CLIENT_ID', ['regex:/^[A-Za-z0-9_-]{20,200}$/']),
+            new SettingDefinition('payments.paypal_client_secret', 'secret', ['igr-plans.gateways.paypal.client_secret'], 'IGR_BILLING_PAYPAL_CLIENT_SECRET', ['regex:/^[A-Za-z0-9_-]{20,200}$/']),
+            new SettingDefinition('payments.paypal_webhook_id', 'text', ['igr-plans.gateways.paypal.webhook_id'], 'IGR_BILLING_PAYPAL_WEBHOOK_ID', ['regex:/^[A-Za-z0-9-]{8,60}$/']),
 
             // ── Páginas legales (0.42.0): quién opera la plataforma, para /legal/privacidad, /legal/terminos y /legal/borrado-de-datos ──
             new SettingDefinition('legal.company_name', 'text', ['igr.legal.company_name'], 'IGR_LEGAL_COMPANY_NAME', ['max:160']),

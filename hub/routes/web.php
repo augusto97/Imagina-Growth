@@ -26,4 +26,4 @@ Route::get('/p/_google/calendar/callback', GoogleCallbackController::class)->mid
 // del envío, feeds/ el feed de reseñas para Google, creadores,
 // preferencias, webhooks, marca/ y el favicon y los manifiestos de la marca de la plataforma, y las páginas legales legal/).
 Route::get('/{any?}', fn () => view('app'))
-    ->where('any', '^(?!api|auth|v1|p/|c/|u/|r/|m/|envio/|feeds/|marca/|onsite-preview/|legal/|favicon\.ico$|inbox(?:-light|-dark)?\.webmanifest$|oauth/|\.well-known/|creadores|preferencias|webhooks|internal|health|sanctum|horizon|up|build).*$');
+    ->where('any', '^(?!api|auth|v1|p/|pagar/|c/|u/|r/|m/|envio/|feeds/|marca/|onsite-preview/|legal/|favicon\.ico$|inbox(?:-light|-dark)?\.webmanifest$|oauth/|\.well-known/|creadores|preferencias|webhooks|internal|health|sanctum|horizon|up|build).*$');

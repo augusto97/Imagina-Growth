@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Billing\Queries;
 
+use App\Domain\Billing\Models\BillingSubscription;
 use App\Domain\Billing\Models\Plan;
 use App\Domain\Billing\Plans\PlanPricing;
 use App\Domain\Billing\Usage\BillingStatus;
@@ -45,6 +46,8 @@ final class PlatformSummary
             ->selectRaw('account_id, COUNT(*) AS n')->groupBy('account_id')->pluck('n', 'account_id');
         $closed = DB::table('workspaces')->where('status', WorkspaceClosure::STATUS)->count();
         $plans = Plan::query()->get()->keyBy('id');
+        // Con el cobro automático vale lo que de verdad paga: el precio con el que se suscribió y su moneda (0.74.0).
+        $subscriptions = BillingSubscription::query()->live()->orderBy('activated_at')->get()->keyBy('account_id');
 
         $billing = [BillingStatus::TRIAL => 0, BillingStatus::ACTIVE => 0, BillingStatus::GRACE => 0, BillingStatus::SUSPENDED => 0];
         /** @var array<string, array{amount: string, accounts: int}> $monthly */
@@ -70,8 +73,10 @@ final class PlatformSummary
             if ($price->free()) {
                 continue;
             }
-            $row = $monthly[$price->currency] ?? ['amount' => '0.00', 'accounts' => 0];
-            $monthly[$price->currency] = ['amount' => Decimal::add($row['amount'], $price->monthly()), 'accounts' => $row['accounts'] + 1];
+            $subscription = $subscriptions->get((string) $account->id);
+            $currency = $subscription !== null ? $subscription->currency : $price->currency;
+            $row = $monthly[$currency] ?? ['amount' => '0.00', 'accounts' => 0];
+            $monthly[$currency] = ['amount' => Decimal::add($row['amount'], $subscription !== null ? $subscription->monthly() : $price->monthly()), 'accounts' => $row['accounts'] + 1];
         }
 
         $open = DB::table('billing_invoices')->whereIn('status', ['sent', 'overdue'])

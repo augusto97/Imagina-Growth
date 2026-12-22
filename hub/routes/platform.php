@@ -7,6 +7,7 @@ use App\Domain\Billing\Http\PlatformDoctorController;
 use App\Domain\Billing\Http\PlatformExchangeRatesController;
 use App\Domain\Billing\Http\PlatformMailController;
 use App\Domain\Billing\Http\PlatformPlansController;
+use App\Domain\Billing\Http\PlatformSubscriptionsController;
 use App\Domain\Platform\Http\ImpersonationController;
 use App\Domain\Platform\Http\PlatformReviewAccessController;
 use App\Domain\Platform\Http\PlatformSupportController;
@@ -67,3 +68,8 @@ Route::post('invoices/batch', [PlatformController::class, 'issueBatch'])->middle
 Route::post('invoices/{invoice}/{action}', [PlatformController::class, 'invoiceAction'])->whereIn('action', ['send', 'paid', 'void']);
 Route::get('invoices/{invoice}/pdf', [PlatformController::class, 'invoicePdf']);
 Route::post('plan-requests/{planRequest}/{action}', [PlatformController::class, 'planRequest'])->whereIn('action', ['apply', 'reject']);
+// Cobros automáticos y pagos en línea de los planes (0.74.0): quién paga solo, los pagos por revisar y cancelar uno.
+Route::get('subscriptions', [PlatformSubscriptionsController::class, 'index']);
+Route::post('subscriptions/{subscription}/sync', [PlatformSubscriptionsController::class, 'sync'])->middleware('throttle:30,1');
+Route::post('subscriptions/{subscription}/cancel', [PlatformSubscriptionsController::class, 'cancel'])->middleware('throttle:12,1');
+Route::post('payments/{payment}/reviewed', [PlatformSubscriptionsController::class, 'reviewed']);

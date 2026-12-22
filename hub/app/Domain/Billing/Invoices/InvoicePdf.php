@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Billing\Invoices;
 
 use App\Domain\Billing\Models\BillingInvoice;
+use App\Domain\Billing\Payments\InvoiceLink;
 use App\Domain\Workspaces\Models\Account;
 use Spatie\LaravelPdf\Facades\Pdf;
 
@@ -14,13 +15,14 @@ use Spatie\LaravelPdf\Facades\Pdf;
  */
 final class InvoicePdf
 {
-    public function __construct(private readonly AccountBranding $branding) {}
+    public function __construct(private readonly AccountBranding $branding, private readonly InvoiceLink $link) {}
 
     public function render(BillingInvoice $invoice, Account $account): string
     {
         $path = 'billing/invoices/'.$account->id.'/'.$invoice->number.'.pdf';
         Pdf::view('billing.invoice-pdf', [
             'invoice' => $invoice, 'account' => $account, 'brand' => $this->branding->for($account),
+            'payUrl' => $this->link->for($invoice),
         ])->format('a4')->disk('local')->save($path);
         $invoice->forceFill(['pdf_path' => $path])->save();
 

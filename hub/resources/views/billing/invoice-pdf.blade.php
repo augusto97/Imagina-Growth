@@ -63,8 +63,8 @@
     </tbody>
 </table>
 
-@if ($invoice->payment_url)
-    <div class="pay">{{ __('Paga en línea') }}: <a href="{{ $invoice->payment_url }}">{{ $invoice->payment_url }}</a></div>
+@if ($payUrl)
+    <div class="pay">{{ __('Paga en línea') }}: <a href="{{ $payUrl }}">{{ $payUrl }}</a></div>
 @endif
 @if ($invoice->notes)
     <p class="muted" style="margin-top: 16px;">{{ $invoice->notes }}</p>

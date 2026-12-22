@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Domain\Platform\Settings;
 
+use App\Domain\Billing\Gateways\BillingGateway;
+use App\Domain\Billing\Gateways\BillingUrls;
+use App\Domain\Billing\Gateways\MercadoPagoBilling;
 use App\Domain\Bookings\Google\GoogleCalendar;
 use App\Domain\Connections\Enums\ConnectionProvider;
 use App\Domain\Connections\Providers\LinkedInProvider;
@@ -104,6 +107,12 @@ final class SetupGuideValues
                 'webhook_url' => $panel.'/webhooks/linkedin/leads',
             ],
             'ses' => $this->ses($panel),
+            // Cobros en línea (0.74.0): a dónde avisan, qué avisos se piden en Mercado Pago y qué trae el botón de PayPal.
+            'payments' => [
+                'mercadopago_webhook_url' => BillingUrls::webhook(BillingGateway::MERCADOPAGO),
+                'mercadopago_events' => MercadoPagoBilling::EVENTS,
+                'paypal_webhook_url' => BillingUrls::webhook(BillingGateway::PAYPAL),
+            ],
             default => [],
         };
     }

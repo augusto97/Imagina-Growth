@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Domain\Billing\Platform;
 
+use App\Domain\Billing\Gateways\BillingGateway;
+use App\Domain\Billing\Gateways\BillingGateways;
+use App\Domain\Billing\Models\BillingSubscription;
 use App\Domain\Billing\Plans\PlanCatalog;
 use App\Domain\Bookings\Google\GoogleCalendar;
 use App\Domain\Campaigns\Support\WaRateCard;
@@ -449,6 +452,7 @@ final class InstallationDoctor
             ? new DoctorCheck('integrations.google_calendar', 'integrations', DoctorCheck::OK, __('Google Calendar configurado para la agenda'))
             : new DoctorCheck('integrations.google_calendar', 'integrations', DoctorCheck::INFO, __('Google Calendar no está configurado'),
                 __('La agenda funciona sin él, pero no revisa la disponibilidad del calendario de cada persona. Pon el cliente de Google en Plataforma → Ajustes → Google (el mismo sirve para Google Ads y Analytics).'), [], DoctorCheck::settings('google'));
+        array_push($checks, ...self::payments());
         $broadcast = (string) config('broadcasting.default');
         if ($broadcast !== 'reverb') {
             $checks[] = new DoctorCheck('integrations.reverb', 'integrations', DoctorCheck::INFO, __('Tiempo real apagado'), __('Sin Reverb (BROADCAST_CONNECTION=reverb) la bandeja se actualiza cada 5 segundos en lugar de al instante.'));
@@ -460,6 +464,51 @@ final class InstallationDoctor
         $checks[] = (string) config('igr-predictions.ml.token') === ''
             ? new DoctorCheck('integrations.ml', 'integrations', DoctorCheck::INFO, __('El servicio de predicciones no tiene token'), __('Sin IGR_ML_TOKEN (lo crea el instalador) las predicciones de valor futuro y próxima compra usan solo la heurística. Vuelve a correr el instalador en el servidor para que lo cree.'))
             : new DoctorCheck('integrations.ml', 'integrations', DoctorCheck::OK, __('Servicio de predicciones configurado'));
+
+        return $checks;
+    }
+
+    /** @return list<DoctorCheck> los cobros en línea de los planes (0.74.0) */
+    private static function payments(): array
+    {
+        $configured = app(BillingGateways::class)->configured();
+        $link = DoctorCheck::settings('payments');
+        if ($configured === []) {
+            return [new DoctorCheck('payments.gateways', 'integrations', DoctorCheck::INFO, __('Los planes no se pagan en línea'),
+                __('Conecta Mercado Pago o PayPal en Plataforma → Ajustes → Cobros en línea para que tus clientes activen el cobro automático y paguen sus facturas.'), [], $link)];
+        }
+        $checks = [];
+        foreach ($configured as $gateway) {
+            $label = BillingGateways::label($gateway->name());
+            $checks[] = match (true) {
+                $gateway->test() => new DoctorCheck('payments.'.$gateway->name(), 'integrations', DoctorCheck::WARNING, __(':provider está en modo de pruebas', ['provider' => $label]),
+                    __('Los cobros de los planes no son de verdad. Pon las llaves de producción para cobrar.'), [], $link),
+                $gateway->name() === BillingGateway::PAYPAL && (string) config('igr-plans.gateways.paypal.webhook_id') === '' => new DoctorCheck('payments.paypal', 'integrations', DoctorCheck::WARNING,
+                    __('Faltan los avisos de PayPal'), __('Sin ellos los pagos se confirman hasta una hora después. Usa «Activar los avisos» en Plataforma → Ajustes → Cobros en línea.'), [], $link),
+                default => new DoctorCheck('payments.'.$gateway->name(), 'integrations', DoctorCheck::OK, __(':provider listo para cobrar los planes', ['provider' => $label])),
+            };
+        }
+        try {
+            $names = fn ($query): array => $query->join('accounts', 'accounts.id', '=', 'billing_subscriptions.account_id')->orderBy('accounts.name')->limit(20)->pluck('accounts.name')->map(fn ($n) => (string) $n)->all();
+            $stopping = $names(DB::table('billing_subscriptions')->where('billing_subscriptions.status', BillingSubscription::CANCELLED)->whereNull('provider_ended_at')->where('cancelled_at', '<=', now()->subHours(3)));
+            $stale = $names(DB::table('billing_subscriptions')->whereIn('billing_subscriptions.status', BillingSubscription::LIVE)
+                ->where(fn ($q) => $q->where('last_synced_at', '<=', now()->subDays(2))->orWhere(fn ($w) => $w->whereNull('last_synced_at')->where('activated_at', '<=', now()->subDays(2)))));
+            $review = DB::table('billing_payments')->whereNotNull('review')->whereNull('reviewed_at')->count();
+        } catch (Throwable) {
+            return $checks;
+        }
+        if ($stopping !== []) {
+            $checks[] = new DoctorCheck('payments.stopping', 'integrations', DoctorCheck::ERROR, __('Hay cobros automáticos cancelados que la pasarela no ha confirmado'),
+                __('Se vuelve a pedir cada hora. Si sigue así, cancélalos en Mercado Pago o PayPal para que no se cobre otra vez.'), array_values($stopping), 'pestana=cobros');
+        }
+        if ($stale !== []) {
+            $checks[] = new DoctorCheck('payments.stale', 'integrations', DoctorCheck::ERROR, __('Hay cobros automáticos que no se pueden consultar'),
+                __('La pasarela no responde por ellos hace más de dos días: puede que se crearan con otras llaves. Revisa Plataforma → Ajustes → Cobros en línea.'), array_values($stale), $link);
+        }
+        if ($review > 0) {
+            $checks[] = new DoctorCheck('payments.review', 'integrations', DoctorCheck::WARNING, trans_choice(':n pago por revisar|:n pagos por revisar', $review, ['n' => $review]),
+                __('Un pago repetido, uno que no cuadra o una devolución. Míralos en Plataforma → Cobros.'), [], 'pestana=cobros');
+        }
 
         return $checks;
     }

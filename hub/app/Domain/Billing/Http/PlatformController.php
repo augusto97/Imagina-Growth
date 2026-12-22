@@ -9,6 +9,7 @@ use App\Domain\Billing\Invoices\InvoiceSuggestion;
 use App\Domain\Billing\Invoices\IssueInvoice;
 use App\Domain\Billing\Invoices\IssueMonthInvoices;
 use App\Domain\Billing\Models\BillingInvoice;
+use App\Domain\Billing\Models\BillingSubscription;
 use App\Domain\Billing\Models\Plan;
 use App\Domain\Billing\Models\PlanChangeRequest;
 use App\Domain\Billing\Plans\AssignPlan;
@@ -17,6 +18,7 @@ use App\Domain\Billing\Plans\PlanPricing;
 use App\Domain\Billing\Plans\PlanResolver;
 use App\Domain\Billing\Platform\PlatformHealth;
 use App\Domain\Billing\Queries\PlatformSummary;
+use App\Domain\Billing\Subscriptions\SettleSubscription;
 use App\Domain\Billing\Usage\BillingStatus;
 use App\Domain\Billing\Usage\UsageCalculator;
 use App\Domain\Billing\Usage\UsageSummary;
@@ -51,15 +53,16 @@ final class PlatformController
         $accounts = Account::query()->orderBy('name')->limit(300)->get();
         $workspaces = Workspace::query()->whereIn('account_id', $accounts->pluck('id'))->orderBy('name')->get()->groupBy('account_id');
         $billing = DB::table('accounts')->whereIn('id', $accounts->pluck('id'))->get(['id', 'billing_status', 'grace_ends_at', 'billing_cycle'])->keyBy('id');
-        $annual = BillingInvoice::query()->whereIn('account_id', $accounts->pluck('id'))->where('status', '!=', 'void')->where('months', '>', 1)
+        $annual = BillingInvoice::query()->whereIn('account_id', $accounts->pluck('id'))->whereNotIn('status', BillingInvoice::CLOSED_UNPAID)->where('months', '>', 1)
             ->orderBy('period')->get(['id', 'account_id', 'period', 'months'])->keyBy('account_id');
+        $subscriptions = BillingSubscription::query()->live()->whereIn('account_id', $accounts->pluck('id'))->orderBy('activated_at')->get()->keyBy('account_id');
         $invoices = DB::table('billing_invoices')->whereIn('account_id', $accounts->pluck('id'))->whereIn('status', ['sent', 'overdue'])
             ->selectRaw("account_id, SUM(status = 'overdue') AS overdue, COUNT(*) AS open_count")->groupBy('account_id')->get()->keyBy('account_id');
         $overrides = DB::table('workspace_feature_overrides')->get()->groupBy('workspace_id');
         // El uso de todos los espacios en dos consultas (antes, dos por espacio).
         $summaries = $usage->forMany($workspaces->flatten(1)->values());
 
-        $rows = $accounts->map(function (Account $account) use ($annual, $workspaces, $billing, $invoices, $overrides, $summaries) {
+        $rows = $accounts->map(function (Account $account) use ($annual, $subscriptions, $workspaces, $billing, $invoices, $overrides, $summaries) {
             $b = $billing->get($account->id);
             $inv = $invoices->get($account->id);
 
@@ -71,6 +74,8 @@ final class PlatformController
                 'billing_cycle' => (string) ($b->billing_cycle ?? PlanPricing::MONTHLY),
                 // Hasta qué mes pagó con una factura anual, si todavía cubre algo.
                 'paid_until' => self::paidUntil($annual->get($account->id)),
+                // El cobro automático (0.74.0): cambiar el plan aquí no cambia lo que se le cobra.
+                'subscription' => $subscriptions->get($account->id)?->toPublicArray(),
                 'grace_ends_at' => isset($b->grace_ends_at) ? CarbonImmutable::parse((string) $b->grace_ends_at)->toIso8601String() : null,
                 'open_invoices' => (int) ($inv->open_count ?? 0), 'overdue_invoices' => (int) ($inv->overdue ?? 0),
                 'workspaces' => $workspaces->get($account->id, collect())->map(function (Workspace $ws) use ($summaries, $overrides) {
@@ -277,7 +282,7 @@ final class PlatformController
     }
 
     /** POST /api/platform/invoices/{invoice}/{action} — send | paid | void */
-    public function invoiceAction(string $invoice, string $action, InvoiceLifecycle $lifecycle): JsonResponse
+    public function invoiceAction(string $invoice, string $action, InvoiceLifecycle $lifecycle, SettleSubscription $settle): JsonResponse
     {
         $model = BillingInvoice::findByPublicId($invoice) ?? abort(404);
         try {
@@ -289,6 +294,10 @@ final class PlatformController
             };
         } catch (InvalidArgumentException) {
             return response()->json(['message' => __('La factura no admite esa acción en su estado actual.')], 422);
+        }
+        if ($action !== 'send') {
+            // La factura de un cobro automático que falló: la suscripción vuelve a estar al día.
+            $settle->invoice($model);
         }
         $this->audit->handle('platform.invoice_'.$action, $model, ['number' => $model->number], null, $model->account_id);
 

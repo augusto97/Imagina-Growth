@@ -42,6 +42,9 @@ final class IssueMonthInvoices
     /** Una factura anual cubre el mes y no hay nada más que cobrar (0.72.0). */
     public const REASON_ANNUAL = 'annual';
 
+    /** El plan lo cobra una suscripción y no hay nada más que cobrar (0.74.0). */
+    public const REASON_SUBSCRIPTION = 'subscription';
+
     public function __construct(
         private readonly IssueInvoice $issue,
         private readonly InvoiceLifecycle $lifecycle,
@@ -60,8 +63,8 @@ final class IssueMonthInvoices
     public function plan(string $period): array
     {
         self::assertPeriod($period);
-        $skipped = array_fill_keys([self::REASON_INVOICED, self::REASON_TRIAL, self::REASON_SUSPENDED, self::REASON_WITHOUT_PLAN, self::REASON_FREE, self::REASON_ANNUAL], 0);
-        $invoiced = DB::table('billing_invoices')->where('period', $period.'-01')->where('status', '!=', 'void')
+        $skipped = array_fill_keys([self::REASON_INVOICED, self::REASON_TRIAL, self::REASON_SUSPENDED, self::REASON_WITHOUT_PLAN, self::REASON_FREE, self::REASON_ANNUAL, self::REASON_SUBSCRIPTION], 0);
+        $invoiced = DB::table('billing_invoices')->where('period', $period.'-01')->where('source', BillingInvoice::MANUAL)->whereNotIn('status', BillingInvoice::CLOSED_UNPAID)
             ->distinct()->pluck('account_id')->flip();
         $status = DB::table('accounts')->pluck('billing_status', 'id');
 
@@ -88,7 +91,11 @@ final class IssueMonthInvoices
             }
             $total = $suggestion->total();
             if (Decimal::equals($total, '0')) {
-                $skipped[$suggestion->paidUntil !== null ? self::REASON_ANNUAL : self::REASON_FREE]++;
+                $skipped[match (true) {
+                    $suggestion->subscribed => self::REASON_SUBSCRIPTION,
+                    $suggestion->paidUntil !== null => self::REASON_ANNUAL,
+                    default => self::REASON_FREE,
+                }]++;
 
                 continue;
             }

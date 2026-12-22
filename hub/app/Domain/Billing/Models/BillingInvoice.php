@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Billing\Models;
 
+use App\Domain\Billing\Payments\InvoiceLink;
 use App\Support\Ids\HasPrefixedUlid;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
@@ -15,13 +16,16 @@ use Illuminate\Support\Carbon;
  * @property string $id
  * @property string $account_id
  * @property string $number
+ * @property string $source manual | subscription | adjustment (0.74.0)
+ * @property string|null $subscription_id
+ * @property string|null $charge_id el cobro de la pasarela que la generó
  * @property Carbon $period
  * @property int $months cuántos meses del plan paga (12: el año completo, 0.72.0)
  * @property int|null $businesses cuántos negocios cubre
  * @property list<array{concept: string, quantity: int|float, unit_price: string, total: string}> $lines
  * @property string $total
  * @property string $currency
- * @property string $status draft | sent | paid | void | overdue
+ * @property string $status draft | sent | paid | void | overdue | refunded
  * @property string|null $payment_url
  * @property string|null $pdf_path
  * @property Carbon|null $sent_at
@@ -36,7 +40,20 @@ class BillingInvoice extends Model
 
     public const ID_PREFIX = 'inv';
 
-    protected $fillable = ['account_id', 'number', 'period', 'months', 'businesses', 'lines', 'total', 'currency', 'status', 'payment_url', 'pdf_path', 'sent_at', 'due_at', 'paid_at', 'issued_by', 'notes'];
+    public const MANUAL = 'manual';
+
+    public const SUBSCRIPTION = 'subscription';
+
+    /** La diferencia de lo que queda del periodo al subir de plan con una suscripción. */
+    public const ADJUSTMENT = 'adjustment';
+
+    /** Las que se pueden pagar. */
+    public const OPEN = ['sent', 'overdue'];
+
+    /** Las que no cobran nada: no cuentan como mes facturado ni como año pagado. */
+    public const CLOSED_UNPAID = ['void', 'refunded'];
+
+    protected $fillable = ['account_id', 'number', 'source', 'subscription_id', 'charge_id', 'period', 'months', 'businesses', 'lines', 'total', 'currency', 'status', 'payment_url', 'pdf_path', 'sent_at', 'due_at', 'paid_at', 'issued_by', 'notes'];
 
     protected $hidden = ['pdf_path'];
 
@@ -66,7 +83,9 @@ class BillingInvoice extends Model
         return [
             'id' => $this->publicId(), 'number' => $this->number, 'period' => $this->period->format('Y-m'), 'months' => (int) ($this->months ?: 1), 'period_end' => $this->paidUntil(),
             'lines' => $this->lines, 'total' => (string) $this->total, 'currency' => $this->currency, 'status' => $this->status,
-            'payment_url' => $this->payment_url, 'due_at' => $this->due_at?->toIso8601String(), 'paid_at' => $this->paid_at?->toIso8601String(),
+            // El botón «Pagar»: la página con Mercado Pago y PayPal o el enlace propio; ninguno mientras la pasarela reintenta el cobro.
+            'payment_url' => InvoiceLink::retrying($this) ? null : app(InvoiceLink::class)->for($this), 'source' => $this->source ?: self::MANUAL,
+            'due_at' => $this->due_at?->toIso8601String(), 'paid_at' => $this->paid_at?->toIso8601String(),
             'sent_at' => $this->sent_at?->toIso8601String(), 'has_pdf' => $this->pdf_path !== null, 'notes' => $this->notes,
         ];
     }

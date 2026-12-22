@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Billing\Mail;
 
 use App\Domain\Billing\Models\BillingInvoice;
+use App\Domain\Billing\Payments\InvoiceLink;
 use App\Domain\Workspaces\Data\BrandingData;
 use Illuminate\Bus\Queueable;
 use Illuminate\Mail\Attachment;
@@ -26,7 +27,7 @@ final class InvoiceMail extends Mailable
 
     public function content(): Content
     {
-        return new Content(markdown: 'billing.mail.invoice');
+        return new Content(markdown: 'billing.mail.invoice', with: ['payUrl' => app(InvoiceLink::class)->for($this->invoice)]);
     }
 
     /** @return list<Attachment> */

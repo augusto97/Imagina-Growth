@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace App\Domain\Platform\Http;
 
+use App\Domain\Billing\Exceptions\BillingGatewayException;
+use App\Domain\Billing\Gateways\BillingGateway;
+use App\Domain\Billing\Gateways\BillingGateways;
+use App\Domain\Billing\Gateways\PayPalBilling;
 use App\Domain\Billing\Plans\PlanResolver;
 use App\Domain\Intelligence\Ai\Support\AiConnectionTest;
 use App\Domain\Intelligence\Ai\Support\AiModels;
@@ -78,7 +82,39 @@ final class PlatformSettingsController
             return response()->json(['message' => $problem['message'], 'errors' => ["values.{$problem['field']}" => [$problem['message']]]], 422);
         }
 
+        // Otra aplicación u otro modo de PayPal: el webhook anterior no es de esa aplicación.
+        if ($section === 'payments' && array_intersect(['payments.paypal_client_id', 'payments.paypal_mode'], array_keys($values)) !== [] && ! array_key_exists('payments.paypal_webhook_id', $values)) {
+            $values['payments.paypal_webhook_id'] = null;
+        }
+
         return $this->save($request, $values);
+    }
+
+    /** POST /api/platform/settings/payments/test {provider}: ¿sirven las llaves guardadas? 200 si sí, 422 si no. */
+    public function paymentsTest(Request $request, BillingGateways $gateways): JsonResponse
+    {
+        $data = $request->validate(['provider' => ['required', Rule::in(BillingGateway::ALL)]]);
+        $provider = (string) $data['provider'];
+        try {
+            $result = ['ok' => true, 'provider' => $provider] + $gateways->get($provider)->verify();
+        } catch (BillingGatewayException $e) {
+            $result = ['ok' => false, 'provider' => $provider, 'message' => $e->getMessage(), 'reason' => $e->reason];
+        }
+        $this->audit->handle('platform.payments_tested', null, ['provider' => $provider, 'ok' => $result['ok']]);
+
+        return response()->json($result, $result['ok'] ? 200 : 422);
+    }
+
+    /** POST /api/platform/settings/payments/paypal-webhook: crea el webhook en PayPal y guarda su id. */
+    public function paypalWebhook(Request $request, PayPalBilling $paypal): JsonResponse
+    {
+        try {
+            $id = $paypal->setupWebhook();
+        } catch (BillingGatewayException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
+
+        return $this->save($request, ['payments.paypal_webhook_id' => $id], 'platform.payments_webhook');
     }
 
     /**

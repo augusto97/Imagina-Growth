@@ -41,6 +41,32 @@ return [
         'platform_email' => env('IGR_PLATFORM_BILLING_EMAIL'),
     ],
 
+    // Pasarelas con las que la plataforma cobra sus planes (0.74.0, modulos.md M21): suscripciones y pago de facturas.
+    // Se configuran en Plataforma → Ajustes → Cobros; el .env es el respaldo.
+    'gateways' => [
+        'mercadopago' => [
+            'access_token' => env('IGR_BILLING_MP_ACCESS_TOKEN'),
+            // Clave secreta de los webhooks de la aplicación (opcional: sin ella el pago igual se vuelve a consultar).
+            'webhook_secret' => env('IGR_BILLING_MP_WEBHOOK_SECRET'),
+        ],
+        'paypal' => [
+            'mode' => env('IGR_BILLING_PAYPAL_MODE', 'live'), // live | sandbox
+            'client_id' => env('IGR_BILLING_PAYPAL_CLIENT_ID'),
+            'client_secret' => env('IGR_BILLING_PAYPAL_CLIENT_SECRET'),
+            // Lo crea el botón «Activar los avisos»; sin él no se procesa ningún aviso (la revisión de cada hora sí).
+            'webhook_id' => env('IGR_BILLING_PAYPAL_WEBHOOK_ID'),
+        ],
+    ],
+
+    'subscriptions' => [
+        // Días para pagar la factura de un cobro automático que falló, antes de quedar vencida.
+        'failed_due_days' => 7,
+        // Una suscripción que nadie autorizó deja de esperarse después de estos días.
+        'pending_days' => 3,
+        // Un pago que quedó en proceso (PSE, efectivo) se vuelve a consultar durante estos días.
+        'payment_check_days' => 15,
+    ],
+
     'plans' => [
         // Gratis: analítica, segmentos, RFM y hallazgos, con IA mínima y sin envío de correo por la plataforma
         // (el cliente puede conectar su propio SMTP). Es el plan de toda cuenta sin plan asignado.

@@ -4,7 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain\Billing\Http;
 
-use App\Domain\Agency\Support\AgencyAccess;
+use App\Domain\Billing\Gateways\BillingGateway;
+use App\Domain\Billing\Gateways\BillingGateways;
 use App\Domain\Billing\Invoices\InvoiceSuggestion;
 use App\Domain\Billing\Mail\PlanChangeRequestedMail;
 use App\Domain\Billing\Models\BillingInvoice;
@@ -14,6 +15,8 @@ use App\Domain\Billing\Plans\PlanCatalog;
 use App\Domain\Billing\Plans\PlanPricing;
 use App\Domain\Billing\Plans\PlanResolver;
 use App\Domain\Billing\Queries\PlatformReturn;
+use App\Domain\Billing\Support\AccountBilling;
+use App\Domain\Billing\Usage\BillingRecipients;
 use App\Domain\Billing\Usage\BillingStatus;
 use App\Domain\Billing\Usage\ComputeUsage;
 use App\Domain\Billing\Usage\UsageSummary;
@@ -46,14 +49,14 @@ final class BillingController
     public function __construct(private readonly CurrentWorkspace $current, private readonly PlanResolver $plans) {}
 
     /** GET /api/w/{workspace}/billing */
-    public function show(UsageSummary $usage, PlatformReturn $return): JsonResponse
+    public function show(UsageSummary $usage, PlatformReturn $return, BillingGateways $gateways): JsonResponse
     {
         Gate::authorize('ws.manageWorkspace');
         $workspace = $this->current->get();
         $account = Account::query()->findOrFail($workspace->account_id);
         $row = DB::table('accounts')->where('id', $account->id)->first(['billing_status', 'billing_cycle', 'grace_ends_at', 'trial_ends_at']);
         $plan = $this->plans->planFor($workspace);
-        $canBilling = $this->managesAccountBilling($account);
+        $canBilling = AccountBilling::managedByCurrentUser($account);
 
         $modules = array_map(fn (string $m) => [
             'key' => $m,
@@ -84,6 +87,11 @@ final class BillingController
                 ? BillingInvoice::query()->where('account_id', $account->id)->where('status', '!=', 'draft')->orderByDesc('created_at')->limit(24)->get()->map(fn (BillingInvoice $i) => $i->toPublicArray())->all()
                 : null,
             'can_manage_billing' => $canBilling,
+            // Con qué se puede pagar solo (0.74.0). Vacío: la plataforma no tiene pasarelas y el plan se pide.
+            'gateways' => $canBilling ? array_map(fn (BillingGateway $g) => ['key' => $g->name(), 'label' => BillingGateways::label($g->name()), 'test' => $g->test()], $gateways->configured()) : [],
+            'subscription' => $canBilling ? AccountBilling::subscription($account)?->toPublicArray() : null,
+            // «Cancelar mi plan» solo si hay un plan gratuito al que volver.
+            'can_end_plan' => PlanCatalog::defaultPlanId() !== null,
             // «Lo que te devolvió la plataforma» (0.29.0, A2): lo generado este mes frente al precio del plan.
             'return' => $return->forMonth($workspace),
         ]);
@@ -106,7 +114,7 @@ final class BillingController
     {
         $workspace = $this->current->get();
         $account = Account::query()->findOrFail($workspace->account_id);
-        abort_unless($this->managesAccountBilling($account), 403);
+        abort_unless(AccountBilling::managedByCurrentUser($account), 403);
         $data = $request->validate([
             'plan_id' => ['required', 'string', 'max:40'],
             'billing_cycle' => ['nullable', Rule::in(PlanPricing::CYCLES)],
@@ -132,13 +140,8 @@ final class BillingController
         ]);
         $audit->handle('billing.plan_requested', $pcr, ['from' => $account->plan_id, 'to' => $plan->id, 'cycle' => $wanted], $workspace->id, $account->id);
 
-        $recipients = User::query()->where('is_platform_admin', true)->limit(20)->pluck('email')->map(fn ($e) => (string) $e)->all();
-        $extra = config('igr-plans.invoices.platform_email');
-        if (is_string($extra) && $extra !== '') {
-            $recipients[] = $extra;
-        }
         $url = rtrim((string) config('app.url'), '/').'/w/'.$workspace->publicId().'/plataforma';
-        foreach (array_unique($recipients) as $to) {
+        foreach (BillingRecipients::platform() as $to) {
             try {
                 Mail::to($to)->send(new PlanChangeRequestedMail($account->name, $account->plan_id, $plan->name, $pcr->note, $url, $wanted === PlanPricing::ANNUAL));
             } catch (Throwable $e) {
@@ -153,7 +156,7 @@ final class BillingController
     public function pdf(string $invoice): StreamedResponse|JsonResponse
     {
         $account = Account::query()->findOrFail($this->current->get()->account_id);
-        abort_unless($this->managesAccountBilling($account), 404);
+        abort_unless(AccountBilling::managedByCurrentUser($account), 404);
         $model = BillingInvoice::findByPublicId($invoice);
         // La factura es de la cuenta del espacio activo: otra cuenta responde 404.
         if ($model === null || $model->account_id !== $this->current->get()->account_id || $model->status === 'draft') {
@@ -164,23 +167,5 @@ final class BillingController
         }
 
         return Storage::disk('local')->download($model->pdf_path, $model->number.'.pdf', ['Content-Type' => 'application/pdf']);
-    }
-
-    /**
-     * ¿Maneja la facturación de la cuenta? (0.67.0, auditoría D3). El dueño del negocio en una cuenta directa; en una
-     * cuenta de agencia, la cuenta, el plan y las facturas son de la agencia: solo su dueña (`agency_owner`). El dueño
-     * de un cliente de la agencia ve su plan y su uso, no las facturas de la agencia ni pide planes por ella.
-     */
-    private function managesAccountBilling(Account $account): bool
-    {
-        if (! Gate::allows('ws.manageBilling')) {
-            return false;
-        }
-        if ($account->type !== AccountType::Agency) {
-            return true;
-        }
-        $user = request()->user();
-
-        return $user instanceof User && AgencyAccess::isOwner($user, (string) $account->id);
     }
 }

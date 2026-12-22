@@ -22,6 +22,8 @@ return [
         'imagina_whats' => (int) env('IGR_HOOKS_IMAGINA_WHATS_PER_MINUTE', 3000),
         'imagina_base' => (int) env('IGR_HOOKS_IMAGINA_BASE_PER_MINUTE', 1200),
         'payments' => (int) env('IGR_HOOKS_PAYMENTS_PER_MINUTE', 120),
+        // Los cobros de la plataforma (Mercado Pago y PayPal): uno por pasarela para toda la instalación.
+        'billing' => (int) env('IGR_HOOKS_BILLING_PER_MINUTE', 600),
         'google_leads' => (int) env('IGR_HOOKS_GOOGLE_LEADS_PER_MINUTE', 600),
         'flows' => (int) env('IGR_HOOKS_FLOWS_PER_MINUTE', 120),
         // LinkedIn: uno para toda la instalación, contado solo con la firma buena.
