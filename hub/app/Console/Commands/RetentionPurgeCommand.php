@@ -43,6 +43,8 @@ use Throwable;
  * | `shopper_push_subscriptions` vencidas o de baja (avisos del navegador, 0.57.0: el endpoint cifrado ya no sirve), desde `ended_at` | 30 |
  * | `inbox_presence_sessions` (las horas conectadas de cada persona en la bandeja, 0.47.0; las métricas miran 90 días) | 400 |
  * | el archivo con las filas para corregir de cada importación de contactos (0.78.0, cifrado en disco) | 7 (`ImportIssues::DAYS`) |
+ * | `booking_access_links` (los enlaces personales para agendar, 0.79.0), después de vencer | 90 (`igr.retention.booking_access_links`) |
+ * | lo que respondió la persona en cada acción del chat (`chat_tasks.data`, 0.79.0; la nota del chat queda), desde que terminó | 90 (`igr.retention.chat_task_data`) |
  *
  * | `messages` (cumplimiento.md §10: 24 meses), con sus `tracked_links` y `message_attachments`, después de sumarlos al
  *   archivo agregado `message_archive_daily` (ArchiveOldMessages; nunca menos de lo que protege la atribución) | 730 |
@@ -108,6 +110,10 @@ final class RetentionPurgeCommand extends Command
                 ->where('ended_at', '<', $now->copy()->subDays($days('push_subscriptions', ShopperPush::RETENTION_DAYS)))),
             // Atención medible (0.47.0): los tramos conectados de cada persona; las métricas de la bandeja miran 90 días.
             'inbox_presence_sessions' => $this->purge(DB::table('inbox_presence_sessions')->where('last_seen_at', '<', $now->copy()->subDays($days('presence_sessions', 400)))),
+            // Citas con reglas y acciones en el chat (0.79.0, docs/diseno/acciones-chat-citas-pago.md §10).
+            'booking_access_links' => $this->purge(DB::table('booking_access_links')->where('expires_at', '<', $now->copy()->subDays($days('booking_access_links', 90)))),
+            'chat_task_data' => $this->clear(DB::table('chat_tasks')->whereNotNull('data')->whereNotNull('ended_at')
+                ->where('ended_at', '<', $now->copy()->subDays($days('chat_task_data', 90))), ['data' => null]),
             // Importaciones (0.78.0): el archivo cifrado con las filas para corregir.
             'contact_import_issues' => ImportIssues::purge((bool) $this->option('dry-run')),
         ];

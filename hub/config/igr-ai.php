@@ -412,6 +412,15 @@ $config['features'] += [
     'qa_polish' => ['tier' => 'fast', 'model' => $economy, 'effort' => 'low', 'max_tokens' => 700],
 ];
 
+/*
+ * Acciones del chat (0.79.0, docs/diseno/acciones-chat-citas-pago.md §8.6): entiende lo que respondió la persona cuando no
+ * se entiende por reglas (`chat_task_reader`, económica, salida estructurada). Devuelve datos, no texto; cada fecha y cada
+ * opción se revisan contra la agenda o la pregunta.
+ */
+$config['features'] += [
+    'chat_task_reader' => ['tier' => 'fast', 'model' => $economy, 'effort' => 'low', 'max_tokens' => 300],
+];
+
 foreach (array_keys($config['features']) as $feature) {
     $env = strtoupper($feature);
     $config['overrides'][$feature] = ['model' => env("IGR_AI_MODEL_{$env}"), 'effort' => env("IGR_AI_EFFORT_{$env}")];

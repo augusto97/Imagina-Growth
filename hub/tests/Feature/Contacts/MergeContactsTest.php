@@ -94,7 +94,8 @@ it('toda tabla que guarda a una persona o cuelga de un chat tiene decidido qué 
     // Si esta falla, agrega la tabla nueva a `App\Domain\Contacts\Support\ContactTables`.
     expect($tables('%contact\_id')->pluck('t')->unique()->diff(ContactTables::known())->values()->all())->toBe([])
         ->and($tables('%conversation\_id')->map(fn ($r) => $r->t.'.'.$r->c)->unique()
-            ->diff(collect(ContactTables::CHATS)->map(fn ($c, $t) => "{$t}.{$c}"))->values()->all())->toBe([]);
+            ->diff(collect(ContactTables::CHATS)->map(fn ($c, $t) => "{$t}.{$c}"))
+            ->diff(collect(ContactTables::CHAT_MARKS)->flatMap(fn ($cs, $t) => array_map(fn ($c) => "{$t}.{$c}", array_keys($cs))))->values()->all())->toBe([]);
     foreach (ContactTables::known() as $table) {
         expect(Schema::hasTable($table))->toBeTrue($table);
     }

@@ -600,6 +600,14 @@
                 "feature_qa_polish_effort": {
                     "label": "Esfuerzo: Preguntas de la ficha",
                     "help": "Solo para esta función. Vacío: el de su grupo."
+                },
+                "feature_chat_task_reader_model": {
+                    "label": "Modelo: Respuestas a las acciones del chat",
+                    "help": "Solo para esta función: manda sobre su grupo. Vacío: el de su grupo."
+                },
+                "feature_chat_task_reader_effort": {
+                    "label": "Esfuerzo: Respuestas a las acciones del chat",
+                    "help": "Solo para esta función. Vacío: el de su grupo."
                 }
             },
             "security": {
@@ -1239,6 +1247,10 @@
                 "qa_polish": {
                     "name": "Preguntas de la ficha",
                     "help": "«Pulir con IA» reescribe una pregunta del chat y su respuesta para la ficha del producto, sin nombres, teléfonos, correos, direcciones, números de pedido ni precios. Nada se publica sin revisarlo."
+                },
+                "chat_task_reader": {
+                    "name": "Respuestas a las acciones del chat",
+                    "help": "Cuando tu equipo inicia «Agendar una cita» o «Pedir datos» en un chat, entiende lo que respondió la persona si no está claro («me queda mejor saliendo del trabajo»). No le escribe: solo lee la fecha, la hora o la opción, y se revisan contra la agenda."
                 }
             },
             "advanced": {

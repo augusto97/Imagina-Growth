@@ -138,6 +138,15 @@ const computed: Record<string, string[]> = Object.fromEntries(
         .sort(([a], [b]) => a.localeCompare(b)),
 );
 
+/** Un módulo que todavía no tiene textos (0.79.0) se puede declarar antes: así la pantalla ya lo pide cuando los tenga. */
+const pending = new Set([...moduleLeaves].filter(([, list]) => list.length === 0).map(([name]) => name));
+for (const [feature, list] of Object.entries(ROUTE_TEXTS)) {
+    const early = list.filter((m) => pending.has(m));
+    if (early.length > 0) {
+        computed[feature] = [...(computed[feature] ?? []), ...early].sort();
+    }
+}
+
 describe('textos por pantalla', () => {
     it('el arranque trae los módulos que usa el marco de la app (lib/i18n.ts, EAGER)', () => {
         expect([...shell].sort()).toEqual([...EAGER_TEXTS]);

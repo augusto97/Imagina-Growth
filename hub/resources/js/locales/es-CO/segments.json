@@ -80,6 +80,7 @@
                 "audience": "Audiencia de anuncios",
                 "widget": "Formulario o ventana en tu sitio",
                 "banner": "Aviso en tu tienda",
+                "booking_service": "Servicio de la agenda",
                 "base": "Conexión con Imagina Base",
                 "segment": "Grupo de clientes"
             },

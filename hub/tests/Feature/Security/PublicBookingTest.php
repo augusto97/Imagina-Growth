@@ -53,7 +53,9 @@ it('un mismo WhatsApp no aparta más citas por venir que el tope', function () {
     config(['igr-public.forms.bookings_per_destination' => 2]);
     ($this->book)('2026-12-01')->assertStatus(303);
     ($this->book)('2026-12-02', [], ['REMOTE_ADDR' => '181.50.2.2'])->assertStatus(303);
-    ($this->book)('2026-12-03', [], ['REMOTE_ADDR' => '181.50.3.3'])->assertStatus(422)->assertSee('Ya tienes 2 citas por venir');
+    ($this->book)('2026-12-03', [], ['REMOTE_ADDR' => '181.50.3.3'])->assertStatus(422)
+        // 0.79.0: el mismo texto neutro que cualquier rechazo; decir cuántas citas tiene ese número lo delataba.
+        ->assertSee('No pudimos agendar con esos datos')->assertDontSee('2 citas');
 
     // Otra persona sí puede.
     ($this->book)('2026-12-03', ['phone' => '310 555 0000', 'name' => 'Luis Gómez', 'email' => 'luis@example.com'], ['REMOTE_ADDR' => '181.50.3.3'])->assertStatus(303);

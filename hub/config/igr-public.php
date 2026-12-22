@@ -66,6 +66,13 @@ return [
         // y citas nuevas de una misma red al día en un negocio.
         'bookings_per_destination' => (int) env('IGR_BOOKINGS_PER_DESTINATION', 3),
         'bookings_per_network_per_day' => (int) env('IGR_BOOKINGS_PER_NETWORK_DAY', 10),
+        // Horas que se pagan antes (0.79.0), contra quien quiera llenar la agenda sin pagar: horas apartadas a la vez desde una
+        // red, y cuántas pueden vencer sin pago en 24 horas (de la red o de la persona) antes de pedir que escriban.
+        'booking_holds_per_network' => (int) env('IGR_BOOKING_HOLDS_PER_NETWORK', 2),
+        'booking_unpaid_per_day' => (int) env('IGR_BOOKING_UNPAID_PER_DAY', 3),
+        // «Pide tu enlace para agendar» (0.79.0): pedidos de una red al día y correos a una misma persona al día.
+        'booking_links_per_network_per_day' => (int) env('IGR_BOOKING_LINKS_PER_NETWORK_DAY', 20),
+        'booking_links_per_person_per_day' => 3,
         // Aviso al vendedor de un lead nuevo: por espacio de trabajo y hora.
         'seller_alerts_per_hour' => (int) env('IGR_FORMS_SELLER_ALERTS_PER_HOUR', 20),
         // Página de captura: envíos válidos de una misma red por página y hora (el tope de la página es de igr-capture).

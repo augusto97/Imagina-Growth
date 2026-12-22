@@ -1,4 +1,4 @@
-import i18n from 'i18next';
+import i18n, { type PostProcessorModule } from 'i18next';
 import { initReactI18next } from 'react-i18next';
 import esCO from '@/locales/es-CO.json';
 import esMX from '@/locales/es-MX.json';
@@ -59,8 +59,11 @@ export const EAGER_TEXTS: readonly string[] = Object.keys(EAGER_CO).map(moduleNa
 /** Todos los módulos de textos que existen (es-CO es la base completa). */
 export const ALL_TEXTS: readonly string[] = Object.keys(LAZY['es-CO']).map(moduleName).sort();
 
+/** Una hora termina en punto («2:53 p. m.»): si la frase también, queda uno solo. Los puntos suspensivos no se tocan. */
+export const singlePeriod = (text: string): string => (text.includes('m..') ? text.replace(/([ap]\.\s?m\.)\.(?!\.)/g, '$1') : text);
+
 // es-CO es la base completa; es-MX y es-VE solo sobrescriben lo que cambia.
-void i18n.use(initReactI18next).init({
+void i18n.use(initReactI18next).use({ type: 'postProcessor', name: 'singlePeriod', process: singlePeriod } satisfies PostProcessorModule).init({
     resources: {
         'es-CO': { translation: mergeLocale(esCO as Tree, EAGER_CO) },
         'es-MX': { translation: mergeLocale(esMX as Tree, EAGER_MX) },
@@ -70,6 +73,7 @@ void i18n.use(initReactI18next).init({
     fallbackLng: 'es-CO',
     interpolation: { escapeValue: false },
     returnNull: false,
+    postProcess: ['singlePeriod'],
 });
 
 /** Lo ya pedido por idioma y módulo (la promesa: dos pantallas que piden el mismo módulo esperan la misma descarga). */

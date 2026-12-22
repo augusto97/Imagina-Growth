@@ -70,7 +70,8 @@
             "comment_reply": "Respuestas a comentarios",
             "comment_auto": "La IA responde los comentarios",
             "review_reply": "Respuestas a reseñas",
-            "qa_polish": "Preguntas de la ficha"
+            "qa_polish": "Preguntas de la ficha",
+            "chat_task_reader": "Respuestas a las acciones del chat"
         },
         "usage": {
             "title": "Uso de IA este mes",
