@@ -286,6 +286,8 @@ export interface LeadAdFormMapping {
     name?: string | null;
     consent: { key: string; channel: ConsentChannel; text?: string | null }[];
     service_key: string | null;
+    /** Las preguntas que no se guardan (0.75.0). */
+    skip?: string[];
 }
 
 export interface LeadAdForm {

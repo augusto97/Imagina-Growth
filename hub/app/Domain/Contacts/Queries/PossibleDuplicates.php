@@ -6,6 +6,7 @@ namespace App\Domain\Contacts\Queries;
 
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Models\ContactNotDuplicate;
+use App\Domain\Privacy\Actions\ExportContactData;
 use App\Domain\Workspaces\Models\Workspace;
 use Illuminate\Support\Collection;
 
@@ -37,10 +38,12 @@ final class PossibleDuplicates
         if ($keys === []) {
             return collect();
         }
+        // Con lo que se dijo de los perfiles que ya se unieron en este (0.75.0).
+        $ids = ExportContactData::contactIds($contact);
         $dismissed = ContactNotDuplicate::query()
-            ->where(fn ($q) => $q->where('contact_id', $contact->id)->orWhere('other_id', $contact->id))
+            ->where(fn ($q) => $q->whereIn('contact_id', $ids)->orWhereIn('other_id', $ids))
             ->get(['contact_id', 'other_id'])
-            ->map(fn (ContactNotDuplicate $p) => $p->contact_id === $contact->id ? $p->other_id : $p->contact_id)
+            ->flatMap(fn (ContactNotDuplicate $p) => [$p->contact_id, $p->other_id])
             ->all();
 
         $query = Contact::query()->whereKeyNot($contact->id)->whereNull('merged_into_id')->whereNotIn('id', $dismissed);

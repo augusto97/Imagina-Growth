@@ -111,7 +111,7 @@ final class PortableExporter
             'goal' => $flow->goal === null ? null : $this->walk((array) $flow->goal, 'goal'),
             'reentry_policy' => (array) $flow->reentry_policy,
             'holdout_pct' => (int) $flow->holdout_pct,
-            'graph' => $this->walk((array) ($version->graph ?? []), 'graph'),
+            'graph' => PortableGraph::clean((array) $this->walk((array) ($version->graph ?? []), 'graph'), $this->warnings),
         ]];
     }
 

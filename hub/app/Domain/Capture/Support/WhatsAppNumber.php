@@ -20,7 +20,7 @@ final class WhatsAppNumber
 {
     public static function account(?string $accountId): ?ChannelAccount
     {
-        $query = ChannelAccount::query()->where('channel', Channel::WhatsApp->value)->where('status', 'active');
+        $query = ChannelAccount::query()->where('channel', Channel::WhatsApp->value)->whereIn('status', ChannelAccount::CONNECTED);
         if ($accountId !== null) {
             return $query->whereKey($accountId)->first();
         }

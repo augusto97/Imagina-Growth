@@ -22,7 +22,7 @@ import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { formatDateTime, formatNumber, formatRelative } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { useAdLeads, useLeadAdForms, useLeadAds, useLeadAdsMutations, useMetaPages } from './api';
-import { linkedinAccountsToAdd, linkedinDefaultAccount, linkedinSyncLine } from './leadAds';
+import { answerQuestions, linkedinAccountsToAdd, linkedinDefaultAccount, linkedinSyncLine } from './leadAds';
 import { ConsentBadges } from './shared';
 import type { ConsentChannel, GoogleWebhookCreated, LeadAdForm, LeadAdLeadRow, LeadAdSource, LeadAdsState } from './types';
 
@@ -748,6 +748,8 @@ function FormMapping({ source, form, canManage }: { source: LeadAdSource; form: 
     const initial = Object.fromEntries(form.mapping.consent.map((c) => [c.key, c.channel])) as Record<string, ConsentChannel>;
     const [consent, setConsent] = useState<Record<string, ConsentChannel | ''>>(initial);
     const [service, setService] = useState(form.mapping.service_key ?? '');
+    const [skip, setSkip] = useState<string[]>(form.mapping.skip ?? []);
+    const optional = answerQuestions(form);
     // En Meta, las casillas personalizadas; en Google, las preguntas (una pregunta de sí o no puede dar el permiso).
     const boxes =
         form.checkboxes.length > 0
@@ -763,6 +765,7 @@ function FormMapping({ source, form, canManage }: { source: LeadAdSource; form: 
                         .filter((e): e is [string, ConsentChannel] => e[1] !== '')
                         .map(([key, channel]) => ({ key, channel })),
                     service_key: service === '' ? null : service,
+                    skip,
                 },
             },
             { onSuccess: () => toast.success(t('capture.ads.forms.saved')) },
@@ -815,6 +818,24 @@ function FormMapping({ source, form, canManage }: { source: LeadAdSource; form: 
                                 ))}
                             </Select>
                             <p className="igr:text-caption igr:text-muted-foreground">{t('capture.ads.forms.serviceHelp')}</p>
+                        </div>
+                    ) : null}
+                    {optional.length > 0 ? (
+                        <div className="igr:space-y-1.5">
+                            <p className="igr:text-[13px] igr:font-medium">{t('capture.ads.forms.keepTitle')}</p>
+                            <p className="igr:text-caption igr:text-muted-foreground">{t('capture.ads.forms.keepHelp')}</p>
+                            {optional.map((q) => (
+                                <label key={q.key} className="igr:flex igr:items-start igr:gap-2 igr:py-0.5 igr:text-[13px]">
+                                    <input
+                                        type="checkbox"
+                                        className="igr:mt-0.5 igr:size-4"
+                                        checked={!skip.includes(q.key) || !!consent[q.key]}
+                                        disabled={!!consent[q.key]}
+                                        onChange={(e) => setSkip(e.target.checked ? skip.filter((k) => k !== q.key) : [...skip, q.key])}
+                                    />
+                                    <span className="igr:min-w-0">{q.label}</span>
+                                </label>
+                            ))}
                         </div>
                     ) : null}
                 </fieldset>

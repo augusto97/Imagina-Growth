@@ -9,6 +9,7 @@ use App\Domain\Billing\Models\Plan;
 use App\Domain\Billing\Plans\PlanCatalog;
 use App\Domain\Billing\Plans\PlanEntitlements;
 use App\Domain\Billing\Plans\PlanResolver;
+use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Onboarding\Models\WorkspaceOnboarding;
 use App\Domain\Onboarding\Support\Verticals;
 use App\Domain\Workspaces\Models\Workspace;
@@ -95,7 +96,7 @@ final class WorkspaceFeatures
         $siteState = $this->siteStates($ids);
         $channels = [];
         foreach (DB::table('channel_accounts')->whereIn('workspace_id', $ids)
-            ->where(fn ($q) => $q->whereIn('status', ['active', 'paused', 'error'])
+            ->where(fn ($q) => $q->whereIn('status', [...ChannelAccount::CONNECTED, 'paused', 'error'])
                 // Un canal de conversación que se desconectó conserva su historial: la bandeja se puede abrir (y avisa).
                 ->orWhere(fn ($q) => $q->where('status', 'disconnected')->whereIn('channel', self::CONVERSATION_CHANNELS)
                     ->whereExists(fn ($q) => $q->selectRaw('1')->from('conversations')->whereColumn('conversations.channel_account_id', 'channel_accounts.id'))))

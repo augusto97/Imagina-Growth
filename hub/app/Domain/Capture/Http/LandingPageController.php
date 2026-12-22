@@ -49,7 +49,7 @@ final class LandingPageController
     {
         Gate::authorize('ws.viewDashboards');
         $ws = $this->current->get();
-        $accounts = ChannelAccount::query()->where('channel', Channel::WhatsApp->value)->where('status', 'active')->orderByDesc('is_default')->get()
+        $accounts = ChannelAccount::query()->where('channel', Channel::WhatsApp->value)->whereIn('status', ChannelAccount::CONNECTED)->orderByDesc('is_default')->get()
             ->map(fn (ChannelAccount $a) => ['id' => $a->publicId(), 'name' => $a->display_name, 'number' => $a->identity, 'is_default' => $a->is_default])->values();
         $sites = Site::query()->orderBy('created_at')->get()
             ->map(fn (Site $s) => ['id' => $s->publicId(), 'name' => (string) ($s->getAttribute('name') ?: $s->getAttribute('host')), 'status' => $s->getAttribute('status')])->values();

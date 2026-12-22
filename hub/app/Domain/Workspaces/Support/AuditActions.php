@@ -70,7 +70,7 @@ final class AuditActions
         'onsite_widget' => 'capture', 'onsite_commerce' => 'capture', 'landing_page' => 'capture',
         'whatsapp_link' => 'capture', 'lead_ads' => 'capture', 'loyalty' => 'capture', 'referrals' => 'capture',
         'affiliates' => 'capture', 'review' => 'capture', 'reviews' => 'capture', 'survey' => 'capture',
-        'surveys' => 'capture', 'push' => 'capture',
+        'surveys' => 'capture', 'push' => 'capture', 'site_forms' => 'capture',
         'site' => 'connections', 'channel' => 'connections', 'connection' => 'connections',
         'measurement' => 'connections', 'api_token' => 'connections', 'webhook' => 'connections',
         'integration' => 'connections', 'imagina_base' => 'connections', 'mcp' => 'connections',

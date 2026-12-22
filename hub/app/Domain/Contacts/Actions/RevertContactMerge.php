@@ -16,7 +16,7 @@ use Illuminate\Validation\ValidationException;
 /** Revierte una fusión dentro de los 30 días (eventos.md §6.2, M03 «una fusión se revierte sin perder eventos»). */
 final class RevertContactMerge
 {
-    public function __construct(private readonly RecordAuditLog $audit) {}
+    public function __construct(private readonly RecordAuditLog $audit, private readonly MoveContactData $move) {}
 
     /**
      * @return list<string> anonymous_ids que vuelven al contacto separado (para identity_map)
@@ -34,6 +34,8 @@ final class RevertContactMerge
             /** @var Contact $loser */
             $loser = Contact::query()->findOrFail($merge->loser_id);
 
+            // Todo lo que pasó al unir (0.75.0). Las uniones de antes guardaban estas cuatro listas sueltas.
+            $this->move->undo($merge->workspace_id, $winner->id, $loser->id, $snapshot);
             ContactIdentity::query()->whereIn('id', (array) ($snapshot['identities'] ?? []))->update(['contact_id' => $loser->id]);
             Order::query()->whereIn('id', (array) ($snapshot['orders'] ?? []))->update(['contact_id' => $loser->id]);
             DB::table('contact_notes')->whereIn('id', (array) ($snapshot['notes'] ?? []))->update(['contact_id' => $loser->id]);
@@ -41,6 +43,10 @@ final class RevertContactMerge
             DB::table('contact_consents')->whereIn('id', (array) ($snapshot['consents']['moved'] ?? []))->update(['contact_id' => $loser->id]);
             foreach ((array) ($snapshot['consents']['winner_before'] ?? []) as $id => $row) {
                 DB::table('contact_consents')->where('id', $id)->update(array_intersect_key((array) $row, array_flip(['status', 'source', 'legal_text_version', 'granted_at', 'revoked_at'])));
+            }
+            if (is_array($snapshot['preferences'] ?? null)) {
+                DB::table('contact_preferences')->where('workspace_id', $merge->workspace_id)->whereIn('contact_id', [$winner->id, $loser->id])->delete();
+                DB::table('contact_preferences')->insert(array_values(array_filter([$snapshot['preferences']['winner'] ?? null, $snapshot['preferences']['loser'] ?? null])));
             }
 
             $previous = isset($snapshot['winner_previous']) && is_string($snapshot['winner_previous']) ? (array) decrypt($snapshot['winner_previous']) : [];
@@ -51,7 +57,7 @@ final class RevertContactMerge
             $loser->forceFill(['merged_into_id' => null] + array_filter((array) ($snapshot['loser_bidx'] ?? []), fn ($v) => $v !== null))->save();
             $merge->forceFill(['reverted_at' => now()])->save();
 
-            return ContactIdentity::query()->whereIn('id', (array) ($snapshot['identities'] ?? []))->where('type', 'anonymous_id')->pluck('value')->map(fn ($v) => (string) $v)->all();
+            return ContactIdentity::query()->whereIn('id', [...(array) ($snapshot['identities'] ?? []), ...(array) ($snapshot['moved']['contact_identities'] ?? [])])->where('type', 'anonymous_id')->pluck('value')->map(fn ($v) => (string) $v)->all();
         });
 
         RecalculateContactStats::debounce($merge->workspace_id, $merge->winner_id);

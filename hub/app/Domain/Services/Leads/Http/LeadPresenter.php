@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Services\Leads\Http;
 
+use App\Domain\Capture\Forms\FormAnswers;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Inbox\Queries\ContactChats;
 use App\Domain\Payments\Support\PaymentLinks;
@@ -123,6 +124,8 @@ final class LeadPresenter
                 'has_fbclid' => isset($source['fbclid']),
                 'is_test' => ($source['test'] ?? null) === '1', // 0.69.5: de la herramienta de pruebas de Meta
             ],
+            // Lo que respondió en los formularios del sitio, de los anuncios y de las páginas de captura (0.75.0).
+            'form_answers' => FormAnswers::forLead($l),
             'score_reasons' => array_map(fn (array $r) => [
                 'signal' => (string) ($r['signal'] ?? ''),
                 'points' => (int) ($r['points'] ?? 0),

@@ -170,7 +170,7 @@ final class MetaLeadAds
             foreach ([self::LEAD_FIELDS, self::LEAD_FIELDS_MIN] as $fields) {
                 $response = $this->meta->get($leadgenId, ['fields' => $fields], $token);
                 if ($response->successful()) {
-                    return $this->withFormName($source, (array) $response->json());
+                    return $this->withForm($source, (array) $response->json());
                 }
                 $failures[] = ['token' => $kind, 'response' => $response];
                 Log::warning('igr.capture.meta_lead_read_failed', ['source' => $source->id, 'token' => $kind, 'fields' => $fields === self::LEAD_FIELDS ? 'full' : 'min',
@@ -284,15 +284,17 @@ final class MetaLeadAds
     }
 
     /**
-     * El lead no trae el nombre del formulario, solo su ID: se suma `form_name`.
+     * El lead no trae el nombre del formulario ni el texto de sus preguntas y opciones, solo sus claves: se suman `form_name` y
+     * `form_questions`.
      *
      * @param  array<string, mixed>  $lead
      * @return array<string, mixed>
      */
-    private function withFormName(LeadAdSource $source, array $lead): array
+    private function withForm(LeadAdSource $source, array $lead): array
     {
         $formId = is_scalar($lead['form_id'] ?? null) ? (string) $lead['form_id'] : '';
         if ($formId !== '') {
+            $lead['form_questions'] = $this->formQuestions($source, $formId);
             $name = $source->form($formId)['name'] ?? $this->formName($source, $formId);
             if ($name !== null) {
                 $lead['form_name'] = $name;
@@ -300,6 +302,49 @@ final class MetaLeadAds
         }
 
         return $lead;
+    }
+
+    /**
+     * El texto de las preguntas de un formulario y de sus opciones, por clave (0.75.0): de la caché o de Meta (`GET
+     * /{form_id}?fields=name,questions{…}`, que de paso deja el nombre). Nunca lanza: sin ellas se guarda la clave en palabras.
+     *
+     * @return array<string, array{label: string, options: array<string, string>}>
+     */
+    private function formQuestions(LeadAdSource $source, string $formId): array
+    {
+        $key = self::formNameKey($source, $formId).':questions';
+        $cached = Cache::get($key);
+        if (is_array($cached)) {
+            return $cached;
+        }
+        try {
+            $response = $this->meta->get($formId, ['fields' => 'name,questions{key,label,type,options{key,value}}'], (string) $source->secret);
+        } catch (Throwable) {
+            return [];
+        }
+        if (! $response->successful()) {
+            return [];
+        }
+        $name = $response->json('name');
+        if (is_string($name) && trim($name) !== '') {
+            self::rememberFormName($source, $formId, $name);
+        }
+        $out = [];
+        foreach ((array) $response->json('questions', []) as $q) {
+            if (! is_array($q) || ! is_string($q['key'] ?? null)) {
+                continue;
+            }
+            $options = [];
+            foreach ((array) ($q['options'] ?? []) as $o) {
+                if (is_array($o) && is_scalar($o['key'] ?? null) && is_string($o['value'] ?? null) && $o['value'] !== '') {
+                    $options[(string) $o['key']] = mb_substr($o['value'], 0, 300);
+                }
+            }
+            $out[AdLeadData::key($q['key'])] = ['label' => is_string($q['label'] ?? null) ? mb_substr(trim($q['label']), 0, 200) : '', 'options' => $options];
+        }
+        Cache::put($key, $out, now()->addDays(self::FORM_NAME_DAYS));
+
+        return $out;
     }
 
     /**

@@ -6,6 +6,7 @@ namespace App\Domain\Services\Leads\Assistant;
 
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Intelligence\Ai\Data\AiRequest;
+use App\Domain\Intelligence\Ai\Support\ExactFigures;
 use App\Domain\Intelligence\Ai\Support\NarrativeWriter;
 use App\Domain\Intelligence\Ai\Support\PiiScrubber;
 use App\Domain\Messaging\Models\Message;
@@ -46,7 +47,9 @@ final class LeadMessageWriter
         $facts = self::facts($workspace, $lead, $situation, $extra);
         $request = AiRequest::ask($workspace->id, self::FEATURE, self::system(), "Hechos (JSON):\n".json_encode($facts, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT), self::schema());
         $fallback = fn (): string => self::fallback($facts);
-        $result = $this->writer->write($request, $facts, $fallback, fn ($r) => (string) ($r->json['mensaje'] ?? $r->text));
+        // Lo que propuso el cliente en su último mensaje no respalda un precio (0.75.0); una medida que pidió, sí se puede repetir.
+        $moneyFacts = ['ultimo_mensaje_del_cliente' => ExactFigures::measures((string) ($facts['ultimo_mensaje_del_cliente'] ?? ''))] + $facts;
+        $result = $this->writer->write($request, $facts, $fallback, fn ($r) => (string) ($r->json['mensaje'] ?? $r->text), exact: true, moneyFacts: $moneyFacts);
         $text = self::onlyKnownLinks(trim($result->text), $facts);
         if ($text === '' || mb_strlen($text) > self::MAX_CHARS * 2) {
             return ['text' => self::fallback($facts), 'source' => 'fallback', 'reason' => 'invalid'];

@@ -8,6 +8,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input, Select } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { EmptyState, ErrorState } from '@/components/ui/misc';
+import { MoneyInput } from '@/components/ui/money-input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { toast } from '@/stores/toast';
@@ -461,26 +462,28 @@ function QuestionScoring({ q, onChange }: { q: Question; onChange: (q: Question)
         );
     }
     if (q.type === 'number') {
-        const bound = (v: string) => (v === '' || Number.isNaN(Number(v)) ? null : Number(v));
+        const bound = (v: string) => (v === '' ? null : Number(v));
         return (
             <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2 igr:text-[13px]">
                 <span>{t('qualification.accepted')}</span>
-                <Input
+                <MoneyInput
                     aria-label={t('qualification.min')}
-                    type="number"
                     className="igr:w-28"
+                    currency={null}
+                    allowNegative
                     placeholder={t('qualification.min')}
-                    value={q.min ?? ''}
-                    onChange={(e) => onChange({ ...q, min: bound(e.target.value) })}
+                    value={q.min}
+                    onValueChange={(v) => onChange({ ...q, min: bound(v) })}
                 />
                 <span>–</span>
-                <Input
+                <MoneyInput
                     aria-label={t('qualification.max')}
-                    type="number"
                     className="igr:w-28"
+                    currency={null}
+                    allowNegative
                     placeholder={t('qualification.max')}
-                    value={q.max ?? ''}
-                    onChange={(e) => onChange({ ...q, max: bound(e.target.value) })}
+                    value={q.max}
+                    onValueChange={(v) => onChange({ ...q, max: bound(v) })}
                 />
                 <Input
                     aria-label={t('qualification.points')}

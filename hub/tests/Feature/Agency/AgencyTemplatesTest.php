@@ -184,3 +184,35 @@ it('solo el dueño de la agencia o quien la creó borra una plantilla', function
     $this->actingAs($w->owner)->deleteJson($w->api($w->a, "agency/templates/{$id}"))->assertOk();
     expect(AgencyTemplate::query()->count())->toBe(0);
 });
+
+it('no lleva a otro cliente a quién avisa el equipo ni la dirección del webhook', function () {
+    $w = $this->w;
+    $flow = agencyIn($w->a, fn () => app(SaveFlow::class)->handle(null, [
+        'name' => 'Avisar al vendedor', 'trigger' => ['type' => 'manual'],
+        'graph' => ['nodes' => [
+            ['id' => 'trigger', 'type' => 'trigger', 'config' => []],
+            ['id' => 'team', 'type' => 'notify_team', 'config' => ['channel' => 'email', 'recipients' => ['vendedor@pinturas.co'], 'to_owners' => false, 'message' => 'Nuevo']],
+            ['id' => 'hook', 'type' => 'webhook', 'config' => ['url' => 'https://erp.pinturas.co/entrada']],
+        ], 'edges' => [['from' => 'trigger', 'to' => 'team'], ['from' => 'team', 'to' => 'hook']]],
+    ], $w->owner->id)['flow']);
+    $res = $this->actingAs($w->member)->postJson($w->api($w->a, 'agency/templates'), [
+        'source_workspace' => $w->a->publicId(), 'kind' => 'flow', 'id' => $flow->publicId(),
+    ])->assertCreated();
+    $tpl = AgencyTemplate::query()->firstOrFail();
+    $json = (string) json_encode($tpl->payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    expect($json)->not->toContain('vendedor@pinturas.co')->not->toContain('erp.pinturas.co')
+        ->and(implode(' ', $tpl->payload['warnings']))->toContain('Avisar al equipo')->toContain('Webhook');
+
+    // Una plantilla guardada antes de la 0.75.0 todavía los trae: se limpian al aplicarla.
+    $payload = $tpl->payload;
+    $payload['item']['graph']['nodes'][1]['config']['recipients'] = ['vendedor@pinturas.co'];
+    $payload['item']['graph']['nodes'][2]['config']['url'] = 'https://erp.pinturas.co/entrada';
+    $tpl->forceFill(['payload' => $payload])->save();
+    $this->actingAs($w->member)->postJson($w->api($w->a, 'agency/templates/'.$res->json('template.id').'/apply'), ['workspaces' => [$w->b->publicId()]])->assertOk();
+    agencyIn($w->b, function () {
+        $graph = Flow::query()->firstOrFail()->draftVersion()?->graph;
+        expect($graph['nodes'][1]['config']['recipients'])->toBe([])
+            ->and($graph['nodes'][1]['config']['to_owners'])->toBeTrue()
+            ->and($graph['nodes'][2]['config']['url'])->toBe('');
+    });
+});

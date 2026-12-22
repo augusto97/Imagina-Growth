@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Contacts\Queries;
 
 use App\Analytics\Ch;
+use App\Domain\Capture\Forms\FormAnswers;
 use App\Domain\Commerce\Models\Order;
 use App\Domain\Consent\Models\ContactConsent;
 use App\Domain\Contacts\Http\ContactAccess;
@@ -104,6 +105,8 @@ final class ProfileQuery
             'custom_fields' => ContactField::query()->orderBy('position')->orderBy('label')->get()
                 ->map(fn (ContactField $f) => ['key' => $f->key, 'label' => $f->label, 'type' => $f->type, 'options' => $f->type === 'enum' ? $f->optionList() : null, 'sensitive' => (bool) $f->is_sensitive])->all(),
             'ai_filled' => (object) ContactFieldValues::aiFilled($contact),
+            // Lo que respondió en los formularios (0.75.0): son datos personales, solo para quien puede verlos.
+            'form_answers' => ContactAccess::canSeePii() ? FormAnswers::forContact($contact->id) : [],
             'hdyhau' => $contact->getAttribute('hdyhau'),
             'first_source' => $contact->getAttribute('first_source'),
             'first_order_source' => $contact->getAttribute('first_order_source'),

@@ -5,6 +5,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { Card, CardContent } from '@/components/ui/card';
 import { EmptyState, ErrorState } from '@/components/ui/misc';
 import { AutoBreadcrumbs } from '@/components/ui/page-header';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -17,6 +18,7 @@ import { ConfirmDeleteDialog } from '@/features/privacy/ConfirmDeleteDialog';
 import { ExportDialog } from '@/features/privacy/ExportDialog';
 import { useRunDataRequest } from '@/features/privacy/api';
 import { ContactLeadCard, useCreateContactLead } from '@/features/leads/ContactLeadCard';
+import { FormAnswers } from '@/features/leads/FormAnswers';
 import { ContactLoyaltyTab } from '@/features/loyalty/ContactLoyaltyTab';
 import { useQuery } from '@tanstack/react-query';
 import { segmentsQuery } from '@/features/segments/api';
@@ -236,6 +238,14 @@ export function ProfilePage() {
 
     const timelineGroups = timelineGroupsFor(business.store, business.services);
     const leadCard = leadsOn ? <ContactLeadCard contactId={p.id} services={services.data} loading={services.isPending} /> : null;
+    const formAnswers =
+        (p.form_answers ?? []).length > 0 ? (
+            <Card>
+                <CardContent className="igr:pt-5">
+                    <FormAnswers forms={p.form_answers} />
+                </CardContent>
+            </Card>
+        ) : null;
 
     return (
         <>
@@ -265,6 +275,7 @@ export function ProfilePage() {
                     <TabsContent value="resumen" className="igr:space-y-4">
                         {!desktop ? <HighlightsCard source={{ kind: 'contact', id: p.id }} omit={leadCard ? LEAD_CARD_KEYS : undefined} /> : null}
                         {!desktop ? leadCard : null}
+                        {!desktop ? formAnswers : null}
                         <SummaryTab
                             profile={p}
                             servicesOnly={business.servicesOnly}
@@ -320,6 +331,7 @@ export function ProfilePage() {
                         {/* Destacados (0.19.0): los mismos seis datos y el resumen de 3 líneas que en el chat; sin tienda, los de servicios. */}
                         <HighlightsCard source={{ kind: 'contact', id: p.id }} omit={leadCard ? LEAD_CARD_KEYS : undefined} />
                         {leadCard}
+                        {formAnswers}
                         <NotesPanel contactId={p.id} />
                         {/* La actividad va al centro, en el resumen (0.61.0); aquí, de dónde llegó. */}
                         <OriginCard profile={p} servicesOnly={business.servicesOnly} />

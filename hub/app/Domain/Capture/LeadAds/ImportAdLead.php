@@ -55,6 +55,8 @@ final class ImportAdLead
     {
         $origin = self::origin($row->platform);
         $formId = $data->formId ?? $row->form_id;
+        $form = $source->form($formId);
+        $data = $data->without($form['skip']);
         $email = $data->email();
         $phone = $data->phone();
         [$first, $last] = $data->names();
@@ -92,7 +94,6 @@ final class ImportAdLead
         $contact ??= $this->contactWithoutData($workspace, $row, $first, $last, $at);
 
         // Consentimiento: solo la casilla o la pregunta asignada al canal, marcada o respondida con un sí.
-        $form = $source->form($formId);
         $granted = [];
         foreach ($form['consent'] as $rule) {
             $channel = $rule['channel'];

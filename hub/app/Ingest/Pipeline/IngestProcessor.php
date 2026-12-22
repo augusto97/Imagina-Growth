@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Ingest\Pipeline;
 
+use App\Domain\Capture\Forms\StoreFormAnswers;
 use App\Domain\Commerce\Projectors\CartProjector;
 use App\Domain\Commerce\Projectors\CatalogProjector;
 use App\Domain\Commerce\Projectors\OrderProjector;
@@ -54,6 +55,7 @@ final class IngestProcessor
         private readonly CurrentWorkspace $current,
         private readonly IngestStream $stream,
         private readonly ProjectConsents $consents,
+        private readonly StoreFormAnswers $forms,
     ) {}
 
     /**
@@ -222,6 +224,10 @@ final class IngestProcessor
         $event = (string) $envelope['event'];
         $occurredAt = CarbonImmutable::parse((string) $envelope['occurred_at'])->utc();
         $isImport = ($envelope['source']['type'] ?? '') === 'import';
+        // Lo que el negocio eligió no guardar de un formulario se quita antes de todo lo demás (0.75.0).
+        if ($event === 'form.submitted') {
+            $envelope = $this->forms->prepare($site, $envelope);
+        }
 
         // 7. Identidad (solo con identificadores; los eventos de catálogo y sitio no tienen persona).
         $contactId = null;
@@ -267,6 +273,8 @@ final class IngestProcessor
             $this->catalog->project($workspace, $site, $envelope);
         } elseif (str_starts_with($event, 'site.')) {
             $this->siteHealth->project($site, $envelope);
+        } elseif ($event === 'form.submitted' && $contactId !== null) {
+            $this->forms->store($workspace, $site, $envelope, $contactId);
         }
 
         // Consentimientos con evidencia (checkout y formularios). La importación histórica no

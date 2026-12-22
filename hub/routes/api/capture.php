@@ -3,6 +3,7 @@
 use App\Domain\Billing\Http\RequirePlanModule;
 use App\Domain\Capture\Http\LandingPageController;
 use App\Domain\Capture\Http\LeadAdsController;
+use App\Domain\Capture\Http\SiteFormController;
 use App\Domain\Capture\Http\WhatsAppLinkController;
 use Illuminate\Support\Facades\Route;
 
@@ -36,6 +37,10 @@ Route::patch('capture/whatsapp-links/{link}', [WhatsAppLinkController::class, 'u
 Route::delete('capture/whatsapp-links/{link}', [WhatsAppLinkController::class, 'destroy']);
 Route::get('capture/whatsapp-links/{link}/stats', [WhatsAppLinkController::class, 'stats']);
 Route::get('capture/whatsapp-links/{link}/qr', [WhatsAppLinkController::class, 'qr'])->middleware('throttle:60,1');
+
+// Los formularios del sitio que ya mandaron envíos y qué no se guarda de cada uno (0.75.0).
+Route::get('capture/site-forms', [SiteFormController::class, 'index']);
+Route::put('capture/site-forms/{form}', [SiteFormController::class, 'update'])->where('form', 'sf_[0-9A-Z]{26}')->middleware('throttle:60,1');
 
 // Leads de anuncios (modulos.md M18): Meta Lead Ads y formularios de clientes potenciales de Google Ads. Conectar
 // exige el módulo `services` (leads) del plan.

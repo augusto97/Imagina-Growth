@@ -311,7 +311,7 @@ final class LeadSettingsController
     /** @return list<array<string, mixed>> */
     private function sellers(): array
     {
-        $sellers = LeadSeller::query()->orderBy('created_at')->get();
+        $sellers = LeadSeller::query()->whereIn('user_id', $this->current->get()->users()->pluck('users.id')->all())->orderBy('created_at')->get();
         $users = User::query()->whereIn('id', $sellers->pluck('user_id')->all())->get(['id', 'name'])->keyBy('id');
         $open = Lead::query()->whereNull('won_at')->whereNull('lost_at')->whereIn('owner_id', $sellers->pluck('user_id')->all())
             ->selectRaw('owner_id, COUNT(*) AS n')->groupBy('owner_id')->pluck('n', 'owner_id');

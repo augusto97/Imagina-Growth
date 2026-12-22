@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Capture\LeadAds;
 
+use App\Domain\Capture\Forms\FormAnswers;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
 use Throwable;
@@ -18,7 +19,9 @@ use Throwable;
  */
 final class AdLeadData
 {
-    /** Preguntas que no se guardan (minimización: sin documentos de identidad ni datos sensibles). */
+    /** Los datos de contacto: van al perfil, no a las respuestas. */
+    public const CONTACT_FIELDS = ['email', 'work_email', 'phone_number', 'phone', 'work_phone_number', 'work_phone', 'full_name', 'first_name', 'last_name'];
+
     /**
      * Preguntas estándar de LinkedIn (`predefinedField`) → la clave de la plataforma, igual que las de Meta. `GENDER` no
      * está: es sensible y no se guarda. https://learn.microsoft.com/linkedin/marketing/lead-sync/leadsync
@@ -35,11 +38,12 @@ final class AdLeadData
     /** Un valor de ejemplo de la herramienta de pruebas de Meta Lead Ads. */
     private const META_TEST_VALUE = '/^<test lead:/i';
 
+    /** Preguntas que no se guardan (minimización: sin documentos de identidad ni datos sensibles). */
     private const SENSITIVE = '/(c[eé]dula|\bnit\b|\bdni\b|\bcpf\b|\brfc\b|curp|\bssn\b|national_id|passport|pasaporte|date_of_birth|\bdob\b|birth|nacimiento|gender|g[eé]nero|marital|military|religion|religi[oó]n)/iu';
 
     /**
      * @param  array<string, string>  $answers
-     * @param  array<string, string>  $labels  texto de cada pregunta (Google)
+     * @param  array<string, string>  $labels  texto de cada pregunta
      * @param  array<string, bool>  $checkboxes
      */
     public function __construct(
@@ -64,13 +68,16 @@ final class AdLeadData
     ) {}
 
     /**
-     * El lead que devuelve la Graph API (`GET /{leadgen_id}`).
+     * El lead que devuelve la Graph API (`GET /{leadgen_id}`). Trae las claves de las preguntas y de las opciones, no su
+     * texto: con `form_questions` (`MetaLeadAds::lead`, 0.75.0) se guarda la pregunta y la opción que vio la persona.
      *
      * @param  array<string, mixed>  $lead
      */
     public static function fromMeta(array $lead): self
     {
         $answers = [];
+        $labels = [];
+        $questions = (array) ($lead['form_questions'] ?? []);
         $test = false;
         foreach ((array) ($lead['field_data'] ?? []) as $field) {
             if (! is_array($field) || ! is_string($field['name'] ?? null)) {
@@ -83,8 +90,12 @@ final class AdLeadData
             $test = $test || count($kept) < count($values);
             $values = $kept;
             $key = self::key($field['name']);
-            if ($key !== '' && $values !== [] && ! self::sensitive($key)) {
-                $answers[$key] = mb_substr(implode(', ', $values), 0, 1000);
+            $question = (array) ($questions[$key] ?? []);
+            $options = (array) ($question['options'] ?? []);
+            $label = is_string($question['label'] ?? null) && $question['label'] !== '' ? $question['label'] : FormAnswers::readable($field['name']);
+            if ($key !== '' && $values !== [] && ! self::sensitive($key.' '.$label)) {
+                $answers[$key] = mb_substr(implode(', ', array_map(fn (string $v) => (string) ($options[$v] ?? $v), $values)), 0, 1000);
+                $labels[$key] = mb_substr($label, 0, 200);
             }
         }
         $checkboxes = [];
@@ -97,6 +108,7 @@ final class AdLeadData
         return new self(
             platform: 'meta',
             answers: $answers,
+            labels: $labels,
             checkboxes: $checkboxes,
             formId: self::str($lead['form_id'] ?? null),
             formName: self::str($lead['form_name'] ?? null),
@@ -268,15 +280,27 @@ final class AdLeadData
     /** Las respuestas que no son datos de contacto (para la calificación con IA y el panel). */
     public function message(): ?string
     {
-        $skip = ['email', 'work_email', 'phone_number', 'phone', 'work_phone_number', 'work_phone', 'full_name', 'first_name', 'last_name'];
         $lines = [];
         foreach ($this->answers as $key => $value) {
-            if (! in_array($key, $skip, true)) {
+            if (! in_array($key, self::CONTACT_FIELDS, true)) {
                 $lines[] = ($this->labels[$key] ?? str_replace('_', ' ', $key)).': '.$value;
             }
         }
 
         return $lines !== [] ? mb_substr(implode("\n", $lines), 0, 3000) : null;
+    }
+
+    /**
+     * Sin las preguntas que el negocio eligió no guardar en este formulario (0.75.0). Los datos de contacto se quedan: sin
+     * ellos no hay a quién responderle.
+     *
+     * @param  list<string>  $keys
+     */
+    public function without(array $keys): self
+    {
+        $keys = array_flip(array_diff($keys, self::CONTACT_FIELDS));
+
+        return $keys === [] ? $this : new self(...['answers' => array_diff_key($this->answers, $keys), 'labels' => array_diff_key($this->labels, $keys)] + get_object_vars($this));
     }
 
     /** @return array<string, mixed> lo que se guarda cifrado en `lead_ad_leads.data` */

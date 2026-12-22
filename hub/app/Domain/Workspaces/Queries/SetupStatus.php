@@ -164,7 +164,7 @@ final class SetupStatus
     private function channels(StrategyContext $ctx): array
     {
         $channels = $ctx->channels();
-        $providers = DB::table('channel_accounts')->where('workspace_id', $ctx->id())->where('channel', 'whatsapp')->where('status', 'active')
+        $providers = DB::table('channel_accounts')->where('workspace_id', $ctx->id())->where('channel', 'whatsapp')->whereIn('status', ChannelAccount::CONNECTED)
             ->pluck('provider')->map(fn ($p) => (string) $p)->unique()->values()->all();
         $official = array_values(array_diff($providers, ChannelAccount::UNOFFICIAL));
         $state = fn (string $channel): string => match ($channels[$channel] ?? null) {

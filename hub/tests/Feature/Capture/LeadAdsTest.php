@@ -731,3 +731,32 @@ it('0.69.5: si Meta no deja leer el lead, el registro de actividad dice el motiv
         ->expectsOutputToContain('en Meta: 1490640885762199')->expectsOutputToContain('Listo')->assertSuccessful();
     expect(captureIn($this->ws, fn () => Lead::query()->count()))->toBe(2);
 });
+
+it('guarda la pregunta y la opción que vio la persona, no las claves de Meta, y lo que se eligió no guardar no queda (0.75.0)', function () {
+    captureMetaConnection($this);
+    $source = captureMetaPage($this);
+    Http::fake([
+        'graph.test/v27.0/880001?*' => Http::response(['name' => 'Valoración gratis', 'questions' => [
+            ['key' => 'full_name', 'label' => 'Nombre completo', 'type' => 'FULL_NAME'],
+            ['key' => '¿cuál_es_tu_presupuesto?', 'label' => '¿Cuál es tu presupuesto?', 'type' => 'CUSTOM', 'options' => [
+                ['key' => 'de_5_a_10', 'value' => 'De 5 a 10 millones'], ['key' => 'mas_de_10', 'value' => 'Más de 10 millones'],
+            ]],
+            ['key' => 'pregunta_3', 'label' => '¿Cuál es tu número de cédula?', 'type' => 'CUSTOM'],
+        ]]),
+        'graph.test/v27.0/99101?*' => Http::response(['id' => '99101', 'created_time' => '2026-11-30T14:55:00+0000', 'form_id' => '880001', 'platform' => 'fb', 'field_data' => [
+            ['name' => 'full_name', 'values' => ['Luisa Gómez']], ['name' => 'phone_number', 'values' => ['+573104445566']],
+            ['name' => '¿cuál_es_tu_presupuesto?', 'values' => ['mas_de_10']], ['name' => 'pregunta_3', 'values' => ['1053000000']],
+            ['name' => '¿qué_día_prefieres?', 'values' => ['El viernes']], ['name' => 'estado_civil', 'values' => ['Soltera']],
+        ]]),
+    ]);
+    $this->actingAs($this->owner)->putJson("{$this->api}/capture/lead-ads/sources/{$source}/forms/880001", ['consent' => [], 'skip' => ['estado_civil']])->assertOk()
+        ->assertJsonPath('mapping.skip', ['estado_civil']);
+    captureLeadgen($this, '99101')->assertOk();
+
+    $row = captureIn($this->ws, fn () => LeadAdLead::query()->sole());
+    expect((string) json_encode($row->data, JSON_UNESCAPED_UNICODE))->not->toContain('1053000000')->not->toContain('Soltera');
+    $lead = captureIn($this->ws, fn () => Lead::query()->sole());
+    $shown = $this->getJson("{$this->api}/leads/{$lead->publicId()}")->assertOk()->json();
+    expect(array_column(($shown['form_answers'] ?? $shown['data']['form_answers'])[0]['answers'], 'answer', 'question'))
+        ->toBe(['¿Cuál es tu presupuesto?' => 'Más de 10 millones', '¿Qué día prefieres?' => 'El viernes']);
+});

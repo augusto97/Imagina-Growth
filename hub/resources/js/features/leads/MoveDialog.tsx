@@ -4,6 +4,8 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { MoneyInput } from '@/components/ui/money-input';
+import { useWorkspace } from '@/hooks/useWorkspace';
 import type { Stage } from './types';
 
 /** Al ganar pide el valor (va a la conversión offline); al perder, el motivo. */
@@ -19,6 +21,7 @@ export function MoveDialog({
     onConfirm: (extra: { value?: string | null; lost_reason?: string | null }) => void;
 }) {
     const { t } = useTranslation();
+    const { workspace } = useWorkspace();
     const [value, setValue] = useState(initialValue ?? '');
     const [reason, setReason] = useState('');
     const won = stage?.kind === 'won';
@@ -33,13 +36,13 @@ export function MoveDialog({
                     className="igr:space-y-3"
                     onSubmit={(e) => {
                         e.preventDefault();
-                        onConfirm(won ? { value: value.trim() === '' ? null : value.replace(/[^\d.]/g, '') } : { lost_reason: reason.trim() || null });
+                        onConfirm(won ? { value: value === '' ? null : value } : { lost_reason: reason.trim() || null });
                     }}
                 >
                     {won ? (
                         <div className="igr:space-y-1">
                             <Label htmlFor="lead-won-value">{t('leads.move.value')}</Label>
-                            <Input id="lead-won-value" inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} autoFocus />
+                            <MoneyInput id="lead-won-value" currency={workspace.currency} locale={workspace.locale} value={value} onValueChange={setValue} autoFocus />
                         </div>
                     ) : (
                         <div className="igr:space-y-1">

@@ -11,6 +11,7 @@ use App\Domain\Contacts\Support\ContactRelationship;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Realtime\InboxUpdated;
 use App\Domain\Inbox\Support\InboxAlerts;
+use App\Domain\Measurement\AdChats\ChatConversions;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Notices\Data\TeamNotice;
 use App\Domain\Notices\Jobs\DeliverTeamNotice;
@@ -20,6 +21,7 @@ use App\Domain\Payments\Support\PaymentTexts;
 use App\Domain\Services\Leads\Actions\ChangeLeadStage;
 use App\Domain\Services\Leads\Brief\UpdateLeadBrief;
 use App\Domain\Services\Leads\Models\Lead;
+use App\Domain\Services\Leads\Support\LeadEvents;
 use App\Domain\Services\Leads\Support\Pipelines;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\Workspace;
@@ -40,6 +42,8 @@ use Illuminate\Support\Facades\DB;
  * - El chat recibe una nota interna y el evento `payment_link`; el cliente, un «Recibimos tu pago» (de servicio: si la
  *   ventana de 24 horas está cerrada, no sale); el equipo, el aviso `payment.received`.
  * - `$total` (0.69.9): lo aprobado sumando las partes de una compra con dos medios de pago (`ApplyGatewayPayment`).
+ * - Un cobro que cuenta solo (`counts_in = charge`) de quien llegó por un anuncio de clic a WhatsApp se le avisa a Meta
+ *   (`ChatConversions`, 0.75.0); el que gana un lead ya sale con ese lead (`SendLeadConversion`).
  * - Un enlace de una persona borrada (`contact_id` null, `DeleteContactData`) se registra igual, sin buscarle lead.
  */
 final class SettlePaymentLink
@@ -48,6 +52,7 @@ final class SettlePaymentLink
         private readonly ChangeLeadStage $stage,
         private readonly OrderChat $chat,
         private readonly RecordAuditLog $audit,
+        private readonly ChatConversions $chats,
     ) {}
 
     /** @return bool si lo marcó pagado ahora (false: ya estaba pagado o cancelado, o el pago no está aprobado) */
@@ -95,8 +100,19 @@ final class SettlePaymentLink
             'link' => $link->publicId(), 'provider' => $link->provider, 'kind' => $link->kind, 'amount' => (string) $link->paid_amount,
             'currency' => $link->currency, 'counts_in' => $link->counts_in,
         ], $link->workspace_id, null, null);
+        // El pago ya quedó registrado: un problema con el aviso a Meta no puede hacerlo ver como fallido.
+        rescue(fn () => $this->reportCharge($workspace, $link));
 
         return true;
+    }
+
+    private function reportCharge(Workspace $workspace, PaymentLink $link): void
+    {
+        $contact = $link->counts_in === 'charge' && $link->contact_id !== null ? Contact::query()->find($link->contact_id) : null;
+        if ($contact !== null) {
+            $this->chats->sale($workspace, $contact, 'order.paid', LeadEvents::eventId($workspace->id, 'charge:'.$link->id),
+                ($link->paid_at ?? now())->getTimestamp(), (string) $link->paid_amount, $link->currency, $link->publicId(), 'charge:'.$link->id);
+        }
     }
 
     /** El lead del enlace (si sigue vivo) o el abierto de esa persona (ninguno si la persona se borró). */

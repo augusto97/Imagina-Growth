@@ -8,7 +8,6 @@ use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Models\ContactIdentity;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Pii\BlindIndex;
-use Illuminate\Support\Str;
 use libphonenumber\NumberParseException;
 use libphonenumber\PhoneNumberUtil;
 
@@ -39,21 +38,9 @@ final class PhoneContact
             return $contact;
         }
         $bidx = BlindIndex::phone($workspace->id, $e164);
-        $contact = Contact::query()->create([
-            'workspace_id' => $workspace->id,
-            'phone' => $e164,
-            'phone_bidx' => $bidx,
-            'country' => self::countryOf($e164),
-            'lifecycle_stage' => 'lead',
-            'first_seen_at' => now(),
-            'last_seen_at' => now(),
-        ]);
-        ContactIdentity::query()->insertOrIgnore([
-            'id' => strtoupper((string) Str::ulid()), 'workspace_id' => $workspace->id, 'contact_id' => $contact->id,
-            'type' => 'phone_hash', 'value' => $bidx, 'first_seen_at' => now(), 'last_seen_at' => now(),
-        ]);
 
-        return $contact;
+        return NewContact::create($workspace, ['phone' => $e164, 'phone_bidx' => $bidx, 'country' => self::countryOf($e164)],
+            'phone_hash', $bidx, fn () => self::find($workspace, $e164));
     }
 
     public static function countryOf(string $e164): ?string

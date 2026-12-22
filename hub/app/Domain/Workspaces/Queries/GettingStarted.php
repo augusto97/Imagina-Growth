@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Workspaces\Queries;
 
+use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Workspaces\Models\Workspace;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -55,7 +56,7 @@ final class GettingStarted
         }
 
         // 3. Canales activos.
-        $channels = DB::table('channel_accounts')->where('workspace_id', $ws)->where('status', 'active')
+        $channels = DB::table('channel_accounts')->where('workspace_id', $ws)->whereIn('status', ChannelAccount::CONNECTED)
             ->whereIn('channel', ['whatsapp', 'email'])->distinct()->pluck('channel')->map(fn ($c) => (string) $c)->sort()->values()->all();
 
         // 4. El flujo que recupera ventas.

@@ -21,6 +21,7 @@ use App\Domain\Templates\Library\TemplateLibrary;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Domain\Workspaces\Support\TeamMembership;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\RateLimiter;
 use Throwable;
@@ -53,7 +54,9 @@ final class AlertSeller
         if (LeadActivity::query()->where('lead_id', $lead->id)->where('kind', 'alert')->where('data->reason', $reason)->exists()) {
             return null;
         }
-        $seller = $lead->owner_id !== null ? LeadSeller::query()->where('user_id', $lead->owner_id)->where('active', true)->first() : null;
+        // Un lead que sigue a nombre de quien ya no es del equipo se avisa como uno sin vendedor: a los dueños (0.75.0).
+        $owned = TeamMembership::has($workspace->id, $lead->owner_id);
+        $seller = $owned ? LeadSeller::query()->where('user_id', $lead->owner_id)->where('active', true)->first() : null;
         // Tope por espacio de trabajo y hora (0.67.0, B10): un robot que llena formularios ya no manda decenas de WhatsApp
         // por minuto al celular del vendedor. Pasado el tope sale un solo resumen en la hora; el aviso de la app sigue.
         $limiter = 'igr-seller-alerts:'.$workspace->id;
@@ -135,7 +138,7 @@ final class AlertSeller
         if ($templateId === null) {
             return false;
         }
-        $owner = $lead->owner_id !== null ? User::query()->find($lead->owner_id) : null;
+        $owner = TeamMembership::has($workspace->id, $lead->owner_id) ? User::query()->find($lead->owner_id) : null;
         $recipients = $owner !== null && is_string($owner->email)
             ? [$owner->email]
             : $workspace->users()->wherePivot('role', WorkspaceRole::Owner->value)->pluck('email')->map(fn ($e) => (string) $e)->all();

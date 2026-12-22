@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Privacy\Actions;
 
 use App\Analytics\Ch;
+use App\Domain\Capture\Models\FormSubmission;
 use App\Domain\Capture\Models\LandingPage;
 use App\Domain\Capture\Models\LandingSubmission;
 use App\Domain\Capture\Models\LeadAdLead;
@@ -152,6 +153,10 @@ final class ExportContactData
             'landing_submissions' => LandingSubmission::query()->whereIn('contact_id', $ids)->orderBy('created_at')->get()
                 ->map(fn (LandingSubmission $s) => ['page' => LandingPage::query()->whereKey($s->page_id)->value('slug'), 'answers' => $s->data, 'consents' => $s->consents,
                     'source' => array_intersect_key((array) $s->source, array_flip(['channel', 'utm_source', 'utm_medium', 'utm_campaign', 'page', 'via'])),
+                    'created_at' => $s->created_at->toIso8601String()])->all(),
+            // Lo que respondió en los formularios del sitio (0.75.0).
+            'form_submissions' => FormSubmission::query()->whereIn('contact_id', $ids)->orderBy('created_at')->get()
+                ->map(fn (FormSubmission $s) => ['form' => $s->form_name ?? $s->form_id, 'page' => $s->page_path, 'answers' => array_map(fn (array $a) => ['question' => $a['question'], 'answer' => $a['answer']], $s->data),
                     'created_at' => $s->created_at->toIso8601String()])->all(),
             'ad_leads' => LeadAdLead::query()->whereIn('contact_id', $ids)->orderBy('received_at')->get()
                 ->map(fn (LeadAdLead $l) => ['platform' => $l->platform, 'form' => ((array) ($l->data ?? []))['form_name'] ?? $l->form_id,
@@ -334,13 +339,20 @@ final class ExportContactData
     }
 
     /**
-     * El contacto y los que se fusionaron en él.
+     * El contacto y los que se fusionaron en él, también los que ya traían a otros unidos (0.75.0: antes solo los directos,
+     * y lo de una persona unida dos veces quedaba fuera de su copia y de su borrado).
      *
      * @return list<string>
      */
     public static function contactIds(Contact $contact): array
     {
-        return array_values(array_unique(array_merge([$contact->id], Contact::query()->where('merged_into_id', $contact->id)->pluck('id')->map(fn ($v) => (string) $v)->all())));
+        $ids = [$contact->id];
+        for ($last = $ids, $hops = 0; $last !== [] && $hops < 10; $hops++) {
+            $last = array_diff(Contact::query()->whereIn('merged_into_id', $last)->pluck('id')->map(fn ($v) => (string) $v)->all(), $ids);
+            $ids = [...$ids, ...array_values($last)];
+        }
+
+        return $ids;
     }
 
     /**

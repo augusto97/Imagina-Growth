@@ -1,0 +1,79 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domain\Contacts\Support;
+
+/**
+ * Qué pasa con cada tabla que guarda a una persona cuando dos perfiles se unen (0.75.0, `MoveContactData`). **El único
+ * lugar que lo decide**: una tabla nueva con `contact_id` tiene que entrar en alguna de estas listas; si no,
+ * `ContactTablesTest` falla. Antes la lista vivía dentro de `MergeContacts` y las tablas nuevas se quedaban atrás: el
+ * chat del perfil absorbido quedaba sin teléfono y sus leads y citas dejaban de verse.
+ *
+ * Las que tienen además `conversation_id` van en `CHATS`: si los dos perfiles tenían chat en el mismo número, lo que
+ * colgaba del que desaparece pasa al que queda.
+ */
+final class ContactTables
+{
+    /** Pasan tal cual al perfil que queda. */
+    public const MOVE = [
+        'contact_identities', 'orders', 'contact_notes', 'survey_responses', 'survey_requests',
+        // Conversaciones y lo que salió de ellas. (`ai_conversation_scores` va antes de mover los chats: se busca por ellos.)
+        'ai_conversation_scores', 'messages', 'calls', 'call_permission_requests', 'ad_chat_arrivals', 'chat_form_sends', 'chat_recoveries',
+        'social_comments', 'ai_agent_action_runs', 'order_actions', 'order_shipments',
+        // Servicios: leads, tareas, citas, cotizaciones y lo que respondió en formularios y páginas.
+        'leads', 'lead_tasks', 'lead_ad_leads', 'appointments', 'quotes', 'landing_submissions', 'form_submissions',
+        // Ventas y fidelización. Las filas del libro de puntos pasan enteras: así no se pierden ni lo pendiente ni el vencimiento.
+        'carts', 'coupons_issued', 'payment_links', 'loyalty_ledger', 'affiliates', 'product_watches', 'reviews', 'review_requests',
+        // Captación y automatizaciones.
+        'flow_runs', 'whatsapp_link_hits', 'widget_wa_claims', 'shopper_push_subscriptions', 'data_requests',
+    ];
+
+    /**
+     * Una sola fila por persona y «algo»: pasa solo si el que queda no tenía la suya. `drop` dice si la que sobra se borra
+     * (queda en la constancia de la unión, por si se deshace) o se deja en el perfil absorbido porque cuenta en un informe.
+     */
+    public const MOVE_UNLESS = [
+        'call_permissions' => ['by' => ['channel_account_id'], 'drop' => true],
+        'contact_board_cards' => ['by' => ['board_id'], 'drop' => true],
+        'referral_fingerprints' => ['by' => ['kind', 'hash'], 'drop' => true],
+        'campaign_recipients' => ['by' => ['campaign_id'], 'drop' => false],
+        'widget_captures' => ['by' => ['widget_id'], 'drop' => false],
+    ];
+
+    /** Tienen su propia regla, en `MoveContactData` o en `MergeContacts`. */
+    public const OWN = [
+        'conversations' => 'Con dos chats en el mismo número queda uno, con los mensajes de los dos.',
+        'referrals' => 'Tiene dos personas: quien refiere y su amigo.',
+        'segment_memberships' => 'Pasan los grupos hechos a mano; los demás se vuelven a calcular.',
+        'contact_consents' => 'Una baja de cualquiera de los dos gana.',
+        'contact_preferences' => 'Los temas que aceptan los dos y la frecuencia más baja.',
+        'ai_contact_memories' => 'Se unen los datos (`AgentMemory::merge`).',
+    ];
+
+    /** Se quedan en el perfil absorbido, a propósito. */
+    public const KEEP = [
+        'consent_events' => 'Constancia legal de lo que hizo cada perfil: no se reescribe. Se lee con los perfiles absorbidos.',
+        'audience_members' => 'Son los datos ya subidos a la plataforma de anuncios: la próxima sincronización los saca.',
+        'tracked_links' => 'Quien abre el enlace llega al perfil que quedó siguiendo la unión.',
+        'contact_not_duplicates' => 'Se leen con los de los perfiles absorbidos (`PossibleDuplicates`).',
+    ];
+
+    /** Lo que cuelga de una conversación: tabla => columna. */
+    public const CHATS = [
+        'messages' => 'conversation_id', 'conversation_events' => 'conversation_id', 'conversation_notes' => 'conversation_id',
+        'inbox_reminders' => 'conversation_id', 'inbox_scheduled_messages' => 'conversation_id', 'calls' => 'conversation_id',
+        'call_permission_requests' => 'conversation_id', 'ad_chat_arrivals' => 'conversation_id', 'chat_form_sends' => 'conversation_id',
+        'chat_recoveries' => 'conversation_id', 'social_comments' => 'conversation_id', 'order_actions' => 'conversation_id',
+        'payment_links' => 'conversation_id', 'product_questions' => 'conversation_id', 'ai_agent_turns' => 'conversation_id',
+        'ai_agent_action_runs' => 'conversation_id', 'ai_agent_lessons' => 'conversation_id', 'ai_agent_trainings' => 'conversation_id',
+        'ai_contact_memories' => 'conversation_id', 'ai_conversation_scores' => 'conversation_id',
+        'ai_agent_test_cases' => 'source_conversation_id',
+    ];
+
+    /** @return list<string> todas las tablas con una decisión tomada */
+    public static function known(): array
+    {
+        return [...self::MOVE, ...array_keys(self::MOVE_UNLESS), ...array_keys(self::OWN), ...array_keys(self::KEEP)];
+    }
+}

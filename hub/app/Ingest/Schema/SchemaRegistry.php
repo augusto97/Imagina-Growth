@@ -16,6 +16,12 @@ final class SchemaRegistry
 {
     public const BASE_URI = 'https://growth.imagina.cloud/schemas/events/';
 
+    /**
+     * La última versión del contrato que acepta el hub (`_envelope.json`, eventos.md §8). El plugin la lee en
+     * `/v1/s/config` y no manda una más nueva (0.75.0).
+     */
+    public const VERSION = 17;
+
     /** Eventos que solo genera el hub (eventos.md §4.6): ningún sitio puede enviarlos. */
     public const HUB_ONLY = [
         'survey.answered', 'segment.entered', 'segment.exited', 'consent.granted', 'consent.revoked',

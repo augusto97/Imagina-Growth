@@ -19,6 +19,7 @@ use App\Domain\Surveys\Models\SurveyResponse;
 use App\Domain\Templates\Library\TemplateLibrary;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Domain\Workspaces\Support\TeamMembership;
 use App\Ingest\HubEvents;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -128,7 +129,7 @@ final class RecordNpsAnswer
             return;
         }
         $owners = $workspace->users()->wherePivot('role', WorkspaceRole::Owner->value)->pluck('email')->map(fn ($e) => (string) $e)->all();
-        $recipients = array_values(array_unique([...$owners, ...NpsSurvey::trigger($survey)['alert_emails']]));
+        $recipients = array_values(array_unique([...$owners, ...TeamMembership::withoutFormer($workspace->id, NpsSurvey::trigger($survey)['alert_emails'])]));
         $url = rtrim((string) config('app.url'), '/').'/w/'.$workspace->publicId().($contact !== null ? '/contactos/'.$contact->publicId() : '/resenas');
         foreach (array_slice($recipients, 0, 10) as $i => $to) {
             try {

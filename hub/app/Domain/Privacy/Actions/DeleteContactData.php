@@ -209,6 +209,7 @@ final class DeleteContactData
             $counts['push_subscriptions'] = $push === [] ? 0 : $ws('shopper_push_subscriptions')->whereIn('id', $push)->delete();
             $counts['widget_captures'] = $ws('widget_captures')->whereIn('contact_id', $ids)->delete();
             // Captación sin tienda: envíos de las páginas de captura (con lo que escribió, cifrado) y chats del QR.
+            $counts['form_submissions'] = $ws('form_submissions')->whereIn('contact_id', $ids)->delete();
             $counts['landing_submissions'] = $ws('landing_submissions')->whereIn('contact_id', $ids)->delete();
             $counts['whatsapp_link_hits'] = $ws('whatsapp_link_hits')->whereIn('contact_id', $ids)->delete();
             // «Recíbelo por WhatsApp» (0.30.0): sus toques, también los que aún no escribió (por su navegador).

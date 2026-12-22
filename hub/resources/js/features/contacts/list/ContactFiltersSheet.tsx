@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { Input, Select } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { MoneyInput } from '@/components/ui/money-input';
 import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { formatNumber } from '@/lib/format';
 import { useWorkspace } from '@/hooks/useWorkspace';
@@ -280,10 +281,12 @@ function FieldFilter({
                                 ))
                             )}
                         </Select>
+                    ) : chosen.type === 'number' ? (
+                        <MoneyInput id="cf-field-value" currency={null} allowNegative value={draft} onValueChange={setDraft} onBlur={() => commit(draft)} onKeyDown={(e) => e.key === 'Enter' && commit(draft)} />
                     ) : (
                         <Input
                             id="cf-field-value"
-                            type={chosen.type === 'date' ? 'date' : chosen.type === 'number' ? 'number' : 'text'}
+                            type={chosen.type === 'date' ? 'date' : 'text'}
                             value={draft}
                             maxLength={200}
                             placeholder={chosen.type === 'text' ? t('contacts.filtersPanel.fieldContains') : undefined}

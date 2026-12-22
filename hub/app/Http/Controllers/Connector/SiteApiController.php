@@ -20,6 +20,7 @@ use App\Domain\Sites\Models\Site;
 use App\Domain\Sites\Support\PluginRelease;
 use App\Domain\Sites\Support\SiteSignatures;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Ingest\Schema\SchemaRegistry;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -68,6 +69,8 @@ final class SiteApiController
             'onsite' => $this->onsite($site),
             // Avisos del navegador (0.57.0): la llave pública VAPID del sitio y la versión del service worker, o null.
             'push' => ShopperPush::config($site, $ws),
+            // La última versión del contrato de eventos que acepta este hub (0.75.0): el plugin no manda una más nueva.
+            'events' => ['schema_version' => SchemaRegistry::VERSION],
             'min_plugin_version' => config('igr.min_plugin_version'),
             'plugin' => PluginRelease::forSite($site),
             // Versiones de la firma que acepta y usa el hub (api-connector.md §2.3).

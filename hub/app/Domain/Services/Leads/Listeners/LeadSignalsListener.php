@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Services\Leads\Listeners;
 
+use App\Domain\Capture\Forms\FormAnswers;
 use App\Domain\Services\Contracts\LeadIntake;
 use App\Domain\Services\Data\LeadIntakeInput;
 use App\Domain\Services\Leads\Models\Lead;
@@ -76,7 +77,7 @@ final class LeadSignalsListener
         $site = $event->siteId !== '' ? Site::withoutWorkspaceScope()->find($event->siteId) : null;
         $budget = self::amount($str($fields['budget'] ?? null));
 
-        $this->intake->capture(new LeadIntakeInput(
+        $leadId = $this->intake->capture(new LeadIntakeInput(
             workspaceId: $event->workspaceId,
             contactId: (string) $event->contactId,
             origin: 'form',
@@ -85,8 +86,12 @@ final class LeadSignalsListener
             value: $budget,
             source: LeadSource::fromEnvelope($event->envelope, $site !== null ? (parse_url((string) $site->url, PHP_URL_HOST) ?: null) : null),
             siteId: $event->siteId !== '' ? $event->siteId : null,
-            message: $str($fields['message'] ?? null),
+            // Todas las respuestas con su pregunta (0.75.0), no solo el mensaje.
+            message: FormAnswers::text($props['answers'] ?? null) ?? $str($fields['message'] ?? null),
         ));
+        if ($leadId !== null) {
+            DB::table('form_submissions')->where('workspace_id', $event->workspaceId)->where('event_id', $event->eventId)->update(['lead_id' => $leadId]);
+        }
     }
 
     /**

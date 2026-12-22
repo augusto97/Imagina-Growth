@@ -15,6 +15,7 @@ import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
 import { useLeadSettings, usePipelines, useSaveLeadSettings, useSellers, useTeam } from './api';
 import { parseList, pipelineErrors, scoreExample, stageKey, temperatureTone } from './logic';
+import { SiteFormsCard } from './SiteFormsCard';
 import { type AlertRules, CHAT_LEADS_MODES, type ChatLeadsMode, type LeadSettings, type Pipeline, type ScoringRules, type Stage } from './types';
 
 /** Ajustes de leads (M18): puntaje, avisos, asignación, vendedores y pipelines. */
@@ -28,6 +29,7 @@ export function SettingsTab() {
             <RulesForm key={JSON.stringify([settings.data.scoring, settings.data.alerts, settings.data.assignment, settings.data.chat_leads, settings.data.win_on_order, settings.data.ai_qualify, settings.data.ai_brief])} s={settings.data} />
             <AssistantCard key={JSON.stringify(settings.data.assistant)} s={settings.data} />
             <SellersCard s={settings.data} />
+            <SiteFormsCard />
             <PipelinesCard pipelines={settings.data.pipelines} />
         </div>
     );

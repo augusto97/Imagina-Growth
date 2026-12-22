@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Capture\Models;
 
+use App\Domain\Capture\LeadAds\AdLeadData;
 use App\Support\Ids\HasPrefixedUlid;
 use App\Support\Tenancy\BelongsToWorkspace;
 use Carbon\CarbonInterface;
@@ -63,9 +64,10 @@ class LeadAdSource extends Model
     }
 
     /**
-     * Cómo leer un formulario: `consent` [{key, channel, text?}] y `service_key`.
+     * Cómo leer un formulario: `consent` [{key, channel, text?}], `service_key` y `skip` (las preguntas que no se guardan,
+     * 0.75.0; una que da el permiso siempre se guarda: es su prueba).
      *
-     * @return array{name?: string|null, consent: list<array{key: string, channel: string, text?: string|null}>, service_key: string|null}
+     * @return array{name?: string|null, consent: list<array{key: string, channel: string, text?: string|null}>, service_key: string|null, skip: list<string>}
      */
     public function form(?string $formId): array
     {
@@ -82,6 +84,7 @@ class LeadAdSource extends Model
             'name' => is_string($form['name'] ?? null) ? $form['name'] : null,
             'consent' => $consent,
             'service_key' => is_string($form['service_key'] ?? null) ? $form['service_key'] : null,
+            'skip' => array_values(array_diff(array_filter((array) ($form['skip'] ?? []), 'is_string'), array_map(AdLeadData::key(...), array_column($consent, 'key')))),
         ];
     }
 }

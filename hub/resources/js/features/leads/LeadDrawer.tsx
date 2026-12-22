@@ -9,6 +9,7 @@ import { Input, Select, Textarea } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu';
 import { DescriptionList, ErrorState } from '@/components/ui/misc';
+import { MoneyInput } from '@/components/ui/money-input';
 import { MoreMenu } from '@/components/ui/more-menu';
 import { Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -25,6 +26,7 @@ import { useAddNote, useLead, useLeadReviewActions, useMoveLead, useTeam, useUpd
 import { useLeadNotices } from '@/features/notices/api';
 import { NoticeLogList } from '@/features/notices/NoticeLogList';
 import { BriefCard } from './BriefCard';
+import { FormAnswers } from './FormAnswers';
 import { QualificationCard } from './QualificationCard';
 import { TasksCard } from './TasksCard';
 import { moveNeeds, temperatureTone } from './logic';
@@ -249,6 +251,8 @@ function Detail({ lead, onClose }: { lead: LeadDetail; onClose: () => void }) {
                     ) : null}
                 </section>
 
+                <FormAnswers forms={lead.form_answers} />
+
                 <section>
                     <h3 className="igr:mb-2 igr:text-[13px] igr:font-medium">{t('leads.drawer.source')}</h3>
                     <DescriptionList
@@ -372,14 +376,14 @@ function EditableFields({ lead }: { lead: LeadDetail }) {
             onSubmit={(e) => {
                 e.preventDefault();
                 update.mutate(
-                    { id: lead.id, value: value.trim() === '' ? null : value.replace(/[^\d.]/g, ''), service: service.trim() || null, next_step: nextStep.trim() || null, next_step_at: nextAt || null },
+                    { id: lead.id, value: value === '' ? null : value, service: service.trim() || null, next_step: nextStep.trim() || null, next_step_at: nextAt || null },
                     { onSuccess: () => toast.success(t('leads.drawer.saved')), onError: (err) => toast.error(errorMessage(err, t)) },
                 );
             }}
         >
             <div className="igr:space-y-1">
                 <Label htmlFor="lead-value">{t('leads.drawer.value')}</Label>
-                <Input id="lead-value" inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} />
+                <MoneyInput id="lead-value" currency={workspace.currency} locale={workspace.locale} value={value} onValueChange={setValue} />
             </div>
             <div className="igr:space-y-1">
                 <Label htmlFor="lead-service">{t('leads.drawer.service')}</Label>

@@ -44,7 +44,7 @@ final class LeadReach
             return self::none('no_contact');
         }
         $conversations = Conversation::query()->where('contact_id', $contact->id)->orderByDesc('last_message_at')->orderByDesc('updated_at')->limit(5)->get();
-        $accounts = ChannelAccount::query()->whereIn('id', $conversations->pluck('channel_account_id')->all())->where('status', 'active')->get()->keyBy('id');
+        $accounts = ChannelAccount::query()->whereIn('id', $conversations->pluck('channel_account_id')->all())->whereIn('status', ChannelAccount::CONNECTED)->get()->keyBy('id');
         $socialClosed = false;
         foreach ($conversations as $c) {
             $account = $accounts->get($c->channel_account_id);

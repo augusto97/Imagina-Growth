@@ -32,3 +32,6 @@ Schedule::command('igr:knowledge:embed')->everyTenMinutes()->when(fn (): bool =>
 // Reparto justo de las colas entre negocios (0.72.0, docs/rendimiento.md §9): suelta los cupos que se perdieron con el
 // servidor y hace entrar a los trabajos que esperan su turno.
 Schedule::command('igr:queue:sweep')->everyMinute()->withoutOverlapping(5)->onOneServer();
+// Lo que las uniones de perfiles de antes de la 0.75.0 dejaron en el perfil absorbido (chat, leads, citas): por tandas hasta
+// terminar; después solo mira las recién hechas.
+Schedule::command('igr:contacts:repair-merges')->hourlyAt(23)->withoutOverlapping()->onOneServer();

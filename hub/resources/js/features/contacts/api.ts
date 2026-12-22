@@ -5,6 +5,7 @@ import { ApiError, api, ensureCsrf, toApiError } from '@/lib/api';
 import type { ContactPush } from '@/features/onsite/push/push';
 import type { Relationship } from './relationship';
 import type { ProfileField } from './fields';
+import type { FormAnswer } from './formAnswers';
 
 /* Perfil 360, lista e importación de contactos (modulos.md M03). Formas de hub/app/Domain/Contacts. */
 
@@ -124,6 +125,8 @@ export interface ContactProfile {
     lifecycle_stage: string | null;
     tags: string[];
     custom_attributes: Record<string, unknown>;
+    /** Lo que respondió en los formularios (0.75.0); vacío si quien mira no puede ver datos personales. */
+    form_answers?: FormAnswer[];
     /** Los campos propios del negocio (0.24.0): nombre, tipo y opciones; un hub de antes no los manda. */
     custom_fields?: ProfileField[];
     /** Los campos cuyo valor guardó el agente con IA desde un chat (y sigue igual). */

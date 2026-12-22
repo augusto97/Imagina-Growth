@@ -204,7 +204,7 @@ final class LeadAdsController
         return response()->json(['data' => array_map(fn (array $f) => $f + ['mapping' => $model->form($f['id'])], $forms)]);
     }
 
-    /** PUT capture/lead-ads/sources/{source}/forms/{form} {consent: [{key, channel}], service_key?} */
+    /** PUT capture/lead-ads/sources/{source}/forms/{form} {consent: [{key, channel}], service_key?, skip?: [key]} */
     public function saveForm(Request $request, string $source, string $form, MetaLeadAds $leadAds, LinkedInLeads $linkedin): JsonResponse
     {
         Gate::authorize('ws.manageServices');
@@ -215,6 +215,8 @@ final class LeadAdsController
             'consent.*.key' => ['required', 'string', 'max:80'],
             'consent.*.channel' => ['required', Rule::in(['email', 'whatsapp', 'sms'])],
             'service_key' => ['nullable', 'string', 'max:80'],
+            'skip' => ['sometimes', 'array', 'max:60'],
+            'skip.*' => ['string', 'max:80'],
         ]);
         $known = null;
         $name = null;
@@ -251,6 +253,7 @@ final class LeadAdsController
             'name' => $name ?? ($settings['forms'][$form]['name'] ?? null),
             'consent' => $consent,
             'service_key' => isset($data['service_key']) && is_string($data['service_key']) && $data['service_key'] !== '' ? AdLeadData::key($data['service_key']) : null,
+            'skip' => array_values(array_unique(array_map(AdLeadData::key(...), $data['skip'] ?? (array) ($settings['forms'][$form]['skip'] ?? [])))) ?: null,
         ], fn ($v) => $v !== null);
         $model->forceFill(['settings' => $settings])->save();
         $this->audit->handle('lead_ads.form_mapped', $model, ['form' => $form, 'channels' => array_column($consent, 'channel')], $this->current->id());

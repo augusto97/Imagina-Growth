@@ -4,7 +4,7 @@ import { api } from '@/lib/api';
 import { invalidateRelationship, type NonBusiness } from '@/features/contacts/relationship';
 import { filtersQuery } from './logic';
 import type { rulesBody, StageRules } from './stageRules';
-import type { BoardResponse, BriefKey, Kpis, LeadFunnelWeek, LeadTask, LeadDetail, LeadFilters, LeadReview, LeadSettings, ListResponse, Pipeline, Seller, Stage, TeamMember } from './types';
+import type { BoardResponse, BriefKey, Kpis, LeadFunnelWeek, LeadTask, LeadDetail, LeadFilters, LeadReview, LeadSettings, ListResponse, Pipeline, Seller, SiteForm, Stage, TeamMember } from './types';
 
 /* Leads (M18). */
 
@@ -18,6 +18,7 @@ export const leadKeys = {
     settings: (ws: string) => ['ws', ws, 'leads', 'settings'] as const,
     team: (ws: string) => ['ws', ws, 'leads', 'team'] as const,
     review: (ws: string) => ['ws', ws, 'leads', 'review'] as const,
+    siteForms: (ws: string) => ['ws', ws, 'leads', 'site-forms'] as const,
 };
 
 export function useBoard(ws: string, filters: LeadFilters) {
@@ -49,6 +50,20 @@ export function useLeadFunnel(ws: string, week: 'last' | 'current', pipeline: st
 
 export function useLeadSettings(ws: string) {
     return useQuery({ queryKey: leadKeys.settings(ws), queryFn: ({ signal }) => api.get<LeadSettings>(`${wsPath(ws)}/leads/settings`, signal) });
+}
+
+/** Los formularios del sitio que ya mandaron algo, con sus preguntas (0.75.0). */
+export function useSiteForms(ws: string) {
+    return useQuery({ queryKey: leadKeys.siteForms(ws), queryFn: ({ signal }) => api.get<{ data: SiteForm[] }>(`${wsPath(ws)}/capture/site-forms`, signal) });
+}
+
+/** Qué preguntas de un formulario no se guardan: se aplica desde el próximo envío. */
+export function useSaveSiteForm(ws: string) {
+    const invalidate = useInvalidate(ws);
+    return useMutation({
+        mutationFn: ({ id, skip }: { id: string; skip: string[] }) => api.put<{ data: SiteForm }>(`${wsPath(ws)}/capture/site-forms/${encodeURIComponent(id)}`, { skip }),
+        onSuccess: invalidate,
+    });
 }
 
 export function useTeam(ws: string) {

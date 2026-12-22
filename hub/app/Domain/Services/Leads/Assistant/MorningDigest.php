@@ -48,7 +48,8 @@ final class MorningDigest
             if (! LeadSettings::for($workspace->id)->assistantRules()['digest']) {
                 return 0;
             }
-            $sellers = LeadSeller::query()->where('active', true)->get()->keyBy('user_id');
+            // Solo quien sigue en el equipo (0.75.0): una ficha de vendedor no alcanza.
+            $sellers = LeadSeller::query()->where('active', true)->whereIn('user_id', $workspace->users()->pluck('users.id')->all())->get()->keyBy('user_id');
             $userIds = $sellers->isNotEmpty() ? $sellers->keys()->all()
                 : $workspace->users()->wherePivot('role', WorkspaceRole::Owner->value)->pluck('users.id')->all();
             $sent = 0;

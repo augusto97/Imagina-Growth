@@ -6,6 +6,7 @@ namespace App\Domain\Services\Leads\Jobs;
 
 use App\Domain\Capture\Models\LeadAdLead;
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\Measurement\AdChats\ChatConversions;
 use App\Domain\Measurement\Audiences\AudienceEligibility;
 use App\Domain\Measurement\Conversions\ConversionInput;
 use App\Domain\Measurement\Conversions\Platforms\MetaCapiTarget;
@@ -48,6 +49,8 @@ use Illuminate\Support\Facades\DB;
  *   `event_source = crm` y `lead_event_source`, `MetaCapiTarget::crmLead`); los
  *   demás, como `Purchase` solo si el lead tiene valor (una compra sin valor
  *   enseña mal a los anuncios): sin valor, Meta queda en `skipped` (`no_value`).
+ * - Anuncio de clic a WhatsApp (0.75.0): si la persona llegó por uno, el `Purchase` sale por el chat (`ChatConversions`)
+ *   en lugar de ir a los destinos de Meta. Una venta, un solo aviso.
  */
 final class SendLeadConversion implements ShouldQueue, WorkspaceAware
 {
@@ -75,7 +78,7 @@ final class SendLeadConversion implements ShouldQueue, WorkspaceAware
         return [new SetWorkspaceContext];
     }
 
-    public function handle(TargetRegistry $targets): void
+    public function handle(TargetRegistry $targets, ?ChatConversions $chats = null): void
     {
         $workspace = Workspace::query()->find($this->workspaceIdValue);
         $lead = Lead::query()->find($this->leadId);
@@ -95,12 +98,14 @@ final class SendLeadConversion implements ShouldQueue, WorkspaceAware
         $destinations = AdDestination::query()->where('status', 'active')->get()->filter(fn (AdDestination $d) => $d->sends(self::EVENT));
         $input = $this->input($workspace, $lead, $contact);
         $leadAdId = LeadAdLead::metaLeadId($workspace->id, $lead->id);
-        $queued = [];
+        $byChat = $leadAdId === null && ($chats ?? app(ChatConversions::class))->sale($workspace, $contact, self::EVENT, $input->eventId, $input->occurredAt,
+            $input->value, $input->currency, $input->orderId, 'won:'.$lead->id);
+        $queued = $byChat ? ['meta'] : [];
         $skipped = [];
         foreach ($destinations as $destination) {
             foreach (self::TARGETS as $key) {
                 $target = $targets->all()[$key] ?? null;
-                if ($target === null || ! $target->supports($destination, self::EVENT)) {
+                if ($target === null || ! $target->supports($destination, self::EVENT) || ($byChat && $key === 'meta_capi')) {
                     continue;
                 }
                 $payload = $target->build($input, $destination);

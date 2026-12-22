@@ -17,7 +17,7 @@ use Illuminate\Support\Facades\DB;
 final class DismissLead
 {
     /** Tablas que guardan el lead como referencia opcional: quedan sin él. */
-    private const REFERENCES = ['appointments', 'quotes', 'landing_submissions', 'lead_ad_leads', 'whatsapp_link_hits'];
+    private const REFERENCES = ['appointments', 'quotes', 'landing_submissions', 'form_submissions', 'lead_ad_leads', 'whatsapp_link_hits'];
 
     public function __construct(private readonly RecordAuditLog $audit) {}
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import texts from '@/locales/es-CO/capture.json';
-import { linkedinAccountsToAdd, linkedinDefaultAccount, linkedinSyncLine } from './leadAds';
+import { answerQuestions, linkedinAccountsToAdd, linkedinDefaultAccount, linkedinSyncLine } from './leadAds';
 
 const A = 'urn:li:sponsoredAccount:1';
 const B = 'urn:li:sponsoredAccount:2';
@@ -32,5 +32,14 @@ describe('Leads de LinkedIn: cuentas por prender y última revisión (0.66.0)', 
     it('cada línea tiene su texto (el error ya viene en palabras del hub)', () => {
         const linkedin = (texts as unknown as { capture: { ads: { linkedin: Record<string, unknown> } } }).capture.ads.linkedin;
         for (const key of ['syncedAt', 'notSynced', 'webhookOn', 'webhookOff']) expect(linkedin, key).toHaveProperty(key);
+    });
+});
+
+describe('Qué respuestas de un anuncio se guardan (0.75.0)', () => {
+    it('los datos de contacto siempre van al perfil: solo se elige sobre las demás preguntas', () => {
+        const q = (key: string, label: string) => ({ key, label, type: null });
+        expect(answerQuestions({ questions: [q('full_name', 'Nombre'), q('phone_number', 'Teléfono'), q('presupuesto', '¿Cuál es tu presupuesto?')] })).toEqual([
+            { key: 'presupuesto', label: '¿Cuál es tu presupuesto?' },
+        ]);
     });
 });

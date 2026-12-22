@@ -136,7 +136,7 @@ final class PortableImporter
             'trigger' => (array) $this->replace($item['trigger'] ?? ['type' => 'manual']),
             'reentry_policy' => (array) ($item['reentry_policy'] ?? ['mode' => 'once']),
             'holdout_pct' => (int) ($item['holdout_pct'] ?? 0),
-            'graph' => (array) $this->replace($item['graph'] ?? SaveFlow::emptyGraph()),
+            'graph' => PortableGraph::clean((array) $this->replace($item['graph'] ?? SaveFlow::emptyGraph()), $this->warnings),
         ];
         if (is_array($item['goal'] ?? null)) {
             $data['goal'] = $this->replace($item['goal']);

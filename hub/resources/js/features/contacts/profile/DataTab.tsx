@@ -7,6 +7,7 @@ import { Card, CardContent, CardFooter, CardHeader, CardTitle, CardDescription }
 import { Input, Select } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { FieldError } from '@/components/ui/misc';
+import { MoneyInput } from '@/components/ui/money-input';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { toast } from '@/stores/toast';
@@ -292,11 +293,12 @@ function DefinedField({ field, value, readOnly, byAi, error, onChange }: { field
                         ))
                     )}
                 </Select>
+            ) : field.type === 'number' ? (
+                <MoneyInput {...common} currency={null} allowNegative value={value} readOnly={readOnly} onValueChange={onChange} />
             ) : (
                 <Input
                     {...common}
                     type={field.type === 'date' ? 'date' : 'text'}
-                    inputMode={field.type === 'number' ? 'decimal' : undefined}
                     maxLength={field.type === 'text' ? 120 : undefined}
                     value={value}
                     readOnly={readOnly}

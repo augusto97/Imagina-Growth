@@ -14,6 +14,8 @@ final class PiiSanitizer
     private const DROP = [
         'email', 'phone', 'first_name', 'last_name', 'company', 'address_1', 'address_2',
         'postcode', 'message', 'ip', 'user_agent', 'password', 'card_number', 'name_on_card',
+        'pay_instructions',
+        'answers', // las respuestas de un formulario (v17): solo cifradas en form_submissions
     ];
 
     /**

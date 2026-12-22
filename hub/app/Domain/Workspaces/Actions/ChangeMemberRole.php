@@ -15,7 +15,7 @@ use Illuminate\Validation\ValidationException;
 
 final class ChangeMemberRole
 {
-    public function __construct(private RecordAuditLog $audit) {}
+    public function __construct(private RecordAuditLog $audit, private ReleaseMember $release) {}
 
     /** $role null = quitar del espacio de trabajo. */
     public function handle(Workspace $workspace, User $member, ?WorkspaceRole $role, ?WorkspaceRole $actorRole): void
@@ -36,8 +36,11 @@ final class ChangeMemberRole
         }
 
         if ($role === null) {
-            $workspace->users()->detach($member->id);
-            $this->audit->handle('member.removed', $member, ['role' => $current], $workspace->id, $workspace->account_id);
+            DB::transaction(function () use ($workspace, $member, $current): void {
+                $workspace->users()->detach($member->id);
+                $this->release->handle($workspace, $member);
+                $this->audit->handle('member.removed', $member, ['role' => $current], $workspace->id, $workspace->account_id);
+            });
 
             return;
         }
@@ -60,6 +63,7 @@ final class ChangeMemberRole
         DB::transaction(function () use ($workspace, $member, $role, $current, $actor): void {
             if ($role === null) {
                 $workspace->users()->detach($member->id);
+                $this->release->handle($workspace, $member);
                 $this->audit->handle('member.removed', $member, ['role' => $current, 'by' => 'platform'], $workspace->id, $workspace->account_id, $actor->id);
             } elseif ($current !== $role->value) {
                 $workspace->users()->updateExistingPivot($member->id, ['role' => $role->value]);

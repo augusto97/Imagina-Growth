@@ -7,6 +7,7 @@ namespace App\Domain\Agency\Queries;
 use App\Domain\Billing\Contracts\Entitlements;
 use App\Domain\Home\Queries\HomeConversations;
 use App\Domain\Intelligence\Ai\Support\AiAvailability;
+use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Domain\Workspaces\Queries\SetupStatus;
 use App\Support\Tenancy\CurrentWorkspace;
@@ -133,7 +134,7 @@ final class ClientConversations
         $rows = DB::table('channel_accounts')->whereIn('workspace_id', $ids)->where('channel', 'whatsapp')
             ->where(fn ($q) => $q->where('status', '!=', 'disconnected')->orWhereNull('removed_at'))->get(['workspace_id', 'status', 'quality_rating']);
         foreach ($rows->groupBy('workspace_id') as $workspaceId => $accounts) {
-            $active = $accounts->where('status', 'active');
+            $active = $accounts->whereIn('status', ChannelAccount::CONNECTED); // uno que Meta reconecta vuelve solo (0.75.0)
             $down = $accounts->whereIn('status', self::DOWN)->count();
             $red = $active->filter(fn ($a) => strtoupper((string) $a->quality_rating) === 'RED')->count();
             $out[(string) $workspaceId] = [

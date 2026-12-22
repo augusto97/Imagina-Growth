@@ -173,7 +173,7 @@ final class LearnAgentSetup
      */
     private function trusted(string $text, array $facts, string $pageText): bool
     {
-        if (! $this->numbers->validate($text, $facts)->ok()) {
+        if (! $this->numbers->exact($text, $facts)->ok()) {
             return false;
         }
         if (PiiScrubber::scrub($text) === $text) {

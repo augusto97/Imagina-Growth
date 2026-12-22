@@ -144,7 +144,9 @@ it('tienda: ventas de la IA, del equipo y de la automatización, la persona con 
     ]);
     $send = fn (array $body) => $this->actingAs($owner)->postJson("/api/w/{$ws->publicId()}/inbox/conversations/{$conversation->publicId()}/messages", $body + ['client_id' => (string) Str::uuid()]);
     expect($send(['type' => 'product', 'product_id' => (string) $product->external_id])->assertCreated()->json('text'))->toContain((string) $product->name)
-        ->and($send(['type' => 'payment_link', 'items' => [['product_id' => (string) $product->external_id, 'qty' => 1]]])->assertCreated()->json('text'))->toContain('https://demo.tienda.co/')
+        ->and($send(['type' => 'cart_link', 'items' => [['product_id' => (string) $product->external_id, 'qty' => 1]]])->assertCreated()->json('text'))->toContain('https://demo.tienda.co/')
+        // Los productos de la demo se envían (0.75.0): la persona paga en la tienda, no con un enlace directo.
+        ->and($send(['type' => 'payment_link', 'items' => [['product_id' => (string) $product->external_id, 'qty' => 1]]])->assertUnprocessable()->json('message'))->toContain('Enviar carrito listo')
         ->and($send(['type' => 'coupon', 'kind' => 'percent', 'amount' => 10])->assertCreated()->json('text'))->toMatch('/CHAT-[A-Z0-9]+/');
     $site = app(CurrentWorkspace::class)->run($ws, fn () => Site::query()->sole());
     expect(DemoSite::is($site))->toBeTrue();

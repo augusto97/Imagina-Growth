@@ -34,7 +34,7 @@ final class ChangeWidgetStatus
             $sites = Site::query()->where('workspace_id', $widget->workspace_id)->whereIn('status', [Site::STATUS_CONNECTED, Site::STATUS_DEGRADED])
                 ->when($widget->site_id !== null, fn ($q) => $q->whereKey($widget->site_id))->get();
             foreach ($sites as $site) {
-                WebChatAccounts::forSite($site);
+                WebChatAccounts::forSite($site, on: true);
             }
         }
         $this->audit->handle(self::ACTIONS[$status] ?? 'onsite_widget.updated', $widget, ['from' => $from, 'to' => $status], $widget->workspace_id);

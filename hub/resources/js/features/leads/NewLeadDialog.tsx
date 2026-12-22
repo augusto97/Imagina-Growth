@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { FieldError } from '@/components/ui/misc';
+import { MoneyInput } from '@/components/ui/money-input';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { api } from '@/lib/api';
 import { toast } from '@/stores/toast';
@@ -31,7 +32,7 @@ export default function NewLeadDialog({ open, onOpenChange, onCreated }: { open:
             api.post<LeadDetail>(`${wsPath(workspace.id)}/leads`, {
                 contact_id: contact?.id,
                 service: service.trim() === '' ? undefined : service.trim(),
-                value: value.trim() === '' ? undefined : Number(value.replace(/[^\d]/g, '')),
+                value: value === '' ? undefined : Number(value),
             }),
         onSuccess: (lead) => {
             void qc.invalidateQueries({ queryKey: leadKeys.all(workspace.id) });
@@ -68,7 +69,7 @@ export default function NewLeadDialog({ open, onOpenChange, onCreated }: { open:
                         </div>
                         <div className="igr:space-y-1.5">
                             <Label htmlFor="new-lead-value">{t('contacts.manual.lead.value', { currency: workspace.currency })}</Label>
-                            <Input id="new-lead-value" inputMode="numeric" value={value} maxLength={15} onChange={(e) => setValue(e.target.value)} />
+                            <MoneyInput id="new-lead-value" currency={workspace.currency} locale={workspace.locale} value={value} maxLength={15} onValueChange={setValue} />
                         </div>
                     </div>
                     <FieldError message={create.isError ? errorMessage(create.error, t) : undefined} />

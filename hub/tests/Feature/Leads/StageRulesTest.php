@@ -11,6 +11,7 @@ use App\Domain\Measurement\Enums\DestinationMode;
 use App\Domain\Measurement\Enums\Platform;
 use App\Domain\Measurement\Models\AdChatArrival;
 use App\Domain\Measurement\Models\AdDestination;
+use App\Domain\Measurement\Queries\ChatConversionsStatus;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\Testing\FakeMessageDispatcher;
@@ -85,6 +86,12 @@ function stageCtwaLead($test, string $provider = 'meta_cloud', array $account = 
         'score' => 30, 'temperature' => 'warm', 'score_reasons' => [], 'source' => ['channel' => 'paid_meta'], 'last_activity_at' => now()]));
 
     return [$lead, $channel];
+}
+
+/** El error que muestra Medición en la tarjeta de los chats de anuncios de WhatsApp (0.75.0: ya no se mezcla con el del sitio). */
+function stageChatError($test): ?string
+{
+    return leadsRun($test, fn () => app(ChatConversionsStatus::class)->handle($test->ws)['last_error']);
 }
 
 function stageMove($test, Lead $lead, string $to): Lead
@@ -270,7 +277,7 @@ it('un chat de anuncio que llegó por un WhatsApp no oficial no va por la API de
     Http::assertNotSent(fn (Request $r) => str_contains($r->url(), 'graph.facebook.com'));
 });
 
-it('sin el permiso whatsapp_business_manage_events no llama a Meta y deja un error claro en el destino', function () {
+it('sin el permiso whatsapp_business_manage_events no llama a Meta y deja un error claro en la tarjeta de los chats de anuncios', function () {
     $destination = stageMeta($this);
     $connection = leadsRun($this, fn () => OAuthConnection::query()->create([
         'workspace_id' => $this->ws->id, 'provider' => 'meta_whatsapp', 'subject' => 'waba:987654321', 'status' => 'active', 'account_name' => 'Asesorías Ruiz',
@@ -282,23 +289,25 @@ it('sin el permiso whatsapp_business_manage_events no llama a Meta y deja un err
     stageMove($this, $lead, 'qualified');
 
     Http::assertNotSent(fn (Request $r) => str_contains($r->url(), 'graph.facebook.com'));
-    $error = (string) leadsRun($this, fn () => AdDestination::query()->findOrFail($destination->id)->last_error);
-    expect($error)->toBe(ErrorTranslator::messagingPermission())->toContain('whatsapp_business_manage_events')->toContain('Ajustes → Canales → WhatsApp');
+    $error = (string) stageChatError($this);
+    expect($error)->toBe(ErrorTranslator::messagingPermission())->toContain('whatsapp_business_manage_events')->toContain('Ajustes → Canales → WhatsApp')
+        // El destino del sitio está bien: el error es del número de WhatsApp.
+        ->and(leadsRun($this, fn () => AdDestination::query()->findOrFail($destination->id)->last_error))->toBeNull();
 });
 
 it('si Meta niega el permiso al enviar, el error dice cómo arreglarlo y no se reintenta', function () {
-    $destination = stageMeta($this);
+    stageMeta($this);
     [$lead] = stageCtwaLead($this, account: ['config' => ['waba_id' => '987654321', 'phone_number_id' => '1111', 'access_token' => 'EAAB-x', MetaMessagingTarget::DATASET_KEY => '555000111222']]);
     stageRefake(['graph.facebook.com/*' => Http::response(['error' => ['message' => '(#200) Requires whatsapp_business_manage_events permission', 'code' => 200]], 403)]);
 
     stageMove($this, $lead, 'qualified');
 
     expect(collect(Http::recorded())->filter(fn ($pair) => str_ends_with($pair[0]->url(), '/events')))->toHaveCount(1)
-        ->and((string) leadsRun($this, fn () => AdDestination::query()->findOrFail($destination->id)->last_error))->toBe(ErrorTranslator::messagingPermission());
+        ->and((string) stageChatError($this))->toBe(ErrorTranslator::messagingPermission());
 });
 
 it('un corte esperando la respuesta de Meta no se reintenta: un repetido contaría dos veces', function () {
-    $destination = stageMeta($this);
+    stageMeta($this);
     [$lead] = stageCtwaLead($this, account: ['config' => ['waba_id' => '987654321', 'phone_number_id' => '1111', 'access_token' => 'EAAB-x', MetaMessagingTarget::DATASET_KEY => '555000111222']]);
     // Un stub que lanza no queda en Http::recorded(): se cuentan las llamadas aparte.
     $calls = new ArrayObject;
@@ -310,7 +319,7 @@ it('un corte esperando la respuesta de Meta no se reintenta: un repetido contar�
     stageMove($this, $lead, 'qualified');
 
     expect($calls)->toHaveCount(1)
-        ->and((string) leadsRun($this, fn () => AdDestination::query()->findOrFail($destination->id)->last_error))->toContain('no sabemos si recibió');
+        ->and((string) stageChatError($this))->toContain('no sabemos si recibió');
     // Un corte antes de conectar sí se reintenta.
     expect(MetaMessagingTarget::connectionFailure(new ConnectionException('cURL error 7: Failed to connect to graph.facebook.com port 443'))->status)->toBe('retry')
         ->and(MetaMessagingTarget::connectionFailure(new ConnectionException('cURL error 28: Operation timed out after 15001 milliseconds'))->status)->toBe('failed');

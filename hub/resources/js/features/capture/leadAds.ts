@@ -1,4 +1,4 @@
-import type { LeadAdSource, LeadAdsState } from './types';
+import type { LeadAdForm, LeadAdSource, LeadAdsState } from './types';
 
 /*
  * Lógica pura de Leads de anuncios (probada con Vitest): qué cuentas publicitarias de LinkedIn faltan por prender y la
@@ -24,4 +24,12 @@ export function linkedinSyncLine(source: Pick<LeadAdSource, 'sync_error' | 'last
     if (source.sync_error) return { key: 'syncError', error: source.sync_error };
     if (source.last_sync_at) return { key: 'syncedAt', at: source.last_sync_at };
     return { key: 'notSynced' };
+}
+
+/** Los datos de contacto de un formulario de anuncios: van al perfil y siempre se guardan (sin ellos no hay a quién responderle). */
+const CONTACT_KEYS = new Set(['email', 'work_email', 'phone_number', 'phone', 'work_phone_number', 'work_phone', 'full_name', 'first_name', 'last_name']);
+
+/** Las preguntas que el negocio puede elegir no guardar (0.75.0). */
+export function answerQuestions(form: Pick<LeadAdForm, 'questions'>): { key: string; label: string }[] {
+    return form.questions.filter((q) => !CONTACT_KEYS.has(q.key)).map(({ key, label }) => ({ key, label }));
 }

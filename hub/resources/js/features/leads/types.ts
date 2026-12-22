@@ -1,8 +1,11 @@
 /* Leads (M18): tipos de la API. Las cifras de dinero llegan como texto decimal. */
+import type { FormAnswer } from "@/features/contacts/formAnswers";
 import type { ContactChat } from "@/features/inbox/chatPeek";
 import type { Charges } from "@/features/payments/api";
 import type { LeadQualification } from "./qualification";
 import type { StageRules, StageRulesLimits } from "./stageRules";
+
+export type { FormAnswer };
 
 export type Temperature = "cold" | "warm" | "hot";
 export type Origin =
@@ -125,6 +128,16 @@ export interface LeadTask {
     owner_id: string | null;
 }
 
+/** Un formulario del sitio con sus preguntas y las que el negocio eligió no guardar (0.75.0). */
+export interface SiteForm {
+    id: string;
+    name: string;
+    site: string | null;
+    questions: { key: string; label: string }[];
+    skip: string[];
+    last_at: string | null;
+}
+
 export interface LeadDetail extends LeadRow {
     pipeline_stages: Stage[];
     email: string | null;
@@ -141,6 +154,8 @@ export interface LeadDetail extends LeadRow {
         has_fbclid: boolean;
         is_test?: boolean;
     };
+    /** Lo que respondió en los formularios (0.75.0); un hub de antes no lo manda. */
+    form_answers?: FormAnswer[];
     score_reasons: ScoreReason[];
     brief: Brief;
     brief_updated_at: string | null;

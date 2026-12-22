@@ -56,7 +56,7 @@ it('el sobre rechaza campos desconocidos, versión distinta e IDs mal formados',
     data_set($example, $path, $value);
     expect(app(SchemaRegistry::class)->validateEnvelope(json_decode(json_encode($example))))->not->toBeNull();
 })->with([
-    ['schema_version', 17],
+    ['schema_version', SchemaRegistry::VERSION + 1],
     ['event_id', 'no-es-uuid'],
     ['source.site_id', 'st_123'],
     ['source.type', 'otro'],
@@ -238,4 +238,19 @@ it('v16: click_ids lleva el clic de LinkedIn (li_fat_id) en el contexto y en los
         $old['schema_version'] = $version;
         expect($registry->validateEnvelope(json_decode((string) json_encode($old))))->toBeNull("el sobre v{$version} debe valer");
     }
+});
+
+it('v17: form.submitted trae todas las respuestas con su pregunta, y el hub anuncia la última versión que acepta', function () {
+    $registry = app(SchemaRegistry::class);
+    $versions = json_decode((string) file_get_contents(resource_path('schemas/events/_envelope.json')), true)['properties']['schema_version']['enum'];
+    expect(max($versions))->toBe(SchemaRegistry::VERSION);
+
+    $base = ['form_plugin' => 'fluentforms', 'form_id' => '3', 'fields' => (object) []];
+    $answer = ['key' => 'tipo', 'question' => '¿Qué tipo de inmueble es?', 'answer' => 'Casa campestre'];
+    $check = fn (array $more) => $registry->validateProperties('form.submitted', json_decode((string) json_encode($base + $more)));
+    expect($check([]))->toBeNull('un plugin de antes, sin answers')
+        ->and($check(['answers' => [$answer]]))->toBeNull()
+        ->and($check(['answers' => [['question' => 'Sin clave', 'answer' => 'x']]]))->not->toBeNull()
+        ->and($check(['answers' => array_fill(0, 41, $answer)]))->not->toBeNull()
+        ->and($check(['answers' => [['answer' => str_repeat('a', 2001)] + $answer]]))->not->toBeNull();
 });
