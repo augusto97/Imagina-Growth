@@ -27,7 +27,8 @@ import { DestinationParts, MissingHalf } from '@/features/measurement/Destinatio
 import { destinationErrors, missingHalf, onlySpend, showsParts } from '@/features/measurement/logic';
 import { ConnectManualDialog } from '@/features/sites/ConnectManualDialog';
 import { PluginDownloadButton } from '@/features/sites/PluginDownload';
-import { causeAction, causeTitle, SiteHealthBadge } from '@/features/sites/SiteHealth';
+import { RemoveSiteButton } from '@/features/sites/RemoveSite';
+import { causeAction, causeTitle, ReconnectSteps, SiteHealthBadge } from '@/features/sites/SiteHealth';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { formatRelative } from '@/lib/format';
@@ -110,7 +111,10 @@ export function WebSheet({ sites, connectOpen, onConnectOpen, onCapture }: { sit
                                             <span className="igr:font-medium igr:text-foreground">{causeTitle(t, cause)}</span> {causeAction(t, cause)}
                                         </p>
                                     ) : null}
-                                    <Button asChild size="sm" variant="outline">
+                                    {site.status === 'disconnected' ? (
+                                        <ReconnectSteps site={site}>{canManage ? <RemoveSiteButton workspaceId={workspace.id} site={site} /> : null}</ReconnectSteps>
+                                    ) : null}
+                                    <Button asChild size="sm" variant={site.status === 'disconnected' ? 'ghost' : 'outline'}>
                                         <Link to={`/w/${workspace.id}/sitios/${site.id}`}>
                                             {t('connections.hub.sheet.siteDetail')}
                                             <ArrowRight aria-hidden />

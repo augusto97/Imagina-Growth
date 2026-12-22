@@ -64,7 +64,7 @@ final class QuoteController
             'can_manage' => Gate::allows('ws.manageServices'),
             'ai' => app(AiGateway::class)->available($this->current->id()),
             'currency' => $this->current->get()->currency ?: 'COP',
-            'sites' => Site::query()->orderBy('created_at')->get()->map(fn (Site $s) => ['id' => $s->publicId(), 'name' => $s->name ?? $s->url ?? $s->publicId(), 'public_key' => $s->public_key])->values(),
+            'sites' => Site::query()->listed()->orderBy('created_at')->get()->map(fn (Site $s) => ['id' => $s->publicId(), 'name' => $s->name ?? $s->url ?? $s->publicId(), 'public_key' => $s->public_key])->values(),
             'copy' => $this->copyChannels(),
             'data' => QuoteCalculator::query()->orderByDesc('updated_at')->get()->map(function (QuoteCalculator $c) use ($stats) {
                 $s = $stats->get($c->id);

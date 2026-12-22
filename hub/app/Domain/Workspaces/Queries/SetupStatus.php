@@ -143,7 +143,7 @@ final class SetupStatus
         $state = match (true) {
             $ctx->hasSite() => 'connected',
             $ctx->pendingSiteId() !== null => 'pending',
-            DB::table('sites')->where('workspace_id', $ctx->id())->where('status', 'disconnected')->exists() => 'disconnected',
+            DB::table('sites')->where('workspace_id', $ctx->id())->where('status', 'disconnected')->whereNull('removed_at')->exists() => 'disconnected',
             default => 'none',
         };
         $import = $ctx->import()['status'] ?? null;

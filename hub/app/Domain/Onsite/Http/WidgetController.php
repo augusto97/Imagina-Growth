@@ -73,7 +73,7 @@ final class WidgetController
     {
         Gate::authorize('ws.viewDashboards');
         $ws = $this->current->get();
-        $sites = Site::query()->orderBy('created_at')->get()
+        $sites = Site::query()->listed()->orderBy('created_at')->get()
             ->map(fn (Site $s) => ['id' => $s->publicId(), 'name' => (string) ($s->getAttribute('name') ?: $s->getAttribute('host')), 'url' => $s->getAttribute('url'), 'status' => $s->getAttribute('status')])->values();
         $segments = Segment::query()->orderBy('is_system')->orderBy('name')->get()
             ->map(fn (Segment $s) => ['id' => $s->publicId(), 'name' => $s->name, 'member_count' => $s->member_count])->values();

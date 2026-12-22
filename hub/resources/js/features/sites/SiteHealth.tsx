@@ -1,5 +1,6 @@
 import type { TFunction } from 'i18next';
-import { AlertTriangle, ArrowRight, CircleCheck, CircleX } from 'lucide-react';
+import { AlertTriangle, ArrowRight, CircleCheck, CircleX, ExternalLink } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import type { Site, SiteHealthCause, SiteHealthState, SiteHealthStatus } from '@/api/types';
@@ -48,6 +49,34 @@ export function eventLabel(t: TFunction, event: string): string {
     return t(`contacts.events.${key}`, { defaultValue: t(`sites.eventLabels.${key}`, { defaultValue: event }) });
 }
 
+/** La pantalla del plugin en el WordPress del sitio. */
+export function pluginUrl(site: Pick<Site, 'url'>): string {
+    return `${site.url.replace(/\/+$/, '')}/wp-admin/admin.php?page=imagina-growth`;
+}
+
+/** Cómo volver a conectar (0.79.0): empieza en WordPress, y si se desconectó desde aquí el plugin todavía dice «Conectado». */
+export function ReconnectSteps({ site, children }: { site: Site; children?: ReactNode }) {
+    const { t } = useTranslation();
+    return (
+        <div className="igr:mt-2 igr:space-y-2.5">
+            <ol className="igr:list-decimal igr:space-y-1 igr:pl-4 igr:text-[13px]">
+                {(['open', 'connect', 'choose'] as const).map((step) => (
+                    <li key={step}>{t(`sites.health.reconnect.${step}`, { host: site.host })}</li>
+                ))}
+            </ol>
+            <div className="igr:flex igr:flex-wrap igr:gap-2">
+                <Button asChild size="sm">
+                    <a href={pluginUrl(site)} target="_blank" rel="noopener noreferrer">
+                        <ExternalLink aria-hidden />
+                        {t('sites.health.reconnect.button')}
+                    </a>
+                </Button>
+                {children}
+            </div>
+        </div>
+    );
+}
+
 /** Las causas que importan para los tableros: sin visitas del navegador, las visitas y la conversión salen en cero. */
 export function trackerMissing(health: SiteHealthStatus | null | undefined): boolean {
     return (health?.causes ?? []).some((c) => c.key === 'browser_missing' || c.key === 'browser_late');
@@ -60,7 +89,7 @@ export function worstFirst<T extends { health_status?: SiteHealthStatus | null }
 }
 
 /** Detalle del semáforo con cada causa y qué hacer (detalle del sitio). */
-export function SiteHealthPanel({ site }: { site: Site }) {
+export function SiteHealthPanel({ site, reconnectActions }: { site: Site; reconnectActions?: ReactNode }) {
     const { t } = useTranslation();
     const health = site.health_status;
     if (!health) {
@@ -94,6 +123,7 @@ export function SiteHealthPanel({ site }: { site: Site }) {
                         <div className="igr:min-w-0 igr:flex-1">
                             <p className="igr:text-[13px] igr:font-medium">{causeTitle(t, cause)}</p>
                             <p className="igr:text-xs igr:text-muted-foreground">{causeAction(t, cause)}</p>
+                            {cause.key === 'disconnected' ? <ReconnectSteps site={site}>{reconnectActions}</ReconnectSteps> : null}
                             {cause.key === 'plugin_outdated' ? (
                                 <div className="igr:mt-2">
                                     <PluginDownloadButton size="sm" />

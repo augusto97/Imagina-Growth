@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { History, MoreHorizontal, PackageSearch, RotateCcwKey, Stethoscope, Unplug } from 'lucide-react';
+import { History, MoreHorizontal, PackageSearch, RotateCcwKey, Stethoscope, Trash2, Unplug } from 'lucide-react';
 import { useState, type SyntheticEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { keys, wsPath } from '@/api/queries';
@@ -13,14 +13,15 @@ import { useWorkspace } from '@/hooks/useWorkspace';
 import { api, isApiError } from '@/lib/api';
 import { toast } from '@/stores/toast';
 import { DiagnosticsSummary } from './DiagnosticsSummary';
+import { RemoveSiteDialog } from './RemoveSite';
 
-type Pending = null | 'diagnostics' | 'backfill' | 'rotate' | 'disconnect';
+type Pending = null | 'diagnostics' | 'backfill' | 'rotate' | 'disconnect' | 'remove';
 
 function errorText(error: unknown, fallback: string): string {
     return isApiError(error) && error.message !== '' ? error.message : fallback;
 }
 
-export function SiteActions({ workspaceId, site, canManage }: { workspaceId: string; site: SiteDetail; canManage: boolean }) {
+export function SiteActions({ workspaceId, site, canManage, onRemoved }: { workspaceId: string; site: SiteDetail; canManage: boolean; onRemoved?: () => void }) {
     const { t } = useTranslation();
     const qc = useQueryClient();
     const [dialog, setDialog] = useState<Pending>(null);
@@ -74,7 +75,8 @@ export function SiteActions({ workspaceId, site, canManage }: { workspaceId: str
     };
 
     // 0.67.0: el diagnóstico trae versiones de WordPress, PHP y los errores del plugin; como lo demás del menú, es de quien administra los sitios.
-    if (!canManage) return null;
+    // Desconectado, ninguna de estas acciones llega al sitio (0.79.0): lo que sigue es volver a conectarlo.
+    if (!canManage || site.status === 'disconnected') return null;
 
     return (
         <>
@@ -106,6 +108,10 @@ export function SiteActions({ workspaceId, site, canManage }: { workspaceId: str
                     <DropdownMenuItem onSelect={() => setDialog('disconnect')} className="igr:text-destructive igr:[&_svg]:text-destructive">
                         <Unplug />
                         {t('sites.actions.disconnect')}
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => setDialog('remove')} className="igr:text-destructive igr:[&_svg]:text-destructive">
+                        <Trash2 />
+                        {t('sites.actions.remove')}
                     </DropdownMenuItem>
                 </DropdownMenuContent>
             </DropdownMenu>
@@ -184,6 +190,8 @@ export function SiteActions({ workspaceId, site, canManage }: { workspaceId: str
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
+
+            <RemoveSiteDialog workspaceId={workspaceId} site={site} onRemoved={onRemoved} open={dialog === 'remove'} onOpenChange={(o) => setDialog(o ? 'remove' : null)} />
 
             <Dialog open={dialog === 'disconnect'} onOpenChange={(o) => setDialog(o ? 'disconnect' : null)}>
                 <DialogContent>

@@ -110,7 +110,7 @@ final class AgencyOverview
     /** @return array{status: string, sites: int, connected: int, last_event_at: string|null, minutes_since_event: int|null} */
     private function health(Workspace $ws): array
     {
-        $sites = DB::table('sites')->where('workspace_id', $ws->id)->get(['status', 'last_event_at']);
+        $sites = DB::table('sites')->where('workspace_id', $ws->id)->whereNull('removed_at')->get(['status', 'last_event_at']);
         $connected = $sites->whereIn('status', ['connected'])->count();
         $degraded = $sites->where('status', 'degraded')->count();
         $last = $sites->max('last_event_at');

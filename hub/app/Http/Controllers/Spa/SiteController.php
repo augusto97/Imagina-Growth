@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Spa;
 use App\Analytics\Ch;
 use App\Domain\Sites\Actions\CreateConnectCode;
 use App\Domain\Sites\Actions\DisconnectSite;
+use App\Domain\Sites\Actions\RemoveSite;
 use App\Domain\Sites\Actions\RotateSiteSecret;
 use App\Domain\Sites\Actions\SendSiteCommand;
 use App\Domain\Sites\Health\SiteHealth;
@@ -32,7 +33,7 @@ final class SiteController
     public function index(SiteHealth $health): JsonResponse
     {
         Gate::authorize('ws.viewSites');
-        $sites = Site::query()->orderBy('created_at')->get();
+        $sites = Site::query()->listed()->orderBy('created_at')->get();
         $status = $health->forSites($this->current->get(), $sites);
 
         return response()->json(['sites' => $sites->map(fn (Site $s) => Presenters::site($s) + ['health_status' => $status[$s->id] ?? null])]);
@@ -109,6 +110,15 @@ final class SiteController
         return response()->json(['ok' => true]);
     }
 
+    /** DELETE /api/w/{workspace}/sites/{site} — lo quita de las listas; sus datos se conservan (0.79.0). */
+    public function destroy(string $site, RemoveSite $remove): JsonResponse
+    {
+        Gate::authorize('ws.manageSites');
+        $remove->handle($this->find($site));
+
+        return response()->json(['ok' => true]);
+    }
+
     /** POST /api/w/{workspace}/sites/{site}/commands/{command} — comandos permitidos desde el panel en la Fase 0. */
     public function command(Request $request, string $site, string $command, SendSiteCommand $send, RecordAuditLog $audit): JsonResponse
     {
@@ -137,6 +147,9 @@ final class SiteController
 
     private function find(string $publicId): Site
     {
-        return Site::findByPublicId($publicId) ?? abort(404);
+        $site = Site::findByPublicId($publicId);
+        abort_if($site === null || $site->getAttribute('removed_at') !== null, 404);
+
+        return $site;
     }
 }

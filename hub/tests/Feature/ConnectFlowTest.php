@@ -3,6 +3,7 @@
 use App\Domain\Sites\Models\Site;
 use App\Domain\Sites\Models\SiteConnectCode;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
+use Illuminate\Support\Facades\DB;
 
 function exchangePayload(string $code, array $extra = []): array
 {
@@ -97,6 +98,35 @@ it('desconecta el sitio e invalida sus claves', function () {
 
     $this->actingAs($owner)->postJson("/api/w/{$ws->publicId()}/sites/{$site->publicId()}/disconnect")->assertOk();
     $this->signedJson('GET', '/v1/s/config', $site, $secret)->assertUnauthorized();
+});
+
+it('eliminar un sitio lo quita de las listas sin borrar sus datos, y al volver a conectarlo regresa', function () {
+    $owner = $this->userWith2fa();
+    $ws = $this->workspaceFor($owner);
+    [$site, $secret] = $this->connectedSite($ws);
+    $url = "/api/w/{$ws->publicId()}/sites";
+    $marketing = $this->addMember($ws, WorkspaceRole::Marketing);
+    $this->actingAs($marketing)->deleteJson("{$url}/{$site->publicId()}")->assertForbidden();
+
+    $this->actingAs($owner)->deleteJson("{$url}/{$site->publicId()}")->assertOk();
+    $this->signedJson('GET', '/v1/s/config', $site, $secret)->assertUnauthorized();
+    $this->actingAs($owner)->getJson($url)->assertOk()->assertJsonCount(0, 'sites');
+    $this->actingAs($owner)->getJson("{$url}/{$site->publicId()}")->assertNotFound();
+    expect(Site::withoutWorkspaceScope()->find($site->id))->not->toBeNull()
+        ->and(DB::table('audit_logs')->where('action', 'site.removed')->count())->toBe(1);
+
+    // El mismo dominio vuelve a la misma fila, no a otra.
+    $code = $this->actingAs($owner)->postJson("{$url}/connect-codes", [])->json('code');
+    $this->postJson('/api/connect/exchange', exchangePayload($code, ['site_url' => $site->url, 'rest_url' => $site->url.'/wp-json/imagina-growth/v1/']))
+        ->assertOk()->assertJsonPath('site_id', $site->publicId());
+    $this->actingAs($owner)->getJson($url)->assertOk()->assertJsonCount(1, 'sites')->assertJsonPath('sites.0.status', 'connected');
+});
+
+it('nadie elimina el sitio de otro negocio', function () {
+    [$site] = $this->connectedSite($this->workspaceFor($this->userWith2fa()));
+    $other = $this->userWith2fa();
+    $this->actingAs($other)->deleteJson('/api/w/'.$this->workspaceFor($other)->publicId()."/sites/{$site->publicId()}")->assertNotFound();
+    expect(Site::withoutWorkspaceScope()->find($site->id)?->status)->toBe('connected');
 });
 
 it('acepta una zona horaria como desfase de plugins viejos y usa la del espacio de trabajo', function () {

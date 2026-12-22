@@ -1,6 +1,6 @@
 import { ArrowLeft, ExternalLink, Inbox } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { Link, useParams } from 'react-router';
+import { Link, useNavigate, useParams } from 'react-router';
 import { useSite } from '@/api/queries';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -17,6 +17,7 @@ import { OrderSettingsCard } from './OrderSettingsCard';
 import { ReconciliationTable } from './ReconciliationTable';
 import { BackfillBadge, BackfillProgress } from './SiteBits';
 import { eventLabel, SiteHealthBadge, SiteHealthPanel } from './SiteHealth';
+import { RemoveSiteButton } from './RemoveSite';
 import { SiteActions } from './SiteActions';
 import { AutoBreadcrumbs } from '@/components/ui/page-header';
 
@@ -39,6 +40,8 @@ export function SiteDetailPage() {
     const { siteId = '' } = useParams();
     const { workspace } = useWorkspace();
     const canManage = useCan('manageSites');
+    const navigate = useNavigate();
+    const toConnections = () => void navigate(`/w/${workspace.id}/sitios`);
     const query = useSite(workspace.id, siteId);
     const locale = workspace.locale;
 
@@ -98,10 +101,10 @@ export function SiteDetailPage() {
                         <ExternalLink className="igr:size-3" />
                     </a>
                 </div>
-                <SiteActions workspaceId={workspace.id} site={site} canManage={canManage} />
+                <SiteActions workspaceId={workspace.id} site={site} canManage={canManage} onRemoved={toConnections} />
             </div>
 
-            <SiteHealthPanel site={site} />
+            <SiteHealthPanel site={site} reconnectActions={canManage ? <RemoveSiteButton workspaceId={workspace.id} site={site} onRemoved={toConnections} /> : null} />
 
             <Tabs defaultValue="import">
                 <TabsList>

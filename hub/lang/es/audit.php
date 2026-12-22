@@ -356,6 +356,7 @@ return [
         'site.connect_code_created' => 'Generó un código para conectar un sitio',
         'site.connected' => 'Conectó un sitio',
         'site.disconnected' => 'Desconectó un sitio',
+        'site.removed' => 'Eliminó un sitio de la lista',
         'site.secret_rotated' => 'Cambió la clave secreta de un sitio',
         'site.command' => 'Le envió una orden a un sitio',
         'site.order_settings_saved' => 'Cambió qué pedidos cuentan como venta en una tienda',

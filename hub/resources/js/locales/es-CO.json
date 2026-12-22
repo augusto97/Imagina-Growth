@@ -576,6 +576,11 @@
             "disconnectDescription": "El sitio deja de enviar datos y sus claves dejan de servir. Los datos que ya llegaron se conservan. Puedes volver a conectarlo cuando quieras.",
             "disconnectSubmit": "Desconectar",
             "disconnected": "Sitio desconectado",
+            "remove": "Eliminar sitio",
+            "removeTitle": "¿Eliminar {{host}}?",
+            "removeDescription": "Deja de recibir datos y desaparece de tus listas. Tus clientes, pedidos y ventas se conservan. Si lo conectas de nuevo, vuelve con su historial.",
+            "removed": "Sitio eliminado",
+            "removedHelp": "Tus clientes, pedidos y ventas siguen aquí.",
             "failed": "No se pudo completar",
             "unreachable": "El sitio no respondió. Revisa que el plugin esté activo."
         },
@@ -650,10 +655,16 @@
             "allGood": "Todo al día: llegan datos del sitio y de las visitas.",
             "whatToDo": "Ver qué hacer",
             "zeroKpis": "Las visitas y la conversión salen en cero porque no llegan visitas desde el navegador en {{host}}. Las ventas sí se cuentan.",
+            "reconnect": {
+                "open": "Abre el plugin Imagina Growth en el WordPress de {{host}}.",
+                "connect": "En «Estado», pulsa «Conectar con Imagina Growth». Si dice que está conectado, ve antes a «Avanzado» y pulsa «Desconectar».",
+                "choose": "Elige este mismo espacio de trabajo y autoriza.",
+                "button": "Abrir el plugin en WordPress"
+            },
             "causes": {
                 "disconnected": {
                     "title": "El sitio está desconectado",
-                    "action": "Vuelve a conectarlo desde el plugin Imagina Growth en tu WordPress. Lo que ya llegó se conserva."
+                    "action": "Vuelve a conectarlo desde el WordPress del sitio. Lo que ya llegó se conserva."
                 },
                 "pending": {
                     "title": "El sitio todavía no termina de conectarse",

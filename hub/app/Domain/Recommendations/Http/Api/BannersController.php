@@ -38,7 +38,7 @@ final class BannersController
             'data' => $banners->map(fn (OnsiteBanner $b) => self::present($b, $b->segment_id !== null ? ($names[$b->segment_id] ?? null) : null))->values(),
             'segments' => $segments->map(fn (Segment $s) => ['id' => $s->publicId(), 'name' => $s->name, 'members' => (int) $s->member_count])->values(),
             // La dirección del sitio (0.61.0): las ideas de la galería llenan el enlace del botón (sin enlace, la tienda no lo muestra).
-            'sites' => Site::query()->orderBy('created_at')->get(['id', 'name', 'url'])->map(fn (Site $s) => ['id' => $s->publicId(), 'name' => $s->name, 'url' => $s->url])->values(),
+            'sites' => Site::query()->listed()->orderBy('created_at')->get(['id', 'name', 'url'])->map(fn (Site $s) => ['id' => $s->publicId(), 'name' => $s->name, 'url' => $s->url])->values(),
             'variables' => ['private' => ResolveBanner::PRIVATE_VARIABLES, 'public' => ['carrito_items']],
             // El color del estilo «marca» en la tienda (W2): la vista previa se pinta igual que el sitio.
             'store_color' => StoreTheme::for($this->current->get()),

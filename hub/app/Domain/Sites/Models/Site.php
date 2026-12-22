@@ -6,6 +6,7 @@ namespace App\Domain\Sites\Models;
 
 use App\Support\Ids\HasPrefixedUlid;
 use App\Support\Tenancy\BelongsToWorkspace;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 
@@ -80,7 +81,18 @@ class Site extends Model
             'connected_at' => 'datetime',
             'last_seen_at' => 'datetime',
             'last_event_at' => 'datetime',
+            'removed_at' => 'datetime',
         ];
+    }
+
+    /**
+     * Los que se muestran en las listas: sin los que alguien eliminó (0.79.0).
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeListed(Builder $query): void
+    {
+        $query->whereNull('removed_at');
     }
 
     /**

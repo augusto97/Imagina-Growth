@@ -99,7 +99,7 @@ final class ExchangeConnectCode
                 if ($site === null) {
                     $site = Site::query()->create($attributes + ['public_key' => SiteKeys::publicKey()]);
                 } else {
-                    $site->fill($attributes)->save();
+                    $site->forceFill($attributes + ['removed_at' => null])->save();
                 }
                 $code->forceFill(['site_id' => $site->id])->save();
 

@@ -69,6 +69,7 @@ Route::middleware('auth:sanctum')->group(function (): void {
         Route::get('sites', [SiteController::class, 'index']);
         Route::post('sites/connect-codes', [SiteController::class, 'connectCode']);
         Route::get('sites/{site}', [SiteController::class, 'show']);
+        Route::delete('sites/{site}', [SiteController::class, 'destroy']);
         Route::post('sites/{site}/rotate-secret', [SiteController::class, 'rotate']);
         Route::post('sites/{site}/disconnect', [SiteController::class, 'disconnect']);
         Route::post('sites/{site}/commands/{command}', [SiteController::class, 'command'])->where('command', '[a-z_.]+');
