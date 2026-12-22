@@ -148,6 +148,7 @@ export const WHY_REASONS = [
     'suppressed',
     'unsubscribed',
     'excluded_registry',
+    'contact_blocked',
     'not_customer',
     'outside_hours',
     'sunday',

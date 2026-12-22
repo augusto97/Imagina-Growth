@@ -157,14 +157,12 @@ final class SendLeadConversion implements ShouldQueue, WorkspaceAware
 
     private function input(Workspace $workspace, Lead $lead, Contact $contact): ConversionInput
     {
-        $source = $lead->source ?? [];
-        $str = fn (string $k): ?string => is_string($source[$k] ?? null) && $source[$k] !== '' ? $source[$k] : null;
-        $fbclid = $str('fbclid');
+        $fbclid = is_string($lead->source['fbclid'] ?? null) && $lead->source['fbclid'] !== '' ? $lead->source['fbclid'] : null;
         $site = $lead->site_id !== null ? Site::query()->find($lead->site_id) : null;
         $wonAt = $lead->won_at ?? now();
-        $answers = $this->adFormAnswers($lead);
 
         return new ConversionInput(
+            ...self::adSignals($lead),
             workspaceId: $workspace->id,
             siteId: (string) ($lead->site_id ?? ''),
             event: self::EVENT,
@@ -188,18 +186,35 @@ final class SendLeadConversion implements ShouldQueue, WorkspaceAware
             // Formato de Meta para el clic de un anuncio (fbc), con la fecha del lead.
             fbc: $fbclid !== null && $lead->created_at !== null ? 'fb.1.'.$lead->created_at->getTimestampMs().'.'.$fbclid : null,
             fbclid: $fbclid,
-            gclid: $str('gclid'),
-            gbraid: $str('gbraid'),
-            wbraid: $str('wbraid'),
             value: $lead->value_ws,
             currency: $workspace->currency,
             orderId: $lead->publicId(),
             consentGranted: true,
-            liFatId: $str('li_fat_id'),
-            linkedinLead: is_string($str('li_lead')) && str_starts_with((string) $str('li_lead'), 'urn:li:leadGenFormResponse:') ? $str('li_lead') : null,
-            companyName: $answers['company_name'] ?? null,
-            jobTitle: $answers['job_title'] ?? null,
         );
+    }
+
+    /**
+     * Lo que trae el lead para que Google y LinkedIn lo unan con su anuncio: los clics y la respuesta del formulario. La
+     * usan el lead ganado y el calificado (0.80.0).
+     *
+     * @return array{gclid: string|null, gbraid: string|null, wbraid: string|null, liFatId: string|null, linkedinLead: string|null, companyName: string|null, jobTitle: string|null}
+     */
+    public static function adSignals(Lead $lead): array
+    {
+        $source = $lead->source ?? [];
+        $str = fn (string $k): ?string => is_string($source[$k] ?? null) && $source[$k] !== '' ? $source[$k] : null;
+        $answers = self::adFormAnswers($lead);
+        $linkedin = $str('li_lead');
+
+        return [
+            'gclid' => $str('gclid'),
+            'gbraid' => $str('gbraid'),
+            'wbraid' => $str('wbraid'),
+            'liFatId' => $str('li_fat_id'),
+            'linkedinLead' => $linkedin !== null && str_starts_with($linkedin, 'urn:li:leadGenFormResponse:') ? $linkedin : null,
+            'companyName' => $answers['company_name'] ?? null,
+            'jobTitle' => $answers['job_title'] ?? null,
+        ];
     }
 
     /**
@@ -207,7 +222,7 @@ final class SendLeadConversion implements ShouldQueue, WorkspaceAware
      *
      * @return array<string, string>
      */
-    private function adFormAnswers(Lead $lead): array
+    private static function adFormAnswers(Lead $lead): array
     {
         $row = LeadAdLead::query()->where('workspace_id', $lead->workspace_id)->where('lead_id', $lead->id)->latest('id')->first();
         $answers = (array) (($row->data ?? [])['answers'] ?? []);

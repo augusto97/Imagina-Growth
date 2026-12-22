@@ -397,6 +397,59 @@ it('sin un destino de Meta que mande el evento, o sin etapa calificada, no hace 
 
 // ── Escribirles uno por uno y automatización desde una columna ─────────────────
 
+it('0.80.0: el lead calificado también va a Google Ads y a LinkedIn, con su acción o su regla y una sola vez', function () {
+    stageRefake([
+        'graph.facebook.com/*' => Http::response(['events_received' => 1]),
+        'oauth2.googleapis.com/*' => Http::response(['access_token' => 'ya29.x', 'expires_in' => 3600]),
+        'datamanager.googleapis.com/*' => Http::response(['requestId' => 'r1']),
+        'api.linkedin.com/*' => Http::response([], 201),
+    ]);
+    $make = fn (Platform $p, array $config, ?string $connection = null) => leadsRun($this, fn () => AdDestination::query()->create(['workspace_id' => $this->ws->id, 'platform' => $p, 'name' => $p->label(),
+        'config' => $config, 'mode' => DestinationMode::Full, 'status' => 'active', 'oauth_connection_id' => $connection]));
+    $sent = fn (string $host) => collect(Http::recorded())->map(fn ($pair) => $pair[0])->filter(fn ($r) => str_contains($r->url(), $host) && $r->method() === 'POST')
+        ->filter(fn ($r) => str_contains($r->body(), '"888"') || str_contains($r->body(), 'llaPartnerConversion:105'))->values();
+    $google = $make(Platform::Google, ['ads_customer_id' => '1234567890', 'conversion_action_lead_won' => '777', 'oauth_client_id' => 'cid', 'oauth_client_secret' => 'cs', 'oauth_refresh_token' => 'rt']);
+
+    // Sin la acción elegida no sale nada ni queda marcado: elegirla después alcanza para el próximo.
+    leadsForm($this, leadsContact($this, ['phone' => '+573001234567']), [], ['click_ids' => ['gclid' => 'Cj0-gclid', 'li_fat_id' => 'li-123']]);
+    $lead = leadsOne($this);
+    stageMove($this, $lead, 'qualified');
+    expect($lead->fresh()->getAttribute('qualified_conversion_at'))->toBeNull()->and(Http::recorded(fn ($r) => str_contains($r->url(), 'datamanager')))->toHaveCount(0);
+    stageMove($this, $lead, 'contacted');
+
+    leadsRun($this, fn () => $google->forceFill(['config' => $google->config + ['conversion_action_lead_qualified' => '888']])->save());
+    $connection = leadsRun($this, fn () => OAuthConnection::query()->create(['workspace_id' => $this->ws->id, 'provider' => 'linkedin', 'subject' => '', 'status' => 'active', 'account_name' => 'Ads',
+        'scopes' => ['r_ads', 'rw_conversions'], 'credentials' => ['access_token' => 'AQV'], 'expires_at' => now()->addDays(50), 'assets' => []]));
+    $make(Platform::LinkedIn, ['ad_account_id' => '507', 'conversion_rule_lead_qualified' => '105'], $connection->id);
+    stageMove($this, $lead, 'qualified');
+
+    $g = $sent('datamanager.googleapis.com');
+    expect($g)->toHaveCount(1)->and($g[0]['destinations'][0]['productDestinationId'])->toBe('888')
+        ->and($g[0]['events'][0]['adIdentifiers'])->toBe(['gclid' => 'Cj0-gclid'])->and($g[0]['events'][0]['eventSource'])->toBe('OTHER')
+        ->and($g[0]->body())->not->toContain('3001234567')->not->toContain('ruizabogados');
+    $l = $sent('linkedin');
+    expect($l)->toHaveCount(1)->and($l[0]->body())->toContain('li-123');
+    expect(collect(leadsActivities($this, $lead)->firstWhere('kind', 'conversion')->data['platforms'])->sort()->values()->all())->toBe(['google', 'linkedin'])
+        ->and($lead->fresh()->getAttribute('qualified_conversion_at'))->not->toBeNull();
+
+    // Volver atrás y calificarlo otra vez no lo cuenta dos veces.
+    stageMove($this, $lead, 'contacted');
+    stageMove($this, $lead, 'qualified');
+    expect($sent('datamanager.googleapis.com'))->toHaveCount(1)->and($sent('linkedin'))->toHaveCount(1);
+});
+
+it('0.80.0: sin el permiso de anuncios el lead calificado no va a Google Ads', function () {
+    $this->ws->forceFill(['settings' => array_merge((array) $this->ws->settings, ['consent_mode' => 'strict'])])->save();
+    stageRefake(['*' => Http::response([])]);
+    leadsRun($this, fn () => AdDestination::query()->create(['workspace_id' => $this->ws->id, 'platform' => Platform::Google, 'name' => 'Google', 'mode' => DestinationMode::Full, 'status' => 'active',
+        'config' => ['ads_customer_id' => '1234567890', 'conversion_action_lead_qualified' => '888', 'oauth_client_id' => 'cid', 'oauth_client_secret' => 'cs', 'oauth_refresh_token' => 'rt']]));
+    leadsForm($this, leadsContact($this));
+    $lead = leadsOne($this);
+    stageMove($this, $lead, 'qualified');
+    expect(Http::recorded(fn ($r) => str_contains($r->url(), 'datamanager')))->toHaveCount(0)
+        ->and(leadsActivities($this, $lead)->firstWhere('kind', 'conversion')->data)->toMatchArray(['kind' => 'qualified', 'status' => 'skipped', 'reason' => 'consent']);
+});
+
 it('«Escribirles uno por uno» desde una columna lista a las personas con un lead abierto en esa etapa', function () {
     $here = leadsRow($this, ['stage' => 'contacted']);
     leadsRow($this, ['stage' => 'new']);

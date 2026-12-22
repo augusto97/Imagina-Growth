@@ -79,11 +79,38 @@ final class CatalogProjector
         if (array_key_exists('gtin', $p)) {
             $attributes['gtin'] = self::gtin($p['gtin']);
         }
+        // v22: lo mismo con la descripción, los atributos y las etiquetas (0.80.0); vacíos se guardan como null.
+        foreach (['short_description' => 600, 'description' => 1500] as $field => $max) {
+            if (array_key_exists($field, $p)) {
+                $attributes[$field] = trim(mb_substr((string) ($p[$field] ?? ''), 0, $max)) ?: null;
+            }
+        }
+        if (array_key_exists('attributes', $p)) {
+            $attributes['specs'] = self::specs($p['attributes']);
+        }
+        if (array_key_exists('tags', $p)) {
+            $attributes['tags'] = implode(', ', array_filter(array_map('strval', array_filter((array) $p['tags'], 'is_scalar')))) ?: null;
+        }
         if ($product === null) {
             Product::query()->create($attributes);
         } else {
             $product->forceFill($attributes)->save();
         }
+    }
+
+    /** Los atributos de la ficha en una línea cada uno: «Material: Lana, Algodón». */
+    private static function specs(mixed $attributes): ?string
+    {
+        $lines = [];
+        foreach ((array) $attributes as $attribute) {
+            $attribute = (array) $attribute; // el evento puede traerlos como objetos
+            $values = implode(', ', array_map('strval', array_filter((array) ($attribute['values'] ?? []), 'is_scalar')));
+            if (trim((string) ($attribute['name'] ?? '')) !== '' && $values !== '') {
+                $lines[] = trim((string) $attribute['name']).': '.$values;
+            }
+        }
+
+        return $lines === [] ? null : mb_substr(implode("\n", $lines), 0, 8000);
     }
 
     /** El GTIN, EAN o UPC solo con dígitos (8 a 14), como lo valida el esquema; cualquier otra cosa es null. */

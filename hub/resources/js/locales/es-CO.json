@@ -791,6 +791,9 @@
             "subscription_cancelled": "Suscripción cancelada",
             "subscription_expired": "Suscripción vencida",
             "subscription_renewal_failed": "Renovación fallida",
+            "subscription_cancel_requested": "Pidió cancelar la suscripción",
+            "subscription_paused": "Suscripción en pausa",
+            "subscription_reactivated": "Suscripción reactivada",
             "custom": "Evento personalizado"
         },
         "notFound": {

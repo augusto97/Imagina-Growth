@@ -33,9 +33,57 @@ final class DemoSite
         return match ($command) {
             'product.lookup' => ['products' => self::products($site, array_map('strval', array_values((array) ($args['ids'] ?? []))))],
             'coupon.create' => ['coupon_id' => 'demo-'.Str::lower((string) ($args['code'] ?? Str::random(8)))],
-            'order.create_payment_link' => ['url' => rtrim($site->url, '/').'/finalizar-compra/pago-demo/'.Str::lower(Str::random(10)).'/'],
+            'order.create_payment_link' => ['url' => rtrim($site->url, '/').'/finalizar-compra/pago-demo/'.Str::lower(Str::random(10)).'/'] + self::shipped($site, $args),
+            'shipping.quote' => self::quote($site, $args),
             default => throw new RuntimeException(__('La tienda de demostración no responde «:cmd»: con una tienda conectada de verdad, sí.', ['cmd' => $command])),
         };
+    }
+
+    /**
+     * Dos formas de envío de ejemplo para la demo (0.80.0), en la forma de `shipping.quote`.
+     *
+     * @param  array<string, mixed>  $args
+     * @return array<string, mixed>
+     */
+    private static function quote(Site $site, array $args): array
+    {
+        $address = (array) ($args['address'] ?? []);
+        $items = 0.0;
+        foreach ((array) ($args['items'] ?? []) as $item) {
+            $id = (string) (((array) $item)['variation_id'] ?? '') ?: (string) (((array) $item)['product_id'] ?? '');
+            $items += (float) DB::table('products')->where('site_id', $site->id)->where('external_id', $id)->value('price') * max(1, (int) (((array) $item)['qty'] ?? 1));
+        }
+        $missing = array_values(array_filter(['state', 'city'], fn (string $f) => trim((string) ($address[$f] ?? '')) === ''));
+        $rate = fn (string $id, string $label, float $cost) => ['id' => $id, 'label' => $label, 'cost' => number_format($cost, 2, '.', ''), 'total' => number_format($items + $cost, 2, '.', '')];
+
+        return [
+            'needs_shipping' => true, 'currency' => $site->currency ?: 'COP', 'country' => 'CO', 'state' => (string) ($address['state'] ?? ''),
+            'countries' => [['code' => 'CO', 'name' => 'Colombia']], 'states' => [],
+            'fields' => ['state' => ['label' => __('Departamento'), 'required' => true], 'city' => ['label' => __('Ciudad'), 'required' => true]],
+            'missing' => $missing,
+            'rates' => $missing === [] ? [$rate('demo_rate:1', __('Envío nacional'), 12000), $rate('demo_pickup:2', __('Recoger en la tienda'), 0)] : [],
+        ];
+    }
+
+    /**
+     * Lo que agrega el envío a la respuesta de `order.create_payment_link`.
+     *
+     * @param  array<string, mixed>  $args
+     * @return array<string, string>
+     */
+    private static function shipped(Site $site, array $args): array
+    {
+        $shipping = (array) ($args['shipping'] ?? []);
+        if ($shipping === []) {
+            return [];
+        }
+        /** @var list<array{id: string, label: string, cost: string, total: string}> $rates */
+        $rates = self::quote($site, ['items' => $args['items'] ?? [], 'address' => (array) ($shipping['address'] ?? [])])['rates'];
+        $rate = array_column($rates, null, 'id')[(string) ($shipping['rate_id'] ?? '')]
+            ?? throw new RuntimeException(__('Esa forma de envío ya no está disponible para la dirección. Vuelve a ver las tarifas.'));
+
+        return ['total' => $rate['total'], 'shipping_total' => $rate['cost'], 'items_total' => number_format((float) $rate['total'] - (float) $rate['cost'], 2, '.', ''),
+            'shipping_label' => $rate['label'], 'currency' => $site->currency ?: 'COP'];
     }
 
     /**

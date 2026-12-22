@@ -163,6 +163,8 @@ export interface LeadDetail extends LeadRow {
         has_gclid: boolean;
         has_fbclid: boolean;
         is_test?: boolean;
+        /** Un lead de anuncios que Meta no entregó y se trajo después (0.80.0). */
+        is_recovered?: boolean;
     };
     /** Lo que respondió en los formularios (0.75.0); un hub de antes no lo manda. */
     form_answers?: FormAnswer[];

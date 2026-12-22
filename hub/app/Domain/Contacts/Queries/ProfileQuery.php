@@ -32,7 +32,10 @@ final class ProfileQuery
     public const TIMELINE_GROUPS = [
         'navegacion' => ['page.viewed', 'page.engaged', 'product.viewed', 'category.viewed', 'search.performed', 'cta.clicked', 'identify'],
         'carrito' => ['cart.item_added', 'cart.item_removed', 'cart.updated', 'checkout.started', 'coupon.applied', 'cart.abandoned'],
-        'pedidos' => ['order.created', 'order.paid', 'order.status_changed', 'order.completed', 'order.cancelled', 'order.failed', 'order.refunded', 'order.payment_pending'],
+        'pedidos' => ['order.created', 'order.paid', 'order.status_changed', 'order.completed', 'order.cancelled', 'order.failed', 'order.refunded', 'order.payment_pending',
+            // Sus suscripciones de WooCommerce Subscriptions: quién la pausó, pidió cancelar o la reactivó (0.80.0).
+            'subscription.created', 'subscription.renewed', 'subscription.renewal_failed', 'subscription.cancel_requested', 'subscription.paused',
+            'subscription.reactivated', 'subscription.cancelled', 'subscription.expired'],
         'fidelizacion' => ['points.earned', 'points.redeemed', 'points.expired', 'tier.changed', 'wallet.credited', 'wallet.debited', 'referral.shared', 'referral.converted'],
         'cuenta' => ['customer.registered', 'customer.updated', 'customer.logged_in', 'form.submitted'],
         'sitio' => ['widget.submitted', 'product_watch.created', 'product_watch.notified'],
@@ -43,7 +46,9 @@ final class ProfileQuery
         'segmentos' => ['segment.entered', 'segment.exited'],
         // Negocios de servicios: su lead, sus citas y sus cotizaciones (eventos del hub, eventos.md §4.6).
         'servicios' => ['lead.created', 'lead.stage_changed', 'lead.won', 'lead.lost', 'appointment.booked', 'appointment.confirmed', 'appointment.rescheduled',
-            'appointment.cancelled', 'appointment.completed', 'appointment.no_show', 'quote.requested', 'quote.sent'],
+            'appointment.cancelled', 'appointment.completed', 'appointment.no_show', 'quote.requested', 'quote.sent',
+            // Los cobros por enlace (0.80.0), también los de una tienda.
+            'payment_link.paid', 'payment_link.expired'],
     ];
 
     /** @return array<string, mixed> */
@@ -61,6 +66,8 @@ final class ProfileQuery
             ->groupBy('month')->orderBy('month')->get()
             ->map(fn ($r) => ['month' => $r->getAttribute('month'), 'orders' => (int) $r->getAttribute('orders'), 'revenue' => (string) $r->getAttribute('revenue')]);
 
+        $charges = DB::table('payment_links')->where('workspace_id', $workspace->id)->whereIn('contact_id', ExportContactData::contactIds($contact))
+            ->where('status', 'paid')->where('currency', $workspace->currency)->selectRaw('COUNT(*) AS n, COALESCE(SUM(paid_amount), 0) AS total')->first();
         $ordersCount = (int) $contact->getAttribute('orders_count');
         // La conversación más reciente de la bandeja (el botón «Escribir» del perfil abre ese chat).
         $conversation = DB::table('conversations as c')->join('channel_accounts as a', 'a.id', '=', 'c.channel_account_id')
@@ -149,6 +156,9 @@ final class ProfileQuery
                 'avg_days_between_orders' => $contact->getAttribute('avg_days_between_orders'),
                 'refunds_count' => (int) $contact->getAttribute('refunds_count'),
                 'coupon_orders_ratio' => $contact->getAttribute('coupon_orders_ratio'),
+                // Lo que pagó por enlaces de Mercado Pago o Wompi (0.80.0): aparte de sus pedidos.
+                'charges_count' => (int) ($charges->n ?? 0),
+                'charges_total' => (string) ($charges->total ?? '0'),
             ],
             'monthly' => $monthly,
             'merged_count' => $merged,
@@ -291,6 +301,7 @@ final class ProfileQuery
             'service' => str_starts_with($event, 'lead.') || str_starts_with($event, 'appointment.') ? ($p['service_name'] ?? ($p['service'] ?? null)) : null,
             'appointment_at' => str_starts_with($event, 'appointment.') ? ($p['starts_at'] ?? null) : null,
             'lead_value' => $event === 'lead.won' ? ($p['value'] ?? null) : null,
+            'charge' => str_starts_with($event, 'payment_link.') ? ($p['amount'] ?? null) : null,
             'calculator' => str_starts_with($event, 'quote.') ? ($p['calculator_name'] ?? null) : null,
             'estimate_min' => $event === 'quote.requested' ? ($p['estimate_min'] ?? null) : null,
             'estimate_max' => $event === 'quote.requested' ? ($p['estimate_max'] ?? null) : null,

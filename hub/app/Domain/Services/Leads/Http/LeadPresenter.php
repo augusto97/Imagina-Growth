@@ -123,6 +123,7 @@ final class LeadPresenter
                 'has_gclid' => isset($source['gclid']) || isset($source['gbraid']) || isset($source['wbraid']),
                 'has_fbclid' => isset($source['fbclid']),
                 'is_test' => ($source['test'] ?? null) === '1', // 0.69.5: de la herramienta de pruebas de Meta
+                'is_recovered' => ($source['recovered'] ?? null) === '1', // 0.80.0: Meta no lo entregó y se trajo después
             ],
             // Lo que respondió en los formularios del sitio, de los anuncios y de las páginas de captura (0.75.0).
             'form_answers' => FormAnswers::forLead($l),

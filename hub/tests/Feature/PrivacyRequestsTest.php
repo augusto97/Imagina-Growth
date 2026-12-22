@@ -211,7 +211,7 @@ it('0.45.0: pide a los sitios con el plugin 0.1.15 borrar lo que guardan de la p
     expect((new ReflectionClass(EraseSiteLocalData::class))->implementsInterface(ShouldBeEncrypted::class))->toBeTrue();
 });
 
-it('0.78.0: al borrar a una persona, su cita por venir se quita del calendario de quien atiende', function () {
+it('0.80.0: al borrar a una persona, sus citas se quitan del calendario de quien atiende, también las pasadas', function () {
     config(['igr-bookings.google.client_id' => 'cid', 'igr-bookings.google.client_secret' => 'secret']);
     $ws = $this->ws->id;
     $staff = app(CurrentWorkspace::class)->run($this->ws, fn () => BookingStaff::query()->create(['workspace_id' => $ws, 'name' => 'Laura', 'timezone' => 'America/Bogota', 'active' => true,
@@ -227,9 +227,9 @@ it('0.78.0: al borrar a una persona, su cita por venir se quita del calendario d
 
     $del = $this->actingAs($this->owner)->postJson("{$this->api}/contacts/{$this->contact->publicId()}/data-requests", ['kind' => 'delete'])->assertCreated();
     $this->actingAs($this->owner)->postJson("{$this->api}/data-requests/{$del->json('id')}/execute", ['confirm' => 'BORRAR'])->assertOk()
-        ->assertJsonPath('result.deleted.appointments', 3)->assertJsonPath('result.deleted.calendar_events', 1);
+        ->assertJsonPath('result.deleted.appointments', 3)->assertJsonPath('result.deleted.calendar_events', 3);
     $deleted = Http::recorded(fn (Request $r) => $r->method() === 'DELETE' && str_contains($r->url(), 'googleapis.com'))->map(fn ($pair) => basename((string) parse_url($pair[0]->url(), PHP_URL_PATH)))->values()->all();
-    expect($deleted)->toBe(['evtfuturo']);
+    expect($deleted)->toEqualCanonicalizing(['evtfuturo', 'evtcancelada', 'evtpasada']);
 });
 
 it('0.78.0: la migración pasa a «borró sus datos» solo los bloqueos que dejó un borrado', function () {

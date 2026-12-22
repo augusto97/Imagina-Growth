@@ -187,6 +187,13 @@ final class PluginRelease
     /** El plugin que rechaza al pagar un cupón de primera compra a quien ya compró (hub 0.78.0). Uno anterior lo acepta. */
     public const FIRST_PURCHASE = '0.1.27';
 
+    /**
+     * El plugin con `shipping.quote` y el envío en `order.create_payment_link` (hub 0.80.0, api-connector.md §6): el enlace
+     * de pago del chat cobra también lo que se envía. Con uno anterior la bandeja solo ofrece el carrito listo; nunca se le
+     * manda `shipping`, porque lo ignoraría y el pedido saldría sin cobrar el envío.
+     */
+    public const SHIPPING_QUOTE = '0.1.28';
+
     /** ¿`$version` es más vieja que `$than`? Una versión desconocida (null) cuenta como vieja. */
     public static function older(?string $version, string $than): bool
     {

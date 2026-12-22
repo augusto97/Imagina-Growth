@@ -3,6 +3,7 @@ import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Callout } from '@/components/ui/callout';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/input';
@@ -44,6 +45,15 @@ export function PrivacyTab({ contactId, onExport, onDelete }: { contactId: strin
 
     return (
         <div className="igr:space-y-4">
+            {(privacy.data.blocked ?? []).map((b) => (
+                <Callout key={b.channel} tone="warning" title={t('contacts.privacy.blocked.title', { channel: t(`contacts.consentChannels.${b.channel}`, { defaultValue: b.channel }) })}>
+                    <p>
+                        {t(`contacts.privacy.blocked.reasons.${b.reason}`, { defaultValue: t('contacts.privacy.blocked.reasons.manual') })}
+                        {b.since ? ` ${t('contacts.privacy.blocked.since', { date: formatDate(b.since, workspace.locale, workspace.timezone) })}` : ''}
+                    </p>
+                    {b.detail ? <p className="igr:mt-1 igr:break-words igr:text-caption">{t('contacts.privacy.blocked.detail', { detail: b.detail })}</p> : null}
+                </Callout>
+            ))}
             <Card>
                 <CardHeader>
                     <CardTitle>{t('contacts.privacy.consents')}</CardTitle>

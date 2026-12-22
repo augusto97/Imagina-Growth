@@ -126,6 +126,12 @@ final class JoinChats
         if (! $answered && ($keep->awaiting_since === null || $drop->awaiting_since < $keep->awaiting_since)) {
             $set += ['awaiting_since' => $drop->awaiting_since, 'response_late_at' => $drop->response_late_at];
         }
+        // Si uno de los dos estaba bloqueado (0.80.0), es la misma persona: el que queda sigue bloqueado y en silencio.
+        $blocked = $keep->blocked_at !== null ? $keep : ($drop->blocked_at !== null ? $drop : null);
+        if ($blocked !== null) {
+            $set = ['blocked_at' => $blocked->blocked_at, 'blocked_by' => $blocked->blocked_by, 'blocked_scope' => $blocked->blocked_scope,
+                'status' => 'closed', 'resolved_at' => $latest('resolved_at') ?? (string) now(), 'unread_count' => 0, 'awaiting_since' => null] + $set;
+        }
 
         return $set;
     }

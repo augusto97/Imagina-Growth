@@ -42,7 +42,7 @@ final class TimeSaved
     private const CACHE_HOURS = 6;
 
     /** Quienes firman mensajes de la bandeja sin ser una persona del equipo. */
-    private const NOT_A_PERSON = ['ai', 'system', AutoReply::ACTOR];
+    private const NOT_A_PERSON = ['ai', 'system', 'api', AutoReply::ACTOR];
 
     /**
      * Minutos por respuesta y de dónde salen (`measured`: con las respuestas del equipo; si no, el supuesto).

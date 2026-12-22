@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain\Contacts\Data;
 
+use Carbon\CarbonImmutable;
+
 /**
  * Datos que deja una persona en el sitio: popup, formulario, quiz, «avísame»,
  * reseña o regalo de referido. `consents` son las casillas que marcó por canal
@@ -34,5 +36,6 @@ final class CaptureInput
         // captura): no se apropia de un contacto que ya existe ni reactiva una baja (CaptureContact, IdentityResolver).
         // true solo para lo que llega firmado o lo carga el equipo (leads de anuncios, Imagina Base, el panel).
         public readonly bool $verified = false,
+        public readonly ?CarbonImmutable $at = null, // cuándo pasó, si fue antes (0.80.0: un lead de anuncios recuperado)
     ) {}
 }

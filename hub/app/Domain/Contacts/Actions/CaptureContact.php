@@ -57,7 +57,7 @@ final class CaptureContact
             throw new InvalidArgumentException(__('Escribe un correo o un WhatsApp válido.'));
         }
         $wasKnown = $this->known($workspace, $email, $phone);
-        $now = CarbonImmutable::now();
+        $now = $input->at ?? CarbonImmutable::now();
 
         return DB::transaction(function () use ($workspace, $site, $input, $email, $phone, $wasKnown, $now): CaptureResult {
             $resolved = $this->identity->resolve($workspace, $site, new IdentityInput(

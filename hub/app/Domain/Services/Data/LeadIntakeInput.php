@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain\Services\Data;
 
+use Carbon\CarbonImmutable;
+
 final class LeadIntakeInput
 {
     /**
@@ -11,6 +13,8 @@ final class LeadIntakeInput
      * @param  array<string, mixed>  $source  canal, campaña, página, gclid/fbclid
      * @param  string|null  $pipelineId  el embudo que eligió una persona (0.78.0); sin él, lo decide la regla de entrada
      * @param  string|null  $stage  la etapa abierta de ese embudo donde entra; sin ella, la primera
+     * @param  CarbonImmutable|null  $recoveredAt  cuándo llegó de verdad uno que se trajo después (0.80.0): entra con esa fecha y en
+     *                                             silencio, sin automatizaciones, avisos ni IA
      */
     public function __construct(
         public readonly string $workspaceId,
@@ -24,5 +28,6 @@ final class LeadIntakeInput
         public readonly ?string $message = null,     // el texto que dejó la persona (para la calificación con IA); no se guarda en claro
         public readonly ?string $pipelineId = null,
         public readonly ?string $stage = null,
+        public readonly ?CarbonImmutable $recoveredAt = null,
     ) {}
 }

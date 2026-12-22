@@ -29,6 +29,8 @@ final class ContactTables
         'carts', 'coupons_issued', 'payment_links', 'loyalty_ledger', 'affiliates', 'product_watches', 'reviews', 'review_requests',
         // Captación y automatizaciones.
         'flow_runs', 'whatsapp_link_hits', 'widget_wa_claims', 'shopper_push_subscriptions', 'data_requests',
+        // Los avisos enviados a otros sistemas (0.80.0): si la persona pide borrar sus datos, se borran también los del perfil absorbido.
+        'webhook_deliveries',
     ];
 
     /**

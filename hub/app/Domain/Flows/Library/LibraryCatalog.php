@@ -56,6 +56,7 @@ final class LibraryCatalog
         'first_purchase_anniversary' => ['loyalty', 'store'],
         'renewal_failed' => ['recover_sales', 'store'],
         'shipment_updates' => ['loyalty', 'store'],
+        'subscription_retention' => ['loyalty', 'store'],
         'ai_reactivate' => ['sell_again', 'both'],
     ];
 

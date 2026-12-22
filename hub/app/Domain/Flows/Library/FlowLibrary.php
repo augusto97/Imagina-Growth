@@ -43,6 +43,8 @@ final class FlowLibrary
         'wa_renewal_failed',
         // Flujo 37 (0.49.0).
         'wa_shipment_shipped', 'wa_shipment_out_for_delivery', 'wa_shipment_delivered', 'wa_shipment_exception',
+        // Flujo 38 (0.80.0).
+        'wa_subscription_retention',
     ];
 
     /** Plantillas de correo de la biblioteca de M08 (TemplateLibrary) que usan los flujos listos. */
@@ -62,6 +64,8 @@ final class FlowLibrary
         'renewal_failed',
         // Flujo 37 (0.49.0).
         'shipment_update',
+        // Flujo 38 (0.80.0).
+        'subscription_retention',
     ];
 
     /** Todas las claves de plantilla que usan los flujos listos. */
@@ -112,6 +116,7 @@ final class FlowLibrary
             self::firstPurchaseAnniversary(),
             self::renewalFailed(),
             self::shipmentUpdates(),
+            self::subscriptionRetention(),
         ];
     }
 
@@ -992,6 +997,31 @@ final class FlowLibrary
         return self::flow(37, 'shipment_updates', 'Avisos del envío', 'Cuando el pedido sale, va en reparto, se entrega o tiene una novedad: un WhatsApp con el enlace para seguirlo (o un correo). Con una novedad, también avisa al dueño.',
             ['type' => 'event', 'event' => 'shipment.status_changed', 'filters' => []],
             null, ['mode' => 'always'], $g, 5);
+    }
+
+    /**
+     * 38 Pidió cancelar su suscripción (0.80.0): la persona la canceló, pero sigue activa hasta que acaba lo que ya pagó
+     * (`subscription.cancel_requested`). A la hora le pregunta qué pasó por WhatsApp o, si no sale, por correo; si a los
+     * 2 días no la reactivó, avisa al dueño (también cuando no se le podía escribir). La meta es la reactivación. Es
+     * marketing: intenta que se quede, así que respeta su consentimiento, el horario y el límite de mensajes.
+     *
+     * @return array<string, mixed>
+     */
+    private static function subscriptionRetention(): array
+    {
+        $g = (new LibraryGraph)
+            ->node('w1', 'wait', self::wait(1, 'hours'))
+            ->node('wa', 'send_whatsapp', self::send('wa_subscription_retention'))
+            ->node('mail', 'send_email', self::send('subscription_retention'))
+            ->node('w2', 'wait', self::wait(2, 'days'))
+            ->node('team', 'notify_team', ['channel' => 'email', 'to_owners' => true, 'message' => 'Un cliente pidió cancelar su suscripción hace 2 días y no la ha reactivado. Todavía sigue activa hasta que acabe lo que ya pagó: escríbele o llámalo antes.', 'template_key' => 'team_alert'])
+            ->chain('trigger', 'w1', 'wa')
+            ->edge('wa', 'mail', 'failed')->edge('wa', 'w2')->edge('mail', 'w2')
+            ->chain('w2', 'team');
+
+        return self::flow(38, 'subscription_retention', 'Pidió cancelar su suscripción', 'Quien cancela su suscripción de WooCommerce Subscriptions sigue activo hasta que acaba lo que ya pagó: a la hora le preguntas qué pasó y, si a los 2 días no la reactiva, te avisamos.',
+            ['type' => 'event', 'event' => 'subscription.cancel_requested', 'filters' => []],
+            ['event' => 'subscription.reactivated'], ['mode' => 'every_days', 'days' => 30], $g, 5);
     }
 
     /**

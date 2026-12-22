@@ -12,6 +12,7 @@ use App\Domain\Commerce\Models\Cart;
 use App\Domain\Commerce\Shipping\ShipmentStatus;
 use App\Domain\Commerce\Support\CartRestoreLink;
 use App\Domain\Flows\Engine\RunState;
+use App\Domain\Payments\Models\PaymentLink;
 use App\Domain\Quotes\Models\Quote;
 use App\Domain\Quotes\Models\QuoteCalculator;
 use App\Domain\Quotes\Support\QuotePage;
@@ -96,6 +97,10 @@ final class TemplateContext
                 'valor' => (string) ($props['value'] ?? $props['estimate_max'] ?? ($vars['lead']['valor'] ?? '')),
                 'moneda' => (string) ($props['currency'] ?? ''),
             ], fn ($v) => $v !== '') + self::quote($state, $props['quote_id'] ?? null);
+        }
+        if (is_string($props['payment_link_id'] ?? null) && ($link = PaymentLink::findByPublicId($props['payment_link_id'])) !== null) {
+            // Un cobro por enlace (0.80.0): qué se cobró, tal como lo escribió el equipo, y el valor.
+            $vars['cobro'] = ['concepto' => $link->concept, 'valor' => (string) ($props['amount'] ?? $link->amount), 'moneda' => $link->currency];
         }
         if (is_array($props['fields'] ?? null) && isset($props['fields']['event_date'])) {
             $vars['evento'] = self::event($state, $props);

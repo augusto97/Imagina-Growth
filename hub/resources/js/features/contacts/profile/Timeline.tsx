@@ -278,6 +278,9 @@ function EventDetail({ event }: { event: TimelineEvent }) {
     if (s.appointment_at !== undefined) {
         parts.push(formatDateTime(String(s.appointment_at), workspace.locale, workspace.timezone));
     }
+    if (s.charge !== undefined) {
+        parts.push(money(s.charge) ?? '');
+    }
     if (s.lead_value !== undefined) {
         parts.push(money(s.lead_value) ?? '');
     }

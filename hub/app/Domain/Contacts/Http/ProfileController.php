@@ -19,6 +19,9 @@ use App\Domain\Contacts\Queries\ContactList;
 use App\Domain\Contacts\Queries\ProfileQuery;
 use App\Domain\Contacts\Support\ContactFieldValues;
 use App\Domain\Identity\IdentityResolver;
+use App\Domain\Messaging\Models\Message;
+use App\Domain\Messaging\Models\Suppression;
+use App\Domain\Messaging\Support\WhatsAppUserId;
 use App\Domain\Privacy\Actions\ExportContactData;
 use App\Domain\Privacy\Models\DataRequest;
 use App\Domain\Segments\Support\SegmentSignals;
@@ -103,7 +106,37 @@ final class ProfileController
                 'id' => $r->publicId(), 'kind' => $r->kind, 'status' => $r->status, 'due_at' => $r->due_at?->toIso8601String(),
                 'downloadable' => $r->kind === 'access' && $r->status === 'completed' && isset($r->evidence['export']),
             ]),
+            'blocked' => $this->blocked($model, $ids),
         ]);
+    }
+
+    /**
+     * Los canales por los que ya no se le escribe nada y por qué (0.80.0): su correo rebotó, el proveedor lo tiene bloqueado,
+     * marcó spam… Con el motivo que dio el proveedor en el último correo que no llegó.
+     *
+     * @param  list<string>  $ids
+     * @return list<array{channel: string, reason: string, since: string|null, detail: string|null}>
+     */
+    private function blocked(Contact $contact, array $ids): array
+    {
+        $addresses = ['email' => $contact->email_bidx, 'sms' => $contact->phone_bidx, 'whatsapp' => WhatsAppUserId::addressBidx($contact->workspace_id, $contact)];
+        $rows = Suppression::query()->whereIn('value_bidx', array_values(array_filter($addresses)))->whereIn('reason', Suppression::HARD)->orderBy('created_at')->get()
+            ->filter(fn (Suppression $s): bool => $s->value_bidx === ($addresses[$s->channel] ?? null));
+
+        return array_values($rows->map(fn (Suppression $s): array => [
+            'channel' => $s->channel, 'reason' => $s->reason, 'since' => $s->created_at?->toIso8601String(),
+            'detail' => $s->reason === 'bounce' ? $this->failedReason($ids, $s) : null,
+        ])->all());
+    }
+
+    /** @param  list<string>  $ids */
+    private function failedReason(array $ids, Suppression $suppression): ?string
+    {
+        $reason = Message::query()->whereIn('contact_id', $ids)->where('channel', $suppression->channel)->whereIn('status', ['failed', 'bounced'])
+            ->whereNotNull('failed_reason')->when($suppression->created_at !== null, fn ($q) => $q->where('created_at', '<=', $suppression->created_at))
+            ->latest('id')->value('failed_reason');
+
+        return is_string($reason) ? $reason : null;
     }
 
     /**

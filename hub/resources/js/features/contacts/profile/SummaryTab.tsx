@@ -36,6 +36,14 @@ export function SummaryTab({
     const couponRatio = s.coupon_orders_ratio === null ? null : Number(s.coupon_orders_ratio);
     const origin = activity ?? <OriginCard profile={profile} servicesOnly={servicesOnly} />;
 
+    // Lo que pagó por enlace (0.80.0) no son pedidos: va aparte y solo si pagó alguno.
+    const charges =
+        (s.charges_count ?? 0) > 0 ? (
+            <Stat label={t('contacts.profile.stats.charges')} title={t('contacts.profile.stats.chargesHelp')} hint={`(${formatNumber(s.charges_count ?? 0, locale)})`}>
+                {formatMoney(s.charges_total ?? '0', profile.currency, locale)}
+            </Stat>
+        ) : null;
+
     if (servicesOnly) {
         const totals = services?.totals;
         const money = (v: string | null | undefined) => formatMoney(v ?? '0', services?.currency ?? workspace.currency, locale);
@@ -52,6 +60,7 @@ export function SummaryTab({
                         <Stat label={t('contacts.services.kpi.attended')}>{formatNumber(totals.appointments_completed, locale)}</Stat>
                         <Stat label={t('contacts.services.kpi.noShow')}>{formatNumber(totals.appointments_no_show, locale)}</Stat>
                         <Stat label={t('contacts.services.kpi.quotes')}>{formatNumber(totals.quotes, locale)}</Stat>
+                        {charges}
                     </dl>
                 )}
                 {origin}
@@ -70,6 +79,7 @@ export function SummaryTab({
                 <Stat label={t('contacts.profile.stats.firstOrder')}>{formatDate(s.first_order_at, locale, workspace.timezone)}</Stat>
                 <Stat label={t('contacts.profile.stats.refunds')}>{formatNumber(s.refunds_count, locale)}</Stat>
                 <Stat label={t('contacts.profile.stats.coupons')}>{couponRatio !== null && Number.isFinite(couponRatio) ? formatPercent(couponRatio, locale) : '—'}</Stat>
+                {charges}
             </dl>
 
             <Suspense fallback={<Skeleton className="igr:h-[290px] igr:rounded-xl" />}>

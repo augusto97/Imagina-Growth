@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Services\Leads\Models;
 
 use App\Support\Tenancy\BelongsToWorkspace;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 
@@ -14,7 +15,7 @@ use Illuminate\Support\Carbon;
  * @property int $id
  * @property string $workspace_id
  * @property string $lead_id
- * @property string $kind created | stage | note | score | alert | owner | message | value
+ * @property string $kind created | stage | note | score | alert | owner | message | value | proposal
  * @property string $actor usuario | system | ai
  * @property array<string, mixed>|null $data
  * @property Carbon $created_at
@@ -33,11 +34,11 @@ class LeadActivity extends Model
     }
 
     /** @param array<string, mixed> $data */
-    public static function log(Lead $lead, string $kind, string $actor, array $data = []): self
+    public static function log(Lead $lead, string $kind, string $actor, array $data = [], ?CarbonInterface $at = null): self
     {
         return self::query()->create([
             'workspace_id' => $lead->workspace_id, 'lead_id' => $lead->id, 'kind' => $kind, 'actor' => mb_substr($actor, 0, 32),
-            'data' => $data === [] ? null : $data, 'created_at' => now(),
+            'data' => $data === [] ? null : $data, 'created_at' => $at ?? now(),
         ]);
     }
 }

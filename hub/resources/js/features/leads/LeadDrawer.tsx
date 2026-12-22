@@ -278,7 +278,11 @@ function Detail({ lead, onClose }: { lead: LeadDetail; onClose: () => void }) {
                             { label: t('leads.drawer.page'), value: lead.source.page ?? '—' },
                             {
                                 label: t('leads.drawer.form'),
-                                value: lead.source.is_test ? t('leads.drawer.formTest', { form: lead.source.form_name ?? '—' }) : (lead.source.form_name ?? '—'),
+                                value: lead.source.is_test
+                                    ? t('leads.drawer.formTest', { form: lead.source.form_name ?? '—' })
+                                    : lead.source.is_recovered
+                                      ? t('leads.drawer.formRecovered', { form: lead.source.form_name ?? '—' })
+                                      : (lead.source.form_name ?? '—'),
                             },
                             {
                                 label: t('leads.drawer.adClick'),
@@ -514,10 +518,11 @@ function Timeline({ activities, stages, currency }: { activities: Activity[]; st
             case 'followup':
                 return d.denied ? t('leads.timeline.followupDenied', { step: Number(d.step ?? 1) }) : t('leads.timeline.followup', { step: Number(d.step ?? 1), channel: t(`today.channels.${str(d.channel, 'none')}`) });
             case 'conversion':
-                // 0.46.0: el lead llegó a la etapa calificada y se avisó (o no) a Meta.
+                // 0.46.0: el lead llegó a la etapa calificada y se avisó (o no) a Meta; desde la 0.80.0, también a Google Ads y LinkedIn.
                 if (d.kind === 'qualified') {
                     const status = str(d.status, 'queued');
-                    return t(status === 'skipped' ? `leads.timeline.qualified_skipped_${str(d.reason, 'consent')}` : `leads.timeline.qualified_${status}`, { defaultValue: t('leads.timeline.qualified_queued') });
+                    const platforms = (Array.isArray(d.platforms) && d.platforms.length > 0 ? (d.platforms as string[]) : ['meta']).map((p) => t(`leads.timeline.platform.${p}`, { defaultValue: p })).join(', ');
+                    return t(status === 'skipped' ? `leads.timeline.qualified_skipped_${str(d.reason, 'consent')}` : `leads.timeline.qualified_${status}`, { platforms, defaultValue: t('leads.timeline.qualified_queued', { platforms }) });
                 }
                 return t(`leads.timeline.conversion_${str(d.status, 'queued')}`);
             case 'brief': {
@@ -528,6 +533,9 @@ function Timeline({ activities, stages, currency }: { activities: Activity[]; st
                 return d.disqualified ? t('leads.timeline.qualificationOut') : t('leads.timeline.qualification');
             case 'routed':
                 return t(`leads.timeline.routed_${str(d.action, 'agent')}`, { defaultValue: t('leads.timeline.routed_agent') });
+            case 'proposal':
+                // 0.80.0: avisos de Imagina Proposals. El total va con su moneda, que puede no ser la del negocio.
+                return t(`leads.timeline.proposal_${str(d.step, 'viewed')}`, { number: str(d.number) }).trim() + (d.total ? ` · ${formatMoney(str(d.total), str(d.currency, currency), workspace.locale)}` : '');
             case 'note':
                 return str(d.body);
             default:

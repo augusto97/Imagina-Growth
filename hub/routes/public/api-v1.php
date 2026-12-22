@@ -6,12 +6,15 @@ use App\Domain\Api\Http\Middleware\Idempotent;
 use App\Domain\Api\Http\Middleware\RequireScope;
 use App\Domain\Api\Http\Middleware\ThrottleApiClient;
 use App\Domain\Api\Http\V1\AnalyticsController;
+use App\Domain\Api\Http\V1\AppointmentsController;
 use App\Domain\Api\Http\V1\CampaignsController;
 use App\Domain\Api\Http\V1\ContactsController;
+use App\Domain\Api\Http\V1\ConversationsController;
 use App\Domain\Api\Http\V1\EventsController;
 use App\Domain\Api\Http\V1\LeadsController;
 use App\Domain\Api\Http\V1\MeController;
 use App\Domain\Api\Http\V1\OrdersController;
+use App\Domain\Api\Http\V1\PaymentLinksController;
 use App\Domain\Api\Http\V1\SegmentsController;
 use App\Domain\Api\Http\V1\VitalsController;
 use App\Domain\Api\Support\ApiError;
@@ -55,6 +58,25 @@ Route::prefix('api/v1')
         Route::post('leads', [LeadsController::class, 'store'])->middleware([$scope('leads:write'), Idempotent::class])->name('leads.store');
         Route::get('leads/{lead}', [LeadsController::class, 'show'])->middleware($scope('leads:read'))->name('leads.show');
         Route::patch('leads/{lead}', [LeadsController::class, 'update'])->middleware([$scope('leads:write'), Idempotent::class])->name('leads.update');
+
+        // Los chats, la agenda y los cobros desde otro sistema (0.80.0), con las mismas reglas que el panel.
+        Route::get('conversations', [ConversationsController::class, 'index'])->middleware($scope('conversations:read'))->name('conversations.index');
+        Route::get('conversations/{conversation}', [ConversationsController::class, 'show'])->middleware($scope('conversations:read'))->name('conversations.show');
+        Route::get('conversations/{conversation}/messages', [ConversationsController::class, 'messages'])->middleware($scope('conversations:read'))->name('conversations.messages');
+        Route::get('conversations/{conversation}/templates', [ConversationsController::class, 'templates'])->middleware($scope('conversations:read'))->name('conversations.templates');
+        Route::post('conversations/{conversation}/messages', [ConversationsController::class, 'send'])->middleware([$scope('conversations:write'), Idempotent::class])->name('conversations.send');
+
+        Route::get('booking-services', [AppointmentsController::class, 'services'])->middleware($scope('appointments:read'))->name('booking-services.index');
+        Route::get('booking-services/{service}/slots', [AppointmentsController::class, 'slots'])->middleware($scope('appointments:read'))->name('booking-services.slots');
+        Route::get('appointments', [AppointmentsController::class, 'index'])->middleware($scope('appointments:read'))->name('appointments.index');
+        Route::post('appointments', [AppointmentsController::class, 'store'])->middleware([$scope('appointments:write'), Idempotent::class])->name('appointments.store');
+        Route::get('appointments/{appointment}', [AppointmentsController::class, 'show'])->middleware($scope('appointments:read'))->name('appointments.show');
+        Route::post('appointments/{appointment}/reschedule', [AppointmentsController::class, 'reschedule'])->middleware([$scope('appointments:write'), Idempotent::class])->name('appointments.reschedule');
+        Route::post('appointments/{appointment}/cancel', [AppointmentsController::class, 'cancel'])->middleware([$scope('appointments:write'), Idempotent::class])->name('appointments.cancel');
+
+        Route::get('payment-links', [PaymentLinksController::class, 'index'])->middleware($scope('payments:read'))->name('payment-links.index');
+        Route::post('payment-links', [PaymentLinksController::class, 'store'])->middleware([$scope('payments:write'), Idempotent::class])->name('payment-links.store');
+        Route::get('payment-links/{link}', [PaymentLinksController::class, 'show'])->middleware($scope('payments:read'))->name('payment-links.show');
 
         Route::get('analytics/catalog', [AnalyticsController::class, 'catalog'])->middleware($scope('analytics:read'))->name('analytics.catalog');
         Route::post('analytics/query', [AnalyticsController::class, 'query'])->middleware($scope('analytics:read'))->name('analytics.query');

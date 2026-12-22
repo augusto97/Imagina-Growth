@@ -9,6 +9,7 @@ use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Ingest\HubEvents;
+use Carbon\CarbonImmutable;
 use Ramsey\Uuid\Uuid;
 use Throwable;
 
@@ -22,7 +23,8 @@ final class LeadEvents
 {
     public function __construct(private readonly HubEvents $hubEvents, private readonly CrmSync $crm) {}
 
-    public function created(Workspace $workspace, Lead $lead): void
+    /** `$recoveredAt` (0.80.0): el evento queda con su fecha real para los reportes y no dispara nada. */
+    public function created(Workspace $workspace, Lead $lead, ?CarbonImmutable $recoveredAt = null): void
     {
         $this->emit($workspace, $lead, 'lead.created', [
             'lead_id' => $lead->publicId(),
@@ -34,7 +36,7 @@ final class LeadEvents
             'form_id' => is_string($lead->source['form_id'] ?? null) ? $lead->source['form_id'] : null,
             'value' => $lead->value_ws,
             'currency' => $lead->value_ws !== null ? $workspace->currency : null,
-        ], 'created:'.$lead->id);
+        ], 'created:'.$lead->id, $recoveredAt);
         $this->crm($lead, 'created');
     }
 
@@ -82,11 +84,12 @@ final class LeadEvents
     }
 
     /** @param array<string, mixed> $properties */
-    private function emit(Workspace $workspace, Lead $lead, string $event, array $properties, string $key): void
+    private function emit(Workspace $workspace, Lead $lead, string $event, array $properties, string $key, ?CarbonImmutable $recoveredAt = null): void
     {
         $site = $lead->site_id !== null ? Site::query()->find($lead->site_id) : null;
         try {
-            $this->hubEvents->emit($workspace, $event, $properties, $lead->contact_id, $site, now()->toImmutable(), self::eventId($workspace->id, $key));
+            $this->hubEvents->emitMany($workspace, [['event' => $event, 'properties' => $properties, 'contact_id' => $lead->contact_id, 'site' => $site,
+                'at' => $recoveredAt ?? now()->toImmutable(), 'event_id' => self::eventId($workspace->id, $key)]], publish: $recoveredAt === null);
         } catch (Throwable $e) {
             report($e);
         }

@@ -114,7 +114,7 @@ return [
     // Versión del plugin que trae este paquete del hub en public/downloads (infra/release/build.sh). Una prueba la
     // compara con la cabecera de connector/imagina-growth-connector.php: suben juntas.
     'plugin' => [
-        'latest_version' => env('IGR_PLUGIN_LATEST_VERSION', '0.1.27'),
+        'latest_version' => env('IGR_PLUGIN_LATEST_VERSION', '0.1.28'),
         'download_path' => '/downloads/imagina-growth-connector.zip',
     ],
 
@@ -159,7 +159,8 @@ return [
             ],
             'code_minutes' => 10,
             // Dónde empieza «Conectar» en cada producto (opcional, https): con ella, el botón del hub lleva al producto,
-            // que pide la autorización; sin ella, el panel explica cómo hacerlo desde el producto o a mano.
+            // que pide la autorización; sin ella, la tarjeta solo sale si el producto tiene otro camino (0.80.0,
+            // `EcosystemPresets::WAYS`).
             'connect_urls' => [
                 'crm' => env('IGR_ECOSYSTEM_CRM_CONNECT_URL'),
                 'base' => env('IGR_ECOSYSTEM_BASE_CONNECT_URL'),
@@ -171,10 +172,14 @@ return [
         ],
     ],
 
-    // Webhooks salientes (M19): se pausan tras N fallos seguidos. Las URLs privadas (localhost,
-    // redes internas) solo se aceptan en local y pruebas, salvo que se diga otra cosa.
+    // Webhooks salientes (M19). Un corte no los apaga (0.80.0, TrackWebhookHealth): tras N fallos seguidos se guarda lo
+    // que toca enviar y se prueba cada tanto; pasada una hora se avisa a los dueños, y solo tras tres días sin una sola
+    // respuesta buena se pausan. Las URLs privadas (localhost, redes internas) solo se aceptan en local y pruebas,
+    // salvo que se diga otra cosa.
     'webhooks' => [
-        'pause_after_failures' => (int) env('IGR_WEBHOOKS_PAUSE_AFTER_FAILURES', 15),
+        'hold_after_failures' => (int) env('IGR_WEBHOOKS_HOLD_AFTER_FAILURES', 15),
+        'warn_after_minutes' => (int) env('IGR_WEBHOOKS_WARN_AFTER_MINUTES', 60),
+        'pause_after_hours' => (int) env('IGR_WEBHOOKS_PAUSE_AFTER_HOURS', 72),
         'allow_private_urls' => env('IGR_WEBHOOKS_ALLOW_PRIVATE_URLS') !== null
             ? (bool) env('IGR_WEBHOOKS_ALLOW_PRIVATE_URLS')
             : in_array(env('APP_ENV', 'production'), ['local', 'testing'], true),

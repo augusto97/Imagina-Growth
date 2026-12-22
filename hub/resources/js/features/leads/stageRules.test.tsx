@@ -190,7 +190,7 @@ describe('el menú de cada columna', () => {
         const column = await screen.findByRole('region', { name: 'Nuevo' });
         expect(within(column).getByRole('img', { name: 'La IA sabe qué hacer en esta etapa' })).toBeInTheDocument();
         expect(within(column).getByText('1 quieto')).toBeInTheDocument();
-        expect(screen.getByRole('img', { name: 'Cuenta como lead calificado para Meta' })).toBeInTheDocument();
+        expect(screen.getByRole('img', { name: 'Cuenta como lead calificado para tus anuncios' })).toBeInTheDocument();
         expect(within(column).getByTestId('lead-stale')).toHaveTextContent('Quieto 5 días en esta etapa');
 
         await user.click(screen.getByRole('button', { name: 'Opciones de la etapa «Nuevo»' }));

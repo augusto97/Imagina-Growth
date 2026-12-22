@@ -159,6 +159,9 @@ export interface ContactProfile {
         avg_days_between_orders: number | string | null;
         refunds_count: number;
         coupon_orders_ratio: number | string | null;
+        /** Lo que pagó por enlaces de cobro, en la moneda del negocio (0.80.0). */
+        charges_count?: number;
+        charges_total?: string;
     };
     monthly: MonthlyPoint[];
     merged_count: number;
@@ -264,6 +267,8 @@ export interface ContactPrivacy {
     consents: ContactConsentRow[];
     evidence: ConsentEvidence[];
     requests: { id: string; kind: 'access' | 'delete'; status: string; due_at: string | null; downloadable: boolean }[];
+    /** Los canales por los que ya no se le escribe y por qué (0.80.0); un hub anterior no lo manda. */
+    blocked?: { channel: string; reason: string; since: string | null; detail: string | null }[];
 }
 
 export interface ContactNote {

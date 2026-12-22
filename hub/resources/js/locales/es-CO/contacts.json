@@ -181,7 +181,9 @@
                 "firstOrder": "Primera compra",
                 "lastOrder": "Última compra",
                 "refunds": "Reembolsos",
-                "coupons": "Pedidos con cupón"
+                "coupons": "Pedidos con cupón",
+                "charges": "Pagado por enlace",
+                "chargesHelp": "Lo que pagó con enlaces de Mercado Pago o Wompi, aparte de sus pedidos en la tienda."
             },
             "chart": {
                 "titleRevenue": "Compras por mes",
@@ -296,6 +298,14 @@
             "order_failed": "Pago fallido",
             "order_refunded": "Pedido reembolsado",
             "order_payment_pending": "Pago pendiente",
+            "subscription_created": "Creó una suscripción",
+            "subscription_renewed": "Renovó su suscripción",
+            "subscription_renewal_failed": "Falló el cobro de su suscripción",
+            "subscription_cancel_requested": "Pidió cancelar su suscripción (sigue activa hasta que acabe lo que ya pagó)",
+            "subscription_paused": "Suscripción en pausa",
+            "subscription_reactivated": "Suscripción reactivada",
+            "subscription_cancelled": "Suscripción cancelada",
+            "subscription_expired": "Se le venció la suscripción",
             "customer_registered": "Creó su cuenta",
             "customer_updated": "Actualizó su cuenta",
             "customer_logged_in": "Inició sesión",
@@ -345,7 +355,9 @@
             "appointment_completed": "Asistió a su cita",
             "appointment_no_show": "No asistió a su cita",
             "quote_requested": "Pidió una cotización",
-            "quote_sent": "Le enviaron una cotización"
+            "quote_sent": "Le enviaron una cotización",
+            "payment_link_paid": "Pagó un cobro por enlace",
+            "payment_link_expired": "Se le venció un cobro sin pagar"
         },
         "notes": {
             "title": "Notas internas",
@@ -540,7 +552,18 @@
             "revokePlaceholder": "Pidió por WhatsApp que no le escribiéramos más.",
             "grantPlaceholder": "Firmó el formato de autorización en la tienda el 3 de noviembre.",
             "revokedToast": "Consentimiento de {{channel}} revocado",
-            "grantedToast": "Consentimiento de {{channel}} registrado"
+            "grantedToast": "Consentimiento de {{channel}} registrado",
+            "blocked": {
+                "title": "No le escribimos por {{channel}}",
+                "reasons": {
+                    "bounce": "Su dirección no existe o tu proveedor de correo la bloqueó: ningún correo le llega.",
+                    "complaint": "Marcó un correo tuyo como spam.",
+                    "manual": "Alguien de tu equipo lo bloqueó.",
+                    "wa_block": "Bloqueó tu número de WhatsApp."
+                },
+                "since": "Desde el {{date}}.",
+                "detail": "Lo que respondió el proveedor: {{detail}}"
+            }
         },
         "import": {
             "button": "Importar contactos",

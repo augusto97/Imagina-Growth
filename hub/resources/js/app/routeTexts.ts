@@ -41,7 +41,7 @@ export const ROUTE_TEXTS: Record<string, readonly string[]> = {
     onboarding: ['agent', 'business', 'channels', 'connect', 'connections', 'home', 'onboarding', 'strategies', 'team'],
     onsite: ['analytics', 'business', 'contacts', 'onsite', 'onsite-launcher', 'strategy-steps', 'web-push'],
     payments: ['agent', 'business', 'channels', 'comments', 'connections', 'contacts', 'inbox', 'payments', 'platform-settings', 'qualification'],
-    platform: ['analytics', 'backups', 'brand', 'channels', 'guides', 'platform', 'platform-settings', 'updates'],
+    platform: ['analytics', 'backups', 'brand', 'channels', 'connections', 'guides', 'platform', 'platform-settings', 'updates'],
     predictions: ['analytics', 'predictions'],
     privacy: ['contacts', 'privacy'],
     quotes: ['capture', 'contacts', 'quotes', 'strategy-steps'],

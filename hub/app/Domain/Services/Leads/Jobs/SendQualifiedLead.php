@@ -9,8 +9,10 @@ use App\Domain\Contacts\Models\Contact;
 use App\Domain\Measurement\AdChats\ChatConversions;
 use App\Domain\Measurement\Audiences\AudienceEligibility;
 use App\Domain\Measurement\Conversions\ConversionInput;
+use App\Domain\Measurement\Conversions\ConversionTarget;
 use App\Domain\Measurement\Conversions\Platforms\MetaCapiTarget;
 use App\Domain\Measurement\Conversions\Platforms\MetaMessagingTarget;
+use App\Domain\Measurement\Conversions\TargetRegistry;
 use App\Domain\Measurement\Enums\Platform;
 use App\Domain\Measurement\Jobs\DeliverConversion;
 use App\Domain\Measurement\Models\AdDestination;
@@ -29,11 +31,12 @@ use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 /**
- * El aviso de lead calificado a Meta (0.46.0, modulos.md M18): cuando un lead entra a la etapa marcada como calificada
+ * El aviso de lead calificado a los anuncios (0.46.0, modulos.md M18): cuando un lead entra a la etapa marcada como calificada
  * (`StageRules::qualifiedStage`), Meta recibe `QualifiedLead`, una señal intermedia que le ayuda a optimizar los anuncios
  * con pocas ventas al mes. Una vez por lead (`leads.qualified_conversion_at` y un candado por destino) y con el mismo
  * consentimiento de las audiencias (`AudienceEligibility`). Sale por el primer camino que aplica:
@@ -48,7 +51,10 @@ use Illuminate\Support\Facades\DB;
  * 3. **Clic de un anuncio en el sitio:** el lead tiene `fbclid` → `system_generated` con el `fbc`.
  *
  * Si no hay ninguno, no se manda nada (Meta no lo podría unir con un anuncio) y queda en la actividad del lead. Sin un
- * destino de Meta activo que mande `lead.qualified` (ni los avisos de los chats encendidos) no hace nada ni lo marca.
+ * destino activo que mande `lead.qualified` (ni los avisos de los chats encendidos) no hace nada ni lo marca.
+ *
+ * 0.80.0: también sale a Google Ads (Data Manager, su acción «lead calificado») y a LinkedIn (su regla QUALIFIED_LEAD),
+ * con los mismos datos que el lead ganado y solo si la persona eligió esa acción o esa regla.
  */
 final class SendQualifiedLead implements ShouldQueue, WorkspaceAware
 {
@@ -58,6 +64,9 @@ final class SendQualifiedLead implements ShouldQueue, WorkspaceAware
 
     /** El nombre del evento en Meta (también en `igr-measurement.meta_business_messaging_events`). */
     public const META_EVENT = 'QualifiedLead';
+
+    /** Los envíos de Google y LinkedIn que también lo aceptan (0.80.0), con su acción o su regla elegida. */
+    private const OTHER_TARGETS = ['google_data_manager', 'linkedin_capi'];
 
     public int $tries = 3;
 
@@ -74,9 +83,10 @@ final class SendQualifiedLead implements ShouldQueue, WorkspaceAware
         return [new SetWorkspaceContext];
     }
 
-    public function handle(MetaCapiTarget $meta, ?ChatConversions $chats = null): void
+    public function handle(MetaCapiTarget $meta, ?ChatConversions $chats = null, ?TargetRegistry $targets = null): void
     {
         $chats ??= app(ChatConversions::class);
+        $targets ??= app(TargetRegistry::class);
         $workspace = Workspace::query()->find($this->workspaceIdValue);
         $lead = Lead::query()->find($this->leadId);
         if ($workspace === null || $lead === null || $lead->getAttribute('qualified_conversion_at') !== null) {
@@ -87,12 +97,13 @@ final class SendQualifiedLead implements ShouldQueue, WorkspaceAware
             return;
         }
         $contact = Contact::query()->find($lead->contact_id);
-        $destinations = AdDestination::query()->where('status', 'active')->get()
-            ->filter(fn (AdDestination $d) => $d->platform === Platform::Meta && $d->sends(self::EVENT))->values();
-        $web = $destinations->filter(fn (AdDestination $d) => $meta->supports($d, self::EVENT))->values();
-        // Sin un destino de Meta que mande este evento ni los avisos de los chats no hay a quién avisar: nada queda
-        // marcado, así cuenta si se conecta Meta después y el lead vuelve a entrar.
-        if ($contact === null || ($destinations->isEmpty() && ! $chats->enabled($workspace, self::EVENT))) {
+        $all = AdDestination::query()->where('status', 'active')->get()->filter(fn (AdDestination $d) => $d->sends(self::EVENT))->values();
+        $destinations = $all->where('platform', Platform::Meta)->values();
+        $others = $all->filter(fn (AdDestination $d) => $this->otherTargets($targets, $d) !== []);
+        $toMeta = $destinations->isNotEmpty() || $chats->enabled($workspace, self::EVENT);
+        // Sin un destino que mande este evento ni los avisos de los chats no hay a quién avisar: nada queda marcado, así
+        // cuenta si se conecta una cuenta después y el lead vuelve a entrar.
+        if ($contact === null || (! $toMeta && $others->isEmpty())) {
             return;
         }
         $eligible = AudienceEligibility::apply(DB::table('contacts as c')->where('c.workspace_id', $workspace->id)->where('c.id', $contact->id), $workspace)->exists();
@@ -101,30 +112,76 @@ final class SendQualifiedLead implements ShouldQueue, WorkspaceAware
 
             return;
         }
+        $platforms = $this->queueOthers($targets, $workspace, $others->all(), $lead, $contact);
+        $data = $toMeta ? $this->toMeta($meta, $chats, $workspace, $lead, $contact, $destinations) : null;
+        if ($platforms !== []) {
+            $data = array_diff_key($data ?? [], ['reason' => true]);
+            $data = ['status' => 'queued', 'platforms' => [...($data['platforms'] ?? []), ...$platforms]] + $data;
+        }
+        if ($data !== null) {
+            $this->finish($lead, $data);
+        }
+    }
+
+    /**
+     * El aviso a Meta. Null si no hay nada que anotar: no se manda ni se sabe si debía salir.
+     *
+     * @param  Collection<int, AdDestination>  $destinations  los de Meta que mandan este evento
+     * @return array<string, mixed>|null lo que queda en la actividad del lead
+     */
+    private function toMeta(MetaCapiTarget $meta, ChatConversions $chats, Workspace $workspace, Lead $lead, Contact $contact, Collection $destinations): ?array
+    {
+        $web = $destinations->filter(fn (AdDestination $d) => $meta->supports($d, self::EVENT))->values();
         $route = $this->route($workspace, $lead, $chats);
         if ($route['kind'] === 'whatsapp' && isset($route['arrival'])) {
             $at = ($lead->stage_changed_at ?? now())->getTimestamp();
             $sent = $chats->report($workspace, $contact, $route['arrival'], self::EVENT, LeadEvents::eventId($workspace->id, 'qualified:'.$lead->id), $at,
                 $lead->value_ws, $workspace->currency, null, 'qualified:'.$lead->id);
-            $this->finish($lead, ['status' => $sent === true ? 'queued' : 'already', 'platforms' => $sent === true ? ['meta'] : [], 'route' => 'whatsapp', 'event' => self::META_EVENT]);
 
-            return;
+            return ['status' => $sent === true ? 'queued' : 'already', 'platforms' => $sent === true ? ['meta'] : [], 'route' => 'whatsapp', 'event' => self::META_EVENT];
         }
         if ($web->isEmpty() && ($destinations->isEmpty() || $route['kind'] !== 'none')) {
-            return;
+            return null;
         }
         if ($route['kind'] === 'none') {
             // Con los avisos de los chats apagados a mano no se sabe si llegó de un anuncio: no se anota nada falso.
-            if (ChatConversions::chosen($workspace) === false) {
-                return;
-            }
-            $this->finish($lead, ['status' => 'skipped', 'reason' => $route['reason'] ?? 'no_ad']);
-
-            return;
+            return ChatConversions::chosen($workspace) === false ? null : ['status' => 'skipped', 'reason' => $route['reason'] ?? 'no_ad'];
         }
         $input = $this->input($workspace, $lead, $contact, $route);
         $queued = $this->queueWeb($meta, $workspace, $web->all(), $input, $route);
-        $this->finish($lead, ['status' => $queued === 0 ? 'already' : 'queued', 'platforms' => $queued === 0 ? [] : ['meta'], 'route' => $route['kind'], 'event' => self::META_EVENT]);
+
+        return ['status' => $queued === 0 ? 'already' : 'queued', 'platforms' => $queued === 0 ? [] : ['meta'], 'route' => $route['kind'], 'event' => self::META_EVENT];
+    }
+
+    /** @return list<ConversionTarget> */
+    private function otherTargets(TargetRegistry $targets, AdDestination $destination): array
+    {
+        return array_values(array_filter(array_intersect_key($targets->all(), array_flip(self::OTHER_TARGETS)), fn (ConversionTarget $t) => $t->supports($destination, self::EVENT)));
+    }
+
+    /**
+     * Google Ads y LinkedIn, una vez por destino (0.80.0). Ellos encuentran el anuncio con el clic o con el correo y el teléfono.
+     *
+     * @param  array<int, AdDestination>  $destinations
+     * @return list<string> las plataformas a las que sale
+     */
+    private function queueOthers(TargetRegistry $targets, Workspace $workspace, array $destinations, Lead $lead, Contact $contact): array
+    {
+        $input = $this->input($workspace, $lead, $contact, ['kind' => 'none']);
+        $platforms = [];
+        foreach ($destinations as $destination) {
+            foreach ($this->otherTargets($targets, $destination) as $target) {
+                if (! Cache::add(RedisKey::for($workspace->id, "conv:{$destination->id}:{$target->key()}:{$input->eventId}"), 1, now()->addDays(30))) {
+                    continue;
+                }
+                $payload = $target->build($input, $destination);
+                $platform = $target->platform();
+                $this->dispatchTo($workspace, $destination, $target, $payload, (string) config('igr-measurement.events')[self::EVENT][$platform->value], $input);
+                $platforms[] = $platform->value;
+            }
+        }
+
+        return array_values(array_unique($platforms));
     }
 
     /**
@@ -144,28 +201,25 @@ final class SendQualifiedLead implements ShouldQueue, WorkspaceAware
             if ($route['kind'] === 'lead_ad' && isset($route['lead_ad_id'])) {
                 $payload = MetaCapiTarget::crmLead($payload, $route['lead_ad_id'], self::META_EVENT);
             }
-            $this->dispatchTo($workspace, $destination, $meta->key(), $payload, $meta->matchKeys($payload), $input);
+            $this->dispatchTo($workspace, $destination, $meta, $payload, self::META_EVENT, $input);
             $queued++;
         }
 
         return $queued;
     }
 
-    /**
-     * @param  array<string, mixed>  $payload
-     * @param  list<string>  $matchKeys
-     */
-    private function dispatchTo(Workspace $workspace, AdDestination $destination, string $target, array $payload, array $matchKeys, ConversionInput $input): void
+    /** @param array<string, mixed> $payload */
+    private function dispatchTo(Workspace $workspace, AdDestination $destination, ConversionTarget $target, array $payload, string $name, ConversionInput $input): void
     {
-        DeliverConversion::dispatch($workspace->id, $destination->id, $target, $payload, [
+        DeliverConversion::dispatch($workspace->id, $destination->id, $target->key(), $payload, [
             'source_event_id' => $input->eventId,
             'source_event' => self::EVENT,
-            'conversion' => self::META_EVENT,
+            'conversion' => $name,
             'contact_id' => $input->contactId,
-            'match_keys' => $matchKeys,
+            'match_keys' => $target->matchKeys($payload),
             'first_attempt_at' => time(),
             'attempt' => 1,
-        ])->onQueue(Platform::Meta->queue());
+        ])->onQueue($target->platform()->queue());
     }
 
     /**
@@ -204,6 +258,7 @@ final class SendQualifiedLead implements ShouldQueue, WorkspaceAware
         $at = $lead->stage_changed_at ?? now();
 
         return new ConversionInput(
+            ...SendLeadConversion::adSignals($lead),
             workspaceId: $workspace->id,
             siteId: (string) ($lead->site_id ?? ''),
             event: self::EVENT,

@@ -40,6 +40,9 @@ use Illuminate\Support\Facades\Cache;
  *   asignado, `lead.created` y el aviso al vendedor si llega caliente (o con cada
  *   lead nuevo si está activado). El mensaje se califica con IA en la cola `ai`.
  *
+ * Uno recuperado (`recoveredAt`, 0.80.0) entra con su fecha real y en silencio: sin automatizaciones, avisos ni IA. No
+ * reabre ni duplica una venta que se cerró después de que llenó el formulario.
+ *
  * Devuelve el ID interno del lead, o null si el módulo de servicios no está en
  * el plan o el contacto no existe.
  */
@@ -86,6 +89,12 @@ final class CaptureLead implements LeadIntake
 
             return $open->id;
         }
+        if ($input->recoveredAt !== null) {
+            $closed = Lead::query()->where('contact_id', $contact->id)
+                ->where(fn ($q) => $q->where('won_at', '>=', $input->recoveredAt)->orWhere('lost_at', '>=', $input->recoveredAt))->orderByDesc('created_at')->value('id');
+
+            return is_string($closed) ? $closed : $this->create($workspace, $contact, $settings, $input)->id;
+        }
         $lost = Lead::query()->where('contact_id', $contact->id)->whereNotNull('lost_at')
             ->where('lost_at', '>=', now()->subDays(LeadDefaults::REOPEN_LOST_DAYS))->orderByDesc('lost_at')->first();
         if ($lost !== null) {
@@ -111,7 +120,7 @@ final class CaptureLead implements LeadIntake
             'contact_id' => $contact->id,
             'site_id' => $input->siteId,
             'stage' => $stage,
-            'stage_changed_at' => now(),
+            'stage_changed_at' => $input->recoveredAt ?? now(),
             'service' => self::service($input->service),
             'value_ws' => self::value($input->value),
             'source' => $input->source !== [] ? $input->source : null,
@@ -126,15 +135,21 @@ final class CaptureLead implements LeadIntake
         $this->scorer->history($lead, $contact, $settings, $workspace);
         $this->scorer->recompute($lead, $settings);
         $lead->owner_id = $this->assign->handle($lead, $settings);
+        if ($input->recoveredAt !== null) {
+            $lead->forceFill(['created_at' => $input->recoveredAt, 'last_activity_at' => $input->recoveredAt]);
+        }
         $lead->save();
         Cache::put(RedisKey::for($workspace->id, 'leads:any'), true, 300);
         LeadScorer::mirror($lead);
         LeadActivity::log($lead, 'created', 'system', array_filter([
             'origin' => $input->origin, 'score' => $lead->score, 'temperature' => $lead->temperature,
             'channel' => $lead->source['channel'] ?? null, 'owner_id' => $lead->owner_id,
-        ], fn ($v) => $v !== null));
+        ], fn ($v) => $v !== null), $input->recoveredAt);
 
-        $this->events->created($workspace, $lead);
+        $this->events->created($workspace, $lead, $input->recoveredAt);
+        if ($input->recoveredAt !== null) {
+            return $lead;
+        }
         if ($lead->temperature === 'hot') {
             $this->alerts->handle($workspace, $lead, $settings, 'hot');
         } else {
@@ -149,13 +164,18 @@ final class CaptureLead implements LeadIntake
 
     private function update(Workspace $workspace, Lead $lead, LeadSettings $settings, LeadIntakeInput $input): void
     {
-        $lead->last_activity_at = now();
+        $recovered = $input->recoveredAt;
+        $lead->last_activity_at = $recovered === null ? now() : $lead->last_activity_at;
         $lead->service ??= self::service($input->service);
         $lead->value_ws ??= self::value($input->value);
-        $lead->source = self::mergeSource($lead->source, $input->source);
+        // La marca de recuperado es de este formulario, no del lead que ya estaba.
+        $lead->source = self::mergeSource($lead->source, $recovered === null ? $input->source : array_diff_key($input->source, ['recovered' => 1]));
         $this->originSignal($lead, $settings, $input->origin);
-        LeadActivity::log($lead, 'intake', 'system', ['origin' => $input->origin]);
-        $this->writer->save($workspace, $lead, $settings);
+        LeadActivity::log($lead, 'intake', 'system', ['origin' => $input->origin], $recovered);
+        $this->writer->save($workspace, $lead, $settings, alert: $recovered === null);
+        if ($recovered !== null) {
+            return;
+        }
         $this->qualify($workspace, $lead, $settings, $input);
     }
 

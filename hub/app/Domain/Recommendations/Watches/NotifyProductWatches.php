@@ -49,7 +49,7 @@ final class NotifyProductWatches
 {
     /** Negaciones de la política que no cambian solas: ese canal no sirve para esta persona. */
     private const PERMANENT = [PolicyDecision::NO_CONSENT, PolicyDecision::NO_ADDRESS, PolicyDecision::SUPPRESSED, PolicyDecision::UNSUBSCRIBED, PolicyDecision::EXCLUDED_REGISTRY,
-        PolicyDecision::PUSH_NOT_SUBSCRIBED];
+        PolicyDecision::PUSH_NOT_SUBSCRIBED, PolicyDecision::CONTACT_BLOCKED];
 
     public function __construct(private readonly MessageDispatcher $dispatcher, private readonly HubEvents $events, private readonly PushText $pushText) {}
 

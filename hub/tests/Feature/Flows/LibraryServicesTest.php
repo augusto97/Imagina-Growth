@@ -363,6 +363,39 @@ it('36: el cobro de la suscripción que falló manda el enlace de la renovación
         ->and(svcRuns($this)->last()->status)->toBe('completed');
 });
 
+it('38: quien pide cancelar su suscripción recibe un mensaje a la hora y, si no la reactiva en 2 días, se avisa al dueño (0.80.0)', function () {
+    $this->travelTo(svcAt('2026-11-16 09:00:00'));
+    $fake = FakeMessageDispatcher::install();
+    // Nace apagada: solo la enciende el dueño.
+    expect(app(CurrentWorkspace::class)->run($this->ws, fn () => Flow::query()->where('template_key', 'subscription_retention')->exists()))->toBeFalse();
+    expect(FlowLibrary::find('subscription_retention')['goal'])->toBe(['event' => 'subscription.reactivated']);
+    expect(svcCreate($this, 'subscription_retention')['activated'])->toBeTrue();
+    $props = ['subscription_id' => '501', 'status' => 'pending-cancel', 'total' => '59000.00', 'currency' => 'COP'];
+    $this->flowEvent('subscription.cancel_requested', $props);
+    $this->travel(65)->minutes();
+    svcTick($this);
+    // Es marketing: respeta el consentimiento, el horario y el límite.
+    expect($fake->dispatched)->toHaveCount(1)->and($fake->dispatched[0]->kind->value)->toBe('marketing')->and($fake->dispatched[0]->channel->value)->toBe('whatsapp');
+    $this->travel(2)->days();
+    $this->travel(5)->minutes();
+    svcTick($this);
+    expect($fake->dispatched)->toHaveCount(2)->and($fake->dispatched[1]->to)->toBe($this->owner->email);
+});
+
+it('38: si reactiva la suscripción es la meta y no se avisa al dueño (0.80.0)', function () {
+    $this->travelTo(svcAt('2026-11-16 09:00:00'));
+    $fake = FakeMessageDispatcher::install();
+    svcCreate($this, 'subscription_retention');
+    $this->flowEvent('subscription.cancel_requested', ['subscription_id' => '501', 'status' => 'pending-cancel']);
+    $this->travel(65)->minutes();
+    svcTick($this);
+    $this->flowEvent('subscription.reactivated', ['subscription_id' => '501', 'status' => 'active']);
+    $this->travel(2)->days();
+    $this->travel(5)->minutes();
+    svcTick($this);
+    expect($fake->dispatched)->toHaveCount(1)->and(svcRuns($this)->sole()->status)->toBe('completed');
+});
+
 it('las de utilidad llevan su justificación y las demás son marketing (cumplimiento.md §4.1)', function () {
     $utility = [];
     foreach (SERVICES_LIBRARY_KEYS as $key) {
