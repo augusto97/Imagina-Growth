@@ -474,7 +474,8 @@ conservan en el bloque principal. Lo que trae la plantilla:
   `X-Forwarded-For`, `Set-Cookie` ni `Location`. La plantilla anterior queda en `infra/caddy/history/0.1.9.Caddyfile`
   para que `growth-system` reconozca y reemplace los Caddyfile que nadie editó; la regla la prueba
   `hub/tests/Unit/Config/CaddyLogRedactionTest.php`. Desde la 0.67.0 no se guarda ninguna cabecera de la petición
-  (`request>headers delete`) y también se tapan `/webhooks/infobip/` y `/webhooks/bulkgate/`.
+  (`request>headers delete`) y también se tapan `/webhooks/infobip/` y `/webhooks/bulkgate/`; desde la
+  0.74.0, `/pagar/` (la página para pagar una factura de la plataforma).
 - **Borde endurecido (0.67.0):** `strict_sni_host on` (el `Host` tiene que ser el nombre del TLS); `timeouts`
   (`read_header 10s`, `read_body 5m`, `idle 2m`: una conexión que manda la petición byte a byte se corta; los WebSocket
   no, porque al pasar a WebSocket la conexión deja de contar) y `max_header_size 32KB`; cuerpos de hasta 25 MB en el

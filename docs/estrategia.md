@@ -137,6 +137,9 @@ que habla, no los pedidos. Los mensajes de WhatsApp los sigue pagando cada clien
 **Ya existen en `hub/config/igr-plans.php`** (modulos.md M21): Conversaciones desde la 0.26.1 y los demás desde la 0.72.0,
 que reemplazan a los planes de tienda y de servicios. Las cuentas que ya los tenían los conservan.
 
+**Cobro (0.74.0):** el cliente paga en línea o deja el cobro automático con Mercado Pago (pesos) o PayPal (dólares), sin que
+nadie tenga que perseguir la factura (modulos.md M21).
+
 ---
 
 ## 7. Lo que no hacemos

@@ -1,5 +1,32 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-22 — Versión 0.74.0: los planes se cobran solos con Mercado Pago y PayPal
+
+Se instala con el botón de actualizar; trae una migración corta. No hay que tocar el plugin ni el servidor. Mientras no
+se conecten las llaves, todo sigue como antes.
+
+- **Cobro automático del plan:** el cliente elige su plan en «Plan y facturación», ve cuánto y cuándo se le cobra, lo
+  autoriza una vez y se renueva solo cada mes o cada año. Con Mercado Pago en pesos (tarjeta de crédito o saldo) o con
+  PayPal en dólares.
+- **Facturas en línea:** el correo, el PDF y el panel llevan a una página para pagar con tarjeta, PSE, saldo o PayPal. Al
+  pagar, la factura queda pagada sola y llega el recibo.
+- **Nadie paga dos veces:** si el mes ya está pagado, el primer cobro es cuando termina; «Facturar el mes» no vuelve a
+  cobrar lo que ya cobra la suscripción.
+- **Cambiar de plan:** subir es inmediato y se factura la diferencia de los días que faltan; bajar rige cuando termina lo
+  pagado.
+- **Si un cobro falla,** el cliente lo ve y le llega un correo, la pasarela lo reintenta y queda una factura para pagarla.
+- **Cancelar** en la misma pantalla: seguir con el plan pagando cada factura, o dejarlo al terminar lo pagado.
+- **Plataforma → Cobros (nueva):** quién paga solo, cuánto entra al mes, los últimos pagos y los que hay que revisar
+  (repetidos, que no cuadran o devueltos).
+- **Plataforma → Ajustes → Cobros en línea (nuevo):** las llaves de Mercado Pago y PayPal, cifradas, con la guía paso a
+  paso, «Probar» y «Activar los avisos». Instalación dice si falta algo.
+- **Seguridad:** los datos de la tarjeta se escriben en la página de la pasarela y aquí no llegan. Un aviso falso no paga
+  nada: cada pago se consulta con las llaves propias. La dirección de la página de pago no queda en los registros.
+- **Política de privacidad:** nombra a Mercado Pago y PayPal.
+- **Por probar con cuentas reales:** las pruebas automáticas usan pasarelas simuladas. Antes de anunciarlo, haz un pago
+  con las cuentas de prueba (último paso de la guía).
+- Estas facturas son de cobro: no reemplazan la factura electrónica de la DIAN.
+
 ## 2026-12-22 — Versión 0.73.0: seguimiento automático completo
 
 Se instala con el botón de actualizar; trae una migración corta. No hay que tocar el plugin ni el servidor.

@@ -163,6 +163,7 @@ La orientación de `docs/estrategia.md` (§8) ordena lo que sigue, validada con 
 - **0.43.0 Tableros:** cada asesor arma sus tableros con las columnas que quiera, en su orden, y mueve a las personas arrastrando o desde el chat con un desplegable (`docs/modulos.md` M11).
 - **0.72.0 Crecer sin cortes:** la IA del chat en su propia cola, reparto justo entre clientes, chat de la web con conexión abierta, prueba de carga y planes para cualquier negocio con precio de agencia y pago anual (`docs/rendimiento.md` §9, `docs/modulos.md` M21).
 - **0.73.0 Seguimiento completo:** el agente retoma a quien deja de responder con varios mensajes en varios días, también si respondió un asesor, a la mejor hora y por el canal que se pueda, y se detiene si responde o compra (`docs/modulos.md` M11).
+- **0.74.0 Cobros en línea:** los planes de la plataforma se pagan solos cada mes o año, y las facturas en línea, con Mercado Pago (pesos) y PayPal (dólares), sin cobrar dos veces y con los pagos por revisar a la vista (`docs/modulos.md` M21).
 **Métrica que guía:** ventas cerradas desde conversaciones en el mes.
 
 ---
