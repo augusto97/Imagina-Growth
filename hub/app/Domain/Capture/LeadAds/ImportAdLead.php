@@ -13,10 +13,12 @@ use App\Domain\Contacts\Data\CaptureInput;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Models\ContactIdentity;
 use App\Domain\Identity\IdentityResolver;
+use App\Domain\Messaging\Models\Suppression;
 use App\Domain\Services\Contracts\LeadIntake;
 use App\Domain\Services\Data\LeadIntakeInput;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Phone\Phone;
+use App\Support\Pii\BlindIndex;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -41,6 +43,9 @@ use InvalidArgumentException;
  *   queda en `data.warnings` (se ve en «Últimos leads de anuncios»). Un lead de la herramienta de pruebas de Meta se
  *   guarda igual, con `is_test`, el nombre «Lead de prueba» si no trajo uno y `source.test` en el lead.
  *
+ * - **Recuperado (0.80.0, `lead_ad_leads.recovered`):** entra con su fecha real y `source.recovered`, sin automatizaciones,
+ *   avisos ni IA. Si esa persona pidió borrar sus datos, no se guarda nada: la fila queda `skipped` para no traerla otra vez.
+ *
  * Debe correr dentro del contexto del espacio de trabajo.
  */
 final class ImportAdLead
@@ -61,6 +66,14 @@ final class ImportAdLead
         $phone = $data->phone();
         [$first, $last] = $data->names();
         $at = $data->createdAt ?? CarbonImmutable::instance($row->received_at);
+        $country = $workspace->setting('default_phone_country', $workspace->country);
+        $validPhone = Phone::toE164($phone, is_string($country) && $country !== '' ? $country : 'CO');
+        if ($row->recovered && ($data->test || self::erased($workspace, $email, $validPhone))) {
+            $row->forceFill($data->test ? ['status' => 'test', 'is_test' => true] : ['status' => 'skipped', 'data' => null, 'error' => __('Esta persona pidió borrar sus datos: no se guardó.')])
+                ->forceFill(['processed_at' => now()])->save();
+
+            return $row;
+        }
         $row->forceFill([
             'form_id' => $formId !== null ? mb_substr($formId, 0, 64) : null,
             'campaign_id' => $data->campaignId !== null ? mb_substr($data->campaignId, 0, 64) : $row->campaign_id,
@@ -69,8 +82,6 @@ final class ImportAdLead
             'data' => $data->toArray(),
         ]);
         // Un correo o un teléfono que no sirve no impide guardar el lead (0.69.5): se guarda sin ese dato y con el aviso.
-        $country = $workspace->setting('default_phone_country', $workspace->country);
-        $validPhone = Phone::toE164($phone, is_string($country) && $country !== '' ? $country : 'CO');
         $warnings = array_values(array_filter([
             $data->test ? __('Lead de prueba de Meta: los datos de ejemplo de la herramienta de pruebas no se guardaron.') : null,
             $email === null && $data->givenEmail() ? __('El correo del formulario no es válido: el lead se guardó sin correo.') : null,
@@ -86,6 +97,7 @@ final class ImportAdLead
                 $contact = $this->capture->handle($workspace, BookingSettings::site($workspace), new CaptureInput(
                     source: mb_substr($origin.':'.($formId ?? '-'), 0, 64), email: $email, phone: $validPhone, firstName: $first, lastName: $last,
                     verified: true, // llega firmado por la plataforma de anuncios
+                    at: $row->recovered ? $at : null,
                 ))->contact;
             } catch (InvalidArgumentException) {
                 $contact = null; // un dato que la captura no acepta: sigue sin él
@@ -111,11 +123,11 @@ final class ImportAdLead
                 'campaign_id' => $data->campaignId,
                 'ad_id' => $data->adId,
                 'created_time' => $at->toIso8601String(),
-            ]));
+            ]), publish: ! $row->recovered);
             $granted[] = $channel;
         }
 
-        $sourceData = $this->source($row, $data, $form['name'] ?? $data->formName) + ($data->test ? ['test' => '1'] : []);
+        $sourceData = $this->source($row, $data, $form['name'] ?? $data->formName) + ($data->test ? ['test' => '1'] : []) + ($row->recovered ? ['recovered' => '1'] : []);
         if ($contact->getAttribute('first_source') === null) {
             $contact->forceFill(['first_source' => array_filter([
                 'channel' => $sourceData['channel'], 'utm_source' => $sourceData['utm_source'] ?? null, 'utm_medium' => $sourceData['utm_medium'] ?? null,
@@ -132,15 +144,27 @@ final class ImportAdLead
             source: $sourceData,
             siteId: BookingSettings::site($workspace)?->id,
             message: $data->message(),
+            recoveredAt: $row->recovered ? $at : null,
         ));
         $row->forceFill([
             'status' => 'processed', 'error' => null, 'contact_id' => $contact->id, 'lead_id' => $leadId, 'is_test' => $row->is_test || $data->test,
             'consents' => array_values(array_unique($granted)), 'processed_at' => now(),
             'data' => $data->toArray() + ($warnings !== [] ? ['warnings' => $warnings] : []),
         ])->save();
-        $source->forceFill(['last_lead_at' => now()])->save();
+        $source->forceFill(['last_lead_at' => $row->recovered ? $at->max($source->last_lead_at ?? $at) : now()])->save();
 
         return $row;
+    }
+
+    /** ¿Pidió borrar sus datos? (`Suppression::ERASED`) Traer un lead de antes de eso los devolvería. */
+    private static function erased(Workspace $workspace, ?string $email, ?string $phone): bool
+    {
+        $values = array_values(array_filter([
+            $email !== null ? BlindIndex::email($workspace->id, $email) : null,
+            $phone !== null ? BlindIndex::phone($workspace->id, $phone) : null,
+        ]));
+
+        return $values !== [] && Suppression::query()->where('reason', Suppression::ERASED)->whereIn('value_bidx', $values)->exists();
     }
 
     /**

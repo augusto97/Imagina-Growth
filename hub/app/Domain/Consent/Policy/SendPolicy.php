@@ -14,6 +14,7 @@ use App\Domain\Messaging\Models\Suppression;
 use App\Domain\Messaging\Push\Models\ShopperPushSubscription;
 use App\Domain\Messaging\Push\PushCaps;
 use App\Domain\Messaging\Push\ShopperPush;
+use App\Domain\Messaging\Support\ChatBlock;
 use App\Domain\Messaging\Support\ConversationWindow;
 use App\Domain\Messaging\Support\MetaMarketingLimit;
 use App\Domain\Messaging\Support\SocialIdentity;
@@ -215,6 +216,9 @@ final class SendPolicy
         if ($contact === null || $contact->phone_bidx === null || $contact->phone_bidx === '') {
             return PolicyDecision::deny(PolicyDecision::NO_ADDRESS);
         }
+        if (ChatBlock::of($account->workspace_id, $account->id, $contact->id) !== null) {
+            return PolicyDecision::deny(PolicyDecision::CONTACT_BLOCKED);
+        }
         $suppressions = DB::table('suppressions')->where('workspace_id', $request->workspace->id)
             ->where('channel', Channel::WhatsApp->value)->where('value_bidx', $contact->phone_bidx)->pluck('reason')->all();
         if (array_intersect($suppressions, self::HARD_SUPPRESSIONS) !== []) {
@@ -296,7 +300,11 @@ final class SendPolicy
             $open = DB::table('conversations')->where('workspace_id', $request->workspace->id)
                 ->where('contact_id', $request->contact->id)->where('channel_account_id', $account->id)->exists();
 
-            return $open ? PolicyDecision::allow() : PolicyDecision::deny(PolicyDecision::NO_ADDRESS);
+            return match (true) {
+                ! $open => PolicyDecision::deny(PolicyDecision::NO_ADDRESS),
+                ChatBlock::of($account->workspace_id, $account->id, $request->contact->id) !== null => PolicyDecision::deny(PolicyDecision::CONTACT_BLOCKED),
+                default => PolicyDecision::allow(),
+            };
         }
 
         // Avisos al equipo y destinos explícitos: sin contacto que revisar.
@@ -379,6 +387,11 @@ final class SendPolicy
         };
         if ($contact === null || $bidx === null || $bidx === '') {
             return PolicyDecision::NO_ADDRESS;
+        }
+        // El equipo la bloqueó en esta cuenta (0.80.0): por ahí no le sale nada, ni un aviso de su pedido. Solo se bloquea en
+        // los canales con chat; el correo de la plataforma ni siquiera es una cuenta guardada.
+        if ($request->channel->isConversational() && ChatBlock::of($account->workspace_id, $account->id, $contact->id) !== null) {
+            return PolicyDecision::CONTACT_BLOCKED;
         }
         $suppressions = DB::table('suppressions')->where('workspace_id', $request->workspace->id)
             ->where('channel', $request->channel->value)->where('value_bidx', $bidx)->pluck('reason')->all();

@@ -47,6 +47,9 @@ use Illuminate\Http\Request;
  *   `data.bounce.type` Permanent | Temporary, `email.complained`, `email.opened`, `email.failed` con `data.failed.reason`,
  *   `email.suppressed` con `data.suppressed.message`), `created_at` y `data.email_id`, `data.to`. La apertura no trae IP
  *   ni user agent.
+ * - `email.suppressed`: la dirección está en su lista de supresión por un rebote permanente o una queja, y sigue ahí hasta que
+ *   alguien la quite a mano: no se le vuelve a escribir (0.80.0, https://resend.com/docs/webhooks/emails/suppressed,
+ *   https://resend.com/docs/knowledge-base/why-are-my-emails-landing-on-the-suppression-list).
  */
 final class ResendDriver extends ApiEmailDriverBase
 {
@@ -223,7 +226,7 @@ final class ResendDriver extends ApiEmailDriverBase
             'email.complained' => new StatusUpdate($id, 'complained', $at, null, null, null, false, $to),
             'email.opened' => new StatusUpdate($id, 'opened', $at),
             'email.failed' => new StatusUpdate($id, 'failed', $at, ProviderText::clean($data['failed']['reason'] ?? null) ?? __('Resend no pudo enviar el correo.'), ProviderText::code($data['failed']['reason'] ?? null)),
-            'email.suppressed' => new StatusUpdate($id, 'failed', $at, ProviderText::clean($data['suppressed']['message'] ?? null) ?? __('Resend no envió el correo: la dirección está en su lista de supresión.'), ProviderText::code($data['suppressed']['type'] ?? null)),
+            'email.suppressed' => new StatusUpdate($id, 'failed', $at, ProviderText::clean($data['suppressed']['message'] ?? null) ?? __('Resend no envió el correo: la dirección está en su lista de supresión.'), ProviderText::code($data['suppressed']['type'] ?? null), recipient: $to, blocked: 'bounce'),
             default => null,
         };
         if ($update !== null) {

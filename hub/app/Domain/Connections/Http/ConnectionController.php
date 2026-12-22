@@ -143,8 +143,11 @@ final class ConnectionController
             'page' => ['sometimes', 'nullable', 'string', 'regex:/^urn:li:organization:\d{1,30}$/'],
         ]);
 
+        // Lo que llega vacío se quita («No usar», 0.80.0); lo que no llega queda como estaba.
+        $chosen = fn (string $field): ?string => array_key_exists($field, $data) ? ($data[$field] ?? '') : null;
+
         return $this->guard(fn () => response()->json(['data' => ConnectionPresenter::present($linkedin->choose(
-            $model, $data['ad_account'] ?? null, $data['page'] ?? null, (string) $request->user()?->getAuthIdentifier(),
+            $model, $chosen('ad_account'), $chosen('page'), (string) $request->user()?->getAuthIdentifier(),
         ))]));
     }
 
@@ -153,7 +156,7 @@ final class ConnectionController
     {
         Gate::authorize('ws.manageWorkspace');
         $model = $this->find($connection);
-        $fields = ['dataset_id', 'ad_account_id', 'ads_customer_id', 'ads_login_customer_id', 'conversion_action_purchase', 'conversion_action_lead', 'conversion_action_lead_won', 'conversion_action_contact', 'advertiser_id', 'pixel_code',
+        $fields = ['dataset_id', 'ad_account_id', 'ads_customer_id', 'ads_login_customer_id', 'conversion_action_purchase', 'conversion_action_lead', 'conversion_action_lead_qualified', 'conversion_action_lead_won', 'conversion_action_contact', 'advertiser_id', 'pixel_code',
             ...array_map(fn (string $slot) => 'conversion_rule_'.$slot, array_keys(LinkedInConversionRules::TYPES))];
         $rules = array_fill_keys($fields, ['sometimes', 'nullable', 'string', 'max:64']);
         $rules['ga4_stream'] = ['sometimes', 'nullable', 'string', 'regex:#^properties/\d+/dataStreams/\d+$#'];

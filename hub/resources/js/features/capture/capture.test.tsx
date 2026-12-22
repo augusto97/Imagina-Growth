@@ -11,6 +11,7 @@ import { CapturePagesPage } from './CapturePagesPage';
 import { LandingEditorPage } from './LandingEditorPage';
 import { LinkChip } from './LinkChip';
 import { NewPageWizard } from './NewPageWizard';
+import { RecoverLeads } from './RecoverLeads';
 import {
     applyTexts,
     cleanFaq,
@@ -429,5 +430,29 @@ describe('editor de la página por partes (0.61.0)', () => {
         await user.click(screen.getByRole('button', { name: 'Ir a Dirección' }));
         expect(screen.getByRole('radio', { name: 'Dirección' })).toBeChecked();
         expect(screen.getByText(/Hay algo por corregir aquí/)).toBeInTheDocument();
+    });
+});
+
+describe('leads de anuncios: traer los que faltan (0.80.0)', () => {
+    it('pide confirmar, lo encarga y dice cuántos encontró', async () => {
+        const user = userEvent.setup();
+        const post = vi.spyOn(api, 'post').mockResolvedValue({ recover: { status: 'done', found: 2, more: false, message: null, at: new Date().toISOString() } });
+        const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        render(
+            <QueryClientProvider client={client}>
+                <WorkspaceContext.Provider value={{ workspace, me }}>
+                    <RecoverLeads
+                        sourceId="las_1"
+                        form={{ id: '880001', name: 'Valoración gratis', status: 'ACTIVE', questions: [], checkboxes: [], mapping: { consent: [], service_key: null }, recover: null }}
+                    />
+                </WorkspaceContext.Provider>
+            </QueryClientProvider>,
+        );
+        await user.click(screen.getByRole('button', { name: 'Traer los que faltan' }));
+        expect(post).not.toHaveBeenCalled();
+        expect(screen.getByText(/últimos 90 días/)).toBeInTheDocument();
+        await user.click(screen.getByRole('button', { name: 'Traerlos' }));
+        expect(post).toHaveBeenCalledWith('/api/w/ws_1/capture/lead-ads/sources/las_1/forms/880001/recover');
+        expect(await screen.findByText(/Encontramos 2 personas que faltaban/)).toBeInTheDocument();
     });
 });

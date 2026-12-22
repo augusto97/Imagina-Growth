@@ -52,6 +52,10 @@ final class InboundMessage
         public readonly bool $standby = false,
         /** El nombre del archivo de un documento (0.77.0): el aviso del celular dice «Documento: cotización.pdf». */
         public readonly ?string $mediaName = null,
+        /** @var array<string, mixed>|null El pedido del catálogo de WhatsApp (0.80.0, `SharedContent::order`). */
+        public readonly ?array $order = null,
+        /** @var array<string, mixed>|null El anuncio del que llegó: título, texto, enlace e imagen (0.80.0, `SharedContent::ad`). */
+        public readonly ?array $ad = null,
         /** De quién es el mensaje citado (0.79.0): `business` o `customer`. Sirve cuando ese mensaje no está en la bandeja. */
         public readonly ?string $contextFrom = null,
     ) {}
@@ -62,19 +66,21 @@ final class InboundMessage
         return new self($this->from, $this->providerMessageId, $this->type, $this->at, $this->text, $payload, $this->contextMessageId,
             $this->ctwaClid, $this->referralSourceType, $this->referralSourceId, $this->profileName, $this->recipientId,
             $this->mediaId, $this->mediaMime, $this->caption, $this->mediaUrl, $this->location, $this->contacts, $this->transcript, $this->formReply, $this->userId,
-            $this->standby, $this->mediaName, $this->contextFrom);
+            $this->standby, $this->mediaName, $this->order, $this->ad, $this->contextFrom);
     }
 
     /**
      * El mismo mensaje con el origen de un `referral` que llegó solo (0.69.9): un anuncio, un enlace m.me o ig.me o
      * un botón del sitio en un chat que ya existía. Se atribuye al primer mensaje que escribe después.
+     *
+     * @param  array<string, mixed>|null  $ad
      */
-    public function withReferral(string $sourceType, ?string $sourceId): self
+    public function withReferral(string $sourceType, ?string $sourceId, ?array $ad = null): self
     {
         return new self($this->from, $this->providerMessageId, $this->type, $this->at, $this->text, $this->buttonPayload, $this->contextMessageId,
             $this->ctwaClid, $sourceType, $sourceId, $this->profileName, $this->recipientId,
             $this->mediaId, $this->mediaMime, $this->caption, $this->mediaUrl, $this->location, $this->contacts, $this->transcript, $this->formReply, $this->userId,
-            $this->standby, $this->mediaName, $this->contextFrom);
+            $this->standby, $this->mediaName, $this->order, $ad ?? $this->ad, $this->contextFrom);
     }
 
     /** El mismo mensaje con otro texto y otra opción (la respuesta de un formulario ya traducida, 0.52.0). */
@@ -83,6 +89,6 @@ final class InboundMessage
         return new self($this->from, $this->providerMessageId, $this->type, $this->at, $text, $payload, $this->contextMessageId,
             $this->ctwaClid, $this->referralSourceType, $this->referralSourceId, $this->profileName, $this->recipientId,
             $this->mediaId, $this->mediaMime, $this->caption, $this->mediaUrl, $this->location, $this->contacts, $this->transcript, $this->formReply, $this->userId,
-            $this->standby, $this->mediaName, $this->contextFrom);
+            $this->standby, $this->mediaName, $this->order, $this->ad, $this->contextFrom);
     }
 }

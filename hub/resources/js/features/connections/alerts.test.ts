@@ -68,4 +68,21 @@ describe('aviso de conexiones por vencer o caídas', () => {
         expect(alertBody(t, restricted)).toContain('tarjeta del canal');
         expect([isUrgent(problem), isUrgent(restricted)]).toEqual([true, true]);
     });
+
+    it('queda poco saldo de SMS (0.80.0): aviso amarillo que lleva a la tarjeta', () => {
+        const low: ConnectionAlert = { ...base, kind: 'channel', provider: 'twilio', subject: 'sms', state: 'low_balance', name: '+15005550006', message: 'Te quedan 3,2 USD en Twilio.' };
+        expect(alertTitle(t, low)).toBe('Te queda poco saldo de SMS');
+        expect(alertBody(t, low)).toBe('Te quedan 3,2 USD en Twilio.');
+        expect(isUrgent(low)).toBe(false);
+        expect(reconnectAction(low)).toEqual({ kind: 'link', path: 'conexiones?tarjeta=sms' });
+    });
+
+    it('una página que dejó de traer leads de anuncios (0.80.0): el motivo y a Leads de anuncios', () => {
+        const page: ConnectionAlert = { ...base, kind: 'leads', provider: 'meta', subject: 'leads', state: 'lead_ads', name: 'Clínica Sonrisa', message: 'Meta no deja leer los clientes potenciales.' };
+        expect(alertTitle(t, page)).toBe('Dejaron de llegar los leads de Facebook e Instagram (Clínica Sonrisa)');
+        expect(alertBody(t, page)).toBe('Meta no deja leer los clientes potenciales.');
+        expect(alertBody(t, { ...page, message: null })).toContain('Leads de anuncios');
+        expect(isUrgent(page)).toBe(true);
+        expect(reconnectAction(page)).toEqual({ kind: 'link', path: 'leads-de-anuncios' });
+    });
 });

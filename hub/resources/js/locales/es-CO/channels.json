@@ -451,7 +451,8 @@
             },
             "seen": "Último aviso de {{provider}}: {{when}}.",
             "balance": "Saldo en {{provider}}: {{amount}} {{currency}}.",
-            "balanceCredits": "Saldo en {{provider}}: {{amount}} créditos."
+            "balanceCredits": "Saldo en {{provider}}: {{amount}} créditos.",
+            "low": "Queda menos de lo que gastas en una semana. Recárgalo en {{provider}} para que tus SMS no se detengan."
         },
         "test": {
             "title": "Enviar un mensaje de prueba",
@@ -489,10 +490,14 @@
                 "REJECTED": "Rechazada",
                 "PAUSED": "Pausada",
                 "DISABLED": "Desactivada",
-                "IN_APPEAL": "En apelación"
+                "IN_APPEAL": "En apelación",
+                "DELETED": "Ya no está en Meta"
             },
             "delete": "Eliminar",
-            "deleteConfirm": "¿Eliminar la plantilla {{name}} también en Meta?",
+            "deleteConfirm": "Se elimina la plantilla {{name}} aquí y en Meta, solo en este idioma. Meta puede no dejarte repetir ese nombre durante 30 días.",
+            "deleteGone": "La plantilla {{name}} ya no está en Meta: solo se quita de aquí.",
+            "deletedHere": "La quitamos de aquí, pero sigue en Meta",
+            "deletedHereHelp": "Ese número no está conectado ahora. Bórrala en el administrador de WhatsApp de Meta si ya no la quieres.",
             "edit": "Editar",
             "rejected": "Motivo del rechazo: {{reason}}",
             "deleted": "Plantilla eliminada",

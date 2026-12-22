@@ -39,6 +39,9 @@ use Illuminate\Support\Str;
  * - Avisos (https://developers.brevo.com/docs/transactional-webhooks): `event` (`delivered`, `hard_bounce`,
  *   `soft_bounce`, `spam`, `opened`, `unique_opened`, `proxy_open`, `unique_proxy_open`, `blocked`, `invalid_email`,
  *   `error`), `email`, `message-id`, `ts_event` (Unix UTC), `reason`, `user_agent`.
+ *   `blocked` (la dirección está en su lista de bloqueados por un rebote permanente, una queja o una baja) e `invalid_email` (no
+ *   existe) son definitivos: Brevo no le entrega nada más y no se le vuelve a escribir (0.80.0,
+ *   https://help.brevo.com/hc/en-us/articles/208858829). `error` no: es un tropiezo del envío.
  * - Dominio: `GET /v3/senders/domains/{dominio}` con `verified` y `authenticated`
  *   (https://developers.brevo.com/reference/get-domain-configuration).
  */
@@ -218,7 +221,8 @@ final class BrevoDriver extends ApiEmailDriverBase
             'opened', 'unique_opened' => new StatusUpdate($id, 'opened', $at, null, null, null, SesDriver::isAppleMpp('', (string) ($event['user_agent'] ?? ''))),
             // Brevo separa las aperturas automáticas de un proxy (Apple MPP y parecidos): no cuentan para atribuir.
             'proxy_open', 'unique_proxy_open' => new StatusUpdate($id, 'opened', $at, null, null, null, true),
-            'blocked', 'invalid_email', 'error' => new StatusUpdate($id, 'failed', $at, $reason ?? self::failedText($type), $type),
+            'blocked', 'invalid_email' => new StatusUpdate($id, 'failed', $at, $reason ?? self::failedText($type), $type, recipient: $email, blocked: 'bounce'),
+            'error' => new StatusUpdate($id, 'failed', $at, $reason ?? self::failedText($type), $type),
             default => null,
         };
     }

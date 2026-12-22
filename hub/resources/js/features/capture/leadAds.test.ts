@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import texts from '@/locales/es-CO/capture.json';
-import { answerQuestions, linkedinAccountsToAdd, linkedinDefaultAccount, linkedinSyncLine } from './leadAds';
+import { answerQuestions, linkedinAccountsToAdd, linkedinDefaultAccount, linkedinSyncLine, recoverLine } from './leadAds';
 
 const A = 'urn:li:sponsoredAccount:1';
 const B = 'urn:li:sponsoredAccount:2';
@@ -41,5 +41,22 @@ describe('Qué respuestas de un anuncio se guardan (0.75.0)', () => {
         expect(answerQuestions({ questions: [q('full_name', 'Nombre'), q('phone_number', 'Teléfono'), q('presupuesto', '¿Cuál es tu presupuesto?')] })).toEqual([
             { key: 'presupuesto', label: '¿Cuál es tu presupuesto?' },
         ]);
+    });
+});
+
+describe('Traer los que faltan (0.80.0)', () => {
+    const state = { status: 'done' as const, found: 0, more: false, message: null, at: '2026-12-22T10:00:00Z' };
+
+    it('dice cómo va, cuántos encontró, si no falta nadie y si quedaron más', () => {
+        expect(recoverLine(null)).toBeNull();
+        expect(recoverLine({ ...state, status: 'running' })?.key).toBe('capture.ads.recover.running');
+        expect(recoverLine(state)?.key).toBe('capture.ads.recover.none');
+        expect(recoverLine({ ...state, found: 3, more: true })).toEqual({ key: 'capture.ads.recover.found', count: 3, more: true, tone: 'info' });
+        expect(recoverLine({ ...state, status: 'error', message: 'Meta no deja leer' })?.tone).toBe('error');
+    });
+
+    it('cada línea tiene su texto', () => {
+        const recover = (texts as unknown as { capture: { ads: { recover: Record<string, string> } } }).capture.ads.recover;
+        for (const key of ['running', 'none', 'found_one', 'found_other', 'failed', 'more']) expect(recover, key).toHaveProperty(key);
     });
 });

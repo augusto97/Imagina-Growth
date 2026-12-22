@@ -225,6 +225,19 @@ class ChannelAccount extends Model
         return $query()->get()->first(fn (self $a): bool => self::digits($a->identity) === self::digits($number));
     }
 
+    /**
+     * **La** cuenta a la que va un aviso del proveedor con ese ID (el número, la página o la cuenta de Instagram). El mismo ID
+     * puede quedar en una cuenta desconectada y en la activa (p. ej. se volvió a conectar en otro espacio de trabajo): gana la
+     * activa; después la que está en pausa o reconectando, que también recibe (0.75.0).
+     *
+     * @param  list<string>  $providers
+     */
+    public static function forWebhook(array $providers, string $externalId): ?self
+    {
+        return self::withoutWorkspaceScope()->whereIn('provider', $providers)->where('external_id', $externalId)
+            ->orderByRaw("CASE status WHEN 'active' THEN 0 WHEN 'disconnected' THEN 2 ELSE 1 END")->orderBy('id')->first();
+    }
+
     /** Un teléfono con indicativo, solo sus números; null si no lo es (una página, un número de prueba corto). */
     public static function digits(?string $number): ?string
     {

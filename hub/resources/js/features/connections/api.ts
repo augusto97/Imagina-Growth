@@ -187,6 +187,7 @@ export type MeasurementChoice = Partial<
         | 'ads_login_customer_id'
         | 'conversion_action_purchase'
         | 'conversion_action_lead'
+        | 'conversion_action_lead_qualified'
         | 'conversion_action_lead_won'
         | 'conversion_action_contact'
         | 'ga4_stream'
@@ -244,16 +245,19 @@ export type AlertState =
     | 'ai_key'
     /** 0.77.0: conectado, pero no está enviando (la clave, el saldo, el celular…), o Meta le puso una restricción. */
     | 'problem'
-    | 'restricted';
+    | 'restricted'
+    /** Una página o cuenta de anuncios dejó de traer leads (0.80.0). */
+    | 'lead_ads'
+    | 'low_balance';
 
 export interface ConnectionAlert {
-    /** `ai` (0.77.0): la clave de IA del negocio dejó de servir; se arregla en Ajustes → IA. */
-    kind: 'connection' | 'channel' | 'ai';
+    /** `ai` (0.77.0): la clave de IA del negocio dejó de servir; se arregla en Ajustes → IA. `leads` (0.80.0): una página o cuenta de anuncios dejó de traer leads. */
+    kind: 'connection' | 'channel' | 'ai' | 'leads';
     id: string;
     /** `microsoft` solo en el calendario de una persona de la agenda (0.60.0); los de IA, en `kind = ai`. */
     provider: ProviderKey | 'microsoft' | 'anthropic' | 'openai' | 'gemini' | 'openrouter' | ChannelProvider;
     /** De la conexión: del espacio de trabajo, de WhatsApp o del calendario de una persona; de una cuenta: su canal. */
-    subject: 'workspace' | 'whatsapp' | 'calendar' | 'messenger' | 'instagram' | 'email' | 'sms' | 'ai';
+    subject: 'workspace' | 'whatsapp' | 'calendar' | 'messenger' | 'instagram' | 'email' | 'sms' | 'ai' | 'leads';
     state: AlertState;
     name: string | null;
     expires_at: string | null;

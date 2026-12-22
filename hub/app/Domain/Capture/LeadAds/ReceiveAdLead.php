@@ -23,16 +23,18 @@ final class ReceiveAdLead
     /**
      * @param  array<string, mixed>  $ids  form_id, campaign_id, adset_id y ad_id del aviso
      * @param  array<string, mixed>  $data  lo que se guarda cifrado mientras se procesa (Google: el aviso sin la clave)
+     * @param  int|null  $recoverAfter  uno que Meta no entregó y se trajo después (0.80.0, `RecoverAdLeads`): queda `recovered`
+     *                                  y se lee en tantos segundos
      * @return LeadAdLead|null la fila nueva, o null si ya existía
      */
-    public function handle(LeadAdSource $source, string $externalId, array $ids, array $data = [], bool $isTest = false, ?CarbonImmutable $at = null): ?LeadAdLead
+    public function handle(LeadAdSource $source, string $externalId, array $ids, array $data = [], bool $isTest = false, ?CarbonImmutable $at = null, ?int $recoverAfter = null): ?LeadAdLead
     {
         $workspace = $source->workspace()->first();
         if ($workspace === null) {
             return null;
         }
 
-        return $this->current->run($workspace, function () use ($source, $externalId, $ids, $data, $isTest, $at): ?LeadAdLead {
+        return $this->current->run($workspace, function () use ($source, $externalId, $ids, $data, $isTest, $at, $recoverAfter): ?LeadAdLead {
             $externalId = mb_substr($externalId, 0, 100);
             if (LeadAdLead::query()->where('platform', $source->platform)->where('external_id', $externalId)->exists()) {
                 if ($isTest) {
@@ -55,6 +57,7 @@ final class ReceiveAdLead
                     'status' => $isTest ? 'test' : 'received',
                     'data' => $data !== [] ? $data : null,
                     'received_at' => $at ?? now(),
+                    'recovered' => $recoverAfter !== null,
                 ]);
             } catch (QueryException $e) {
                 if (str_contains($e->getMessage(), 'Duplicate')) {
@@ -67,7 +70,7 @@ final class ReceiveAdLead
 
                 return $row;
             }
-            ProcessAdLead::dispatch($source->workspace_id, $row->id);
+            ProcessAdLead::dispatch($source->workspace_id, $row->id)->delay($recoverAfter);
 
             return $row;
         });

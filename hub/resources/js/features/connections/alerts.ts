@@ -18,9 +18,12 @@ export function reconnectAction(alert: ConnectionAlert): ReconnectAction {
     if (alert.kind === 'ai') {
         return { kind: 'link', path: AI_SETTINGS_PATH };
     }
-    // Con problemas o restringido (0.77.0): a la tarjeta del canal, que tiene el botón que lo arregla.
-    if (isChannelTrouble(alert)) {
+    // Con problemas o restringido (0.77.0) y con poco saldo de SMS (0.80.0): a la tarjeta del canal.
+    if (isChannelTrouble(alert) || alert.state === 'low_balance') {
         return { kind: 'link', path: `conexiones?tarjeta=${alert.subject}` };
+    }
+    if (alert.kind === 'leads') {
+        return { kind: 'link', path: 'leads-de-anuncios' };
     }
     const provider = REDIRECT.find((p) => p === alert.provider);
     if (alert.kind === 'connection' && provider) {
@@ -37,7 +40,12 @@ export function isChannelTrouble(alert: ConnectionAlert): boolean {
 
 /** Lo urgente (vencido o desconectado) va en rojo; lo que está por vencer, en amarillo. */
 export function isUrgent(alert: ConnectionAlert): boolean {
-    return alert.state === 'expired' || alert.state === 'disconnected' || alert.state === 'ai_key' || isChannelTrouble(alert);
+    return alert.state !== 'low_balance' && (alert.state === 'expired' || alert.state === 'disconnected' || alert.state === 'ai_key' || needsReview(alert));
+}
+
+/** No se arregla volviendo a conectar: el botón dice «Revisar» y lleva a donde se arregla. */
+export function needsReview(alert: ConnectionAlert): boolean {
+    return isChannelTrouble(alert) || alert.kind === 'leads' || alert.state === 'low_balance';
 }
 
 function providerName(t: TFunction, alert: ConnectionAlert): string {
@@ -68,15 +76,19 @@ export function alertTitle(t: TFunction, alert: ConnectionAlert, locale?: string
             return t('connections.alerts.title.problem', { provider, name: alert.name ?? '' });
         case 'restricted':
             return t('connections.alerts.title.restricted', { provider, name: alert.name ?? '' });
+        case 'lead_ads':
+            return t('connections.alerts.title.lead_ads', { provider: t(`connections.alerts.leadsOf.${alert.provider}`, { defaultValue: alert.provider }), name: alert.name ?? '' });
         case 'ai_key':
             return t('connections.alerts.title.ai_key', { provider });
+        case 'low_balance':
+            return t('connections.alerts.title.low_balance', { provider });
         default:
             return t('connections.alerts.title.expired', { provider });
     }
 }
 
 export function alertBody(t: TFunction, alert: ConnectionAlert): string {
-    if ((alert.state === 'disconnected' || alert.state === 'ai_key' || isChannelTrouble(alert)) && alert.message) {
+    if ((alert.state === 'disconnected' || alert.state === 'ai_key' || needsReview(alert)) && alert.message) {
         return alert.message;
     }
     return t(`connections.alerts.body.${alert.state}`);

@@ -340,7 +340,10 @@ function Editor({ template, onReload }: { template: TemplateDetail; onReload: ()
                         </Select>
                         {/* WhatsApp tiene un solo estado: el de Meta (o «lista para usar» sin número oficial). */}
                         {isWa ? (
-                            <WaStatusText template={template} connected={connected} textOnly={numbers.text_only} />
+                            // En pantallas medianas tapaba el nombre: el recuadro de abajo dice lo mismo.
+                            <span className="igr:hidden igr:2xl:inline-flex">
+                                <WaStatusText template={template} connected={connected} textOnly={numbers.text_only} />
+                            </span>
                         ) : (
                             <Badge variant={status === 'ready' ? 'success' : status === 'archived' ? 'outline' : 'secondary'}>{t(`templates.statuses.${status}`)}</Badge>
                         )}

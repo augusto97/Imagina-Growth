@@ -51,6 +51,8 @@ Route::post('capture/lead-ads/meta/pages', [LeadAdsController::class, 'subscribe
 Route::delete('capture/lead-ads/meta/pages/{source}', [LeadAdsController::class, 'unsubscribeMeta']);
 Route::get('capture/lead-ads/sources/{source}/forms', [LeadAdsController::class, 'forms'])->middleware('throttle:30,1');
 Route::put('capture/lead-ads/sources/{source}/forms/{form}', [LeadAdsController::class, 'saveForm'])->middleware('throttle:30,1');
+Route::get('capture/lead-ads/sources/{source}/forms/{form}/recover', [LeadAdsController::class, 'recoverState'])->where('form', '\d{1,40}')->middleware('throttle:60,1');
+Route::post('capture/lead-ads/sources/{source}/forms/{form}/recover', [LeadAdsController::class, 'recover'])->where('form', '\d{1,40}')->middleware(['throttle:10,1', $services]);
 Route::post('capture/lead-ads/google', [LeadAdsController::class, 'google'])->middleware(['throttle:10,1', $services]);
 Route::post('capture/lead-ads/linkedin', [LeadAdsController::class, 'enableLinkedIn'])->middleware(['throttle:20,1', $services]);
 Route::delete('capture/lead-ads/linkedin/{source}', [LeadAdsController::class, 'disableLinkedIn']);

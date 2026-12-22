@@ -29,7 +29,7 @@ use Illuminate\Support\Facades\DB;
 final class WebChatStats
 {
     /** Actores de `conversation_events` que no son una persona del equipo. */
-    private const NOT_TEAM = ['ai', 'system', 'contact', 'business_app'];
+    private const NOT_TEAM = ['ai', 'system', 'contact', 'business_app', 'api'];
 
     /**
      * @return array{range: array{from: string, to: string}, totals: array<string, int|float|string|null>, daily: list<array{date: string, chats: int}>}

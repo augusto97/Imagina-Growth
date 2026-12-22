@@ -184,6 +184,8 @@ const VAR_KEYS: Record<string, string> = {
     'lead.etapa': 'leadStage',
     'cotizacion.servicio': 'quoteService',
     'cotizacion.valor': 'quoteValue',
+    'cobro.concepto': 'chargeConcept',
+    'cobro.valor': 'chargeValue',
     'evento.nombre': 'eventName',
     'evento.fecha': 'eventDate',
     'evento.hora': 'eventTime',

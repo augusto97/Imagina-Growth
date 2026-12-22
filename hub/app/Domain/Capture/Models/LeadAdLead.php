@@ -24,6 +24,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string|null $adset_id
  * @property string|null $ad_id
  * @property bool $is_test
+ * @property bool $recovered Meta no lo entregó y se trajo después (0.80.0)
  * @property string $status
  * @property string|null $error
  * @property int $attempts
@@ -44,7 +45,7 @@ class LeadAdLead extends Model
 
     protected $guarded = [];
 
-    protected $attributes = ['status' => 'received', 'attempts' => 0, 'is_test' => false];
+    protected $attributes = ['status' => 'received', 'attempts' => 0, 'is_test' => false, 'recovered' => false];
 
     /**
      * El ID del lead de Meta Lead Ads de este lead del CRM, si llegó de un formulario de Meta (sin los de prueba). Solo
@@ -62,6 +63,7 @@ class LeadAdLead extends Model
     {
         return [
             'is_test' => 'boolean',
+            'recovered' => 'boolean',
             'data' => 'encrypted:array',
             'consents' => 'array',
             'attempts' => 'integer',

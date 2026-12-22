@@ -114,6 +114,9 @@ final class PolicyDecision
     /** Se pasó el «No enviar después de…» de su campaña (0.78.0). */
     public const TOO_LATE = 'too_late';
 
+    /** El equipo bloqueó a esa persona en esa cuenta (0.80.0, `ChatBlock`). */
+    public const CONTACT_BLOCKED = 'contact_blocked';
+
     private function __construct(
         public readonly string $decision,
         public readonly ?string $reason = null,
@@ -183,6 +186,7 @@ final class PolicyDecision
             self::CHANNEL_RECONNECTING => __('Meta está reconectando tu número: sale solo cuando vuelva'),
             self::TEMPLATE_OTHER_NUMBER => __('La plantilla no está aprobada en el número que envía'),
             self::CHANNEL_PROBLEM => __('El canal tiene un problema: sale solo cuando se arregle'),
+            self::CONTACT_BLOCKED => __('Bloqueaste a esta persona en ese canal'),
             self::CHANNEL_RESTRICTED => __('Meta restringió la cuenta de WhatsApp: sale solo cuando la levante'),
             default => $reason,
         };

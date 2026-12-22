@@ -29,6 +29,8 @@ final class RecordConsent
      * @param  array<string, mixed>  $evidence  page_url, ip_hash, ua_hash, event_id, form_snapshot…
      * @param  bool  $authoritative  acción directa de la persona o del equipo (panel, baja): gana aunque
      *                               el reloj del sitio haya fechado la anterior unos segundos en el futuro
+     * @param  bool  $publish  false: queda registrado con su fecha, pero no dispara automatizaciones ni webhooks (0.80.0: un
+     *                         lead de anuncios recuperado, que ya es viejo para una bienvenida)
      * @return bool si cambió el estado vigente
      */
     public function handle(
@@ -42,6 +44,7 @@ final class RecordConsent
         CarbonInterface $at,
         array $evidence = [],
         bool $authoritative = false,
+        bool $publish = true,
     ): bool {
         if (! in_array($channel, ContactConsent::CHANNELS, true) || ! in_array($purpose, ['marketing', 'transactional'], true) || ! in_array($action, ['granted', 'revoked'], true)) {
             throw new InvalidArgumentException("Consentimiento inválido: {$channel}/{$purpose}/{$action}");
@@ -89,14 +92,14 @@ final class RecordConsent
         ]);
 
         // La revocación aplica de inmediato en todo el sistema (cumplimiento.md §9); el evento sale tras el commit.
-        DB::afterCommit(function () use ($workspace, $action, $channel, $purpose, $source, $legalTextVersion, $contactId, $at): void {
+        DB::afterCommit(function () use ($workspace, $action, $channel, $purpose, $source, $legalTextVersion, $contactId, $at, $publish): void {
             try {
-                $this->hubEvents->emit($workspace, 'consent.'.$action, [
+                $this->hubEvents->emitMany($workspace, [['event' => 'consent.'.$action, 'properties' => [
                     'channel' => $channel,
                     'purpose' => $purpose,
                     'source' => mb_substr($source, 0, 64),
                     'legal_text_version' => $legalTextVersion,
-                ], $contactId, null, $at);
+                ], 'contact_id' => $contactId, 'at' => $at]], $publish);
             } catch (\Throwable $e) {
                 // El consentimiento ya quedó guardado; el evento analítico no debe deshacerlo.
                 report($e);

@@ -194,6 +194,23 @@ describe('pantalla de Consumo', () => {
         expect(screen.getByRole<HTMLSelectElement>('combobox', { name: 'Mes' }).value).toBe('2026-11');
     });
 
+    it('pone la cifra de Meta junto al estimado, y dice por qué si Meta no la muestra (0.80.0)', async () => {
+        const base = sample();
+        const byMeta = { cost: 450, messages: 11, missing: null, synced_at: '2026-11-10T10:43:00Z' };
+        const numbers = base.whatsapp.numbers.map((n) => (n.official ? { ...n, meta: { cost: 450, messages: 11 } } : n));
+        const get = vi.spyOn(api, 'get').mockResolvedValue(sample({ whatsapp: { ...base.whatsapp, numbers, by_meta: byMeta } }));
+        const { unmount } = render(wrap(<ConsumptionPage />, '/w/ws_1/consumo'));
+        expect(await screen.findByText('Según Meta')).toBeTruthy();
+        expect(screen.getByText('Estimado')).toBeTruthy();
+        expect(screen.getByText(/^Según Meta: /).textContent).toContain('450');
+        expect(screen.getByText(/manda la factura de Meta/)).toBeTruthy();
+        unmount();
+
+        get.mockResolvedValue(sample({ whatsapp: { ...base.whatsapp, by_meta: { ...byMeta, cost: null, missing: 'cost' } } }));
+        render(wrap(<ConsumptionPage />, '/w/ws_1/consumo'));
+        expect(await screen.findByText(/Meta no muestra el costo de esta cuenta/)).toBeTruthy();
+    });
+
     it('avisa el día en que se llegaría al tope y que la IA aún no se usa', async () => {
         vi.spyOn(api, 'get').mockResolvedValue(sample({ ai: { ...sample().ai, budget_day: 17, projected_usd: 9 } }));
         render(wrap(<ConsumptionPage />));

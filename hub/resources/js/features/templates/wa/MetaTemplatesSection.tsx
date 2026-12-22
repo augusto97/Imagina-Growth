@@ -8,7 +8,7 @@ import { Callout } from '@/components/ui/callout';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Select } from '@/components/ui/input';
-import { ErrorState } from '@/components/ui/misc';
+import { ErrorState, FieldError } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/cn';
 import { type WaTemplate, useChannels, useDeleteWaTemplate, useSyncChannel, useWaTemplates } from '@/features/channels/api';
@@ -162,9 +162,11 @@ export function MetaTemplatesSection() {
                                                 ) : null}
                                                 {editable && (
                                                     <>
-                                                        <Button variant="ghost" size="sm" onClick={() => setEditing({ template: tpl })}>
-                                                            {t('channels.templates.edit')}
-                                                        </Button>
+                                                        {tpl.status !== 'DELETED' ? (
+                                                            <Button variant="ghost" size="sm" onClick={() => setEditing({ template: tpl })}>
+                                                                {t('channels.templates.edit')}
+                                                            </Button>
+                                                        ) : null}
                                                         <Button variant="ghost" size="sm" className="igr:text-destructive" onClick={() => setDeleting(tpl)}>
                                                             {t('channels.templates.delete')}
                                                         </Button>
@@ -182,22 +184,29 @@ export function MetaTemplatesSection() {
             {editing && <WaTemplateEditor open account={account} template={editing.template} linksBase={linksBase} calls={calls} onClose={() => setEditing(null)} />}
             <ConfirmDialog
                 open={deleting !== null}
-                onOpenChange={(o) => !o && setDeleting(null)}
+                onOpenChange={(o) => {
+                    if (o) return;
+                    setDeleting(null);
+                    remove.reset();
+                }}
                 title={t('channels.templates.delete')}
-                description={deleting ? [t('channels.templates.deleteConfirm', { name: deleting.name }), (deleting.usage?.flows ?? 0) > 0 ? t('channels.templates.deleteInUse', { count: deleting.usage?.flows ?? 0 }) : null].filter(Boolean).join(' ') : null}
+                description={deleting ? [t(deleting.status === 'DELETED' ? 'channels.templates.deleteGone' : 'channels.templates.deleteConfirm', { name: deleting.name }), (deleting.usage?.flows ?? 0) > 0 ? t('channels.templates.deleteInUse', { count: deleting.usage?.flows ?? 0 }) : null].filter(Boolean).join(' ') : null}
                 confirmLabel={t('channels.templates.delete')}
                 tone="danger"
                 loading={remove.isPending}
                 onConfirm={() =>
                     deleting &&
                     remove.mutate(deleting.id, {
-                        onSuccess: () => {
-                            toast.success(t('channels.templates.deleted'));
+                        onSuccess: (r) => {
+                            if (r.meta) toast.success(t('channels.templates.deleted'));
+                            else toast.info(t('channels.templates.deletedHere'), t('channels.templates.deletedHereHelp'));
                             setDeleting(null);
                         },
                     })
                 }
-            />
+            >
+                {remove.isError ? <FieldError message={errorMessage(remove.error, t)} /> : null}
+            </ConfirmDialog>
         </Card>
     );
 }

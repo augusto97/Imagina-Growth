@@ -11,6 +11,7 @@ use App\Domain\Messaging\Comments\Console\PollLinkedInCommentsCommand;
 use App\Domain\Messaging\Console\CheckImaginaWhatsCommand;
 use App\Domain\Messaging\Console\FillImaginaWhatsNamesCommand;
 use App\Domain\Messaging\Console\RecoverInboundCommand;
+use App\Domain\Messaging\Console\RefreshSmsBalancesCommand;
 use App\Domain\Messaging\Console\RefreshWhatsAppNumbersCommand;
 use App\Domain\Messaging\Console\RepairSplitAccountsCommand;
 use App\Domain\Messaging\Console\RequeueDeferredCommand;
@@ -18,6 +19,8 @@ use App\Domain\Messaging\Console\ResolveStuckMessagesCommand;
 use App\Domain\Messaging\Console\SesSetupCommand;
 use App\Domain\Messaging\Console\SubscribePageEchoesCommand;
 use App\Domain\Messaging\Console\SyncImaginaWhatsRepliesCommand;
+use App\Domain\Messaging\Console\SyncWhatsAppCostsCommand;
+use App\Domain\Messaging\Console\SyncWhatsAppTemplatesCommand;
 use App\Domain\Messaging\Contracts\MessageDispatcher;
 use App\Domain\Messaging\Forms\Listeners\ApplyChatFormReply;
 use App\Domain\Messaging\Models\Conversation;
@@ -51,7 +54,7 @@ final class ModuleServiceProvider extends ServiceProvider
         Message::saved(fn (Message $m) => WebChatPulse::messageSaved($m));
         Conversation::saved(fn (Conversation $c) => WebChatPulse::conversationSaved($c));
         if ($this->app->runningInConsole()) {
-            $this->commands([RequeueDeferredCommand::class, ResolveStuckMessagesCommand::class, RecoverInboundCommand::class, SesSetupCommand::class, SyncImaginaWhatsRepliesCommand::class, CheckImaginaWhatsCommand::class, SyncCallHoursCommand::class, FillImaginaWhatsNamesCommand::class, PollLinkedInCommentsCommand::class, RefreshWhatsAppNumbersCommand::class, RepairSplitAccountsCommand::class, SubscribePageEchoesCommand::class]);
+            $this->commands([RequeueDeferredCommand::class, ResolveStuckMessagesCommand::class, RecoverInboundCommand::class, SesSetupCommand::class, SyncImaginaWhatsRepliesCommand::class, CheckImaginaWhatsCommand::class, SyncCallHoursCommand::class, FillImaginaWhatsNamesCommand::class, PollLinkedInCommentsCommand::class, RefreshWhatsAppNumbersCommand::class, SyncWhatsAppTemplatesCommand::class, SyncWhatsAppCostsCommand::class, RefreshSmsBalancesCommand::class, RepairSplitAccountsCommand::class, SubscribePageEchoesCommand::class]);
         }
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
             $schedule->command('igr:messages:requeue')->everyMinute()->withoutOverlapping()->onOneServer();
@@ -73,6 +76,12 @@ final class ModuleServiceProvider extends ServiceProvider
             // Los festivos del horario de llamadas de WhatsApp avanzan (Meta guarda hasta 20 y rechaza los pasados).
             // La calidad y el límite de los números oficiales de WhatsApp (0.69.9): el aviso de Meta ya no trae la calidad.
             $schedule->command('igr:whatsapp:numbers')->hourlyAt(17)->withoutOverlapping()->onOneServer();
+            // Las plantillas de esos números, una vez al día (0.80.0): por si se perdió el aviso de Meta de una pausada o borrada.
+            $schedule->command('igr:whatsapp:templates')->dailyAt('04:11')->withoutOverlapping()->onOneServer();
+            // Lo que Meta dice que cobra por sus mensajes (0.80.0), con el día de ayer ya cerrado en Latinoamérica.
+            $schedule->command('igr:whatsapp:costs')->dailyAt('10:43')->withoutOverlapping()->onOneServer();
+            // El saldo de las cuentas de SMS (0.80.0), en la mañana de Latinoamérica: si queda poco, el aviso llega en horas de oficina.
+            $schedule->command('igr:sms:balances')->dailyAt('13:27')->withoutOverlapping()->onOneServer();
             $schedule->command('igr:calls:sync-hours')->weeklyOn(1, '03:23')->withoutOverlapping()->onOneServer();
         });
     }

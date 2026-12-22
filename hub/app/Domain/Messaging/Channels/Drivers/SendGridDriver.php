@@ -60,6 +60,16 @@ final class SendGridDriver extends ApiEmailDriverBase
         'click' => false, 'unsubscribe' => false, 'group_unsubscribe' => false, 'group_resubscribe' => false,
     ];
 
+    /**
+     * Los motivos de `dropped` con los que SendGrid ya no le entrega nada a esa dirección (0.80.0). Los demás son del correo o de
+     * la cuenta (plantilla, dominio sin permiso, envío vencido…) y no dicen nada de la persona
+     * (https://www.twilio.com/docs/sendgrid/for-developers/tracking-events/event).
+     */
+    private const BLOCKED = ['bounced address' => 'bounce', 'invalid' => 'bounce', 'spam reporting address' => 'complaint'];
+
+    /** Se dio de baja en SendGrid: se le quita el marketing por correo, como cualquier baja. */
+    private const UNSUBSCRIBED = ['unsubscribed address', 'group unsubscribe'];
+
     private const MAIL_SEND_SCOPE = 'mail.send';
 
     protected function provider(): string
@@ -207,9 +217,20 @@ final class SendGridDriver extends ApiEmailDriverBase
             if ($update !== null) {
                 $batch->statuses[] = ['account' => null, 'update' => $update];
             }
+            $email = self::str($event['email'] ?? null);
+            if ($email !== null && ($event['event'] ?? null) === 'dropped' && in_array(self::dropReason($event), self::UNSUBSCRIBED, true)) {
+                // Sin el mensaje: la baja es de antes, no de este correo que no salió.
+                $batch->emailOptOuts[] = ['email' => $email, 'provider_message_id' => null];
+            }
         }
 
         return $batch;
+    }
+
+    /** @param array<string, mixed> $event */
+    private static function dropReason(array $event): string
+    {
+        return strtolower(trim((string) self::str($event['reason'] ?? null)));
     }
 
     /** @param array<string, mixed> $event */
@@ -224,7 +245,8 @@ final class SendGridDriver extends ApiEmailDriverBase
             'delivered' => new StatusUpdate($id, 'delivered', $at),
             // `bounce` es permanente; `blocked` es temporal (el servidor del destino no lo aceptó ahora): rebote suave.
             'bounce' => new StatusUpdate($id, 'bounced', $at, $reason, $code, ($event['type'] ?? 'bounce') === 'blocked' ? 'soft' : 'hard', false, $email),
-            'dropped' => new StatusUpdate($id, 'failed', $at, $reason ?? __('SendGrid no envió el correo a esta dirección.'), $code ?? 'dropped'),
+            'dropped' => new StatusUpdate($id, 'failed', $at, $reason ?? __('SendGrid no envió el correo a esta dirección.'), $code ?? 'dropped',
+                recipient: $email, blocked: self::BLOCKED[self::dropReason($event)] ?? null),
             'spamreport' => new StatusUpdate($id, 'complained', $at, null, null, null, false, $email),
             'open' => new StatusUpdate($id, 'opened', $at, null, null, null,
                 ($event['sg_machine_open'] ?? false) === true || SesDriver::isAppleMpp((string) ($event['ip'] ?? ''), (string) ($event['useragent'] ?? ''))),

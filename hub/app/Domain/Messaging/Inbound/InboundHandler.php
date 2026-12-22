@@ -14,6 +14,7 @@ use App\Domain\Contacts\Support\PhoneContact;
 use App\Domain\Inbox\Actions\AssignConversation;
 use App\Domain\Inbox\Events\InboundHints;
 use App\Domain\Inbox\Events\InboundMessageReceived;
+use App\Domain\Inbox\Jobs\BlockAtProvider;
 use App\Domain\Inbox\Jobs\StoreInboundMedia;
 use App\Domain\Inbox\Models\ConversationNote;
 use App\Domain\Inbox\Models\MessageAttachment;
@@ -34,6 +35,8 @@ use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\Sending\UnsubscribeService;
 use App\Domain\Messaging\Support\AdFreeWindow;
+use App\Domain\Messaging\Support\CatalogOrder;
+use App\Domain\Messaging\Support\ChatBlock;
 use App\Domain\Messaging\Support\MessageEvents;
 use App\Domain\Messaging\Support\NumberedOptions;
 use App\Domain\Messaging\Support\OpenChat;
@@ -172,7 +175,8 @@ final class InboundHandler
                 'direction' => 'in', 'kind' => MessageKind::Service, 'source_type' => 'inbox', 'status' => 'received', 'queued_at' => $in->at,
                 'payload' => array_filter(['type' => $in->type, 'text' => $text, 'context_id' => $in->contextMessageId, 'context_from' => $in->contextFrom,
                     'media' => self::media($in),
-                    'location' => $in->location, 'contacts' => $in->contacts, 'no_ai' => true, 'quiet' => true, 'late' => true,
+                    'location' => $in->location, 'contacts' => $in->contacts, 'order' => $in->order !== null ? CatalogOrder::named($workspace->id, $in->order) : null,
+                    'ad' => $in->ad, 'no_ai' => true, 'quiet' => true, 'late' => true,
                     'transcript' => $in->transcript !== null && trim($in->transcript) !== ''
                         ? ['status' => 'done', 'text' => mb_substr(trim($in->transcript), 0, 4000), 'provider' => $account->provider, 'at' => now()->toIso8601String()] : null], fn ($v) => $v !== null),
             ]);
@@ -208,6 +212,36 @@ final class InboundHandler
         }
         $waits = $chat->awaiting_since !== null && ContactRelationship::contactFlags($contact)['alerts'];
         event(new InboxUpdated($workspace->id, $chat->publicId(), 'inbound', $waits ? app(AssignConversation::class)->auto($chat, [], $reopened) : $chat->assignee_id));
+
+        return $message;
+    }
+
+    /**
+     * Escribió alguien bloqueado (0.80.0, `ChatBlock`): queda guardado en su chat por si hay que mirarlo, y nada más. No reabre el
+     * chat, no suma no leídos, no baja sus archivos, no avisa a nadie ni despierta a la IA o a las automatizaciones. Una palabra de
+     * baja sí se cumple. Si en el canal todavía puede escribir, se intenta bloquear también allá.
+     */
+    private function storeBlocked(Workspace $workspace, ChannelAccount $account, Contact $contact, Conversation $chat, InboundMessage $in): Message
+    {
+        $message = new Message([
+            'workspace_id' => $workspace->id, 'contact_id' => $contact->id, 'conversation_id' => $chat->id, 'channel_account_id' => $account->id,
+            'channel' => $account->channel, 'provider' => $account->provider, 'provider_message_id' => $in->providerMessageId,
+            'direction' => 'in', 'kind' => MessageKind::Service, 'source_type' => 'inbox', 'status' => 'received', 'queued_at' => $in->at,
+            'payload' => array_filter(['type' => $in->type, 'text' => $in->text ?? $in->caption, 'context_id' => $in->contextMessageId,
+                'location' => $in->location, 'contacts' => $in->contacts, 'order' => $in->order, 'no_ai' => true, 'quiet' => true], fn ($v) => $v !== null),
+        ]);
+        $message->save();
+        // La ventana de 24 horas sí se abre: al desbloquearla se le puede responder.
+        if ($chat->last_inbound_at === null || $chat->last_inbound_at->lessThan($in->at)) {
+            $chat->fill(['last_inbound_at' => $in->at, 'window_expires_at' => $in->at->addDay()])->save();
+        }
+        if ($account->channel !== Channel::Web && ! $in->standby && OptOutWords::clear($in->text) !== null) {
+            $this->unsubscribe->unsubscribe($workspace, $contact->id, $account->channel->value, 'channel', 'keyword', null);
+        }
+        if (in_array($chat->blocked_scope, [ChatBlock::WINDOW, ChatBlock::FAILED], true)
+            && Cache::add(RedisKey::for($workspace->id, 'block:retry:'.$chat->id), 1, now()->addHours(6))) {
+            BlockAtProvider::dispatch($workspace->id, $chat->id)->afterCommit();
+        }
 
         return $message;
     }
@@ -259,6 +293,10 @@ final class InboundHandler
             if ($contact === null) {
                 return null;
             }
+            $blocked = $account->channel->isConversational() ? ChatBlock::of($workspace->id, $account->id, $contact->id) : null;
+            if ($blocked !== null) {
+                return $this->storeBlocked($workspace, $account, $contact, $blocked, $in);
+            }
             if ($old) {
                 return $this->storeOld($workspace, $account, $contact, $in);
             }
@@ -291,11 +329,12 @@ final class InboundHandler
                     'option_reply' => $chosen !== null ? true : null, 'context_id' => $in->contextMessageId, 'context_from' => $in->contextFrom,
                     'media' => self::media($in),
                     'location' => $in->location, 'contacts' => $in->contacts, 'form' => $form['form'] ?? null,
+                    'order' => $in->order !== null ? CatalogOrder::named($workspace->id, $in->order) : null,
                     'transcript' => $in->transcript !== null && trim($in->transcript) !== ''
                         ? ['status' => 'done', 'text' => mb_substr(trim($in->transcript), 0, 4000), 'provider' => $account->provider, 'at' => now()->toIso8601String()] : null,
                     'ctwa_clid' => $in->ctwaClid, 'referral_source' => $in->referralSourceType,
                     // El anuncio (0.29.0, R4): en WhatsApp el `source_id` del clic; en Messenger e Instagram el del `referral`.
-                    'referral_id' => $in->referralSourceId,
+                    'referral_id' => $in->referralSourceId, 'ad' => $in->ad,
                     // Otra app controla el chat en Meta (0.69.9): el equipo lo ve, pero ni la IA ni la respuesta automática
                     // contestan (`OnInboundMessage`), porque Meta no deja enviar.
                     'standby' => $in->standby ? true : null, 'no_ai' => $in->standby ? true : null,
@@ -362,6 +401,10 @@ final class InboundHandler
         $workspace = Workspace::query()->findOrFail($account->workspace_id);
 
         return $this->current->run($workspace, function () use ($workspace, $account, $contact, $in, $anonymousId, $page, $widgetId, $flags): Message {
+            $blocked = ChatBlock::of($workspace->id, $account->id, $contact->id);
+            if ($blocked !== null) {
+                return $this->storeBlocked($workspace, $account, $contact, $blocked, $in);
+            }
             // Respuesta escrita a opciones numeradas (agenda, calificación): vuelve como si hubiera tocado la opción.
             $chosen = $this->numberedChoice($account, $contact, $in);
             if ($chosen !== null) {
@@ -483,7 +526,7 @@ final class InboundHandler
         if ($in->from === '' || $in->referralSourceType === null || $in->referralSourceType === '') {
             return;
         }
-        Cache::put(self::referralKey($workspace, $account, $in->from), ['type' => $in->referralSourceType, 'id' => $in->referralSourceId], now()->addDay());
+        Cache::put(self::referralKey($workspace, $account, $in->from), ['type' => $in->referralSourceType, 'id' => $in->referralSourceId, 'ad' => $in->ad], now()->addDay());
         if ($in->referralSourceType !== 'shortlink') {
             return;
         }
@@ -512,7 +555,7 @@ final class InboundHandler
             return $in;
         }
 
-        return $in->withReferral($pending['type'], is_string($pending['id'] ?? null) ? $pending['id'] : null);
+        return $in->withReferral($pending['type'], is_string($pending['id'] ?? null) ? $pending['id'] : null, is_array($pending['ad'] ?? null) ? $pending['ad'] : null);
     }
 
     private static function referralKey(Workspace $workspace, ChannelAccount $account, string $senderId): string

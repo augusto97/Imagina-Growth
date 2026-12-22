@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace App\Domain\Messaging\Channels\Drivers;
 
 use App\Domain\Connections\Actions\AttachWhatsAppNumber;
+use App\Domain\Contacts\Models\Contact;
 use App\Domain\Messaging\Actions\RestrictWhatsAppAccount;
 use App\Domain\Messaging\Calls\Support\CallCost;
 use App\Domain\Messaging\Calls\Support\MetaCalling;
+use App\Domain\Messaging\Channels\BlocksPeople;
 use App\Domain\Messaging\Channels\ChannelCapabilities;
 use App\Domain\Messaging\Channels\ChannelDriver;
 use App\Domain\Messaging\Channels\Data\BusinessAppMessage;
@@ -19,12 +21,15 @@ use App\Domain\Messaging\Channels\Data\SendResult;
 use App\Domain\Messaging\Channels\Data\StatusUpdate;
 use App\Domain\Messaging\Channels\Data\WebhookBatch;
 use App\Domain\Messaging\Channels\LostAnswer;
+use App\Domain\Messaging\Channels\ShowsSeen;
 use App\Domain\Messaging\Channels\ShowsTyping;
 use App\Domain\Messaging\Enums\MessageKind;
 use App\Domain\Messaging\Jobs\RefreshWaTemplateJob;
 use App\Domain\Messaging\Models\ChannelAccount;
+use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\Models\WaTemplate;
 use App\Domain\Messaging\Support\ChannelFault;
+use App\Domain\Messaging\Support\ChatBlock;
 use App\Domain\Messaging\Support\MetaHeaderSample;
 use App\Domain\Messaging\Support\SharedContent;
 use App\Domain\Messaging\Support\WaMessageId;
@@ -35,14 +40,16 @@ use Carbon\CarbonImmutable;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 
 /**
  * WhatsApp Cloud API de Meta (M07, cumplimiento.md §5.1). El marketing sale por
  * la Marketing Messages API (`/marketing_messages`, entrega optimizada) y lo
  * demás por `/messages` **[verificar]** la ruta y la versión vigentes.
  */
-final class MetaCloudDriver implements ChannelDriver, ShowsTyping
+final class MetaCloudDriver implements BlocksPeople, ChannelDriver, ShowsSeen, ShowsTyping
 {
     /**
      * `account_update` que dejan el número fuera de la plataforma: la cuenta se dejó de compartir (`PARTNER_REMOVED`,
@@ -98,18 +105,83 @@ final class MetaCloudDriver implements ChannelDriver, ShowsTyping
 
     /**
      * «Escribiendo…» (0.6.0): marca leído el mensaje de la persona y muestra el indicador mientras el agente prepara
-     * la respuesta. Meta lo quita a los 25 s o al llegar la respuesta. Tiempo corto: es un gesto, no un envío.
+     * la respuesta. Meta lo quita a los 25 s o al llegar la respuesta. Tiempo corto: es un gesto, no un envío. Meta no deja
+     * mostrarlo sin marcar leído: si el negocio no quiere que se vea (0.80.0), tampoco sale.
+     * https://developers.facebook.com/documentation/business-messaging/whatsapp/typing-indicators
      */
-    public function typing(ChannelAccount $account, string $providerMessageId): void
+    public function typing(ChannelAccount $account, Message $inbound, bool $seen = true): void
+    {
+        if ($seen) {
+            $this->markRead($account, $inbound, ['typing_indicator' => ['type' => 'text']]);
+        }
+    }
+
+    /**
+     * Las dos marcas azules (0.80.0): vale hasta 30 días después y marca también los mensajes anteriores.
+     * https://developers.facebook.com/documentation/business-messaging/whatsapp/messages/mark-message-as-read
+     */
+    public function seen(ChannelAccount $account, Message $inbound): void
+    {
+        $this->markRead($account, $inbound);
+    }
+
+    /** Se salió de las 24 horas en las que WhatsApp deja bloquear a alguien. */
+    private const REENGAGEMENT = '131047';
+
+    /**
+     * Bloquear a una persona (0.80.0): ya no puede escribir ni llamar al número. Meta solo lo permite con quien escribió en las
+     * últimas 24 horas y contesta el error de cada persona dentro de `failed_users`.
+     * https://developers.facebook.com/documentation/business-messaging/whatsapp/block-users
+     */
+    public function block(ChannelAccount $account, Contact $contact): string
+    {
+        $response = $this->blockUsers('POST', $account, $contact);
+        if ($response === null) {
+            return ChatBlock::FAILED;
+        }
+        if ($response->successful() && (array) $response->json('block_users.added_users', []) !== []) {
+            return ChatBlock::PROVIDER;
+        }
+        $codes = array_map('strval', array_filter([$response->json('error.code'), ...Arr::flatten((array) $response->json('block_users.failed_users.*.errors.*.code'))], 'is_scalar'));
+        if (in_array(self::REENGAGEMENT, $codes, true)) {
+            return ChatBlock::WINDOW;
+        }
+        Log::warning('igr.messaging.wa_block_rejected', ['account' => $account->id, 'status' => $response->status(), 'codes' => $codes]);
+
+        return ChatBlock::FAILED;
+    }
+
+    public function unblock(ChannelAccount $account, Contact $contact): bool
+    {
+        $response = $this->blockUsers('DELETE', $account, $contact);
+
+        return $response !== null && $response->successful() && (array) $response->json('block_users.removed_users', []) !== [];
+    }
+
+    private function blockUsers(string $method, ChannelAccount $account, Contact $contact): ?Response
     {
         $phoneId = $account->credential('phone_number_id');
         $token = $account->credential('access_token');
-        if ($phoneId === null || $token === null || $providerMessageId === '') {
+        $userId = is_string($contact->phone) && $contact->phone !== '' ? null : WhatsAppUserId::of($contact->id);
+        if ($phoneId === null || $token === null || ($userId === null && ! is_string($contact->phone))) {
+            return null;
+        }
+
+        return Http::withToken($token)->timeout(15)->acceptJson()->send($method, $this->url($phoneId.'/block_users'), ['json' => [
+            'messaging_product' => 'whatsapp', 'block_users' => [$userId !== null ? ['user_id' => $userId] : ['user' => $contact->phone]],
+        ]]);
+    }
+
+    /** @param  array<string, mixed>  $extra */
+    private function markRead(ChannelAccount $account, Message $inbound, array $extra = []): void
+    {
+        $phoneId = $account->credential('phone_number_id');
+        $token = $account->credential('access_token');
+        $id = (string) $inbound->provider_message_id;
+        if ($phoneId === null || $token === null || $id === '') {
             return;
         }
-        Http::withToken($token)->timeout(3)->acceptJson()->post($this->url($phoneId.'/messages'), [
-            'messaging_product' => 'whatsapp', 'status' => 'read', 'message_id' => $providerMessageId, 'typing_indicator' => ['type' => 'text'],
-        ]);
+        Http::withToken($token)->timeout(3)->acceptJson()->post($this->url($phoneId.'/messages'), ['messaging_product' => 'whatsapp', 'status' => 'read', 'message_id' => $id] + $extra);
     }
 
     public function send(ChannelAccount $account, OutgoingMessage $message): SendResult
@@ -394,6 +466,7 @@ final class MetaCloudDriver implements ChannelDriver, ShowsTyping
                 'text' => $m['text']['body'] ?? null,
                 'button' => $m['button']['text'] ?? null,
                 'interactive' => $m['interactive']['button_reply']['title'] ?? $m['interactive']['list_reply']['title'] ?? null,
+                'order' => $m['order']['text'] ?? null, // lo que escribió al mandar el pedido del catálogo (0.80.0)
                 // Reacción (0.10.2): el emoji, vacío si la quitó; el mensaje al que reaccionó va como contexto.
                 'reaction' => (string) ($m['reaction']['emoji'] ?? ''),
                 default => null,
@@ -417,7 +490,7 @@ final class MetaCloudDriver implements ChannelDriver, ShowsTyping
             $batch->inbound[] = ['account' => $phoneId, 'message' => new InboundMessage(
                 $from !== '' ? '+'.ltrim($from, '+') : '',
                 (string) ($m['id'] ?? ''),
-                in_array($type, ['text', 'button', 'interactive', 'image', 'audio', 'video', 'document', 'sticker', 'location', 'contacts', 'reaction'], true) ? $type : 'other',
+                in_array($type, ['text', 'button', 'interactive', 'image', 'audio', 'video', 'document', 'sticker', 'location', 'contacts', 'reaction', 'order'], true) ? $type : 'other',
                 CarbonImmutable::createFromTimestamp((int) ($m['timestamp'] ?? time())),
                 is_string($text) ? $text : null,
                 is_string($payload) ? $payload : null,
@@ -435,6 +508,10 @@ final class MetaCloudDriver implements ChannelDriver, ShowsTyping
                 formReply: $form,
                 userId: $userId,
                 mediaName: is_string($media['filename'] ?? null) ? $media['filename'] : null,
+                order: $type === 'order' ? SharedContent::order($m['order'] ?? null) : null,
+                // De qué anuncio llegó (0.80.0). https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/reference/messages/text
+                ad: SharedContent::ad(['title' => $referral['headline'] ?? null, 'body' => $referral['body'] ?? null, 'url' => $referral['source_url'] ?? null,
+                    'image' => $referral['image_url'] ?? $referral['thumbnail_url'] ?? null, 'video' => ($referral['media_type'] ?? null) === 'video']),
                 contextFrom: $type === 'reaction' ? null : $quotedFrom,
             )];
         }
@@ -791,6 +868,10 @@ final class MetaCloudDriver implements ChannelDriver, ShowsTyping
         return $digits !== '' && strlen($digits) <= 20 ? $digits : null;
     }
 
+    /**
+     * Trae las plantillas de la cuenta de WhatsApp de este número. Al terminar completa, las que ya no están en Meta quedan
+     * `DELETED` (0.80.0): si alguien las borró allá, aquí dejan de ofrecerse.
+     */
     public function syncTemplates(ChannelAccount $account): int
     {
         $waba = $account->credential('waba_id');
@@ -799,6 +880,7 @@ final class MetaCloudDriver implements ChannelDriver, ShowsTyping
             return 0;
         }
         $url = $this->url($waba.'/message_templates').'?'.http_build_query(['fields' => 'id,name,language,category,status,components,quality_score,rejected_reason', 'limit' => 100]);
+        $since = now()->startOfSecond();
         $count = 0;
         for ($page = 0; $page < 20 && $url !== null; $page++) {
             $response = Http::withToken($token)->timeout(20)->acceptJson()->get($url);
@@ -823,6 +905,12 @@ final class MetaCloudDriver implements ChannelDriver, ShowsTyping
             }
             $next = $response->json('paging.next');
             $url = is_string($next) ? $next : null;
+        }
+        if ($url === null) {
+            // Las recién enviadas pueden tardar en salir en la lista: esas se quedan como están.
+            WaTemplate::query()->where('channel_account_id', $account->id)->where('status', '!=', 'DELETED')->where('created_at', '<', $since->copy()->subHour())
+                ->where(fn ($q) => $q->whereNull('synced_at')->orWhere('synced_at', '<', $since))->get()
+                ->each(fn (WaTemplate $gone) => $gone->forceFill(['status' => 'DELETED'])->save());
         }
 
         return $count;
@@ -866,10 +954,54 @@ final class MetaCloudDriver implements ChannelDriver, ShowsTyping
         }
     }
 
-    public function deleteTemplate(ChannelAccount $account, string $name): void
+    /**
+     * Borra **esa** plantilla en Meta (0.80.0): con `hsm_id`, porque solo con el nombre Meta borra todos sus idiomas. Si Meta
+     * dice que no, se mira si todavía existe: la que ya no está cuenta como borrada; si sigue, se lanza el motivo de Meta.
+     * https://developers.facebook.com/documentation/business-messaging/whatsapp/templates/template-management
+     */
+    public function deleteTemplate(ChannelAccount $account, WaTemplate $template): void
     {
-        Http::withToken((string) $account->credential('access_token'))->timeout(15)
-            ->delete($this->url($account->credential('waba_id').'/message_templates').'?'.http_build_query(['name' => $name]));
+        $token = (string) $account->credential('access_token');
+        $path = $this->url($account->credential('waba_id').'/message_templates');
+        try {
+            $id = $template->meta_template_id ?? $this->findTemplate($token, $path, $template, null);
+            if ($id === null) {
+                return;
+            }
+            $response = Http::withToken($token)->timeout(20)->acceptJson()->delete($path.'?'.http_build_query(['hsm_id' => $id, 'name' => $template->name]));
+            if ($response->successful() && $response->json('success') !== false) {
+                return;
+            }
+            $reason = $this->errorMessage($response);
+            try {
+                $alive = $this->findTemplate($token, $path, $template, $id) !== null;
+            } catch (\RuntimeException) {
+                $alive = true; // sin poder mirar, vale lo que respondió al borrarla
+            }
+        } catch (ConnectionException) {
+            throw new \RuntimeException(__('No pudimos comunicarnos con Meta. Espera un momento y vuelve a intentar.'));
+        }
+        if ($alive) {
+            throw new \RuntimeException($reason);
+        }
+    }
+
+    /** El ID en Meta de una plantilla que sigue viva: por su ID o, si no se conoce, por el nombre y el idioma exactos. */
+    private function findTemplate(string $token, string $path, WaTemplate $template, ?string $id): ?string
+    {
+        $response = Http::withToken($token)->timeout(15)->acceptJson()->get($path, ['name' => $template->name, 'fields' => 'id,name,language,status', 'limit' => 100]);
+        if (! $response->successful()) {
+            throw new \RuntimeException($this->errorMessage($response));
+        }
+        foreach ((array) $response->json('data', []) as $found) {
+            $same = is_array($found) && ($id !== null ? (string) ($found['id'] ?? '') === $id
+                : ($found['name'] ?? null) === $template->name && ($found['language'] ?? null) === $template->language);
+            if ($same && ! in_array(strtoupper((string) ($found['status'] ?? '')), ['DELETED', 'PENDING_DELETION'], true)) {
+                return (string) ($found['id'] ?? '') ?: null;
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -904,6 +1036,46 @@ final class MetaCloudDriver implements ChannelDriver, ShowsTyping
             // Si Meta todavía manda el campo viejo (versiones anteriores de la API), también sirve.
             'messaging_limit_tier' => $str(self::LIMIT_FIELD) ?? $str('messaging_limit_tier'),
         ];
+    }
+
+    /**
+     * Lo que Meta cobra por los mensajes entregados de un número, día por día, en la moneda de su cuenta de WhatsApp (0.80.0,
+     * `pricing_analytics`: aproximado según Meta, y sin `cost` si la cuenta paga por medio de un socio).
+     * https://developers.facebook.com/documentation/business-messaging/whatsapp/analytics
+     *
+     * @return array{currency: string|null, days: list<array{middle: CarbonImmutable, messages: int, cost: float|null}>}
+     */
+    public function billed(ChannelAccount $account, string $phone, CarbonImmutable $from, CarbonImmutable $to): array
+    {
+        $waba = $account->credential('waba_id');
+        $token = $account->credential('access_token');
+        if ($waba === null || $token === null) {
+            throw new \RuntimeException(__('Este número no tiene guardado el acceso a su cuenta de WhatsApp.'));
+        }
+        $fields = 'currency,pricing_analytics.start('.$from->getTimestamp().').end('.$to->getTimestamp().').granularity(DAILY).phone_numbers(["'.$phone.'"])';
+        try {
+            $response = Http::withToken($token)->timeout(30)->acceptJson()->get($this->url($waba), ['fields' => $fields]);
+        } catch (ConnectionException) {
+            throw new \RuntimeException(__('No pudimos comunicarnos con Meta. Espera un momento y vuelve a intentar.'));
+        }
+        if (! $response->successful()) {
+            throw new \RuntimeException($this->errorMessage($response));
+        }
+        $days = [];
+        foreach ((array) $response->json('pricing_analytics.data', []) as $group) {
+            foreach ((array) (is_array($group) ? ($group['data_points'] ?? []) : []) as $point) {
+                if (is_array($point) && is_numeric($point['start'] ?? null) && is_numeric($point['end'] ?? null)) {
+                    $days[] = [
+                        'middle' => CarbonImmutable::createFromTimestamp(intdiv((int) $point['start'] + (int) $point['end'], 2)),
+                        'messages' => (int) ($point['volume'] ?? 0),
+                        'cost' => is_numeric($point['cost'] ?? null) ? (float) $point['cost'] : null,
+                    ];
+                }
+            }
+        }
+        $currency = $response->json('currency');
+
+        return ['currency' => is_string($currency) && preg_match('/^[A-Z]{3}$/', $currency) === 1 ? $currency : null, 'days' => $days];
     }
 
     /**

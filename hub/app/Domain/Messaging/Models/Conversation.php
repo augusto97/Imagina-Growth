@@ -51,6 +51,9 @@ use Illuminate\Database\Eloquent\Model;
  * @property CarbonInterface|null $response_late_at cuándo se pasó del tiempo máximo de respuesta (0.47.0, `WatchResponseTime`):
  *                                                  cuenta mientras sea igual o posterior a `awaiting_since`
  * @property CarbonInterface|null $idle_reminded_at cuándo se le preguntó «¿Sigues ahí?» (0.47.0, `CloseIdleChats`)
+ * @property CarbonInterface|null $blocked_at desde cuándo está bloqueado (0.80.0, `ChatBlock`); null = no lo está
+ * @property string|null $blocked_by quién lo bloqueó
+ * @property string|null $blocked_scope hasta dónde llega el bloqueo: provider | window | here | failed
  */
 class Conversation extends Model
 {
@@ -83,11 +86,17 @@ class Conversation extends Model
             'ai_routed_at' => 'datetime',
             'response_late_at' => 'datetime',
             'idle_reminded_at' => 'datetime',
+            'blocked_at' => 'datetime',
             'lead_suggested_at' => 'datetime',
             'intent_confidence' => 'float',
             'purchase_intent_at' => 'datetime',
             'unread_count' => 'integer',
             'first_response_seconds' => 'integer',
         ];
+    }
+
+    public function isBlocked(): bool
+    {
+        return $this->blocked_at !== null;
     }
 }

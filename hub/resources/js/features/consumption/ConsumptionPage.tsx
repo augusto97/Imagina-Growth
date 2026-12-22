@@ -14,10 +14,11 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
-import { formatMoney, formatNumber, formatPeriod } from '@/lib/format';
+import { formatDateTime, formatMoney, formatNumber, formatPeriod } from '@/lib/format';
 import {
     type AiConsumption,
     type Consumption,
+    type MetaFigure,
     type OwnAiUsage,
     budgetTone,
     channelRow,
@@ -517,6 +518,7 @@ function WhatsAppCard({ data, locale }: { data: Consumption; locale: string }) {
                     </div>
                 ) : (
                     <>
+                        {data.whatsapp.by_meta ? <ByMeta meta={data.whatsapp.by_meta} estimate={money(wa.cost)} money={money} locale={locale} timezone={workspace.timezone} /> : null}
                         {data.whatsapp.by_kind.length > 0 ? (
                             <section className="igr:grid igr:gap-2">
                                 <h3 className="igr:text-support igr:font-medium">{t('consumption.wa.byKind')}</h3>
@@ -568,6 +570,9 @@ function WhatsAppCard({ data, locale }: { data: Consumption; locale: string }) {
                                                 <span className="igr:block igr:text-caption igr:text-muted-foreground">
                                                     {t('consumption.wa.messagesCount', { count: n.messages, n: formatNumber(n.messages, locale) })}
                                                 </span>
+                                                {n.meta && n.meta.cost !== null ? (
+                                                    <span className="igr:block igr:text-caption igr:text-muted-foreground">{t('consumption.wa.byMeta.number', { value: money(n.meta.cost) })}</span>
+                                                ) : null}
                                             </span>
                                         </li>
                                     ))}
@@ -667,6 +672,22 @@ function HistoryCard({ data, locale }: { data: Consumption; locale: string }) {
                 </ul>
             </CardContent>
         </Card>
+    );
+}
+
+/** El estimado junto a lo que dice Meta (0.80.0): el estimado está al momento y lo de Meta llega cada noche. */
+function ByMeta({ meta, estimate, money, locale, timezone }: { meta: MetaFigure; estimate: string; money: (v: number | null) => string; locale: string; timezone: string }) {
+    const { t } = useTranslation();
+    return (
+        <div className="igr:grid igr:gap-1.5">
+            <dl className="igr:grid igr:grid-cols-2 igr:gap-px igr:overflow-hidden igr:rounded-lg igr:bg-border/70">
+                <Figure label={t('consumption.wa.byMeta.estimate')} value={estimate} />
+                <Figure label={t('consumption.wa.byMeta.title')} value={money(meta.cost)} />
+            </dl>
+            <p className="igr:text-caption igr:text-muted-foreground">
+                {meta.missing ? t(`consumption.wa.byMeta.missing.${meta.missing}`) : t('consumption.wa.byMeta.help', { when: formatDateTime(meta.synced_at, locale, timezone) })}
+            </p>
+        </div>
     );
 }
 

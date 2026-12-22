@@ -59,11 +59,11 @@ final class ProcessAdLead implements ShouldQueue, WorkspaceAware
         return [60, 300, 1800, 7200];
     }
 
-    public function handle(MetaLeadAds $meta, ImportAdLead $import, LinkedInLeads $linkedin): void
+    public function handle(MetaLeadAds $meta, ImportAdLead $import, LinkedInLeads $linkedin, LeadSourceHealth $health): void
     {
         $workspace = Workspace::query()->find($this->workspaceIdValue);
         $row = LeadAdLead::query()->find($this->leadRowId);
-        if ($workspace === null || $row === null || in_array($row->status, ['processed', 'test'], true)) {
+        if ($workspace === null || $row === null || in_array($row->status, ['processed', 'test', 'skipped'], true)) {
             return;
         }
         $source = LeadAdSource::query()->find($row->source_id);
@@ -88,13 +88,16 @@ final class ProcessAdLead implements ShouldQueue, WorkspaceAware
                 if ($e->reason === 'not_found') {
                     return; // esa respuesta no existe o no es de la cuenta: falla la fila, la fuente sigue (0.67.0, C1)
                 }
-                $source->forceFill(['status' => 'error', 'last_error' => mb_substr($e->getMessage(), 0, 500)])->save();
+                $health->broken($source, $e->getMessage());
                 self::recordFailure($row, $e->getMessage());
 
                 return;
             }
         } else {
             $data = AdLeadData::fromGoogle((array) (($row->data ?? [])['payload'] ?? []));
+        }
+        if ($row->platform === LeadAdSource::META && ! $row->recovered) {
+            $health->working($source); // llegó su aviso y se dejó leer (0.80.0)
         }
         $import->handle($workspace, $source, $row, $data);
     }
@@ -106,7 +109,7 @@ final class ProcessAdLead implements ShouldQueue, WorkspaceAware
     public function failed(?Throwable $e): void
     {
         $row = LeadAdLead::withoutWorkspaceScope()->where('workspace_id', $this->workspaceIdValue)->find($this->leadRowId);
-        if ($row === null || in_array($row->status, ['processed', 'test'], true)) {
+        if ($row === null || in_array($row->status, ['processed', 'test', 'skipped'], true)) {
             return;
         }
         $message = $e instanceof ConnectionError ? $e->getMessage() : __('No se pudo guardar el lead después de varios intentos. Reintenta en unos minutos.');

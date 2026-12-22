@@ -229,6 +229,7 @@ it('con el WhatsApp no oficial apagado en la plataforma no se ofrece ni se conec
 });
 
 it('SMS por Twilio, lista sin secretos, cambia la cuenta por defecto, desconecta y envía una prueba', function () {
+    Http::fake(['api.twilio.com/*/Balance.json' => Http::response(['balance' => '12.50', 'currency' => 'USD']), 'api.twilio.com/*' => Http::response(['status' => 'active'])]);
     $this->actingAs($this->owner)->postJson("{$this->api}/channels/sms/twilio", ['account_sid' => 'AC'.str_repeat('b', 32), 'auth_token' => 'secreto-de-twilio-1', 'from' => '3001112222'])->assertCreated()
         ->assertJsonPath('data.identity', '+57 300 1112222');
     $list = $this->actingAs($this->owner)->getJson("{$this->api}/channels")->assertOk();

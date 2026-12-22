@@ -363,6 +363,18 @@ describe('La tarjeta de la cuenta', () => {
         expect(screen.getByText(/^Último aviso de BulkGate: .+ · Saldo en BulkGate: 1\.250,5 créditos\.$/)).toBeTruthy();
     });
 
+    it('Twilio: «Comprobar conexión» y el aviso de que queda poco saldo (0.80.0)', async () => {
+        const user = userEvent.setup();
+        const twilio = account({ channel: 'sms', provider: 'twilio', status: 'active', webhook_url: 'https://go.test/webhooks/twilio/cha_9', webhook_ready: true, sms_balance: { amount: 3.2, currency: 'USD', low: true } });
+        const post = vi.spyOn(api, 'post').mockResolvedValue({ data: twilio, templates: 0 });
+        renderWith(<AccountCard account={twilio} onTest={vi.fn()} onDns={vi.fn()} />);
+        expect(screen.getByText('Saldo en Twilio: 3,2 USD.')).toBeTruthy();
+        expect(screen.getByText(/Queda menos de lo que gastas en una semana\. Recárgalo en Twilio/)).toBeTruthy();
+        await user.click(screen.getByRole('button', { name: 'Más acciones' }));
+        await user.click(await screen.findByRole('menuitem', { name: 'Comprobar conexión' }));
+        await waitFor(() => expect(post).toHaveBeenCalledWith(`/api/w/ws_1/channels/${twilio.id}/sync`));
+    });
+
     it('correo por API sin webhook en Resend: la URL y dónde pegar el «Signing secret»', () => {
         renderWith(<AccountCard account={account({ provider: 'resend', status: 'active', webhook_ready: false, webhook_url: 'https://go.test/webhooks/email/resend/cha_9' })} onTest={vi.fn()} onDns={vi.fn()} />);
         expect(screen.getByText('Webhook de Resend')).toBeTruthy();

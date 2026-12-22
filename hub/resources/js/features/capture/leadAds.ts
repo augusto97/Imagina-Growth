@@ -1,4 +1,4 @@
-import type { LeadAdForm, LeadAdSource, LeadAdsState } from './types';
+import type { LeadAdForm, LeadAdSource, LeadAdsState, LeadRecovery } from './types';
 
 /*
  * Lógica pura de Leads de anuncios (probada con Vitest): qué cuentas publicitarias de LinkedIn faltan por prender y la
@@ -32,4 +32,12 @@ const CONTACT_KEYS = new Set(['email', 'work_email', 'phone_number', 'phone', 'w
 /** Las preguntas que el negocio puede elegir no guardar (0.75.0). */
 export function answerQuestions(form: Pick<LeadAdForm, 'questions'>): { key: string; label: string }[] {
     return form.questions.filter((q) => !CONTACT_KEYS.has(q.key)).map(({ key, label }) => ({ key, label }));
+}
+
+/** La línea de «Traer los que faltan» (0.80.0): qué texto va, con cuántos y si quedaron más por traer; null si no hay nada que decir. */
+export function recoverLine(state: LeadRecovery | null): { key: string; count: number; more: boolean; tone: 'info' | 'error' } | null {
+    if (!state) return null;
+    if (state.status === 'error') return { key: 'capture.ads.recover.failed', count: 0, more: false, tone: 'error' };
+    if (state.status === 'running') return { key: 'capture.ads.recover.running', count: 0, more: false, tone: 'info' };
+    return { key: state.found > 0 ? 'capture.ads.recover.found' : 'capture.ads.recover.none', count: state.found, more: state.more, tone: 'info' };
 }

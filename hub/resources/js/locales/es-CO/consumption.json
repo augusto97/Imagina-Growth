@@ -70,7 +70,17 @@
             "metaNote": "Meta cobra los mensajes de marketing, utilidad y autenticación según el país de cada cliente. Las respuestas dentro de las 24 horas desde que te escribió son gratis hasta {{free}} por número al mes.",
             "unofficialNote": "Los números no oficiales (Imagina Whats, Zender) no pagan a Meta: cobran con su propio plan o créditos.",
             "connect": "Conectar WhatsApp",
-            "noneYet": "Este mes todavía no hay mensajes con costo."
+            "noneYet": "Este mes todavía no hay mensajes con costo.",
+            "byMeta": {
+                "estimate": "Estimado",
+                "title": "Según Meta",
+                "number": "Según Meta: {{value}}",
+                "help": "Lo que reporta Meta por los mensajes hasta el {{when}}, sin las llamadas. Se actualiza cada noche e incluye lo que envíes con ese número desde otras herramientas. Es aproximado: manda la factura de Meta.",
+                "missing": {
+                    "cost": "Meta no muestra el costo de esta cuenta, casi siempre porque le pagas a un socio de Meta y no a Meta. Pídele el detalle a tu socio.",
+                    "rate": "Meta ya dio la cifra, pero falta la tasa de cambio para mostrarla en tu moneda."
+                }
+            }
         },
         "kinds": {
             "marketing": "Marketing",

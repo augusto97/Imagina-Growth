@@ -8,6 +8,7 @@ use App\Domain\Capture\LeadAds\AdLeadData;
 use App\Domain\Capture\LeadAds\LinkedInLeads;
 use App\Domain\Capture\LeadAds\MetaLeadAds;
 use App\Domain\Capture\LeadAds\ProcessAdLead;
+use App\Domain\Capture\LeadAds\RecoverAdLeads;
 use App\Domain\Capture\LeadAds\SyncLinkedInLeads;
 use App\Domain\Capture\Models\LeadAdLead;
 use App\Domain\Capture\Models\LeadAdSource;
@@ -201,7 +202,38 @@ final class LeadAdsController
             $forms = $this->googleForms($model);
         }
 
-        return response()->json(['data' => array_map(fn (array $f) => $f + ['mapping' => $model->form($f['id'])], $forms)]);
+        return response()->json(['data' => array_map(fn (array $f) => $f + ['mapping' => $model->form($f['id']),
+            'recover' => $model->platform === LeadAdSource::META ? RecoverAdLeads::state($model, $f['id']) : null], $forms)]);
+    }
+
+    /**
+     * POST capture/lead-ads/sources/{source}/forms/{form}/recover: «Traer los que faltan» (0.80.0), los leads de los últimos 90
+     * días de ese formulario de Meta que no llegaron. Corre en la cola; GET a la misma ruta dice cómo va.
+     */
+    public function recover(string $source, string $form, MetaLeadAds $leadAds): JsonResponse
+    {
+        Gate::authorize('ws.manageServices');
+        $model = $this->find($source, LeadAdSource::META);
+        abort_if($model->status === 'disabled', 409, __('Esa página ya no recibe leads.'));
+        if ((RecoverAdLeads::state($model, $form)['status'] ?? null) !== 'running') {
+            try {
+                abort_unless(in_array($form, $leadAds->formIds($model), true), 404);
+            } catch (ConnectionError $e) {
+                return response()->json(['message' => $e->getMessage()], 422);
+            }
+            RecoverAdLeads::start($model, $form);
+            $this->audit->handle('lead_ads.recover_started', $model, ['form' => $form], $this->current->id());
+        }
+
+        return response()->json(['recover' => RecoverAdLeads::state($model, $form)], 202);
+    }
+
+    /** GET capture/lead-ads/sources/{source}/forms/{form}/recover */
+    public function recoverState(string $source, string $form): JsonResponse
+    {
+        Gate::authorize('ws.manageServices');
+
+        return response()->json(['recover' => RecoverAdLeads::state($this->find($source, LeadAdSource::META), $form)]);
     }
 
     /** PUT capture/lead-ads/sources/{source}/forms/{form} {consent: [{key, channel}], service_key?, skip?: [key]} */
@@ -301,8 +333,8 @@ final class LeadAdsController
         $status = $request->query('status');
         $rows = LeadAdLead::query()
             ->when(in_array($platform, [LeadAdSource::META, LeadAdSource::GOOGLE, LeadAdSource::LINKEDIN], true), fn ($q) => $q->where('platform', $platform))
-            ->when(in_array($status, ['received', 'processed', 'failed', 'test'], true), fn ($q) => $q->where('status', $status))
-            ->orderByDesc('received_at')->limit(50)->get();
+            ->when(in_array($status, ['received', 'processed', 'failed', 'test', 'skipped'], true), fn ($q) => $q->where('status', $status))
+            ->orderByDesc('created_at')->orderByDesc('received_at')->limit(50)->get(); // por cuándo entró: un recuperado trae su fecha vieja (0.80.0)
         $contacts = Contact::query()->whereIn('id', $rows->pluck('contact_id')->filter()->all())->get()->keyBy('id');
         $sources = LeadAdSource::query()->whereIn('id', $rows->pluck('source_id')->unique()->all())->get()->keyBy('id');
 
@@ -319,6 +351,7 @@ final class LeadAdsController
                 'platform' => $r->platform,
                 'status' => $r->status,
                 'is_test' => $r->is_test,
+                'recovered' => $r->recovered,
                 'error' => $r->error,
                 // 0.69.5: lo que no se pudo guardar del lead (correo o teléfono que no sirven, datos de prueba de Meta).
                 'warnings' => array_values(array_filter((array) ($data['warnings'] ?? []), 'is_string')),

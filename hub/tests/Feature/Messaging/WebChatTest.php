@@ -734,3 +734,13 @@ it('los leads que se habían agregado desde el chat de la web pasan a su origen,
     $migration->down();
     expect($origins())->toEqual([$web->id => 'manual', $byHand->id => 'manual']);
 });
+
+it('una persona bloqueada (0.80.0) sigue viendo su chat, pero lo que escribe no reabre ni avisa', function () {
+    $token = (string) webChatSend($this, 'Hola')->assertSuccessful()->json('chat_token');
+    $chat = webChatConversation($this, $token);
+    $this->actingAs($this->owner)->postJson("{$this->api}/inbox/conversations/{$chat->publicId()}/block")->assertOk()->assertJson(['blocked' => ['scope' => 'here'], 'status' => 'closed']);
+    webChatSend($this, '¿Hay alguien?', ['chat_token' => $token])->assertSuccessful();
+
+    expect($chat->refresh())->status->toBe('closed')->unread_count->toBe(0)->blocked_scope->toBe('here')
+        ->and(($this->in)(fn () => Message::query()->where('conversation_id', $chat->id)->where('direction', 'in')->count()))->toBe(2);
+});

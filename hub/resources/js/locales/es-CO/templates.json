@@ -113,6 +113,9 @@
                 "cotizacion": {
                     "help": "Cuando le enviaste una cotización o propuesta."
                 },
+                "cobro": {
+                    "help": "En automatizaciones de «Pagó un cobro» y «Se venció un cobro»."
+                },
                 "evento": {
                     "help": "En inscripciones a un evento o webinar, con los datos de su formulario."
                 },
@@ -591,6 +594,8 @@
                 "leadStage": "Etapa",
                 "quoteService": "Qué se cotizó",
                 "quoteValue": "Valor cotizado",
+                "chargeConcept": "Qué se cobró",
+                "chargeValue": "Valor del cobro",
                 "eventName": "Nombre del evento",
                 "eventDate": "Fecha del evento",
                 "eventTime": "Hora del evento",

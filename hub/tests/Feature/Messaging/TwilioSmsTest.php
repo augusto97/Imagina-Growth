@@ -87,6 +87,7 @@ function twstCard($test): array
 // ---------------------------------------------------------------- Conexión
 
 it('Twilio: el remitente es un número, un código corto o un nombre; si no se entiende, 422 en «from» sin guardar nada', function () {
+    Http::fake(['api.twilio.com/2010-04-01/Accounts/*' => Http::response(['status' => 'active', 'balance' => '12.50', 'currency' => 'USD'])]);
     $body = ['account_sid' => 'AC'.str_repeat('b', 32), 'auth_token' => 'secreto-de-twilio-1'];
     foreach (['Moda Andina', '¡Hola!', 'AB', 'TIENDAMUYLARGA', '+57'] as $bad) {
         $this->actingAs($this->owner)->postJson("{$this->api}/channels/sms/twilio", $body + ['from' => $bad])

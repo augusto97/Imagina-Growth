@@ -373,6 +373,7 @@
             "not_customer": "Es familia, amigo, del equipo o proveedor",
             "unsubscribed": "Se dio de baja",
             "excluded_registry": "En el registro de exclusión (RNE o REPEP)",
+            "contact_blocked": "Bloqueaste a esta persona en ese canal",
             "outside_hours": "Fuera del horario legal",
             "sunday": "Domingo",
             "holiday": "Festivo",

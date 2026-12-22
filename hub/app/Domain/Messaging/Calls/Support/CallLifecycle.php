@@ -72,7 +72,8 @@ final class CallLifecycle
             if ($revoked) {
                 ConversationEvent::record($call->workspace_id, $conversation->id, 'call_permission', 'system', ['state' => 'revoked', 'reason' => 'unanswered']);
             }
-            if (! $outbound && (in_array($call->status, [Call::MISSED, Call::REJECTED], true) || ($call->status === Call::FAILED && $call->answered_at === null))) {
+            // A quien está bloqueado (0.80.0) nadie le debe una respuesta.
+            if (! $outbound && ! $conversation->isBlocked() && (in_array($call->status, [Call::MISSED, Call::REJECTED], true) || ($call->status === Call::FAILED && $call->answered_at === null))) {
                 // Una llamada perdida deja el chat esperando a una persona (WaitingChats y «Hoy»).
                 $conversation->forceFill([
                     'unread_count' => (int) $conversation->unread_count + 1,

@@ -7,7 +7,7 @@ import { isApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { toast } from '@/stores/toast';
 import { type ConnectionAlert, useConnectionAlerts, useStartConnection } from './api';
-import { alertBody, alertTitle, isChannelTrouble, isUrgent, reconnectAction } from './alerts';
+import { alertBody, alertTitle, needsReview, isUrgent, reconnectAction } from './alerts';
 
 /**
  * Aviso de conexiones por vencer (7 días o menos), vencidas o inválidas y de números que Meta desconectó, con
@@ -38,7 +38,7 @@ function AlertRow({ alert, onConnectionsPage }: { alert: ConnectionAlert; onConn
     const action = reconnectAction(alert);
     const label = alert.kind === 'ai' ? (
         t('connections.alerts.goAi')
-    ) : isChannelTrouble(alert) ? (
+    ) : needsReview(alert) ? (
         t('connections.alerts.fix')
     ) : (
         <>
@@ -61,7 +61,7 @@ function AlertRow({ alert, onConnectionsPage }: { alert: ConnectionAlert; onConn
                 <span className="igr:text-muted-foreground"> · {alertBody(t, alert)}</span>
             </span>
             {!canManage ? (
-                <span className="igr:text-xs igr:text-muted-foreground">{t(alert.kind === 'ai' ? 'connections.alerts.askAdminAi' : isChannelTrouble(alert) ? 'connections.alerts.askAdminFix' : 'connections.alerts.askAdmin')}</span>
+                <span className="igr:text-xs igr:text-muted-foreground">{t(alert.kind === 'ai' ? 'connections.alerts.askAdminAi' : needsReview(alert) ? 'connections.alerts.askAdminFix' : 'connections.alerts.askAdmin')}</span>
             ) : action.kind === 'oauth' ? (
                 <Button
                     size="sm"

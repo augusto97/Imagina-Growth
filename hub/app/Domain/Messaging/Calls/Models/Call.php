@@ -60,7 +60,7 @@ class Call extends Model
     public const ENDED = [self::COMPLETED, self::MISSED, self::REJECTED, self::FAILED];
 
     /** Por qué terminó (o por qué el hub la rechazó). */
-    public const REASONS = ['no_one_available', 'out_of_hours', 'timeout', 'rejected', 'customer', 'agent', 'failed', 'unknown_caller', 'disabled', 'unanswered'];
+    public const REASONS = ['no_one_available', 'out_of_hours', 'timeout', 'rejected', 'customer', 'agent', 'failed', 'unknown_caller', 'disabled', 'unanswered', 'blocked'];
 
     /** Para qué llama el negocio (0.36.0): `service` devuelve la llamada de quien acaba de llamar; `sales` es comercial. */
     public const SERVICE = 'service';

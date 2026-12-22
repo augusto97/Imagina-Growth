@@ -157,8 +157,68 @@ it('el rebote suave no suprime y lo bloqueado o rechazado queda fallido con su m
     $row = Message::withoutWorkspaceScope()->findOrFail($failed->id);
     expect($row->status)->toBe('failed')->and((string) $row->failed_reason)->not->toBe('')
         ->and(mb_strlen((string) $row->error_code))->toBeLessThanOrEqual(40)
-        ->and(Suppression::withoutWorkspaceScope()->where('workspace_id', $this->ws->id)->count())->toBe(0);
+        // «blocked» de Brevo y «Bounced Address» de SendGrid son definitivos (0.80.0): esa dirección ya no se intenta.
+        ->and(Suppression::withoutWorkspaceScope()->where('workspace_id', $this->ws->id)->pluck('reason')->all())->toBe(in_array($provider, ['brevo', 'sendgrid'], true) ? ['bounce'] : []);
 })->with('apiMailProviders');
+
+/** El aviso de un correo que el proveedor no envió porque ya tiene bloqueada la dirección. */
+function apiMailBlocked(string $provider, string $reason): array
+{
+    $event = apiMailEvent($provider, 'failed');
+    if ($provider === 'resend') {
+        // https://resend.com/docs/webhooks/emails/suppressed
+        $event['type'] = 'email.suppressed';
+        $event['data'] = ['email_id' => apiMailId('resend'), 'to' => ['ana@ejemplo.com'], 'suppressed' => ['message' => 'Resend has suppressed sending to this address because it is on the account-level suppression list.', 'type' => $reason]];
+    } elseif ($provider === 'sendgrid') {
+        $event[0]['reason'] = $reason;
+    } elseif ($provider === 'mailgun') {
+        $event['event-data'] = ['event' => 'failed', 'severity' => 'permanent', 'reason' => $reason, 'delivery-status' => ['code' => 605, 'message' => 'Not delivering']] + $event['event-data'];
+    } else {
+        $event['event'] = $reason;
+        unset($event['reason']);
+    }
+
+    return $event;
+}
+
+it('lo que el proveedor ya bloqueó para siempre no se intenta en la próxima campaña y se ve en la persona (0.80.0)', function (string $provider, string $reason, string $suppressed) {
+    $account = $this->apiAccount($provider);
+    $message = $this->apiSent($account, apiMailId($provider));
+    $this->apiHook($account, apiMailBlocked($provider, $reason))->assertOk();
+    $row = Message::withoutWorkspaceScope()->findOrFail($message->id);
+    // Fallido, no rebotado: el correo nunca salió y no cuenta en la tasa de rebotes.
+    expect($row->status)->toBe('failed');
+    $blocked = $this->actingAs($this->owner)->getJson("/api/w/{$this->ws->publicId()}/contacts/{$this->contact->publicId()}/privacy")->assertOk()->json('blocked');
+    expect($blocked)->toHaveCount(1)->and($blocked[0])->toMatchArray(['channel' => 'email', 'reason' => $suppressed])
+        ->and($blocked[0]['detail'])->toBe($suppressed === 'bounce' ? $row->failed_reason : null);
+})->with([
+    'Resend' => ['resend', 'OnAccountSuppressionList', 'bounce'],
+    'SendGrid, rebotó antes' => ['sendgrid', 'Bounced Address', 'bounce'],
+    'SendGrid, dirección inválida' => ['sendgrid', 'Invalid', 'bounce'],
+    'SendGrid, marcó spam' => ['sendgrid', 'Spam Reporting Address', 'complaint'],
+    'Brevo, bloqueada' => ['brevo', 'blocked', 'bounce'],
+    'Brevo, no existe' => ['brevo', 'invalid_email', 'bounce'],
+    'Mailgun, marcó spam' => ['mailgun', 'suppress-complaint', 'complaint'],
+]);
+
+it('una falla del correo o de la cuenta no bloquea a la persona (0.80.0)', function (string $provider, string $reason) {
+    $account = $this->apiAccount($provider);
+    $this->apiSent($account, apiMailId($provider));
+    $this->apiHook($account, apiMailBlocked($provider, $reason))->assertOk();
+    expect(Suppression::withoutWorkspaceScope()->where('workspace_id', $this->ws->id)->count())->toBe(0)->and(apiMailConsent($this))->toBe('granted');
+})->with([
+    'SendGrid, plantilla' => ['sendgrid', 'Template Render Failure'],
+    'SendGrid, dominio sin permiso' => ['sendgrid', 'Domain is not allowed'],
+    'Brevo, tropiezo' => ['brevo', 'error'],
+    'Mailgun, filtro del destino' => ['mailgun', 'espblock'],
+]);
+
+it('quien ya se dio de baja en el proveedor pierde el marketing por correo, sin bloquear los avisos de sus compras (0.80.0)', function (string $provider, string $reason) {
+    $account = $this->apiAccount($provider);
+    $this->apiSent($account, apiMailId($provider));
+    $this->apiHook($account, apiMailBlocked($provider, $reason))->assertOk();
+    expect(apiMailConsent($this))->toBe('revoked')->and(Suppression::withoutWorkspaceScope()->where('workspace_id', $this->ws->id)->whereIn('reason', Suppression::HARD)->count())->toBe(0);
+})->with([['sendgrid', 'Unsubscribed Address'], ['mailgun', 'suppress-unsubscribe']]);
 
 it('sin la firma o la credencial correcta responde 401 y no toca nada', function (string $provider) {
     $account = $this->apiAccount($provider);

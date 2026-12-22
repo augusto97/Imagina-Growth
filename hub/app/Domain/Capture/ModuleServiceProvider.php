@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Capture;
 
 use App\Domain\Capture\Console\MetaLeadCommand;
+use App\Domain\Capture\Console\RecoverAdLeadsCommand;
 use App\Domain\Capture\Console\SyncLinkedInLeadsCommand;
 use App\Domain\Capture\Listeners\TeamOptInInbound;
 use App\Domain\Capture\Listeners\WhatsAppLinkInbound;
@@ -29,10 +30,12 @@ final class ModuleServiceProvider extends ServiceProvider
         Event::listen(InboundMessageReceived::class, TeamOptInInbound::class);
 
         if ($this->app->runningInConsole()) {
-            $this->commands([SyncLinkedInLeadsCommand::class, MetaLeadCommand::class]);
+            $this->commands([SyncLinkedInLeadsCommand::class, MetaLeadCommand::class, RecoverAdLeadsCommand::class]);
         }
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
             $schedule->command('igr:lead-ads:linkedin')->everyTenMinutes()->withoutOverlapping()->onOneServer();
+            // Los leads de Meta cuyo aviso se perdió (0.80.0): de día en Latinoamérica, que avisa al equipo.
+            $schedule->command('igr:lead-ads:recover')->dailyAt('13:23')->withoutOverlapping()->onOneServer();
         });
     }
 }

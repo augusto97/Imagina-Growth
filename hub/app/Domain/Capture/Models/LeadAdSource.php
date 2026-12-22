@@ -32,6 +32,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string|null $oauth_connection_id
  * @property CarbonInterface|null $last_lead_at
  * @property CarbonInterface|null $test_received_at
+ * @property CarbonInterface|null $checked_at hasta cuándo se revisó que no faltara ningún lead (0.80.0, `RecoverAdLeads`)
  * @property CarbonInterface|null $created_at
  * @property CarbonInterface|null $updated_at
  */
@@ -60,6 +61,7 @@ class LeadAdSource extends Model
             'settings' => 'array',
             'last_lead_at' => 'datetime',
             'test_received_at' => 'datetime',
+            'checked_at' => 'datetime',
         ];
     }
 

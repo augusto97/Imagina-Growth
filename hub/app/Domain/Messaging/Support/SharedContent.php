@@ -4,22 +4,30 @@ declare(strict_types=1);
 
 namespace App\Domain\Messaging\Support;
 
+use App\Domain\Inbox\Support\ProductPhotos;
+use App\Support\Money\Decimal;
+
 /**
  * Lo que el cliente comparte en el chat sin ser texto ni archivo (0.10.2, modulos.md M11): una **ubicación** y una o
  * varias **tarjetas de contacto**. Los drivers traen cada proveedor a esta misma forma, que se guarda cifrada en
  * `messages.payload` (`location`, `contacts`) y la bandeja pinta como tarjeta:
  *
  * - ubicación: `{lat, lng, name?, address?}`;
- * - contactos: `list<{name, phones: list<string>, email?, company?}>` (hasta 5, con hasta 5 teléfonos cada uno).
+ * - contactos: `list<{name, phones: list<string>, email?, company?}>` (hasta 5, con hasta 5 teléfonos cada uno);
+ * - pedido desde el catálogo de WhatsApp (0.80.0): `{items: list<{id, qty, price?, currency?, name?, image?}>, total?, currency?, more?}`;
+ * - el anuncio del que llegó (0.80.0, `payload.ad`): `{title?, body?, url?, image?, video?}`.
  *
  * `describe()` es lo que leen el agente con IA y el clasificador en lugar del mensaje: la ubicación con su nombre y
- * dirección y el contacto solo con su nombre (el agente no necesita el teléfono de un tercero).
+ * dirección, el contacto solo con su nombre (el agente no necesita el teléfono de un tercero) y el pedido con sus precios.
  */
 final class SharedContent
 {
     public const MAX_CONTACTS = 5;
 
     public const MAX_PHONES = 5;
+
+    /** Productos distintos que se guardan de un pedido del catálogo; el total sí los cuenta todos. */
+    public const MAX_ORDER_ITEMS = 50;
 
     /**
      * WhatsApp oficial manda `{latitude, longitude, name?, address?, url?}`; se aceptan también `lat`/`lng`/`long`.
@@ -101,6 +109,79 @@ final class SharedContent
     }
 
     /**
+     * El pedido que arma el cliente en el catálogo de WhatsApp (0.80.0): `order {catalog_id, product_items: [{product_retailer_id,
+     * quantity, item_price, currency}]}`. Meta no manda el nombre del producto (lo pone `CatalogOrder` si está en el catálogo) ni el
+     * total: se suma aquí, y solo si todo trae precio en la misma moneda.
+     * https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/reference/messages/order
+     *
+     * @return array{items: list<array{id: string, qty: int, price?: string, currency?: string, name?: string, image?: string}>, total?: string, currency?: string, more?: int}|null
+     */
+    public static function order(mixed $raw): ?array
+    {
+        $items = [];
+        $total = '0.00';
+        $currencies = [];
+        foreach (is_array($raw) && is_array($raw['product_items'] ?? null) ? $raw['product_items'] : [] as $item) {
+            $id = is_array($item) ? self::line($item['product_retailer_id'] ?? null, 120) : null;
+            if ($id === null) {
+                continue;
+            }
+            $qty = is_numeric($item['quantity'] ?? null) ? max(1, min(100000, (int) $item['quantity'])) : 1;
+            $price = is_numeric($item['item_price'] ?? null) && (float) $item['item_price'] >= 0 && (float) $item['item_price'] < 1e12 ? Decimal::of(number_format((float) $item['item_price'], 2, '.', '')) : null;
+            $currency = strtoupper((string) self::line($item['currency'] ?? null, 3));
+            $currency = preg_match('/^[A-Z]{3}$/', $currency) === 1 ? $currency : '';
+            $currencies[$price === null ? '' : $currency] = true;
+            $total = $price === null ? $total : Decimal::add($total, Decimal::mul($price, (string) $qty));
+            $items[] = ['id' => $id, 'qty' => $qty] + ($price !== null && $currency !== '' ? ['price' => $price, 'currency' => $currency] : []);
+        }
+        if ($items === []) {
+            return null;
+        }
+        $currency = (string) array_key_first($currencies);
+        $more = count($items) - self::MAX_ORDER_ITEMS;
+
+        return ['items' => array_slice($items, 0, self::MAX_ORDER_ITEMS)]
+            + (count($currencies) === 1 && $currency !== '' ? ['total' => $total, 'currency' => $currency] : [])
+            + ($more > 0 ? ['more' => $more] : []);
+    }
+
+    /**
+     * El pedido en una línea: «2 × Camiseta azul ($45.000 cada uno); 1 × SKU-9 ($10.000). Total: $100.000».
+     *
+     * @param  array<string, mixed>  $order  lo que devolvió `order()`
+     */
+    public static function orderLine(array $order): string
+    {
+        $lines = [];
+        foreach (is_array($order['items'] ?? null) ? $order['items'] : [] as $i) {
+            $qty = (int) ($i['qty'] ?? 1);
+            $lines[] = $qty.' × '.(string) ($i['name'] ?? $i['id'] ?? '')
+                .(isset($i['price'], $i['currency']) ? ' ('.ProductPhotos::money((string) $i['price'], (string) $i['currency']).($qty > 1 ? ' cada uno' : '').')' : '');
+        }
+        if (is_int($order['more'] ?? null)) {
+            $lines[] = 'y '.$order['more'].' productos más';
+        }
+
+        return implode('; ', $lines).(isset($order['total'], $order['currency']) ? '. Total: '.ProductPhotos::money((string) $order['total'], (string) $order['currency']) : '');
+    }
+
+    /**
+     * El anuncio desde el que escribió (0.80.0), con los nombres de campo ya parejos entre WhatsApp y Messenger o Instagram
+     * (cada driver los traduce). Solo enlaces https; la imagen es de Meta y caduca.
+     *
+     * @param  array{title?: mixed, body?: mixed, url?: mixed, image?: mixed, video?: bool}  $raw
+     * @return array{title?: string, body?: string, url?: string, image?: string, video?: true}|null
+     */
+    public static function ad(array $raw): ?array
+    {
+        $link = fn (mixed $v): ?string => is_string($v) && strlen($v) <= 2000 && preg_match('#^https://[^\s<>"]+$#i', $v) === 1 ? $v : null;
+        $out = array_filter(['title' => self::line($raw['title'] ?? null, 200), 'body' => self::line($raw['body'] ?? null, 600),
+            'url' => $link($raw['url'] ?? null), 'image' => $link($raw['image'] ?? null)], fn (?string $v) => $v !== null);
+
+        return $out === [] ? null : $out + (($raw['video'] ?? false) ? ['video' => true] : []);
+    }
+
+    /**
      * El texto del mensaje para el agente, el clasificador y la memoria: el texto si lo hay (con lo que la IA vio en la
      * foto que acompaña); si no, lo que se entendió de la nota de voz, la foto o el PDF (0.16.0, `MediaUnderstanding`);
      * si no, qué compartió.
@@ -110,6 +191,9 @@ final class SharedContent
     public static function describe(array $payload): string
     {
         $text = trim((string) (is_string($payload['text'] ?? null) ? $payload['text'] : ''));
+        if (is_array($payload['order'] ?? null)) {
+            return ltrim($text."\n[Hizo un pedido desde el catálogo de WhatsApp: ".self::orderLine($payload['order']).']');
+        }
         $understood = self::understood($payload);
         if ($text !== '') {
             $heard = self::heard($payload);

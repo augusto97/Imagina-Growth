@@ -6,7 +6,9 @@ namespace App\Domain\Messaging\Coexistence;
 
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Inbox\Jobs\StoreInboundMedia;
+use App\Domain\Inbox\Media\InboxMedia;
 use App\Domain\Inbox\Models\MessageAttachment;
+use App\Domain\Inbox\Realtime\InboxUpdated;
 use App\Domain\Inbox\Support\AutoReply;
 use App\Domain\Messaging\Channels\Data\BusinessAppMessage;
 use App\Domain\Messaging\Enums\MessageKind;
@@ -43,6 +45,9 @@ final class BusinessAppMessages
 
     /** @var list<string> */
     public const SOURCES = [self::ECHO, self::HISTORY];
+
+    /** Lo que se quita de un mensaje borrado: lo que decía o mostraba, no de dónde llegó. */
+    private const CONTENT = ['text', 'media', 'transcript', 'vision', 'location', 'contacts', 'order', 'form', 'cards', 'media_problem'];
 
     /** Quién firma el envío en la historia de la conversación: «Desde la app de WhatsApp». */
     public const ACTOR = 'business_app';
@@ -101,25 +106,43 @@ final class BusinessAppMessages
         return $message;
     }
 
-    /** Un mensaje editado o eliminado desde la app: cambia el texto guardado (cifrado) o lo borra. */
+    /**
+     * Un mensaje editado o eliminado desde la app: cambia el texto guardado (cifrado) o lo borra, con su foto, su audio y lo que
+     * se entendió de ellos (0.80.0). Los archivos de un mismo mensaje de Instagram o Messenger se guardan como `{mid}#2`, `#3`….
+     */
     public static function amend(ChannelAccount $account, BusinessAppMessage $m, ?string $contactId): void
     {
-        if ($m->targetMessageId === null) {
+        $target = $m->targetMessageId;
+        if ($target === null || $target === '') {
             return;
         }
-        $original = ProviderMessages::find($account->id, $m->targetMessageId, null) ?? ($contactId !== null ? ProviderMessages::find($account->id, $m->targetMessageId, $contactId) : null);
-        if ($original === null) {
-            return;
+        $deleted = $m->type === 'revoke';
+        if ($account->channel->isSocial()) {
+            $rows = Message::query()->where('channel_account_id', $account->id)
+                ->where(fn ($q) => $q->where('provider_message_id', $target)
+                    ->when($deleted, fn ($q) => $q->orWhere('provider_message_id', 'like', addcslashes($target, '%_\\').'#%')))->get();
+        } else {
+            // El mismo mensaje puede venir con otro ID según de quién llegue (0.79.0, `ProviderMessages`).
+            $found = ProviderMessages::find($account->id, $target, null) ?? ($contactId !== null ? ProviderMessages::find($account->id, $target, $contactId) : null);
+            $rows = (new Message)->newCollection($found !== null ? [$found] : []);
         }
-        $payload = (array) $original->payload;
-        if ($m->type === 'revoke') {
-            unset($payload['text'], $payload['media']);
-            $payload['revoked'] = true;
-        } elseif ($m->text !== null) {
-            $payload['text'] = $m->text;
-            $payload['edited'] = true;
+        foreach ($rows as $original) {
+            $payload = (array) $original->payload;
+            if ($deleted) {
+                $payload = array_diff_key($payload, array_flip(self::CONTENT)) + ['revoked' => true];
+            } elseif ($m->text !== null) {
+                $payload['text'] = $m->text;
+                $payload['edited'] = true;
+            }
+            $original->forceFill(['payload' => $payload])->save();
         }
-        $original->forceFill(['payload' => $payload])->save();
+        if ($deleted && $rows->isNotEmpty()) {
+            InboxMedia::purge($account->workspace_id, array_values(array_map('strval', $rows->modelKeys())));
+        }
+        $chat = $rows->first()?->conversation_id;
+        if ($chat !== null) {
+            event(new InboxUpdated($account->workspace_id, Conversation::ID_PREFIX.'_'.$chat, 'edited'));
+        }
     }
 
     /** El adjunto del historial que llega después del marcador `media_placeholder` (solo de las dos últimas semanas). */

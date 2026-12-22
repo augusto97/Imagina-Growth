@@ -10,6 +10,7 @@ use App\Domain\Messaging\Channels\Drivers\BulkGateSmsDriver;
 use App\Domain\Messaging\Channels\Drivers\InfobipSmsDriver;
 use App\Domain\Messaging\Channels\Sms\BulkGateApi;
 use App\Domain\Messaging\Channels\Sms\InfobipApi;
+use App\Domain\Messaging\Channels\Sms\SmsBalance;
 use App\Domain\Messaging\Channels\Sms\SmsSender;
 use App\Domain\Messaging\Channels\Sms\SmsSetupFailed;
 use App\Domain\Messaging\Enums\Channel;
@@ -18,6 +19,7 @@ use App\Domain\Messaging\Support\ChannelHealth;
 use App\Domain\Messaging\Support\WebhookUrlToken;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Support\Tenancy\CurrentWorkspace;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -56,9 +58,9 @@ final class SmsChannelController
             ?? throw ValidationException::withMessages(['base_url' => __('Escribe la URL base de tu cuenta de Infobip, como xxxxx.api.infobip.com o, fuera de Europa, xxxxx.api-us.infobip.com (sin ruta).')]);
         $sender = SmsSender::parse($data['from'], $this->country())
             ?? throw ValidationException::withMessages(['from' => __('Escribe un número válido, un código corto o un nombre de 3 a 11 letras y números (sin espacios).')]);
-        $balance = $this->checked(fn () => InfobipApi::check($baseUrl, $data['api_key']));
+        $balance = self::checked(fn () => InfobipApi::check($baseUrl, $data['api_key']));
         $account = $this->create->handle($this->current->id(), Channel::Sms, InfobipSmsDriver::PROVIDER, $data['display_name'] ?? __('SMS (Infobip)'), [
-            'base_url' => $baseUrl, 'api_key' => $data['api_key'], 'from' => $sender['value'], 'balance' => self::balanceConfig($balance),
+            'base_url' => $baseUrl, 'api_key' => $data['api_key'], 'from' => $sender['value'], 'balance' => SmsBalance::next(null, $balance, CarbonImmutable::now()),
             WebhookUrlToken::CONFIG_KEY => Str::random(WebhookUrlToken::LENGTH),
         ], $sender['value'], $sender['value'], 'active');
         $this->audit->handle('channel.created', $account, ['provider' => InfobipSmsDriver::PROVIDER], $account->workspace_id);
@@ -79,10 +81,10 @@ final class SmsChannelController
         ], [], ['application_id' => __('ID de la aplicación'), 'application_token' => __('token de la aplicación'), 'sender_id' => __('tipo de remitente'), 'sender_value' => __('remitente')]);
         $applicationId = (string) $data['application_id'];
         $senderValue = $this->bulkGateSender((string) $data['sender_id'], isset($data['sender_value']) ? (string) $data['sender_value'] : null);
-        $balance = $this->checked(fn () => BulkGateApi::check($applicationId, $data['application_token']));
+        $balance = self::checked(fn () => BulkGateApi::check($applicationId, $data['application_token']));
         $account = $this->create->handle($this->current->id(), Channel::Sms, BulkGateSmsDriver::PROVIDER, $data['display_name'] ?? __('SMS (BulkGate)'), array_filter([
             'application_id' => $applicationId, 'application_token' => $data['application_token'], 'sender_id' => $data['sender_id'],
-            'sender_value' => $senderValue, 'balance' => self::balanceConfig($balance),
+            'sender_value' => $senderValue, 'balance' => SmsBalance::next(null, $balance, CarbonImmutable::now()),
             WebhookUrlToken::CONFIG_KEY => Str::random(WebhookUrlToken::LENGTH),
         ], fn ($v) => $v !== null), $applicationId, $senderValue, 'active');
         $this->audit->handle('channel.created', $account, ['provider' => BulkGateSmsDriver::PROVIDER], $account->workspace_id);
@@ -91,21 +93,18 @@ final class SmsChannelController
     }
 
     /**
-     * «Comprobar conexión» (`POST channels/{id}/sync`): vuelve a probar la clave y lee el saldo. Si falla, queda el
-     * motivo en `last_error` y responde 422 con él.
+     * «Comprobar conexión» (`POST channels/{id}/sync`): vuelve a probar la cuenta y lee el saldo (0.80.0: también Twilio). Si
+     * falla, queda el motivo en `last_error` y responde 422 con él.
      */
     public static function check(ChannelAccount $account): ChannelAccount
     {
         try {
-            $balance = match ($account->provider) {
-                InfobipSmsDriver::PROVIDER => InfobipApi::check((string) $account->credential('base_url'), (string) $account->credential('api_key')),
-                default => BulkGateApi::check((string) $account->credential('application_id'), (string) $account->credential('application_token')),
-            };
+            $balance = SmsBalance::check($account);
         } catch (SmsSetupFailed $e) {
             $account->forceFill(['last_error' => mb_substr($e->getMessage(), 0, 500)])->save();
             throw ValidationException::withMessages(['account' => $e->getMessage()]);
         }
-        $account->mergeConfig(['balance' => self::balanceConfig($balance)]);
+        app(SmsBalance::class)->store($account, $balance);
         $account->forceFill(['last_error' => null])->save();
         app(ChannelHealth::class)->retry($account); // la clave sirve (0.77.0)
 
@@ -159,24 +158,13 @@ final class SmsChannelController
      * @param  callable(): array{amount: float|null, currency: string|null}  $check
      * @return array{amount: float|null, currency: string|null}
      */
-    private function checked(callable $check): array
+    public static function checked(callable $check): array
     {
         try {
             return $check();
         } catch (SmsSetupFailed $e) {
             throw ValidationException::withMessages([$e->field => $e->getMessage()]);
         }
-    }
-
-    /**
-     * El saldo solo para mostrarlo (Infobip en la moneda de la cuenta, BulkGate en créditos).
-     *
-     * @param  array{amount: float|null, currency: string|null}  $balance
-     * @return array{amount: float|null, currency: string|null, checked_at: string}|null
-     */
-    private static function balanceConfig(array $balance): ?array
-    {
-        return $balance['amount'] !== null ? $balance + ['checked_at' => now()->toIso8601String()] : null;
     }
 
     private function created(ChannelAccount $account): JsonResponse

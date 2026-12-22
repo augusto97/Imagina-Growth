@@ -14,6 +14,7 @@ use App\Domain\Connections\Providers\MetaProvider;
 use App\Domain\Connections\Support\ConnectionError;
 use App\Domain\Connections\Support\ConnectionTokens;
 use App\Domain\Measurement\AdSpend\SpendHistory;
+use App\Domain\Measurement\Audiences\Jobs\SyncAudienceJob;
 use App\Domain\Measurement\Conversions\LinkedInConversionRules;
 use App\Domain\Measurement\Enums\DestinationMode;
 use App\Domain\Measurement\Enums\Platform;
@@ -25,6 +26,9 @@ use App\Domain\Workspaces\Actions\RecordAuditLog;
  * Después de autorizar: el destino de Medición de esa plataforma (el que ya existe o uno nuevo) queda con los IDs
  * que se eligieron y con `oauth_connection_id`, así la Conversions API, Data Manager, la Events API, las audiencias
  * y el gasto usan la conexión. Los tokens pegados a mano no se borran: son el respaldo.
+ *
+ * 0.80.0: lo que llega vacío se quita («No usar»), lo que no llega se conserva, y al cambiar de cuenta se va lo que era
+ * de la anterior (DestinationFields::merge). Sus audiencias se crean en la cuenta nueva.
  */
 final class UseConnectionForMeasurement
 {
@@ -38,7 +42,7 @@ final class UseConnectionForMeasurement
     ) {}
 
     /**
-     * @param  array<string, string|null>  $input  IDs elegidos (dataset_id, ad_account_id, ads_customer_id, …)
+     * @param  array<string, string|null>  $input  IDs elegidos (dataset_id, ad_account_id, ads_customer_id, …); null: no usar
      * @param  bool  $acknowledge  la persona confirmó el aviso de recolección de datos de la propiedad de Analytics (0.59.2)
      *
      * @throws ConnectionError
@@ -56,28 +60,24 @@ final class UseConnectionForMeasurement
         if (! $connection->isActive()) {
             throw ConnectionError::reconnect($connection->provider->label());
         }
-        $ids = match ($platform) {
-            Platform::Meta => $this->meta($connection, $input),
-            Platform::Google => $this->google($connection, $input, $acknowledge),
-            Platform::TikTok => $this->tiktok($connection, $input),
-            Platform::LinkedIn => $this->linkedin($connection, $input),
-        };
-
         $destination = AdDestination::query()->where('platform', $platform->value)
             ->orderByRaw('oauth_connection_id = ? desc', [$connection->id])->orderBy('created_at')->first()
             ?? new AdDestination(['platform' => $platform, 'name' => $platform->label(), 'mode' => DestinationMode::ServerOnly, 'config' => []]);
-        $config = array_replace($destination->config ?? [], array_filter($ids, fn ($v) => is_string($v) && $v !== ''));
-        $destination->fill([
-            'config' => $config,
-            'oauth_connection_id' => $connection->id,
-            'pixel_id' => DestinationFields::pixelId($platform, $config),
-            'status' => 'active',
-        ]);
+        $ids = match ($platform) {
+            Platform::Meta => $this->meta($connection, $input),
+            Platform::Google => $this->google($connection, $input, $acknowledge, $destination->config ?? []),
+            Platform::TikTok => $this->tiktok($connection, $input),
+            Platform::LinkedIn => $this->linkedin($connection, $input),
+        };
+        $previousAccount = $destination->adAccount();
+        $destination->useConfig(DestinationFields::merge($platform, $destination->config ?? [], $ids))
+            ->fill(['oauth_connection_id' => $connection->id, 'status' => 'active']);
         $destination->forgetErrors()->forgetLinkedConnection();
         $destination->save();
         $this->audit->handle('measurement.destination_connected', $destination, ['platform' => $platform->value, 'connection' => $connection->publicId(), 'fields' => array_keys(array_filter($ids))], $destination->workspace_id);
         // Los últimos 90 días de gasto, en segundo plano (0.75.0); al volver a conectar, lo que haya quedado a medias.
         $this->history->start($destination, again: true);
+        SyncAudienceJob::afterAccountChange($destination, $previousAccount);
 
         return $destination;
     }
@@ -107,28 +107,28 @@ final class UseConnectionForMeasurement
             throw new ConnectionError(__('Esa cuenta publicitaria no está entre las que autorizaste en Meta.'), 'asset');
         }
 
-        return ['dataset_id' => $dataset, 'ad_account_id' => $account];
+        return self::sent($input, ['dataset_id' => $dataset, 'ad_account_id' => $account]);
     }
 
     /**
      * @param  array<string, string|null>  $input
+     * @param  array<string, mixed>  $saved
      * @return array<string, string|null>
      */
-    private function google(OAuthConnection $connection, array $input, bool $acknowledge): array
+    private function google(OAuthConnection $connection, array $input, bool $acknowledge, array $saved): array
     {
-        $out = [
-            'ads_customer_id' => self::digits($input['ads_customer_id'] ?? null),
-            'ads_login_customer_id' => self::digits($input['ads_login_customer_id'] ?? null),
-            'conversion_action_purchase' => self::digits($input['conversion_action_purchase'] ?? null),
-            'conversion_action_lead' => self::digits($input['conversion_action_lead'] ?? null),
-            'conversion_action_lead_won' => self::digits($input['conversion_action_lead_won'] ?? null),
-            // Clics que valen (M06): tocar WhatsApp, llamar o escribir un correo, si el destino los envía.
-            'conversion_action_contact' => self::digits($input['conversion_action_contact'] ?? null),
-        ];
+        $out = [];
+        // `contact` son los clics que valen (M06): tocar WhatsApp, llamar o escribir un correo, si el destino los envía.
+        foreach (['ads_customer_id', 'ads_login_customer_id', 'conversion_action_purchase', 'conversion_action_lead', 'conversion_action_lead_qualified', 'conversion_action_lead_won', 'conversion_action_contact'] as $field) {
+            $out[$field] = self::digits($input[$field] ?? null);
+        }
+        $out = self::sent($input, $out);
         $stream = $input['ga4_stream'] ?? null;
-        if (is_string($stream) && $stream !== '') {
+        if (array_key_exists('ga4_stream', $input) && ($stream === null || $stream === '')) {
+            $out += ['measurement_id' => null, 'api_secret' => null];
+        } elseif ($stream !== null) {
             try {
-                $out += $this->google->measurementProtocol($connection, $stream);
+                $out += $this->google->measurementProtocol($connection, $stream, $saved);
             } catch (ConnectionError $e) {
                 // La propiedad pide confirmar el aviso de recolección de datos (0.59.2): solo con la casilla marcada.
                 if ($e->reason !== GoogleAssets::NEEDS_ACKNOWLEDGEMENT || ! $acknowledge) {
@@ -136,10 +136,11 @@ final class UseConnectionForMeasurement
                 }
                 $this->google->acknowledgeDataCollection($connection, $stream);
                 $this->audit->handle('connection.ga4_data_acknowledged', $connection, ['property' => (string) preg_replace('#/dataStreams/\d+$#', '', $stream)]);
-                $out += $this->google->measurementProtocol($connection, $stream);
+                $out += $this->google->measurementProtocol($connection, $stream, $saved);
             }
         }
-        if ($out['ads_customer_id'] === null && ! isset($out['measurement_id'])) {
+        $after = DestinationFields::merge(Platform::Google, $saved, $out);
+        if (! isset($after['ads_customer_id']) && ! isset($after['measurement_id'])) {
             throw new ConnectionError(__('Elige la cuenta de Google Ads o la propiedad de Analytics.'), 'asset');
         }
 
@@ -171,6 +172,9 @@ final class UseConnectionForMeasurement
      */
     private function linkedin(OAuthConnection $connection, array $input): array
     {
+        if (array_key_exists('ad_account_id', $input) && $input['ad_account_id'] === null) {
+            return ['ad_account_id' => null]; // «No usar» (0.80.0): sus reglas se van con ella
+        }
         $account = self::digits($input['ad_account_id'] ?? null) ?? LinkedInApi::idOf(LinkedInAssets::adAccount($connection));
         $allowed = array_map(fn ($a) => is_array($a) ? (string) ($a['id'] ?? '') : '', (array) ($connection->asset('linkedin')['ad_accounts'] ?? []));
         if ($account === null || ! in_array($account, $allowed, true)) {
@@ -181,7 +185,19 @@ final class UseConnectionForMeasurement
             $out['conversion_rule_'.$slot] = self::digits($input['conversion_rule_'.$slot] ?? null);
         }
 
-        return $out;
+        return ['ad_account_id' => $account] + self::sent($input, $out);
+    }
+
+    /**
+     * Solo lo que la persona eligió o quitó: lo que no viene en la petición no se toca.
+     *
+     * @param  array<string, string|null>  $input
+     * @param  array<string, string|null>  $values
+     * @return array<string, string|null>
+     */
+    private static function sent(array $input, array $values): array
+    {
+        return array_intersect_key($values, $input);
     }
 
     private static function digits(?string $value): ?string

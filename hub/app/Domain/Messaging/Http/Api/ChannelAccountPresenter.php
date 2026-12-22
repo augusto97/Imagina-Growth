@@ -9,6 +9,7 @@ use App\Domain\Messaging\Channels\DriverRegistry;
 use App\Domain\Messaging\Channels\Drivers\TwilioSmsDriver;
 use App\Domain\Messaging\Channels\ImaginaWhats\ImaginaWhatsContactNames;
 use App\Domain\Messaging\Channels\ImaginaWhats\ImaginaWhatsSetup;
+use App\Domain\Messaging\Channels\Sms\SmsBalance;
 use App\Domain\Messaging\Email\ApiEmailProviders;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Support\ChannelFault;
@@ -110,9 +111,9 @@ final class ChannelAccountPresenter
                 in_array($account->provider, self::SMS_PASTED_WEBHOOK, true) => WebhookSeen::last($account), // 0.58.0 SMS
                 default => null,
             },
-            // 0.58.0 SMS: el saldo que dio el proveedor al conectar o al comprobar (Infobip en su moneda, BulkGate en
-            // créditos), solo para mostrarlo; null si no se pudo leer.
-            'sms_balance' => in_array($account->provider, SmsChannelController::PROVIDERS, true) && is_array($account->config['balance'] ?? null) ? $account->config['balance'] : null,
+            // SMS: el saldo que dio el proveedor (BulkGate en créditos; los demás en la moneda de la cuenta), leído cada día desde
+            // la 0.80.0, y si queda poco (`low`); null si no se pudo leer.
+            'sms_balance' => SmsBalance::present($account),
             'created_at' => $account->created_at?->toIso8601String(),
         ];
     }

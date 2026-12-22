@@ -199,25 +199,25 @@ final class WebhookProcessor
         foreach ($batch->templates as $item) {
             $query = WaTemplate::withoutWorkspaceScope()->when($account !== null, fn ($q) => $q->where('channel_account_id', $account?->id));
             if ($item['meta_template_id'] !== null) {
-                $template = $query->where('meta_template_id', $item['meta_template_id'])->first();
+                // La misma plantilla está en cada número de esa cuenta de Meta: se enteran todos (0.80.0).
+                $templates = $query->where('meta_template_id', $item['meta_template_id'])->get();
             } else {
                 // Sin el ID de Meta, el nombre y el idioma se repiten entre negocios (las plantillas de la biblioteca):
                 // solo se aplica si es una sola (0.42.0).
                 $matches = $item['name'] !== null ? $query->where('name', $item['name'])->where('language', (string) $item['language'])->limit(2)->get() : collect();
-                $template = $matches->count() === 1 ? $matches->first() : null;
+                $templates = $matches->count() === 1 ? $matches : collect();
             }
-            if ($template === null) {
-                continue;
-            }
-            // Estado, motivo, categoría y calidad solo si el aviso los trae (0.69.9): un `LOCKED` o un cambio de categoría
-            // no tocan el estado; al desarchivarla se pregunta a Meta el estado al que volvió.
-            $template->forceFill(array_filter([
-                'status' => $item['status'] ?? null,
-                'category' => $item['category'] ?? null,
-                'quality' => $item['quality'] ?? null,
-            ], fn ($v) => $v !== null) + ($item['reason'] !== false ? ['rejected_reason' => $item['reason']] : []) + ['synced_at' => now()])->save();
-            if ($item['refresh'] ?? false) {
-                RefreshWaTemplateJob::dispatch($template->workspace_id, $template->id);
+            foreach ($templates as $template) {
+                // Estado, motivo, categoría y calidad solo si el aviso los trae (0.69.9): un `LOCKED` o un cambio de categoría
+                // no tocan el estado; al desarchivarla se pregunta a Meta el estado al que volvió.
+                $template->forceFill(array_filter([
+                    'status' => $item['status'] ?? null,
+                    'category' => $item['category'] ?? null,
+                    'quality' => $item['quality'] ?? null,
+                ], fn ($v) => $v !== null) + ($item['reason'] !== false ? ['rejected_reason' => $item['reason']] : []) + ['synced_at' => now()])->save();
+                if ($item['refresh'] ?? false) {
+                    RefreshWaTemplateJob::dispatch($template->workspace_id, $template->id);
+                }
             }
         }
         foreach ($batch->quality as $item) {
@@ -317,10 +317,7 @@ final class WebhookProcessor
     /** @param list<string> $providers */
     private function account(array $providers, ?string $externalId): ?ChannelAccount
     {
-        // El mismo número puede quedar en una cuenta desconectada y en la activa (p. ej. se volvió a conectar en otro
-        // espacio de trabajo): gana la activa; después la que está en pausa o reconectando, que también recibe (0.75.0).
-        return $externalId === null ? null : ChannelAccount::withoutWorkspaceScope()->whereIn('provider', $providers)->where('external_id', $externalId)
-            ->orderByRaw("CASE status WHEN 'active' THEN 0 WHEN 'disconnected' THEN 2 ELSE 1 END")->orderBy('id')->first();
+        return $externalId === null ? null : ChannelAccount::forWebhook($providers, $externalId);
     }
 
     /**
@@ -475,6 +472,10 @@ final class WebhookProcessor
                     $message->forceFill(['status' => 'failed', 'failed_reason' => $update->error, 'error_code' => $update->errorCode])->save();
                     $this->releaseFrequency($workspace, $message);
                     $this->events->emit($workspace, $message, 'message.failed', ['reason' => $update->error !== null ? mb_substr($update->error, 0, 500) : null, 'error_code' => $update->errorCode], $at);
+                    if ($update->blocked !== null) {
+                        // Su proveedor ya no le entrega nada a esa dirección (0.80.0): no se intenta en la próxima campaña.
+                        $this->suppress($workspace, $message, $update, $update->blocked);
+                    }
                     if (MetaMarketingLimit::matches($update->errorCode)) {
                         // Tope de Meta por persona: no se reintenta; el próximo marketing a esa persona espera y, si pasa
                         // con varias en el día, se avisa al dueño (0.45.0).

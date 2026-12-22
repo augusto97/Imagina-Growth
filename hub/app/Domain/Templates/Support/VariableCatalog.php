@@ -109,6 +109,11 @@ final class VariableCatalog
                 ['expr' => '{{ cotizacion.rango }}', 'label' => __('Rango del cotizador'), 'example' => $money(14 * $price['pintura']).' – '.$money(16 * $price['pintura']), 'phase' => 5],
                 ['expr' => '{{ cotizacion.enlace }}', 'label' => __('Enlace de la cotización del cotizador'), 'example' => $url.'/cotizar/…', 'phase' => 5],
             ]],
+            // En las automatizaciones de un cobro por enlace (0.80.0).
+            ['key' => 'cobro', 'label' => __('Cobro por enlace'), 'items' => [
+                ['expr' => "{{ cobro.concepto | default: 'tu compra' }}", 'label' => __('Qué se cobró'), 'example' => 'Consulta inicial', 'phase' => 5],
+                ['expr' => '{{ cobro.valor | moneda }}', 'label' => __('Valor'), 'example' => $money($price['pintura']), 'phase' => 5],
+            ]],
             ['key' => 'evento', 'label' => __('Evento'), 'items' => [
                 ['expr' => "{{ evento.nombre | default: 'nuestro evento' }}", 'label' => __('Nombre del evento'), 'example' => 'Charla abierta', 'phase' => 5],
                 ['expr' => '{{ evento.fecha }}', 'label' => __('Fecha'), 'example' => 'jueves 3 de diciembre', 'phase' => 5],

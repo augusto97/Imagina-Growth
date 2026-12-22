@@ -137,7 +137,7 @@ export function AccountCard({ account, onTest, onDns, onReconnect }: { account: 
                         <DropdownMenuContent align="end">
                             {account.status === 'active' && canMarketing && !account.webhook_subscription && <DropdownMenuItem onSelect={onTest}>{t('channels.actions.test')}</DropdownMenuItem>}
                             {account.channel === 'email' && (account.provider === 'ses' || isEmailApiProvider(account.provider)) && <DropdownMenuItem onSelect={onDns}>{t('channels.actions.verifyDns')}</DropdownMenuItem>}
-                            {(isMetaCloud || account.webhook_subscription || account.provider === 'imagina_whats' || isEmailApiProvider(account.provider)) && canMarketing && (
+                            {(isMetaCloud || account.webhook_subscription || account.provider === 'imagina_whats' || account.channel === 'sms' || isEmailApiProvider(account.provider)) && canMarketing && (
                                 <DropdownMenuItem onSelect={check}>{t(isMetaCloud ? 'channels.actions.sync' : 'channels.actions.check')}</DropdownMenuItem>
                             )}
                             {canManage && <DropdownMenuItem onSelect={() => setRenaming(true)}>{t('channels.actions.rename')}</DropdownMenuItem>}
@@ -260,6 +260,7 @@ export function AccountCard({ account, onTest, onDns, onReconnect }: { account: 
                         .join(' · ')}
                 </p>
             ) : null}
+            {sms?.balance?.low ? <p className="igr:rounded-md igr:bg-warning/10 igr:p-2 igr:text-xs igr:text-warning">{t('channels.sms.low', { provider: t(`channels.provider.${account.provider}`) })}</p> : null}
             {retry ? (
                 <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2">
                     {retry === 'missing' && !lastError ? <p className="igr:flex-1 igr:text-xs igr:text-muted-foreground">{t('channels.imaginaWhats.webhookMissing')}</p> : null}

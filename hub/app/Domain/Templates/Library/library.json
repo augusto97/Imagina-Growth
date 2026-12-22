@@ -2877,6 +2877,61 @@
       }
     },
     {
+      "key": "wa_subscription_retention",
+      "name": "Suscripción · ¿qué pasó?",
+      "flow": 38,
+      "channel": "whatsapp",
+      "category": "marketing",
+      "description": "Flujo 38, 1 h después de que pide cancelar: le pregunta qué pasó y le ofrece ayuda.",
+      "verticals": [
+        "store"
+      ],
+      "whatsapp": {
+        "name": "igr_subscription_retention",
+        "footer": "Responde BAJA si no quieres recibir más mensajes.",
+        "buttons": [
+          {
+            "type": "QUICK_REPLY",
+            "text": "Quiero seguir",
+            "payload": "subscription_keep"
+          },
+          {
+            "type": "QUICK_REPLY",
+            "text": "Tuve un problema",
+            "payload": "subscription_problem"
+          }
+        ]
+      },
+      "copy": {
+        "default": {
+          "text": "Hola {{ contacto.nombre | default: 'hola' }}, vimos que pediste cancelar tu suscripción en {{ tienda.nombre }}. Todavía la tienes activa hasta que acabe lo que ya pagaste. ¿Qué pasó? Cuéntanos y buscamos contigo otra fecha, otro producto o una solución."
+        }
+      }
+    },
+    {
+      "key": "subscription_retention",
+      "name": "Suscripción · ¿qué pasó? (correo)",
+      "flow": 38,
+      "channel": "email",
+      "category": "marketing",
+      "description": "Flujo 38: pidió cancelar su suscripción; le pregunta qué pasó y le ofrece ayuda.",
+      "blocks": [
+        "hero",
+        "button",
+        "whatsapp"
+      ],
+      "copy": {
+        "default": {
+          "subject": "¿Qué pasó con tu suscripción?",
+          "preheader": "Todavía la tienes activa. Cuéntanos y buscamos una solución.",
+          "headline": "Vimos que pediste cancelar tu suscripción",
+          "intro": "{{ contacto.nombre | default: 'Hola' }}, tu suscripción en {{ tienda.nombre }} sigue activa hasta que acabe lo que ya pagaste. Si algo no salió bien, o prefieres otra fecha u otro producto, responde este correo y lo arreglamos. También puedes reactivarla desde tu cuenta.",
+          "cta": "Ir a la tienda",
+          "cta_url": "{{ tienda.url }}"
+        }
+      }
+    },
+    {
       "key": "sms_abandoned_cart",
       "name": "SMS · carrito abandonado",
       "flow": 2,

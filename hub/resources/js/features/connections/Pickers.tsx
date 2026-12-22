@@ -15,17 +15,20 @@ import {
     GA4_ACKNOWLEDGEMENT,
     type GoogleAssets,
     type LinkedInAssets,
+    type MeasurementChoice,
     type MetaAssets,
     type Option,
     type TikTokAssets,
+    useAdDestinations,
     useChooseLinkedIn,
     useConnectionAssets,
     useStartConnection,
     useUseForMeasurement,
     useUseForSocial,
 } from './api';
-import { actionsFor, type GoogleAction } from './googleActions';
+import { ACTION_TYPES, actionsFor, type GoogleAction, type GoogleActionSlot } from './googleActions';
 import { metaHints } from './metaPicker';
+import { choiceBody, digits, type SavedAccounts, savedAccounts, withSaved } from './savedAccounts';
 import { SelectField } from './bits';
 
 /** Después de autorizar: elegir las cuentas que usa cada función. */
@@ -38,13 +41,37 @@ export function AssetsDialog({ connection, onClose }: { connection: Connection |
                     <DialogTitle>{t('connections.pick.title', { provider: connection ? t(`connections.provider.${connection.provider}.name`) : '' })}</DialogTitle>
                     <DialogDescription>{t('connections.pick.description')}</DialogDescription>
                 </DialogHeader>
-                {connection?.provider === 'google' ? <GooglePicker connection={connection} onDone={onClose} /> : null}
-                {connection?.provider === 'meta' ? <MetaPicker connection={connection} onDone={onClose} /> : null}
-                {connection?.provider === 'tiktok' ? <TikTokPicker connection={connection} onDone={onClose} /> : null}
-                {connection?.provider === 'linkedin' ? <LinkedInPicker connection={connection} onDone={onClose} /> : null}
+                {connection ? <Picker key={connection.id} connection={connection} onDone={onClose} /> : null}
             </DialogContent>
         </Dialog>
     );
+}
+
+interface PickerProps {
+    connection: Connection;
+    onDone: () => void;
+    /** Lo que ya está elegido, para abrir con eso (0.80.0). `known` es false si no se pudo leer. */
+    saved: SavedAccounts;
+    known: boolean;
+}
+
+function Picker({ connection, onDone }: Pick<PickerProps, 'connection' | 'onDone'>) {
+    const { workspace } = useWorkspace();
+    const destinations = useAdDestinations(workspace.id, true);
+    if (destinations.isPending) return <Loading />;
+    const props = { connection, onDone, saved: savedAccounts(destinations.data?.destinations, connection), known: !destinations.isError };
+    switch (connection.provider) {
+        case 'google':
+            return <GooglePicker {...props} />;
+        case 'meta':
+            return <MetaPicker {...props} />;
+        case 'tiktok':
+            return <TikTokPicker {...props} />;
+        case 'linkedin':
+            return <LinkedInPicker {...props} />;
+        default:
+            return null;
+    }
 }
 
 function Loading() {
@@ -57,6 +84,27 @@ function Loading() {
 }
 
 const opt = (list: Option[]) => list.map((o) => ({ value: o.id, label: o.name === o.id ? o.id : `${o.name} (${o.id})` }));
+
+/** Qué pasa con lo de antes al cambiar o quitar la cuenta de anuncios (0.80.0). */
+function AccountChange({ before, now }: { before: string; now: string }) {
+    const { t } = useTranslation();
+    if (before === '' || before === now) return null;
+    return (
+        <p className="igr:text-xs igr:text-muted-foreground" role="status">
+            {t(now === '' ? 'connections.pick.removes' : 'connections.pick.changes')}
+        </p>
+    );
+}
+
+/** Sin ninguna cuenta no hay nada que guardar: dejar la plataforma del todo se hace en Anuncios y conversiones. */
+function AllOff() {
+    const { t } = useTranslation();
+    return (
+        <p className="igr:text-xs igr:text-muted-foreground" role="status">
+            {t('connections.pick.allOff')}
+        </p>
+    );
+}
 
 function useSave(onDone: () => void, quiet: (reason: string | null) => boolean = () => false) {
     const { t } = useTranslation();
@@ -96,13 +144,22 @@ function PartProblem({ title, message, onRetry, retrying }: { title: string; mes
     );
 }
 
-function GooglePicker({ connection, onDone }: { connection: Connection; onDone: () => void }) {
+const ACTION_SLOTS: readonly GoogleActionSlot[] = ['purchase', 'lead', 'lead_qualified', 'lead_won', 'contact'];
+const NO_ACTIONS: Record<GoogleActionSlot, string> = { purchase: '', lead: '', lead_qualified: '', lead_won: '', contact: '' };
+
+/** La propiedad de Analytics que ya se usa: guardar sin tocarla no crea otra clave (0.80.0). */
+const SAME_PROPERTY = 'same';
+
+function GooglePicker({ connection, onDone, saved, known }: PickerProps) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const assets = useConnectionAssets<GoogleAssets>(workspace.id, connection.id);
-    const [customer, setCustomer] = useState('');
-    const [actions, setActions] = useState({ purchase: '', lead: '', lead_won: '', contact: '' });
-    const [property, setProperty] = useState('');
+    const savedCustomer = digits(saved.ads_customer_id);
+    const savedActions = Object.fromEntries(ACTION_SLOTS.map((k) => [k, digits(saved[`conversion_action_${k}`])])) as Record<GoogleActionSlot, string>;
+    const measurementId = saved.measurement_id ?? '';
+    const [customer, setCustomer] = useState(savedCustomer);
+    const [actions, setActions] = useState(savedActions);
+    const [property, setProperty] = useState(measurementId !== '' ? SAME_PROPERTY : '');
     const [stream, setStream] = useState('');
     const chosen = assets.data?.ads_customers.find((c) => c.id === customer);
     const conversions = useConnectionAssets<{ conversion_actions: GoogleAction[] }>(
@@ -111,7 +168,7 @@ function GooglePicker({ connection, onDone }: { connection: Connection; onDone: 
         chosen ? { customer: chosen.id, ...(chosen.login_customer_id ? { login: chosen.login_customer_id } : {}) } : {},
         chosen !== undefined,
     );
-    const streams = useConnectionAssets<{ streams: (Option & { measurement_id: string })[] }>(workspace.id, connection.id, { property }, property !== '');
+    const streams = useConnectionAssets<{ streams: (Option & { measurement_id: string })[] }>(workspace.id, connection.id, { property }, property !== '' && property !== SAME_PROPERTY);
     const [needsAck, setNeedsAck] = useState(false);
     const [ack, setAck] = useState(false);
     const { save, run } = useSave(onDone, (reason) => {
@@ -137,21 +194,29 @@ function GooglePicker({ connection, onDone }: { connection: Connection; onDone: 
     };
     const failed = (part: 'ads' | 'analytics') => data.problems?.some((p) => p.part === part) === true;
     const reason = (error: unknown) => (isApiError(error) ? error.message : t('errors.generic'));
+    const notListed = (id: string) => t('connections.pick.notListed', { id });
 
     return (
         <form
             className="igr:space-y-4"
             onSubmit={(e) => {
                 e.preventDefault();
+                // Lo que no se tocó no se manda: si Google no mostró la cuenta elegida, sigue como estaba (0.80.0).
+                const ads: MeasurementChoice =
+                    customer !== '' && !chosen
+                        ? {}
+                        : {
+                              ads_customer_id: customer || null,
+                              ads_login_customer_id: chosen?.login_customer_id ?? null,
+                              conversion_action_purchase: actions.purchase || null,
+                              conversion_action_lead: actions.lead || null,
+                              conversion_action_lead_qualified: actions.lead_qualified || null,
+                              conversion_action_lead_won: actions.lead_won || null,
+                              conversion_action_contact: actions.contact || null,
+                          };
                 run({
                     id: connection.id,
-                    ads_customer_id: customer || null,
-                    ads_login_customer_id: chosen?.login_customer_id ?? null,
-                    conversion_action_purchase: actions.purchase || null,
-                    conversion_action_lead: actions.lead || null,
-                    conversion_action_lead_won: actions.lead_won || null,
-                    conversion_action_contact: actions.contact || null,
-                    ga4_stream: stream || null,
+                    ...choiceBody({ ...ads, ...(property === SAME_PROPERTY ? {} : { ga4_stream: stream || null }) }, known),
                     ...(needsAck && stream !== '' ? { ga4_acknowledge: ack } : {}),
                 });
             }}
@@ -164,20 +229,29 @@ function GooglePicker({ connection, onDone }: { connection: Connection; onDone: 
                         id="g-customer"
                         label={t('connections.pick.google.customer')}
                         value={customer}
-                        onChange={setCustomer}
-                        placeholder={t('connections.pick.none')}
-                        options={data.ads_customers.filter((c) => !c.manager).map((c) => ({ value: c.id, label: `${c.name} (${c.id})` }))}
+                        onChange={(v) => {
+                            setCustomer(v);
+                            // Las acciones son de cada cuenta: al cambiarla se eligen de nuevo (0.80.0).
+                            setActions(v === savedCustomer ? savedActions : NO_ACTIONS);
+                        }}
+                        placeholder={t(savedCustomer !== '' ? 'connections.pick.notUse' : 'connections.pick.none')}
+                        options={withSaved(
+                            data.ads_customers.filter((c) => !c.manager).map((c) => ({ value: c.id, label: `${c.name} (${c.id})` })),
+                            savedCustomer,
+                            notListed,
+                        )}
                         help={data.ads_customers.length === 0 ? t('connections.pick.google.noCustomers') : undefined}
                     />
                 )}
+                <AccountChange before={savedCustomer} now={customer} />
                 {chosen && conversions.isError ? (
                     <PartProblem title={t('connections.pick.google.actionsProblem')} message={reason(conversions.error)} onRetry={() => void conversions.refetch()} retrying={conversions.isFetching} />
                 ) : null}
                 {chosen ? (
                     <div className="igr:grid igr:gap-3 igr:sm:grid-cols-2">
-                        {(['purchase', 'lead', 'lead_won', 'contact'] as const).map((k) => {
+                        {ACTION_SLOTS.map((k) => {
                             const fit = actionsFor(k, allActions);
-                            const missing = fit.missing ? t(k === 'lead_won' ? 'connections.pick.google.noImportAction' : 'connections.pick.google.noWebAction') : null;
+                            const missing = fit.missing ? t(ACTION_TYPES[k].includes('UPLOAD_CLICKS') ? 'connections.pick.google.noImportAction' : 'connections.pick.google.noWebAction') : null;
                             return (
                                 <SelectField
                                     key={k}
@@ -186,9 +260,9 @@ function GooglePicker({ connection, onDone }: { connection: Connection; onDone: 
                                     value={actions[k]}
                                     onChange={(v) => setActions({ ...actions, [k]: v })}
                                     placeholder={conversions.isPending ? t('common.loading') : t('connections.pick.none')}
-                                    options={opt(fit.options)}
+                                    options={conversions.isPending ? [] : withSaved(opt(fit.options), actions[k], notListed)}
                                     disabled={conversions.isPending}
-                                    help={missing ?? (k === 'contact' ? t('connections.pick.google.contactHelp') : undefined)}
+                                    help={missing ?? (k === 'contact' || k === 'lead_qualified' ? t(`connections.pick.google.${k}Help`) : undefined)}
                                 />
                             );
                         })}
@@ -213,8 +287,11 @@ function GooglePicker({ connection, onDone }: { connection: Connection; onDone: 
                             setNeedsAck(false);
                             setAck(false);
                         }}
-                        placeholder={t('connections.pick.none')}
-                        options={data.properties.map((p) => ({ value: p.id, label: `${p.name} · ${p.account}` }))}
+                        placeholder={t(measurementId !== '' ? 'connections.pick.notUse' : 'connections.pick.none')}
+                        options={[
+                            ...(measurementId !== '' ? [{ value: SAME_PROPERTY, label: t('connections.pick.google.inUse', { id: measurementId }) }] : []),
+                            ...data.properties.map((p) => ({ value: p.id, label: `${p.name} · ${p.account}` })),
+                        ]}
                     />
                     <SelectField
                         id="g-stream"
@@ -223,7 +300,7 @@ function GooglePicker({ connection, onDone }: { connection: Connection; onDone: 
                         onChange={setStream}
                         placeholder={streams.isFetching ? t('common.loading') : t('connections.pick.none')}
                         options={(streams.data?.streams ?? []).map((s) => ({ value: s.id, label: `${s.name} (${s.measurement_id})` }))}
-                        disabled={property === ''}
+                        disabled={property === '' || property === SAME_PROPERTY}
                         help={t('connections.pick.google.streamHelp')}
                     />
                 </div>
@@ -237,11 +314,12 @@ function GooglePicker({ connection, onDone }: { connection: Connection; onDone: 
                     </Callout>
                 ) : null}
             </section>
+            {customer === '' && property === '' && (savedCustomer !== '' || measurementId !== '') ? <AllOff /> : null}
             <DialogFooter>
                 <Button variant="outline" type="button" onClick={onDone}>
                     {t('common.cancel')}
                 </Button>
-                <Button type="submit" loading={save.isPending} disabled={(customer === '' && stream === '') || (needsAck && stream !== '' && !ack)}>
+                <Button type="submit" loading={save.isPending} disabled={(customer === '' && property === '') || (property !== '' && property !== SAME_PROPERTY && stream === '') || (needsAck && stream !== '' && !ack)}>
                     {t('connections.pick.save')}
                 </Button>
             </DialogFooter>
@@ -249,12 +327,14 @@ function GooglePicker({ connection, onDone }: { connection: Connection; onDone: 
     );
 }
 
-function MetaPicker({ connection, onDone }: { connection: Connection; onDone: () => void }) {
+function MetaPicker({ connection, onDone, saved, known }: PickerProps) {
     const { t } = useTranslation();
     const { workspace, me } = useWorkspace();
     const assets = useConnectionAssets<MetaAssets>(workspace.id, connection.id);
-    const [dataset, setDataset] = useState('');
-    const [account, setAccount] = useState('');
+    const savedDataset = digits(saved.dataset_id);
+    const savedAccount = digits(saved.ad_account_id);
+    const [dataset, setDataset] = useState(savedDataset);
+    const [account, setAccount] = useState(savedAccount);
     const { save, run } = useSave(onDone);
     const social = useUseForSocial(workspace.id);
     const start = useStartConnection(workspace.id);
@@ -263,6 +343,7 @@ function MetaPicker({ connection, onDone }: { connection: Connection; onDone: ()
     if (assets.isError) return <ErrorState error={assets.error} onRetry={() => void assets.refetch()} />;
     const data = assets.data;
     const hints = metaHints(data);
+    const notListed = (id: string) => t('connections.pick.notListed', { id });
     const reconnect = (
         <Button
             size="sm"
@@ -341,7 +422,7 @@ function MetaPicker({ connection, onDone }: { connection: Connection; onDone: ()
                 className="igr:space-y-3"
                 onSubmit={(e) => {
                     e.preventDefault();
-                    run({ id: connection.id, dataset_id: dataset || null, ad_account_id: account || null });
+                    run({ id: connection.id, ...choiceBody({ dataset_id: dataset || null, ad_account_id: account || null }, known) });
                 }}
             >
                 <h3 className="igr:text-[13px] igr:font-semibold">{t('connections.pick.meta.ads')}</h3>
@@ -363,8 +444,8 @@ function MetaPicker({ connection, onDone }: { connection: Connection; onDone: ()
                                     const owner = data.datasets.find((d) => d.id === v)?.ad_account_id;
                                     if (owner && account === '') setAccount(owner);
                                 }}
-                                placeholder={t('connections.pick.none')}
-                                options={opt(data.datasets)}
+                                placeholder={t(savedDataset !== '' ? 'connections.pick.notUse' : 'connections.pick.none')}
+                                options={withSaved(opt(data.datasets), savedDataset, notListed)}
                                 help={data.datasets.length === 0 ? t('connections.pick.meta.noDatasets') : t('connections.pick.meta.datasetHelp')}
                             />
                             <SelectField
@@ -372,11 +453,13 @@ function MetaPicker({ connection, onDone }: { connection: Connection; onDone: ()
                                 label={t('connections.pick.meta.adAccount')}
                                 value={account}
                                 onChange={setAccount}
-                                placeholder={t('connections.pick.none')}
-                                options={opt(data.ad_accounts)}
+                                placeholder={t(savedAccount !== '' ? 'connections.pick.notUse' : 'connections.pick.none')}
+                                options={withSaved(opt(data.ad_accounts), savedAccount, notListed)}
                                 help={t('connections.pick.meta.adAccountHelp')}
                             />
                         </div>
+                        <AccountChange before={savedAccount} now={account} />
+                        {dataset === '' && account === '' && (savedDataset !== '' || savedAccount !== '') ? <AllOff /> : null}
                         {/* Con una de las dos alcanza (0.77.0): se dice qué queda andando y qué falta. */}
                         <p className="igr:text-xs igr:text-muted-foreground" role="status">
                             {t(`connections.pick.meta.${(dataset === '') === (account === '') ? 'oneIsEnough' : dataset === '' ? 'onlyAccount' : 'onlyPixel'}`)}
@@ -398,17 +481,19 @@ function MetaPicker({ connection, onDone }: { connection: Connection; onDone: ()
     );
 }
 
-function TikTokPicker({ connection, onDone }: { connection: Connection; onDone: () => void }) {
+function TikTokPicker({ connection, onDone, saved }: PickerProps) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const assets = useConnectionAssets<TikTokAssets>(workspace.id, connection.id);
-    const [advertiser, setAdvertiser] = useState('');
-    const [pixel, setPixel] = useState('');
+    const savedAdvertiser = digits(saved.advertiser_id);
+    const [advertiser, setAdvertiser] = useState(savedAdvertiser);
+    const [pixel, setPixel] = useState(saved.pixel_code ?? '');
     const pixels = useConnectionAssets<{ pixels: Option[] }>(workspace.id, connection.id, { advertiser }, advertiser !== '');
     const { save, run } = useSave(onDone);
 
     if (assets.isPending) return <Loading />;
     if (assets.isError) return <ErrorState error={assets.error} onRetry={() => void assets.refetch()} />;
+    const notListed = (id: string) => t('connections.pick.notListed', { id });
 
     return (
         <form
@@ -425,10 +510,10 @@ function TikTokPicker({ connection, onDone }: { connection: Connection; onDone: 
                     value={advertiser}
                     onChange={(v) => {
                         setAdvertiser(v);
-                        setPixel('');
+                        setPixel(v === savedAdvertiser ? (saved.pixel_code ?? '') : '');
                     }}
                     placeholder={t('connections.pick.none')}
-                    options={opt(assets.data.advertisers)}
+                    options={withSaved(opt(assets.data.advertisers), savedAdvertiser, notListed)}
                 />
                 <SelectField
                     id="t-pixel"
@@ -436,10 +521,11 @@ function TikTokPicker({ connection, onDone }: { connection: Connection; onDone: 
                     value={pixel}
                     onChange={setPixel}
                     placeholder={pixels.isFetching ? t('common.loading') : t('connections.pick.none')}
-                    options={opt(pixels.data?.pixels ?? [])}
+                    options={withSaved(opt(pixels.data?.pixels ?? []), pixel, notListed)}
                     disabled={advertiser === ''}
                 />
             </div>
+            <AccountChange before={savedAdvertiser} now={advertiser} />
             <DialogFooter>
                 <Button variant="outline" type="button" onClick={onDone}>
                     {t('common.cancel')}
@@ -457,7 +543,7 @@ function TikTokPicker({ connection, onDone }: { connection: Connection; onDone: 
  * comentarios, más adelante). «Actualizar la lista» vuelve a preguntarle a LinkedIn. Si la conexión tiene la Conversions
  * API, el destino de Medición queda con esa cuenta.
  */
-function LinkedInPicker({ connection, onDone }: { connection: Connection; onDone: () => void }) {
+function LinkedInPicker({ connection, onDone, saved }: PickerProps) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const [refresh, setRefresh] = useState(false);
@@ -481,16 +567,18 @@ function LinkedInPicker({ connection, onDone }: { connection: Connection; onDone
             {
                 onSuccess: () => {
                     const id = data.ad_accounts.find((a) => a.urn === chosenAccount)?.id;
-                    if (!conversions || id === undefined) {
+                    // «No usar» también la quita de las conversiones (0.80.0).
+                    const remove = chosenAccount === '' && digits(saved.ad_account_id) !== '';
+                    if (!conversions || (id === undefined && !remove)) {
                         toast.success(t('connections.pick.saved'));
                         onDone();
                         return;
                     }
                     measure.mutate(
-                        { id: connection.id, ad_account_id: id },
+                        { id: connection.id, ad_account_id: id ?? null },
                         {
                             onSuccess: () => {
-                                toast.success(t('connections.pick.linkedin.savedConversions'));
+                                toast.success(t(id === undefined ? 'connections.pick.saved' : 'connections.pick.linkedin.savedConversions'));
                                 onDone();
                             },
                             onError: (e) => toast.error(t('connections.pick.saveError'), isApiError(e) ? e.message : undefined),
@@ -520,7 +608,7 @@ function LinkedInPicker({ connection, onDone }: { connection: Connection; onDone
                     label={t('connections.pick.linkedin.account')}
                     value={chosenAccount}
                     onChange={setAccount}
-                    placeholder={t('connections.pick.none')}
+                    placeholder={t(data.ad_account ? 'connections.pick.notUse' : 'connections.pick.none')}
                     options={data.ad_accounts.map((a) => ({ value: a.urn, label: a.test ? `${a.name} (${a.id}) · ${t('connections.pick.linkedin.test')}` : `${a.name} (${a.id})` }))}
                     help={data.ad_accounts.length === 0 ? t('connections.pick.linkedin.noAccounts') : t('connections.pick.linkedin.accountHelp')}
                 />
@@ -529,7 +617,7 @@ function LinkedInPicker({ connection, onDone }: { connection: Connection; onDone
                     label={t('connections.pick.linkedin.page')}
                     value={chosenPage}
                     onChange={setPage}
-                    placeholder={t('connections.pick.none')}
+                    placeholder={t(data.page ? 'connections.pick.notUse' : 'connections.pick.none')}
                     options={data.pages.map((p) => ({ value: p.urn, label: p.name === p.id ? p.id : `${p.name} (${p.id})` }))}
                     help={data.pages.length === 0 ? t('connections.pick.linkedin.noPages') : t('connections.pick.linkedin.pageHelp')}
                 />
@@ -550,7 +638,7 @@ function LinkedInPicker({ connection, onDone }: { connection: Connection; onDone
                     <Button variant="outline" type="button" onClick={onDone}>
                         {t('common.cancel')}
                     </Button>
-                    <Button type="submit" loading={choose.isPending || measure.isPending} disabled={chosenAccount === '' && chosenPage === ''}>
+                    <Button type="submit" loading={choose.isPending || measure.isPending} disabled={chosenAccount === '' && chosenPage === '' && !data.ad_account && !data.page}>
                         {t('connections.pick.save')}
                     </Button>
                 </div>

@@ -120,19 +120,41 @@ final class WaTemplateController
         return response()->json(['data' => self::present($model)]);
     }
 
-    /** DELETE /api/w/{ws}/wa-templates/{id} */
+    /**
+     * DELETE /api/w/{ws}/wa-templates/{id} — la borra en Meta y aquí (0.80.0). Si Meta no la borró, sigue aquí con el motivo;
+     * con el número desconectado solo se puede quitar de aquí (`meta` false) y la pantalla lo dice.
+     */
     public function destroy(string $template, MetaCloudDriver $meta): JsonResponse
     {
         Gate::authorize('ws.manageMarketing');
         $model = WaTemplate::findByPublicId($template) ?? abort(404);
-        $account = ChannelAccount::query()->find($model->channel_account_id);
-        if ($account !== null && $account->isConnected()) {
-            $meta->deleteTemplate($account, $model->name);
+        $account = $this->reaches($model);
+        if ($account !== null) {
+            try {
+                $meta->deleteTemplate($account, $model);
+            } catch (RuntimeException $e) {
+                throw ValidationException::withMessages(['template' => __('Meta no borró la plantilla: :msg', ['msg' => $e->getMessage()])]);
+            }
+            if ($model->meta_template_id !== null) {
+                // La misma plantilla en los otros números de esa cuenta de Meta: tampoco existe ya.
+                WaTemplate::withoutWorkspaceScope()->where('meta_template_id', $model->meta_template_id)->whereKeyNot($model->id)->get()
+                    ->each(fn (WaTemplate $twin) => $twin->forceFill(['status' => 'DELETED', 'synced_at' => now()])->save());
+            }
         }
-        $this->audit->handle('wa_template.deleted', $model, ['name' => $model->name], $model->workspace_id);
+        $this->audit->handle('wa_template.deleted', $model, ['name' => $model->name, 'meta' => $account !== null], $model->workspace_id);
         $model->delete();
 
-        return response()->json(['ok' => true]);
+        return response()->json(['ok' => true, 'meta' => $account !== null]);
+    }
+
+    /** El número conectado con el que se puede tocar esa plantilla en Meta: el suyo u otro de la misma cuenta. */
+    private function reaches(WaTemplate $template): ?ChannelAccount
+    {
+        $ids = $template->meta_template_id !== null
+            ? WaTemplate::query()->where('meta_template_id', $template->meta_template_id)->pluck('channel_account_id')->all() : [$template->channel_account_id];
+        $accounts = ChannelAccount::query()->where('provider', 'meta_cloud')->whereIn('id', $ids)->orderBy('id')->get()->filter(fn (ChannelAccount $a): bool => $a->isConnected());
+
+        return $accounts->firstWhere('id', $template->channel_account_id) ?? $accounts->first();
     }
 
     /** @return array<string, mixed> */

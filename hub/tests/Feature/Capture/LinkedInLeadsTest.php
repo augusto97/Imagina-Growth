@@ -5,6 +5,7 @@ use App\Domain\Capture\LeadAds\LinkedInLeads;
 use App\Domain\Capture\LeadAds\SyncLinkedInLeads;
 use App\Domain\Capture\Models\LeadAdLead;
 use App\Domain\Capture\Models\LeadAdSource;
+use App\Domain\Connections\Mail\ConnectionAlertMail;
 use App\Domain\Connections\Models\OAuthConnection;
 use App\Domain\Connections\Support\ConnectionError;
 use App\Domain\Contacts\Models\Contact;
@@ -17,6 +18,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
 use Tests\Feature\Connections\Support\ConnectionFixtures;
 
@@ -238,7 +240,12 @@ it('la revisión avanza el cursor, es idempotente por el ID de la respuesta y di
     expect($source->fresh()->status)->toBe('active')->and($source->fresh()->settings['sync_error'])->toContain('LinkedIn respondió: Internal error');
 
     $this->refake(['api.linkedin.test/rest/leadFormResponses*' => Http::response(['status' => 403, 'serviceErrorCode' => 100, 'message' => 'Not enough permissions to access: leadFormResponses'], 403)]);
+    Mail::fake();
     liLeadsSync($this, $source);
+    // El equipo se entera una sola vez (0.80.0), aunque la revisión siga fallando.
+    liLeadsSync($this, $source->fresh());
+    Mail::assertSent(ConnectionAlertMail::class, 1);
+    Mail::assertSent(ConnectionAlertMail::class, fn (ConnectionAlertMail $m) => $m->state === 'lead_ads' && $m->hasTo($this->owner->email) && str_contains($m->render(), 'LinkedIn'));
     $source = $source->fresh();
     expect($source->status)->toBe('error')->and($source->last_error)->toContain('rol en la cuenta publicitaria');
     $state = $this->actingAs($this->owner)->getJson("{$this->api}/capture/lead-ads")->assertOk()->json('linkedin');

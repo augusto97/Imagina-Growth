@@ -75,21 +75,26 @@ class LinkedInAssets
     }
 
     /**
-     * Guarda la cuenta publicitaria y la página elegidas (solo de las que autorizó la conexión). Null deja la que había.
+     * Guarda la cuenta publicitaria y la página elegidas (solo de las que autorizó la conexión). Null deja la que había y vacío la
+     * quita («No usar», 0.80.0).
      *
      * @throws ConnectionError
      */
     public function choose(OAuthConnection $connection, ?string $adAccount, ?string $page, string $userId): OAuthConnection
     {
         $data = $connection->asset('linkedin');
-        if ($adAccount !== null) {
+        if ($adAccount === '') {
+            $data['ad_account'] = null;
+        } elseif ($adAccount !== null) {
             $account = collect((array) ($data['ad_accounts'] ?? []))->first(fn ($a) => is_array($a) && ($a['urn'] ?? null) === $adAccount);
             if (! is_array($account)) {
                 throw new ConnectionError(__('Esa cuenta publicitaria no está entre las que autorizaste en LinkedIn.'), 'asset');
             }
             $data['ad_account'] = $adAccount;
         }
-        if ($page !== null) {
+        if ($page === '') {
+            $data['page'] = null;
+        } elseif ($page !== null) {
             $found = collect((array) ($data['pages'] ?? []))->first(fn ($p) => is_array($p) && ($p['urn'] ?? null) === $page);
             if (! is_array($found)) {
                 throw new ConnectionError(__('Esa página no está entre las que administras en LinkedIn.'), 'asset');

@@ -309,16 +309,16 @@ export interface SmsCardInfo {
     /** Cuándo llegó el último aviso del proveedor. */
     seenAt: string | null;
     /** El saldo que dio el proveedor; `credits` en BulkGate (no es dinero). */
-    balance: { amount: number; currency: string | null; credits: boolean } | null;
+    balance: { amount: number; currency: string | null; credits: boolean; low: boolean } | null;
 }
 
-/** Lo que la tarjeta de un SMS dice además del webhook: cuándo llegó el último aviso y el saldo (Infobip, BulkGate); null si no hay nada. */
+/** Lo que la tarjeta de un SMS dice además del webhook: cuándo llegó el último aviso y el saldo, con si queda poco (0.80.0); null si no hay nada. */
 export function smsCardInfo(account: Pick<ChannelAccount, 'provider' | 'status' | 'webhook_seen_at' | 'sms_balance'>): SmsCardInfo | null {
     if (account.status === 'disconnected' || !(MANUAL_WEBHOOK_PROVIDERS as readonly string[]).includes(account.provider)) return null;
     const b = account.sms_balance;
     const balance =
         b && typeof b.amount === 'number' && Number.isFinite(b.amount)
-            ? { amount: b.amount, currency: b.currency, credits: account.provider === 'bulkgate' || (b.currency ?? '').toLowerCase() === 'credits' }
+            ? { amount: b.amount, currency: b.currency, credits: account.provider === 'bulkgate' || (b.currency ?? '').toLowerCase() === 'credits', low: b.low === true }
             : null;
     const seenAt = account.webhook_seen_at ?? null;
     return seenAt || balance ? { seenAt, balance } : null;

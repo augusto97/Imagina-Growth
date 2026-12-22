@@ -84,7 +84,7 @@ export interface ChannelAccount {
     /** Imagina Whats (0.43.1) e Infobip y BulkGate (0.58.0): cuándo llegó el último aviso firmado. */
     webhook_seen_at?: string | null;
     /** 0.58.0, Infobip y BulkGate: el saldo que dio el proveedor al conectar o al comprobar (BulkGate en créditos); null si no se pudo leer. */
-    sms_balance?: { amount: number | null; currency: string | null; checked_at?: string } | null;
+    sms_balance?: { amount: number | null; currency: string | null; checked_at?: string; low?: boolean } | null;
     created_at: string | null;
 }
 
@@ -419,7 +419,8 @@ export function useSaveWaTemplate(ws: string) {
 export function useDeleteWaTemplate(ws: string) {
     const qc = useQueryClient();
     return useMutation({
-        mutationFn: (id: string) => api.delete<{ ok: true }>(`${wsPath(ws)}/wa-templates/${id}`),
+        /** `meta` false (0.80.0): el número está desconectado y en Meta sigue. */
+        mutationFn: (id: string) => api.delete<{ ok: true; meta: boolean }>(`${wsPath(ws)}/wa-templates/${id}`),
         onSuccess: () => qc.invalidateQueries({ queryKey: ['ws', ws, 'wa-templates'] }),
     });
 }

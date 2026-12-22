@@ -298,13 +298,27 @@ export interface LeadAdForm {
     /** Casillas de Meta; las marcadas por defecto no sirven como consentimiento. */
     checkboxes: { key: string; text: string; required: boolean; checked_by_default: boolean }[];
     mapping: LeadAdFormMapping;
+    /** «Traer los que faltan» (0.80.0): cómo va o cómo terminó la última vez; null si no se ha pedido hoy o no es de Meta. */
+    recover?: LeadRecovery | null;
+}
+
+export interface LeadRecovery {
+    status: 'running' | 'done' | 'error';
+    found: number;
+    /** Quedaron más por traer: hay que volver a pedirlo. */
+    more: boolean;
+    message: string | null;
+    at: string;
 }
 
 export interface LeadAdLeadRow {
     id: string;
     platform: LeadAdPlatform;
-    status: 'received' | 'processed' | 'failed' | 'test';
+    /** `skipped` (0.80.0): uno recuperado de alguien que pidió borrar sus datos. */
+    status: 'received' | 'processed' | 'failed' | 'test' | 'skipped';
     is_test: boolean;
+    /** Meta no lo entregó y se trajo después (0.80.0). */
+    recovered?: boolean;
     warnings?: string[];
     error: string | null;
     form_id: string | null;

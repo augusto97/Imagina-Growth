@@ -30,6 +30,7 @@ use App\Domain\Messaging\Support\ChannelFault;
 use App\Domain\Messaging\Support\ChannelHealth;
 use App\Domain\Messaging\Support\MessageEvents;
 use App\Domain\Messaging\Support\MetaMarketingLimit;
+use App\Domain\Messaging\Support\NumberedOptions;
 use App\Domain\Messaging\Support\SendCaps;
 use App\Domain\Messaging\Support\SharedContent;
 use App\Domain\Messaging\Support\TwilioOptOut;
@@ -265,6 +266,7 @@ final class SendMessageJob implements ShouldQueue, WorkspaceAware
                 SharedContent::location($payload['location'] ?? null),
                 is_array($payload['push'] ?? null) ? self::push($payload['push']) : null,
                 (int) ($payload['round'] ?? 0),
+                NumberedOptions::fromPayload($payload),
             ));
         } catch (Throwable $e) {
             // Una excepción del driver dejaba el mensaje en `sending` para siempre (F9): queda fallido con el motivo.

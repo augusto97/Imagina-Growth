@@ -24,7 +24,9 @@ use App\Domain\Messaging\Channels\ImaginaWhats\ImaginaWhatsClient;
 use App\Domain\Messaging\Channels\ImaginaWhats\ImaginaWhatsContactNames;
 use App\Domain\Messaging\Channels\ImaginaWhats\ImaginaWhatsError;
 use App\Domain\Messaging\Channels\ImaginaWhats\ImaginaWhatsSetup;
+use App\Domain\Messaging\Channels\Sms\SmsBalance;
 use App\Domain\Messaging\Channels\Sms\SmsSender;
+use App\Domain\Messaging\Channels\Sms\TwilioApi;
 use App\Domain\Messaging\Contracts\MessageDispatcher;
 use App\Domain\Messaging\Data\OutboundMessage;
 use App\Domain\Messaging\Email\ApiEmailProviders;
@@ -47,6 +49,7 @@ use App\Support\Phone\Phone;
 use App\Support\Tenancy\CurrentWorkspace;
 use Aws\Exception\AwsException;
 use Aws\Exception\CredentialsException;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -383,8 +386,11 @@ final class ChannelController
         } elseif (! isset($data['messaging_service_sid'])) {
             throw ValidationException::withMessages(['from' => __('Escribe el remitente o el Messaging Service SID.')]);
         }
+        // Se prueba antes de guardar, sin enviar nada (0.80.0).
+        $balance = SmsChannelController::checked(fn () => TwilioApi::check($data['account_sid'], $data['auth_token']));
         $account = $this->create(Channel::Sms, 'twilio', $data['display_name'] ?? 'SMS', array_filter([
             'account_sid' => $data['account_sid'], 'auth_token' => $data['auth_token'], 'from' => $from, 'messaging_service_sid' => $data['messaging_service_sid'] ?? null,
+            'balance' => SmsBalance::next(null, $balance, CarbonImmutable::now()),
         ]), $from ?? ($data['messaging_service_sid'] ?? null), $from, 'active');
         $this->audit->handle('channel.created', $account, ['provider' => 'twilio'], $account->workspace_id);
 
@@ -466,8 +472,8 @@ final class ChannelController
         if ($account->provider === ChannelAccount::IMAGINA_WHATS) {
             return response()->json(['data' => ChannelAccountPresenter::present($this->checkImaginaWhats($account, $setup)), 'templates' => 0]);
         }
-        // 0.58.0 SMS: Infobip y BulkGate vuelven a probar la clave y leen el saldo.
-        if (in_array($account->provider, SmsChannelController::PROVIDERS, true)) {
+        // SMS: se vuelve a probar la cuenta y se lee el saldo (0.58.0 Infobip y BulkGate, 0.80.0 Twilio).
+        if (in_array($account->provider, SmsBalance::PROVIDERS, true)) {
             return response()->json(['data' => ChannelAccountPresenter::present(SmsChannelController::check($account)), 'templates' => 0]);
         }
         // 0.58.0 correo: «Comprobar conexión» registra otra vez el aviso (webhook) y revisa el dominio.
@@ -476,7 +482,7 @@ final class ChannelController
 
             return response()->json(ApiEmailResponse::checked($account->fresh() ?? $account, $checked['webhook'], $checked['records'], $checked['provider_domain'], $checked['verified']));
         }
-        // SMTP, SES, Zender o Twilio con problemas (0.77.0): solo un envío dice si ya funciona, así que se vuelve a intentar.
+        // SMTP, SES o Zender con problemas (0.77.0): solo un envío dice si ya funciona, así que se vuelve a intentar.
         if ($account->provider !== 'meta_cloud' && $account->problem !== null) {
             $health->retry($account);
 

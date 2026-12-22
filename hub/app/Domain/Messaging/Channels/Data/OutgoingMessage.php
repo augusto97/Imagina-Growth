@@ -20,6 +20,8 @@ namespace App\Domain\Messaging\Channels\Data;
  * `WebPushDriver`, con `to` = el ID público de la suscripción (`sps_…`).
  * `round` (0.77.0): cuántas veces lo rechazó el proveedor por un problema de la cuenta ya arreglado. Imagina Whats, BulkGate
  * y Resend guardan un día la respuesta de cada clave: con la misma, contestarían otra vez el rechazo (`HoldMessage`).
+ * `options` (0.80.0) son las opciones que `text` ya trae numeradas (`NumberedOptions`): Messenger e Instagram las muestran
+ * además como respuestas rápidas.
  */
 final class OutgoingMessage
 {
@@ -30,6 +32,7 @@ final class OutgoingMessage
      * @param  array{type: string, url: string, filename?: string, voice?: bool}|null  $media
      * @param  array{lat: float, lng: float, name?: string, address?: string}|null  $location  la ubicación del local (0.32.0, C6), solo si el proveedor la manda
      * @param  array{title?: string, body?: string, url?: string|null, image?: string|null, ttl?: int, topic?: string|null}|null  $push  el aviso del navegador (0.57.0)
+     * @param  list<array{n: int, id: string, title: string}>  $options
      */
     public function __construct(
         public readonly string $messageId,
@@ -49,6 +52,7 @@ final class OutgoingMessage
         public readonly ?array $location = null,
         public readonly ?array $push = null,
         public readonly int $round = 0,
+        public readonly array $options = [],
     ) {}
 
     /** La clave de idempotencia para el proveedor: la misma en cada reintento y otra después de un rechazo de la cuenta. */

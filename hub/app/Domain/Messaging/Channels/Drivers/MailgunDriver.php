@@ -49,7 +49,12 @@ final class MailgunDriver extends ApiEmailDriverBase
     public const EVENTS = ['delivered', 'permanent_fail', 'complained', 'opened'];
 
     /** Fallos permanentes que no son un rebote de la dirección: ya estaba en la lista de supresión por otra causa. */
-    private const NOT_BOUNCES = ['suppress-complaint', 'suppress-unsubscribe', 'espblock'];
+    private const NOT_BOUNCES = [self::SUPPRESSED_COMPLAINT, self::SUPPRESSED_UNSUBSCRIBE, 'espblock'];
+
+    /** Marcó un correo como spam o se dio de baja antes: Mailgun ya no le entrega nada (0.80.0). */
+    private const SUPPRESSED_COMPLAINT = 'suppress-complaint';
+
+    private const SUPPRESSED_UNSUBSCRIBE = 'suppress-unsubscribe';
 
     /** Mailgun dejó de reintentar (la entrega venció): rebote suave, no se suprime la dirección. */
     private const EXPIRED = 'old';
@@ -169,6 +174,11 @@ final class MailgunDriver extends ApiEmailDriverBase
         $event = $request->json('event-data');
         if (is_array($event) && ($update = self::update($event)) !== null) {
             $batch->statuses[] = ['account' => null, 'update' => $update];
+            $recipient = self::str($event['recipient'] ?? null);
+            if ($recipient !== null && ($event['reason'] ?? null) === self::SUPPRESSED_UNSUBSCRIBE) {
+                // Sin el mensaje: la baja es de antes, no de este correo que no salió.
+                $batch->emailOptOuts[] = ['email' => $recipient, 'provider_message_id' => null];
+            }
         }
 
         return $batch;
@@ -196,7 +206,8 @@ final class MailgunDriver extends ApiEmailDriverBase
                     return null;
                 }
                 if (in_array($reason, self::NOT_BOUNCES, true)) {
-                    return new StatusUpdate($id, 'failed', $at, $reasonText ?? __('Mailgun no envió el correo a esta dirección (:reason).', ['reason' => $reason]), $code);
+                    return new StatusUpdate($id, 'failed', $at, $reasonText ?? __('Mailgun no envió el correo a esta dirección (:reason).', ['reason' => $reason]), $code,
+                        recipient: $recipient, blocked: $reason === self::SUPPRESSED_COMPLAINT ? 'complaint' : null);
                 }
 
                 return new StatusUpdate($id, 'bounced', $at, $reasonText, $code, $reason === self::EXPIRED ? 'soft' : 'hard', false, $recipient);

@@ -119,11 +119,13 @@ final class GoogleAssets
     }
 
     /**
-     * El ID de medición del flujo web y un secreto nuevo del Measurement Protocol para GA4.
+     * El ID de medición del flujo web y un secreto nuevo del Measurement Protocol para GA4. Si el flujo es el que ya se
+     * usa, se conserva su clave (0.80.0): Google guarda pocas por flujo y cada una de más confunde.
      *
+     * @param  array<string, mixed>  $saved  lo que ya tiene el destino (`measurement_id` y `api_secret`)
      * @return array{measurement_id: string, api_secret: string}
      */
-    public function measurementProtocol(OAuthConnection $connection, string $stream): array
+    public function measurementProtocol(OAuthConnection $connection, string $stream, array $saved = []): array
     {
         if (! preg_match('#^properties/\d+/dataStreams/\d+$#', $stream)) {
             throw new ConnectionError(__('Ese flujo de datos de Analytics no es válido.'), 'asset');
@@ -132,6 +134,9 @@ final class GoogleAssets
         $measurementId = $this->get($this->admin($stream), [], $token)->json('webStreamData.measurementId');
         if (! is_string($measurementId) || $measurementId === '') {
             throw new ConnectionError(__('Ese flujo de datos no es de un sitio web.'), 'asset');
+        }
+        if (($saved['measurement_id'] ?? null) === $measurementId && is_string($saved['api_secret'] ?? null) && $saved['api_secret'] !== '') {
+            return ['measurement_id' => $measurementId, 'api_secret' => $saved['api_secret']];
         }
         try {
             $response = Http::withToken($token)->acceptJson()->timeout(15)->post($this->admin($stream.'/measurementProtocolSecrets'), ['displayName' => 'Imagina Growth']);

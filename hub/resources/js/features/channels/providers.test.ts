@@ -263,11 +263,12 @@ describe('la tarjeta de Infobip y BulkGate', () => {
     const base = { provider: 'infobip' as const, status: 'active' as const, webhook_seen_at: null, sms_balance: null };
     it('el último aviso y el saldo, solo si los hay', () => {
         expect(smsCardInfo(base)).toBeNull();
-        expect(smsCardInfo({ ...base, sms_balance: { amount: 47.79, currency: 'USD' } })).toEqual({ seenAt: null, balance: { amount: 47.79, currency: 'USD', credits: false } });
+        expect(smsCardInfo({ ...base, sms_balance: { amount: 47.79, currency: 'USD' } })).toEqual({ seenAt: null, balance: { amount: 47.79, currency: 'USD', credits: false, low: false } });
         expect(smsCardInfo({ ...base, provider: 'bulkgate', sms_balance: { amount: 12, currency: null } })?.balance?.credits).toBe(true);
         expect(smsCardInfo({ ...base, sms_balance: { amount: null, currency: 'USD' }, webhook_seen_at: '2026-12-15T10:00:00Z' })).toEqual({ seenAt: '2026-12-15T10:00:00Z', balance: null });
         expect(smsCardInfo({ ...base, status: 'disconnected', webhook_seen_at: '2026-12-15T10:00:00Z' })).toBeNull();
-        // Twilio (0.69.9): el último entrante, sin saldo.
+        // Twilio: el último entrante (0.69.9) y, desde la 0.80.0, el saldo; `low` si queda poco.
+        expect(smsCardInfo({ ...base, provider: 'twilio', sms_balance: { amount: 3.2, currency: 'USD', low: true } })?.balance).toEqual({ amount: 3.2, currency: 'USD', credits: false, low: true });
         expect(smsCardInfo({ ...base, provider: 'twilio', webhook_seen_at: '2026-12-15T10:00:00Z' })).toEqual({ seenAt: '2026-12-15T10:00:00Z', balance: null });
         expect(smsCardInfo({ ...base, provider: 'twilio' })).toBeNull();
     });

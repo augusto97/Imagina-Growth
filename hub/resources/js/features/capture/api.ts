@@ -19,6 +19,7 @@ import type {
     LeadAdPlatform,
     LeadAdSource,
     LeadAdsState,
+    LeadRecovery,
     MetaPageOption,
     WhatsAppLink,
     WhatsAppLinkInput,
@@ -43,6 +44,7 @@ export const captureKeys = {
     leadAds: (ws: string) => ['ws', ws, 'capture', 'lead-ads'] as const,
     metaPages: (ws: string) => ['ws', ws, 'capture', 'lead-ads', 'meta-pages'] as const,
     forms: (ws: string, source: string) => ['ws', ws, 'capture', 'lead-ads', 'forms', source] as const,
+    recover: (ws: string, source: string, form: string) => ['ws', ws, 'capture', 'recover', source, form] as const,
     adLeads: (ws: string, platform: string, status: string) => ['ws', ws, 'capture', 'lead-ads', 'leads', platform, status] as const,
 };
 
@@ -191,6 +193,29 @@ export function useLeadAdForms(ws: string, source: string | null) {
         queryFn: ({ signal }) => api.get<{ data: LeadAdForm[] }>(`${base(ws)}/lead-ads/sources/${enc(source ?? '')}/forms`, signal),
         enabled: source !== null && source !== '',
     });
+}
+
+/** «Traer los que faltan» de un formulario (0.80.0): lo pide y, mientras corre, pregunta cómo va cada 3 segundos. */
+export function useRecoverLeads(ws: string, source: string, form: string, initial: LeadRecovery | null) {
+    const qc = useQueryClient();
+    const key = captureKeys.recover(ws, source, form);
+    const url = `${base(ws)}/lead-ads/sources/${enc(source)}/forms/${enc(form)}/recover`;
+    const query = useQuery({
+        queryKey: key,
+        queryFn: async ({ signal }) => {
+            const state = (await api.get<{ recover: LeadRecovery | null }>(url, signal)).recover;
+            if (state?.status === 'done') void qc.invalidateQueries({ queryKey: [...captureKeys.leadAds(ws), 'leads'] });
+            return state;
+        },
+        initialData: initial,
+        staleTime: Infinity,
+        refetchInterval: (q) => (q.state.data?.status === 'running' ? 3000 : false),
+    });
+    const start = useMutation({
+        mutationFn: () => api.post<{ recover: LeadRecovery | null }>(url),
+        onSuccess: (r) => qc.setQueryData(key, r.recover),
+    });
+    return { state: query.data ?? null, start };
 }
 
 export function useAdLeads(ws: string, platform: LeadAdPlatform | '' = '', status = '') {

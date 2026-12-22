@@ -698,8 +698,10 @@
                     "processed": "Procesado",
                     "failed": "Falló",
                     "received": "Recibido",
-                    "test": "Prueba"
+                    "test": "Prueba",
+                    "skipped": "No se guardó"
                 },
+                "recovered": "Recuperado",
                 "emptyTitle": "Todavía no llegan leads de anuncios",
                 "emptyBody": "Cuando alguien llene el formulario de uno de tus anuncios, aparece aquí y en Leads al instante.",
                 "when": "Cuándo",
@@ -742,6 +744,19 @@
                 "keepTitle": "Qué guardar",
                 "keepHelp": "Quita la marca de lo que no quieras guardar desde el próximo lead. La pregunta que da permiso siempre se guarda.",
                 "emptyLinkedIn": "Esta cuenta publicitaria todavía no tiene formularios de clientes potenciales en LinkedIn."
+            },
+            "recover": {
+                "button": "Traer los que faltan",
+                "title": "¿Traer los leads que no llegaron?",
+                "body": "Busca en Meta a quienes llenaron este formulario en los últimos 90 días y no están aquí. Entran con su fecha real y marcados «Recuperado». No reciben mensajes automáticos.",
+                "consentFirst": "Si una casilla del formulario da permiso para escribirles, elige su canal y guárdalo antes de traerlos.",
+                "confirm": "Traerlos",
+                "running": "Buscando en Meta los que faltan…",
+                "found_one": "Encontramos {{count}} persona que faltaba. Aparece en «Últimos leads de anuncios».",
+                "found_other": "Encontramos {{count}} personas que faltaban. Aparecen en «Últimos leads de anuncios».",
+                "none": "No falta nadie de los últimos 90 días",
+                "more": "Quedan más: vuelve a tocar «Traer los que faltan».",
+                "failed": "No se pudo revisar el formulario. Vuelve a intentarlo en unos minutos."
             },
             "linkedin": {
                 "name": "LinkedIn",

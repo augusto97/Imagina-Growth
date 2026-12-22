@@ -18,7 +18,7 @@ namespace App\Domain\Messaging\Channels\Data;
  * marketing de WhatsApp en el hub.
  *
  * `emailOptOuts`: personas que se dieron de baja del correo en el proveedor (Postmark `SubscriptionChange`: su enlace de
- * baja o el botón del buzón en un stream de Broadcast): se revoca su marketing por correo en el hub. Solo bajas, nunca
+ * baja o el botón del buzón en un stream de Broadcast; SendGrid y Mailgun, cuando no envían un correo por eso): se revoca su marketing por correo en el hub. Solo bajas, nunca
  * una reactivación.
  *
  * `preferences`: la persona detuvo (`stop`) o reanudó (`resume`) el marketing de la empresa desde WhatsApp (Meta

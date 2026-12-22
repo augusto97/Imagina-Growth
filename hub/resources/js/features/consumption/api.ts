@@ -91,6 +91,17 @@ export interface WhatsAppNumber extends CostRow {
     provider: string;
     official: boolean;
     status: string;
+    /** Lo que dice Meta de este número (0.80.0); null si no se ha traído o no es oficial. */
+    meta?: { cost: number | null; messages: number } | null;
+}
+
+/** Lo que Meta dice que cobra por los mensajes del mes (0.80.0), en la moneda del negocio. Se trae cada noche. */
+export interface MetaFigure {
+    cost: number | null;
+    messages: number;
+    /** Por qué no hay cifra: Meta no la muestra (`cost`) o falta la tasa de cambio (`rate`). */
+    missing: 'cost' | 'rate' | null;
+    synced_at: string;
 }
 
 export interface Consumption {
@@ -108,6 +119,8 @@ export interface Consumption {
         free_service: number;
         by_kind: (CostRow & { kind: string })[];
         numbers: WhatsAppNumber[];
+        /** null si todavía no se ha traído de Meta. */
+        by_meta?: MetaFigure | null;
     };
     channels: (CostRow & { channel: string; projected: number | null })[];
     calls: { made: number; answered: number; talk_seconds: number; cost: number | null; currency: string; estimated: boolean } | null;

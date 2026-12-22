@@ -84,9 +84,12 @@ final class ReceiveCall
                 $opened = false;
                 if ($contact !== null) {
                     $conversation = OpenChat::for($account, $contact->id);
-                    $opened = $conversation->getAttribute('opened_at') === null || $conversation->resolved_at !== null;
-                    $conversation->fill(['status' => 'open', 'last_inbound_at' => $in->at, 'window_expires_at' => $in->at->addDay()]);
-                    $conversation->forceFill(['last_message_at' => now()]);
+                    // Una persona bloqueada (0.80.0) no suena ni vuelve a abrir su chat.
+                    $opened = ! $conversation->isBlocked() && ($conversation->getAttribute('opened_at') === null || $conversation->resolved_at !== null);
+                    $conversation->fill(['last_inbound_at' => $in->at, 'window_expires_at' => $in->at->addDay()]);
+                    if (! $conversation->isBlocked()) {
+                        $conversation->forceFill(['status' => 'open', 'last_message_at' => now()]);
+                    }
                     if ($opened) {
                         // Un ciclo nuevo, como el de un mensaje entrante (OnInboundMessage).
                         $conversation->forceFill(['opened_at' => now(), 'resolved_at' => null, 'first_response_seconds' => null, 'ai_routed_at' => null]);
@@ -107,6 +110,11 @@ final class ReceiveCall
         }
         if ($conversation !== null && $opened) {
             ConversationEvent::record($workspace->id, $conversation->id, 'opened', 'system');
+        }
+        if ($conversation !== null && $conversation->isBlocked()) {
+            $this->lifecycle->rejectByRule($account, $call, 'blocked');
+
+            return $call->refresh();
         }
         // Devolver la llamada (0.36.0): con «permiso para devolver la llamada» prendido, Meta le da al negocio 7 días para
         // llamar a quien llamó (aunque nadie contestara); el webhook `call_permission_reply` lo confirma.

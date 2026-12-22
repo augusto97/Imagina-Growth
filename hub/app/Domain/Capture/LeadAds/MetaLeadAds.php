@@ -12,6 +12,7 @@ use App\Domain\Connections\Support\ConnectionError;
 use App\Domain\Connections\Support\ConnectionTokens;
 use App\Domain\Messaging\Support\MetaPageSubscription;
 use App\Support\Pii\Pii;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
@@ -50,6 +51,9 @@ final class MetaLeadAds
      * conectar» y el lead no se volvía a pedir. https://developers.facebook.com/docs/graph-api/overview/rate-limiting
      */
     public const TRANSIENT_CODES = [1, 2, 4, 17, 32, 341, 613, 80001, 80005];
+
+    /** Páginas de 100 que se leen como mucho de una lista (0.80.0). */
+    public const LIST_PAGES = 50;
 
     public function __construct(private readonly MetaProvider $meta = new MetaProvider) {}
 
@@ -187,6 +191,98 @@ final class MetaLeadAds
         }
 
         throw new ConnectionError(self::explainLead($failures), 'scopes', true);
+    }
+
+    /**
+     * Los leads de un formulario entre dos fechas (0.80.0), solo con sus IDs: cada uno se lee después con `lead()`.
+     * `GET /{formulario}/leads` con `filtering` por `time_created` y paginado:
+     * https://developers.facebook.com/docs/marketing-api/guides/lead-ads/retrieving
+     *
+     * @return array{leads: list<array{id: string, at: CarbonImmutable, ad_id: string|null, adset_id: string|null, campaign_id: string|null}>, complete: bool}
+     *
+     * @throws ConnectionError
+     */
+    public function leadsBetween(LeadAdSource $source, string $formId, CarbonImmutable $from, CarbonImmutable $to): array
+    {
+        [$rows, $complete] = $this->listed($source, $formId.'/leads', [
+            'fields' => 'id,created_time,ad_id,adset_id,campaign_id',
+            'filtering' => (string) json_encode([
+                ['field' => 'time_created', 'operator' => 'GREATER_THAN', 'value' => $from->getTimestamp()],
+                ['field' => 'time_created', 'operator' => 'LESS_THAN', 'value' => $to->getTimestamp()],
+            ]),
+        ]);
+        $leads = [];
+        foreach ($rows as $row) {
+            $id = is_scalar($row['id'] ?? null) ? (string) $row['id'] : '';
+            try {
+                $at = CarbonImmutable::parse((string) ($row['created_time'] ?? ''));
+            } catch (Throwable) {
+                continue;
+            }
+            // Se comprueba también aquí: la fecha es lo que separa a uno que llega ahora de uno que faltaba.
+            if (preg_match('/^\d{1,40}$/', $id) === 1 && ($row['created_time'] ?? '') !== '' && $at->betweenIncluded($from, $to)) {
+                $str = fn (string $k): ?string => is_scalar($row[$k] ?? null) ? (string) $row[$k] : null;
+                $leads[] = ['id' => $id, 'at' => $at, 'ad_id' => $str('ad_id'), 'adset_id' => $str('adset_id'), 'campaign_id' => $str('campaign_id')];
+            }
+        }
+
+        return ['leads' => $leads, 'complete' => $complete];
+    }
+
+    /**
+     * Los IDs de los formularios de la página (0.80.0).
+     *
+     * @return list<string>
+     *
+     * @throws ConnectionError
+     */
+    public function formIds(LeadAdSource $source): array
+    {
+        [$rows] = $this->listed($source, $source->external_id.'/leadgen_forms', ['fields' => 'id']);
+
+        return array_values(array_filter(array_map(fn (array $f): string => is_scalar($f['id'] ?? null) ? (string) $f['id'] : '', $rows), fn (string $id): bool => preg_match('/^\d{1,40}$/', $id) === 1));
+    }
+
+    /**
+     * Una lista de Meta con todas sus páginas (hasta `LIST_PAGES`), con el token de la página o, si Meta no deja, con el de
+     * la conexión. `permanent` solo si es de permisos o del token; `not_found` si el formulario ya no existe.
+     *
+     * @param  array<string, string>  $query
+     * @return array{0: list<array<string, mixed>>, 1: bool} las filas y si vino completa
+     *
+     * @throws ConnectionError
+     */
+    private function listed(LeadAdSource $source, string $path, array $query): array
+    {
+        $first = null;
+        foreach ($this->leadTokens($source) as $token) {
+            $rows = [];
+            $after = null;
+            for ($page = 0; $page < self::LIST_PAGES; $page++) {
+                $response = $this->meta->get($path, $query + ['limit' => 100] + ($after !== null ? ['after' => $after] : []), $token);
+                if (self::transient($response)) {
+                    throw new ConnectionError(__('Meta limitó por un rato las consultas de esta página o tuvo una falla pasajera. Vuelve a intentarlo más tarde.'), 'throttled');
+                }
+                if (! $response->successful()) {
+                    $first ??= $response;
+
+                    continue 2;
+                }
+                array_push($rows, ...array_values(array_filter((array) $response->json('data', []), 'is_array')));
+                $after = $response->json('paging.cursors.after');
+                if (! is_string($response->json('paging.next')) || ! is_string($after)) {
+                    return [$rows, true];
+                }
+            }
+
+            return [$rows, false];
+        }
+        if ($first === null) {
+            throw new ConnectionError(__('La página no tiene un acceso guardado. Vuelve a conectarla en Leads de anuncios.'), 'scopes', true);
+        }
+        $denied = in_array((int) $first->json('error.code'), [3, 10, 190, 200], true) || in_array($first->status(), [401, 403], true);
+
+        throw new ConnectionError(self::explain($first), $denied ? 'scopes' : 'not_found', $denied);
     }
 
     /**

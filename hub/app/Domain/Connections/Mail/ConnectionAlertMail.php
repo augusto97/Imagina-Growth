@@ -22,7 +22,7 @@ final class ConnectionAlertMail extends Mailable
 
     public function __construct(
         public string $workspaceName,
-        public string $state,                 // expires_7d | expires_1d | expired | disconnected | reconnecting | problem | problem_ok | restricted | restricted_ok | ai_key | ai_key_ok (ConnectionAlerts)
+        public string $state,                 // expires_7d | expires_1d | expired | disconnected | reconnecting | problem | problem_ok | restricted | restricted_ok | ai_key | ai_key_ok | lead_ads | low_balance (ConnectionAlerts)
         public string $provider,
         public ?string $account,
         public ?string $expiresOn,
@@ -46,6 +46,8 @@ final class ConnectionAlertMail extends Mailable
             'restricted_ok' => __('Meta quitó la restricción de tu :provider :account de :workspace', $vars),
             'ai_key' => __('La clave de IA de :provider de :workspace dejó de funcionar', $vars),
             'ai_key_ok' => __('La clave de IA de :provider de :workspace ya funciona otra vez', $vars),
+            'lead_ads' => __('Dejaron de llegar los leads de :provider a :workspace', $vars),
+            'low_balance' => __('Queda poco saldo de :provider en :workspace', $vars),
             default => __('Vuelve a conectar :provider en :workspace', $vars),
         });
     }

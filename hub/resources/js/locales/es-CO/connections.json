@@ -121,6 +121,11 @@
             "title": "Elige las cuentas de {{provider}}",
             "description": "Ya diste el permiso. Ahora elige qué cuentas usamos. Puedes cambiarlas cuando quieras.",
             "none": "Sin elegir",
+            "notUse": "No usar",
+            "notListed": "{{id}} (no aparece en esta conexión)",
+            "changes": "Al guardar, todo pasa a la cuenta nueva y tus audiencias se crean otra vez ahí. Las de la cuenta anterior se quedan allá, sin actualizarse.",
+            "allOff": "Para dejar de usarla del todo, quítala en Anuncios y conversiones → Plataformas.",
+            "removes": "Al guardar dejamos de usar esta cuenta: ya no le enviamos nada ni traemos su gasto.",
             "save": "Guardar",
             "saved": "Listo: las cuentas quedaron guardadas.",
             "saveError": "No se pudieron guardar las cuentas.",
@@ -132,6 +137,7 @@
                 "action": {
                     "purchase": "Acción de conversión de compras",
                     "lead": "Acción de conversión de formularios",
+                    "lead_qualified": "Acción de conversión de leads calificados",
                     "lead_won": "Acción de conversión de clientes ganados",
                     "contact": "Acción de conversión de clics que valen"
                 },
@@ -140,6 +146,8 @@
                 "property": "Propiedad",
                 "stream": "Sitio web",
                 "streamHelp": "Creamos la clave del Measurement Protocol por ti.",
+                "inUse": "{{id}} (en uso)",
+                "lead_qualifiedHelp": "Se envía cuando un lead de tus anuncios llega a la etapa calificada de tu embudo.",
                 "contactHelp": "Para los toques a WhatsApp, llamar o escribir un correo en tu web (si prendes «Clics que valen»).",
                 "noWebAction": "No hay acciones de tipo «Sitio web». Crea una en Google Ads → Objetivos → Conversiones → «+ Nueva acción de conversión» → «Sitio web».",
                 "noImportAction": "No hay acciones de tipo «Importar clics». Crea una en Google Ads → Objetivos → Conversiones → «+ Nueva acción de conversión» → «Importar» → «Clics».",
@@ -220,6 +228,7 @@
                     "spend": "Gasto en anuncios"
                 },
                 "delivered": "lo último llegó {{when}}.",
+                "received": "Google recibió lo último {{when}}; puede tardar un día en confirmar si lo cuenta.",
                 "none": "todavía no hay envíos.",
                 "until": "al día hasta el {{date}}.",
                 "filling": "todavía no llega; se trae cada noche."
@@ -249,7 +258,13 @@
                 "reconnecting": "Tu {{provider}} {{name}} lleva horas reconectándose con Meta",
                 "ai_key": "Tu clave de IA de {{provider}} dejó de funcionar",
                 "problem": "Tu {{provider}} {{name}} dejó de enviar",
-                "restricted": "Meta restringió tu {{provider}} {{name}}"
+                "restricted": "Meta restringió tu {{provider}} {{name}}",
+                "lead_ads": "Dejaron de llegar los leads de {{provider}} ({{name}})",
+                "low_balance": "Te queda poco saldo de {{provider}}"
+            },
+            "leadsOf": {
+                "meta": "Facebook e Instagram",
+                "linkedin": "LinkedIn"
             },
             "body": {
                 "expires_7d": "Vuelve a conectarlo antes para no cortar los envíos. Toma un minuto.",
@@ -259,7 +274,9 @@
                 "reconnecting": "Sigues recibiendo, pero lo que envías está esperando. Abre WhatsApp Business en tu celular; si no vuelve, reconéctalo aquí.",
                 "ai_key": "Mientras tanto, los chats que atendía la IA esperan a tu equipo.",
                 "problem": "Los mensajes automáticos y las campañas esperan a que lo arregles.",
-                "restricted": "Entra a la tarjeta del canal para ver qué no puede hacer por ahora."
+                "restricted": "Entra a la tarjeta del canal para ver qué no puede hacer por ahora.",
+                "lead_ads": "Entra a Leads de anuncios para ver qué pasó y volver a recibirlos.",
+                "low_balance": "Recárgalo en tu proveedor para que tus SMS no se detengan."
             },
             "fix": "Revisar",
             "askAdminFix": "Pídele a quien administra el espacio de trabajo que lo revise."
@@ -666,7 +683,7 @@
             },
             "ecosystem": {
                 "title": "Productos de Imagina",
-                "none": "Conecta Imagina CRM, Base, Reports y los demás sin copiar claves: se aprueba con un clic desde cada producto.",
+                "none": "Lleva tus clientes a Imagina Base, tus cifras a Reports y recibe los avisos de Proposals.",
                 "connected_one": "{{names}} está conectado.",
                 "connected_other": "{{count}} conectados: {{names}}.",
                 "connect": "Ver productos",

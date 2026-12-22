@@ -423,11 +423,10 @@ class LinkedInLeads
         $settings = (array) ($source->settings ?? []);
         $settings['sync_error'] = mb_substr($message, 0, 500);
         $settings['last_sync_at'] = CarbonImmutable::now()->toIso8601String();
-        $source->forceFill(array_filter([
-            'settings' => $settings,
-            'status' => $permanent ? 'error' : null,
-            'last_error' => $permanent ? mb_substr($message, 0, 500) : null,
-        ], fn ($v) => $v !== null))->save();
+        $source->forceFill(['settings' => $settings])->save();
+        if ($permanent) {
+            app(LeadSourceHealth::class)->broken($source, $message); // el equipo se entera (0.80.0)
+        }
         Log::warning('igr.capture.linkedin_sync_failed', ['workspace' => $source->workspace_id, 'source' => $source->id, 'permanent' => $permanent]);
     }
 

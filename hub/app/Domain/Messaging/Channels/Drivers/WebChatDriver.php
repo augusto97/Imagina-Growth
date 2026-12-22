@@ -37,12 +37,10 @@ final class WebChatDriver implements ChannelDriver, ShowsTyping
     }
 
     /** «Escribiendo…» en el chat de la página mientras el agente prepara la respuesta (20 s). */
-    public function typing(ChannelAccount $account, string $providerMessageId): void
+    public function typing(ChannelAccount $account, Message $inbound, bool $seen = true): void
     {
-        $conversationId = Message::query()->withoutGlobalScopes()->where('workspace_id', $account->workspace_id)
-            ->where('channel_account_id', $account->id)->where('provider_message_id', $providerMessageId)->value('conversation_id');
-        if (is_string($conversationId)) {
-            WebChatPresence::typing((string) $account->workspace_id, $conversationId);
+        if ($inbound->conversation_id !== null) {
+            WebChatPresence::typing((string) $account->workspace_id, $inbound->conversation_id);
         }
     }
 

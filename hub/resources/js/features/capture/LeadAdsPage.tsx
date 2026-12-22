@@ -20,9 +20,11 @@ import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { errorMessage } from '@/features/contacts/errors';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { formatDateTime, formatNumber, formatRelative } from '@/lib/format';
+import { cn } from '@/lib/cn';
 import { toast } from '@/stores/toast';
 import { useAdLeads, useLeadAdForms, useLeadAds, useLeadAdsMutations, useMetaPages } from './api';
 import { answerQuestions, linkedinAccountsToAdd, linkedinDefaultAccount, linkedinSyncLine } from './leadAds';
+import { RecoverLeads } from './RecoverLeads';
 import { ConsentBadges } from './shared';
 import type { ConsentChannel, GoogleWebhookCreated, LeadAdForm, LeadAdLeadRow, LeadAdSource, LeadAdsState } from './types';
 
@@ -683,8 +685,9 @@ function LeadRow({ row, example = false }: { row: LeadAdLeadRow; example?: boole
                 <span className="igr:flex igr:flex-wrap igr:items-center igr:gap-1.5">
                     <Badge variant={tone}>{t(`capture.ads.leads.statuses.${row.status}`)}</Badge>
                     {row.is_test && row.status !== 'test' ? <Badge variant="info">{t('capture.ads.leads.statuses.test')}</Badge> : null}
+                    {row.recovered ? <Badge variant="outline">{t('capture.ads.leads.recovered')}</Badge> : null}
                 </span>
-                {row.error ? <p className="igr:mt-1 igr:max-w-xs igr:text-caption igr:text-destructive">{row.error}</p> : null}
+                {row.error ? <p className={cn('igr:mt-1 igr:max-w-xs igr:text-caption', row.status === 'skipped' ? 'igr:text-muted-foreground' : 'igr:text-destructive')}>{row.error}</p> : null}
                 {(row.warnings ?? []).map((w) => (
                     <p key={w} className="igr:mt-1 igr:max-w-xs igr:text-caption igr:text-muted-foreground">
                         {w}
@@ -842,10 +845,11 @@ function FormMapping({ source, form, canManage }: { source: LeadAdSource; form: 
                 {saveFormMapping.isError && saveFormMapping.variables.form === form.id ? <FieldError message={errorMessage(saveFormMapping.error, t)} /> : null}
             </CardContent>
             {canManage ? (
-                <CardFooter>
+                <CardFooter className="igr:flex-wrap igr:items-start igr:gap-2">
                     <Button size="sm" loading={saveFormMapping.isPending && saveFormMapping.variables.form === form.id} onClick={save}>
                         {t('capture.ads.forms.save')}
                     </Button>
+                    {source.platform === 'meta' ? <RecoverLeads sourceId={source.id} form={form} /> : null}
                 </CardFooter>
             ) : null}
         </Card>

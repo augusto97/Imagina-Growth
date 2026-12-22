@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Domain\Messaging\Channels\Drivers;
 
+use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Models\ContactIdentity;
+use App\Domain\Messaging\Channels\BlocksPeople;
 use App\Domain\Messaging\Channels\ChannelCapabilities;
 use App\Domain\Messaging\Channels\ChannelDriver;
 use App\Domain\Messaging\Channels\Data\BusinessAppMessage;
@@ -14,11 +16,16 @@ use App\Domain\Messaging\Channels\Data\SendResult;
 use App\Domain\Messaging\Channels\Data\StatusUpdate;
 use App\Domain\Messaging\Channels\Data\WebhookBatch;
 use App\Domain\Messaging\Channels\LostAnswer;
+use App\Domain\Messaging\Channels\ShowsSeen;
+use App\Domain\Messaging\Channels\ShowsTyping;
 use App\Domain\Messaging\Enums\MessageKind;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\Support\ChannelFault;
+use App\Domain\Messaging\Support\ChatBlock;
 use App\Domain\Messaging\Support\MetaPageSubscription;
+use App\Domain\Messaging\Support\SharedContent;
+use App\Domain\Messaging\Support\SocialIdentity;
 use App\Domain\Messaging\Support\SocialSends;
 use App\Domain\Messaging\Support\WabaSubscription;
 use Carbon\CarbonImmutable;
@@ -53,7 +60,7 @@ use RuntimeException;
  *   80002 de Instagram, 80006 de Messenger), el 341 y todo lo que Meta marca `is_transient`. El 10 con subcódigo 2018300
  *   (otra app controla la conversación) no se reintenta y dice qué hacer.
  */
-abstract class MetaSocialDriver implements ChannelDriver
+abstract class MetaSocialDriver implements BlocksPeople, ChannelDriver, ShowsSeen, ShowsTyping
 {
     /**
      * Errores de la Send API que se reintentan: fallas temporales (1, 2, 1200), límites de velocidad (4, 17, 32, 613), el
@@ -151,7 +158,7 @@ abstract class MetaSocialDriver implements ChannelDriver
         ], fn ($v) => $v !== null);
 
         if ($media === null) {
-            return $this->post($account, $message->to, $pageId, $token, $envelope + ['message' => ['text' => $text]]);
+            return $this->post($account, $message->to, $pageId, $token, $envelope + ['message' => self::textBody($text, $message)]);
         }
         $sent = $this->post($account, $message->to, $pageId, $token, $envelope + ['message' => ['attachment' => [
             'type' => self::ATTACHMENT_TYPES[$media['type']],
@@ -161,12 +168,107 @@ abstract class MetaSocialDriver implements ChannelDriver
             return $sent;
         }
         // El pie va aparte. Si no sale, el archivo ya salió: no se reintenta (se duplicaría) y queda en el registro.
-        $caption = $this->post($account, $message->to, $pageId, $token, $envelope + ['message' => ['text' => $text]]);
+        $caption = $this->post($account, $message->to, $pageId, $token, $envelope + ['message' => self::textBody($text, $message)]);
         if (! $caption->ok) {
             Log::warning('igr.messaging.meta_social_caption_failed', ['provider' => $this->provider(), 'code' => $caption->errorCode]);
         }
 
         return $sent;
+    }
+
+    /** Respuestas rápidas por mensaje y letras de cada una, según Meta. */
+    private const QUICK_REPLIES = 13;
+
+    private const QUICK_REPLY_TITLE = 20;
+
+    /**
+     * El texto con las opciones como botones para tocar (0.80.0). El texto las sigue trayendo numeradas: en un computador
+     * Instagram no muestra las respuestas rápidas, y desaparecen al escribir. El título de más de 20 letras va con su número y
+     * recortado. Solo al responder dentro de las 24 horas.
+     * https://developers.facebook.com/documentation/business-messaging/messenger-platform/send-messages/quick-replies
+     * https://developers.facebook.com/documentation/business-messaging/instagram-messaging/features/quick-replies
+     *
+     * @return array<string, mixed>
+     */
+    private static function textBody(string $text, OutgoingMessage $message): array
+    {
+        $replies = [];
+        foreach ($message->messagingTag === null ? array_slice($message->options, 0, self::QUICK_REPLIES) : [] as $o) {
+            $title = trim($o['title']);
+            if (mb_strlen($title) > self::QUICK_REPLY_TITLE) {
+                $title = rtrim(mb_substr($o['n'].'. '.$title, 0, self::QUICK_REPLY_TITLE - 1)).'…';
+            }
+            // `parseEvent` recibe hasta 500 letras de lo que vuelve: con una clave más larga, elegir escribiendo sigue sirviendo.
+            if ($title !== '' && $o['id'] !== '' && strlen($o['id']) <= 500) {
+                $replies[] = ['content_type' => 'text', 'title' => $title, 'payload' => $o['id']];
+            }
+        }
+
+        return ['text' => $text] + ($replies !== [] ? ['quick_replies' => $replies] : []);
+    }
+
+    /** «Escribiendo…» mientras la IA prepara la respuesta (0.80.0): Meta lo quita solo o al llegar el mensaje. */
+    public function typing(ChannelAccount $account, Message $inbound, bool $seen = true): void
+    {
+        if ($seen) {
+            $this->gesture($account, $inbound, 'mark_seen');
+        }
+        $this->gesture($account, $inbound, 'typing_on');
+    }
+
+    /** «Visto» en Messenger e Instagram (0.80.0). */
+    public function seen(ChannelAccount $account, Message $inbound): void
+    {
+        $this->gesture($account, $inbound, 'mark_seen');
+    }
+
+    /**
+     * Un gesto (`sender_action`) va solo, sin mensaje, y no tiene ID ni eco. Tiempo corto: no puede demorar la respuesta.
+     * https://developers.facebook.com/documentation/business-messaging/messenger-platform/send-messages/sender-actions
+     * https://developers.facebook.com/documentation/business-messaging/instagram-messaging/features/sender-actions
+     */
+    private function gesture(ChannelAccount $account, Message $inbound, string $action): void
+    {
+        $pageId = $account->credential('page_id');
+        $token = $account->credential('page_access_token');
+        $to = SocialIdentity::recipientFor($account, (string) $inbound->contact_id);
+        if ($pageId === null || $token === null || $to === null) {
+            return;
+        }
+        Http::withToken($token)->timeout(3)->acceptJson()->post($this->url($pageId.'/messages'), ['recipient' => ['id' => $to], 'sender_action' => $action]);
+    }
+
+    /**
+     * Bloquear a una persona en Messenger o Instagram (0.80.0): ya no puede escribirle a la página o a la cuenta.
+     * https://developers.facebook.com/documentation/business-messaging/instagram-messaging/features/moderate-conversations
+     * https://developers.facebook.com/documentation/business-messaging/messenger-platform/reference/messenger/igv2-page-moderate-conversations
+     */
+    public function block(ChannelAccount $account, Contact $contact): string
+    {
+        return $this->moderate($account, $contact, 'block_user') ? ChatBlock::PROVIDER : ChatBlock::FAILED;
+    }
+
+    public function unblock(ChannelAccount $account, Contact $contact): bool
+    {
+        return $this->moderate($account, $contact, 'unblock_user');
+    }
+
+    private function moderate(ChannelAccount $account, Contact $contact, string $action): bool
+    {
+        $pageId = $account->credential('page_id');
+        $token = $account->credential('page_access_token');
+        $id = SocialIdentity::recipientFor($account, $contact->id);
+        if ($pageId === null || $token === null || $id === null) {
+            return false;
+        }
+        $response = Http::withToken($token)->timeout(15)->acceptJson()->post($this->url($pageId.'/moderate_conversations'), ['user_ids' => [['id' => $id]], 'actions' => [$action]]);
+        $done = $response->successful() && filter_var($response->json('success'), FILTER_VALIDATE_BOOL);
+        if (! $done) {
+            Log::warning('igr.messaging.meta_social_moderate_rejected', ['provider' => $this->provider(), 'account' => $account->id, 'action' => $action,
+                'status' => $response->status(), 'code' => $response->json('error.code')]);
+        }
+
+        return $done;
     }
 
     /** Tipo de archivo del hub → tipo de adjunto de la Send API. */
@@ -303,6 +405,7 @@ abstract class MetaSocialDriver implements ChannelDriver
                 referralSourceId: self::referralId($referral),
                 recipientId: $owner,
                 standby: $standby,
+                ad: self::adOf($referral),
             )];
 
             return;
@@ -315,16 +418,18 @@ abstract class MetaSocialDriver implements ChannelDriver
                 $batch->inbound[] = ['account' => $owner, 'message' => new InboundMessage(
                     $sender, 'ref:'.$sender.':'.($event['timestamp'] ?? ''), 'referral', $at,
                     referralSourceType: self::referralType($referral), referralSourceId: self::referralId($referral),
-                    recipientId: $owner, standby: $standby,
+                    recipientId: $owner, standby: $standby, ad: self::adOf($referral),
                 )];
             }
 
             return; // traspasos (`pass_thread_control`), lecturas de otra app y otros eventos que no son mensajes
         }
-        if (($message['is_deleted'] ?? false) === true) {
-            return; // borrados
-        }
         $mid = is_scalar($message['mid'] ?? null) ? trim((string) $message['mid']) : '';
+        if (($message['is_deleted'] ?? false) === true) {
+            self::deleted($batch, $owner, $sender, $mid, $at, outbound: false);
+
+            return;
+        }
         if ($mid === '') {
             // El aviso de traspaso de Meta (`admin_text`, con `handoff_reason`) puede llegar sin mensaje: no lo escribió el
             // cliente, no abre la ventana ni despierta a la IA (0.69.9).
@@ -356,6 +461,7 @@ abstract class MetaSocialDriver implements ChannelDriver
                 recipientId: $owner,
                 mediaUrl: $url,
                 standby: $standby,
+                ad: $first ? self::adOf($referral) : null,
             )];
         }
     }
@@ -375,8 +481,15 @@ abstract class MetaSocialDriver implements ChannelDriver
         $mid = is_scalar($message['mid'] ?? null) ? trim((string) $message['mid']) : '';
         $app = is_scalar($message['app_id'] ?? null) ? (string) $message['app_id'] : '';
         // `is_self`: la cuenta se escribió a sí misma (las pruebas de Meta).
-        if ($customer === '' || $customer === $owner || $mid === '' || ($message['is_deleted'] ?? false) === true || ($message['is_self'] ?? false) === true
-            || ($app !== '' && $app === WabaSubscription::ourAppId())) {
+        if ($customer === '' || $customer === $owner || $mid === '' || ($message['is_self'] ?? false) === true) {
+            return;
+        }
+        if (($message['is_deleted'] ?? false) === true) {
+            self::deleted($batch, $owner, $customer, $mid, $at, outbound: true);
+
+            return;
+        }
+        if ($app !== '' && $app === WabaSubscription::ourAppId()) {
             return;
         }
         $attachments = array_values(array_filter((array) ($message['attachments'] ?? []), 'is_array'));
@@ -392,6 +505,19 @@ abstract class MetaSocialDriver implements ChannelDriver
                 mediaUrl: $attachment !== null && is_string($attachment['payload']['url'] ?? null) ? $attachment['payload']['url'] : null,
                 otherApp: $app !== '' && ! in_array($app, self::META_INBOXES, true),
             )];
+        }
+    }
+
+    /**
+     * Alguien borró un mensaje (0.80.0, Instagram: `message {mid, is_deleted}`): cambia el que ya estaba en el chat, igual que
+     * en WhatsApp (`BusinessAppMessages::amend`). Meta pide no mostrar más lo que la persona borró.
+     * https://developers.facebook.com/documentation/business-messaging/instagram-messaging/webhooks
+     */
+    private static function deleted(WebhookBatch $batch, string $owner, string $customer, string $mid, CarbonImmutable $at, bool $outbound): void
+    {
+        if ($mid !== '') {
+            $batch->echoes[] = ['account' => $owner, 'message' => new BusinessAppMessage($mid, outbound: $outbound, phone: null, userId: $customer,
+                type: 'revoke', at: $at, targetMessageId: $mid)];
         }
     }
 
@@ -440,7 +566,8 @@ abstract class MetaSocialDriver implements ChannelDriver
         if (! isset($read['watermark']) || $sender === '') {
             return [];
         }
-        $account = ChannelAccount::withoutWorkspaceScope()->where('provider', $this->provider())->where('external_id', $owner)->first();
+        // La misma cuenta a la que entran los mensajes (0.80.0): con la página en dos cuentas, miraba a veces la desconectada.
+        $account = ChannelAccount::forWebhook([$this->provider()], $owner);
         if ($account === null) {
             return [];
         }
@@ -476,6 +603,21 @@ abstract class MetaSocialDriver implements ChannelDriver
         $id = $referral['ad_id'] ?? $referral['ref'] ?? null;
 
         return is_scalar($id) ? mb_substr((string) $id, 0, 60) : null;
+    }
+
+    /**
+     * De qué anuncio llegó (0.80.0): `referral.ads_context_data {ad_title, photo_url, video_url}`; en un video, `video_url` es su
+     * miniatura. Meta no manda aquí el texto ni el enlace del anuncio.
+     * https://developers.facebook.com/documentation/business-messaging/messenger-platform/reference/webhook-events/messaging_referrals
+     *
+     * @param  array<string, mixed>  $referral
+     * @return array<string, mixed>|null
+     */
+    private static function adOf(array $referral): ?array
+    {
+        $ad = is_array($referral['ads_context_data'] ?? null) ? $referral['ads_context_data'] : [];
+
+        return SharedContent::ad(['title' => $ad['ad_title'] ?? null, 'image' => $ad['photo_url'] ?? $ad['video_url'] ?? null, 'video' => isset($ad['video_url'])]);
     }
 
     /** Las reacciones que Meta manda por nombre cuando no trae el emoji. */

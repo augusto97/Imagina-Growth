@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Connections\Support;
 
+use App\Domain\Capture\Models\LeadAdSource;
 use App\Domain\Connections\Enums\ConnectionProvider;
 use App\Domain\Connections\Mail\ConnectionAlertMail;
 use App\Domain\Connections\Models\OAuthConnection;
@@ -11,6 +12,7 @@ use App\Domain\Intelligence\Ai\Keys\Models\AiProviderKey;
 use App\Domain\Intelligence\Ai\Keys\Support\AiKeyMessages;
 use App\Domain\Intelligence\Ai\Keys\Support\AiKeyStatus;
 use App\Domain\Intelligence\Ai\Keys\Support\AiProviders;
+use App\Domain\Messaging\Channels\Sms\SmsBalance;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Support\ChannelFault;
 use App\Domain\Messaging\Support\WhatsAppRestriction;
@@ -42,6 +44,9 @@ use Throwable;
  * - **Lo que Meta le prohibió a la cuenta de WhatsApp** (0.77.0, WhatsAppRestriction) y cuándo se levantó.
  * - **La clave de IA del negocio** (0.77.0, AiKeyStatus): sin saldo, revocada, sin permiso o sin el modelo elegido; y otra
  *   vez cuando vuelve a servir. Nunca lleva la clave ni el detalle técnico del proveedor.
+ * - **Una página de Facebook o una cuenta de LinkedIn que dejó de traer leads** (0.80.0, LeadSourceHealth): el motivo y el
+ *   botón a Leads de anuncios.
+ * - **Queda poco saldo en la cuenta de SMS** (0.80.0, SmsBalance): menos de lo que se gasta en una semana.
  *
  * El correo va a dueños y administradores del espacio de trabajo **una vez por cambio de estado**
  * (`alert_state`): `expires_7d` → `expires_1d` → `expired`, y se limpia cuando vuelve a estar bien. El Inicio y
@@ -73,6 +78,12 @@ class ConnectionAlerts
     public const AI_KEY = 'ai_key';
 
     public const AI_KEY_OK = 'ai_key_ok';
+
+    /** Una página o cuenta de anuncios dejó de traer leads. */
+    public const LEADS = 'lead_ads';
+
+    /** En la cuenta de SMS queda menos de lo que se gasta en una semana. */
+    public const LOW_BALANCE = 'low_balance';
 
     /** Días que una cuenta de canal desconectada por Meta sigue en el aviso si nadie la reconecta. */
     public const CHANNEL_NOTICE_DAYS = 30;
@@ -207,6 +218,12 @@ class ConnectionAlerts
         $this->notifyChannel($account, $message !== null ? self::RESTRICTED : self::RESTRICTED_OK, $message);
     }
 
+    /** Queda poco saldo de SMS (0.80.0): un aviso, hasta que lo recarguen. */
+    public function smsBalanceLow(ChannelAccount $account): void
+    {
+        $this->notifyChannel($account, self::LOW_BALANCE, SmsBalance::message($account));
+    }
+
     private function notifyChannel(ChannelAccount $account, string $state, ?string $detail): void
     {
         $workspace = Workspace::query()->find($account->workspace_id);
@@ -222,6 +239,29 @@ class ConnectionAlerts
         // Con la hora: el mismo problema puede volver el mismo día y es otro aviso.
         $this->send($workspace, $code !== null ? self::AI_KEY : self::AI_KEY_OK, AiProviders::label($key->provider), null, null,
             $code !== null ? AiKeyMessages::for($key->provider, $code, $model) : null, 'ia', $key->publicId().':'.now()->getTimestamp());
+    }
+
+    /** Los formularios de anuncios de una página o cuenta dejaron de traer leads (0.80.0): un aviso, como mucho uno por hora. */
+    public function leadSource(LeadAdSource $source): void
+    {
+        $workspace = Workspace::query()->find($source->workspace_id);
+        // Con la conexión caída ya salió su propio aviso («Vuelve a conectar…») o la desconectaron a propósito.
+        if ($workspace === null || self::connectionDown($source) || ! Cache::add(RedisKey::for($workspace->id, 'lead_source_alert:'.$source->id), 1, now()->addHour())) {
+            return;
+        }
+        $this->send($workspace, self::LEADS, self::adsPlatform($source), $source->name, null, $source->last_error, 'leads', $source->publicId().':'.now()->getTimestamp());
+    }
+
+    private static function connectionDown(LeadAdSource $source): bool
+    {
+        $connection = $source->oauth_connection_id !== null ? OAuthConnection::query()->find($source->oauth_connection_id) : null;
+
+        return $connection !== null && ! $connection->isActive();
+    }
+
+    private static function adsPlatform(LeadAdSource $source): string
+    {
+        return $source->platform === LeadAdSource::LINKEDIN ? 'LinkedIn' : __('Facebook e Instagram');
     }
 
     private function channel(ChannelAccount $account, string $state): void
@@ -243,7 +283,7 @@ class ConnectionAlerts
      */
     public function problems(): array
     {
-        $order = [self::EXPIRED => 0, self::DISCONNECTED => 1, self::PROBLEM => 1, self::RESTRICTED => 1, self::AI_KEY => 1, self::RECONNECTING => 2, self::EXPIRES_1D => 3, self::EXPIRES_7D => 4];
+        $order = [self::EXPIRED => 0, self::DISCONNECTED => 1, self::PROBLEM => 1, self::RESTRICTED => 1, self::AI_KEY => 1, self::LEADS => 1, self::RECONNECTING => 2, self::EXPIRES_1D => 3, self::LOW_BALANCE => 3, self::EXPIRES_7D => 4];
         $out = [];
         foreach (OAuthConnection::query()->whereIn('status', [OAuthConnection::ACTIVE, OAuthConnection::EXPIRED, OAuthConnection::ERROR])->orderBy('created_at')->get() as $c) {
             $state = self::stateOf($c);
@@ -315,6 +355,37 @@ class ConnectionAlerts
                 'message' => $problem !== null ? AiKeyMessages::for($key->provider, $problem['code'], $problem['model']) : null,
             ];
         }
+        foreach (LeadAdSource::query()->where('status', 'error')->orderBy('created_at')->get() as $source) {
+            if (self::connectionDown($source)) {
+                continue;
+            }
+            $out[] = [
+                'kind' => 'leads',
+                'id' => $source->publicId(),
+                'provider' => $source->platform,
+                'subject' => 'leads',
+                'state' => self::LEADS,
+                'name' => $source->name,
+                'expires_at' => null,
+                'message' => $source->last_error,
+            ];
+        }
+        // El saldo vive cifrado en la configuración de la cuenta; casi siempre es una sola por negocio.
+        foreach (ChannelAccount::query()->whereIn('provider', SmsBalance::PROVIDERS)->where('status', '!=', 'disconnected')->whereNull('problem')->orderBy('created_at')->get() as $a) {
+            if (! (SmsBalance::present($a)['low'] ?? false)) {
+                continue;
+            }
+            $out[] = [
+                'kind' => 'channel',
+                'id' => $a->publicId(),
+                'provider' => $a->provider,
+                'subject' => $a->channel->value,
+                'state' => self::LOW_BALANCE,
+                'name' => $a->identity ?? $a->display_name,
+                'expires_at' => null,
+                'message' => SmsBalance::message($a),
+            ];
+        }
         usort($out, fn (array $x, array $y): int => $order[$x['state']] <=> $order[$y['state']]);
 
         return $out;
@@ -343,6 +414,8 @@ class ConnectionAlerts
                 self::RESTRICTED_OK => __('Meta quitó la restricción de tu :provider :account', $vars),
                 self::AI_KEY => __('Tu clave de IA de :provider dejó de funcionar', $vars),
                 self::AI_KEY_OK => __('Tu clave de IA de :provider ya funciona otra vez', $vars),
+                self::LEADS => __('Dejaron de llegar los leads de tus anuncios de :provider (:account)', $vars),
+                self::LOW_BALANCE => __('Te queda poco saldo de :provider', $vars),
                 default => __('Vuelve a conectar :provider', $vars),
             },
             body: $detail !== null ? mb_substr($detail, 0, 300) : null,
