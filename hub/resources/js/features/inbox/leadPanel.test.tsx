@@ -85,7 +85,7 @@ afterEach(() => {
 });
 
 describe('el lead en el perfil del chat', () => {
-    it('si los destacados ya dicen la etapa y la temperatura, el recuadro del lead no las repite', async () => {
+    it('la etapa se dice una vez, arriba en «En qué va», y la temperatura no se repite con los destacados', async () => {
         vi.spyOn(api, 'get').mockImplementation(
             answer([
                 { key: 'lead_stage', value: { stage: 'proposal', label: 'Propuesta enviada', service: null, open: true } },
@@ -99,7 +99,7 @@ describe('el lead en el perfil del chat', () => {
         expect(screen.getAllByText(/Propuesta enviada/)).toHaveLength(1);
     });
 
-    it('si los destacados no las traen, el recuadro del lead las muestra', async () => {
+    it('si los destacados no traen la temperatura, el recuadro del lead la muestra', async () => {
         vi.spyOn(api, 'get').mockImplementation(answer([]));
         render(wrap(<ContactPanel id="cnv_1" />));
         expect(await screen.findByText('Propuesta enviada')).toBeTruthy();

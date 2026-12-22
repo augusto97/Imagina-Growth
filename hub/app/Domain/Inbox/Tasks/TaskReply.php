@@ -52,7 +52,7 @@ final readonly class TaskReply
                 'image' => (string) __('Mandó una foto'),
                 'video' => (string) __('Mandó un video'),
                 'document' => (string) __('Mandó un archivo'),
-                'location', 'contacts' => trim(SharedContent::describe($payload), '[]'),
+                'location', 'contacts', 'order' => trim(SharedContent::describe($payload), '[]'),
                 default => $shared,
             };
         }

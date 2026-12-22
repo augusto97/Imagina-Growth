@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Intelligence\Ai\Agent\Models;
 
 use App\Domain\Intelligence\Ai\Agent\FollowUp\FollowUpRules;
+use App\Domain\Intelligence\Ai\Agent\Support\AgentCharges;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentConditions;
 use App\Domain\Intelligence\Ai\Agent\Support\ChatOrganizing;
 use App\Domain\Intelligence\Ai\Agent\Support\ReviewTopics;
@@ -46,6 +47,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property array<string, mixed>|null $review revisor en temas delicados (0.22.0, `reviewRules()`): entra en el borrador que se publica
  * @property list<array<string, mixed>>|null $routing a quién va cada chat (0.23.0, `AgentRouting::normalize`): entra en el borrador que se publica
  * @property array<string, mixed>|null $organize lo que ordena en el chat (0.24.0, `organizeRules()`): etiquetas, campos, notas, cerrar y la etapa del lead (0.46.0); entra en el borrador
+ * @property array<string, mixed>|null $charges lo que puede cobrar (0.80.0, `chargeRules()`): una lista del negocio, apagada de fábrica; entra en el borrador
  * @property array<string, mixed>|null $draft el borrador sin publicar (0.17.0, `AgentConfig`): {settings: {campo: valor}, updated_by, updated_at}; la fila es lo publicado
  * @property int $max_steps
  * @property string|null $updated_by
@@ -132,7 +134,7 @@ class AgentSettings extends Model
     protected $keyType = 'string';
 
     protected $fillable = ['workspace_id', 'enabled', 'default_mode', 'scope', 'tone', 'persona_name', 'personality', 'avatar', 'instructions', 'instruction_sections', 'skills', 'policies', 'profile',
-        'handoff_rules', 'attention', 'follow_up', 'learning', 'discount_rules', 'max_steps', 'draft', 'quality', 'review', 'routing', 'organize', 'updated_by'];
+        'handoff_rules', 'attention', 'follow_up', 'learning', 'discount_rules', 'max_steps', 'draft', 'quality', 'review', 'routing', 'organize', 'charges', 'updated_by'];
 
     protected function casts(): array
     {
@@ -151,6 +153,7 @@ class AgentSettings extends Model
             'review' => 'array',
             'routing' => 'array',
             'organize' => 'array',
+            'charges' => 'array',
             'draft' => 'array',
             'discount_rules' => 'array',
             'max_steps' => 'integer',
@@ -365,6 +368,16 @@ class AgentSettings extends Model
     public function organizeRules(): array
     {
         return ChatOrganizing::normalize($this->getAttribute('organize'));
+    }
+
+    /**
+     * Lo que puede cobrar (0.80.0, inteligencia.md §6.21), con los valores por defecto: apagado y sin lista.
+     *
+     * @return array{enabled: bool, currency: string|null, per_person: int, per_day: int, items: list<array{key: string, concept: string, amount: string, kind: string, when: string|null}>}
+     */
+    public function chargeRules(): array
+    {
+        return AgentCharges::normalize($this->getAttribute('charges'));
     }
 
     /** @return array<string, mixed> las reglas de traspaso con los valores por defecto */

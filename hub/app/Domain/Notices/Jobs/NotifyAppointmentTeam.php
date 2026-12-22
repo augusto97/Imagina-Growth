@@ -32,13 +32,13 @@ final class NotifyAppointmentTeam implements ShouldQueue, WorkspaceAware
 {
     use Dispatchable, InteractsWithQueue, Queueable;
 
-    public const EVENTS = ['booked', 'rescheduled', 'cancelled', 'confirmed', 'reassigned'];
+    public const EVENTS = ['booked', 'rescheduled', 'cancelled', 'confirmed', 'reassigned', 'calendar_moved', 'calendar_deleted'];
 
     public int $tries = 3;
 
     public int $timeout = 120;
 
-    /** @param 'booked'|'rescheduled'|'cancelled'|'confirmed'|'reassigned' $what */
+    /** @param 'booked'|'rescheduled'|'cancelled'|'confirmed'|'reassigned'|'calendar_moved'|'calendar_deleted' $what */
     public function __construct(
         public string $workspaceIdValue,
         public string $appointmentId,
@@ -67,6 +67,10 @@ final class NotifyAppointmentTeam implements ShouldQueue, WorkspaceAware
         if ($workspace === null || $appointment === null || ! in_array($this->what, self::EVENTS, true)) {
             return;
         }
+        // Lo que hizo en su calendario (0.80.0) ya se decidió, o lo devolvió a su sitio, antes de salir el aviso.
+        if (str_starts_with($this->what, 'calendar_') && ($appointment->calendar_change === null || ! $appointment->isActive())) {
+            return;
+        }
         $notify->handle($workspace, self::notice($workspace, $appointment, $this->what, $this->by, $this->actorUserId));
     }
 
@@ -88,6 +92,8 @@ final class NotifyAppointmentTeam implements ShouldQueue, WorkspaceAware
                 default => __('por la API'),
             },
         ];
+        $moved = is_string($appointment->calendar_change['start'] ?? null) ? CarbonImmutable::parse($appointment->calendar_change['start']) : $start;
+        $vars += ['whose' => $staff !== null ? __(' de :name', ['name' => $staff->name]) : '', 'to_day' => PublicBooking::day($moved, $tz), 'to_time' => PublicBooking::time($moved, $tz)];
         $fromCustomer = $by === 'contact';
         [$title, $body] = match ($what) {
             'booked' => [__('Nueva cita: :service', $vars), __(':name agendó para el :day a las :time:staff (:via).', $vars)],
@@ -99,6 +105,11 @@ final class NotifyAppointmentTeam implements ShouldQueue, WorkspaceAware
                 : __('Se canceló la cita de :name del :day a las :time.', $vars)],
             // Otra persona del equipo la atiende ahora, a la misma hora (0.78.0).
             'reassigned' => [__('Cita con otra persona: :service', $vars), __('La cita de :name del :day a las :time ahora es:staff.', $vars)],
+            // La movió o la borró en su Google Calendar u Outlook (0.80.0): la cita no cambia hasta que alguien lo decida.
+            'calendar_moved' => [__('¿Muevo la cita de :name?', $vars),
+                __('En el calendario:whose pasó del :day a las :time al :to_day a las :to_time. La cita sigue igual: decide en la agenda si la mueves y le avisas.', $vars)],
+            'calendar_deleted' => [__('¿Cancelo la cita de :name?', $vars),
+                __('La cita del :day a las :time ya no está en el calendario:whose. Sigue en pie: decide en la agenda si la cancelas y le avisas.', $vars)],
             default => [__(':name confirmó su cita', $vars), __(':service el :day a las :time:staff.', $vars)],
         };
         $body .= self::money($appointment, $service, $what);
@@ -110,7 +121,11 @@ final class NotifyAppointmentTeam implements ShouldQueue, WorkspaceAware
             title: $title,
             body: $body,
             path: 'agenda?fecha='.$start->setTimezone($tz)->format('Y-m-d').'&cita='.$appointment->publicId(),
-            dedupe: 'appointment:'.$appointment->id.':'.$what.':'.$start->getTimestamp().($what === 'reassigned' ? ':'.$appointment->staff_id : ''),
+            dedupe: 'appointment:'.$appointment->id.':'.$what.':'.$start->getTimestamp().match (true) {
+                $what === 'reassigned' => ':'.$appointment->staff_id,
+                str_starts_with($what, 'calendar_') => ':'.($appointment->calendar_change['at'] ?? ''),
+                default => '',
+            },
             subjectType: 'appointment',
             subjectId: $appointment->id,
             logEvent: $what,

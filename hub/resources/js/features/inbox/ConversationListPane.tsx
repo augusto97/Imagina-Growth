@@ -1,4 +1,4 @@
-import { Bot, Check, ChevronDown, CircleDashed, Contact, EyeOff, FileText, Hand, Hourglass, ImageIcon, ListFilter, Loader2, MapPin, MessageSquare, Mic, Pause, Repeat2, Search, Smile, Sparkles, UserRoundCheck, Users, Video, X } from 'lucide-react';
+import { Bot, Check, ChevronDown, CircleDashed, Contact, EyeOff, FileText, Hand, Hourglass, ImageIcon, ListFilter, Loader2, MapPin, MessageSquare, Mic, Pause, Repeat2, Search, ShoppingBag, Smile, Sparkles, UserRoundCheck, Users, Video, X } from 'lucide-react';
 import { type Dispatch, memo, type RefObject, type SetStateAction, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -805,6 +805,7 @@ const PREVIEW_ICON = {
     story_reply: CircleDashed,
     story_mention: CircleDashed,
     ephemeral: EyeOff,
+    order: ShoppingBag,
     other: MessageSquare,
 } as const;
 

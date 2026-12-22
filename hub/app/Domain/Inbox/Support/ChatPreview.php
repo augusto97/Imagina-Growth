@@ -84,6 +84,7 @@ final class ChatPreview
             'document' => [__('Documento'), self::document($payload, $text)],
             'location' => [__('Ubicación'), self::text($payload['location']['name'] ?? null) ?: self::text($payload['location']['address'] ?? null)],
             'contacts' => [__('Contacto'), implode(', ', array_filter(array_map(fn ($c) => is_array($c) ? self::text($c['name'] ?? null) : '', (array) ($payload['contacts'] ?? []))))],
+            'order' => [__('Pedido'), implode(' · ', array_filter([$text, is_array($payload['order'] ?? null) ? SharedContent::orderLine($payload['order']) : '']))],
             'story_reply' => [__('Respondió a tu historia'), $text],
             'story_mention' => [__('Te mencionó en su historia'), $text],
             'share' => [__('Compartió una publicación'), $text],

@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import {
     ArrowLeft,
+    Ban,
     Bell,
     Bot,
     BotOff,
@@ -54,10 +55,12 @@ import { RelationshipMenu, relationshipIcon, relationshipLabel, useMarkRelations
 import { MAYBE_PERSONAL_LABEL, RELATIONSHIP_FLAGS, type Relationship, flagsOf, hasLimits, isBuiltin, isNonBusiness, useRelationshipTypes } from '@/features/contacts/relationship';
 import { ActiveInstructions, HeaderCart, NoReplyNotice } from './AiChatExtras';
 import { AiReviewCard } from './AiReview';
+import { BlockedBar, useBlockDialog } from './Blocking';
 import { CallButton } from './calls/CallButton';
 import { inboxAgentLabel, inboxAgentOptions } from './aiAgents';
 import { inboxKeys, useConversation, useConversationActions, useInboxAgents } from './api';
 import { ChannelBadge } from './ChannelIcon';
+import { ChatAdCard } from './ChatAd';
 import { ChatMessages } from './ChatMessages';
 import { ChatQuality, useTestFromChat } from './ChatQuality';
 import { ChatPremiumBridge } from './ChatPremium';
@@ -153,7 +156,7 @@ export const ChatPane = memo(function ChatPane({
     }
     const c = query.data;
     const block = accountBlock(c.account);
-    const canSuggest = agentOn && composerMode(c) === 'free' && block !== 'paused' && block !== 'off';
+    const canSuggest = agentOn && !c.blocked && composerMode(c) === 'free' && block !== 'paused' && block !== 'off';
     // Con una acción en curso (0.79.0), la barra de la IA dice cómo va y deja detenerla, también en un chat personal.
     const task = c.task?.status === 'running' ? c.task : null;
 
@@ -164,17 +167,18 @@ export const ChatPane = memo(function ChatPane({
             {c.contact && c.contact.relationship && c.contact.relationship !== 'customer' && hasLimits(c.contact.relationship, relationshipTypes) ? (
                 <>
                     <PersonalBanner c={c} />
-                    {!task && flagsOf(c.contact.relationship, relationshipTypes).ai ? <AiBar c={c} agentOn={agentOn} aiAgents={aiAgents} /> : null}
+                    {!task && !c.blocked && flagsOf(c.contact.relationship, relationshipTypes).ai ? <AiBar c={c} agentOn={agentOn} aiAgents={aiAgents} /> : null}
                 </>
             ) : (
                 <>
                     <MaybePersonalBanner c={c} />
-                    {task ? null : <AiBar c={c} agentOn={agentOn} aiAgents={aiAgents} />}
+                    {task || c.blocked ? null : <AiBar c={c} agentOn={agentOn} aiAgents={aiAgents} />}
                 </>
             )}
             {task ? <TaskBar key={task.id} c={c} task={task} /> : null}
             {c.hold ? <HoldCard key={c.hold.id} c={c} hold={c.hold} /> : null}
             <ChatRecapCard conversationId={c.id} />
+            {c.ad ? <ChatAdCard key={c.ad.image ?? c.ad.at} ad={c.ad} /> : null}
             <div className="igr:relative igr:flex igr:min-h-0 igr:flex-1 igr:flex-col">
                 <ChatMessages
                     c={c}
@@ -186,7 +190,8 @@ export const ChatPane = memo(function ChatPane({
             <AiReviewCard c={c} />
             <LaterBar c={c} />
             <FollowUpBar c={c} />
-            <Composer c={c} agentOn={agentOn} picked={picked} onPickedDone={() => setPicked(null)} />
+            {/* Bloqueada (0.80.0), no se le puede escribir: en lugar del editor, hasta dónde llega el bloqueo y «Desbloquear». */}
+            {c.blocked ? <BlockedBar c={c} blocked={c.blocked} /> : <Composer c={c} agentOn={agentOn} picked={picked} onPickedDone={() => setPicked(null)} />}
             <ChatPremiumBridge c={c} agentOn={agentOn} canSuggest={canSuggest} />
             <LazyPrefsDialog open={prefsOpen} onOpenChange={setPrefsOpen} initialTab="look" />
         </div>
@@ -342,6 +347,7 @@ export function ChatMoreMenu({
     const toProcedure = useProcedureFromChat(workspace.id);
     const toTest = useTestFromChat(c);
     const remind = useRemindDialog(c);
+    const blocking = useBlockDialog(c);
     const fail = (e: unknown) => toast.error(errorMessage(e, t));
     const drafting = () => toast.info(t('inbox.calm.drafting'));
     const { unread } = useConversationActions(workspace.id, c.id);
@@ -418,10 +424,20 @@ export function ChatMoreMenu({
                             </DropdownMenuItem>
                         </>
                     ) : null}
+                    {c.contact && !c.blocked ? (
+                        <>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem onSelect={blocking.open} className="igr:text-destructive">
+                                <Ban aria-hidden />
+                                {t('inbox.block.action')}
+                            </DropdownMenuItem>
+                        </>
+                    ) : null}
                 </DropdownMenuContent>
             </DropdownMenu>
             {toTest.dialog}
             {remind.dialog}
+            {blocking.dialog}
         </>
     );
 }

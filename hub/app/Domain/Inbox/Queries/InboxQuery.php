@@ -43,6 +43,7 @@ use App\Domain\Intelligence\Ai\Agent\Queries\ConversationQuality;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentAttention;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentConfig;
 use App\Domain\Intelligence\Ai\Agent\Support\AiNoReply;
+use App\Domain\Measurement\AdChats\AdChatOrigin;
 use App\Domain\Messaging\Calls\Support\CallingAccount;
 use App\Domain\Messaging\Channels\DriverRegistry;
 use App\Domain\Messaging\Coexistence\BusinessAppMessages;
@@ -327,6 +328,8 @@ final class InboxQuery
                 // 0.36.0: el número tiene las llamadas de WhatsApp activadas (el botón «Llamar» del chat).
                 'calls' => CallingAccount::receives($account),
             ],
+            // El anuncio del que llegó (0.80.0): qué decía y qué mostraba, para responderle con el mismo producto en mente.
+            'ad' => AdChatOrigin::shown($c->workspace_id, $c->id),
             'messages' => $this->messageRows($c, $page['messages']),
             'has_more' => $page['has_more'],
             'next_before' => $page['next_before'],
@@ -349,6 +352,27 @@ final class InboxQuery
             // La última calificación del chat (0.18.0): nota, motivo, tema y el mensaje donde se torció.
             'quality' => $this->quality($c),
         ];
+    }
+
+    /**
+     * Las personas bloqueadas (0.80.0) en los chats que ve quien pregunta, la más reciente primero.
+     *
+     * @return list<array{id: string, name: string, channel: string, account: string|null, scope: string, at: string|null, by: string|null}>
+     */
+    public function blocked(string $userId, bool $seesAll): array
+    {
+        $chats = $this->visible(Conversation::query(), $userId, $seesAll)->whereNotNull('blocked_at')->orderByDesc('blocked_at')->limit(200)->get();
+        $contacts = Contact::query()->whereIn('id', $chats->pluck('contact_id')->unique())->get()->keyBy('id');
+        $accounts = ChannelAccount::query()->whereIn('id', $chats->pluck('channel_account_id')->unique())->pluck('display_name', 'id');
+        $users = $this->userNames(array_values(array_unique(array_filter($chats->pluck('blocked_by')->all()))));
+
+        return array_values($chats->map(function (Conversation $c) use ($contacts, $accounts, $users): array {
+            $channel = $this->accountChannel($c->channel_account_id);
+            $contact = $contacts->get($c->contact_id);
+
+            return ['id' => $c->publicId(), 'name' => $contact !== null ? self::name($contact, $channel) : (string) __('Sin nombre'), 'channel' => $channel->value,
+                'account' => $accounts->get($c->channel_account_id), 'scope' => (string) $c->blocked_scope, 'at' => self::iso($c->blocked_at), 'by' => $users[(string) $c->blocked_by] ?? null];
+        })->all());
     }
 
     /**
@@ -441,12 +465,15 @@ final class InboxQuery
                     $author === AutoReply::ACTOR => ['kind' => 'auto', 'name' => __('Respuesta automática')],
                     // «Responder en el chat» de una automatización (0.53.0).
                     $author === 'flow' => ['kind' => 'auto', 'name' => __('Automatización')],
+                    // Lo que respondió otro sistema por la API pública (0.80.0).
+                    $author === 'api' => ['kind' => 'user', 'name' => __('Otro sistema (API)')],
                     default => ['kind' => 'user', 'name' => $names[$author] ?? __('Equipo')],
                 },
                 'media_url' => is_string($payload['media']['url'] ?? null) ? (string) $payload['media']['url'] : null,
                 // Lo que el cliente compartió y su reacción (0.10.2, `SharedContent`).
                 'location' => is_array($payload['location'] ?? null) ? $payload['location'] : null,
                 'contacts' => is_array($payload['contacts'] ?? null) ? array_values($payload['contacts']) : null,
+                'order' => is_array($payload['order'] ?? null) ? $payload['order'] : null,
                 'reaction' => is_string($payload['reaction']['emoji'] ?? null) ? (string) $payload['reaction']['emoji'] : null,
                 // Escucha y ve (0.16.0): la transcripción de la nota de voz y lo que la IA ve en la foto o el PDF.
                 'transcript' => self::understood($payload['transcript'] ?? null, ['text', 'language', 'duration', 'provider']),
@@ -746,8 +773,9 @@ final class InboxQuery
         // {status, amount, currency, kind, provider, concept, method?}` cuando el cliente paga el enlace.
         // Seguimiento automático (0.73.0): `follow_up {step, total, channel, via, elsewhere?}` y cuándo alguien (o la IA) lo detuvo.
         // Acciones del chat (0.79.0): `chat_task {kind, status, reason?, name?}` al empezar (`running`) y al terminar.
+        // Bloquear (0.80.0): `blocked {scope}` y `unblocked`.
         $rows = ConversationEvent::query()->where('conversation_id', $c->id)
-            ->where(fn ($q) => $q->whereIn('kind', ['handoff', 'team_notified', 'ai_mode', 'assigned', 'unassigned', 'status', 'agent_routed', 'agent_transferred', 'agent_changed', 'visitor_rating', 'payment_confirmed', 'scheduled', 'scheduled_failed', 'comment_reply', 'call', 'call_permission', 'team', 'board', 'lead_stage', 'response_late', 'order_action', 'payment_link', 'chat_form', 'chat_task', FollowUpPlan::SENT, FollowUpPlan::OFF, FollowUpPlan::ON, ChatRating::ASKED, TeamOptIn::ASKED, TeamOptIn::ANSWERED])
+            ->where(fn ($q) => $q->whereIn('kind', ['handoff', 'team_notified', 'ai_mode', 'assigned', 'unassigned', 'status', 'agent_routed', 'agent_transferred', 'agent_changed', 'visitor_rating', 'payment_confirmed', 'scheduled', 'scheduled_failed', 'comment_reply', 'call', 'call_permission', 'team', 'board', 'lead_stage', 'response_late', 'order_action', 'payment_link', 'chat_form', 'chat_task', 'blocked', 'unblocked', FollowUpPlan::SENT, FollowUpPlan::OFF, FollowUpPlan::ON, ChatRating::ASKED, TeamOptIn::ASKED, TeamOptIn::ANSWERED])
                 ->orWhere(fn ($q) => $q->whereIn('kind', ['label', 'contact_field'])->where('actor', 'ai')))
             ->when($from !== null, fn ($q) => $q->where('created_at', '>=', $from))
             ->when($to !== null, fn ($q) => $q->where('created_at', '<', $to))
@@ -777,6 +805,7 @@ final class InboxQuery
                     'system' => ['kind' => 'system', 'name' => null],
                     BusinessAppMessages::ACTOR => ['kind' => 'phone', 'name' => self::phoneApp($this->accountChannel($c->channel_account_id))],
                     'contact' => ['kind' => 'contact', 'name' => null],
+                    'api' => ['kind' => 'user', 'name' => (string) __('Otro sistema (API)')],
                     default => ['kind' => 'user', 'name' => $names[$e->actor] ?? null],
                 },
                 'data' => array_filter([
@@ -788,6 +817,7 @@ final class InboxQuery
                     'from' => isset($data['from']) ? (string) $data['from'] : null,
                     'rule' => isset($data['rule']) && is_numeric($data['rule']) ? (int) $data['rule'] : null,
                     'topic' => isset($data['topic']) ? (string) $data['topic'] : null,
+                    'scope' => isset($data['scope']) ? (string) $data['scope'] : null,
                     'what' => isset($data['what']) ? (string) $data['what'] : null,
                     'send_at' => $e->kind === 'scheduled' && isset($data['at']) ? (string) $data['at'] : null,
                     // 0.24.1: la IA pasó el chat por una falla suya y sigue respondiendo mientras nadie lo toma.
@@ -1057,6 +1087,8 @@ final class InboxQuery
             'ai_resume_at' => self::iso($c->ai_resume_at),
             'handoff_reason' => $c->handoff_reason,
             'unread_count' => (int) $c->unread_count,
+            // Bloqueado (0.80.0, `ChatBlock`): desde cuándo y hasta dónde llega.
+            'blocked' => $c->isBlocked() ? ['at' => self::iso($c->blocked_at), 'scope' => (string) $c->blocked_scope] : null,
             'last_message_at' => $c->last_message_at?->toIso8601String(),
             'awaiting_since' => self::iso($c->getAttribute('awaiting_since')),
             // Atención medible (0.47.0): la espera en curso pasó el tiempo máximo de respuesta.

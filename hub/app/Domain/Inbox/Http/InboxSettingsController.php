@@ -9,6 +9,7 @@ use App\Domain\Inbox\Models\InboxTeam;
 use App\Domain\Inbox\Models\PushSubscription;
 use App\Domain\Inbox\Support\AutoReply;
 use App\Domain\Inbox\Support\InboxRouting;
+use App\Domain\Inbox\Support\ReadReceipts;
 use App\Domain\Inbox\Support\ServiceLevel;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Messaging\Models\ChannelAccount;
@@ -52,7 +53,23 @@ final class InboxSettingsController
             'push_public_key' => config('services.webpush.public_key'),
             'auto_reply' => $this->autoReplyData(),
             'service' => $this->serviceData(),
+            // Si el cliente ve que leyeron su mensaje (0.80.0, `ReadReceipts`).
+            'read_receipts' => ReadReceipts::on($ws),
         ]);
+    }
+
+    /** PUT inbox/read-receipts {enabled} (0.80.0): mostrarle o no al cliente que ya leyeron su mensaje. */
+    public function readReceipts(Request $request, RecordAuditLog $audit): JsonResponse
+    {
+        Gate::authorize('ws.manageInbox');
+        $on = (bool) $request->validate(['enabled' => ['required', 'boolean']])['enabled'];
+        $ws = $this->current->get();
+        $settings = (array) ($ws->settings ?? []);
+        $settings['inbox'] = array_replace((array) ($settings['inbox'] ?? []), ['read_receipts' => $on]);
+        $ws->forceFill(['settings' => $settings])->save();
+        $audit->handle('inbox.read_receipts_saved', $ws, ['enabled' => $on], $ws->id, null, (string) $request->user()?->getAuthIdentifier());
+
+        return response()->json(['read_receipts' => $on]);
     }
 
     /**

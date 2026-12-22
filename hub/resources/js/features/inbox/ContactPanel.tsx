@@ -1,11 +1,10 @@
-import { BadgeCheck, Brain, CreditCard, ExternalLink, Megaphone, MessageCircle, Target, X } from 'lucide-react';
+import { BadgeCheck, Brain, CreditCard, ExternalLink, Megaphone, MessageCircle, X } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
-import { Select } from '@/components/ui/input';
 import { ErrorState } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useWorkspace } from '@/hooks/useWorkspace';
@@ -13,16 +12,13 @@ import { formatDate, formatDateTime, formatMoney, formatNumber } from '@/lib/for
 import { blockedByError } from '@/lib/staleQuery';
 import { BriefCard } from '@/features/leads/BriefCard';
 import { FormAnswers } from '@/features/leads/FormAnswers';
-import { MoveDialog } from '@/features/leads/MoveDialog';
 import { QualificationCard } from '@/features/leads/QualificationCard';
 import { temperatureTone } from '@/features/leads/logic';
-import type { Stage } from '@/features/leads/types';
 import { errorMessage } from '@/features/contacts/errors';
 import { toast } from '@/stores/toast';
 import { HighlightsCard } from '@/features/contacts/HighlightsCard';
-import { shownHighlightKeys } from '@/features/contacts/highlights';
+import { type HighlightKey, shownHighlightKeys } from '@/features/contacts/highlights';
 import { useHighlights } from '@/features/contacts/highlightsApi';
-import { ChatBoards } from '@/features/boards/ChatBoards';
 import { ChargesCard } from '@/features/payments/ChargesCard';
 import { OptInAsk } from '@/features/contacts/OptInAsk';
 import { cn } from '@/lib/cn';
@@ -33,7 +29,7 @@ import { ConfirmPaymentDialog } from './ConfirmPaymentDialog';
 import { InStorePurchase } from './InStorePurchase';
 import { OrderActionsRow } from './OrderActions';
 import { ShipmentRow } from './ShipmentRow';
-import { canChangeStage, stageMove, stageOptions, useAddToFunnel, useChatLeadStage } from './funnel';
+import { ProgressCard } from './ProgressCard';
 import { ContactSuggestions } from './Premium';
 import { adWindowLine, type AdWindowLine } from './adWindow';
 import { initials, newClientId, sellsOnline, visitorPresence } from './lib';
@@ -97,6 +93,8 @@ export function ContactPanel({ id }: { id: string }) {
                     <p className="igr:truncate igr:text-muted-foreground">{[c.phone, c.city].filter(Boolean).join(' · ')}</p>
                 </div>
             </div>
+            {/* 0.80.0: la etapa y los tableros juntos, arriba y siempre a la vista. */}
+            <ProgressCard conversationId={id} lead={d.lead ?? null} offer={d.lead_offer === true} />
             <div className="igr:flex igr:flex-wrap igr:gap-1">
                 {c.lifecycle_stage ? (
                     <Badge variant="secondary">
@@ -126,12 +124,10 @@ export function ContactPanel({ id }: { id: string }) {
             <ContactSuggestions conversationId={id} />
             {/* 0.32.0, K12: pedir permiso de promociones con dos botones mientras la ventana de 24 h está abierta. */}
             {conversation.data?.channel === 'whatsapp' ? <OptInAsk source={{ kind: 'conversation', id }} where="inbox" /> : null}
-            <HighlightsCard source={{ kind: 'chat', id }} compact />
-            {d.lead ? <LeadSection lead={d.lead} conversationId={id} /> : d.lead_offer ? <AddToFunnel conversationId={id} /> : null}
+            <HighlightsCard source={{ kind: 'chat', id }} compact omit={d.lead ? STAGE_ABOVE : undefined} />
+            {d.lead ? <LeadSection lead={d.lead} conversationId={id} /> : null}
             {/* Cobros (0.51.0): los enlaces de Mercado Pago o Wompi de la persona y «Cobrar». */}
             {d.charges ? <ChargesCard source={{ kind: 'chat', id }} charges={d.charges} hasChat /> : null}
-            {/* Tableros (0.43.0): mover a la persona de columna en los tableros que arma el equipo. */}
-            <ChatBoards conversationId={id} />
             {d.ai_memory ? <AiMemorySection id={id} memory={d.ai_memory} /> : null}
             <FormAnswers forms={d.form_answers} />
             {/* Compras en el local (0.56.0): con el programa de puntos activo y la opción encendida. */}
@@ -318,27 +314,28 @@ export function WebVisitorSection({ visitor, phone }: { visitor: WebVisitor | nu
     );
 }
 
+/** La etapa ya la dice «En qué va» (`ProgressCard`): los destacados no la repiten. */
+const STAGE_ABOVE: readonly HighlightKey[] = ['lead_stage'];
+
 /**
- * El lead del contacto: etapa, temperatura y la ficha que la IA llena con este chat. La etapa y la temperatura solo van
- * aquí si los destacados de arriba no las muestran ya (misma consulta en caché, 0.20.0): nada se dice dos veces.
+ * El lead del contacto: temperatura y la ficha que la IA llena con este chat; su etapa va arriba, en «En qué va» (0.80.0).
+ * La temperatura solo va aquí si los destacados no la muestran ya (misma consulta en caché, 0.20.0): nada se dice dos veces.
  */
 export function LeadSection({ lead, conversationId }: { lead: PanelLead; conversationId: string }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const shown = shownHighlightKeys(useHighlights(workspace.id, { kind: 'chat', id: conversationId }).data);
-    const changeable = canChangeStage(lead);
     return (
         <div className="igr:space-y-2 igr:rounded-lg igr:bg-muted/60 igr:p-2.5">
             <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-1.5">
                 <span className="igr:text-[11px] igr:font-semibold igr:uppercase igr:tracking-wide igr:text-muted-foreground">{t('inbox.panel.lead')}</span>
-                {changeable || shown.has('lead_stage') ? null : <Badge variant="secondary">{lead.stage_label}</Badge>}
                 {shown.has('temperature') ? null : (
                     <Badge variant={temperatureTone(lead.temperature)}>
                         {lead.score} · {t(`leads.temperature.${lead.temperature}`)}
                     </Badge>
                 )}
             </div>
-            {changeable ? <StagePicker lead={lead} conversationId={conversationId} /> : null}
+            {lead.service ? <p>{lead.service}</p> : null}
             {lead.owner ? <p className="igr:text-muted-foreground">{t('inbox.panel.leadOwner', { name: lead.owner.name })}</p> : null}
             <BriefCard key={lead.brief_updated_at ?? 'empty'} leadId={lead.id} brief={lead.brief} editable={lead.can_open} compact />
             <QualificationCard qualification={lead.qualification} compact />
@@ -348,86 +345,6 @@ export function LeadSection({ lead, conversationId }: { lead: PanelLead; convers
                     <ExternalLink className="igr:size-3" aria-hidden />
                 </Link>
             ) : null}
-        </div>
-    );
-}
-
-/**
- * La etapa del lead desde el chat (0.41.0): una abierta cambia enseguida; ganado pide el valor y perdido el motivo, con el
- * mismo diálogo de Leads.
- */
-function StagePicker({ lead, conversationId }: { lead: PanelLead; conversationId: string }) {
-    const { t } = useTranslation();
-    const { workspace } = useWorkspace();
-    const move = useChatLeadStage(workspace.id, conversationId);
-    const [asking, setAsking] = useState<Stage | null>(null);
-    const apply = (stage: Stage, extra: { value?: string | null; lost_reason?: string | null } = {}) =>
-        move.mutate(
-            { id: lead.id, stage: stage.key, ...extra },
-            {
-                onSuccess: () => toast.success(t('inbox.panel.funnel.moved', { stage: stage.label })),
-                onError: (e) => toast.error(errorMessage(e, t)),
-            },
-        );
-    return (
-        <div className="igr:space-y-1">
-            <label htmlFor={`lead-stage-${lead.id}`} className="igr:text-muted-foreground">
-                {t('inbox.panel.funnel.stage')}
-            </label>
-            <Select
-                id={`lead-stage-${lead.id}`}
-                className="igr:h-8 igr:text-xs"
-                value={lead.stage}
-                disabled={move.isPending}
-                onChange={(e) => {
-                    const next = stageMove(lead, e.target.value);
-                    if (next.kind === 'direct') apply(next.stage);
-                    if (next.kind === 'ask') setAsking(next.stage);
-                }}
-            >
-                {stageOptions(lead).map((s) => (
-                    <option key={s.key} value={s.key}>
-                        {s.label}
-                    </option>
-                ))}
-            </Select>
-            {asking ? (
-                <MoveDialog
-                    stage={asking}
-                    initialValue={null}
-                    onCancel={() => setAsking(null)}
-                    onConfirm={(extra) => {
-                        apply(asking, extra);
-                        setAsking(null);
-                    }}
-                />
-            ) : null}
-        </div>
-    );
-}
-
-/** «Agregar al embudo» (0.41.0): sin lead abierto, crea el de esta persona para seguir su avance en Leads. */
-function AddToFunnel({ conversationId }: { conversationId: string }) {
-    const { t } = useTranslation();
-    const { workspace } = useWorkspace();
-    const add = useAddToFunnel(workspace.id, conversationId);
-    return (
-        <div className="igr:space-y-2 igr:rounded-lg igr:bg-muted/60 igr:p-2.5">
-            <p className="igr:text-muted-foreground">{t('inbox.panel.funnel.help')}</p>
-            <Button
-                size="sm"
-                variant="outline"
-                loading={add.isPending}
-                onClick={() =>
-                    add.mutate(undefined, {
-                        onSuccess: () => toast.success(t('inbox.panel.funnel.added')),
-                        onError: (e) => toast.error(errorMessage(e, t)),
-                    })
-                }
-            >
-                <Target />
-                {t('inbox.panel.funnel.add')}
-            </Button>
         </div>
     );
 }

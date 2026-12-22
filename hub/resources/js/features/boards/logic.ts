@@ -1,4 +1,4 @@
-import type { BoardCard, BoardColor, BoardColumn, BoardDraft, BoardLimits, BoardSummary, ColumnDraft } from './types';
+import type { BoardCard, BoardColor, BoardColumn, BoardDraft, BoardLimits, BoardSummary, ChatBoard, ColumnDraft } from './types';
 
 /*
  * Tableros (0.43.0): la lógica pura del editor de columnas, del orden de las tarjetas y del desplegable del chat. Las
@@ -18,6 +18,16 @@ export const COLOR_DOT: Record<BoardColor, string> = {
     purple: 'igr:bg-violet-500',
     pink: 'igr:bg-pink-500',
 };
+
+/** Tableros a la vista en el chat; los demás, detrás de «Ver más». */
+const CHAT_BOARDS = 3;
+
+/** Los tableros del chat (0.80.0): todos si caben o si se pidió verlos; si no, primero en los que ya está la persona. */
+export function chatBoardRows(boards: readonly ChatBoard[], all: boolean): { rows: ChatBoard[]; hidden: number } {
+    if (all || boards.length <= CHAT_BOARDS) return { rows: [...boards], hidden: 0 };
+    const mine = boards.filter((b) => b.card !== null);
+    return { rows: [...mine, ...boards.filter((b) => b.card === null)].slice(0, Math.max(CHAT_BOARDS, mine.length)), hidden: boards.length - Math.max(CHAT_BOARDS, mine.length) };
+}
 
 export const DEFAULT_LIMITS: BoardLimits = { boards: 50, columns: 20, label: 40, name: 60, cards: 2000 };
 

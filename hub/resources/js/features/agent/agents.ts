@@ -493,7 +493,7 @@ export function partScope(section: string, part: string | null): 'agent' | 'shar
         case 'conocimiento':
             return part === 'instrucciones' || part === 'procedimientos' ? 'agent' : 'shared';
         case 'atiende':
-            return part === 'horario' || part === 'avisos' || part === 'ordenar' ? 'shared' : 'agent';
+            return part === 'horario' || part === 'avisos' || part === 'cobros' || part === 'ordenar' ? 'shared' : 'agent';
         case 'probar':
             return part === 'casos' ? 'global' : 'agent';
         case 'revisar':

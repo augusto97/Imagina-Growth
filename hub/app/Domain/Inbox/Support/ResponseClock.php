@@ -31,8 +31,8 @@ use Carbon\CarbonInterface;
  */
 final class ResponseClock
 {
-    /** Actores que no son una persona del equipo. */
-    public const NOT_PEOPLE = ['ai', 'auto', 'system'];
+    /** Actores que no son una persona del equipo (`api`: otro sistema, 0.80.0). */
+    public const NOT_PEOPLE = ['ai', 'auto', 'system', 'api'];
 
     /** Tope de días que se recorren para descontar las horas cerradas; una espera más larga cuenta completa. */
     private const MAX_DAYS = 60;

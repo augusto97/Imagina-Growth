@@ -123,6 +123,8 @@ final class PromptBuilder
             ? 'El único descuento que puedes ofrecer es: '.trim((string) ($discountRules['description'] ?? 'el cupón autorizado')).'. Se aplica con create_checkout_link (apply_discount); no dictes el código ni prometas otro.'
             : 'No puedes ofrecer descuentos ni cupones.';
         $store = $has('search_products');
+        // Cobrar de la lista del negocio (0.80.0): solo si el turno trae la herramienta.
+        $charges = in_array('send_charge', $tools, true);
         $rules = $settings->handoffRules();
         $notify = in_array('notify_team', $tools, true) || ($tools === [] && ! empty($rules['notify_sale']) && empty($rules['on_sale']));
         $handoff = self::handoffSection($settings, $store, $cart, $notify);
@@ -133,8 +135,12 @@ final class PromptBuilder
             'Nunca confirmes un pago ni digas que llegó, entró o quedó aprobado: los comprobantes los verifica el equipo. Agradece el comprobante y di que el equipo lo revisa.',
             $discount,
             $cart ? 'Para comprar, arma el carrito con create_checkout_link y comparte el enlace; los totales salen de esa herramienta.'
-                : 'No armas carritos ni cobras: cuando la persona quiera comprar o pagar, pásala al equipo (ready_to_buy) con lo que quiere.',
+                : ($charges ? 'No armas carritos: cuando la persona quiera comprar algo de la tienda, pásala al equipo (ready_to_buy) con lo que quiere.'
+                    : 'No armas carritos ni cobras: cuando la persona quiera comprar o pagar, pásala al equipo (ready_to_buy) con lo que quiere.'),
         ];
+        if ($charges) {
+            $ruleList[] = 'Con send_charge cobras solo lo que está en su lista y con ese valor, cuando la persona ya dijo que quiere pagarlo. Cualquier otro cobro lo hace el equipo.';
+        }
         $lookups = array_values(array_filter([$has('get_order_status') ? 'get_order_status' : null, $has('get_loyalty_balance') ? 'get_loyalty_balance' : null]));
         if ($lookups !== [] && $channel === Channel::Web) {
             // Chat de la web (0.21.0): no hay un número verificado; el pedido se consulta con su número y el correo o el

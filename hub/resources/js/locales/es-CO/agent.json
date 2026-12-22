@@ -97,6 +97,7 @@
             "save_qualification_answer": "Guardar respuestas",
             "list_quote_calculators": "Ver los cotizadores",
             "calculate_quote": "Calcular una cotización",
+            "send_charge": "Enviar un cobro",
             "add_label": "Poner una etiqueta",
             "save_contact_field": "Guardar un dato del contacto",
             "add_note": "Dejar una nota",
@@ -789,6 +790,7 @@
                     "habilidades": "Habilidades",
                     "seguimiento": "Seguimiento",
                     "acciones": "Acciones",
+                    "cobros": "Cobros",
                     "ordenar": "Ordenar el chat"
                 },
                 "probar": {
@@ -1693,6 +1695,7 @@
                 "discount_rules": "Descuentos",
                 "max_steps": "Consultas por respuesta",
                 "organize": "Ordenar el chat",
+                "charges": "Cobros",
                 "review": "Revisión de una persona",
                 "learning": "Cómo aprende",
                 "enabled": "Prender el agente",
@@ -2651,6 +2654,41 @@
                     "score": "Nota",
                     "sales": "Ventas"
                 }
+            }
+        },
+        "charges": {
+            "title": "Cobros",
+            "help": "El agente manda el enlace para pagar en línea lo que tú pongas en la lista, con tu cuenta de Mercado Pago o Wompi. Vale para todos tus agentes.",
+            "enabled": "El agente puede enviar cobros",
+            "safe": "Tú escribes cada valor: el agente no lo cambia ni ofrece otro. Solo cobra cuando la persona dice que quiere pagar, y cada enlace queda en el chat y en el registro de actividad.",
+            "noAccount": "Para cobrar, conecta tu cuenta de Mercado Pago o Wompi.",
+            "connect": "Conectarla",
+            "assistOnly": "Ahora el agente solo sugiere respuestas: así no cobra. Ponlo a responder solo para que use esto.",
+            "list": "Lo que puede cobrar",
+            "listHelp": "Si la persona quiere pagar algo que no está aquí, el agente te pasa el chat.",
+            "concept": "Qué cobra",
+            "conceptPlaceholder": "Ej.: Consulta inicial",
+            "amount": "Valor ({{currency}})",
+            "kind": "Tipo",
+            "kinds": {
+                "payment": "Pago completo",
+                "deposit": "Anticipo"
+            },
+            "when": "Cuándo cobrarlo (opcional)",
+            "whenPlaceholder": "Ej.: ya eligió el plan y confirmó sus datos",
+            "add": "Agregar un cobro",
+            "remove": "Quitar {{name}}",
+            "perPerson": "Cobros nuevos por persona al día",
+            "perDay": "Cobros nuevos al día en total",
+            "limitHelp": "Al llegar al máximo, el agente te pasa el chat. Volver a mandar un enlace que sigue sin pagar no cuenta.",
+            "currency": "Moneda",
+            "noItems": "Sin cobros en la lista",
+            "otherCurrency": "Escribiste estos valores en {{from}} y tu cuenta ahora cobra en {{to}}. El agente no cobra hasta que los revises.",
+            "reviewed": "Ya están bien en {{to}}",
+            "problems": {
+                "none": "Agrega al menos un cobro con su valor.",
+                "concept": "Escribe qué se cobra.",
+                "amount": "Escribe un valor mayor que cero."
             }
         },
         "organize": {

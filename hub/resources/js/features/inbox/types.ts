@@ -60,6 +60,8 @@ export interface ConversationSummary {
     ai_resume_at?: string | null;
     handoff_reason: string | null;
     unread_count: number;
+    /** Bloqueado (0.80.0): desde cuándo y hasta dónde llega. */
+    blocked?: { at: string; scope: BlockScope } | null;
     last_message_at: string | null;
     awaiting_since: string | null;
     /** Atención medible (0.47.0): la espera en curso pasó el tiempo máximo de respuesta. */
@@ -285,6 +287,8 @@ export interface ChatMessage {
     location?: SharedLocation | null;
     /** Tarjetas de contacto que compartió el cliente (0.10.2). */
     contacts?: SharedContact[] | null;
+    /** El pedido que armó en el catálogo de WhatsApp (0.80.0). */
+    order?: CatalogOrder | null;
     /** Emoji con el que el cliente reaccionó a este mensaje (0.10.2). */
     reaction?: string | null;
     /** La nota de voz en texto (0.16.0): `pending` mientras se transcribe, `failed` con el motivo. */
@@ -379,6 +383,38 @@ export interface SharedContact {
     phones: string[];
     email?: string | null;
     company?: string | null;
+}
+
+/** Un pedido del catálogo de WhatsApp (0.80.0). `name` e `image` si el producto está en el catálogo; `more`: los que no caben. */
+export interface CatalogOrder {
+    items: { id: string; qty: number; price?: string; currency?: string; name?: string; image?: string }[];
+    total?: string;
+    currency?: string;
+    more?: number;
+}
+
+/** El anuncio desde el que escribió (0.80.0), hasta 30 días después. */
+export interface ChatAd {
+    title?: string;
+    body?: string;
+    url?: string;
+    image?: string;
+    video?: boolean;
+    at: string;
+}
+
+/** Hasta dónde llega un bloqueo (0.80.0, `ChatBlock` del hub). */
+export type BlockScope = 'provider' | 'window' | 'here' | 'failed';
+
+/** Una persona bloqueada (`GET inbox/blocked`); `id` es el de su chat. */
+export interface BlockedPerson {
+    id: string;
+    name: string;
+    channel: InboxChannel;
+    account: string | null;
+    scope: BlockScope;
+    at: string | null;
+    by: string | null;
 }
 
 export interface ChatAttachment {
@@ -526,7 +562,10 @@ export interface ChatEvent {
         // Formularios de WhatsApp (0.52.0): se mandó uno (`status` sent|deferred) o el cliente lo llenó (`answered`, con `outcome`).
         | 'chat_form'
         // Acciones dentro del chat (0.79.0): empezó o terminó una (`kind` booking|questions, `status`, `reason` y `name`).
-        | 'chat_task';
+        | 'chat_task'
+        // Bloquear (0.80.0): alguien bloqueó a la persona en este chat o la desbloqueó.
+        | 'blocked'
+        | 'unblocked';
     at: string;
     /** `contact` (0.22.0): el cliente confirmó o rechazó una acción. */
     actor: { kind: 'ai' | 'system' | 'user' | 'phone' | 'contact'; name: string | null };
@@ -637,6 +676,8 @@ export interface ConversationDetail extends ConversationSummary {
     /** La nota del último tramo del chat con su motivo y su tema (0.18.0). */
     quality?: ChatScore | null;
     account?: ConversationAccount | null;
+    /** El anuncio desde el que escribió (0.80.0). */
+    ad?: ChatAd | null;
     messages: ChatMessage[];
     has_more: boolean;
     /** El cursor de los mensajes anteriores (`GET …/history?before=`, 0.26.1); null si no hay más. */
@@ -781,6 +822,30 @@ export interface PanelLead {
 
 export type SendType = 'text' | 'template' | 'product' | 'products' | 'cart_link' | 'payment_link' | 'pending_payment' | 'coupon' | 'media' | 'location';
 
+/** La dirección para calcular el envío de un enlace de pago (0.80.0). */
+export interface ShippingAddress {
+    country?: string;
+    state?: string;
+    city?: string;
+    postcode?: string;
+    address_1?: string;
+    address_2?: string;
+}
+
+/** Lo que responde la tienda: qué falta, sus departamentos y las formas de envío con el total que calcula. */
+export interface ShippingQuote {
+    needs_shipping: boolean;
+    currency: string;
+    country: string;
+    state: string;
+    countries?: { code: string; name: string }[];
+    states: { code: string; name: string }[];
+    fields?: Partial<Record<'state' | 'city' | 'postcode', { label: string; required: boolean }>>;
+    missing: string[];
+    rates: { id: string; label: string; cost: string; total: string }[];
+    address: ShippingAddress;
+}
+
 export interface SendBody {
     type: SendType;
     client_id: string;
@@ -791,6 +856,8 @@ export interface SendBody {
     /** `products` (0.27.0): de 1 a 3 productos, cada uno con su foto si el canal manda imágenes. */
     product_ids?: string[];
     items?: { product_id: string; variation_id?: string; qty: number }[];
+    /** `payment_link` de algo que se envía (0.80.0): la dirección, la tarifa elegida y el total que se vio con ella. */
+    shipping?: { address: ShippingAddress; rate_id: string; total: string };
     coupon?: string;
     kind?: 'percent' | 'fixed_cart' | 'free_shipping';
     amount?: number;
@@ -897,6 +964,8 @@ export interface InboxSettings {
     auto_reply: AutoReplySettings;
     /** Atención medible (0.47.0). */
     service?: ServiceLevelData;
+    /** Si el cliente ve que leyeron su mensaje (0.80.0). */
+    read_receipts?: boolean;
 }
 
 export type AutoReplyKind = 'welcome' | 'away';

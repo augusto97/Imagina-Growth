@@ -64,6 +64,7 @@ use RuntimeException;
  *   confirmación del cliente. Revisor (`ReviewTools`): `request_review` con los temas delicados encendidos.
  * - Productos con foto (`send_product_photos`, 0.27.0): solo si el canal manda imágenes y la IA atiende sola (o en
  *   «Pruébalo»); los deja en `AgentRun::$productPhotos` y `SalesAgent` los manda después de la respuesta.
+ * - Cobros (`ChargeTools`, 0.80.0): `send_charge` con la lista de conceptos y valores que cargó el negocio.
  * - Varios agentes (0.23.0): un agente con `actions` solo ve esas acciones, y `transfer_to_agent` (`TransferTools`) va
  *   antes de pasar a una persona si hay a quién pasar el chat. `get_order_status` devuelve el `pay_url` de un pedido de
  *   ese contacto que espera pago (Cobranza).
@@ -97,6 +98,7 @@ final class AgentToolbox
         private readonly DriverRegistry $drivers,
         private readonly QuoteAgentTools $quotes,
         private readonly RequestOrderAction $orderAction,
+        private readonly ChargeTools $charges,
     ) {}
 
     /**
@@ -118,6 +120,8 @@ final class AgentToolbox
             ...$this->bookings->for($run),
             ...$this->qualification->for($run),
             ...$this->quotes->for($run),
+            // Cobrar de la lista del negocio (0.80.0): apagado de fábrica.
+            ...$this->charges->for($run),
             ...$this->searchKnowledge($run),
             ...$this->notifyTeam($run),
             // Acciones propias y revisor (0.22.0): una herramienta por acción activa y `request_review` con el revisor encendido.
@@ -199,12 +203,13 @@ final class AgentToolbox
      * Busca en el catálogo que el sitio mantiene sincronizado en el hub (0.6.0: con precio, oferta y disponibilidad, así
      * una pregunta de precio se responde con una sola consulta). Primero los productos que tienen todas las palabras;
      * si no hay, los que tienen alguna, ordenados por cuántas coinciden y por ventas. La comparación no distingue
-     * tildes ni mayúsculas (la intercalación de la base).
+     * tildes ni mayúsculas (la intercalación de la base). Desde la 0.80.0, cuando el nombre no alcanza, también busca en la
+     * descripción, los atributos y las etiquetas («algo de algodón», «para regalo»).
      */
     private function searchProducts(AgentRun $run): AiTool
     {
         return new AiTool('search_products',
-            'Busca productos publicados de la tienda por nombre, marca, referencia o categoría. Devuelve nombre, precio, precio antes de la oferta, si hay disponibilidad y si tiene variaciones, y en `faq` las preguntas frecuentes publicadas en su ficha (úsalas si responden lo que preguntan). Para tallas, colores o unidades exactas usa get_product.',
+            'Busca productos publicados de la tienda por nombre, marca, referencia, categoría, material, uso o etiqueta. Devuelve nombre, precio, precio antes de la oferta, si hay disponibilidad, si tiene variaciones, para qué sirve (`description`) y sus características (`specs`), y en `faq` las preguntas frecuentes publicadas en su ficha (úsalas si responden lo que preguntan). Para tallas, colores o unidades exactas usa get_product.',
             self::schema(['query' => ['type' => 'string', 'description' => 'Lo que busca la persona, p. ej. «pintura azul galón»'], 'limit' => ['type' => ['integer', 'null'], 'description' => 'Máximo de resultados (por defecto 5)']]),
             function (array $in) use ($run): array {
                 $site = $run->site ?? throw new RuntimeException('No hay una tienda conectada.');
@@ -214,21 +219,31 @@ final class AgentToolbox
                 $words = array_slice($words, 0, 6);
                 $limit = max(1, min(10, (int) ($in['limit'] ?? 5)));
                 $categories = ProductCategory::query()->where('site_id', $site->id)->whereNull('deleted_at')->pluck('name', 'external_id');
-                $match = function ($q, string $word) use ($categories): void {
+                $match = function ($q, string $word, bool $details = false) use ($categories): void {
                     $like = '%'.str_replace(['%', '_'], ['\%', '\_'], $word).'%';
                     $catIds = $categories->filter(fn ($name) => Str::contains(Str::lower(Str::ascii((string) $name)), Str::lower(Str::ascii($word))))->keys()->all();
                     $q->where('name', 'like', $like)->orWhere('sku', 'like', $like)->orWhere('brand', 'like', $like);
+                    if ($details) {
+                        $q->orWhere('specs', 'like', $like)->orWhere('tags', 'like', $like)->orWhere('short_description', 'like', $like)->orWhere('description', 'like', $like);
+                    }
                     foreach ($catIds as $id) {
                         $q->orWhereJsonContains('category_ids', (string) $id);
                     }
                 };
                 $base = fn () => Product::query()->where('site_id', $site->id)->whereNull('deleted_at')->whereNull('parent_external_id')->where('status', 'publish');
-                $columns = ['external_id', 'type', 'name', 'brand', 'sku', 'category_ids', 'permalink', 'price', 'regular_price', 'sale_price', 'stock_status'];
-                $query = $base();
-                foreach ($words as $word) {
-                    $query->where(fn ($q) => $match($q, $word));
+                $columns = ['external_id', 'type', 'name', 'brand', 'sku', 'category_ids', 'permalink', 'price', 'regular_price', 'sale_price', 'stock_status', 'short_description', 'description', 'specs'];
+                $all = function (bool $details) use ($base, $words, $match, $limit, $columns) {
+                    $query = $base();
+                    foreach ($words as $word) {
+                        $query->where(fn ($q) => $match($q, $word, $details));
+                    }
+
+                    return $query->orderByDesc('purchases_30d')->limit($limit)->get($columns);
+                };
+                $rows = $words === [] ? collect() : $all(false);
+                if ($rows->isEmpty() && $words !== []) {
+                    $rows = $all(true); // en el nombre no está todo: lo dice la ficha («cobija de algodón»)
                 }
-                $rows = $words === [] ? collect() : $query->orderByDesc('purchases_30d')->limit($limit)->get($columns);
                 if ($rows->isEmpty() && count($words) > 1) {
                     // Ninguno tiene todas las palabras («licencia elementor pro anual»): los que tienen alguna, los que más coinciden primero.
                     $rows = $base()->where(function ($q) use ($words, $match) {
@@ -238,6 +253,13 @@ final class AgentToolbox
                     })->orderByDesc('purchases_30d')->limit(50)->get($columns)
                         ->sortByDesc(fn (Product $p) => collect($words)->filter(fn ($w) => Str::contains(Str::lower(Str::ascii($p->name.' '.$p->getAttribute('brand').' '.$p->getAttribute('sku'))), Str::lower(Str::ascii($w))))->count())
                         ->take($limit)->values();
+                }
+                if ($rows->isEmpty() && count($words) > 1) {
+                    $rows = $base()->where(function ($q) use ($words, $match) {
+                        foreach ($words as $word) {
+                            $q->orWhere(fn ($w) => $match($w, $word, true));
+                        }
+                    })->orderByDesc('purchases_30d')->limit($limit)->get($columns);
                 }
                 $currency = $site->currency ?: $run->workspace->currency;
                 // Preguntas frecuentes publicadas en la ficha (0.56.0): las tres primeras de cada producto.
@@ -256,6 +278,8 @@ final class AgentToolbox
                     },
                     'has_variations' => $p->getAttribute('type') === 'variable' ? true : null,
                     'categories' => array_values(array_filter(array_map(fn ($id) => $categories[(string) $id] ?? null, (array) $p->getAttribute('category_ids')))) ?: null,
+                    'description' => Str::limit((string) ($p->getAttribute('short_description') ?: $p->getAttribute('description')), 220) ?: null,
+                    'specs' => Str::limit((string) $p->getAttribute('specs'), 300) ?: null,
                     'url' => $p->getAttribute('permalink'),
                     'faq' => $faq[(string) $p->external_id] ?? null,
                 ], fn ($v) => $v !== null && $v !== ''))->values()->all()];
@@ -282,7 +306,7 @@ final class AgentToolbox
     private function getProduct(AgentRun $run): AiTool
     {
         return new AiTool('get_product',
-            'Variaciones (talla, color, tamaño), unidades exactas y precio en vivo de un producto, y en `faq` las preguntas frecuentes publicadas en su ficha. Úsala cuando la persona elige o pregunta por una variación, o por cuántas unidades hay.',
+            'Variaciones (talla, color, tamaño), unidades exactas y precio en vivo de un producto, su ficha completa (`description`, `specs` con materiales y medidas, `tags`) y en `faq` las preguntas frecuentes publicadas en ella. Úsala cuando la persona elige o pregunta por una variación, por cuántas unidades hay o por de qué está hecho y para qué sirve. El precio que vale es `price`, no uno que mencione la descripción; si la ficha no dice algo, no lo supongas.',
             self::schema(['product_id' => ['type' => ['string', 'null'], 'description' => 'ID del producto (de search_products)'], 'search' => ['type' => ['string', 'null'], 'description' => 'Texto a buscar si no tienes el ID']]),
             function (array $in) use ($run): array {
                 $site = $run->site ?? throw new RuntimeException('No hay una tienda conectada.');
@@ -295,6 +319,18 @@ final class AgentToolbox
                 $products = array_map(fn ($p) => self::product((array) $p), array_slice((array) ($data['products'] ?? []), 0, 5));
                 $faq = ProductQa::forAgent($run->workspace, $site, array_values(array_filter(array_map(fn (array $p) => (string) $p['product_id'], $products))), 10);
                 $products = array_map(fn (array $p) => isset($faq[$p['product_id']]) ? $p + ['faq' => $faq[$p['product_id']]] : $p, $products);
+                // La ficha sale del catálogo sincronizado (0.80.0): el precio y las unidades, siempre de la tienda en vivo.
+                $details = Product::query()->where('site_id', $site->id)->whereNull('deleted_at')->whereIn('external_id', array_column($products, 'product_id'))
+                    ->get(['external_id', 'short_description', 'description', 'specs', 'tags'])->keyBy(fn (Product $p) => (string) $p->external_id);
+                $products = array_map(function (array $p) use ($details): array {
+                    $row = $details->get($p['product_id']);
+
+                    return $row === null ? $p : $p + array_filter([
+                        'description' => trim($row->getAttribute('short_description')."\n".$row->getAttribute('description')),
+                        'specs' => $row->getAttribute('specs'),
+                        'tags' => $row->getAttribute('tags'),
+                    ]);
+                }, $products);
 
                 return ['products' => $products, 'currency' => $site->currency ?: $run->workspace->currency, 'found' => $products !== []];
             });

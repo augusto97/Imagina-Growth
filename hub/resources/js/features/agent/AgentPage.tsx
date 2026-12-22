@@ -89,6 +89,7 @@ import {
     VIEWER_SECTIONS,
 } from './logic';
 import { ActionsPart } from './Actions';
+import { ChargesPart } from './Charges';
 import { OrganizePart } from './Organize';
 import { SandboxInspector } from './SandboxInspector';
 import { ProceduresPart } from './Procedures';
@@ -722,6 +723,7 @@ function SettingsStudio({
                                 </div>
                             ) : null}
                             {attendPart === 'acciones' && !forAgent ? <ActionsPart s={s} set={set} /> : null}
+                            {attendPart === 'cobros' ? <ChargesPart s={s} set={set} errors={errors} /> : null}
                             {attendPart === 'ordenar' ? <OrganizePart s={s} set={set} errors={errors} /> : null}
                             {attendPart === 'seguimiento' && !forAgent ? <FollowUpSection s={s} set={set} /> : null}
                         </>

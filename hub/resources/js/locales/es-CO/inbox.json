@@ -267,6 +267,7 @@
             "story_mention": "Te mencionó en su historia",
             "share": "Compartió una publicación",
             "ephemeral": "Foto o video temporal",
+            "order": "Pedido del catálogo",
             "ephemeralNote": "Mandó una foto o un video temporal: solo se puede ver en la app del canal.",
             "other": "Mensaje que solo se ve en la app",
             "shared": {
@@ -463,6 +464,31 @@
             "sendPayment": "Enviar enlace de pago",
             "payInStore": "Con «Enviar carrito listo» la persona elige el envío y paga en la tienda. El enlace de pago directo es solo para servicios y productos virtuales.",
             "payDirect": "Nada de esto se envía: también puedes mandar el enlace de pago directo.",
+            "payShipping": "Con «Enviar carrito listo» la persona elige el envío en la tienda. Si ya te dio la dirección, manda el enlace de pago con el envío incluido.",
+            "withShipping": "Enlace de pago con envío",
+            "shipping": {
+                "title": "Enlace de pago con envío",
+                "description": "Tu tienda calcula el envío y el total. El cliente recibe el enlace con el valor completo.",
+                "loading": "Consultando tu tienda…",
+                "country": "País",
+                "state": "Departamento o estado",
+                "city": "Ciudad",
+                "postcode": "Código postal",
+                "address_1": "Dirección",
+                "address_2": "Apartamento, oficina o barrio (opcional)",
+                "choose": "Elige…",
+                "see": "Ver envíos",
+                "seeAgain": "Volver a calcular",
+                "rates": "Formas de envío",
+                "free": "Gratis",
+                "total": "Total: {{amount}}",
+                "missing": "Completa para ver los envíos: {{fields}}.",
+                "none": "Tu tienda no tiene envíos para esa dirección. Revísala, o manda el carrito listo.",
+                "changed": "Cambiaste la dirección: vuelve a ver los envíos.",
+                "needAddress": "Escribe la dirección para mandar el enlace.",
+                "back": "Volver a los productos",
+                "send": "Enviar enlace de pago"
+            },
             "outOfStockHelp": "Agotado: no se puede agregar al carrito.",
             "chooseOption": "Elegir opción",
             "optionsCount_one": "{{count}} elegido",
@@ -536,6 +562,7 @@
             "lead": "Lead",
             "leadOwner": "Lo atiende {{name}}",
             "openLead": "Abrir el lead",
+            "progress": "En qué va",
             "funnel": {
                 "help": "¿Le quieres hacer seguimiento hasta que compre? Agrégalo al embudo y muévelo por etapas.",
                 "add": "Agregar al embudo",
@@ -922,6 +949,9 @@
             "callMissed_out_of_hours": "Llamada perdida: llegó fuera de tu horario",
             "callMissed_no_one_available": "Llamada perdida: nadie estaba disponible para contestar",
             "callMissed_timeout": "Llamada perdida: nadie contestó a tiempo",
+            "callMissed_blocked": "Llamó, pero no sonó: está en la lista de personas bloqueadas",
+            "blocked": "{{name}} bloqueó este chat",
+            "unblocked": "{{name}} desbloqueó este chat",
             "callFailed": "La llamada no se pudo conectar",
             "callOutCompleted": "Llamada de {{time}} · la hizo {{name}}",
             "callOutRejected": "No aceptó la llamada",
@@ -1023,10 +1053,31 @@
             "followUpOn": "{{name}} retomó el seguimiento automático"
         },
         "emoji": {
-            "faces": "Caras",
-            "hands": "Manos",
-            "business": "Ventas y entregas",
-            "symbols": "Símbolos"
+            "search": "Buscar un emoji",
+            "none": "No encontramos ese emoji. Prueba con otra palabra.",
+            "categories": "Categorías",
+            "tone": "Tono de piel",
+            "tones": {
+                "none": "Sin tono",
+                "light": "Claro",
+                "mediumLight": "Claro medio",
+                "medium": "Medio",
+                "mediumDark": "Oscuro medio",
+                "dark": "Oscuro"
+            },
+            "groups": {
+                "recent": "Usados hace poco",
+                "sales": "Ventas y entregas",
+                "smileys": "Caras y emociones",
+                "people": "Personas y manos",
+                "nature": "Animales y naturaleza",
+                "food": "Comida y bebida",
+                "travel": "Viajes y lugares",
+                "activities": "Actividades",
+                "objects": "Objetos",
+                "symbols": "Símbolos",
+                "flags": "Banderas"
+            }
         },
         "rename": {
             "open": "Cambiar el nombre",
@@ -1124,6 +1175,47 @@
                 "reaction": "Reaccionó a un mensaje.",
                 "unsupported": "Este tipo de mensaje no se puede ver aquí. Míralo en la app."
             }
+        },
+        "order": {
+            "title": "Pedido del catálogo",
+            "units_one": "{{count}} producto",
+            "units_other": "{{count}} productos",
+            "code": "Código {{code}}",
+            "each": "cada uno",
+            "total": "Total",
+            "more_one": "Y {{count}} producto más: míralo en la app de WhatsApp.",
+            "more_other": "Y {{count}} productos más: míralos en la app de WhatsApp."
+        },
+        "ad": {
+            "label": "Anuncio desde el que escribió",
+            "from": "Escribió desde este anuncio · {{date}}",
+            "fromVideo": "Escribió desde este anuncio en video · {{date}}",
+            "open": "Ver"
+        },
+        "block": {
+            "action": "Bloquear",
+            "undo": "Desbloquear",
+            "ask": "¿Bloquear a {{name}}?",
+            "askChannel": "No podrá escribirte por {{channel}} y este chat se cierra. Tampoco le llegará nada tuyo por aquí, ni los avisos de sus pedidos. Puedes desbloquear cuando quieras.",
+            "askHere": "Esta conexión no permite bloquear en {{channel}}: podrá seguir escribiendo, pero sus mensajes no avisan, la IA no le responde y este chat se cierra. Tampoco le llegará nada tuyo por aquí, ni los avisos de sus pedidos. Puedes desbloquear cuando quieras.",
+            "done": "Listo, quedó en la lista de personas bloqueadas",
+            "undone": "Listo, ya puede volver a escribirte",
+            "title": "Bloqueaste a esta persona",
+            "scope": {
+                "provider": "No puede escribirte por {{channel}} ni le llega nada tuyo por aquí.",
+                "window": "WhatsApp solo deja bloquear a quien escribió en las últimas 24 horas. Si vuelve a escribir, quedará bloqueada también en WhatsApp; mientras tanto, sus mensajes no avisan y nadie le responde.",
+                "here": "Esta conexión no permite bloquear en {{channel}}: puede seguir escribiendo, pero sus mensajes no avisan y nadie le responde.",
+                "failed": "Meta no dejó bloquearla en {{channel}}: puede seguir escribiendo, pero sus mensajes no avisan y nadie le responde. Si vuelve a escribir, lo intentaremos otra vez."
+            }
+        },
+        "privacy": {
+            "title": "«Visto» y personas bloqueadas",
+            "help": "Qué ve el cliente cuando lees su mensaje y a quién bloqueó tu equipo.",
+            "seen": "Mostrar que leíste el mensaje",
+            "seenHelp": "Al abrir un chat, el cliente ve «Visto» y el mensaje queda leído también en tu celular. Si lo apagas, en WhatsApp tampoco verá «escribiendo…» cuando responde la IA. Funciona en WhatsApp oficial, Messenger e Instagram.",
+            "blocked": "Personas bloqueadas",
+            "none": "No hay nadie bloqueado. Para bloquear a alguien, abre su chat y toca los tres puntos.",
+            "unblockName": "Desbloquear a {{name}}"
         },
         "understanding": {
             "transcribing": "Transcribiendo la nota de voz…",
@@ -1504,6 +1596,7 @@
                 "channel_unavailable": "el canal está desconectado",
                 "quality_low": "Meta bajó la calidad del número",
                 "excluded_registry": "está en el registro de números excluidos",
+                "contact_blocked": "la bloqueaste en ese canal",
                 "open_complaint": "tiene una queja abierta",
                 "not_customer": "no está marcado como cliente",
                 "other": "ahora no se le puede escribir"

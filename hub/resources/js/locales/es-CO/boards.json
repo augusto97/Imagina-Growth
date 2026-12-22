@@ -98,12 +98,14 @@
             "done": "{{name}} quedó en {{column}}"
         },
         "chat": {
-            "title": "Tableros",
             "open": "Ver tableros",
-            "notOn": "No está en este tablero",
+            "notOn": "Fuera del tablero",
             "takeOut": "Quitar del tablero",
             "moved": "Pasó a {{column}} en {{board}}",
-            "removed": "Salió de {{board}}"
+            "removed": "Salió de {{board}}",
+            "more_one": "Ver {{count}} tablero más",
+            "more_other": "Ver {{count}} tableros más",
+            "less": "Ver menos"
         },
         "templates": {
             "title": "Empieza con una plantilla",

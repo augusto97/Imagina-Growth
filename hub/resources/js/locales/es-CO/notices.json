@@ -73,6 +73,7 @@
                 "email": "Correo",
                 "in_app": "En la app",
                 "push": "Navegador",
+                "calendar": "Calendario",
                 "none": "Sin canal"
             },
             "status": {
@@ -91,7 +92,10 @@
                 "booked": "Nueva cita",
                 "confirmed": "El cliente confirmó",
                 "new_link": "Enlace nuevo de la videollamada",
+                "invitation": "Invitación a la cita",
                 "reassigned": "Cambió quién atiende",
+                "calendar_moved": "Movieron la cita en el calendario",
+                "calendar_deleted": "Borraron la cita del calendario",
                 "lead_new": "Lead nuevo",
                 "lead_hot": "Lead caliente",
                 "lead_qualified": "Lead calificado en el chat",
@@ -103,6 +107,7 @@
                 "no_whatsapp_channel": "No hay un WhatsApp conectado.",
                 "no_whatsapp_template": "Falta elegir la plantilla de WhatsApp para este aviso.",
                 "whatsapp_not_sent": "WhatsApp no recibió el mensaje.",
+                "calendar_refused": "Google o Microsoft no aceptó la invitación. Revisa el correo del cliente; la cita sí quedó en el calendario.",
                 "no_email": "El cliente no dejó su correo.",
                 "not_sent": "No se pudo enviar el correo.",
                 "channel_unavailable": "No hay un canal conectado para enviarlo.",

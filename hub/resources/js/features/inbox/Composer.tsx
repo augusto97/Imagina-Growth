@@ -1,11 +1,11 @@
 import { Bot, ClipboardList, Clock, CreditCard, FileText, Lock, MessageSquareText, Package, Paperclip, Pencil, Send, Smile, Sparkles, StickyNote, TicketPercent, X } from 'lucide-react';
-import { type ClipboardEvent, type DragEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { type ClipboardEvent, type DragEvent, lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { useMe } from '@/api/queries';
 import { Button } from '@/components/ui/button';
 import { HelpTip } from '@/components/ui/help-tip';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
@@ -23,7 +23,7 @@ import { ChatActionDialogs, ChatActionsMenu, type OpenAction, useSlashMenu } fro
 import { useChatActionRequests } from './chatBus';
 import { signalTyping } from './chatPresence';
 import { PendingFiles, useComposerFiles } from './ComposerFiles';
-import { EMOJI_GROUPS, insertAt } from './emoji';
+import { insertAt } from './emoji';
 import {
     acceptFor,
     accountBlock,
@@ -347,10 +347,8 @@ export function Composer({
         const el = textRef.current;
         const next = insertAt(text, emoji, el?.selectionStart ?? null, el?.selectionEnd ?? null);
         setText(next.text);
-        window.requestAnimationFrame(() => {
-            el?.focus();
-            el?.setSelectionRange(next.cursor, next.cursor);
-        });
+        // Sin tomar el foco: el cuadro de emojis sigue abierto para poner otro.
+        window.requestAnimationFrame(() => el?.setSelectionRange(next.cursor, next.cursor));
     };
     const onPaste = (e: ClipboardEvent<HTMLTextAreaElement>) => {
         const pasted = Array.from(e.clipboardData.files);
@@ -596,7 +594,7 @@ export function Composer({
                         )}
                     >
                         {note ? null : <ChatActionsMenu c={c} className="igr:h-8 igr:shrink-0 igr:gap-1 igr:px-2 igr:text-xs igr:@max-2xl:w-8 igr:@max-2xl:px-0" onPick={setAction} />}
-                        <EmojiPicker disabled={!canType} onPick={addEmoji} />
+                        <EmojiPicker disabled={!canType} onPick={addEmoji} onClose={focusEditor} />
                         {!note ? (
                             <>
                                 <input
@@ -787,28 +785,35 @@ function ModeTab({ active, onClick, icon: Icon, label, tone }: { active: boolean
     );
 }
 
-function EmojiPicker({ disabled, onPick }: { disabled: boolean; onPick: (emoji: string) => void }) {
+/** El catálogo pesa: se baja la primera vez que se abre. */
+const EmojiPanel = lazy(() => import('./EmojiPanel').then((m) => ({ default: m.EmojiPanel })));
+
+function EmojiPicker({ disabled, onPick, onClose }: { disabled: boolean; onPick: (emoji: string) => void; onClose: () => void }) {
     const { t } = useTranslation();
     return (
-        <DropdownMenu>
-            <DropdownMenuTrigger asChild>
+        <DropdownMenu modal={false}>
+            <DropdownMenuTrigger asChild aria-haspopup="dialog">
                 <Button size="icon" variant="ghost" className="igr:size-8" disabled={disabled} aria-label={t('inbox.composer.emoji')}>
                     <Smile aria-hidden />
                 </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="igr:w-72 igr:p-2">
-                {EMOJI_GROUPS.map((group) => (
-                    <div key={group.key} className="igr:mb-1.5 igr:last:mb-0">
-                        <p className="igr:px-1 igr:pb-1 igr:text-[11px] igr:font-medium igr:text-muted-foreground">{t(`inbox.emoji.${group.key}`)}</p>
-                        <div className="igr:grid igr:grid-cols-8 igr:gap-0.5">
-                            {group.emojis.map((emoji) => (
-                                <DropdownMenuItem key={emoji} className="igr:flex igr:size-8 igr:items-center igr:justify-center igr:p-0 igr:text-lg" onSelect={() => onPick(emoji)} aria-label={emoji}>
-                                    {emoji}
-                                </DropdownMenuItem>
-                            ))}
-                        </div>
-                    </div>
-                ))}
+            {/* Es un cuadro con buscador, no un menú: las teclas son suyas (salvo Escape) y al cerrarlo se sigue escribiendo. */}
+            <DropdownMenuContent
+                align="start"
+                role="dialog"
+                aria-label={t('inbox.composer.emoji')}
+                className="igr:w-[20.5rem] igr:max-w-[calc(100vw-1rem)] igr:p-2"
+                collisionPadding={8}
+                onCloseAutoFocus={(e) => {
+                    e.preventDefault();
+                    onClose();
+                }}
+            >
+                <div onKeyDown={(e) => (e.key === 'Escape' ? undefined : e.stopPropagation())}>
+                    <Suspense fallback={<div className="igr:flex igr:h-80 igr:items-center igr:justify-center igr:text-caption igr:text-muted-foreground">{t('common.loading')}</div>}>
+                        <EmojiPanel onPick={onPick} />
+                    </Suspense>
+                </div>
             </DropdownMenuContent>
         </DropdownMenu>
     );

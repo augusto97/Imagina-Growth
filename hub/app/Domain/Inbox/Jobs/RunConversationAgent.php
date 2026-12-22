@@ -137,8 +137,8 @@ final class RunConversationAgent implements ShouldQueue, WorkspaceAware
     private function run(ConversationAgent $agent): void
     {
         $conversation = Conversation::query()->find($this->conversationId);
-        // Si alguien apagó la IA mientras esperaba en la cola, no responde.
-        if ($conversation === null || $conversation->ai_mode === 'off') {
+        // Si alguien apagó la IA o bloqueó el chat (0.80.0) mientras esperaba en la cola, no responde.
+        if ($conversation === null || $conversation->ai_mode === 'off' || $conversation->isBlocked()) {
             return;
         }
         // Familia, amigos, equipo o proveedor (lote 0.4.2), un tipo propio sin la IA (0.11.0) o el mensaje ya se leyó como

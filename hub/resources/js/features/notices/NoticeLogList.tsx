@@ -1,4 +1,4 @@
-import { ArrowRight, Bell, Globe, Mail, MessageCircle, Smartphone } from 'lucide-react';
+import { ArrowRight, Bell, CalendarDays, Globe, Mail, MessageCircle, Smartphone } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { Badge } from '@/components/ui/badge';
@@ -9,7 +9,7 @@ import { formatDateTime } from '@/lib/format';
 import type { NoticeLogRow } from './api';
 import { customerReached, noticeTone, reasonFix, reminderHours, splitByAudience } from './model';
 
-const CHANNEL_ICON = { whatsapp: MessageCircle, email: Mail, in_app: Bell, push: Globe } as const;
+const CHANNEL_ICON = { whatsapp: MessageCircle, email: Mail, in_app: Bell, push: Globe, calendar: CalendarDays } as const;
 
 /**
  * La sección «Avisos» de una cita o un lead (lote 0.4.0): qué se le envió al cliente y al equipo, por qué canal, en

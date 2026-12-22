@@ -14,6 +14,7 @@ use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
+use App\Domain\Payments\Models\PaymentLink;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Workspaces\Models\Workspace;
 
@@ -43,6 +44,9 @@ final class AgentRun
 
     /** Enlace que la respuesta debe llevar (derivación a la web de la calificación). */
     public ?string $requiredLink = null;
+
+    /** El enlace de cobro que va en la respuesta (0.80.0, `send_charge`): la burbuja dice si ya se pagó. */
+    public ?PaymentLink $charge = null;
 
     /** Lo que pidió el cliente según el agente (elige el juego de preguntas si todavía no hay lead). */
     public ?string $qualificationService = null;
@@ -84,6 +88,12 @@ final class AgentRun
 
     /** Lo que se ve en la foto de un producto que mandó el cliente (0.16.0): se busca en el catálogo. */
     public ?string $productPhoto = null;
+
+    /** El pedido que armó en el catálogo de WhatsApp y que nadie ha atendido (0.80.0): qué lleva y el total. */
+    public ?string $catalogOrder = null;
+
+    /** Título y texto del anuncio desde el que escribió esta semana (0.80.0). */
+    public ?string $ad = null;
 
     /**
      * El mensaje que la persona citó al escribir (0.27.0, «Responder a este mensaje» en WhatsApp): quién lo escribió y su

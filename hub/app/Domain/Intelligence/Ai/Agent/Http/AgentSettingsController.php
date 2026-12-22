@@ -11,6 +11,7 @@ use App\Domain\Intelligence\Ai\Agent\Models\AgentProcedure;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentProfile;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\SalesAgent;
+use App\Domain\Intelligence\Ai\Agent\Support\AgentCharges;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentConditions;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentConfig;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentDraftPatch;
@@ -21,6 +22,9 @@ use App\Domain\Intelligence\Ai\Support\AiAvailability;
 use App\Domain\Intelligence\Ai\Support\AiFailureMessage;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Models\ChannelAccount;
+use App\Domain\Payments\Actions\CreatePaymentLink;
+use App\Domain\Payments\Models\PaymentAccount;
+use App\Domain\Payments\Models\PaymentLink;
 use App\Domain\Services\Leads\Models\LeadQualificationSet;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
@@ -206,6 +210,18 @@ final class AgentSettingsController
             'organize.close.when' => ['sometimes', 'nullable', 'string', 'max:'.ChatOrganizing::WHEN_MAX],
             'organize.stage' => ['sometimes', 'array'],
             'organize.stage.enabled' => ['sometimes', 'boolean'],
+            // Lo que puede cobrar (0.80.0): los valores los escribe el negocio, nunca la IA.
+            'charges' => ['sometimes', 'array'],
+            'charges.enabled' => ['sometimes', 'boolean'],
+            'charges.currency' => ['sometimes', 'nullable', 'string', 'regex:/^[A-Z]{3}$/'],
+            'charges.per_person' => ['sometimes', 'integer', 'min:1', 'max:'.AgentCharges::PER_PERSON_MAX],
+            'charges.per_day' => ['sometimes', 'integer', 'min:1', 'max:'.AgentCharges::PER_DAY_MAX],
+            'charges.items' => ['sometimes', 'array', 'max:'.AgentCharges::ITEMS_MAX],
+            'charges.items.*.key' => ['sometimes', 'nullable', 'string', 'regex:'.AgentCharges::KEY],
+            'charges.items.*.concept' => ['required', 'string', 'max:'.AgentCharges::CONCEPT_MAX],
+            'charges.items.*.amount' => ['required', 'numeric', 'gt:0', 'max:'.CreatePaymentLink::MAX_AMOUNT],
+            'charges.items.*.kind' => ['sometimes', Rule::in(PaymentLink::KINDS)],
+            'charges.items.*.when' => ['sometimes', 'nullable', 'string', 'max:'.AgentCharges::WHEN_MAX],
         ], [
             'discount_rules.coupon_code.required_if' => __('Escribe el código del cupón que el agente puede aplicar.'),
             'discount_rules.description.required_if' => __('Describe el descuento como el agente lo va a ofrecer.'),
@@ -224,6 +240,8 @@ final class AgentSettingsController
             'review.timeout_minutes' => __('el tiempo de espera'), 'review.on_timeout' => __('qué hacer si nadie revisa'), 'review.hold_text' => __('el mensaje de espera'),
             'organize.labels.list.*.name' => __('el nombre de la etiqueta'), 'organize.labels.list.*.when' => __('cuándo ponerla'),
             'organize.notes.when' => __('cuándo dejar una nota'), 'organize.close.when' => __('cuándo cerrar el chat'),
+            'charges.items.*.concept' => __('qué se cobra'), 'charges.items.*.amount' => __('el valor'), 'charges.items.*.when' => __('cuándo cobrarlo'),
+            'charges.per_person' => __('los cobros por persona'), 'charges.per_day' => __('los cobros al día'),
         ]);
         $sections = null;
         if (is_array($data['instruction_sections'] ?? null)) {
@@ -334,6 +352,15 @@ final class AgentSettingsController
                 throw ValidationException::withMessages(['organize.labels.list' => __('Escribe al menos una etiqueta que pueda poner la IA.')]);
             }
             $settings->organize = $organize;
+        }
+        if (array_key_exists('charges', $data)) {
+            $charges = array_replace($settings->chargeRules(), array_intersect_key((array) $data['charges'], array_flip(['enabled', 'currency', 'per_person', 'per_day', 'items'])));
+            $charges['currency'] ??= PaymentAccount::preferred()?->currency;
+            $charges = AgentCharges::normalize($charges);
+            if ($charges['enabled'] && $charges['items'] === []) {
+                throw ValidationException::withMessages(['charges.items' => __('Escribe al menos un cobro con su valor.')]);
+            }
+            $settings->setAttribute('charges', $charges);
         }
         if ($draft) {
             $published->fill(['workspace_id' => $workspaceId, 'enabled' => $settings->enabled, 'default_mode' => $settings->default_mode,
@@ -491,6 +518,7 @@ final class AgentSettingsController
             'skills' => $s->skillRules(), 'follow_up' => $s->followUpRules(), 'learning' => $s->learningRules(),
             'review' => ['hold_text' => ReviewTopics::holdText($s)] + $s->reviewRules(),
             'organize' => $s->organizeRules(),
+            'charges' => $s->chargeRules(),
             'policies' => $policies, 'handoff_rules' => $handoff, 'attention' => $s->attentionRules(), 'discount_rules' => $discount, 'max_steps' => (int) ($s->max_steps ?: 6),
             'updated_at' => $s->updated_at?->toIso8601String(),
         ];

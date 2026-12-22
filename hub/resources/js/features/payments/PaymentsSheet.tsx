@@ -213,7 +213,7 @@ function ConnectForm({ provider, currency, onDone }: { provider: PaymentProvider
                         <Input id="pay-wompi-events" type="password" autoComplete="off" required placeholder="prod_events_…" value={form.events_secret} onChange={(e) => setForm({ ...form, events_secret: e.target.value })} />
                         <FieldError message={field('events_secret')} />
                     </div>
-                    <Callout tone="warning">{t('payments.sheet.wompi.pluginWarning')}</Callout>
+                    <Callout tone="info">{t('payments.sheet.wompi.pluginWarning')}</Callout>
                 </>
             )}
             <p className="igr:text-caption igr:text-muted-foreground">{t('payments.sheet.currency', { currency })}</p>

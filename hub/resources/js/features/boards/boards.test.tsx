@@ -16,6 +16,7 @@ import { BoardsPage } from './BoardsPage';
 import { ChatBoards } from './ChatBoards';
 import {
     addColumn,
+    chatBoardRows,
     draftBody,
     draftFrom,
     draftProblem,
@@ -316,7 +317,7 @@ describe('el desplegable del chat', () => {
         expect(within(seguimiento).getByRole('option', { name: 'Quitar del tablero' })).toBeTruthy();
         const postventa = screen.getByLabelText<HTMLSelectElement>('Postventa');
         expect(postventa.value).toBe('');
-        expect(within(postventa).getByRole('option', { name: 'No está en este tablero' })).toBeTruthy();
+        expect(within(postventa).getByRole('option', { name: 'Fuera del tablero' })).toBeTruthy();
 
         await user.selectOptions(seguimiento, 'pago');
         await waitFor(() => expect(post).toHaveBeenCalledWith('/api/w/ws_1/inbox/conversations/cnv_9/boards/brd_1', { column: 'pago' }));
@@ -324,6 +325,21 @@ describe('el desplegable del chat', () => {
         await waitFor(() => expect(post).toHaveBeenCalledWith('/api/w/ws_1/inbox/conversations/cnv_9/boards/brd_2', { column: 'llamar' }));
         await user.selectOptions(seguimiento, '');
         await waitFor(() => expect(post).toHaveBeenCalledWith('/api/w/ws_1/inbox/conversations/cnv_9/boards/brd_1', { column: null }));
+    });
+
+    it('con más de tres, primero los suyos y el resto detrás de «Ver más» (0.80.0)', async () => {
+        const user = userEvent.setup();
+        const more = [1, 2, 3, 4].map((n): ChatBoard => ({ id: `brd_x${n}`, name: `Extra ${n}`, columns: [{ key: 'a', label: 'A', color: 'blue' }], card: n === 4 ? { id: 'bcd_4', column: 'a' } : null }));
+        expect(chatBoardRows(more, false)).toMatchObject({ hidden: 1, rows: [{ name: 'Extra 4' }, { name: 'Extra 1' }, { name: 'Extra 2' }] });
+        expect(chatBoardRows(boards, false)).toMatchObject({ hidden: 0, rows: [{ name: 'Seguimiento' }, { name: 'Postventa' }] });
+        vi.spyOn(api, 'get').mockResolvedValue({ data: more });
+        render(wrap(<ChatBoards conversationId="cnv_9" />));
+        expect(await screen.findByLabelText('Extra 4')).toBeTruthy();
+        expect(screen.queryByLabelText('Extra 3')).toBeNull();
+        await user.click(screen.getByRole('button', { name: 'Ver 1 tablero más' }));
+        expect(screen.getAllByRole('combobox').map((s) => s.id)).toEqual(['chat-board-brd_x1', 'chat-board-brd_x2', 'chat-board-brd_x3', 'chat-board-brd_x4']);
+        await user.click(screen.getByRole('button', { name: 'Ver menos' }));
+        expect(screen.queryByLabelText('Extra 3')).toBeNull();
     });
 
     it('sin tableros no ocupa lugar en el perfil', async () => {

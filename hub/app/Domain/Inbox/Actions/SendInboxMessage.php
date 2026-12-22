@@ -34,6 +34,9 @@ use App\Domain\Payments\Models\PaymentLink;
 use App\Domain\Privacy\Actions\ExportContactData;
 use App\Domain\Sites\Actions\SendSiteCommand;
 use App\Domain\Sites\Models\Site;
+use App\Domain\Sites\Support\DemoSite;
+use App\Domain\Sites\Support\PluginRelease;
+use App\Domain\Sites\Support\SiteCommandRejected;
 use App\Domain\Templates\Models\Template;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Ids\PrefixedId;
@@ -63,7 +66,8 @@ use RuntimeException;
  *   de 24 h son las de siempre (el despachador las revisa en cada mensaje).
  * - `cart_link`: carrito restaurable con los productos elegidos (y un cupón).
  * - `payment_link`: pedido pendiente en WooCommerce con su enlace de pago
- *   (`order.create_payment_link`).
+ *   (`order.create_payment_link`). Si algo se envía, con `shipping` (0.80.0): la dirección y la tarifa que se eligió con
+ *   `shippingQuote`; el mensaje dice cuánto son los productos, el envío y el total que calculó la tienda.
  * - `coupon`: cupón único para el contacto (`CouponIssuer`, origen `inbox`). El cupón y el pedido se crean solo si el mensaje
  *   puede salir y una vez por envío (0.78.0); si igual no sale, `text` trae el código o el enlace.
  * - `media` (0.9.0): un archivo subido antes (`InboxMedia::upload`, `upload_id`) con el texto como pie. Solo en los
@@ -77,6 +81,9 @@ use RuntimeException;
  */
 final class SendInboxMessage
 {
+    /** El actor de lo que escribe otro sistema por la API pública (0.80.0): pausa la IA como el equipo, pero no es una persona. */
+    public const API = 'api';
+
     public function __construct(
         private readonly MessageDispatcher $dispatcher,
         private readonly SendSiteCommand $site,
@@ -120,7 +127,7 @@ final class SendInboxMessage
             'template' => $this->template($input),
             'product' => [MessageKind::Service, null, [], $this->productText($conversation, (string) ($input['product_id'] ?? ''), $input['note'] ?? null)],
             'cart_link' => [MessageKind::Service, null, [], $this->cartText($conversation, $this->withOptions($conversation, (array) ($input['items'] ?? [])), $input['coupon'] ?? null)],
-            'payment_link' => [MessageKind::Service, null, [], $this->once($conversation, $key, fn (): string => $this->paymentText($conversation, $this->withOptions($conversation, (array) ($input['items'] ?? []))))],
+            'payment_link' => [MessageKind::Service, null, [], $this->once($conversation, $key, fn (): string => $this->paymentText($conversation, $this->withOptions($conversation, (array) ($input['items'] ?? [])), is_array($input['shipping'] ?? null) ? $input['shipping'] : null))],
             'pending_payment' => [MessageKind::Service, null, [], $this->pendingPaymentText($conversation, (string) ($input['order_id'] ?? ''))],
             // Un enlace de Mercado Pago o Wompi (0.51.0): solo desde `PaymentLinkController` (la bandeja no acepta este tipo).
             'charge' => [MessageKind::Service, null, [], $this->chargeText($conversation, (string) ($input['payment_link_id'] ?? ''))],
@@ -172,8 +179,8 @@ final class SendInboxMessage
             context: $context,
             idempotencyKey: $key,
             channelAccountId: $conversation->channel_account_id,
-            // Una persona del equipo (no la IA ni el sistema): habilita HUMAN_AGENT en Messenger e Instagram hasta 7 días.
-            humanAgent: ! in_array($actor, ['ai', 'system'], true),
+            // Una persona del equipo (no la IA, el sistema ni la API): habilita HUMAN_AGENT en Messenger e Instagram hasta 7 días.
+            humanAgent: ! in_array($actor, ['ai', 'system', self::API], true),
         ));
 
         if ($result->sent() && $result->messageId !== null) {
@@ -218,7 +225,7 @@ final class SendInboxMessage
     {
         $decision = $this->policy->check(new PolicyRequest(
             workspace: Workspace::query()->findOrFail($conversation->workspace_id), contact: Contact::query()->find($conversation->contact_id), channel: $channel,
-            kind: MessageKind::Service, sourceType: 'inbox', account: $account, humanAgent: ! in_array($actor, ['ai', 'system'], true),
+            kind: MessageKind::Service, sourceType: 'inbox', account: $account, humanAgent: ! in_array($actor, ['ai', 'system', self::API], true),
         ));
         if ($decision->allowed()) {
             return null;
@@ -289,7 +296,7 @@ final class SendInboxMessage
                 context: $context,
                 idempotencyKey: $key.':'.($n + 1),
                 channelAccountId: $conversation->channel_account_id,
-                humanAgent: ! in_array($actor, ['ai', 'system'], true),
+                humanAgent: ! in_array($actor, ['ai', 'system', self::API], true),
             ));
             $first ??= ['result' => $result, 'text' => $context['text']];
             if (! $result->sent()) {
@@ -718,12 +725,86 @@ final class SendInboxMessage
         return true;
     }
 
-    /** @param array<mixed> $items */
-    private function paymentText(Conversation $conversation, array $items): string
+    /** ¿La tienda del chat sabe calcular el envío de un enlace de pago? (0.80.0, plugin 0.1.28) */
+    public function quotesShipping(Conversation $conversation): bool
     {
-        // El pedido que crea este enlace no cobra el envío ni pide la dirección (0.75.0): con algo que se envía, la persona
-        // compra en la tienda con el carrito listo.
-        if (! $this->directPayment($conversation, $items)) {
+        $site = $this->siteFor($conversation);
+
+        return DemoSite::is($site) || ! PluginRelease::older($site->getAttribute('plugin_version'), PluginRelease::SHIPPING_QUOTE);
+    }
+
+    /**
+     * Las formas de envío de la tienda para unos productos y una dirección, cada una con su costo y el total que daría
+     * (0.80.0, `shipping.quote`). Sin dirección empieza con la ciudad y el departamento que ya se saben de la persona; la
+     * tienda dice qué falta y trae su lista de departamentos. No crea nada.
+     *
+     * @param  array<mixed>  $items
+     * @param  array<string, mixed>|null  $address
+     * @return array<string, mixed> la respuesta de la tienda con `address`, la dirección con la que se calculó
+     */
+    public function shippingQuote(Conversation $conversation, array $items, ?array $address): array
+    {
+        if (! $this->quotesShipping($conversation)) {
+            throw new InvalidArgumentException(__('Actualiza el plugin en tu tienda a la :version para cobrar el envío en el enlace de pago.', ['version' => PluginRelease::SHIPPING_QUOTE]));
+        }
+        if ($address === null) {
+            $contact = Contact::query()->find($conversation->contact_id);
+            $address = ['city' => $contact?->city, 'state' => $contact?->getAttribute('region_code'), 'country' => $contact?->getAttribute('country')];
+        }
+        $address = self::shippingAddress($address);
+        try {
+            $data = $this->site->handle($this->siteFor($conversation), 'shipping.quote', [
+                'items' => self::items($this->withOptions($conversation, $items)), 'address' => (object) $address,
+            ], timeout: 20);
+        } catch (RuntimeException $e) {
+            throw new InvalidArgumentException(self::shippingRefused($e) ?? __('La tienda no pudo calcular el envío: :msg', ['msg' => $e->getMessage()]), 0, $e);
+        }
+
+        return $data + ['address' => ['country' => (string) ($data['country'] ?? ''), 'state' => (string) ($data['state'] ?? '')] + $address];
+    }
+
+    /**
+     * @param  array<string, mixed>  $address
+     * @return array<string, string>
+     */
+    private static function shippingAddress(array $address): array
+    {
+        $out = [];
+        foreach (['country' => 2, 'state' => 100, 'city' => 100, 'postcode' => 20, 'address_1' => 200, 'address_2' => 200] as $field => $max) {
+            $value = is_scalar($address[$field] ?? null) ? mb_substr(trim((string) $address[$field]), 0, $max) : '';
+            if ($value !== '') {
+                $out[$field] = $value;
+            }
+        }
+
+        return $out;
+    }
+
+    /** Lo que dice la tienda del envío en palabras de quien atiende; null si es otro error. */
+    private static function shippingRefused(RuntimeException $e): ?string
+    {
+        $text = match ($e instanceof SiteCommandRejected ? $e->errorCode : null) {
+            'total_changed' => __('El total cambió en la tienda desde que viste las tarifas. Vuelve a verlas y confirma con el cliente.'),
+            'shipping_unavailable' => __('Esa forma de envío ya no está disponible para la dirección. Vuelve a ver las tarifas.'),
+            'multiple_packages' => __('Tu tienda reparte este pedido en varios envíos. Usa «Enviar carrito listo»: la persona los elige y paga en la tienda.'),
+            default => null,
+        };
+
+        return is_string($text) ? $text : null;
+    }
+
+    /**
+     * @param  array<mixed>  $items
+     * @param  array<mixed>|null  $shipping  `address`, `rate_id` y `total` (el que se vio con esa tarifa), 0.80.0
+     */
+    private function paymentText(Conversation $conversation, array $items, ?array $shipping = null): string
+    {
+        if ($shipping !== null && ! $this->quotesShipping($conversation)) {
+            throw new InvalidArgumentException(__('Actualiza el plugin en tu tienda a la :version para cobrar el envío en el enlace de pago.', ['version' => PluginRelease::SHIPPING_QUOTE]));
+        }
+        // Sin la dirección y la tarifa, el pedido que crea este enlace no cobra el envío (0.75.0): con algo que se envía, la
+        // persona compra en la tienda con el carrito listo.
+        if ($shipping === null && ! $this->directPayment($conversation, $items)) {
             throw new InvalidArgumentException(__('Este pedido lleva productos que se envían y el enlace de pago directo no cobra el envío ni pide la dirección. Usa «Enviar carrito listo»: la persona elige el envío y paga en la tienda.'));
         }
         try {
@@ -736,16 +817,35 @@ final class SendInboxMessage
                     'email' => $contact?->email, 'phone' => $contact?->phone,
                     'first_name' => $contact?->first_name, 'last_name' => $contact?->last_name,
                 ], fn ($v) => is_string($v) && $v !== ''),
-            ], timeout: 10);
+            ] + ($shipping === null ? [] : ['shipping' => [
+                'address' => (object) self::shippingAddress((array) ($shipping['address'] ?? [])),
+                'rate_id' => (string) ($shipping['rate_id'] ?? ''), 'total' => (string) ($shipping['total'] ?? ''),
+            ]]), timeout: $shipping === null ? 10 : 20);
         } catch (RuntimeException $e) {
-            throw new InvalidArgumentException(__('La tienda no pudo crear el enlace de pago: :msg', ['msg' => $e->getMessage()]), 0, $e);
+            throw new InvalidArgumentException(self::shippingRefused($e) ?? __('La tienda no pudo crear el enlace de pago: :msg', ['msg' => $e->getMessage()]), 0, $e);
         }
         $url = $data['url'] ?? $data['payment_url'] ?? null;
         if (! is_string($url) || $url === '') {
             throw new InvalidArgumentException(__('La tienda no devolvió el enlace de pago.'));
         }
 
-        return __('Este es tu enlace de pago:')."\n".$url;
+        if ($shipping === null) {
+            return __('Este es tu enlace de pago:')."\n".$url;
+        }
+        if (! is_numeric($data['total'] ?? null) || ! is_numeric($data['shipping_total'] ?? null) || ! is_numeric($data['items_total'] ?? null)) {
+            throw new InvalidArgumentException(__('La tienda no confirmó el envío de ese pedido. Usa «Enviar carrito listo».'));
+        }
+        $currency = (string) ($data['currency'] ?? $this->siteFor($conversation)->currency ?? 'COP');
+        $label = trim((string) ($data['shipping_label'] ?? ''));
+
+        return implode("\n", [
+            __('Este es tu enlace de pago:'),
+            __('Productos: :amount', ['amount' => self::money((string) $data['items_total'], $currency)]),
+            $label !== '' ? __('Envío (:label): :amount', ['label' => $label, 'amount' => self::money((string) $data['shipping_total'], $currency)])
+                : __('Envío: :amount', ['amount' => self::money((string) $data['shipping_total'], $currency)]),
+            __('Total: :amount', ['amount' => self::money((string) $data['total'], $currency)]),
+            $url,
+        ]);
     }
 
     /** @param array<string, mixed> $input */

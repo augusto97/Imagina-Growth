@@ -1,4 +1,4 @@
-import { CreditCard, ExternalLink, Package, Reply, ShoppingCart, X } from 'lucide-react';
+import { CreditCard, ExternalLink, Package, Reply, ShoppingBag, ShoppingCart, X } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { chatPieces } from '@/features/agent/chatText';
@@ -8,7 +8,7 @@ import { formatMoney } from '@/lib/format';
 import { attachmentUrl } from './api';
 import { quoteAuthor, quoteKind, quotePreview, safeHref, toComposerQuote, visibleCards } from './bubble';
 import { type ComposerQuote, sendQuoteToComposer, useComposerQuoteListener } from './chatBus';
-import type { ChatCard, ChatMessage, ChatQuoted } from './types';
+import type { CatalogOrder, ChatCard, ChatMessage, ChatQuoted } from './types';
 
 /*
  * El chat como lo ve el cliente (0.27.0, revisión de módulos C2): el texto con el formato de WhatsApp, los enlaces que
@@ -144,6 +144,57 @@ function ProductCard({ card }: { card: Extract<ChatCard, { kind: 'product' }> })
                 </span>
             </span>
         </a>
+    );
+}
+
+/** El pedido que el cliente armó en el catálogo de WhatsApp (0.80.0): qué pidió, cuánto y el total. */
+export function OrderCard({ order }: { order: CatalogOrder }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const count = order.items.reduce((sum, i) => sum + i.qty, 0);
+    return (
+        <div className="igr:mb-1 igr:min-w-60 igr:rounded-xl igr:bg-black/5 igr:p-2.5 igr:dark:bg-white/5" role="group" aria-label={t('inbox.order.title')}>
+            <p className="igr:flex igr:items-center igr:gap-1.5 igr:text-[12px] igr:font-semibold">
+                <ShoppingBag className="igr:size-3.5" aria-hidden />
+                {t('inbox.order.title')}
+                {order.more ? null : <span className="igr:font-normal igr:opacity-75">· {t('inbox.order.units', { count })}</span>}
+            </p>
+            <ul className="igr:mt-1.5 igr:space-y-1.5">
+                {order.items.map((item, i) => (
+                    <OrderItem key={`${item.id}-${i}`} item={item} locale={workspace.locale} />
+                ))}
+            </ul>
+            {order.more ? <p className="igr:mt-1.5 igr:text-[12px] igr:opacity-75">{t('inbox.order.more', { count: order.more })}</p> : null}
+            {order.total && order.currency ? (
+                <p className="igr:mt-2 igr:flex igr:justify-between igr:gap-3 igr:border-t igr:border-black/10 igr:pt-1.5 igr:font-semibold igr:tabular-nums igr:dark:border-white/15">
+                    <span>{t('inbox.order.total')}</span>
+                    <span>{formatMoney(order.total, order.currency, workspace.locale)}</span>
+                </p>
+            ) : null}
+        </div>
+    );
+}
+
+function OrderItem({ item, locale }: { item: CatalogOrder['items'][number]; locale: string }) {
+    const { t } = useTranslation();
+    const [broken, setBroken] = useState(false);
+    return (
+        <li className="igr:flex igr:items-center igr:gap-2">
+            {item.image && !broken ? (
+                <img src={item.image} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setBroken(true)} className="igr:size-9 igr:shrink-0 igr:rounded-md igr:bg-card igr:object-cover" />
+            ) : null}
+            <span className="igr:min-w-0 igr:flex-1 igr:text-[13px]">
+                <span className="igr:line-clamp-2 igr:break-words">
+                    <span className="igr:font-medium igr:tabular-nums">{item.qty} ×</span> {item.name ?? t('inbox.order.code', { code: item.id })}
+                </span>
+                {item.price && item.currency ? (
+                    <span className="igr:block igr:text-[12px] igr:tabular-nums igr:opacity-75">
+                        {formatMoney(item.price, item.currency, locale)}
+                        {item.qty > 1 ? ` ${t('inbox.order.each')}` : ''}
+                    </span>
+                ) : null}
+            </span>
+        </li>
     );
 }
 

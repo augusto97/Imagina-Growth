@@ -40,7 +40,7 @@ import {
     waMeUrl,
     withHistory,
 } from './lib';
-import { BubbleCards, BubbleText, QuotedBlock, ReplyButton } from './Bubble';
+import { BubbleCards, BubbleText, OrderCard, QuotedBlock, ReplyButton } from './Bubble';
 import { useChatPrefs } from './prefs';
 import type { ChatAttachment, ChatEvent, ChatMessage, ConversationDetail, ConversationNote, InboxAiAgent, MediaProblem, SharedContact, SharedLocation } from './types';
 import { MediaUnderstood, SellBadge } from './Understanding';
@@ -429,6 +429,7 @@ const MessageRow = memo(function MessageRow({
                     <Attachment key={a.id ?? k} a={a} at={m.at} onZoom={onZoom} conversationId={conversationId} />
                 ))}
                 {m.location ? <LocationCard loc={m.location} /> : null}
+                {m.order ? <OrderCard order={m.order} /> : null}
                 {(m.contacts ?? []).map((contact, k) => (
                     <ContactCard key={k} contact={contact} />
                 ))}

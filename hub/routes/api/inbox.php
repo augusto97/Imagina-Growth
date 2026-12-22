@@ -36,6 +36,9 @@ Route::patch('inbox/conversations/{conversation}/contact', [InboxController::cla
 Route::delete('inbox/conversations/{conversation}/ai-memory', [InboxController::class, 'forgetAiMemory'])->where('conversation', $cnv);
 Route::post('inbox/conversations/{conversation}/read', [InboxController::class, 'read'])->where('conversation', $cnv);
 Route::post('inbox/conversations/{conversation}/unread', [InboxController::class, 'unread'])->where('conversation', $cnv);
+Route::post('inbox/conversations/{conversation}/block', [InboxController::class, 'block'])->where('conversation', $cnv)->middleware('throttle:30,1');
+Route::delete('inbox/conversations/{conversation}/block', [InboxController::class, 'unblock'])->where('conversation', $cnv)->middleware('throttle:30,1');
+Route::get('inbox/blocked', [InboxController::class, 'blocked']);
 Route::post('inbox/conversations/{conversation}/attachments', [InboxMediaController::class, 'upload'])->where('conversation', $cnv)->middleware('throttle:60,1');
 Route::get('inbox/attachments/{attachment}', [InboxMediaController::class, 'show'])->where('attachment', 'att_[0-9A-Z]{26}');
 // Escucha y ve (0.16.0): volver a transcribir o a mirar lo que mandó el cliente.
@@ -45,6 +48,7 @@ Route::delete('inbox/conversations/{conversation}/ai-instructions/{note}', [Inbo
 Route::post('inbox/conversations/{conversation}/suggest', [InboxController::class, 'suggest'])->where('conversation', $cnv)->middleware('throttle:30,1');
 Route::get('inbox/products', [InboxController::class, 'products']);
 Route::get('inbox/conversations/{conversation}/direct-payment', [InboxController::class, 'directPayment'])->where('conversation', $cnv)->middleware('throttle:60,1');
+Route::post('inbox/conversations/{conversation}/shipping-quote', [InboxController::class, 'shippingQuote'])->where('conversation', $cnv)->middleware('throttle:30,1');
 Route::get('inbox/conversations/{conversation}/products/{product}/options', [InboxController::class, 'productOptions'])->where(['conversation' => $cnv, 'product' => '[0-9]{1,20}'])->middleware('throttle:60,1');
 Route::get('inbox/templates', [InboxController::class, 'templates']);
 Route::get('inbox/agents', [InboxController::class, 'agents']);
@@ -58,6 +62,7 @@ Route::post('inbox/teams', [InboxTeamController::class, 'store'])->middleware('t
 Route::put('inbox/teams/{team}', [InboxTeamController::class, 'update'])->where('team', $itm);
 Route::delete('inbox/teams/{team}', [InboxTeamController::class, 'destroy'])->where('team', $itm);
 Route::put('inbox/settings', [InboxSettingsController::class, 'update']);
+Route::put('inbox/read-receipts', [InboxSettingsController::class, 'readReceipts']);
 Route::put('inbox/auto-reply', [InboxSettingsController::class, 'autoReply']);
 Route::put('inbox/service', [InboxSettingsController::class, 'service']);
 Route::post('inbox/push/subscriptions', [InboxSettingsController::class, 'subscribe']);

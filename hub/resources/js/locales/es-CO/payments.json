@@ -103,15 +103,15 @@
                     "Entra a comercios.wompi.co con tu cuenta.",
                     "Ve a «Mi cuenta» → «Secretos para integración técnica».",
                     "Copia la llave pública, la llave privada y el secreto de eventos, y pégalos aquí.",
-                    "Al conectar te damos una URL de eventos: pégala en Wompi, en «Mi cuenta» → «URL de Eventos» de Producción, y guarda."
+                    "Al conectar te damos una URL de eventos. Si tu tienda no usa Wompi, pégala en «Mi cuenta» → «URL de Eventos» de Producción: así ves cada pago al instante."
                 ],
                 "publicKey": "Llave pública",
                 "privateKey": "Llave privada",
                 "eventsSecret": "Secreto de eventos",
-                "eventsUrl": "Pega esta URL en Wompi: «Mi cuenta» → «URL de Eventos» de Producción. Sin ella no te enteras de los pagos.",
+                "eventsUrl": "Para ver los pagos al instante, pega esta URL en Wompi: «Mi cuenta» → «URL de Eventos» de Producción. Si tu tienda ya usa Wompi, no cambies nada: igual vemos el pago, en 10 minutos o menos.",
                 "lastEvent": "Último aviso de Wompi: {{at}}.",
-                "noEvents": "Wompi todavía no ha avisado ningún pago a esta URL.",
-                "pluginWarning": "Wompi avisa a una sola URL de eventos. Si tu tienda usa el plugin de Wompi para WooCommerce, esa URL es la del plugin y al cambiarla tu tienda deja de enterarse de los pagos. En ese caso, cobra desde el chat con Mercado Pago."
+                "noEvents": "Wompi todavía no ha avisado a esta URL. Mientras tanto revisamos tus enlaces cada 10 minutos; después de 2 horas, cada hora.",
+                "pluginWarning": "Si tu tienda ya usa Wompi, no cambies nada allá: igual vemos el pago, en 10 minutos o menos (después de 2 horas, en una hora o menos)."
             }
         }
     }

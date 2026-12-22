@@ -37,7 +37,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string|null $payment_method
  * @property string|null $counts_in lead | charge
  * @property string|null $message_id
- * @property string $created_via inbox | lead | booking (0.79.0)
+ * @property string $created_via inbox | lead | booking (0.79.0) | api (0.80.0) | ai (0.80.0, el agente)
  * @property string|null $created_by
  * @property CarbonInterface|null $checked_at
  * @property string|null $booking_id la hora apartada (y la cita) que paga (0.79.0)

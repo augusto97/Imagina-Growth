@@ -15,7 +15,7 @@ namespace App\Domain\Intelligence\Ai\Agent\Support;
 final class AgentDraftPatch
 {
     /** Los grupos que se comparan y se guardan clave por clave; lo demás va completo (una lista, un texto, el descuento). */
-    private const BY_KEY = ['personality', 'attention', 'handoff_rules', 'skills', 'follow_up', 'learning', 'review', 'organize'];
+    private const BY_KEY = ['personality', 'attention', 'handoff_rules', 'skills', 'follow_up', 'learning', 'review', 'organize', 'charges'];
 
     /** Lo que siempre mandaban las pantallas de antes de la 0.77.0: el formulario completo. */
     private const WHOLE_FORM = ['enabled', 'default_mode', 'max_steps', 'personality', 'attention', 'handoff_rules', 'skills', 'follow_up', 'learning', 'discount_rules'];

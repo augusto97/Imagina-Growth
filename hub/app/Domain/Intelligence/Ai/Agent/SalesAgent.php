@@ -22,6 +22,7 @@ use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Realtime\InboxUpdated;
 use App\Domain\Inbox\Support\ChatInstructions;
 use App\Domain\Inbox\Support\ProductPhotos;
+use App\Domain\Inbox\Support\ReadReceipts;
 use App\Domain\Inbox\Support\ResponseClock;
 use App\Domain\Inbox\Understanding\MediaUnderstanding;
 use App\Domain\Intelligence\Ai\Agent\Actions\ApplyChatOrganizing;
@@ -53,6 +54,7 @@ use App\Domain\Intelligence\Ai\Agent\Support\ReplyGuard;
 use App\Domain\Intelligence\Ai\Agent\Support\ReplyStyle;
 use App\Domain\Intelligence\Ai\Agent\Support\ReviewTopics;
 use App\Domain\Intelligence\Ai\Agent\Tools\AgentToolbox;
+use App\Domain\Intelligence\Ai\Agent\Tools\ChargeTools;
 use App\Domain\Intelligence\Ai\Agent\Tools\TransferTools;
 use App\Domain\Intelligence\Ai\Contracts\AiGateway;
 use App\Domain\Intelligence\Ai\Data\AiRequest;
@@ -63,6 +65,7 @@ use App\Domain\Intelligence\Ai\Features\Reactivation\ReactivationWriter;
 use App\Domain\Intelligence\Ai\Support\LinkGuard;
 use App\Domain\Intelligence\Ai\Support\PiiScrubber;
 use App\Domain\Knowledge\Actions\RecordKnowledgeGap;
+use App\Domain\Measurement\AdChats\AdChatOrigin;
 use App\Domain\Messaging\Channels\DriverRegistry;
 use App\Domain\Messaging\Channels\ShowsTyping;
 use App\Domain\Messaging\Contracts\MessageDispatcher;
@@ -362,6 +365,9 @@ final class SalesAgent implements ConversationAgent
             $run->formAnswers = $contact !== null ? FormAnswers::forAi($contact->id) : [];
             $run->chatInstructions = ChatInstructions::texts($conversation);
             self::readMedia($run, $conversation, $inbound);
+            $ad = AdChatOrigin::shown($workspace->id, $conversation->id, 7) ?? [];
+            $said = implode('. ', array_filter([$ad['title'] ?? null, $ad['body'] ?? null]));
+            $run->ad = $said !== '' ? $said : null;
             $run->quoted = self::quoteOf($conversation, $inbound);
             $run->optOutDoubt = (((array) $inbound->payload)['optout_doubt'] ?? false) === true;
             $turn = $this->respond($run, $history, $mode, $inbound, false, $watchNewer ? (string) $inbound->id : null);
@@ -434,7 +440,7 @@ final class SalesAgent implements ConversationAgent
         $channel = $account?->channel instanceof Channel ? $account->channel : Channel::WhatsApp;
         // «Escribiendo…» en WhatsApp oficial mientras se prepara la respuesta (0.6.0): solo cuando el agente contesta solo.
         if ($mode === 'auto' && $account !== null && $inbound !== null) {
-            $this->typing($account, $inbound);
+            $this->typing($account, $inbound, ReadReceipts::on($run->workspace));
         }
         // Los procedimientos activos y publicados (0.17.0): el índice va en el system y el detalle se abre con open_procedure.
         // Desde la 0.23.0, solo los del agente del turno (`AgentConfig::forAgent`).
@@ -482,6 +488,8 @@ final class SalesAgent implements ConversationAgent
                 'chat_instructions' => implode("\n", $run->chatInstructions), 'shared_media' => implode("\n", $run->mediaFacts),
                 // Lo que devolvieron las acciones propias de este chat en las últimas 24 h (0.22.0).
                 'actions' => RecentActions::facts($run),
+                // Los cobros que el negocio le dejó hacer (0.80.0): puede decir cuánto es antes de mandar el enlace.
+                'charges' => ChargeTools::facts($run),
                 // El único horario de Tu negocio (0.34.0, A11), que va en la ficha del system.
                 'business_hours' => (string) PromptBuilder::schedule($run->workspace)];
             // Los dominios del negocio: un enlace solo sale si es de ahí o si lo dio una herramienta (0.67.0, E3).
@@ -771,6 +779,13 @@ final class SalesAgent implements ConversationAgent
         $recent = Message::query()->where('conversation_id', $conversation->id)->where('direction', 'in')->where('id', '<=', $inbound->id)
             ->where('created_at', '>=', now()->subDays(7))->orderByDesc('id')->limit(20)->get();
         foreach ($recent as $m) {
+            // Un pedido del catálogo (0.80.0): sus precios y su total vienen de Meta, no de lo que escribió la persona.
+            $order = ((array) $m->payload)['order'] ?? null;
+            if (is_array($order)) {
+                $line = SharedContent::orderLine($order);
+                $run->mediaFacts[] = $line;
+                $run->catalogOrder ??= $lastOut === null || $m->id > $lastOut ? $line : null;
+            }
             $vision = MediaUnderstanding::state($m, MediaUnderstanding::VISION);
             if (($vision['status'] ?? null) !== 'done') {
                 continue;
@@ -1066,6 +1081,10 @@ final class SalesAgent implements ConversationAgent
             // El enlace para comprar (0.16.0): la burbuja dice si se abrió o se pagó (`SellStatus`).
             SendInboxMessage::markSell($result->messageId, ['kind' => 'cart']);
         }
+        if ($keySuffix === '' && $run->charge !== null) {
+            SendInboxMessage::markSell($result->messageId, ['kind' => 'charge', 'link' => $run->charge->id]);
+            $run->charge->forceFill(['message_id' => $result->messageId])->save();
+        }
         // Varios agentes (0.23.0): qué agente lo escribió (su clave; `main` para el principal), sin migrar `messages`.
         if ($run->multiAgent && ($message = Message::query()->find($result->messageId)) !== null) {
             $message->forceFill(['payload' => [...(array) $message->payload, 'ai_agent' => $run->agentKey()]])->save();
@@ -1312,17 +1331,13 @@ final class SalesAgent implements ConversationAgent
         return $out;
     }
 
-    /** «Escribiendo…» si el proveedor lo tiene (WhatsApp oficial). Un gesto: si falla, se sigue igual. */
-    private function typing(ChannelAccount $account, Message $inbound): void
+    /** «Escribiendo…» si el proveedor lo tiene. Un gesto: si falla, se sigue igual. */
+    private function typing(ChannelAccount $account, Message $inbound, bool $seen): void
     {
-        $id = (string) ($inbound->provider_message_id ?? '');
-        if ($id === '') {
-            return;
-        }
         try {
             $driver = app(DriverRegistry::class)->for((string) $account->provider);
             if ($driver instanceof ShowsTyping) {
-                $driver->typing($account, $id);
+                $driver->typing($account, $inbound, $seen);
             }
         } catch (Throwable) {
             // Sin indicador no pasa nada: la respuesta sale igual.

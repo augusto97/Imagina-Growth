@@ -61,7 +61,7 @@ final class ChatRating
     public const KEY_PREFIX = 'auto:rating:';
 
     /** Actores que no son una persona del equipo. */
-    private const NOT_PEOPLE = ['ai', 'auto', 'system', 'contact'];
+    private const NOT_PEOPLE = ['ai', 'auto', 'system', 'contact', 'api'];
 
     /** ¿Se pregunta al cerrar este chat? `actor` es quien lo cerró. */
     public static function due(Workspace $workspace, Conversation $conversation, string $actor): bool

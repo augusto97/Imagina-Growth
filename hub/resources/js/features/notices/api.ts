@@ -39,7 +39,7 @@ export interface NoticeLogRow {
     id: string;
     audience: 'customer' | 'team';
     event: string;
-    channel: 'whatsapp' | 'email' | 'in_app' | 'push' | null;
+    channel: 'whatsapp' | 'email' | 'in_app' | 'push' | 'calendar' | null;
     recipient: string | null;
     status: 'queued' | 'sent' | 'deferred' | 'denied' | 'skipped' | 'failed';
     reason: string | null;

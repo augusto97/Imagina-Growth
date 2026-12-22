@@ -12,6 +12,7 @@ import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { formatMoney } from '@/lib/format';
 import { useDirectPayment, useInboxProducts, useInboxTemplates, useProductOptions } from './api';
+import { ShippingStep } from './ShippingStep';
 import { cartPayload, changeLine, directItems, lineKey, productQty, type SellCart } from './sellCart';
 import { MAX_PHOTOS, productsBody, togglePick } from './sellPhotos';
 import { TemplateAsTextNote } from '@/features/channels/CapabilityNotes';
@@ -108,7 +109,8 @@ export function TemplateDialog({
 
 /**
  * Buscar productos y enviar la ficha (precio y stock en vivo), un carrito listo o, si nada se envía (0.75.0), un enlace de
- * pago directo: ese enlace no cobra el envío ni pide la dirección. Con `photos` (el canal
+ * pago directo. Si algo se envía y la tienda sabe calcularlo (0.80.0), el enlace de pago pide antes la dirección y la
+ * tarifa (`ShippingStep`). Con `photos` (el canal
  * manda imágenes, 0.27.0) cada producto sale como foto con su nombre, precio y enlace, y se pueden elegir hasta 3 para
  * mandarlos juntos.
  */
@@ -133,13 +135,26 @@ export function ProductDialog({
     const add = (p: InboxProduct, option: InboxProductOption | null, delta: number) => setCart((c) => changeLine(c, p, option, delta));
     const payload = cartPayload(cart);
     // Mientras la tienda no diga que nada se envía, solo el carrito listo.
-    const direct = useDirectPayment(workspace.id, conversationId, open ? directItems(cart) : '').data?.direct === true && lines.length > 0;
+    const payment = useDirectPayment(workspace.id, conversationId, open ? directItems(cart) : '').data;
+    const direct = payment?.direct === true && lines.length > 0;
+    const shippable = payment?.shipping === true && lines.length > 0;
+    const [shipping, setShipping] = useState(false);
     // Los productos elegidos para mandar juntos (0.27.0), en el orden en que se eligieron; siguen elegidos al buscar otro.
     const [picked, setPicked] = useState<string[]>([]);
     const sendProducts = (ids: string[]) => {
         const body = productsBody(ids, photos, max);
         if (body) onSend(body);
     };
+
+    if (open && shipping && shippable) {
+        return (
+            <Dialog open onOpenChange={onOpenChange}>
+                <DialogContent className="igr:flex igr:max-w-lg igr:flex-col igr:gap-3 igr:max-sm:p-4">
+                    <ShippingStep conversationId={conversationId} items={payload} busy={busy} onBack={() => setShipping(false)} onSend={onSend} />
+                </DialogContent>
+            </Dialog>
+        );
+    }
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
@@ -249,12 +264,17 @@ export function ProductDialog({
                         : t('inbox.product.cartCount', {
                               count: lines.reduce((n, l) => n + l.qty, 0),
                           })}
-                    {lines.length > 0 ? <span className="igr:block">{t(direct ? 'inbox.product.payDirect' : 'inbox.product.payInStore')}</span> : null}
+                    {lines.length > 0 ? <span className="igr:block">{t(direct ? 'inbox.product.payDirect' : shippable ? 'inbox.product.payShipping' : 'inbox.product.payInStore')}</span> : null}
                 </p>
                 <DialogFooter className="igr:mt-0 igr:shrink-0">
                     {direct ? (
                         <Button variant="outline" loading={busy} onClick={() => onSend({ type: 'payment_link', items: payload })}>
                             {t('inbox.product.sendPayment')}
+                        </Button>
+                    ) : null}
+                    {shippable ? (
+                        <Button variant="outline" disabled={busy} onClick={() => setShipping(true)}>
+                            {t('inbox.product.withShipping')}
                         </Button>
                     ) : null}
                     <Button disabled={lines.length === 0} loading={busy} onClick={() => onSend({ type: 'cart_link', items: payload })}>

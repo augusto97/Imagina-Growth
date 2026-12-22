@@ -20,6 +20,7 @@ use App\Domain\Notices\Jobs\DeliverTeamNotice;
 use App\Domain\Payments\Data\GatewayPayment;
 use App\Domain\Payments\Events\PaymentLinkSettled;
 use App\Domain\Payments\Models\PaymentLink;
+use App\Domain\Payments\Support\PaymentLinkEvents;
 use App\Domain\Payments\Support\PaymentTexts;
 use App\Domain\Services\Leads\Actions\ChangeLeadStage;
 use App\Domain\Services\Leads\Brief\UpdateLeadBrief;
@@ -115,6 +116,8 @@ final class SettlePaymentLink
             'link' => $link->publicId(), 'provider' => $link->provider, 'kind' => $link->kind, 'amount' => (string) $link->paid_amount,
             'currency' => $link->currency, 'counts_in' => $link->counts_in,
         ], $link->workspace_id, null, null);
+        // «Cobro pagado» para las automatizaciones y los grupos (0.80.0).
+        rescue(fn () => PaymentLinkEvents::paid($workspace, $link));
         // El pago ya quedó registrado: un problema con el aviso a Meta no puede hacerlo ver como fallido.
         rescue(fn () => $this->reportCharge($workspace, $link));
 

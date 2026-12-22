@@ -203,12 +203,12 @@ describe('el menú «Más» del chat', () => {
         expect(onOpenPrefs).toHaveBeenCalled();
     });
 
-    it('quien solo atiende ve «Recuérdame» y la apariencia, no lo que cambia a la IA', async () => {
+    it('quien solo atiende ve «Recuérdame», la apariencia y «Bloquear» (0.80.0), no lo que cambia a la IA', async () => {
         vi.spyOn(api, 'get').mockImplementation((path: string) => Promise.resolve(path === '/api/me' ? me : { data: [] }));
         const agent = { ...workspace, abilities: ['viewWorkspace', 'useInbox'] } as unknown as Workspace;
         render(wrap(<ChatMoreMenu c={c} onOpenPrefs={vi.fn()} />, agent));
         await userEvent.click(screen.getByRole('button', { name: 'Más opciones de este chat' }));
-        expect(screen.getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['Recuérdame', 'Apariencia del chat']);
+        expect(screen.getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['Recuérdame', 'Apariencia del chat', 'Bloquear']);
     });
 });
 

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Inbox\Actions;
 
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\Inbox\Jobs\MarkInboundSeen;
 use App\Domain\Inbox\Jobs\RunConversationAgent;
 use App\Domain\Inbox\Jobs\SendChatRating;
 use App\Domain\Inbox\Jobs\WatchResponseTime;
@@ -84,7 +85,7 @@ final class UpdateConversation
         $c->forceFill(['status' => $status])->save();
         ConversationEvent::record($c->workspace_id, $c->id, 'status', $actor, $data);
         event(new InboxUpdated($c->workspace_id, $c->publicId(), 'status', $c->assignee_id));
-        if ($status === 'closed') {
+        if ($status === 'closed' && ! $c->isBlocked()) {
             // «¿Cómo te atendimos?» (0.47.0): sale un minuto después si aplica; «Deshacer» la frena.
             SendChatRating::afterClose($c, $actor);
         }
@@ -308,6 +309,8 @@ final class UpdateConversation
         if ((int) $c->unread_count > 0 && ! $someoneElses) {
             $c->forceFill(['unread_count' => 0])->save();
             event(new InboxUpdated($c->workspace_id, $c->publicId(), 'read', $c->assignee_id));
+            // El cliente ve que ya lo leyeron, si el negocio no lo apagó (0.80.0).
+            MarkInboundSeen::dispatch($c->workspace_id, $c->id)->afterCommit();
         }
 
         return $c;

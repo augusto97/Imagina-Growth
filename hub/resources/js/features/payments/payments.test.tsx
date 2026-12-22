@@ -307,7 +307,7 @@ describe('la hoja «Cobros» de Conexiones', () => {
         reply = (method) => [method === 'POST' ? 201 : 200, { data: data(method === 'POST' ? { accounts: [wompi] } : {}) }];
         show(<PaymentsSheet />);
         await user.click(await screen.findByRole('radio', { name: 'Wompi' }));
-        expect(screen.getByText(/plugin de Wompi para WooCommerce/)).toBeTruthy();
+        expect(screen.getByText(/Si tu tienda ya usa Wompi, no cambies nada allá/)).toBeTruthy();
         await user.type(screen.getByLabelText('Llave pública'), 'pub_prod_abc12345');
         await user.type(screen.getByLabelText('Llave privada'), 'prv_prod_abc12345');
         await user.type(screen.getByLabelText('Secreto de eventos'), 'prod_events_abc12345');
@@ -316,7 +316,7 @@ describe('la hoja «Cobros» de Conexiones', () => {
             expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ provider: 'wompi', public_key: 'pub_prod_abc12345', private_key: 'prv_prod_abc12345', events_secret: 'prod_events_abc12345' }),
         );
         expect((await screen.findByTestId('payments-webhook-url')).textContent).toBe(wompi.webhook_url);
-        expect(screen.getByText('Wompi todavía no ha avisado ningún pago a esta URL.')).toBeTruthy();
+        expect(screen.getByText(/revisamos tus enlaces cada 10 minutos/)).toBeTruthy();
     });
 
     it('una llave que la pasarela no acepta se dice en su campo', async () => {

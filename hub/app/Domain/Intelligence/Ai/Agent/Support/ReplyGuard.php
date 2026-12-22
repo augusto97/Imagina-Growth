@@ -49,7 +49,7 @@ final class ReplyGuard
      * traen lo que cuesta la que está por pagar (0.79.0).
      * Las cifras igual deben salir de lo que devolvieron.
      */
-    private const LIVE_LOOKUPS = ['search_products', 'get_product', 'create_checkout_link', 'list_booking_services', 'offer_appointment_slots', 'my_appointments', 'reschedule_appointment', 'calculate_quote'];
+    private const LIVE_LOOKUPS = ['search_products', 'get_product', 'create_checkout_link', 'list_booking_services', 'offer_appointment_slots', 'my_appointments', 'reschedule_appointment', 'calculate_quote', 'send_charge'];
 
     private const STOCK_WORDS = '/\b(agotad[oa]s?|existencias|sin stock|en stock|hay stock|quedan|inventario)\b|\d+\s+unidades?\b/iu';
 

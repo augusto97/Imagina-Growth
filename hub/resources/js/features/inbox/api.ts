@@ -26,6 +26,7 @@ import type {
     InboxProduct,
     InboxProductOption,
     AutoReplySettings,
+    BlockedPerson,
     InboxSettings,
     InboxTemplate,
     InboxUpload,
@@ -40,6 +41,8 @@ import type {
     ServiceSettings,
     StartChatTask,
     SuggestionSource,
+    ShippingAddress,
+    ShippingQuote,
 } from './types';
 
 /*
@@ -95,6 +98,7 @@ export const inboxKeys = {
     // Debajo del chat: lo que cambia en él (llegó un mensaje, terminó una acción) también cambia qué se puede hacer.
     chatActions: (ws: string, id: string) => ['ws', ws, 'inbox', 'conversation', id, 'actions'] as const,
     questionSets: (ws: string) => ['ws', ws, 'inbox', 'question-sets'] as const,
+    blocked: (ws: string) => ['ws', ws, 'inbox', 'blocked'] as const,
 };
 
 /** Las etiquetas de los chats que la persona ve, las más usadas primero (el filtro de la lista, C8 0.27.0). */
@@ -632,10 +636,17 @@ export function useProductOptions(ws: string, conversationId: string, productId:
 export function useDirectPayment(ws: string, conversationId: string, items: string) {
     return useQuery({
         queryKey: inboxKeys.directPayment(ws, conversationId, items),
-        queryFn: ({ signal }) => api.get<{ direct: boolean }>(`${wsPath(ws)}/inbox/conversations/${conversationId}/direct-payment?items=${encodeURIComponent(items)}`, signal),
+        queryFn: ({ signal }) => api.get<{ direct: boolean; shipping?: boolean }>(`${wsPath(ws)}/inbox/conversations/${conversationId}/direct-payment?items=${encodeURIComponent(items)}`, signal),
         enabled: items !== '',
         staleTime: 60_000,
         retry: false,
+    });
+}
+
+/** Las formas de envío de la tienda para unos productos y una dirección, con el total de cada una (0.80.0). */
+export function useShippingQuote(ws: string, conversationId: string) {
+    return useMutation({
+        mutationFn: (body: { items: SendBody['items']; address?: ShippingAddress }) => api.post<ShippingQuote>(`${wsPath(ws)}/inbox/conversations/${conversationId}/shipping-quote`, body),
     });
 }
 
@@ -691,6 +702,39 @@ export function useSaveService(ws: string) {
         mutationFn: (body: ServiceSettings) => api.put<{ service: ServiceLevelData }>(`${wsPath(ws)}/inbox/service`, body),
         onSuccess: (data) => qc.setQueryData<InboxSettings>(inboxKeys.settings(ws), (old) => (old ? { ...old, service: data.service } : old)),
     });
+}
+
+/** Mostrarle al cliente que ya leyeron su mensaje (0.80.0). */
+export function useSaveReadReceipts(ws: string) {
+    const qc = useQueryClient();
+    return useMutation({
+        mutationFn: (enabled: boolean) => api.put<{ read_receipts: boolean }>(`${wsPath(ws)}/inbox/read-receipts`, { enabled }),
+        onSuccess: (data) => qc.setQueryData<InboxSettings>(inboxKeys.settings(ws), (old) => (old ? { ...old, read_receipts: data.read_receipts } : old)),
+    });
+}
+
+/** Las personas bloqueadas (0.80.0). */
+export function useBlockedPeople(ws: string) {
+    return useQuery({
+        queryKey: inboxKeys.blocked(ws),
+        queryFn: ({ signal }) => api.get<{ data: BlockedPerson[] }>(`${wsPath(ws)}/inbox/blocked`, signal),
+        select: (r) => r.data,
+    });
+}
+
+/** «Bloquear» y «Desbloquear» de un chat (0.80.0). */
+export function useBlockChat(ws: string, id: string) {
+    const qc = useQueryClient();
+    const path = `${wsPath(ws)}/inbox/conversations/${id}/block`;
+    const done = (data: ConversationDetail) => {
+        qc.setQueryData(inboxKeys.detail(ws, id), data);
+        void qc.invalidateQueries({ queryKey: inboxKeys.lists(ws) });
+        void qc.invalidateQueries({ queryKey: inboxKeys.blocked(ws) });
+    };
+    return {
+        block: useMutation({ mutationFn: () => api.post<ConversationDetail>(path), onSuccess: done }),
+        unblock: useMutation({ mutationFn: () => api.delete<ConversationDetail>(path), onSuccess: done }),
+    };
 }
 
 export function useInboxMetrics(ws: string, days: number) {

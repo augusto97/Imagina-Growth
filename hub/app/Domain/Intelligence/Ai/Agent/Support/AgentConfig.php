@@ -25,7 +25,7 @@ use Illuminate\Support\Facades\DB;
  *
  * Entra al borrador lo de `DRAFT_FIELDS` (instrucciones por secciones, la ficha y «Cómo atiende»: personalidad, atención,
  * avisos y traspasos, habilidades, seguimiento, descuento, pasos, desde la 0.22.0 el revisor y desde la 0.24.0 lo que ordena
- * en el chat) y los procedimientos. Se guarda al instante, fuera del
+ * en el chat y desde la 0.80.0 lo que puede cobrar) y los procedimientos. Se guarda al instante, fuera del
  * borrador: encender o apagar el agente, su modo, cómo aprende, la biblioteca, las reglas aprendidas y lo que se aprueba
  * en «Por revisar» (preguntas y propuestas).
  *
@@ -43,11 +43,11 @@ final class AgentConfig
 {
     /** Los campos de `ai_agent_settings` que se editan en borrador. `instructions` sigue a `instruction_sections`. */
     public const DRAFT_FIELDS = ['persona_name', 'avatar', 'personality', 'tone', 'scope', 'attention', 'handoff_rules', 'skills', 'follow_up',
-        'discount_rules', 'max_steps', 'review', 'organize', 'instruction_sections', 'instructions', 'profile', 'routing'];
+        'discount_rules', 'max_steps', 'review', 'organize', 'charges', 'instruction_sections', 'instructions', 'profile', 'routing'];
 
     /** Los grupos de «Cómo atiende» que se comparan uno por uno (las secciones, la ficha y los procedimientos van aparte). */
     private const SETTING_GROUPS = ['persona_name', 'avatar', 'personality', 'tone', 'scope', 'attention', 'handoff_rules', 'skills', 'follow_up',
-        'discount_rules', 'max_steps', 'review', 'organize'];
+        'discount_rules', 'max_steps', 'review', 'organize', 'charges'];
 
     /** Versión de la forma de `snapshot()`: súbela si cambia lo que guarda. 2 (0.23.0): con `agents` y `routing`. */
     public const SNAPSHOT_SCHEMA = 2;
@@ -662,6 +662,10 @@ final class AgentConfig
         if (! array_key_exists('organize', $values)) {
             $edited->setAttribute('organize', null);
         }
+        // Lo que puede cobrar (0.80.0): igual, una versión de antes vuelve sin cobros.
+        if (! array_key_exists('charges', $values)) {
+            $edited->setAttribute('charges', null);
+        }
         $settings->setAttribute('draft', ['settings' => [], 'updated_by' => $userId, 'updated_at' => Carbon::now()->toIso8601String(), 'restored_from' => $restoredFrom]);
         self::storeDraft($settings, $edited, $userId);
         $settings->fill(['workspace_id' => $workspaceId])->save();
@@ -813,6 +817,7 @@ final class AgentConfig
             'max_steps' => (int) ($s->max_steps ?: 6),
             'review' => $s->reviewRules(),
             'organize' => $s->organizeRules(),
+            'charges' => $s->chargeRules(),
             'instruction_sections' => $s->instructionSections(),
             'instructions' => trim((string) ($s->instructions ?? '')),
             'profile' => $s->profileTexts(),

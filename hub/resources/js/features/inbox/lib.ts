@@ -384,6 +384,8 @@ export function eventLine(e: ChatEvent): { key: string; values: Record<string, s
             }
             // 0.47.0: el cierre por inactividad (`CloseIdleChats`): el cliente no respondió después del recordatorio.
             if (e.data.to === 'closed' && e.data.reason === 'idle') return { key: 'inbox.timeline.closedIdle', values: {} };
+            // 0.80.0: bloquear también cierra el chat; la línea de «bloqueó» ya lo dice.
+            if (e.data.to === 'closed' && e.data.reason === 'blocked') return null;
             if (e.data.to === 'closed') return { key: 'inbox.timeline.closed', values: { name: who } };
             if (e.data.to === 'pending') return { key: 'inbox.timeline.pending', values: { name: who } };
             return null;
@@ -425,6 +427,10 @@ export function eventLine(e: ChatEvent): { key: string; values: Record<string, s
         // Acciones dentro del chat (0.79.0): quién la inició y cómo terminó.
         case 'chat_task':
             return chatTaskLine(e);
+        // Bloquear a quien molesta (0.80.0).
+        case 'blocked':
+        case 'unblocked':
+            return { key: `inbox.timeline.${e.kind}`, values: { name: who } };
         // Seguimiento automático (0.73.0): cuál salió (y por dónde, si no fue por este chat) y quién lo detuvo.
         case 'follow_up':
             return {
@@ -480,7 +486,7 @@ export function eventLine(e: ChatEvent): { key: string; values: Record<string, s
 }
 
 /** Los motivos de una llamada perdida que se dicen en la historia del chat (los demás, solo «Llamada perdida»). */
-const MISSED_REASONS = ['out_of_hours', 'no_one_available', 'timeout'];
+const MISSED_REASONS = ['out_of_hours', 'no_one_available', 'timeout', 'blocked'];
 
 /** La duración de una llamada en palabras cortas: «45 s», «4 min», «1 h 5 min». */
 export function callDurationWords(seconds: number): string {
@@ -844,7 +850,7 @@ export function splitName(name: string | null | undefined): { first: string; las
 }
 
 /** Lo que la lista nombra cuando el último mensaje no trae texto (0.71.1: también lo compartido en Instagram y Messenger). */
-const PREVIEW_KINDS = ['image', 'audio', 'video', 'document', 'sticker', 'location', 'contacts', 'share', 'story_reply', 'story_mention', 'ephemeral', 'other'] as const;
+const PREVIEW_KINDS = ['image', 'audio', 'video', 'document', 'sticker', 'location', 'contacts', 'share', 'story_reply', 'story_mention', 'ephemeral', 'order', 'other'] as const;
 export type PreviewKind = 'text' | (typeof PREVIEW_KINDS)[number] | 'none';
 
 /** El texto de la última línea en la lista: el mensaje o, si es un archivo, una ubicación o un contacto sin texto, qué es. */
@@ -873,8 +879,8 @@ export function waMeUrl(phone: string): string | null {
  * guardados antes de la 0.10.2, una reacción vieja o un tipo que la bandeja no muestra (encuesta, evento…). Así nunca
  * queda una burbuja vacía; el detalle se ve en la app del canal.
  */
-export function emptyBubbleLabel(m: Pick<ChatMessage, 'type' | 'text' | 'attachments' | 'template' | 'media_url' | 'location' | 'contacts'>): 'location' | 'contacts' | 'reaction' | 'unsupported' | null {
-    if ((m.text ?? '') !== '' || m.attachments.length > 0 || m.template || m.media_url || m.location || (m.contacts ?? []).length > 0) return null;
+export function emptyBubbleLabel(m: Pick<ChatMessage, 'type' | 'text' | 'attachments' | 'template' | 'media_url' | 'location' | 'contacts' | 'order'>): 'location' | 'contacts' | 'reaction' | 'unsupported' | null {
+    if ((m.text ?? '') !== '' || m.attachments.length > 0 || m.template || m.media_url || m.location || (m.contacts ?? []).length > 0 || m.order) return null;
     if (['revoked', 'media_placeholder', ...NOTED_TYPES].includes(m.type)) return null;
     if (m.type === 'location' || m.type === 'contacts' || m.type === 'reaction') return m.type;
     return 'unsupported';

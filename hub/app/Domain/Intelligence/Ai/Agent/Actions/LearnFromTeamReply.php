@@ -57,7 +57,9 @@ final class LearnFromTeamReply
         // Lo que respondió el equipo después de ese mensaje (bandeja o celular), sin lo que escribió la IA.
         $team = Message::query()->where('conversation_id', $conversation->id)->where('direction', 'out')
             ->whereIn('source_type', ['inbox', ...BusinessAppMessages::SOURCES])->where('id', '>', $inbound->id)
-            ->where(fn ($q) => $q->whereNull('idempotency_key')->orWhere(fn ($q) => $q->where('idempotency_key', 'not like', 'agent:%')->where('idempotency_key', 'not like', AutoReply::KEY_PREFIX.'%')))
+            ->where(fn ($q) => $q->whereNull('idempotency_key')->orWhere(fn ($q) => $q->where('idempotency_key', 'not like', 'agent:%')->where('idempotency_key', 'not like', AutoReply::KEY_PREFIX.'%')
+                // Lo que mandó otro sistema por la API (0.80.0) no lo escribió una persona.
+                ->where('idempotency_key', 'not like', 'inbox:'.$conversation->id.':api-%')))
             ->orderBy('id')->limit(5)->get()
             ->map(fn (Message $m) => trim(SharedContent::describe((array) $m->payload)))->filter()->values()->all();
         if ($team === []) {

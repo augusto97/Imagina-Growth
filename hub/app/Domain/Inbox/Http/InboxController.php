@@ -6,12 +6,14 @@ namespace App\Domain\Inbox\Http;
 
 use App\Domain\Billing\Contracts\Entitlements;
 use App\Domain\Capture\Forms\FormAnswers;
+use App\Domain\Consent\Policy\PolicyDecision;
 use App\Domain\Contacts\Http\ContactAccess;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Support\ContactRelationship;
 use App\Domain\Flows\Support\TemplateRef;
 use App\Domain\Identity\IdentityResolver;
 use App\Domain\Inbox\Actions\AssignConversation;
+use App\Domain\Inbox\Actions\BlockChat;
 use App\Domain\Inbox\Actions\InboxPresence;
 use App\Domain\Inbox\Actions\SendInboxMessage;
 use App\Domain\Inbox\Actions\StartConversation;
@@ -286,6 +288,13 @@ final class InboxController
             'product_ids' => ['required_if:type,products', 'nullable', 'array', 'min:1', 'max:10'],
             'product_ids.*' => ['string', 'max:20'],
             'items' => ['required_if:type,cart_link', 'required_if:type,payment_link', 'nullable', 'array', 'max:20'],
+            // El envío del enlace de pago (0.80.0): la dirección, la tarifa elegida y el total que se vio con ella.
+            'shipping' => ['sometimes', 'nullable', 'array:address,rate_id,total'],
+            ...self::addressRules('shipping.address', 'required_with:shipping'),
+            'shipping.address.address_1' => ['required_with:shipping', 'string', 'max:200'],
+            'shipping.address.city' => ['required_with:shipping', 'string', 'max:100'],
+            'shipping.rate_id' => ['required_with:shipping', 'string', 'max:200'],
+            'shipping.total' => ['required_with:shipping', 'numeric', 'min:0'],
             'coupon' => ['nullable', 'string', 'max:40'],
             'kind' => ['nullable', Rule::in(['percent', 'fixed_cart', 'free_shipping'])],
             'amount' => ['nullable', 'numeric', 'min:0'],
@@ -457,6 +466,32 @@ final class InboxController
         return response()->json(['ok' => true]);
     }
 
+    /** POST inbox/conversations/{id}/block: «Bloquear» (0.80.0). `blocked.scope` dice si también quedó en el canal (`ChatBlock`). */
+    public function block(Request $request, string $conversation, BlockChat $block): JsonResponse
+    {
+        return response()->json($this->query->detail($block->block($this->find($request, $conversation), $this->userId($request))->refresh()));
+    }
+
+    /** DELETE inbox/conversations/{id}/block: «Desbloquear» */
+    public function unblock(Request $request, string $conversation, BlockChat $block): JsonResponse
+    {
+        try {
+            $c = $block->unblock($this->find($request, $conversation), $this->userId($request));
+        } catch (InvalidArgumentException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
+
+        return response()->json($this->query->detail($c->refresh()));
+    }
+
+    /** GET inbox/blocked: las personas bloqueadas que ve quien pregunta, la más reciente primero (0.80.0) */
+    public function blocked(Request $request): JsonResponse
+    {
+        Gate::authorize('ws.useInbox');
+
+        return response()->json(['data' => $this->query->blocked($this->userId($request), $this->seesAll())]);
+    }
+
     /** POST inbox/conversations/{id}/notes {body} */
     public function note(Request $request, string $conversation, UpdateConversation $update): JsonResponse
     {
@@ -538,10 +573,41 @@ final class InboxController
         }, explode(',', (string) $data['items']));
 
         try {
-            return response()->json(['direct' => $send->directPayment($c, $items)]);
+            $direct = $send->directPayment($c, $items);
+
+            return response()->json(['direct' => $direct, 'shipping' => ! $direct && $send->quotesShipping($c)]);
         } catch (InvalidArgumentException) {
-            return response()->json(['direct' => false]); // sin una tienda conectada
+            return response()->json(['direct' => false, 'shipping' => false]); // sin una tienda conectada
         }
+    }
+
+    /**
+     * POST inbox/conversations/{id}/shipping-quote {items, address?}: las formas de envío de la tienda para esos productos y
+     * esa dirección, cada una con su costo y el total (0.80.0). La dirección no se guarda en el hub: va en el pedido.
+     */
+    public function shippingQuote(Request $request, string $conversation, SendInboxMessage $send): JsonResponse
+    {
+        $c = $this->find($request, $conversation);
+        $data = $request->validate(['items' => ['required', 'array', 'min:1', 'max:20'], ...self::addressRules('address', 'sometimes')]);
+        try {
+            return response()->json($send->shippingQuote($c, $data['items'], $data['address'] ?? null));
+        } catch (InvalidArgumentException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
+    }
+
+    /** @return array<string, list<string>> */
+    private static function addressRules(string $key, string $when): array
+    {
+        return [
+            $key => [$when, 'nullable', 'array:country,state,city,postcode,address_1,address_2'],
+            $key.'.country' => ['nullable', 'string', 'size:2'],
+            $key.'.state' => ['nullable', 'string', 'max:100'],
+            $key.'.city' => ['nullable', 'string', 'max:100'],
+            $key.'.postcode' => ['nullable', 'string', 'max:20'],
+            $key.'.address_1' => ['nullable', 'string', 'max:200'],
+            $key.'.address_2' => ['nullable', 'string', 'max:200'],
+        ];
     }
 
     /** GET inbox/templates?conversation=: plantillas de WhatsApp listas; con el chat, solo las que se pueden enviar por su número (0.77.0) */
@@ -642,7 +708,7 @@ final class InboxController
      * @param  array<mixed>  $mapping
      * @return list<string>
      */
-    private static function freeVariables(array $mapping): array
+    public static function freeVariables(array $mapping): array
     {
         $keys = [];
         array_walk_recursive($mapping, function (mixed $v) use (&$keys): void {
@@ -657,6 +723,9 @@ final class InboxController
     /** El motivo de una negación del despachador en palabras del usuario (lo usa también «Hoy» de leads). */
     public static function denied(string $reason, ?Channel $channel = null): string
     {
+        if ($reason === PolicyDecision::CONTACT_BLOCKED) {
+            return __('Bloqueaste a esta persona: desbloquéala en su chat para volver a escribirle.');
+        }
         if ($channel === Channel::Web) {
             return match ($reason) {
                 'web_chat_service_only' => __('Por el chat de la web solo se responde a quien escribió: no salen campañas, flujos ni avisos.'),

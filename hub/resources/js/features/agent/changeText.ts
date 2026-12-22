@@ -3,6 +3,7 @@ import { formatNumber } from '@/lib/format';
 import { type AgentLookup, agentChangeText } from './agents';
 import { waitLabel } from './followUp';
 import { saleChoice } from './logic';
+import { chargesChangeText } from './charges';
 import { organizeChangeText } from './organize';
 import { changeText } from './procedures';
 import { REVIEW_TOPICS } from './types';
@@ -84,6 +85,7 @@ const text = (t: TFunction, v: unknown): string => changeText(v) || t('agent.pub
 /** Una parte de «Cómo atiende» (lo de antes o lo de después), una opción por línea. */
 export function settingChangeText(t: TFunction, field: string, value: unknown, fields?: string[]): string {
     if (field === 'organize') return organizeChangeText(t, value);
+    if (field === 'charges') return chargesChangeText(t, value);
     const line = LINES[field];
     if (!line || !isRec(value)) return changeText(value, fields);
     return Object.entries(value)

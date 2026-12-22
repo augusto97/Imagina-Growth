@@ -32,6 +32,7 @@ const BLOCKED_REASONS = [
     'channel_unavailable',
     'quality_low',
     'excluded_registry',
+    'contact_blocked',
     'open_complaint',
     'not_customer',
 ];

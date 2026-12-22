@@ -113,7 +113,7 @@ describe('Avisos: lógica', () => {
         expect(splitByAudience(rows).customer).toHaveLength(1);
         expect(customerReached(rows)).toBe(false);
         expect(customerReached([row({})])).toBe(true);
-        expect(customerReached([row({ channel: 'whatsapp', reason: 'in_chat' })])).toBe(false);
+        expect(customerReached([row({ channel: 'whatsapp', reason: 'in_chat' })])).toBe(true);
     });
 
     it('tiene texto para cada motivo que manda el hub', () => {

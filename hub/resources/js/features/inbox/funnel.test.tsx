@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -181,6 +181,19 @@ describe('el embudo en el perfil del chat', () => {
         fireEvent.click(screen.getByRole('button', { name: i18n.t('leads.move.markWon') }));
         await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
         expect(post.mock.calls[0]?.[1]).toEqual({ stage: 'won', value: '180000', lost_reason: undefined });
+    });
+
+    it('la etapa y los tableros van juntos, arriba de todo lo demás del perfil (0.80.0)', async () => {
+        const boards = [{ id: 'brd_1', name: 'Seguimiento', columns: [{ key: 'precios', label: 'Le envié precios', color: 'yellow' }], card: null }];
+        const rest = answer(panel({ lead }));
+        vi.spyOn(api, 'get').mockImplementation((path: string) => (path.endsWith('/boards') ? Promise.resolve({ data: boards }) : rest(path)));
+        render(wrap(<ContactPanel id="cnv_1" />));
+        const card = await screen.findByRole('region', { name: 'En qué va' });
+        expect(await within(card).findByLabelText('Seguimiento')).toBeTruthy();
+        expect(within(card).getByLabelText('Etapa')).toBeTruthy();
+        expect(within(card).getByRole('link', { name: 'Ver tableros' }).getAttribute('href')).toBe('/w/ws_1/tableros');
+        const summary = screen.getByRole('heading', { name: 'Destacados' });
+        expect(card.compareDocumentPosition(summary) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
 
     it('quien no puede abrir el lead ve la etapa como etiqueta, sin cambiarla', async () => {

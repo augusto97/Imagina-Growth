@@ -84,7 +84,7 @@ export function splitByAudience(rows: NoticeLogRow[]): { customer: NoticeLogRow[
     return { customer: rows.filter((r) => r.audience === 'customer'), team: rows.filter((r) => r.audience === 'team') };
 }
 
-/** ¿Hubo algún aviso al cliente que salió (o está en camino)? */
+/** ¿El cliente ya lo sabe? Algún aviso que salió o está en camino, o la confirmación que vio en el chat (0.80.0). */
 export function customerReached(rows: NoticeLogRow[]): boolean {
-    return rows.some((r) => r.audience === 'customer' && (r.status === 'sent' || r.status === 'queued') && r.reason !== 'in_chat');
+    return rows.some((r) => r.audience === 'customer' && (r.status === 'sent' || r.status === 'queued'));
 }

@@ -131,7 +131,27 @@ export interface AgentSettings {
     review?: ReviewSettings;
     /** Lo que ordena en el chat (0.24.0, `organize.ts`): etiquetas, campos del contacto, notas y cerrar; un hub de antes no lo manda. */
     organize?: OrganizeSettings;
+    /** Lo que puede cobrar (0.80.0, `charges.ts`): la lista del negocio con sus valores; un hub de antes no lo manda. */
+    charges?: ChargeSettings;
     updated_at?: string | null;
+}
+
+export interface ChargeItem {
+    /** El nombre corto con el que la IA lo elige; lo pone el hub al guardar uno nuevo. */
+    key: string | null;
+    concept: string;
+    amount: string;
+    kind: 'payment' | 'deposit';
+    when: string | null;
+}
+
+/** Lo que el agente puede cobrar (`AgentCharges` del hub). `currency`: en la que se escribieron los valores. */
+export interface ChargeSettings {
+    enabled: boolean;
+    currency: string | null;
+    per_person: number;
+    per_day: number;
+    items: ChargeItem[];
 }
 
 /**
