@@ -339,6 +339,6 @@ export function compactMoney(value: string | number, currency: string, locale: s
  * aviso rojo de la IA apagada, sin el cupo o fuera del plan, la estrategia del agente no repite que la IA no responde (0.59.0).
  */
 export function visibleToday(items: TodayItem[], conversationsLive: boolean, alerts: Pick<HomeAlert, 'key'>[] = []): TodayItem[] {
-    const aiAlert = alerts.some((alert) => alert.key === 'ai_off' || alert.key === 'ai_plan' || alert.key === 'ai_budget' || alert.key === 'ai_own_error');
+    const aiAlert = alerts.some((alert) => alert.key === 'ai_off' || alert.key === 'ai_plan' || alert.key === 'ai_budget' || alert.key === 'ai_own_error' || alert.key === 'ai_own_budget');
     return items.filter((item) => !(conversationsLive && item.kind === 'reply_conversations') && !(aiAlert && item.kind === 'strategy_attention' && item.problem === 'ai_unavailable'));
 }

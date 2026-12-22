@@ -99,6 +99,7 @@ final class PortableExporter
     {
         $flow = Flow::findByPublicId($publicId) ?? $this->missing();
         $version = $flow->draftVersion() ?? $flow->currentVersion();
+        $flow->forceFill($flow->editing()); // el borrador completo, no los ajustes publicados con los pasos nuevos (0.78.0)
         if ($flow->exclusions) {
             $this->warnings[] = __('Las exclusiones entre flujos no se copian: elígelas de nuevo en el destino.');
         }

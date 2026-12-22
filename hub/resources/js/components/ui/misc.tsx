@@ -1,7 +1,8 @@
-import { CircleAlert } from 'lucide-react';
+import { CircleAlert, WifiOff } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { isApiError } from '@/lib/api';
+import { cn } from '@/lib/cn';
 import { Button } from './button';
 
 /*
@@ -27,6 +28,17 @@ export function ErrorState({ error, onRetry }: { error: unknown; onRetry?: () =>
                 ) : null}
             </div>
         </div>
+    );
+}
+
+/** Una actualización falló y se sigue viendo lo último que llegó (0.78.0, `showingStale`): una línea, sin tapar nada. */
+export function StaleNotice({ className }: { className?: string }) {
+    const { t } = useTranslation();
+    return (
+        <p role="status" className={cn('igr:flex igr:shrink-0 igr:items-center igr:gap-1.5 igr:bg-warning/8 igr:px-3 igr:py-1 igr:text-xs igr:text-foreground', className)}>
+            <WifiOff className="igr:size-3.5 igr:shrink-0 igr:text-warning" aria-hidden />
+            {t('errors.reconnecting')}
+        </p>
     );
 }
 

@@ -18,9 +18,13 @@ Route::post('contacts/imports', [ImportController::class, 'store']);
 Route::post('contacts/imports/history', [ImportController::class, 'history']);
 Route::get('contacts/imports', [ImportController::class, 'index']);
 Route::get('contacts/imports/{import}', [ImportController::class, 'show']);
+// Las filas para corregir (0.78.0): las que no entraron o entraron incompletas.
+Route::get('contacts/imports/{import}/issues', [ImportController::class, 'issues'])->middleware('throttle:20,1');
 // Acciones masivas de la lista de personas: exportar y agregar a un grupo fijo (antes de contacts/{contact}).
 Route::get('contacts/export', [ContactBulkController::class, 'export'])->middleware('throttle:20,1');
 Route::post('contacts/group', [ContactBulkController::class, 'group'])->middleware('throttle:30,1');
+// Poner y quitar etiquetas en lote (0.78.0).
+Route::post('contacts/tags', [ContactBulkController::class, 'tags'])->middleware('throttle:30,1');
 // «Guardar como grupo» (0.32.0, K13): los filtros de Personas como un grupo que se mantiene solo.
 Route::post('contacts/save-as-group', [ContactBulkController::class, 'saveAsGroup'])->middleware('throttle:30,1');
 // Tipos de contacto de «¿Quién es?» (0.11.0): los de fábrica y los propios del negocio.

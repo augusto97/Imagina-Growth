@@ -14,7 +14,9 @@
             "pin": "Fijar en el menú: {{name}}",
             "unpin": "Quitar del menú: {{name}}",
             "fresh": "nueva en el menú",
-            "freshInside": "tiene herramientas nuevas en el menú"
+            "freshInside": "tiene herramientas nuevas en el menú",
+            "waiting_one": "{{n}} pendiente",
+            "waiting_other": "{{n}} pendientes"
         },
         "checklist": {
             "progress": "{{done}} de {{total}} listos",
@@ -106,6 +108,19 @@
             "choose": "Para ver el retorno, elige un periodo que empiece ese día o después.",
             "late": "Faltan días de este periodo, así que no calculamos el retorno. Revisa la conexión en Anuncios y conversiones.",
             "missingRate": "Falta la tasa de cambio de algunos días para pasar el gasto a {{currency}}. Cuando la tengamos, aquí verás el gasto y el retorno."
+        },
+        "conflict": {
+            "title": "Alguien guardó otros cambios aquí",
+            "help": "Fue después de que abriste esta pantalla: otra persona del equipo u otra pestaña tuya. Mira lo que hay ahora (pierdes lo que no guardaste) o guarda lo tuyo encima.",
+            "reload": "Ver lo que hay ahora",
+            "overwrite": "Guardar lo mío encima"
+        },
+        "leave": {
+            "title": "Tienes cambios sin guardar",
+            "help": "Si sales sin guardar, los pierdes.",
+            "save": "Guardar y salir",
+            "discard": "Salir sin guardar",
+            "stay": "Seguir editando"
         }
     }
 }

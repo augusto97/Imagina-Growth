@@ -37,7 +37,7 @@ import { BottomNav } from './BottomNav';
  * Los avisos de la bandeja en toda la app (0.9.0): sonido, aviso del sistema, tarjeta para abrir el chat y el número de
  * chats sin leer en la pestaña. Perezoso, con los textos de la bandeja, solo para quien atiende chats.
  */
-const LazyInboxAlerts = lazy(() => Promise.all([import('@/features/inbox/InboxAlertsHost'), loadTexts(['inbox'])]).then(([m]) => ({ default: m.InboxAlertsHost })));
+const LazyInboxAlerts = lazy(() => Promise.all([import('@/features/inbox/InboxHost'), loadTexts(['inbox'])]).then(([m]) => ({ default: m.InboxHost })));
 
 export { attendsInbox };
 // La 404 y la página de error de las rutas (0.59.0) viven en ErrorPages.tsx.

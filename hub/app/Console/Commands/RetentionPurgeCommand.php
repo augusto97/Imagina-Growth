@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
+use App\Domain\Contacts\Support\ImportIssues;
 use App\Domain\Messaging\Actions\ArchiveOldMessages;
 use App\Domain\Messaging\Push\ShopperPush;
 use Illuminate\Console\Command;
@@ -41,6 +42,7 @@ use Throwable;
  * | `social_comments` (los comentarios de Instagram y Facebook de «Comentarios», 0.53.0), igual que los mensajes | 730 |
  * | `shopper_push_subscriptions` vencidas o de baja (avisos del navegador, 0.57.0: el endpoint cifrado ya no sirve), desde `ended_at` | 30 |
  * | `inbox_presence_sessions` (las horas conectadas de cada persona en la bandeja, 0.47.0; las métricas miran 90 días) | 400 |
+ * | el archivo con las filas para corregir de cada importación de contactos (0.78.0, cifrado en disco) | 7 (`ImportIssues::DAYS`) |
  *
  * | `messages` (cumplimiento.md §10: 24 meses), con sus `tracked_links` y `message_attachments`, después de sumarlos al
  *   archivo agregado `message_archive_daily` (ArchiveOldMessages; nunca menos de lo que protege la atribución) | 730 |
@@ -106,6 +108,8 @@ final class RetentionPurgeCommand extends Command
                 ->where('ended_at', '<', $now->copy()->subDays($days('push_subscriptions', ShopperPush::RETENTION_DAYS)))),
             // Atención medible (0.47.0): los tramos conectados de cada persona; las métricas de la bandeja miran 90 días.
             'inbox_presence_sessions' => $this->purge(DB::table('inbox_presence_sessions')->where('last_seen_at', '<', $now->copy()->subDays($days('presence_sessions', 400)))),
+            // Importaciones (0.78.0): el archivo cifrado con las filas para corregir.
+            'contact_import_issues' => ImportIssues::purge((bool) $this->option('dry-run')),
         ];
         try {
             $results += $messages->handle((bool) $this->option('dry-run'));

@@ -10,6 +10,7 @@ import { Kbd } from '@/components/ui/kbd';
 import { Tooltip } from '@/components/ui/tooltip';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { api } from '@/lib/api';
+import { dropBrowserPush } from '@/lib/browserPush';
 import { cn } from '@/lib/cn';
 import { runningInstalled } from '@/lib/systemBars';
 import { useEffectiveTheme, useUi, type ThemePreference } from '@/stores/ui';
@@ -241,6 +242,7 @@ function UserMenu({ collapsed }: { collapsed: boolean }) {
 
     const logout = async () => {
         try {
+            await dropBrowserPush();
             await api.post('/auth/logout');
         } finally {
             qc.clear();

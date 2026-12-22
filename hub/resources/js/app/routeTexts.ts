@@ -35,7 +35,7 @@ export const ROUTE_TEXTS: Record<string, readonly string[]> = {
     intelligence: ['analytics', 'insights', 'intelligence'],
     leads: ['analytics', 'contacts', 'leads', 'notices', 'payments', 'qualification', 'segments', 'strategy-steps', 'today'],
     'lostSales': ['contacts', 'lost-sales', 'qualification', 'segments', 'today'],
-    loyalty: ['analytics', 'campaigns', 'contacts', 'loyalty', 'strategy-steps'],
+    loyalty: ['analytics', 'campaigns', 'contacts', 'loyalty', 'onsite-commerce', 'strategy-steps'],
     measurement: ['analytics', 'audiences', 'connections', 'measurement', 'strategy-steps'],
     notices: ['notices'],
     onboarding: ['agent', 'business', 'channels', 'connect', 'connections', 'home', 'onboarding', 'strategies', 'team'],

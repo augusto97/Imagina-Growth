@@ -24,6 +24,9 @@
         legend { font-weight: 600; margin-bottom: 8px; }
         label.option { display: flex; gap: 10px; align-items: center; padding: 8px 0; }
         select { font: inherit; padding: 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--fg); }
+        input.text { width: 100%; font: inherit; padding: 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--fg); }
+        .error { color: #b91c1c; font-weight: 600; }
+        @media (prefers-color-scheme: dark) { .error { color: #f87171; } }
         .ok { color: var(--ok); font-weight: 600; }
         .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
         hr { border: 0; border-top: 1px solid var(--line); margin: 20px 0; }

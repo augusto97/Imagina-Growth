@@ -67,7 +67,7 @@ it('no acepta envíos de un script, de otra página ni con el campo trampa lleno
 it('un mismo WhatsApp no se puede mandar más veces al día que el tope', function () {
     config(['igr-public.forms.per_destination_per_day' => 2]);
     pubWidgetSubmit($this, ['anonymous_id' => 'aid-uno-00001', 'fields' => ['phone' => '3001234567']])->assertOk();
-    pubWidgetSubmit($this, ['anonymous_id' => 'aid-dos-00002', 'fields' => ['phone' => '3001234567']], ['REMOTE_ADDR' => '181.50.2.2'])->assertStatus(409); // ya tiene su cupón
+    pubWidgetSubmit($this, ['anonymous_id' => 'aid-dos-00002', 'fields' => ['phone' => '3001234567']], ['REMOTE_ADDR' => '181.50.2.2'])->assertOk()->assertJsonPath('coupon.code', 'BIENVENIDA-PRUEBA1'); // el mismo cupón (0.78.0)
     pubWidgetSubmit($this, ['anonymous_id' => 'aid-tres-0003', 'fields' => ['phone' => '3001234567']], ['REMOTE_ADDR' => '181.50.3.3'])
         ->assertStatus(429)->assertHeader('Retry-After')->assertJsonPath('error', 'rate_limited');
 

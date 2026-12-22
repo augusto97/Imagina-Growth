@@ -35,3 +35,5 @@ Schedule::command('igr:queue:sweep')->everyMinute()->withoutOverlapping(5)->onOn
 // Lo que las uniones de perfiles de antes de la 0.75.0 dejaron en el perfil absorbido (chat, leads, citas): por tandas hasta
 // terminar; después solo mira las recién hechas.
 Schedule::command('igr:contacts:repair-merges')->hourlyAt(23)->withoutOverlapping()->onOneServer();
+// Solicitudes de datos personales a las que les quedan tres días de plazo (0.78.0, cumplimiento.md §9): 8:07 en Bogotá.
+Schedule::command('igr:privacy:remind')->dailyAt('13:07')->withoutOverlapping()->onOneServer();

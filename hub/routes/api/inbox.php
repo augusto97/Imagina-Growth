@@ -35,6 +35,7 @@ Route::post('inbox/conversations/{conversation}/take', [InboxController::class, 
 Route::patch('inbox/conversations/{conversation}/contact', [InboxController::class, 'rename'])->where('conversation', $cnv);
 Route::delete('inbox/conversations/{conversation}/ai-memory', [InboxController::class, 'forgetAiMemory'])->where('conversation', $cnv);
 Route::post('inbox/conversations/{conversation}/read', [InboxController::class, 'read'])->where('conversation', $cnv);
+Route::post('inbox/conversations/{conversation}/unread', [InboxController::class, 'unread'])->where('conversation', $cnv);
 Route::post('inbox/conversations/{conversation}/attachments', [InboxMediaController::class, 'upload'])->where('conversation', $cnv)->middleware('throttle:60,1');
 Route::get('inbox/attachments/{attachment}', [InboxMediaController::class, 'show'])->where('attachment', 'att_[0-9A-Z]{26}');
 // Escucha y ve (0.16.0): volver a transcribir o a mirar lo que mandó el cliente.
@@ -60,6 +61,7 @@ Route::put('inbox/settings', [InboxSettingsController::class, 'update']);
 Route::put('inbox/auto-reply', [InboxSettingsController::class, 'autoReply']);
 Route::put('inbox/service', [InboxSettingsController::class, 'service']);
 Route::post('inbox/push/subscriptions', [InboxSettingsController::class, 'subscribe']);
+Route::post('inbox/push/subscriptions/check', [InboxSettingsController::class, 'subscribed']);
 Route::delete('inbox/push/subscriptions', [InboxSettingsController::class, 'unsubscribe']);
 Route::get('inbox/quick-replies', [QuickReplyController::class, 'index']);
 Route::post('inbox/quick-replies', [QuickReplyController::class, 'store']);

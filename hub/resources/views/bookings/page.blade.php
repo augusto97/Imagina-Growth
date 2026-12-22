@@ -31,7 +31,6 @@
                     @endif
                 </div>
                 @if ($settings['intro'])<p class="lead">{{ $settings['intro'] }}</p>@endif
-                @if (! $canBook)<p class="info">@include('bookings._icon', ['name' => 'info']){{ __('Este negocio todavía no puede recibir reservas en línea. Escríbele directamente.') }}</p>@endif
                 @if (isset($errors['start']))<p class="alert" role="alert">@include('bookings._icon', ['name' => 'alert']){{ $errors['start'] }}</p>@endif
                 @include('bookings._picker')
             @else
@@ -106,10 +105,9 @@
                     @if ($settings['policy'])<p class="policy">{{ $settings['policy'] }}</p>@endif
 
                     <div class="submit">
-                        <button type="submit" class="block" data-busy="{{ __('Agendando…') }}" @disabled(! $canBook || $preview)>{{ __('Agendar cita') }}</button>
+                        <button type="submit" class="block" data-busy="{{ __('Agendando…') }}" @disabled($preview)>{{ __('Agendar cita') }}</button>
                         <p class="note">@include('bookings._icon', ['name' => 'shield']){{ __('Te enviamos la confirmación y los recordatorios por WhatsApp o correo. Puedes reprogramar o cancelar desde el enlace que te llega.') }}</p>
                     </div>
-                    @if (! $canBook)<p class="muted small" style="margin-top:8px">{{ __('Este negocio todavía no puede recibir reservas en línea. Escríbele directamente.') }}</p>@endif
                 </form>
             @endif
         </section>

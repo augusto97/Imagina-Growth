@@ -41,7 +41,8 @@
             "title": "Hay una versión nueva de la plataforma",
             "description": "Recarga la página para usarla. No pierdes nada de lo que guardaste.",
             "reload": "Recargar"
-        }
+        },
+        "reconnecting": "Sin conexión, reintentando…"
     },
     "validation": {
         "required": "Este campo es obligatorio.",

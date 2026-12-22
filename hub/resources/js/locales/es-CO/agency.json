@@ -327,6 +327,7 @@
             "ai_unavailable_budget": "El agente no responde: se usó el cupo de IA del mes",
             "ai_unavailable_own_key": "El agente no responde: falta conectar la clave de IA del negocio",
             "ai_unavailable_own_models": "El agente no responde: falta elegir el modelo de la clave de IA",
+            "ai_unavailable_own_budget": "El agente no responde: la clave de IA del negocio llegó a su tope del mes",
             "ai_unavailable_own_error": "El agente no responde: la clave de IA del negocio dejó de funcionar",
             "waiting_one": "{{count}} chat espera a una persona hace {{since}}",
             "waiting_other": "{{count}} chats esperan a una persona; el primero hace {{since}}",

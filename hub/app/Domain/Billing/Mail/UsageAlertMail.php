@@ -30,6 +30,11 @@ final class UsageAlertMail extends Mailable
                 ? __('Se acabó el cupo de IA de :workspace este mes', ['workspace' => $this->workspaceName])
                 : __(':workspace ya usó el :pct % de su cupo de IA del mes', ['workspace' => $this->workspaceName, 'pct' => $this->threshold]));
         }
+        if ($this->metric === UsageAlerts::OWN_AI) {
+            return new Envelope(from: $this->brandFrom($this->brand), subject: $this->threshold >= 100
+                ? __('La clave de IA de :workspace llegó a su tope del mes', ['workspace' => $this->workspaceName])
+                : __('La clave de IA de :workspace ya pasó el :pct % de su tope del mes', ['workspace' => $this->workspaceName, 'pct' => $this->threshold]));
+        }
         $subject = $this->threshold >= 100
             ? __(':workspace llegó al 100 % de :metric de su plan', ['workspace' => $this->workspaceName, 'metric' => __('billing.metric.'.$this->metric)])
             : __(':workspace va en el :pct % de :metric de su plan', ['workspace' => $this->workspaceName, 'pct' => $this->threshold, 'metric' => __('billing.metric.'.$this->metric)]);

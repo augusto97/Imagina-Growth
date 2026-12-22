@@ -63,6 +63,9 @@ it('el recorrido del mes de una automatización cuenta solo lo de su espacio de 
 it('nadie mide con grupo de control ni ve las sugeridas de una automatización ajena', function () {
     $this->actingAs($this->b->owner)->patchJson("/api/w/{$this->b->ws->publicId()}/flows/{$this->a->flow->publicId()}", ['holdout_pct' => 10])->assertNotFound();
     $this->actingAs($this->b->owner)->patchJson("/api/w/{$this->a->ws->publicId()}/flows/{$this->a->flow->publicId()}", ['holdout_pct' => 10])->assertNotFound();
+    // Lo que se pregunta al activar (0.78.0) dice cuántas personas entrarían: tampoco se ve desde otro negocio.
+    $this->actingAs($this->b->owner)->getJson("/api/w/{$this->b->ws->publicId()}/flows/{$this->a->flow->publicId()}/entry")->assertNotFound();
+    $this->actingAs($this->b->owner)->getJson("/api/w/{$this->a->ws->publicId()}/flows/{$this->a->flow->publicId()}/entry")->assertNotFound();
     expect($this->a->flow->fresh()->holdout_pct)->toBe(0);
 
     $this->actingAs($this->a->owner)->patchJson("/api/w/{$this->a->ws->publicId()}/flows/{$this->a->flow->publicId()}", ['holdout_pct' => 10])->assertOk();

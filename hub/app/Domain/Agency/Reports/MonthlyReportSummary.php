@@ -8,6 +8,7 @@ use App\Domain\Intelligence\Ai\Data\AiRequest;
 use App\Domain\Intelligence\Ai\Data\NarrativeResult;
 use App\Domain\Intelligence\Ai\Support\NarrativeWriter;
 use App\Domain\Intelligence\Insights\Money;
+use App\Support\Money\NumberStyle;
 
 /**
  * El resumen del reporte mensual (M22). La IA solo redacta a partir de los
@@ -35,7 +36,9 @@ final class MonthlyReportSummary
 
     public static function system(): string
     {
-        return <<<'TXT'
+        $money = NumberStyle::reportRule();
+
+        return <<<TXT
         Escribes el resumen del reporte mensual que una agencia de marketing le entrega a su cliente (el dueño de un negocio en Latinoamérica). Español neutro, cálido y concreto; 160 palabras como máximo en total.
 
         Reglas:
@@ -43,7 +46,7 @@ final class MonthlyReportSummary
         2. «resumen»: cuánto dinero generó la plataforma en el mes y cómo se compara con el mes anterior, en 2 o 3 frases.
         3. «destacados»: 2 o 3 frases cortas sobre lo que más aportó (módulos, KPI o hallazgos).
         4. «siguiente_paso»: una recomendación concreta para el próximo mes, respaldada por los hallazgos o las predicciones.
-        5. Dinero con el signo $ y puntos de miles ($1.234.567); porcentajes con coma decimal (12,5 %). Sin datos personales.
+        5. {$money} Sin datos personales.
         6. Si los hechos traen «conversaciones», di en el resumen lo vendido desde los chats (vendido, por la IA y por el equipo) frente al mes anterior; puedes citar los chats atendidos y resueltos por la IA y el tiempo ahorrado (minutos_ahorrados u horas_ahorradas). Sin «conversaciones», no hables de chats.
         7. Si los hechos traen «retorno» con «veces», puedes decir que la plataforma generó esas veces lo que cuesta el plan (precio_plan). Sin «veces», no hables del precio del plan.
         TXT;
@@ -91,7 +94,7 @@ final class MonthlyReportSummary
     /** «2,8» (las veces, con un decimal si lo tiene). */
     public static function times(float $ratio): string
     {
-        return number_format($ratio, fmod($ratio, 1.0) === 0.0 ? 0 : 1, ',', '.');
+        return NumberStyle::format($ratio, fmod($ratio, 1.0) === 0.0 ? 0 : 1);
     }
 
     /**

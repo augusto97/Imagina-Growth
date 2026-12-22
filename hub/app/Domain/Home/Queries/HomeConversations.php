@@ -377,6 +377,7 @@ final class HomeConversations
                 'plan' => ['key' => 'ai_plan', 'to' => 'facturacion'],
                 'budget' => ['key' => 'ai_budget', 'to' => 'facturacion'],
                 'own_error' => ['key' => 'ai_own_error', 'to' => 'ia'],
+                'own_budget' => ['key' => 'ai_own_budget', 'to' => 'ia'],
                 default => null,
             };
             if ($alert !== null) {

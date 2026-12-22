@@ -60,6 +60,7 @@
                     </div>
                     <form method="post" action="{{ $base }}/reprogramar" data-once style="margin-top:12px">
                         <input type="hidden" name="start" value="{{ $newStart }}">
+                        @if ($persona ?? null)<input type="hidden" name="persona" value="{{ $persona }}">@endif
                         <button type="submit" class="block" data-busy="{{ __('Cambiando…') }}">{{ __('Cambiar a este horario') }}</button>
                     </form>
                 @else

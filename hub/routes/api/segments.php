@@ -21,6 +21,7 @@ Route::get('segments/options/categories', [SegmentOptionsController::class, 'cat
 Route::get('segments/{segment}', [SegmentController::class, 'show']);
 Route::patch('segments/{segment}', [SegmentController::class, 'update']);
 Route::delete('segments/{segment}', [SegmentController::class, 'destroy']);
+Route::get('segments/{segment}/usage', [SegmentController::class, 'usage']); // dónde se usa (0.78.0)
 Route::get('segments/{segment}/members', [SegmentController::class, 'members']);
 Route::get('segments/{segment}/export', [SegmentController::class, 'export']);
 Route::post('segments/{segment}/recompute', [SegmentController::class, 'recompute']);

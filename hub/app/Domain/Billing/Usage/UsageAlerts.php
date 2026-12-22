@@ -26,11 +26,14 @@ use Throwable;
  * por los canales del cliente), con su marca (`Branding`).
  *
  * El cupo de IA del mes (0.77.0) también avisa: al 100 % la IA que paga el plan se detiene y el agente deja de contestar,
- * así que va además al centro de avisos de la app. Solo cuenta lo que paga la plataforma: con la clave propia no hay cupo.
+ * así que va además al centro de avisos de la app. Solo cuenta lo que paga la plataforma. El tope que el negocio le pone a su
+ * propia clave (0.78.0, opcional) avisa igual, aparte.
  */
 final class UsageAlerts
 {
     public const AI = 'ai_cost_usd';
+
+    public const OWN_AI = 'ai_own_usd';
 
     public function __construct(
         private readonly PlanResolver $plans,
@@ -66,10 +69,11 @@ final class UsageAlerts
                 $this->notify($workspace, $metric, $value, $limit, (int) $threshold);
             }
         }
-        $ai = $this->ai($workspace, $period, $sent);
-        if ($ai !== null) {
-            $sent[$ai] = now()->toIso8601String();
-            $new[] = $ai;
+        foreach ([$this->ai($workspace, $period, $sent), $this->ownAi($workspace, $period, $sent)] as $ai) {
+            if ($ai !== null) {
+                $sent[$ai] = now()->toIso8601String();
+                $new[] = $ai;
+            }
         }
         if ($new !== []) {
             DB::table('usage_counters')->where('workspace_id', $workspace->id)->where('period', $period)->update(['alerts_sent' => json_encode($sent)]);
@@ -91,13 +95,9 @@ final class UsageAlerts
             return null;
         }
         $spent = $this->meter->spentThisMonth($workspace->id);
-        $reached = array_filter(array_map('intval', (array) config('igr-plans.alert_thresholds', [80, 100])), fn (int $t) => $spent * 100 >= $limit * $t);
-        if ($reached === []) {
-            return null;
-        }
-        $threshold = max($reached);
+        $threshold = self::reached($spent, $limit);
         $key = self::AI.':'.$threshold.'@'.$limit;
-        if (isset($sent[$key])) {
+        if ($threshold === null || isset($sent[$key])) {
             return null;
         }
         // Qué pasa con el agente: usa la clave del negocio y sigue, está apagado, o se detiene con el cupo.
@@ -125,6 +125,52 @@ final class UsageAlerts
         return $key;
     }
 
+    /**
+     * El tope opcional de la clave del negocio (0.78.0): mismo aviso y misma clave con el tope, por si lo cambia a mitad de mes.
+     *
+     * @param  array<string, mixed>  $sent
+     */
+    private function ownAi(Workspace $workspace, string $period, array $sent): ?string
+    {
+        $limit = $this->meter->ownBudget($workspace);
+        if ($limit === null) {
+            return null;
+        }
+        $spent = $this->meter->ownSpentThisMonth($workspace->id);
+        $threshold = self::reached($spent, $limit);
+        $key = self::OWN_AI.':'.$threshold.'@'.$limit;
+        if ($threshold === null || isset($sent[$key])) {
+            return null;
+        }
+        $stops = (bool) AgentSettings::withoutWorkspaceScope()->where('workspace_id', $workspace->id)->value('enabled')
+            && ($this->router->route($workspace->id)->own ?? false);
+        $this->notify($workspace, self::OWN_AI, (int) floor($spent * 100 / $limit), 100, $threshold, $stops ? 'stops' : 'off');
+        $body = match (true) {
+            $threshold >= 100 && $stops => __('Tu agente dejó de contestar y los chats esperan a tu equipo hasta el 1 del mes. Sube el tope en Ajustes → IA para que vuelva hoy.'),
+            $threshold >= 100 => __('Lo que usa tu clave se detuvo hasta el 1 del mes. Sube el tope en Ajustes → IA si lo necesitas hoy.'),
+            $stops => __('Al llegar al 100 % tu agente deja de contestar hasta el 1 del mes. Sube el tope en Ajustes → IA si lo vas a necesitar.'),
+            default => __('Al llegar al 100 % se detiene lo que usa tu clave hasta el 1 del mes. Sube el tope en Ajustes → IA si lo vas a necesitar.'),
+        };
+        DeliverTeamNotice::for($workspace, new TeamNotice(
+            kind: 'ai.budget',
+            group: 'connections',
+            title: (string) ($threshold >= 100 ? __('Tu clave de IA llegó al tope de este mes') : __('Tu clave de IA ya pasó el :pct % de tu tope del mes', ['pct' => $threshold])),
+            body: (string) $body,
+            path: 'ia',
+            dedupe: 'ai.budget:'.$period.':'.$key,
+        ));
+
+        return $key;
+    }
+
+    /** El umbral más alto que ya se alcanzó, o null. */
+    private static function reached(float $spent, float $limit): ?int
+    {
+        $reached = array_filter(array_map('intval', (array) config('igr-plans.alert_thresholds', [80, 100])), fn (int $t) => $spent * 100 >= $limit * $t);
+
+        return $reached === [] ? null : max($reached);
+    }
+
     private function notify(Workspace $workspace, string $metric, int $value, int $limit, int $threshold, string $agent = 'off'): void
     {
         $account = $workspace->account()->first();
@@ -134,15 +180,15 @@ final class UsageAlerts
         $brand = $this->branding->for($workspace);
         foreach (BillingRecipients::for($account, $workspace) as $to) {
             try {
-                Mail::to($to)->send(new UsageAlertMail($workspace->name, $metric, $value, $limit, $threshold, $brand, self::url($workspace), $agent, AiAccess::ownKeysAllowed()));
+                Mail::to($to)->send(new UsageAlertMail($workspace->name, $metric, $value, $limit, $threshold, $brand, self::url($workspace, $metric === self::OWN_AI ? 'ia' : 'facturacion'), $agent, AiAccess::ownKeysAllowed()));
             } catch (Throwable $e) {
                 Log::warning('igr.billing.alert_failed', ['workspace' => $workspace->id, 'metric' => $metric, 'error' => class_basename($e)]);
             }
         }
     }
 
-    public static function url(Workspace $workspace): string
+    public static function url(Workspace $workspace, string $page = 'facturacion'): string
     {
-        return rtrim((string) config('app.url'), '/').'/w/'.$workspace->publicId().'/facturacion';
+        return rtrim((string) config('app.url'), '/').'/w/'.$workspace->publicId().'/'.$page;
     }
 }

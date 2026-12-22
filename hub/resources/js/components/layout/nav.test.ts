@@ -152,6 +152,9 @@ describe('secciones del menú (rediseño v2 §3, enfoque v3 §2)', () => {
         // El correo no conversa en la bandeja; WhatsApp sí.
         expect(itemLock(item('inbox'), { ...none, connections: { site: 'connected', channels: ['email'] } })).toEqual({ kind: 'channel' });
         expect(itemLock(item('inbox'), { ...none, connections: { site: 'connected', channels: ['whatsapp'] } })).toBeNull();
+        // Las encuestas de un negocio de servicios no necesitan la web (0.78.0); las reseñas de una tienda sí.
+        expect(itemLock(item('reviews'), { ...none, businessType: 'services' })).toBeNull();
+        expect(itemLock(item('reviews'), { ...none, businessType: 'store' })).toEqual({ kind: 'site', state: 'none' });
         // El plan se resuelve primero.
         expect(itemLock(item('loyalty'), { ...none, modules: [] })?.kind).toBe('plan');
     });

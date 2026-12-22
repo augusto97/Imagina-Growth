@@ -25,6 +25,7 @@ import {
     type NavLock,
     type NavSection,
 } from './nav';
+import { commentsBadge, useInboxBadgeCounts } from './inboxBadge';
 import { useFreshTools, useNavPin } from './navPins';
 
 /** Texto corto del candado de una entrada (para el lector de pantalla y el tooltip nativo). */
@@ -57,6 +58,8 @@ interface Entry {
     pinned: boolean;
     onlyOpen: boolean;
     fresh: boolean;
+    /** Lo que espera ahí: los comentarios pendientes (0.78.0). */
+    count: string | null;
 }
 
 /**
@@ -73,6 +76,7 @@ export function useSectionFresh(section: NavSection | null | undefined, location
 function useEntries(section: NavSection, location: NavLocation, base: string, ctx: NavContext, withOverview: boolean, fresh: ReadonlySet<string>): Entry[] {
     const { t } = useTranslation();
     const { pathname, search } = useLocation();
+    const comments = commentsBadge(useInboxBadgeCounts(useWorkspace().workspace));
     const activeKey = location.section.key === section.key ? (location.item?.key ?? null) : null;
     const items = menuItems(section, ctx, activeKey);
     const entries = items.map((item): Entry => {
@@ -98,6 +102,7 @@ function useEntries(section: NavSection, location: NavLocation, base: string, ct
             pinned: itemPinned(item, ctx),
             onlyOpen: !itemInUse(item, ctx),
             fresh: fresh.has(item.key),
+            count: item.key === 'comments' ? comments : null,
         };
     });
     const overview: Entry = {
@@ -112,8 +117,21 @@ function useEntries(section: NavSection, location: NavLocation, base: string, ct
         pinned: false,
         onlyOpen: false,
         fresh: false,
+        count: null,
     };
     return withOverview ? [overview, ...entries] : entries;
+}
+
+function CountMark({ count }: { count: string }) {
+    const { t } = useTranslation();
+    return (
+        <>
+            <span aria-hidden className="igr:ml-auto igr:shrink-0 igr:rounded-full igr:bg-primary igr:px-1.5 igr:text-[11px] igr:leading-4 igr:font-semibold igr:text-primary-foreground igr:tabular-nums">
+                {count}
+            </span>
+            <span className="igr:sr-only">{` (${t('ui.sectionNav.waiting', { count: Number.parseInt(count, 10), n: count })})`}</span>
+        </>
+    );
 }
 
 function LockMark({ lock }: { lock: NavLock }) {
@@ -186,6 +204,7 @@ function TreeEntry({ entry, pins }: { entry: Entry; pins: readonly string[] }) {
                     <span data-truncate className="igr:min-w-0 igr:flex-1 igr:truncate">
                         {entry.label}
                     </span>
+                    {entry.count ? <CountMark count={entry.count} /> : null}
                     {entry.fresh ? <FreshDot /> : null}
                     {entry.lock ? <LockMark lock={entry.lock} /> : null}
                 </Link>
@@ -313,7 +332,7 @@ export function SectionNavIcons({ section, location, base, ctx }: { section: Nav
         <ul aria-label={t('ui.sectionNav.label', { section: sectionName(t, section.key, ctx.vertical) })} className="igr:mx-auto igr:mt-1 igr:mb-2 igr:w-10 igr:space-y-0.5 igr:rounded-lg igr:bg-accent/60 igr:py-1">
             {entries.map((entry) => {
                 const Icon = entry.icon;
-                const name = entry.lock ? `${entry.label} · ${t(lockLabelKey(entry.lock))}` : entry.label;
+                const name = entry.lock ? `${entry.label} · ${t(lockLabelKey(entry.lock))}` : entry.count ? `${entry.label} · ${t('ui.sectionNav.waiting', { count: Number.parseInt(entry.count, 10), n: entry.count })}` : entry.label;
                 return (
                     <li key={entry.key}>
                         <Tooltip content={name} side="right">
@@ -329,6 +348,7 @@ export function SectionNavIcons({ section, location, base, ctx }: { section: Nav
                             >
                                 <Icon className="igr:size-4" aria-hidden />
                                 {entry.lock ? <span aria-hidden className="igr:absolute igr:top-1 igr:right-1 igr:size-1.5 igr:rounded-full igr:bg-muted-foreground/60" /> : null}
+                                {entry.count ? <span aria-hidden className="igr:absolute igr:top-1 igr:right-1 igr:size-1.5 igr:rounded-full igr:bg-primary" /> : null}
                             </Link>
                         </Tooltip>
                     </li>
@@ -390,6 +410,7 @@ export function SectionNav({ section, location, base, ctx, className }: { sectio
                                     <Link to={entry.to} {...intent(entry.to)} aria-current={entry.active ? 'page' : undefined} className={pill(entry.active)}>
                                         <Icon className={cn('igr:size-3.5 igr:shrink-0', entry.active && 'igr:text-primary')} aria-hidden />
                                         {entry.label}
+                                        {entry.count ? <CountMark count={entry.count} /> : null}
                                         {entry.fresh ? <FreshDot /> : null}
                                         {entry.lock ? <LockMark lock={entry.lock} /> : null}
                                     </Link>

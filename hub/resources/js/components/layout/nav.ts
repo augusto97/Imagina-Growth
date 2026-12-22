@@ -106,6 +106,8 @@ export interface NavItem {
     audience?: NavAudience;
     /** Requisitos verificables; sin ellos la página enseña qué falta en lugar de verse vacía. */
     requires?: NavRequirement[];
+    /** La web solo hace falta para lo de la tienda: a un negocio de servicios no se le bloquea (encuestas, 0.78.0). */
+    siteForStore?: boolean;
     /** Otras rutas que pertenecen a esta entrada. */
     also?: string[];
     /**
@@ -516,6 +518,7 @@ export const SECTIONS: NavSection[] = [
                 ability: 'viewDashboards',
                 module: 'reviews',
                 requires: ['site'],
+                siteForStore: true,
                 group: 'loyalty',
                 shortcut: 'v',
             },
@@ -781,7 +784,7 @@ export function hasConversationChannel(connections: WorkspaceConnections): boole
 }
 
 /** El primer bloqueo que aplica, en el orden en que conviene resolverlos (plan, web, canal), o null si está lista. */
-export function itemLock(item: Pick<NavItem, 'module' | 'requires'>, ctx: NavContext): NavLock | null {
+export function itemLock(item: Pick<NavItem, 'module' | 'requires' | 'siteForStore'>, ctx: NavContext): NavLock | null {
     if (item.module && Array.isArray(ctx.modules) && !ctx.modules.includes(item.module)) {
         return {
             kind: 'plan',
@@ -794,7 +797,8 @@ export function itemLock(item: Pick<NavItem, 'module' | 'requires'>, ctx: NavCon
         return null;
     }
     // Una web que se desconectó conserva sus datos: no se bloquea (el aviso de salud del sitio explica qué hacer).
-    if (item.requires?.includes('site') && (connections.site === 'none' || connections.site === 'pending')) {
+    const needsSite = item.requires?.includes('site') && !(item.siteForStore && !itemVisible({ audience: 'store' }, ctx));
+    if (needsSite && (connections.site === 'none' || connections.site === 'pending')) {
         return { kind: 'site', state: connections.site };
     }
     if (item.requires?.includes('channel') && !hasConversationChannel(connections)) {
@@ -860,7 +864,7 @@ export function itemPath(base: string, item: Pick<NavItem, 'to'>): string {
 
 /** Todas las entradas (para ⌘K y los atajos), con las secciones de una sola página como entradas. */
 export function flattenNav(sections: readonly NavSection[] = SECTIONS): (NavItem | NavSection)[] {
-    return sections.flatMap((s) => (s.items.length === 0 ? [s] : s.items));
+    return sections.flatMap<NavItem | NavSection>((s) => (s.items.length === 0 ? [s] : s.items));
 }
 
 /** La pantalla hermana activa de una entrada con `children` (la ruta más larga que coincide), o null. */

@@ -104,6 +104,8 @@ final class NavTools
             self::part('loyalty_programs', 'loyalty', $ids)->whereIn('status', ['active', 'paused']),
             self::part('referral_programs', 'referrals', $ids)->whereIn('status', ['active', 'paused']),
             self::part('reviews', 'reviews', $ids),
+            // La encuesta activa de un negocio de servicios vive en Reseñas aunque no tenga reseñas (0.78.0).
+            self::part('survey_definitions', 'reviews', $ids)->whereIn('kind', ['nps', 'csat'])->where('status', 'active'),
             self::part('product_watches', 'watches', $ids)->whereIn('status', ['active', 'notified']),
             self::part('commerce_settings', 'watches', $ids)->whereRaw("JSON_VALUE(watches, '$.enabled') IN ('true', '1')"),
             self::part('commerce_settings', 'recommendations', $ids)->whereRaw("JSON_VALUE(recommendations, '$.enabled') IN ('true', '1')"),

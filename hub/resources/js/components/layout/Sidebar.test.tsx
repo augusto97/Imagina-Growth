@@ -42,7 +42,7 @@ function renderSidebar(
     mode: 'fixed' | 'drawer' = 'fixed',
     ws: Workspace = workspace,
     path = '/w/ws_1/contactos',
-    badge?: { unread: number; needs_person: number },
+    badge?: { unread: number; needs_person: number; comments?: number },
     props: { collapsed?: boolean; onToggle?: () => void; subnavIcons?: boolean } = {},
 ) {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -382,4 +382,15 @@ describe('Conversaciones a la vista (0.25.1)', () => {
         const nav = screen.getByRole('navigation', { name: 'Navegación principal' });
         expect(within(nav).getByRole('link', { name: 'Conversaciones' })).toHaveTextContent(/^Conversaciones$/);
     });
+});
+
+it('dice cuántos comentarios esperan, en su entrada (0.78.0)', () => {
+    renderSidebar('fixed', workspace, '/w/ws_1/bandeja', { unread: 0, needs_person: 0, comments: 100 });
+    expect(screen.getByRole('link', { name: /^Comentarios\s*\(99\+ pendientes\)$/ })).toBeTruthy();
+    cleanup();
+    renderSidebar('fixed', workspace, '/w/ws_1/bandeja', { unread: 0, needs_person: 0, comments: 1 }, { collapsed: true, subnavIcons: true });
+    expect(screen.getByRole('link', { name: 'Comentarios · 1 pendiente' })).toBeTruthy();
+    cleanup();
+    renderSidebar('fixed', workspace, '/w/ws_1/bandeja', { unread: 0, needs_person: 0 });
+    expect(screen.getByRole('link', { name: 'Comentarios' })).toBeTruthy();
 });

@@ -53,6 +53,7 @@ it('no deja ver, cancelar ni enviar lo programado en otro espacio de trabajo', f
     $this->actingAs($b->owner)->postJson("{$b->api}/{$a->chat->publicId()}/scheduled", ['type' => 'text', 'text' => 'x', 'preset' => 'in_1h'])->assertNotFound();
     // Lo de A desde el chat de B.
     $this->actingAs($b->owner)->deleteJson("{$b->api}/{$b->chat->publicId()}/reminders/{$a->reminder}")->assertNotFound();
+    $this->actingAs($b->owner)->patchJson("{$b->api}/{$b->chat->publicId()}/scheduled/{$a->scheduled}", ['text' => 'Otro'])->assertNotFound();
     $this->actingAs($b->owner)->deleteJson("{$b->api}/{$b->chat->publicId()}/scheduled/{$a->scheduled}")->assertNotFound();
     $this->actingAs($b->owner)->postJson("{$b->api}/{$b->chat->publicId()}/scheduled/{$a->scheduled}/send-now")->assertNotFound();
     // Quien no es miembro de A no llega.

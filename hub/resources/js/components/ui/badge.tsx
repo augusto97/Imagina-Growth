@@ -36,5 +36,5 @@ export function StatusDot({ tone }: { tone: 'success' | 'warning' | 'destructive
         info: 'igr:bg-info',
         muted: 'igr:bg-muted-foreground/50',
     }[tone];
-    return <span aria-hidden className={cn('igr:inline-block igr:size-1.5 igr:rounded-full', color)} />;
+    return <span aria-hidden className={cn('igr:inline-block igr:size-1.5 igr:shrink-0 igr:rounded-full', color)} />;
 }

@@ -21,6 +21,7 @@ Route::get('inbox/conversations/{conversation}/later', [InboxLaterController::cl
 Route::post('inbox/conversations/{conversation}/reminders', [InboxLaterController::class, 'remind'])->where('conversation', $cnv)->middleware('throttle:30,1');
 Route::delete('inbox/conversations/{conversation}/reminders/{reminder}', [InboxLaterController::class, 'forget'])->where(['conversation' => $cnv, 'reminder' => $irm]);
 Route::post('inbox/conversations/{conversation}/scheduled', [InboxLaterController::class, 'schedule'])->where('conversation', $cnv)->middleware('throttle:30,1');
+Route::patch('inbox/conversations/{conversation}/scheduled/{scheduled}', [InboxLaterController::class, 'edit'])->where(['conversation' => $cnv, 'scheduled' => $ism])->middleware('throttle:30,1');
 Route::delete('inbox/conversations/{conversation}/scheduled/{scheduled}', [InboxLaterController::class, 'cancel'])->where(['conversation' => $cnv, 'scheduled' => $ism]);
 Route::post('inbox/conversations/{conversation}/scheduled/{scheduled}/send-now', [InboxLaterController::class, 'sendNow'])->where(['conversation' => $cnv, 'scheduled' => $ism])->middleware('throttle:30,1');
 

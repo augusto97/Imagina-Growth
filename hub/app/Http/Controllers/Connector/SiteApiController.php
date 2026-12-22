@@ -6,19 +6,10 @@ namespace App\Http\Controllers\Connector;
 
 use App\Domain\Commerce\Models\Product;
 use App\Domain\Commerce\Models\ProductCategory;
-use App\Domain\Commerce\Support\EarlyCapture;
-use App\Domain\Consent\Actions\ConsentTexts;
-use App\Domain\Consent\Support\ConsentMode;
-use App\Domain\Loyalty\Models\LoyaltyProgram;
-use App\Domain\Loyalty\Models\LoyaltyReward;
-use App\Domain\Measurement\Models\AdDestination;
-use App\Domain\Messaging\Push\ShopperPush;
-use App\Domain\Recommendations\Models\CommerceSettings;
-use App\Domain\Referrals\Support\UniqueCodes;
-use App\Domain\Reviews\Support\ProductQa;
 use App\Domain\Sites\Actions\UpdateBackfillState;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Sites\Support\PluginRelease;
+use App\Domain\Sites\Support\SiteConfig;
 use App\Domain\Sites\Support\SiteSignatures;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Ingest\Schema\SchemaRegistry;
@@ -32,7 +23,7 @@ use Illuminate\Http\Request;
  */
 final class SiteApiController
 {
-    public function __construct(private readonly CurrentWorkspace $current, private readonly ConsentTexts $consentTexts) {}
+    public function __construct(private readonly CurrentWorkspace $current, private readonly SiteConfig $config) {}
 
     /**
      * GET /v1/s/config[?plugin_version=X.Y.Z]. Desde la 0.1.4 el plugin informa aquí su versión (va firmada en la
@@ -48,27 +39,11 @@ final class SiteApiController
             $site->forceFill(['plugin_version' => $reported])->save();
         }
 
-        return response()->json([
-            'site_id' => $site->publicId(),
-            'workspace' => [
-                'id' => $ws->publicId(),
-                'name' => $ws->name,
-                'country' => $ws->country,
-                'timezone' => $ws->timezone,
-                'currency' => $ws->currency,
-                'locale' => $ws->locale,
-            ],
-            // La captura temprana la decide el espacio de trabajo (cumplimiento.md §3.2), no el valor por defecto del sitio.
-            'settings' => array_replace($site->effectiveSettings(), ['early_capture' => EarlyCapture::enabled($ws)]),
-            'consent' => [
-                'mode' => ConsentMode::chosen($ws),
-                'privacy_policy_url' => $ws->getAttribute('privacy_policy_url'),
-                'texts' => $this->consentTexts->current($ws),
-            ],
-            'measurement' => $this->measurement(),
-            'onsite' => $this->onsite($site),
-            // Avisos del navegador (0.57.0): la llave pública VAPID del sitio y la versión del service worker, o null.
-            'push' => ShopperPush::config($site, $ws),
+        $config = $this->config->for($site, $ws);
+        // Con esta huella el hub sabe si el plugin ya tiene los ajustes de hoy (`igr:sites:push-config`, 0.78.0).
+        SiteConfig::remember($site, 'read', SiteConfig::hash($config));
+
+        return response()->json(['site_id' => $site->publicId()] + $config + [
             // La última versión del contrato de eventos que acepta este hub (0.75.0): el plugin no manda una más nueva.
             'events' => ['schema_version' => SchemaRegistry::VERSION],
             'min_plugin_version' => config('igr.min_plugin_version'),
@@ -76,51 +51,6 @@ final class SiteApiController
             // Versiones de la firma que acepta y usa el hub (api-connector.md §2.3).
             'signature' => SiteSignatures::advertised(),
         ]);
-    }
-
-    /**
-     * Módulos de la Fase 3 que el plugin pinta solo si están activos en el hub
-     * (api-connector.md §5.1, connector/CLAUDE.md §10): «Gana N puntos» y «Mis
-     * recompensas» con el programa de fidelización activo, «Usar saldo» también
-     * (el saldo es parte del programa), «avísame» si los avisos están encendidos y, desde la 0.34.0 (W8, plugin
-     * 0.1.12), las recomendaciones solas en la ficha y en el carrito. Desde la 0.56.0 (plugin 0.1.19):
-     * `points_checkout`, el canje de puntos en el checkout (programa activo con alguna recompensa activa que no sea de
-     * saldo), y `affiliate_codes`, el código de un solo uso por clic (algún afiliado activo con códigos únicos). Un
-     * plugin anterior ignora las claves nuevas.
-     * `product_qa` (0.56.0, plugin 0.1.19): las preguntas de la ficha, con reseñas en el plan y la función encendida.
-     * `push` (0.57.0, plugin 0.1.20): los avisos del navegador (`ShopperPush::enabledFor`: tienda, plan y encendido).
-     *
-     * @return array{loyalty: bool, wallet: bool, product_watch: bool, reco_product: bool, reco_cart: bool, points_checkout: bool, affiliate_codes: bool, product_qa: bool, push: bool}
-     */
-    private function onsite(Site $site): array
-    {
-        $program = LoyaltyProgram::query()->where('status', 'active')->first();
-        $loyalty = $program !== null;
-        $commerce = CommerceSettings::current();
-
-        return [
-            'loyalty' => $loyalty,
-            'wallet' => $loyalty,
-            'product_watch' => $commerce->watchSettings()['enabled'],
-        ] + $commerce->autoRecommendations() + [
-            'points_checkout' => $program !== null && LoyaltyReward::query()->where('program_id', $program->id)->where('status', 'active')->where('kind', '!=', 'wallet')->exists(),
-            'affiliate_codes' => UniqueCodes::anyEnabled(),
-            'product_qa' => ProductQa::enabledFor($this->current->get()),
-            'push' => ShopperPush::enabledFor($site, $this->current->get()),
-        ];
-    }
-
-    /**
-     * Píxeles del modo «completo» (api-connector.md §5.1). El ID del píxel es
-     * público; los tokens de las APIs nunca salen del hub.
-     *
-     * @return array{mode: string, pixels: array<string, string>}
-     */
-    private function measurement(): array
-    {
-        $pixels = AdDestination::sitePixels(AdDestination::query()->where('status', 'active')->orderBy('id')->get(['id', 'platform', 'mode', 'pixel_id']));
-
-        return ['mode' => $pixels === [] ? 'server_only' : 'full', 'pixels' => $pixels];
     }
 
     /** GET /v1/s/catalog/hashes?type=product|category&cursor=&limit= */

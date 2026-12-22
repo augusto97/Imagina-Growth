@@ -3,6 +3,7 @@
 use App\Domain\Messaging\Http\Api\ApiEmailChannelController;
 use App\Domain\Messaging\Http\Api\ChannelController;
 use App\Domain\Messaging\Http\Api\ChannelTokenController;
+use App\Domain\Messaging\Http\Api\ChannelUsageController;
 use App\Domain\Messaging\Http\Api\ContactMessagesController;
 use App\Domain\Messaging\Http\Api\ImaginaWhatsLinkController;
 use App\Domain\Messaging\Http\Api\SmsChannelController;
@@ -40,6 +41,7 @@ Route::post('channels/{channel}/zender-webhook', [ChannelController::class, 'zen
 Route::post('channels/{channel}/test', [ChannelController::class, 'test']);
 Route::patch('channels/{channel}', [ChannelController::class, 'update']);
 Route::delete('channels/{channel}', [ChannelController::class, 'destroy']);
+Route::get('channels/{channel}/usage', ChannelUsageController::class);
 // 0.58.0 correo: Brevo, Mailgun, Postmark, Resend o SendGrid con la cuenta propia del cliente.
 Route::post('channels/email/api', [ApiEmailChannelController::class, 'store'])->middleware('throttle:20,1');
 Route::post('channels/{channel}/webhook-secret', [ApiEmailChannelController::class, 'webhookSecret'])->middleware('throttle:20,1');

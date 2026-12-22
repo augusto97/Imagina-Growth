@@ -41,7 +41,8 @@ it('importa con origen de consentimiento declarado, normaliza teléfonos y borra
     expect($show->json('status'))->toBe('completed')
         ->and($show->json('totals'))->toMatchArray(['rows' => 3, 'created' => 2, 'invalid' => 1, 'consents' => 3])
         ->and($show->json('errors.0.row'))->toBe(4);
-    expect(Storage::disk('local')->allFiles())->toBe([]);
+    // El archivo se borra; de la fila que no entró queda, cifrada, su parte del archivo para corregir (0.78.0).
+    expect(array_filter(Storage::disk('local')->allFiles(), fn (string $f) => ! str_contains($f, '-corregir/')))->toBe([]);
 
     app(CurrentWorkspace::class)->run($this->ws, function () {
         $ana = Contact::query()->where('first_name', '!=', null)->get()->first(fn ($c) => $c->first_name === 'Ana');

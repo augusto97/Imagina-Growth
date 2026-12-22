@@ -16,12 +16,6 @@
             </fieldset>
         @endif
         <fieldset>
-            <legend>{{ __('Sobre qué') }}</legend>
-            @foreach ($topics as $key => $label)
-                <label class="option"><input type="checkbox" name="topics[]" value="{{ $key }}" @checked(in_array($key, $chosenTopics, true))> {{ __($label) }}</label>
-            @endforeach
-        </fieldset>
-        <fieldset>
             <legend><label for="frequency">{{ __('Con qué frecuencia') }}</label></legend>
             <select id="frequency" name="frequency">
                 <option value="normal" @selected($frequency === 'normal')>{{ __('Cuando haya algo para mí') }}</option>

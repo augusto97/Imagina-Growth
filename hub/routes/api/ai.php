@@ -17,6 +17,7 @@ Route::post('ai/keys', [AiSettingsController::class, 'connect'])->middleware('th
 Route::post('ai/keys/{provider}/check', [AiSettingsController::class, 'check'])->whereIn('provider', ['anthropic', 'openai', 'gemini', 'openrouter'])->middleware('throttle:10,1');
 Route::delete('ai/keys/{provider}', [AiSettingsController::class, 'disconnect'])->whereIn('provider', ['anthropic', 'openai', 'gemini', 'openrouter']);
 Route::put('ai/models', [AiSettingsController::class, 'models']);
+Route::put('ai/budget', [AiSettingsController::class, 'budget']);
 // Precios de los modelos (0.71.0): la lista para la calculadora y el precio propio de un modelo de OpenAI o Gemini.
 Route::get('ai/prices', [AiPricesController::class, 'show']);
 Route::put('ai/prices', [AiPricesController::class, 'save'])->middleware('throttle:30,1');

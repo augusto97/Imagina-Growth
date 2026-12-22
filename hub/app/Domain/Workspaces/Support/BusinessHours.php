@@ -188,6 +188,19 @@ final class BusinessHours
     }
 
     /**
+     * A qué hora cierra hoy si está abierto en ese momento; null si ya cerró o no abre hoy (0.78.0).
+     *
+     * @param  array<array-key, mixed>  $hours
+     */
+    public static function closing(Workspace $workspace, array $hours, ?CarbonInterface $now = null): ?CarbonImmutable
+    {
+        $local = CarbonImmutable::instance($now ?? now())->setTimezone(self::timezone($workspace));
+        $range = self::isOpen($workspace, $hours, $local) ? self::on($hours, $local->dayOfWeekIso) : null;
+
+        return $range === null ? null : $local->setTimeFromTimeString($range['end']);
+    }
+
+    /**
      * La próxima apertura después de `now` (hasta tres semanas), o null si no abre nunca.
      *
      * @param  array<array-key, mixed>  $hours
