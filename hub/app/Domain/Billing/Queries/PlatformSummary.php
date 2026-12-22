@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain\Billing\Queries;
 
+use App\Domain\Billing\Models\Plan;
+use App\Domain\Billing\Plans\PlanPricing;
 use App\Domain\Billing\Usage\BillingStatus;
 use App\Domain\Workspaces\Enums\AccountType;
 use App\Domain\Workspaces\Support\WorkspaceClosure;
@@ -16,9 +18,9 @@ use Illuminate\Support\Facades\DB;
  * Resumen del negocio de la plataforma (0.34.0, revisión de módulos A14, modulos.md M21): cuántos clientes hay y en qué
  * estado de cobro, cuántos negocios, lo que se factura al mes según los planes y lo que falta por cobrar.
  *
- * Lo que se factura al mes sigue la regla de `IssueInvoice::suggestedLines` (el precio del plan por negocio abierto, en
- * COP para las cuentas de Colombia con precio en COP y en USD las demás), solo de las cuentas activas o en gracia: las
- * de prueba y las suspendidas no pagan. Todo en consultas agrupadas, nunca una por cuenta.
+ * Lo que se factura al mes sale de `PlanPricing` (el mismo precio de las facturas; un pago anual cuenta por su
+ * equivalente mensual y la IA por consumo no suma), solo de las cuentas activas o en gracia: las de prueba y las
+ * suspendidas no pagan. Todo en consultas agrupadas, nunca una por cuenta.
  */
 final class PlatformSummary
 {
@@ -38,11 +40,11 @@ final class PlatformSummary
         $now ??= CarbonImmutable::now();
         $monthStart = $now->startOfMonth();
 
-        $accounts = DB::table('accounts')->get(['id', 'type', 'country', 'plan_id', 'billing_status', 'created_at']);
+        $accounts = DB::table('accounts')->get(['id', 'type', 'country', 'plan_id', 'billing_cycle', 'billing_status', 'created_at']);
         $openWorkspaces = DB::table('workspaces')->where('status', '!=', WorkspaceClosure::STATUS)
             ->selectRaw('account_id, COUNT(*) AS n')->groupBy('account_id')->pluck('n', 'account_id');
         $closed = DB::table('workspaces')->where('status', WorkspaceClosure::STATUS)->count();
-        $plans = DB::table('plans')->get(['id', 'price_usd', 'price_cop'])->keyBy('id');
+        $plans = Plan::query()->get()->keyBy('id');
 
         $billing = [BillingStatus::TRIAL => 0, BillingStatus::ACTIVE => 0, BillingStatus::GRACE => 0, BillingStatus::SUSPENDED => 0];
         /** @var array<string, array{amount: string, accounts: int}> $monthly */
@@ -64,15 +66,12 @@ final class PlatformSummary
             if (! in_array($status, [BillingStatus::ACTIVE, BillingStatus::GRACE], true)) {
                 continue;
             }
-            $cop = $account->country === 'CO' && $plan->price_cop !== null;
-            $currency = $cop ? 'COP' : 'USD';
-            $price = Decimal::of((string) ($cop ? $plan->price_cop : $plan->price_usd));
-            if (Decimal::equals($price, '0')) {
+            $price = PlanPricing::for($plan, (string) $account->country, (int) ($openWorkspaces[$account->id] ?? 0), (string) $account->billing_cycle);
+            if ($price->free()) {
                 continue;
             }
-            $count = max(1, (int) ($openWorkspaces[$account->id] ?? 0));
-            $row = $monthly[$currency] ?? ['amount' => '0.00', 'accounts' => 0];
-            $monthly[$currency] = ['amount' => Decimal::add($row['amount'], Decimal::mul($price, (string) $count)), 'accounts' => $row['accounts'] + 1];
+            $row = $monthly[$price->currency] ?? ['amount' => '0.00', 'accounts' => 0];
+            $monthly[$price->currency] = ['amount' => Decimal::add($row['amount'], $price->monthly()), 'accounts' => $row['accounts'] + 1];
         }
 
         $open = DB::table('billing_invoices')->whereIn('status', ['sent', 'overdue'])

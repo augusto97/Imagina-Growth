@@ -61,16 +61,17 @@ it('un administrador ve el plan y el uso pero no las facturas; marketing no entr
 
 it('el dueño pide otro plan y avisa al equipo de la plataforma', function () {
     $admin = $this->userWith2fa(['is_platform_admin' => true, 'email' => 'equipo@imagina.co']);
-    $this->actingAs($this->owner)->postJson($this->url.'/plan-request', ['plan_id' => 'tienda_crece', 'note' => 'Llega diciembre'])
+    $this->actingAs($this->owner)->postJson($this->url.'/plan-request', ['plan_id' => 'crecimiento', 'note' => 'Llega diciembre'])
         ->assertCreated()->assertJsonPath('status', 'pending');
     Mail::assertSent(PlanChangeRequestedMail::class, fn (PlanChangeRequestedMail $m) => $m->hasTo('equipo@imagina.co') && $m->note === 'Llega diciembre');
-    $this->getJson($this->url)->assertJsonPath('pending_request.to_plan', 'tienda_crece');
+    $this->getJson($this->url)->assertJsonPath('pending_request.to_plan', 'crecimiento');
 
-    // Un plan interno o el mismo plan no se pueden pedir.
-    $this->postJson($this->url.'/plan-request', ['plan_id' => 'agencia'])->assertStatus(422);
+    // Ni un plan de agencia, ni uno anterior, ni el mismo plan se pueden pedir.
+    $this->postJson($this->url.'/plan-request', ['plan_id' => 'agencias'])->assertStatus(422);
+    $this->postJson($this->url.'/plan-request', ['plan_id' => 'tienda_crece'])->assertStatus(422);
     $this->postJson($this->url.'/plan-request', ['plan_id' => 'tienda_inicio'])->assertStatus(422);
     // Solo queda un pedido pendiente por cuenta.
-    $this->postJson($this->url.'/plan-request', ['plan_id' => 'tienda_pro'])->assertCreated();
+    $this->postJson($this->url.'/plan-request', ['plan_id' => 'pro'])->assertCreated();
     expect(DB::table('plan_change_requests')->where('status', 'pending')->count())->toBe(1);
     expect(DB::table('audit_logs')->where('action', 'billing.plan_requested')->count())->toBe(2);
     unset($admin);

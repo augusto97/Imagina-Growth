@@ -9,13 +9,13 @@ import type { MoneyRow } from './summary';
  * de ese mes (a mano o de otro lote) no se vuelve a facturar.
  */
 
-export type SkipReason = 'invoiced' | 'trial' | 'suspended' | 'without_plan' | 'free';
+export type SkipReason = 'invoiced' | 'trial' | 'suspended' | 'without_plan' | 'free' | 'annual';
 
-export const SKIP_REASONS: readonly SkipReason[] = ['invoiced', 'trial', 'suspended', 'without_plan', 'free'];
+export const SKIP_REASONS: readonly SkipReason[] = ['invoiced', 'trial', 'suspended', 'without_plan', 'free', 'annual'];
 
 export interface MonthBillingPreview {
     period: string;
-    accounts: { id: string; name: string; plan: string; quantity: number; currency: string; total: string }[];
+    accounts: { id: string; name: string; plan: string; quantity: number; extra_lines?: string[]; currency: string; total: string }[];
     totals: MoneyRow[];
     skipped: Record<SkipReason, number>;
 }

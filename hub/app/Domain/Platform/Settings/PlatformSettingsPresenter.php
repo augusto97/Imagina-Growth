@@ -176,7 +176,7 @@ final class PlatformSettingsPresenter
     {
         try {
             $out = [];
-            foreach (Plan::query()->orderBy('metric')->orderBy('price_usd')->get(['id', 'name']) as $plan) {
+            foreach (Plan::query()->whereNull('archived_at')->orderBy('price_usd')->get(['id', 'name']) as $plan) {
                 $out[] = ['id' => (string) $plan->id, 'name' => (string) $plan->name];
             }
 

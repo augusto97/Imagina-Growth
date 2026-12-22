@@ -1,4 +1,4 @@
-import { Archive, ArchiveRestore, Layers, Pencil, Plus, RefreshCw } from 'lucide-react';
+import { Archive, ArchiveRestore, ChevronDown, ChevronUp, Layers, Pencil, Plus, RefreshCw } from 'lucide-react';
 import { useState, type SyntheticEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Badge } from '@/components/ui/badge';
@@ -23,10 +23,12 @@ export function PlansTab() {
     const archive = usePlanArchive();
     const sync = useSyncPlans();
     const [editing, setEditing] = useState<PlatformPlan | 'new' | null>(null);
+    const [showArchived, setShowArchived] = useState(false);
 
     if (plans.isError) return <ErrorState error={plans.error} onRetry={() => void plans.refetch()} />;
     if (plans.isPending) return <Skeleton className="igr:h-64" />;
 
+    const archivedCount = plans.data.plans.filter((p) => p.archived).length;
     const toggleArchive = (plan: PlatformPlan) =>
         archive.mutate(
             { plan: plan.id, archive: !plan.archived },
@@ -79,7 +81,7 @@ export function PlansTab() {
                                 </TR>
                             </THead>
                             <TBody>
-                                {plans.data.plans.map((p) => (
+                                {(showArchived ? plans.data.plans : plans.data.plans.filter((p) => !p.archived)).map((p) => (
                                     <TR key={p.id} className={p.archived ? 'igr:opacity-60' : undefined}>
                                         <TD>
                                             <div className="igr:font-medium">{p.name}</div>
@@ -90,10 +92,17 @@ export function PlansTab() {
                                             </div>
                                         </TD>
                                         <TD>
-                                            {t(`platform.plans.metric.${p.metric}`, {
-                                                count: p.included,
-                                                value: formatNumber(p.included),
-                                            })}
+                                            {p.metric === 'either'
+                                                ? t('platform.plans.metric.either', { orders: formatNumber(p.included), contacts: formatNumber(p.included_contacts ?? 0) })
+                                                : t(`platform.plans.metric.${p.metric}`, { count: p.included, value: formatNumber(p.included) })}
+                                            {p.clients_included != null ? (
+                                                <div className="igr:text-xs igr:text-muted-foreground">
+                                                    {t('platform.plans.agencyLine', {
+                                                        count: p.clients_included,
+                                                        price: p.extra_client_cop != null ? formatMoney(Number(p.extra_client_cop), 'COP') : formatMoney(Number(p.extra_client_usd ?? 0), 'USD'),
+                                                    })}
+                                                </div>
+                                            ) : null}
                                         </TD>
                                         <TD className="igr:text-right igr:whitespace-nowrap">
                                             {p.price_cop !== null && <div>{formatMoney(Number(p.price_cop), 'COP')}</div>}
@@ -117,6 +126,12 @@ export function PlansTab() {
                                 ))}
                             </TBody>
                         </Table>
+                        {archivedCount > 0 ? (
+                            <Button variant="ghost" size="sm" className="igr:mt-2" aria-expanded={showArchived} onClick={() => setShowArchived((v) => !v)}>
+                                {showArchived ? <ChevronUp /> : <ChevronDown />}
+                                {t('platform.plans.archivedCount', { count: archivedCount })}
+                            </Button>
+                        ) : null}
                     </CardContent>
                 </Card>
             )}
@@ -125,7 +140,8 @@ export function PlansTab() {
     );
 }
 
-const LIMITS = ['emails', 'users', 'ai_budget_usd', 'api_requests_per_minute'] as const;
+/** Los mismos de `PlatformPlansController::LIMITS`: guardar un plan sin uno lo borra. */
+const LIMITS = ['emails', 'users', 'ai_budget_usd', 'ai_agents', 'api_requests_per_minute'] as const;
 
 function PlanDialog({ plan, modules, onClose }: { plan: PlatformPlan | null; modules: string[]; onClose: () => void }) {
     const { t } = useTranslation();
@@ -135,6 +151,11 @@ function PlanDialog({ plan, modules, onClose }: { plan: PlatformPlan | null; mod
         name: plan?.name ?? '',
         metric: plan?.metric ?? 'orders',
         included: plan?.included ?? 500,
+        included_contacts: plan?.included_contacts ?? null,
+        clients_included: plan?.clients_included ?? null,
+        extra_client_usd: plan?.extra_client_usd != null ? Number(plan.extra_client_usd) : null,
+        extra_client_cop: plan?.extra_client_cop != null ? Number(plan.extra_client_cop) : null,
+        ai_by_consumption: plan?.ai_by_consumption ?? false,
         modules: plan?.modules ?? [],
         limits: Object.fromEntries(LIMITS.map((k) => [k, plan?.limits[k] ?? null])),
         price_usd: plan ? Number(plan.price_usd) : 0,
@@ -203,12 +224,26 @@ function PlanDialog({ plan, modules, onClose }: { plan: PlatformPlan | null; mod
                             <Select id="plan-metric" value={form.metric} onChange={(e) => set('metric', e.target.value as PlanInput['metric'])}>
                                 <option value="orders">{t('platform.plans.metricOrders')}</option>
                                 <option value="contacts">{t('platform.plans.metricContacts')}</option>
+                                <option value="either">{t('platform.plans.metricEither')}</option>
                             </Select>
                         </div>
                         <div className="igr:space-y-1.5">
-                            <Label htmlFor="plan-included">{t('platform.plans.includedLabel')}</Label>
+                            <Label htmlFor="plan-included">{t(form.metric === 'either' ? 'platform.plans.includedOrders' : 'platform.plans.includedLabel')}</Label>
                             <Input id="plan-included" type="number" min={0} required value={form.included} onChange={(e) => set('included', Number(e.target.value))} />
                         </div>
+                        {form.metric === 'either' ? (
+                            <div className="igr:space-y-1.5 igr:sm:col-start-2">
+                                <Label htmlFor="plan-included-contacts">{t('platform.plans.includedContacts')}</Label>
+                                <Input
+                                    id="plan-included-contacts"
+                                    type="number"
+                                    min={0}
+                                    required
+                                    value={form.included_contacts ?? ''}
+                                    onChange={(e) => set('included_contacts', num(e.target.value))}
+                                />
+                            </div>
+                        ) : null}
                         <div className="igr:space-y-1.5">
                             <Label htmlFor="plan-cop">{t('platform.plans.priceCop')}</Label>
                             <Input id="plan-cop" type="number" min={0} step="1000" value={form.price_cop ?? ''} onChange={(e) => set('price_cop', num(e.target.value))} />
@@ -217,6 +252,26 @@ function PlanDialog({ plan, modules, onClose }: { plan: PlatformPlan | null; mod
                             <Label htmlFor="plan-usd">{t('platform.plans.priceUsd')}</Label>
                             <Input id="plan-usd" type="number" min={0} step="1" required value={form.price_usd} onChange={(e) => set('price_usd', Number(e.target.value))} />
                         </div>
+                        <fieldset className="igr:grid igr:gap-3 igr:sm:col-span-2 igr:sm:grid-cols-3">
+                            <legend className="igr:text-sm igr:font-medium">{t('platform.plans.agency')}</legend>
+                            <p className="igr:text-xs igr:text-muted-foreground igr:sm:col-span-3">{t('platform.plans.agencyHelp')}</p>
+                            <div className="igr:space-y-1.5">
+                                <Label htmlFor="plan-clients">{t('platform.plans.clientsIncluded')}</Label>
+                                <Input id="plan-clients" type="number" min={1} value={form.clients_included ?? ''} onChange={(e) => set('clients_included', num(e.target.value))} />
+                            </div>
+                            {form.clients_included !== null ? (
+                                <>
+                                    <div className="igr:space-y-1.5">
+                                        <Label htmlFor="plan-extra-cop">{t('platform.plans.extraCop')}</Label>
+                                        <Input id="plan-extra-cop" type="number" min={0} step="1000" value={form.extra_client_cop ?? ''} onChange={(e) => set('extra_client_cop', num(e.target.value))} />
+                                    </div>
+                                    <div className="igr:space-y-1.5">
+                                        <Label htmlFor="plan-extra-usd">{t('platform.plans.extraUsd')}</Label>
+                                        <Input id="plan-extra-usd" type="number" min={0} step="1" required value={form.extra_client_usd ?? ''} onChange={(e) => set('extra_client_usd', num(e.target.value))} />
+                                    </div>
+                                </>
+                            ) : null}
+                        </fieldset>
                         <fieldset className="igr:space-y-2 igr:sm:col-span-2">
                             <legend className="igr:text-sm igr:font-medium">{t('platform.plans.modules')}</legend>
                             <p className="igr:text-xs igr:text-muted-foreground">{t('platform.plans.modulesHelp')}</p>
@@ -255,6 +310,10 @@ function PlanDialog({ plan, modules, onClose }: { plan: PlatformPlan | null; mod
                                 </div>
                             ))}
                         </fieldset>
+                        <label className="igr:flex igr:items-center igr:gap-2 igr:text-sm igr:sm:col-span-2">
+                            <input type="checkbox" checked={form.ai_by_consumption} onChange={(e) => set('ai_by_consumption', e.target.checked)} />
+                            {t('platform.plans.aiByConsumption')}
+                        </label>
                         <label className="igr:flex igr:items-center igr:gap-2 igr:text-sm igr:sm:col-span-2">
                             <input type="checkbox" checked={form.public} onChange={(e) => set('public', e.target.checked)} />
                             {t('platform.plans.publicLabel')}

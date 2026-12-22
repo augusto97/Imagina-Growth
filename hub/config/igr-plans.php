@@ -2,8 +2,8 @@
 
 /*
  * Planes de Imagina Growth (M21). Se sincronizan con la tabla `plans` con
- * `php artisan igr:plans:sync`. Tiendas: por pedidos al mes; servicios: por
- * contactos activos al mes. Precios de referencia [verificar con el equipo comercial].
+ * `php artisan igr:plans:sync`. Se miden por pedidos al mes (`orders`), por contactos activos al mes (`contacts`) o por
+ * lo que corresponda al negocio (`either`). Precios de referencia: los vigentes son los de Plataforma → Planes.
  *
  * Módulos (Entitlements, Pennant): onsite, loyalty, referrals, reviews, inbox, ai,
  * ai_agent, services, bookings, quotes, api, mcp, agency_reports, white_label.
@@ -22,6 +22,9 @@ return [
     'default_plan' => env('IGR_DEFAULT_PLAN', 'diagnostico'),
     // Plan con el que nacen las cuentas propias de quien administra la plataforma (superadmin): todo, sin topes.
     'platform_plan' => 'plataforma',
+
+    // Descuento por pagar el año completo, en % (0 = no se ofrece). Se edita en Plataforma → Ajustes → Facturación.
+    'annual_discount_pct' => (int) env('IGR_ANNUAL_DISCOUNT_PCT', 20),
 
     // Umbrales de aviso de uso y días de gracia: sin cortes bruscos (M21).
     'alert_thresholds' => [80, 100],
@@ -54,53 +57,86 @@ return [
             'limits' => [],
             'price_usd' => 0, 'public' => false,
         ],
-        // Plan de entrada (estrategia.md §6, 0.26.1): atender y vender por WhatsApp con IA. WhatsApp (los canales no son
-        // módulos), bandeja con el equipo, agente con IA, clientes (personas; leads con `services`; agenda con
-        // `bookings`) y el resumen de lo que vendió (Inicio y Resultados, de todo plan). Sin correo por la plataforma,
-        // fidelización ni herramientas en el sitio: eso llega con los planes de crecimiento. Se mide por contactos activos
-        // al mes, la medida de un negocio que vende conversando (tienda o servicios). Llega a las instalaciones
-        // existentes con la migración `2026_12_21_400100_add_conversaciones_plan` (sin pisar un plan editado).
+        // Los planes de la 0.72.0 (estrategia.md §6): uno solo para tiendas y servicios, del más barato al más caro. Cada
+        // plan trae todo lo del anterior. `metric = either`: una tienda conectada se mide por pedidos (`included`) y los
+        // demás negocios por contactos activos (`included_contacts`).
+        // Entrada: atender por WhatsApp (y los demás canales) con el equipo y el agente con IA.
+        'inicio' => [
+            'name' => 'Inicio', 'metric' => 'contacts', 'included' => 500,
+            'modules' => ['inbox', 'ai', 'ai_agent'],
+            'limits' => ['emails' => 0, 'ai_budget_usd' => 8, 'users' => 3, 'api_requests_per_minute' => 60, 'ai_agents' => 0],
+            'price_usd' => 43, 'price_cop' => 149000,
+        ],
+        // Con el embudo de leads y la agenda (0.26.1). Sin correo por la plataforma, fidelización ni herramientas en el
+        // sitio: eso llega con Crecimiento. Llega a las instalaciones existentes con `2026_12_21_400100`.
         'conversaciones' => [
             'name' => 'Conversaciones', 'metric' => 'contacts', 'included' => 1000,
             'modules' => ['inbox', 'ai', 'ai_agent', 'services', 'bookings'],
             'limits' => ['emails' => 0, 'ai_budget_usd' => 15, 'users' => 5, 'api_requests_per_minute' => 60, 'ai_agents' => 0],
             'price_usd' => 59, 'price_cop' => 239000,
         ],
+        'crecimiento' => [
+            'name' => 'Crecimiento', 'metric' => 'either', 'included' => 1500, 'included_contacts' => 5000,
+            'modules' => ['onsite', 'loyalty', 'referrals', 'reviews', 'inbox', 'ai', 'ai_agent', 'services', 'bookings', 'quotes', 'api'],
+            'limits' => ['emails' => 25000, 'ai_budget_usd' => 25, 'users' => 10, 'api_requests_per_minute' => 120, 'ai_agents' => 2],
+            'price_usd' => 145, 'price_cop' => 499000,
+        ],
+        'pro' => [
+            'name' => 'Pro', 'metric' => 'either', 'included' => 6000, 'included_contacts' => 20000,
+            'modules' => ['onsite', 'loyalty', 'referrals', 'reviews', 'inbox', 'ai', 'ai_agent', 'services', 'bookings', 'quotes', 'api', 'mcp'],
+            'limits' => ['emails' => 100000, 'ai_budget_usd' => 80, 'users' => 25, 'api_requests_per_minute' => 300, 'ai_agents' => 5],
+            'price_usd' => 287, 'price_cop' => 990000,
+        ],
+        // Agencias: un precio con 3 clientes (`clients_included`) además del negocio de la agencia, y uno menor por cada
+        // cliente más. El volumen y los topes
+        // son de cada cliente. La IA no va en el precio (`ai_by_consumption`): se factura lo que gastó cada cliente con la
+        // clave de la plataforma el mes anterior; con la clave propia del cliente no se factura nada. `ai_budget_usd` es
+        // el tope de cada cliente, para que un mes no se dispare.
+        'agencias' => [
+            'name' => 'Agencia', 'metric' => 'either', 'included' => 1500, 'included_contacts' => 5000,
+            'modules' => ['onsite', 'loyalty', 'referrals', 'reviews', 'inbox', 'ai', 'ai_agent', 'services', 'bookings', 'quotes', 'api', 'mcp', 'agency_reports', 'white_label'],
+            'limits' => ['emails' => 25000, 'ai_budget_usd' => 25, 'users' => 10, 'api_requests_per_minute' => 120, 'ai_agents' => 2],
+            'price_usd' => 112, 'price_cop' => 390000,
+            'clients_included' => 3, 'extra_client_usd' => 29, 'extra_client_cop' => 99000, 'ai_by_consumption' => true,
+        ],
+
+        // Planes anteriores (hasta la 0.71): archivados. No se ofrecen ni se asignan, pero las cuentas que ya los tienen
+        // siguen con su precio y sus módulos.
         'tienda_inicio' => [
             'name' => 'Tienda · Inicio', 'metric' => 'orders', 'included' => 300,
             'modules' => ['onsite', 'reviews', 'ai'],
             'limits' => ['emails' => 5000, 'ai_budget_usd' => 5, 'users' => 3, 'api_requests_per_minute' => 60, 'ai_agents' => 0],
-            'price_usd' => 49, 'price_cop' => 199000,
+            'price_usd' => 49, 'price_cop' => 199000, 'archived' => true,
         ],
         'tienda_crece' => [
             'name' => 'Tienda · Crece', 'metric' => 'orders', 'included' => 1500,
             'modules' => ['onsite', 'loyalty', 'referrals', 'reviews', 'inbox', 'ai', 'ai_agent', 'api'],
             'limits' => ['emails' => 25000, 'ai_budget_usd' => 25, 'users' => 10, 'api_requests_per_minute' => 120, 'ai_agents' => 2],
-            'price_usd' => 149, 'price_cop' => 599000,
+            'price_usd' => 149, 'price_cop' => 599000, 'archived' => true,
         ],
         'tienda_pro' => [
             'name' => 'Tienda · Pro', 'metric' => 'orders', 'included' => 6000,
             'modules' => ['onsite', 'loyalty', 'referrals', 'reviews', 'inbox', 'ai', 'ai_agent', 'services', 'bookings', 'quotes', 'api', 'mcp'],
             'limits' => ['emails' => 100000, 'ai_budget_usd' => 80, 'users' => 25, 'api_requests_per_minute' => 300, 'ai_agents' => 5],
-            'price_usd' => 349, 'price_cop' => 1399000,
+            'price_usd' => 349, 'price_cop' => 1399000, 'archived' => true,
         ],
         'servicios_inicio' => [
             'name' => 'Servicios · Inicio', 'metric' => 'contacts', 'included' => 1000,
             'modules' => ['onsite', 'reviews', 'services', 'bookings', 'quotes', 'ai'],
             'limits' => ['emails' => 5000, 'ai_budget_usd' => 5, 'users' => 3, 'api_requests_per_minute' => 60, 'ai_agents' => 0],
-            'price_usd' => 39, 'price_cop' => 159000,
+            'price_usd' => 39, 'price_cop' => 159000, 'archived' => true,
         ],
         'servicios_pro' => [
             'name' => 'Servicios · Pro', 'metric' => 'contacts', 'included' => 5000,
             'modules' => ['onsite', 'reviews', 'services', 'bookings', 'quotes', 'inbox', 'ai', 'ai_agent', 'api', 'mcp'],
             'limits' => ['emails' => 25000, 'ai_budget_usd' => 25, 'users' => 10, 'api_requests_per_minute' => 120, 'ai_agents' => 3],
-            'price_usd' => 129, 'price_cop' => 519000,
+            'price_usd' => 129, 'price_cop' => 519000, 'archived' => true,
         ],
         'agencia' => [
             'name' => 'Agencia', 'metric' => 'orders', 'included' => 6000,
             'modules' => ['onsite', 'loyalty', 'referrals', 'reviews', 'inbox', 'ai', 'ai_agent', 'services', 'bookings', 'quotes', 'api', 'mcp', 'agency_reports', 'white_label'],
             'limits' => ['emails' => 100000, 'ai_budget_usd' => 80, 'users' => 50, 'api_requests_per_minute' => 300, 'ai_agents' => 10],
-            'price_usd' => 299, 'price_cop' => 1199000, 'public' => false,
+            'price_usd' => 299, 'price_cop' => 1199000, 'public' => false, 'archived' => true,
         ],
     ],
 

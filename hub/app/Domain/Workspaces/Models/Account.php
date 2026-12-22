@@ -16,6 +16,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string $id
  * @property AccountType $type
  * @property string $name
+ * @property string $billing_cycle monthly | annual (0.72.0, `PlanPricing`)
  */
 class Account extends Model
 {
@@ -23,7 +24,7 @@ class Account extends Model
 
     public const ID_PREFIX = 'acc';
 
-    protected $fillable = ['type', 'name', 'legal_name', 'tax_id', 'country', 'billing_email', 'plan_id', 'status'];
+    protected $fillable = ['type', 'name', 'legal_name', 'tax_id', 'country', 'billing_email', 'plan_id', 'billing_cycle', 'status'];
 
     protected function casts(): array
     {

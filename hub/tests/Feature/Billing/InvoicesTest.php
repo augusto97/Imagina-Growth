@@ -2,6 +2,7 @@
 
 use App\Domain\Billing\Invoices\FakePaymentLinkProvider;
 use App\Domain\Billing\Invoices\InvoiceLifecycle;
+use App\Domain\Billing\Invoices\InvoiceSuggestion;
 use App\Domain\Billing\Invoices\IssueInvoice;
 use App\Domain\Billing\Invoices\PaymentLinkProvider;
 use App\Domain\Billing\Mail\InvoiceMail;
@@ -100,7 +101,8 @@ it('una pagada no se anula ni se vuelve a pagar', function () {
 });
 
 it('sugiere el precio del plan en la moneda de la cuenta por cada espacio', function () {
-    expect(IssueInvoice::suggestedLines($this->account))->toBe([['concept' => 'Plan Tienda · Crece', 'quantity' => 1, 'unit_price' => '599000.00']]);
+    expect(InvoiceSuggestion::for($this->account, '2026-11')->lines)->toBe([['concept' => 'Plan Tienda · Crece', 'quantity' => 1, 'unit_price' => '599000.00']]);
     DB::table('accounts')->where('id', $this->account->id)->update(['country' => 'MX']);
-    expect(IssueInvoice::suggestedLines($this->account->refresh())[0]['unit_price'])->toBe('149.00');
+    $usd = InvoiceSuggestion::for($this->account->refresh(), '2026-11');
+    expect($usd->lines[0]['unit_price'])->toBe('149.00')->and($usd->currency)->toBe('USD');
 });

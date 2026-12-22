@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace App\Domain\Billing\Platform;
 
+use App\Domain\Billing\Models\Plan;
+use App\Domain\Billing\Plans\PlanPricing;
 use App\Domain\Intelligence\Ai\Keys\Actions\SyncAiModelPrices;
 use App\Domain\Intelligence\Ai\Keys\Support\AiProviders;
 use App\Domain\Intelligence\Ai\Support\AiAccess;
 use App\Domain\Intelligence\Ai\Support\AiMeter;
 use App\Domain\Intelligence\Ai\Support\AiModels;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Domain\Workspaces\Support\WorkspaceClosure;
 use App\Support\Money\ExchangeRates;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
@@ -138,7 +141,9 @@ final class PlatformAiUsage
         $total = $sums->count();
         $sums = $sums->take(self::MAX_CLIENTS);
         $workspaces = Workspace::query()->whereIn('id', $sums->pluck('workspace_id')->all())->with('account')->get()->keyBy('id');
-        $plans = DB::table('plans')->get(['id', 'name', 'price_usd'])->keyBy('id');
+        $plans = Plan::query()->get()->keyBy('id');
+        $open = DB::table('workspaces')->whereIn('account_id', $workspaces->pluck('account_id')->unique()->all())->where('status', '!=', WorkspaceClosure::STATUS)
+            ->selectRaw('account_id, COUNT(*) AS n')->groupBy('account_id')->pluck('n', 'account_id');
         $list = [];
         foreach ($sums as $r) {
             $ws = $workspaces->get($r->workspace_id);
@@ -150,7 +155,8 @@ final class PlatformAiUsage
             $account = $ws->account;
             $planId = $account?->getAttribute('plan_id');
             $plan = is_string($planId) ? $plans->get($planId) : null;
-            $price = $plan !== null ? (float) $plan->price_usd : null;
+            // Lo que paga al mes este negocio, en USD (en un plan de agencia, su parte).
+            $price = $plan !== null ? (float) PlanPricing::for($plan, '', (int) ($open[$ws->account_id] ?? 1), (string) $account->getAttribute('billing_cycle'))->perBusiness() : null;
             $list[] = [
                 'id' => $ws->publicId(),
                 'name' => (string) $ws->name,
@@ -161,8 +167,9 @@ final class PlatformAiUsage
                 'projected_usd' => $factor !== null ? round($platform * $factor, 2) : null,
                 'budget_usd' => round($budget, 2),
                 'pct' => $budget > 0 ? (int) floor($platform * 100 / $budget) : null,
-                // Lo que cuesta su IA frente a lo que paga por el plan (sin la de su clave, que paga él).
-                'plan_pct' => $price !== null && $price > 0 ? (int) round($platform * 100 / $price) : null,
+                // Lo que cuesta su IA frente a lo que paga por el plan (sin la de su clave, que paga él). Con la IA por
+                // consumo no se compara: se factura aparte.
+                'plan_pct' => $price !== null && $price > 0 && ! $plan->ai_by_consumption ? (int) round($platform * 100 / $price) : null,
                 'own_usd' => round((float) $r->own_usd, 4),
                 'own_requests' => (int) $r->own_requests,
                 'own_providers' => array_values(array_filter(explode(',', (string) $r->own_providers))),

@@ -67,18 +67,33 @@ export function planPrice(plan: PlanInfo, currency: string): { amount: string; c
     return { amount: plan.price_usd, currency: 'USD' };
 }
 
+/** Pagando el año (0.72.0): lo que sale cada mes y el total de los doce, con el descuento (`PlanPricing::annual`). */
+export function annualPrice(amount: string | number, discountPct: number): { month: number; year: number } {
+    const year = (Number(amount) * 12 * (100 - discountPct)) / 100;
+    return { month: year / 12, year };
+}
+
+/** Lo que paga una agencia por cada cliente después de los incluidos, en la misma moneda del precio del plan. */
+export function extraClientPrice(plan: PlanInfo, currency: string): { amount: string; currency: string } | null {
+    if (plan.clients_included == null) return null;
+    if (currency === 'COP' && plan.price_cop !== null) return plan.extra_client_cop == null ? null : { amount: plan.extra_client_cop, currency: 'COP' };
+    return plan.extra_client_usd == null ? null : { amount: plan.extra_client_usd, currency: 'USD' };
+}
+
 /** Planes de entrada para cualquier negocio (estrategia.md §6): se comparan aunque se midan distinto. */
-export const PLANS_FOR_EVERYONE = ['conversaciones'] as const;
+export const PLANS_FOR_EVERYONE = ['inicio', 'conversaciones'] as const;
 
 /**
- * Planes comparables: los de la misma métrica (tiendas por pedidos, servicios por contactos) y los de entrada para
- * cualquier negocio («Conversaciones»), del más barato al más caro.
+ * Planes comparables: los de la misma métrica (tiendas por pedidos, servicios por contactos), los que sirven para
+ * cualquier negocio (`either`) y los de entrada («Inicio» y «Conversaciones»), del más barato al más caro. Los de agencia
+ * van al final: su precio es por todos los clientes y no se compara con los demás.
  */
 export function comparablePlans(plans: PlanInfo[], current: PlanInfo | null): PlanInfo[] {
-    const metric = current?.metric;
+    const metric = current === null || current.either === true ? undefined : current.metric;
     const forEveryone: readonly string[] = PLANS_FOR_EVERYONE;
-    const list = metric ? plans.filter((p) => p.metric === metric || forEveryone.includes(p.id)) : plans;
-    return [...list].sort((a, b) => Number(a.price_usd) - Number(b.price_usd));
+    const list = metric ? plans.filter((p) => p.metric === metric || p.either === true || forEveryone.includes(p.id)) : plans;
+    const agency = (p: PlanInfo) => Number(p.clients_included != null);
+    return [...list].sort((a, b) => agency(a) - agency(b) || Number(a.price_usd) - Number(b.price_usd));
 }
 
 /** Filas de límites en «Comparar planes». */
@@ -138,7 +153,8 @@ export function returnSources(r: PlatformReturn): (ReturnSource & { share: numbe
  * (`@container`), no el de la ventana: con la barra lateral abierta o cerrada se reparte igual.
  */
 export function planGridClass(count: number): string {
-    if (count >= 5) return 'igr:@xl:grid-cols-2 igr:@3xl:grid-cols-3 igr:@5xl:grid-cols-5';
+    if (count >= 6) return 'igr:@xl:grid-cols-2 igr:@3xl:grid-cols-3';
+    if (count === 5) return 'igr:@xl:grid-cols-2 igr:@3xl:grid-cols-3 igr:@5xl:grid-cols-5';
     if (count === 4) return 'igr:@xl:grid-cols-2 igr:@4xl:grid-cols-4';
     return count === 3 ? 'igr:@2xl:grid-cols-3' : 'igr:@xl:grid-cols-2';
 }

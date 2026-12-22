@@ -67,13 +67,13 @@ it('la salud agrega ingesta, rechazos, fallos por proveedor, conversiones y cost
 });
 
 it('asigna un plan a la cuenta y los módulos cambian enseguida', function () {
-    $this->actingAs($this->admin)->putJson('/api/platform/accounts/'.$this->account->publicId().'/plan', ['plan_id' => 'tienda_inicio'])->assertOk();
+    $this->actingAs($this->admin)->putJson('/api/platform/accounts/'.$this->account->publicId().'/plan', ['plan_id' => 'conversaciones'])->assertOk();
     expect(app(Entitlements::class)->allows($this->ws, 'loyalty'))->toBeFalse();
-    $this->putJson('/api/platform/accounts/'.$this->account->publicId().'/plan', ['plan_id' => 'tienda_pro'])->assertOk();
+    $this->putJson('/api/platform/accounts/'.$this->account->publicId().'/plan', ['plan_id' => 'pro'])->assertOk();
     expect(app(Entitlements::class)->allows($this->ws, 'loyalty'))->toBeTrue()
         ->and(DB::table('audit_logs')->where('action', 'platform.plan_assigned')->count())->toBe(2);
     $this->putJson('/api/platform/accounts/'.$this->account->publicId().'/plan', ['plan_id' => 'no_existe'])->assertStatus(422);
-    $this->putJson('/api/platform/accounts/acc_01JD3QF0A1B2C3D4E5F6G7H8J9/plan', ['plan_id' => 'tienda_pro'])->assertNotFound();
+    $this->putJson('/api/platform/accounts/acc_01JD3QF0A1B2C3D4E5F6G7H8J9/plan', ['plan_id' => 'pro'])->assertNotFound();
 });
 
 it('fuerza o quita un módulo para un espacio de trabajo', function () {

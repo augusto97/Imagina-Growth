@@ -129,7 +129,7 @@ it('nombra el plan más barato que incluye cada módulo que falta', function () 
 
     $ws = meWorkspace($this, $this->ws->publicId());
 
-    expect($ws['upgrade_plans'])->toMatchArray(['loyalty' => 'Tienda · Crece', 'inbox' => 'Tienda · Crece', 'bookings' => 'Tienda · Pro'])
+    expect($ws['upgrade_plans'])->toMatchArray(['loyalty' => 'Crecimiento', 'inbox' => 'Crecimiento', 'mcp' => 'Pro'])
         ->and($ws['upgrade_plans'])->not->toHaveKey('onsite');
 
     // Con todos los módulos, nada que mejorar (un objeto vacío, no una lista).

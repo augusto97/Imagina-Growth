@@ -17,8 +17,8 @@ import { isApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { formatDate, formatDateTime, formatMoney, formatNumber, formatPeriod } from '@/lib/format';
 import { toast } from '@/stores/toast';
-import { type BillingOverview, type Invoice, type PlanInfo, invoicePdfUrl, useBilling, useRefreshUsage, useRequestPlan } from './api';
-import { LIMIT_ROWS, type LimitCell, billingBanner, comparablePlans, limitCell, planGridClass, planHighlights, planPrice, splitMeters, usagePending, visibleCounts } from './model';
+import { type BillingCycle, type BillingOverview, type Invoice, type PlanInfo, invoicePdfUrl, useBilling, useRefreshUsage, useRequestPlan } from './api';
+import { LIMIT_ROWS, type LimitCell, annualPrice, billingBanner, comparablePlans, extraClientPrice, limitCell, planGridClass, planHighlights, planPrice, splitMeters, usagePending, visibleCounts } from './model';
 import { ReturnCard } from './ReturnCard';
 import { formatMeterValue, UsageMeter } from './UsageMeter';
 
@@ -176,7 +176,7 @@ function nextPlan(data: BillingOverview): PlanInfo | null {
     const plans = comparablePlans(data.plans, data.plan);
     if (data.plan === null) return null;
     const current = Number(data.plan.price_usd);
-    return plans.find((p) => p.id !== data.plan?.id && Number(p.price_usd) > current) ?? null;
+    return plans.find((p) => p.id !== data.plan?.id && p.clients_included == null && Number(p.price_usd) > current) ?? null;
 }
 
 function PlanCard({ data }: { data: BillingOverview }) {
@@ -186,6 +186,8 @@ function PlanCard({ data }: { data: BillingOverview }) {
     const status = data.account.billing_status;
     const price = plan ? planPrice(plan, workspace.currency) : null;
     const next = nextPlan(data);
+    const annual = data.account.billing_cycle === 'annual';
+    const extra = plan ? extraClientPrice(plan, workspace.currency) : null;
     const enabled = data.modules.filter((m) => m.enabled).length;
     const gained = next ? data.modules.filter((m) => !m.enabled && next.modules.includes(m.key)) : [];
     const limitText = (c: LimitCell): string =>
@@ -213,6 +215,11 @@ function PlanCard({ data }: { data: BillingOverview }) {
                             <span className="igr:text-hero igr:font-semibold igr:tabular-nums">{formatMoney(price.amount, price.currency, workspace.locale)}</span>
                             <span className="igr:text-muted-foreground"> {t('billing.plan.perMonth')}</span>
                         </p>
+                        {annual ? (
+                            <p className="igr:mt-1 igr:text-support igr:text-muted-foreground">{t('billing.annual.pays', { pct: data.annual_discount_pct ?? 0, total: formatMoney(annualPrice(price.amount, data.annual_discount_pct ?? 0).year, price.currency, workspace.locale) })}</p>
+                        ) : null}
+                        {data.account.paid_until ? <p className="igr:mt-1 igr:text-support igr:font-medium">{t('billing.annual.paidUntil', { month: formatPeriod(data.account.paid_until, workspace.locale) })}</p> : null}
+                        {extra ? <p className="igr:mt-1 igr:text-support igr:text-muted-foreground">{t('billing.plan.extraClient', { count: plan.clients_included ?? 0, price: formatMoney(extra.amount, extra.currency, workspace.locale) })}</p> : null}
                         <ul className="igr:mt-3 igr:flex igr:flex-wrap igr:gap-2 igr:text-caption">
                             <li className="igr:rounded-full igr:bg-card/80 igr:px-2.5 igr:py-1 igr:font-medium igr:ring-1 igr:ring-border/70">
                                 {plan.included > 0 ? t(`billing.plan.included_${plan.metric}`, { count: plan.included, n: formatNumber(plan.included, workspace.locale) }) : t(`billing.plan.unlimited_${plan.metric}`)}
@@ -317,7 +324,11 @@ function InvoicesCard({ invoices }: { invoices: Invoice[] }) {
                             {invoices.map((inv) => (
                                 <TR key={inv.id}>
                                     <TD className="igr:font-medium">{inv.number}</TD>
-                                    <TD>{formatPeriod(inv.period, workspace.locale)}</TD>
+                                    <TD>
+                                        {(inv.months ?? 1) > 1 && inv.period_end
+                                            ? t('billing.invoices.range', { from: formatPeriod(inv.period, workspace.locale), to: formatPeriod(inv.period_end, workspace.locale) })
+                                            : formatPeriod(inv.period, workspace.locale)}
+                                    </TD>
                                     <TD className="igr:text-right igr:tabular-nums">{formatMoney(inv.total, inv.currency, workspace.locale)}</TD>
                                     <TD>
                                         <Badge variant={tone(inv.status)}>{t(`billing.invoiceStatus.${inv.status}`)}</Badge>
@@ -357,6 +368,8 @@ function ComparePlans({ data }: { data: BillingOverview }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const [target, setTarget] = useState<PlanInfo | null>(null);
+    const discount = data.annual_discount_pct ?? 0;
+    const [cycle, setCycle] = useState<BillingCycle>(discount > 0 ? (data.account.billing_cycle ?? 'monthly') : 'monthly');
     const plans = comparablePlans(data.plans, data.plan);
     const highlights = new Map(planHighlights(plans).map((h) => [h.id, h]));
     if (plans.length === 0) return null;
@@ -376,19 +389,49 @@ function ComparePlans({ data }: { data: BillingOverview }) {
         }
     };
 
+    // Lo que se puede pedir: otro plan o, en el mismo, la otra forma de pago.
+    const own = (p: PlanInfo) => data.plan?.id === p.id && (data.plan_source !== 'assigned' || cycle === (data.account.billing_cycle ?? 'monthly') || Number(p.price_usd) === 0);
+    const requested = (p: PlanInfo) => data.pending_request?.to_plan === p.id && (data.pending_request.billing_cycle ?? 'monthly') === cycle;
+    const shown = (p: PlanInfo) => {
+        const price = planPrice(p, workspace.currency);
+        const annual = cycle === 'annual' ? annualPrice(price.amount, discount) : null;
+        return { month: formatMoney(annual?.month ?? price.amount, price.currency, workspace.locale), year: annual && annual.year > 0 ? formatMoney(annual.year, price.currency, workspace.locale) : null };
+    };
+    const requestLabel = (p: PlanInfo) => (requested(p) ? t('billing.compare.requested') : data.plan?.id === p.id ? t(`billing.annual.request_${cycle}`) : t('billing.compare.request'));
+
     return (
         <section id="planes" aria-labelledby="planes-titulo" className="igr:@container igr:scroll-mt-6 igr:space-y-4">
-            <div>
-                <h2 id="planes-titulo" className="igr:text-section igr:font-semibold igr:tracking-tight">
-                    {t('billing.compare.title')}
-                </h2>
-                <p className="igr:text-support igr:text-muted-foreground">{t('billing.compare.description')}</p>
+            <div className="igr:flex igr:flex-wrap igr:items-end igr:justify-between igr:gap-3">
+                <div>
+                    <h2 id="planes-titulo" className="igr:text-section igr:font-semibold igr:tracking-tight">
+                        {t('billing.compare.title')}
+                    </h2>
+                    <p className="igr:text-support igr:text-muted-foreground">{t('billing.compare.description')}</p>
+                </div>
+                {discount > 0 ? (
+                    <div role="group" aria-label={t('billing.annual.label')} className="igr:inline-flex igr:rounded-lg igr:bg-muted igr:p-0.5 igr:text-support">
+                        {(['monthly', 'annual'] as const).map((c) => (
+                            <button
+                                key={c}
+                                type="button"
+                                aria-pressed={cycle === c}
+                                onClick={() => setCycle(c)}
+                                className={cn(
+                                    'igr:cursor-pointer igr:rounded-md igr:px-3 igr:py-1.5 igr:font-medium igr:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring',
+                                    cycle === c ? 'igr:bg-card igr:text-foreground igr:shadow-sm' : 'igr:text-muted-foreground',
+                                )}
+                            >
+                                {t(`billing.annual.${c}`, { pct: discount })}
+                            </button>
+                        ))}
+                    </div>
+                ) : null}
             </div>
             <div className={cn('igr:grid igr:gap-3', planGridClass(plans.length))}>
                 {plans.map((p) => {
-                    const price = planPrice(p, workspace.currency);
+                    const price = shown(p);
                     const current = data.plan?.id === p.id;
-                    const requested = data.pending_request?.to_plan === p.id;
+                    const extra = extraClientPrice(p, workspace.currency);
                     return (
                         <Card key={p.id} className={cn('igr:flex igr:flex-col igr:p-5', current && 'igr:border-primary igr:bg-brand-soft/30 igr:ring-1 igr:ring-primary/30')}>
                             <div className="igr:flex igr:items-center igr:justify-between igr:gap-2">
@@ -396,12 +439,16 @@ function ComparePlans({ data }: { data: BillingOverview }) {
                                 {current ? <Badge variant="brand">{t('billing.compare.current')}</Badge> : null}
                             </div>
                             <p className="igr:mt-2">
-                                <span className="igr:text-figure igr:font-semibold igr:tabular-nums">{formatMoney(price.amount, price.currency, workspace.locale)}</span>
+                                <span className="igr:text-figure igr:font-semibold igr:tabular-nums">{price.month}</span>
                                 <span className="igr:text-support igr:text-muted-foreground"> {t('billing.plan.perMonth')}</span>
                             </p>
+                            {price.year ? <p className="igr:text-caption igr:text-muted-foreground">{t('billing.annual.perYear', { total: price.year })}</p> : null}
                             <p className="igr:mt-1 igr:text-support igr:text-muted-foreground">
                                 {p.included > 0 ? t(`billing.plan.included_${p.metric}`, { count: p.included, n: n(p.included) }) : t(`billing.plan.unlimited_${p.metric}`)}
+                                {p.clients_included != null ? ` ${t('billing.plan.perClient')}` : ''}
                             </p>
+                            {extra ? <p className="igr:mt-1 igr:text-support igr:text-muted-foreground">{t('billing.plan.extraClient', { count: p.clients_included ?? 0, price: formatMoney(extra.amount, extra.currency, workspace.locale) })}</p> : null}
+                            {p.ai_by_consumption ? <p className="igr:mt-1 igr:text-support igr:text-muted-foreground">{t('billing.plan.aiByConsumption')}</p> : null}
                             <div className="igr:mt-4 igr:flex-1 igr:border-t igr:pt-3">
                                 <p className="igr:text-caption igr:font-medium igr:text-muted-foreground">
                                     {highlights.get(p.id)?.previous ? t('billing.page.allOf', { plan: highlights.get(p.id)?.previous }) : t('billing.page.planModules', { count: p.modules.length })}
@@ -418,9 +465,9 @@ function ComparePlans({ data }: { data: BillingOverview }) {
                                     ) : null}
                                 </ul>
                             </div>
-                            {data.can_manage_billing && !current ? (
-                                <Button className="igr:mt-4" size="sm" variant={requested ? 'secondary' : 'outline'} disabled={requested} onClick={() => setTarget(p)}>
-                                    {requested ? t('billing.compare.requested') : t('billing.compare.request')}
+                            {data.can_manage_billing && !own(p) ? (
+                                <Button className="igr:mt-4" size="sm" variant={requested(p) ? 'secondary' : 'outline'} disabled={requested(p)} onClick={() => setTarget(p)}>
+                                    {requestLabel(p)}
                                 </Button>
                             ) : null}
                         </Card>
@@ -449,20 +496,17 @@ function ComparePlans({ data }: { data: BillingOverview }) {
                     <TBody>
                         <TR>
                             <TD className="igr:text-muted-foreground">{t('billing.compare.price')}</TD>
-                            {plans.map((p) => {
-                                const price = planPrice(p, workspace.currency);
-                                return (
-                                    <TD key={p.id} className="igr:tabular-nums igr:font-medium">
-                                        {formatMoney(price.amount, price.currency, workspace.locale)}
-                                    </TD>
-                                );
-                            })}
+                            {plans.map((p) => (
+                                <TD key={p.id} className="igr:tabular-nums igr:font-medium">
+                                    {shown(p).month}
+                                </TD>
+                            ))}
                         </TR>
                         <TR>
-                            <TD className="igr:text-muted-foreground">{t(`billing.metric.${plans[0]?.metric ?? 'orders'}`)}</TD>
+                            <TD className="igr:text-muted-foreground">{t('billing.compare.volume')}</TD>
                             {plans.map((p) => (
                                 <TD key={p.id} className="igr:tabular-nums">
-                                    {cell(limitCell('included', p.included))}
+                                    {p.included > 0 ? t(`billing.compare.volume_${p.metric}`, { count: p.included, n: n(p.included) }) : t('billing.compare.unlimited')}
                                 </TD>
                             ))}
                         </TR>
@@ -500,14 +544,9 @@ function ComparePlans({ data }: { data: BillingOverview }) {
                                 <TD />
                                 {plans.map((p) => (
                                     <TD key={p.id}>
-                                        {data.plan?.id === p.id ? null : (
-                                            <Button
-                                                size="sm"
-                                                variant={data.pending_request?.to_plan === p.id ? 'secondary' : 'outline'}
-                                                disabled={data.pending_request?.to_plan === p.id}
-                                                onClick={() => setTarget(p)}
-                                            >
-                                                {data.pending_request?.to_plan === p.id ? t('billing.compare.requested') : t('billing.compare.request')}
+                                        {own(p) ? null : (
+                                            <Button size="sm" variant={requested(p) ? 'secondary' : 'outline'} disabled={requested(p)} onClick={() => setTarget(p)}>
+                                                {requestLabel(p)}
                                             </Button>
                                         )}
                                     </TD>
@@ -518,12 +557,12 @@ function ComparePlans({ data }: { data: BillingOverview }) {
                 </Table>
                 </div>
             </details>
-            <RequestPlanDialog plan={target} onClose={() => setTarget(null)} />
+            <RequestPlanDialog plan={target} cycle={cycle} onClose={() => setTarget(null)} />
         </section>
     );
 }
 
-function RequestPlanDialog({ plan, onClose }: { plan: PlanInfo | null; onClose: () => void }) {
+function RequestPlanDialog({ plan, cycle, onClose }: { plan: PlanInfo | null; cycle: BillingCycle; onClose: () => void }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const request = useRequestPlan(workspace.id);
@@ -538,7 +577,10 @@ function RequestPlanDialog({ plan, onClose }: { plan: PlanInfo | null; onClose: 
                             plan: plan?.name ?? '',
                         })}
                     </DialogTitle>
-                    <DialogDescription>{t('billing.compare.dialogBody')}</DialogDescription>
+                    <DialogDescription>
+                        {t('billing.compare.dialogBody')}
+                        {cycle === 'annual' ? ` ${t('billing.annual.dialog')}` : ''}
+                    </DialogDescription>
                 </DialogHeader>
                 <label className="igr:space-y-1.5 igr:text-sm">
                     <span className="igr:font-medium">{t('billing.compare.note')}</span>
@@ -555,6 +597,7 @@ function RequestPlanDialog({ plan, onClose }: { plan: PlanInfo | null; onClose: 
                             request.mutate(
                                 {
                                     plan_id: plan.id,
+                                    billing_cycle: cycle,
                                     ...(note.trim() !== '' ? { note: note.trim() } : {}),
                                 },
                                 {

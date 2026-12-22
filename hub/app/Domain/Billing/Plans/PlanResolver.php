@@ -32,6 +32,9 @@ final class PlanResolver
     /** @var array<string, Plan|null> */
     private array $plans = [];
 
+    /** @var array<string, bool> negocio => tiene una tienda conectada */
+    private array $stores = [];
+
     public static function feature(string $module): string
     {
         return 'module.'.$module;
@@ -102,22 +105,77 @@ final class PlanResolver
         if ($plan === null) {
             return null;
         }
-        if ($key === $plan->metric) {
+        if (in_array($key, [Plan::ORDERS, Plan::CONTACTS], true)) {
+            if ($key !== $this->metric($workspace)) {
+                return null;
+            }
+            $included = $plan->metric === Plan::EITHER && $key === Plan::CONTACTS ? (int) $plan->included_contacts : $plan->included;
+
             // 0 incluidos = sin tope de volumen (el plan gratuito y el de la plataforma).
-            return $plan->included > 0 ? $plan->included : null;
-        }
-        if (in_array($key, ['orders', 'contacts'], true)) {
-            return null;
+            return $included > 0 ? $included : null;
         }
         $value = ((array) ($plan->limits ?? []))[$key] ?? null;
 
         return is_numeric($value) ? (int) $value : null;
     }
 
+    /**
+     * Por qué se mide el negocio (0.72.0): lo del plan o, con `either`, los pedidos si tiene una tienda WooCommerce
+     * conectada y los contactos activos si no (la misma regla del panel de la agencia).
+     */
+    public function metric(Workspace $workspace): string
+    {
+        return $this->metricOf($workspace, $this->planFor($workspace)->metric ?? Plan::ORDERS);
+    }
+
+    /**
+     * Un plan como lo ve ese negocio: con lo que se le mediría (pedidos o contactos) y cuánto trae.
+     *
+     * @return array<string, mixed>
+     */
+    public function measured(Workspace $workspace, Plan $plan): array
+    {
+        $metric = $this->metricOf($workspace, $plan->metric);
+
+        return [
+            'metric' => $metric,
+            'included' => $plan->metric === Plan::EITHER && $metric === Plan::CONTACTS ? (int) $plan->included_contacts : $plan->included,
+            // Sirve para cualquier negocio: se compara con todos los demás.
+            'either' => $plan->metric === Plan::EITHER,
+        ] + $plan->toPublicArray();
+    }
+
+    private function metricOf(Workspace $workspace, string $metric): string
+    {
+        if ($metric !== Plan::EITHER) {
+            return $metric;
+        }
+        $id = (string) $workspace->id;
+        if (! array_key_exists($id, $this->stores)) {
+            $this->warmStores([$id]);
+        }
+
+        return $this->stores[$id] ? Plan::ORDERS : Plan::CONTACTS;
+    }
+
+    /**
+     * Averigua de una vez cuáles negocios tienen tienda (para las listas de la plataforma).
+     *
+     * @param  array<int, string>  $ids
+     */
+    public function warmStores(array $ids): void
+    {
+        $stores = DB::table('sites')->whereIn('workspace_id', $ids)->where('platform', 'woocommerce')->where('status', '!=', 'disconnected')
+            ->distinct()->pluck('workspace_id')->flip();
+        foreach ($ids as $id) {
+            $this->stores[$id] = $stores->has($id);
+        }
+    }
+
     /** Olvida los módulos guardados por Pennant y el plan en memoria (cambio de plan o de ajuste). */
     public function refresh(Workspace $workspace): void
     {
-        unset($this->plans[(string) $workspace->account_id]);
+        unset($this->plans[(string) $workspace->account_id], $this->stores[(string) $workspace->id]);
         Feature::for($workspace)->forget(array_map(fn (string $m) => self::feature($m), PlanCatalog::modules()));
     }
 
@@ -134,7 +192,7 @@ final class PlanResolver
      */
     public function refreshAll(): void
     {
-        $this->plans = [];
+        $this->plans = $this->stores = [];
         Feature::purge(array_map(fn (string $m) => self::feature($m), PlanCatalog::modules()));
     }
 }

@@ -132,8 +132,8 @@ final class DemoServicesSeeder
         if (! $workspace instanceof Workspace) {
             $workspace = $this->create->handle($user, new WorkspaceData(name: $name, industry: $industry));
         }
-        if (PlanCatalog::ensure('servicios_pro')) {
-            DB::table('accounts')->where('id', $workspace->account_id)->whereNull('plan_id')->update(['plan_id' => 'servicios_pro', 'updated_at' => now()]);
+        if (PlanCatalog::ensure('pro')) {
+            DB::table('accounts')->where('id', $workspace->account_id)->whereNull('plan_id')->update(['plan_id' => 'pro', 'updated_at' => now()]);
             app(PlanResolver::class)->refresh($workspace);
         }
 

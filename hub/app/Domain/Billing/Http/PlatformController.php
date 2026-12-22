@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Billing\Http;
 
 use App\Domain\Billing\Invoices\InvoiceLifecycle;
+use App\Domain\Billing\Invoices\InvoiceSuggestion;
 use App\Domain\Billing\Invoices\IssueInvoice;
 use App\Domain\Billing\Invoices\IssueMonthInvoices;
 use App\Domain\Billing\Models\BillingInvoice;
@@ -12,6 +13,7 @@ use App\Domain\Billing\Models\Plan;
 use App\Domain\Billing\Models\PlanChangeRequest;
 use App\Domain\Billing\Plans\AssignPlan;
 use App\Domain\Billing\Plans\PlanCatalog;
+use App\Domain\Billing\Plans\PlanPricing;
 use App\Domain\Billing\Plans\PlanResolver;
 use App\Domain\Billing\Platform\PlatformHealth;
 use App\Domain\Billing\Queries\PlatformSummary;
@@ -48,14 +50,16 @@ final class PlatformController
     {
         $accounts = Account::query()->orderBy('name')->limit(300)->get();
         $workspaces = Workspace::query()->whereIn('account_id', $accounts->pluck('id'))->orderBy('name')->get()->groupBy('account_id');
-        $billing = DB::table('accounts')->whereIn('id', $accounts->pluck('id'))->get(['id', 'billing_status', 'grace_ends_at'])->keyBy('id');
+        $billing = DB::table('accounts')->whereIn('id', $accounts->pluck('id'))->get(['id', 'billing_status', 'grace_ends_at', 'billing_cycle'])->keyBy('id');
+        $annual = BillingInvoice::query()->whereIn('account_id', $accounts->pluck('id'))->where('status', '!=', 'void')->where('months', '>', 1)
+            ->orderBy('period')->get(['id', 'account_id', 'period', 'months'])->keyBy('account_id');
         $invoices = DB::table('billing_invoices')->whereIn('account_id', $accounts->pluck('id'))->whereIn('status', ['sent', 'overdue'])
             ->selectRaw("account_id, SUM(status = 'overdue') AS overdue, COUNT(*) AS open_count")->groupBy('account_id')->get()->keyBy('account_id');
         $overrides = DB::table('workspace_feature_overrides')->get()->groupBy('workspace_id');
         // El uso de todos los espacios en dos consultas (antes, dos por espacio).
         $summaries = $usage->forMany($workspaces->flatten(1)->values());
 
-        $rows = $accounts->map(function (Account $account) use ($workspaces, $billing, $invoices, $overrides, $summaries) {
+        $rows = $accounts->map(function (Account $account) use ($annual, $workspaces, $billing, $invoices, $overrides, $summaries) {
             $b = $billing->get($account->id);
             $inv = $invoices->get($account->id);
 
@@ -64,6 +68,9 @@ final class PlatformController
                 // Sin plan asignado rige el plan por defecto (S3).
                 'effective_plan_id' => $account->plan_id ?: PlanCatalog::defaultPlanId(),
                 'billing_status' => (string) ($b->billing_status ?? BillingStatus::ACTIVE),
+                'billing_cycle' => (string) ($b->billing_cycle ?? PlanPricing::MONTHLY),
+                // Hasta qué mes pagó con una factura anual, si todavía cubre algo.
+                'paid_until' => self::paidUntil($annual->get($account->id)),
                 'grace_ends_at' => isset($b->grace_ends_at) ? CarbonImmutable::parse((string) $b->grace_ends_at)->toIso8601String() : null,
                 'open_invoices' => (int) ($inv->open_count ?? 0), 'overdue_invoices' => (int) ($inv->overdue ?? 0),
                 'workspaces' => $workspaces->get($account->id, collect())->map(function (Workspace $ws) use ($summaries, $overrides) {
@@ -84,11 +91,12 @@ final class PlatformController
 
         return response()->json([
             'accounts' => $rows,
-            'plans' => Plan::query()->orderBy('metric')->orderBy('price_usd')->get()->map(fn (Plan $p) => $p->toPublicArray() + ['public' => $p->public])->all(),
+            'annual_discount_pct' => PlanPricing::annualDiscountPct(),
+            'plans' => Plan::query()->orderByRaw('archived_at IS NOT NULL')->orderBy('price_usd')->get()->map(fn (Plan $p) => $p->toPublicArray() + ['public' => $p->public])->all(),
             'modules' => PlanCatalog::modules(),
             'plan_requests' => $requests->map(fn (PlanChangeRequest $r) => [
                 'id' => $r->publicId(), 'account_id' => $names->get($r->account_id)?->publicId(), 'account' => $names->get($r->account_id)?->name,
-                'from_plan' => $r->from_plan, 'to_plan' => $r->to_plan, 'note' => $r->note, 'created_at' => $r->created_at?->toIso8601String(),
+                'from_plan' => $r->from_plan, 'to_plan' => $r->to_plan, 'billing_cycle' => $r->billing_cycle, 'note' => $r->note, 'created_at' => $r->created_at?->toIso8601String(),
             ])->all(),
             'invoices' => $invoiceRows->map(fn (BillingInvoice $i) => $i->toPublicArray() + [
                 'account_id' => $names->get($i->account_id)?->publicId(), 'account' => $names->get($i->account_id)?->name,
@@ -112,10 +120,14 @@ final class PlatformController
     public function assignPlan(Request $request, string $account): JsonResponse
     {
         $model = $this->account($account);
-        $data = $request->validate(['plan_id' => ['present', 'nullable', 'string', Rule::exists('plans', 'id')->whereNull('archived_at')]]);
-        $this->applyPlan($model, $data['plan_id'], $request->user());
+        // El plan que ya tiene se puede reenviar aunque esté archivado (al cambiar solo la forma de pago).
+        $data = $request->validate([
+            'plan_id' => ['present', 'nullable', 'string', $request->input('plan_id') === $model->plan_id ? 'max:40' : Rule::exists('plans', 'id')->whereNull('archived_at')],
+            'billing_cycle' => ['nullable', Rule::in(PlanPricing::CYCLES)],
+        ]);
+        $this->applyPlan($model, $data['plan_id'], $request->user(), $data['billing_cycle'] ?? null);
 
-        return response()->json(['id' => $model->publicId(), 'plan_id' => $data['plan_id']]);
+        return response()->json(['id' => $model->publicId(), 'plan_id' => $data['plan_id'], 'billing_cycle' => $model->refresh()->billing_cycle]);
     }
 
     /** PUT /api/platform/accounts/{account}/billing-status — reactivar o suspender a mano. */
@@ -162,10 +174,12 @@ final class PlatformController
         $model = $this->account($account);
         $ws = Workspace::query()->where('account_id', $model->id)->orderBy('created_at')->first();
 
+        $period = $ws !== null ? UsageCalculator::currentPeriod($ws) : now()->format('Y-m');
+        $suggestion = InvoiceSuggestion::for($model, $period);
+
         return response()->json([
-            'period' => $ws !== null ? UsageCalculator::currentPeriod($ws) : now()->format('Y-m'),
-            'currency' => IssueInvoice::suggestedCurrency($model),
-            'lines' => IssueInvoice::suggestedLines($model),
+            'period' => $period, 'currency' => $suggestion->currency, 'lines' => $suggestion->lines,
+            'months' => $suggestion->months, 'businesses' => $suggestion->businesses, 'paid_until' => $suggestion->paidUntil,
         ]);
     }
 
@@ -179,6 +193,9 @@ final class PlatformController
             'due_at' => ['nullable', 'date'],
             'notes' => ['nullable', 'string', 'max:500'],
             'send' => ['boolean'],
+            // 12: la factura paga el año completo del plan y esos negocios no se vuelven a cobrar hasta que termine.
+            'months' => ['nullable', 'integer', 'in:1,12'],
+            'businesses' => ['nullable', 'integer', 'min:1', 'max:10000'],
             'lines' => ['required', 'array', 'min:1', 'max:30'],
             'lines.*.concept' => ['required', 'string', 'max:200'],
             'lines.*.quantity' => ['required', 'numeric', 'gt:0', 'max:100000'],
@@ -190,6 +207,7 @@ final class PlatformController
             $invoice = $issue->handle(
                 $model, $data['period'], array_values($data['lines']), $data['currency'] ?? null,
                 isset($data['due_at']) ? CarbonImmutable::parse($data['due_at'])->endOfDay() : null, $data['notes'] ?? null, $user,
+                (int) ($data['months'] ?? 1), isset($data['businesses']) ? (int) $data['businesses'] : null,
             );
         } catch (InvalidArgumentException) {
             return response()->json(['message' => __('Revisa las líneas de la factura.')], 422);
@@ -209,15 +227,17 @@ final class PlatformController
         $plan = $batch->plan($period);
         $totals = [];
         foreach ($plan['to_invoice'] as $row) {
-            $totals[$row['currency']] = Decimal::add($totals[$row['currency']] ?? '0.00', $row['total']);
+            $currency = $row['suggestion']->currency;
+            $totals[$currency] = Decimal::add($totals[$currency] ?? '0.00', $row['total']);
         }
         ksort($totals);
 
         return response()->json([
             'period' => $period,
             'accounts' => array_map(fn (array $row) => [
-                'id' => $row['account']->publicId(), 'name' => $row['account']->name, 'plan' => $row['plan'],
-                'quantity' => $row['quantity'], 'currency' => $row['currency'], 'total' => $row['total'],
+                'id' => $row['account']->publicId(), 'name' => $row['account']->name, 'plan' => $row['suggestion']->lines[0]['concept'],
+                'quantity' => $row['suggestion']->lines[0]['quantity'], 'extra_lines' => array_column(array_slice($row['suggestion']->lines, 1), 'concept'),
+                'currency' => $row['suggestion']->currency, 'total' => $row['total'],
             ], $plan['to_invoice']),
             'totals' => array_map(fn (string $currency, string $amount) => ['currency' => $currency, 'amount' => $amount], array_keys($totals), array_values($totals)),
             'skipped' => $plan['skipped'],
@@ -296,16 +316,23 @@ final class PlatformController
         $user = $request->user();
         if ($action === 'apply') {
             $account = Account::query()->findOrFail($model->account_id);
-            $this->applyPlan($account, $model->to_plan, $user);
+            $this->applyPlan($account, $model->to_plan, $user, $model->billing_cycle);
         }
         $model->forceFill(['status' => $action === 'apply' ? 'applied' : 'rejected', 'handled_by' => $user->id, 'handled_at' => now()])->save();
 
         return response()->json(['id' => $model->publicId(), 'status' => $model->status]);
     }
 
-    private function applyPlan(Account $account, ?string $planId, mixed $user): void
+    private function applyPlan(Account $account, ?string $planId, mixed $user, ?string $cycle = null): void
     {
-        app(AssignPlan::class)->handle($account, $planId, $user instanceof User ? $user : null);
+        app(AssignPlan::class)->handle($account, $planId, $user instanceof User ? $user : null, $cycle);
+    }
+
+    private static function paidUntil(?BillingInvoice $annual): ?string
+    {
+        $until = $annual?->paidUntil();
+
+        return $until !== null && $until >= now()->format('Y-m') ? $until : null;
     }
 
     private function account(string $publicId): Account

@@ -5,10 +5,8 @@ declare(strict_types=1);
 namespace App\Domain\Billing\Invoices;
 
 use App\Domain\Billing\Models\BillingInvoice;
-use App\Domain\Billing\Models\Plan;
 use App\Domain\Workspaces\Models\Account;
 use App\Domain\Workspaces\Models\User;
-use App\Domain\Workspaces\Support\WorkspaceClosure;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
@@ -25,8 +23,10 @@ final class IssueInvoice
 
     /**
      * @param  list<array{concept: string, quantity: int|float, unit_price: int|float|string}>  $lines
+     * @param  int  $months  meses del plan que paga (12: el año completo, `InvoiceSuggestion::coverage`)
+     * @param  int|null  $businesses  negocios que cubre
      */
-    public function handle(Account $account, string $period, array $lines, ?string $currency = null, ?CarbonImmutable $dueAt = null, ?string $notes = null, ?User $issuer = null): BillingInvoice
+    public function handle(Account $account, string $period, array $lines, ?string $currency = null, ?CarbonImmutable $dueAt = null, ?string $notes = null, ?User $issuer = null, int $months = 1, ?int $businesses = null): BillingInvoice
     {
         if (preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $period) !== 1) {
             throw new InvalidArgumentException('period');
@@ -50,7 +50,7 @@ final class IssueInvoice
         $dueAt ??= CarbonImmutable::now()->addDays((int) config('igr-plans.invoices.due_days', 15))->endOfDay();
 
         $invoice = $this->create($account, [
-            'period' => $period.'-01', 'lines' => $normalized, 'total' => number_format($total, 2, '.', ''), 'currency' => $currency,
+            'period' => $period.'-01', 'months' => max(1, min(12, $months)), 'businesses' => $businesses, 'lines' => $normalized, 'total' => number_format($total, 2, '.', ''), 'currency' => $currency,
             'status' => 'draft', 'due_at' => $dueAt, 'notes' => $notes !== null ? mb_substr($notes, 0, 500) : null, 'issued_by' => $issuer?->id,
         ]);
         $link = $this->payments->linkFor($invoice, $account);
@@ -60,36 +60,6 @@ final class IssueInvoice
         $this->pdf->render($invoice, $account);
 
         return $invoice->refresh();
-    }
-
-    /**
-     * Líneas sugeridas para el periodo: el precio del plan de la cuenta por cada
-     * espacio de trabajo activo. El superadmin las edita antes de emitir.
-     *
-     * @return list<array{concept: string, quantity: int, unit_price: string}>
-     */
-    public static function suggestedLines(Account $account): array
-    {
-        $plan = $account->plan_id !== null ? Plan::query()->find($account->plan_id) : null;
-        if ($plan === null) {
-            return [];
-        }
-        // Un negocio cerrado (0.34.0, A14) ya no se factura.
-        $workspaces = max(1, DB::table('workspaces')->where('account_id', $account->id)->where('status', '!=', WorkspaceClosure::STATUS)->count());
-        $price = self::currencyFor($account) === 'COP' && $plan->price_cop !== null ? (string) $plan->price_cop : (string) $plan->price_usd;
-
-        return [['concept' => __('Plan :plan', ['plan' => $plan->name]), 'quantity' => $workspaces, 'unit_price' => $price]];
-    }
-
-    /**
-     * La moneda de las líneas sugeridas: COP solo si la cuenta es de Colombia y el plan tiene precio en COP; si no,
-     * USD (el precio que usa `suggestedLines`). Así la factura sugerida nunca lleva un precio en USD marcado como COP.
-     */
-    public static function suggestedCurrency(Account $account): string
-    {
-        $plan = $account->plan_id !== null ? Plan::query()->find($account->plan_id) : null;
-
-        return self::currencyFor($account) === 'COP' && ($plan === null || $plan->price_cop !== null) ? 'COP' : 'USD';
     }
 
     public static function currencyFor(Account $account): string

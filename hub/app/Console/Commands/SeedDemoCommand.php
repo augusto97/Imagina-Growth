@@ -287,8 +287,8 @@ final class SeedDemoCommand extends Command
     /** Sin plan, la tienda demo quedaría en el plan gratuito (S3): lleva el plan Pro para mostrar todos los módulos. */
     private function withDemoPlan(Workspace $workspace): Workspace
     {
-        if (PlanCatalog::ensure('tienda_pro')) {
-            DB::table('accounts')->where('id', $workspace->account_id)->whereNull('plan_id')->update(['plan_id' => 'tienda_pro', 'updated_at' => now()]);
+        if (PlanCatalog::ensure('pro')) {
+            DB::table('accounts')->where('id', $workspace->account_id)->whereNull('plan_id')->update(['plan_id' => 'pro', 'updated_at' => now()]);
             app(PlanResolver::class)->refresh($workspace);
         }
 

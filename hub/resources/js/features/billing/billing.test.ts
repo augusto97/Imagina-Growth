@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import esCO from '@/locales/es-CO/billing.json';
 import type { PlanInfo, PlatformReturn } from './api';
-import { billingBanner, comparablePlans, formatTimes, limitCell, meterState, meterWidth, planGridClass, planHighlights, planPrice, returnHeadline, returnSources, splitMeters, usagePending, visibleCounts } from './model';
+import { annualPrice, billingBanner, comparablePlans, extraClientPrice, formatTimes, limitCell, meterState, meterWidth, planGridClass, planHighlights, planPrice, returnHeadline, returnSources, splitMeters, usagePending, visibleCounts } from './model';
 
 const plan = (id: string, metric: 'orders' | 'contacts', usd: string, cop: string | null = null): PlanInfo => ({
     id,
@@ -77,6 +77,23 @@ describe('plan y facturación', () => {
     it('el plan de entrada «Conversaciones» se compara también en una tienda (se mide por contactos)', () => {
         const all = [plan('pro', 'orders', '349'), plan('conversaciones', 'contacts', '59'), plan('serv', 'contacts', '39'), plan('inicio', 'orders', '49')];
         expect(comparablePlans(all, all[3] ?? null).map((p) => p.id)).toEqual(['inicio', 'conversaciones', 'pro']);
+    });
+
+    it('los planes para todos se comparan con cualquiera y los de agencia van al final (0.72.0)', () => {
+        const either = (id: string, usd: string): PlanInfo => ({ ...plan(id, 'orders', usd), either: true });
+        const agency: PlanInfo = { ...either('agencias', '112'), clients_included: 3, extra_client_usd: '29.00', extra_client_cop: '99000.00' };
+        const all = [agency, either('pro', '287'), plan('inicio', 'contacts', '43'), either('crecimiento', '145'), plan('viejo_servicios', 'contacts', '39')];
+        expect(comparablePlans(all, plan('tienda_inicio', 'orders', '49')).map((p) => p.id)).toEqual(['inicio', 'crecimiento', 'pro', 'agencias']);
+        // Con un plan para todos se ven todos: ya no hay «planes de tienda» y «de servicios».
+        expect(comparablePlans(all, all[3] ?? null)).toHaveLength(5);
+        expect(extraClientPrice({ ...agency, price_cop: '390000.00' }, 'COP')).toEqual({ amount: '99000.00', currency: 'COP' });
+        expect(extraClientPrice(agency, 'MXN')).toEqual({ amount: '29.00', currency: 'USD' });
+        expect(extraClientPrice(either('pro', '287'), 'COP')).toBeNull();
+    });
+
+    it('el pago anual muestra lo que sale al mes y el total del año con el descuento', () => {
+        expect(annualPrice('149000.00', 20)).toEqual({ month: 119200, year: 1430400 });
+        expect(annualPrice('100', 0)).toEqual({ month: 100, year: 1200 });
     });
 
     it('en «Comparar planes» dice «Sin límite» donde no hay tope, nunca «0» (E20)', () => {

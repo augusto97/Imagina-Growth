@@ -11,11 +11,11 @@ import { EmptyState, ErrorState, PageHeader } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import type { BillingStatus } from '@/features/billing/api';
+import type { BillingCycle, BillingStatus } from '@/features/billing/api';
 import { MeterStatus, formatMeterValue } from '@/features/billing/UsageMeter';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
-import { formatDate, formatMoney, formatNumber } from '@/lib/format';
+import { formatDate, formatMoney, formatNumber, formatPeriod } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import {
     type InvoiceDraft,
@@ -241,6 +241,15 @@ function AccountsTab({ data }: { data: PlatformOverview }) {
                                         },
                                     )
                                 }
+                                onCycle={(cycle) =>
+                                    assign.mutate(
+                                        { account: a.id, plan_id: a.plan_id, billing_cycle: cycle },
+                                        {
+                                            onSuccess: () => toast.success(t('platform.saved')),
+                                            onError: fail,
+                                        },
+                                    )
+                                }
                                 onStatus={(status) =>
                                     setStatus.mutate(
                                         { account: a.id, status },
@@ -272,6 +281,7 @@ function AccountRows(props: {
     locale: string;
     onToggle: () => void;
     onPlan: (plan: string | null) => void;
+    onCycle: (cycle: BillingCycle) => void;
     onStatus: (s: BillingStatus) => void;
     onInvoice: () => void;
     onDetail: () => void;
@@ -313,6 +323,21 @@ function AccountRows(props: {
                             </option>
                         ))}
                     </Select>
+                    {a.plan_id !== null ? (
+                        <Select
+                            aria-label={t('platform.accounts.cycle')}
+                            value={a.billing_cycle}
+                            onChange={(e) => props.onCycle(e.target.value as BillingCycle)}
+                            className="igr:mt-1 igr:h-7 igr:w-40 igr:text-xs"
+                        >
+                            {(['monthly', 'annual'] as const).map((c) => (
+                                <option key={c} value={c}>
+                                    {t(`platform.accounts.cycle_${c}`)}
+                                </option>
+                            ))}
+                        </Select>
+                    ) : null}
+                    {a.paid_until ? <div className="igr:pt-1 igr:text-xs igr:text-muted-foreground">{t('platform.accounts.paidUntil', { month: formatPeriod(a.paid_until, locale) })}</div> : null}
                 </TD>
                 <TD>
                     <Select
@@ -478,6 +503,8 @@ function InvoiceForm({ account, initial, onDone }: { account: string; initial: I
                 period: draft.period,
                 currency: draft.currency,
                 lines: draft.lines,
+                months: draft.months,
+                businesses: draft.businesses,
                 send,
             },
             {
@@ -505,7 +532,15 @@ function InvoiceForm({ account, initial, onDone }: { account: string; initial: I
                             ))}
                         </Select>
                     </label>
+                    <label className="igr:space-y-1">
+                        <span className="igr:text-xs igr:text-muted-foreground">{t('platform.invoices.covers')}</span>
+                        <Select value={String(draft.months)} onChange={(e) => setDraft({ ...draft, months: Number(e.target.value) })} className="igr:w-36">
+                            <option value="1">{t('platform.invoices.covers_1')}</option>
+                            <option value="12">{t('platform.invoices.covers_12')}</option>
+                        </Select>
+                    </label>
                 </div>
+                {initial.paid_until ? <p className="igr:text-xs igr:text-muted-foreground">{t('platform.invoices.paidUntil', { month: formatPeriod(initial.paid_until, workspace.locale) })}</p> : null}
                 {draft.lines.map((l, i) => (
                     <div key={i} className="igr:grid igr:grid-cols-[1fr_5rem_8rem] igr:gap-2">
                         <Input aria-label={t('platform.invoices.concept')} value={l.concept} onChange={(e) => setLine(i, { concept: e.target.value })} />
@@ -755,7 +790,9 @@ function InvoicesTab({ data }: { data: PlatformOverview }) {
                                 <TR key={inv.id}>
                                     <TD className="igr:font-medium">{inv.number}</TD>
                                     <TD>{inv.account ?? '—'}</TD>
-                                    <TD>{inv.period}</TD>
+                                    <TD className="igr:whitespace-nowrap">
+                                        {(inv.months ?? 1) > 1 && inv.period_end ? t('billing.invoices.range', { from: inv.period, to: inv.period_end }) : inv.period}
+                                    </TD>
                                     <TD className="igr:text-right igr:tabular-nums">{formatMoney(inv.total, inv.currency, workspace.locale)}</TD>
                                     <TD>
                                         <Badge variant={inv.status === 'paid' ? 'success' : inv.status === 'overdue' ? 'destructive' : inv.status === 'void' ? 'outline' : 'secondary'}>
@@ -830,6 +867,7 @@ function RequestsTab({ data }: { data: PlatformOverview }) {
                                         from: planName(r.from_plan),
                                         to: planName(r.to_plan),
                                     })}
+                                    {r.billing_cycle ? <span className="igr:text-muted-foreground"> · {t(`platform.requests.${r.billing_cycle}`)}</span> : null}
                                 </TD>
                                 <TD className="igr:max-w-64 igr:truncate igr:text-muted-foreground">{r.note ?? '—'}</TD>
                                 <TD>{formatDate(r.created_at, workspace.locale)}</TD>

@@ -19,9 +19,9 @@ use RuntimeException;
 /**
  * Facturar el mes en lote desde la consola de la plataforma (0.34.0, revisión de módulos A14, modulos.md M21).
  *
- * La regla es la de la factura sugerida (`IssueInvoice::suggestedLines`): el precio del plan por cada negocio abierto
- * (los cerrados no se facturan), solo de las cuentas activas o en gracia. Las de prueba y las suspendidas no pagan; las
- * que no tienen plan o tienen un plan gratis no generan factura.
+ * La regla es la de la factura sugerida (`InvoiceSuggestion`): el precio del plan por cada negocio abierto (los cerrados
+ * no se facturan) o el del plan de agencia, solo de las cuentas activas o en gracia. Las de prueba y las suspendidas no
+ * pagan; las que no tienen plan, tienen un plan gratis o ya pagaron el año (y no deben nada más) no generan factura.
  *
  * Es idempotente por mes: una cuenta que ya tiene una factura de ese periodo que no está anulada (hecha a mano o por
  * un lote anterior) se salta, y dos lotes del mismo mes a la vez no pasan (candado por periodo). Cada factura queda en
@@ -39,6 +39,9 @@ final class IssueMonthInvoices
 
     public const REASON_FREE = 'free';
 
+    /** Una factura anual cubre el mes y no hay nada más que cobrar (0.72.0). */
+    public const REASON_ANNUAL = 'annual';
+
     public function __construct(
         private readonly IssueInvoice $issue,
         private readonly InvoiceLifecycle $lifecycle,
@@ -50,14 +53,14 @@ final class IssueMonthInvoices
      *
      * @return array{
      *     period: string,
-     *     to_invoice: list<array{account: Account, currency: string, total: string, quantity: int, plan: string}>,
+     *     to_invoice: list<array{account: Account, suggestion: InvoiceSuggestion, total: string}>,
      *     skipped: array<string, int>
      * }
      */
     public function plan(string $period): array
     {
         self::assertPeriod($period);
-        $skipped = array_fill_keys([self::REASON_INVOICED, self::REASON_TRIAL, self::REASON_SUSPENDED, self::REASON_WITHOUT_PLAN, self::REASON_FREE], 0);
+        $skipped = array_fill_keys([self::REASON_INVOICED, self::REASON_TRIAL, self::REASON_SUSPENDED, self::REASON_WITHOUT_PLAN, self::REASON_FREE, self::REASON_ANNUAL], 0);
         $invoiced = DB::table('billing_invoices')->where('period', $period.'-01')->where('status', '!=', 'void')
             ->distinct()->pluck('account_id')->flip();
         $status = DB::table('accounts')->pluck('billing_status', 'id');
@@ -77,22 +80,19 @@ final class IssueMonthInvoices
 
                 continue;
             }
-            $lines = IssueInvoice::suggestedLines($account);
-            if ($lines === []) {
+            $suggestion = InvoiceSuggestion::for($account, $period);
+            if ($suggestion->plan === null) {
                 $skipped[self::REASON_WITHOUT_PLAN]++;
 
                 continue;
             }
-            $total = Decimal::mul($lines[0]['unit_price'], (string) $lines[0]['quantity']);
+            $total = $suggestion->total();
             if (Decimal::equals($total, '0')) {
-                $skipped[self::REASON_FREE]++;
+                $skipped[$suggestion->paidUntil !== null ? self::REASON_ANNUAL : self::REASON_FREE]++;
 
                 continue;
             }
-            $rows[] = [
-                'account' => $account, 'currency' => IssueInvoice::suggestedCurrency($account), 'total' => $total,
-                'quantity' => $lines[0]['quantity'], 'plan' => $lines[0]['concept'],
-            ];
+            $rows[] = ['account' => $account, 'suggestion' => $suggestion, 'total' => $total];
         }
 
         return ['period' => $period, 'to_invoice' => $rows, 'skipped' => $skipped];
@@ -117,7 +117,8 @@ final class IssueMonthInvoices
             $created = [];
             foreach ($plan['to_invoice'] as $row) {
                 $account = $row['account'];
-                $invoice = $this->issue->handle($account, $period, IssueInvoice::suggestedLines($account), $row['currency'], null, null, $actor);
+                $suggestion = $row['suggestion'];
+                $invoice = $this->issue->handle($account, $period, $suggestion->lines, $suggestion->currency, null, null, $actor, $suggestion->months, $suggestion->businesses);
                 if ($send) {
                     $this->lifecycle->send($invoice);
                 }

@@ -33,7 +33,7 @@
         </td>
         <td class="num">
             <div style="font-size: 16px; font-weight: bold;">{{ __('Factura') }} {{ $invoice->number }}</div>
-            <div class="muted">{{ __('Periodo') }}: {{ $invoice->period->locale('es')->isoFormat('MMMM YYYY') }}</div>
+            <div class="muted">{{ __('Periodo') }}: {{ $invoice->periodText() }}</div>
             <div class="muted">{{ __('Emitida') }}: {{ $invoice->created_at?->locale('es')->isoFormat('D MMM YYYY') }}</div>
             @if ($invoice->due_at)<div class="muted">{{ __('Vence') }}: {{ $invoice->due_at->locale('es')->isoFormat('D MMM YYYY') }}</div>@endif
             <div style="margin-top: 4px;"><span class="status">{{ __('billing.invoice_status.'.$invoice->status) }}</span></div>

@@ -27,7 +27,7 @@ it('genera la tienda demo por el pipeline y concilia al 100%', function () {
     });
     expect(DB::table('ingest_rejections')->count())->toBe(0)
         // Sin plan quedaría en el gratuito (S3): la demo lleva el plan Pro.
-        ->and(DB::table('accounts')->where('id', $ws->account_id)->value('plan_id'))->toBe('tienda_pro');
+        ->and(DB::table('accounts')->where('id', $ws->account_id)->value('plan_id'))->toBe('pro');
 
     // Es determinista e idempotente: volver a correrlo no duplica nada.
     $this->artisan('igr:seed-demo', ['--customers' => 60, '--orders' => 300, '--process' => true])->assertSuccessful();

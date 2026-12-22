@@ -653,6 +653,10 @@
                     "help": "Letras y números en mayúsculas. Las facturas quedan como PREFIJO-2026-0001; al cambiarlo, la numeración empieza de nuevo con el prefijo nuevo.",
                     "placeholder": "IGR"
                 },
+                "annual_discount_pct": {
+                    "label": "Descuento por pagar el año (%)",
+                    "help": "Lo que se le descuenta a quien paga 12 meses de una vez. Con 0 no se ofrece el pago anual."
+                },
                 "payment_url": {
                     "label": "Enlace de pago",
                     "help": "La página donde pagan los clientes. Puedes usar {number}, {total} y {currency} para que vaya con los datos de la factura.",

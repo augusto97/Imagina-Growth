@@ -388,7 +388,7 @@ final class StrategyCatalog
      */
     private function plansWith(StrategyContext $ctx, array $modules): array
     {
-        $plans = $ctx->remember('plans', fn () => Plan::query()->where('public', true)->whereNull('archived_at')->orderBy('price_usd')->get(['id', 'name', 'modules']));
+        $plans = $ctx->remember('plans', fn () => Plan::query()->offered()->orderBy('price_usd')->get(['id', 'name', 'modules']));
         $out = [];
         foreach ($plans as $plan) {
             if (array_diff($modules, (array) $plan->modules) === []) {

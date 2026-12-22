@@ -15,6 +15,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $user_id
  * @property string|null $from_plan
  * @property string $to_plan
+ * @property string|null $billing_cycle cómo quiere pagar (monthly | annual)
  * @property string|null $note
  * @property string $status pending | applied | rejected
  * @property string|null $handled_by
@@ -27,7 +28,7 @@ class PlanChangeRequest extends Model
 
     public const ID_PREFIX = 'pcr';
 
-    protected $fillable = ['account_id', 'workspace_id', 'user_id', 'from_plan', 'to_plan', 'note', 'status', 'handled_by', 'handled_at'];
+    protected $fillable = ['account_id', 'workspace_id', 'user_id', 'from_plan', 'to_plan', 'billing_cycle', 'note', 'status', 'handled_by', 'handled_at'];
 
     protected function casts(): array
     {

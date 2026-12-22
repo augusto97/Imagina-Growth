@@ -60,13 +60,14 @@ final class EvaluateBillingStatus
     {
         $reasons = [];
         foreach (Workspace::query()->where('account_id', $account->id)->get() as $workspace) {
-            $plan = $this->plans->planFor($workspace);
-            if ($plan === null || $plan->included <= 0) {
+            $metric = $this->plans->metric($workspace);
+            $limit = $this->plans->limit($workspace, $metric);
+            if ($limit === null) {
                 continue;
             }
             $value = (int) DB::table('usage_counters')->where('workspace_id', $workspace->id)
-                ->where('period', UsageCalculator::currentPeriod($workspace))->value($plan->metric);
-            if ($value >= $plan->included) {
+                ->where('period', UsageCalculator::currentPeriod($workspace))->value($metric);
+            if ($value >= $limit) {
                 $reasons[] = 'overage:'.$workspace->id;
             }
         }

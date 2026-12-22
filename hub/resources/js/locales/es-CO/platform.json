@@ -55,7 +55,11 @@
             "overdue_other": "{{count}} vencidas",
             "workspaces_one": "{{count}} espacio de trabajo",
             "workspaces_other": "{{count}} espacios de trabajo",
-            "ai": "IA este mes"
+            "ai": "IA este mes",
+            "cycle": "Forma de pago",
+            "cycle_monthly": "Mes a mes",
+            "cycle_annual": "Por año",
+            "paidUntil": "Pagado hasta {{month}}"
         },
         "features": {
             "plan": "{{module}}: según el plan",
@@ -111,12 +115,16 @@
             "send": "Enviar",
             "resend": "Reenviar",
             "markPaid": "Marcar pagada",
-            "void": "Anular"
+            "void": "Anular",
+            "covers": "Paga",
+            "covers_1": "Un mes",
+            "covers_12": "El año completo",
+            "paidUntil": "El plan ya está pagado hasta {{month}}: aquí solo va lo que se cobra aparte."
         },
         "monthBilling": {
             "open": "Facturar el mes",
             "title": "Facturar el mes en lote",
-            "help": "Una factura por cliente con el precio de su plan por cada negocio abierto. Los negocios cerrados, las cuentas de prueba y las suspendidas no se facturan, y una cuenta que ya tiene su factura de ese mes no se vuelve a facturar.",
+            "help": "Una factura por cliente con el precio de su plan por cada negocio abierto; las agencias pagan su plan y los clientes adicionales, y quien paga por año recibe una sola factura con los doce meses. Los negocios cerrados, las cuentas de prueba y las suspendidas no se facturan, y una cuenta que ya tiene su factura de ese mes no se vuelve a facturar.",
             "month": "Mes",
             "plan": "Plan",
             "planLine_one": "{{plan}} · {{count}} negocio",
@@ -134,7 +142,9 @@
                 "without_plan_one": "{{count}} cliente no tiene plan asignado",
                 "without_plan_other": "{{count}} clientes no tienen plan asignado",
                 "free_one": "{{count}} cliente tiene un plan sin costo",
-                "free_other": "{{count}} clientes tienen un plan sin costo"
+                "free_other": "{{count}} clientes tienen un plan sin costo",
+                "annual_one": "{{count}} cliente ya pagó el año",
+                "annual_other": "{{count}} clientes ya pagaron el año"
             },
             "send": "Enviarlas por correo al crearlas",
             "confirm_one": "Crear {{count}} factura en borrador",
@@ -145,7 +155,8 @@
             "done_other": "Se crearon {{count}} facturas en borrador",
             "doneSent_one": "Se creó y envió {{count}} factura",
             "doneSent_other": "Se crearon y enviaron {{count}} facturas",
-            "nothingNew": "Ese mes ya estaba facturado: no se creó ninguna factura."
+            "nothingNew": "Ese mes ya estaba facturado: no se creó ninguna factura.",
+            "extraLines": "y {{lines}}"
         },
         "requests": {
             "empty": "No hay pedidos de cambio de plan pendientes.",
@@ -154,7 +165,9 @@
             "note": "Nota",
             "date": "Fecha",
             "apply": "Aplicar",
-            "reject": "Rechazar"
+            "reject": "Rechazar",
+            "annual": "pago anual",
+            "monthly": "pago mensual"
         },
         "support": {
             "enter": "Entrar como soporte",
@@ -304,7 +317,8 @@
                 "orders_one": "{{value}} pedido al mes",
                 "orders_other": "{{value}} pedidos al mes",
                 "contacts_one": "{{value}} contacto activo al mes",
-                "contacts_other": "{{value}} contactos activos al mes"
+                "contacts_other": "{{value}} contactos activos al mes",
+                "either": "{{orders}} pedidos (tiendas) o {{contacts}} contactos activos al mes"
             },
             "metricLabel": "Se cobra por",
             "metricOrders": "Pedidos al mes (tiendas)",
@@ -320,7 +334,8 @@
                 "emails": "Correos al mes",
                 "users": "Usuarios",
                 "ai_budget_usd": "Presupuesto de IA al mes (USD)",
-                "api_requests_per_minute": "Peticiones a la API por minuto"
+                "api_requests_per_minute": "Peticiones a la API por minuto",
+                "ai_agents": "Agentes de IA"
             },
             "publicLabel": "Visible para los clientes en su página de plan",
             "edit": "Editar",
@@ -334,7 +349,20 @@
             "archived": "Archivado",
             "private": "Interno",
             "archivedToast": "Plan archivado: ya no se puede asignar a clientes nuevos.",
-            "restored": "Plan restaurado."
+            "restored": "Plan restaurado.",
+            "metricEither": "Pedidos si tiene tienda; si no, contactos activos",
+            "includedOrders": "Pedidos incluidos al mes (con tienda)",
+            "includedContacts": "Contactos activos incluidos al mes (sin tienda)",
+            "agency": "Plan de agencia",
+            "agencyHelp": "El precio es por toda la agencia: su negocio y los clientes incluidos. Déjalo vacío si el precio es por cada negocio.",
+            "clientsIncluded": "Clientes incluidos",
+            "extraCop": "Cada cliente adicional en COP",
+            "extraUsd": "Cada cliente adicional en USD",
+            "aiByConsumption": "Cobrar aparte la inteligencia artificial que use con la clave de la plataforma (al costo, en la factura del mes siguiente)",
+            "agencyLine_one": "{{count}} cliente incluido; cada uno más, {{price}}",
+            "agencyLine_other": "{{count}} clientes incluidos; cada uno más, {{price}}",
+            "archivedCount_one": "{{count}} plan archivado",
+            "archivedCount_other": "{{count}} planes archivados"
         },
         "mail": {
             "offTitle": "El correo de la plataforma no está configurado",

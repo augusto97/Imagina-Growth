@@ -62,11 +62,12 @@ final class UsageSummary
             }
         }
 
+        $this->plans->warmStores($ids);
         $out = [];
         foreach ($workspaces as $workspace) {
             $row = $counters->get($workspace->id);
-            $plan = $this->plans->planFor($workspace);
-            $metrics = [$plan !== null ? $plan->metric : 'orders', $plan !== null && $plan->metric === 'orders' ? 'contacts' : 'orders', 'emails', 'wa_marketing', 'wa_utility', 'wa_service', 'sms', 'events'];
+            $main = $this->plans->metric($workspace);
+            $metrics = [$main, $main === 'orders' ? 'contacts' : 'orders', 'emails', 'wa_marketing', 'wa_utility', 'wa_service', 'sms', 'events'];
             $meters = [];
             foreach ($metrics as $metric) {
                 $meters[] = self::meter($metric, (int) ($row->{$metric} ?? 0), $this->plans->limit($workspace, $metric));

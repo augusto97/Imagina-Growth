@@ -71,13 +71,12 @@ it('la migración no pisa un plan «conversaciones» que el administrador ya edi
         ->and(Plan::query()->count())->toBe(count(config('igr-plans.plans')));
 });
 
-it('a un negocio de servicios sin bandeja le sugiere «Conversaciones», el plan más barato que la trae', function () {
+it('a un negocio de servicios sin bandeja le sugiere «Inicio», el plan más barato que la trae', function () {
     DB::table('accounts')->where('id', $this->ws->account_id)->update(['plan_id' => 'servicios_inicio']);
     app(PlanResolver::class)->refresh($this->ws);
 
     $me = $this->actingAs($this->owner->fresh())->getJson('/api/me')->assertOk()->json('workspaces');
     $ws = collect($me)->firstWhere('id', $this->ws->publicId());
 
-    expect($ws['upgrade_plans'])->toMatchArray(['inbox' => 'Conversaciones', 'ai_agent' => 'Conversaciones'])
-        ->and($ws['upgrade_plans'])->not->toHaveKey('quotes');
+    expect($ws['upgrade_plans'])->toMatchArray(['inbox' => 'Inicio', 'ai_agent' => 'Inicio']);
 });

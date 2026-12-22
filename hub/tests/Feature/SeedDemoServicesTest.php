@@ -23,7 +23,7 @@ it('crea la clínica de prueba con leads, citas, cotizaciones, conversaciones, f
         ->expectsOutputToContain('Clínica Sonrisa Demo')->assertSuccessful();
     $ws = Workspace::query()->where('name', 'Clínica Sonrisa Demo')->sole();
     expect($ws->vertical)->toBe('health')->and($ws->currency)->toBe('COP')->and($ws->country)->toBe('CO')->and($ws->industry)->toBe('salud_bienestar')
-        ->and(DB::table('accounts')->where('id', $ws->account_id)->value('plan_id'))->toBe('servicios_pro')
+        ->and(DB::table('accounts')->where('id', $ws->account_id)->value('plan_id'))->toBe('pro')
         ->and(DB::table('sites')->where('workspace_id', $ws->id)->value('platform'))->toBe('wordpress');
 
     app(CurrentWorkspace::class)->run($ws, function () use ($ws) {

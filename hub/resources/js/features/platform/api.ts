@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type {
+    BillingCycle,
     BillingStatus,
     Invoice,
     Meter,
@@ -24,6 +25,9 @@ export interface PlatformAccount {
     name: string;
     type: string;
     plan_id: string | null;
+    billing_cycle: BillingCycle;
+    /** El último mes que cubre su factura anual (Y-m), si todavía cubre alguno. */
+    paid_until: string | null;
     billing_status: BillingStatus;
     grace_ends_at: string | null;
     open_invoices: number;
@@ -41,6 +45,7 @@ export interface PlatformOverview {
         account: string | null;
         from_plan: string | null;
         to_plan: string;
+        billing_cycle: BillingCycle | null;
         note: string | null;
         created_at: string | null;
     }[];
@@ -87,6 +92,10 @@ export interface InvoiceDraft {
     period: string;
     currency: string;
     lines: { concept: string; quantity: number; unit_price: string }[];
+    /** 12: paga el año completo del plan para esos negocios (`InvoiceSuggestion`). */
+    months: number;
+    businesses: number;
+    paid_until: string | null;
 }
 
 const keys = {
@@ -121,10 +130,10 @@ function useInvalidate() {
 export function useAssignPlan() {
     const done = useInvalidate();
     return useMutation({
-        mutationFn: (v: { account: string; plan_id: string | null }) =>
-            api.put(`${base}/accounts/${v.account}/plan`, {
-                plan_id: v.plan_id,
-            }),
+        mutationFn: (v: { account: string; plan_id: string | null; billing_cycle?: BillingCycle }) => {
+            const { account, ...body } = v;
+            return api.put(`${base}/accounts/${account}/plan`, body);
+        },
         onSuccess: done,
     });
 }
@@ -176,6 +185,8 @@ export function useCreateInvoice() {
             period: string;
             currency: string;
             lines: InvoiceDraft["lines"];
+            months: number;
+            businesses: number;
             notes?: string;
             send: boolean;
         }) => {
@@ -230,7 +241,10 @@ export function lagState(seconds: number): "ok" | "warning" | "critical" {
 
 /* ── Planes y clientes (administración de la plataforma) ─────────────────────────────── */
 
-export interface PlatformPlan extends PlanInfo {
+export interface PlatformPlan extends Omit<PlanInfo, "metric"> {
+    /** `either`: pedidos si el negocio tiene tienda; si no, contactos activos (`included_contacts`). */
+    metric: "orders" | "contacts" | "either";
+    included_contacts: number | null;
     public: boolean;
     archived: boolean;
     accounts?: number;
@@ -245,8 +259,13 @@ export interface PlansPayload {
 export interface PlanInput {
     id?: string;
     name: string;
-    metric: "orders" | "contacts";
+    metric: PlatformPlan["metric"];
     included: number;
+    included_contacts: number | null;
+    clients_included: number | null;
+    extra_client_usd: number | null;
+    extra_client_cop: number | null;
+    ai_by_consumption: boolean;
     modules: string[];
     limits: Record<string, number | null>;
     price_usd: number;

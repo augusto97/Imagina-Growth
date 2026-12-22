@@ -77,7 +77,7 @@ it('fuera del plan muestra el plan que la incluye y no se activa (402)', functio
     strategyDenyModules(['loyalty']);
     $loyalty = $this->strategyIn(strategyCatalog($this), 'loyalty_points');
     expect($loyalty['status'])->toBe('not_in_plan')
-        ->and(collect($loyalty['plans'])->pluck('id')->all())->toContain('tienda_crece')
+        ->and(collect($loyalty['plans'])->pluck('id')->all())->toContain('crecimiento')->not->toContain('tienda_crece')
         ->and(collect($loyalty['requirements'])->firstWhere('key', 'module')['met'])->toBeFalse();
     $this->actingAs($this->owner)->postJson($this->strategies('/loyalty_points/activate'))->assertStatus(402)
         ->assertJsonPath('error', 'plan_required')->assertJsonPath('module', 'loyalty');

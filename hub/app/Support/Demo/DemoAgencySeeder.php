@@ -34,7 +34,7 @@ final class DemoAgencySeeder
 
     public const ACCOUNT = 'Agencia Demo';
 
-    public const PLAN = 'agencia';
+    public const PLAN = 'agencias';
 
     /** @var list<array{name: string, country: string, timezone: string, currency: string, locale: string, industry: string|null}> */
     public const CLIENTS = [

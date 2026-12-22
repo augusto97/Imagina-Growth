@@ -25,16 +25,25 @@ final class AssignPlan
         private readonly EnforceAgentLimit $agents,
     ) {}
 
-    public function handle(Account $account, ?string $planId, ?User $actor): void
+    /** @param string|null $cycle monthly | annual; null: la forma de pago no cambia */
+    public function handle(Account $account, ?string $planId, ?User $actor, ?string $cycle = null): void
     {
         $from = $account->plan_id;
-        $account->forceFill(['plan_id' => $planId])->save();
+        $fromCycle = (string) (DB::table('accounts')->where('id', $account->id)->value('billing_cycle') ?: PlanPricing::MONTHLY);
+        $cycle = in_array($cycle, PlanPricing::CYCLES, true) ? $cycle : $fromCycle;
+        $account->forceFill(['plan_id' => $planId, 'billing_cycle' => $cycle])->save();
+        if ($cycle !== $fromCycle) {
+            $this->audit->handle('platform.billing_cycle', $account, ['from' => $fromCycle, 'to' => $cycle], null, $account->id, $actor?->id);
+        }
         if (BillingStatus::of($account->id) === BillingStatus::TRIAL && $planId !== null) {
             DB::table('accounts')->where('id', $account->id)->update(['billing_status' => BillingStatus::ACTIVE, 'updated_at' => now()]);
         }
         $this->plans->refreshAccount($account);
         $this->status->handle($account->refresh());
-        $this->audit->handle('platform.plan_assigned', $account, ['from' => $from, 'to' => $planId], null, $account->id, $actor?->id);
+        // Cambiar solo la forma de pago no es asignar un plan.
+        if ($from !== $planId || $cycle === $fromCycle) {
+            $this->audit->handle('platform.plan_assigned', $account, ['from' => $from, 'to' => $planId], null, $account->id, $actor?->id);
+        }
         // Un plan con menos agentes (0.23.0) pausa los activos de más y avisa.
         $this->agents->forAccounts([(string) $account->id]);
     }

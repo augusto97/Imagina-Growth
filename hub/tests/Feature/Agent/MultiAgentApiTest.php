@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Billing\Contracts\Entitlements;
+use App\Domain\Billing\Models\Plan;
 use App\Domain\Inbox\Contracts\InboundClassifier;
 use App\Domain\Inbox\Support\HeuristicInboundClassifier;
 use App\Domain\Intelligence\Ai\Agent\Actions\EnforceAgentLimit;
@@ -172,12 +173,17 @@ it('las reglas van al borrador, se validan y se prueban con una situación', fun
 });
 
 it('el plan que da más agentes cobra por lo mismo: a un negocio de servicios no se le ofrece uno de tienda', function () {
+    // Un plan solo de tienda, más barato que «Pro» y con más agentes.
+    Plan::query()->create(['id' => 'solo_tienda', 'name' => 'Solo tienda', 'metric' => 'orders', 'included' => 2000, 'modules' => ['inbox'],
+        'limits' => ['ai_agents' => 9], 'price_usd' => 200, 'public' => true]);
     maApiLimit(2, 'tienda_crece');
-    expect(AgentLimits::upgradePlan($this->ws))->toBe('Tienda · Pro');
+    expect(AgentLimits::upgradePlan($this->ws))->toBe('Solo tienda');
     maApiLimit(0, 'servicios_inicio');
-    expect(AgentLimits::upgradePlan($this->ws))->toBe('Servicios · Pro');
-    // Servicios · Pro es el de más agentes para servicios: «Ver los planes», no «Pasar al plan Tienda · Pro».
+    expect(AgentLimits::upgradePlan($this->ws))->toBe('Crecimiento');
     maApiLimit(3, 'servicios_pro');
+    expect(AgentLimits::upgradePlan($this->ws))->toBe('Pro');
+    // Nada para servicios con más agentes: «Ver los planes», no «Pasar al plan Solo tienda».
+    maApiLimit(5, 'servicios_pro');
     expect(AgentLimits::upgradePlan($this->ws))->toBeNull()
         ->and(maApiList($this)['limits']['upgrade_plan'])->toBeNull();
 });

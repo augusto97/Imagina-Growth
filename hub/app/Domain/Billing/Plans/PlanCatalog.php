@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Billing\Plans;
 
 use App\Domain\Billing\Models\Plan;
+use Illuminate\Support\Facades\Schema;
 
 /** Los planes de `config/igr-plans.php` en la tabla `plans` (idempotente). */
 final class PlanCatalog
@@ -14,6 +15,9 @@ final class PlanCatalog
 
     /** Valor de `igr-plans.default_plan` que deja «sin plan = todo permitido» (solo desarrollo y pruebas). */
     public const UNRESTRICTED = 'none';
+
+    /** Las columnas que llegaron con la 0.72.0. */
+    private const PRICING_COLUMNS = ['included_contacts', 'clients_included', 'extra_client_usd', 'extra_client_cop', 'ai_by_consumption'];
 
     /** @return list<string> */
     public static function modules(): array
@@ -69,9 +73,19 @@ final class PlanCatalog
         if (! is_array($def)) {
             return false;
         }
-        Plan::query()->create(['id' => $id] + self::attributes($def));
+        Plan::query()->create(['id' => $id] + self::stored($def, true));
 
         return true;
+    }
+
+    /**
+     * Las columnas de la 0.72.0 (medida doble, precio de agencia e IA por consumo) de un plan de la configuración.
+     *
+     * @return array<string, mixed>
+     */
+    public static function pricingColumns(string $id): array
+    {
+        return array_intersect_key(self::attributes((array) config("igr-plans.plans.{$id}", [])), array_flip(self::PRICING_COLUMNS));
     }
 
     /**
@@ -84,14 +98,35 @@ final class PlanCatalog
     {
         $count = 0;
         foreach ((array) config('igr-plans.plans', []) as $id => $def) {
-            if (! $overwrite && Plan::query()->whereKey((string) $id)->exists()) {
+            $plan = Plan::query()->find((string) $id);
+            if ($plan !== null && ! $overwrite) {
                 continue;
             }
-            Plan::query()->updateOrCreate(['id' => (string) $id], self::attributes((array) $def));
+            // Archivar o restaurar es del panel: la configuración solo dice cómo nace el plan.
+            $plan === null
+                ? Plan::query()->create(['id' => (string) $id] + self::stored((array) $def, true))
+                : $plan->fill(self::stored((array) $def, false))->save();
             $count++;
         }
 
         return $count;
+    }
+
+    /**
+     * Lo que se guarda. Las migraciones anteriores a la 0.72.0 también cargan los planes: ahí todavía no están las
+     * columnas nuevas y se dejan por fuera (las completa `2027_08_16_720100`).
+     *
+     * @param  array<mixed>  $def
+     * @return array<string, mixed>
+     */
+    private static function stored(array $def, bool $new): array
+    {
+        $attributes = self::attributes($def);
+        if (! Schema::hasColumn('plans', 'ai_by_consumption')) {
+            $attributes = array_diff_key($attributes, array_flip(self::PRICING_COLUMNS));
+        }
+
+        return $attributes + ($new && (bool) ($def['archived'] ?? false) ? ['archived_at' => now()] : []);
     }
 
     /**
@@ -101,13 +136,18 @@ final class PlanCatalog
     private static function attributes(array $def): array
     {
         return [
-            'name' => (string) $def['name'],
-            'metric' => in_array($def['metric'] ?? 'orders', ['orders', 'contacts'], true) ? (string) $def['metric'] : 'orders',
-            'included' => (int) $def['included'],
+            'name' => (string) ($def['name'] ?? ''),
+            'metric' => in_array($def['metric'] ?? null, Plan::METRICS, true) ? (string) $def['metric'] : Plan::ORDERS,
+            'included' => (int) ($def['included'] ?? 0),
+            'included_contacts' => isset($def['included_contacts']) ? (int) $def['included_contacts'] : null,
             'modules' => array_values(array_intersect((array) ($def['modules'] ?? []), self::modules())),
             'limits' => (array) ($def['limits'] ?? []),
             'price_usd' => (string) ($def['price_usd'] ?? 0),
             'price_cop' => isset($def['price_cop']) ? (string) $def['price_cop'] : null,
+            'clients_included' => isset($def['clients_included']) ? (int) $def['clients_included'] : null,
+            'extra_client_usd' => isset($def['extra_client_usd']) ? (string) $def['extra_client_usd'] : null,
+            'extra_client_cop' => isset($def['extra_client_cop']) ? (string) $def['extra_client_cop'] : null,
+            'ai_by_consumption' => (bool) ($def['ai_by_consumption'] ?? false),
             'public' => (bool) ($def['public'] ?? true),
         ];
     }

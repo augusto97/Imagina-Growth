@@ -97,7 +97,12 @@ export function MonthBillingDialog({ onClose, now }: { onClose: () => void; now?
                                             {accounts.map((a) => (
                                                 <TR key={a.id}>
                                                     <TD className="igr:font-medium">{a.name}</TD>
-                                                    <TD>{t('platform.monthBilling.planLine', { plan: a.plan, count: a.quantity })}</TD>
+                                                    <TD>
+                                                        {a.quantity > 1 ? t('platform.monthBilling.planLine', { plan: a.plan, count: a.quantity }) : a.plan}
+                                                        {a.extra_lines && a.extra_lines.length > 0 ? (
+                                                            <span className="igr:block igr:text-xs igr:text-muted-foreground">{t('platform.monthBilling.extraLines', { lines: a.extra_lines.join(', ') })}</span>
+                                                        ) : null}
+                                                    </TD>
                                                     <TD className="igr:text-right igr:tabular-nums">{formatMoney(a.total, a.currency)}</TD>
                                                 </TR>
                                             ))}

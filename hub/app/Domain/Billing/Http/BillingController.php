@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace App\Domain\Billing\Http;
 
 use App\Domain\Agency\Support\AgencyAccess;
+use App\Domain\Billing\Invoices\InvoiceSuggestion;
 use App\Domain\Billing\Mail\PlanChangeRequestedMail;
 use App\Domain\Billing\Models\BillingInvoice;
 use App\Domain\Billing\Models\Plan;
 use App\Domain\Billing\Models\PlanChangeRequest;
 use App\Domain\Billing\Plans\PlanCatalog;
+use App\Domain\Billing\Plans\PlanPricing;
 use App\Domain\Billing\Plans\PlanResolver;
 use App\Domain\Billing\Queries\PlatformReturn;
 use App\Domain\Billing\Usage\BillingStatus;
@@ -29,6 +31,7 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
 
@@ -48,7 +51,7 @@ final class BillingController
         Gate::authorize('ws.manageWorkspace');
         $workspace = $this->current->get();
         $account = Account::query()->findOrFail($workspace->account_id);
-        $row = DB::table('accounts')->where('id', $account->id)->first(['billing_status', 'grace_ends_at', 'trial_ends_at']);
+        $row = DB::table('accounts')->where('id', $account->id)->first(['billing_status', 'billing_cycle', 'grace_ends_at', 'trial_ends_at']);
         $plan = $this->plans->planFor($workspace);
         $canBilling = $this->managesAccountBilling($account);
 
@@ -64,16 +67,19 @@ final class BillingController
             'account' => [
                 'name' => $account->name,
                 'billing_status' => BillingStatus::of($account->id),
+                'billing_cycle' => (string) ($row->billing_cycle ?? PlanPricing::MONTHLY),
+                'paid_until' => InvoiceSuggestion::coverage($account->id, now()->format('Y-m'))['until'] ?? null,
                 'grace_ends_at' => $row?->grace_ends_at !== null ? CarbonImmutable::parse((string) $row->grace_ends_at)->toIso8601String() : null,
                 'trial_ends_at' => $row?->trial_ends_at !== null ? CarbonImmutable::parse((string) $row->trial_ends_at)->toIso8601String() : null,
             ],
-            'plan' => $plan?->toPublicArray(),
+            'plan' => $plan === null ? null : $this->plans->measured($workspace, $plan),
+            'annual_discount_pct' => PlanPricing::annualDiscountPct(),
             // assigned: la cuenta tiene plan; default: rige el plan gratuito por defecto; unrestricted: sin plan = todo.
             'plan_source' => $this->plans->source($workspace),
             'usage' => $usage->for($workspace),
             'modules' => $modules,
-            'plans' => Plan::query()->where('public', true)->orderBy('metric')->orderBy('price_usd')->get()->map(fn (Plan $p) => $p->toPublicArray())->all(),
-            'pending_request' => $pending !== null ? ['id' => $pending->publicId(), 'to_plan' => $pending->to_plan, 'created_at' => $pending->created_at?->toIso8601String()] : null,
+            'plans' => Plan::query()->offered($account->type === AccountType::Agency)->orderBy('price_usd')->get()->map(fn (Plan $p) => $this->plans->measured($workspace, $p))->all(),
+            'pending_request' => $pending !== null ? ['id' => $pending->publicId(), 'to_plan' => $pending->to_plan, 'billing_cycle' => $pending->billing_cycle, 'created_at' => $pending->created_at?->toIso8601String()] : null,
             'invoices' => $canBilling
                 ? BillingInvoice::query()->where('account_id', $account->id)->where('status', '!=', 'draft')->orderByDesc('created_at')->limit(24)->get()->map(fn (BillingInvoice $i) => $i->toPublicArray())->all()
                 : null,
@@ -103,13 +109,18 @@ final class BillingController
         abort_unless($this->managesAccountBilling($account), 403);
         $data = $request->validate([
             'plan_id' => ['required', 'string', 'max:40'],
+            'billing_cycle' => ['nullable', Rule::in(PlanPricing::CYCLES)],
             'note' => ['nullable', 'string', 'max:500'],
         ]);
-        $plan = Plan::query()->where('public', true)->whereKey((string) $data['plan_id'])->first();
+        $cycle = (string) (DB::table('accounts')->where('id', $account->id)->value('billing_cycle') ?: PlanPricing::MONTHLY);
+        $wanted = ($data['billing_cycle'] ?? null) === PlanPricing::ANNUAL && PlanPricing::annualDiscountPct() > 0 ? PlanPricing::ANNUAL : ($data['billing_cycle'] ?? $cycle);
+        // Con el plan que ya tiene (aunque sea uno anterior) solo se pide otra forma de pago.
+        $plan = $account->plan_id === $data['plan_id'] ? Plan::query()->find($account->plan_id)
+            : Plan::query()->offered($account->type === AccountType::Agency)->whereKey((string) $data['plan_id'])->first();
         if ($plan === null) {
             return response()->json(['message' => __('Ese plan no existe.')], 422);
         }
-        if ($account->plan_id === $plan->id) {
+        if ($account->plan_id === $plan->id && $wanted === $cycle) {
             return response()->json(['message' => __('Ya tienes ese plan.')], 422);
         }
         /** @var User $user */
@@ -117,9 +128,9 @@ final class BillingController
         PlanChangeRequest::query()->where('account_id', $account->id)->where('status', 'pending')->update(['status' => 'rejected', 'handled_at' => now()]);
         $pcr = PlanChangeRequest::query()->create([
             'account_id' => $account->id, 'workspace_id' => $workspace->id, 'user_id' => $user->id,
-            'from_plan' => $account->plan_id, 'to_plan' => $plan->id, 'note' => $data['note'] ?? null, 'status' => 'pending',
+            'from_plan' => $account->plan_id, 'to_plan' => $plan->id, 'billing_cycle' => $wanted, 'note' => $data['note'] ?? null, 'status' => 'pending',
         ]);
-        $audit->handle('billing.plan_requested', $pcr, ['from' => $account->plan_id, 'to' => $plan->id], $workspace->id, $account->id);
+        $audit->handle('billing.plan_requested', $pcr, ['from' => $account->plan_id, 'to' => $plan->id, 'cycle' => $wanted], $workspace->id, $account->id);
 
         $recipients = User::query()->where('is_platform_admin', true)->limit(20)->pluck('email')->map(fn ($e) => (string) $e)->all();
         $extra = config('igr-plans.invoices.platform_email');
@@ -129,7 +140,7 @@ final class BillingController
         $url = rtrim((string) config('app.url'), '/').'/w/'.$workspace->publicId().'/plataforma';
         foreach (array_unique($recipients) as $to) {
             try {
-                Mail::to($to)->send(new PlanChangeRequestedMail($account->name, $account->plan_id, $plan->name, $pcr->note, $url));
+                Mail::to($to)->send(new PlanChangeRequestedMail($account->name, $account->plan_id, $plan->name, $pcr->note, $url, $wanted === PlanPricing::ANNUAL));
             } catch (Throwable $e) {
                 Log::warning('igr.billing.plan_request_mail_failed', ['request' => $pcr->id, 'error' => class_basename($e)]);
             }

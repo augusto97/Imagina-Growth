@@ -27,7 +27,7 @@ function clientPayload(array $over = []): array
         'name' => 'Ferretería El Tornillo',
         'type' => 'direct',
         'country' => 'CO',
-        'plan_id' => 'tienda_inicio',
+        'plan_id' => 'inicio',
         'owner_email' => 'Dueno@ElTornillo.co',
         'workspace' => ['name' => 'El Tornillo', 'country' => 'CO', 'currency' => 'COP', 'timezone' => 'America/Bogota'],
     ], $over);
@@ -78,7 +78,7 @@ it('da de alta un cliente con su espacio, su plan y la invitación con el perfil
     $workspace = Workspace::query()->where('account_id', $account->id)->sole();
 
     expect($account->name)->toBe('Ferretería El Tornillo')
-        ->and($account->plan_id)->toBe('tienda_inicio')
+        ->and($account->plan_id)->toBe('inicio')
         ->and($account->billing_email)->toBe('Dueno@ElTornillo.co')
         ->and($workspace->users()->whereKey($this->admin->id)->exists())->toBeFalse()
         ->and($res->json('account.workspaces.0.invitations.0.email'))->toBe('dueno@eltornillo.co')

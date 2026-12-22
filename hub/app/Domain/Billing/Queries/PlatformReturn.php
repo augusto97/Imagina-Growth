@@ -5,14 +5,15 @@ declare(strict_types=1);
 namespace App\Domain\Billing\Queries;
 
 use App\Domain\Agency\Queries\MoneyGenerated;
-use App\Domain\Billing\Invoices\IssueInvoice;
 use App\Domain\Billing\Models\Plan;
 use App\Domain\Billing\Plans\PlanCatalog;
+use App\Domain\Billing\Plans\PlanPricing;
 use App\Domain\Billing\Plans\PlanResolver;
-use App\Domain\Workspaces\Models\Account;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Domain\Workspaces\Support\WorkspaceClosure;
 use App\Support\Money\ExchangeRates;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
 
 /**
  * «Lo que te devolvió la plataforma» (0.29.0, A2 y A5): el dinero que generó la plataforma en un mes frente a lo que
@@ -22,8 +23,8 @@ use Carbon\CarbonImmutable;
  *
  * - El dinero sale de `MoneyGenerated::forWorkspace` (la regla de oro: una sola cifra), en la moneda del espacio de
  *   trabajo; las fuentes son sus módulos con ventas.
- * - El precio es el del plan por espacio de trabajo (la línea de la factura, `IssueInvoice::suggestedLines`: en COP si
- *   la cuenta factura en COP y el plan tiene `price_cop`; si no, en USD), pasado a la moneda del espacio de trabajo con
+ * - El precio es lo que paga al mes cada negocio (`PlanPricing::perBusiness`: en COP si la cuenta factura en COP y el
+ *   plan tiene `price_cop`; si no, en USD; en un plan de agencia, la parte de cada cliente), pasado a la moneda del espacio de trabajo con
  *   `ExchangeRates` en el último día del mes. El mes anterior se mide con el plan de hoy (no se guarda el historial).
  * - Sin precio no hay veces: `reason` dice por qué (`no_plan`: sin plan que rija; `free`: plan sin costo, como el
  *   gratuito o el de la plataforma; `no_rate`: sin tasa para cambiar la moneda). Lo generado se muestra igual.
@@ -122,14 +123,11 @@ final class PlatformReturn
         if ((string) $plan->id === PlanCatalog::platformPlanId()) {
             return [null, 'free'];
         }
-        $account = Account::query()->find($workspace->account_id);
-        $cop = $account !== null && IssueInvoice::currencyFor($account) === 'COP' && $plan->price_cop !== null && (float) $plan->price_cop > 0;
-        $amount = $cop ? (float) $plan->price_cop : (float) $plan->price_usd;
-        if ($amount <= 0) {
-            return [null, 'free'];
-        }
+        $account = DB::table('accounts')->where('id', $workspace->account_id)->first(['country', 'billing_cycle']);
+        $open = $plan->clients_included === null ? 1 : DB::table('workspaces')->where('account_id', $workspace->account_id)->where('status', '!=', WorkspaceClosure::STATUS)->count();
+        $price = PlanPricing::for($plan, (string) ($account->country ?? ''), $open, (string) ($account->billing_cycle ?? PlanPricing::MONTHLY));
 
-        return [['amount' => $amount, 'currency' => $cop ? 'COP' : 'USD'], null];
+        return $price->free() ? [null, 'free'] : [['amount' => (float) $price->perBusiness(), 'currency' => $price->currency], null];
     }
 
     /** @param array{amount: float, currency: string} $price */

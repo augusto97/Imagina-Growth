@@ -89,6 +89,8 @@ final class WorkspaceFeatures
         $usesLeads = array_flip(array_map('strval', DB::table('leads')->whereIn('workspace_id', $ids)->distinct()->pluck('workspace_id')->all()));
         $planMetric = DB::table('accounts')->join('plans', 'plans.id', '=', 'accounts.plan_id')
             ->whereIn('accounts.id', $workspaces->pluck('account_id')->unique()->all())
+            // Un plan sin volumen (el gratuito, el de la plataforma) no dice de qué tipo es el negocio.
+            ->where('plans.included', '>', 0)
             ->pluck('plans.metric', 'accounts.id')->map(fn ($m) => (string) $m)->all();
         $siteState = $this->siteStates($ids);
         $channels = [];
@@ -204,7 +206,7 @@ final class WorkspaceFeatures
      */
     private function publicPlans(): array
     {
-        $rows = Plan::query()->where('public', true)->whereNull('archived_at')->orderBy('price_usd')->get(['name', 'metric', 'modules']);
+        $rows = Plan::query()->offered()->orderBy('price_usd')->get(['name', 'metric', 'modules']);
         if ($rows->isNotEmpty()) {
             return array_values($rows->map(fn (Plan $p) => [
                 'name' => (string) $p->name,
@@ -214,7 +216,7 @@ final class WorkspaceFeatures
         }
         $plans = [];
         foreach ((array) config('igr-plans.plans', []) as $def) {
-            if (! is_array($def) || ! ($def['public'] ?? true)) {
+            if (! is_array($def) || ! ($def['public'] ?? true) || ($def['archived'] ?? false) || isset($def['clients_included'])) {
                 continue;
             }
             $plans[] = ['price' => (float) ($def['price_usd'] ?? 0), 'name' => (string) ($def['name'] ?? ''), 'metric' => (string) ($def['metric'] ?? 'orders'), 'modules' => array_values(array_map('strval', (array) ($def['modules'] ?? [])))];
@@ -234,7 +236,7 @@ final class WorkspaceFeatures
         $out = [];
         foreach ($missing as $module) {
             $with = array_values(array_filter($plans, fn (array $p) => in_array($module, $p['modules'], true)));
-            $same = array_values(array_filter($with, fn (array $p) => $metric === null || $p['metric'] === $metric));
+            $same = array_values(array_filter($with, fn (array $p) => Plan::comparable($metric, $p['metric'])));
             $plan = $same[0] ?? $with[0] ?? null;
             if ($plan !== null) {
                 $out[$module] = $plan['name'];

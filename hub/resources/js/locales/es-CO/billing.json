@@ -38,7 +38,11 @@
             "included_contacts_other": "{{n}} contactos activos al mes incluidos",
             "unlimited_orders": "Sin tope de pedidos al mes",
             "unlimited_contacts": "Sin tope de contactos al mes",
-            "defaultHelp": "Es el plan gratuito con el que empieza toda cuenta: analítica, segmentos, RFM y hallazgos. Elige un plan para enviar correos y mensajes desde la plataforma y activar más módulos."
+            "defaultHelp": "Es el plan gratuito con el que empieza toda cuenta: analítica, segmentos, RFM y hallazgos. Elige un plan para enviar correos y mensajes desde la plataforma y activar más módulos.",
+            "extraClient_one": "{{count}} cliente incluido además de tu negocio; cada cliente más, {{price}} al mes",
+            "extraClient_other": "{{count}} clientes incluidos además de tu negocio; cada cliente más, {{price}} al mes",
+            "perClient": "por cada negocio",
+            "aiByConsumption": "La inteligencia artificial se cobra aparte, por lo que uses, o con la clave de cada cliente."
         },
         "usage": {
             "title": "Uso de este mes",
@@ -109,7 +113,8 @@
             "pay": "Pagar",
             "pdf": "PDF",
             "description": "Las facturas de tu plan, con su estado y el PDF.",
-            "emptyHelp": "Cuando el equipo te facture el plan, la verás aquí con el enlace para pagarla y el PDF."
+            "emptyHelp": "Cuando el equipo te facture el plan, la verás aquí con el enlace para pagarla y el PDF.",
+            "range": "{{from}} a {{to}}"
         },
         "invoiceStatus": {
             "draft": "Borrador",
@@ -134,7 +139,12 @@
             "dialogBody": "Le avisamos al equipo. El cambio se aplica cuando lo confirmen contigo.",
             "note": "Nota para el equipo (opcional)",
             "send": "Enviar pedido",
-            "sent": "Pedido enviado"
+            "sent": "Pedido enviado",
+            "volume": "Volumen al mes",
+            "volume_orders_one": "{{n}} pedido",
+            "volume_orders_other": "{{n}} pedidos",
+            "volume_contacts_one": "{{n}} contacto activo",
+            "volume_contacts_other": "{{n}} contactos activos"
         },
         "page": {
             "modulesCount": "{{on}} de {{total}} funciones activas",
@@ -178,6 +188,17 @@
                 "bookings": "Citas agendadas",
                 "quotes": "Cotizador"
             }
+        },
+        "annual": {
+            "label": "Forma de pago",
+            "monthly": "Mes a mes",
+            "annual": "Por año (−{{pct}} %)",
+            "perYear": "{{total}} al año, en un solo pago",
+            "pays": "Pagas el año completo: {{total}} con el {{pct}} % de descuento.",
+            "paidUntil": "Pagado hasta {{month}}",
+            "request_annual": "Pedir pago anual",
+            "request_monthly": "Pedir pago mensual",
+            "dialog": "Pagarás el año completo en una sola factura, con el descuento."
         }
     }
 }

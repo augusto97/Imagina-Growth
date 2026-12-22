@@ -49,7 +49,7 @@ final class AgentLimits
     }
 
     /**
-     * El plan público más barato que da más agentes que el actual y cobra por lo mismo (pedidos o contactos, la misma
+     * El plan público más barato que da más agentes que el actual y le sirve al negocio (`Plan::comparable`, la misma
      * regla de `WorkspaceFeatures::upgradePlans`): a un negocio de servicios no se le ofrece un plan de tienda. Null si
      * no hay (el estudio dice «Ver los planes») o si ya tiene el techo.
      */
@@ -61,8 +61,8 @@ final class AgentLimits
         }
         $planId = app(Entitlements::class)->planFor($workspace);
         $metric = $planId === null ? null : Plan::query()->whereKey($planId)->value('metric');
-        foreach (Plan::query()->where('public', true)->whereNull('archived_at')->orderBy('price_usd')->get(['name', 'metric', 'limits']) as $plan) {
-            if (is_string($metric) && $metric !== '' && (string) $plan->metric !== $metric) {
+        foreach (Plan::query()->offered()->orderBy('price_usd')->get(['name', 'metric', 'limits']) as $plan) {
+            if (! Plan::comparable(is_string($metric) ? $metric : null, (string) $plan->metric)) {
                 continue;
             }
             $limits = (array) ($plan->limits ?? []);

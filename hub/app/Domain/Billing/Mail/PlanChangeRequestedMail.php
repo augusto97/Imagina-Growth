@@ -14,7 +14,7 @@ final class PlanChangeRequestedMail extends Mailable
 {
     use Queueable;
 
-    public function __construct(public string $accountName, public ?string $fromPlan, public string $toPlan, public ?string $note, public string $url) {}
+    public function __construct(public string $accountName, public ?string $fromPlan, public string $toPlan, public ?string $note, public string $url, public bool $annual = false) {}
 
     public function envelope(): Envelope
     {

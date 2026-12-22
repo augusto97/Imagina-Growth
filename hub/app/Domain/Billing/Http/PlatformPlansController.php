@@ -31,7 +31,7 @@ final class PlatformPlansController
         $counts = Account::query()->whereNotNull('plan_id')->selectRaw('plan_id, COUNT(*) AS n')->groupBy('plan_id')->pluck('n', 'plan_id');
 
         return response()->json([
-            'plans' => Plan::query()->orderBy('metric')->orderBy('price_usd')->get()->map(fn (Plan $p) => $p->toPublicArray() + [
+            'plans' => Plan::query()->orderByRaw('archived_at IS NOT NULL')->orderBy('price_usd')->get()->map(fn (Plan $p) => $p->toPublicArray() + [
                 'public' => $p->public, 'accounts' => (int) ($counts[$p->id] ?? 0),
             ])->all(),
             'modules' => PlanCatalog::modules(),
@@ -87,8 +87,9 @@ final class PlatformPlansController
     {
         return [
             'name' => ['required', 'string', 'max:80'],
-            'metric' => ['required', Rule::in(['orders', 'contacts'])],
+            'metric' => ['required', Rule::in(Plan::METRICS)],
             'included' => ['required', 'integer', 'min:0', 'max:100000000'],
+            'included_contacts' => ['nullable', 'required_if:metric,'.Plan::EITHER, 'integer', 'min:0', 'max:100000000'],
             'modules' => ['present', 'array'],
             'modules.*' => ['string', Rule::in(PlanCatalog::modules())],
             'limits' => ['present', 'array'],
@@ -99,16 +100,22 @@ final class PlatformPlansController
             'limits.ai_agents' => ['nullable', 'integer', 'min:0', 'max:'.max(0, (int) config('igr-ai.agents.max', 10))],
             'price_usd' => ['required', 'numeric', 'min:0'],
             'price_cop' => ['nullable', 'numeric', 'min:0'],
+            // Plan de agencia (0.72.0): clientes incluidos en el precio y lo que paga cada uno más.
+            'clients_included' => ['nullable', 'integer', 'min:1', 'max:1000'],
+            'extra_client_usd' => ['nullable', 'required_with:clients_included', 'numeric', 'min:0'],
+            'extra_client_cop' => ['nullable', 'numeric', 'min:0'],
+            'ai_by_consumption' => ['nullable', 'boolean'],
             'public' => ['required', 'boolean'],
         ];
     }
 
     /**
      * @param  array<string, mixed>  $data
-     * @return array{name: string, metric: string, included: int, modules: list<string>, limits: array<string, int|float|null>, price_usd: float|int|string, price_cop: float|int|string|null, public: bool}
+     * @return array{name: string, metric: string, included: int, modules: list<string>, limits: array<string, int|float|null>, price_usd: float|int|string, price_cop: float|int|string|null, included_contacts: int|null, clients_included: int|null, extra_client_usd: string|null, extra_client_cop: string|null, ai_by_consumption: bool, public: bool}
      */
     private static function payload(array $data): array
     {
+        $agency = isset($data['clients_included']);
         $limits = [];
         foreach (self::LIMITS as $key) {
             $value = $data['limits'][$key] ?? null;
@@ -119,10 +126,15 @@ final class PlatformPlansController
             'name' => (string) $data['name'],
             'metric' => (string) $data['metric'],
             'included' => (int) $data['included'],
+            'included_contacts' => $data['metric'] === Plan::EITHER ? (int) $data['included_contacts'] : null,
             'modules' => array_values(array_map('strval', (array) $data['modules'])),
             'limits' => $limits,
             'price_usd' => (string) $data['price_usd'],
             'price_cop' => isset($data['price_cop']) ? (string) $data['price_cop'] : null,
+            'clients_included' => $agency ? (int) $data['clients_included'] : null,
+            'extra_client_usd' => $agency ? (string) $data['extra_client_usd'] : null,
+            'extra_client_cop' => $agency && isset($data['extra_client_cop']) ? (string) $data['extra_client_cop'] : null,
+            'ai_by_consumption' => (bool) ($data['ai_by_consumption'] ?? false),
             'public' => (bool) $data['public'],
         ];
     }

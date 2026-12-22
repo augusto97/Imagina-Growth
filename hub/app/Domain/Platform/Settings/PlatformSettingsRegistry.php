@@ -182,6 +182,7 @@ final class PlatformSettingsRegistry
             // ── Facturación ──
             new SettingDefinition('billing.platform_email', 'email', ['igr-plans.invoices.platform_email'], 'IGR_PLATFORM_BILLING_EMAIL'),
             new SettingDefinition('billing.invoice_prefix', 'text', ['igr-plans.invoices.number_prefix'], 'IGR_INVOICE_PREFIX', ['regex:/^[A-Z0-9]{1,10}$/']),
+            new SettingDefinition('billing.annual_discount_pct', 'int', ['igr-plans.annual_discount_pct'], 'IGR_ANNUAL_DISCOUNT_PCT', min: 0, max: 50),
             new SettingDefinition('billing.payment_url', 'text', ['igr-plans.invoices.manual_payment_url'], 'IGR_PAYMENT_MANUAL_URL', ['max:500', self::paymentUrl()]),
 
             // ── Páginas legales (0.42.0): quién opera la plataforma, para /legal/privacidad, /legal/terminos y /legal/borrado-de-datos ──

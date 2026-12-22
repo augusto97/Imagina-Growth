@@ -26,8 +26,7 @@ final class UsageAlerts
     /** @return list<string> avisos enviados, p. ej. `orders:80` */
     public function check(Workspace $workspace, string $period): array
     {
-        $plan = $this->plans->planFor($workspace);
-        if ($plan === null) {
+        if ($this->plans->planFor($workspace) === null) {
             return [];
         }
         $row = DB::table('usage_counters')->where('workspace_id', $workspace->id)->where('period', $period)->first();
@@ -37,7 +36,7 @@ final class UsageAlerts
         $sent = json_decode((string) ($row->alerts_sent ?? '[]'), true);
         $sent = is_array($sent) ? $sent : [];
         $new = [];
-        foreach ([$plan->metric, 'emails'] as $metric) {
+        foreach ([$this->plans->metric($workspace), 'emails'] as $metric) {
             $limit = $this->plans->limit($workspace, $metric);
             if ($limit === null || $limit <= 0) {
                 continue;
