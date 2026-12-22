@@ -58,8 +58,8 @@ describe('lógica de «Nuevo chat»', () => {
     });
 
     it('solo los WhatsApp conectados empiezan chats', () => {
-        const list = [account({}), account({ id: 'cha_2', status: 'disconnected' }), account({ id: 'cha_3', channel: 'messenger' })];
-        expect(startableAccounts(list).map((a) => a.id)).toEqual(['cha_1']);
+        const list = [account({}), account({ id: 'cha_2', status: 'disconnected' }), account({ id: 'cha_3', channel: 'messenger' }), account({ id: 'cha_4', status: 'paused' }), account({ id: 'cha_5', status: 'reconnecting' })];
+        expect(startableAccounts(list).map((a) => a.id)).toEqual(['cha_1', 'cha_5']);
         expect(startableAccounts(undefined)).toEqual([]);
     });
 });

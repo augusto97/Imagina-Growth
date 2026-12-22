@@ -10,6 +10,7 @@ import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdow
 import { HeroCard } from '@/components/ui/hero-card';
 import { ErrorState, FieldError, PageHeader } from '@/components/ui/misc';
 import { MoreMenu } from '@/components/ui/more-menu';
+import { Progress } from '@/components/ui/progress';
 import { Skeleton } from '@/components/ui/skeleton';
 import { StatCard, StatCardSkeleton, StatGrid } from '@/components/ui/stat-card';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
@@ -26,7 +27,7 @@ import { CouponPauseNotice, CouponResults } from './CampaignCoupon';
 import { MissingState } from './MissingState';
 import { repliesLine } from './money';
 import { SaveAsTemplateDialog } from './SaveAsTemplateDialog';
-import type { CampaignDetail, CampaignReport } from './types';
+import type { CampaignDetail, CampaignProgress, CampaignReport } from './types';
 import { AutoBreadcrumbs } from '@/components/ui/page-header';
 
 /** Embudo de entrega: cada paso como proporción de los enviados. */
@@ -111,8 +112,29 @@ export function CampaignDetailPage() {
         <>
             {back}
             <Header campaign={campaign} />
+            {report.progress ? <SendingProgress progress={report.progress} paused={campaign.status === 'paused'} /> : null}
             <Overview campaign={campaign} report={report} />
         </>
+    );
+}
+
+/** «Van 200 de 5.000»: con un dominio de correo nuevo o un tope del número, el resto sale otro día (0.75.0). */
+export function SendingProgress({ progress: p, paused }: { progress: CampaignProgress; paused: boolean }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    if (p.total === 0) return null;
+    const label = t('campaigns.progress.label', { sent: formatNumber(p.sent, workspace.locale), total: formatNumber(p.total, workspace.locale) });
+    const why = paused
+        ? t('campaigns.progress.paused')
+        : p.next_at
+          ? t(p.reason === 'account_cap' ? 'campaigns.progress.nextCap' : 'campaigns.progress.next', { when: formatDateTime(p.next_at, workspace.locale, workspace.timezone) })
+          : null;
+    return (
+        <div className="igr:mb-4 igr:space-y-2 igr:rounded-xl igr:border igr:bg-card igr:p-4">
+            <p className="igr:font-medium igr:tabular-nums">{label}</p>
+            <Progress value={p.sent / p.total} label={label} tone={paused ? 'warning' : 'brand'} />
+            {why ? <p className="igr:text-caption igr:text-muted-foreground">{why}</p> : null}
+        </div>
     );
 }
 

@@ -64,6 +64,7 @@ final class VariableCatalog
                 ['expr' => '{{ pedido.numero }}', 'label' => __('Número'), 'example' => '10620'],
                 ['expr' => '{{ pedido.total | moneda }}', 'label' => __('Total'), 'example' => $money(2 * $price['pintura'] + $price['rodillo'])],
                 ['expr' => '{{ pedido.url_pago }}', 'label' => __('Enlace de pago'), 'example' => $url.'/pagar/10620'],
+                ['expr' => '{{ pedido.datos_pago }}', 'label' => __('Datos para transferir'), 'example' => $place['datos_pago']],
                 ['expr' => '{{ pedido.metodo_pago }}', 'label' => __('Medio de pago'), 'example' => $place['metodo_pago']],
             ]],
             ['key' => 'producto', 'label' => __('Producto'), 'items' => [

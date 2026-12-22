@@ -7,6 +7,7 @@ namespace App\Domain\Messaging\Coexistence;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Models\ContactIdentity;
 use App\Domain\Contacts\Support\ContactName;
+use App\Domain\Contacts\Support\NewContact;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Phone\Phone;
 use App\Support\Pii\BlindIndex;
@@ -45,18 +46,13 @@ final class BusinessAppContacts
             if ($e164 === null || $bidx === null) {
                 return null;
             }
-            $contact = Contact::query()->create([
-                'workspace_id' => $workspace->id,
+            $contact = NewContact::create($workspace, [
                 'phone' => $e164,
                 'phone_bidx' => $bidx,
                 'country' => self::countryOf($e164),
-                'lifecycle_stage' => 'lead',
                 'first_source' => ['channel' => 'whatsapp', 'via' => self::ORIGIN, 'at' => now()->toIso8601String()],
-                'first_seen_at' => now(),
-                'last_seen_at' => now(),
-            ]);
-            $this->identity($workspace, $contact, 'phone_hash', $bidx);
-            $created = true;
+            ], 'phone_hash', $bidx, fn () => $this->find($workspace, $digits, $userId));
+            $created = $contact->wasRecentlyCreated;
         }
         if ($userId !== null) {
             $this->identity($workspace, $contact, self::BSUID, $userId);

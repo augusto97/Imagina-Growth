@@ -46,7 +46,7 @@ final class FetchCommentPost implements ShouldQueue, WorkspaceAware
     public function handle(CommentApi $api): void
     {
         $account = ChannelAccount::query()->find($this->accountId);
-        if ($account === null || ! $account->isActive()) {
+        if ($account === null || ! $account->receives()) {
             return;
         }
         $post = $api->post($account, $this->postId);

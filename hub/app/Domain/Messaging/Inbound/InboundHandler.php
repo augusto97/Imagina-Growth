@@ -8,9 +8,11 @@ use App\Analytics\Ch;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Models\ContactIdentity;
 use App\Domain\Contacts\Support\ContactName;
+use App\Domain\Contacts\Support\NewContact;
 use App\Domain\Contacts\Support\PhoneContact;
 use App\Domain\Inbox\Events\InboundHints;
 use App\Domain\Inbox\Events\InboundMessageReceived;
+use App\Domain\Inbox\Models\ConversationNote;
 use App\Domain\Inbox\Realtime\InboxUpdated;
 use App\Domain\Measurement\AdChats\AdChatOrigin;
 use App\Domain\Messaging\Channels\Data\InboundMessage;
@@ -28,14 +30,20 @@ use App\Domain\Messaging\Sending\UnsubscribeService;
 use App\Domain\Messaging\Support\AdFreeWindow;
 use App\Domain\Messaging\Support\MessageEvents;
 use App\Domain\Messaging\Support\NumberedOptions;
+use App\Domain\Messaging\Support\OpenChat;
+use App\Domain\Messaging\Support\OptOutWords;
 use App\Domain\Messaging\Support\SocialIdentity;
 use App\Domain\Messaging\Support\WhatsAppUserId;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Ingest\HubEvents;
 use App\Support\Phone\Phone;
+use App\Support\Pii\BlindIndex;
 use App\Support\Tenancy\CurrentWorkspace;
 use App\Support\Tenancy\RedisKey;
+use Closure;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Throwable;
@@ -82,7 +90,7 @@ final class InboundHandler
             return null;
         }
         try {
-            $message = $this->receive($workspace, $account, $in);
+            $message = $this->inTurn($workspace, $account, $in->from !== '' ? $in->from : (string) $in->userId, fn (): ?Message => $this->receive($workspace, $account, $in));
         } catch (Throwable $e) {
             if ($claim !== null) {
                 Cache::forget($claim);
@@ -94,6 +102,49 @@ final class InboundHandler
         }
 
         return $message;
+    }
+
+    /**
+     * Los mensajes de una persona en una cuenta entran uno por uno (0.75.0): dos a la vez de alguien nuevo creaban dos chats o
+     * dejaban uno sin chat. Si el turno no llega en unos segundos entra igual: la base no deja repetir a la persona ni el chat.
+     *
+     * @template T
+     *
+     * @param  Closure(): T  $receive
+     * @return T
+     */
+    private function inTurn(Workspace $workspace, ChannelAccount $account, string $person, Closure $receive): mixed
+    {
+        $lock = Cache::lock(RedisKey::for($workspace->id, 'inbound:turn:'.$account->id.':'.sha1($person)), 30);
+        $held = false;
+        try {
+            $held = (bool) $lock->block((int) config('igr-messaging.inbound_turn_seconds', 8));
+        } catch (LockTimeoutException) {
+            Log::warning('igr.messaging.inbound_turn_timeout', ['account' => $account->id]);
+        }
+        try {
+            return $receive();
+        } finally {
+            if ($held) {
+                $lock->release();
+            }
+        }
+    }
+
+    /**
+     * El mensaje y su chat en una sola transacción (0.75.0): si uno falla no queda el otro, y el reintento del proveedor entra
+     * como si fuera la primera vez.
+     *
+     * @param  array<string, mixed>  $attributes
+     */
+    private function store(ChannelAccount $account, Contact $contact, InboundMessage $in, array $attributes): Message
+    {
+        return DB::transaction(function () use ($account, $contact, $in, $attributes): Message {
+            $conversation = $account->channel->isConversational() ? OpenChat::for($account, $contact->id) : null;
+            $conversation?->fill(['status' => 'open', 'last_inbound_at' => $in->at, 'window_expires_at' => $in->at->addDay()])->save();
+
+            return Message::query()->create([...$attributes, 'conversation_id' => $conversation?->id]);
+        }, 3);
     }
 
     private function receive(Workspace $workspace, ChannelAccount $account, InboundMessage $in): ?Message
@@ -155,7 +206,9 @@ final class InboundHandler
             if ($form !== null) {
                 $in = $in->withText($form['text'], $form['payload']);
             }
-            $message = Message::query()->create([
+            // «No más», «para» o «cancelar» justo después de una promoción (0.75.0): no da de baja, pero la IA pregunta y el equipo se entera.
+            $doubt = ! $in->standby && $in->buttonPayload === null && OptOutWords::doubtful($in->text) && self::lastWasPromotion($account, $contact);
+            $message = $this->store($account, $contact, $in, [
                 'workspace_id' => $workspace->id,
                 'contact_id' => $contact->id,
                 'channel_account_id' => $account->id,
@@ -177,13 +230,12 @@ final class InboundHandler
                     'referral_id' => $in->referralSourceId,
                     // Otra app controla el chat en Meta (0.69.9): el equipo lo ve, pero ni la IA ni la respuesta automática
                     // contestan (`OnInboundMessage`), porque Meta no deja enviar.
-                    'standby' => $in->standby ? true : null, 'no_ai' => $in->standby ? true : null], fn ($v) => $v !== null),
+                    'standby' => $in->standby ? true : null, 'no_ai' => $in->standby ? true : null,
+                    'optout_doubt' => $doubt ? true : null], fn ($v) => $v !== null),
                 'queued_at' => $in->at,
             ]);
-            if ($account->channel->isConversational()) {
-                $conversation = Conversation::query()->firstOrNew(['channel_account_id' => $account->id, 'contact_id' => $contact->id]);
-                $conversation->fill(['workspace_id' => $workspace->id, 'status' => 'open', 'last_inbound_at' => $in->at, 'window_expires_at' => $in->at->addDay()])->save();
-                $message->forceFill(['conversation_id' => $conversation->id])->save();
+            $conversation = $message->conversation_id !== null ? Conversation::query()->find($message->conversation_id) : null;
+            if ($conversation !== null) {
                 // Ventana gratis de un anuncio de clic a WhatsApp (0.45.0): corre el plazo para responder.
                 AdFreeWindow::entered($conversation, $account, $message);
             }
@@ -191,7 +243,7 @@ final class InboundHandler
             AdChatOrigin::record($message);
 
             // En `standby` no se toman palabras de baja (la confirmación no saldría) ni se despiertan flujos.
-            $keyword = $in->standby ? null : self::unsubscribeKeyword($in->text);
+            $keyword = $in->standby ? null : OptOutWords::clear($in->text);
             $this->markReplied($workspace, $contact, $in, $keyword);
             $waRef = self::waRef($in->text);
             if ($waRef !== null) {
@@ -205,6 +257,9 @@ final class InboundHandler
                 if ($revoked !== []) {
                     $this->confirm($workspace, $account, $contact);
                 }
+            }
+            if ($doubt) {
+                $this->askAboutOptOut($workspace, $account, $contact, $message, $conversation);
             }
             if ($account->channel === Channel::WhatsApp) {
                 $this->emitInbound($workspace, $account, $contact, $message, $in, $keyword, $waRef);
@@ -243,7 +298,7 @@ final class InboundHandler
             if ($chosen !== null) {
                 $in = $in->withButtonPayload($chosen);
             }
-            $message = Message::query()->create([
+            $message = $this->store($account, $contact, $in, [
                 'workspace_id' => $workspace->id,
                 'contact_id' => $contact->id,
                 'channel_account_id' => $account->id,
@@ -261,9 +316,6 @@ final class InboundHandler
                     'no_ai' => ($flags['no_ai'] ?? false) === true ? true : null, 'quiet' => ($flags['quiet'] ?? false) === true ? true : null], fn ($v) => $v !== null),
                 'queued_at' => $in->at,
             ]);
-            $conversation = Conversation::query()->firstOrNew(['channel_account_id' => $account->id, 'contact_id' => $contact->id]);
-            $conversation->fill(['workspace_id' => $workspace->id, 'status' => 'open', 'last_inbound_at' => $in->at, 'window_expires_at' => $in->at->addDay()])->save();
-            $message->forceFill(['conversation_id' => $conversation->id])->save();
             event(new InboundMessageReceived($workspace->id, $message->id, $message->conversation_id, $contact->id, false,
                 InboundHints::of(Channel::Web, $in->text, $in->buttonPayload)));
 
@@ -296,7 +348,21 @@ final class InboundHandler
 
     private function contact(Workspace $workspace, string $e164): Contact
     {
-        return PhoneContact::findOrCreate($workspace, $e164);
+        $contact = PhoneContact::findOrCreate($workspace, $e164);
+        // Una persona con dos números (dos perfiles unidos) escribe desde el que no era el principal: pasa a serlo, porque la
+        // respuesta sale al teléfono del contacto y llegaría al otro (0.75.0). El anterior sigue como identidad.
+        $bidx = BlindIndex::phone($workspace->id, $e164);
+        if ($contact->phone_bidx !== $bidx) {
+            if ($contact->phone_bidx !== null) {
+                ContactIdentity::query()->insertOrIgnore([
+                    'id' => strtoupper((string) Str::ulid()), 'workspace_id' => $workspace->id, 'contact_id' => $contact->id,
+                    'type' => 'phone_hash', 'value' => $contact->phone_bidx, 'first_seen_at' => now(), 'last_seen_at' => now(),
+                ]);
+            }
+            $contact->forceFill(['phone' => $e164, 'phone_bidx' => $bidx])->save();
+        }
+
+        return $contact;
     }
 
     /**
@@ -324,17 +390,10 @@ final class InboundHandler
         if (! $create) {
             return null;
         }
-        $contact = Contact::query()->create([
-            'workspace_id' => $workspace->id,
-            'lifecycle_stage' => 'lead',
-            'first_seen_at' => now(),
-            'last_seen_at' => now(),
-        ]);
-        ContactIdentity::query()->insertOrIgnore([
-            'id' => strtoupper((string) Str::ulid()), 'workspace_id' => $workspace->id, 'contact_id' => $contact->id,
-            'type' => $type, 'value' => $value, 'first_seen_at' => now(), 'last_seen_at' => now(),
-        ]);
-        FetchSocialProfile::dispatch($workspace->id, $account->id, $contact->id, $senderId)->afterCommit();
+        $contact = NewContact::create($workspace, [], $type, $value, fn () => $this->socialContact($workspace, $account, $senderId, create: false));
+        if ($contact->wasRecentlyCreated) {
+            FetchSocialProfile::dispatch($workspace->id, $account->id, $contact->id, $senderId)->afterCommit();
+        }
 
         return $contact;
     }
@@ -467,13 +526,46 @@ final class InboundHandler
         }
     }
 
+    /** ¿Lo último que el negocio le mandó por este canal fue una promoción? */
+    private static function lastWasPromotion(ChannelAccount $account, Contact $contact): bool
+    {
+        $last = Message::query()->where('contact_id', $contact->id)->where('channel', $account->channel->value)->where('direction', 'out')
+            ->whereNotNull('sent_at')->orderByDesc('sent_at')->first(['id', 'kind']);
+
+        return $last !== null && $last->kind === MessageKind::Marketing;
+    }
+
+    /**
+     * Una respuesta dudosa a una promoción (0.75.0): el equipo ve una nota en el chat y la IA, si atiende, lo pregunta con
+     * naturalidad (`AgentContext`). Por SMS no hay chat donde contestar: sale un solo mensaje que dice cómo darse de baja.
+     */
+    private function askAboutOptOut(Workspace $workspace, ChannelAccount $account, Contact $contact, Message $message, ?Conversation $conversation): void
+    {
+        if (! Cache::add(RedisKey::for($workspace->id, 'optout_doubt:'.$account->id.':'.$contact->id), 1, now()->addHours(12))) {
+            return;
+        }
+        if ($conversation !== null) {
+            ConversationNote::query()->create(['workspace_id' => $workspace->id, 'conversation_id' => $conversation->id, 'user_id' => null,
+                'body' => __('Respondió esto a una promoción y no queda claro si ya no quiere recibir más. No lo dimos de baja. Si lo confirma, basta con que escriba BAJA.')]);
+
+            return;
+        }
+        if ($account->channel === Channel::Sms) {
+            $this->say($workspace, $account, $contact, __('Si ya no quieres recibir promociones, responde BAJA.'), 'optout-doubt:'.$message->id);
+        }
+    }
+
     private function confirm(Workspace $workspace, ChannelAccount $account, Contact $contact): void
+    {
+        $this->say($workspace, $account, $contact, __('Listo, ya no te enviaremos promociones por este medio. Si fue un error, escríbenos.'));
+    }
+
+    private function say(Workspace $workspace, ChannelAccount $account, Contact $contact, string $text, ?string $idempotencyKey = null): void
     {
         try {
             app(MessageDispatcher::class)->dispatch(new OutboundMessage(
                 $workspace->id, $contact->id, $account->channel, MessageKind::Service, 'system',
-                context: ['text' => __('Listo, ya no te enviaremos promociones por este medio. Si fue un error, escríbenos.')],
-                channelAccountId: $account->id,
+                context: ['text' => $text], idempotencyKey: $idempotencyKey, channelAccountId: $account->id,
             ));
         } catch (Throwable $e) {
             report($e);
@@ -523,30 +615,6 @@ final class InboundHandler
         } catch (Throwable $e) {
             report($e);
         }
-    }
-
-    /** La palabra de baja normalizada, o null (hub/CLAUDE.md §8). Solo mensajes cortos, para no confundir «no más dudas, gracias». */
-    public static function unsubscribeKeyword(?string $text): ?string
-    {
-        if ($text === null) {
-            return null;
-        }
-        $normalized = trim((string) preg_replace('/[^a-z0-9 ]+/', ' ', strtolower(Str::ascii($text))));
-        $normalized = (string) preg_replace('/\s+/', ' ', $normalized);
-        $normalized = (string) preg_replace('/^(por favor|porfa|hola)\s+|\s+(por favor|porfa|gracias)$/', '', $normalized);
-        if ($normalized === '') {
-            return null;
-        }
-        $keywords = (array) config('igr-messaging.unsubscribe_keywords');
-        if (in_array($normalized, $keywords, true)) {
-            return $normalized;
-        }
-        // «Quiero la baja», «baja por favor»: «baja» dentro de un mensaje de hasta 4 palabras.
-        if (str_word_count($normalized) <= 4 && preg_match('/\bbaja\b/', $normalized) === 1) {
-            return 'baja';
-        }
-
-        return null;
     }
 
     /** Token del sitio en el texto prellenado de WhatsApp: «(ref: K7Q2)». */

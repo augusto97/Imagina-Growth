@@ -22,7 +22,7 @@ use App\Domain\Messaging\Calls\Support\CallRinging;
 use App\Domain\Messaging\Channels\Data\CallEvent;
 use App\Domain\Messaging\Coexistence\BusinessAppContacts;
 use App\Domain\Messaging\Models\ChannelAccount;
-use App\Domain\Messaging\Models\Conversation;
+use App\Domain\Messaging\Support\OpenChat;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Domain\Workspaces\Support\BusinessHours;
 use App\Support\Phone\Phone;
@@ -83,9 +83,9 @@ final class ReceiveCall
                 $conversation = null;
                 $opened = false;
                 if ($contact !== null) {
-                    $conversation = Conversation::query()->firstOrNew(['channel_account_id' => $account->id, 'contact_id' => $contact->id]);
+                    $conversation = OpenChat::for($account, $contact->id);
                     $opened = $conversation->getAttribute('opened_at') === null || $conversation->resolved_at !== null;
-                    $conversation->fill(['workspace_id' => $workspace->id, 'status' => 'open', 'last_inbound_at' => $in->at, 'window_expires_at' => $in->at->addDay()]);
+                    $conversation->fill(['status' => 'open', 'last_inbound_at' => $in->at, 'window_expires_at' => $in->at->addDay()]);
                     $conversation->forceFill(['last_message_at' => now()]);
                     if ($opened) {
                         // Un ciclo nuevo, como el de un mensaje entrante (OnInboundMessage).

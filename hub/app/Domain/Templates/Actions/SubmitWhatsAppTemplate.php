@@ -211,14 +211,14 @@ final class SubmitWhatsAppTemplate
     {
         if ($accountId !== null) {
             $account = ChannelAccount::findByPublicId($accountId);
-            if ($account === null || $account->provider !== 'meta_cloud' || ! $account->isActive()) {
+            if ($account === null || $account->provider !== 'meta_cloud' || ! $account->isConnected()) {
                 throw ValidationException::withMessages(['account' => __('Elige un número de WhatsApp oficial activo.')]);
             }
 
             return $account;
         }
 
-        return ChannelAccount::query()->where('channel', 'whatsapp')->where('provider', 'meta_cloud')->where('status', 'active')
+        return ChannelAccount::query()->where('channel', 'whatsapp')->where('provider', 'meta_cloud')->whereIn('status', ChannelAccount::CONNECTED)
             ->orderByDesc('is_default')->orderBy('created_at')->first();
     }
 

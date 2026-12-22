@@ -240,6 +240,21 @@ final class ImaginaWhatsSetup
         return $account->credential('webhook_id') === self::MANUAL_ID;
     }
 
+    /**
+     * ¿El Imagina Whats de esta conexión tiene más números? (0.75.0) Pueden ser de otro negocio (una agencia con todos sus
+     * clientes en el mismo). Si no se puede saber, no: una baja de más hace menos daño que ignorarla.
+     */
+    public static function hasOtherNumbers(ChannelAccount $account): bool
+    {
+        return Cache::remember(RedisKey::for($account->workspace_id, 'iw:many_numbers:'.$account->id), now()->addMinutes(30), function () use ($account): int {
+            try {
+                return count(ImaginaWhatsClient::for($account)?->waAccounts() ?? []);
+            } catch (ImaginaWhatsError) {
+                return 0;
+            }
+        }) > 1;
+    }
+
     /** Desde el receptor, con la firma ya verificada: como mucho una escritura por minuto. */
     public static function markSeen(ChannelAccount $account): void
     {

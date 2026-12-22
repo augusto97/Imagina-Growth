@@ -6,6 +6,7 @@ import { Callout } from '@/components/ui/callout';
 import { Input, Select } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { FieldError } from '@/components/ui/misc';
+import { MoneyInput } from '@/components/ui/money-input';
 import { Switch } from '@/components/ui/switch';
 import { formatDateTime, formatNumber } from '@/lib/format';
 import { COUPON_KINDS, COUPON_MAX_DAYS, COUPON_PREFIX_MAX, codeExample, type CouponDraft, type CouponHint, couponPause, couponProblem, variantsWithoutCode } from './coupon';
@@ -94,15 +95,13 @@ export function CouponFields({
                                 <Label htmlFor="coupon-amount">
                                     {draft.kind === 'percent' ? t('campaigns.coupon.amountPercent') : t('campaigns.coupon.amountFixed', { currency })}
                                 </Label>
-                                <Input
+                                <MoneyInput
                                     id="coupon-amount"
-                                    type="number"
-                                    inputMode="decimal"
-                                    min={draft.kind === 'percent' ? 1 : 0}
-                                    max={draft.kind === 'percent' ? 100 : undefined}
-                                    className="igr:mt-1"
+                                    wrapperClassName="igr:mt-1"
+                                    currency={currency}
+                                    percent={draft.kind === 'percent'}
                                     value={draft.amount}
-                                    onChange={(e) => set({ amount: e.target.value })}
+                                    onValueChange={(amount) => set({ amount })}
                                     disabled={!canManage}
                                 />
                             </div>
@@ -123,14 +122,12 @@ export function CouponFields({
                         </div>
                         <div>
                             <Label htmlFor="coupon-minimum">{t('campaigns.coupon.minimum', { currency })}</Label>
-                            <Input
+                            <MoneyInput
                                 id="coupon-minimum"
-                                type="number"
-                                inputMode="decimal"
-                                min={0}
-                                className="igr:mt-1"
+                                wrapperClassName="igr:mt-1"
+                                currency={currency}
                                 value={draft.minimum}
-                                onChange={(e) => set({ minimum: e.target.value })}
+                                onValueChange={(minimum) => set({ minimum })}
                                 disabled={!canManage}
                             />
                         </div>

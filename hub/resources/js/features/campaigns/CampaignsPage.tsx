@@ -416,6 +416,9 @@ function CampaignRow({ campaign: c, currency, store, examples }: { campaign: Cam
     const rates = deliveryRates(c.delivery, c.channel);
     const Icon = CHANNEL_ICONS[c.channel];
     const sent = c.delivery?.sent ?? c.sent ?? null;
+    // Mientras se envía: «Van 200 de 5.000» (0.75.0).
+    const progress =
+        c.progress && c.progress.total > 0 ? t('campaigns.progress.short', { sent: formatNumber(c.progress.sent, workspace.locale), total: formatNumber(c.progress.total, workspace.locale) }) : null;
     const duplicate = () =>
         actions.duplicate.mutate(undefined, {
             onSuccess: (copy) => void navigate(`${base}/${copy.id}/editar`),
@@ -443,7 +446,11 @@ function CampaignRow({ campaign: c, currency, store, examples }: { campaign: Cam
                         <div className="igr:mt-1.5 igr:flex igr:flex-wrap igr:items-center igr:gap-2 igr:text-caption igr:text-muted-foreground igr:lg:hidden">
                             <StatusBadge status={c.status} />
                             <WhenLine campaign={c} />
-                            {sent !== null && sent > 0 ? <span className="igr:md:hidden">{t('campaigns.listV2.sentShort', { n: formatNumber(sent, workspace.locale) })}</span> : null}
+                            {progress ? (
+                                <span className="igr:md:hidden">{progress}</span>
+                            ) : sent !== null && sent > 0 ? (
+                                <span className="igr:md:hidden">{t('campaigns.listV2.sentShort', { n: formatNumber(sent, workspace.locale) })}</span>
+                            ) : null}
                         </div>
                     </div>
                 </div>
@@ -459,7 +466,7 @@ function CampaignRow({ campaign: c, currency, store, examples }: { campaign: Cam
             <TD className="igr:hidden igr:text-right igr:md:table-cell">
                 {sent !== null && statusGroup(c.status) !== 'draft' ? (
                     <div>
-                        <p className="igr:font-medium igr:tabular-nums">{formatNumber(sent, workspace.locale)}</p>
+                        <p className="igr:font-medium igr:tabular-nums">{progress ?? formatNumber(sent, workspace.locale)}</p>
                         {rates.delivered !== null ? <p className="igr:text-caption igr:text-muted-foreground igr:tabular-nums">{t('campaigns.listV2.delivered', { pct: formatPercent(rates.delivered, workspace.locale) })}</p> : null}
                     </div>
                 ) : c.recipients_estimate !== null ? (

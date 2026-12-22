@@ -12,6 +12,7 @@ use App\Domain\Notices\Models\NoticePreference;
 use App\Domain\Notices\Support\NoticePreferences;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Domain\Workspaces\Support\TeamMembership;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
@@ -61,8 +62,9 @@ final class InboxAlerts
      */
     public static function targets(Workspace $workspace, ?string $assignee, ?string $teamId = null): array
     {
-        if ($assignee !== null) {
-            return [$assignee];
+        // Quien ya no es del equipo no se entera de nada: el chat avisa como uno sin dueño (0.75.0).
+        if (TeamMembership::has($workspace->id, $assignee)) {
+            return [(string) $assignee];
         }
         // En la cola de un equipo (0.39.0): sus miembros que atienden la bandeja; un equipo vacío avisa como siempre.
         if ($teamId !== null) {

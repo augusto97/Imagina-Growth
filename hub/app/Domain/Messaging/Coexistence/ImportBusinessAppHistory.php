@@ -7,9 +7,10 @@ namespace App\Domain\Messaging\Coexistence;
 use App\Domain\Consent\Actions\RecordConsent;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Messaging\Channels\Data\BusinessAppMessage;
-use App\Domain\Messaging\Inbound\InboundHandler;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
+use App\Domain\Messaging\Support\OpenChat;
+use App\Domain\Messaging\Support\OptOutWords;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Tenancy\CurrentWorkspace;
 
@@ -55,7 +56,7 @@ final class ImportBusinessAppHistory
                 $who = ($m->phone ?? '').'|'.($m->userId ?? '');
                 if (! array_key_exists($who, $people)) {
                     $resolved = $this->contacts->resolve($workspace, $m->phone, $m->userId);
-                    $people[$who] = $resolved === null ? null : [$resolved[0], $this->conversation($workspace, $account, $resolved[0])];
+                    $people[$who] = $resolved === null ? null : [$resolved[0], OpenChat::for($account, $resolved[0]->id, 'closed')];
                 }
                 if ($people[$who] === null) {
                     continue;
@@ -103,19 +104,9 @@ final class ImportBusinessAppHistory
      */
     private function optOut(Workspace $workspace, Contact $contact, BusinessAppMessage $m): void
     {
-        if ($m->outbound || InboundHandler::unsubscribeKeyword($m->text) === null) {
+        if ($m->outbound || OptOutWords::clear($m->text) === null) {
             return;
         }
         $this->consents->handle($workspace, $contact->id, 'whatsapp', 'marketing', 'revoked', 'whatsapp_history', null, $m->at, ['via' => 'keyword', 'provider_message_id' => $m->providerMessageId]);
-    }
-
-    private function conversation(Workspace $workspace, ChannelAccount $account, Contact $contact): Conversation
-    {
-        $conversation = Conversation::query()->firstOrNew(['channel_account_id' => $account->id, 'contact_id' => $contact->id]);
-        if (! $conversation->exists) {
-            $conversation->fill(['workspace_id' => $workspace->id, 'status' => 'closed'])->save();
-        }
-
-        return $conversation;
     }
 }

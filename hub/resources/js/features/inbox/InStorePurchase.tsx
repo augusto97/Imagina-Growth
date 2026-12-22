@@ -6,7 +6,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input, Textarea } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { errorMessage } from '@/features/contacts/errors';
-import { parseAmount } from '@/features/payments/payments';
+import { parseAmount } from '@/lib/money';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { formatMoney, formatNumber } from '@/lib/format';
 import { toast } from '@/stores/toast';

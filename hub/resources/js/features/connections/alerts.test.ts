@@ -43,5 +43,10 @@ describe('aviso de conexiones por vencer o caídas', () => {
         expect(alertBody(t, base)).toContain('Vuelve a conectarlo antes');
         expect(isUrgent(number)).toBe(true);
         expect(isUrgent(base)).toBe(false);
+        // Meta lleva horas pasando el número a otro celular (0.75.0): se avisa sin decir que se desconectó.
+        const moving: ConnectionAlert = { ...number, state: 'reconnecting', message: null };
+        expect(alertTitle(t, moving)).toBe('Tu WhatsApp +57 300 0000000 lleva horas reconectándose con Meta');
+        expect(alertBody(t, moving)).toContain('Sigues recibiendo');
+        expect(isUrgent(moving)).toBe(false);
     });
 });

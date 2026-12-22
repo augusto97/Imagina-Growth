@@ -4,6 +4,8 @@ import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Input, Select, Textarea } from '@/components/ui/input';
 import { FieldError } from '@/components/ui/misc';
+import { MoneyInput } from '@/components/ui/money-input';
+import { useWorkspace } from '@/hooks/useWorkspace';
 import type { Filter, FlowOptions, Goal, ReentryPolicy, Trigger } from '../types';
 import { EventSelect, Field, FilterRows } from './NodePanel';
 
@@ -32,6 +34,9 @@ interface Props {
 
 const TRIGGER_TYPES = ['event', 'segment', 'date', 'threshold', 'manual', 'webhook'] as const;
 
+/** Las métricas que son dinero: su campo muestra el monto con formato (0.75.0). */
+const MONEY_METRICS = ['revenue_total_ws', 'aov_ws', 'predicted_clv_12m_ws'];
+
 function defaultTrigger(type: (typeof TRIGGER_TYPES)[number]): Trigger {
     switch (type) {
         case 'event':
@@ -50,6 +55,7 @@ function defaultTrigger(type: (typeof TRIGGER_TYPES)[number]): Trigger {
 /** Ajustes del flujo: cómo entran, la meta y las políticas (modulos.md M09). */
 export function SettingsPanel({ flowId, value, options, readOnly, errors, webhookUrl, onRotateWebhook, rotatingWebhook = false, onChange }: Props) {
     const { t } = useTranslation();
+    const { workspace } = useWorkspace();
     const [confirmRotate, setConfirmRotate] = useState(false);
     const set = (patch: Partial<FlowSettings>) => onChange({ ...value, ...patch });
     const trigger = value.trigger;
@@ -156,7 +162,14 @@ export function SettingsPanel({ flowId, value, options, readOnly, errors, webhoo
                             </Select>
                         </Field>
                         <Field label={t('flows.settings.value')} htmlFor="flow-set-value">
-                            <Input id="flow-set-value" inputMode="decimal" value={trigger.value ?? ''} disabled={readOnly} onChange={(e) => setTrigger({ value: e.target.value === '' ? null : Number(e.target.value.replace(',', '.')) })} />
+                            <MoneyInput
+                                id="flow-set-value"
+                                currency={MONEY_METRICS.includes(trigger.metric ?? '') ? workspace.currency : null}
+                                locale={workspace.locale}
+                                value={trigger.value}
+                                disabled={readOnly}
+                                onValueChange={(v) => setTrigger({ value: v === '' ? null : Number(v) })}
+                            />
                         </Field>
                         <div className="igr:col-span-3">
                             <FieldError message={err('trigger.metric')} />

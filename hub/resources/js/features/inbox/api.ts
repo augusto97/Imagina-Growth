@@ -83,6 +83,7 @@ export const inboxKeys = {
     metrics: (ws: string, days: number) => ['ws', ws, 'inbox', 'metrics', days] as const,
     products: (ws: string, q: string) => ['ws', ws, 'inbox', 'products', q] as const,
     productOptions: (ws: string, conversation: string, product: string) => ['ws', ws, 'inbox', 'product-options', conversation, product] as const,
+    directPayment: (ws: string, conversation: string, items: string) => ['ws', ws, 'inbox', 'direct-payment', conversation, items] as const,
     badge: (ws: string) => ['ws', ws, 'inbox', 'badge'] as const,
     labels: (ws: string) => ['ws', ws, 'inbox', 'labels'] as const,
 };
@@ -579,6 +580,20 @@ export function useProductOptions(ws: string, conversationId: string, productId:
             api.get<{ data: InboxProductOption[] }>(`${wsPath(ws)}/inbox/conversations/${conversationId}/products/${productId}/options`, signal),
         enabled,
         staleTime: 30_000,
+        retry: false,
+    });
+}
+
+/**
+ * ¿El carrito se puede cobrar con un enlace directo? (0.75.0) Lo dice la tienda en vivo: solo si nada se envía. `items`:
+ * `sellCart.directItems` («» sin productos, que no pregunta).
+ */
+export function useDirectPayment(ws: string, conversationId: string, items: string) {
+    return useQuery({
+        queryKey: inboxKeys.directPayment(ws, conversationId, items),
+        queryFn: ({ signal }) => api.get<{ direct: boolean }>(`${wsPath(ws)}/inbox/conversations/${conversationId}/direct-payment?items=${encodeURIComponent(items)}`, signal),
+        enabled: items !== '',
+        staleTime: 60_000,
         retry: false,
     });
 }

@@ -8,6 +8,7 @@ use App\Domain\Flows\Engine\NodeHandler;
 use App\Domain\Flows\Engine\Outcome;
 use App\Domain\Flows\Engine\RunState;
 use App\Domain\Flows\Graph\NodeTypes;
+use App\Domain\Flows\Support\PurchaseSinceTrigger;
 use App\Domain\Flows\Support\TemplateContext;
 use App\Domain\Flows\Support\TemplateRef;
 use App\Domain\Messaging\Contracts\MessageDispatcher;
@@ -29,6 +30,10 @@ final class SendHandler implements NodeHandler
 {
     public function handle(RunState $state, array $node): Outcome
     {
+        // Pago pendiente (0.75.0): si ese pedido ya no espera el pago, el recorrido termina en vez de escribir.
+        if (! $state->isTest() && PurchaseSinceTrigger::orderClosed($state->run)) {
+            return Outcome::exit();
+        }
         if ($state->isHoldout()) {
             return Outcome::next(record: 'skipped_holdout');
         }

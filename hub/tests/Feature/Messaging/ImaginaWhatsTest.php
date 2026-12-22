@@ -233,11 +233,46 @@ it('una entrega se reconoce por lo que va firmado, no por la cabecera que la aco
 
 it('una baja en Imagina Whats revoca el marketing de WhatsApp del contacto con ese número', function () {
     $account = iwAccount($this);
+    iwCustomerSays($this, $account, 400, 'Hola', now()->toIso8601String());
     iwPost($this, $account, ['event' => 'contact.unsubscribed', 'payload' => ['id' => 44, 'phone' => '+573001234567']])->assertOk();
     app(CurrentWorkspace::class)->run($this->ws, function () {
         expect(ContactConsent::query()->where('contact_id', $this->contact->id)->where('channel', 'whatsapp')->value('status'))->toBe('revoked')
             ->and(ContactConsent::query()->where('contact_id', $this->contact->id)->where('channel', 'email')->value('status'))->toBe('granted');
     });
+});
+
+it('una baja de Imagina Whats no toca a otro negocio del mismo Imagina Whats: solo cuenta donde ya hablaron, o si hay un solo número', function () {
+    $status = fn () => app(CurrentWorkspace::class)->run($this->ws, fn () => ContactConsent::query()->where('contact_id', $this->contact->id)->where('channel', 'whatsapp')->value('status'));
+    $account = iwAccount($this);
+    $leave = ['event' => 'contact.unsubscribed', 'payload' => ['id' => 44, 'phone' => '+573001234567']];
+    // Dos números en ese Imagina Whats y nadie ha hablado con esta persona por esta conexión: la baja es del otro negocio.
+    iwPost($this, $account, $leave)->assertOk();
+    expect($status())->toBe('granted');
+
+    // Con un solo número no hay duda de quién es la baja.
+    cache()->flush();
+    $this->iw['numbers'] = [$this->iw['numbers'][0]];
+    iwPost($this, $account, $leave)->assertOk();
+    expect($status())->toBe('revoked');
+});
+
+it('descarta un mensaje que era para otro número del mismo Imagina Whats y deja pasar el que no dice para quién era', function () {
+    $account = iwAccount($this);
+    $in = fn (int $id, array $extra) => iwPost($this, $account, ['event' => 'wa.message.received', 'payload' => $extra + ['id' => $id, 'channel' => 'wa', 'direction' => 'in',
+        'from' => '+573009998877', 'body' => 'Hola', 'type' => 'text', 'status' => 'received', 'attachments' => [], 'created_at' => now()->toIso8601String()]])->assertOk();
+    $count = fn () => app(CurrentWorkspace::class)->run($this->ws, fn () => Message::query()->where('direction', 'in')->count());
+
+    $in(410, ['to' => '+573105551111']); // el de Soporte, que es de otra conexión
+    expect($count())->toBe(0);
+    $in(411, ['to' => '+573105550000']);
+    $in(412, []);
+    expect($count())->toBe(2);
+
+    // Si lo vincularon con otro celular, el número de hoy es el que vale.
+    cache()->flush();
+    $this->iw['numbers'] = [['phone' => '+573107770000'] + $this->iw['numbers'][0]];
+    $in(413, ['to' => '+573107770000']);
+    expect($count())->toBe(3)->and($account->refresh()->identity)->toBe('+573107770000');
 });
 
 it('«Comprobar» lee el estado del número y desconectar borra el webhook en Imagina Whats', function () {

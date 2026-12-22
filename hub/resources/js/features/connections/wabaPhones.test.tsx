@@ -55,6 +55,8 @@ describe('lógica de los números de una cuenta (0.69.0)', () => {
     it('el color dice si está listo, con aviso o con problema', () => {
         expect(phoneTone(phone('1', 'connected'))).toBe('success');
         expect(phoneTone(phone('1', 'connected', { account_status: 'error' }))).toBe('danger');
+        expect(phoneTone(phone('1', 'connected', { account_status: 'paused' }))).toBe('warning');
+        expect(phoneTone(phone('1', 'connected', { account_status: 'reconnecting' }))).toBe('warning');
         expect(phoneTone(phone('1', 'on_api'))).toBe('warning');
         expect(phoneTone(phone('1', 'in_app'))).toBe('warning');
         expect(phoneTone(phone('1', 'new'))).toBe('neutral');

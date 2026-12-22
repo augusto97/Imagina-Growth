@@ -9,6 +9,7 @@ use App\Domain\Messaging\Calls\Console\SyncCallHoursCommand;
 use App\Domain\Messaging\Calls\Listeners\ResyncCallHours;
 use App\Domain\Messaging\Comments\Console\PollLinkedInCommentsCommand;
 use App\Domain\Messaging\Console\FillImaginaWhatsNamesCommand;
+use App\Domain\Messaging\Console\RecoverInboundCommand;
 use App\Domain\Messaging\Console\RefreshWhatsAppNumbersCommand;
 use App\Domain\Messaging\Console\RequeueDeferredCommand;
 use App\Domain\Messaging\Console\ResolveStuckMessagesCommand;
@@ -47,11 +48,13 @@ final class ModuleServiceProvider extends ServiceProvider
         Message::saved(fn (Message $m) => WebChatPulse::messageSaved($m));
         Conversation::saved(fn (Conversation $c) => WebChatPulse::conversationSaved($c));
         if ($this->app->runningInConsole()) {
-            $this->commands([RequeueDeferredCommand::class, ResolveStuckMessagesCommand::class, SesSetupCommand::class, SyncImaginaWhatsRepliesCommand::class, SyncCallHoursCommand::class, FillImaginaWhatsNamesCommand::class, PollLinkedInCommentsCommand::class, RefreshWhatsAppNumbersCommand::class]);
+            $this->commands([RequeueDeferredCommand::class, ResolveStuckMessagesCommand::class, RecoverInboundCommand::class, SesSetupCommand::class, SyncImaginaWhatsRepliesCommand::class, SyncCallHoursCommand::class, FillImaginaWhatsNamesCommand::class, PollLinkedInCommentsCommand::class, RefreshWhatsAppNumbersCommand::class]);
         }
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
             $schedule->command('igr:messages:requeue')->everyMinute()->withoutOverlapping()->onOneServer();
             $schedule->command('igr:messages:stuck')->everyFiveMinutes()->withoutOverlapping()->onOneServer();
+            // Mensajes que entraron y quedaron sin chat (0.75.0): la primera vez, toda la historia; después, los últimos días.
+            $schedule->command('igr:messages:recover-inbound')->hourlyAt(7)->withoutOverlapping()->onOneServer();
             // Los comentarios de las páginas de LinkedIn (0.66.0): LinkedIn no avisa por webhook sin el ID de la app.
             $schedule->command('igr:linkedin:comments')->everyFiveMinutes()->withoutOverlapping()->onOneServer();
             // Lo que el equipo respondió desde la app de WhatsApp con Imagina Whats y no llegó por webhook (0.8.1).

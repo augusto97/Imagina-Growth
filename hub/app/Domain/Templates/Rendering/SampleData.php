@@ -17,11 +17,11 @@ use App\Domain\Workspaces\Models\Workspace;
  */
 final class SampleData
 {
-    /** @var array<string, array{negocio: string, ciudad: string, direccion: string, contacto: string, metodo_pago: string, whatsapp: string, url: string}> */
+    /** @var array<string, array{negocio: string, ciudad: string, direccion: string, contacto: string, metodo_pago: string, datos_pago: string, whatsapp: string, url: string}> */
     public const COUNTRIES = [
-        'CO' => ['negocio' => 'Pinturas La 14', 'ciudad' => 'Manizales', 'direccion' => 'Calle 23 # 21-40, Manizales', 'contacto' => 'hola@tienda.co', 'metodo_pago' => 'PSE', 'whatsapp' => '573001234567', 'url' => 'https://tienda.co'],
-        'MX' => ['negocio' => 'Ferretería La Esperanza', 'ciudad' => 'Puebla', 'direccion' => 'Av. Juárez 120, Col. Centro, Puebla', 'contacto' => 'hola@tienda.mx', 'metodo_pago' => 'OXXO', 'whatsapp' => '525512345678', 'url' => 'https://tienda.mx'],
-        'VE' => ['negocio' => 'Pinturas El Ávila', 'ciudad' => 'Valencia', 'direccion' => 'Av. Bolívar Norte, local 12, Valencia', 'contacto' => 'hola@tienda.com.ve', 'metodo_pago' => 'Pago Móvil', 'whatsapp' => '584121234567', 'url' => 'https://tienda.com.ve'],
+        'CO' => ['negocio' => 'Pinturas La 14', 'ciudad' => 'Manizales', 'direccion' => 'Calle 23 # 21-40, Manizales', 'contacto' => 'hola@tienda.co', 'metodo_pago' => 'PSE', 'datos_pago' => 'Bancolombia ahorros 123-456789-00', 'whatsapp' => '573001234567', 'url' => 'https://tienda.co'],
+        'MX' => ['negocio' => 'Ferretería La Esperanza', 'ciudad' => 'Puebla', 'direccion' => 'Av. Juárez 120, Col. Centro, Puebla', 'contacto' => 'hola@tienda.mx', 'metodo_pago' => 'OXXO', 'datos_pago' => 'BBVA, CLABE 012345678901234567', 'whatsapp' => '525512345678', 'url' => 'https://tienda.mx'],
+        'VE' => ['negocio' => 'Pinturas El Ávila', 'ciudad' => 'Valencia', 'direccion' => 'Av. Bolívar Norte, local 12, Valencia', 'contacto' => 'hola@tienda.com.ve', 'metodo_pago' => 'Pago Móvil', 'datos_pago' => 'Pago Móvil Banesco 0134, 0412-1234567', 'whatsapp' => '584121234567', 'url' => 'https://tienda.com.ve'],
     ];
 
     /** @var array<string, array{pintura: int, oferta: int, rodillo: int}> precios de ejemplo en cada moneda */
@@ -45,7 +45,7 @@ final class SampleData
         return self::vars($storeUrl, (string) ($workspace->country ?: 'CO'), (string) ($workspace->currency ?: 'COP'));
     }
 
-    /** @return array{negocio: string, ciudad: string, direccion: string, contacto: string, metodo_pago: string, whatsapp: string, url: string} */
+    /** @return array{negocio: string, ciudad: string, direccion: string, contacto: string, metodo_pago: string, datos_pago: string, whatsapp: string, url: string} */
     public static function country(string $country): array
     {
         return self::COUNTRIES[strtoupper($country)] ?? self::COUNTRIES['CO'];
@@ -82,7 +82,7 @@ final class SampleData
                 'url_restaurar' => $base.'/?igr_cart=ejemplo',
             ],
             'cupon' => ['codigo' => 'VUELVE-7K2Q9XAB', 'descuento' => '10%', 'vence' => now()->addDays(7)->toDateString()],
-            'pedido' => ['numero' => '10620', 'total' => $subtotal, 'estado' => 'Pendiente de pago', 'metodo_pago' => $place['metodo_pago'], 'url_pago' => $base.'/pagar/10620', 'url' => $base.'/mi-cuenta/pedidos/10620'],
+            'pedido' => ['numero' => '10620', 'total' => $subtotal, 'estado' => 'Pendiente de pago', 'metodo_pago' => $place['metodo_pago'], 'url_pago' => $base.'/pagar/10620', 'datos_pago' => $place['datos_pago'], 'url' => $base.'/mi-cuenta/pedidos/10620'],
             'producto' => ['nombre' => 'Pintura Azul Cielo 1 galón', 'precio' => (string) $price['oferta'], 'precio_anterior' => (string) $price['pintura'], 'imagen' => '', 'url' => $base.'/producto/pintura-azul'],
             'cita' => ['servicio' => 'Valoración inicial', 'fecha' => now()->addDay()->toDateString(), 'hora' => '10:30 a. m.', 'duracion' => '30', 'lugar' => $place['direccion'], 'enlace' => $base.'/cita/ejemplo', 'calendario' => $base.'/cita/ejemplo/calendario.ics', 'url_reprogramar' => $base.'/citas', 'reunion' => 'https://meet.google.com/abc-defg-hij'],
             'lead' => ['servicio' => 'Valoración inicial', 'valor' => (string) (10 * $price['pintura']), 'etapa' => 'Contactado'],

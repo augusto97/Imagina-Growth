@@ -7,6 +7,7 @@ namespace App\Domain\Flows\Library;
 use App\Domain\Flows\Graph\NodeTypes;
 use App\Domain\Messaging\Channels\DriverRegistry;
 use App\Domain\Messaging\Enums\MessageKind;
+use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Push\ShopperPush;
 use App\Domain\Templates\Library\TemplateLibrary;
 use App\Domain\Workspaces\Models\Workspace;
@@ -133,7 +134,7 @@ final class LibraryAdapter
     public static function whatsappSendsMarketing(string $workspaceId): bool
     {
         $registry = app(DriverRegistry::class);
-        foreach (DB::table('channel_accounts')->where('workspace_id', $workspaceId)->where('channel', 'whatsapp')->where('status', 'active')->pluck('provider') as $provider) {
+        foreach (DB::table('channel_accounts')->where('workspace_id', $workspaceId)->where('channel', 'whatsapp')->whereIn('status', ChannelAccount::CONNECTED)->pluck('provider') as $provider) {
             try {
                 if ($registry->for((string) $provider)->capabilities()->marketing) {
                     return true;
@@ -188,7 +189,7 @@ final class LibraryAdapter
 
     public static function hasWhatsapp(string $workspaceId): bool
     {
-        return DB::table('channel_accounts')->where('workspace_id', $workspaceId)->where('channel', 'whatsapp')->where('status', 'active')->exists();
+        return DB::table('channel_accounts')->where('workspace_id', $workspaceId)->where('channel', 'whatsapp')->whereIn('status', ChannelAccount::CONNECTED)->exists();
     }
 
     public static function hasEmail(string $workspaceId): bool

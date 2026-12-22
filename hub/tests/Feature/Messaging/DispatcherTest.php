@@ -261,8 +261,12 @@ it('SMS por Twilio con callback de estado; el calentamiento del dominio aplaza a
     config(['igr-messaging.warmup' => [1]]);
     $this->email->forceFill(['warmup_started_at' => now()])->save();
     foreach (['a@x.co', 'b@x.co'] as $to) {
-        send($this, null, Channel::Email, MessageKind::Transactional, ['contact' => null, 'to' => $to, 'context' => ['subject' => 'Aviso', 'text' => 'Hola']]);
+        send($this, null, Channel::Email, MessageKind::Marketing, ['contact' => null, 'to' => $to, 'context' => ['subject' => 'Oferta', 'text' => 'Hola']]);
     }
     $emails = msgs($this)->where('channel', Channel::Email)->pluck('policy_reason', 'status')->all();
     expect($emails)->toHaveKey('sent')->and($emails['deferred'] ?? null)->toBe('account_cap');
+
+    // Con el cupo del día gastado por las promociones, la confirmación de una cita sale igual (0.75.0).
+    send($this, null, Channel::Email, MessageKind::Transactional, ['contact' => null, 'to' => 'c@x.co', 'context' => ['subject' => 'Tu cita', 'text' => 'Mañana a las 9']]);
+    expect(msgs($this)->where('channel', Channel::Email)->where('kind', MessageKind::Transactional)->pluck('status')->all())->toBe(['sent']);
 });

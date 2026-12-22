@@ -253,7 +253,7 @@
       "flow": 5,
       "channel": "email",
       "category": "marketing",
-      "description": "Flujo 5, a las 2 h. Ambiguo: marketing por defecto (cumplimiento.md §4.1).",
+      "description": "Flujo 5, a los 35 minutos. Ambiguo: marketing por defecto (cumplimiento.md §4.1).",
       "blocks": [
         "hero",
         "order",
@@ -292,6 +292,27 @@
           "intro": "No hemos recibido el pago. Si todavía lo quieres, complétalo hoy; si tuviste un problema, escríbenos.",
           "cta": "Completar el pago",
           "cta_url": "{{ pedido.url_pago | default: tienda.url }}"
+        }
+      }
+    },
+    {
+      "key": "payment_pending_transfer",
+      "name": "Pago pendiente · datos para transferir",
+      "flow": 5,
+      "channel": "email",
+      "category": "marketing",
+      "description": "Flujo 5, con un método que se paga a mano: los datos de la cuenta que la tienda muestra al comprar.",
+      "blocks": [
+        "hero",
+        "order",
+        "whatsapp"
+      ],
+      "copy": {
+        "default": {
+          "subject": "Tu pedido #{{ pedido.numero }} está esperando el pago",
+          "preheader": "Aquí tienes los datos para pagarlo.",
+          "headline": "Tu pedido está esperando el pago",
+          "intro": "{{ contacto.nombre | default: 'Hola' }}, recibimos tu pedido pero todavía no vemos el pago. Puedes hacerlo así: {{ pedido.datos_pago }}. Cuando pagues, envíanos el comprobante y lo preparamos."
         }
       }
     },
@@ -1072,7 +1093,7 @@
       "flow": 5,
       "channel": "whatsapp",
       "category": "utility",
-      "description": "Flujo 5, a las 2 h: el pedido espera el pago (utilidad: estado del pedido).",
+      "description": "Flujo 5, a los 35 minutos: el pedido espera el pago (utilidad: estado del pedido).",
       "verticals": [
         "store"
       ],
@@ -1117,6 +1138,26 @@
       "copy": {
         "default": {
           "text": "Hola {{ contacto.nombre | default: 'hola' }}, tu pedido #{{ pedido.numero }} de {{ tienda.nombre }} sigue reservado, pero se libera pronto si no recibimos el pago. Puedes completarlo con el botón de abajo."
+        }
+      }
+    },
+    {
+      "key": "wa_payment_pending_transfer",
+      "name": "Pago pendiente · datos para transferir por WhatsApp",
+      "flow": 5,
+      "channel": "whatsapp",
+      "category": "utility",
+      "description": "Flujo 5, con un método que se paga a mano: los datos de la cuenta que la tienda muestra al comprar (utilidad).",
+      "verticals": [
+        "store"
+      ],
+      "whatsapp": {
+        "name": "igr_payment_pending_transfer",
+        "buttons": []
+      },
+      "copy": {
+        "default": {
+          "text": "Hola {{ contacto.nombre | default: 'hola' }}, tu pedido #{{ pedido.numero }} de {{ tienda.nombre }} está esperando el pago. Puedes hacerlo así:\n\n{{ pedido.datos_pago }}\n\nCuando pagues, envíanos el comprobante por este chat y lo preparamos."
         }
       }
     },

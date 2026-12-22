@@ -683,6 +683,14 @@ function ReviewStep({ campaign, options, canManage, onEdit }: { campaign: Campai
                                 <Tile label={t('campaigns.review.holdout')} value={formatNumber(compliance.holdout, workspace.locale)} />
                             </div>
                             {compliance.estimated ? <p className="igr:text-caption igr:text-muted-foreground">{t('campaigns.review.estimated', { n: formatNumber(compliance.checked, workspace.locale) })}</p> : null}
+                            {compliance.warmup ? (
+                                <Callout tone="info" title={t('campaigns.review.warmupTitle', { count: compliance.warmup.days })}>
+                                    {t('campaigns.review.warmupHelp', {
+                                        first: formatNumber(compliance.warmup.first_day, workspace.locale),
+                                        date: formatDate(compliance.warmup.finish_on, workspace.locale),
+                                    })}
+                                </Callout>
+                            ) : null}
                             <Card>
                                 <CardHeader>
                                     <CardTitle className="igr:flex igr:items-center igr:gap-2">

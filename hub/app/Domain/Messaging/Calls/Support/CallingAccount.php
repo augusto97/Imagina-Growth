@@ -76,7 +76,7 @@ final class CallingAccount
         }
         $country = strtoupper((string) ($workspace->country ?: 'CO'));
         $match = ChannelAccount::query()->withoutGlobalScopes()->where('workspace_id', $workspace->id)->where('provider', 'meta_cloud')
-            ->where('status', 'active')->get()
+            ->whereIn('status', ChannelAccount::CONNECTED)->get()
             ->contains(fn (ChannelAccount $a) => self::receives($a) && ltrim((string) Phone::toE164((string) $a->identity, $country), '+') === $digits);
 
         return $match ? 'https://wa.me/call/'.$digits : null;
@@ -84,7 +84,7 @@ final class CallingAccount
 
     public static function receives(ChannelAccount $account): bool
     {
-        return self::platformOn() && self::supports($account) && $account->isActive() && self::of($account)['enabled'];
+        return self::platformOn() && self::supports($account) && $account->isConnected() && self::of($account)['enabled'];
     }
 
     /**
@@ -147,7 +147,7 @@ final class CallingAccount
         $accounts = ChannelAccount::query()->withoutGlobalScopes()->whereIn('workspace_id', $workspaceIds)->where('provider', 'meta_cloud')
             ->where('status', '!=', 'disconnected')->get()->groupBy(fn (ChannelAccount $a) => (string) $a->workspace_id);
         foreach ($accounts as $workspaceId => $list) {
-            $out[(string) $workspaceId] = ['enabled' => $list->contains(fn (ChannelAccount $a) => $a->isActive() && self::of($a)['enabled'])];
+            $out[(string) $workspaceId] = ['enabled' => $list->contains(fn (ChannelAccount $a) => $a->isConnected() && self::of($a)['enabled'])];
         }
 
         return $out;

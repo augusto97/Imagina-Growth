@@ -230,8 +230,8 @@ export function useStartConnection(ws: string) {
     });
 }
 
-/** Estado que avisa el hub (ConnectionAlerts): vence en 7 días o menos, vence mañana, venció o Meta desconectó la cuenta. */
-export type AlertState = 'expires_7d' | 'expires_1d' | 'expired' | 'disconnected';
+/** Estado que avisa el hub (ConnectionAlerts): vence en 7 días o menos, vence mañana, venció, Meta desconectó la cuenta o lleva horas reconectándola (0.75.0). */
+export type AlertState = 'expires_7d' | 'expires_1d' | 'expired' | 'disconnected' | 'reconnecting';
 
 export interface ConnectionAlert {
     kind: 'connection' | 'channel';

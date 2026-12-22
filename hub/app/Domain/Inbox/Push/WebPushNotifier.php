@@ -7,6 +7,7 @@ namespace App\Domain\Inbox\Push;
 use App\Domain\Inbox\Models\PushSubscription;
 use App\Domain\Messaging\Push\PushEndpoint;
 use App\Domain\Messaging\Push\PushHttpClient;
+use App\Domain\Workspaces\Support\TeamMembership;
 use Illuminate\Support\Facades\Log;
 use Minishlink\WebPush\Subscription;
 use Minishlink\WebPush\WebPush;
@@ -28,6 +29,9 @@ final class WebPushNotifier implements PushNotifier
 
     public function notify(string $workspaceId, string $userId, string $title, string $url, array $actions = []): int
     {
+        if (! TeamMembership::has($workspaceId, $userId)) {
+            return 0; // salió del equipo (0.75.0)
+        }
         $subs = PushSubscription::withoutWorkspaceScope()->where('workspace_id', $workspaceId)->where('user_id', $userId)->get();
         if ($subs->isEmpty()) {
             return 0;

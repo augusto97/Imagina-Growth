@@ -15,7 +15,11 @@ export type Provider = 'ses' | 'smtp' | EmailApiProvider | 'meta_cloud' | 'zende
 
 /** WhatsApp por WhatsApp Web (Zender, Imagina Whats): sin marketing y con topes fijos (cumplimiento.md §5.2). */
 export const UNOFFICIAL_PROVIDERS: readonly Provider[] = ['zender', 'imagina_whats'];
-export type AccountStatus = 'pending' | 'active' | 'paused' | 'error' | 'disconnected';
+/** `reconnecting` (0.75.0): Meta lo está pasando a otro celular; recibe y los envíos esperan a que vuelva solo. */
+export type AccountStatus = 'pending' | 'active' | 'reconnecting' | 'paused' | 'error' | 'disconnected';
+
+/** En uso: envía o va a enviar en cuanto Meta termine de reconectarlo. */
+export const isConnected = (account: { status: AccountStatus }): boolean => account.status === 'active' || account.status === 'reconnecting';
 
 export interface ChannelAccount {
     id: string;

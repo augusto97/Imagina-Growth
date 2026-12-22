@@ -5,6 +5,7 @@ import type { Workspace } from '@/api/types';
 import { actionEventLine, reviewEventLine } from './aiReview';
 import { chatFormLine } from './chatForms';
 import type {
+    ConversationAccount,
     ChatEvent,
     ChatHistoryPage,
     ChatMessage,
@@ -50,6 +51,16 @@ export function composerMode(
     if (state === 'open') return 'free';
     if (state === 'human_agent') return 'human';
     return c.channel === 'whatsapp' ? 'template' : 'none';
+}
+
+/**
+ * Por qué el número de este chat no deja enviar (0.75.0): `paused` y `off` cierran el editor (las notas internas siguen);
+ * `reconnecting` sí deja escribir, y lo escrito sale solo cuando Meta termina de reconectarlo. Null: todo normal.
+ */
+export function accountBlock(account: Pick<ConversationAccount, 'status'> | null | undefined): 'paused' | 'reconnecting' | 'off' | null {
+    const status = account?.status ?? 'active';
+    if (status === 'active') return null;
+    return status === 'paused' || status === 'reconnecting' ? status : 'off';
 }
 
 /** «23 h 05 min», «12 min», «menos de 1 min». */
@@ -104,19 +115,28 @@ export function newClientId(): string {
     });
 }
 
-/*
- * Borradores del editor por conversación, en memoria (no se guardan en el navegador: pueden tener datos personales).
- * En el celular, volver a la lista desmonta el chat: al regresar a la conversación el texto sigue ahí.
- */
-const drafts = new Map<string, string>();
+/** Para quién es lo que se escribe: el cliente, el equipo (nota interna) o la IA (instrucción). */
+export type DraftMode = 'customer' | 'note' | 'ai';
 
-export function draftFor(conversationId: string): string {
-    return drafts.get(conversationId) ?? '';
+export interface Draft {
+    text: string;
+    mode: DraftMode;
 }
 
-export function keepDraft(conversationId: string, text: string): void {
+/*
+ * Borradores del editor por conversación, en memoria (no se guardan en el navegador: pueden tener datos personales).
+ * En el celular, volver a la lista desmonta el chat: al regresar a la conversación el texto sigue ahí, en el mismo modo
+ * (0.75.0): una nota interna a medias se abría como respuesta y podía salirle al cliente.
+ */
+const drafts = new Map<string, Draft>();
+
+export function draftFor(conversationId: string): Draft {
+    return drafts.get(conversationId) ?? { text: '', mode: 'customer' };
+}
+
+export function keepDraft(conversationId: string, text: string, mode: DraftMode): void {
     if (text.trim() === '') drafts.delete(conversationId);
-    else drafts.set(conversationId, text);
+    else drafts.set(conversationId, { text, mode });
 }
 
 /** Clave de base64url a Uint8Array (llave pública VAPID para pushManager.subscribe). */

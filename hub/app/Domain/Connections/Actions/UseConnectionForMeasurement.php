@@ -13,6 +13,7 @@ use App\Domain\Connections\Models\OAuthConnection;
 use App\Domain\Connections\Providers\MetaProvider;
 use App\Domain\Connections\Support\ConnectionError;
 use App\Domain\Connections\Support\ConnectionTokens;
+use App\Domain\Measurement\AdSpend\SpendHistory;
 use App\Domain\Measurement\Conversions\LinkedInConversionRules;
 use App\Domain\Measurement\Enums\DestinationMode;
 use App\Domain\Measurement\Enums\Platform;
@@ -32,6 +33,7 @@ final class UseConnectionForMeasurement
         private readonly GoogleAssets $google,
         private readonly TikTokAssets $tiktok,
         private readonly RecordAuditLog $audit,
+        private readonly SpendHistory $history,
         private readonly MetaProvider $meta = new MetaProvider,
     ) {}
 
@@ -75,6 +77,8 @@ final class UseConnectionForMeasurement
         $destination->forgetLinkedConnection();
         $destination->save();
         $this->audit->handle('measurement.destination_connected', $destination, ['platform' => $platform->value, 'connection' => $connection->publicId(), 'fields' => array_keys(array_filter($ids))], $destination->workspace_id);
+        // Los últimos 90 días de gasto, en segundo plano (0.75.0); al volver a conectar, lo que haya quedado a medias.
+        $this->history->start($destination, again: true);
 
         return $destination;
     }

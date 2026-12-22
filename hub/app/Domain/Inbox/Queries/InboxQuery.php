@@ -278,7 +278,7 @@ final class InboxQuery
     private function accounts(): array
     {
         return array_values(ChannelAccount::query()->whereIn('channel', [Channel::WhatsApp->value, Channel::Messenger->value, Channel::Instagram->value, Channel::Web->value])
-            ->whereIn('status', ['active', 'paused', 'error', 'disconnected'])->notRemoved()->orderBy('created_at')->limit(20)->get()
+            ->whereIn('status', [...ChannelAccount::CONNECTED, 'paused', 'error', 'disconnected'])->notRemoved()->orderBy('created_at')->limit(20)->get()
             ->map(fn (ChannelAccount $a): array => [
                 'id' => $a->publicId(), 'channel' => $a->channel->value, 'name' => (string) $a->display_name,
                 'identity' => $a->identity !== null ? (string) $a->identity : null, 'status' => (string) $a->status,
@@ -306,6 +306,8 @@ final class InboxQuery
             // Qué puede mandar el número de esta conversación: sin botones las opciones salen numeradas; sin plantillas de
             // Meta, la plantilla sale como texto (ChannelCapabilities).
             'account' => $account === null || $caps === null ? null : [
+                // 0.75.0: si no está activa, el editor dice por qué no se puede enviar (en pausa, desconectada, reconectando).
+                'status' => $account->status,
                 'name' => (string) $account->display_name, 'provider' => (string) $account->provider, 'official' => $caps->official,
                 'templates' => $caps->templates, 'buttons' => $caps->buttons, 'media' => $caps->media !== [], 'media_types' => $caps->media, 'options_as' => $caps->optionsAs(), 'replies' => $caps->replies,
                 // 0.52.0: formularios de WhatsApp (agendar, cotizar, calificar) y carrusel de productos.

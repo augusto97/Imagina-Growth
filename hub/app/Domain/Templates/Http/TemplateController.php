@@ -14,6 +14,7 @@ use App\Domain\Messaging\Data\DispatchResult;
 use App\Domain\Messaging\Data\OutboundMessage;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Enums\MessageKind;
+use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Support\WaTemplateBuilder;
 use App\Domain\Services\Verticals\VerticalCatalog;
 use App\Domain\Templates\Actions\SaveMessageAsTemplate;
@@ -330,7 +331,7 @@ final class TemplateController
             'verticals' => VerticalCatalog::keys(),
             'vertical' => $vertical,
             'industry' => $industry,
-            'whatsapp_connected' => DB::table('channel_accounts')->where('workspace_id', $this->current->id())->where('channel', 'whatsapp')->where('provider', 'meta_cloud')->where('status', 'active')->exists(),
+            'whatsapp_connected' => DB::table('channel_accounts')->where('workspace_id', $this->current->id())->where('channel', 'whatsapp')->where('provider', 'meta_cloud')->whereIn('status', ChannelAccount::CONNECTED)->exists(),
             'data' => array_map(function (array $e) use ($installed) {
                 $mine = $installed->get($e['key']);
 

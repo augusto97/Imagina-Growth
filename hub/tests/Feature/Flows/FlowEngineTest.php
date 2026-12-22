@@ -206,6 +206,18 @@ it('el grupo de control recorre el flujo sin recibir mensajes ni cupones', funct
         ->and(DB::table('coupons_issued')->count())->toBe(0);
 });
 
+it('un cupón de monto fijo se le dice al cliente como «$20.000», no como «20000.00»', function () {
+    $fake = FakeMessageDispatcher::install();
+    $flow = flowActive($this, flowGraph([
+        ['id' => 'c', 'type' => 'coupon', 'config' => ['kind' => 'fixed_cart', 'amount' => '20000', 'expires_in_days' => 3]],
+        ['id' => 'wa', 'type' => 'send_whatsapp', 'config' => ['template_key' => 'wa_birthday']],
+    ], [['from' => 'trigger', 'to' => 'c'], ['from' => 'c', 'to' => 'wa']]));
+    app(CurrentWorkspace::class)->run($this->ws, fn () => app(EnrollContacts::class)->handle($flow, [$this->contact->id]));
+    flowTick($this);
+    expect($fake->dispatched)->toHaveCount(1)
+        ->and(preg_replace('/\s|\x{00a0}/u', '', $fake->dispatched[0]->context['cupon']['descuento']))->toBe('$20.000');
+});
+
 it('versionado: los runs en curso siguen en su versión; los nuevos entran con la publicada y migrar mueve los compatibles', function () {
     FakeMessageDispatcher::install();
     $graph = flowGraph([

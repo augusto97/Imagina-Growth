@@ -13,7 +13,8 @@ use App\Support\Tenancy\CurrentWorkspace;
 /**
  * Meta avisa (`account_update`) que la cuenta de WhatsApp ya no está con la plataforma: se dejó de compartir
  * (`PARTNER_REMOVED`, p. ej. el dueño desconectó la coexistencia desde la app o el celular estuvo inactivo), se
- * quitó el permiso de la app, se borró la cuenta o el número salió de la coexistencia al cambiar de celular.
+ * quitó el permiso de la app o se borró la cuenta. El cambio de celular no pasa por aquí: Meta lo reconecta solo
+ * (`ReconnectWhatsAppFromMeta`, 0.75.0).
  * https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/reference/account_update
  *
  * Cada número de esa WABA queda `disconnected` con el motivo en palabras (no salen mensajes ni flujos por él) y
@@ -48,7 +49,6 @@ final class DisconnectWhatsAppFromMeta
     public static function message(string $event, ?string $reason): string
     {
         $why = match (true) {
-            $event === 'ACCOUNT_OFFBOARDED' => __('el número salió de la app de WhatsApp Business al cambiarlo de celular o registrarlo de nuevo'),
             $event === 'ACCOUNT_DELETED' => __('se borró la cuenta de WhatsApp Business'),
             $event === 'PARTNER_APP_UNINSTALLED' => __('se quitó en Meta el permiso de la app'),
             $reason === 'PRIMARY_INACTIVITY', $reason === 'COMPANION_INACTIVITY' => __('la app de WhatsApp Business del celular estuvo inactiva demasiado tiempo'),

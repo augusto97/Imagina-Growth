@@ -34,7 +34,7 @@ final class WaitingFlowsCommand extends Command
                 continue;
             }
             $current->run($workspace, function () use ($workspace, $meta): void {
-                $accounts = ChannelAccount::query()->where('channel', 'whatsapp')->where('provider', 'meta_cloud')->where('status', 'active')
+                $accounts = ChannelAccount::query()->where('channel', 'whatsapp')->where('provider', 'meta_cloud')->whereIn('status', ChannelAccount::CONNECTED)
                     ->whereIn('id', DB::table('wa_templates')->where('workspace_id', $workspace->id)->whereIn('status', ['PENDING', 'IN_APPEAL'])->select('channel_account_id'))
                     ->get();
                 foreach ($accounts as $account) {

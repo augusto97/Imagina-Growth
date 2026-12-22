@@ -1,6 +1,8 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
+import type { Me, Workspace } from '@/api/types';
+import { WorkspaceContext } from '@/hooks/useWorkspace';
 import i18n from '@/lib/i18n';
 import texts from '@/locales/es-CO/flows.json';
 import { type FlowSettings, SettingsPanel } from './builder/SettingsPanel';
@@ -156,13 +158,16 @@ describe('catálogo de nodos', () => {
     });
 });
 
+const workspace = { id: 'ws_1', currency: 'COP', locale: 'es-CO', timezone: 'America/Bogota' } as unknown as Workspace;
+const inWorkspace = (ui: ReactNode) => <WorkspaceContext.Provider value={{ workspace, me: {} as Me }}>{ui}</WorkspaceContext.Provider>;
+
 function Harness({ initial }: { initial: FlowSettings }) {
     const [value, setValue] = useState(initial);
-    return (
+    return inWorkspace(
         <>
             <SettingsPanel flowId="fl_1" value={value} options={options} readOnly={false} errors={{ 'trigger.event': 'Elige el evento que inicia el flujo.' }} webhookUrl={null} onChange={setValue} />
             <output data-testid="state">{JSON.stringify(value)}</output>
-        </>
+        </>,
     );
 }
 
@@ -190,6 +195,13 @@ describe('ajustes del flujo', () => {
         expect(state().reentry_policy).toEqual({ mode: 'every_days', days: 30 });
     });
 
+    it('«850.000» en un umbral de dinero son ochocientos cincuenta mil, y se ve con formato (0.75.0)', () => {
+        render(<Harness initial={{ ...initial, trigger: { type: 'threshold', metric: 'revenue_total_ws', operator: 'gte', value: null } }} />);
+        fireEvent.change(document.getElementById('flow-set-value') as HTMLElement, { target: { value: '850.000' } });
+        expect(state().trigger).toMatchObject({ value: 850000 });
+        expect(screen.getByTestId('money-note').textContent).toMatch(/\$\s?850\.000/);
+    });
+
     it('no ofrece excluir el propio flujo', () => {
         render(<Harness initial={initial} />);
         expect(screen.queryByLabelText('Este flujo')).toBeNull();
@@ -202,7 +214,7 @@ describe('ajustes del flujo', () => {
         const webhook: FlowSettings = { ...initial, trigger: { type: 'webhook' } };
         const url = 'https://growth.test/webhooks/flows/fl_1.abc';
         const { rerender } = render(
-            <SettingsPanel flowId="fl_1" value={webhook} options={options} readOnly={false} errors={{}} webhookUrl={url} onRotateWebhook={() => rotated++} onChange={() => undefined} />,
+            inWorkspace(<SettingsPanel flowId="fl_1" value={webhook} options={options} readOnly={false} errors={{}} webhookUrl={url} onRotateWebhook={() => rotated++} onChange={() => undefined} />),
         );
         fireEvent.click(screen.getByRole('button', { name: 'Regenerar la URL' }));
         expect(screen.getByText(/La URL de ahora deja de servir en el momento/)).toBeInTheDocument();
@@ -210,7 +222,7 @@ describe('ajustes del flujo', () => {
         fireEvent.click(screen.getAllByRole('button', { name: 'Regenerar la URL' }).at(-1) as HTMLElement);
         expect(rotated).toBe(1);
         // Sin permiso para cambiar el flujo no hay botón.
-        rerender(<SettingsPanel flowId="fl_1" value={webhook} options={options} readOnly errors={{}} webhookUrl={url} onRotateWebhook={() => rotated++} onChange={() => undefined} />);
+        rerender(inWorkspace(<SettingsPanel flowId="fl_1" value={webhook} options={options} readOnly errors={{}} webhookUrl={url} onRotateWebhook={() => rotated++} onChange={() => undefined} />));
         expect(screen.queryByRole('button', { name: 'Regenerar la URL' })).toBeNull();
     });
 });

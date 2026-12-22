@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Campaigns\Actions;
 
 use App\Domain\Campaigns\Audience\AudienceQuery;
+use App\Domain\Campaigns\Jobs\StopCampaignMessages;
 use App\Domain\Campaigns\Models\Campaign;
 use App\Domain\Campaigns\Models\CampaignRecipient;
 use App\Domain\Campaigns\Queries\VariantScores;
@@ -22,9 +23,12 @@ use App\Domain\Messaging\Data\OutboundMessage;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Enums\MessageKind;
 use App\Domain\Messaging\Models\ChannelAccount;
+use App\Domain\Messaging\Models\Message;
+use App\Domain\Messaging\Sending\StopQueuedMessage;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\Workspace;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -41,7 +45,10 @@ use Throwable;
  *    Aplazado → se reprograma en `until`; negado → queda con su motivo.
  * 3. `pickWinner`: con A/B, pasadas `wait_hours` elige la variante con más clics
  *    (o ingresos) por enviado y la manda al resto.
- * 4. `finishIfDone`: sin pendientes, la campaña queda `sent`.
+ * 4. `finishIfDone`: sin pendientes y sin mensajes esperando en la fila o aplazados (0.75.0), la campaña queda `sent`.
+ *
+ * Pausar y cancelar también detienen lo que ya estaba en la fila (0.75.0): el job de envío mira el estado de la campaña justo
+ * antes del proveedor. En pausa el mensaje espera sin fecha hasta `resumeMessages`; cancelada, se cierra (`stopMessages`).
  *
  * Con cupón por persona (0.34.0, revisión de módulos M13): antes de crear el cupón se revisa la política sin reservar
  * (no se gastan cupones en quien no recibirá el mensaje), el cupón se emite con `IssueCampaignCoupon` (idempotente) y va
@@ -139,6 +146,10 @@ final class CampaignSender
         $channel = Channel::from($campaign->channel);
         $processed = 0;
         foreach ($due as $recipient) {
+            // Si la pausaron o la cancelaron a mitad del lote, no se preparan los que faltan.
+            if ($processed > 0 && $processed % 25 === 0 && Campaign::query()->whereKey($campaign->id)->value('status') !== Campaign::SENDING) {
+                break;
+            }
             $processed++;
             $context = ['campana' => ['nombre' => $campaign->name, 'variante' => $recipient->variant]];
             if ($coupon) {
@@ -314,7 +325,13 @@ final class CampaignSender
         return $winner;
     }
 
-    /** Sin pendientes, aplazados ni retenidos: la campaña terminó. */
+    /**
+     * Sin destinatarios pendientes, aplazados ni retenidos y sin mensajes esperando: la campaña terminó. Con un dominio de
+     * correo nuevo los mensajes esperan días en la fila y la campaña decía «Enviada» a los 10 minutos (0.75.0).
+     *
+     * No queda abierta para siempre: un mensaje siempre acaba enviado, fallido o vencido (`SendMessageJob`,
+     * `ResolveStuckMessages`), y uno que quedó en pausa por una carrera con «Reanudar» vuelve aquí a la fila.
+     */
     public function finishIfDone(Campaign $campaign, ?CarbonImmutable $now = null): bool
     {
         if ($campaign->status !== Campaign::SENDING) {
@@ -322,6 +339,11 @@ final class CampaignSender
         }
         $open = CampaignRecipient::query()->where('campaign_id', $campaign->id)
             ->whereIn('status', [CampaignRecipient::PENDING, CampaignRecipient::DEFERRED, CampaignRecipient::HELD])->exists();
+        if (self::waiting($campaign->id)->exists()) {
+            $this->resumeMessages($campaign);
+
+            return false;
+        }
         if ($open) {
             return false;
         }
@@ -330,12 +352,46 @@ final class CampaignSender
         return true;
     }
 
+    /**
+     * Los mensajes de la campaña que todavía no salen: en la fila, aplazados o enviándose.
+     *
+     * @return Builder<Message>
+     */
+    public static function waiting(string $campaignId): Builder
+    {
+        return Message::query()->where('campaign_id', $campaignId)->whereIn('status', ['queued', 'deferred', 'sending']);
+    }
+
+    /** Los mensajes que esperaban por la pausa vuelven a la fila en el próximo minuto (`igr:messages:requeue`). */
+    public function resumeMessages(Campaign $campaign): int
+    {
+        return Message::query()->where('campaign_id', $campaign->id)->where('status', 'deferred')->whereNull('deferred_until')
+            ->update(['deferred_until' => now(), 'updated_at' => now()]);
+    }
+
     public function cancel(Campaign $campaign): void
     {
+        // Primero el estado: desde aquí el job de envío ya no deja salir ninguno.
+        $campaign->forceFill(['status' => Campaign::CANCELLED, 'finished_at' => now()])->save();
         CampaignRecipient::query()->where('campaign_id', $campaign->id)
             ->whereIn('status', [CampaignRecipient::PENDING, CampaignRecipient::DEFERRED, CampaignRecipient::HELD])
             ->update(['status' => CampaignRecipient::SKIPPED, 'reason' => 'cancelled', 'updated_at' => now()]);
-        $campaign->forceFill(['status' => Campaign::CANCELLED, 'finished_at' => now()])->save();
+        StopCampaignMessages::dispatch($campaign->workspace_id, $campaign->id);
+    }
+
+    /**
+     * Cierra un lote de los mensajes que esperaban de una campaña cancelada y devuelve el cupo de frecuencia a cada persona:
+     * así la campaña corregida puede salirles hoy mismo. Devuelve cuántos cerró.
+     */
+    public function stopMessages(Workspace $workspace, Campaign $campaign, int $limit): int
+    {
+        $stop = app(StopQueuedMessage::class);
+        $closed = 0;
+        foreach (Message::query()->where('campaign_id', $campaign->id)->whereIn('status', ['queued', 'deferred'])->limit($limit)->get() as $message) {
+            $closed += $stop->handle($workspace, $message, PolicyDecision::CANCELLED) ? 1 : 0;
+        }
+
+        return $closed;
     }
 
     /** Valor determinista de 0 a 99 por campaña, contacto y sorteo. */

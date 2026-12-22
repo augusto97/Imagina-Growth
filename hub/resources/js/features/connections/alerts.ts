@@ -42,6 +42,8 @@ export function alertTitle(t: TFunction, alert: ConnectionAlert, locale?: string
             return t('connections.alerts.title.expires_1d', { provider });
         case 'disconnected':
             return t('connections.alerts.title.disconnected', { provider, name: alert.name ?? '' });
+        case 'reconnecting':
+            return t('connections.alerts.title.reconnecting', { provider, name: alert.name ?? '' });
         default:
             return t('connections.alerts.title.expired', { provider });
     }

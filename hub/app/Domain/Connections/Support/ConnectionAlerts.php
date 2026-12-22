@@ -25,8 +25,10 @@ use Throwable;
  * - **Conexiones OAuth** que vencen de verdad (con `expires_at` y sin refresh token: los tokens de usuario de Meta;
  *   Google se renueva solo y el usuario del sistema de Meta y TikTok no vencen): aviso 7 días y 1 día antes.
  * - **Conexiones que quedaron `expired`** (Google `invalid_grant`, Meta `is_valid = false`, o con la fecha pasada).
- * - **Cuentas de canal que Meta desconectó** (`account_update`: se dejó de compartir la cuenta, se quitó la app o el
- *   número salió de la coexistencia; DisconnectWhatsAppFromMeta).
+ * - **Cuentas de canal que Meta desconectó** (`account_update`: se dejó de compartir la cuenta o se quitó la app;
+ *   DisconnectWhatsAppFromMeta).
+ * - **Números que Meta no termina de reconectar** tras un cambio de celular, a las `meta.reconnect.alert_hours` horas
+ *   (0.75.0, ReconnectWhatsAppFromMeta): antes no se avisa, porque casi siempre vuelven solos en minutos.
  *
  * El correo va a dueños y administradores del espacio de trabajo **una vez por cambio de estado**
  * (`alert_state`): `expires_7d` → `expires_1d` → `expired`, y se limpia cuando vuelve a estar bien. El Inicio y
@@ -42,6 +44,8 @@ class ConnectionAlerts
     public const EXPIRED = 'expired';
 
     public const DISCONNECTED = 'disconnected';
+
+    public const RECONNECTING = ChannelAccount::RECONNECTING;
 
     /** Días que una cuenta de canal desconectada por Meta sigue en el aviso si nadie la reconecta. */
     public const CHANNEL_NOTICE_DAYS = 30;
@@ -139,13 +143,24 @@ class ConnectionAlerts
     /** Meta desconectó la cuenta (número de WhatsApp): un aviso, aunque Meta repita el webhook. */
     public function channelDisconnected(ChannelAccount $account): void
     {
-        if ($account->alert_state === self::DISCONNECTED) {
+        $this->channel($account, self::DISCONNECTED);
+    }
+
+    /** Meta lleva horas sin terminar de reconectar el número: un solo aviso. */
+    public function channelReconnecting(ChannelAccount $account): void
+    {
+        $this->channel($account, self::RECONNECTING);
+    }
+
+    private function channel(ChannelAccount $account, string $state): void
+    {
+        if ($account->alert_state === $state) {
             return;
         }
-        $account->forceFill(['alert_state' => self::DISCONNECTED, 'alert_sent_at' => now()])->save();
+        $account->forceFill(['alert_state' => $state, 'alert_sent_at' => now()])->save();
         $workspace = Workspace::query()->find($account->workspace_id);
         if ($workspace !== null) {
-            $this->send($workspace, self::DISCONNECTED, $account->channel->label(), $account->identity ?? $account->display_name, null, $account->last_error, 'conexiones', $account->publicId());
+            $this->send($workspace, $state, $account->channel->label(), $account->identity ?? $account->display_name, null, $account->last_error, 'conexiones', $account->publicId());
         }
     }
 
@@ -156,7 +171,7 @@ class ConnectionAlerts
      */
     public function problems(): array
     {
-        $order = [self::EXPIRED => 0, self::DISCONNECTED => 1, self::EXPIRES_1D => 2, self::EXPIRES_7D => 3];
+        $order = [self::EXPIRED => 0, self::DISCONNECTED => 1, self::RECONNECTING => 2, self::EXPIRES_1D => 3, self::EXPIRES_7D => 4];
         $out = [];
         foreach (OAuthConnection::query()->whereIn('status', [OAuthConnection::ACTIVE, OAuthConnection::EXPIRED, OAuthConnection::ERROR])->orderBy('created_at')->get() as $c) {
             $state = self::stateOf($c);
@@ -178,11 +193,11 @@ class ConnectionAlerts
                 'message' => $state === self::EXPIRED ? $c->last_error : null,
             ];
         }
-        $accounts = ChannelAccount::query()->where('status', 'disconnected')->where('alert_state', self::DISCONNECTED)
+        $accounts = ChannelAccount::query()->whereIn('status', [self::DISCONNECTED, self::RECONNECTING])->whereColumn('alert_state', 'status')
             ->where('alert_sent_at', '>=', now()->subDays(self::CHANNEL_NOTICE_DAYS))->orderBy('alert_sent_at')->get();
         foreach ($accounts as $a) {
             // Ya se volvió a conectar el mismo número o página: el aviso sobra.
-            if ($a->external_id !== null && ChannelAccount::query()->where('provider', $a->provider)->where('external_id', $a->external_id)->where('status', '!=', 'disconnected')->exists()) {
+            if ($a->status === self::DISCONNECTED && $a->external_id !== null && ChannelAccount::query()->where('provider', $a->provider)->where('external_id', $a->external_id)->where('status', '!=', 'disconnected')->exists()) {
                 continue;
             }
             $out[] = [
@@ -190,7 +205,7 @@ class ConnectionAlerts
                 'id' => $a->publicId(),
                 'provider' => in_array($a->provider, ['meta_cloud'], true) ? 'meta_whatsapp' : 'meta',
                 'subject' => $a->channel->value,
-                'state' => self::DISCONNECTED,
+                'state' => $a->status,
                 'name' => $a->identity ?? $a->display_name,
                 'expires_at' => null,
                 'message' => $a->last_error,
@@ -217,6 +232,7 @@ class ConnectionAlerts
                 self::EXPIRES_7D => __('La conexión con :provider vence el :date', $vars),
                 self::EXPIRES_1D => __('La conexión con :provider vence mañana', $vars),
                 self::DISCONNECTED => __('Tu :provider :account se desconectó', $vars),
+                self::RECONNECTING => __('Tu :provider :account todavía no vuelve', $vars),
                 default => __('Vuelve a conectar :provider', $vars),
             },
             body: $detail !== null ? mb_substr($detail, 0, 300) : null,

@@ -11,7 +11,7 @@ import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { formatNumber, formatRelative } from '@/lib/format';
 import { toast } from '@/stores/toast';
-import { type ChannelAccount, UNOFFICIAL_PROVIDERS, useDisconnectChannel, useRotateSmsWebhook, useSyncChannel, useUpdateChannel } from './api';
+import { type ChannelAccount, isConnected, UNOFFICIAL_PROVIDERS, useDisconnectChannel, useRotateSmsWebhook, useSyncChannel, useUpdateChannel } from './api';
 import { CapabilityNotes } from './CapabilityNotes';
 import { CONTACTS_ABILITY, contactNamesNotice } from './iwContactNames';
 import { IwManualWebhook } from './IwManualWebhook';
@@ -149,18 +149,18 @@ export function AccountCard({ account, onTest, onDns }: { account: ChannelAccoun
                             {(account.provider === 'meta_messenger' || account.provider === 'meta_instagram') && canManage && account.status === 'active' && (
                                 <DropdownMenuItem onSelect={() => setBreakers(true)}>{t('channels.actions.iceBreakers')}</DropdownMenuItem>
                             )}
-                            {canManage && account.status === 'active' && !account.is_default && !UNOFFICIAL_PROVIDERS.includes(account.provider) && (
+                            {canManage && isConnected(account) && !account.is_default && !UNOFFICIAL_PROVIDERS.includes(account.provider) && (
                                 <DropdownMenuItem onSelect={() => update.mutate({ id: account.id, is_default: true }, { onSuccess: () => toast.success(t('channels.toast.updated')), onError: fail })}>
                                     {t('channels.actions.makeDefault')}
                                 </DropdownMenuItem>
                             )}
-                            {canManage && (account.status === 'active' || account.status === 'paused') && (
+                            {canManage && (isConnected(account) || account.status === 'paused') && (
                                 <DropdownMenuItem
                                     onSelect={() =>
-                                        update.mutate({ id: account.id, status: account.status === 'active' ? 'paused' : 'active' }, { onSuccess: () => toast.success(t('channels.toast.updated')), onError: fail })
+                                        update.mutate({ id: account.id, status: account.status === 'paused' ? 'active' : 'paused' }, { onSuccess: () => toast.success(t('channels.toast.updated')), onError: fail })
                                     }
                                 >
-                                    {account.status === 'active' ? t('channels.actions.pause') : t('channels.actions.resume')}
+                                    {account.status === 'paused' ? t('channels.actions.resume') : t('channels.actions.pause')}
                                 </DropdownMenuItem>
                             )}
                             {canRotate && <DropdownMenuItem onSelect={() => setRotating(true)}>{t('channels.actions.rotateWebhook')}</DropdownMenuItem>}
@@ -204,6 +204,7 @@ export function AccountCard({ account, onTest, onDns }: { account: ChannelAccoun
                     <p>{t(account.channel === 'messenger' ? 'channels.social.messenger.rules' : 'channels.social.instagram.rules')}</p>
                 </div>
             )}
+            {account.status === 'paused' || account.status === 'reconnecting' ? <p className="igr:rounded-md igr:bg-warning/10 igr:p-2 igr:text-xs igr:text-warning">{t(`channels.statusHelp.${account.status}`)}</p> : null}
             {account.last_error && <p className="igr:rounded-md igr:bg-destructive/10 igr:p-2 igr:text-xs igr:text-destructive">{account.last_error}</p>}
             {hook && !hook.manual ? (
                 <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2">

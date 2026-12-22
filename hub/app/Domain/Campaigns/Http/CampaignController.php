@@ -14,6 +14,7 @@ use App\Domain\Campaigns\Audience\AudienceReach;
 use App\Domain\Campaigns\Models\Campaign;
 use App\Domain\Campaigns\Queries\CampaignListDetails;
 use App\Domain\Campaigns\Queries\CampaignListResults;
+use App\Domain\Campaigns\Queries\CampaignProgress;
 use App\Domain\Campaigns\Queries\CampaignReport;
 use App\Domain\Campaigns\Support\CampaignCoupon;
 use App\Domain\Campaigns\Support\CampaignMessages;
@@ -21,6 +22,7 @@ use App\Domain\Campaigns\Support\CommercialCalendar;
 use App\Domain\Campaigns\Support\SendWindowExplainer;
 use App\Domain\Campaigns\Support\WaRateCard;
 use App\Domain\Messaging\Channels\DriverRegistry;
+use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Segments\Models\Segment;
 use App\Domain\Templates\Http\TemplatePresenter;
 use App\Domain\Templates\Models\Template;
@@ -67,6 +69,7 @@ final class CampaignController
         // A quién va, el mensaje y cómo le fue al envío (0.61.0): para la miniatura y las tasas de la lista.
         $described = $details->describe($ws, $campaigns);
         $delivery = $details->delivery($ws, $started);
+        $progress = app(CampaignProgress::class)->handle($ws, $campaigns);
 
         return response()->json([
             'data' => $campaigns->map(fn (Campaign $c) => CampaignPresenter::make($c) + [
@@ -74,6 +77,7 @@ final class CampaignController
                 'sent' => isset($counts[$c->id]) ? (int) $counts[$c->id]->sent : null,
                 'money' => $money['campaigns'][(string) $c->id] ?? null,
                 'delivery' => $delivery[(string) $c->id] ?? null,
+                'progress' => $progress[(string) $c->id] ?? null,
             ] + ($described[(string) $c->id] ?? ['audience' => null, 'message' => null]))->values(),
             'meta' => ['currency' => (string) ($ws->currency ?: 'COP'), 'month' => $money['month'], 'window_days' => $money['window_days'],
                 'previous' => $money['previous'], 'sent' => $money['sent']],
@@ -392,7 +396,7 @@ final class CampaignController
         // Un canal cuenta para campañas solo si alguna de sus cuentas activas manda marketing: un WhatsApp no oficial
         // (Imagina Whats, Zender) no sirve para campañas (cumplimiento.md §5.2, ChannelCapabilities).
         // Los avisos del navegador (0.57.0) no van en campañas: solo automatizaciones y «Avísame».
-        $rows = DB::table('channel_accounts')->where('workspace_id', $ws->id)->where('status', 'active')->where('channel', '!=', 'push')->get(['channel', 'provider']);
+        $rows = DB::table('channel_accounts')->where('workspace_id', $ws->id)->whereIn('status', ChannelAccount::CONNECTED)->where('channel', '!=', 'push')->get(['channel', 'provider']);
         $registry = app(DriverRegistry::class);
         $accounts = $rows->filter(fn ($r) => isset(DriverRegistry::PROVIDERS[(string) $r->provider]) && $registry->for((string) $r->provider)->capabilities()->marketing)
             ->pluck('channel')->unique()->values();
@@ -452,6 +456,9 @@ final class CampaignController
                 ? $sender->cancel($model)
                 : throw ValidationException::withMessages(['status' => __('Esta campaña ya no se puede cancelar.')]),
         };
+        if ($action === 'resume') {
+            $sender->resumeMessages($model); // los que ya estaban en la fila cuando se pausó
+        }
         $audit->handle('campaign.'.($action === 'pause' ? 'paused' : ($action === 'resume' ? 'resumed' : 'cancelled')), $model, [], $this->current->id());
 
         return response()->json(CampaignPresenter::make($model->refresh(), true));

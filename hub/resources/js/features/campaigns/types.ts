@@ -117,6 +117,17 @@ export interface ComplianceCheck {
     template_issues?: TemplateIssue[];
     /** Ausente en las revisiones guardadas antes de la 0.34.0. */
     coupon_issues?: CouponIssue[];
+    /** Dominio de correo nuevo (0.75.0): los días que tomará con el tope de cada día; null si sale el mismo día. */
+    warmup?: { days: number; first_day: number; finish_on: string } | null;
+}
+
+/** Cuánto lleva una campaña en envío o en pausa (0.75.0): lo que salió de verdad y por qué espera el resto. */
+export interface CampaignProgress {
+    sent: number;
+    total: number;
+    waiting: number;
+    reason: string | null;
+    next_at: string | null;
 }
 
 export interface CostEstimate {
@@ -157,6 +168,8 @@ export interface CampaignSummary {
     money?: CampaignMoney | null;
     /** Solo en la lista y para las que ya empezaron (0.61.0): cómo le fue al envío. */
     delivery?: ListDelivery | null;
+    /** Solo en la lista y mientras se envía o está en pausa (0.75.0). */
+    progress?: CampaignProgress | null;
     /** Solo en la lista (0.61.0): el mensaje, para la miniatura; null si aún no tiene. */
     message?: ListMessage | null;
 }
@@ -299,6 +312,8 @@ export interface Uplift {
 export interface CampaignReport {
     currency: string;
     recipients: { total: number; holdout: number; by_status: Record<string, number>; reasons: { status: string; reason: string; count: number }[] };
+    /** Solo mientras se envía o está en pausa (0.75.0). */
+    progress?: CampaignProgress | null;
     delivery: {
         queued: number;
         sent: number;

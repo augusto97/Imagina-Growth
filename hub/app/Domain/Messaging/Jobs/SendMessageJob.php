@@ -5,10 +5,13 @@ declare(strict_types=1);
 namespace App\Domain\Messaging\Jobs;
 
 use App\Domain\Billing\Usage\UsageActivity;
+use App\Domain\Campaigns\Models\Campaign;
+use App\Domain\Consent\Policy\PolicyDecision;
 use App\Domain\Consent\Policy\PolicyRequest;
 use App\Domain\Consent\Policy\SendPolicy;
 use App\Domain\Consent\Support\DeferralLog;
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\Flows\Support\PurchaseSinceTrigger;
 use App\Domain\Inbox\Realtime\ChatPulse;
 use App\Domain\Messaging\Channels\Data\OutgoingMessage;
 use App\Domain\Messaging\Channels\DriverRegistry;
@@ -16,6 +19,8 @@ use App\Domain\Messaging\Channels\UsesOwnMessageId;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Message;
+use App\Domain\Messaging\Push\ShopperPush;
+use App\Domain\Messaging\Sending\StopQueuedMessage;
 use App\Domain\Messaging\Sending\WebhookProcessor;
 use App\Domain\Messaging\Support\AdFreeWindow;
 use App\Domain\Messaging\Support\MessageEvents;
@@ -26,6 +31,7 @@ use App\Domain\Messaging\Support\TwilioOptOut;
 use App\Domain\Messaging\Support\WhatsAppInteractive;
 use App\Domain\Notices\Support\PlatformMail;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Tenancy\CurrentWorkspace;
 use App\Support\Tenancy\SetWorkspaceContext;
 use App\Support\Tenancy\WorkspaceAware;
 use Carbon\CarbonImmutable;
@@ -39,6 +45,9 @@ use Throwable;
 /**
  * Envía un mensaje ya aprobado por SendPolicy (cola `messages:{canal}`).
  *
+ * 0. Vuelve a preguntar si todavía debe salir (0.75.0): quien se dio de baja, ya compró o cuya campaña se canceló no lo
+ *    recibe, y un aviso del navegador vencido se cierra (`StopQueuedMessage`, con el motivo). Con la campaña en pausa el
+ *    mensaje espera sin fecha (`campaign_paused`) hasta que se reanude.
  * 1. Revisa otra vez la ventana legal justo antes del proveedor: si la cola se
  *    demoró y ya cerró, el mensaje queda `deferred` hasta la siguiente apertura
  *    (lo vuelve a encolar `igr:messages:requeue`, cada minuto).
@@ -76,11 +85,17 @@ final class SendMessageJob implements ShouldQueue, WorkspaceAware
     /**
      * La cola del envío (0.10.3): lo que se escribe en el chat (la bandeja y el agente con IA) va por `messages:live`,
      * que los procesos atienden antes que todo lo demás, para que una respuesta no espere detrás de una campaña, de
-     * las proyecciones de la ingesta o de una llamada a la IA. El resto, por `messages:{canal}`.
+     * las proyecciones de la ingesta o de una llamada a la IA. Las campañas van por `messages:campaign` (0.75.0), detrás
+     * de lo demás: una confirmación de cita o un aviso de pedido no hace fila detrás de 5.000 correos. El resto, por
+     * `messages:{canal}`.
      */
     public static function queueFor(string $channel, ?string $sourceType): string
     {
-        return in_array($sourceType, ChatPulse::LIVE_SOURCES, true) ? 'messages:live' : 'messages:'.$channel;
+        return match (true) {
+            in_array($sourceType, ChatPulse::LIVE_SOURCES, true) => 'messages:live',
+            $sourceType === 'campaign' => 'messages:campaign',
+            default => 'messages:'.$channel,
+        };
     }
 
     public function workspaceId(): string
@@ -100,7 +115,25 @@ final class SendMessageJob implements ShouldQueue, WorkspaceAware
         return CarbonImmutable::now()->addDay();
     }
 
-    public function handle(SendPolicy $policy, DriverRegistry $drivers, MessageEvents $events): void
+    /**
+     * El trabajo se dio por perdido sin terminar (llevaba más de un día en la cola): el mensaje se cierra como vencido en vez
+     * de quedar «en cola» para siempre con su campaña abierta (0.75.0). `failed()` corre sin el middleware del job.
+     */
+    public function failed(?Throwable $e = null): void
+    {
+        $workspace = Workspace::query()->find($this->workspaceIdValue);
+        if ($workspace === null) {
+            return;
+        }
+        app(CurrentWorkspace::class)->run($workspace, function () use ($workspace): void {
+            $message = Message::query()->find($this->messageId);
+            if ($message !== null) {
+                app(StopQueuedMessage::class)->handle($workspace, $message, PolicyDecision::EXPIRED);
+            }
+        });
+    }
+
+    public function handle(SendPolicy $policy, DriverRegistry $drivers, MessageEvents $events, StopQueuedMessage $stop): void
     {
         $message = Message::query()->find($this->messageId);
         if ($message === null || $message->status !== 'queued') {
@@ -110,10 +143,24 @@ final class SendMessageJob implements ShouldQueue, WorkspaceAware
         $account = $message->channel_account_id !== null ? ChannelAccount::query()->find($message->channel_account_id)
             // El respaldo por el correo de la plataforma no tiene cuenta guardada (lote 0.4.0, PlatformMail).
             : ($message->provider === PlatformMail::PROVIDER ? PlatformMail::account($workspace) : null);
-        $contact = $message->contact_id !== null ? Contact::query()->find($message->contact_id) : null;
+        $contact = $message->contact_id !== null ? self::person($message->contact_id) : null;
         $payload = $message->payload ?? [];
-        $request = new PolicyRequest($workspace, $contact, $message->channel, $message->kind, $message->source_type, $account, null, (bool) ($payload['test'] ?? false), $contact === null,
+        $request = new PolicyRequest($workspace, $contact, $message->channel, $message->kind, $message->source_type, $account, null, (bool) ($payload['test'] ?? false), $message->contact_id === null,
             to: is_string($payload['to'] ?? null) ? $payload['to'] : null);
+
+        // 0. ¿Todavía debe salir? Primero, así quien se dio de baja no queda aplazado otra noche.
+        $reason = $this->stopReason($message, $request, $policy);
+        if ($reason === PolicyDecision::CAMPAIGN_PAUSED) {
+            // Solo si sigue en la fila: si la cancelaron en este instante, su cierre no se pisa.
+            Message::query()->whereKey($message->id)->where('status', 'queued')->update(['status' => 'deferred', 'deferred_until' => null, 'policy_reason' => $reason, 'updated_at' => now()]);
+
+            return;
+        }
+        if ($reason !== null) {
+            $stop->handle($workspace, $message, $reason);
+
+            return;
+        }
 
         // 1. Ventana legal otra vez (una cola lenta no puede sacar marketing a las 19:01).
         $window = $policy->windowAllows($request);
@@ -122,6 +169,14 @@ final class SendMessageJob implements ShouldQueue, WorkspaceAware
             if (! $request->isTest) {
                 DeferralLog::record($workspace, $window->reason);
             }
+            ChatPulse::delivery($message);
+
+            return;
+        }
+        // Meta está reconectando el número (cambio de celular, 0.75.0): espera en vez de fallar.
+        if ($account !== null && $account->isReconnecting() && $account->acceptsSends()) {
+            $message->forceFill(['status' => 'deferred', 'policy_reason' => PolicyDecision::CHANNEL_RECONNECTING,
+                'deferred_until' => now()->addMinutes((int) config('igr-messaging.meta.reconnect.retry_minutes', 5))])->save();
             ChatPulse::delivery($message);
 
             return;
@@ -135,7 +190,7 @@ final class SendMessageJob implements ShouldQueue, WorkspaceAware
         // 2. Topes de la cuenta (calentamiento, WhatsApp no oficial). Una respuesta del chat a quien escribió en las
         // últimas 24 h no cuenta para los topes del número no oficial (0.10.3).
         $capped = ! SendCaps::exempt($account, $message);
-        $capUntil = $capped ? SendCaps::reserve($account) : null;
+        $capUntil = $capped ? SendCaps::reserve($account, ! $message->kind->isCommercial()) : null;
         if ($capUntil !== null) {
             $message->forceFill(['status' => 'deferred', 'deferred_until' => $capUntil, 'policy_reason' => 'account_cap'])->save();
             DeferralLog::record($workspace, 'account_cap');
@@ -237,6 +292,48 @@ final class SendMessageJob implements ShouldQueue, WorkspaceAware
             return;
         }
         $this->fail($message, $policy, $request, $events, (string) $result->error, $result->errorCode);
+    }
+
+    /** Por qué este mensaje ya no debe salir (un motivo de PolicyDecision), o null. Las pruebas salen siempre. */
+    private function stopReason(Message $message, PolicyRequest $request, SendPolicy $policy): ?string
+    {
+        if ($request->isTest) {
+            return null;
+        }
+        if ($message->campaign_id !== null) {
+            $status = Campaign::query()->whereKey($message->campaign_id)->value('status');
+            if ($status === Campaign::CANCELLED) {
+                return PolicyDecision::CANCELLED;
+            }
+            if ($status === Campaign::PAUSED) {
+                return PolicyDecision::CAMPAIGN_PAUSED;
+            }
+        }
+        // Un aviso del navegador vale lo que dice su `ttl` (un día; el del carrito, 12 horas). Uno más viejo se descarta: así
+        // los que se acumularon cuando nadie atendía `messages:push` no llegan de golpe.
+        if ($message->channel === Channel::Push) {
+            $ttl = max(60, (int) (($message->payload ?? [])['push']['ttl'] ?? ShopperPush::DEFAULT_TTL));
+            if (CarbonImmutable::instance($message->queued_at ?? $message->created_at ?? now())->addSeconds($ttl)->isPast()) {
+                return PolicyDecision::EXPIRED;
+            }
+        }
+        $blocked = $policy->recheck($request);
+        if ($blocked !== null) {
+            return $blocked;
+        }
+
+        return $request->kind->isCommercial() && PurchaseSinceTrigger::happened($message) ? PolicyDecision::ALREADY_BOUGHT : null;
+    }
+
+    /** El contacto del mensaje; si se fusionó mientras esperaba, el que quedó. */
+    private static function person(string $id): ?Contact
+    {
+        $contact = Contact::query()->find($id);
+        for ($hops = 0; $contact !== null && is_string($contact->getAttribute('merged_into_id')) && $hops < 5; $hops++) {
+            $contact = Contact::query()->find($contact->getAttribute('merged_into_id'));
+        }
+
+        return $contact;
     }
 
     /** Devuelve el cupo del tope solo si este envío lo tomó. */

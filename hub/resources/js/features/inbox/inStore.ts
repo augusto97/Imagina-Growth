@@ -1,4 +1,4 @@
-import { parseAmount } from '@/features/payments/payments';
+import { parseAmount } from '@/lib/money';
 import type { InStoreInfo } from './types';
 
 /*

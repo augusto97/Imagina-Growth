@@ -72,7 +72,8 @@ final class WatchUnansweredChat implements ShouldQueue, WorkspaceAware
             return;
         }
         $noReply = AiNoReply::for($conversation, AgentSettings::current($conversation->workspace_id), $workspace);
-        if ($noReply === null) {
+        // Mientras Meta reconecta el número (0.75.0) no hay a quién mandar a responder: al dueño se le avisa si tarda horas.
+        if ($noReply === null || in_array($noReply['reason'], ['reconnecting', 'channel_off'], true)) {
             return;
         }
         $contact = $conversation->contact_id !== null ? Contact::query()->find($conversation->contact_id) : null;

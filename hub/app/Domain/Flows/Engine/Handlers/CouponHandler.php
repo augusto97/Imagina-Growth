@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Flows\Engine\Handlers;
 
+use App\Domain\Campaigns\Support\CampaignCoupon;
 use App\Domain\Commerce\Contracts\CouponIssuer;
 use App\Domain\Commerce\Data\CouponSpec;
 use App\Domain\Commerce\Exceptions\CouponIssueException;
@@ -28,11 +29,8 @@ final class CouponHandler implements NodeHandler
         $kind = (string) ($c['kind'] ?? 'percent');
         $amount = number_format((float) ($c['amount'] ?? 0), 2, '.', '');
         $days = max(1, min(90, (int) ($c['expires_in_days'] ?? 7)));
-        $discount = match ($kind) {
-            'percent' => rtrim(rtrim($amount, '0'), '.').'%',
-            'free_shipping' => __('envío gratis'),
-            default => $amount,
-        };
+        // Como lo dicen las campañas: «10%», «envío gratis» o «$20.000» (0.75.0, antes «20000.00»).
+        $discount = CampaignCoupon::discount($kind, $amount, (string) ($state->workspace->currency ?: 'COP'));
         $expires = $state->now->addDays($days)->setTimezone($state->workspace->timezone ?: 'America/Bogota')->toDateString();
 
         if ($state->isTest()) {

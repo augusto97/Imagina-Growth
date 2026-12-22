@@ -16,6 +16,7 @@ use App\Domain\Contacts\Models\Contact;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Enums\MessageKind;
 use App\Domain\Messaging\Models\ChannelAccount;
+use App\Domain\Messaging\Support\SendCaps;
 use App\Domain\Messaging\Support\SmsRates;
 use App\Domain\Templates\Support\WhatsAppApproval;
 use App\Domain\Workspaces\Models\Workspace;
@@ -60,6 +61,11 @@ final class ReviewCampaign
         $compliance['audience'] = $total;
         $compliance['template_issues'] = self::templateIssues($campaign);
         $compliance['coupon_issues'] = self::couponIssues($campaign);
+        // Dominio de correo nuevo (0.75.0): cuántos días tomará con el tope de cada día.
+        $account = ChannelAccount::defaultFor(Channel::from($campaign->channel));
+        $compliance['warmup'] = $account === null ? null : SendCaps::warmupPlan($account,
+            max(0, $compliance['will_send'] + (int) array_sum(array_column($compliance['deferred'], 'count')) - $holdout),
+            CarbonImmutable::instance($campaign->send_at ?? $now), (string) ($workspace->country ?: 'CO'), $workspace->timezone);
 
         $campaign->forceFill(['cost_estimate' => $cost, 'compliance_check' => $compliance])->save();
 
@@ -107,7 +113,7 @@ final class ReviewCampaign
             'checked_at' => $now->toIso8601String(),
             'checked' => $checked,
             'estimated' => $estimated,
-            'channel_available' => $account !== null && $account->isActive(),
+            'channel_available' => $account !== null && $account->isConnected(),
             'will_send' => (int) round($allowed * $scale),
             'deferred' => $bucket($deferred),
             'excluded' => $bucket($denied),

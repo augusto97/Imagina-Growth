@@ -8,7 +8,7 @@ import { WorkspaceContext } from '@/hooks/useWorkspace';
 import '@/lib/i18n';
 import { NewTemplateRoute } from '@/features/templates/NewTemplateRoute';
 import { TemplateEditorPage } from '@/features/templates/TemplateEditorPage';
-import { CampaignDetailPage, reportTemplate, stepConversion } from './CampaignDetailPage';
+import { CampaignDetailPage, reportTemplate, SendingProgress, stepConversion } from './CampaignDetailPage';
 import { CampaignWizardPage } from './CampaignWizardPage';
 import { channelParam } from './NewCampaignPage';
 import { workspaceRoutes } from './routes';
@@ -68,6 +68,28 @@ describe('direcciones de campañas', () => {
         expect(reportTemplate({ template_id: null, variants: [{ template_id: 'tpl_b' }] } as unknown as Parameters<typeof reportTemplate>[0])).toBe('tpl_b');
         expect(reportTemplate({ template_id: 'tpl_a', variants: [] })).toBe('tpl_a');
         expect(reportTemplate({ template_id: null, variants: [] })).toBeNull();
+    });
+});
+
+describe('cuánto lleva una campaña (0.75.0)', () => {
+    afterEach(cleanup);
+    const show = (paused: boolean, next: string | null = '2026-11-18T12:00:00Z') =>
+        render(
+            <WorkspaceContext.Provider value={{ workspace, me }}>
+                <SendingProgress progress={{ sent: 200, total: 5000, waiting: 4800, reason: next ? 'account_cap' : null, next_at: next }} paused={paused} />
+            </WorkspaceContext.Provider>,
+        );
+
+    it('dice cuántos van y cuándo siguen los que faltan', () => {
+        show(false);
+        expect(screen.getByText('Van 200 de 5.000')).toBeTruthy();
+        expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('4');
+        expect(screen.getByText(/Hoy ya salieron los que tu cuenta permite por día/)).toBeTruthy();
+    });
+
+    it('en pausa dice que no sale ninguno más', () => {
+        show(true);
+        expect(screen.getByText(/En pausa: no sale ninguno más/)).toBeTruthy();
     });
 });
 

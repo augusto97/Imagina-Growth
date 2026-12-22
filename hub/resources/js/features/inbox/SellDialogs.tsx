@@ -6,12 +6,13 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input, Select } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { MoneyInput } from '@/components/ui/money-input';
 import { useDebounced } from '@/hooks/useDebounced';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { formatMoney } from '@/lib/format';
-import { useInboxProducts, useInboxTemplates, useProductOptions } from './api';
-import { cartPayload, changeLine, lineKey, productQty, type SellCart } from './sellCart';
+import { useDirectPayment, useInboxProducts, useInboxTemplates, useProductOptions } from './api';
+import { cartPayload, changeLine, directItems, lineKey, productQty, type SellCart } from './sellCart';
 import { MAX_PHOTOS, productsBody, togglePick } from './sellPhotos';
 import { TemplateAsTextNote } from '@/features/channels/CapabilityNotes';
 import type { ConversationAccount, InboxProduct, InboxProductOption, SendBody } from './types';
@@ -98,7 +99,8 @@ export function TemplateDialog({ open, onOpenChange, onSend, busy, initialId, ac
 }
 
 /**
- * Buscar productos y enviar la ficha (precio y stock en vivo), un carrito listo o un enlace de pago. Con `photos` (el canal
+ * Buscar productos y enviar la ficha (precio y stock en vivo), un carrito listo o, si nada se envía (0.75.0), un enlace de
+ * pago directo: ese enlace no cobra el envío ni pide la dirección. Con `photos` (el canal
  * manda imágenes, 0.27.0) cada producto sale como foto con su nombre, precio y enlace, y se pueden elegir hasta 3 para
  * mandarlos juntos.
  */
@@ -122,6 +124,8 @@ export function ProductDialog({
     const lines = Object.values(cart);
     const add = (p: InboxProduct, option: InboxProductOption | null, delta: number) => setCart((c) => changeLine(c, p, option, delta));
     const payload = cartPayload(cart);
+    // Mientras la tienda no diga que nada se envía, solo el carrito listo.
+    const direct = useDirectPayment(workspace.id, conversationId, open ? directItems(cart) : '').data?.direct === true && lines.length > 0;
     // Los productos elegidos para mandar juntos (0.27.0), en el orden en que se eligieron; siguen elegidos al buscar otro.
     const [picked, setPicked] = useState<string[]>([]);
     const sendProducts = (ids: string[]) => {
@@ -237,11 +241,14 @@ export function ProductDialog({
                         : t('inbox.product.cartCount', {
                               count: lines.reduce((n, l) => n + l.qty, 0),
                           })}
+                    {lines.length > 0 ? <span className="igr:block">{t(direct ? 'inbox.product.payDirect' : 'inbox.product.payInStore')}</span> : null}
                 </p>
                 <DialogFooter className="igr:mt-0 igr:shrink-0">
-                    <Button variant="outline" disabled={lines.length === 0} loading={busy} onClick={() => onSend({ type: 'payment_link', items: payload })}>
-                        {t('inbox.product.sendPayment')}
-                    </Button>
+                    {direct ? (
+                        <Button variant="outline" loading={busy} onClick={() => onSend({ type: 'payment_link', items: payload })}>
+                            {t('inbox.product.sendPayment')}
+                        </Button>
+                    ) : null}
                     <Button disabled={lines.length === 0} loading={busy} onClick={() => onSend({ type: 'cart_link', items: payload })}>
                         {t('inbox.product.sendCart')}
                     </Button>
@@ -345,6 +352,7 @@ function ProductOptions({
 /** Cupón único para este contacto (máximo 50%). */
 export function CouponDialog({ open, onOpenChange, onSend, busy }: DialogProps) {
     const { t } = useTranslation();
+    const { workspace } = useWorkspace();
     const [kind, setKind] = useState<'percent' | 'fixed_cart' | 'free_shipping'>('percent');
     const [amount, setAmount] = useState('10');
     const [days, setDays] = useState('7');
@@ -358,7 +366,16 @@ export function CouponDialog({ open, onOpenChange, onSend, busy }: DialogProps) 
                 <div className="igr:grid igr:grid-cols-3 igr:gap-2">
                     <div className="igr:space-y-1">
                         <Label htmlFor="inbox-coupon-kind">{t('inbox.coupon.kind')}</Label>
-                        <Select id="inbox-coupon-kind" value={kind} onChange={(e) => setKind(e.target.value as typeof kind)}>
+                        <Select
+                            id="inbox-coupon-kind"
+                            value={kind}
+                            onChange={(e) => {
+                                const next = e.target.value as typeof kind;
+                                setKind(next);
+                                // El «10» de un porcentaje no puede quedar como un cupón de $10 (0.75.0).
+                                setAmount(next === 'percent' ? '10' : '');
+                            }}
+                        >
                             {(['percent', 'fixed_cart', 'free_shipping'] as const).map((k) => (
                                 <option key={k} value={k}>
                                     {t(`inbox.coupon.kinds.${k}`)}
@@ -368,7 +385,7 @@ export function CouponDialog({ open, onOpenChange, onSend, busy }: DialogProps) 
                     </div>
                     <div className="igr:space-y-1">
                         <Label htmlFor="inbox-coupon-amount">{t('inbox.coupon.amount')}</Label>
-                        <Input id="inbox-coupon-amount" inputMode="decimal" disabled={kind === 'free_shipping'} value={amount} onChange={(e) => setAmount(e.target.value)} />
+                        <MoneyInput id="inbox-coupon-amount" currency={workspace.currency} locale={workspace.locale} percent={kind !== 'fixed_cart'} disabled={kind === 'free_shipping'} value={amount} onValueChange={setAmount} />
                     </div>
                     <div className="igr:space-y-1">
                         <Label htmlFor="inbox-coupon-days">{t('inbox.coupon.days')}</Label>
@@ -381,11 +398,12 @@ export function CouponDialog({ open, onOpenChange, onSend, busy }: DialogProps) 
                     </Button>
                     <Button
                         loading={busy}
+                        disabled={kind !== 'free_shipping' && !(Number(amount) > 0)}
                         onClick={() =>
                             onSend({
                                 type: 'coupon',
                                 kind,
-                                amount: Number(amount.replace(',', '.')) || 0,
+                                amount: Number(amount) || 0,
                                 days: Number(days) || 7,
                             })
                         }

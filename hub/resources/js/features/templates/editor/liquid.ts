@@ -146,6 +146,7 @@ const VAR_KEYS: Record<string, string> = {
     'pedido.numero': 'orderNumber',
     'pedido.total': 'orderTotal',
     'pedido.url_pago': 'orderPayUrl',
+    'pedido.datos_pago': 'orderPayData',
     'pedido.metodo_pago': 'orderPayment',
     'producto.nombre': 'productName',
     'producto.precio': 'productPrice',

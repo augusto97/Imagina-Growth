@@ -163,7 +163,7 @@ final class AiReactivateHandler implements NodeHandler
     /** La conversación de WhatsApp del contacto con la ventana de 24 h abierta, si hay. */
     private function openConversation(RunState $state): ?Conversation
     {
-        $accounts = ChannelAccount::query()->where('channel', Channel::WhatsApp->value)->where('status', 'active')->get()->keyBy('id');
+        $accounts = ChannelAccount::query()->where('channel', Channel::WhatsApp->value)->whereIn('status', ChannelAccount::CONNECTED)->get()->keyBy('id');
         $conversation = Conversation::query()->where('contact_id', (string) $state->run->contact_id)->whereIn('channel_account_id', $accounts->keys()->all())
             ->orderByDesc('last_inbound_at')->first();
         $unofficial = $conversation !== null && ($accounts->get($conversation->channel_account_id)?->isUnofficial() ?? false);

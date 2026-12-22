@@ -221,7 +221,9 @@ return [
             // `messages:live` primero (0.10.3): lo que se escribe en el chat no espera detrás de nada.
             'queue' => [
                 'messages:live', 'projections', 'triggers', 'flows',
-                'messages:whatsapp', 'messages:email', 'messages:sms', 'messages:messenger', 'messages:instagram', 'messages:web',
+                'messages:whatsapp', 'messages:email', 'messages:sms', 'messages:messenger', 'messages:instagram', 'messages:web', 'messages:push',
+                // Las campañas, detrás de todo lo que sale a una persona (0.75.0): 5.000 correos no retrasan un aviso.
+                'messages:campaign',
                 'conversions:meta', 'conversions:google', 'conversions:tiktok', 'conversions:linkedin', 'ai', 'default',
             ],
             'balance' => false,
@@ -307,10 +309,11 @@ return [
             'timeout' => 60,
             'sleep' => 0,
         ],
-        // Envíos por canal con límite por cuenta (messages:*, 2 a 4 workers por canal).
+        // Envíos por canal con límite por cuenta (messages:*, 2 a 4 workers por canal). Las campañas, en su propia cola
+        // (0.75.0): lo automático de cada canal no espera detrás de ellas.
         'supervisor-messages' => [
             'connection' => 'redis',
-            'queue' => ['messages:whatsapp', 'messages:email', 'messages:sms', 'messages:messenger', 'messages:instagram', 'messages:web'],
+            'queue' => ['messages:whatsapp', 'messages:email', 'messages:sms', 'messages:messenger', 'messages:instagram', 'messages:web', 'messages:push', 'messages:campaign'],
             'balance' => 'auto',
             'maxProcesses' => 3,
             'tries' => 5,
@@ -360,8 +363,9 @@ return [
             'supervisor-flows' => [
                 'maxProcesses' => 4,
             ],
+            // Una por cola como mínimo (son 8) y margen para la que más tenga.
             'supervisor-messages' => [
-                'maxProcesses' => 9,
+                'maxProcesses' => 11,
             ],
         ],
 

@@ -2,6 +2,9 @@
 
 declare(strict_types=1);
 
+use App\Domain\Messaging\Enums\Channel;
+use App\Domain\Messaging\Jobs\SendMessageJob;
+
 /*
  * Perfil de procesos de Horizon (docs/despliegue.md §7): en servidores con poca RAM, install.sh escribe
  * IGR_WORKERS_PROFILE=small y Horizon junta las colas en tres supervisores.
@@ -97,5 +100,26 @@ it('sin la variable queda el perfil estándar', function () {
     $standard = horizonConfigWithProfile(null);
 
     expect($standard['defaults'])->toHaveKey('supervisor-messages')
-        ->and($standard['environments']['production']['supervisor-messages']['maxProcesses'])->toBe(9);
+        ->and($standard['environments']['production']['supervisor-messages']['maxProcesses'])->toBe(11);
+});
+
+it('la cola de cada canal, de lo que se escribe en el chat y de las campañas la atiende algún proceso (0.75.0)', function (?string $profile) {
+    $attended = array_keys(horizonQueues(horizonConfigWithProfile($profile)));
+    foreach (Channel::cases() as $channel) {
+        if ($channel === Channel::LinkedIn) {
+            continue; // solo trae comentarios a la bandeja: no manda mensajes (LinkedInPageDriver)
+        }
+        foreach (['flow', 'inbox', 'campaign', null] as $source) {
+            // Los avisos del navegador nunca salieron desde la 0.57.0 porque nadie atendía `messages:push`.
+            expect($attended)->toContain(SendMessageJob::queueFor($channel->value, $source));
+        }
+    }
+})->with([null, 'small']);
+
+it('en el perfil pequeño una campaña no va delante de ningún mensaje automático (0.75.0)', function () {
+    $queues = horizonConfigWithProfile('small')['defaults']['supervisor-small']['queue'];
+    $campaign = array_search('messages:campaign', $queues, true);
+    foreach (array_filter(Channel::cases(), fn (Channel $c) => $c !== Channel::LinkedIn) as $channel) {
+        expect(array_search(SendMessageJob::queueFor($channel->value, 'flow'), $queues, true))->toBeLessThan($campaign);
+    }
 });

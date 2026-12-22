@@ -8,6 +8,7 @@ use App\Domain\Connections\Support\UsesOAuthConnection;
 use App\Domain\Messaging\Enums\Channel;
 use App\Support\Ids\HasPrefixedUlid;
 use App\Support\Tenancy\BelongsToWorkspace;
+use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -36,7 +37,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property bool $is_default
  * @property string $status
  * @property string|null $last_error
- * @property string|null $alert_state último estado avisado por correo (expires_7d, expires_1d, expired, disconnected)
+ * @property string|null $alert_state último estado avisado por correo (expires_7d, expires_1d, expired, disconnected, reconnecting)
  * @property CarbonInterface|null $alert_sent_at
  * @property CarbonInterface|null $risk_accepted_at
  * @property string|null $risk_accepted_by
@@ -54,6 +55,15 @@ class ChannelAccount extends Model
 
     /** WhatsApp no oficial (WhatsApp Web): sin marketing, con topes fijos de la plataforma (cumplimiento.md §5.2). */
     public const UNOFFICIAL = [self::ZENDER, self::IMAGINA_WHATS];
+
+    /**
+     * Meta desconectó el número al cambiar de celular o reinstalar WhatsApp Business y lo está volviendo a conectar
+     * (0.75.0, `Actions\ReconnectWhatsAppFromMeta`): se sigue recibiendo, los envíos esperan y vuelve solo.
+     */
+    public const RECONNECTING = 'reconnecting';
+
+    /** Con el canal puesto: envía ahora o vuelve solo en minutos. Lo que decide qué se ofrece y por dónde sale. */
+    public const CONNECTED = ['active', self::RECONNECTING];
 
     protected $fillable = ['workspace_id', 'channel', 'provider', 'display_name', 'config', 'oauth_connection_id', 'identity', 'external_id', 'quality_rating', 'messaging_limit_tier', 'warmup_started_at', 'is_default', 'status', 'last_error', 'alert_state', 'alert_sent_at', 'risk_accepted_at', 'risk_accepted_by'];
 
@@ -86,7 +96,7 @@ class ChannelAccount extends Model
     }
 
     /**
-     * Las cuentas que no quitó una persona: las activas, en pausa o con error, y las desconectadas que se cayeron solas.
+     * Las cuentas que no quitó una persona: las activas, en pausa, reconectando o con error, y las desconectadas que se cayeron solas.
      *
      * @param  Builder<self>  $query
      * @return Builder<self>
@@ -113,9 +123,52 @@ class ChannelAccount extends Model
         $this->config = array_replace($this->config ?? [], $values);
     }
 
+    /** Envía ahora (y la IA responde). Para saber si el canal está puesto, `isConnected`; si recibe, `receives`. */
     public function isActive(): bool
     {
         return $this->status === 'active';
+    }
+
+    public function isReconnecting(): bool
+    {
+        return $this->status === self::RECONNECTING;
+    }
+
+    /** Activo o volviendo solo (`CONNECTED`): no se ofrece conectarlo otra vez ni se busca otro número. */
+    public function isConnected(): bool
+    {
+        return in_array($this->status, self::CONNECTED, true);
+    }
+
+    /**
+     * ¿Se le pueden dejar envíos? Activo, o reconectando desde hace menos de `meta.reconnect.hold_hours`: quedan aplazados
+     * y salen solos cuando vuelva (`SendMessageJob`).
+     */
+    public function acceptsSends(): bool
+    {
+        if ($this->isActive() || ! $this->isReconnecting()) {
+            return $this->isActive();
+        }
+        $since = $this->reconnectingSince();
+
+        return $since === null || $since->greaterThan(CarbonImmutable::now()->subHours((int) config('igr-messaging.meta.reconnect.hold_hours', 24)));
+    }
+
+    /** Desde cuándo espera a que Meta lo reconecte (también un número en pausa, que no cambia de estado), o null. */
+    public function reconnectingSince(): ?CarbonImmutable
+    {
+        $since = ($this->config['reconnect'] ?? null)['since'] ?? null;
+
+        return is_int($since) ? CarbonImmutable::createFromTimestamp($since) : null;
+    }
+
+    /**
+     * Lo que llega se guarda siempre (0.75.0): también en pausa, con error o reconectando, donde solo se frenan los
+     * envíos y la IA. Un canal desconectado no recibe.
+     */
+    public function receives(): bool
+    {
+        return $this->status !== 'disconnected';
     }
 
     /** Zender o Imagina Whats: conexión por WhatsApp Web, que WhatsApp puede bloquear. */
@@ -136,10 +189,13 @@ class ChannelAccount extends Model
             : null;
     }
 
-    /** La cuenta por defecto y activa del canal en el espacio de trabajo actual. */
+    /**
+     * La cuenta por defecto del canal en el espacio de trabajo actual: activa o reconectando (lo automático espera a que
+     * vuelva el número principal en lugar de salir por otro, 0.75.0).
+     */
     public static function defaultFor(Channel $channel): ?self
     {
-        return self::query()->where('channel', $channel->value)->where('status', 'active')
-            ->orderByDesc('is_default')->orderBy('created_at')->first();
+        return self::query()->where('channel', $channel->value)->whereIn('status', self::CONNECTED)
+            ->orderByDesc('is_default')->orderBy('created_at')->get()->first(fn (self $a): bool => $a->acceptsSends());
     }
 }

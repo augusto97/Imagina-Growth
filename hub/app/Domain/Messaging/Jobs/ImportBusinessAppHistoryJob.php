@@ -53,7 +53,7 @@ final class ImportBusinessAppHistoryJob implements ShouldBeEncrypted, ShouldQueu
     public function handle(ImportBusinessAppHistory $import): void
     {
         $account = ChannelAccount::query()->find($this->accountId);
-        if ($account !== null && $account->isActive()) {
+        if ($account !== null && $account->receives()) {
             $import->handle($account, $this->chunk);
         }
     }

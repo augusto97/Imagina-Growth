@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Consent\Queries;
 
 use App\Domain\Contacts\Support\ContactRelationship;
+use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Workspaces\Models\Workspace;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
@@ -53,7 +54,7 @@ final class ConsentReach
         $since = $now->subDays(self::CHANGE_DAYS);
         $weeksFrom = $now->subDays(7 * self::WEEKS);
 
-        $connected = DB::table('channel_accounts')->where('workspace_id', $ws)->where('status', 'active')
+        $connected = DB::table('channel_accounts')->where('workspace_id', $ws)->whereIn('status', ChannelAccount::CONNECTED)
             ->distinct()->pluck('channel')->map(fn ($c) => (string) $c)->all();
 
         // Los permisos vigentes de las personas que cuentan, por canal y estado (una consulta).

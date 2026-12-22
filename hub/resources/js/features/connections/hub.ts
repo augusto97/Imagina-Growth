@@ -1,5 +1,5 @@
 import type { Site } from '@/api/types';
-import { type ChannelAccount, type ChannelKind, UNOFFICIAL_PROVIDERS } from '@/features/channels/api';
+import { type ChannelAccount, type ChannelKind, isConnected, UNOFFICIAL_PROVIDERS } from '@/features/channels/api';
 import type { Destination, Platform } from '@/features/measurement/api';
 import type { Connection, ProviderInfo } from './api';
 
@@ -109,14 +109,17 @@ export function webStatus(sites: readonly Site[] | undefined): CardStatus {
  */
 export function channelStatus(accounts: readonly ChannelAccount[] | undefined, kind: Exclude<ChannelKind, 'email'>, inUse = false): CardStatus {
     const list = (accounts ?? []).filter((a) => a.channel === kind && a.status !== 'disconnected');
-    const active = list.filter((a) => a.status === 'active');
+    const active = list.filter(isConnected);
+    // Solo con el número que Meta está reconectando: la tarjeta lo dice en lugar de «Conectado» (0.75.0).
+    const moving = active.length > 0 && active.every((a) => a.status === 'reconnecting') ? active[0] : undefined;
+    if (moving) return { tone: 'attention', label: 'reconnecting', detail: moving.identity ?? moving.display_name };
     if (active.length > 0) {
         const first = active.find((a) => a.is_default) ?? active[0];
         const unofficial = active.some((a) => UNOFFICIAL_PROVIDERS.includes(a.provider));
         return { tone: unofficial ? 'attention' : 'on', label: unofficial ? 'unofficial' : 'connected', params: { count: active.length }, detail: first?.identity ?? first?.display_name ?? null };
     }
     const problem = list.find((a) => a.status === 'error') ?? list.find((a) => a.status === 'paused') ?? list.find((a) => a.status === 'pending');
-    if (problem) return { tone: 'attention', label: problem.status === 'error' ? 'error' : problem.status === 'paused' ? 'paused' : 'pending', detail: problem.identity ?? problem.display_name };
+    if (problem) return { tone: 'attention', label: problem.status === 'error' ? 'error' : problem.status === 'paused' ? 'channelPaused' : 'pending', detail: problem.identity ?? problem.display_name };
     return inUse ? { tone: 'attention', label: 'disconnected' } : { tone: 'off', label: 'notConnected' };
 }
 

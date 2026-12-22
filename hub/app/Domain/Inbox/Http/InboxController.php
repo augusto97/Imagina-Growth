@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Inbox\Http;
 
 use App\Domain\Billing\Contracts\Entitlements;
+use App\Domain\Capture\Forms\FormAnswers;
 use App\Domain\Contacts\Http\ContactAccess;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Flows\Support\TemplateRef;
@@ -213,6 +214,8 @@ final class InboxController
         // Lo que el agente con IA recuerda de esta persona (0.12.0): se ve y se puede olvidar desde el chat.
         if ($data !== []) {
             $data['ai_memory'] = self::aiMemory($c->contact_id);
+            // Lo que respondió en los formularios del sitio y de los anuncios (0.75.0).
+            $data['form_answers'] = $c->contact_id !== null ? FormAnswers::forContact($c->contact_id, 3) : [];
             // Cobros (0.51.0): «Cobrar» con Mercado Pago o Wompi y los últimos enlaces de la persona.
             $contact = Contact::query()->find($c->contact_id);
             $data['charges'] = $contact !== null ? PaymentLinks::panel($contact) : null;
@@ -475,6 +478,27 @@ final class InboxController
         }
     }
 
+    /**
+     * GET inbox/conversations/{id}/direct-payment?items=88,77:78: ¿ese carrito se puede cobrar con un enlace directo?
+     * (0.75.0) Solo si nada se envía; si no, la pantalla ofrece el carrito listo.
+     */
+    public function directPayment(Request $request, string $conversation, SendInboxMessage $send): JsonResponse
+    {
+        $c = $this->find($request, $conversation);
+        $data = $request->validate(['items' => ['required', 'string', 'max:900', 'regex:/^\d{1,20}(:\d{1,20})?(,\d{1,20}(:\d{1,20})?){0,19}$/']]);
+        $items = array_map(function (string $line): array {
+            [$product, $variation] = array_pad(explode(':', $line, 2), 2, null);
+
+            return ['product_id' => $product, 'variation_id' => $variation, 'qty' => 1];
+        }, explode(',', (string) $data['items']));
+
+        try {
+            return response()->json(['direct' => $send->directPayment($c, $items)]);
+        } catch (InvalidArgumentException) {
+            return response()->json(['direct' => false]); // sin una tienda conectada
+        }
+    }
+
     /** GET inbox/templates: plantillas de WhatsApp listas */
     public function templates(): JsonResponse
     {
@@ -588,7 +612,7 @@ final class InboxController
         if ($channel === Channel::Web) {
             return match ($reason) {
                 'web_chat_service_only' => __('Por el chat de la web solo se responde a quien escribió: no salen campañas, flujos ni avisos.'),
-                'channel_unavailable' => __('El chat de la web de este sitio no está activo.'),
+                'channel_unavailable' => __('El chat de la web de este sitio está en pausa: recibes los mensajes, pero no se envía nada.'),
                 'no_address' => __('Este visitante no ha escrito por el chat de la web.'),
                 default => self::denied($reason),
             };
@@ -600,7 +624,7 @@ final class InboxController
                 // Messenger e Instagram (0.69.9): una persona del equipo responde hasta 7 días con HUMAN_AGENT.
                 'outside_24h_window' => __('Pasaron más de 24 horas desde el último mensaje del cliente: en :channel solo una persona del equipo puede responder, hasta 7 días después.', ['channel' => $name]),
                 'outside_human_agent_window' => __('Pasaron más de 7 días desde el último mensaje del cliente: en :channel ya no se le puede escribir hasta que vuelva a hacerlo.', ['channel' => $name]),
-                'channel_unavailable' => __('La cuenta de :channel no está activa.', ['channel' => $name]),
+                'channel_unavailable' => __('La cuenta de :channel está en pausa o desconectada, y por eso no sale nada. Revísala en Conexiones.', ['channel' => $name]),
                 'no_address' => __('Este contacto no le ha escrito a esta cuenta de :channel.', ['channel' => $name]),
                 'unsubscribed', 'suppressed', 'excluded_registry' => __('Este contacto pidió no recibir más mensajes.'),
                 default => self::denied($reason),
@@ -612,7 +636,7 @@ final class InboxController
             'outside_24h_window' => __('Pasaron más de 24 horas desde el último mensaje del cliente: solo puedes enviar una plantilla aprobada.'),
             'no_consent' => __('El contacto no aceptó mensajes de marketing por WhatsApp: usa una plantilla de utilidad.'),
             'unsubscribed', 'suppressed', 'excluded_registry' => __('Este número pidió no recibir más mensajes.'),
-            'channel_unavailable' => __('La cuenta de WhatsApp no está activa.'),
+            'channel_unavailable' => __('Este número está en pausa o desconectado, y por eso no sale nada. Revísalo en Conexiones.'),
             'quality_low' => __('La calidad del número está baja: Meta limita los envíos de marketing.'),
             'unofficial_marketing' => __('Este número no oficial no puede enviar marketing.'),
             'no_address' => __('El contacto no tiene un número válido.'),

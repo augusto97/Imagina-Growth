@@ -101,7 +101,7 @@ final class ChatReplyHandler implements NodeHandler
         $accountId = is_string($raw) ? PrefixedId::decode(ChannelAccount::ID_PREFIX, $raw) : null;
         $channels = array_map(fn (Channel $c) => $c->value, self::CHANNELS);
         $query = Conversation::query()->where('contact_id', $state->run->contact_id)
-            ->whereIn('channel_account_id', ChannelAccount::query()->select('id')->whereIn('channel', $channels)->where('status', 'active'))
+            ->whereIn('channel_account_id', ChannelAccount::query()->select('id')->whereIn('channel', $channels)->whereIn('status', ChannelAccount::CONNECTED))
             ->when($accountId !== null, fn ($q) => $q->where('channel_account_id', $accountId))
             ->orderByDesc('last_inbound_at');
         foreach ($query->limit(5)->get() as $conversation) {

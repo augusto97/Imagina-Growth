@@ -620,9 +620,56 @@ final class SendInboxMessage
             ."\n".$link->url;
     }
 
+    /**
+     * ¿Se puede cobrar con un enlace directo? (0.75.0) Solo si la tienda dice, en vivo, que **ningún** producto necesita envío
+     * (servicios y virtuales). Sin ese dato (un plugin anterior a la 0.75.0, un producto que no aparece o la tienda no
+     * responde) se trata como físico.
+     *
+     * @param  array<mixed>  $items
+     */
+    public function directPayment(Conversation $conversation, array $items): bool
+    {
+        $items = self::items($items);
+        if ($items === []) {
+            return false;
+        }
+        $ids = array_values(array_unique(array_column($items, 'product_id')));
+        try {
+            $data = $this->site->handle($this->siteFor($conversation), 'product.lookup', ['ids' => $ids, 'limit' => count($ids)], timeout: 8);
+        } catch (RuntimeException) {
+            return false;
+        }
+        $live = [];
+        foreach ((array) ($data['products'] ?? []) as $p) {
+            $live[(string) (((array) $p)['id'] ?? '')] = (array) $p;
+        }
+        foreach ($items as $item) {
+            $product = $live[$item['product_id']] ?? [];
+            $variations = array_map(fn ($v) => (array) $v, (array) ($product['variations'] ?? []));
+            if ($item['variation_id'] !== null) {
+                $variations = array_filter($variations, fn (array $v) => (string) ($v['id'] ?? '') === $item['variation_id']);
+                if ($variations === []) {
+                    return false;
+                }
+            }
+            foreach ($variations !== [] ? $variations : [$product] as $sold) {
+                if (($sold['needs_shipping'] ?? null) !== false) {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
     /** @param array<mixed> $items */
     private function paymentText(Conversation $conversation, array $items): string
     {
+        // El pedido que crea este enlace no cobra el envío ni pide la dirección (0.75.0): con algo que se envía, la persona
+        // compra en la tienda con el carrito listo.
+        if (! $this->directPayment($conversation, $items)) {
+            throw new InvalidArgumentException(__('Este pedido lleva productos que se envían y el enlace de pago directo no cobra el envío ni pide la dirección. Usa «Enviar carrito listo»: la persona elige el envío y paga en la tienda.'));
+        }
         try {
             // La tienda necesita el correo de facturación: WooCommerce pide verificarlo en la página de pago
             // de un pedido de invitado. Son datos del propio cliente hacia su propia tienda.

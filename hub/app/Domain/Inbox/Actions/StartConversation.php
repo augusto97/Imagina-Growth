@@ -45,8 +45,10 @@ final class StartConversation
      */
     public function handle(Workspace $workspace, ?Contact $contact, ?string $e164, ?string $name, ?ChannelAccount $account, string $userId, bool $seesAll): array
     {
-        if ($account !== null && ! $account->isActive()) {
-            throw new InvalidArgumentException(__('Ese número no está conectado. Revísalo en Configuración → Conexiones.'));
+        if ($account !== null && ! $account->isConnected()) {
+            throw new InvalidArgumentException($account->status === 'paused'
+                ? __('Ese número está en pausa: recibes los mensajes, pero no se envía nada. Actívalo en Configuración → Conexiones.')
+                : __('Ese número no está conectado. Revísalo en Configuración → Conexiones.'));
         }
 
         return DB::transaction(function () use ($workspace, $contact, $e164, $name, $account, $userId, $seesAll): array {
@@ -131,7 +133,7 @@ final class StartConversation
     /** El chat más reciente de la persona en una cuenta activa, del canal pedido o de cualquiera. */
     private static function latest(Contact $contact, ?Channel $channel): ?Conversation
     {
-        $accounts = ChannelAccount::query()->where('status', 'active')
+        $accounts = ChannelAccount::query()->whereIn('status', ChannelAccount::CONNECTED)
             ->when($channel !== null, fn ($q) => $q->where('channel', $channel?->value))
             ->pluck('id');
         if ($accounts->isEmpty()) {
@@ -145,7 +147,7 @@ final class StartConversation
     /** El chat más reciente de la persona que quien lo pide puede ver (`InboxQuery::visible`), en una cuenta activa. */
     private function latestVisible(Contact $contact, ?Channel $channel, string $userId, bool $seesAll): ?Conversation
     {
-        $accounts = ChannelAccount::query()->where('status', 'active')
+        $accounts = ChannelAccount::query()->whereIn('status', ChannelAccount::CONNECTED)
             ->when($channel !== null, fn ($q) => $q->where('channel', $channel?->value))
             ->pluck('id');
         if ($accounts->isEmpty()) {

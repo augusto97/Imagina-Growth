@@ -6,7 +6,7 @@ import type { RoutingAccount, RoutingLimits, RoutingOptions, RoutingRule, TeamRe
 import type { ChatScore } from '@/features/agent/quality';
 import type { Relationship } from '@/features/contacts/relationship';
 import type { LeadQualification } from '@/features/leads/qualification';
-import type { Brief, Stage, Temperature } from '@/features/leads/types';
+import type { Brief, FormAnswer, Stage, Temperature } from '@/features/leads/types';
 import type { CallStats } from './calls/stats';
 import type { OrderActionsOfOrder } from './orderActions';
 import type { ShipmentFacts } from './shipment';
@@ -113,8 +113,11 @@ export interface InboxAccount {
     channel: InboxChannel;
     name: string;
     identity: string | null;
-    status: 'active' | 'paused' | 'error' | 'disconnected';
+    status: InboxAccountStatus;
 }
+
+/** `reconnecting` (0.75.0): Meta está pasando el número a otro celular: recibe y lo que se escriba espera a que vuelva. */
+export type InboxAccountStatus = 'active' | 'reconnecting' | 'paused' | 'error' | 'disconnected';
 
 export interface ConversationList {
     data: ConversationSummary[];
@@ -344,6 +347,8 @@ export type NoReplyReason =
     | 'team_hours'
     | 'understanding'
     | 'window_closed'
+    | 'reconnecting'
+    | 'channel_off'
     | 'unknown';
 
 /** Lo que leyó la IA de la biblioteca para sugerir («Según: …»). */
@@ -488,6 +493,8 @@ export interface AiStatus {
 
 /** El número de la conversación y lo que puede mandar (ChannelCapabilities del hub). */
 export interface ConversationAccount {
+    /** Si no está activo, el editor dice por qué no deja enviar (0.75.0). Sin llegar (un hub anterior), se toma por activo. */
+    status?: InboxAccountStatus;
     name: string;
     provider: string;
     official: boolean;
@@ -603,6 +610,8 @@ export interface ContactPanelData {
     lead_offer?: boolean;
     /** Lo que el agente con IA recuerda de la persona por lo que ella escribió (0.12.0); null si no recuerda nada. */
     ai_memory?: AiMemory | null;
+    /** Lo que respondió en los formularios del sitio y de los anuncios (0.75.0), los tres últimos. */
+    form_answers?: FormAnswer[];
     /** Los cobros por enlace del contacto (0.51.0); null sin permiso de la bandeja para cobrar. */
     charges?: Charges | null;
     /** «Sumar compra en el local» (0.56.0): con el programa de puntos activo y la opción encendida; null si no. */

@@ -1,4 +1,4 @@
-import { useChannels } from '@/features/channels/api';
+import { isConnected, useChannels } from '@/features/channels/api';
 import { TemplateAsTextNote } from '@/features/channels/CapabilityNotes';
 import { useWorkspace } from '@/hooks/useWorkspace';
 
@@ -9,6 +9,6 @@ import { useWorkspace } from '@/hooks/useWorkspace';
 export function UnofficialWaNote() {
     const { workspace } = useWorkspace();
     const channels = useChannels(workspace.id);
-    const account = (channels.data?.data ?? []).find((a) => a.channel === 'whatsapp' && a.status === 'active' && !a.capabilities.templates);
+    const account = (channels.data?.data ?? []).find((a) => a.channel === 'whatsapp' && isConnected(a) && !a.capabilities.templates);
     return account ? <TemplateAsTextNote caps={account.capabilities} name={account.display_name} /> : null;
 }

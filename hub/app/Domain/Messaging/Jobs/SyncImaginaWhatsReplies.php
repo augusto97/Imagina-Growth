@@ -73,7 +73,7 @@ final class SyncImaginaWhatsReplies implements ShouldBeUnique, ShouldQueue, Work
     {
         $conversation = Conversation::query()->find($this->conversationId);
         $account = $conversation !== null ? ChannelAccount::query()->find($conversation->channel_account_id) : null;
-        if ($conversation === null || $account === null || $account->provider !== ChannelAccount::IMAGINA_WHATS || ! $account->isActive()) {
+        if ($conversation === null || $account === null || $account->provider !== ChannelAccount::IMAGINA_WHATS || ! $account->receives()) {
             return;
         }
         $client = ImaginaWhatsClient::for($account);

@@ -8,7 +8,7 @@ import type { AccountStatus, ChannelAccount } from './api';
 
 export function StatusBadge({ status }: { status: AccountStatus }) {
     const { t } = useTranslation();
-    const variant = status === 'active' ? 'success' : status === 'pending' || status === 'paused' ? 'warning' : status === 'error' ? 'destructive' : 'outline';
+    const variant = status === 'active' ? 'success' : status === 'pending' || status === 'paused' || status === 'reconnecting' ? 'warning' : status === 'error' ? 'destructive' : 'outline';
     return <Badge variant={variant}>{t(`channels.status.${status}`)}</Badge>;
 }
 

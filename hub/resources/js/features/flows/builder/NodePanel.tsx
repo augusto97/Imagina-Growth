@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
 import { Input, Select, Textarea } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { MoneyInput } from '@/components/ui/money-input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { marketingBlocked } from '@/features/channels/capabilities';
@@ -337,7 +338,7 @@ export function NodePanel({ node, options, issues, readOnly, webhookSecret, onCh
                         <div className="igr:grid igr:grid-cols-2 igr:gap-2">
                             {kind !== 'free_shipping' ? (
                                 <Field label={t('flows.config.amount')} htmlFor={id('amount')}>
-                                    <Input id={id('amount')} inputMode="decimal" value={str(c.amount)} disabled={readOnly} onChange={(e) => set({ amount: e.target.value.replace(',', '.') })} />
+                                    <MoneyInput id={id('amount')} currency={workspace.currency} locale={workspace.locale} percent={kind === 'percent'} value={str(c.amount)} disabled={readOnly} onValueChange={(amount) => set({ amount })} />
                                 </Field>
                             ) : null}
                             <Field label={t('flows.config.expires')} htmlFor={id('expires')}>
@@ -347,7 +348,7 @@ export function NodePanel({ node, options, issues, readOnly, webhookSecret, onCh
                                 <Input id={id('prefix')} maxLength={12} value={str(c.prefix, 'IGR')} disabled={readOnly} onChange={(e) => set({ prefix: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '') })} />
                             </Field>
                             <Field label={t('flows.config.minimum')} htmlFor={id('minimum')}>
-                                <Input id={id('minimum')} inputMode="decimal" value={str(c.minimum_amount)} disabled={readOnly} onChange={(e) => set({ minimum_amount: e.target.value })} />
+                                <MoneyInput id={id('minimum')} currency={workspace.currency} locale={workspace.locale} value={str(c.minimum_amount)} disabled={readOnly} onValueChange={(v) => set({ minimum_amount: v })} />
                             </Field>
                         </div>
                     </>
@@ -412,7 +413,7 @@ export function NodePanel({ node, options, issues, readOnly, webhookSecret, onCh
             case 'give_wallet':
                 body = (
                     <Field label={t('loyalty.flowNode.amount', { currency: workspace.currency })} htmlFor={id('amount')} help={t('loyalty.flowNode.amountHelp')}>
-                        <Input id={id('amount')} inputMode="decimal" className="igr:w-36" value={str(c.amount)} disabled={readOnly} onChange={(e) => set({ amount: e.target.value.replace(',', '.').replace(/[^0-9.]/g, '') })} />
+                        <MoneyInput id={id('amount')} className="igr:w-36" currency={workspace.currency} locale={workspace.locale} value={str(c.amount)} disabled={readOnly} onValueChange={(amount) => set({ amount })} />
                     </Field>
                 );
                 break;
@@ -705,7 +706,7 @@ function ConditionModeSelect({ value, disabled, onChange }: { value: string; dis
 }
 
 /** Fechas que llegan con el disparador y se pueden elegir sin escribir la ruta. */
-const DATE_PATHS = ['fields.event_date', 'fields.date', 'renewal_at'];
+const DATE_PATHS = ['fields.event_date', 'fields.date', 'renewal_at', 'order.created_at'];
 
 /**
  * La fecha de referencia de una espera «hasta una fecha» (`wait` con `mode: until_date`) o de «¿falta más de…?»

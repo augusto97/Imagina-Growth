@@ -42,7 +42,7 @@ final class LostSaleWriter
         $text = self::fallback($facts);
         if ($useAi) {
             $request = AiRequest::ask($workspace->id, ReactivationWriter::FEATURE, self::system(), "Hechos (JSON):\n".json_encode($facts, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT), self::schema());
-            $result = $this->writer->write($request, $facts, fn (): string => self::fallback($facts));
+            $result = $this->writer->write($request, $facts, fn (): string => self::fallback($facts), exact: true, moneyFacts: ReactivationWriter::moneyFacts($facts));
             $written = trim($result->json !== null ? (string) ($result->json['mensaje'] ?? '') : $result->text);
             $written = LeadMessageWriter::onlyKnownLinks($written, $facts);
             $reason = isset($result->validation['fallback_reason']) ? (string) $result->validation['fallback_reason'] : null;

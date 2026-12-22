@@ -47,7 +47,7 @@ final class InboxFilterOptions
     private function compute(): array
     {
         $values = array_map(fn (Channel $c): string => $c->value, self::CHANNELS);
-        $connected = ChannelAccount::query()->whereIn('channel', $values)->whereIn('status', ['active', 'paused', 'error'])
+        $connected = ChannelAccount::query()->whereIn('channel', $values)->whereIn('status', [...ChannelAccount::CONNECTED, 'paused', 'error'])
             ->distinct()->pluck('channel')->map(fn ($c): string => $c instanceof Channel ? $c->value : (string) $c)->all();
         $intents = Conversation::query()->whereIn('intent', self::INTENTS)->distinct()->pluck('intent')->map(fn ($i): string => (string) $i)->all();
 

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Templates\Support;
 
 use App\Domain\Messaging\Channels\DriverRegistry;
+use App\Domain\Messaging\Models\ChannelAccount;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -110,7 +111,7 @@ final class WhatsAppApproval
      */
     public static function textOnly(string $workspaceId): bool
     {
-        $providers = DB::table('channel_accounts')->where('workspace_id', $workspaceId)->where('channel', 'whatsapp')->where('status', 'active')
+        $providers = DB::table('channel_accounts')->where('workspace_id', $workspaceId)->where('channel', 'whatsapp')->whereIn('status', ChannelAccount::CONNECTED)
             ->distinct()->pluck('provider')->map(fn ($p) => (string) $p)->all();
         if ($providers === []) {
             return false;

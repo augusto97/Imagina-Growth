@@ -12,6 +12,7 @@ use App\Domain\Services\Leads\Brief\UpdateLeadBrief;
 use App\Domain\Services\Leads\Models\LeadActivity;
 use App\Domain\Services\Leads\Models\LeadTask;
 use App\Domain\Workspaces\Models\User;
+use App\Domain\Workspaces\Support\TeamMembership;
 use App\Support\Ids\PrefixedId;
 
 /**
@@ -34,6 +35,8 @@ final class CrmTaskHandler implements NodeHandler
         $c = $node['config'];
         $lead = UpdateLeadBrief::openLead($state->run->contact_id);
         $owner = ($c['assign'] ?? 'lead_owner') === 'user' ? PrefixedId::decode(User::ID_PREFIX, (string) ($c['user_id'] ?? '')) : $lead?->owner_id;
+        // La persona elegida en el flujo ya no es del equipo (0.75.0): la tarea es de quien tiene el lead.
+        $owner = TeamMembership::has($state->workspace->id, $owner) ? $owner : $lead?->owner_id;
         $due = Durations::after($state->now, $c['due_in'] ?? null) ?? $state->now;
         $ref = $state->idempotencyKey($node['id']);
         $task = LeadTask::query()->where('source_ref', $ref)->first() ?? LeadTask::query()->create([

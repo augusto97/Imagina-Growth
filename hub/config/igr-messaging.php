@@ -36,6 +36,13 @@ return [
         // respuesta. Son 7 días desde la 0.73.0 (antes 72 h), como dice su página de precios:
         // https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing
         'free_entry_hours' => (int) env('IGR_META_FREE_ENTRY_HOURS', 168),
+        // El dueño cambió de celular o reinstaló WhatsApp Business (0.75.0, `Actions\ReconnectWhatsAppFromMeta`): Meta dice
+        // que vuelve solo en unos minutos y no da un plazo máximo. Mientras tanto los envíos esperan.
+        'reconnect' => [
+            'retry_minutes' => 5,   // cada cuánto se vuelve a mirar un envío que espera
+            'alert_hours' => 6,     // a las cuántas horas se le avisa al dueño
+            'hold_hours' => 24,     // después los envíos dejan de esperar: ya no sirve mandarlos
+        ],
         // Llamadas de WhatsApp (0.35.0, docs/diseno/llamadas-whatsapp.md): solo por la API oficial, una persona contesta
         // desde la bandeja, sin grabación, sin transcripción y sin IA por voz. Apagado: no se ofrece nada de llamadas.
         // Se enciende en Plataforma → Ajustes → Meta («Llamadas de WhatsApp (en prueba)»; respaldo IGR_WHATSAPP_CALLS).
@@ -151,12 +158,26 @@ return [
         .'maps.google.com,maps.app.goo.gl,g.page,mercadolibre.com.co,mercadolibre.com.mx,mercadolibre.com.ve,mercadopago.com.co,'
         .'mercadopago.com.mx,link.mercadopago.com.co,link.mercadopago.com.mx,checkout.wompi.co,checkout.bold.co,payco.link,'
         .'checkout.payulatam.com,paypal.com,buy.stripe.com,calendly.com'))))),
-    // Palabras de baja en WhatsApp y SMS (hub/CLAUDE.md §8), ya normalizadas (minúsculas, sin tildes ni signos).
+    // Cuánto espera un entrante a que termine de entrar el anterior de la misma persona (0.75.0, `InboundHandler::inTurn`).
+    'inbound_turn_seconds' => 8,
+    // Frases claras de baja en WhatsApp y SMS (`OptOutWords`), ya normalizadas (minúsculas, sin tildes ni signos). Las de
+    // tres palabras o más también cuentan dentro de un mensaje corto («hola, quiero darme de baja»).
     'unsubscribe_keywords' => [
-        'baja', 'de baja', 'darme de baja', 'quiero darme de baja', 'dame de baja', 'denme de baja',
-        'no mas', 'no mas mensajes', 'no quiero mas mensajes', 'no quiero recibir mas mensajes',
-        'stop', 'para', 'parar', 'cancelar', 'cancelar suscripcion', 'desuscribir', 'unsubscribe',
-        'no me escriban', 'no me escribas', 'no me envien mas', 'no me manden mas', 'eliminarme', 'borrarme',
+        'baja', 'la baja', 'de baja', 'quiero la baja', 'darme de baja', 'quiero darme de baja', 'dame de baja', 'deme de baja', 'denme de baja',
+        'me den de baja', 'me des de baja', 'me de de baja', 'baja de la lista', 'baja de promociones', 'baja de los mensajes',
+        'stop', 'stop promociones', 'stop promotions', 'unsubscribe', 'desuscribir', 'desuscribirme', 'desuscribeme', 'desuscribanme',
+        'cancelar suscripcion', 'cancelar la suscripcion', 'detener promociones', 'no recibir promociones',
+        'no mas mensajes', 'no mas promociones', 'no mas publicidad', 'no quiero mas mensajes', 'no quiero mas promociones', 'no quiero mas publicidad',
+        'no quiero recibir mas mensajes', 'no quiero recibir mas promociones', 'no quiero recibir mensajes', 'no quiero recibir promociones',
+        'no quiero recibir publicidad', 'no quiero que me escriban', 'no deseo recibir mas mensajes', 'no deseo recibir promociones',
+        'no me escriban', 'no me escriba', 'no me escribas', 'no me envien mas', 'no me envie mas', 'no me envies mas', 'no me manden mas', 'no me mande mas', 'no me mandes mas',
+        'no me envien mensajes', 'no me envien promociones', 'no me envien publicidad', 'no me manden mensajes', 'no me manden promociones', 'no me manden publicidad',
+        'dejen de escribirme', 'deja de escribirme', 'dejen de enviarme mensajes', 'dejen de mandarme mensajes', 'dejar de recibir mensajes', 'dejar de recibir promociones',
+    ],
+    // Las dudosas (0.75.0): no dan de baja. Si lo último que se le mandó fue una promoción, la IA pregunta y el equipo ve una nota.
+    'unsubscribe_doubtful' => [
+        'no mas', 'ya no mas', 'ya no', 'para', 'pare', 'paren', 'parar', 'basta', 'salir', 'cancelar', 'cancela', 'cancelen', 'cancelar mi suscripcion',
+        'eliminar', 'eliminarme', 'eliminame', 'eliminenme', 'borrar', 'borrarme', 'borrame', 'borrenme', 'quitarme', 'quitame', 'quitenme',
     ],
     'preference_topics' => [
         'ofertas' => 'Ofertas y descuentos',

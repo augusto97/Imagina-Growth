@@ -6,6 +6,7 @@ namespace App\Domain\Campaigns\Queries;
 
 use App\Analytics\Ch;
 use App\Domain\Agency\Queries\MoneyGenerated;
+use App\Domain\Campaigns\Actions\CampaignSender;
 use App\Domain\Campaigns\Models\Campaign;
 use App\Domain\Campaigns\Models\CampaignRecipient;
 use App\Domain\Campaigns\Support\CampaignCoupon;
@@ -53,6 +54,12 @@ final class CampaignReport
             $status = (string) $row->getAttribute('status');
             $byStatus[$status] = ($byStatus[$status] ?? 0) + $n;
         }
+        // Lo que ya se preparó pero sigue en la fila no cuenta como enviado (0.75.0).
+        $waiting = CampaignSender::waiting((string) $campaign->id)->count();
+        if ($waiting > 0) {
+            $byStatus[CampaignRecipient::SENT] = max(0, ($byStatus[CampaignRecipient::SENT] ?? 0) - $waiting);
+            $byStatus['queued'] = $waiting;
+        }
         $reasons = CampaignRecipient::query()->where('campaign_id', $campaign->id)->whereIn('status', [CampaignRecipient::DENIED, CampaignRecipient::DEFERRED, CampaignRecipient::FAILED])
             ->selectRaw('status, reason, COUNT(*) AS n')->groupBy('status', 'reason')->get()
             ->map(fn ($r) => ['status' => (string) $r->getAttribute('status'), 'reason' => (string) $r->getAttribute('reason'), 'count' => (int) $r->getAttribute('n')])->values()->all();
@@ -91,6 +98,7 @@ final class CampaignReport
         return [
             'currency' => $workspace->currency,
             'recipients' => ['total' => $total, 'holdout' => $holdout, 'by_status' => $byStatus, 'reasons' => $reasons],
+            'progress' => app(CampaignProgress::class)->handle($workspace, [$campaign])[(string) $campaign->id] ?? null,
             'delivery' => [
                 'queued' => $count('queued'),
                 'sent' => $sent,

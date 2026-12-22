@@ -126,7 +126,7 @@ php -S 127.0.0.1:"$META_PORT" "$E2E/mock-meta.php" >"$LOGS/mock-meta.log" 2>&1 &
 python3 "$E2E/smtp-sink.py" 127.0.0.1 "$SMTP_PORT" "$LOGS/buzon" >"$LOGS/smtp.log" 2>&1 &
 PHP_CLI_SERVER_WORKERS=4 php artisan serve --host=127.0.0.1 --port="$HUB_PORT" >"$LOGS/serve.log" 2>&1 &
 php artisan igr:ingest:work >"$LOGS/ingest.log" 2>&1 &
-php artisan queue:work --queue=messages:live,projections,triggers,flows,ai,messages:whatsapp,messages:email,default,analytics --sleep=1 --tries=3 >"$LOGS/queue.log" 2>&1 &
+php artisan queue:work --queue=messages:live,projections,triggers,flows,ai,messages:whatsapp,messages:email,messages:push,messages:campaign,default,analytics --sleep=1 --tries=3 >"$LOGS/queue.log" 2>&1 &
 wait_http "$HUB/health"
 scenario normal
 

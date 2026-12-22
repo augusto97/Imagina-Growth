@@ -67,10 +67,10 @@ final class InstallLibraryTemplate
             }
         }
         $account = $accountId !== null ? ChannelAccount::findByPublicId($accountId) : null;
-        if ($accountId !== null && ($account === null || $account->provider !== 'meta_cloud' || ! $account->isActive())) {
+        if ($accountId !== null && ($account === null || $account->provider !== 'meta_cloud' || ! $account->isConnected())) {
             throw ValidationException::withMessages(['account' => __('Elige un número de WhatsApp oficial activo.')]);
         }
-        $account ??= ChannelAccount::query()->where('channel', 'whatsapp')->where('provider', 'meta_cloud')->where('status', 'active')
+        $account ??= ChannelAccount::query()->where('channel', 'whatsapp')->where('provider', 'meta_cloud')->whereIn('status', ChannelAccount::CONNECTED)
             ->orderByDesc('is_default')->orderBy('created_at')->first();
         $compiled = WhatsAppLibrary::compile($entry, (string) $template->body_text);
         $language = WhatsAppLibrary::language($workspace->country);
@@ -110,7 +110,7 @@ final class InstallLibraryTemplate
     /** Un número de WhatsApp activo que no usa plantillas de Meta (Imagina Whats, Zender), o null. */
     private function withoutMetaTemplates(): ?ChannelAccount
     {
-        $accounts = ChannelAccount::query()->where('channel', 'whatsapp')->where('status', 'active')->orderByDesc('is_default')->orderBy('created_at')->get();
+        $accounts = ChannelAccount::query()->where('channel', 'whatsapp')->whereIn('status', ChannelAccount::CONNECTED)->orderByDesc('is_default')->orderBy('created_at')->get();
         foreach ($accounts as $account) {
             try {
                 if (! $this->drivers->capabilitiesOf($account)->templates) {

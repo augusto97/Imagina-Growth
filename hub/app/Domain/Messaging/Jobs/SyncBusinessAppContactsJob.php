@@ -49,7 +49,7 @@ final class SyncBusinessAppContactsJob implements ShouldBeEncrypted, ShouldQueue
     public function handle(SyncBusinessAppContacts $sync): void
     {
         $account = ChannelAccount::query()->find($this->accountId);
-        if ($account !== null && $account->isActive()) {
+        if ($account !== null && $account->receives()) {
             $sync->handle($account, $this->contacts);
         }
     }

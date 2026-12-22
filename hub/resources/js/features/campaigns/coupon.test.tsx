@@ -111,7 +111,7 @@ describe('el formulario del cupón', () => {
         );
         expect(screen.queryByLabelText('Descuento (%)')).not.toBeInTheDocument();
         fireEvent.click(screen.getByRole('switch', { name: 'Dar un cupón único a cada persona' }));
-        expect(screen.getByLabelText('Descuento (%)')).toHaveValue(10);
+        expect(screen.getByLabelText('Descuento (%)')).toHaveValue('10');
         expect(screen.getByText(/necesitas tu tienda WooCommerce conectada/)).toBeInTheDocument();
         expect(screen.getByRole('link', { name: 'Revisar la tienda' })).toHaveAttribute('href', '/w/ws_1/sitios');
         expect(screen.getByText(/no muestra el código del cupón/)).toBeInTheDocument();

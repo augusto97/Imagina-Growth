@@ -86,9 +86,11 @@ export function WabaPhonesDialog({
                                     </div>
                                     {phone.verified_name ? <p className="igr:truncate igr:text-xs igr:text-muted-foreground">{phone.verified_name}</p> : null}
                                     <p className="igr:text-xs igr:text-muted-foreground">
-                                        {phone.state === 'connected' && phone.account_status !== 'active'
-                                            ? t('connections.wabaPhones.help.connectedError')
-                                            : t(`connections.wabaPhones.help.${phone.state}`)}
+                                        {phone.state === 'connected' && (phone.account_status === 'paused' || phone.account_status === 'reconnecting')
+                                            ? t(`channels.statusHelp.${phone.account_status}`)
+                                            : phone.state === 'connected' && phone.account_status !== 'active'
+                                              ? t('connections.wabaPhones.help.connectedError')
+                                              : t(`connections.wabaPhones.help.${phone.state}`)}
                                     </p>
                                 </div>
                                 {canAdd(phone) ? (

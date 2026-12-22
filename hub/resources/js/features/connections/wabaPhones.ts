@@ -16,7 +16,7 @@ export type PhoneTone = 'success' | 'warning' | 'neutral' | 'danger';
 
 /** El color de la etiqueta: listo, con un aviso, nada que hacer o con un problema. */
 export function phoneTone(phone: WabaPhone): PhoneTone {
-    if (phone.state === 'connected') return phone.account_status === 'active' ? 'success' : 'danger';
+    if (phone.state === 'connected') return phone.account_status === 'active' ? 'success' : phone.account_status === 'reconnecting' || phone.account_status === 'paused' ? 'warning' : 'danger';
     if (phone.state === 'on_api' || phone.state === 'in_app') return 'warning';
     return 'neutral';
 }

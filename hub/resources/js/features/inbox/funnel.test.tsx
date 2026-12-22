@@ -175,10 +175,12 @@ describe('el embudo en el perfil del chat', () => {
         fireEvent.change(await screen.findByLabelText('Etapa'), { target: { value: 'won' } });
         expect(post).not.toHaveBeenCalled();
         const value = await screen.findByLabelText(i18n.t('leads.move.value'));
+        // «180.000» son ciento ochenta mil: el hub recibe el monto normalizado (0.75.0).
         fireEvent.change(value, { target: { value: '180.000' } });
+        expect(screen.getByTestId('money-note').textContent).toMatch(/180\.000/);
         fireEvent.click(screen.getByRole('button', { name: i18n.t('leads.move.markWon') }));
         await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
-        expect(post.mock.calls[0]?.[1]).toEqual({ stage: 'won', value: '180.000', lost_reason: undefined });
+        expect(post.mock.calls[0]?.[1]).toEqual({ stage: 'won', value: '180000', lost_reason: undefined });
     });
 
     it('quien no puede abrir el lead ve la etapa como etiqueta, sin cambiarla', async () => {

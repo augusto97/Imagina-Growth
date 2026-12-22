@@ -10,7 +10,8 @@ namespace App\Domain\Messaging\Channels\Data;
  *
  * Coexistencia de WhatsApp (lote 4): `echoes` (lo que el negocio escribe desde la app del celular), `history` (el
  * historial copiado al conectar, por partes), `historyMedia` (los adjuntos de las dos últimas semanas del historial),
- * `contacts` (la libreta de la app) y `accountUpdates` (Meta quitó el número o la cuenta).
+ * `contacts` (la libreta de la app) y `accountUpdates` (Meta quitó el número o la cuenta, o lo está reconectando; `at` es
+ * la hora del aviso).
  *
  * `optOuts`: personas que se dieron de baja en el proveedor (Imagina Whats `contact.unsubscribed`): se revoca su
  * marketing de WhatsApp en el hub.
@@ -39,7 +40,7 @@ final class WebhookBatch
      * @param  list<array{account: string|null, phase: int|null, chunk: int|null, progress: int|null, declined: bool, messages: list<BusinessAppMessage>}>  $history
      * @param  list<array{account: string|null, message: BusinessAppMessage}>  $historyMedia
      * @param  list<array{account: string|null, contacts: list<array{phone: string|null, user_id: string|null, full_name: string|null, first_name: string|null, action: string}>}>  $contacts
-     * @param  list<array{waba: string, event: string, reason: string|null}>  $accountUpdates
+     * @param  list<array{waba: string, event: string, reason: string|null, at: int|null}>  $accountUpdates
      * @param  list<array{account: string|null, phone: string}>  $optOuts
      * @param  list<array{account: string|null, call: CallEvent}>  $calls
      * @param  list<array{account: string|null, reply: CallPermissionReply}>  $callPermissions

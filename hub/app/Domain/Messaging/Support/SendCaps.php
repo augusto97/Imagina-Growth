@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Messaging\Support;
 
+use App\Domain\Consent\Policy\LegalWindow;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Message;
 use Carbon\CarbonImmutable;
@@ -38,11 +39,15 @@ final class SendCaps
             ->where('direction', 'in')->where('created_at', '>=', now()->subHours(self::REPLY_WINDOW_HOURS))->exists();
     }
 
-    public static function reserve(ChannelAccount $account): ?CarbonImmutable
+    /**
+     * @param  bool  $service  confirmación, aviso o respuesta (no comercial): en el calentamiento de un dominio cuenta, pero
+     *                         no espera (0.75.0); si no, la campaña del día dejaba sin salir la confirmación de una cita.
+     */
+    public static function reserve(ChannelAccount $account, bool $service = false): ?CarbonImmutable
     {
         $now = CarbonImmutable::now();
         $taken = [];
-        foreach (self::caps($account, $now) as [$key, $limit, $until]) {
+        foreach (self::caps($account, $now, $service) as [$key, $limit, $until]) {
             $count = (int) Redis::connection()->incr($key);
             if ($count === 1) {
                 Redis::connection()->expire($key, 2 * 86400);
@@ -90,8 +95,49 @@ final class SendCaps
         ];
     }
 
+    /**
+     * Cuántos días tarda en salir una campaña por un dominio en calentamiento (0.75.0), para decirlo antes de aprobarla:
+     * lo que queda del tope de hoy (menos lo que ya espera en la fila) y el de cada día siguiente, sin contar los días en que
+     * no sale marketing en el país del negocio. null si el dominio no tiene tope o si cabe en el primer día.
+     *
+     * @return array{days: int, first_day: int, finish_on: string}|null
+     */
+    public static function warmupPlan(ChannelAccount $account, int $messages, CarbonImmutable $start, string $country, ?string $timezone = null): ?array
+    {
+        $warmup = self::warmup($account);
+        if ($warmup === null || $warmup['limit'] === null || $messages <= 0) {
+            return null;
+        }
+        $schedule = array_values(array_map(intval(...), (array) config('igr-messaging.warmup')));
+        $today = CarbonImmutable::now()->utc()->startOfDay();
+        $start = $start->utc()->max(CarbonImmutable::now()->utc());
+        $firstDay = $day = $start->startOfDay();
+        $ahead = Message::query()->where('channel_account_id', $account->id)->whereIn('status', ['queued', 'deferred'])->count();
+        $left = $messages + $ahead;
+        $first = null;
+        // El último día con tope es el 10; después sale todo. 60 vueltas alcanzan de sobra con domingos y festivos.
+        for ($i = 0; $i < 60; $i++, $day = $day->addDay()) {
+            // El mediodía local dice si ese día se puede escribir (domingo o festivo, no); el primero, desde que empieza.
+            $noon = CarbonImmutable::parse($day->toDateString().' 12:00:00', LegalWindow::timezoneFor($country, $timezone));
+            if (LegalWindow::closedReason($country, $day->equalTo($firstDay) ? $noon->max($start) : $noon, $timezone) !== null) {
+                continue;
+            }
+            $limit = $schedule[$warmup['day'] - 1 + (int) $today->diffInDays($day)] ?? PHP_INT_MAX;
+            $room = max(0, $limit - ($day->equalTo($today) ? $warmup['sent_today'] : 0));
+            $first ??= max(0, min($messages, $room - $ahead));
+            $left -= min($left, $room);
+            if ($left === 0) {
+                $days = (int) $firstDay->diffInDays($day) + 1;
+
+                return $days > 1 ? ['days' => $days, 'first_day' => $first, 'finish_on' => $day->toDateString()] : null;
+            }
+        }
+
+        return null;
+    }
+
     /** @return list<array{0: string, 1: int, 2: CarbonImmutable}> */
-    private static function caps(ChannelAccount $account, CarbonImmutable $now): array
+    private static function caps(ChannelAccount $account, CarbonImmutable $now, bool $service = false): array
     {
         $caps = [];
         if (($fixed = $account->unofficialCaps()) !== null) {
@@ -100,7 +146,7 @@ final class SendCaps
         }
         $warmup = self::warmup($account);
         if ($warmup !== null && $warmup['limit'] !== null) {
-            $caps[] = [self::key($account, 'd', $now->format('Ymd')), $warmup['limit'], $now->addDay()->startOfDay()];
+            $caps[] = [self::key($account, 'd', $now->format('Ymd')), $service ? PHP_INT_MAX : $warmup['limit'], $now->addDay()->startOfDay()];
         }
 
         return $caps;

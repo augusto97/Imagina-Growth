@@ -52,7 +52,7 @@ final class RefreshWaTemplateJob implements ShouldBeUniqueUntilProcessing, Shoul
     {
         $template = WaTemplate::withoutWorkspaceScope()->where('workspace_id', $this->workspaceIdValue)->find($this->templateId);
         $account = $template !== null ? ChannelAccount::withoutWorkspaceScope()->where('workspace_id', $this->workspaceIdValue)->find($template->channel_account_id) : null;
-        if ($template === null || $account === null || $account->provider !== 'meta_cloud' || ! $account->isActive()) {
+        if ($template === null || $account === null || $account->provider !== 'meta_cloud' || ! $account->isConnected()) {
             return;
         }
         // Si Meta no respondió, otra vez en un rato (hasta 3 veces); la sincronización de la cuenta la deja al día después.

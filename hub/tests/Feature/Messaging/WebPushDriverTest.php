@@ -10,6 +10,7 @@ use App\Domain\Messaging\Data\DispatchResult;
 use App\Domain\Messaging\Data\OutboundMessage;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Enums\MessageKind;
+use App\Domain\Messaging\Jobs\SendMessageJob;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\Push\ShopperPush;
@@ -21,6 +22,7 @@ use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Feature\Messaging\Support\PushFixtures;
 
@@ -127,6 +129,23 @@ it('201: sale firmado con VAPID del sitio, cifrado en aes128gcm, con TTL, urgenc
         ->and($request->body())->not->toContain('Olvidaste')->and($request->body())->not->toContain('go.test');
     expect($this->sub->refresh()->last_sent_at)->not->toBeNull();
 });
+
+it('un aviso que esperó más de lo que vale se cierra como vencido y no sale; uno a tiempo sí (0.75.0)', function (int $hours, string $status) {
+    // Los avisos que se acumularon cuando nadie atendía `messages:push` no pueden llegarle a nadie de golpe.
+    Queue::fake([SendMessageJob::class]);
+    pushService(201);
+    pushDispatch($this, ['push' => ['ttl' => ShopperPush::DEFAULT_TTL]]);
+    $message = pushMessage($this);
+    expect($message->status)->toBe('queued');
+
+    $this->travel($hours)->hours();
+    app(CurrentWorkspace::class)->run($this->ws->fresh(), fn () => app()->call([new SendMessageJob($this->ws->id, $message->id), 'handle']));
+
+    expect($message->refresh()->status)->toBe($status)->and(count(pushRequests()))->toBe($status === 'sent' ? 1 : 0);
+    if ($status === 'failed') {
+        expect($message->error_code)->toBe('expired')->and($message->policy_reason)->toBe('expired');
+    }
+})->with([[25, 'failed'], [3, 'sent']]);
 
 it('404 o 410: la suscripción queda vencida, el mensaje falla y el consentimiento no se toca', function (int $status) {
     pushService($status);

@@ -65,7 +65,8 @@ final class MetaCommentWebhook
     private function route(string $provider, string $owner, array $comment): int
     {
         $queued = 0;
-        $accounts = ChannelAccount::withoutWorkspaceScope()->where('provider', $provider)->where('external_id', $owner)->where('status', 'active')->get();
+        // En pausa se guardan igual (0.75.0); no se contestan solos (`AnswerComment`, `ReplyToComment`).
+        $accounts = ChannelAccount::withoutWorkspaceScope()->where('provider', $provider)->where('external_id', $owner)->where('status', '!=', 'disconnected')->get();
         foreach ($accounts as $account) {
             if ($comment['from'] === $owner) {
                 // La página o la cuenta contestó: el comentario de arriba queda contestado.

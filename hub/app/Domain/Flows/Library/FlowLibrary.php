@@ -28,7 +28,7 @@ final class FlowLibrary
      */
     public const WHATSAPP_KEYS = [
         'wa_welcome_coupon', 'wa_abandoned_cart_1', 'wa_abandoned_cart_coupon', 'wa_abandoned_checkout',
-        'wa_payment_pending_1', 'wa_payment_pending_2', 'wa_cod_confirm', 'wa_second_purchase',
+        'wa_payment_pending_1', 'wa_payment_pending_2', 'wa_payment_pending_transfer', 'wa_cod_confirm', 'wa_second_purchase',
         'wa_replenishment', 'wa_winback_coupon', 'wa_birthday', 'wa_vip_welcome', 'wa_points_expiring', 'wa_referral_invite',
         // Fase 5
         'wa_lead_reply', 'wa_renewal_reminder',
@@ -48,7 +48,7 @@ final class FlowLibrary
     /** Plantillas de correo de la biblioteca de M08 (TemplateLibrary) que usan los flujos listos. */
     public const EMAIL_KEYS = [
         'welcome_1', 'welcome_2', 'welcome_3', 'abandoned_cart_1', 'abandoned_cart_2', 'abandoned_checkout',
-        'browse_abandonment', 'payment_pending_1', 'payment_pending_2', 'cod_confirm_email', 'post_purchase',
+        'browse_abandonment', 'payment_pending_1', 'payment_pending_2', 'payment_pending_transfer', 'cod_confirm_email', 'post_purchase',
         'second_purchase', 'replenishment', 'winback_1', 'winback_2', 'birthday', 'team_alert',
         'vip_welcome', 'points_expiring', 'referral_invite',
         // Fase 5
@@ -224,21 +224,42 @@ final class FlowLibrary
             ['event' => 'order.paid'], ['mode' => 'every_days', 'days' => 14], $g);
     }
 
+    /**
+     * La espera del primer recordatorio de «Pago pendiente» (0.75.0): 35 minutos desde que se hizo el pedido, antes de que
+     * WooCommerce lo cancele (a los 60). Cuenta desde el pedido y no desde el evento, que el plugin manda a los 20 minutos
+     * (0.1.25) o de una vez (los anteriores).
+     */
+    public const PAYMENT_WAIT = ['mode' => 'until_date', 'anchor' => 'prop', 'path' => 'order.created_at', 'offset' => ['value' => 35, 'unit' => 'minutes'], 'direction' => 'after', 'if_past' => 'continue'];
+
     /** @return array<string, mixed> */
     private static function paymentPending(): array
     {
+        // Con un método que se paga a mano van los datos de la cuenta en vez del enlace, si la tienda los muestra (0.75.0).
+        $byHand = ['mode' => 'context', 'path' => 'props.pay_instructions', 'operator' => 'exists', 'value' => ''];
         $g = (new LibraryGraph)
-            ->node('w1', 'wait', self::wait(2, 'hours'))
+            ->node('w1', 'wait', self::PAYMENT_WAIT)
+            ->node('how1', 'condition', $byHand)
             ->node('wa1', 'send_whatsapp', self::send('wa_payment_pending_1'))
             ->node('em1', 'send_email', self::send('payment_pending_1'))
-            ->node('w2', 'wait', self::wait(22, 'hours'))
+            ->node('wt1', 'send_whatsapp', self::send('wa_payment_pending_transfer'))
+            ->node('et1', 'send_email', self::send('payment_pending_transfer'))
+            // Si hace otro pedido, este recorrido termina: el recordatorio que vale es el del último.
+            ->node('w2', 'wait_event', ['event' => 'order.created', 'timeout' => ['value' => 22, 'unit' => 'hours'], 'filters' => []])
+            ->node('done', 'exit', [])
+            ->node('how2', 'condition', $byHand)
             ->node('wa2', 'send_whatsapp', self::send('wa_payment_pending_2'))
             ->node('em2', 'send_email', self::send('payment_pending_2'))
-            ->chain('trigger', 'w1', 'wa1')
+            ->node('wt2', 'send_whatsapp', self::send('wa_payment_pending_transfer'))
+            ->node('et2', 'send_email', self::send('payment_pending_transfer'))
+            ->chain('trigger', 'w1', 'how1')
+            ->edge('how1', 'wa1', 'no')->edge('how1', 'wt1', 'yes')
             ->edge('wa1', 'em1', 'failed')->edge('wa1', 'w2')->edge('em1', 'w2')
-            ->chain('w2', 'wa2')->edge('wa2', 'em2', 'failed');
+            ->edge('wt1', 'et1', 'failed')->edge('wt1', 'w2')->edge('et1', 'w2')
+            ->edge('w2', 'done', 'event')->edge('w2', 'how2', 'timeout')
+            ->edge('how2', 'wa2', 'no')->edge('how2', 'wt2', 'yes')
+            ->edge('wa2', 'em2', 'failed')->edge('wt2', 'et2', 'failed');
 
-        return self::flow(5, 'payment_pending', 'Pago pendiente', 'Transferencia, PSE pendiente o Efecty: recordatorio con el enlace de pago a las 2 h y a las 24 h, antes de que se cancele.',
+        return self::flow(5, 'payment_pending', 'Pago pendiente', 'PSE, Efecty, Nequi, tarjeta o transferencia sin pagar: recordatorio a los 35 minutos y al día siguiente, con el enlace de pago o los datos de tu cuenta.',
             ['type' => 'event', 'event' => 'order.payment_pending', 'filters' => []],
             ['event' => 'order.paid'], ['mode' => 'always'], $g);
     }

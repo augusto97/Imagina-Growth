@@ -54,5 +54,5 @@ export function startChatBody(input: { contactId?: string | null; phone?: string
  * este archivo no importa los tipos de la bandeja, así Leads y la Agenda no cargan sus textos.
  */
 export function startableAccounts<A extends { channel: string; status: string }>(accounts: A[] | undefined): A[] {
-    return (accounts ?? []).filter((a) => a.channel === 'whatsapp' && a.status === 'active');
+    return (accounts ?? []).filter((a) => a.channel === 'whatsapp' && (a.status === 'active' || a.status === 'reconnecting'));
 }

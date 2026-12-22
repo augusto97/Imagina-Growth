@@ -12,6 +12,7 @@ use App\Domain\Messaging\Channels\Data\BusinessAppMessage;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
+use App\Domain\Messaging\Support\OpenChat;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Support\Facades\Log;
@@ -67,13 +68,10 @@ final class RecordBusinessAppEcho
 
                 return null;
             }
-            $conversation = Conversation::query()->firstOrNew(['channel_account_id' => $account->id, 'contact_id' => $contact->id]);
-            if (! $conversation->exists) {
-                if ($onlyExisting) {
-                    return null;
-                }
-                $conversation->fill(['workspace_id' => $workspace->id, 'status' => 'open'])->save();
+            if ($onlyExisting && ! Conversation::query()->where('channel_account_id', $account->id)->where('contact_id', $contact->id)->exists()) {
+                return null;
             }
+            $conversation = OpenChat::for($account, $contact->id);
             $message = BusinessAppMessages::store($workspace, $account, $contact, $conversation, $m, BusinessAppMessages::ECHO);
             if ($message !== null) {
                 $this->answered($conversation, $message, $m);

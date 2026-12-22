@@ -65,7 +65,7 @@ final class FillImaginaWhatsNames implements ShouldQueue, WorkspaceAware
     {
         $account = ChannelAccount::query()->find($this->accountId);
         $workspace = Workspace::query()->find($this->workspaceIdValue);
-        if ($account === null || $workspace === null || $account->provider !== ChannelAccount::IMAGINA_WHATS || ! $account->isActive()) {
+        if ($account === null || $workspace === null || $account->provider !== ChannelAccount::IMAGINA_WHATS || ! $account->receives()) {
             return;
         }
         $client = ImaginaWhatsClient::for($account);

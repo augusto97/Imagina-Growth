@@ -29,7 +29,7 @@ final class FillImaginaWhatsNamesCommand extends Command
     {
         $days = max(1, min(365, (int) $this->option('days')));
         $workspaces = array_values(array_filter((array) $this->option('workspace'), 'is_string'));
-        $query = ChannelAccount::withoutWorkspaceScope()->where('provider', ChannelAccount::IMAGINA_WHATS)->where('status', 'active');
+        $query = ChannelAccount::withoutWorkspaceScope()->where('provider', ChannelAccount::IMAGINA_WHATS)->where('status', '!=', 'disconnected');
         if ($workspaces !== []) {
             $query->whereIn('workspace_id', $workspaces);
         }

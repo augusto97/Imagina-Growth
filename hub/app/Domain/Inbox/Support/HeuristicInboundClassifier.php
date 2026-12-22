@@ -8,7 +8,7 @@ use App\Domain\Contacts\Support\ContactRelationship;
 use App\Domain\Inbox\Contracts\InboundClassifier;
 use App\Domain\Inbox\Data\ClassificationContext;
 use App\Domain\Inbox\Data\InboundClassification;
-use App\Domain\Messaging\Inbound\InboundHandler;
+use App\Domain\Messaging\Support\OptOutWords;
 use Illuminate\Support\Str;
 
 /**
@@ -54,7 +54,7 @@ final class HeuristicInboundClassifier implements InboundClassifier
 
     public function classify(string $workspaceId, string $text, ?ClassificationContext $context = null): InboundClassification
     {
-        if (InboundHandler::unsubscribeKeyword($text) !== null) {
+        if (OptOutWords::clear($text) !== null) {
             return new InboundClassification('optout', 'neutral', 0.95, 'heuristic');
         }
         $t = self::normalize($text);

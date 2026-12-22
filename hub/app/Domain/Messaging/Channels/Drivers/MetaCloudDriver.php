@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Messaging\Channels\Drivers;
 
+use App\Domain\Connections\Actions\AttachWhatsAppNumber;
 use App\Domain\Messaging\Calls\Support\CallCost;
 use App\Domain\Messaging\Calls\Support\MetaCalling;
 use App\Domain\Messaging\Channels\ChannelCapabilities;
@@ -40,11 +41,19 @@ final class MetaCloudDriver implements ChannelDriver, ShowsTyping
 {
     /**
      * `account_update` que dejan el número fuera de la plataforma: la cuenta se dejó de compartir (`PARTNER_REMOVED`,
-     * también cuando el número en coexistencia se desconecta desde la app), se quitó la app, se borró la cuenta o el
-     * número salió de la coexistencia al cambiar de celular (`ACCOUNT_OFFBOARDED`).
+     * también cuando el número en coexistencia se desconecta desde la app), se quitó la app o se borró la cuenta.
      * https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/reference/account_update
      */
-    public const OFFBOARDING_EVENTS = ['PARTNER_REMOVED', 'PARTNER_APP_UNINSTALLED', 'ACCOUNT_DELETED', 'ACCOUNT_OFFBOARDED'];
+    public const OFFBOARDING_EVENTS = ['PARTNER_REMOVED', 'PARTNER_APP_UNINSTALLED', 'ACCOUNT_DELETED'];
+
+    /**
+     * El dueño de un número en coexistencia cambió de celular o reinstaló la app (0.75.0): Meta lo saca (`OFFBOARDED`) y lo
+     * vuelve a conectar solo, casi siempre en minutos (`RECONNECTED`). Solo traen `event`; la cuenta es `entry.id`.
+     * https://developers.facebook.com/documentation/business-messaging/whatsapp/embedded-signup/reconnect-offboarded-coexistence-clients/
+     */
+    public const OFFBOARDED = 'ACCOUNT_OFFBOARDED';
+
+    public const RECONNECTED = 'ACCOUNT_RECONNECTED';
 
     /** Error del historial cuando el negocio no quiso compartirlo desde la app. */
     public const HISTORY_DECLINED = '2593109';
@@ -210,9 +219,10 @@ final class MetaCloudDriver implements ChannelDriver, ShowsTyping
                 } elseif ($field === 'account_update') {
                     $event = strtoupper(is_scalar($value['event'] ?? null) ? (string) $value['event'] : '');
                     $waba = is_scalar($value['waba_info']['waba_id'] ?? null) ? (string) $value['waba_info']['waba_id'] : (is_scalar($entry['id'] ?? null) ? (string) $entry['id'] : '');
-                    if ($waba !== '' && in_array($event, self::OFFBOARDING_EVENTS, true)) {
+                    if ($waba !== '' && in_array($event, [...self::OFFBOARDING_EVENTS, self::OFFBOARDED, self::RECONNECTED], true)) {
                         $reason = $value['disconnection_info']['reason'] ?? null;
-                        $batch->accountUpdates[] = ['waba' => $waba, 'event' => $event, 'reason' => is_scalar($reason) ? mb_substr((string) $reason, 0, 64) : null];
+                        $batch->accountUpdates[] = ['waba' => $waba, 'event' => $event, 'reason' => is_scalar($reason) ? mb_substr((string) $reason, 0, 64) : null,
+                            'at' => is_numeric($entry['time'] ?? null) ? (int) $entry['time'] : null];
                     }
                 } elseif ($field === 'user_preferences') {
                     $this->parsePreferences($batch, $value, $phoneId);
@@ -850,6 +860,22 @@ final class MetaCloudDriver implements ChannelDriver, ShowsTyping
             // Si Meta todavía manda el campo viejo (versiones anteriores de la API), también sirve.
             'messaging_limit_tier' => $str(self::LIMIT_FIELD) ?? $str('messaging_limit_tier'),
         ];
+    }
+
+    /**
+     * ¿El número funciona ahora en la API de WhatsApp? (0.75.0, tras un cambio de celular.) La misma señal con la que se
+     * decide al conectarlo (`AttachWhatsAppNumber::phones`); null si Meta no respondió.
+     */
+    public function liveOnApi(ChannelAccount $account): ?bool
+    {
+        try {
+            $response = Http::withToken((string) $account->credential('access_token'))->timeout(15)->acceptJson()
+                ->get($this->url((string) $account->credential('phone_number_id')), ['fields' => 'platform_type,status']);
+        } catch (ConnectionException) {
+            return null;
+        }
+
+        return $response->successful() ? $response->json('platform_type') === 'CLOUD_API' && in_array($response->json('status'), AttachWhatsAppNumber::LIVE_STATUSES, true) : null;
     }
 
     /**

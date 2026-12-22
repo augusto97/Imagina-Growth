@@ -9,6 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input, Select } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ErrorState } from '@/components/ui/misc';
+import { MoneyInput } from '@/components/ui/money-input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
 import { errorMessage } from '@/features/contacts/errors';
@@ -294,13 +295,15 @@ function OrdersForm({ data }: { data: OrdersData }) {
                         {draft.prepay.discount_type !== 'none' ? (
                             <div className="igr:space-y-1.5">
                                 <Label htmlFor="orders-discount-value">{t('inbox.orderActions.settings.discountValue')}</Label>
-                                <Input
+                                <MoneyInput
                                     id="orders-discount-value"
-                                    inputMode="decimal"
+                                    currency={workspace.currency}
+                                    locale={workspace.locale}
+                                    percent={draft.prepay.discount_type === 'percent'}
                                     value={draft.prepay.discount_value === '0' ? '' : draft.prepay.discount_value}
                                     disabled={!canManage}
                                     aria-invalid={error !== null}
-                                    onChange={(e) => setPrepay({ discount_value: e.target.value })}
+                                    onValueChange={(v) => setPrepay({ discount_value: v })}
                                 />
                                 {error ? (
                                     <p className="igr:text-support igr:text-destructive">

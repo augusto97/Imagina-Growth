@@ -10,6 +10,7 @@ use App\Domain\Inbox\Contracts\ConversationAgent;
 use App\Domain\Inbox\Support\AutoReply;
 use App\Domain\Inbox\Understanding\MediaUnderstanding;
 use App\Domain\Messaging\Coexistence\BusinessAppMessages;
+use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
 use App\Support\Tenancy\SetWorkspaceContext;
@@ -94,6 +95,16 @@ final class RunConversationAgent implements ShouldQueue, WorkspaceAware
         // La persona sigue escribiendo: el trabajo de su último mensaje lo responde todo junto.
         $quiet = max(0, (int) config('igr-ai.agent.debounce_seconds', 5));
         if ($latest->id !== $this->messageId && $quiet > 0 && $latest->created_at !== null && $latest->created_at->greaterThan(now()->subSeconds($quiet))) {
+            return;
+        }
+        // Con el número en pausa o desconectado la IA no atiende. Si Meta lo está reconectando (0.75.0), espera a que vuelva: una
+        // respuesta escrita ahora saldría tarde y sin ver lo que el cliente siga escribiendo.
+        $account = ChannelAccount::query()->find($conversation->channel_account_id);
+        if ($account !== null && ! $account->isActive()) {
+            if ($account->acceptsSends() && $latest->id === $this->messageId) {
+                self::dispatch($this->workspaceIdValue, $conversation->id, $latest->id)->delay(now()->addMinutes((int) config('igr-messaging.meta.reconnect.retry_minutes', 5)));
+            }
+
             return;
         }
         // Escucha y ve (0.16.0): una nota de voz, una foto o un PDF del cliente se sigue entendiendo: vuelve a mirar en unos

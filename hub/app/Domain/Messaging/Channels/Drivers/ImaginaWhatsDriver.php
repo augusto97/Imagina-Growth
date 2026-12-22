@@ -21,8 +21,11 @@ use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\Support\SharedContent;
 use App\Support\Ids\PrefixedId;
+use App\Support\Tenancy\RedisKey;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /**
@@ -104,6 +107,9 @@ final class ImaginaWhatsDriver implements ChannelDriver
                 $from = self::phone($payload['from'] ?? null);
                 if ($from === null || $id === '' || ($payload['direction'] ?? 'in') !== 'in') {
                     break; // grupos, usuarios sin número o algo que no es de una persona
+                }
+                if ($account !== null && ! self::forThisNumber($payload, $account)) {
+                    break;
                 }
                 $batch->inbound[] = ['account' => null, 'message' => self::inbound($payload, $from, $id, $at('created_at'))];
                 break;
@@ -255,6 +261,65 @@ final class ImaginaWhatsDriver implements ChannelDriver
         $digits = preg_replace('/\D/', '', $raw) ?? '';
 
         return strlen($digits) >= 8 && strlen($digits) <= 15 ? '+'.$digits : null;
+    }
+
+    /**
+     * ¿Le escribieron al número de esta conexión? (0.75.0) Imagina Whats manda al webhook lo de **todos** los números de su
+     * espacio de trabajo: sin mirar el destinatario, lo que le escriben a otro negocio entraba a esta bandeja y lo contestaba
+     * esta IA. Si el aviso no dice a quién va, pasa y queda anotado. Si no coincide, antes de descartarlo se le pregunta a
+     * Imagina Whats qué número tiene hoy la conexión: pudieron vincularla otra vez con otro celular.
+     *
+     * @param  array<string, mixed>  $payload
+     */
+    private static function forThisNumber(array $payload, ChannelAccount $account): bool
+    {
+        $to = self::sameNumber(self::phone($payload['to'] ?? null));
+        $mine = self::sameNumber(self::phone($account->identity));
+        if ($to === null || $mine === null) {
+            if (Cache::add(RedisKey::for($account->workspace_id, 'iw:no_recipient:'.$account->id), 1, now()->addHour())) {
+                Log::notice('igr.imagina_whats.inbound_without_recipient', ['account' => $account->id, 'has_to' => $to !== null, 'has_identity' => $mine !== null]);
+            }
+
+            return true;
+        }
+        if ($to === $mine) {
+            return true;
+        }
+        $key = RedisKey::for($account->workspace_id, 'iw:current_number:'.$account->id);
+        $current = Cache::get($key);
+        if (! is_string($current)) {
+            $current = self::currentNumber($account) ?? '';
+            Cache::put($key, $current, now()->addMinutes($current === '' ? 1 : 10));
+        }
+        if ($current !== '' && self::sameNumber($current) === $to) {
+            $account->forceFill(['identity' => $current])->save();
+
+            return true;
+        }
+        if (Cache::add(RedisKey::for($account->workspace_id, 'iw:other_number:'.$account->id), 1, now()->addHour())) {
+            Log::notice('igr.imagina_whats.inbound_other_number', ['account' => $account->id]);
+        }
+
+        return false;
+    }
+
+    /** El número que Imagina Whats dice que tiene hoy esta conexión, o null si no se pudo saber. */
+    private static function currentNumber(ChannelAccount $account): ?string
+    {
+        $number = $account->credential('wa_account_id');
+        try {
+            $info = $number !== null && ctype_digit($number) ? ImaginaWhatsClient::for($account)?->waAccount((int) $number) : null;
+        } catch (ImaginaWhatsError) {
+            return null;
+        }
+
+        return self::phone($info['phone'] ?? null);
+    }
+
+    /** México y Argentina: WhatsApp escribe el mismo celular con y sin el 1 o el 9 después del país. */
+    private static function sameNumber(?string $phone): ?string
+    {
+        return $phone === null ? null : (string) preg_replace(['/^\+521(\d{10})$/', '/^\+549(\d{10})$/'], ['+52$1', '+54$1'], $phone);
     }
 
     /** @param array<string, mixed> $payload */

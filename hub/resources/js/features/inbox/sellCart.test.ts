@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cartPayload, changeLine, lineKey, productQty, type SellCart } from './sellCart';
+import { cartPayload, changeLine, directItems, lineKey, productQty, type SellCart } from './sellCart';
 import type { InboxProduct, InboxProductOption } from './types';
 
 const simple: InboxProduct = { id: '41', name: 'Brocha', sku: null, price: '20000', currency: 'COP', in_stock: true, image: null, url: null };
@@ -29,5 +29,13 @@ describe('el carrito de «Vender desde el chat»', () => {
         cart = changeLine(cart, simple, null, -99);
         expect(cart).toEqual({});
         expect(lineKey('88', '90')).toBe('88:90');
+    });
+
+    it('pregunta por el cobro directo con el producto y su opción, sin importar cantidades ni orden (0.75.0)', () => {
+        const a = changeLine(changeLine({}, elementor, one, 3), simple, null, 1);
+        const b = changeLine(changeLine({}, simple, null, 5), elementor, one, 1);
+        expect(directItems(a)).toBe('41,88:90');
+        expect(directItems(b)).toBe(directItems(a));
+        expect(directItems({})).toBe('');
     });
 });

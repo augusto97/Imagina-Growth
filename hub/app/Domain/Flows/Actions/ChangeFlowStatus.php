@@ -124,7 +124,7 @@ final class ChangeFlowStatus
         if ($needed === []) {
             return [];
         }
-        $connected = ChannelAccount::query()->where('status', 'active')->distinct()->pluck('channel')
+        $connected = ChannelAccount::query()->whereIn('status', ChannelAccount::CONNECTED)->distinct()->pluck('channel')
             ->map(fn ($c) => $c instanceof Channel ? $c->value : (string) $c)->flip();
         $missing = [];
         foreach ($needed as $options) {

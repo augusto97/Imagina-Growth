@@ -11,6 +11,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { formatDate, formatDateTime, formatMoney, formatNumber } from '@/lib/format';
 import { BriefCard } from '@/features/leads/BriefCard';
+import { FormAnswers } from '@/features/leads/FormAnswers';
 import { MoveDialog } from '@/features/leads/MoveDialog';
 import { QualificationCard } from '@/features/leads/QualificationCard';
 import { temperatureTone } from '@/features/leads/logic';
@@ -131,6 +132,7 @@ export function ContactPanel({ id }: { id: string }) {
             {/* Tableros (0.43.0): mover a la persona de columna en los tableros que arma el equipo. */}
             <ChatBoards conversationId={id} />
             {d.ai_memory ? <AiMemorySection id={id} memory={d.ai_memory} /> : null}
+            <FormAnswers forms={d.form_answers} />
             {/* Compras en el local (0.56.0): con el programa de puntos activo y la opción encendida. */}
             {d.in_store ? <InStorePurchase conversationId={id} info={d.in_store} /> : null}
             {store ? (

@@ -23,11 +23,14 @@ final class WebChatAccounts
             ->where('provider', WebChatDriver::PROVIDER)->where('external_id', $site->id)->orderBy('created_at')->first();
     }
 
-    /** La cuenta activa del sitio: la crea o la reactiva. Un candado por sitio evita dos cuentas con el primer mensaje. */
-    public static function forSite(Site $site): ChannelAccount
+    /**
+     * La cuenta del sitio: la crea o la reactiva si estaba desconectada. Un candado por sitio evita dos cuentas con el primer
+     * mensaje. Un mensaje que llega no quita la pausa (0.75.0): se guarda y nadie contesta solo; `$on` (prender el chat) sí.
+     */
+    public static function forSite(Site $site, bool $on = false): ChannelAccount
     {
         $existing = self::find($site);
-        if ($existing !== null && $existing->isActive()) {
+        if ($existing !== null && ($existing->isActive() || (! $on && $existing->receives()))) {
             return $existing;
         }
 

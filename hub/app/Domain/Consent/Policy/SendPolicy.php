@@ -156,6 +156,37 @@ final class SendPolicy
     }
 
     /**
+     * ¿Todavía se le puede escribir? (0.75.0) El job de envío lo pregunta justo antes del proveedor para lo comercial que
+     * esperaba en la fila o aplazado: permiso, bajas, supresiones y registros de exclusión pueden haber cambiado desde que se
+     * preparó. No mira la frecuencia (el cupo ya se apartó) ni el horario (`windowAllows`). Devuelve el motivo para no
+     * enviarlo, o null. Los mensajes de servicio y las pruebas no cambian.
+     */
+    public function recheck(PolicyRequest $request): ?string
+    {
+        if ($request->isTest || (! $request->kind->isCommercial() && $request->channel !== Channel::Push)) {
+            return null;
+        }
+        if (WorkspaceClosure::isClosed($request->workspace)) {
+            return PolicyDecision::WORKSPACE_CLOSED;
+        }
+        $account = $request->account;
+        if ($account === null || $request->hasExplicitRecipient && $request->channel !== Channel::Push) {
+            return null; // sin cuenta lo cierra el job; un aviso al equipo no tiene contacto que revisar
+        }
+        if ($request->channel === Channel::Push) {
+            return $this->pushBlock($request, ShopperPush::find($request->workspace->id, $request->to), $account);
+        }
+        $blocked = $this->contactBlock($request, $account);
+        // Tenía permiso cuando se preparó: si lo retiró, se dio de baja.
+        if ($blocked === PolicyDecision::NO_CONSENT && $request->contact !== null && ContactConsent::query()->where('contact_id', $request->contact->id)
+            ->where('channel', $request->channel->value)->where('purpose', 'marketing')->where('status', 'revoked')->exists()) {
+            return PolicyDecision::UNSUBSCRIBED;
+        }
+
+        return $blocked;
+    }
+
+    /**
      * Una llamada de WhatsApp que hace el negocio (0.36.0, docs/diseno/llamadas-whatsapp.md §3.2, cumplimiento.md §4).
      * Se llama solo con permiso para llamar (`CallPermissions`), que hace las veces del consentimiento del canal; aquí van
      * las demás reglas:
@@ -227,9 +258,9 @@ final class SendPolicy
         }
         $commercial = $request->kind->isCommercial();
 
-        // 1. Cuenta del canal.
+        // 1. Cuenta del canal. Una que Meta está reconectando recibe los envíos y los guarda para cuando vuelva (0.75.0).
         $account = $request->account ?? ChannelAccount::defaultFor($request->channel);
-        if ($account === null || ! $account->isActive()) {
+        if ($account === null || ! $account->acceptsSends()) {
             return PolicyDecision::deny(PolicyDecision::CHANNEL_UNAVAILABLE);
         }
         if ($commercial && $account->isUnofficial() && ! $ownChat) {
@@ -262,39 +293,11 @@ final class SendPolicy
             return $commercial ? $this->windowAllows($request) : PolicyDecision::allow();
         }
 
-        // 2. Contacto: dirección y supresión.
+        // 2, 2b y 3. El contacto: dirección, supresión, bajas, registros de exclusión, relación y permiso.
         $contact = $request->contact;
-        $bidx = $contact === null ? null : match (true) {
-            $request->channel === Channel::Email => $contact->email_bidx,
-            $request->channel->isSocial() => self::socialBidx($request, $contact, $account),
-            // Sin teléfono, el BSUID de quien escribió con nombre de usuario (0.69.9), solo por un número oficial.
-            $request->channel === Channel::WhatsApp && $account->provider === 'meta_cloud' => WhatsAppUserId::addressBidx($request->workspace->id, $contact),
-            default => $contact->phone_bidx,
-        };
-        if ($contact === null || $bidx === null || $bidx === '') {
-            return PolicyDecision::deny(PolicyDecision::NO_ADDRESS);
-        }
-        $suppressions = DB::table('suppressions')->where('workspace_id', $request->workspace->id)
-            ->where('channel', $request->channel->value)->where('value_bidx', $bidx)->pluck('reason')->all();
-        if (array_intersect($suppressions, self::HARD_SUPPRESSIONS) !== []) {
-            return PolicyDecision::deny(PolicyDecision::SUPPRESSED);
-        }
-        if ($commercial && in_array('unsubscribe', $suppressions, true)) {
-            return PolicyDecision::deny(PolicyDecision::UNSUBSCRIBED);
-        }
-        if ($commercial && array_intersect($suppressions, ['rne', 'repep']) !== []) {
-            return PolicyDecision::deny(PolicyDecision::EXCLUDED_REGISTRY);
-        }
-
-        // 2b. Familia, amigos, equipo o proveedores (lote 0.4.2) y los tipos propios sin marketing (0.11.0): ni campañas
-        // ni flujos de marketing; lo transaccional (la confirmación de una cita que agendaron) sí.
-        if ($commercial && ! ContactRelationship::contactAllowsMarketing($contact)) {
-            return PolicyDecision::deny(PolicyDecision::NOT_CUSTOMER);
-        }
-
-        // 3. Consentimiento de marketing del canal.
-        if ($commercial && ! $this->hasMarketingConsent($contact, $request->channel)) {
-            return PolicyDecision::deny(PolicyDecision::NO_CONSENT);
+        $blocked = $this->contactBlock($request, $account);
+        if ($blocked !== null || $contact === null) {
+            return PolicyDecision::deny($blocked ?? PolicyDecision::NO_ADDRESS);
         }
 
         // 4. Mensaje libre de WhatsApp: solo con la ventana de 24 h abierta. Es una regla de la API oficial de Meta:
@@ -348,6 +351,47 @@ final class SendPolicy
     }
 
     /**
+     * Lo que impide escribirle a esta persona, sin mirar horario ni frecuencia (pasos 2, 2b y 3), o null: sin dirección,
+     * suprimida, dada de baja, en un registro de exclusión, no es cliente o sin permiso de marketing del canal.
+     */
+    private function contactBlock(PolicyRequest $request, ChannelAccount $account): ?string
+    {
+        $commercial = $request->kind->isCommercial();
+        // 2. Contacto: dirección y supresión.
+        $contact = $request->contact;
+        $bidx = $contact === null ? null : match (true) {
+            $request->channel === Channel::Email => $contact->email_bidx,
+            $request->channel->isSocial() => self::socialBidx($request, $contact, $account),
+            // Sin teléfono, el BSUID de quien escribió con nombre de usuario (0.69.9), solo por un número oficial.
+            $request->channel === Channel::WhatsApp && $account->provider === 'meta_cloud' => WhatsAppUserId::addressBidx($request->workspace->id, $contact),
+            default => $contact->phone_bidx,
+        };
+        if ($contact === null || $bidx === null || $bidx === '') {
+            return PolicyDecision::NO_ADDRESS;
+        }
+        $suppressions = DB::table('suppressions')->where('workspace_id', $request->workspace->id)
+            ->where('channel', $request->channel->value)->where('value_bidx', $bidx)->pluck('reason')->all();
+        if (array_intersect($suppressions, self::HARD_SUPPRESSIONS) !== []) {
+            return PolicyDecision::SUPPRESSED;
+        }
+        if ($commercial && in_array('unsubscribe', $suppressions, true)) {
+            return PolicyDecision::UNSUBSCRIBED;
+        }
+        if ($commercial && array_intersect($suppressions, ['rne', 'repep']) !== []) {
+            return PolicyDecision::EXCLUDED_REGISTRY;
+        }
+
+        // 2b. Familia, amigos, equipo o proveedores (lote 0.4.2) y los tipos propios sin marketing (0.11.0): ni campañas
+        // ni flujos de marketing; lo transaccional (la confirmación de una cita que agendaron) sí.
+        if ($commercial && ! ContactRelationship::contactAllowsMarketing($contact)) {
+            return PolicyDecision::NOT_CUSTOMER;
+        }
+
+        // 3. Consentimiento de marketing del canal.
+        return $commercial && ! $this->hasMarketingConsent($contact, $request->channel) ? PolicyDecision::NO_CONSENT : null;
+    }
+
+    /**
      * 0b. El canal de los avisos del navegador (0.57.0, cumplimiento.md §10.8). Solo marketing o utilidad (no hay
      * conversación que responder). El permiso es la suscripción: activa, del espacio de trabajo y de la cuenta del sitio
      * de `to`; con contacto, además, que siga vivo (sin borrar ni fusionar), que no haya revocado `push` después de
@@ -364,20 +408,9 @@ final class SendPolicy
             return PolicyDecision::deny(PolicyDecision::CHANNEL_UNAVAILABLE);
         }
         $sub = ShopperPush::find($request->workspace->id, $request->to);
-        if ($sub === null || ! $sub->isActive() || $sub->site_id !== $account->external_id) {
-            return PolicyDecision::deny(PolicyDecision::PUSH_NOT_SUBSCRIBED);
-        }
-        $contact = $request->contact;
-        if ($contact !== null) {
-            if ($contact->trashed() || $contact->getAttribute('merged_into_id') !== null) {
-                return PolicyDecision::deny(PolicyDecision::NO_ADDRESS);
-            }
-            if ($this->pushRevokedAfter($contact, $sub)) {
-                return PolicyDecision::deny(PolicyDecision::PUSH_NOT_SUBSCRIBED);
-            }
-            if (! ContactRelationship::contactAllowsMarketing($contact)) {
-                return PolicyDecision::deny(PolicyDecision::NOT_CUSTOMER);
-            }
+        $blocked = $this->pushBlock($request, $sub, $account);
+        if ($blocked !== null || $sub === null) {
+            return PolicyDecision::deny($blocked ?? PolicyDecision::PUSH_NOT_SUBSCRIBED);
         }
         $window = $this->windowAllows($request);
         if (! $window->allowed()) {
@@ -390,6 +423,25 @@ final class SendPolicy
             'ok' => PolicyDecision::allow(),
             'day' => PolicyDecision::defer(LegalWindow::nextDayOpen($country, $at, $tz), PolicyDecision::FREQUENCY_DAY),
             default => PolicyDecision::defer(LegalWindow::nextWeekOpen($country, $at, $tz), PolicyDecision::FREQUENCY_WEEK),
+        };
+    }
+
+    /** Lo que impide un aviso a este navegador, sin mirar horario ni topes, o null. */
+    private function pushBlock(PolicyRequest $request, ?ShopperPushSubscription $sub, ChannelAccount $account): ?string
+    {
+        if ($sub === null || ! $sub->isActive() || $sub->site_id !== $account->external_id) {
+            return PolicyDecision::PUSH_NOT_SUBSCRIBED;
+        }
+        $contact = $request->contact;
+        if ($contact === null) {
+            return null;
+        }
+
+        return match (true) {
+            $contact->trashed() || $contact->getAttribute('merged_into_id') !== null => PolicyDecision::NO_ADDRESS,
+            $this->pushRevokedAfter($contact, $sub) => PolicyDecision::PUSH_NOT_SUBSCRIBED,
+            ! ContactRelationship::contactAllowsMarketing($contact) => PolicyDecision::NOT_CUSTOMER,
+            default => null,
         };
     }
 

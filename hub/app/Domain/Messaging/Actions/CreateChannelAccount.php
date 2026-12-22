@@ -38,7 +38,7 @@ final class CreateChannelAccount
     /** Si el canal no tiene otra cuenta activa por defecto, esta queda por defecto (las no oficiales nunca). */
     public function ensureDefault(ChannelAccount $account): void
     {
-        $hasDefault = ChannelAccount::query()->where('channel', $account->channel->value)->where('is_default', true)->where('status', 'active')->whereKeyNot($account->id)->exists();
+        $hasDefault = ChannelAccount::query()->where('channel', $account->channel->value)->where('is_default', true)->whereIn('status', ChannelAccount::CONNECTED)->whereKeyNot($account->id)->exists();
         if (! $hasDefault && ! $account->isUnofficial()) {
             $account->forceFill(['is_default' => true])->save();
         }

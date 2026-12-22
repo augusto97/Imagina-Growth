@@ -82,6 +82,23 @@ final class PolicyDecision
      */
     public const PUSH_NOT_SUBSCRIBED = 'push_not_subscribed';
 
+    // Motivos con los que se cierra un mensaje que ya estaba en la fila (0.75.0, `StopQueuedMessage`).
+
+    /** Recordatorio de carrito o de pago: la persona ya compró mientras el mensaje esperaba. */
+    public const ALREADY_BOUGHT = 'already_bought';
+
+    /** Esperó más de lo que vale (un aviso del navegador, o un día entero en la fila). */
+    public const EXPIRED = 'expired';
+
+    /** Su campaña se canceló. */
+    public const CANCELLED = 'cancelled';
+
+    /** Su campaña está en pausa: el mensaje espera sin fecha hasta que se reanude. */
+    public const CAMPAIGN_PAUSED = 'campaign_paused';
+
+    /** Meta está reconectando el número tras un cambio de celular: el mensaje espera (0.75.0, `SendMessageJob`). */
+    public const CHANNEL_RECONNECTING = 'channel_reconnecting';
+
     private function __construct(
         public readonly string $decision,
         public readonly ?string $reason = null,
@@ -142,6 +159,11 @@ final class PolicyDecision
             self::META_MARKETING_LIMIT => __('Meta no le entregó una promoción hace poco: espera un día'),
             self::WORKSPACE_CLOSED => __('El negocio está cerrado'),
             self::PUSH_NOT_SUBSCRIBED => __('No tiene los avisos del navegador activos'),
+            self::ALREADY_BOUGHT => __('Ya compró'),
+            self::EXPIRED => __('Venció antes de poder salir'),
+            self::CANCELLED => __('Se canceló la campaña'),
+            self::CAMPAIGN_PAUSED => __('La campaña está en pausa'),
+            self::CHANNEL_RECONNECTING => __('Meta está reconectando tu número: sale solo cuando vuelva'),
             default => $reason,
         };
     }

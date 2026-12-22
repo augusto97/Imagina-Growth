@@ -96,15 +96,15 @@ describe('composerMode (Messenger e Instagram, Fase 5)', () => {
 });
 
 describe('borradores del editor (celular: volver a la lista no pierde lo escrito)', () => {
-    it('guardan el texto por conversación y olvidan los vacíos', () => {
-        expect(draftFor('cnv_1')).toBe('');
-        keepDraft('cnv_1', 'Hola, ¿te sirve la talla M?');
-        keepDraft('cnv_2', 'Otro');
-        expect(draftFor('cnv_1')).toBe('Hola, ¿te sirve la talla M?');
-        expect(draftFor('cnv_2')).toBe('Otro');
-        keepDraft('cnv_1', '   ');
-        expect(draftFor('cnv_1')).toBe('');
-        expect(draftFor('cnv_2')).toBe('Otro');
+    it('guardan el texto y el modo por conversación y olvidan los vacíos', () => {
+        expect(draftFor('cnv_1')).toEqual({ text: '', mode: 'customer' });
+        keepDraft('cnv_1', 'Hola, ¿te sirve la talla M?', 'customer');
+        keepDraft('cnv_2', 'No le den más descuento', 'note');
+        expect(draftFor('cnv_1')).toEqual({ text: 'Hola, ¿te sirve la talla M?', mode: 'customer' });
+        expect(draftFor('cnv_2')).toEqual({ text: 'No le den más descuento', mode: 'note' });
+        keepDraft('cnv_1', '   ', 'note');
+        expect(draftFor('cnv_1')).toEqual({ text: '', mode: 'customer' });
+        expect(draftFor('cnv_2').mode).toBe('note');
     });
 
     it('dice qué cuentas hay que reconectar, las iniciales del avatar y el día de cada mensaje', () => {

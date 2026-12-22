@@ -10,6 +10,7 @@ use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Models\ContactIdentity;
 use App\Domain\Inbox\Realtime\ChatPulse;
 use App\Domain\Messaging\Actions\DisconnectWhatsAppFromMeta;
+use App\Domain\Messaging\Actions\ReconnectWhatsAppFromMeta;
 use App\Domain\Messaging\Calls\Actions\EndCall;
 use App\Domain\Messaging\Calls\Actions\ReceiveCall;
 use App\Domain\Messaging\Calls\Actions\RecordCallPermissionReply;
@@ -18,6 +19,8 @@ use App\Domain\Messaging\Calls\Support\CallingAccount;
 use App\Domain\Messaging\Channels\Data\StatusUpdate;
 use App\Domain\Messaging\Channels\Data\WebhookBatch;
 use App\Domain\Messaging\Channels\DriverRegistry;
+use App\Domain\Messaging\Channels\Drivers\MetaCloudDriver;
+use App\Domain\Messaging\Channels\ImaginaWhats\ImaginaWhatsSetup;
 use App\Domain\Messaging\Coexistence\BusinessAppMessages;
 use App\Domain\Messaging\Coexistence\ImportBusinessAppHistory;
 use App\Domain\Messaging\Coexistence\RecordBusinessAppEcho;
@@ -66,6 +69,7 @@ final class WebhookProcessor
         private readonly RecordBusinessAppEcho $echoes,
         private readonly ImportBusinessAppHistory $history,
         private readonly DisconnectWhatsAppFromMeta $offboarding,
+        private readonly ReconnectWhatsAppFromMeta $reconnection,
         private readonly ReceiveCall $receiveCall,
         private readonly EndCall $endCall,
         private readonly TrackOutboundCall $outboundCall,
@@ -88,9 +92,11 @@ final class WebhookProcessor
             }
             $this->status($item['update'], $providers, $accountIds);
         }
+        // Lo que llega se guarda también con el número en pausa, con error o reconectando (0.75.0): ahí solo se frenan los
+        // envíos y la IA. Un canal desconectado no recibe (`ChannelAccount::receives`).
         foreach ($batch->inbound as $item) {
             $target = $account ?? $this->account($providers, $item['account']);
-            if ($target !== null && $target->isActive()) {
+            if ($target !== null && $target->receives()) {
                 $this->inbound->handle($target, $item['message']);
             }
         }
@@ -98,14 +104,14 @@ final class WebhookProcessor
         // libreta de contactos, que pueden traer cientos de filas, van a la cola (cifrados).
         foreach ($batch->echoes as $item) {
             $target = $account ?? $this->account($providers, $item['account']);
-            if ($target !== null && $target->isActive()) {
+            if ($target !== null && $target->receives()) {
                 // Imagina Whats (0.8.1): solo a conversaciones que ya existen (sus flujos y goteos no abren chats).
                 $this->echoes->handle($target, $item['message'], onlyExisting: $target->provider === ChannelAccount::IMAGINA_WHATS);
             }
         }
         foreach ($batch->history as $item) {
             $target = $account ?? $this->account($providers, $item['account']);
-            if ($target !== null && $target->isActive()) {
+            if ($target !== null && $target->receives()) {
                 ImportBusinessAppHistoryJob::dispatch($target->workspace_id, $target->id, [
                     'phase' => $item['phase'], 'chunk' => $item['chunk'], 'progress' => $item['progress'], 'declined' => $item['declined'], 'messages' => $item['messages'],
                 ]);
@@ -113,13 +119,13 @@ final class WebhookProcessor
         }
         foreach ($batch->historyMedia as $item) {
             $target = $account ?? $this->account($providers, $item['account']);
-            if ($target !== null && $target->isActive()) {
+            if ($target !== null && $target->receives()) {
                 $this->history->media($target, $item['message']);
             }
         }
         foreach ($batch->contacts as $item) {
             $target = $account ?? $this->account($providers, $item['account']);
-            if ($target !== null && $target->isActive()) {
+            if ($target !== null && $target->receives()) {
                 SyncBusinessAppContactsJob::dispatch($target->workspace_id, $target->id, $item['contacts']);
             }
         }
@@ -145,7 +151,11 @@ final class WebhookProcessor
             }
         }
         foreach ($batch->accountUpdates as $item) {
-            $this->offboarding->handle($item['waba'], $item['event'], $item['reason']);
+            match ($item['event']) {
+                MetaCloudDriver::OFFBOARDED => $this->reconnection->offboarded($item['waba'], $item['at']),
+                MetaCloudDriver::RECONNECTED => $this->reconnection->reconnected($item['waba'], $item['at']),
+                default => $this->offboarding->handle($item['waba'], $item['event'], $item['reason']),
+            };
         }
         // La persona detuvo o reanudó el marketing de la empresa desde WhatsApp (Meta `user_preferences`, 0.45.0).
         foreach ($batch->preferences as $item) {
@@ -214,6 +224,10 @@ final class WebhookProcessor
     /**
      * Baja en el proveedor (Imagina Whats `contact.unsubscribed`): se revoca el marketing de ese canal al contacto con
      * ese número, como una baja por palabra clave. Si el número no es de nadie, no hay nada que revocar.
+     *
+     * Imagina Whats avisa la baja a **todas** las conexiones de su espacio de trabajo, que pueden ser de negocios distintos
+     * (0.75.0): si tiene más de un número, solo cuenta donde ya hablaron con esa persona por esta conexión. La baja escrita en
+     * el chat llega además como mensaje, y esa se aplica siempre al negocio al que le escribió.
      */
     private function optOut(ChannelAccount $account, string $phone): void
     {
@@ -227,6 +241,13 @@ final class WebhookProcessor
             if ($contact === null) {
                 $owner = ContactIdentity::query()->where('type', 'phone_hash')->where('value', $bidx)->value('contact_id');
                 $contact = is_string($owner) ? Contact::query()->find($owner) : null;
+            }
+            if ($contact !== null && $account->provider === ChannelAccount::IMAGINA_WHATS
+                && ! Message::query()->where('contact_id', $contact->id)->where('channel_account_id', $account->id)->exists()
+                && ImaginaWhatsSetup::hasOtherNumbers($account)) {
+                Log::notice('igr.imagina_whats.optout_other_business', ['account' => $account->id]);
+
+                return;
             }
             if ($contact !== null) {
                 $this->unsubscribe->unsubscribe($workspace, $contact->id, $account->channel->value, 'channel', 'provider', null, ['provider' => $account->provider]);
@@ -285,9 +306,9 @@ final class WebhookProcessor
     private function account(array $providers, ?string $externalId): ?ChannelAccount
     {
         // El mismo número puede quedar en una cuenta desconectada y en la activa (p. ej. se volvió a conectar en otro
-        // espacio de trabajo): gana la activa.
+        // espacio de trabajo): gana la activa; después la que está en pausa o reconectando, que también recibe (0.75.0).
         return $externalId === null ? null : ChannelAccount::withoutWorkspaceScope()->whereIn('provider', $providers)->where('external_id', $externalId)
-            ->orderByRaw("CASE WHEN status = 'active' THEN 0 ELSE 1 END")->orderBy('id')->first();
+            ->orderByRaw("CASE status WHEN 'active' THEN 0 WHEN 'disconnected' THEN 2 ELSE 1 END")->orderBy('id')->first();
     }
 
     /**

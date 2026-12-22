@@ -74,7 +74,7 @@ final class ComposerRewrite
             return ['el texto quedó vacío o demasiado largo'];
         }
         $out = [];
-        $check = $this->numbers->validate($candidate, [$original]);
+        $check = $this->numbers->exact($candidate, [$original]);
         if (! $check->ok()) {
             $out[] = 'cifras que no estaban: '.implode(', ', $check->unknown);
         }

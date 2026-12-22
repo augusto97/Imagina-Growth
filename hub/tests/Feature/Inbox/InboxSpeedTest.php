@@ -107,7 +107,9 @@ it('las respuestas del chat van por la cola messages:live; lo automático, por l
     Queue::assertPushedOn('messages:live', SendMessageJob::class);
     Queue::assertPushedOn('messages:whatsapp', SendMessageJob::class);
     expect(SendMessageJob::queueFor('whatsapp', 'inbox'))->toBe('messages:live')
-        ->and(SendMessageJob::queueFor('email', 'campaign'))->toBe('messages:email')
+        ->and(SendMessageJob::queueFor('email', 'flow'))->toBe('messages:email')
+        // Las campañas, en la suya (0.75.0): un aviso automático no espera detrás de miles de correos.
+        ->and(SendMessageJob::queueFor('email', 'campaign'))->toBe('messages:campaign')
         // Con su propio supervisor desde la 0.72.0: lo automático nunca la deja esperando (HorizonProfileTest lo revisa por perfil).
         ->and(config('horizon.defaults.supervisor-messages-live.queue') ?? config('horizon.defaults.supervisor-small-live.queue'))->toContain('messages:live');
 });

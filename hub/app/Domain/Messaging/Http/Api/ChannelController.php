@@ -11,7 +11,9 @@ use App\Domain\Connections\Providers\ProviderRegistry;
 use App\Domain\Messaging\Actions\CheckApiEmailAccount;
 use App\Domain\Messaging\Actions\ConnectWhatsAppNumber;
 use App\Domain\Messaging\Actions\CreateChannelAccount;
+use App\Domain\Messaging\Actions\ReconnectWhatsAppFromMeta;
 use App\Domain\Messaging\Channels\DriverRegistry;
+use App\Domain\Messaging\Channels\Drivers\ImaginaWhatsDriver;
 use App\Domain\Messaging\Channels\Drivers\MetaCloudDriver;
 use App\Domain\Messaging\Channels\Drivers\MetaSocialDriver;
 use App\Domain\Messaging\Channels\Drivers\SesDriver;
@@ -404,6 +406,10 @@ final class ChannelController
         if (isset($data['status']) && $data['status'] === 'active' && $account->status === 'pending') {
             throw ValidationException::withMessages(['status' => __('Primero verifica el dominio o termina la conexión.')]);
         }
+        // Meta todavía lo está reconectando (0.75.0): «Activar» quita la pausa y vuelve a activo cuando Meta termine.
+        if (($data['status'] ?? null) === 'active' && $account->reconnectingSince() !== null) {
+            $data['status'] = ChannelAccount::RECONNECTING;
+        }
         $account->fill(array_intersect_key($data, array_flip(['display_name', 'status'])));
         if ($account->channel === Channel::Email) {
             $account->mergeConfig(array_intersect_key($data, array_flip(['from_name', 'reply_to'])));
@@ -444,7 +450,7 @@ final class ChannelController
     }
 
     /** POST /api/w/{ws}/channels/{id}/sync — calidad del número y plantillas (WhatsApp oficial). */
-    public function sync(string $channel, MetaCloudDriver $meta, DriverRegistry $drivers, ImaginaWhatsSetup $setup): JsonResponse
+    public function sync(string $channel, MetaCloudDriver $meta, DriverRegistry $drivers, ImaginaWhatsSetup $setup, ReconnectWhatsAppFromMeta $reconnect): JsonResponse
     {
         Gate::authorize('ws.manageMarketing');
         $account = $this->find($channel);
@@ -467,6 +473,9 @@ final class ChannelController
             return response()->json(ApiEmailResponse::checked($account->fresh() ?? $account, $checked['webhook'], $checked['records'], $checked['provider_domain'], $checked['verified']));
         }
         abort_unless($account->provider === 'meta_cloud', 422, __('Solo las cuentas de WhatsApp oficial tienen plantillas.'));
+        if ($account->reconnectingSince() !== null) {
+            $reconnect->check($account); // ¿Meta ya lo reconectó? (0.75.0)
+        }
         try {
             $info = $meta->phoneInfo($account);
             $account->forceFill(['quality_rating' => $info['quality_rating'], 'messaging_limit_tier' => $info['messaging_limit_tier'], 'identity' => $info['display_phone_number'] ?? $account->identity, 'last_error' => null])->save();
@@ -590,7 +599,8 @@ final class ChannelController
         };
         // Un webhook creado a mano (0.43.1) no se toca: rotarle el secreto lo dejaría sin firmar.
         $problem ??= ImaginaWhatsSetup::isManual($account) ? null : $setup->registerWebhook($account);
-        $account->forceFill(['last_error' => $problem])->save();
+        // Si lo vincularon con otro celular, se queda con el número de hoy (0.75.0): con él se sabe qué mensajes son suyos.
+        $account->forceFill(['last_error' => $problem, 'identity' => ImaginaWhatsDriver::phone($info['phone'] ?? null) ?? $account->identity])->save();
 
         return $account;
     }

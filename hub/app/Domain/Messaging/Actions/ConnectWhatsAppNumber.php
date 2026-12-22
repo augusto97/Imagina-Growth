@@ -50,7 +50,7 @@ final class ConnectWhatsAppNumber
             'status' => $status,
             'last_error' => $lastError !== null ? mb_substr($lastError, 0, 500) : null,
         ])->save();
-        if ($status === 'active' && ! ChannelAccount::query()->where('channel', Channel::WhatsApp->value)->where('is_default', true)->where('status', 'active')->whereKeyNot($account->id)->exists()) {
+        if ($status === 'active' && ! ChannelAccount::query()->where('channel', Channel::WhatsApp->value)->where('is_default', true)->whereIn('status', ChannelAccount::CONNECTED)->whereKeyNot($account->id)->exists()) {
             $account->forceFill(['is_default' => true])->save();
         }
         $this->audit->handle('channel.created', $account, ['provider' => 'meta_cloud', 'via' => (string) ($config['connected_via'] ?? 'manual')], $account->workspace_id);

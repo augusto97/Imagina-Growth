@@ -68,6 +68,12 @@ beforeEach(function () {
                         ['id' => '79', 'attributes' => ['Licencia' => '3 sitios'], 'price' => '45000.00', 'stock_status' => $this->elementorThree],
                         ['id' => '80', 'attributes' => ['Licencia' => '1.000 sitios'], 'price' => '99000.00', 'stock_status' => 'outofstock'],
                     ]],
+                    // Un servicio y una guía digital: la tienda dice que no se envían (0.75.0).
+                    ['id' => '90', 'name' => 'Asesoría de color', 'price' => '80000.00', 'stock_status' => 'instock', 'url' => 'https://tienda.co/p/asesoria', 'needs_shipping' => false, 'variations' => []],
+                    ['id' => '91', 'name' => 'Curso de pintura', 'price' => '60000.00', 'stock_status' => 'instock', 'url' => 'https://tienda.co/p/curso', 'needs_shipping' => true, 'variations' => [
+                        ['id' => '92', 'attributes' => ['Formato' => 'En línea'], 'price' => '60000.00', 'stock_status' => 'instock', 'needs_shipping' => false],
+                        ['id' => '93', 'attributes' => ['Formato' => 'Libro impreso'], 'price' => '90000.00', 'stock_status' => 'instock', 'needs_shipping' => true],
+                    ]],
                 ], fn (array $p) => in_array($p['id'], (array) ($body['args']['ids'] ?? ['88']), true)))],
                 'order.create_payment_link' => ['order_id' => '991', 'url' => 'https://tienda.co/checkout/order-pay/991/?key=wc_order_x'],
                 'coupon.create' => ['coupon_id' => 55, 'code' => $body['args']['code']],
@@ -250,13 +256,32 @@ it('vende desde el chat: producto con precio y stock en vivo, carrito restaurabl
 
     expect($send(['type' => 'product', 'product_id' => '88'])->assertCreated()->json('text'))->toContain('Pintura Azul Galón')->toContain('$141.000')->toContain('Disponible');
     expect($send(['type' => 'cart_link', 'items' => [['product_id' => '88', 'qty' => 2]]])->assertCreated()->json('text'))->toContain('https://tienda.co/?igr_cart=');
-    expect($send(['type' => 'payment_link', 'items' => [['product_id' => '88', 'qty' => 1]]])->assertCreated()->json('text'))->toContain('order-pay/991');
+    // Un servicio se cobra con el enlace directo; la pintura se envía: va por el carrito (0.75.0).
+    expect($send(['type' => 'payment_link', 'items' => [['product_id' => '90', 'qty' => 1]]])->assertCreated()->json('text'))->toContain('order-pay/991');
     $coupon = $send(['type' => 'coupon', 'kind' => 'percent', 'amount' => 10])->assertCreated()->json('text');
     expect($coupon)->toMatch('/CHAT-[A-Z0-9]+/')
         ->and(DB::table('coupons_issued')->where('source_type', 'inbox')->where('contact_id', $this->contact->id)->exists())->toBeTrue();
     $send(['type' => 'coupon', 'kind' => 'percent', 'amount' => 90])->assertUnprocessable();
     $send(['type' => 'product', 'product_id' => 'abc'])->assertUnprocessable();
     Http::assertSent(fn (HttpRequest $r) => str_contains($r->body(), '"product.lookup"'));
+});
+
+it('el enlace de pago directo es solo para lo que no se envía; si no se sabe, se trata como físico (0.75.0)', function () {
+    inboxInbound($this, 'Quiero la pintura azul')->assertOk();
+    $c = inboxConversation($this);
+    $pay = fn (array $items) => $this->actingAs($this->owner)->postJson("{$this->api}/conversations/{$c->publicId()}/messages", ['type' => 'payment_link', 'items' => $items, 'client_id' => (string) Str::uuid()]);
+    $direct = fn (string $items) => $this->actingAs($this->owner)->getJson("{$this->api}/conversations/{$c->publicId()}/direct-payment?items={$items}")->assertOk()->json('direct');
+
+    // Un plugin de antes no dice si la pintura (88) se envía: físico. Con un servicio al lado, tampoco.
+    expect($pay([['product_id' => '88', 'qty' => 1]])->assertUnprocessable()->json('message'))->toContain('Enviar carrito listo')->toContain('elige el envío');
+    $pay([['product_id' => '90', 'qty' => 1], ['product_id' => '88', 'qty' => 1]])->assertUnprocessable();
+    // La opción elegida manda: el curso en línea no se envía, el libro sí.
+    $pay([['product_id' => '91', 'variation_id' => '93', 'qty' => 1]])->assertUnprocessable();
+    $pay([['product_id' => '91', 'variation_id' => '92', 'qty' => 1]])->assertCreated();
+    expect($direct('88'))->toBeFalse()->and($direct('90'))->toBeTrue()->and($direct('90,88'))->toBeFalse()->and($direct('91'))->toBeFalse()
+        ->and($direct('90,91:92'))->toBeTrue()->and($direct('999'))->toBeFalse();
+    $this->getJson("{$this->api}/conversations/{$c->publicId()}/direct-payment?items=abc")->assertUnprocessable();
+    expect(collect(Http::recorded())->filter(fn ($r) => str_contains($r[0]->body(), 'create_payment_link')))->toHaveCount(1);
 });
 
 it('un producto con opciones va al carrito con su opción: la única disponible o la que se elige (0.24.2)', function () {

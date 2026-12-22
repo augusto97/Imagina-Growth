@@ -15,7 +15,7 @@ final class EventProps
     private const PII = [
         'email', 'phone', 'first_name', 'last_name', 'billing', 'shipping', 'customer_note', 'note', 'notes', 'ip',
         'user_agent', 'address', 'address_1', 'address_2', 'postcode', 'document', 'customer_ref', 'text', 'other',
-        'consents', 'wa_id', 'from',
+        'consents', 'wa_id', 'from', 'answers',
     ];
 
     /**

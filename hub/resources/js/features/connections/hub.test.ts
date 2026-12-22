@@ -59,6 +59,10 @@ describe('Conexiones: el estado de cada tarjeta en palabras', () => {
         expect(channelStatus([account({ provider: 'zender' })], 'whatsapp').label).toBe('unofficial');
         expect(channelStatus([account({ provider: 'imagina_whats' })], 'whatsapp')).toMatchObject({ tone: 'attention', label: 'unofficial' });
         expect(channelStatus([account({ status: 'error' })], 'whatsapp').label).toBe('error');
+        // En pausa sigue recibiendo, y reconectándose con Meta no está ni desconectado ni listo (0.75.0).
+        expect(channelStatus([account({ status: 'paused' })], 'whatsapp')).toMatchObject({ tone: 'attention', label: 'channelPaused' });
+        expect(channelStatus([account({ status: 'reconnecting' })], 'whatsapp')).toMatchObject({ tone: 'attention', label: 'reconnecting' });
+        expect(channelStatus([account({ status: 'reconnecting' }), account({})], 'whatsapp')).toMatchObject({ tone: 'on', label: 'connected' });
         expect(channelStatus([account({ status: 'disconnected' })], 'whatsapp').tone).toBe('off');
         // Desconectado con conversaciones (sigue en connections.channels): se pide reconectar, no «sin conectar».
         expect(channelStatus([account({ status: 'disconnected' })], 'whatsapp', true)).toMatchObject({ tone: 'attention', label: 'disconnected' });
@@ -161,7 +165,7 @@ describe('Conexiones: el estado de cada tarjeta en palabras', () => {
             expect(hub.cards[key]?.allows, key).toBeTruthy();
         }
         for (const g of GROUPS) expect(hub.groups[g.key]?.title, g.key).toBeTruthy();
-        const labels = ['webNone', 'webPending', 'webDisconnected', 'webNoData', 'webLagging', 'notConnected', 'disconnected', 'connected_one', 'unofficial', 'error', 'paused', 'pending', 'emailDomain', 'emailSmtp', 'emailDns', 'reconnect', 'pickAccounts', 'deliveryError', 'sending', 'sendingManual', 'calendarOn_one', 'webOk_one', 'linkedinOn', 'linkedinMissing_one', 'linkedinMissing_other'];
+        const labels = ['webNone', 'webPending', 'webDisconnected', 'webNoData', 'webLagging', 'notConnected', 'disconnected', 'connected_one', 'unofficial', 'error', 'paused', 'channelPaused', 'reconnecting', 'pending', 'emailDomain', 'emailSmtp', 'emailDns', 'reconnect', 'pickAccounts', 'deliveryError', 'sending', 'sendingManual', 'calendarOn_one', 'webOk_one', 'linkedinOn', 'linkedinMissing_one', 'linkedinMissing_other'];
         for (const label of labels) expect(hub.status[label], label).toBeTruthy();
     });
 });

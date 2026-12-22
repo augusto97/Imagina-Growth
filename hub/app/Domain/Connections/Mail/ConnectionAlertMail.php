@@ -22,7 +22,7 @@ final class ConnectionAlertMail extends Mailable
 
     public function __construct(
         public string $workspaceName,
-        public string $state,                 // expires_7d | expires_1d | expired | disconnected (ConnectionAlerts)
+        public string $state,                 // expires_7d | expires_1d | expired | disconnected | reconnecting (ConnectionAlerts)
         public string $provider,
         public ?string $account,
         public ?string $expiresOn,
@@ -39,6 +39,7 @@ final class ConnectionAlertMail extends Mailable
             'expires_7d' => __('La conexión con :provider de :workspace vence el :date', $vars),
             'expires_1d' => __('La conexión con :provider de :workspace vence mañana', $vars),
             'disconnected' => __('Tu :provider :account se desconectó de :workspace', $vars),
+            'reconnecting' => __('Tu :provider :account todavía no vuelve a :workspace', $vars),
             default => __('Vuelve a conectar :provider en :workspace', $vars),
         });
     }

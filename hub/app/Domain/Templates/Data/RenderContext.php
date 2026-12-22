@@ -16,7 +16,7 @@ use App\Domain\Workspaces\Models\Workspace;
  * - `tienda`: nombre, url, whatsapp, moneda.
  * - `carrito`: items[{nombre, cantidad, precio, imagen, url}], subtotal, moneda, url_restaurar.
  * - `cupon`: codigo, descuento, vence.
- * - `pedido`: numero, total, estado, url_pago.
+ * - `pedido`: numero, total, estado, url_pago, datos_pago (cómo pagar a mano).
  * - `producto` / `recomendaciones`: para_ti, mas_vendidos (listas de productos).
  * - `catalogo`: novedades, en_oferta y categoria_<id> de la tienda (el carrusel del correo, 0.34.0).
  * - `enlaces`: baja, preferencias (los pone el despachador: cada mensaje los suyos).

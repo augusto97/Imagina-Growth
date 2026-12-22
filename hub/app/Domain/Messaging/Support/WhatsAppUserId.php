@@ -6,6 +6,7 @@ namespace App\Domain\Messaging\Support;
 
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Models\ContactIdentity;
+use App\Domain\Contacts\Support\NewContact;
 use App\Domain\Contacts\Support\PhoneContact;
 use App\Domain\Messaging\Coexistence\BusinessAppContacts;
 use App\Domain\Workspaces\Models\Workspace;
@@ -37,16 +38,9 @@ final class WhatsAppUserId
         if ($contact !== null) {
             return $contact;
         }
-        $contact = Contact::query()->create([
-            'workspace_id' => $workspace->id,
-            'lifecycle_stage' => 'lead',
-            'first_source' => ['channel' => 'whatsapp', 'via' => 'username', 'at' => now()->toIso8601String()],
-            'first_seen_at' => now(),
-            'last_seen_at' => now(),
-        ]);
-        self::remember($workspace, $contact, $userId);
 
-        return $contact;
+        return NewContact::create($workspace, ['first_source' => ['channel' => 'whatsapp', 'via' => 'username', 'at' => now()->toIso8601String()]],
+            BusinessAppContacts::BSUID, $userId, fn () => self::find($userId));
     }
 
     /** Anota el BSUID del contacto (sin repetir), para responderle si un día Meta deja de mostrar su número. */

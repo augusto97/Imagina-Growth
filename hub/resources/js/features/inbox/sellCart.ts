@@ -40,3 +40,11 @@ export function productQty(cart: SellCart, productId: string): number {
 export function cartPayload(cart: SellCart): { product_id: string; variation_id?: string; qty: number }[] {
     return Object.values(cart).map((l) => (l.option ? { product_id: l.p.id, variation_id: l.option.id, qty: l.qty } : { product_id: l.p.id, qty: l.qty }));
 }
+
+/** Los productos del carrito, sin cantidades, para preguntar si se pueden cobrar con un enlace directo (0.75.0). */
+export function directItems(cart: SellCart): string {
+    return cartPayload(cart)
+        .map((l) => (l.variation_id ? `${l.product_id}:${l.variation_id}` : l.product_id))
+        .sort()
+        .join(',');
+}

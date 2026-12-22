@@ -84,7 +84,7 @@ final class CommentDraft
             return ['el texto quedó vacío o demasiado largo'];
         }
         $out = [];
-        $check = $this->numbers->validate($candidate, $facts);
+        $check = $this->numbers->exact($candidate, $facts);
         if (! $check->ok()) {
             $out[] = 'cifras que no estaban: '.implode(', ', $check->unknown);
         }

@@ -65,6 +65,8 @@ final class TemplateContext
                 'estado' => (string) ($order['status'] ?? ''),
                 'metodo_pago' => (string) ($order['payment_method']['title'] ?? $order['payment_method']['id'] ?? $props['payment_method'] ?? ''),
                 'url_pago' => (string) ($props['pay_url'] ?? $order['pay_url'] ?? ''),
+                // Los datos de la cuenta, tal como la tienda los muestra al comprar (0.75.0).
+                'datos_pago' => (string) ($props['pay_instructions'] ?? ''),
             ], fn ($v) => $v !== '');
         }
         if (is_string($props['shipment_id'] ?? null) && is_string($props['status'] ?? null)) {

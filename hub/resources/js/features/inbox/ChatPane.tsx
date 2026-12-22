@@ -62,7 +62,7 @@ import { Composer } from './Composer';
 import { FollowUpBar } from './FollowUpBar';
 import { LaterBar, useRemindDialog } from './Later';
 import { LazyPrefsDialog } from './LazyPrefsDialog';
-import { type AiChatState, aiChatState, aiKeepsAfterHandoff, chatTime, composerMode, formatLeft, handoffReasonKey, parseLabels, sellsOnline, windowLeft } from './lib';
+import { accountBlock, type AiChatState, aiChatState, aiKeepsAfterHandoff, chatTime, composerMode, formatLeft, handoffReasonKey, parseLabels, sellsOnline, windowLeft } from './lib';
 import { ChatRecapCard, ChatViewers, MenuKbd } from './Premium';
 import { ariaShortcut, shortcutOf, shortcutText } from './shortcuts';
 import { isGone, teamAvailability, useInboxTeams, usePassToTeam } from './routing';
@@ -145,7 +145,8 @@ export const ChatPane = memo(function ChatPane({
         );
     }
     const c = query.data;
-    const canSuggest = agentOn && composerMode(c) === 'free';
+    const block = accountBlock(c.account);
+    const canSuggest = agentOn && composerMode(c) === 'free' && block !== 'paused' && block !== 'off';
 
     return (
         <div className="igr:@container igr:flex igr:h-full igr:min-h-0 igr:flex-col">
@@ -874,6 +875,16 @@ function WindowLine({ c }: { c: ConversationDetail }) {
         const timer = window.setInterval(() => setNow(new Date()), 30_000);
         return () => window.clearInterval(timer);
     }, []);
+    // En pausa o desconectado no se puede responder aunque la ventana esté abierta (0.75.0).
+    const block = accountBlock(c.account);
+    if (block) {
+        return (
+            <p className="igr:flex igr:min-w-0 igr:items-center igr:gap-1 igr:text-xs igr:text-warning">
+                <Clock className="igr:size-3 igr:shrink-0" aria-hidden />
+                <span className="igr:truncate">{t(`inbox.account.short_${block}`)}</span>
+            </p>
+        );
+    }
     // WhatsApp no oficial (Imagina Whats, Zender): no hay ventana de 24 h; se dice por qué número se conversa (0.9.0).
     // El chat de la web tampoco tiene ventana (0.21.0): se dice por qué sitio llega.
     if (c.no_window || c.channel === 'web') {

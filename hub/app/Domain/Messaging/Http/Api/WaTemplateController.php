@@ -48,7 +48,7 @@ final class WaTemplateController
         Gate::authorize('ws.manageMarketing');
         $data = $this->validated($request, true);
         $account = ChannelAccount::findByPublicId($data['account']) ?? abort(404);
-        abort_unless($account->provider === 'meta_cloud' && $account->isActive(), 422, __('Las plantillas son de un número de WhatsApp oficial activo.'));
+        abort_unless($account->provider === 'meta_cloud' && $account->isConnected(), 422, __('Las plantillas son de un número de WhatsApp oficial activo.'));
         if (WaTemplate::query()->where('channel_account_id', $account->id)->where('name', $data['name'])->where('language', $data['language'])->exists()) {
             throw ValidationException::withMessages(['name' => __('Ya hay una plantilla con ese nombre e idioma en este número.')]);
         }
@@ -101,7 +101,7 @@ final class WaTemplateController
         Gate::authorize('ws.manageMarketing');
         $model = WaTemplate::findByPublicId($template) ?? abort(404);
         $account = ChannelAccount::query()->find($model->channel_account_id);
-        if ($account !== null && $account->isActive()) {
+        if ($account !== null && $account->isConnected()) {
             $meta->deleteTemplate($account, $model->name);
         }
         $this->audit->handle('wa_template.deleted', $model, ['name' => $model->name], $model->workspace_id);

@@ -2,13 +2,13 @@ import { AlertTriangle, Hand, ShoppingCart, Sparkles, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { Button } from '@/components/ui/button';
-import { useWorkspace } from '@/hooks/useWorkspace';
+import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { formatMoney } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
 import { useContactPanel, useConversationActions } from './api';
-import type { ConversationDetail, SuggestionSource } from './types';
+import type { ConversationDetail, InboxChannel, SuggestionSource } from './types';
 import { headerCart, noReplyFix, sourcesLine, waitingMinutes } from './understanding';
 
 /*
@@ -16,6 +16,8 @@ import { headerCart, noReplyFix, sourcesLine, waitingMinutes } from './understan
  * chat», las instrucciones para la IA que rigen en el chat con «Quitar», el carrito activo del cliente y las fuentes de
  * una sugerencia («Según: …»).
  */
+
+const FIX_PATH = { billing: 'facturacion', agent: 'bandeja/agente', connections: 'conexiones' } as const;
 
 /**
  * El cliente escribió y la IA no respondió (`ai_status.no_reply`): por qué, desde cuándo y qué hacer, en una franja
@@ -45,7 +47,7 @@ export function NoReplyNotice({ c, showTake = true }: { c: ConversationDetail; s
             </div>
             {fix ? (
                 <Button size="sm" variant="ghost" className="igr:h-7 igr:px-2 igr:text-xs" asChild>
-                    <Link to={`/w/${workspace.id}/${fix === 'billing' ? 'facturacion' : 'bandeja/agente'}`}>{t(`inbox.noReply.fix.${fix}`)}</Link>
+                    <Link to={`/w/${workspace.id}/${FIX_PATH[fix]}`}>{t(`inbox.noReply.fix.${fix}`)}</Link>
                 </Button>
             ) : null}
             {showTake ? (
@@ -60,6 +62,28 @@ export function NoReplyNotice({ c, showTake = true }: { c: ConversationDetail; s
                 </Button>
             ) : null}
         </div>
+    );
+}
+
+/**
+ * El número (o el chat de la web) de esta conversación está en pausa, desconectado o reconectándose (0.75.0): qué pasa y
+ * dónde se arregla, sobre el editor. En pausa se sigue recibiendo; reconectándose, lo que se escriba sale solo al volver.
+ */
+export function AccountBlockNotice({ block, channel }: { block: 'paused' | 'reconnecting' | 'off'; channel: InboxChannel }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const canFix = useCan('manageWorkspace');
+    return (
+        <p className="igr:mb-2 igr:rounded-lg igr:bg-warning/10 igr:px-3 igr:py-2 igr:text-xs igr:text-warning" role="status">
+            {t(`inbox.account.${block}`)}{' '}
+            {block === 'reconnecting' ? null : canFix ? (
+                <Link to={`/w/${workspace.id}/${channel === 'web' ? 'en-el-sitio' : `conexiones?tarjeta=${channel}`}`} className="igr:font-medium igr:underline igr:underline-offset-2">
+                    {t(`inbox.account.fix_${block}`)}
+                </Link>
+            ) : (
+                t('inbox.account.askAdmin')
+            )}
+        </p>
     );
 }
 

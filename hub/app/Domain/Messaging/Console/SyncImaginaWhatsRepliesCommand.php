@@ -24,7 +24,7 @@ final class SyncImaginaWhatsRepliesCommand extends Command
     {
         $limit = max(1, (int) $this->option('per-account'));
         $dispatched = 0;
-        foreach (ChannelAccount::withoutWorkspaceScope()->where('provider', ChannelAccount::IMAGINA_WHATS)->where('status', 'active')->get() as $account) {
+        foreach (ChannelAccount::withoutWorkspaceScope()->where('provider', ChannelAccount::IMAGINA_WHATS)->where('status', '!=', 'disconnected')->get() as $account) {
             $ids = Conversation::withoutWorkspaceScope()->where('workspace_id', $account->workspace_id)->where('channel_account_id', $account->id)
                 ->where('status', '!=', 'closed')->whereNotNull('awaiting_since')
                 ->where('last_inbound_at', '>=', now()->subDays(SyncImaginaWhatsReplies::DAYS))

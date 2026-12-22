@@ -12,7 +12,7 @@ import { cn } from '@/lib/cn';
 import { formatDate } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
-import { SuggestionSources } from './AiChatExtras';
+import { AccountBlockNotice, SuggestionSources } from './AiChatExtras';
 import { useComposerReview } from './AiReview';
 import { isReviewSuggestion } from './aiReview';
 import { useHorizontalScroll } from '@/hooks/useHorizontalScroll';
@@ -23,6 +23,7 @@ import { signalTyping } from './chatPresence';
 import { EMOJI_GROUPS, insertAt } from './emoji';
 import {
     acceptFor,
+    accountBlock,
     composerMode,
     draftFor,
     formatBytes,
@@ -100,19 +101,20 @@ export function Composer({
     const actions = useConversationActions(workspace.id, c.id);
     const replies = useQuickReplies(workspace.id);
     const enterSends = useChatPrefs((s) => s.enterSends);
-    const [text, setTextState] = useState(() => draftFor(c.id));
-    const setText = (value: string) => {
-        setTextState(value);
-        keepDraft(c.id, value);
-    };
+    const [draft] = useState(() => draftFor(c.id));
+    const [text, setText] = useState(draft.text);
     // Lo escrito ahora, para devolver un texto que el servidor rechazó sin pisar lo que se escribió después.
     const latestText = useRef(text);
     useEffect(() => {
         latestText.current = text;
     }, [text]);
-    const [note, setNote] = useState(false);
+    const [note, setNote] = useState(draft.mode !== 'customer');
     // Instrucción para la IA (una nota que la IA lee) y responder sin pausar la IA (0.16.0).
-    const [forAi, setForAi] = useState(false);
+    const [forAi, setForAi] = useState(draft.mode === 'ai');
+    // El borrador se guarda con su modo (0.75.0): lo escrito como nota vuelve como nota, nunca como respuesta.
+    useEffect(() => {
+        keepDraft(c.id, text, !note ? 'customer' : forAi ? 'ai' : 'note');
+    }, [c.id, text, note, forAi]);
     const [keepAi, setKeepAi] = useState(false);
     const [dialog, setDialog] = useState<Dialog>(null);
     const [templateId, setTemplateId] = useState<string | null>(null);
@@ -137,7 +139,9 @@ export function Composer({
     const [dismissed, setDismissed] = useState<string | null>(null);
     const suggestion = picked ?? (c.ai_suggestion && c.ai_suggestion.id !== dismissed ? c.ai_suggestion : null);
     const doneWith = (s: AiSuggestion) => (picked && s.id === picked.id ? onPickedDone?.() : setDismissed(s.id));
-    const mode = composerMode(c);
+    // En pausa o desconectado no sale nada: el editor se cierra y dice por qué; las notas internas siguen (0.75.0).
+    const block = accountBlock(c.account);
+    const mode = block === 'paused' || block === 'off' ? 'none' : composerMode(c);
     const open = mode === 'free';
     const canType = note || mode === 'free' || mode === 'human';
     const store = sellsOnline(workspace);
@@ -154,7 +158,7 @@ export function Composer({
     const offerKeepAi = agentOn && c.ai_mode === 'auto' && !note;
     // Fuera de la ventana de WhatsApp lo único que se puede enviar es una plantilla: se muestran sin abrir nada.
     const templates = useInboxTemplates(workspace.id, mode === 'template' && !note);
-    const help = note ? null : mode === 'human' ? 'humanAgentHelp' : mode === 'none' ? `closedHelp_${c.channel}` : null;
+    const help = note || block ? null : mode === 'human' ? 'humanAgentHelp' : mode === 'none' ? `closedHelp_${c.channel}` : null;
     const query = note ? null : quickReplyQuery(text);
     const matches = query !== null ? matchQuickReplies(replies.data?.data ?? [], query) : [];
     const name = c.contact?.name ?? t('inbox.unknownContact');
@@ -450,6 +454,7 @@ export function Composer({
     return (
         <div className="igr:border-t igr:bg-card igr:px-3 igr:pt-2 igr:pb-3 igr:md:px-4">
             <TypingNotice conversationId={c.id} me={me} />
+            {block && !note ? <AccountBlockNotice block={block} channel={c.channel} /> : null}
             {help ? (
                 <p className="igr:mb-2 igr:rounded-lg igr:bg-warning/10 igr:px-3 igr:py-2 igr:text-xs igr:text-warning">
                     {t(`inbox.window.${help}`, { until: c.human_agent_until ? formatDate(c.human_agent_until, workspace.locale, workspace.timezone) : '' })}
@@ -569,7 +574,7 @@ export function Composer({
                                 ? pending
                                     ? t(pending.upload.kind === 'audio' ? 'inbox.voice.afterPlaceholder' : 'inbox.composer.captionPlaceholder')
                                     : t('inbox.composer.placeholder')
-                                : t('inbox.composer.placeholderNone')
+                                : t(block ? 'inbox.account.placeholder' : 'inbox.composer.placeholderNone')
                     }
                     value={text}
                     onPaste={onPaste}
